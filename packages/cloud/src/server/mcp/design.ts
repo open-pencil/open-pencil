@@ -14,6 +14,7 @@ import { DESIGN_TOOLS, takesPath, type DesignTool } from './catalog'
 import { answering, documentLink, type MCPCaller } from './context'
 import { designToolResult, errorResult } from './results'
 import { jsonToolInput, toolInput } from './schema'
+import { DOCUMENT_WIDGET_META } from './widget'
 
 const PAIRED_PROPERTIES = {
   document_id: {
@@ -79,7 +80,9 @@ export function registerDesignTools(server: McpServer, caller: MCPCaller) {
           `document:${tool.name}`,
           targetedSchema(tool, DOCUMENT_PROPERTIES, ['document_id'])
         ),
-        annotations: toolAnnotations(tool.readOnly, !tool.readOnly)
+        annotations: toolAnnotations(tool.readOnly, !tool.readOnly),
+        // A change to a document is shown under the call, where the app renders widgets.
+        ...(caller.viewTicket && !tool.readOnly ? { _meta: DOCUMENT_WIDGET_META } : {})
       },
       async (args) => {
         const { document_id: documentId, ...toolArgs } = args

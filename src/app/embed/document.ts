@@ -113,7 +113,8 @@ async function joinRoom(
   editor: Editor,
   ticket: () => Promise<CollaborationTicket>,
   images: RoomImageStore,
-  onRestart: () => void
+  onRestart: () => void,
+  holdsDocument = true
 ): Promise<CollabRoom | null> {
   const first = await ticket()
   if (first.provider !== 'relay' || !first.serverURL) return null
@@ -121,7 +122,7 @@ async function joinRoom(
     roomId: first.roomId,
     editor: embedRoomEditor(editor),
     joinRoom: cloudTicketRelayJoin(first.serverURL, first, ticket, { onRestored: onRestart }),
-    holdsDocument: true,
+    holdsDocument,
     images: { store: images, owner: editor },
     commentsOnServer: true,
     presence: false
@@ -176,9 +177,21 @@ export async function openEmbed(
       accessToken: source.ticket
     })
     const { documentId } = source
-    const download = await unlessUnavailable(viewer.getDocument(documentId))
-    const name = download.document.name
-    await show(editor, await downloadCloudDocument(download, guestFetch, { signal }), name, signal)
+    // A document an app just created has no file until an editor saves it: its room holds it.
+    const summary = await unlessUnavailable(viewer.getDocumentSummary(documentId))
+    const { name } = summary
+    const saved = summary.currentRevisionId !== null
+    if (saved) {
+      const download = await unlessUnavailable(viewer.getDocument(documentId))
+      await show(
+        editor,
+        await downloadCloudDocument(download, guestFetch, { signal }),
+        name,
+        signal
+      )
+    } else {
+      editor.state.documentName = name
+    }
     const images = cloudRoomImages({
       client: viewer,
       documentId,
@@ -187,7 +200,8 @@ export async function openEmbed(
     })
     const room = await joinIfLive(
       discovery.capabilities.collaboration,
-      () => joinRoom(editor, () => viewer.getCollaborationTicket(documentId), images, onRestart),
+      () =>
+        joinRoom(editor, () => viewer.getCollaborationTicket(documentId), images, onRestart, saved),
       signal
     )
     return {

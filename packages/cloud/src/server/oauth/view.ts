@@ -17,7 +17,13 @@ const VIEW_TICKET_AUDIENCE = 'openpencil-cloud:view'
 
 /** A key of the view tickets' own, so no other token the server signs passes for one. */
 const viewTicketKey = (authSecret: string) =>
-  hkdf(sha256, utf8ToBytes(authSecret), utf8ToBytes('openpencil-cloud:view-ticket'), new Uint8Array(), 32)
+  hkdf(
+    sha256,
+    utf8ToBytes(authSecret),
+    utf8ToBytes('openpencil-cloud:view-ticket'),
+    new Uint8Array(),
+    32
+  )
 
 const claimsSchema = v.object({
   sub: v.string(),
@@ -38,7 +44,11 @@ export async function signViewTicket(
   authSecret: string,
   grant: { userId: string; clientId: string; workspaceId: string; documentId: string }
 ): Promise<string> {
-  const jwt = await new SignJWT({ doc: grant.documentId, wid: grant.workspaceId, cid: grant.clientId })
+  const jwt = await new SignJWT({
+    doc: grant.documentId,
+    wid: grant.workspaceId,
+    cid: grant.clientId
+  })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(grant.userId)
     .setAudience(VIEW_TICKET_AUDIENCE)
