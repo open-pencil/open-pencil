@@ -1,6 +1,7 @@
 import type { ComponentStyling } from '@open-pencil/dom-css/export'
 
-export type CodeSource = 'design-jsx' | 'html-css' | 'vue' | 'react'
+/** What the Code panel shows: generated or edited code, or a selected spec's Markdown. */
+export type CodeSource = 'design-jsx' | 'html-css' | 'vue' | 'react' | 'markdown'
 
 export const DESIGN_JSX_STARTER_SOURCE = '<Frame name="New frame" w={320} h={240} fill="#ffffff" />'
 

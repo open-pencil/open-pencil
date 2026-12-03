@@ -16,8 +16,11 @@ export interface GeneratedCode {
   layerIds: ReadonlyArray<string | null>
 }
 
-/** Sources generated as the panel opens them, which take a moment: components and HTML. */
-export type AsyncCodeSource = Exclude<CodeSource, 'design-jsx'>
+/**
+ * Sources generated as the panel opens them, which take a moment: components and HTML. A spec's
+ * Markdown is read from the spec, not generated.
+ */
+export type AsyncCodeSource = Exclude<CodeSource, 'design-jsx' | 'markdown'>
 
 /** Design JSX for the selection, or the starter for writing new layers. */
 export function generatedDesignJSX(graph: SceneGraph, nodeIds: string[]): GeneratedCode {

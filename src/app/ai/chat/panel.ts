@@ -26,6 +26,11 @@ export function showChatPanel(): void {
   propertiesTab.value = 'ai'
 }
 
+/** Shows the Code tab, which edits a selected spec's Markdown live. */
+export function showCodePanel(): void {
+  propertiesTab.value = 'code'
+}
+
 /**
  * Shows the chat, or hides it again: in the properties panel, or floating over the canvas while
  * the panels are hidden. On a phone the chat is a ribbon tab in the drawer, which opens halfway

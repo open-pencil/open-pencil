@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Доверьте его папку, чтобы использовать этот навык.",
   "skillsAgentsSource": "Общие навыки агентов",
   "skillsClaudeSource": "Навыки Claude Code",
+  "skillsBuiltInSource": "Встроенные",
   "skillsNoUploads": "Загруженных навыков пока нет.",
   "skillsNoneInFolder": "В этой папке нет навыков.",
   "skillsProblems": "Некоторые папки не удалось прочитать как навыки",

@@ -110,6 +110,7 @@ export const variablesMessageDefaults = {
   scopeFontFamily: 'Font family',
   exportDesignTokens: 'Export as design tokens',
   importDesignTokens: 'Import design tokens',
+  importDesignTokensFolder: 'Import design tokens folder',
   libraryCollection: 'Library',
   libraryCollectionHint: 'From a library. Change it in the library’s file and publish it again.',
   addedToLibraryCollection:

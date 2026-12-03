@@ -1,0 +1,2 @@
+- The MCP server's `get_codegen_prompt` returns only the design-to-code guidelines, about a quarter of its former size, and the design JSX reference comes from the new `get_authoring_reference` tool.
+- The agent skill loads a short entry file and reads its CLI, scripting, and MCP setup references only when a task needs them.

@@ -13,10 +13,12 @@ import {
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
 import { layerMotion } from './script'
 
+export { BUILD_SCRIPT } from './build'
 export { layerAnimationCSS, type LayerAnimationCSS } from './css'
 export type { StyleOf } from './plan'
 export { layerMotion } from './script'
@@ -28,14 +30,27 @@ export { layerMotion } from './script'
 export interface MotionProjection {
   graph: SceneGraph
   keyframes: string[]
+  /** Each slide's build, timed. */
+  builds: ReturnType<typeof buildSteps>
+  /** Whether a slide is on the page, so a click on it can play its steps. */
+  onPage: (slideId: string) => boolean
+  /** Whether a slide's build waits for clicks, which the page's script plays. */
+  clicks: boolean
   easingCSS: (keyframe: Keyframe, nodeId: string) => string
 }
 
-export function motionProjection(graph: SceneGraph): MotionProjection {
+export function motionProjection(
+  graph: SceneGraph,
+  /** The layers the document is made of, inside which a slide's clicks play its build. */
+  roots: readonly string[]
+): MotionProjection {
   let names: Map<string, string> | undefined
   return {
     graph,
     keyframes: [],
+    builds: buildSteps(graph),
+    onPage: (slideId) => graph.closest(slideId, (node) => roots.includes(node.id)) !== undefined,
+    clicks: false,
     // A keyframe following an Easing variable names its token, the curve it gives beside it; a
     // variable without a token gives its curve as it is.
     easingCSS(keyframe, nodeId) {
@@ -49,10 +64,15 @@ export function motionProjection(graph: SceneGraph): MotionProjection {
   }
 }
 
-/** The frame whose timeline a layer plays on: the top-level layer holding it, or itself. */
+/**
+ * The frame whose timeline a layer plays on: its slide on a deck, as presenting plays a slide's
+ * own timeline, or else the top-level layer holding it, or itself.
+ */
 function timelineOwner(graph: SceneGraph, node: SceneNode): SceneNode {
   return (
-    graph.closest(node.id, (each) => graph.getNode(each.parentId ?? '')?.type === 'CANVAS') ?? node
+    graph.closest(node.id, (each) => each.type === 'SLIDE') ??
+    graph.closest(node.id, (each) => graph.getNode(each.parentId ?? '')?.type === 'CANVAS') ??
+    node
   )
 }
 
@@ -80,6 +100,12 @@ export function animateElement(
   /** Whether its paints are the element's own, not a drawing's inside it, such as a vector's. */
   ownPaints = true
 ): DesignElement {
+  const build = buildPlay(motion.graph, node, motion.builds, motion.onPage)
+  if (build) return animateBuild(motion, node, element, styleOf, build)
+  // A slide whose build waits for clicks is where a click plays its next step; its own motion
+  // still plays.
+  if (node.type === 'SLIDE' && motion.builds(node.id).some((step) => step.onClick))
+    element = { ...element, attrs: { ...element.attrs, 'data-build-slide': '' } }
   if (!hasMotion(node)) return element
   const timeline = motionTimeline(timelineOwner(motion.graph, node))
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
@@ -105,4 +131,36 @@ export function animateElement(
   appendAll(motion.keyframes, animated.keyframes)
   const played = layerMotion({ node, timeline, styleOf, easingOf: resolveEasing, plays })
   return { ...element, inlineStyle: style, ...(played && { motion: played }) }
+}
+
+/**
+ * Animates a layer as its slide's build plays it: its step's slide or fade as CSS keyframes over
+ * the step, played as the slide appears, or paused until a click starts its step, which the
+ * layer names for the page's script. The build stands in for the layer's own timeline.
+ */
+function animateBuild(
+  motion: MotionProjection,
+  node: SceneNode,
+  element: DesignElement,
+  styleOf: StyleOf,
+  build: NonNullable<ReturnType<typeof buildPlay>>
+): DesignElement {
+  const animated = layerAnimationCSS({
+    node: build.node,
+    timeline: build.timeline,
+    name: `${animationName(node)}-build`,
+    styleOf,
+    easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
+    resolveEasing: (keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
+  })
+  if (!animated) return element
+  appendAll(motion.keyframes, animated.keyframes)
+  motion.clicks ||= build.onClick
+  return {
+    ...element,
+    inlineStyle: { ...element.inlineStyle, animation: animated.animation },
+    attrs: build.onClick
+      ? { ...element.attrs, 'data-build-step': String(build.step) }
+      : element.attrs
+  }
 }

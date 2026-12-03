@@ -12,9 +12,9 @@ import ThemeButton from './site/ThemeButton.vue'
 const { page, site } = useData()
 
 /*
- * The language menu keeps the page and swaps its language, but some sections, such as Cloud,
- * are English only. A translated address with no page goes on to the English one rather than 404,
- * on a first load and when the menu changes pages in place.
+ * Some sections, such as Cloud, are English only. The built site redirects a translated address
+ * with no page to the English one (`locales/fallbacks.ts`); this does the same where those rules
+ * are not served, such as the dev server.
  */
 onMounted(() =>
   watch(

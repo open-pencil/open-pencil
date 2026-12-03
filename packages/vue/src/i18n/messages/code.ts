@@ -6,6 +6,7 @@ export const codeMessageDefaults = {
   sourceHTML: 'HTML',
   sourceVue: 'Vue',
   sourceReact: 'React',
+  sourceMarkdown: 'Markdown',
   styling: 'Styling',
   stylingCSS: 'CSS',
   stylingTailwind: 'Tailwind',

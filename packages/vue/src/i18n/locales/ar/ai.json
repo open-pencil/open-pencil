@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "ثق بمجلدها لاستخدام هذه المهارة.",
   "skillsAgentsSource": "مهارات الوكلاء المشتركة",
   "skillsClaudeSource": "مهارات Claude Code",
+  "skillsBuiltInSource": "مضمّنة",
   "skillsNoUploads": "لا توجد مهارات مرفوعة بعد.",
   "skillsNoneInFolder": "لا توجد مهارات في هذا المجلد.",
   "skillsProblems": "تعذّرت قراءة بعض المجلدات كمهارات",

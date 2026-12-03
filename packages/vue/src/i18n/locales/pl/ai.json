@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Zaufaj jej folderowi, aby używać tej umiejętności.",
   "skillsAgentsSource": "Wspólne umiejętności agentów",
   "skillsClaudeSource": "Umiejętności Claude Code",
+  "skillsBuiltInSource": "Wbudowane",
   "skillsNoUploads": "Brak przesłanych umiejętności.",
   "skillsNoneInFolder": "Brak umiejętności w tym folderze.",
   "skillsProblems": "Niektórych folderów nie udało się odczytać jako umiejętności",

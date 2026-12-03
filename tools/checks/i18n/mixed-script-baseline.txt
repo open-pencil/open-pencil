@@ -815,10 +815,8 @@ ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
 ja:panels.specEditMarkdown
 ja:panels.specCopyMarkdown
-ja:panels.specMarkdownDescription
 zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
-zh-cn:panels.specMarkdownDescription
 ja:menu.copyAsMarkdown
 zh-cn:menu.copyAsMarkdown
 ja:panels/motion.positionX

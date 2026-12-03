@@ -1,7 +1,9 @@
 import { filename } from 'pathe/utils'
 
 import {
+  deckDocument,
   exportHTMLBundle,
+  isWholeDeck,
   sceneNodesToDesignDocument,
   type DesignDocument
 } from '@open-pencil/dom-css/export'
@@ -14,15 +16,25 @@ import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
 
 import { vectorElementWith } from './vectors'
 
-/** The layers as one document, which keeps the tokens they reference for its stylesheet. */
+/**
+ * The layers as one document, which keeps the tokens they reference for its stylesheet. A deck's
+ * whole page, as a standalone page, is the page that presents it, a slide at a time.
+ */
 function designDocument(
   graph: SceneGraph,
   nodeIds: string[],
-  booleanOutlines: SVGBooleanOutlines | undefined
+  booleanOutlines: SVGBooleanOutlines | undefined,
+  standalone: boolean
 ): DesignDocument {
-  return sceneNodesToDesignDocument(graph, nodeIds, {
-    vectorElement: vectorElementWith(booleanOutlines)
-  })
+  const vectorElement = vectorElementWith(booleanOutlines)
+  const pageId = nodeIds[0]
+    ? graph.closest(nodeIds[0], (node) => node.type === 'CANVAS')?.id
+    : undefined
+  const deck =
+    standalone && pageId && isWholeDeck(graph, pageId, nodeIds)
+      ? deckDocument(graph, pageId, { vectorElement })
+      : null
+  return deck ?? sceneNodesToDesignDocument(graph, nodeIds, { vectorElement })
 }
 
 /** `card.html` keeps its external files in `card.assets/` next to it, whatever the path style. */
@@ -38,7 +50,7 @@ export async function renderNodesToHTML(
   fileName?: string
 ): Promise<{ html: string; assets: ExportAsset[] }> {
   const design = await withBooleanOutlines(graph, nodeIds, async (booleanOutlines) =>
-    designDocument(graph, nodeIds, booleanOutlines)
+    designDocument(graph, nodeIds, booleanOutlines, options.html === 'standalone')
   )
   const bundle = await exportHTMLBundle(design, {
     html: options.html,
