@@ -5,6 +5,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import {
   createSceneGeometry,
   viewportMatrix,
+  type MotionView,
   type RotationPreview,
   type ViewportTransform
 } from '#core/geometry'
@@ -28,12 +29,16 @@ export function labelTransform(
  * The anchor uses normalized coordinates within that readable rectangle.
  */
 export function frameLabelPlacement(
-  node: SceneNode,
+  source: SceneNode,
   graph: SceneGraph,
   preview: RotationPreview | null | undefined,
-  anchor: Vector = { x: 0, y: 0 }
+  anchor: Vector = { x: 0, y: 0 },
+  motion?: MotionView
 ) {
-  const world = createSceneGeometry(graph, preview).unreflectedWorldMatrix(node)
+  const geometry = createSceneGeometry(graph, preview, motion)
+  // Placed on the layer as drawn: an open timeline's move, turn and size included.
+  const node = geometry.node(source)
+  const world = geometry.unreflectedWorldMatrix(source)
   const orientation = (Math.atan2(world[3], world[0]) * 180) / Math.PI
   const turns = Math.floor((orientation + 45) / 90)
   const corner = ((turns % 4) + 4) % 4

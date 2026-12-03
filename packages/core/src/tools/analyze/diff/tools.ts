@@ -9,7 +9,8 @@ import {
   toolNumber,
   nodeIdInputSchema,
   nodeComparisonInputSchema,
-  defineTool
+  defineTool,
+  nodeNotFound
 } from '#core/tools/schema'
 
 import { applyOperations, planOperations, type ApplyStatus } from './apply'
@@ -59,8 +60,8 @@ export const diffCreate = defineTool({
     )
   }),
   execute: (figma, args) => {
-    if (!graphOf(figma).getNode(args.from)) return { error: `Node "${args.from}" not found` }
-    if (!graphOf(figma).getNode(args.to)) return { error: `Node "${args.to}" not found` }
+    if (!graphOf(figma).getNode(args.from)) return nodeNotFound(args.from)
+    if (!graphOf(figma).getNode(args.to)) return nodeNotFound(args.to)
     const operations = treeOperations(graphOf(figma), args.from, args.to, {
       match: 'path',
       depth: args.depth ?? DEFAULT_DIFF_DEPTH
@@ -87,7 +88,7 @@ export const diffShow = defineTool({
   }),
   execute: (figma, args) => {
     const node = graphOf(figma).getNode(args.id)
-    if (!node) return { error: `Node "${args.id}" not found` }
+    if (!node) return nodeNotFound(args.id)
     const current = sceneNodeAttributes(node.id, graphOf(figma))
     if (!current) return { error: `${node.type} nodes have no JSX attributes` }
     let proposed

@@ -1,0 +1,1 @@
+- Frames' Motion timelines can be edited: the Motion tab opens a timeline under the canvas to scrub and play a frame's animation, retime keyframes, move and trim presets, and edit easing, and fields changed in the tab, layers moved on the canvas, and single layers without children resized or turned there are keyed at the playhead, as in Figma's Motion mode (#2565).

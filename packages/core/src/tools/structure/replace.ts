@@ -2,7 +2,7 @@ import * as v from 'valibot'
 
 import { finishRenderPlacement, resolveRenderPlacement } from '#core/design-jsx/placement'
 import { graphOf } from '#core/figma-api/graph'
-import { defineTool } from '#core/tools/schema'
+import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 export const nodeReplaceWith = defineTool({
   name: 'replace_node',
@@ -15,7 +15,7 @@ export const nodeReplaceWith = defineTool({
   }),
   execute: async (figma, args) => {
     const { designJSXRenderer } = await graphOf(figma).waitOutsideEdit(import('#core/design-jsx'))
-    if (!figma.getNodeById(args.id)) return { error: `Node "${args.id}" not found` }
+    if (!figma.getNodeById(args.id)) return nodeNotFound(args.id)
     const graph = graphOf(figma)
     // As render's replace_id does: the original goes only once the replacement has rendered, so a
     // render that fails leaves it where it was.

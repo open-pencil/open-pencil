@@ -1,11 +1,7 @@
 import type { Canvas, ImageFilter } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  blurSigma,
-  drawnBlurRadius,
-  shadowSpreadOf,
-  blurReach
-} from '@open-pencil/scene-graph/geometry'
+import { blurSigma, drawnBlurRadius, blurReach } from '@open-pencil/scene-graph/blur'
+import { shadowSpreadOf } from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import { regionFills } from '@open-pencil/scene-graph/vector-network'

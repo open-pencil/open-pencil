@@ -1,3 +1,4 @@
+import { round } from 'es-toolkit'
 import { fromUint8Array } from 'js-base64'
 import pixelmatch from 'pixelmatch'
 import * as v from 'valibot'
@@ -6,7 +7,7 @@ import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { computeContentBounds, type RGBAImage } from '#core/io/formats/raster'
 import { findPageId } from '#core/io/subgraph'
-import { nodeComparisonInputSchema, toolNumber, defineTool } from '#core/tools/schema'
+import { nodeComparisonInputSchema, toolNumber, defineTool, nodeNotFound } from '#core/tools/schema'
 import { boundedRasterScale, rasterScaleInputs } from '#core/tools/vector/export'
 
 /** pixelmatch paints mismatches in this color over a faded grayscale copy of the source. */
@@ -68,10 +69,6 @@ function changedPixelBounds(output: Uint8Array, width: number, height: number) {
   return maxX < 0 ? null : { minX, minY, maxX, maxY }
 }
 
-function round(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
 export const diffVisual = defineTool({
   name: 'diff_pixels',
   description:
@@ -97,8 +94,8 @@ export const diffVisual = defineTool({
       return { error: 'Visual diff is not available in this environment' }
     }
     const fromNode = graphOf(figma).getNode(args.from)
-    if (!fromNode) return { error: `Node "${args.from}" not found` }
-    if (!graphOf(figma).getNode(args.to)) return { error: `Node "${args.to}" not found` }
+    if (!fromNode) return nodeNotFound(args.from)
+    if (!graphOf(figma).getNode(args.to)) return nodeNotFound(args.to)
 
     const fromBounds = computeContentBounds(graphOf(figma), [args.from])
     const toBounds = computeContentBounds(graphOf(figma), [args.to])
@@ -143,14 +140,13 @@ export const diffVisual = defineTool({
       scale,
       changedPixels,
       totalPixels,
-      changedRatio:
-        totalPixels > 0 ? Math.round((changedPixels / totalPixels) * 10_000) / 10_000 : 0,
+      changedRatio: totalPixels > 0 ? round(changedPixels / totalPixels, 4) : 0,
       changedBounds: pixels
         ? {
-            x: round(before.originX - origin.x + pixels.minX / scale),
-            y: round(before.originY - origin.y + pixels.minY / scale),
-            width: round((pixels.maxX - pixels.minX) / scale),
-            height: round((pixels.maxY - pixels.minY) / scale)
+            x: round(before.originX - origin.x + pixels.minX / scale, 2),
+            y: round(before.originY - origin.y + pixels.minY / scale, 2),
+            width: round((pixels.maxX - pixels.minX) / scale, 2),
+            height: round((pixels.maxY - pixels.minY) / scale, 2)
           }
         : null,
       sizeChanged:
