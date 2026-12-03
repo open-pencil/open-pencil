@@ -49,20 +49,34 @@ const writtenProperties = (values: string[]) =>
     )
   )
 
+/** What an element's inline style holds for `properties`. */
+const inlineValues = (element: HTMLElement | SVGElement, properties: Iterable<string>) =>
+  new Map([...properties].map((property) => [property, element.style.getPropertyValue(property)]))
+
 /**
- * Stops an animation and gives the element back the inline style it had before, which Motion's
- * stop would otherwise leave at the last moment played.
+ * Stops an animation and gives the element back its own inline style, which Motion's stop would
+ * otherwise leave at the last moment played: what the page patched in since the last frame the
+ * animation drew, as a new design does when it renders, or else what it had before playing.
  */
-function stopped(
-  element: HTMLElement | SVGElement,
-  controls: Controls,
-  before: Map<string, string>
-) {
-  controls.stop()
-  for (const [property, value] of before) {
+function stopped(element: HTMLElement | SVGElement, played: Played) {
+  const now = inlineValues(element, played.before.keys())
+  played.controls.stop()
+  for (const [property, before] of played.before) {
+    const patched = now.get(property) !== played.drawn.get(property)
+    const value = patched ? (now.get(property) ?? '') : before
     if (value) element.style.setProperty(property, value)
     else element.style.removeProperty(property)
   }
+}
+
+interface Played {
+  element: HTMLElement | SVGElement
+  motion: LayerMotion
+  controls: Controls
+  /** The inline style the animation's properties had before it played. */
+  before: Map<string, string>
+  /** What they held as of the animation's last frame. */
+  drawn: Map<string, string>
 }
 
 /** Plays islands' layers' motion on a timeline the caller keeps. */
@@ -79,24 +93,20 @@ export interface IslandTimeline {
  * and the canvas around it show the same moment. Without a time, layers rest as designed.
  */
 export function useIslandTimeline(time: () => number | null): IslandTimeline {
-  const playing = new Map<
-    string,
-    {
-      element: HTMLElement | SVGElement
-      motion: LayerMotion
-      controls: Controls
-      before: Map<string, string>
-    }
-  >()
+  const playing = new Map<string, Played>()
   const stop = (path: string) => {
     const current = playing.get(path)
-    if (current) stopped(current.element, current.controls, current.before)
+    if (current) stopped(current.element, current)
     playing.delete(path)
   }
   useRafFn(() => {
     const at = time()
     if (at === null) return
-    for (const { controls } of playing.values()) controls.time = at
+    for (const played of playing.values()) {
+      // What the animation drew last frame, before this one moves it on.
+      played.drawn = inlineValues(played.element, played.before.keys())
+      played.controls.time = at
+    }
   })
   onScopeDispose(() => {
     for (const path of playing.keys()) stop(path)
@@ -112,16 +122,17 @@ export function useIslandTimeline(time: () => number | null): IslandTimeline {
       if (!(element instanceof HTMLElement || element instanceof SVGElement) || time() === null)
         return
       const { keyframes, options } = animation(motion)
-      const before = new Map(
-        writtenProperties(Object.keys(keyframes)).map((property) => [
-          property,
-          element.style.getPropertyValue(property)
-        ])
-      )
+      const before = inlineValues(element, writtenProperties(Object.keys(keyframes)))
       const controls = animate(element, keyframes, options)
       controls.pause()
       controls.time = time() ?? 0
-      playing.set(path, { element, motion, controls, before })
+      playing.set(path, {
+        element,
+        motion,
+        controls,
+        before,
+        drawn: inlineValues(element, before.keys())
+      })
     }
   }
 }
