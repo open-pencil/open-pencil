@@ -1,8 +1,8 @@
 import type { ElementNode } from 'comark/core'
-import { resolveAttributes } from 'comark/utils'
 import { diffArrays } from 'diff'
 import { compact, isEqual, pick } from 'es-toolkit'
 
+import { elementProps } from '@open-pencil/comark'
 import { Instance, instanceElementProps } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -75,14 +75,6 @@ function rawLayer(graph: SceneGraph, spec: SceneNode, block: SpecBlock): SceneNo
   return textLayer(graph, spec, spec.id, 'raw', { text: block.source })
 }
 
-/** Data a component's `:name` bindings could read; a spec has none, so they take JSON values. */
-const NO_RENDER_DATA = { frontmatter: {}, meta: {}, data: {}, props: {} }
-
-/** An instance block's props, its `:name` bindings read as JSON as Comark's renderers read them. */
-export function componentProps(node: ElementNode): Record<string, unknown> {
-  return resolveAttributes(node[1], NO_RENDER_DATA, { parseJson: true })
-}
-
 /**
  * The layer that draws an instance block: an instance rendered as design JSX's `<Instance>`
  * from the block's attributes, or the block's Markdown when no component matches them.
@@ -94,7 +86,7 @@ async function instanceLayer(
 ): Promise<SceneNode> {
   if (!block.node) return rawLayer(graph, spec, block)
   try {
-    const result = await renderTree(graph, Instance(componentProps(block.node)), {
+    const result = await renderTree(graph, Instance(elementProps(block.node)), {
       parentId: spec.id,
       deferLayout: true
     })
@@ -414,7 +406,7 @@ function editedInstance(
   node: ElementNode
 ): ElementNode | null {
   if (layer.type !== 'INSTANCE') return null
-  const written = componentProps(node)
+  const written = elementProps(node)
   const attributes = instanceAttributes(graph, layer, written)
   if (!attributes || isEqual(attributes, written)) return null
   // Comark writes each as the attribute syntax fits it: inline, or a YAML block of props.

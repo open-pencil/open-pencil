@@ -17,8 +17,7 @@ import {
 } from '@open-pencil/cloud/contract'
 import { openCollabRoom, type CollabRoom, type RoomImageStore } from '@open-pencil/collab'
 import type { Editor } from '@open-pencil/core'
-import { readFigFile } from '@open-pencil/core/io/formats/fig'
-import { nextShownFrame } from '@open-pencil/vue/shared/frame'
+import { showDocument } from '@open-pencil/vue/canvas'
 
 import { embedRoomEditor } from './editor'
 
@@ -86,22 +85,10 @@ async function unlessUnavailable<T>(request: Promise<T>): Promise<T> {
 
 /** Shows the graph in the editor, on its first page, fitted to the frame. */
 async function show(editor: Editor, bytes: Uint8Array, name: string, signal: AbortSignal) {
-  const graph = await readFigFile(
-    new File([Uint8Array.from(bytes)], `${name}.fig`, { type: 'application/octet-stream' }),
-    { populate: 'none', signal }
-  )
-  if (signal.aborted) {
-    // A graph nobody adopted still holds its population worker.
-    editor.releaseGraphResources(graph)
-    signal.throwIfAborted()
-  }
-  const outgoing = editor.graph
-  editor.replaceGraph(graph)
-  editor.releaseGraphResources(outgoing)
-  editor.state.documentName = name
-  await editor.switchPage(graph.getPages()[0]?.id ?? graph.rootId, { signal })
-  await nextShownFrame({ signal })
-  editor.zoomToFit()
+  const file = new File([Uint8Array.from(bytes)], `${name}.fig`, {
+    type: 'application/octet-stream'
+  })
+  await showDocument(editor, file, { name, signal })
 }
 
 /**

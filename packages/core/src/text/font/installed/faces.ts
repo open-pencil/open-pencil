@@ -20,6 +20,7 @@ import type { FamilyFace } from '#core/text/font/faces'
 import {
   fontAxes,
   fontFaceName,
+  fontFamilyNames,
   fontLegacyFaceName,
   fontPostScriptName,
   fontTableView,
@@ -50,6 +51,12 @@ export interface InstalledInstance {
 /** A face an installed font draws, by the names and traits its font gives it. */
 export interface InstalledFaceTraits {
   family: string
+  /**
+   * The family's other names in the font, on other platforms and in other languages, which a
+   * document may name it by: macOS knows SF's system font as `.SF NS`, its Windows name being
+   * "System Font".
+   */
+  aliases: string[]
   style: string
   /** The PostScript name the font gives the face, which design files name faces by. */
   postscriptName: string | null
@@ -97,6 +104,7 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
   const weight = uint16At(os2, OS2_WEIGHT, (macStyle & MAC_STYLE_BOLD) !== 0 ? 700 : 400)
   return {
     family: names.family,
+    aliases: fontFamilyNames(data).filter((name) => !isFamily(name, names.family)),
     style: names.style,
     postscriptName: fontPostScriptName(data),
     listed: legacy && legacy.family !== names.family ? legacy : null,
@@ -106,9 +114,12 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
       weight: instance.variations.find(({ axis }) => axis === 'wght')?.value ?? weight
     })),
     weight,
+    // Some italic files set none of the italic bits and say so only by name: macOS'
+    // `SFNSMonoItalic.ttf` marks itself regular and names its faces "Light Italic" and so on.
     italic:
       (selection & (SELECTION_ITALIC | SELECTION_OBLIQUE)) !== 0 ||
-      (macStyle & MAC_STYLE_ITALIC) !== 0,
+      (macStyle & MAC_STYLE_ITALIC) !== 0 ||
+      parseFontStyle(names.style).italic,
     normalWidth:
       uint16At(os2, OS2_WIDTH, NORMAL_WIDTH) === NORMAL_WIDTH && !namesWidth(names.style),
     weightAxis: weightAxis ? [weightAxis.min, weightAxis.max] : null
@@ -206,10 +217,14 @@ function isFamily(name: string, wanted: string): boolean {
   return styleSpelling(name) === styleSpelling(wanted)
 }
 
-/** The faces of `family`: those whose font names it, and those listed under it. */
+/**
+ * The faces of `family`: those whose font names it, those whose font gives it as another name
+ * of their family, and those listed under it.
+ */
 function familyFaces<Face extends InstalledFaceTraits>(faces: readonly Face[], family: string) {
   return {
     own: faces.filter((face) => isFamily(face.family, family)),
+    aliased: faces.filter((face) => face.aliases.some((alias) => isFamily(alias, family))),
     listed: faces.filter((face) => face.listed && isFamily(face.listed.family, family))
   }
 }
@@ -220,8 +235,10 @@ function familyNames(family: string): string[] {
 
 /**
  * The installed face for a family and style, the closest by `installedFaceRank`, in the order
- * the faces are given. A family listed apart, such as "Segoe UI Semibold", finds its faces by the names they are
- * listed under, its style among them ("Regular"). Names compare without case or spaces.
+ * the faces are given. Faces whose font names the family come first, then those whose font gives
+ * it as another name, as macOS names SF `.SF NS`. A family listed apart, such as "Segoe UI
+ * Semibold", finds its faces by the names they are listed under, its style among them
+ * ("Regular"). Names compare without case or spaces.
  */
 export function chooseInstalledFace<Face extends InstalledFaceTraits>(
   faces: readonly Face[],
@@ -229,8 +246,11 @@ export function chooseInstalledFace<Face extends InstalledFaceTraits>(
   style: string
 ): Face | undefined {
   for (const name of familyNames(family)) {
-    const { own, listed } = familyFaces(faces, name)
-    const found = closestFace(own, style, ownNames) ?? closestFace(listed, style, listedNames)
+    const { own, aliased, listed } = familyFaces(faces, name)
+    const found =
+      closestFace(own, style, ownNames) ??
+      closestFace(aliased, style, ownNames) ??
+      closestFace(listed, style, listedNames)
     if (found) return found
   }
   return undefined
@@ -242,8 +262,8 @@ export function hasOnlyUndrawableFaces(
   family: string
 ): boolean {
   const listed = familyNames(family).flatMap((name) => {
-    const { own, listed } = familyFaces(faces, name)
-    return [...own, ...listed]
+    const { own, aliased, listed } = familyFaces(faces, name)
+    return [...own, ...aliased, ...listed]
   })
   return listed.length > 0 && listed.every((face) => !face.drawable)
 }
@@ -269,13 +289,13 @@ export function installedFaceStyles(face: InstalledFaceTraits): FamilyFace[] {
 /**
  * The families installed faces list for the font picker, by the family each font names,
  * sorted, with each style and slant once: an upright and an italic file may each name an
- * instance "Bold". Families whose name starts with a dot are the platform's own (macOS'
- * `.SF NS`) and are left out, as the platform's font menus leave them out.
+ * instance "Bold". Families with a name that starts with a dot are the platform's own (macOS'
+ * `.SF NS`, whose Windows name is "System Font") and are left out, as its font menus leave them.
  */
 export function installedFamilies(faces: readonly InstalledFaceTraits[]): HostFontFamily[] {
   const families = new Map<string, { family: string; faces: FamilyFace[] }>()
   for (const face of faces) {
-    if (face.family.startsWith('.')) continue
+    if ([face.family, ...face.aliases].some((name) => name.startsWith('.'))) continue
     const key = styleSpelling(face.family)
     let family = families.get(key)
     if (!family) {

@@ -341,7 +341,9 @@ const TEXT_RUN_FIELD_TYPES: Readonly<Record<keyof typeof TEXT_RUN_BINDING_FIELDS
   paragraphIndent: 'FLOAT'
 }
 
-function isTextRunBindingField(field: string): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
+export function isTextRunBindingField(
+  field: string
+): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
   return Object.hasOwn(TEXT_RUN_BINDING_FIELDS, field)
 }
 

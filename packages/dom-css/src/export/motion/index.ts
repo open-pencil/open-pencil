@@ -17,11 +17,14 @@ import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
 import { layerMotion } from './script'
+import { staggeredText } from './stagger'
+import type { DrawingMotion } from './vector'
 
 export { BUILD_SCRIPT } from './build'
 export { layerAnimationCSS, type LayerAnimationCSS } from './css'
 export type { StyleOf } from './plan'
 export { layerMotion } from './script'
+export { animatableDrawing } from './vector'
 
 /**
  * What the projection of one document needs to animate its layers: the `@keyframes` rules its
@@ -97,8 +100,12 @@ export function animateElement(
   node: SceneNode,
   element: DesignElement,
   styleOf: StyleOf,
-  /** Whether its paints are the element's own, not a drawing's inside it, such as a vector's. */
-  ownPaints = true
+  /**
+   * What of the layer's paint the element shows animating: its paints when they are the
+   * element's own (a box's), not a drawing's inside it it cannot move; and its trims, which only
+   * a drawing ready for them (`animatableDrawing`) shows.
+   */
+  shows: DrawingMotion = { paints: true, trims: false }
 ): DesignElement {
   const build = buildPlay(motion.graph, node, motion.builds, motion.onPage)
   if (build) return animateBuild(motion, node, element, styleOf, build)
@@ -108,9 +115,20 @@ export function animateElement(
     element = { ...element, attrs: { ...element.attrs, 'data-build-slide': '' } }
   if (!hasMotion(node)) return element
   const timeline = motionTimeline(timelineOwner(motion.graph, node))
+  // A text stagger moves the text's pieces, each its own element.
+  if (node.type === 'TEXT') {
+    const staggered = staggeredText(node, element.children, timeline, animationName(node))
+    if (staggered) {
+      appendAll(motion.keyframes, staggered.keyframes)
+      element = { ...element, children: staggered.children }
+    }
+  }
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
-  // A vector's paths draw its paints, which the box's background would not change.
-  const plays = (target: MotionTarget) => ownPaints || target.kind !== 'paint'
+  const plays = (target: MotionTarget) => {
+    if (target.kind === 'paint') return shows.paints
+    if (target.kind === 'motion' && target.field.startsWith('trim')) return shows.trims
+    return true
+  }
   const animated = layerAnimationCSS({
     node,
     timeline,

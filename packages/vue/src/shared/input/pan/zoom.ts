@@ -23,9 +23,8 @@ export function setupPanZoom(
   let pinchStartZoom = 0
   let pinchMidX = 0
   let pinchMidY = 0
-  // A one-finger pan and its fling navigate as a wheel pan does, so tiles move instead of
-  // rendering anew each frame. Pinches stay out of the navigation phase: tiles then reuse
-  // stretched pre-pinch images, drawn misplaced and in pieces in real Safari.
+  // A one-finger pan and its fling navigate as a wheel pan does, and a pinch as a wheel zoom
+  // does, so a frame reuses what is drawn instead of drawing anew.
   const { navigate, scheduleSettle } = useNavigationSettle(editor)
   let panNavigating = false
   // Navigation settling disposes with this scope; a fling stopped then must not settle anew.
@@ -76,9 +75,8 @@ export function setupPanZoom(
     if (!canvas) return
 
     if (activeTouches.length === 2) {
-      // A pan or fling just before leaves the phase settling, which a pinch must not render in.
-      panNavigating = false
-      if (editor.state.navigation.phase !== 'idle') editor.setNavigationPhase('idle')
+      // A pan the second finger interrupts settles, in case the pinch never moves.
+      settlePan()
       if (touchAsMouse) {
         onMouseUp()
         touchAsMouse = false
@@ -130,8 +128,10 @@ export function setupPanZoom(
         const panDx = newMidX - pinchMidX
         const panDy = newMidY - pinchMidY
 
+        navigate('zoom', performance.now())
         editor.setZoomAroundPoint(newZoom, pinchMidX, pinchMidY)
         editor.pan(panDx, panDy)
+        scheduleSettle()
       }
 
       pinchMidX = newMidX
