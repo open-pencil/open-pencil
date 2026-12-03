@@ -1,5 +1,3 @@
-import { uniq } from 'es-toolkit'
-
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
@@ -191,6 +189,20 @@ function copyAssets(
   }
 }
 
+/**
+ * The asset keys in the library file's order, `current`, with each key only `previous` has, an
+ * asset whose removal is not published, back after the asset it followed there.
+ */
+function fileOrder(current: readonly string[], previous: readonly string[]): string[] {
+  const order = [...current]
+  previous.forEach((key, index) => {
+    if (order.includes(key)) return
+    const before = previous.slice(0, index).findLast((earlier) => order.includes(earlier))
+    order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, key)
+  })
+  return order
+}
+
 /** `ids`, assets of `graph`, ordered as `keys` lists the asset each goes by. */
 function inFileOrder(graph: SceneGraph, ids: string[], keys: readonly string[]): string[] {
   const rank = new Map(keys.map((key, index) => [key, index]))
@@ -244,7 +256,10 @@ export async function createSelectiveLibraryRevision(
         ...retained.nodeIds,
         ...collectionIds([...currentAssets, ...retainedAssets])
       ],
-      uniq([...current.manifest.assets, ...input.previous.manifest.assets].map((a) => a.key))
+      fileOrder(
+        current.manifest.assets.map((asset) => asset.key),
+        input.previous.manifest.assets.map((asset) => asset.key)
+      )
     ),
     keepLayerIdentities: true,
     previousRevisionId: input.previous.manifest.revisionId,

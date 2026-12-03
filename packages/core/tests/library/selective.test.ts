@@ -162,3 +162,22 @@ test('a revision lists its assets in the library file’s order, whichever of th
 
   expect(next.manifest.assets.map((asset) => asset.name)).toEqual(['Button', 'Avatar', 'Card'])
 })
+
+test('an asset whose removal is not published keeps its place in the revision', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  for (const name of ['Button', 'Avatar', 'Card'])
+    graph.createNode('COMPONENT', page, { name, componentKey: name.toLowerCase() })
+  const first = await publish(graph)
+  graph.deleteNode(expectDefined(named(graph, 'Avatar')[0]).id)
+  graph.updateNode(expectDefined(named(graph, 'Button')[0]).id, { width: 200 })
+
+  const next = await createSelectiveLibraryRevision({
+    previous: first,
+    sourceGraph: graph,
+    selectedAssetKeys: new Set(['button']),
+    name: 'Design system'
+  })
+
+  expect(next.manifest.assets.map((asset) => asset.name)).toEqual(['Button', 'Avatar', 'Card'])
+})
