@@ -159,10 +159,9 @@ export function stateElement(layer: VariantLayer): StateElement {
     name: layer.name,
     tagName: layer.element.tagName,
     attrs: { ...layer.element.attrs },
-    // A layer the Motion library plays leaves its CSS animation, and its turn, to Motion.
-    base: motion
-      ? omit({ ...layer.element.inlineStyle }, MOTION_PLAYED)
-      : { ...layer.element.inlineStyle },
+    // A layer the Motion library plays leaves its turn to Motion. No layer keeps a CSS
+    // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
+    base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
     rules: [],
     shader: layer.element.shader,
     ...(motion && { motion }),

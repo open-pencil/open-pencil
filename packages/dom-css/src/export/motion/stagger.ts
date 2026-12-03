@@ -1,5 +1,12 @@
 import { easingToCSS } from '#dom-css/tokens/values'
-import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
+import type {
+  DesignElement,
+  DesignNode,
+  DesignStyleDeclaration,
+  LayerMotion,
+  MotionEase
+} from '#dom-css/types'
+import { pickBy, uniq } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -14,6 +21,8 @@ import {
   type StaggerPieceMotion
 } from '@open-pencil/scene-graph/motion'
 
+import { motionEase } from './script'
+
 const round = (value: number, places = 4) => Number(value.toFixed(places))
 
 /** A piece's motion as CSS: its move, turn, scale, opacity, and blur. */
@@ -25,6 +34,13 @@ function pieceCSS(motion: StaggerPieceMotion): string {
     `opacity: ${round(motion.opacity)}`,
     `filter: blur(${round(motion.blur)}px)`
   ].join('; ')
+}
+
+/** A moment a piece is drawn at, and whether the stretch after it eases by the preset's curve. */
+interface PieceFrame {
+  time: number
+  piece: StaggerPieceMotion
+  eased: boolean
 }
 
 /** A text's pieces as the text stagger moves them, written into the text's CSS. */
@@ -65,39 +81,79 @@ export function staggeredText(
 
   const keyframes: string[] = []
   const ruleOf = new Map<number, string>()
-  const animationOf = (piece: number): string => {
-    const step = stepOf[piece] ?? 0
+  const motionOf = new Map<number, LayerMotion>()
+  /** The moments a step's pieces are drawn at, and whether the stretch after each is eased. */
+  const framesOf = (step: number): PieceFrame[] => {
+    const { start, end } = staggerPieceSpan(preset, step, steps)
+    const at = (time: number, eased = false): PieceFrame => ({
+      time: Math.min(duration, time),
+      piece: staggerPieceAt(preset, step, steps, time),
+      eased
+    })
+    if (end <= duration) return [at(0), at(start, true), at(end), at(duration)]
+    // The timeline ends while the piece moves: its moves up to then are sampled, so it is where
+    // the stagger has it when the timeline ends, not finished early.
+    const shown = Math.max(0, duration - start)
+    const samples = Math.max(1, Math.ceil(shown * SAMPLES_PER_SECOND))
+    return [
+      at(0),
+      ...Array.from({ length: samples + 1 }, (_, index) => at(start + (shown * index) / samples))
+    ]
+  }
+  const animationOf = (step: number): string => {
     let rule = ruleOf.get(step)
     if (!rule) {
       rule = `${name}-piece-${step}`
-      const { start, end } = staggerPieceSpan(preset, step, steps)
-      const at = (time: number) => pieceCSS(staggerPieceAt(preset, step, steps, time))
-      const from = at(start)
-      if (end <= duration) {
-        keyframes.push(
-          `@keyframes ${rule} { 0% { ${from} } ${percent(start)}% { ${from}; animation-timing-function: ${easing} } ${percent(end)}% { ${at(end)} } 100% { ${at(end)} } }`
-        )
-      } else {
-        // The timeline ends while the piece moves: its moves up to then are sampled, so it is
-        // where the stagger has it when the timeline ends, not finished early.
-        const shown = Math.max(0, duration - start)
-        const samples = Math.max(1, Math.ceil(shown * SAMPLES_PER_SECOND))
-        const frames = Array.from({ length: samples + 1 }, (_, index) => {
-          const time = Math.min(duration, start + (shown * index) / samples)
-          return `${percent(time)}% { ${at(time)} }`
-        })
-        keyframes.push(`@keyframes ${rule} { 0% { ${from} } ${frames.join(' ')} }`)
-      }
+      const frames = framesOf(step).map(
+        ({ time, piece, eased }) =>
+          `${percent(time)}% { ${pieceCSS(piece)}${eased ? `; animation-timing-function: ${easing}` : ''} }`
+      )
+      keyframes.push(`@keyframes ${rule} { ${frames.join(' ')} }`)
       ruleOf.set(step, rule)
     }
     return `${rule} ${round(duration, 3)}s linear ${iterations} both${paused}`
+  }
+  /** A step's motion as the Motion library plays it, for an export that plays it so. */
+  const pieceMotionOf = (step: number): LayerMotion => {
+    let motion = motionOf.get(step)
+    if (!motion) {
+      const frames = framesOf(step)
+      const value = (of: (piece: StaggerPieceMotion) => string | number) => ({
+        keyframes: frames.map(({ piece }) => of(piece)),
+        times: frames.map(({ time }) => round(time / duration, 6)),
+        ease: frames.slice(0, -1).map(({ time, eased }, index): MotionEase => {
+          const next = frames[index + 1]
+          return eased ? motionEase(presetEasing(preset), next.time - time) : 'linear'
+        })
+      })
+      motion = {
+        duration,
+        loop: timeline.loop,
+        autoplay: timeline.autoplay,
+        // Only what the stagger changes: the rest stays as the piece is drawn.
+        values: pickBy(
+          {
+            x: value((piece) => round(piece.x)),
+            y: value((piece) => round(piece.y)),
+            rotate: value((piece) => round(piece.rotation)),
+            scale: value((piece) => round(piece.scale)),
+            opacity: value((piece) => round(piece.opacity)),
+            filter: value((piece) => `blur(${round(piece.blur)}px)`)
+          },
+          ({ keyframes: values }) => uniq(values).length > 1
+        ),
+        rotate: 0
+      }
+      motionOf.set(step, motion)
+    }
+    return motion
   }
   const pieceStyle = (piece: number): DesignStyleDeclaration => ({
     display: 'inline-block',
     // Spaces in a piece stay, and a piece of several words still wraps within the text's box.
     'white-space': 'pre-wrap',
     'transform-origin': `${round(origin.x * 100)}% ${round(origin.y * 100)}%`,
-    animation: animationOf(piece)
+    animation: animationOf(stepOf[piece] ?? 0)
   })
 
   // Lines up the projection's text with the layer's, skipping what the projection leaves out.
@@ -122,6 +178,7 @@ export function staggeredText(
       tagName: 'span',
       attrs: {},
       inlineStyle: pieceStyle(piece),
+      motion: pieceMotionOf(stepOf[piece] ?? 0),
       children: [{ type: 'text', text: words }]
     }))
     if (grouping !== 'CHARACTER' && grouping !== 'CHARACTER_NO_WHITESPACE') return spans
