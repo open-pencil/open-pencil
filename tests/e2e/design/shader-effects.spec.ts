@@ -1,7 +1,11 @@
+import type { Effect } from '@open-pencil/scene-graph'
+
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { shaderEffectsDriver } from '#tests/helpers/canvas/shader-effects/driver'
 import { propertySection } from '#tests/helpers/properties'
 
 const editor = useEditorSetupWithClear()
+const layer = shaderEffectsDriver(() => editor.page)
 
 const SHADOW = {
   type: 'DROP_SHADOW',
@@ -10,30 +14,10 @@ const SHADOW = {
   radius: 4,
   spread: 0,
   visible: true
-} as const
-
-/** The types of the selected layer's effects, in order. */
-function selectedEffects() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    const [id] = store?.state.selectedIds ?? []
-    const node = id ? store?.graph.getNode(id) : undefined
-    return (node?.effects ?? []).map((effect) => effect.type)
-  })
-}
+} satisfies Effect
 
 test('a layer’s Shader effects are rows of their own, after its other effects', async () => {
-  await editor.page.evaluate((shadow) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Card',
-      width: 120,
-      height: 80,
-      effects: [shadow, { ...shadow }, { ...shadow }]
-    })
-    store.select([node.id])
-  }, SHADOW)
+  await layer.selectNewLayer([SHADOW, { ...SHADOW }, { ...SHADOW }])
   const effects = propertySection(editor.page, 'Effects')
   const shaders = editor.page.getByTestId('shader-effect-rows')
   await expect(shaders).toHaveCount(0)
@@ -45,7 +29,7 @@ test('a layer’s Shader effects are rows of their own, after its other effects'
     await expect(effects.locator('[data-property="effect-type"]')).toHaveCount(remaining)
   }
   await expect(shaders.locator('[data-shader-effect]')).toHaveCount(2)
-  expect(await selectedEffects()).toEqual(['SHADER', 'SHADER', 'DROP_SHADOW'])
+  expect(await layer.selectedEffectTypes()).toEqual(['SHADER', 'SHADER', 'DROP_SHADOW'])
 
   await shaders
     .locator('[data-effect-group]')
@@ -53,5 +37,5 @@ test('a layer’s Shader effects are rows of their own, after its other effects'
     .getByRole('button', { name: 'Remove effect' })
     .click()
   await expect(shaders.locator('[data-shader-effect]')).toHaveCount(1)
-  expect(await selectedEffects()).toEqual(['SHADER', 'DROP_SHADOW'])
+  expect(await layer.selectedEffectTypes()).toEqual(['SHADER', 'DROP_SHADOW'])
 })

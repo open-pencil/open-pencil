@@ -8,7 +8,7 @@ import {
   type ShaderPaint,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
-import { effectBindingField, effectBindingTarget } from '@open-pencil/scene-graph/variables'
+import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
 
 import { withStillPaintAt, type PaintList } from '#core/editor/paints/still'
 import type { EditorContext } from '#core/editor/types'
@@ -65,8 +65,8 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
   /**
    * Gives `node` one Shader effect per preset of `presets`, in order: its own Shader effects take
    * them in place, keeping their images and whether they show, a preset more is added at the end,
-   * and a Shader effect more is removed with the variables bound to it. Figma's shader effects and
-   * every other effect stay.
+   * and a Shader effect more is removed with the variables bound to it; the variables of the
+   * effects after it move with them. Figma's shader effects and every other effect stay.
    */
   function setNodeShaderEffects(nodeId: string, presets: readonly ShaderPreset[]): void {
     const node = ctx.graph.getNode(nodeId)
@@ -85,24 +85,20 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
       shaders.push({ image: existing.image, preset: structuredClone(preset) })
       kept.push({ ...effect, from })
     })
+    // A shader more comes after the last one, shown or hidden as it is: a preset of several
+    // shaders split from one hidden effect stays hidden.
+    const visible = node.effects.findLast((effect) => shaderOfEffect(node, effect))?.visible ?? true
     for (const preset of presets.slice(next)) {
       const { effect, shader } = createShaderEffect(preset)
       shaders.push(shader)
-      kept.push({ ...effect, from: null })
+      kept.push({ ...effect, visible, from: null })
     }
-    const at = new Map(kept.flatMap(({ from }, index) => (from === null ? [] : [[from, index]])))
-    const boundVariables = Object.fromEntries(
-      Object.entries(node.boundVariables).flatMap(([field, variable]) => {
-        const target = effectBindingTarget(field)
-        if (!target) return [[field, variable]]
-        const index = at.get(target.index)
-        return index === undefined ? [] : [[effectBindingField(index, target.property), variable]]
-      })
-    )
+    const sources = kept.map(({ from }) => from)
     const effects = kept.map(({ from: _from, ...effect }) => effect)
     nodes.updateNodeWithUndo(nodeId, {
       effects,
-      boundVariables,
+      boundVariables: listBindingsAfterEdit(node.boundVariables, 'effects', sources),
+      variableBindingScales: listBindingsAfterEdit(node.variableBindingScales, 'effects', sources),
       pluginData: withShaderPaints(node, [...node.fills, ...node.strokes], shaders, effects)
     })
   }

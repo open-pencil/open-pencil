@@ -375,6 +375,8 @@ export function createShaderFrames(
       clearTimeout(timer)
       timer = null
     }
+    // A frame already being drawn has left the queue, and is stored only once its render is done.
+    await drawing?.catch(() => undefined)
     await drain()
   }
 

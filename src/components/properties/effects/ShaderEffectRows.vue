@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 
 import {
   loadShaderCatalog,
@@ -26,6 +26,7 @@ import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.v
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { fillSwatchTrigger } from '@/components/ui/paint/swatch-trigger'
@@ -101,6 +102,13 @@ function setType(index: number, preset: ShaderPreset, type: string) {
 const editingJSON = ref(false)
 const json = ref('')
 const invalid = ref(false)
+// A draft is the selected layers' preset: another selection closes it unapplied.
+watch(
+  () => nodeIds.join(),
+  () => {
+    editingJSON.value = false
+  }
+)
 function toggleJSON() {
   editingJSON.value = !editingJSON.value
   json.value = shaderPresetJSON({ components: ours.value.flatMap((item) => item.components) })
@@ -142,8 +150,22 @@ function applyJSON() {
     />
 
     <div v-if="editingJSON" class="flex flex-col gap-1.5 pb-2">
-      <AppTextarea v-model="json" :rows="8" class="font-mono text-2xs" />
-      <AppAlert v-if="invalid" tone="error" :heading="panels.invalidShaderPreset" />
+      <AppFormField
+        :label="panels.shaderPreset"
+        label-hidden
+        :error="invalid ? panels.invalidShaderPreset : null"
+      >
+        <template #default="{ id, invalid: fieldInvalid, describedBy }">
+          <AppTextarea
+            :id="id"
+            v-model="json"
+            :rows="8"
+            :aria-invalid="fieldInvalid || undefined"
+            :aria-describedby="describedBy"
+            class="font-mono text-2xs"
+          />
+        </template>
+      </AppFormField>
       <div class="flex justify-end gap-1.5">
         <AppButton variant="ghost" size="sm" @click="editingJSON = false">
           {{ common.cancel }}

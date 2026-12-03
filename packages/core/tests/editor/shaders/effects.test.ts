@@ -174,7 +174,12 @@ describe('shader effects', () => {
     editor.setShaderEffects([id], [WAVE, TWIRL])
     editor.updateNodeWithUndo(id, {
       effects: [...read().effects.slice(1), SHADOW],
-      boundVariables: { 'effects/1/radius': 'twirl-radius', 'effects/2/color': 'shadow-color' }
+      boundVariables: {
+        'effects/1/radius': 'twirl-radius',
+        'effects/2/color': 'shadow-color',
+        'effects/2/radius': 'shadow-radius'
+      },
+      variableBindingScales: { 'effects/1/radius': 3, 'effects/2/radius': 2 }
     })
     const first = expectDefined(shaderOfEffect(read(), read().effects[0]), 'first').image
 
@@ -183,7 +188,52 @@ describe('shader effects', () => {
     expect(read().effects.map((effect) => effect.type)).toEqual(['SHADER', 'DROP_SHADOW'])
     const kept = expectDefined(shaderOfEffect(read(), read().effects[0]), 'kept')
     expect(kept).toMatchObject({ image: first, preset: TWIRL })
-    expect(read().boundVariables).toEqual({ 'effects/1/color': 'shadow-color' })
+    expect(read().boundVariables).toEqual({
+      'effects/1/color': 'shadow-color',
+      'effects/1/radius': 'shadow-radius'
+    })
+    expect(read().variableBindingScales).toEqual({ 'effects/1/radius': 2 })
+  })
+
+  test('shaders split from a hidden Shader effect stay hidden', () => {
+    const { editor, id, read } = setup()
+    editor.setShaderEffect([id], 0, { components: [...WAVE.components, ...TWIRL.components] })
+    editor.updateNodeWithUndo(id, { effects: [{ ...read().effects[0], visible: false }] })
+
+    editor.setShaderEffects([id], [WAVE, TWIRL])
+
+    expect(read().effects.map((effect) => effect.visible)).toEqual([false, false])
+  })
+
+  test('settling waits for a frame whose drawing has started', async () => {
+    const { editor, id, read } = setup()
+    let finish = () => {}
+    let started = () => {}
+    const rendering = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    editor.setShaderRasterizer({
+      render: (_preset, size) => {
+        started()
+        return new Promise((resolve) => {
+          finish = () => resolve(solidPNG(size, [0, 0, 255]))
+        })
+      }
+    })
+    editor.setShaderEffect([id], 0, WAVE)
+    await rendering
+
+    let done = false
+    const settled = editor.settleShaderFrames().then(() => {
+      done = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(done).toBe(false)
+    finish()
+    await settled
+
+    const shader = expectDefined(shaderOfEffect(read(), read().effects[0]), 'shader')
+    expect(editor.graph.images.has(shader.image)).toBe(true)
   })
 
   test('takes in the layer upright, opaque, without its shadow, at the frame’s size', async () => {
