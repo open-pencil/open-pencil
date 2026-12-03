@@ -19,9 +19,10 @@ type Outlines = Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'>
 
 /**
  * The occurrence's own outlines, as Figma saves them in derived data: a layer an instance
- * reshapes or resizes draws these, not its component's. A reader that finds none falls back to
- * the component layer's outlines, so an outline an edit cleared is written as an empty list, and
- * one neither layer has is `undefined`, which drops an outline retained from the opened file.
+ * resizes or strokes differently draws these, not its component's. A reader that finds none
+ * falls back to the component layer's outlines, so an outline an edit cleared is written as an
+ * empty list, and one neither layer has is `undefined`, which drops an outline retained from the
+ * opened file.
  */
 export function derivedOutlines(
   graph: SceneGraph,
