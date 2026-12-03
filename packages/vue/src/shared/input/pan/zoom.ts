@@ -1,9 +1,10 @@
-import { useEventListener } from '@vueuse/core'
+import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
 import type { Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 
 import { setupGestureZoom } from '#vue/shared/input/gesture'
+import { createPanMomentum } from '#vue/shared/input/pan/momentum'
 import type { DragState } from '#vue/shared/input/types'
 import { setupWheelPanZoom } from '#vue/shared/input/wheel'
 
@@ -21,6 +22,7 @@ export function setupPanZoom(
   let pinchStartZoom = 0
   let pinchMidX = 0
   let pinchMidY = 0
+  const momentum = createPanMomentum((dx, dy) => editor.pan(dx, dy))
 
   function touchDist(a: Touch, b: Touch) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
@@ -42,6 +44,8 @@ export function setupPanZoom(
 
   function onTouchStart(e: TouchEvent) {
     e.preventDefault()
+    momentum.stop()
+    momentum.reset()
     activeTouches = Array.from(e.touches)
     const canvas = canvasRef.value
     if (!canvas) return
@@ -70,6 +74,7 @@ export function setupPanZoom(
           startPanX: editor.state.panX,
           startPanY: editor.state.panY
         }
+        momentum.track(t.clientX, t.clientY, e.timeStamp)
       } else {
         touchAsMouse = true
         onMouseDown(syntheticMouse('mousedown', t))
@@ -112,6 +117,7 @@ export function setupPanZoom(
         const d = drag.value
         editor.state.panX = d.startPanX + (t.clientX - d.startScreenX)
         editor.state.panY = d.startPanY + (t.clientY - d.startScreenY)
+        momentum.track(t.clientX, t.clientY, e.timeStamp)
         editor.requestRepaint()
       }
     }
@@ -126,6 +132,7 @@ export function setupPanZoom(
         onMouseUp()
         touchAsMouse = false
       } else {
+        if (e.type === 'touchend' && drag.value?.type === 'pan') momentum.release(e.timeStamp)
         drag.value = null
       }
       pinchStartDist = 0
@@ -139,6 +146,8 @@ export function setupPanZoom(
           startPanX: editor.state.panX,
           startPanY: editor.state.panY
         }
+        momentum.reset()
+        momentum.track(t.clientX, t.clientY, e.timeStamp)
       }
       pinchStartDist = 0
     }
@@ -150,5 +159,8 @@ export function setupPanZoom(
   useEventListener(canvasRef, 'touchend', onTouchEnd, { passive: false })
   useEventListener(canvasRef, 'touchcancel', onTouchEnd, { passive: false })
 
-  setupGestureZoom(canvasRef, editor, zoomSpeed)
+  // WebKit on iOS reports a two-finger pinch as gesture events as well as touches; the touch pinch
+  // above already zooms and pans, so a second zoom from the gesture would fight it.
+  setupGestureZoom(canvasRef, editor, zoomSpeed, () => activeTouches.length >= 2)
+  tryOnScopeDispose(momentum.stop)
 }
