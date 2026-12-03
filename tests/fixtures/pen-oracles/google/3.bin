@@ -1,12 +1,12 @@
 @font-face {
-  font-family: 'Material Symbols Rounded';
+  font-family: 'Material Symbols Outlined';
   font-style: normal;
   font-weight: 100 700;
-  src: url(https://fonts.gstatic.com/l/font?kit=sykg-zNym6YjUruM-QrEh7-nyTnjDwKNJ_190FjzaqkNCeEVMOSgaHq4Pr2y4MoNDFzV2bUn6CT2OlbTpw&skey=70ddea8fe54d532e&v=v381) format('woff2');
+  src: url(https://fonts.gstatic.com/l/font?kit=kJEhBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oFsLjBuVYLA7hpcEoWsgTge43VQ&skey=b8dc2088854b122f&v=v389) format('woff2');
 }
 
-.material-symbols-rounded {
-  font-family: 'Material Symbols Rounded';
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
   font-weight: normal;
   font-style: normal;
   font-size: 24px;

@@ -11,9 +11,11 @@ import { importedComponentsInUse, withImports, type PenImports } from './imports
 import { inLayerThemes, populateInstances } from './instances'
 import { spreadAround } from './layout'
 import { createSceneNode, redrawIconAtLaidOutSize, type Build, type PenIconSource } from './nodes'
+import { penPages } from './pages'
 import { placeLayers } from './placement'
 import { penFileSchema, type PenDocument, type PenNode } from './schema'
 import { buildVarContext } from './variables'
+import { defineVariantProperties } from './variants'
 
 /** Options for reading a document. */
 export interface PenReadOptions {
@@ -116,8 +118,10 @@ export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): S
   collectComponents(doc.children, build.components)
   for (const [id, component] of importedComponents) build.components.set(id, component)
 
-  const page = graph.addPage(doc.children[0]?.name ?? 'Page 1')
-  for (const child of doc.children) createSceneNode(child, page.id, build)
+  for (const { name, children } of penPages(doc)) {
+    const page = graph.addPage(name)
+    for (const child of children) createSceneNode(child, page.id, build)
+  }
   const used = importedComponentsInUse(doc, importedComponents)
   if (used.length > 0) {
     const internal = internalCanvas(graph)
@@ -127,6 +131,10 @@ export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): S
     }
   }
   populateInstances(build)
+  defineVariantProperties(
+    graph,
+    [...build.components.values()].filter((component) => component.type === 'variants')
+  )
 
   // Paths get their geometry at the size they were read at, so layout sees their extent: a Fill
   // path a first pass leaves at no width is not a flat line and fills on the next pass.
