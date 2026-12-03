@@ -1,7 +1,7 @@
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { serializeHTML } from '../export/html'
-import { NON_RENDERED_TAGS } from '../import/markup'
+import { NON_RENDERED_TAGS } from '../import/rendered'
 import { joinAdjacentText } from '../import/text/adjacent'
 import type {
   CSSComputeOptions,
