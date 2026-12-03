@@ -49,6 +49,8 @@ export interface DesignDocument {
   sourceGraph?: SceneGraph
   /** Variable references the projection wrote, for Tailwind names and the token stylesheet. */
   tokens?: DesignTokens
+  /** The `@keyframes` rules its layers' `animation` names, as a timeline plays their motion. */
+  keyframes?: string[]
 }
 
 export interface DesignElement {

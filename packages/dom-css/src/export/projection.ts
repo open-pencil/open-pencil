@@ -15,7 +15,9 @@ import {
   sumLengths,
   textEffectsToCSS
 } from './css'
+import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
+import { addLayerAnimation, motionProjection, type MotionProjection } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -76,29 +78,6 @@ function nodeChildren(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return node.childIds
     .map((id) => graph.getNode(id))
     .filter((child): child is SceneNode => child !== undefined)
-}
-
-function justifyContentToCSS(value: SceneNode['primaryAxisAlign']): string | undefined {
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'flex-end'
-  if (value === 'SPACE_BETWEEN') return 'space-between'
-  return undefined
-}
-
-/**
- * Cross-axis alignment of a container's children, or of one child. Auto layout starts children
- * at the start while flexbox stretches them, so start is written out: a child that hugs its
- * content keeps its own size.
- */
-function alignToCSS(
-  value: SceneNode['counterAxisAlign'] | SceneNode['layoutAlignSelf']
-): string | undefined {
-  if (value === 'MIN') return 'flex-start'
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'flex-end'
-  if (value === 'STRETCH') return 'stretch'
-  if (value === 'BASELINE') return 'baseline'
-  return undefined
 }
 
 /** Whether a layer sizes itself to its content along an axis, so CSS should too. */
@@ -399,7 +378,11 @@ interface ProjectionContext {
   canvasMetrics: CanvasMetrics | undefined
   shown: ReadonlySet<string> | undefined
   placeRoots: boolean
+  motion: MotionProjection
 }
+
+/** A field's CSS as its own value, never a token: the moments of a layer's motion are values. */
+const literalCSS: FieldCSS = (_field, literal) => literal
 
 /**
  * A vector layer as the renderer's `<svg>`, placed where the layer's box would be: its
@@ -449,18 +432,20 @@ function layerDesignNode(
   const profile = graph.documentColorSpace
 
   if (node.type === 'TEXT') {
-    const content = textElementContent(
+    const rtl = insideRightToLeftFrame(graph, node)
+    const textStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
+      textElementContent(
+        layer,
+        styleFromTextNode(graph, layer, parent, fieldCSS, profile, metrics, rtl),
+        profile
+      )
+    const content = textStyle(node, css)
+    addLayerAnimation(
+      context.motion,
+      graph,
       node,
-      styleFromTextNode(
-        graph,
-        node,
-        parent,
-        css,
-        profile,
-        metrics,
-        insideRightToLeftFrame(graph, node)
-      ),
-      profile
+      content.style,
+      (layer) => textStyle(layer, literalCSS).style
     )
     return {
       type: 'element',
@@ -473,14 +458,16 @@ function layerDesignNode(
     }
   }
 
+  const layerStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
+    styleFromSceneNode(graph, layer, parent, fieldCSS, profile, metrics)
+  const animated = (style: DesignStyleDeclaration) => {
+    addLayerAnimation(context.motion, graph, node, style, (layer) => layerStyle(layer, literalCSS))
+    return style
+  }
+
   // An icon is one drawing, however many paths it has.
   if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
-    const vector = vectorDesignNode(
-      context,
-      node,
-      attrs,
-      styleFromSceneNode(graph, node, parent, css, profile, metrics)
-    )
+    const vector = vectorDesignNode(context, node, attrs, animated(layerStyle(node, css)))
     if (vector) return vector
   }
 
@@ -499,7 +486,7 @@ function layerDesignNode(
     }
   }
 
-  const style = styleFromSceneNode(graph, node, parent, css, profile, metrics)
+  const style = animated(layerStyle(node, css))
   const shader = layerShader(graph, node)
   if (shader) addShaderLayerStyle(style)
   return {
@@ -527,7 +514,20 @@ function projectionContext(
     vectorElement,
     canvasMetrics,
     shown,
-    placeRoots
+    placeRoots,
+    motion: motionProjection(graph)
+  }
+}
+
+/** A projected document: its layers, and the `@keyframes` their motion names. */
+function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
+  const { keyframes } = context.motion
+  return {
+    type: 'document',
+    sourceGraph: context.graph,
+    tokens: context.tokens,
+    children,
+    ...(keyframes.length > 0 && { keyframes })
   }
 }
 
@@ -544,7 +544,7 @@ export function sceneGraphToDesignDocument(
         .filter((child): child is DesignNode => child !== null)
     : []
 
-  return { type: 'document', sourceGraph: graph, tokens: context.tokens, children }
+  return projectedDocument(context, children)
 }
 
 /** Project one node, including its own box, instead of the children of a root. */
@@ -572,7 +572,7 @@ export function sceneNodesToDesignDocument(
     const projected = node ? sceneNodeToDesignNode(context, node, modes, true) : null
     return projected ? [projected] : []
   })
-  return { type: 'document', sourceGraph: graph, tokens: context.tokens, children }
+  return projectedDocument(context, children)
 }
 
 export type { SceneGraphToDesignOptions as ToDesignDocumentOptions }
