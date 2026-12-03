@@ -149,8 +149,12 @@ export function createNodePreviewActions(
         apply('after')
       },
       reset() {
-        if (!closed) {
-          restoreOriginals()
+        if (closed) {
+          return
+        }
+        restoreOriginals()
+        if (originals.size) {
+          ctx.requestRepaint()
         }
       },
       cancel() {

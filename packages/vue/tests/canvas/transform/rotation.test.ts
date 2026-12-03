@@ -452,6 +452,18 @@ describe('a layer of a read-only library component', () => {
     expect([place(editor.graph.getNode(a)), place(editor.graph.getNode(b))]).toEqual(before)
     expect(editor.undo.canUndo).toBe(false)
   })
+
+  test('a move after every turning layer became read-only repaints them back in place', () => {
+    const { a, b } = layerInComponent(false)
+    const before = [place(editor.graph.getNode(a)), place(editor.graph.getNode(b))]
+    const { drag, handle } = quarterTurnPreviewOfSelection([a, b])
+    makeReadOnly(a)
+    const renderVersion = editor.state.renderVersion
+
+    handleSelectionRotateMove(editor, drag, handle.x + 100, handle.y + 80, false)
+    expect([place(editor.graph.getNode(a)), place(editor.graph.getNode(b))]).toEqual(before)
+    expect(editor.state.renderVersion).toBeGreaterThan(renderVersion)
+  })
 })
 
 function stretchedFramesWithPinnedLayer() {
