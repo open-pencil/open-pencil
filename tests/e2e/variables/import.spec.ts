@@ -122,6 +122,8 @@ test('design token files import as a collection with a mode per file', async () 
   await editor.page.keyboard.press('ControlOrMeta+KeyZ')
   await expect(dialog.getByTestId('variable-row')).toHaveCount(0)
   editor.canvas.assertNoErrors()
+  await editor.page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
 })
 
 test('a dtcg export folder imports through its resolver', async () => {
