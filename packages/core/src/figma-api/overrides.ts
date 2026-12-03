@@ -1,4 +1,4 @@
-import { omit, uniq } from 'es-toolkit'
+import { omit, pickBy, uniq } from 'es-toolkit'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type {
@@ -22,11 +22,13 @@ import {
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
+  overriddenBindingField,
   setInstanceOverride,
   type InstanceOverrideState,
   type OverridePath
 } from '@open-pencil/scene-graph/instances/overrides'
 import { STROKE_LINE_KEYS } from '@open-pencil/scene-graph/strokes'
+import { effectBindingTarget, paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { graphOf } from '#core/figma-api/graph'
 
@@ -225,17 +227,45 @@ function figmaValue(node: SceneNode, field: string): unknown {
   return Reflect.get(node, field)
 }
 
+/**
+ * Whether Figma lists a binding of `field` as `boundVariables`: a paint or an effect carries its
+ * bindings, so binding or unbinding one lists the paint or effect alone (desktop 126, live).
+ */
+const listsAsBinding = (field: string): boolean =>
+  paintBindingTarget(field) === null && effectBindingTarget(field) === null
+
+const listedBindings = (node: SceneNode) =>
+  pickBy(node.boundVariables, (_, field) => listsAsBinding(field))
+
 function differs(node: SceneNode, source: SceneNode | undefined, field: string): boolean {
   if (!source) return true
   if (field === 'strokes') return !isEqual(paints(node.strokes), paints(source.strokes))
+  if (field === 'boundVariables') return !isEqual(listedBindings(node), listedBindings(source))
   return !isEqual(figmaValue(node, field), figmaValue(source, field))
+}
+
+/**
+ * What the layer's binding claims keep listed whatever the values: `boundVariables` while any
+ * binding Figma lists as one is claimed, even the component's own, and a field unbound in the
+ * instance, which keeps the value its variable gave it (desktop 126, live).
+ */
+function claimedBindingFields(recorded: ReadonlySet<string>, node: SceneNode): Set<string> {
+  const listed = new Set<string>()
+  for (const field of recorded) {
+    const binding = overriddenBindingField(field)
+    if (binding === null || !listsAsBinding(binding)) continue
+    listed.add('boundVariables')
+    if (!node.boundVariables[binding] && recorded.has(binding)) listed.add(binding)
+  }
+  return listed
 }
 
 /**
  * The fields recorded as edited on a node that still differ from its component layer, the one it
  * copies or, for an instance that is no copy, such as the instance itself or one placed in its
  * slot, its component. Its outermost instance records them, even when that is above the instance
- * listed. Figma lists a field as overridden only while it differs.
+ * listed. Figma lists a field as overridden only while it differs, but for what binding claims
+ * keep listed.
  */
 function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): string[] {
   const ownInstance = node.type === 'INSTANCE' && !isInstanceLayerId(node.id)
@@ -243,10 +273,12 @@ function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): stri
     node.id === root.id || ownInstance
       ? graph.getNode(node.componentId ?? '')
       : instanceLayerSource(graph, node)
-  const fields = [...overriddenFields(graph, node)]
+  const recorded = overriddenFields(graph, node)
+  const claimed = claimedBindingFields(recorded, node)
+  const fields = [...recorded]
   // The instance's own size counts once it differs, as a layer that grows it makes it.
   if (node.id === root.id) fields.push('width', 'height')
-  return uniq(fields).filter((field) => differs(node, source, field))
+  return uniq(fields).filter((field) => claimed.has(field) || differs(node, source, field))
 }
 
 /**
