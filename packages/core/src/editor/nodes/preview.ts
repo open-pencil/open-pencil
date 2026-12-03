@@ -9,6 +9,8 @@ import { restoredHuggedSize } from '#core/layout/apply'
 export interface NodePreview {
   readonly closed: boolean
   update: (id: string, changes: Partial<SceneNode>) => void
+  updateWith: (ids: readonly string[], write: () => void) => void
+  reset: () => void
   commit: () => void
   cancel: () => void
 }
@@ -57,6 +59,19 @@ export function createNodePreviewActions(
       node.source.editedFields = uniq([...node.source.editedFields, ...Object.keys(changes)])
     }
 
+    function restoreOriginals() {
+      for (const [id, previous] of originals) {
+        graph.updateNodePreview(id, structuredClone(previous))
+      }
+      for (const [id, fields] of editedBefore) {
+        const node = graph.getNode(id)
+        if (node) {
+          node.source.editedFields = fields
+        }
+      }
+      editedBefore.clear()
+    }
+
     function close() {
       closed = true
       for (const stop of subscriptions) stop()
@@ -69,12 +84,22 @@ export function createNodePreviewActions(
         return closed
       },
       update(id, changes) {
-        if (closed || graph !== ctx.graph || !graph.getNode(id)) return
-        targets.add(id)
+        preview.updateWith([id], () => updateNode(id, changes))
+      },
+      updateWith(ids, write) {
+        const present = ids.filter((id) => graph.getNode(id))
+        if (closed || graph !== ctx.graph || present.length === 0) {
+          return
+        }
+        for (const id of present) {
+          targets.add(id)
+        }
         endInteraction ??= ctx.beginInteractiveEdit()
         try {
-          assertNodeEditable(graph, id)
-          graph.runPreviewUpdates(() => updateNode(id, changes), capture)
+          for (const id of present) {
+            assertNodeEditable(graph, id)
+          }
+          graph.runPreviewUpdates(write, capture)
           ctx.requestRepaint()
         } catch (error) {
           preview.cancel()
@@ -123,15 +148,15 @@ export function createNodePreviewActions(
         // Publish the complete preview delta, including layout children and implicit edits.
         apply('after')
       },
+      reset() {
+        if (!closed) {
+          restoreOriginals()
+        }
+      },
       cancel() {
         if (closed) return
         close()
-        for (const [id, previous] of originals)
-          graph.updateNodePreview(id, structuredClone(previous))
-        for (const [id, fields] of editedBefore) {
-          const node = graph.getNode(id)
-          if (node) node.source.editedFields = fields
-        }
+        restoreOriginals()
         // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
         if (originals.size) ctx.requestRender()
       }
