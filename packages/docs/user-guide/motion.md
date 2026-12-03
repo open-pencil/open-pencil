@@ -35,7 +35,7 @@ Put the playhead where a change should land, then change the layer:
 - In the Motion tab, change its **Position**, **Scale**, **Rotation**, **Size**, **Opacity**, or **Corner radius**.
 - On the canvas, move it, or resize or turn a layer that has no children.
 
-Each change adds a keyframe at the playhead. The first time a field changes, it also keeps its old value in a keyframe at the layer's keyframe before, or at the start, so the field animates from where it was.
+Each change adds a keyframe at the playhead. The first time a field changes after the start, it also keeps its old value in a keyframe at the layer's keyframe before, or at the start, so the field animates from where it was. Changed at the start itself, the field takes the new value from there on.
 
 The diamond beside a row of the Motion tab keys every field of that row where they stand, such as both X and Y of **Position**. It is filled when the playhead is on a keyframe of the row; click it then to remove that keyframe.
 
