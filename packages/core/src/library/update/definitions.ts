@@ -1,4 +1,5 @@
 import { countBy, groupBy } from 'es-toolkit/array'
+import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
@@ -7,6 +8,7 @@ import {
   instanceLayerId,
   parseInstanceLayerId
 } from '@open-pencil/scene-graph/instances'
+import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
 import { instanceSwapPropertyIds, resolvedReferences } from '@open-pencil/scene-graph/transfer'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -219,7 +221,8 @@ function pairDefinitions(
  * Copies brought in are named after the revision's layers. The instances they sit in now draw the
  * document's components, whose layers their ids name instead, as their overrides' paths do, so
  * the sync keeps them, and what they show, rather than making new ones. `copyOf` finds the
- * document's copy of a revision layer inside a component, as those paths were resolved.
+ * document's copy of a revision layer inside a component, as those paths were resolved. Text
+ * links the update wrote to those copies follow them to their new ids.
  */
 function renameCopiedLayers(
   graph: SceneGraph,
@@ -238,7 +241,17 @@ function renameCopiedLayers(
     )
     if (id !== target.id) renames.set(target.id, id)
   }
+  if (renames.size === 0) return
   graph.renameNodes(renames)
+  for (const { target } of pairs) {
+    if (target.styleRuns.length === 0) continue
+    const styleRuns = remapStyleRunReferences(target.styleRuns, {
+      variable: (id) => id,
+      style: (id) => id,
+      node: (id) => renames.get(id) ?? id
+    })
+    if (!isEqual(styleRuns, target.styleRuns)) graph.updateNode(target.id, { styleRuns })
+  }
 }
 
 /**

@@ -219,6 +219,23 @@ describe('library definition updates', () => {
     expect(placed.width).toBe(24)
   })
 
+  test('points a text link at a layer inside a nested instance the revision adds', async () => {
+    const source = library()
+    const doc = await document(source.graph)
+    const badge = source.graph.createInstance(source.icon.id, source.button.id, { name: 'Badge' })
+    if (!badge) throw new Error('Expected the badge')
+    const glyph = layer(source.graph, badge.id, 'Glyph')
+    source.graph.updateNode(layer(source.graph, source.button.id, 'Label').id, {
+      styleRuns: [{ start: 0, length: 6, style: { hyperlink: { type: 'NODE', value: glyph.id } } }]
+    })
+    updateLibraryDefinitions(doc.graph, await revisionOf(source.graph))
+
+    const link = layer(doc.graph, doc.componentId, 'Label').styleRuns[0]?.style.hyperlink
+    const linked = link?.type === 'NODE' ? link.value : ''
+    const copied = layer(doc.graph, layer(doc.graph, doc.componentId, 'Badge').id, 'Glyph')
+    expect(linked).toBe(copied.id)
+  })
+
   test("points instance-swap properties at the document's copies of their components", async () => {
     const source = new SceneGraph()
     const page = source.getPages()[0]
