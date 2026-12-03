@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "blitz-dom"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
+source = "git+https://github.com/open-pencil/blitz?rev=93430b436dd7fb08f0f87af5e1aa40991b7ed385#93430b436dd7fb08f0f87af5e1aa40991b7ed385"
 dependencies = [
  "app_units",
  "atomic_refcell",
@@ -464,7 +464,7 @@ dependencies = [
 [[package]]
 name = "blitz-html"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
+source = "git+https://github.com/open-pencil/blitz?rev=93430b436dd7fb08f0f87af5e1aa40991b7ed385#93430b436dd7fb08f0f87af5e1aa40991b7ed385"
 dependencies = [
  "blitz-dom",
  "blitz-traits",
@@ -475,7 +475,7 @@ dependencies = [
 [[package]]
 name = "blitz-traits"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
+source = "git+https://github.com/open-pencil/blitz?rev=93430b436dd7fb08f0f87af5e1aa40991b7ed385#93430b436dd7fb08f0f87af5e1aa40991b7ed385"
 dependencies = [
  "atomic_refcell",
  "bitflags 2.13.2",
@@ -1138,7 +1138,7 @@ dependencies = [
 [[package]]
 name = "debug_timer"
 version = "0.1.3"
-source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
+source = "git+https://github.com/open-pencil/blitz?rev=93430b436dd7fb08f0f87af5e1aa40991b7ed385#93430b436dd7fb08f0f87af5e1aa40991b7ed385"
 
 [[package]]
 name = "defmt"
@@ -5574,9 +5574,9 @@ dependencies = [
 
 [[package]]
 name = "stylo"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bcaf37ee278f57db8274561000dd859cb94d82871fbfde34bbf3045914855376"
+checksum = "3b42955722cdfe8a394830450cb4087403e9e2fa00ec6148f8de599d56499fb3"
 dependencies = [
  "app_units",
  "arrayvec",
@@ -5609,6 +5609,7 @@ dependencies = [
  "selectors 0.43.0",
  "serde",
  "servo_arc 0.6.0",
+ "siphasher",
  "smallbitvec",
  "smallvec",
  "static_assertions",
@@ -5633,9 +5634,9 @@ dependencies = [
 
 [[package]]
 name = "stylo_atoms"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bda4fa668ec6d629dbb031f7ea4adda29f4a2fc7183a89ae57f0b2dcd72b558"
+checksum = "6047262913f7130dc4d1b726a963afaed5b9514e2794bfff9db55ad41840d453"
 dependencies = [
  "string_cache 0.11.0",
  "string_cache_codegen 0.11.2",
@@ -5643,9 +5644,9 @@ dependencies = [
 
 [[package]]
 name = "stylo_derive"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e9b573e308906d63eea0209657edb6579aec8ab9f0065f636264e653bd5c477"
+checksum = "80c0ca0ba37e60107bd5142c189f4309f0d455cb6e2ac282cbf9a08189be5f48"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -5656,9 +5657,9 @@ dependencies = [
 
 [[package]]
 name = "stylo_dom"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2314cdccd7c410b760eeaaaf1cb69b2077c8e3b35fb9d994f8396ee602ccaed4"
+checksum = "c8457a72ed85995d37aa3ed39b81b8521e4136813367e71db547ef95f1830916"
 dependencies = [
  "bitflags 2.13.2",
  "stylo_malloc_size_of",
@@ -5666,9 +5667,9 @@ dependencies = [
 
 [[package]]
 name = "stylo_malloc_size_of"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d346459a462f869a5b0a80170b0f84e89011e5f60f1cdab42248979c6b229931"
+checksum = "f78482ed9795b770ec8e6f87fa4e18f0eceb3a38017ac97733a486085a008c05"
 dependencies = [
  "app_units",
  "cssparser 0.38.0",
@@ -5686,9 +5687,9 @@ dependencies = [
 
 [[package]]
 name = "stylo_static_prefs"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54e6457da825822c818512048e8adcbb80d12a4dc7bd4f848495d54cdcb5aed6"
+checksum = "1af656aa33c06c184349a32eea4899c21b173960ffc433ec93ede79e8855dcbd"
 dependencies = [
  "toml 1.2.0+spec-1.1.0",
 ]
@@ -5696,7 +5697,7 @@ dependencies = [
 [[package]]
 name = "stylo_taffy"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
+source = "git+https://github.com/open-pencil/blitz?rev=93430b436dd7fb08f0f87af5e1aa40991b7ed385#93430b436dd7fb08f0f87af5e1aa40991b7ed385"
 dependencies = [
  "bitflags 2.13.2",
  "stylo",
@@ -5706,9 +5707,9 @@ dependencies = [
 
 [[package]]
 name = "stylo_traits"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44414414caccb82c06ff460ab36d2de9d92ffa49f3bcfd6cd9e2e3d287f64bb3"
+checksum = "d68758231e2315e2327b515fae960360a7161b54c570066d381ab8b61d3556e4"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
