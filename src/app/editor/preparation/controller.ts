@@ -177,7 +177,7 @@ export function createEditorPreparationController(
         reason: EditorPreparationCancelReason = 'user',
         replacingKind?: EditorPreparationKind
       ) => {
-        if (!isActive(id) || abort.signal.aborted) return
+        if (!isActive(id)) return
         supersededBy = replacingKind
         abort.abort()
         clear()

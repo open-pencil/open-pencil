@@ -5,7 +5,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session/create'
 import { toast } from '@/app/shell/ui'
-import { showImportedGraph } from '@/app/tabs/open/show'
+import { onTabDocumentShown, showImportedGraph } from '@/app/tabs/open/show'
 
 afterEach(() => {
   toast.toasts.value = []
@@ -60,6 +60,10 @@ test.each([
     return fitting.promise
   })
   const load = store.preparationController.begin({ kind: 'document-open' })
+  const shown: boolean[] = []
+  const { off } = onTabDocumentShown((editor) => {
+    shown.push(editor === store)
+  })
   store.onPreparationEvent('preparation:updated', (preparation) => {
     if (preparation.kind === 'page-switch' && preparation.phase === 'preparing-render') {
       store.preparationController.acknowledgePresentation(store.state)
@@ -76,7 +80,10 @@ test.each([
     const next = store.switchPage(page.id)
     expect(await showing).toBe(aborted ? undefined : failure)
     await next
+    // Checks made when a document opens still run once its page is handed over.
+    expect(shown).toEqual(aborted ? [true] : [])
   } finally {
+    off()
     fit.mockRestore()
     store.dispose()
   }

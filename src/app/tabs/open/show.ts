@@ -85,8 +85,9 @@ export const onTabDocumentReplaced = documentReplaced.on
 const documentShown = createEventHook<EditorStore>()
 
 /**
- * Hears a tab show a document it opened, once it is in, bound to where it is stored, and drawn,
- * so what checks a document on opening sees it as the person does.
+ * Hears a tab show a document it opened, once it is in, bound to where it is stored, and drawn
+ * or handed to a page switch that draws it, so what checks a document on opening sees it as the
+ * person does.
  */
 export const onTabDocumentShown = documentShown.on
 /**
@@ -127,11 +128,11 @@ export async function showImportedGraph(
       }
     })
     load?.signal.throwIfAborted()
-    void documentShown.trigger(store)
   } catch (error) {
     // The document and its source are already in the tab. The new page switch now presents it.
     if (load?.supersededBy !== 'page-switch' || !isAbortError(error)) throw error
   }
+  void documentShown.trigger(store)
 }
 
 /** Reports a failed open on its preparation, unless the open was cancelled. */
