@@ -1,5 +1,6 @@
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { specDriver } from '#tests/helpers/canvas/spec-driver'
 
 test('keeps recovery independent from cancelling an unsaved-document close', async ({
   browser,
@@ -105,41 +106,19 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
   const page = await context.newPage()
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
-  const blockSizes = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      const spec = store.graph
-        .getChildren(store.state.currentPageId)
-        .find((node) => node.type === 'SPEC')
-      if (!spec) return null
-      return store.graph.getChildren(spec.id).map((layer) => [layer.type, Math.round(layer.height)])
-    })
-  await page.evaluate(async () => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    await store.placeSpecMarkdown(
-      store.state.currentPageId,
-      { x: 0, y: 0 },
-      '# Checkout\n\nPay the **total** now, *please*.\n\n> Prices from billing.\n\n- [ ] Ship\n- [x] Pay\n\n```ts\nconst x = 1\n```\n'
-    )
-    store.clearSelection()
-  })
+  const spec = specDriver(() => page)
+  await spec.add(
+    '# Checkout\n\nPay the **total** now, *please*.\n\n> Prices from billing.\n\n- [ ] Ship\n- [x] Pay\n\n```ts\nconst x = 1\n```\n',
+    0,
+    0
+  )
   // Text lays out once its fonts load, so the sizes to compare are the ones it settles at: every
   // face ready and the sizes the same twice running.
-  const fontsReady = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const renderer = store?.renderer
-      if (!store || !renderer) return false
-      const texts = [...store.graph.getAllNodes()].filter((node) => node.type === 'TEXT')
-      return texts.every((node) => renderer.nodeFontReadiness(node) === 'ready')
-    })
-  let saved: Awaited<ReturnType<typeof blockSizes>> = null
+  let saved: Awaited<ReturnType<typeof spec.blockSizes>> = null
   await expect
     .poll(async () => {
       const previous = saved
-      saved = (await fontsReady()) ? await blockSizes() : null
+      saved = (await spec.fontsReady()) ? await spec.blockSizes() : null
       return saved !== null && JSON.stringify(saved) === JSON.stringify(previous)
     })
     .toBe(true)
@@ -157,7 +136,7 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
   const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
   await expect(kept).toHaveCount(1, { timeout: 30_000 })
   await kept.locator('[data-slot="trigger"]').click()
-  await expect.poll(blockSizes, { timeout: 30_000 }).toEqual(saved)
+  await expect.poll(() => spec.blockSizes(), { timeout: 30_000 }).toEqual(saved)
 
   await context.close()
 })

@@ -96,8 +96,11 @@ export function bindEditorClipboard(store: EditorStore) {
     const text = e.clipboardData?.getData('text/plain') ?? ''
     // Blocks copied from a Figma Spec paste as a spec of their Markdown, else as text.
     if (isFigmaSpecPaste({ html, text })) {
+      const pageId = store.state.currentPageId
       void (async () => {
         if (await pasteFigmaSpec(store, { html, text }, cursorPos)) return
+        // The text goes where the paste was made, never onto a page shown since.
+        if (store.state.currentPageId !== pageId) return
         await pasteWebClipboard(store, { html, text }, cursorPos)
       })()
       return

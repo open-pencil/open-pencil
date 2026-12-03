@@ -78,6 +78,8 @@ test("a collaborator's change arriving before typing here is recorded keeps the 
         const host = settledText(hostStore.graph, block.id)
         return host !== null && host === settledText(peerStore.graph, block.id)
       })
+      // Both edits reached the displayed text before either was recorded, and that text syncs
+      // whole, so the words kept are the host's; edits recorded apart merge in the test above.
       expect(getNodeOrThrow(hostStore.graph, block.id).text).toContain('Please')
     },
     { bindGraphEvents: true }

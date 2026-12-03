@@ -29,6 +29,12 @@ export function tokenOf(style: Style): string | null {
   return style.boundVariables?.[SPEC_TOKEN_FIELD] ?? null
 }
 
+/**
+ * What a token whose value is empty draws: a word joiner, which shows nothing and takes no room,
+ * so the token keeps characters of its own and an edit of its block keeps it.
+ */
+export const EMPTY_TOKEN = '\u2060'
+
 /** The swatch a colour token shows before its value. */
 export const TOKEN_SWATCH = '●'
 
@@ -70,7 +76,7 @@ export function specTokenSegments(
     const variable = found.value
     const bound = { ...style, boundVariables: { [SPEC_TOKEN_FIELD]: variable.id } }
     const { text, color } = tokenValue(graph, variable, nodeId)
-    if (!color) return [{ text, style: bound }]
+    if (!color) return [{ text: text || EMPTY_TOKEN, style: bound }]
     const swatch: Style = {
       ...bound,
       fills: [{ type: 'SOLID', color: { ...color, a: 1 }, opacity: color.a, visible: true }]
@@ -91,7 +97,7 @@ export interface SpecTokenWriting {
 
 /** The characters one occurrence of a token draws, as `specTokenSegments` draws them. */
 function tokenShows(value: TokenValue): string {
-  return value.color ? `${TOKEN_SWATCH}\u2009${value.text}` : value.text
+  return value.color ? `${TOKEN_SWATCH}\u2009${value.text}` : value.text || EMPTY_TOKEN
 }
 
 /**

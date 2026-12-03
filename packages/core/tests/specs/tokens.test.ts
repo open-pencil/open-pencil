@@ -254,9 +254,27 @@ test('a token that drew nothing draws again once its variable has a value', asyn
   const strings = graph.createCollection('Strings')
   const label = graph.createVariable('label', 'STRING', strings.id, '')
   await renderSpecMarkdown(graph, spec.id, 'Label: :token{name="label"}.\n')
-  expect(graph.getChildren(spec.id)[0].text).toBe('Label: .')
+  const [text] = graph.getChildren(spec.id)
+  expect(text.text).toBe('Label: \u2060.')
+  // Typed into, the block keeps the token that draws nothing.
+  graph.updateNode(text.id, { text: `${text.text} Done.` })
+  expect(await readSpecMarkdown(graph, spec)).toBe('Label: :token{name="label"}. Done.\n')
   graph.willChangeVariable(label.id)
   for (const mode of Object.keys(label.valuesByMode)) label.valuesByMode[mode] = 'Pay'
   expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
   expect(graph.getChildren(spec.id)[0].text).toBe('Label: Pay.')
+})
+
+test('a tokens table draws again when only a swatch would change', async () => {
+  const { graph, spec, primary } = tokenGraph()
+  await renderSpecMarkdown(graph, spec.id, '::tokens{collection="Colors"}\n::\n')
+  // The colour is replaced by text that reads the same, which draws no swatch.
+  graph.removeVariable(primary.id)
+  graph.createVariable('color/primary', 'STRING', primary.collectionId, '#3366FF')
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+  const [table] = graph.getChildren(spec.id)
+  const swatches = [...graph.getAllNodes()].filter(
+    (node) => node.type === 'RECTANGLE' && graph.isDescendant(node.id, table.id)
+  )
+  expect(swatches).toEqual([])
 })

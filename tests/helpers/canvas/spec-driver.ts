@@ -86,6 +86,32 @@ export function specDriver(page: () => Page) {
       )
     },
 
+    /** Probe: the type and rounded height of each block of the page's first spec; null for none. */
+    blockSizes(): Promise<[string, number][] | null> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const spec = store.graph
+          .getChildren(store.state.currentPageId)
+          .find((node) => node.type === 'SPEC')
+        if (!spec) return null
+        return store.graph
+          .getChildren(spec.id)
+          .map((layer): [string, number] => [layer.type, Math.round(layer.height)])
+      })
+    },
+
+    /** Probe: whether every text's faces are ready on the canvas, so its layout has settled. */
+    fontsReady(): Promise<boolean> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        const renderer = store?.renderer
+        if (!store || !renderer) return false
+        const texts = [...store.graph.getAllNodes()].filter((node) => node.type === 'TEXT')
+        return texts.every((node) => renderer.nodeFontReadiness(node) === 'ready')
+      })
+    },
+
     /** Probe: the page point of a spec block's first line, `x` units in from its left. */
     blockPoint(specId: string, index: number, x = 40): Promise<Vector> {
       return page().evaluate(

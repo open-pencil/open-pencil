@@ -17,6 +17,7 @@ import {
   queueSpecBlocks,
   recordBlockMarkdown,
   redrawSpecBlock,
+  rebaseEdit,
   specBlockOf,
   specBlockState
 } from '#core/specs'
@@ -61,11 +62,17 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
     recording.set(layerId, (recording.get(layerId) ?? 0) + 1)
     try {
       const shown = specBlockState(graph, layer)
-      const source = await blockLayerMarkdown(graph, layer)
+      const base = readSpecBlock(layer)?.source ?? ''
+      const typed = await blockLayerMarkdown(graph, layer)
       const current = graph.getNode(layerId)
       // A block changed again meanwhile was scheduled again, and that pass records it.
       if (ctx.graph !== graph || !current || !isEqual(specBlockState(graph, current), shown)) return
+      // A collaborator's typing that arrived meanwhile stays: the typing here is made again on it,
+      // and the block draws both once this pass ends.
+      const arrived = readSpecBlock(current)?.source ?? base
+      const source = rebaseEdit(base, typed, arrived)
       graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
+      if (source !== typed) waiting.add(layerId)
     } finally {
       const left = (recording.get(layerId) ?? 1) - 1
       if (left > 0) recording.set(layerId, left)
