@@ -1,12 +1,12 @@
+// The values instance overrides hold: what a layer shows, in its component's own space.
 import type { SceneGraph } from '#scene-graph/graph'
 import { scaleFieldValue } from '#scene-graph/scaling/node'
 import type { SceneNode } from '#scene-graph/types'
 import { scaleVariableBindingUnits } from '#scene-graph/variables/units'
 
-// The values instance overrides hold: what a layer shows, in its component's own space.
 import { isRecord } from '@open-pencil/std/records'
 
-import { INSTANCE_OVERRIDE_FIELDS } from '../fields'
+import { appliesRecordedValue } from '../fields'
 import { instanceLayerId, parseOverridePathKey } from '../layer-ids'
 import {
   claimsEveryBinding,
@@ -51,17 +51,6 @@ export function appliedOverrideValue<K extends keyof SceneNode>(
 }
 
 /**
- * Fields whose recorded value a copy does not take: its size follows from layout and
- * constraints once it is placed, and its bindings are kept or followed binding by binding
- * (`syncBindingFields`).
- */
-const UNAPPLIED_FIELDS: ReadonlySet<string> = new Set(['width', 'height', 'boundVariables'])
-
-const APPLIED_FIELDS: ReadonlySet<string> = new Set(
-  INSTANCE_OVERRIDE_FIELDS.filter((field) => !UNAPPLIED_FIELDS.has(field))
-)
-
-/**
  * Bound fields whose recorded value wins over their variable: an outer instance's edit of bound
  * text or visibility holds as a sync keeps it.
  */
@@ -82,7 +71,7 @@ export function overrideValueChanges(
   const changes: Partial<SceneNode> = {}
   if (overridden.size === 0) return changes
   for (const [field, value] of overridden) {
-    if (value === undefined || !APPLIED_FIELDS.has(field)) continue
+    if (value === undefined || !appliesRecordedValue(field)) continue
     if (kept(field)) continue
     if (Object.hasOwn(boundVariables, field) && !OVERRIDING_BOUND_FIELDS.has(field)) continue
     const key = field as keyof SceneNode

@@ -31,7 +31,7 @@ import { keepOwnContentSize } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
 import { groupCopyRemovals, type CopyRemovals } from './copies'
 import { canCreateInstance } from './cycles'
-import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_ROOT_SYNC_PROPS } from './fields'
+import { INSTANCE_ROOT_SYNC_PROPS, isOverridableField } from './fields'
 import { parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import {
@@ -106,11 +106,20 @@ export {
 } from './overrides/values'
 export { walkInstanceSources } from './source-walk'
 export {
+  appliesRecordedValue,
+  INSTANCE_FIELDS,
   INSTANCE_FOLLOWED_FIELDS,
   INSTANCE_OVERRIDE_FIELDS,
   INSTANCE_SYNC_FIELDS,
   INSTANCE_SYNC_PROPS,
-  INSTANCE_SYNC_TEXT_PROPS
+  instanceFieldOwner,
+  instanceFieldSpec,
+  isOverridableField,
+  overrideClaim,
+  type InstanceField,
+  type InstanceFieldSpec,
+  type OverridableField,
+  type OverrideClaim
 } from './fields'
 
 export function copyInstanceComponentProps(component: SceneNode): Partial<SceneNode> {
@@ -221,10 +230,7 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
 
 /** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
 function isAdoptedField(field: string): boolean {
-  return (
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
-    overriddenBindingField(field) !== null
-  )
+  return isOverridableField(field) || overriddenBindingField(field) !== null
 }
 
 /**
@@ -566,11 +572,7 @@ function writeOverrideValues(
 
   const changed: [string, unknown][] = []
   for (const field of uniq([...fields])) {
-    if (
-      !(INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) &&
-      overriddenBindingField(field) === null
-    )
-      continue
+    if (!isOverridableField(field) && overriddenBindingField(field) === null) continue
     const recorded = hasOverrideAt(owner.instanceOverrides, path, field)
     if (!recorded && !claim) continue
     const value = layerOverrideValue(node, field)
