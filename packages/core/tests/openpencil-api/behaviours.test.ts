@@ -218,6 +218,32 @@ describe('listing roles', () => {
     })
   })
 
+  test('the handle setBehaviour returns for a variant lists that variant’s layers', async () => {
+    const { graph, result } = await run(`
+      const set = figma.currentPage.findOne((node) => node.name === 'Switch')
+      const [off, on] = set.children
+      const content = figma.createFrame()
+      content.name = 'Content'
+      off.appendChild(content)
+      const onContent = figma.createFrame()
+      onContent.name = 'Content'
+      on.appendChild(onContent)
+      openpencil.setBehaviour(set, 'dropdownMenu').bindPart('content', content)
+      return { on: on.id, content: content.id, onContent: onContent.id }
+    `)
+    const ids = result as { on: string; content: string; onContent: string }
+    // The On variant's Content serves the same slot, so each variant has a listing of its own.
+    graph.updateNode(ids.onContent, {
+      componentPropertyReferences: graph.getNode(ids.content)?.componentPropertyReferences
+    })
+    const listed = await compileScript(`
+      const on = figma.getNodeById('${ids.on}')
+      const spec = openpencil.getBehaviour(on).toJSON()
+      return openpencil.setBehaviour(on, spec).listing?.variant
+    `)(new FigmaAPI(graph))
+    expect(listed).toBe(ids.on)
+  })
+
   test('a layer outside a listing, or an unknown role, fails with why', async () => {
     const { result } = await run(`
       ${MENU}

@@ -267,11 +267,13 @@ export function setBehaviour(
   ref: NodeRef,
   spec: BehaviourKind | BehaviourSpec
 ): BehaviourHandle {
-  const owner = ownerOf(graph, ref)
+  const node = nodeOf(graph, ref)
+  const owner = ownerOf(graph, node)
   const behaviour =
     typeof spec === 'string' ? emptyBehaviour(spec) : behaviourFromSpec(graph, owner, spec)
   graph.updateNode(owner.id, { pluginData: withBehaviour(owner, behaviour) })
-  return new BehaviourHandle(graph, owner.id)
+  // A variant's handle reads its own listing, as getBehaviour's does.
+  return new BehaviourHandle(graph, owner.id, owner.id === node.id ? undefined : node.id)
 }
 
 /** What a layer can be in its menu's or select's listing: an item, or a group, label, or separator. */

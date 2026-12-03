@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { readListingPart, withListingPart } from '@open-pencil/scene-graph/behaviours'
 import {
   colorToFill,
   getNodeOkHCLPayloads,
@@ -148,5 +149,28 @@ describe('content marks in instance sync', () => {
       readIcon(must(graph.getChildren(graph.getChildren(instance.id)[0].id)[0], 'icon'))?.name
     expect(iconIn(owned)).toBe('lucide:home')
     expect(iconIn(plain)).toBe('lucide:star')
+  })
+
+  test('a nested instance swapped to another component keeps its marks but its listing role', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const star = graph.createNode('COMPONENT', page, { name: 'Star' })
+    const heart = graph.createNode('COMPONENT', page, { name: 'Heart' })
+    const menu = graph.createNode('COMPONENT', page, { name: 'Menu' })
+    const entry = must(graph.createInstance(star.id, menu.id), 'entry')
+    mark(graph, entry, (node) => ({ pluginData: withIcon(node, { name: 'lucide:star' }) }))
+    const instance = must(graph.createInstance(menu.id, page), 'instance')
+    const copy = must(graph.getChildren(instance.id)[0], 'copy')
+    graph.swapInstanceComponent(copy.id, heart.id)
+    mark(graph, copy, (node) => ({ pluginData: withIcon(node, { name: 'lucide:heart' }) }))
+
+    mark(graph, entry, (node) => ({ pluginData: withIcon(node, { name: 'lucide:sun' }) }))
+    mark(graph, entry, (node) => ({ pluginData: withListingPart(node, 'label') }))
+    graph.syncInstances(menu.id)
+
+    const swapped = must(graph.getNode(copy.id), 'swapped copy')
+    expect(swapped.componentId).toBe(heart.id)
+    expect(readIcon(swapped)?.name).toBe('lucide:heart')
+    expect(readListingPart(swapped)).toBe('label')
   })
 })
