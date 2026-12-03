@@ -18,6 +18,11 @@ test.afterEach(async () => {
 
 test('a popover opens on its trigger, and closes on Escape and on a press outside it', async () => {
   const { screen, trigger, apple } = await previewed('popover')
+  // A trigger drawn as a frame is a button to assistive technology.
+  await expect(screen.getByRole('button', { name: 'Pick a fruit' })).toHaveAttribute(
+    'aria-haspopup',
+    'dialog'
+  )
   await expect(apple).toBeHidden()
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
@@ -129,4 +134,44 @@ test('a dialog dims its frame behind it while open, and Escape closes it', async
   await editor.page.keyboard.press('Escape')
   await expect(backdrop).toHaveCount(0)
   await expect(apple).toBeHidden()
+})
+
+test('Escape closes a select open in a dialog, and leaves the dialog open', async () => {
+  const select = await createOverlay(editor.page, 'select')
+  const dialog = await createOverlay(editor.page, 'dialog')
+  // The dialog's content holds the select, drawn in both variants as the content is.
+  await editor.page.evaluate(
+    ({ selectFrame, dialogFrame }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const { graph } = store
+      const mainOf = (frame: string) => {
+        const [instance] = graph.getChildren(frame)
+        const main = instance && graph.getNode(instance.componentId ?? '')
+        if (!main) throw new Error('No instance')
+        return main
+      }
+      const closedSelect = mainOf(selectFrame)
+      const dialogSet = graph.getNode(mainOf(dialogFrame).parentId ?? '')
+      if (!dialogSet) throw new Error('No dialog set')
+      for (const variant of graph.getChildren(dialogSet.id)) {
+        const content = graph.getChildren(variant.id).find((child) => child.name === 'Content')
+        if (content) graph.createInstance(closedSelect.id, content.id)
+      }
+      graph.deleteNode(selectFrame)
+    },
+    { selectFrame: select.frameId, dialogFrame: dialog.frameId }
+  )
+  await editor.canvas.waitForRender()
+  await startPreview(editor.page)
+  const screen = island(editor.page, dialog.frameId)
+  await screen.locator('[aria-haspopup="dialog"]').click()
+  await expect(screen.getByRole('dialog')).toBeVisible()
+  await screen.locator('[aria-haspopup="listbox"]').click()
+  await expect(screen.getByRole('listbox')).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  await expect(screen.getByRole('listbox')).toBeHidden()
+  await expect(screen.getByRole('dialog')).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  await expect(screen.getByRole('dialog')).toBeHidden()
 })

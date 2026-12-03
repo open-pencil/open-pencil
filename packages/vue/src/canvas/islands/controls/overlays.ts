@@ -116,6 +116,8 @@ const OverlayRoot = defineComponent({
     useOverlayOpen(() => props.open)
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !props.open) return
+      // An overlay open inside this one, such as a select in a dialog, closes first, alone.
+      if (element.value?.querySelector(`${OVERLAY}[data-state="open"]`)) return
       refocusTrigger(element.value)
       props.close()
     })
@@ -133,6 +135,13 @@ const OverlayRoot = defineComponent({
       )
   }
 })
+
+/** Whether a layer holds another control, such as a Button in a trigger frame. */
+function holdsControl(island: IslandRenderContext, path: string): boolean {
+  for (const [layer, role] of island.roles)
+    if (role.type === 'root' && layer.startsWith(`${path}/`)) return true
+  return false
+}
 
 /** Whether an overlay lists items to choose, which the arrows open it on and move among. */
 const listsOptions = (control: ControlModel) =>
@@ -230,10 +239,14 @@ export function overlayPart(
           }
         }
     // The trigger also shows the overlay's own hover, pressed, and focus states.
+    // A trigger drawn as a frame is a button, taking focus so keys reach its overlay; one that
+    // holds a control, such as a Button, leaves focus and the button's role to it.
+    const frame = holdsControl(island, control.parts.trigger)
+      ? {}
+      : { tabindex: off ? -1 : 0, role: 'button' }
     return base({
       props: mergeProps(interaction(state), events, {
-        // A trigger drawn as a frame takes focus as a button does, so keys reach its overlay.
-        tabindex: off ? -1 : 0,
+        ...frame,
         'aria-expanded': open,
         'aria-haspopup': CONTENT_ROLES[control.kind] ?? 'dialog',
         'data-state': open ? 'open' : 'closed'
