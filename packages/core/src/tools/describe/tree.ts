@@ -1,5 +1,7 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import { nodeNotFound } from '#core/tools/schema'
+
 import { detectIssues } from './issues'
 import type { DescribeIssue } from './issues'
 import { detectRole } from './roles'
@@ -47,7 +49,7 @@ export function describeOneNode(
   gridSize: number
 ): Record<string, unknown> {
   const raw = graph.getNode(nodeId)
-  if (!raw) return { id: nodeId, error: `Node "${nodeId}" not found` }
+  if (!raw) return { id: nodeId, ...nodeNotFound(nodeId) }
 
   const role = detectRole(raw)
   const visual = describeVisual(raw, graph)

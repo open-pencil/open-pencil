@@ -7,7 +7,7 @@ import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { computeContentBounds, type RGBAImage } from '#core/io/formats/raster'
 import { findPageId } from '#core/io/subgraph'
-import { nodeComparisonInputSchema, toolNumber, defineTool } from '#core/tools/schema'
+import { nodeComparisonInputSchema, toolNumber, defineTool, nodeNotFound } from '#core/tools/schema'
 import { boundedRasterScale, rasterScaleInputs } from '#core/tools/vector/export'
 
 /** pixelmatch paints mismatches in this color over a faded grayscale copy of the source. */
@@ -94,8 +94,8 @@ export const diffVisual = defineTool({
       return { error: 'Visual diff is not available in this environment' }
     }
     const fromNode = graphOf(figma).getNode(args.from)
-    if (!fromNode) return { error: `Node "${args.from}" not found` }
-    if (!graphOf(figma).getNode(args.to)) return { error: `Node "${args.to}" not found` }
+    if (!fromNode) return nodeNotFound(args.from)
+    if (!graphOf(figma).getNode(args.to)) return nodeNotFound(args.to)
 
     const fromBounds = computeContentBounds(graphOf(figma), [args.from])
     const toBounds = computeContentBounds(graphOf(figma), [args.to])
