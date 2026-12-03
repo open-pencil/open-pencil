@@ -814,3 +814,7 @@ zh-cn:slides.sizeStandard
 de:panels.spec
 de:tools.spec
 de:panels.specBlock
+de:panels.specTokens
+es:panels.specTokens
+fr:panels.specTokens
+pt-br:panels.specTokens
