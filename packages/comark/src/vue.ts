@@ -81,12 +81,15 @@ export function specElements(bundle: SpecBundle): Record<string, Component> {
   const instance = defineComponent({
     name: 'SpecInstance',
     inheritAttrs: false,
-    props: { component: { type: String as PropType<string>, default: '' } },
+    // Left out, as an instance written with `of` leaves it, so its key is the one Core wrote.
+    props: { component: { type: String as PropType<string | undefined>, default: undefined } },
     setup(props, { attrs }) {
       return () => {
+        const named = props.component ?? attrs.of ?? attrs.componentId
+        const label = typeof named === 'string' ? named : ''
         const src = bundle.instances[instanceKey({ ...attrs, component: props.component })]
-        if (!src) return h('code', { class: SPEC_CLASSES.missing }, props.component)
-        return h('img', { class: SPEC_CLASSES.instance, src, alt: props.component })
+        if (!src) return h('code', { class: SPEC_CLASSES.missing }, label)
+        return h('img', { class: SPEC_CLASSES.instance, src, alt: label })
       }
     }
   })

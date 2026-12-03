@@ -53,12 +53,17 @@ export function findLiveCommentThread(
  * block, as a spec's blocks move as the blocks above them change.
  */
 function commentLayer(graph: SceneGraph, node: SceneNode, pageId: string): SceneNode {
+  // A spec keeps its comments wherever it sits, nested in a frame or not.
+  const spec = graph.closest(node.id, (layer) => layer.type === 'SPEC')
+  if (spec) {
+    if (spec.id === node.id) return spec
+    return graph.closest(node.id, (layer) => layer.parentId === spec.id) ?? spec
+  }
   const isSection = (id: string | null) => !!id && graph.getNode(id)?.type === 'SECTION'
-  const top =
+  return (
     graph.closest(node.id, (layer) => layer.parentId === pageId || isSection(layer.parentId)) ??
     node
-  if (top.type !== 'SPEC' || top.id === node.id) return top
-  return graph.closest(node.id, (layer) => layer.parentId === top.id) ?? top
+  )
 }
 
 /**

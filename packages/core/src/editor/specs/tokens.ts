@@ -10,10 +10,11 @@ import { redrawSpecTokens } from '#core/specs'
  * the text being typed into is left alone until the next change.
  */
 export function createSpecTokenSync(ctx: EditorContext) {
-  let scheduled = false
+  /** The graph a redraw is queued for, so a replaced document's queued pass never blocks the next. */
+  let scheduled: SceneGraph | null = null
 
   async function redraw(graph: SceneGraph) {
-    scheduled = false
+    if (scheduled === graph) scheduled = null
     if (ctx.graph !== graph) return
     const specs = [...graph.getAllNodes()].filter((node) => node.type === 'SPEC')
     if (specs.length === 0) return
@@ -34,8 +35,8 @@ export function createSpecTokenSync(ctx: EditorContext) {
       before: () => undefined,
       created: () => undefined,
       beforeRecord: () => {
-        if (scheduled) return
-        scheduled = true
+        if (scheduled === graph) return
+        scheduled = graph
         // The record changes right after it reports, so the values are read once it has.
         setTimeout(() => void redraw(graph), 0)
       }

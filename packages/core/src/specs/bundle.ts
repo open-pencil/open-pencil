@@ -15,7 +15,7 @@ import { lookupVariable, resolveVariableForNode } from '@open-pencil/scene-graph
 
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
-import { componentProps, readSpecMarkdown } from './layers'
+import { blockLayerMarkdown, componentProps, readSpecMarkdown } from './layers'
 import { parseSpecBlock, parseSpecBlocks } from './parse'
 import { tokenValueOf, type TokenValue } from './tokens/inline'
 import { SPEC_TOKENS_COMPONENT, tokenTable } from './tokens/table'
@@ -51,34 +51,42 @@ export async function exportSpecBundle(
     block.node ? [block.node] : []
   )
 
-  const tokens: Record<string, SpecBundleValue> = {}
-  for (const token of elementsNamed(trees, 'token')) {
+  // Built as entries, so a name such as `__proto__` is a key like any other.
+  const tokens = elementsNamed(trees, 'token').flatMap((token): [string, SpecBundleValue][] => {
     const name = markdownAttribute(token, 'name')
     const found = name ? lookupVariable(graph, name) : null
-    if (!name || found?.kind !== 'found') continue
+    if (!name || found?.kind !== 'found') return []
     const value = resolveVariableForNode(graph, spec.id, found.value.id)
-    tokens[name] = bundleValue(tokenValueOf(found.value, value))
-  }
+    return [[name, bundleValue(tokenValueOf(found.value, value))]]
+  })
 
-  const tables: Record<string, SpecBundleTable> = {}
-  for (const block of elementsNamed(trees, SPEC_TOKENS_COMPONENT)) {
-    const collection = markdownAttribute(block, 'collection')
-    const table = collection ? tokenTable(graph, collection) : null
-    if (!collection || !table) continue
-    tables[collection] = {
-      name: table.name,
-      modes: table.modes,
-      rows: table.rows.map((row) => ({ name: row.name, values: row.values.map(bundleValue) }))
+  const tables = elementsNamed(trees, SPEC_TOKENS_COMPONENT).flatMap(
+    (block): [string, SpecBundleTable][] => {
+      const collection = markdownAttribute(block, 'collection')
+      const table = collection ? tokenTable(graph, collection) : null
+      if (!collection || !table) return []
+      const rows = table.rows.map((row) => ({
+        name: row.name,
+        values: row.values.map(bundleValue)
+      }))
+      return [[collection, { name: table.name, modes: table.modes, rows }]]
     }
-  }
+  )
 
-  const instances: Record<string, string> = {}
+  // Each instance is keyed by the Markdown the bundle carries for it, which follows its edits.
+  const instances: [string, string][] = []
   for (const { layer, block } of specBlockLayers(graph, spec)) {
     if (block.kind !== 'instance' || layer.type !== 'INSTANCE') continue
-    const { node } = await parseSpecBlock(block.source)
+    const { node } = await parseSpecBlock(await blockLayerMarkdown(graph, layer))
     const png = node ? await image(layer.id) : null
-    if (node && png) instances[instanceKey(componentProps(node))] = imageDataURL(png)
+    if (node && png) instances.push([instanceKey(componentProps(node)), imageDataURL(png)])
   }
 
-  return { format: SPEC_BUNDLE_FORMAT, markdown, tokens, tables, instances }
+  return {
+    format: SPEC_BUNDLE_FORMAT,
+    markdown,
+    tokens: Object.fromEntries(tokens),
+    tables: Object.fromEntries(tables),
+    instances: Object.fromEntries(instances)
+  }
 }

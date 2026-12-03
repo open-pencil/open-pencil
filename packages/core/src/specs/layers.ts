@@ -444,7 +444,8 @@ function editedTree(
   if (!SPEC_PROSE_KINDS.has(block.kind)) return null
   if (drawsAs(text, proseFields(node, specTokenSegments(graph, layer.parentId ?? layer.id))))
     return null
-  return textBlock({ ...text, tokenRef: specTokenRef(graph) }, node)
+  const tokenRef = specTokenRef(graph, layer.parentId ?? layer.id)
+  return textBlock({ ...text, tokenRef }, node)
 }
 
 /**
@@ -574,4 +575,22 @@ export async function redrawSpecBlock(
   if (drawsAs(current, fields)) return false
   write(() => graph.updateNode(current.id, pick(fields, TEXT_FIELDS)))
   return true
+}
+
+/**
+ * Draws `layer`'s static block again as a new layer in its place, as a token table does once the
+ * collection it names appears or goes; null for an instance block, which loads what it draws.
+ */
+export function replaceBlockLayer(
+  graph: SceneGraph,
+  spec: SceneNode,
+  layer: SceneNode,
+  block: ParsedSpecBlock
+): SceneNode | null {
+  const index = spec.childIds.indexOf(layer.id)
+  const fresh = appendSpecBlock(graph, spec, block)
+  if (!fresh) return null
+  graph.insertChildAt(fresh.id, spec.id, index)
+  graph.deleteNode(layer.id)
+  return fresh
 }

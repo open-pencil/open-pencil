@@ -144,7 +144,7 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
         <PanelItemRow v-for="token in tokens" :key="token.id" data-property="spec-token">
           <FillSwatch
             v-if="token.color"
-            :fill="{ type: 'SOLID', visible: true, opacity: token.color.a, color: token.color }"
+            :fill="{ type: 'SOLID', visible: true, opacity: 1, color: token.color }"
             :ui="{ root: 'size-3.5 shrink-0 rounded-sm' }"
           />
           <icon-lucide-diamond v-else class="size-3.5 shrink-0 text-muted" />

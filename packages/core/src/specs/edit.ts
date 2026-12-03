@@ -63,7 +63,7 @@ export function proseBlock(graph: SceneGraph, layer: SceneNode): ProseBlock | nu
   if (!block || !SPEC_PROSE_KINDS.has(block.kind) || layer.type !== 'TEXT') return null
   const spec = layer.parentId ? graph.getNode(layer.parentId) : undefined
   if (spec?.type !== 'SPEC') return null
-  const text = { ...layer, tokenRef: specTokenRef(graph) }
+  const text = { ...layer, tokenRef: specTokenRef(graph, spec.id) }
   return { layer, block, text, index: spec.childIds.indexOf(layer.id) }
 }
 

@@ -96,4 +96,14 @@ describe('document comments', () => {
     expect(anchor).toMatchObject({ nodeId: block.id, offsetX: 20, offsetY: 15 })
     expect(commentAnchor(graph, page.id, { x: 5, y: 5 }, spec).nodeId).toBe(spec.id)
   })
+
+  test('a pin in a spec nested in a frame is kept on its block too', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const frame = graph.createNode('FRAME', page.id, { x: 0, y: 0, width: 800, height: 600 })
+    const spec = graph.createNode('SPEC', frame.id, { x: 10, y: 10, width: 400, height: 300 })
+    const block = graph.createNode('FRAME', spec.id, { x: 20, y: 100, width: 360, height: 60 })
+    expect(commentAnchor(graph, page.id, { x: 40, y: 120 }, block).nodeId).toBe(block.id)
+    expect(commentAnchor(graph, page.id, { x: 40, y: 20 }, spec).nodeId).toBe(spec.id)
+  })
 })

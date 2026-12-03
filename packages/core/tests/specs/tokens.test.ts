@@ -164,3 +164,99 @@ test('a spec bundle carries its Markdown, token values, tables, and instance ima
     instances: { [instanceKey({ component: 'Badge' })]: imageDataURL(Uint8Array.from([1, 2, 3])) }
   })
 })
+
+test('a spec bundle keys a token named __proto__ and an instance by its Markdown now', async () => {
+  const { graph, spec } = tokenGraph()
+  const colors = graph.getLiveCollections()[0]
+  graph.createVariable('__proto__', 'FLOAT', colors.id, 4)
+  graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Badge',
+    x: 900,
+    width: 40,
+    height: 20
+  })
+  await renderSpecMarkdown(
+    graph,
+    spec.id,
+    ':token{name="__proto__"}\n\n::instance{component="Badge"}\n::\n'
+  )
+  const instance = graph.getChildren(spec.id)[1]
+  graph.updateNode(instance.id, { name: 'Renamed' })
+  const bundle = await exportSpecBundle(graph, spec, async () => Uint8Array.from([1]))
+  expect(Object.keys(bundle.tokens)).toEqual(['__proto__'])
+  const [key] = Object.keys(bundle.instances)
+  expect(bundle.markdown).toContain('Renamed')
+  expect(key).toContain('Renamed')
+})
+
+test('adjacent tokens, typing inside a token, and a bold token are written back as they read', async () => {
+  const { graph, spec } = tokenGraph()
+  const markdown = 'Gap :token{name="gap"}:token{name="gap"} and **:token{name="gap"}**.\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  const [text] = graph.getChildren(spec.id)
+  expect(text.text).toBe('Gap 88 and 8.')
+  // A word typed at the end keeps every token, adjacent ones and the bold one alike.
+  graph.updateNode(text.id, { text: `${text.text} Done.` })
+  expect(await readSpecMarkdown(graph, spec)).toBe(
+    'Gap :token{name="gap"}:token{name="gap"} and **:token{name="gap"}**. Done.\n'
+  )
+})
+
+test('words typed inside a token are written after it, the token kept whole', async () => {
+  const { graph, spec, primary } = tokenGraph()
+  await renderSpecMarkdown(graph, spec.id, 'Use :token{name="color/primary"} now.\n')
+  const [text] = graph.getChildren(spec.id)
+  // `x` typed in the middle of `● #3366FF`, splitting its run in two around unbound characters.
+  const at = text.text.indexOf('#33') + 3
+  const bound = { boundVariables: { characters: primary.id } }
+  graph.updateNode(text.id, {
+    text: `${text.text.slice(0, at)}x${text.text.slice(at)}`,
+    styleRuns: [
+      { start: 4, length: at - 4, style: bound },
+      { start: at + 1, length: text.text.length - at - ' now.'.length, style: bound }
+    ]
+  })
+  expect(await readSpecMarkdown(graph, spec)).toBe('Use :token{name="color/primary"}x now.\n')
+})
+
+test('a token is written by ID when its name now finds another variable', async () => {
+  const { graph, spec, primary } = tokenGraph()
+  await renderSpecMarkdown(graph, spec.id, 'Use :token{name="color/primary"}.\n')
+  const [text] = graph.getChildren(spec.id)
+  graph.willChangeVariable(primary.id)
+  primary.name = 'color/old'
+  graph.createVariable(
+    'color/old',
+    'COLOR',
+    graph.getLiveCollections()[1]?.id ?? primary.collectionId
+  )
+  graph.updateNode(text.id, { text: `${text.text} Now.` })
+  expect(await readSpecMarkdown(graph, spec)).toBe(`Use :token{name="Colors/color/old"}. Now.\n`)
+})
+
+test('a tokens table draws once its collection appears, and as Markdown once it goes', async () => {
+  const { graph, spec } = tokenGraph()
+  const markdown = '::tokens{collection="Later"}\n::\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  expect(graph.getChildren(spec.id)[0].type).toBe('TEXT')
+  const later = graph.createCollection('Later')
+  graph.createVariable('size', 'FLOAT', later.id, 2)
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+  expect(graph.getChildren(spec.id)[0].type).toBe('FRAME')
+  graph.removeCollection(later.id)
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+  expect(graph.getChildren(spec.id)[0]?.text).toBe('::tokens{collection="Later"}\n::')
+  expect(await readSpecMarkdown(graph, spec)).toBe(markdown)
+})
+
+test('a token that drew nothing draws again once its variable has a value', async () => {
+  const { graph, spec } = tokenGraph()
+  const strings = graph.createCollection('Strings')
+  const label = graph.createVariable('label', 'STRING', strings.id, '')
+  await renderSpecMarkdown(graph, spec.id, 'Label: :token{name="label"}.\n')
+  expect(graph.getChildren(spec.id)[0].text).toBe('Label: .')
+  graph.willChangeVariable(label.id)
+  for (const mode of Object.keys(label.valuesByMode)) label.valuesByMode[mode] = 'Pay'
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+  expect(graph.getChildren(spec.id)[0].text).toBe('Label: Pay.')
+})

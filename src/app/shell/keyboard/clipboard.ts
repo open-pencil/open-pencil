@@ -8,7 +8,7 @@ import { isDesignClipboardHTML } from '@/app/editor/clipboard/html'
 import { getInMemoryClipboardHTML, matchingClipboardSnapshot } from '@/app/editor/clipboard/memory'
 import {
   isLayerText,
-  isFigmaSpecClipboard,
+  isFigmaSpecPaste,
   pasteClipboardHTML,
   pasteFigmaSpec,
   pasteLayerText,
@@ -94,9 +94,12 @@ export function bindEditorClipboard(store: EditorStore) {
     }
 
     const text = e.clipboardData?.getData('text/plain') ?? ''
-    // Blocks copied from a Figma Spec paste as a spec of their Markdown.
-    if (isFigmaSpecClipboard(html) && text.trim()) {
-      void pasteFigmaSpec(store, { html, text }, cursorPos)
+    // Blocks copied from a Figma Spec paste as a spec of their Markdown, else as text.
+    if (isFigmaSpecPaste({ html, text })) {
+      void (async () => {
+        if (await pasteFigmaSpec(store, { html, text }, cursorPos)) return
+        await pasteWebClipboard(store, { html, text }, cursorPos)
+      })()
       return
     }
     if (isLayerText(text)) {

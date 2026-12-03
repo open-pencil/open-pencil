@@ -8,7 +8,7 @@ import { renderToString } from 'vue/server-renderer'
 const BUNDLE: SpecBundle = {
   format: SPEC_BUNDLE_FORMAT,
   markdown:
-    '# Brand\n\nPrimary is :token{name="color/primary"}.\n\n::tokens{collection="Colors"}\n::\n\n::instance{component="Badge" :w="80"}\n::\n',
+    '# Brand\n\nPrimary is :token{name="color/primary"}.\n\n::tokens{collection="Colors"}\n::\n\n::instance{component="Badge" :w="80"}\n::\n\n::instance{of="Pill"}\n::\n',
   tokens: { 'color/primary': { text: '#3366FF', color: '#3366FF' } },
   tables: {
     Colors: {
@@ -25,7 +25,10 @@ const BUNDLE: SpecBundle = {
       ]
     }
   },
-  instances: { [instanceKey({ component: 'Badge', w: 80 })]: 'data:image/png;base64,AAAA' }
+  instances: {
+    [instanceKey({ component: 'Badge', w: 80 })]: 'data:image/png;base64,AAAA',
+    [instanceKey({ of: 'Pill' })]: 'data:image/png;base64,BBBB'
+  }
 }
 
 async function render(bundle: SpecBundle): Promise<string> {
@@ -44,6 +47,7 @@ test('renders a spec with its token values, token tables, and instance images', 
   expect(html).toContain('<th>Dark</th>')
   expect(html).toContain('<td>color/primary</td>')
   expect(html).toContain('src="data:image/png;base64,AAAA"')
+  expect(html).toContain('src="data:image/png;base64,BBBB" alt="Pill"')
 })
 
 test('shows what the Markdown names where the bundle has nothing for it', async () => {
@@ -51,6 +55,7 @@ test('shows what the Markdown names where the bundle has nothing for it', async 
   expect(html).toContain('<code class="op-spec-missing">color/primary</code>')
   expect(html).toContain('<code class="op-spec-missing">Colors</code>')
   expect(html).toContain('<code class="op-spec-missing">Badge</code>')
+  expect(html).toContain('<code class="op-spec-missing">Pill</code>')
 })
 
 test('reads a bundle and refuses another format', () => {

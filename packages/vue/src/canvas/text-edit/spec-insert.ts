@@ -1,4 +1,4 @@
-import { compact } from 'es-toolkit'
+import { compact, countBy } from 'es-toolkit'
 
 import type { Editor } from '@open-pencil/core'
 import {
@@ -114,13 +114,18 @@ export function specInsertOptions(
 function tokenOptions(store: Editor, searching: boolean): SpecInsertOption[] {
   const collections = store.graph.getLiveCollections()
   const names = new Map(collections.map((collection) => [collection.id, collection.name]))
+  const shared = countBy(collections, (collection) => collection.name)
   const tables = collections.map((collection) => ({
     id: `tokens:${collection.id}`,
     kind: 'tokens' as const,
     label: collection.name,
     section: 'tokens' as const,
     keywords: ['tokens', 'variables', 'table'],
-    insertion: { kind: 'tokens' as const, collection: collection.name }
+    // A name another collection shares would find neither, so the table names its ID.
+    insertion: {
+      kind: 'tokens' as const,
+      collection: shared[collection.name] === 1 ? collection.name : collection.id
+    }
   }))
   if (!searching) return tables
   const variables = store.graph.getLiveVariables().map((variable) => ({

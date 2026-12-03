@@ -81,4 +81,12 @@ describe('spec block text in a room', () => {
     expect(deltas).toHaveLength(2)
     expect(deltas.flat()).toEqual(expect.arrayContaining([{ delete: 2 }, { insert: 'XY' }]))
   })
+
+  test('keeps a character outside the ASCII range whole when it changes', () => {
+    const doc = new Y.Doc()
+    const text = doc.getText('t')
+    text.insert(0, 'a\u{1F600}b')
+    writeText(text, 'a\u{1F601}b')
+    expect(text.toString()).toBe('a\u{1F601}b')
+  })
 })

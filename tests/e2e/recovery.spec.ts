@@ -94,6 +94,9 @@ test('lists the unsaved work of a window that crashed on Home', async ({ browser
   await context.close()
 })
 
+/** How late every font arrives while a recovered spec opens, as on a slow connection. */
+const SLOW_FONT_MS = 1_500
+
 test('a recovered spec draws its blocks at the sizes they had, though its fonts load slowly', async ({
   browser,
   baseURL
@@ -122,16 +125,30 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
     )
     store.clearSelection()
   })
-  await expect.poll(blockSizes).not.toBeNull()
-  // Text lays out once its fonts load, so the sizes to compare are the settled ones.
-  await page.waitForTimeout(1500)
-  const saved = await blockSizes()
+  // Text lays out once its fonts load, so the sizes to compare are the ones it settles at: every
+  // face ready and the sizes the same twice running.
+  const fontsReady = () =>
+    page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      const renderer = store?.renderer
+      if (!store || !renderer) return false
+      const texts = [...store.graph.getAllNodes()].filter((node) => node.type === 'TEXT')
+      return texts.every((node) => renderer.nodeFontReadiness(node) === 'ready')
+    })
+  let saved: Awaited<ReturnType<typeof blockSizes>> = null
+  await expect
+    .poll(async () => {
+      const previous = saved
+      saved = (await fontsReady()) ? await blockSizes() : null
+      return saved !== null && JSON.stringify(saved) === JSON.stringify(previous)
+    })
+    .toBe(true)
   await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
 
   // Every font arrives late, as on a slow connection, while the copy opens again.
   await context.route(/\.(ttf|woff2?|otf)(\?|$)/, async (route) => {
     await new Promise((resolve) => {
-      setTimeout(resolve, 1500)
+      setTimeout(resolve, SLOW_FONT_MS)
     })
     await route.continue()
   })

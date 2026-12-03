@@ -82,18 +82,42 @@ export function specTokenSegments(
   }
 }
 
+/** How a token is written back: the reference it is written with, and the characters it draws. */
+export interface SpecTokenWriting {
+  name: string
+  /** One occurrence's characters, a colour's swatch included, which tell occurrences apart. */
+  shows: string
+}
+
+/** The characters one occurrence of a token draws, as `specTokenSegments` draws them. */
+function tokenShows(value: TokenValue): string {
+  return value.color ? `${TOKEN_SWATCH}\u2009${value.text}` : value.text
+}
+
 /**
- * The reference a token is written back with: the variable's name, or its collection's name
- * and its name where another variable shares the name; a reference no variable answered to stays
- * as written.
+ * The reference a token is written back with: the variable's name, or its collection's name and
+ * its name where another variable shares the name, or its ID where neither names it any more, so
+ * the token reads back as the same variable. A reference no variable answered to stays as
+ * written. `nodeId` is the spec, whose mode the token draws its value in.
  */
-export function specTokenRef(graph: SceneGraph): (token: string) => string {
+export function specTokenRef(
+  graph: SceneGraph,
+  nodeId: string
+): (token: string) => SpecTokenWriting {
+  const names = (variable: Variable): string[] => {
+    const collection = graph.variableCollections.get(variable.collectionId)
+    return collection ? [variable.name, `${collection.name}/${variable.name}`] : [variable.name]
+  }
+  const resolves = (name: string, id: string): boolean => {
+    const found = lookupVariable(graph, name)
+    return found.kind === 'found' && found.value.id === id
+  }
   return (token) => {
     const variable = graph.variables.get(token)
-    if (!variable) return token
-    if (lookupVariable(graph, variable.name).kind === 'found') return variable.name
-    const collection = graph.variableCollections.get(variable.collectionId)
-    return collection ? `${collection.name}/${variable.name}` : variable.name
+    if (!variable) return { name: token, shows: token }
+    const name =
+      names(variable).find((candidate) => resolves(candidate, variable.id)) ?? variable.id
+    return { name, shows: tokenShows(tokenValue(graph, variable, nodeId)) }
   }
 }
 

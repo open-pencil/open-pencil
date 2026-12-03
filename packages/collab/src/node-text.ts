@@ -1,3 +1,4 @@
+import { simpleDiffString } from 'lib0/diff'
 import * as Y from 'yjs'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -29,24 +30,14 @@ export function withSpecSource(node: Fields, source: string): Fields['pluginData
 /**
  * Turns `text` into `value` as the one stretch that changed, its characters between the start and
  * end they share deleted and the new ones inserted, so a peer's concurrent edit elsewhere in the
- * text stays.
+ * text stays. The stretch never splits a character Yjs keeps as a surrogate pair.
  */
 export function writeText(text: Y.Text, value: string): void {
   const current = text.toJSON()
   if (current === value) return
-  let start = 0
-  const shortest = Math.min(current.length, value.length)
-  while (start < shortest && current[start] === value[start]) start++
-  let end = 0
-  while (
-    end < shortest - start &&
-    current[current.length - 1 - end] === value[value.length - 1 - end]
-  )
-    end++
-  const removed = current.length - start - end
-  if (removed > 0) text.delete(start, removed)
-  const inserted = value.slice(start, value.length - end)
-  if (inserted) text.insert(start, inserted)
+  const { index, remove, insert } = simpleDiffString(current, value)
+  if (remove > 0) text.delete(index, remove)
+  if (insert) text.insert(index, insert)
 }
 
 /** Writes a spec block's Markdown into its layer's `Y.Text`, or removes it from any other layer. */

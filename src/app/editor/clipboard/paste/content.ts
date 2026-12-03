@@ -2,6 +2,7 @@ import type { Editor } from '@open-pencil/core'
 import { isSVGMarkup } from '@open-pencil/core/io/formats/svg'
 import { detectMermaidDiagram } from '@open-pencil/mermaid'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { MAX_SPEC_SOURCE_LENGTH } from '@open-pencil/scene-graph/specs'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import { toast } from '@/app/shell/ui'
@@ -78,26 +79,40 @@ export async function pasteLayerText(
   )
 }
 
-/** The attribute Figma Specs marks its copied blocks with, beside their Markdown as plain text. */
-const FIGMA_SPEC_ROOT = 'data-figspec-root-guid'
+/**
+ * The attribute Figma Specs marks its copied blocks' root with, beside their Markdown as plain
+ * text, matched inside a tag as `isDesignClipboardHTML` matches Figma's markers.
+ */
+const FIGMA_SPEC_ROOT = /<[a-z][^>]*\sdata-figspec-root-guid="/i
 
-/** Whether clipboard HTML is blocks copied from a Figma Spec. */
-export function isFigmaSpecClipboard(html: string): boolean {
-  if (!html.includes(FIGMA_SPEC_ROOT)) return false
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  return doc.querySelector(`[${FIGMA_SPEC_ROOT}]`) !== null
+/**
+ * Whether a clipboard is blocks copied from a Figma Spec whose Markdown a spec can hold; a copy
+ * past a spec's length pastes as text, as any other text does.
+ */
+export function isFigmaSpecPaste({ html, text }: { html: string; text: string }): boolean {
+  return FIGMA_SPEC_ROOT.test(html) && text.trim() !== '' && text.length <= MAX_SPEC_SOURCE_LENGTH
 }
 
 /**
  * Paste blocks copied from a Figma Spec as a spec of their Markdown, which Figma writes as the
- * plain text beside them; false for any other clipboard.
+ * plain text beside them; false for any other clipboard, or when the spec could not be placed,
+ * which the caller then pastes as text.
  */
 export async function pasteFigmaSpec(
   editor: Editor,
-  { html, text }: { html: string; text: string },
+  clipboard: { html: string; text: string },
   cursorPos?: Vector
 ): Promise<boolean> {
-  if (!text.trim() || !isFigmaSpecClipboard(html)) return false
-  await editor.placeSpecMarkdown(editor.state.currentPageId, pastePoint(editor, cursorPos), text)
-  return true
+  if (!isFigmaSpecPaste(clipboard)) return false
+  try {
+    await editor.placeSpecMarkdown(
+      editor.state.currentPageId,
+      pastePoint(editor, cursorPos),
+      clipboard.text
+    )
+    return true
+  } catch (error) {
+    console.warn('A Figma Spec paste could not be placed as a spec:', error)
+    return false
+  }
 }
