@@ -14,7 +14,9 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourContract,
   behaviourOwner,
-  behaviourSpecSchema
+  behaviourSpecSchema,
+  readListingPart,
+  withListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { slotOwner } from '@open-pencil/scene-graph/slots'
 
@@ -299,10 +301,24 @@ function bindMarkedPart(
   if (insideInstance(graph, sources, node)) return
   const control = controlOf(graph, marks, node, type)
   if (!control) return
+  // A menu's group, label, or separator is marked on its layer, a box or the text it reads.
+  if (role?.role === 'listing') {
+    graph.updateNode(node.id, {
+      name: partName(type),
+      pluginData: withListingPart(node, role.part)
+    })
+    return
+  }
   if (role?.role !== 'part') throw new Error(`<${type}> is not read from HTML yet`)
   if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
   graph.updateNode(node.id, { name: partName(type) })
   bindPart(graph, control.scope, node, role.part)
+}
+
+/** Whether a layer is in a group of a menu's or a select's listing, as its items may be. */
+function inListingGroup(graph: SceneGraph, node: SceneNode): boolean {
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  return !!parent && readListingPart(parent) === 'group'
 }
 
 /**
@@ -324,6 +340,8 @@ function holdRepeatedParts(
     if (!control) continue
     if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
     graph.updateNode(node.id, { name: partName(type) })
+    // An item in a menu's group stays in it; the group is among the slot's items.
+    if (inListingGroup(graph, node)) continue
     const byPart = repeated.get(control) ?? new Map<string, SceneNode[]>()
     byPart.set(role.container, [...(byPart.get(role.container) ?? []), node])
     repeated.set(control, byPart)

@@ -8,7 +8,8 @@ import {
   isOverlayKind,
   withBehaviour,
   type BehaviourKind,
-  type BehaviourSpec
+  type BehaviourSpec,
+  type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
 import { createSlotProperty, slotOwner, slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -24,11 +25,23 @@ export type RekaRole =
   | { role: 'repeat'; container: string }
   /** The text layer a text value shows, which becomes the field's text property. */
   | { role: 'input'; valueId: string }
+  /**
+   * A group, label, or separator among a menu's or a select's items, in the same container: a
+   * layer marked as that part, which may repeat.
+   */
+  | { role: 'listing'; container: string; part: ListingPart }
 
 const root = (kind: BehaviourKind): RekaRole => ({ role: 'root', kind })
 const part = (id: string): RekaRole => ({ role: 'part', part: id })
 const repeat = (container: string): RekaRole => ({ role: 'repeat', container })
 const input = (valueId: string): RekaRole => ({ role: 'input', valueId })
+/** A listing's group, label, and separator, which go where its items go. */
+const listing = (container: string) =>
+  ({
+    Group: { role: 'listing', container, part: 'group' },
+    Label: { role: 'listing', container, part: 'label' },
+    Separator: { role: 'listing', container, part: 'separator' }
+  }) satisfies Record<string, RekaRole>
 
 /**
  * Design JSX's Reka UI elements, by namespace and part, after Reka's own anatomy: `Switch.Root`
@@ -85,19 +98,22 @@ const REKA_PARTS = {
   Popover: { Root: root('popover'), Trigger: part('trigger'), Content: part('content') },
   Tooltip: { Root: root('tooltip'), Trigger: part('trigger'), Content: part('content') },
   HoverCard: { Root: root('hoverCard'), Trigger: part('trigger'), Content: part('content') },
-  // A menu's content lists its items, and a select's its viewport, as in Reka's anatomy.
+  // A menu's content lists its items, and a select's its viewport, as in Reka's anatomy, with
+  // groups, labels, and separators among them; a group holds items again.
   DropdownMenu: {
     Root: root('dropdownMenu'),
     Trigger: part('trigger'),
     Content: part('content'),
-    Item: repeat('content')
+    Item: repeat('content'),
+    ...listing('content')
   },
   Select: {
     Root: root('select'),
     Trigger: part('trigger'),
     Content: part('content'),
     Viewport: part('viewport'),
-    Item: repeat('viewport')
+    Item: repeat('viewport'),
+    ...listing('viewport')
   },
   Dialog: {
     Root: root('dialog'),
@@ -149,7 +165,7 @@ const GROUPS = new Set<BehaviourKind>(['radioGroup', 'toggleGroup', 'accordion']
 /** The container slot a child written directly under a root belongs in, if any. */
 function containerOf(child: TreeNode, kind: BehaviourKind): string | undefined {
   const role = rekaRole(child.type)
-  if (role?.role === 'repeat') return role.container
+  if (role?.role === 'repeat' || role?.role === 'listing') return role.container
   if (role?.role !== 'root' || !namesComponent(child.props)) return undefined
   if (GROUPS.has(kind)) return 'items'
   // A tab written directly under its Tabs.Root goes in the list, as a plain trigger does.

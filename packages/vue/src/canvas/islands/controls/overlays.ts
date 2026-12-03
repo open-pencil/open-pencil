@@ -203,6 +203,26 @@ export function overlayOption(
 }
 
 /**
+ * A group, label, or separator of a menu's or a select's content, as Reka renders them: none
+ * takes focus or chooses anything. A separator is one to assistive technology, and a group is
+ * named by its label.
+ */
+export function overlayListing(
+  role: Extract<ControlRole, { type: 'listing' }>,
+  base: RoleContext['base']
+): VNode {
+  if (role.part === 'separator')
+    return base({ props: { role: 'separator', 'aria-orientation': 'horizontal' } })
+  if (role.part === 'label') return base({ props: { id: overlayPartId(role.control, role.path) } })
+  return base({
+    props: {
+      role: 'group',
+      'aria-labelledby': role.labelledBy && overlayPartId(role.control, role.labelledBy)
+    }
+  })
+}
+
+/**
  * An overlay's trigger: it opens the content on a press, or while hovered or focused for a
  * tooltip and a hover card.
  */
@@ -339,9 +359,12 @@ function moveAmongOptions(event: KeyboardEvent): void {
   focusOption(event.currentTarget.closest(OVERLAY), to)
 }
 
-/** The id a dialog's title or description part takes, so the dialog can name it. */
+/**
+ * The id a dialog's title or description part, or a menu's label by its layer path, takes, so
+ * the dialog or the label's group can name it. Ids name no spaces, which separate references.
+ */
 export function overlayPartId(control: ControlModel, part: string): string {
-  return `island-${control.path.replaceAll(/\s+/g, '-')}-${part}`
+  return `island-${control.path}-${part}`.replaceAll(/\s+/g, '-')
 }
 
 /**

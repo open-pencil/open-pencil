@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 import type { ComponentPropertyReference } from '@open-pencil/scene-graph'
+import { withListingPart } from '@open-pencil/scene-graph/behaviours'
 
 import { solid } from '#tests/helpers/canvas/paints'
 import { propertySection } from '#tests/helpers/properties'
@@ -13,6 +14,12 @@ const slotReference = (propertyId: string): ComponentPropertyReference[] => [
  * The slot references the helpers' layers take, built here and passed into the page, whose
  * code shares nothing with this module's.
  */
+/** The plugin data that marks a menu's label and separator, which no one chooses. */
+const LISTING = {
+  label: withListingPart({ pluginData: [] }, 'label'),
+  separator: withListingPart({ pluginData: [] }, 'separator')
+}
+
 const SLOTS = {
   header: slotReference('header-slot'),
   trigger: slotReference('trigger-slot'),
@@ -247,7 +254,7 @@ export async function createOverlay(
 ) {
   const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
   return page.evaluate(
-    ({ kind, trigger, content, slots }) => {
+    ({ kind, trigger, content, slots, listing }) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('OpenPencil store not initialized')
       const { graph } = store
@@ -337,6 +344,23 @@ export async function createOverlay(
             componentPropertyReferences: slots.viewport
           }).id
         }
+        // A menu's items follow a label and a separator, which choose nothing.
+        if (kind === 'dropdownMenu') {
+          graph.createNode('TEXT', items, {
+            name: 'Heading',
+            text: 'Fruits',
+            width: 100,
+            height: 20,
+            pluginData: listing.label
+          })
+          graph.createNode('FRAME', items, {
+            name: 'Line',
+            width: 120,
+            height: 1,
+            fills: trigger,
+            pluginData: listing.separator
+          })
+        }
         for (const fruit of ['Apple', 'Banana'])
           graph.createNode('TEXT', items, {
             name: fruit,
@@ -370,6 +394,6 @@ export async function createOverlay(
       graph.createInstance(closed, frame.id, { x: 20, y: 20 })
       return { frameId: frame.id }
     },
-    { kind, ...fills, slots: SLOTS }
+    { kind, ...fills, slots: SLOTS, listing: LISTING }
   )
 }

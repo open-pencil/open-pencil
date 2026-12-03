@@ -125,6 +125,17 @@ test('a dropdown menu closes when an item is chosen', async () => {
   await expect(apple).toBeHidden()
 })
 
+test("a menu's label and separator are no items: the keys pass them, and a press chooses nothing", async () => {
+  const { screen, trigger } = await previewed('dropdownMenu')
+  await trigger.focus()
+  await editor.page.keyboard.press('ArrowDown')
+  await expect(screen.getByRole('menuitem', { name: 'Apple' })).toBeFocused()
+  await expect(screen.getByRole('menuitem')).toHaveCount(2)
+  await expect(screen.getByRole('separator')).toHaveCount(1)
+  await screen.getByText('Fruits').click()
+  await expect(screen.getByRole('menu')).toBeVisible()
+})
+
 test('a dialog dims its frame behind it while open, and Escape closes it', async () => {
   const { screen, trigger, apple } = await previewed('dialog')
   const backdrop = screen.locator('[data-island-backdrop]')

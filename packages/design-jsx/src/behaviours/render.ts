@@ -1,6 +1,7 @@
 import { omit } from 'es-toolkit'
 
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { withListingPart } from '@open-pencil/scene-graph/behaviours'
 
 import { designJSXProp } from '../definitions'
 import { isTreeNode, type TreeNode } from '../tree'
@@ -127,6 +128,13 @@ export async function renderRekaNode(
     case 'repeat': {
       const frame = hooks.create('FRAME', laidOut(named(tree, partName)), parentId)
       await renderChildren(graph, hooks.renderChildren, tree.children, frame.id, scope)
+      return frame
+    }
+    case 'listing': {
+      if (!scope) throw new Error(`<${tree.type}> must be inside its Root`)
+      const frame = hooks.create('FRAME', laidOut(named(tree, partName)), parentId)
+      await renderChildren(graph, hooks.renderChildren, tree.children, frame.id, scope)
+      graph.updateNode(frame.id, { pluginData: withListingPart(frame, role.part) })
       return frame
     }
     case 'input': {

@@ -5,6 +5,7 @@ import {
   behaviourOwner,
   behaviourToSpec,
   readBehaviour,
+  readListingPart,
   textBinding,
   type BehaviourKind,
   type BehaviourSpec
@@ -144,19 +145,34 @@ function exportPart(
   )
   if (tag) result.tags.set(layer.id, tag)
   else result.flatten.add(layer.id)
-  for (const child of graph.getChildren(layer.id)) {
-    if (repeated) result.tags.set(child.id, repeated)
-    const item = child.type === 'INSTANCE' ? instanceMainComponent(graph, child) : undefined
-    const tag = item && itemElement(graph, namespace, item)
-    if (!item || !tag) continue
-    // A group's items and a tab list's tabs are written as the namespace's element of their
-    // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant, and
-    // what the item changes in it; an item whose changes cannot be written is written as a layer.
-    const props = itemProps(graph, child, item, componentRef)
-    if (!props) continue
-    result.tags.set(child.id, tag)
-    result.props.set(child.id, props)
+  const listed = (parentId: string) => {
+    for (const child of graph.getChildren(parentId)) {
+      // A menu's group, label, or separator is written as one, and a group's children are its
+      // items again.
+      const listing = readListingPart(child)
+      const listingTag =
+        listing &&
+        elementFor(namespace, (role) => role?.role === 'listing' && role.part === listing)
+      if (listingTag) {
+        result.tags.set(child.id, listingTag)
+        if (listing === 'group') listed(child.id)
+        continue
+      }
+      if (repeated) result.tags.set(child.id, repeated)
+      const item = child.type === 'INSTANCE' ? instanceMainComponent(graph, child) : undefined
+      const tag = item && itemElement(graph, namespace, item)
+      if (!item || !tag) continue
+      // A group's items and a tab list's tabs are written as the namespace's element of their
+      // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant,
+      // and what the item changes in it; an item whose changes cannot be written is written as
+      // a layer.
+      const props = itemProps(graph, child, item, componentRef)
+      if (!props) continue
+      result.tags.set(child.id, tag)
+      result.props.set(child.id, props)
+    }
   }
+  listed(layer.id)
 }
 
 /** Every layer below a node, depth first. */

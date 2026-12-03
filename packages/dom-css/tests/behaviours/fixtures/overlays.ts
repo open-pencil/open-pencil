@@ -1,5 +1,10 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { emptyBehaviour, type BehaviourKind } from '@open-pencil/scene-graph/behaviours'
+import {
+  emptyBehaviour,
+  withListingPart,
+  type BehaviourKind,
+  type ListingPart
+} from '@open-pencil/scene-graph/behaviours'
 
 import { COLORS, componentSet, slot, withTextProperty } from './sets'
 
@@ -199,9 +204,10 @@ export function booleanPopoverSet() {
 /**
  * A select whose trigger shows its value's text property in a label, and whose content's
  * viewport lists its options below it while open. With `relabel`, the open variant draws the label as a layer
- * of another name, as a kit may; without `viewport`, the content lists the options itself.
+ * of another name, as a kit may; without `viewport`, the content lists the options itself. With
+ * `grouped`, the options are in a group its Fruits label names, after a label outside it.
  */
-export function selectSet({ relabel = false, viewport = true } = {}) {
+export function selectSet({ relabel = false, viewport = true, grouped = false } = {}) {
   const fixture = componentSet(
     'Select',
     { Open: ['No', 'Yes'] },
@@ -248,8 +254,11 @@ export function selectSet({ relabel = false, viewport = true } = {}) {
             height: 48
           })
         : content
+      if (grouped) listed(graph, list.id, 'label', 'Heading', 'Pick one')
+      const group = grouped ? listed(graph, list.id, 'group', 'Group') : list
+      if (grouped) listed(graph, group.id, 'label', 'Label', 'Fruits')
       for (const [index, fruit] of ['Apple', 'Banana'].entries()) {
-        const item = graph.createNode('FRAME', list.id, {
+        const item = graph.createNode('FRAME', group.id, {
           name: fruit,
           y: index * 24,
           width: 120,
@@ -264,4 +273,70 @@ export function selectSet({ relabel = false, viewport = true } = {}) {
     name: 'Value',
     defaultValue: 'Pick a fruit'
   })
+}
+
+/** A layer of a listing marked as a group, label, or separator, a label reading `words`. */
+function listed(
+  graph: SceneGraph,
+  parentId: string,
+  part: ListingPart,
+  name: string,
+  words?: string
+) {
+  const layer = graph.createNode('FRAME', parentId, {
+    name,
+    width: 160,
+    height: part === 'separator' ? 1 : 24,
+    fills: part === 'separator' ? COLORS.off : []
+  })
+  graph.updateNode(layer.id, { pluginData: withListingPart(layer, part) })
+  if (words) graph.createNode('TEXT', layer.id, { name: 'Words', text: words, x: 8, y: 4 })
+  return layer
+}
+
+/**
+ * A dropdown menu as the shadcn/ui kit draws one: its content names it with a label, and
+ * separators set apart a group of two items from a last item.
+ */
+export function menuSet() {
+  return componentSet(
+    'Menu',
+    { Open: ['No', 'Yes'] },
+    {
+      ...emptyBehaviour('dropdownMenu'),
+      booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
+      parts: { trigger: 'trigger-slot', content: 'content-slot' }
+    },
+    (graph, variant, { Open }) => {
+      graph.updateNode(variant, { width: 80, height: 24 })
+      const trigger = graph.createNode('FRAME', variant, {
+        name: 'Trigger',
+        componentPropertyReferences: slot('trigger-slot'),
+        width: 80,
+        height: 24
+      })
+      graph.createNode('TEXT', trigger.id, { name: 'Words', text: 'Open', x: 8, y: 4 })
+      if (Open !== 'Yes') return
+      const content = graph.createNode('FRAME', variant, {
+        name: 'Content',
+        componentPropertyReferences: slot('content-slot'),
+        y: 28,
+        width: 160,
+        height: 120,
+        fills: COLORS.white
+      })
+      listed(graph, content.id, 'label', 'Label', 'My Account')
+      listed(graph, content.id, 'separator', 'Separator')
+      const group = listed(graph, content.id, 'group', 'Group')
+      listed(graph, content.id, 'separator', 'Separator')
+      for (const [parent, words] of [
+        [group.id, 'Profile'],
+        [group.id, 'Billing'],
+        [content.id, 'Log out']
+      ] as const) {
+        const item = graph.createNode('FRAME', parent, { name: words, width: 160, height: 24 })
+        graph.createNode('TEXT', item.id, { name: 'Words', text: words, x: 8, y: 4 })
+      }
+    }
+  )
 }

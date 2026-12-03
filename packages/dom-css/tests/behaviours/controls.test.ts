@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { progressComponent, sliderComponent } from '#dom-css-tests/behaviours/fixtures/fields'
 import { tabsOfTabSets } from '#dom-css-tests/behaviours/fixtures/groups'
-import { selectSet } from '#dom-css-tests/behaviours/fixtures/overlays'
+import { menuSet, selectSet } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
 import { controlRoles } from '#dom-css/behaviours/roles'
 
@@ -121,6 +121,49 @@ describe('behaviour controls', () => {
     })
     // The viewport keeps its part role; only its children are items.
     expect(roles.get(`${instance.name}/Content/Viewport`)?.type).toBe('part')
+  })
+
+  test("a menu's label and separators are no options, and its group's items are", () => {
+    const { graph, set } = menuSet()
+    const open = graph
+      .getChildren(set.id)
+      .find((each) => each.componentPropertyValues.Open === 'Yes')
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    const instance = open && graph.createInstance(open.id, card.id)
+    if (!instance) throw new Error('No instance')
+    const controls = behaviourControls(graph, card.id)
+    const content = `${instance.name}/Content`
+    expect(controls.get(instance.name)?.options).toEqual([
+      { path: `${content}/Group/Profile`, text: 'Profile' },
+      { path: `${content}/Group/Billing`, text: 'Billing' },
+      { path: `${content}/Log out`, text: 'Log out' }
+    ])
+    const roles = controlRoles(controls)
+    expect(roles.get(`${content}/Label`)).toMatchObject({ type: 'listing', part: 'label' })
+    expect(roles.get(`${content}/Separator#1`)).toMatchObject({
+      type: 'listing',
+      part: 'separator'
+    })
+    expect(roles.get(`${content}/Group`)).toMatchObject({ type: 'listing', part: 'group' })
+    expect(roles.get(`${content}/Group/Billing`)).toMatchObject({ type: 'option', index: 1 })
+  })
+
+  test("a select's group is named by its own label", () => {
+    const { graph, set } = selectSet({ grouped: true })
+    const open = graph
+      .getChildren(set.id)
+      .find((each) => each.componentPropertyValues.Open === 'Yes')
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    const instance = open && graph.createInstance(open.id, card.id)
+    if (!instance) throw new Error('No instance')
+    const roles = controlRoles(behaviourControls(graph, card.id))
+    const viewport = `${instance.name}/Content/Viewport`
+    expect(roles.get(`${viewport}/Group`)).toMatchObject({
+      type: 'listing',
+      part: 'group',
+      labelledBy: `${viewport}/Group/Label`
+    })
+    expect(roles.get(`${viewport}/Group/Apple`)).toMatchObject({ type: 'option', index: 0 })
   })
 
   test('a select without a viewport lists the items of its content', () => {
