@@ -1,3 +1,5 @@
+import { writeRecord, type YFields } from '#collab/records'
+import { ORDER_KEY_FIELD, PAGE_FIELD, PARENTS_FIELD } from '#collab/shared-tree/fields'
 import { cloneDeep, isPlainObject, omit } from 'es-toolkit'
 import * as v from 'valibot'
 import * as Y from 'yjs'
@@ -16,9 +18,7 @@ import {
   type Vector
 } from '@open-pencil/scene-graph/primitives'
 
-import { SPEC_SOURCE_FIELD, withoutSpecSource, withSpecSource, writeSpecSource } from './node-text'
-import { writeRecord, type YFields } from './records'
-import { ORDER_KEY_FIELD, PAGE_FIELD, PARENTS_FIELD } from './shared-tree/fields'
+import { SPEC_SOURCE_FIELD, withoutSpecSource, withSpecSource, writeSpecSource } from './text'
 
 const DERIVED_NODE_FIELDS = new Set<keyof SceneNode>(['textPicture'])
 /**
@@ -49,7 +49,7 @@ export function encodeNodeForYjs(node: SceneNode): Record<string, unknown> {
     encoded[key] = cloneDeep(value)
   }
   encoded.instanceOverrides = serializeInstanceOverrideState(node.instanceOverrides)
-  // A spec block's Markdown is shared as text of its own (`node-text.ts`).
+  // A spec block's Markdown is shared as text of its own (`node/text.ts`).
   encoded.pluginData = withoutSpecSource(node)
   return encoded
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '#collab/node-codec'
-import { SPEC_SOURCE_FIELD, writeText } from '#collab/node-text'
+import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '#collab/node/codec'
+import { SPEC_SOURCE_FIELD, writeText } from '#collab/node/text'
 import * as Y from 'yjs'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
