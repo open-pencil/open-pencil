@@ -5,7 +5,8 @@ import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
 import { encodePathCommandsBlob } from '@open-pencil/fig/node-change'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
@@ -22,6 +23,13 @@ const DIAMOND = [
   [10, 20],
   [0, 10]
 ] as const
+/** The component's stroke outline around `DIAMOND`, as a 2px stroke draws it. */
+const DIAMOND_STROKE = [
+  [10, -1],
+  [21, 10],
+  [10, 21],
+  [-1, 10]
+] as const
 
 /** A closed outline through `points`; the encoder flips y, as glyph outlines are y-up. */
 function outline(points: readonly (readonly [number, number])[]) {
@@ -34,6 +42,20 @@ function outline(points: readonly (readonly [number, number])[]) {
     { type: 'Z' as const }
   ])
   return [{ windingRule: 'NONZERO' as const, commandsBlob }]
+}
+
+/** A closed straight-edged path through `points`. */
+function network(points: readonly (readonly [number, number])[]): VectorNetwork {
+  return {
+    vertices: points.map(([x, y]) => ({ x, y })),
+    segments: points.map((_, index) => ({
+      start: index,
+      end: (index + 1) % points.length,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 }
+    })),
+    regions: [{ windingRule: 'NONZERO', loops: [points.map((_, index) => index)] }]
+  }
 }
 
 async function save(graph: SceneGraph) {
@@ -83,31 +105,41 @@ function squareComponentWithInstance() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const component = graph.createNode('COMPONENT', page.id, { width: 20, height: 20 })
-  graph.createNode('VECTOR', component.id, {
+  const vector = graph.createNode('VECTOR', component.id, {
     width: 20,
     height: 20,
+    vectorNetwork: network(SQUARE),
     fills: [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }],
     strokes: [
       { type: 'SOLID', color: BLACK, opacity: 1, visible: true, weight: 2, align: 'CENTER' }
     ],
+    strokeWeight: 2,
     fillGeometry: outline(SQUARE),
     strokeGeometry: outline(SQUARE)
   })
   const instance = expectDefined(graph.createInstance(component.id, page.id, { x: 40 }))
-  return { graph, page, instance }
+  return { graph, page, component, vector, instance }
 }
 
-test('an instance layer keeps its own outlines after saving and reopening', async () => {
-  const { graph, page, instance } = squareComponentWithInstance()
+test('a stroke an instance overrides is drawn from the path after the component is reshaped', async () => {
+  const { graph, page, component, vector, instance } = squareComponentWithInstance()
   const [layer] = graph.getChildren(instance.id)
-  // The instance's copy is reshaped: its outlines are no longer the component's.
-  graph.updateNode(layer.id, { fillGeometry: outline(DIAMOND), strokeGeometry: outline(DIAMOND) })
-  expect(renderNodesToSVG(graph, page.id, [instance.id])).toContain('M10 0L20 10L10 20L0 10')
+  graph.updateNode(layer.id, { strokeWeight: 6 })
+  recordInstanceOverride(graph, layer.id, ['strokeWeight'])
+  // The component's path changes: its own stroke outline is drawn at its own weight, so the copy,
+  // which strokes differently, drops it and draws its stroke from the new path.
+  graph.updateNode(vector.id, {
+    vectorNetwork: network(DIAMOND),
+    fillGeometry: outline(DIAMOND),
+    strokeGeometry: outline(DIAMOND_STROKE)
+  })
+  graph.syncInstances(component.id)
+  expect(renderNodesToSVG(graph, page.id, [instance.id])).toContain('stroke-width="6"')
 
   const svg = await reopenedInstanceSVG(graph)
 
-  expect(svg).toContain('M10 0L20 10L10 20L0 10')
-  expect(svg).not.toContain('L20 0L20 20')
+  expect(svg).toContain('stroke-width="6"')
+  expect(svg).not.toContain('M10 -1L21 10L10 21L-1 10Z')
 })
 
 test('an instance layer still takes its component outlines when it has none of its own', async () => {
