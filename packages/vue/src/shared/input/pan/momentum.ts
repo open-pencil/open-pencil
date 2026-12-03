@@ -1,15 +1,18 @@
-/** How far back release velocity looks; older samples describe an earlier part of the swipe. */
-const VELOCITY_WINDOW_MS = 100
+import { inertia } from 'motion-dom'
+
+/** How far back release velocity looks, as MapLibre's pan inertia does. */
+const VELOCITY_WINDOW_MS = 160
 /** A finger held still this long before lifting releases without a fling. */
 const RELEASE_HOLD_MS = 50
-/** Velocity kept per millisecond, UIScrollView's normal deceleration rate. */
-const DECELERATION_PER_MS = 0.998
-/** Below this speed, in CSS pixels per millisecond, a fling is no longer worth repainting. */
-const MIN_FLING_SPEED = 0.02
-/** A frame longer than this, such as after a backgrounded tab, counts as this long. */
-const MAX_FRAME_MS = 64
+/** The fastest fling, in CSS pixels per second, as MapLibre caps its pan inertia. */
+const MAX_FLING_SPEED = 1400
+/** Below this release speed, in CSS pixels per second, there is no fling. */
+const MIN_FLING_SPEED = 20
+/** How fast a fling slows: iOS scroll views keep 0.998 of their speed per millisecond. */
+const FLING_TIME_CONSTANT_MS = 500
 
 type PanSample = { x: number; y: number; time: number }
+/** CSS pixels per second. */
 export type Velocity = { vx: number; vy: number }
 
 type FrameScheduler = {
@@ -28,15 +31,18 @@ export function releaseVelocity(samples: readonly PanSample[], now: number): Vel
   if (!last || now - last.time > RELEASE_HOLD_MS) return null
   const first = samples.find((sample) => last.time - sample.time <= VELOCITY_WINDOW_MS)
   if (!first || first === last) return null
-  const elapsed = last.time - first.time
+  const elapsed = (last.time - first.time) / 1000
   if (elapsed <= 0) return null
   return { vx: (last.x - first.x) / elapsed, vy: (last.y - first.y) / elapsed }
 }
 
 /**
- * Keeps a touch pan moving after the finger lifts, slowing it the way iOS scroll views do.
- * `track` records the finger, `release` starts the fling and says whether there is one, and `stop`
- * ends it, as a new touch must. `onEnd` runs once a fling has come to rest or been stopped.
+ * Keeps a touch pan moving after the finger lifts, on Motion's inertia: the glide starts at the
+ * finger's speed and slows as an iOS scroll view does. Each frame samples the curve at its own
+ * timestamp; Motion's animation player rounds its clock to whole milliseconds, which made 16 and
+ * 17 ms steps of 60 Hz frames. `track` records the finger, `release` starts the fling and says
+ * whether there is one, and `stop` ends it, as a new touch must. `onEnd` runs once a fling has
+ * come to rest or been stopped.
  */
 export function createPanMomentum(
   pan: (dx: number, dy: number) => void,
@@ -65,20 +71,29 @@ export function createPanMomentum(
     stop()
     const velocity = releaseVelocity(samples, time)
     samples = []
-    if (!velocity || Math.hypot(velocity.vx, velocity.vy) < MIN_FLING_SPEED) return false
-    let { vx, vy } = velocity
-    let previous = time
+    if (!velocity) return false
+    const speed = Math.hypot(velocity.vx, velocity.vy)
+    if (speed < MIN_FLING_SPEED) return false
+    // One distance along the release direction, so both axes come to rest together.
+    const directionX = velocity.vx / speed
+    const directionY = velocity.vy / speed
+    const glide = inertia({
+      keyframes: [0],
+      velocity: Math.min(speed, MAX_FLING_SPEED),
+      // Motion travels `power` × velocity; the time constant in seconds starts the glide at the
+      // finger's own speed instead of a jump ahead of it.
+      power: FLING_TIME_CONSTANT_MS / 1000,
+      timeConstant: FLING_TIME_CONSTANT_MS,
+      restDelta: 0.5
+    })
+    let travelled = 0
 
     const step = (now: number) => {
-      const elapsed = Math.min(Math.max(now - previous, 0), MAX_FRAME_MS)
-      previous = now
-      const decay = DECELERATION_PER_MS ** elapsed
-      // Distance travelled while velocity decays exponentially over `elapsed`.
-      const travel = elapsed === 0 ? 0 : (1 - decay) / -Math.log(DECELERATION_PER_MS)
-      pan(vx * travel, vy * travel)
-      vx *= decay
-      vy *= decay
-      if (Math.hypot(vx, vy) >= MIN_FLING_SPEED) {
+      const { value, done } = glide.next(Math.max(now - time, 0))
+      const distance = value - travelled
+      travelled = value
+      pan(directionX * distance, directionY * distance)
+      if (!done) {
         frameId = frames.request(step)
         return
       }

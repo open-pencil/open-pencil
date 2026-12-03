@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { createPanMomentum, releaseVelocity } from '#vue/shared/input/pan/momentum'
 
-function manualFrames() {
+/** Display frames, run by hand from `now`. */
+function manualFrames(start: number) {
+  let now = start
   const queue = new Map<number, (time: number) => void>()
   let nextId = 1
   return {
@@ -14,19 +16,20 @@ function manualFrames() {
     cancel(id: number) {
       queue.delete(id)
     },
-    run(time: number) {
+    step(ms: number) {
+      now += ms
       const callbacks = [...queue.values()]
       queue.clear()
-      for (const callback of callbacks) callback(time)
+      for (const callback of callbacks) callback(now)
     },
-    get pending() {
-      return queue.size
+    get running() {
+      return queue.size > 0
     }
   }
 }
 
 function flingFrom(samples: Array<[number, number]>, releaseAt: number) {
-  const frames = manualFrames()
+  const frames = manualFrames(releaseAt)
   const moves: Array<[number, number]> = []
   const ended = { count: 0 }
   const momentum = createPanMomentum((dx, dy) => moves.push([dx, dy]), {
@@ -46,7 +49,7 @@ describe('pan momentum', () => {
       { x: 30, y: 10, time: 250 },
       { x: 50, y: 20, time: 300 }
     ]
-    expect(releaseVelocity(samples, 310)).toEqual({ vx: 0.4, vy: 0.2 })
+    expect(releaseVelocity(samples, 310)).toEqual({ vx: 400, vy: 200 })
   })
 
   test('does not fling when the finger stopped before lifting', () => {
@@ -58,35 +61,48 @@ describe('pan momentum', () => {
       200
     )
     expect(flinging).toBeFalse()
+    expect(frames.running).toBeFalse()
     expect(ended.count).toBe(0)
-    expect(frames.pending).toBe(0)
     expect(moves).toEqual([])
   })
 
-  test('keeps panning in the swipe direction and slows to a stop', () => {
+  test('glides in the swipe direction from the finger speed and slows to a stop', () => {
+    // 0.5 px/ms, well under the speed cap.
     const { frames, moves, flinging, ended } = flingFrom(
       [
         [0, 0],
-        [20, 16],
-        [40, 32]
+        [8, 16],
+        [16, 32]
       ],
       40
     )
     expect(flinging).toBeTrue()
-    let time = 40
-    while (frames.pending > 0 && time < 10_000) {
-      time += 16
-      frames.run(time)
-    }
-    expect(frames.pending).toBe(0)
+    for (let frame = 0; frame < 600 && frames.running; frame++) frames.step(16)
+    expect(frames.running).toBeFalse()
     expect(ended.count).toBe(1)
-    expect(moves.length).toBeGreaterThan(10)
-    expect(moves.every(([dx, dy]) => dx > 0 && dy === 0)).toBeTrue()
-    expect(moves[1][0]).toBeGreaterThan(moves.at(-1)?.[0] ?? Infinity)
+    const steps = moves.filter(([dx]) => dx !== 0)
+    expect(steps.length).toBeGreaterThan(20)
+    expect(steps.every(([dx, dy]) => dx > 0 && dy === 0)).toBeTrue()
+    // The first frame moves about as far as the finger did in one, about 8 px, then less.
+    expect(steps[0][0]).toBeGreaterThan(6)
+    expect(steps[0][0]).toBeLessThan(9)
+    expect(steps[1][0]).toBeGreaterThan(steps.at(-1)?.[0] ?? Infinity)
     const total = moves.reduce((sum, [dx]) => sum + dx, 0)
-    // 1.25 px/ms decaying at 0.998 per ms coasts about 1.25 / -ln(0.998) ≈ 624 px.
-    expect(total).toBeGreaterThan(550)
-    expect(total).toBeLessThan(630)
+    // 500 px/s for a 0.5 s time constant coasts 250 px.
+    expect(total).toBeCloseTo(250, 0)
+  })
+
+  test('caps a flick at the fastest fling', () => {
+    const { frames, moves } = flingFrom(
+      [
+        [0, 0],
+        [400, 40]
+      ],
+      40
+    )
+    for (let frame = 0; frame < 600 && frames.running; frame++) frames.step(16)
+    const total = moves.reduce((sum, [dx]) => sum + dx, 0)
+    expect(total).toBeCloseTo(700, 0)
   })
 
   test('stops a fling when a new touch begins', () => {
@@ -97,11 +113,12 @@ describe('pan momentum', () => {
       ],
       32
     )
-    frames.run(48)
+    frames.step(16)
     momentum.stop()
     momentum.stop()
-    expect(frames.pending).toBe(0)
+    frames.step(16)
+    expect(frames.running).toBeFalse()
     expect(ended.count).toBe(1)
-    expect(moves).toHaveLength(1)
+    expect(moves.filter(([dx]) => dx !== 0)).toHaveLength(1)
   })
 })
