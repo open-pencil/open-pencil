@@ -89,7 +89,8 @@ export function specElements(bundle: SpecBundle): Record<string, Component> {
         const label = typeof named === 'string' ? named : ''
         const src = bundle.instances[instanceKey({ ...attrs, component: props.component })]
         if (!src) return h('code', { class: SPEC_CLASSES.missing }, label)
-        return h('img', { class: SPEC_CLASSES.instance, src, alt: label })
+        // Drawn at twice its size, so it shows at its own size and stays sharp on dense screens.
+        return h('img', { class: SPEC_CLASSES.instance, src, srcset: `${src} 2x`, alt: label })
       }
     }
   })
