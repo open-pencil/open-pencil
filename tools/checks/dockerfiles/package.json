@@ -11,6 +11,6 @@
   "dependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "dockerfile-ast": "0.7.1",
-    "es-toolkit": "^1.52.0"
+    "es-toolkit": "^1.53.2"
   }
 }
