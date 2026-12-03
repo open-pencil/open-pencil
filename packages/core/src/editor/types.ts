@@ -86,6 +86,17 @@ export interface BlurRampEdit {
   index: number
 }
 
+/**
+ * The shader component whose props the canvas shows handles for while its settings are open: a
+ * paint's shader, by its list and place, or a Shader effect's, and the component of its preset.
+ */
+export interface ShaderEdit {
+  nodeId: string
+  list: 'fills' | 'strokes' | 'effects'
+  index: number
+  component: number
+}
+
 /** The selected shape's radius, point count, and ratio handles, shown while the pointer is over it. */
 export interface ShapeHandleHover {
   nodeId: string
@@ -154,6 +165,7 @@ export interface EditorSharedState {
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
   blurRampEdit?: BlurRampEdit | null
+  shaderEdit?: ShaderEdit | null
   /** The mesh gradient being edited, whose points and handles the canvas draws and drags. */
   meshEdit?: MeshEdit | null
   presenceCursors: PresenceCursor[]

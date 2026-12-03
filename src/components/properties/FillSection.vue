@@ -15,6 +15,7 @@ import {
 
 import { useEditorStore } from '@/app/editor/active-store'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
+import { useShaderHandlePress } from '@/components/fill-picker/shader/shader-edit'
 import PaintField from '@/components/inputs/PaintField.vue'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
 import {
@@ -46,6 +47,7 @@ const store = useEditorStore()
 const okhcl = useOkHCL()
 const gradients = useGradientEditing()
 const meshes = useMeshEditing()
+const pressesShaderHandle = useShaderHandlePress()
 
 /**
  * Opening a paint's picker shows its gradient or mesh handles on the canvas; closing commits the
@@ -83,9 +85,9 @@ function fillMesh(node: SceneNode | null, fill: Fill) {
   return node ? meshOfPaint(node, fill) : null
 }
 
-/** A press on a gradient's or mesh's handles leaves the picker open. */
+/** A press on a gradient's, mesh's, or shader's handles leaves the picker open. */
 function pressesHandle(event: PointerEvent) {
-  return gradients.pressesHandle(event) || meshes.pressesHandle(event)
+  return gradients.pressesHandle(event) || meshes.pressesHandle(event) || pressesShaderHandle(event)
 }
 
 function displayFill(fill: Fill, resolvedColor: Color | undefined): Fill {
@@ -199,6 +201,7 @@ function updateSolidColor(
                     )
                   "
                   :shader="fillShader(activeNode, fill)"
+                  :shader-target="{ list: 'fills', index }"
                   :mesh="fillMesh(activeNode, fill)"
                   :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
                   :keep-open="pressesHandle"

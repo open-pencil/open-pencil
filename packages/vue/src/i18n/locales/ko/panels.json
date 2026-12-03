@@ -429,6 +429,7 @@
   "applyShaderPreset": "적용",
   "invalidShaderPreset": "유효한 셰이더 프리셋이 아닙니다",
   "shaderNeedsWebGPU": "이 브라우저는 WebGPU를 지원하지 않으므로 셰이더가 저장된 프레임으로 표시됩니다.",
+  "figmaShaderEffect": "Figma 셰이더입니다. Figma를 위해 유지되며 여기서는 아무것도 그리지 않습니다.",
   "stops": "색상 정지점",
   "addStop": "정지점 추가",
   "addShaderStops": "색상 정지점 사용",

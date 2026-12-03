@@ -21,6 +21,12 @@ import { regionFills } from '@open-pencil/scene-graph/vector-network'
 import { invalid, parseFigma } from '#core/figma-api/validation'
 
 import { BLEND_MODES } from './effects'
+import {
+  heldShaderId,
+  sceneShaderPaint,
+  type FigmaShaderPaint,
+  type ShaderPaintTarget
+} from './shaders'
 import type { FigmaTransform } from './types'
 import { variableAlias, type FigmaVariableAlias } from './variables/values'
 
@@ -36,7 +42,10 @@ const PAINT_TYPES = [
   'VIDEO'
 ] as const
 
-/** Paint types Figma's plugin API takes that OpenPencil does not model yet. */
+/**
+ * Paint types Figma's plugin API takes that a list refuses where OpenPencil does not keep them:
+ * a shader is taken only in a layer's fills and strokes.
+ */
 const UNSUPPORTED_PAINT_TYPES = new Set(['SHADER'])
 
 const GRADIENT_TYPES = [
@@ -135,6 +144,14 @@ const paintSchema = v.variant('type', [
     videoHash: v.nullable(v.string()),
     videoTransform: transformSchema,
     ...mediaEntries
+  }),
+  v.strictObject({
+    type: v.literal('SHADER'),
+    id: v.string(),
+    properties: v.optional(v.record(v.string(), v.unknown())),
+    // Figma reads a shader's property types back here and takes the field unchanged.
+    propertyMetadata: v.optional(v.unknown()),
+    ...paintEntries
   })
 ])
 
@@ -169,6 +186,7 @@ export type OpenPencilPaint = Omit<Fill, 'type' | 'gradientTransform' | 'imageTr
  * refuse a pattern; OpenPencil's own paints read as {@link OpenPencilPaint}.
  */
 export type FigmaPaint =
+  | FigmaShaderPaint
   | (PaintBase &
       ColorBinding & {
         readonly type: 'SOLID'
@@ -204,12 +222,12 @@ export type FigmaPaint =
 type ReadBase = Required<PaintBase>
 
 /** Figma's complaint about a paint type it does not take, or OpenPencil does not model. */
-function typeProblem(value: readonly unknown[]): string | null {
+function typeProblem(value: readonly unknown[], takesShaders: boolean): string | null {
   for (const [index, paint] of value.entries()) {
     // A paint without a type is refused as one of an unknown type, as in Figma.
     if (!paint || typeof paint !== 'object') continue
     const { type } = paint as { type?: unknown }
-    if (typeof type === 'string' && UNSUPPORTED_PAINT_TYPES.has(type)) {
+    if (typeof type === 'string' && UNSUPPORTED_PAINT_TYPES.has(type) && !takesShaders) {
       return `${type} paints are not supported at [${index}].type`
     }
     if (!(PAINT_TYPES as readonly unknown[]).includes(type)) {
@@ -274,11 +292,25 @@ function figmaFilters(filters: SceneImageFilters | undefined): ImageFilters {
   return mapValues(UNADJUSTED_FILTERS, (unadjusted, slider) => filters?.[slider] ?? unadjusted)
 }
 
-function sceneFill(paint: ParsedPaint, site: PaintSite): Fill {
+function sceneFill(paint: ParsedPaint, site: PaintSite, shaders?: ShaderPaintTarget): Fill {
   const base = {
     visible: paint.visible ?? true,
     opacity: paint.opacity ?? 1,
     ...(paint.blendMode && { blendMode: paint.blendMode })
+  }
+  if (paint.type === 'SHADER') {
+    if (!shaders)
+      throw invalid(
+        site.method,
+        `SHADER paints are not supported at [${site.index}].type`,
+        site.property
+      )
+    return sceneShaderPaint(
+      paint,
+      base,
+      { index: site.index, method: site.method, kind: 'fill', property: site.property },
+      shaders
+    )
   }
   if (paint.type === 'SOLID') {
     const { r, g, b, a } = paint.color
@@ -319,8 +351,13 @@ function sceneFill(paint: ParsedPaint, site: PaintSite): Fill {
  * Check `value` against Figma's paint shapes and convert it to scene paints. Throws Figma's
  * message for `method` setting `property`, listing every problem on its own line.
  */
-export function parseFigmaPaints(value: unknown, method = 'set_fills', property = 'fills'): Fill[] {
-  const unsupported = Array.isArray(value) ? typeProblem(value) : null
+export function parseFigmaPaints(
+  value: unknown,
+  method = 'set_fills',
+  property = 'fills',
+  shaders?: ShaderPaintTarget
+): Fill[] {
+  const unsupported = Array.isArray(value) ? typeProblem(value, shaders !== undefined) : null
   if (unsupported) throw invalid(method, unsupported, property)
   const paints = parseFigma(v.array(paintSchema), value, method, property)
   for (const paint of paints) {
@@ -328,7 +365,7 @@ export function parseFigmaPaints(value: unknown, method = 'set_fills', property 
       throw new Error(`in ${method}: Invalid SHA1 hash`)
     }
   }
-  return paints.map((paint, index) => sceneFill(paint, { index, method, property }))
+  return paints.map((paint, index) => sceneFill(paint, { index, method, property }, shaders))
 }
 
 function rows(transform: GradientTransform | undefined): FigmaTransform {
@@ -444,6 +481,10 @@ export function toFigmaPaint(paint: Fill, variableId?: string): FigmaPaint {
   }
   if (type === 'IMAGE' || type === 'VIDEO') return figmaMediaPaint(paint, type, base)
   if (type === 'PATTERN') return figmaPatternPaint(paint, base)
+  // A text range's Figma shader reads by its id alone, as Figma reads one; the layer's own read
+  // with their properties (`figmaFills`).
+  if (type === 'CUSTOM' && paint.customEffectAssetRef)
+    return { type: 'SHADER', ...base, id: heldShaderId(paint.customEffectAssetRef) }
   if (type === 'NOISE' || type === 'CUSTOM') return openPencilPaint(paint, type)
   return {
     type,

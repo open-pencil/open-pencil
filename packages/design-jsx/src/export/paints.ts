@@ -12,7 +12,7 @@ import {
 } from '@open-pencil/scene-graph/mesh'
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
+import { shaderOfEffect, shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { STROKE_ALIGN, STROKE_CAP, STROKE_JOIN } from '../enums'
@@ -270,7 +270,8 @@ const EFFECT_HELPERS: Record<Effect['type'], string> = {
   FOREGROUND_BLUR: 'foregroundBlur',
   GLASS: 'glass',
   NOISE: 'noise',
-  TEXTURE: 'texture'
+  TEXTURE: 'texture',
+  SHADER: 'shaderEffect'
 }
 
 /** A grain size as one number when both axes match, as Figma's plugin API writes it. */
@@ -278,8 +279,17 @@ function noiseSizeValue(size: Vector): JSXValue {
   return size.x === size.y ? size.x : { x: size.x, y: size.y }
 }
 
-function effectValue(effect: Effect): HelperCall {
+function effectValue(effect: Effect, node: SceneNode): HelperCall {
   const visible = effect.visible ? undefined : false
+  if (effect.type === 'SHADER') {
+    const preset = shaderOfEffect(node, effect)?.preset
+    const { components = [], ...rest } = preset ?? {}
+    return helperCall(
+      EFFECT_HELPERS.SHADER,
+      plainValue(Object.keys(rest).length === 0 ? components : (preset ?? { components })),
+      options({ visible })
+    )
+  }
   if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
     return helperCall(
       EFFECT_HELPERS[effect.type],
@@ -384,7 +394,9 @@ function effectShorthand(effects: Effect[]): JSXProp[] | null {
   return props
 }
 
-function hasJSXHelper(effect: Effect): boolean {
+/** Whether JSX writes `effect`: a Shader effect only with the preset that draws it. */
+function hasJSXHelper(effect: Effect, node: SceneNode): boolean {
+  if (effect.type === 'SHADER') return shaderOfEffect(node, effect) !== null
   return Object.hasOwn(EFFECT_HELPERS, effect.type)
 }
 
@@ -395,13 +407,16 @@ function hasJSXHelper(effect: Effect): boolean {
 export function writtenEffectIndices(node: SceneNode): Map<number, number> {
   const indices = new Map<number, number>()
   for (const [index, effect] of node.effects.entries()) {
-    if (hasJSXHelper(effect)) indices.set(index, indices.size)
+    if (hasJSXHelper(effect, node)) indices.set(index, indices.size)
   }
   return indices
 }
 
 export function collectEffectProps(node: SceneNode, props: JSXProp[]): void {
-  const effects = node.effects.filter(hasJSXHelper)
+  const effects = node.effects.filter((effect) => hasJSXHelper(effect, node))
   if (effects.length === 0) return
-  appendAll(props, effectShorthand(effects) ?? [['effects', effects.map(effectValue)]])
+  appendAll(
+    props,
+    effectShorthand(effects) ?? [['effects', effects.map((effect) => effectValue(effect, node))]]
+  )
 }

@@ -12,6 +12,13 @@ import {
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
+import {
+  effectBindingField,
+  effectBindingTarget,
+  withEffectBindingsShifted
+} from '@open-pencil/scene-graph/variables'
+
+import { writtenEffectIndices } from '../export/paints'
 
 /**
  * Fields a layer keeps when its code is rendered again: its place in the tree and the identity
@@ -68,11 +75,36 @@ function matchChildren(
   return pairs
 }
 
+/**
+ * `rendered` with the effects of `existing` that JSX does not write, such as a Figma shader, kept
+ * at their places with their own variables, and the variables of the effects after each one place
+ * later.
+ */
+function withUnwrittenEffects(existing: SceneNode, rendered: SceneNode): SceneNode {
+  const written = writtenEffectIndices(existing)
+  if (written.size === existing.effects.length) return rendered
+  const effects = [...rendered.effects]
+  let boundVariables = rendered.boundVariables
+  for (const [index, effect] of existing.effects.entries()) {
+    if (written.has(index)) continue
+    const at = Math.min(index, effects.length)
+    effects.splice(at, 0, structuredClone(effect))
+    boundVariables = withEffectBindingsShifted(boundVariables, at)
+    for (const [field, variable] of Object.entries(existing.boundVariables)) {
+      const target = effectBindingTarget(field)
+      if (target?.index === index)
+        boundVariables = { ...boundVariables, [effectBindingField(at, target.property)]: variable }
+    }
+  }
+  return { ...rendered, effects, boundVariables }
+}
+
 function authoredChanges(existing: SceneNode, rendered: SceneNode): Partial<SceneNode> {
   const changes: Partial<SceneNode> = {}
-  for (const key of Object.keys(rendered) as (keyof SceneNode)[]) {
+  const authored = withUnwrittenEffects(existing, rendered)
+  for (const key of Object.keys(authored) as (keyof SceneNode)[]) {
     if (IDENTITY_FIELDS.has(key)) continue
-    const next = rendered[key]
+    const next = authored[key]
     if (JSON.stringify(existing[key]) === JSON.stringify(next)) continue
     Object.assign(changes, { [key]: structuredClone(next) })
   }

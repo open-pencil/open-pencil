@@ -20,6 +20,8 @@ import { TRANSPARENT } from '#core/constants'
 import { invalid, parseFigma } from '#core/figma-api/validation'
 import type { FigmaVariableAlias } from '#core/figma-api/variables/values'
 
+import { sceneShaderEffect, separateShaderEffects, type ShaderEffectTarget } from './shaders'
+
 /** Blend modes in the order Figma lists them in its messages. */
 const BLEND_MODE_KEYS = {
   PASS_THROUGH: true,
@@ -287,18 +289,38 @@ export function boundEffectCopy(
     : { type: modelled.type, ...shadow, showShadowBehindNode: modelled.showShadowBehindNode }
 }
 
-/** Check `value` against Figma's effect shapes and convert it to scene effects. */
-export function parseFigmaEffects(value: unknown): Effect[] {
+/**
+ * Check `value` against Figma's effect shapes and convert it to scene effects. Shader effects
+ * are taken where `shaders` says which layer they go on; elsewhere they are refused.
+ */
+export function parseFigmaEffects(value: unknown, shaders?: ShaderEffectTarget): Effect[] {
   const method = 'set_effects'
-  const unsupported = unsupportedEffect(value)
+  const unsupported = shaders ? null : unsupportedEffect(value)
   if (unsupported) throw invalid(method, unsupported, 'effects')
-  const effects = parseFigma(effectsSchema, value, method, 'effects')
+  const separated = shaders
+    ? separateShaderEffects(value, method)
+    : { shaders: new Map<number, never>(), rest: value }
+  const effects = parseFigma(effectsSchema, separated.rest, method, 'effects')
   if (effects.filter((effect) => effect.type === 'GLASS').length > 1) {
     throw invalid(method, 'Only one glass effect is allowed per node.', 'effects')
   }
   const mismatch = grainSizeMismatch(value)
   if (mismatch) throw new Error(`in ${method}: ${mismatch}`)
-  return toSceneEffects(effects)
+  const scene = effects.map((effect, index) => {
+    const shader = separated.shaders.get(index)
+    if (!shader || !shaders) return toSceneEffect(effect)
+    const properties = v.is(v.record(v.string(), v.unknown()), shader.properties)
+      ? shader.properties
+      : undefined
+    if (shader.properties !== undefined && !properties)
+      throw invalid(method, `Expected record at [${index}].properties`, 'effects')
+    return sceneShaderEffect(
+      { id: shader.id, properties, visible: shader.visible },
+      { index, method, kind: 'effect' },
+      shaders
+    )
+  })
+  return firstTextureOnly(scene)
 }
 
 export function toSceneEffects(effects: readonly FigmaEffect[]): Effect[] {

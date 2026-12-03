@@ -1,6 +1,10 @@
 import type { ColorProfile, Effect, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { parseCSSShadows } from '@open-pencil/scene-graph/css'
+import type { ShaderPaint } from '@open-pencil/scene-graph/shaders'
+
+import { isShaderEffectValue } from '../helpers/effects'
+import { withLayerShaders } from './shaders'
 
 function isEffect(value: unknown): value is Effect {
   return (
@@ -19,8 +23,16 @@ export function applyEffectOverrides(
   profile: ColorProfile
 ): void {
   if (Array.isArray(props.effects)) {
-    const effects = props.effects.filter(isEffect).map((effect) => structuredClone(effect))
+    const shaders: ShaderPaint[] = []
+    const effects = props.effects.filter(isEffect).map((value) => {
+      if (!isShaderEffectValue(value)) return structuredClone(value)
+      // A Shader effect's preset goes into the layer's plugin data, where its frame's entry is.
+      const { shaderPreset, ...effect } = value
+      if (effect.shader) shaders.push({ image: effect.shader.image, preset: shaderPreset })
+      return structuredClone(effect)
+    })
     if (effects.length > 0) o.effects = effects
+    if (shaders.length > 0) o.pluginData = withLayerShaders(o, shaders)
   }
 
   // A CSS shadow list, as `box-shadow` takes it.

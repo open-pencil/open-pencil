@@ -28,6 +28,7 @@ import { useEyedropperKeepOpen } from '@/components/color-picker-panel/eyedroppe
 import GradientEditor from '@/components/fill-picker/GradientEditor.vue'
 import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
 import MeshFillPicker from '@/components/fill-picker/mesh/MeshFillPicker.vue'
+import type { ShaderTarget } from '@/components/fill-picker/shader/shader-edit'
 import ShaderFillPicker from '@/components/fill-picker/shader/ShaderFillPicker.vue'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
@@ -51,12 +52,15 @@ const {
   swatchBackground,
   keepOpen,
   shader = null,
+  shaderTarget = null,
   mesh = null,
   layerSize = null
 } = defineProps<{
   fill: Fill
   /** The shader the paint draws, when it is a shader's frame; the picker then edits the shader. */
   shader?: ShaderPaint | null
+  /** Which paint of the selected layer it is, whose shader's handles the canvas shows. */
+  shaderTarget?: ShaderTarget | null
   /** The mesh the paint draws, when it is a mesh's frame; the picker then edits the mesh. */
   mesh?: MeshPaint | null
   okhcl?: OkHCLControls | null
@@ -266,6 +270,7 @@ const outside = pickerOutsideHandlers(() => keepPickerOpen)
               v-else-if="shader"
               :preset="shader.preset"
               :preview="image.url.value"
+              :target="shaderTarget"
               @update="updateShader"
             />
 

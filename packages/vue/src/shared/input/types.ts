@@ -384,6 +384,15 @@ export interface DragBlurRamp {
   cancel: () => void
 }
 
+/** Dragging a handle of the shader component whose settings are open. */
+export interface DragShaderHandle {
+  type: 'shader-handle'
+  /** Moves the dragged handle to a screen point. */
+  update: (screenX: number, screenY: number) => void
+  commit: () => void
+  cancel: () => void
+}
+
 /** Dragging a deck's selected slides to another place in its grid. */
 export interface DragSlides {
   type: 'slides'
@@ -406,6 +415,7 @@ export type DragState =
   | DragShapeHandle
   | DragSlides
   | DragBlurRamp
+  | DragShaderHandle
   | DragDraw
   | DragStickyDraw
   | DragConnectorDraw

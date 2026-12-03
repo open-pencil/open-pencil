@@ -11,6 +11,7 @@ import type {
   GradientEdit,
   MeshEdit,
   PencilState,
+  ShaderEdit,
   ShapeHandleHover
 } from '#core/editor/types'
 import type { RotationPreview } from '#core/geometry'
@@ -77,6 +78,7 @@ export interface RenderOverlays {
   gradientEdit?: GradientEdit | null
   /** The progressive blur whose start and end handles to draw in place of the selection. */
   blurRampEdit?: BlurRampEdit | null
+  shaderEdit?: ShaderEdit | null
   /** The mesh gradient whose points and handles to draw in place of the selection. */
   meshEdit?: MeshEdit | null
   transforming?: boolean

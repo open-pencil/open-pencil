@@ -140,6 +140,18 @@ const shaderInputSchema = v.union(
     `Expected a preset { components: [...] } or an array of effects but received ${issue.received}`
 )
 
+/** A shader's preset as `helper` takes it: a preset, or just its effects. */
+export function shaderPresetInput(
+  helper: string,
+  preset: ShaderPreset | ShaderComponent[]
+): ShaderPreset {
+  return parseScriptInput(
+    `${helper}() expects a preset such as { components: [{ type: 'Aurora' }] } or an array of effects`,
+    shaderInputSchema,
+    preset
+  )
+}
+
 /**
  * A paint that draws a shader from the `shaders` library: a preset as shaders.com exports it, or
  * just its effects, such as `shader([{ type: 'Aurora' }])`.
@@ -148,11 +160,7 @@ export function shader(
   preset: ShaderPreset | ShaderComponent[],
   options: SolidPaintOptions = {}
 ): ShaderFill {
-  const parsed = parseScriptInput(
-    "shader() expects a preset such as { components: [{ type: 'Aurora' }] } or an array of effects",
-    shaderInputSchema,
-    preset
-  )
+  const parsed = shaderPresetInput('shader', preset)
   const { paint } = createShaderPaint(parsed)
   return {
     ...paint,

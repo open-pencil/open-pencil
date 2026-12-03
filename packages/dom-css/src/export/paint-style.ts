@@ -1,10 +1,13 @@
-import type { ColorProfile, Fill, SceneNode } from '@open-pencil/scene-graph'
+import { compact } from 'es-toolkit/array'
+
+import type { ColorProfile, Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignStyleDeclaration } from '../types'
 import {
   borderWidths,
+  effectsToCSS,
   fillToCSS,
   gradientToCSS,
   projectedStroke,
@@ -13,6 +16,7 @@ import {
   strokeDrawsAsShadows,
   strokeIsShadows
 } from './css'
+import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
 /** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
 export type FieldCSS = (field: string, literal: string) => string
@@ -173,4 +177,28 @@ export function addImageStyle(style: DesignStyleDeclaration, node: SceneNode): v
   if (node.width > 0 && node.height > 0) style['aspect-ratio'] = `${node.width} / ${node.height}`
   if (fill.imageScaleMode === 'FIT') style['object-fit'] = 'contain'
   if (fill.imageScaleMode === 'FILL') style['object-fit'] = 'cover'
+}
+
+/**
+ * A layer's stroke and effects. Preview draws a stroke as box shadows, except on an image, which
+ * covers an inset shadow, so its stroke stays a border. A layer drawn as its Shader effect's frame
+ * keeps only what the canvas draws around the frame, which holds its stroke and inner shadows.
+ * Returns whether the stroke was drawn as shadows.
+ */
+export function addStrokeAndEffects(
+  style: DesignStyleDeclaration,
+  graph: SceneGraph,
+  node: SceneNode,
+  css: FieldCSS,
+  profile: ColorProfile,
+  { preview, image }: { preview: boolean; image: boolean }
+): boolean {
+  const framed = shaderEffectFrameBytes(graph, node) !== undefined
+  const shadows = framed ? undefined : strokeAsShadows(node, css, profile, { preview, image })
+  if (!shadows) addStroke(style, node, css, profile)
+  const effects = framed ? effectsAroundShaderFrame(node) : node.effects
+  Object.assign(style, effectsToCSS(effects, css, profile))
+  // The stroke paints over the layer's inner shadows, as on the canvas.
+  if (shadows?.length) style['box-shadow'] = compact([...shadows, style['box-shadow']]).join(', ')
+  return shadows !== undefined
 }

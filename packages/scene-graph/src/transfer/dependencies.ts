@@ -6,6 +6,7 @@ import type { SceneGraph } from '../graph'
 import { imagePaintHashes } from '../images'
 import { overriddenBindingField } from '../instances/overrides'
 import { keyframeVariableIds } from '../motion/variables'
+import { shaderEffectImages } from '../shaders/model'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
 import { slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
@@ -50,19 +51,22 @@ export function layerVariableIds(node: SceneNode): string[] {
 
 /**
  * The images a layer paints with: its fills, strokes, vector regions, text decorations, and
- * characters.
+ * characters, and the frames its Shader effects draw.
  */
 export function layerImageHashes(node: SceneNode): string[] {
-  return imagePaintHashes([
-    ...node.fills,
-    ...node.strokes,
-    ...regionFills(node.vectorNetwork),
-    ...node.textDecorationFills,
-    ...node.styleRuns.flatMap((run) => [
-      ...(run.style.fills ?? []),
-      ...(run.style.textDecorationFills ?? [])
-    ])
-  ])
+  return [
+    ...imagePaintHashes([
+      ...node.fills,
+      ...node.strokes,
+      ...regionFills(node.vectorNetwork),
+      ...node.textDecorationFills,
+      ...node.styleRuns.flatMap((run) => [
+        ...(run.style.fills ?? []),
+        ...(run.style.textDecorationFills ?? [])
+      ])
+    ]),
+    ...shaderEffectImages(node.effects)
+  ]
 }
 
 /**

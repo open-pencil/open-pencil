@@ -243,7 +243,12 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
-  specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema)
+  specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
+  /**
+   * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
+   * its frame; reading the file back removes it.
+   */
+  shaderFrame: jsonPluginDataField('shaderFrame', 'format', v.literal(true))
 } satisfies Record<string, PluginDataKey>
 
 const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(
