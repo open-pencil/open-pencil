@@ -146,6 +146,15 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
       availability: 'default',
       capabilities: [],
       enabled: true
+    },
+    {
+      name: 'get_authoring_reference',
+      description:
+        'Get the design JSX reference: layout, paint, text, variables, components, controls, and the elements and props render accepts. Call before writing JSX for render.',
+      effect: 'read',
+      availability: 'default',
+      capabilities: [],
+      enabled: true
     }
   ])
   return descriptors
