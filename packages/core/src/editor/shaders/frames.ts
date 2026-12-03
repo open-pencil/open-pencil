@@ -14,7 +14,7 @@ import { randomHex } from '@open-pencil/std/random'
 
 import type { EditorContext, EditorOptions } from '#core/editor/types'
 
-import { renderShaderEffectInput } from './input'
+import { clipShaderEffectFrame, renderShaderEffectInput } from './input'
 import type { ShaderRasterizer } from './types'
 
 /** How long a layer must keep its size before its frames are drawn again. */
@@ -207,6 +207,13 @@ export function createShaderFrames(
     return null
   }
 
+  /** A Shader effect's `frame` kept within its layer's shape, by one of the editor's renderers. */
+  function effectFrameInShape(id: string, frame: Uint8Array): Uint8Array {
+    for (const renderer of ctx.getRenderers())
+      return clipShaderEffectFrame(renderer, ctx.graph, id, frame)
+    return frame
+  }
+
   async function drawFrame(id: string, shown: ShownShader, active: ShaderRasterizer) {
     const graph = ctx.graph
     const node = graph.getNode(id)
@@ -222,11 +229,12 @@ export function createShaderFrames(
     const now = graph === ctx.graph ? graph.getNode(id) : undefined
     const current = now && shownShaders(now).find((item) => item.shader.image === shader.image)
     if (!bytes || !now || !current || frameKey(current, now) !== key) return
+    const frame = shown.input ? effectFrameInShape(id, bytes) : bytes
     // A copy of a layer shows its shaders' images until one of them draws a frame of its own.
     const image = shownElsewhere(graph, id, shader.image).length > 0 ? randomHex(20) : shader.image
     const renamed = image === shader.image ? null : withShaderImage(now, shader.image, image)
     const shows = renamed ?? now
-    graph.images.set(image, bytes)
+    graph.images.set(image, frame)
     drawn.set(image, { key, id })
     for (const renderer of ctx.getRenderers()) renderer.forgetImage(image)
     const pluginData = withShaderPaints(
