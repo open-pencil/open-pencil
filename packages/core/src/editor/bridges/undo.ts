@@ -1,8 +1,8 @@
-import type { createSelectionActions } from '#core/editor/selection'
-import type { createUndoActions } from '#core/editor/undo'
+import type { createSelectionActions } from "#core/editor/selection";
+import type { createUndoActions } from "#core/editor/undo";
 
-type SelectionActions = ReturnType<typeof createSelectionActions>
-type UndoActions = ReturnType<typeof createUndoActions>
+type SelectionActions = ReturnType<typeof createSelectionActions>;
+type UndoActions = ReturnType<typeof createUndoActions>;
 
 /**
  * `flushPending` commits edits still being coalesced, such as a run of arrow keys, so undo right
@@ -11,7 +11,7 @@ type UndoActions = ReturnType<typeof createUndoActions>
 export function createUndoBridge(
   undoActions: UndoActions,
   selection: SelectionActions,
-  flushPending: () => void
+  flushPending: () => void,
 ) {
   return {
     commitMove: undoActions.commitMove,
@@ -19,26 +19,28 @@ export function createUndoBridge(
     commitDuplicateMove: undoActions.commitDuplicateMove,
     commitResize: undoActions.commitResize,
     commitGroupResize: undoActions.commitGroupResize,
-    commitRotation: undoActions.commitRotation,
     commitNodeUpdate: undoActions.commitNodeUpdate,
     undoAction: () => {
-      flushPending()
-      undoActions.undoAction(selection.validateEnteredContainer)
+      flushPending();
+      undoActions.undoAction(selection.validateEnteredContainer);
     },
     redoAction: () => {
-      flushPending()
-      undoActions.redoAction(selection.validateEnteredContainer)
+      flushPending();
+      undoActions.redoAction(selection.validateEnteredContainer);
     },
     snapshotPage: undoActions.snapshotPage,
     restorePageFromSnapshot: undoActions.restorePageFromSnapshot,
-    recordEdit: <T>(options: Parameters<UndoActions['recordEdit']>[0], run: () => T): T => {
+    recordEdit: <T>(
+      options: Parameters<UndoActions["recordEdit"]>[0],
+      run: () => T,
+    ): T => {
       // A response to a step comes after a nudge made since, which is the newer step once recorded.
-      if (options.joinStep) flushPending()
-      return undoActions.recordEdit(options, run)
+      if (options.joinStep) flushPending();
+      return undoActions.recordEdit(options, run);
     },
     recordEditAsync: undoActions.recordEditAsync,
     restoreDocumentChange: undoActions.restoreDocumentChange,
     pushUndoEntry: undoActions.pushUndoEntry,
-    pushUndoStep: undoActions.pushUndoStep
-  }
+    pushUndoStep: undoActions.pushUndoStep,
+  };
 }
