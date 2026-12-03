@@ -111,6 +111,12 @@ export async function appConnection(
   database: Kysely<CloudDatabase>,
   grant: { userId: string; clientId: string; workspaceId: string; issuedAt: Date }
 ): Promise<{ scopes: string[] } | null> {
+  const client = await database
+    .selectFrom('oauthClient')
+    .select('disabled')
+    .where('clientId', '=', grant.clientId)
+    .executeTakeFirst()
+  if (!client || client.disabled) return null
   // The grant's workspace, kept as text by the provider, while the account still belongs to it.
   const member = await database
     .selectFrom('workspaceMember')

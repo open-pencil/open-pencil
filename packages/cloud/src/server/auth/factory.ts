@@ -8,14 +8,11 @@ import { createTermsService } from '#cloud/server/account/terms'
 import type { CloudServerConfig } from '#cloud/server/config'
 import type { CloudDatabase } from '#cloud/server/db'
 import {
-  bearerAppToken,
-  bearerViewTicket,
   closedOAuthPaths,
   cloudOAuthAuthentication,
   cloudOAuthProviderOptions,
   providerRequest,
-  resolveAppAccessToken,
-  resolveViewTicket
+  resolveAppBearer
 } from '#cloud/server/oauth'
 import { createUserPictures, providerPictures } from '#cloud/server/pictures'
 import { apiKey } from '@better-auth/api-key'
@@ -320,23 +317,12 @@ export function createBetterAuthAdapter(
     const scopes = accessTokenScopes(accessTokenAccess(verified.key.permissions))
     return tokenActor(tokenContext, verified.key.referenceId, 'token', { scopes })
   }
-  /** The account, app, and workspace an app's access token in `Authorization: Bearer` stands for. */
+  /** The account, app, and workspace an app's token or view ticket in `Authorization: Bearer` stands for. */
   async function resolveAppToken(headers: Headers) {
-    const ticket = appProvider ? bearerViewTicket(headers) : null
-    if (ticket) {
-      const view = await resolveViewTicket(database, config.authSecret, ticket)
-      if (!view) return null
-      // A ticket reads one document, whatever the app's own scopes.
-      return tokenActor(tokenContext, view.userId, 'view', {
-        scopes: ['documents:read'],
-        grant: view.grant
-      })
-    }
-    const token = appProvider ? bearerAppToken(headers) : null
-    const grant = token ? await resolveAppAccessToken(database, config.publicURL, token) : null
-    if (!grant) return null
-    const { userId, ...access } = grant
-    return tokenActor(tokenContext, userId, 'app', access)
+    const access = appProvider ? await resolveAppBearer(database, config, headers) : null
+    if (!access) return null
+    const { userId, credential, ...rest } = access
+    return tokenActor(tokenContext, userId, credential, rest)
   }
   const authorizationRequest = appProvider
     ? providerRequest(appProvider.endpoints, authRequestPath, resolveSession)

@@ -139,8 +139,8 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
         api: createMCPAPI(dependencies.fetchAPI, publicURL, `Bearer ${authInfo.token}`),
         publicURL,
         scopes: v.parse(v.array(cloudTokenScopeSchema), authInfo.scopes),
-        ...(workspaceId.success ? { workspaceId: workspaceId.output } : {}),
-        ...(viewTicket ? { viewTicket } : {})
+        workspaceId: workspaceId.success ? workspaceId.output : undefined,
+        viewTicket
       }
       registerDocumentTools(server, caller)
       registerDesignTools(server, caller)

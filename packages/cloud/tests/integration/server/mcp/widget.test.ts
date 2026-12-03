@@ -154,6 +154,28 @@ describe('MCP document widget', () => {
     })
   })
 
+  test('stops showing the document while the app is disabled, or may no longer read', async () => {
+    const { ticket, shown } = await withClient(appToken, async (client) => {
+      const id = await createDocument(client, 'Disabled')
+      return { ...(await viewTicket(client, id)), shown: id }
+    })
+    const summary = () => oauth.send(`/api/documents/${shown}/summary`, { token: ticket })
+    expect((await summary()).status).toBe(200)
+    await fixture.database.updateTable('oauthClient').set({ disabled: true }).execute()
+    expect((await summary()).status).toBe(401)
+    await fixture.database.updateTable('oauthClient').set({ disabled: false }).execute()
+    expect((await summary()).status).toBe(200)
+    await fixture.database
+      .updateTable('oauthConsent')
+      .set({ scopes: ['offline_access'] })
+      .execute()
+    expect((await summary()).status).toBe(401)
+    await fixture.database
+      .updateTable('oauthConsent')
+      .set({ scopes: ['documents:read', 'documents:write', 'offline_access'] })
+      .execute()
+  })
+
   test('stops showing the document once the app is disconnected', async () => {
     const { ticket, shown } = await withClient(appToken, async (client) => {
       const id = await createDocument(client, 'Disconnected')

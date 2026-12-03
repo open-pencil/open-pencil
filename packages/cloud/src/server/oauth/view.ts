@@ -9,7 +9,7 @@ import { jwtVerify, SignJWT } from 'jose'
 import type { Kysely } from 'kysely'
 import * as v from 'valibot'
 
-import { appConnection } from './resource'
+import { appConnection, bearerAppToken, resolveAppAccessToken } from './resource'
 
 /** How long a view ticket opens its document: long enough to load it and keep its room. */
 const VIEW_TICKET_LIFETIME_SECONDS = 15 * 60
@@ -27,7 +27,8 @@ const viewTicketKey = (authSecret: string) =>
 
 const claimsSchema = v.object({
   sub: v.string(),
-  iat: v.number(),
+  /** When it was issued, in milliseconds: the consent it is checked against has them too. */
+  iss_ms: v.number(),
   doc: v.string(),
   wid: v.string(),
   cid: v.string()
@@ -47,7 +48,8 @@ export async function signViewTicket(
   const jwt = await new SignJWT({
     doc: grant.documentId,
     wid: grant.workspaceId,
-    cid: grant.clientId
+    cid: grant.clientId,
+    iss_ms: Date.now()
   })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(grant.userId)
@@ -78,13 +80,43 @@ export async function resolveViewTicket(
   ).catch(() => null)
   const claims = verified ? v.safeParse(claimsSchema, verified.payload) : null
   if (!claims?.success) return null
-  const { sub, iat, doc, wid, cid } = claims.output
+  const { sub, iss_ms: issuedAt, doc, wid, cid } = claims.output
   const connection = await appConnection(database, {
     userId: sub,
     clientId: cid,
     workspaceId: wid,
-    issuedAt: new Date(iat * 1000)
+    issuedAt: new Date(issuedAt)
   })
-  if (!connection) return null
+  // The person may have taken reading back since, which ends the ticket as it ends the app's tokens.
+  if (
+    !connection?.scopes.some((scope) => scope === 'documents:read' || scope === 'documents:write')
+  ) {
+    return null
+  }
   return { userId: sub, grant: { clientId: cid, workspaceId: wid, documentId: doc } }
+}
+
+/**
+ * What an app's credential in `Authorization: Bearer` stands for: its access token, or a view
+ * ticket, which reads its one document whatever the app's own scopes.
+ */
+export async function resolveAppBearer(
+  database: Kysely<CloudDatabase>,
+  { publicURL, authSecret }: { publicURL: string; authSecret: string },
+  headers: Headers
+) {
+  const ticket = bearerViewTicket(headers)
+  if (ticket) {
+    const view = await resolveViewTicket(database, authSecret, ticket)
+    if (!view) return null
+    return {
+      userId: view.userId,
+      credential: 'view' as const,
+      scopes: ['documents:read' as const],
+      grant: view.grant
+    }
+  }
+  const token = bearerAppToken(headers)
+  const grant = token ? await resolveAppAccessToken(database, publicURL, token) : null
+  return grant && { ...grant, credential: 'app' as const }
 }

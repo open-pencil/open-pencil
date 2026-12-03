@@ -18,6 +18,7 @@ import {
 import { openCollabRoom, type CollabRoom, type RoomImageStore } from '@open-pencil/collab'
 import type { Editor } from '@open-pencil/core'
 import { showDocument } from '@open-pencil/vue/canvas'
+import { nextShownFrame } from '@open-pencil/vue/shared/frame'
 
 import { embedRoomEditor } from './editor'
 
@@ -89,6 +90,37 @@ async function show(editor: Editor, bytes: Uint8Array, name: string, signal: Abo
     type: 'application/octet-stream'
   })
   await showDocument(editor, file, { name, signal })
+}
+
+/** How long an unsaved document's room may take to hand it over before the embed gives up. */
+const ROOM_DOCUMENT_TIMEOUT_MS = 20_000
+
+/**
+ * Waits for the room to hold the document an embed opens from it alone, as one nobody has saved
+ * yet, then fits its first page; a room that never hands it over leaves the embed unavailable.
+ */
+async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSignal) {
+  if (!room.hasDocument()) {
+    await new Promise<void>((resolve, reject) => {
+      const done = (error?: Error) => {
+        stop()
+        clearTimeout(timer)
+        signal.removeEventListener('abort', aborted)
+        if (error) reject(error)
+        else resolve()
+      }
+      const aborted = () =>
+        done(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))
+      const stop = room.onChange(() => {
+        if (room.hasDocument()) done()
+      })
+      const timer = setTimeout(() => done(new EmbedUnavailableError()), ROOM_DOCUMENT_TIMEOUT_MS)
+      signal.addEventListener('abort', aborted, { once: true })
+    })
+  }
+  await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
+  await nextShownFrame({ signal })
+  editor.zoomToFit()
 }
 
 /**
@@ -191,6 +223,14 @@ export async function openEmbed(
         joinRoom(editor, () => viewer.getCollaborationTicket(documentId), images, onRestart, saved),
       signal
     )
+    // Unsaved, the document is in its room alone: no room, or none that hands it over, shows nothing.
+    if (!saved) {
+      if (!room) throw new EmbedUnavailableError()
+      await roomDocument(editor, room, signal).catch((error: unknown) => {
+        room.dispose()
+        throw error
+      })
+    }
     return {
       name,
       editorURL: cloudDocumentURL(origin, documentId),

@@ -106,7 +106,10 @@ const WIDGET_HTML = dedent`
 
   const initialized = () => {
     send({ method: 'ui/notifications/initialized', params: {} })
-    send({ method: 'ui/notifications/size-changed', params: { width: document.body.scrollWidth, height: document.body.scrollHeight } })
+    // The host sizes the frame from these, so they follow the page as its controls appear.
+    const resized = () => send({ method: 'ui/notifications/size-changed', params: { width: document.body.scrollWidth, height: document.body.scrollHeight } })
+    new ResizeObserver(resized).observe(document.body)
+    resized()
   }
   request('ui/initialize', {
     appCapabilities: { availableDisplayModes: ['inline'] },

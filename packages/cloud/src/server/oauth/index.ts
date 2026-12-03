@@ -1,7 +1,7 @@
 export { cloudOAuthAuthentication, providerRequest } from './authentication'
 export { closedOAuthPaths, cloudOAuthProviderOptions } from './provider'
 export { bearerAppToken, resolveAppAccessToken, resourceChallenge } from './resource'
-export { bearerViewTicket, resolveViewTicket, signViewTicket, type ViewTicketGrant } from './view'
+export { resolveAppBearer, signViewTicket, type ViewTicketGrant } from './view'
 export {
   createAgentPairingGrants,
   createPairingCodeCleanupService,
