@@ -117,6 +117,7 @@ h1 {
 .guide {
   display: inline-flex;
   align-items: center;
+  align-self: flex-end;
   gap: 6px;
   margin-top: 4px;
   color: var(--vp-c-brand-1);
