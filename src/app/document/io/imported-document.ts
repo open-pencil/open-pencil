@@ -45,10 +45,15 @@ export async function applyImportedDocument(
   editor.clearSelection()
   // The staging editor draws no shader frames: it has no rasterizer, nor a renderer to draw a
   // Shader effect's layer with. This editor has both, and draws those the page has not saved
-  // before the loader gives way to it.
+  // before the loader gives way to it. The document is in by now, so a cancelled load stops the
+  // drawing without failing the open; the frames it left are drawn on the next edit or visit.
   if (prepare)
-    await editor.drawPageShaderFrames(pageId, {
-      signal: load?.signal,
-      onProgress: (progress) => load?.update(progress)
-    })
+    await editor
+      .drawPageShaderFrames(pageId, {
+        signal: load?.signal,
+        onProgress: (progress) => load?.update(progress)
+      })
+      .catch((error: unknown) => {
+        if (!load?.signal.aborted) throw error
+      })
 }

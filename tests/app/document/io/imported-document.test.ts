@@ -83,9 +83,43 @@ test('an opened document shows its first page with the shader frames it never sa
   const preparation = controller.begin({ kind: 'document-open' })
   const progress = spyOn(preparation, 'update')
 
-  await applyImportedDocument(liveEditor, imported, preparation)
+  try {
+    await applyImportedDocument(liveEditor, imported, preparation)
 
-  expect(imported.images.get(shader.image)).toEqual(new Uint8Array([1]))
-  expect(progress).toHaveBeenCalledWith(expect.objectContaining({ phase: 'drawing-shaders' }))
-  liveEditor.dispose()
+    expect(imported.images.get(shader.image)).toEqual(new Uint8Array([1]))
+    expect(progress).toHaveBeenCalledWith(expect.objectContaining({ phase: 'drawing-shaders' }))
+  } finally {
+    liveEditor.dispose()
+  }
+})
+
+test('cancelling an open while its shader frames are drawn keeps the document it put in', async () => {
+  const imported = new SceneGraph()
+  const page = imported.getPages()[0]
+  if (!page) throw new Error('Expected imported page')
+  const node = imported.createNode('RECTANGLE', page.id, { width: 40, height: 20 })
+  const { paint, shader } = createShaderPaint({ components: [{ type: 'Aurora' }] })
+  imported.updateNode(node.id, {
+    fills: [paint],
+    pluginData: withShaderPaints(node, [paint], [shader])
+  })
+  const liveEditor = createEditor({ graph: new SceneGraph(), skipInitialGraphSetup: true })
+  const controller = createEditorPreparationController(
+    createInitialAppEditorState(liveEditor.graph.rootId)
+  )
+  const preparation = controller.begin({ kind: 'document-open' })
+  liveEditor.setShaderRasterizer({
+    render: () => {
+      preparation.cancel()
+      return Promise.resolve(new Uint8Array([1]))
+    }
+  })
+
+  try {
+    await applyImportedDocument(liveEditor, imported, preparation)
+
+    expect(liveEditor.graph).toBe(imported)
+  } finally {
+    liveEditor.dispose()
+  }
 })
