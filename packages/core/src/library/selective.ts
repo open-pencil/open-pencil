@@ -11,6 +11,7 @@ import {
   variableDependencies
 } from '@open-pencil/scene-graph/transfer'
 
+import { publishableLibraryAssets } from './asset-keys'
 import { diffLibraryManifests } from './diff'
 import { copyLibraryTree, libraryDefinitionSource, libraryDependencyRoots } from './materialize'
 import { createLibraryRevision } from './revision'
@@ -188,6 +189,28 @@ function copyAssets(
   }
 }
 
+/**
+ * The asset keys in the library file's order, `current`, with each key only `previous` has, an
+ * asset whose removal is not published, back after the asset it followed there.
+ */
+function fileOrder(current: readonly string[], previous: readonly string[]): string[] {
+  const order = [...current]
+  previous.forEach((key, index) => {
+    if (order.includes(key)) return
+    const before = previous.slice(0, index).findLast((earlier) => order.includes(earlier))
+    order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, key)
+  })
+  return order
+}
+
+/** `ids`, assets of `graph`, ordered as `keys` lists the asset each goes by. */
+function inFileOrder(graph: SceneGraph, ids: string[], keys: readonly string[]): string[] {
+  const rank = new Map(keys.map((key, index) => [key, index]))
+  const keyOf = new Map(publishableLibraryAssets(graph).map((asset) => [asset.sourceId, asset.key]))
+  const place = (id: string) => rank.get(keyOf.get(id) ?? '') ?? keys.length
+  return ids.toSorted((a, b) => place(a) - place(b))
+}
+
 export async function createSelectiveLibraryRevision(
   input: SelectiveLibraryRevisionInput
 ): Promise<ComponentLibraryRevision> {
@@ -225,11 +248,19 @@ export async function createSelectiveLibraryRevision(
     libraryId: input.previous.manifest.libraryId,
     name: input.name,
     graph,
-    assetIds: [
-      ...selected.nodeIds,
-      ...retained.nodeIds,
-      ...collectionIds([...currentAssets, ...retainedAssets])
-    ],
+    // The file's order, whichever assets changed; an unpublished removal keeps its old place.
+    assetIds: inFileOrder(
+      graph,
+      [
+        ...selected.nodeIds,
+        ...retained.nodeIds,
+        ...collectionIds([...currentAssets, ...retainedAssets])
+      ],
+      fileOrder(
+        current.manifest.assets.map((asset) => asset.key),
+        input.previous.manifest.assets.map((asset) => asset.key)
+      )
+    ),
     keepLayerIdentities: true,
     previousRevisionId: input.previous.manifest.revisionId,
     description: input.description,
