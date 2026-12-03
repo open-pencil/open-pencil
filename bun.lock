@@ -405,7 +405,6 @@
         "js-base64": "^3.9.3",
         "jsep": "^1.4.0",
         "jsondiffpatch": "^0.7.6",
-        "lib0": "^0.2.117",
         "nanoevents": "^9.1.0",
         "ofetch": "^1.5.1",
         "opencc-js": "1.4.2",

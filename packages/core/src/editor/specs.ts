@@ -54,6 +54,11 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
   const recording = new Map<string, number>()
   /** Blocks a collaborator's change reached while their own typing was still being recorded. */
   const waiting = new Set<string>()
+  /**
+   * The Markdown each block's unrecorded typing started from, which a collaborator's change that
+   * arrives before it is recorded is merged against.
+   */
+  const bases = new Map<string, string>()
 
   async function record(layerId: string) {
     const graph = ctx.graph
@@ -62,7 +67,7 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
     recording.set(layerId, (recording.get(layerId) ?? 0) + 1)
     try {
       const shown = specBlockState(graph, layer)
-      const base = readSpecBlock(layer)?.source ?? ''
+      const base = bases.get(layerId) ?? readSpecBlock(layer)?.source ?? ''
       const typed = await blockLayerMarkdown(graph, layer)
       const current = graph.getNode(layerId)
       // A block changed again meanwhile was scheduled again, and that pass records it.
@@ -72,6 +77,7 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
       const arrived = readSpecBlock(current)?.source ?? base
       const source = rebaseEdit(base, typed, arrived)
       graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
+      bases.delete(layerId)
       if (source !== typed) waiting.add(layerId)
     } finally {
       const left = (recording.get(layerId) ?? 1) - 1
@@ -133,6 +139,9 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
     if (!found) return
     const peer = ctx.graph.isApplyingPeerChanges
     if (!peer && !changesMarkdown(found.layer, changes)) return
+    // Typing starts from the Markdown the block records now, before any collaborator changes it.
+    if (!peer && !bases.has(found.layer.id))
+      bases.set(found.layer.id, readSpecBlock(found.layer)?.source ?? '')
     schedule(peer ? merged : pending, found.layer.id)
   })
 }
