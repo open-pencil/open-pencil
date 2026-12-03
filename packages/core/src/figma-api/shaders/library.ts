@@ -16,7 +16,7 @@ import {
   shaderEffectLabel,
   type ShaderDefinition,
   type ShaderPropControl
-} from '#core/shaders'
+} from '#core/shaders/index'
 
 import {
   invalidShaderId,

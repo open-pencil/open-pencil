@@ -20,7 +20,7 @@ import {
   type ShaderBinding,
   type ShaderDefinition,
   type ShaderPropControl
-} from '#core/shaders'
+} from '#core/shaders/index'
 
 /** Shader handles are drawn as gradient handles are: dots 8 px across. */
 export const SHADER_HANDLE = {
