@@ -71,11 +71,57 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
 }
 
 /**
- * An attribute's name as React takes it: an SVG presentation attribute such as `stroke-width`,
- * or a namespaced one such as `xlink:href`, in camelCase; `data-` and `aria-` ones as written.
+ * The hyphenated and namespaced SVG attributes React names in camelCase, which it writes back as
+ * the attribute; any other it passes on as written, as `white-space` must stay.
  */
-const reactAttribute = (name: string) =>
-  /^(data|aria)-/.test(name) || !/[-:]/.test(name) ? name : camelCase(name)
+const REACT_SVG_ATTRIBUTES = new Set([
+  'alignment-baseline',
+  'baseline-shift',
+  'clip-path',
+  'clip-rule',
+  'color-interpolation',
+  'color-interpolation-filters',
+  'dominant-baseline',
+  'fill-opacity',
+  'fill-rule',
+  'flood-color',
+  'flood-opacity',
+  'font-family',
+  'font-size',
+  'font-stretch',
+  'font-style',
+  'font-variant',
+  'font-weight',
+  'image-rendering',
+  'letter-spacing',
+  'lighting-color',
+  'marker-end',
+  'marker-mid',
+  'marker-start',
+  'paint-order',
+  'shape-rendering',
+  'stop-color',
+  'stop-opacity',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-miterlimit',
+  'stroke-opacity',
+  'stroke-width',
+  'text-anchor',
+  'text-decoration',
+  'text-rendering',
+  'vector-effect',
+  'word-spacing',
+  'writing-mode',
+  'xlink:href',
+  'xml:space',
+  'xmlns:xlink'
+])
+
+/** An attribute's name as React takes it: an SVG one it aliases in camelCase, else as written. */
+const reactAttribute = (name: string) => (REACT_SVG_ATTRIBUTES.has(name) ? camelCase(name) : name)
 
 /** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
 const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
