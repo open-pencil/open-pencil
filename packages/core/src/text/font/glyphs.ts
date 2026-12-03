@@ -20,6 +20,18 @@ import {
 
 export type { OutlineCommand } from './harfbuzz'
 
+/** Outline commands drawn in units of `size`, such as a keycap or checkbox, scaled to pixels. */
+export function scaledOutline(commands: readonly OutlineCommand[], size: number): OutlineCommand[] {
+  return commands.map((command) => {
+    const scaled: OutlineCommand = { type: command.type }
+    for (const key of ['x', 'y', 'x1', 'y1', 'x2', 'y2'] as const) {
+      const value = command[key]
+      if (value !== undefined) scaled[key] = value * size
+    }
+    return scaled
+  })
+}
+
 export interface GlyphOutlineProbe {
   family: string
   style: string

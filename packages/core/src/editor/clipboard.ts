@@ -34,6 +34,7 @@ import {
   resolvePasteTarget
 } from './clipboard/paste/target'
 import { createClipboardPlacementActions, type ClipboardPlacement } from './clipboard/placement'
+import { createClipboardSketchActions } from './clipboard/sketch'
 import type { ClipboardNodeTree } from './clipboard/snapshot'
 import { createClipboardWebActions } from './clipboard/web'
 import { acceptsChildren, prepareSlotEdits } from './components/slots'
@@ -488,6 +489,7 @@ export function createClipboardActions(ctx: EditorContext) {
     deleteSelected,
     ...assetActions,
     ...webActions,
+    ...createClipboardSketchActions(),
     ...exportActions
   }
 }

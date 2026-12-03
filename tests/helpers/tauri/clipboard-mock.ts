@@ -14,6 +14,8 @@ export type TauriClipboardSnapshot = {
 export type TauriClipboardMock = {
   /** What a copy in Finder or Explorer leaves: the files' paths, no text; null cannot be read. */
   copyFiles: (files: Record<string, Uint8Array | string | null>) => void
+  /** What a copy in Sketch leaves: its own pasteboard type, which only the app reads, and no text. */
+  copySketch: (layers: Uint8Array) => void
   /** What a copy in another app's text field leaves: plain text only. */
   copyText: (text: string) => void
   rejectHTMLWrites: () => void
@@ -47,6 +49,7 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
   }
   let rejectHTMLWrites = false
   let files = new Map<string, Uint8Array | null>()
+  let sketch: Uint8Array = new Uint8Array()
 
   await page.exposeBinding(IPC_BINDING, (_, cmd: string, args?: Record<string, unknown>) => {
     state.writes.push({ cmd, args })
@@ -54,6 +57,7 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
       case 'plugin:clipboard-manager|write_html': {
         if (rejectHTMLWrites) throw new Error('Clipboard write failed')
         files = new Map()
+        sketch = new Uint8Array()
         state.html = String(args?.html ?? '')
         state.text = String(args?.altText ?? state.html)
         return null
@@ -62,6 +66,7 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
         state.text = String(args?.text ?? '')
         state.html = ''
         files = new Map()
+        sketch = new Uint8Array()
         return null
       }
       case 'plugin:clipboard-manager|read_text': {
@@ -71,6 +76,8 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
           throw new Error('The clipboard contents were not available in the requested format')
         return text
       }
+      case 'sketch_clipboard_layers':
+        return [...sketch]
       case 'clipboard_image_files':
         return [...files.keys()]
       case 'read_clipboard_image_file': {
@@ -92,7 +99,8 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
     const call = binding as (cmd: string, args?: Record<string, unknown>) => Promise<unknown>
     const invoke = async (cmd: string, args?: Record<string, unknown>) => {
       const result = await call(cmd, args)
-      return cmd === 'read_clipboard_image_file' && Array.isArray(result)
+      return (cmd === 'read_clipboard_image_file' || cmd === 'sketch_clipboard_layers') &&
+        Array.isArray(result)
         ? new Uint8Array(result).buffer
         : result
     }
@@ -146,11 +154,19 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
           typeof data === 'string' ? new TextEncoder().encode(data) : data
         ])
       )
+      sketch = new Uint8Array()
+    },
+    copySketch: (layers) => {
+      state.html = ''
+      state.text = ''
+      files = new Map()
+      sketch = layers
     },
     copyText: (text) => {
       state.html = ''
       state.text = text
       files = new Map()
+      sketch = new Uint8Array()
     },
     rejectHTMLWrites: () => {
       rejectHTMLWrites = true

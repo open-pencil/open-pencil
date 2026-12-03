@@ -95,7 +95,7 @@ fn keep(file: &Path, json: &[u8]) -> std::io::Result<()> {
 }
 
 /// Refuses a webview other than the editor's, by its label.
-pub(super) fn from_editor(label: &str) -> Result<(), String> {
+pub(crate) fn from_editor(label: &str) -> Result<(), String> {
     if label == "main" {
         Ok(())
     } else {

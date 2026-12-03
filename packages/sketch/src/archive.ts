@@ -2,78 +2,24 @@ import { unzipSync } from 'fflate'
 import * as v from 'valibot'
 
 import type {
-  FileFormat,
   SketchFontReference,
   SketchLayerOf,
   SketchMeta,
   SketchPage,
   SketchSharedStyle,
-  SketchStyle,
   SketchSwatch
 } from './model'
+import {
+  type LayerEnvelope,
+  layerSchema,
+  masterSchema,
+  sharedStyleSchema,
+  sketchObject,
+  swatchSchema
+} from './schema'
 
 /** The oldest file format Sketch's published types describe; older files are refused. */
 export const OLDEST_FORMAT = 121
-
-const rectSchema = v.looseObject({
-  x: v.number(),
-  y: v.number(),
-  width: v.number(),
-  height: v.number()
-})
-
-interface LayerEnvelope {
-  _class: string
-  do_objectID: string
-  frame: v.InferOutput<typeof rectSchema>
-  layers?: LayerEnvelope[]
-}
-
-/**
- * What the reader walks a layer by: its kind, ID, box, and children. The fields each kind adds are
- * read through Sketch's own types, defaulting where formats leave them out.
- */
-const layerSchema: v.GenericSchema<LayerEnvelope> = v.looseObject({
-  _class: v.string(),
-  do_objectID: v.string(),
-  frame: rectSchema,
-  layers: v.optional(v.array(v.lazy(() => layerSchema)))
-})
-
-/** An object of Sketch class `name`, read from here on through Sketch's own type for it. */
-function sketchObject<T>(name: string, check: (input: object) => boolean = () => true) {
-  return v.custom<T>(
-    (input) =>
-      typeof input === 'object' &&
-      input !== null &&
-      '_class' in input &&
-      input._class === name &&
-      check(input)
-  )
-}
-
-const masterSchema = sketchObject<SketchLayerOf<'symbolMaster'>>('symbolMaster', (input) =>
-  v.is(layerSchema, input)
-)
-
-/** What the reader names a shared object by: its ID and name. */
-const namedSchema = v.looseObject({ do_objectID: v.string(), name: v.string() })
-
-const sharedStyleSchema = sketchObject<SketchSharedStyle>(
-  'sharedStyle',
-  (input) =>
-    v.is(namedSchema, input) &&
-    'value' in input &&
-    v.is(sketchObject<SketchStyle>('style'), input.value)
-)
-
-const swatchSchema = sketchObject<SketchSwatch>(
-  'swatch',
-  (input) =>
-    v.is(namedSchema, input) &&
-    'value' in input &&
-    v.is(sketchObject<FileFormat.Color>('color'), input.value)
-)
 
 /** What tells the reader whether it reads a file at all, in any format's `meta.json`. */
 const metaSchema = v.looseObject({
@@ -125,13 +71,17 @@ function isCurrentMeta(meta: v.InferOutput<typeof metaSchema>): meta is typeof m
   return meta.version >= OLDEST_FORMAT
 }
 
-export interface SketchArchive {
-  meta: SketchMeta
+/** What the reader builds layers from, whether a document's archive holds it or the clipboard. */
+export interface SketchContents {
   /** Whether the document's colours are Display P3; others are sRGB, as unmanaged ones draw. */
   displayP3: boolean
   fonts: SketchFontReference[]
-  pages: SketchPage[]
-  /** The document's copies of symbols from libraries, which its instances show. */
+  /** Each page's name and layers; the clipboard's layers are one page. */
+  pages: Pick<SketchPage, 'name' | 'layers'>[]
+  /**
+   * Symbols the instances show that lie on no page: a document's copies of libraries' symbols,
+   * and the symbols copied layers use, which the clipboard carries apart from them.
+   */
   librarySymbols: SketchLayerOf<'symbolMaster'>[]
   /** Shared layer styles, the document's own and its copies of libraries'. */
   layerStyles: SketchSharedStyle[]
@@ -141,6 +91,11 @@ export interface SketchArchive {
   swatches: SketchSwatch[]
   /** The archive's other files by path, such as `images/…` and `fonts/…`. */
   files: ReadonlyMap<string, Uint8Array>
+}
+
+/** A `.sketch` file's contents, with its `meta.json`. */
+export interface SketchArchive extends SketchContents {
+  meta: SketchMeta
 }
 
 export class SketchFileError extends Error {

@@ -7,6 +7,7 @@
 
 mod agents;
 mod capabilities;
+mod clipboard;
 mod credentials;
 mod explicit_sync;
 mod files;
@@ -158,6 +159,7 @@ pub fn run() {
             host::permission::permission_answer,
             files::clipboard::clipboard_image_files,
             files::clipboard::read_clipboard_image_file,
+            clipboard::sketch_clipboard_layers,
             files::fig::compress_fig_canvas,
             files::grants::allow_save_partial,
             files::grants::read_document_asset,
