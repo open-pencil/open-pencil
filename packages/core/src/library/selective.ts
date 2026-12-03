@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
@@ -11,6 +13,7 @@ import {
   variableDependencies
 } from '@open-pencil/scene-graph/transfer'
 
+import { publishableLibraryAssets } from './asset-keys'
 import { diffLibraryManifests } from './diff'
 import { copyLibraryTree, libraryDefinitionSource, libraryDependencyRoots } from './materialize'
 import { createLibraryRevision } from './revision'
@@ -188,6 +191,14 @@ function copyAssets(
   }
 }
 
+/** `ids`, assets of `graph`, ordered as `keys` lists the asset each goes by. */
+function inFileOrder(graph: SceneGraph, ids: string[], keys: readonly string[]): string[] {
+  const rank = new Map(keys.map((key, index) => [key, index]))
+  const keyOf = new Map(publishableLibraryAssets(graph).map((asset) => [asset.sourceId, asset.key]))
+  const place = (id: string) => rank.get(keyOf.get(id) ?? '') ?? keys.length
+  return ids.toSorted((a, b) => place(a) - place(b))
+}
+
 export async function createSelectiveLibraryRevision(
   input: SelectiveLibraryRevisionInput
 ): Promise<ComponentLibraryRevision> {
@@ -225,11 +236,16 @@ export async function createSelectiveLibraryRevision(
     libraryId: input.previous.manifest.libraryId,
     name: input.name,
     graph,
-    assetIds: [
-      ...selected.nodeIds,
-      ...retained.nodeIds,
-      ...collectionIds([...currentAssets, ...retainedAssets])
-    ],
+    // The file's order, whichever assets changed; an unpublished removal keeps its old place.
+    assetIds: inFileOrder(
+      graph,
+      [
+        ...selected.nodeIds,
+        ...retained.nodeIds,
+        ...collectionIds([...currentAssets, ...retainedAssets])
+      ],
+      uniq([...current.manifest.assets, ...input.previous.manifest.assets].map((a) => a.key))
+    ),
     keepLayerIdentities: true,
     previousRevisionId: input.previous.manifest.revisionId,
     description: input.description,
