@@ -98,4 +98,14 @@ describe('convert CLI', () => {
     const { width, height } = figThumbnailSize(await readFile(output))
     expect(width / height).toBeCloseTo(300 / 200, 2)
   })
+
+  test('refuses an output named for another format, and names the one to use', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const source = join(dir, 'card.pen')
+    await Bun.write(source, JSON.stringify({ version: '2.21', children: [] }))
+    const refused = await runCLI(['convert', source, '-o', join(dir, 'out.pen')])
+    expect(refused.exitCode).not.toBe(0)
+    expect(refused.stderr).toContain(join(dir, 'out.fig'))
+    expect(await Bun.file(join(dir, 'out.pen')).exists()).toBe(false)
+  })
 })
