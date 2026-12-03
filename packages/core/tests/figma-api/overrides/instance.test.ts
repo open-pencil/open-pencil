@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { hasLayerOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
@@ -20,8 +20,9 @@ const solid = (r: number, g: number, b: number) => ({
   visible: true
 })
 
-function setup() {
-  const figma = new FigmaAPI(new SceneGraph())
+function setup({ stroked = false } = {}) {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
   const icon = figma.createComponent()
   icon.name = 'Icon'
   icon.resize(16, 16)
@@ -41,6 +42,7 @@ function setup() {
   box.name = 'Box'
   box.resize(50, 20)
   box.fills = [solid(1, 0, 0)]
+  if (stroked) box.strokes = [solid(0, 0, 1)]
   card.appendChild(box)
   const row = figma.createFrame()
   row.name = 'Row'
@@ -67,7 +69,7 @@ function setup() {
           : instance.findOne((node: FigmaNodeProxy) => node.id === entry.id)?.name
       return `${layer}: ${entry.overriddenFields.join(',')}`
     })
-  return { figma, icon, card, instance, find, overrides, show }
+  return { graph, figma, icon, card, instance, find, overrides, show }
 }
 
 describe('instance.overrides', () => {
@@ -114,14 +116,33 @@ describe('instance.overrides', () => {
   // A stroke's line fields are the layer's, apart from its paint: a cap or join is no paint edit,
   // and one side set apart lists that side alone, the others still being the stroke's weight.
   test.each([
-    ['strokeCap', (box: FigmaNodeProxy) => (box.strokeCap = 'ROUND'), 'strokeCap'],
-    ['strokeJoin', (box: FigmaNodeProxy) => (box.strokeJoin = 'ROUND'), 'strokeJoin'],
-    ['dashPattern', (box: FigmaNodeProxy) => (box.dashPattern = [4, 2]), 'dashPattern'],
-    ['strokeTopWeight', (box: FigmaNodeProxy) => (box.strokeTopWeight = 5), 'stokeTopWeight']
-  ])('lists a stroke’s %s without its paints', (_, edit, listed) => {
-    const { find, overrides } = setup()
+    [
+      'strokeCap',
+      (box: FigmaNodeProxy) => (box.strokeCap = 'ROUND'),
+      'strokeCap',
+      { cap: 'ROUND' }
+    ],
+    [
+      'strokeJoin',
+      (box: FigmaNodeProxy) => (box.strokeJoin = 'ROUND'),
+      'strokeJoin',
+      { join: 'ROUND' }
+    ],
+    [
+      'dashPattern',
+      (box: FigmaNodeProxy) => (box.dashPattern = [4, 2]),
+      'dashPattern',
+      { dashPattern: [4, 2] }
+    ],
+    ['strokeTopWeight', (box: FigmaNodeProxy) => (box.strokeTopWeight = 5), 'stokeTopWeight', {}]
+  ])('lists a stroke’s %s without its paints', (_, edit, listed, line) => {
+    const { graph, find, overrides } = setup({ stroked: true })
     edit(find('Box'))
     expect(overrides()).toEqual([`Box: ${listed}`])
+    // The layer's stroke draws with the new line value, and its paints stay the component's.
+    const box = expectDefined(graph.getNode(find('Box').id))
+    expect(box.strokes[0]).toMatchObject(line)
+    expect(hasLayerOverride(graph, box, 'strokes')).toBe(false)
   })
 
   test('lists a nested instance’s property value, but not the instance’s own', () => {
