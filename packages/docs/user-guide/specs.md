@@ -62,11 +62,34 @@ An instance block shows a real instance of a component in the document:
 
 `component` names the component or component set. Other attributes pick its variant and set its properties, as design JSX's `<Instance>` does. A block naming a component the document lacks shows its Markdown instead.
 
-The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. A change its props cannot describe, such as swapping an instance nested inside it that no instance swap property exposes, or a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
+The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. Swapping an instance nested inside it is written too, as an `Icon:component` override. A change its props cannot describe, such as a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
+
+## Show Variables
+
+A token shows a variable's value in the words of a block:
+
+```md
+Buttons use :token{name="color/primary"} on a :token{name="radius/md"} corner.
+```
+
+The spec shows the value in the mode it is in, a colour after a swatch, and shows it again whenever the variable changes, while its Markdown keeps naming the variable. Name a variable by its own name, or by its collection's name and its name, such as `Colors/color/primary`, where two variables share a name. A token whose variable is missing shows its name.
+
+A tokens block shows a whole collection as a table, one row per variable and one column per mode:
+
+```md
+::tokens{collection="Colors"}
+::
+```
+
+Type `/` and the name of a variable or collection to insert either. The Spec section of the Design panel lists the variables a spec shows; open one there to edit it in the Variables dialog.
 
 ## Share a Spec
 
-- **Copy Markdown** copies the spec's Markdown.
-- In the **Export** section, add an export and choose **MD** to save it as a `.md` file.
+- **Copy Markdown** in the Spec section, or **Copy/Paste as → Copy as Markdown** in the canvas menu, copies the spec's Markdown.
+- In the **Export** section, add an export and choose **MD** to save it as a `.md` file, or **Spec bundle** to save a `.spec.json` file that also holds the values of its tokens and images of its instances, which [`@open-pencil/comark`](https://www.npmjs.com/package/@open-pencil/comark) renders on a website built with VitePress, Nuxt Content, or Vue.
+
+Blocks copied from a Figma Spec paste onto the canvas as a spec of their Markdown, and a spec copied with **Copy as Markdown** pastes into a Figma Spec as its blocks.
+
+A comment pinned to a spec stays on the block it was left on as the blocks above it change, and on the spec if that block is removed.
 
 Agents read and edit specs the same way, with the `get_spec` and `edit_spec` tools. See [MCP server](/developers/mcp-server#specs).

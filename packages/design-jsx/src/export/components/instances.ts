@@ -44,17 +44,36 @@ function descendants(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return graph.getChildren(node.id).flatMap((child) => [child, ...descendants(graph, child)])
 }
 
+/** The override fields a nested instance's swap records, written together as `Layer:component`. */
+const SWAP_FIELDS: ReadonlySet<string> = new Set(['componentId', 'sourceComponentId'])
+
+/**
+ * The layer of the component a layer of the instance stands for, whose name it has in a new
+ * instance: a nested instance swapped to another component keeps it as `sourceComponentId`.
+ */
+function sourceLayer(graph: SceneGraph, instance: SceneNode, layer: SceneNode) {
+  const swapped = instance.instanceOverrides.descendants.get(layer.id)?.get('sourceComponentId')
+  return graph.getNode(typeof swapped === 'string' ? swapped : (layer.componentId ?? ''))
+}
+
 /**
  * What the instance's layers override, as `overrides` sets it: `{ 'Label:fills': [...] }`,
  * keyed by the name each layer has in a new instance. An override equal to the component's value
  * is written too, so the layer keeps it when the component changes. A renamed layer is renamed
- * last, so the keys before it still find it. Null when an override cannot be written that way: one on a
- * nested instance, a binding, or a layer whose name another layer of the instance shares.
+ * last, so the keys before it still find it. A nested instance swapped to another component is
+ * written as `{ 'Icon:component': 'Heart' }`, first, so the keys after it find the layers the swap
+ * brings. Null when an override cannot be written that way: one inside a nested instance, a
+ * binding, or a layer whose name another layer of the instance shares.
  */
-function layerOverrides(graph: SceneGraph, instance: SceneNode): Record<string, JSXValue> | null {
+function layerOverrides(
+  graph: SceneGraph,
+  instance: SceneNode,
+  reference: ComponentReference
+): Record<string, JSXValue> | null {
   const layers = descendants(graph, instance)
-  const sources = new Map(layers.map((layer) => [layer.id, graph.getNode(layer.componentId ?? '')]))
+  const sources = new Map(layers.map((layer) => [layer.id, sourceLayer(graph, instance, layer)]))
   const names = countBy(layers, (layer) => sources.get(layer.id)?.name ?? '')
+  const swaps: Array<[string, JSXValue]> = []
   const fields: Array<[string, JSXValue]> = []
   const renames: Array<[string, JSXValue]> = []
   for (const [layerId, overridden] of instance.instanceOverrides.descendants) {
@@ -66,15 +85,21 @@ function layerOverrides(graph: SceneGraph, instance: SceneNode): Record<string, 
     )
     for (const field of overridden.keys()) {
       if (assigned.has(field)) continue
-      if (layer.type === 'INSTANCE' || !source || !WRITTEN_OVERRIDE_FIELDS.has(field)) return null
-      if (names[source.name] !== 1) return null
+      if (!source || names[source.name] !== 1) return null
+      if (layer.type === 'INSTANCE' && SWAP_FIELDS.has(field)) {
+        const component = graph.getNode(layer.componentId ?? '')
+        if (field === 'componentId' && component)
+          swaps.push([`${source.name}:component`, reference.of(component)])
+        continue
+      }
+      if (layer.type === 'INSTANCE' || !WRITTEN_OVERRIDE_FIELDS.has(field)) return null
       const value: unknown = layer[field as keyof SceneNode]
       const entry: [string, JSXValue] = [`${source.name}:${field}`, plainValue(value)]
       if (field === 'name') renames.push(entry)
       else fields.push(entry)
     }
   }
-  return Object.fromEntries([...fields, ...renames])
+  return Object.fromEntries([...swaps, ...fields, ...renames])
 }
 
 function assignedValue(
@@ -144,7 +169,7 @@ export function itemProps(
   reference: ComponentReference
 ): JSXProp[] | null {
   const assignments = assignmentProps(graph, item, reference)
-  const overrides = layerOverrides(graph, item)
+  const overrides = layerOverrides(graph, item, reference)
   if (!assignments || !overrides) return null
   return [
     ...componentProps(graph, component, reference),
@@ -170,7 +195,7 @@ export function instanceProps(
   const component = instanceMainComponent(graph, node)
   if (!component) return null
   const assignments = assignmentProps(graph, node, reference)
-  const overrides = layerOverrides(graph, node)
+  const overrides = layerOverrides(graph, node, reference)
   if (!assignments || !overrides) return null
 
   const own = collectProps(node, graph, variables, reference)

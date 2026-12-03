@@ -56,6 +56,7 @@
   "copyAsSVG": "Копировать как SVG",
   "copyAsPNG": "Копировать как PNG",
   "copyAsJSX": "Копировать как JSX",
+  "copyAsMarkdown": "Копировать как Markdown",
   "copyNodeId": "Копировать ID узла",
   "copyXPath": "Копировать XPath",
   "convertToVector": "Преобразовать в вектор",

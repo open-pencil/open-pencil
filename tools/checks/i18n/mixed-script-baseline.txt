@@ -819,6 +819,8 @@ ja:panels.specMarkdownDescription
 zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
 zh-cn:panels.specMarkdownDescription
+ja:menu.copyAsMarkdown
+zh-cn:menu.copyAsMarkdown
 ja:panels/motion.positionX
 ja:panels/motion.positionY
 ja:panels/motion.scaleX

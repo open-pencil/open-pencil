@@ -56,6 +56,7 @@
   "copyAsSVG": "复制为 SVG",
   "copyAsPNG": "复制为 PNG",
   "copyAsJSX": "复制为 JSX",
+  "copyAsMarkdown": "复制为 Markdown",
   "copyNodeId": "复制节点 ID",
   "copyXPath": "复制 XPath",
   "convertToVector": "转换为矢量",

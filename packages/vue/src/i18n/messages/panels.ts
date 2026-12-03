@@ -293,6 +293,8 @@ export const panelMessageDefaults = {
   spec: 'Spec',
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
+  specTokens: 'Tokens',
+  openVariable: 'Open variable',
   specBlock: 'Block',
   specParagraph: 'Paragraph',
   specHeading: params('Heading {level}'),
