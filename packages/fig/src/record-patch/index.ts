@@ -13,6 +13,7 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts, streamFigArchive, type FigImageEntry } from '../archive'
+import { figWriteSchema } from '../archive/kiwi-schema'
 import { createResourceResolver, duplicateResourceIds } from '../document/resource-reference'
 import {
   collectionModeIds,
@@ -243,9 +244,10 @@ export function patchFigMessage(
 }
 
 /**
- * The archive with the patch applied, in the archive's own schema, written as its reader asks for
- * it. The document is patched and compressed before this returns; the archive's images then pass
- * through as views of `bytes`, so a save holds them once.
+ * The archive with the patch applied, in the archive's own schema with what its records need added
+ * (`figWriteSchema`), written as its reader asks for it. The document is patched and compressed
+ * before this returns; the archive's images then pass through as views of `bytes`, so a save
+ * holds them once.
  */
 export function patchFigArchive(
   bytes: ArrayBuffer,
@@ -254,11 +256,13 @@ export function patchFigArchive(
   compress?: FigDataCompressor
 ): ReadableStream<Uint8Array> {
   const parts = readFigArchiveParts(bytes)
-  const kiwiData = patchFigMessage(parts.schemaDeflated, parts.dataRaw, patch)
+  // Widening only adds types, fields, and enum values, so the records copied as bytes read the same.
+  const schemaDeflated = figWriteSchema(parts.schemaDeflated).deflated
+  const kiwiData = patchFigMessage(schemaDeflated, parts.dataRaw, patch)
   const archiveImages = new Set(parts.images.map(([hash]) => hash))
   return streamFigArchive({
     canvasFig: buildFigKiwi(
-      parts.schemaDeflated,
+      schemaDeflated,
       kiwiData,
       parts.figKiwiVersion,
       compress,
