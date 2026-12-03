@@ -159,6 +159,25 @@ describe('SVG import applies the SVG’s own stylesheets', async () => {
     ])
   })
 
+  test('gives a gradient stop a rule paints in currentColor the color it has there', () => {
+    const graph = new SceneGraph()
+    const root = createSVGNodes(
+      graph,
+      graph.getPages()[0].id,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+        <style>stop { stop-color: currentColor }</style>
+        <defs><linearGradient id="ramp" color="#0000FF"><stop stop-color="#00FF00" offset="0"/><stop offset="1"/></linearGradient></defs>
+        <rect fill="url(#ramp)" width="10" height="10"/>
+      </svg>`
+    )
+    if (!root) throw new Error('Nothing imported')
+    const stops = graph.getChildren(root.id)[0]?.fills[0]?.gradientStops
+    expect(stops?.map(({ color }) => color)).toEqual([
+      { r: 0, g: 0, b: 1, a: 1 },
+      { r: 0, g: 0, b: 1, a: 1 }
+    ])
+  })
+
   test('applies what it can of a sheet that imports another, without fetching it', () => {
     const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
       <style>@import url("https://example.com/more.css"); .st0 { fill: #FF0000 }</style>
