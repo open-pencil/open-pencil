@@ -16,10 +16,11 @@ Apps that work with remote MCP servers can manage your Cloud documents and work 
 2. Keep OAuth as its sign-in, and connect.
 3. On the server's **Connect an app** page, check the app and pick a workspace, then click **Allow**.
 
-The app then has two kinds of tools:
+The app then has three kinds of tools:
 
 - **Documents**: list the workspace's documents, create one, move one to Trash and back, and list or save versions. These work whether or not the document is open anywhere.
 - **Design**: the tools OpenPencil's own [MCP server](../developers/mcp-server) has, such as reading the page tree, building layers from JSX, and changing them. They run in OpenPencil, in an editor where you have the document open and are signed in as you, so open the document first. When it isn't open, the app gets its link to give you.
+- **Guides**: `get_authoring_reference`, the JSX that `render` accepts, and `get_codegen_prompt`, guidelines for turning a design into code. The server answers them itself, so they work with no document open and no skill installed.
 
 You see the app at work on the canvas. Everyone in the document sees its edits as yours, and you undo them as your own. An app that may only read gets the reading tools alone.
 

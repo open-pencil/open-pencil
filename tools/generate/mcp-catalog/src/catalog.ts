@@ -7,6 +7,7 @@ import * as v from 'valibot'
 import { isToolExposed, toolChangesDocument, toolInputFor } from '@open-pencil/core/tools'
 import {
   DESIGN_TOOLS_INSTRUCTIONS,
+  MCP_GUIDES,
   getMCPToolDefinitions,
   toolInputSchema
 } from '@open-pencil/mcp/tools'
@@ -55,11 +56,11 @@ function cloudDesignTools() {
 }
 
 /**
- * What a Cloud server lists and says about Core's design tools: the tools, and the local server's
- * own words on which of them read, build, and change a design.
+ * What a Cloud server lists and says about Core's design tools: the tools, the local server's own
+ * words on which of them read, build, and change a design, and the guides it answers itself.
  */
 export function cloudMCPCatalog() {
-  return { instructions: DESIGN_TOOLS_INSTRUCTIONS, tools: cloudDesignTools() }
+  return { instructions: DESIGN_TOOLS_INSTRUCTIONS, tools: cloudDesignTools(), guides: MCP_GUIDES }
 }
 
 export function renderCloudMCPCatalog(): string {
