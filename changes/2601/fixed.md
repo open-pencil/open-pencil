@@ -1,0 +1,2 @@
+- An instance unlocked from its component's aspect ratio stays unlocked after saving and reopening a `.fig` file, copies inside instances follow their component layer's font style, setting a stroke's cap or join inside an instance no longer overrides its stroke paints, and instance-swap property values on copied or pasted instances point at the components copied with them (#2601).
+- `.pen` files whose layer ids contain `;` open without those layers being read as layers inside instances (#2601).
