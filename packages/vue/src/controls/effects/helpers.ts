@@ -17,7 +17,6 @@ import {
 } from '@open-pencil/scene-graph/constants'
 import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 
 import { messageStores } from '#vue/i18n'
 
@@ -57,17 +56,14 @@ export function effectOptions() {
 }
 
 /**
- * Effect types a layer holds one of at most: glass and texture, as in Figma, and a shader, whose
- * frame stands in for the whole layer.
+ * Effect types a layer holds one of at most: glass and texture, as in Figma. A layer holds any
+ * number of Shader effects, as Figma lets it, and draws through each in turn.
  */
-const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE', 'SHADER'])
+const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE'])
 
-/**
- * Whether `effect` takes the one place its type has on a layer. Figma's shader effects never do:
- * Figma lets a layer hold several, and they draw nothing here.
- */
+/** Whether `effect` takes the one place its type has on a layer. */
 function takesOnly(effect: Effect): boolean {
-  return ONE_PER_LAYER.has(effect.type) && !isFigmaShaderEffect(effect)
+  return ONE_PER_LAYER.has(effect.type)
 }
 
 /**
@@ -84,14 +80,6 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
     )
   )
   return effectOptions().filter((option) => !taken.has(option.value))
-}
-
-/**
- * Whether the row at `index` can become the layer's Shader effect: no other row holds it. A Figma
- * shader row lists Shader as its own type, and still takes none while another row holds it.
- */
-export function shaderSlotFree(effects: readonly Effect[], index: number): boolean {
-  return !effects.some((effect, i) => i !== index && effect.type === 'SHADER' && takesOnly(effect))
 }
 
 export function isShadow(type: string) {

@@ -1,13 +1,14 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { Effect, SceneNode } from '@open-pencil/scene-graph'
 import {
   createShaderEffect,
   createShaderPaint,
-  isFigmaShaderEffect,
   shaderOfEffect,
   shaderOfPaint,
   withShaderPaints,
+  type ShaderPaint,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
+import { effectBindingField, effectBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { withStillPaintAt, type PaintList } from '#core/editor/paints/still'
 import type { EditorContext } from '#core/editor/types'
@@ -48,11 +49,6 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
     const node = ctx.graph.getNode(nodeId)
     const previous = node?.effects.at(index)
     if (!node || !previous) return
-    // A layer holds one Shader effect; one that has it in another row keeps it there.
-    const elsewhere = node.effects.some(
-      (effect, at) => at !== index && effect.type === 'SHADER' && !isFigmaShaderEffect(effect)
-    )
-    if (elsewhere) return
     const existing = shaderOfEffect(node, previous)
     const { effect, shader } = existing
       ? { effect: previous, shader: { image: existing.image, preset: structuredClone(preset) } }
@@ -63,6 +59,51 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
     nodes.updateNodeWithUndo(nodeId, {
       effects,
       pluginData: withShaderPaints(node, [...node.fills, ...node.strokes], [shader], effects)
+    })
+  }
+
+  /**
+   * Gives `node` one Shader effect per preset of `presets`, in order: its own Shader effects take
+   * them in place, keeping their images and whether they show, a preset more is added at the end,
+   * and a Shader effect more is removed with the variables bound to it. Figma's shader effects and
+   * every other effect stay.
+   */
+  function setNodeShaderEffects(nodeId: string, presets: readonly ShaderPreset[]): void {
+    const node = ctx.graph.getNode(nodeId)
+    if (!node) return
+    const shaders: ShaderPaint[] = []
+    const kept: (Effect & { from: number | null })[] = []
+    let next = 0
+    node.effects.forEach((effect, from) => {
+      const existing = shaderOfEffect(node, effect)
+      if (!existing) {
+        kept.push({ ...effect, from })
+        return
+      }
+      const preset = presets.at(next++)
+      if (!preset) return
+      shaders.push({ image: existing.image, preset: structuredClone(preset) })
+      kept.push({ ...effect, from })
+    })
+    for (const preset of presets.slice(next)) {
+      const { effect, shader } = createShaderEffect(preset)
+      shaders.push(shader)
+      kept.push({ ...effect, from: null })
+    }
+    const at = new Map(kept.flatMap(({ from }, index) => (from === null ? [] : [[from, index]])))
+    const boundVariables = Object.fromEntries(
+      Object.entries(node.boundVariables).flatMap(([field, variable]) => {
+        const target = effectBindingTarget(field)
+        if (!target) return [[field, variable]]
+        const index = at.get(target.index)
+        return index === undefined ? [] : [[effectBindingField(index, target.property), variable]]
+      })
+    )
+    const effects = kept.map(({ from: _from, ...effect }) => effect)
+    nodes.updateNodeWithUndo(nodeId, {
+      effects,
+      boundVariables,
+      pluginData: withShaderPaints(node, [...node.fills, ...node.strokes], shaders, effects)
     })
   }
 
@@ -88,8 +129,7 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
   /**
    * Makes effect `index` on each of `nodeIds` draw its layer through `preset`, as one undo step: a
    * Shader effect keeps its image and takes the new preset, any other effect becomes a new one. A
-   * layer whose Shader effect is in another row is left as it is. Frames are drawn once the edit
-   * settles.
+   * layer draws through each of its Shader effects in turn. Frames are drawn once the edit settles.
    */
   function setShaderEffect(nodeIds: readonly string[], index: number, preset: ShaderPreset): void {
     ctx.undo.beginBatch('Set shader effect')
@@ -100,5 +140,18 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
     }
   }
 
-  return { setShaderPaint, setShaderEffect }
+  /**
+   * Gives each of `nodeIds` one Shader effect per preset of `presets`, in order, as one undo step
+   * (`setNodeShaderEffects`), as a preset of several shaders splits into the effects it chains.
+   */
+  function setShaderEffects(nodeIds: readonly string[], presets: readonly ShaderPreset[]): void {
+    ctx.undo.beginBatch('Set shader effects')
+    try {
+      for (const id of nodeIds) setNodeShaderEffects(id, presets)
+    } finally {
+      ctx.undo.commitBatch()
+    }
+  }
+
+  return { setShaderPaint, setShaderEffect, setShaderEffects }
 }

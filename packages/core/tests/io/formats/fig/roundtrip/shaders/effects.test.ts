@@ -195,3 +195,36 @@ test('reading the .fig back keeps the variables of the layer’s opacity and lat
   expect(named('opacity')).toBe('Fade')
   expect(node.opacity).toBeCloseTo(0.5)
 })
+
+test('a layer with two Shader effects shows Figma one frame, and reads back with both', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const first = createShaderEffect(PRESET)
+  const second = createShaderEffect({ components: [{ type: 'Twirl' }] })
+  // The last one's frame holds what both draw.
+  graph.images.set(second.shader.image, PNG)
+  const effects = [first.effect, SHADOW, second.effect]
+  const node = graph.createNode('RECTANGLE', page, {
+    name: 'Card',
+    width: 120,
+    height: 80,
+    effects
+  })
+  graph.updateNode(node.id, {
+    pluginData: withShaderPaints(node, [], [first.shader, second.shader], effects)
+  })
+
+  const bytes = await exportFigFile(graph)
+  const frames = parseFigBuffer(bytes.slice().buffer).nodeChanges.filter(
+    (record) => record.name === 'Card' && record.locked
+  )
+  expect(frames).toHaveLength(1)
+  expect(frames[0].fillPaints?.[0]?.image?.hash).toBeDefined()
+
+  const read = expectDefined(
+    collectAllNodes(await parseFigFile(bytes.slice().buffer)).find((item) => item.name === 'Card')
+  )
+  expect(read.effects.map((effect) => effect.type)).toEqual(['SHADER', 'DROP_SHADOW', 'SHADER'])
+  const presets = read.effects.map((effect) => shaderOfEffect(read, effect)?.preset)
+  expect(presets).toEqual([PRESET, undefined, { components: [{ type: 'Twirl' }] }])
+})
