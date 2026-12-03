@@ -80,9 +80,9 @@ export function registerDesignTools(server: McpServer, caller: MCPCaller) {
           `document:${tool.name}`,
           targetedSchema(tool, DOCUMENT_PROPERTIES, ['document_id'])
         ),
-        annotations: toolAnnotations(tool.readOnly, !tool.readOnly),
+        annotations: toolAnnotations(tool.readOnly, tool.mutates),
         // A change to a document is shown under the call, where the app renders widgets.
-        ...(caller.viewTicket && !tool.readOnly ? { _meta: DOCUMENT_WIDGET_META } : {})
+        ...(caller.viewTicket && tool.mutates ? { _meta: DOCUMENT_WIDGET_META } : {})
       },
       async (args) => {
         const { document_id: documentId, ...toolArgs } = args
@@ -162,7 +162,7 @@ export function registerPairedDesignTools(server: McpServer, run: RunPairedTool)
       {
         description: tool.description,
         inputSchema: jsonToolInput(`tab:${tool.name}`, targetedSchema(tool, PAIRED_PROPERTIES, [])),
-        annotations: toolAnnotations(tool.readOnly, !tool.readOnly)
+        annotations: toolAnnotations(tool.readOnly, tool.mutates)
       },
       // No disk of the caller's here: a file `path` would only change what the tool answers.
       (args) => answer(tool.name, takesPath(tool) ? args : omit(args, ['path']))

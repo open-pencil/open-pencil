@@ -8,8 +8,11 @@ import { answering, documentLink, type MCPCaller } from './context'
 import { errorResult, jsonResult } from './results'
 import { toolInput } from './schema'
 
-/** The widget apps that render MCP Apps show under a tool that works on a Cloud document. */
-export const DOCUMENT_WIDGET_URI = 'ui://openpencil/document'
+/**
+ * The widget apps that render MCP Apps show under a tool that works on a Cloud document. Apps keep
+ * a widget by its address, so a changed page takes the next version's.
+ */
+export const DOCUMENT_WIDGET_URI = 'ui://openpencil/document/2'
 const WIDGET_MIME_TYPE = 'text/html;profile=mcp-app'
 /** The tool the widget calls for a fresh view ticket; apps keep it from the model. */
 const VIEW_TOOL = 'view_document'
@@ -101,14 +104,15 @@ const WIDGET_HTML = dedent`
     }
   })
 
-  request('ui/initialize', {
-    appCapabilities: { availableDisplayModes: ['inline'] },
-    clientInfo: { name: 'OpenPencil', version: '1' },
-    protocolVersion: '2026-01-26'
-  }).then(() => {
+  const initialized = () => {
     send({ method: 'ui/notifications/initialized', params: {} })
     send({ method: 'ui/notifications/size-changed', params: { width: document.body.scrollWidth, height: document.body.scrollHeight } })
-  })
+  }
+  request('ui/initialize', {
+    appCapabilities: { availableDisplayModes: ['inline'] },
+    appInfo: { name: 'OpenPencil', version: '1' },
+    protocolVersion: '2026-01-26'
+  }).then(initialized, initialized)
   </script>
   </body>
   </html>

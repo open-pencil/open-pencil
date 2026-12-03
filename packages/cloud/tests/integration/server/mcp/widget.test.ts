@@ -20,7 +20,7 @@ import * as v from 'valibot'
 
 const config = parseCloudServerConfig({ ...accountAuthenticationConfig, oauthEnabled: true })
 const resource = cloudMCPResource(config.publicURL)
-const WIDGET = 'ui://openpencil/document'
+const WIDGET = 'ui://openpencil/document/2'
 
 const textSchema = v.object({
   content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })])
@@ -108,6 +108,12 @@ describe('MCP document widget', () => {
       expect(meta('create_document')).toEqual({ ui: { resourceUri: WIDGET } })
       expect(meta('render')).toEqual({ ui: { resourceUri: WIDGET } })
       expect(meta('get_page_tree')).toBeUndefined()
+      // A view change, such as zooming, shows no widget and destroys nothing.
+      expect(meta('zoom_to_fit')).toBeUndefined()
+      expect(tools.find((tool) => tool.name === 'zoom_to_fit')?.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false
+      })
       expect(meta('view_document')).toEqual({ ui: { resourceUri: WIDGET, visibility: ['app'] } })
       const { contents } = await client.readResource({ uri: WIDGET })
       expect(contents[0]?.mimeType).toBe('text/html;profile=mcp-app')

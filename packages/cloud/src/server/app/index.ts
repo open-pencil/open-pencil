@@ -59,6 +59,7 @@ export function createCloudApp(services: CloudServices) {
           fetchAPI: (request: Request): Response | Promise<Response> => cloudApp.fetch(request),
           oauth: Boolean(services.auth.oauth),
           callPairedTool: services.callPairedTool,
+          icons: services.servesSite !== false,
           viewTicket: services.auth.oauth
             ? (grant) => signViewTicket(config.authSecret, grant)
             : undefined,

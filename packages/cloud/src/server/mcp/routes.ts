@@ -54,6 +54,8 @@ export type MCPRouteDependencies = {
    * tokens are refused without it.
    */
   callPairedTool?: (pairingId: string, call: AgentToolCall) => Promise<AgentToolOutcome>
+  /** Whether the site's brand icons are served here, for apps to show on the connector. */
+  icons?: boolean
   /** Signs a ticket that shows an app one document of its grant read-only, for its widget. */
   viewTicket?: (grant: {
     userId: string
@@ -78,14 +80,17 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
     name,
     version: CLOUD_PROTOCOL_VERSION,
     websiteUrl: publicURL,
-    icons: [
-      { src: new URL('/brand/app-icon.svg', publicURL).href, mimeType: 'image/svg+xml' },
-      {
-        src: new URL('/brand/app-icon-1024.png', publicURL).href,
-        mimeType: 'image/png',
-        sizes: ['1024x1024']
-      }
-    ]
+    icons:
+      dependencies.icons === false
+        ? undefined
+        : [
+            { src: new URL('/brand/app-icon.svg', publicURL).href, mimeType: 'image/svg+xml' },
+            {
+              src: new URL('/brand/app-icon-1024.png', publicURL).href,
+              mimeType: 'image/png',
+              sizes: ['1024x1024']
+            }
+          ]
   })
   const unauthorized = () => {
     const challenge = dependencies.oauth

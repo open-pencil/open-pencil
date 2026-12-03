@@ -338,10 +338,17 @@ export const cloudDeploymentConfigSchema = v.strictObject({
    * `/.well-known/openai-apps-challenge`.
    */
   oauth: v.optional(
-    v.strictObject({
-      enabled: v.boolean(),
-      openai_apps_challenge: v.optional(v.pipe(v.string(), v.regex(/^\S+$/)))
-    })
+    v.pipe(
+      v.strictObject({
+        enabled: v.boolean(),
+        openai_apps_challenge: v.optional(v.pipe(v.string(), v.regex(/^\S+$/)))
+      }),
+      // The challenge is answered where apps connect, so a server that takes none never serves it.
+      v.check(
+        (oauth) => oauth.enabled || oauth.openai_apps_challenge === undefined,
+        '[oauth] openai_apps_challenge takes enabled = true'
+      )
+    )
   ),
   /** Optional: reports server errors to PostHog error tracking. Leave it out to send nothing. */
   error_tracking: v.optional(
