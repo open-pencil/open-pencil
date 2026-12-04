@@ -1,9 +1,10 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 
 import { toUint8Array } from 'js-base64'
 
 import { layerCode, type CodeFile } from '@open-pencil/core/io'
+import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import type { ExportCodeResult } from '@open-pencil/core/tools'
 import type { ComponentStyling } from '@open-pencil/dom-css/export'
 
@@ -32,7 +33,7 @@ async function writeFiles(outputDir: string, files: readonly CodeFile[]) {
   for (const file of files) {
     const path = join(outputDir, file.path)
     await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, file.content)
+    await writeFileAtomic(path, file.content)
   }
   console.log(ok(`Exported ${files.length} files to ${outputDir}`))
 }

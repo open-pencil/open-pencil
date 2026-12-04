@@ -47,8 +47,10 @@ export const exportCode = defineTool({
     )
   }),
   execute: async (figma, { ids, framework, styling }): Promise<ExportCodeResult> => {
-    const missing = ids.find((id) => !figma.getNodeById(id))
-    if (missing) return nodeNotFound(missing)
+    // A layer on a page not loaded yet is found once its page loads.
+    for (const id of ids) {
+      if (!(await figma.getNodeByIdAsync(id))) return nodeNotFound(id)
+    }
     const files = await layerCode(graphOf(figma), ids, { framework, styling })
     return {
       files: files.map(({ path, content }) =>
