@@ -29,6 +29,13 @@ const {
 const prefersDark = usePreferredDark()
 const theme = computed(() => hostTheme.value ?? (prefersDark.value ? 'dark' : 'light'))
 watchEffect(() => applyPageTheme(theme.value))
+/** The embed in the app's theme, which its own frame cannot read from the app. */
+const embedURL = computed(() => {
+  if (!view.value) return undefined
+  const url = new URL(view.value.embed_url)
+  url.searchParams.set('theme', theme.value)
+  return url.href
+})
 </script>
 
 <template>
@@ -39,7 +46,7 @@ watchEffect(() => applyPageTheme(theme.value))
     >
       <iframe
         v-if="view"
-        :src="view.embed_url"
+        :src="embedURL"
         :aria-label="view.name"
         class="absolute inset-0 size-full border-0"
       />
