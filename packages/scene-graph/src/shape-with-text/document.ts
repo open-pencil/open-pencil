@@ -1,6 +1,6 @@
 import { pointAt, subPiece, type ConnectorPiece } from '../connectors/pieces'
 import { KAPPA } from '../geometry'
-import type { PolygonOutlineCommand } from '../polygon'
+import { cubicTo, type PolygonOutlineCommand } from '../polygon'
 import type { Vector } from '../primitives'
 
 /**
@@ -99,13 +99,9 @@ function corner(a: Vector, b: Vector, radius: number): { trim: number; handle: n
   }
 }
 
-function curveTo(c1: Vector, c2: Vector, to: Vector): PolygonOutlineCommand {
-  return { type: 'C', x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, x: to.x, y: to.y }
-}
-
 function pieceTo(curve: ConnectorPiece): PolygonOutlineCommand {
   const { from, to, handleFrom, handleTo } = curve
-  return curveTo(
+  return cubicTo(
     { x: from.x + handleFrom.x, y: from.y + handleFrom.y },
     { x: to.x + handleTo.x, y: to.y + handleTo.y },
     to
@@ -141,13 +137,13 @@ export function documentOutline(w: number, h: number, radius: number): PolygonOu
   const commands: PolygonOutlineCommand[] = [
     { type: 'M', x: r, y: 0 },
     { type: 'L', x: w - r, y: 0 },
-    curveTo({ x: w - k, y: 0 }, { x: w, y: k }, { x: w, y: r }),
+    cubicTo({ x: w - k, y: 0 }, { x: w, y: k }, { x: w, y: r }),
     { type: 'L', x: rightEnd.x, y: rightEnd.y }
   ]
   if (r > 0) {
     const back = unit({ x: -first.handleFrom.x, y: -first.handleFrom.y })
     commands.push(
-      curveTo(
+      cubicTo(
         { x: w, y: rightEnd.y + rightHandle },
         { x: first.from.x + back.x * rightHandle, y: first.from.y + back.y * rightHandle },
         first.from
@@ -158,7 +154,7 @@ export function documentOutline(w: number, h: number, radius: number): PolygonOu
   if (r > 0) {
     const on = unit({ x: -last.handleTo.x, y: -last.handleTo.y })
     commands.push(
-      curveTo(
+      cubicTo(
         { x: last.to.x + on.x * leftHandle, y: last.to.y + on.y * leftHandle },
         { x: 0, y: leftEnd.y + leftHandle },
         leftEnd
@@ -167,7 +163,7 @@ export function documentOutline(w: number, h: number, radius: number): PolygonOu
   }
   commands.push(
     { type: 'L', x: 0, y: r },
-    curveTo({ x: 0, y: k }, { x: k, y: 0 }, { x: r, y: 0 }),
+    cubicTo({ x: 0, y: k }, { x: k, y: 0 }, { x: r, y: 0 }),
     { type: 'Z' }
   )
   return commands

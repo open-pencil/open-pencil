@@ -1,5 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import { drawIndividualSideStrokes } from '#core/canvas/strokes/sides'
 
@@ -19,16 +20,23 @@ function makeNodeRRect(r: SkiaRenderer, node: SceneNode, radius: number): Float3
   return r.ck.RRectXY(rect, radius, radius)
 }
 
-/** Fill a section's or set's rounded bounds and return them, for its strokes to follow. */
-function fillRoundedBounds(
+/**
+ * Fill a section's or set's rounded bounds, then hand `drawStroke` each visible stroke with its
+ * paint set up, and the bounds for it to follow.
+ */
+function paintRoundedBounds(
   r: SkiaRenderer,
   canvas: Canvas,
   node: SceneNode,
-  graph: SceneGraph
-): Float32Array {
+  graph: SceneGraph,
+  drawStroke: (stroke: Stroke, color: Color, rrect: Float32Array) => void
+): void {
   const rrect = makeNodeRRect(r, node, node.cornerRadius)
   drawVisibleFills(r, node, graph, () => canvas.drawRRect(rrect, r.fillPaint))
-  return rrect
+  forVisibleStrokes(r, node, graph, (stroke, color) => {
+    configureStrokePaint(r, node, stroke, color)
+    drawStroke(stroke, color, rrect)
+  })
 }
 
 export function renderSection(
@@ -37,10 +45,7 @@ export function renderSection(
   node: SceneNode,
   graph: SceneGraph
 ): void {
-  const rrect = fillRoundedBounds(r, canvas, node, graph)
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    configureStrokePaint(r, node, stroke, color)
-
+  paintRoundedBounds(r, canvas, node, graph, (stroke, _color, rrect) => {
     if (node.independentStrokeWeights) drawIndividualSideStrokes(r, canvas, node, stroke)
     else if (!drawFigmaDashes(r, canvas, node, stroke)) {
       drawRRectStrokeWithAlign(r, canvas, rrect, node, stroke)
@@ -54,10 +59,8 @@ export function renderComponentSet(
   node: SceneNode,
   graph: SceneGraph
 ): void {
-  const rrect = fillRoundedBounds(r, canvas, node, graph)
   // A set without a stroke gets its dashed editing border from the overlay pass.
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    configureStrokePaint(r, node, stroke, color)
+  paintRoundedBounds(r, canvas, node, graph, (stroke, color, rrect) => {
     if (drawFigmaDashes(r, canvas, node, stroke)) return
     const dashPhase = stroke.dashPattern?.[1] ?? 0
     if (stroke.dashPattern && stroke.dashPattern.length > 0) {
