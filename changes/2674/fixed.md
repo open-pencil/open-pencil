@@ -1,0 +1,1 @@
+- Content that `replace_node` puts in an instance's slot is now the instance's own slot content, so editing the main component or reopening the file no longer brings back the default (#2652, #2674).
