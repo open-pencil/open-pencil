@@ -20,9 +20,10 @@ const IDENTIFIER_START = /^\p{ID_Start}/u
 
 /**
  * A lone letter from Unicode's mathematical letters, such as the `𝐓` design kits put before a
- * text property's name: a marker set in a letter's style, not part of the name.
+ * text property's name: a marker set in a letter's style, not part of the name. The block's
+ * digits, from U+1D7CE, are not markers: NFKC writes them plain.
  */
-const STYLED_LETTER_MARKER = /(?<=^|\s)[\u{1D400}-\u{1D7FF}](?=\s|$)/gu
+const STYLED_LETTER_MARKER = /(?<=^|\s)[\u{1D400}-\u{1D7CB}](?=\s|$)/gu
 
 /**
  * A PascalCase JavaScript identifier for `text`, prefixed with `fallback` when it cannot start one.

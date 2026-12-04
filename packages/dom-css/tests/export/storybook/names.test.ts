@@ -33,6 +33,7 @@ describe('identifierName', () => {
     expect(identifierName('𝐓  Label', 'Prop')).toBe('Label')
     expect(identifierName('𝐓', 'Prop')).toBe('Prop')
     expect(identifierName('Big 𝐁𝐨𝐥𝐝𝐞𝐫', 'Prop')).toBe('BigBolder')
+    expect(identifierName('Size 𝟐', 'Prop')).toBe('Size2')
   })
 })
 
