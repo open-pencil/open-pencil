@@ -3943,6 +3943,7 @@ dependencies = [
  "httparse",
  "keyring",
  "notify 9.0.0",
+ "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-core-text",
  "parking_lot 0.13.0",
@@ -3976,6 +3977,7 @@ dependencies = [
  "webkit2gtk-sys",
  "which",
  "windows",
+ "zbus 5.19.0",
  "zstd",
 ]
 

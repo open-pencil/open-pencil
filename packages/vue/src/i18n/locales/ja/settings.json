@@ -68,6 +68,7 @@
   "accentGreen": "グリーン",
   "accentGraphite": "グラファイト",
   "accentCustom": "カスタムカラー",
+  "accentSystem": "システムのアクセントカラー",
   "toolbar": "ツールバー",
   "toolbarDescription": "ツールをドラッグして並べ替え、別のツールの上にドロップすると同じメニューにまとめられます。非表示のツールもショートカットで使えます。",
   "toolbarShow": "{tool}を表示",

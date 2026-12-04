@@ -16,7 +16,7 @@ export const BUILT_IN_SKILLS: readonly Skill[] = [
   {
     name: 'design-to-code',
     description:
-      'Turn a design into frontend code for React, Vue, Svelte, or HTML with Tailwind or CSS: survey the document, find its components, map variables to tokens, and match layout, text, and spacing exactly. Use when asked to implement, export, or generate code from a design.',
+      'Turn a design into frontend code for Vue, React, or HTML with Tailwind or CSS: survey the document, export its variables as tokens, generate each component with export_code, and adapt the result to the project. Use when asked to implement, export, or generate code from a design.',
     instructions: CODEGEN_PROMPT,
     modelInvocable: true,
     userInvocable: true,

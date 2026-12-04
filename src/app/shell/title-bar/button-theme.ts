@@ -2,7 +2,7 @@ import { platform } from '@tauri-apps/plugin-os'
 import * as v from 'valibot'
 import { shallowRef } from 'vue'
 
-import { followDesktopValue } from '@/app/shell/title-bar/follow'
+import { followDesktopValue } from '@/app/tauri/follow'
 import { IS_TAURI } from '@/constants'
 
 /** A state the GTK theme draws a window button in. */

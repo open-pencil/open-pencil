@@ -68,6 +68,7 @@
   "accentGreen": "绿色",
   "accentGraphite": "石墨色",
   "accentCustom": "自定义颜色",
+  "accentSystem": "系统强调色",
   "toolbar": "工具栏",
   "toolbarDescription": "拖动工具以重新排序，将一个工具拖到另一个上即可放入同一菜单。隐藏的工具仍保留快捷键。",
   "toolbarShow": "显示{tool}",

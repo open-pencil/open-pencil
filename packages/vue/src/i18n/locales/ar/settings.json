@@ -21,6 +21,7 @@
   "accentGreen": "أخضر",
   "accentGraphite": "رمادي داكن",
   "accentCustom": "لون مخصص",
+  "accentSystem": "لون التمييز في النظام",
   "toolbar": "شريط الأدوات",
   "toolbarDescription": "اسحب الأدوات لإعادة ترتيبها، وأفلت أداة فوق أخرى لوضعهما معًا في قائمة. تحتفظ الأدوات المخفية باختصاراتها.",
   "toolbarShow": "إظهار {tool}",

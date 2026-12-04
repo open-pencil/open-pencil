@@ -68,6 +68,7 @@
   "accentGreen": "Verde",
   "accentGraphite": "Grafito",
   "accentCustom": "Color personalizado",
+  "accentSystem": "Color de acento del sistema",
   "toolbar": "Barra de herramientas",
   "toolbarDescription": "Arrastra las herramientas para reordenarlas y suelta una sobre otra para ponerlas en un menú. Las herramientas ocultas conservan sus atajos.",
   "toolbarShow": "Mostrar {tool}",

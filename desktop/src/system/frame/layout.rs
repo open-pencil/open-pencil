@@ -3,7 +3,7 @@
 //! bar (`src/app/shell/title-bar/layout.ts`). An empty layout shows none; there is none when GTK
 //! has no setting.
 
-use super::announced::Announced;
+use crate::system::announced::Announced;
 
 /// The layout the page reads and is told of, as `window-button-layout`.
 #[derive(Clone, serde::Serialize)]
@@ -23,15 +23,12 @@ pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             .gtk_decoration_layout()
             .map(|layout| ButtonLayout(layout.into()))
     };
-    app.manage(Announced::<ButtonLayout>::default());
+    app.manage(Announced::<ButtonLayout>::new("window-button-layout"));
     let announce = {
         let app = app.clone();
         move |settings: &gtk::Settings| {
-            app.state::<Announced<ButtonLayout>>().announce(
-                &app,
-                "window-button-layout",
-                layout(settings),
-            );
+            app.state::<Announced<ButtonLayout>>()
+                .announce(&app, layout(settings));
         }
     };
     announce(&settings);
