@@ -1,5 +1,5 @@
 import type * as BrowserRuntimeModule from '#dom-css/runtime/browser'
-import { test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { pick } from 'es-toolkit'
 
 import type * as LayersModule from '@open-pencil/core/io/formats/html/layers'
@@ -9,6 +9,8 @@ import type * as ExportModule from '@open-pencil/dom-css/export'
 import type { SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
 import type * as SceneGraphModule from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+
+import { test } from '#tests/e2e/fixtures'
 
 const BROWSER_RUNTIME_MODULE = '/packages/dom-css/src/runtime/browser.ts'
 const DOM_CSS_BROWSER_MODULE = '@open-pencil/dom-css/browser'

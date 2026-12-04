@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test'
-
 import type * as IdbModule from '@/app/ai/chat/history/idb'
+
+import { test, expect } from '#tests/e2e/fixtures'
 
 // Playwright's bundled Chromium on macOS closes the page when a FileSystemFileHandle is read
 // back from IndexedDB, before any app code runs; installed Google Chrome on the same machine

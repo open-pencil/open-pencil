@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
 import type * as RenderPage from '@/app/document/io/url/render/page'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 const SITE = 'https://spa.example.test'

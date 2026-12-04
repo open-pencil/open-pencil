@@ -1,9 +1,8 @@
-import { test, expect } from '@playwright/test'
-
 import type * as AppFonts from '@/app/editor/fonts'
 
 import type { FontManager } from '#core/text/font/manager'
 
+import { test, expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
 

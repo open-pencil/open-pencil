@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test'
 import type * as VueModule from 'vue'
 
 import type * as ChatMarkdownModule from '@/components/chat/ChatMarkdown.vue'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 test('streaming words, lists, and code lines fade in and respect reduced motion and settled state', async ({

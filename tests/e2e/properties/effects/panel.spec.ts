@@ -1,9 +1,8 @@
-import { expect, test } from '@playwright/test'
-
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type * as ThemeModule from '@/app/shell/theme'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { effectDriver } from '#tests/helpers/properties/effect-driver'
 

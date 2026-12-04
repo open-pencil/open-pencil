@@ -1,7 +1,6 @@
-import { expect, test } from '@playwright/test'
-
 import type * as ThemeModule from '@/app/shell/theme'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 for (const theme of ['light', 'dark'] as const) {

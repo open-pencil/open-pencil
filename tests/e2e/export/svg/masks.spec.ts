@@ -1,9 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { createSVGNodes, renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
+
+import { expect, test } from '#tests/e2e/fixtures'
 
 function solid(r: number, g: number, b: number, opacity = 1): Fill {
   return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity, visible: true }

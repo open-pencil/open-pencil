@@ -1,4 +1,12 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import {
+  test as base,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page
+} from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { fetchTour } from '#tests/helpers/demo'
@@ -14,7 +22,7 @@ type WorkerFixtures = {
 const test = base.extend<object, WorkerFixtures>({
   tour: [
     async ({ browser }, use) => {
-      const page = await browser.newPage()
+      const page = await openPage(browser)
       await page.goto('/?test')
       const tour = await fetchTour(page)
       await page.close()
@@ -24,6 +32,27 @@ const test = base.extend<object, WorkerFixtures>({
   ]
 })
 
+/**
+ * A browser context of a spec's own, for one that drives several at once, such as collaborators.
+ * Every context and page a spec opens itself starts here, so all of them share one setup.
+ */
+export function openContext(
+  browser: Browser,
+  options?: BrowserContextOptions
+): Promise<BrowserContext> {
+  return browser.newContext(options)
+}
+
+/** A page of a spec's own, for one that keeps a page across its tests (`useEditorSetup`). */
+export async function openPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
+  const context = await openContext(browser, options)
+  const page = await context.newPage()
+  page.once('close', () => {
+    void context.close()
+  })
+  return page
+}
+
 export function useEditorSetup(url = '/?test') {
   let page: Page
   let canvas: CanvasHelper
@@ -31,7 +60,7 @@ export function useEditorSetup(url = '/?test') {
   test.describe.configure({ mode: 'serial' })
 
   test.beforeAll(async ({ browser }) => {
-    page = await browser.newPage()
+    page = await openPage(browser)
     await page.goto(url)
     canvas = new CanvasHelper(page)
     await canvas.waitForInit()

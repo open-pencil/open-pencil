@@ -1,4 +1,4 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test, useEditorSetup, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   recordNotifications,
@@ -68,7 +68,7 @@ test('autosave triggers after scene changes with a file handle', async () => {
 })
 
 test('no autosave without file handle', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({
+  const context = await openContext(browser, {
     baseURL,
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2
@@ -95,7 +95,7 @@ test('a failed autosave stays shown, notifies once while away, and saves on retr
   browser,
   baseURL
 }) => {
-  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+  const context = await openContext(browser, { baseURL, viewport: { width: 1280, height: 800 } })
   const page = await context.newPage()
   await recordNotifications(page)
   await page.goto('/?test')

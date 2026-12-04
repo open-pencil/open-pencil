@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type * as ModelsModule from '@/app/ai/models/index'
 import type * as DialogModule from '@/app/settings/dialog'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function openSettings(page: Page) {

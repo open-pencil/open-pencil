@@ -140,6 +140,7 @@
     "@open-pencil/imports/no-app-in-packages": "error",
     "@open-pencil/imports/no-core-framework": "error",
     "@open-pencil/imports/no-inline-tauri": "error",
+    "@open-pencil/structure/browser-specs-use-fixtures": "error",
     "@open-pencil/runtime/no-direct-storage-access": "error",
     "@open-pencil/runtime/no-vite-hot-outside-reload": "error",
     "@open-pencil/types/no-local-json-object-aliases": "error",

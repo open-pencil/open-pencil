@@ -1,7 +1,6 @@
-import { expect, test } from '@playwright/test'
-
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { minimapDriver } from '#tests/helpers/canvas/minimap/driver'
 import { SCREEN } from '#tests/helpers/canvas/minimap/scene'

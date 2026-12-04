@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test'
 import type * as VueModule from 'vue'
 
 import type * as IconButtonModule from '@/components/ui/button/IconButton.vue'
 import type * as AppSelectModule from '@/components/ui/select/AppSelect.vue'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 for (const custom of [false, true]) {

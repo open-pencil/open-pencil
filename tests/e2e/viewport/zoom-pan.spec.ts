@@ -1,7 +1,6 @@
-import { test, expect } from '@playwright/test'
-
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 const NODE_COUNT = 200
@@ -10,7 +9,7 @@ test.describe('Zoom and pan', () => {
   let helper: CanvasHelper
 
   test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage()
+    const page = await openPage(browser)
     helper = new CanvasHelper(page)
     await page.goto('/?test&no-chrome&no-rulers')
     await helper.waitForInit()

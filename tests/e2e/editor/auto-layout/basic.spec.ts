@@ -1,9 +1,10 @@
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { counterAxisSpacingOf } from '@open-pencil/scene-graph/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { messageDefaults } from '@open-pencil/vue/i18n'
 
+import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyField, propertySection } from '#tests/helpers/properties'
 import { getSelectedNode, getNodeById } from '#tests/helpers/store'
@@ -15,7 +16,7 @@ let frameId: string
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
+  page = await openPage(browser)
   await page.goto('/?test')
   canvas = new CanvasHelper(page)
   await canvas.waitForInit()

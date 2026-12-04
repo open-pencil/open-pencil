@@ -1,6 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type * as ThemeModule from '@/app/shell/theme'
+
+import { expect, test } from '#tests/e2e/fixtures'
 
 // Recorded in Figma desktop 126: a page made in the dark theme is #1E1E1E, in the light one #F5F5F5.
 // These specs open the app without CanvasHelper, whose init keeps other specs on the light page.

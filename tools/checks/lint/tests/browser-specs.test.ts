@@ -1,0 +1,39 @@
+import { describe, expect, test } from 'bun:test'
+
+import { lintFiles, ruleDiagnostics } from './helpers/lint.ts'
+
+describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
+  const rule = '@open-pencil/structure/browser-specs-use-fixtures'
+  const rules = { [rule]: 'error' }
+
+  test('keeps browser specs on the shared fixtures, their page openers, and the module registry', async () => {
+    const diagnostics = ruleDiagnostics(
+      await lintFiles(
+        {
+          'tests/e2e/raw.spec.ts':
+            "import { expect, test, type Page } from '@playwright/test'\nexport const page: Page | null = null\ntest('x', () => expect(1).toBe(1))",
+          'tests/e2e/page.spec.ts':
+            'export async function open(browser: { newPage(): Promise<unknown> }) { return browser.newPage() }',
+          'tests/helpers/module.ts': "export const load = () => import('/src/app/shell/theme.ts')",
+          'tests/e2e/shared.spec.ts':
+            "import type { Page } from '@playwright/test'\nimport { expect, test } from '#tests/e2e/fixtures'\nexport const page: Page | null = null\ntest('x', () => expect(1).toBe(1))",
+          'tests/e2e/fixtures.ts':
+            "import { test, expect } from '@playwright/test'\nexport const open = (browser: { newPage(): Promise<unknown> }) => browser.newPage()\nexport { test, expect }",
+          'tests/e2e/native/app.spec.ts':
+            "import { expect } from '@playwright/test'\nexport { expect }",
+          'packages/core/tests/load.test.ts': "export const load = () => import('/src/x.ts')"
+        },
+        rules
+      ),
+      rule
+    )
+    expect(
+      diagnostics.map((diagnostic) => diagnostic.filename.replace(/^.*\/tests\//, 'tests/')).sort()
+    ).toEqual([
+      'tests/e2e/page.spec.ts',
+      'tests/e2e/raw.spec.ts',
+      'tests/e2e/raw.spec.ts',
+      'tests/helpers/module.ts'
+    ])
+  })
+})

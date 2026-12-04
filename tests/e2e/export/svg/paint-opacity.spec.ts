@@ -1,9 +1,8 @@
-import { test } from '@playwright/test'
-
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 
+import { test } from '#tests/e2e/fixtures'
 import {
   browserRaster,
   canvasRaster,
