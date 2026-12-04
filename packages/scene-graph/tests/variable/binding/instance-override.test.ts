@@ -116,6 +116,47 @@ describe('bindVariable on instance child sets override flag', () => {
   })
 })
 
+// ─── unbindVariable on instance child keeps the value ───────────────────
+
+describe('unbindVariable on instance child', () => {
+  function boundCopy(bindComponent: boolean) {
+    const graph = new SceneGraph()
+    setupFloatVars(graph, 'v1')
+    const page = pageId(graph)
+    const component = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 40 })
+    const child = graph.createNode('FRAME', component.id, { name: 'Row', itemSpacing: 10 })
+    if (bindComponent) graph.bindVariable(child.id, 'itemSpacing', 'v1')
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('instance failed')
+    const copy = graph.getChildren(instance.id)[0]
+    if (!bindComponent) graph.bindVariable(copy.id, 'itemSpacing', 'v1')
+    // What the variable resolves to, as the editor's layout pass shows it.
+    graph.updateNode(copy.id, { itemSpacing: 24 })
+    return { graph, child, copy }
+  }
+
+  test.each([
+    ['its own binding', false],
+    ['its component’s binding', true]
+  ])('keeps the value it shows as an override of the field when it undoes %s', (_, bound) => {
+    const { graph, child, copy } = boundCopy(bound)
+    graph.unbindVariable(copy.id, 'itemSpacing')
+    expect(getLayerOverride(graph, copy, 'itemSpacing')).toBe(24)
+    expect(getLayerOverride(graph, copy, 'boundVariables/itemSpacing')).toBeNull()
+
+    graph.updateNode(child.id, { itemSpacing: 30 })
+    graph.syncInstances(child.parentId ?? '')
+    expect(graph.getNode(copy.id)?.itemSpacing).toBe(24)
+    expect(graph.getNode(copy.id)?.boundVariables).toEqual({})
+  })
+
+  test('binding the variable a copy already has claims nothing', () => {
+    const { graph, copy } = boundCopy(true)
+    graph.bindVariable(copy.id, 'itemSpacing', 'v1')
+    expect(getLayerOverride(graph, copy, 'boundVariables')).toBeUndefined()
+  })
+})
+
 // ─── bindVariable on INSTANCE node itself sets override ──────────────────
 
 describe('bindVariable on INSTANCE node itself sets override', () => {

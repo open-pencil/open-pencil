@@ -4,7 +4,7 @@ import { scaleFieldValue } from '#scene-graph/scaling/node'
 import type { SceneNode } from '#scene-graph/types'
 import { scaleVariableBindingUnits } from '#scene-graph/variables/units'
 
-import { INSTANCE_OVERRIDE_FIELDS } from '../fields'
+import { appliesRecordedValue } from '../fields'
 import { instanceLayerId, parseOverridePathKey } from '../layer-ids'
 import {
   overriddenAssignmentId,
@@ -48,17 +48,6 @@ export function appliedOverrideValue<K extends keyof SceneNode>(
 }
 
 /**
- * Fields whose recorded value a copy does not take: its size follows from layout and
- * constraints once it is placed, and its bindings are kept or followed binding by binding
- * (`syncBindingFields`).
- */
-const UNAPPLIED_FIELDS: ReadonlySet<string> = new Set(['width', 'height', 'boundVariables'])
-
-const APPLIED_FIELDS: ReadonlySet<string> = new Set(
-  INSTANCE_OVERRIDE_FIELDS.filter((field) => !UNAPPLIED_FIELDS.has(field))
-)
-
-/**
  * What a copy shows of the values its owner records for it, at `componentScale`: every recorded
  * field it takes, except those `kept` by something else, such as a component property, and
  * those bound to a variable in `boundVariables`, which show what the variable resolves to.
@@ -72,7 +61,7 @@ export function overrideValueChanges(
   const changes: Partial<SceneNode> = {}
   if (overridden.size === 0) return changes
   for (const [field, value] of overridden) {
-    if (value === undefined || !APPLIED_FIELDS.has(field)) continue
+    if (value === undefined || !appliesRecordedValue(field)) continue
     if (Object.hasOwn(boundVariables, field) || kept(field)) continue
     const key = field as keyof SceneNode
     Reflect.set(changes, key, appliedOverrideValue(key, value, componentScale))
@@ -80,24 +69,27 @@ export function overrideValueChanges(
   return changes
 }
 
+type Bindings = Pick<SceneNode, 'boundVariables' | 'variableBindingScales'>
+
 /**
- * The bindings a copy shows of `layer`'s, its layer's at the copy's `componentScale`, with those
- * its owner records: a recorded variable replaces the layer's, and null removes the binding with
- * its unit scale, as a sync keeps the bindings a copy holds (`syncBindingFields`). Undefined when
- * the owner records no binding.
+ * The bindings a copy shows with those its owner records over `base`, the bindings it would show
+ * otherwise: `layer`'s, the layer it copies at the copy's `componentScale`, for a new copy, or
+ * what a sync keeps of its own (`syncBindingFields`). A recorded variable replaces the binding,
+ * and null removes it with its unit scale. Undefined when the owner records no binding.
  */
 export function recordedBindingChanges(
   overridden: ReadonlyMap<InstanceOverrideField, unknown>,
   layer: SceneNode,
-  componentScale: number
-): Pick<SceneNode, 'boundVariables' | 'variableBindingScales'> | undefined {
-  let changes: Pick<SceneNode, 'boundVariables' | 'variableBindingScales'> | undefined
+  componentScale: number,
+  base: Bindings = layer
+): Bindings | undefined {
+  let changes: Bindings | undefined
   for (const [key, value] of overridden) {
     const field = overriddenBindingField(key)
     if (field === null || (value !== null && typeof value !== 'string')) continue
     changes ??= {
-      boundVariables: { ...layer.boundVariables },
-      variableBindingScales: { ...layer.variableBindingScales }
+      boundVariables: { ...base.boundVariables },
+      variableBindingScales: { ...base.variableBindingScales }
     }
     const { boundVariables, variableBindingScales } = changes
     if (value === null) {
@@ -106,8 +98,13 @@ export function recordedBindingChanges(
       continue
     }
     boundVariables[field] = value
-    // A field the layer binds keeps its unit scale; another takes the copy's, as a bound one would.
-    if (Object.hasOwn(layer.boundVariables, field)) continue
+    // A field already bound keeps its unit scale; another takes the copy's, as a bound one would.
+    if (base.variableBindingScales[field] !== undefined) continue
+    if (Object.hasOwn(layer.boundVariables, field)) {
+      const own = layer.variableBindingScales[field]
+      if (own !== undefined) variableBindingScales[field] = own
+      continue
+    }
     const unbound = { ...layer, boundVariables: { [field]: value }, variableBindingScales: {} }
     const scale = scaleVariableBindingUnits(unbound, componentScale).variableBindingScales?.[field]
     if (scale === undefined) Reflect.deleteProperty(variableBindingScales, field)

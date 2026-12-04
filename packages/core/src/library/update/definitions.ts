@@ -341,7 +341,7 @@ export function updateLibraryDefinitions(
           // Variables are the revision's until the resources below are brought in.
           variable: (id) => id
         },
-        swapProperties
+        (id) => swapProperties.has(id)
       ),
       locked: true,
       librarySource: libraryDefinitionSource(revision, source.id) ?? target.librarySource

@@ -5,7 +5,7 @@ import { occurrences } from '../occurrence/path'
 import type { InstanceOccurrence } from '../occurrence/types'
 import { uniformScaleOf } from '../types'
 import { growInheritedOutlineScale } from './outline'
-import { scaleTextLayout } from './text'
+import { scaleTextLayout, TEXT_NUMBER_LENGTHS, TEXT_UNIT_LENGTHS } from './text'
 
 // Distances only: sizing modes, grow factors, and alignment are dimensionless.
 const LAYOUT_DISTANCES = ['stackPadding', ...Object.values(LAYOUT_DISTANCE_FIELDS)] as const
@@ -19,11 +19,13 @@ const VISUAL_LENGTHS = [
 ] as const
 const TEXT_LENGTHS = [
   'fontSize',
-  'lineHeight',
-  'letterSpacing',
+  ...TEXT_NUMBER_LENGTHS,
+  ...TEXT_UNIT_LENGTHS,
   'textData',
   'derivedTextData'
 ] as const
+/** Size limits, whose unset axes are zero or infinite and stay so. */
+const SIZE_LIMITS = ['minSize', 'maxSize'] as const
 
 /**
  * Every field the scaler touches. An instance record declares these in placed space, so
@@ -33,6 +35,7 @@ const SCALED_FIELDS = [
   ...LAYOUT_DISTANCES,
   ...VISUAL_LENGTHS,
   ...TEXT_LENGTHS,
+  ...SIZE_LIMITS,
   'dashPattern',
   'effects',
   'size',
@@ -43,6 +46,10 @@ function scaleRawVisualProps(props: NodeChange, factor: number): void {
   for (const field of VISUAL_LENGTHS) {
     const value = props[field]
     if (typeof value === 'number') props[field] = value * factor
+  }
+  for (const field of SIZE_LIMITS) {
+    const limit = props[field]?.value
+    if (limit) props[field] = { value: { x: limit.x * factor, y: limit.y * factor } }
   }
   if (props.dashPattern) props.dashPattern = props.dashPattern.map((value) => value * factor)
   if (props.effects)

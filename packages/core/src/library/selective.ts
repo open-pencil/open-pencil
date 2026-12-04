@@ -83,7 +83,7 @@ function namedLayers(graph: SceneGraph, roots: Iterable<SceneNode>): Map<string,
       variable: (id) => id
     }
     const visit = (node: SceneNode) => {
-      resolvedReferences(node, node, resolve, swapProperties)
+      resolvedReferences(node, node, resolve, (id) => swapProperties.has(id))
       for (const child of graph.getChildren(node.id)) visit(child)
     }
     visit(root)

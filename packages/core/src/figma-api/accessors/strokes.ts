@@ -107,12 +107,10 @@ export function installStrokeNodeProxyAccessors(
         return raw(this, internals).strokeCap
       },
       set(this: ProxyThis, value: unknown) {
+        // The graph gives every stroke the layer's cap (`strokeLineChanges`), so the edit
+        // overrides the cap alone, not the paints, as in Figma (live).
         const strokeCap = parseFigma(strokeCapSchema, value, 'set_strokeCap', 'strokeCap')
-        const node = raw(this, internals)
-        updateNode(this, internals, {
-          strokeCap,
-          strokes: node.strokes.map((stroke) => ({ ...stroke, cap: strokeCap }))
-        })
+        updateNode(this, internals, { strokeCap })
       }
     },
     strokeJoin: {
@@ -121,12 +119,7 @@ export function installStrokeNodeProxyAccessors(
       },
       set(this: ProxyThis, value: unknown) {
         const strokeJoin = parseFigma(strokeJoinSchema, value, 'set_strokeJoin', 'strokeJoin')
-        const owner = strokeOwner(this, internals)
-        const node = raw(owner, internals)
-        updateNode(owner, internals, {
-          strokeJoin,
-          strokes: node.strokes.map((stroke) => ({ ...stroke, join: strokeJoin }))
-        })
+        updateNode(strokeOwner(this, internals), internals, { strokeJoin })
       }
     },
     strokeMiterLimit: {
