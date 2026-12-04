@@ -3,8 +3,9 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 
 import { toUint8Array } from 'js-base64'
 
-import { layerCode, type CodeFile, type CodeStyling } from '@open-pencil/core/io'
+import { layerCode, type CodeFile } from '@open-pencil/core/io'
 import type { ExportCodeResult } from '@open-pencil/core/tools'
+import type { ComponentStyling } from '@open-pencil/dom-css/export'
 
 import { requireFile, rpc } from '#cli/app/client'
 import { appPageTargetRPCArgs, requestedPage, type PageCLIArgs } from '#cli/app/target'
@@ -37,11 +38,11 @@ async function writeFiles(outputDir: string, files: readonly CodeFile[]) {
 }
 
 /** How each `--css` value styles the components. */
-const STYLINGS: Partial<Record<string, CodeStyling>> = { inline: 'css', tailwind: 'tailwind' }
+const STYLINGS: Partial<Record<string, ComponentStyling>> = { inline: 'css', tailwind: 'tailwind' }
 
 async function componentsFromApp(
   framework: ComponentFormat,
-  styling: CodeStyling,
+  styling: ComponentStyling,
   args: ComponentExportArgs
 ) {
   if (!args.node) {
@@ -65,7 +66,7 @@ async function componentsFromApp(
 
 async function componentsFromFile(
   framework: ComponentFormat,
-  styling: CodeStyling,
+  styling: ComponentStyling,
   args: ComponentExportArgs
 ) {
   const file = requireFile(args.file)

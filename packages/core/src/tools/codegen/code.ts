@@ -1,8 +1,10 @@
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
+import { COMPONENT_STYLINGS } from '@open-pencil/dom-css/export'
+
 import { graphOf } from '#core/figma-api/graph'
-import { CODE_FRAMEWORKS, CODE_STYLINGS, layerCode } from '#core/io/code'
+import { CODE_FRAMEWORKS, layerCode } from '#core/io/code'
 import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 /** A file `export_code` returns: text as it is, binary as Base64. */
@@ -38,7 +40,7 @@ export const exportCode = defineTool({
     ),
     styling: v.optional(
       v.pipe(
-        v.picklist(CODE_STYLINGS),
+        v.picklist(COMPONENT_STYLINGS),
         v.description('css: a stylesheet with a class per layer; tailwind: utility classes')
       ),
       'css'

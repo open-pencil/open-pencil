@@ -1,5 +1,6 @@
-import { layerCode, type CodeFile, type CodeStyling } from '@open-pencil/core/io'
+import { layerCode, type CodeFile } from '@open-pencil/core/io'
 import { selectionToJSXWithLayers } from '@open-pencil/design-jsx'
+import type { ComponentStyling } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
@@ -42,7 +43,7 @@ function componentFiles(files: readonly CodeFile[]): GeneratedCode {
  */
 export async function generatedCodeAsync(
   source: AsyncCodeSource,
-  styling: CodeStyling,
+  styling: ComponentStyling,
   graph: SceneGraph,
   nodeIds: string[]
 ): Promise<GeneratedCode> {

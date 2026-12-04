@@ -1,9 +1,4 @@
-import {
-  COMPONENT_STYLINGS,
-  layerComponents,
-  layerMarkup,
-  type ComponentStyling
-} from '@open-pencil/dom-css/export'
+import { layerComponents, layerMarkup, type ComponentStyling } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { vectorElement } from './formats/html/vectors'
@@ -11,8 +6,6 @@ import { vectorElement } from './formats/html/vectors'
 /** What layers can be generated as: Vue or React components, or HTML. */
 export const CODE_FRAMEWORKS = ['vue', 'react', 'html'] as const
 export type CodeFramework = (typeof CODE_FRAMEWORKS)[number]
-
-export { COMPONENT_STYLINGS as CODE_STYLINGS, type ComponentStyling as CodeStyling }
 
 /** A generated file, and for markup the layer each of its elements draws, `null` for none. */
 export interface CodeFile {
