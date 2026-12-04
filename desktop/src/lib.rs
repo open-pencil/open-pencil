@@ -202,7 +202,8 @@ pub fn run() {
             set_native_menu_features,
             set_native_menu_bar_shown,
             system::frame::set_compact_window_frame,
-            system::frame::window_button_layout,
+            #[cfg(target_os = "linux")]
+            system::frame::layout::window_button_layout,
             #[cfg(target_os = "linux")]
             system::frame::buttons::window_button_theme,
             set_native_menu_disabled,
@@ -279,7 +280,7 @@ pub fn run() {
             let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
             #[cfg(target_os = "linux")]
-            system::frame::watch_button_layout(app.handle());
+            system::frame::layout::watch(app.handle());
             #[cfg(target_os = "linux")]
             system::frame::buttons::watch(app.handle(), &window.gtk_window()?);
             #[cfg(target_os = "linux")]
@@ -292,7 +293,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             pinch::install(&window)?;
             #[cfg(target_os = "linux")]
-            system::frame::install(&window)?;
+            system::frame::corners::install(&window)?;
             fonts::watch::start(app.handle(), &window);
 
             launch::queue_open_paths(app.handle(), args::startup_open_paths());

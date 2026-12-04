@@ -8,11 +8,11 @@
 //! GTK draws only on its main thread, so the pictures are painted there when the window opens and
 //! again when the theme, icon theme, or display scale changes, and kept for the page to ask for.
 
-use serde::Serialize;
-use std::sync::Mutex;
+use super::announced::Announced;
+use super::style;
 
 /// One button's pictures, as PNG files, in the states the theme styles.
-#[derive(Clone, Serialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct ButtonPictures {
     normal: Vec<u8>,
     hover: Vec<u8>,
@@ -21,7 +21,7 @@ pub struct ButtonPictures {
 }
 
 /// The theme's window buttons: their size and spacing in CSS pixels, and their pictures.
-#[derive(Clone, Serialize)]
+#[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ButtonTheme {
     width: i32,
@@ -37,18 +37,12 @@ pub struct ButtonTheme {
     close: ButtonPictures,
 }
 
-/// The pictures for the page, once painted.
-#[derive(Default)]
-pub struct ButtonThemeState(Mutex<Option<ButtonTheme>>);
-
 /// The theme's window buttons, where they have been painted.
 #[tauri::command]
 pub fn window_button_theme<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<ButtonTheme> {
     use tauri::Manager;
 
-    let state = app.try_state::<ButtonThemeState>()?;
-    let theme = state.0.lock().ok()?;
-    theme.clone()
+    app.try_state::<Announced<ButtonTheme>>()?.get()
 }
 
 /// The glyph size GTK's title buttons use.
@@ -57,42 +51,41 @@ const ICON_SIZE: i32 = 16;
 /// `GtkHeaderBar`'s default spacing between its children, which is a property, not the theme's.
 const HEADER_BAR_SPACING: i32 = 6;
 
+/// GTK settings whose change repaints the buttons.
+const THEME_SETTINGS: [&str; 3] = [
+    "gtk-theme-name",
+    "gtk-icon-theme-name",
+    "gtk-application-prefer-dark-theme",
+];
+
 /// Paints the buttons for `window` now and whenever the theme or the window's scale changes,
-/// sending `window-button-theme` to the page with each new set.
+/// announcing each new set as `window-button-theme`.
 pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, window: &gtk::ApplicationWindow) {
+    use gtk::glib::{self, clone};
     use gtk::prelude::{ObjectExt, WidgetExt};
     use tauri::Manager;
 
-    app.manage(ButtonThemeState::default());
+    app.manage(Announced::<ButtonTheme>::default());
     let repaint = {
         let app = app.clone();
         move |window: &gtk::ApplicationWindow| {
-            use tauri::Emitter;
-
-            let theme = paint(window.scale_factor());
-            if let Ok(mut current) = app.state::<ButtonThemeState>().0.lock() {
-                current.clone_from(&theme);
-            }
-            let _ = app.emit("window-button-theme", theme);
+            app.state::<Announced<ButtonTheme>>().announce(
+                &app,
+                "window-button-theme",
+                paint(window.scale_factor()),
+            );
         }
     };
     repaint(window);
-    let on_scale = repaint.clone();
-    window.connect_scale_factor_notify(move |window| on_scale(window));
-    if let Some(settings) = gtk::Settings::default() {
-        for property in [
-            "gtk-theme-name",
-            "gtk-icon-theme-name",
-            "gtk-application-prefer-dark-theme",
-        ] {
-            let window = window.downgrade();
-            let repaint = repaint.clone();
-            settings.connect_notify_local(Some(property), move |_, _| {
-                if let Some(window) = window.upgrade() {
-                    repaint(&window);
-                }
-            });
-        }
+    window.connect_scale_factor_notify(clone!(@strong repaint => move |window| repaint(window)));
+    let Some(settings) = gtk::Settings::default() else {
+        return;
+    };
+    for property in THEME_SETTINGS {
+        settings.connect_notify_local(
+            Some(property),
+            clone!(@weak window, @strong repaint => move |_, _| repaint(&window)),
+        );
     }
 }
 
@@ -101,13 +94,13 @@ pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, window: &gtk::Applica
 fn paint(scale: i32) -> Option<ButtonTheme> {
     use gtk::prelude::StyleContextExt;
 
-    let normal = button_style("close", gtk::StateFlags::NORMAL, false, scale);
-    let (width, height) = button_size(&normal);
-    let margin = normal.margin(gtk::StateFlags::NORMAL);
-    let header = header_style(scale);
-    let padding = header.padding(gtk::StateFlags::NORMAL);
+    let normal = gtk::StateFlags::NORMAL;
+    let button = button_style("close", normal, false, scale);
+    let (width, height) = button_size(&button);
+    let margin = button.margin(normal);
+    let padding = style::chain(&style::title_bar(normal, false), scale).padding(normal);
     let pictures = |kind: &str, icon: &str, maximized: bool| -> Option<ButtonPictures> {
-        let picture = |state| draw(kind, icon, state, maximized, width, height, scale);
+        let picture = |state| draw(kind, icon, state, maximized, (width, height), scale);
         Some(ButtonPictures {
             normal: picture(gtk::StateFlags::NORMAL)?,
             hover: picture(gtk::StateFlags::PRELIGHT)?,
@@ -118,7 +111,7 @@ fn paint(scale: i32) -> Option<ButtonTheme> {
     Some(ButtonTheme {
         width,
         height,
-        gap: HEADER_BAR_SPACING + i32::from(margin.left) + i32::from(margin.right),
+        gap: HEADER_BAR_SPACING + across(&margin),
         inset_left: i32::from(padding.left),
         inset_right: i32::from(padding.right),
         minimize: pictures("minimize", "window-minimize-symbolic", false)?,
@@ -139,32 +132,23 @@ fn button_size(style: &gtk::StyleContext) -> (i32, i32) {
             .style_property_for_state(property, state)
             .get::<i32>()
             .unwrap_or(0)
+            .max(ICON_SIZE)
     };
-    let padding = style.padding(state);
-    let border = style.border(state);
-    let across = |minimum: i32, start: i16, end: i16, border_start: i16, border_end: i16| {
-        minimum.max(ICON_SIZE)
-            + i32::from(start)
-            + i32::from(end)
-            + i32::from(border_start)
-            + i32::from(border_end)
-    };
+    let (padding, border) = (style.padding(state), style.border(state));
     (
-        across(
-            minimum("min-width"),
-            padding.left,
-            padding.right,
-            border.left,
-            border.right,
-        ),
-        across(
-            minimum("min-height"),
-            padding.top,
-            padding.bottom,
-            border.top,
-            border.bottom,
-        ),
+        minimum("min-width") + across(&padding) + across(&border),
+        minimum("min-height") + down(&padding) + down(&border),
     )
+}
+
+/// A border's left and right widths together.
+fn across(border: &gtk::Border) -> i32 {
+    i32::from(border.left) + i32::from(border.right)
+}
+
+/// A border's top and bottom widths together.
+fn down(border: &gtk::Border) -> i32 {
+    i32::from(border.top) + i32::from(border.bottom)
 }
 
 /// One button in one state as a PNG file.
@@ -173,8 +157,7 @@ fn draw(
     icon: &str,
     state: gtk::StateFlags,
     maximized: bool,
-    width: i32,
-    height: i32,
+    (width, height): (i32, i32),
     scale: i32,
 ) -> Option<Vec<u8>> {
     use gtk::gdk::prelude::GdkContextExt;
@@ -191,11 +174,11 @@ fn draw(
         gtk::render_background(&button, &cr, 0.0, 0.0, w, h);
         gtk::render_frame(&button, &cr, 0.0, 0.0, w, h);
         // The glyph in the theme's colour for the button's state, at the display's resolution.
-        let glyph = gtk::IconTheme::default()?
+        let glyph_style = style::chain(&style::title_button(kind, state, maximized), scale);
+        let (glyph, _) = gtk::IconTheme::default()?
             .lookup_icon_for_scale(icon, ICON_SIZE, scale, gtk::IconLookupFlags::FORCE_SYMBOLIC)?
-            .load_symbolic_for_context(&image_style(kind, state, maximized, scale))
-            .ok()?
-            .0;
+            .load_symbolic_for_context(&glyph_style)
+            .ok()?;
         let inverse = 1.0 / f64::from(scale);
         cr.save().ok()?;
         cr.scale(inverse, inverse);
@@ -212,97 +195,13 @@ fn draw(
         .ok()
 }
 
-/// One node of GTK's compact title bar: its widget type, CSS name, classes, and state.
-type Node<'a> = (gtk::glib::Type, &'a str, &'a [&'a str], gtk::StateFlags);
-
-/// `window.csd > headerbar.titlebar.default-decoration`: the compact title bar GTK draws for a
-/// window without a header bar of its own; the window is in the background in the backdrop state.
-fn title_bar(state: gtk::StateFlags, maximized: bool) -> [Node<'static>; 2] {
-    use gtk::prelude::StaticType;
-
-    let backdrop = state & gtk::StateFlags::BACKDROP;
-    let window: &'static [&'static str] = if maximized {
-        &["background", "csd", "maximized"]
-    } else {
-        &["background", "csd"]
-    };
-    [
-        (
-            gtk::ApplicationWindow::static_type(),
-            "window",
-            window,
-            backdrop,
-        ),
-        (
-            gtk::HeaderBar::static_type(),
-            "headerbar",
-            &["titlebar", "default-decoration"],
-            backdrop,
-        ),
-    ]
-}
-
-/// The compact title bar itself, for its padding.
-fn header_style(scale: i32) -> gtk::StyleContext {
-    chain(&title_bar(gtk::StateFlags::NORMAL, false), scale)
-}
-
-/// A `button.titlebutton.<kind>` in the compact title bar, styled for `state`.
+/// A title button of `kind` in `state`, without its glyph.
 fn button_style(
     kind: &str,
     state: gtk::StateFlags,
     maximized: bool,
     scale: i32,
 ) -> gtk::StyleContext {
-    use gtk::prelude::StaticType;
-
-    let [window, header] = title_bar(state, maximized);
-    let classes = ["titlebutton", kind];
-    let button = (gtk::Button::static_type(), "button", &classes[..], state);
-    chain(&[window, header, button], scale)
-}
-
-/// The glyph inside a title button of `kind`, whose colour comes from the button.
-fn image_style(
-    kind: &str,
-    state: gtk::StateFlags,
-    maximized: bool,
-    scale: i32,
-) -> gtk::StyleContext {
-    use gtk::prelude::StaticType;
-
-    let [window, header] = title_bar(state, maximized);
-    let classes = ["titlebutton", kind];
-    let button = (gtk::Button::static_type(), "button", &classes[..], state);
-    let image = (gtk::Image::static_type(), "image", &[][..], state);
-    chain(&[window, header, button, image], scale)
-}
-
-/// A style for the last of `nodes`, each node's style the parent of the next, as a widget's is:
-/// colours and other inherited values come down from the window as they would in GTK's own title
-/// bar.
-fn chain(nodes: &[Node<'_>], scale: i32) -> gtk::StyleContext {
-    use gtk::prelude::StyleContextExt;
-
-    let path = gtk::WidgetPath::new();
-    let screen = gtk::gdk::Screen::default();
-    let mut parent: Option<gtk::StyleContext> = None;
-    for &(type_, name, classes, state) in nodes {
-        let node = path.append_type(type_);
-        path.iter_set_object_name(node, Some(name));
-        for class in classes {
-            path.iter_add_class(node, class);
-        }
-        path.iter_set_state(node, state);
-        let style = gtk::StyleContext::new();
-        style.set_path(&path);
-        style.set_parent(parent.as_ref());
-        if let Some(screen) = &screen {
-            style.set_screen(screen);
-        }
-        style.set_scale(scale);
-        style.set_state(state);
-        parent = Some(style);
-    }
-    parent.unwrap_or_default()
+    let [window, header, button, _] = style::title_button(kind, state, maximized);
+    style::chain(&[window, header, button], scale)
 }
