@@ -3,7 +3,11 @@ import { randomHex } from '@open-pencil/std/random'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { archiveChanges, trackArchiveChanges } from '#core/kiwi/fig/session/archive/changes'
-import { updateReaderRecovery, releaseReaderRecovery } from '#core/kiwi/fig/session/document-state'
+import {
+  registerReaderWorkerStop,
+  releaseReaderRecovery,
+  updateReaderRecovery
+} from '#core/kiwi/fig/session/document-state'
 import type {
   FigSessionLoadRequest,
   FigSessionRequest,
@@ -48,10 +52,14 @@ function emitTelemetry(detail: FigPopulationWorkerTelemetry): void {
   globalThis.dispatchEvent(new CustomEvent('openpencil:fig-population-worker', { detail }))
 }
 
+/** The parts of a worker and of its port this client uses. */
+type PopulationWorkerHandle = Pick<Worker, 'postMessage' | 'terminate' | 'onerror' | 'onmessage'>
+type PopulationWorkerPort = Pick<MessagePort, 'postMessage' | 'start' | 'close' | 'onmessage'>
+
 export function registerFigPopulationWorker(
   graph: SceneGraph,
-  worker: Worker,
-  port?: MessagePort,
+  worker: PopulationWorkerHandle,
+  port?: PopulationWorkerPort,
   stopWorker?: () => void
 ): void {
   if (graph.nodes.size > MAX_FIG_POPULATION_WORKER_NODES) {
@@ -65,6 +73,7 @@ export function registerFigPopulationWorker(
   }
   const client = createPopulationWorkerClient(graph, worker, port, stopWorker)
   populationWorkers.set(graph, client)
+  registerReaderWorkerStop(graph, () => stopFigReaderWorker(graph))
   emitTelemetry({ event: 'registered' })
 }
 
@@ -148,8 +157,8 @@ export interface FigPopulationWorker {
 
 /** A worker too large to load pages through; one nothing else holds is disposed with it. */
 function createRetiredWorker(
-  worker: Worker,
-  port: MessagePort,
+  worker: PopulationWorkerHandle,
+  port: PopulationWorkerPort,
   stopWorker?: () => void
 ): FigPopulationWorker {
   const sharedWorker = !!stopWorker
@@ -184,8 +193,8 @@ export function createFigPopulationWorker(graph: SceneGraph): FigPopulationWorke
  */
 export function createPopulationWorkerClient(
   graph: SceneGraph,
-  worker: Pick<Worker, 'postMessage' | 'terminate' | 'onerror' | 'onmessage'>,
-  port?: Pick<MessagePort, 'postMessage' | 'start' | 'close' | 'onmessage'>,
+  worker: PopulationWorkerHandle,
+  port?: PopulationWorkerPort,
   stopWorker?: () => void
 ): FigPopulationWorker {
   const sharedWorker = !!stopWorker
