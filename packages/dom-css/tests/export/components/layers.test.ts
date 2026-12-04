@@ -256,4 +256,21 @@ describe('layers that use components', () => {
     expect(fileText(vue?.files ?? [], 'Panel.vue')).toContain('bg-primary')
     expect(html).toContain('bg-primary')
   })
+
+  test('with Tailwind Variants, write a token from the theme as its utility in the slots', async () => {
+    const graph = new SceneGraph()
+    const theme = graph.createCollection('Theme')
+    const primary = graph.createVariable('Primary', 'COLOR', theme.id, { r: 0, g: 0, b: 1, a: 1 })
+    const frame = card(graph, 'Panel')
+    graph.updateNode(frame.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      boundVariables: { 'fills/0/color': primary.id }
+    })
+
+    const [react] = await layerComponents(graph, [frame.id], 'react', {
+      styling: 'tailwind-variants'
+    })
+
+    expect(fileText(react?.files ?? [], 'Panel.tsx')).toMatch(/root: "[^"]*\bbg-primary\b/)
+  })
 })
