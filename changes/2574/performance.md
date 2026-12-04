@@ -1,1 +1,0 @@
-- XPath queries that test layer attributes, or stop at a result limit, run faster on large pages.

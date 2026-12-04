@@ -1,1 +1,0 @@
-- Settings offers a System accent color that follows the desktop's accent and updates when it changes, on macOS, Windows, and Linux desktops that set one, such as GNOME 47 and later and KDE Plasma 6 (#2661).

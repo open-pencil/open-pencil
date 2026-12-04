@@ -1,1 +1,0 @@
-- A Figma shader effect stays in a saved `.fig` file when other effects on its layer are edited.

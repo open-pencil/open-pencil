@@ -1,1 +1,0 @@
-- The desktop app on macOS pastes layers copied in Sketch as layers, with the symbols, shared styles, and colour variables they use (#2567).

@@ -1,1 +1,0 @@
-- `setHTMLEngineLocator` is imported from `@open-pencil/html-engine/styles`, the entry browser bundles take, rather than the package root (#2534).

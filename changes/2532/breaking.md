@@ -1,1 +1,0 @@
-- `openpencil.setTextMarkdown` and `markdownText` from `@open-pencil/core/text` now return promises, as Markdown is read with Comark; await them. `readMarkdown(sources)` reads several sources ahead for code that writes them into texts synchronously.

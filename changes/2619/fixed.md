@@ -1,1 +1,0 @@
-- macOS SF Mono (`.SF NS Mono`) text draws upright in Regular and at its Regular Italic face in Italic (#2543).

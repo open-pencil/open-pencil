@@ -1,1 +1,0 @@
-- An empty AI chat offers example requests in your language, chosen for the document, which fill the message field when picked; Settings → Models → Chat → Example requests turns them off.

@@ -1,1 +1,0 @@
-- Opening a `.fig` file is about 30% faster: the reader no longer copies the values it only reads.

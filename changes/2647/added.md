@@ -1,1 +1,0 @@
-- The official MCP Registry entry `dev.openpencil/mcp` also lists Cloud's hosted MCP server, `https://cloud.openpencil.dev/mcp`.

@@ -1,1 +1,0 @@
-- The interface follows the system's light or dark appearance by default, and Reset beside Theme in Settings returns to it; a theme you chose is kept (#2662).

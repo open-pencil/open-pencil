@@ -1,1 +1,0 @@
-- SVG import draws gradient stops in the colors and opacity the SVG's own `<style>` rules give them (#2621).

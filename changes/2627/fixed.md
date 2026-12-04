@@ -1,1 +1,0 @@
-- Standalone HTML export keeps the layers of an auto layout frame in its layout, so a frame that hugs its content keeps its size instead of collapsing (#2627).
