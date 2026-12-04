@@ -270,6 +270,20 @@ function overrideClaim(
 }
 
 /**
+ * The paint lists a layer binds a color in. A variable's color replaces a bound paint where the
+ * layer sits, opacity included, so the layer shows it as recorded only until the color changes,
+ * and a claim writes the paint as the layer draws it.
+ */
+function boundPaintLists(layer: SceneNode): Set<string> {
+  const lists = new Set<string>()
+  for (const field of Object.keys(layer.boundVariables)) {
+    const paint = paintBindingTarget(field)
+    if (paint) lists.add(paint.list)
+  }
+  return lists
+}
+
+/**
  * A layer as its claims write it: with the values its owner records for it, as a sync shows
  * them, so a claim says what the instance overrides rather than what the copy holds now. A field
  * a component property drives claims what the property shows, as the sync leaves it. The
@@ -281,11 +295,12 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
   if (target === instance || !path || !owner) return target
   const source = instanceLayerSource(graph, target)
   const driven = source ? propertyDrivenFields(graph, target, source) : new Set<string>()
+  const shownPaints = boundPaintLists(target)
   const recorded = overrideValueChanges(
     instanceOverridesAt(owner.instanceOverrides, path),
     target.componentScale,
     target.boundVariables,
-    (field) => driven.has(field)
+    (field) => driven.has(field) || shownPaints.has(field)
   )
   const differs = Object.entries(recorded).some(
     ([field, value]) => !isEqual(value, target[field as keyof SceneNode])
