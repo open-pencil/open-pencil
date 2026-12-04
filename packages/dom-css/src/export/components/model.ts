@@ -241,6 +241,11 @@ export interface GeneratedComponent {
 export interface ComponentGeneratorOptions {
   /** A stylesheet beside the component, by default, or Tailwind utilities in its markup. */
   styling?: ComponentStyling
+  /**
+   * With Tailwind, the custom properties a `@theme` declares, whose `var()` becomes the theme's
+   * utility (`bg-primary`) rather than an arbitrary value (`bg-(--color-primary)`).
+   */
+  themeVariables?: readonly string[]
 }
 
 export type ComponentGenerator = (

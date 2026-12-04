@@ -28,6 +28,12 @@ describe('identifierName', () => {
     expect(identifierName('2xl', 'Variant')).toBe('Variant2Xl')
     expect(identifierName('🙂', 'Variant')).toBe('Variant')
   })
+
+  it('leaves out a marker written as a mathematical letter, and writes styled words plain', () => {
+    expect(identifierName('𝐓  Label', 'Prop')).toBe('Label')
+    expect(identifierName('𝐓', 'Prop')).toBe('Prop')
+    expect(identifierName('Big 𝐁𝐨𝐥𝐝𝐞𝐫', 'Prop')).toBe('BigBolder')
+  })
 })
 
 describe('claimName', () => {
