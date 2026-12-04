@@ -45,16 +45,20 @@ export function useDocumentWidget() {
   const unavailable = shallowRef(false)
   /** The app did not open the document's link, which its link can still be copied for. */
   const linkFailed = shallowRef(false)
-  let shown: string | null = null
+  /** The document shown, or being asked for; a request that fails clears it, so the next tries again. */
+  let wanted: string | null = null
 
   async function show(documentId: string | undefined) {
-    if (!documentId || documentId === shown) return
-    shown = documentId
+    if (!documentId || documentId === wanted) return
+    wanted = documentId
     const result = await app
       .callServerTool({ name: CLOUD_MCP_VIEW_TOOL, arguments: { document_id: documentId } })
       .catch(() => null)
+    // A later request, for another document, answers for itself.
+    if (wanted !== documentId) return
     view.value = toolJSON(result, cloudDocumentViewSchema)
     unavailable.value = view.value === null
+    if (!view.value) wanted = null
   }
 
   app.ontoolinput = ({ arguments: input }) => {
