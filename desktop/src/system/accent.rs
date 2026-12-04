@@ -6,9 +6,6 @@
 
 use super::announced::Announced;
 
-/// The event that announces a new accent.
-const EVENT: &str = "system-accent-color";
-
 /// An sRGB colour as `#RRGGBB`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(transparent)]
@@ -44,7 +41,7 @@ impl AccentColor {
 pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
 
-    app.manage(Announced::<AccentColor>::default());
+    app.manage(Announced::<AccentColor>::new("system-accent-color"));
     platform::watch(app.clone());
 }
 
@@ -63,8 +60,7 @@ pub fn system_accent_color<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Optio
 fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, color: Option<AccentColor>) {
     use tauri::Manager;
 
-    app.state::<Announced<AccentColor>>()
-        .announce(app, EVENT, color);
+    app.state::<Announced<AccentColor>>().announce(app, color);
 }
 
 #[cfg(target_os = "macos")]
@@ -138,27 +134,33 @@ mod platform {
     use windows::Foundation::TypedEventHandler;
     use windows::UI::ViewManagement::{UIColorType, UISettings};
 
+    /// The settings object whose `ColorValuesChanged` the app listens to: Windows raises the event
+    /// only while the object stays alive, so the app keeps it for as long as it runs.
+    struct Listening(#[expect(dead_code, reason = "kept alive, never read")] UISettings);
+
     fn read(settings: &UISettings) -> Option<AccentColor> {
         let color = settings.GetColorValue(UIColorType::Accent).ok()?;
         Some(AccentColor::from_bytes(color.R, color.G, color.B))
     }
 
-    /// `UISettings` tells of a new accent through `ColorValuesChanged`, which it raises only while
-    /// the object stays alive, so the app keeps it for as long as it runs.
+    /// `UISettings` tells of a new accent through `ColorValuesChanged`.
     pub fn watch<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+        use tauri::Manager;
+
         let Ok(settings) = UISettings::new() else {
             return;
         };
         announce(&app, read(&settings));
+        let changed_app = app.clone();
         let handler =
             TypedEventHandler::<UISettings, windows::core::IInspectable>::new(move |sender, _| {
                 if let Ok(settings) = sender.ok() {
-                    announce(&app, read(settings));
+                    announce(&changed_app, read(settings));
                 }
                 Ok(())
             });
         if settings.ColorValuesChanged(&handler).is_ok() {
-            std::mem::forget(settings);
+            app.manage(Listening(settings));
         }
     }
 }

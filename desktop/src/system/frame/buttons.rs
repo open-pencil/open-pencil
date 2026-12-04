@@ -65,15 +65,12 @@ pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, window: &gtk::Applica
     use gtk::prelude::{ObjectExt, WidgetExt};
     use tauri::Manager;
 
-    app.manage(Announced::<ButtonTheme>::default());
+    app.manage(Announced::<ButtonTheme>::new("window-button-theme"));
     let repaint = {
         let app = app.clone();
         move |window: &gtk::ApplicationWindow| {
-            app.state::<Announced<ButtonTheme>>().announce(
-                &app,
-                "window-button-theme",
-                paint(window.scale_factor()),
-            );
+            app.state::<Announced<ButtonTheme>>()
+                .announce(&app, paint(window.scale_factor()));
         }
     };
     repaint(window);

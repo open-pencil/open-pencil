@@ -23,15 +23,12 @@ pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             .gtk_decoration_layout()
             .map(|layout| ButtonLayout(layout.into()))
     };
-    app.manage(Announced::<ButtonLayout>::default());
+    app.manage(Announced::<ButtonLayout>::new("window-button-layout"));
     let announce = {
         let app = app.clone();
         move |settings: &gtk::Settings| {
-            app.state::<Announced<ButtonLayout>>().announce(
-                &app,
-                "window-button-layout",
-                layout(settings),
-            );
+            app.state::<Announced<ButtonLayout>>()
+                .announce(&app, layout(settings));
         }
     };
     announce(&settings);
