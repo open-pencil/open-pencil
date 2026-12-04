@@ -8,6 +8,7 @@ import * as v from 'valibot'
 import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage, toError } from '@open-pencil/std/errors'
 
+import { companionPackageManager, globalInstallCommand } from '@/app/ai/agents/setup/companions'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
 import { isTauri } from '@/app/tauri/env'
 import { startHostProgram, type HostChild, type HostClose } from '@/app/tauri/host'
@@ -380,7 +381,11 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
 
   if (health) {
     try {
-      assertCompatibleMCPVersion(health)
+      // The manager that installed this copy updates it; another would install a second copy.
+      assertCompatibleMCPVersion(
+        health,
+        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path))
+      )
       runtimeAutomationAuthToken = tokens.appToken
       runtimeClientToken = tokens.clientToken
       owned = tokens
