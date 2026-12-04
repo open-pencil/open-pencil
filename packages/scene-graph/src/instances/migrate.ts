@@ -38,6 +38,10 @@ interface Migration {
   /** Legacy overrides by the copy id they named, merged across the owners that held them. */
   readonly legacy: LegacyFields
   readonly owners: Set<string>
+  /** The copies migrated so far, under the ids they had, which name no instance of their own. */
+  readonly copies: Set<string>
+  /** The layers whose subtrees were searched for instances already. */
+  readonly walked: Set<string>
 }
 
 /** The source a copy was linked to before: an owner's record, or its own `componentId`. */
@@ -133,6 +137,7 @@ function migrateCopies(
   const sources = graph.getChildren(sourceParent.id)
   const targets = graph.getChildren(targetParent.id)
   for (const [source, target] of pairCopies(migration, sources, targets, scope)) {
+    migration.copies.add(target.id)
     // Sources renamed earlier in this migration are named here by their new ids.
     const id = copyLayerId(scope, { id: current(migration, source.id) })
     if (id !== target.id) migration.renames.set(target.id, id)
@@ -177,11 +182,17 @@ function migrateOwner(migration: Migration, owner: SceneNode): void {
   migrateCopies(migration, { owner: owner.id, prefix: [] }, component, owner)
 }
 
-/** Migrates the instances in `root`'s subtree that are not copies of another one. */
+/**
+ * Migrates the instances in `root`'s subtree that are not copies of another one, those inside
+ * instances included, such as one placed in an instance's slot: each names its own copies.
+ */
 function migrateOwners(migration: Migration, root: SceneNode): void {
+  if (migration.walked.has(root.id)) return
+  migration.walked.add(root.id)
   for (const child of migration.graph.getChildren(root.id)) {
-    if (child.type === 'INSTANCE' && !isInstanceLayerId(child.id)) migrateOwner(migration, child)
-    else migrateOwners(migration, child)
+    const isCopy = isInstanceLayerId(child.id) || migration.copies.has(child.id)
+    if (child.type === 'INSTANCE' && !isCopy) migrateOwner(migration, child)
+    migrateOwners(migration, child)
   }
 }
 
@@ -217,7 +228,14 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
       legacy.set(id, merged)
     }
   }
-  const migration: Migration = { graph, renames: new Map(), legacy, owners: new Set() }
+  const migration: Migration = {
+    graph,
+    renames: new Map(),
+    legacy,
+    owners: new Set(),
+    copies: new Set(),
+    walked: new Set()
+  }
   const root = graph.getNode(graph.rootId)
   if (root) migrateOwners(migration, root)
   if (migration.renames.size === 0 && legacy.size === 0) return
