@@ -5,7 +5,7 @@ import { fontManager, prepareGraphFonts, type DocumentFontStatus } from '@open-p
 import { appTargetOptions } from '#cli/app/target'
 import { bold, entity, fmtList, kv, printError } from '#cli/format'
 import { loadDocument } from '#cli/headless'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 function statusLabel(status: DocumentFontStatus['faces'][number]['status']): string {
   return status
@@ -42,7 +42,12 @@ export default defineCommand({
     let data: DocumentFontStatus
     try {
       if (!args.file) {
-        data = await loadRPCData<DocumentFontStatus>(args.file, 'font-status', undefined, args)
+        data = await loadToolResult<DocumentFontStatus>(
+          args.file,
+          'get_font_status',
+          { scope: 'document' },
+          args
+        )
       } else {
         const graph = await loadDocument(args.file)
         const pageIds = graph.getPages().map((page) => page.id)

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { runCommand } from 'citty'
 import * as v from 'valibot'
 
-import type { AutomationDocumentSummary } from '@open-pencil/core/rpc'
+import type { AutomationDocumentSummary } from '@open-pencil/core/tools'
 import { removeDiscoveryFile, writeDiscoveryFile } from '@open-pencil/mcp/discovery'
 
 import exportCommand from '#cli/commands/export/index'

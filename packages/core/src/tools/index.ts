@@ -64,8 +64,11 @@ export type {
   SpacingValue,
   TypographyStyle
 } from './analyze'
-export type { ExportCodeResult, ExportedCodeFile } from './codegen'
+export type { DesignTokensResult, ExportCodeResult, ExportedCodeFile } from './codegen'
+export type { AutomationDocumentSummary } from './documents'
+export type { ListedVariable, ListVariablesResult } from './variables'
 export type {
+  DocumentInfoResult,
   FindNodesResult,
   GetNodeResult,
   ListPagesResult,
