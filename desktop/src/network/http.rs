@@ -182,6 +182,17 @@ fn redirect_policy(follow: bool, public_only: bool) -> reqwest::redirect::Policy
     })
 }
 
+/// A client builder with rustls's ring provider installed. reqwest is built without a provider so the
+/// app shares tauri-plugin-updater's, which installs ring the same way before its own requests.
+fn client_builder() -> reqwest::ClientBuilder {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Fails only when another thread installed a provider first, which serves as well.
+        #[expect(deprecated, reason = "the provider the updater installs")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
+}
+
 async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpError> {
     let parsed =
         reqwest::Url::parse(&request.url).map_err(|e| ProxyHttpError::request(e.to_string()))?;
@@ -197,7 +208,7 @@ async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpE
         ));
     }
 
-    let mut client = reqwest::Client::builder()
+    let mut client = client_builder()
         .redirect(redirect_policy(
             request.follow_redirects.unwrap_or(true),
             public_only,
@@ -448,7 +459,7 @@ mod tests {
         // The redirecting server is on this machine too, so the page's own policy is tried on it
         // directly: the app's requests follow the redirect, a page's are stopped.
         let client = |public_only| {
-            reqwest::Client::builder()
+            super::client_builder()
                 .redirect(super::redirect_policy(true, public_only))
                 .build()
                 .unwrap()
