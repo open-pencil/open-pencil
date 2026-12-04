@@ -20,6 +20,7 @@ import {
   openPencilAutomationPlugin
 } from './vite/automation'
 import { bootSplashPlugin } from './vite/boot-splash'
+import { browserTestPlugin } from './vite/e2e'
 import { donationDefine } from './vite/funding'
 import { aiIconCollection } from './vite/icons'
 import { inlineScriptPlugin } from './vite/inline-script'
@@ -78,6 +79,11 @@ export default defineConfig(async ({ command, mode }) => {
       Icons({ compiler: 'vue3', customCollections: { ai: aiIconCollection() } }),
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
       automation ? openPencilAutomationPlugin(command, mode, host) : undefined,
+      // The development server the browser tests start for `*.dev-server.spec.ts` loads their
+      // module registry too; the e2e build adds it itself (`vite/modes.ts`).
+      command === 'serve' && process.env.OPENPENCIL_BROWSER_TESTS === '1'
+        ? browserTestPlugin()
+        : undefined,
       vue(),
       ...build.plugins(),
       thirdPartyNoticesPlugin(__dirname, resolve(__dirname, outDir))

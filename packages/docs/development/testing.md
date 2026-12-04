@@ -102,7 +102,7 @@ Heavier `.fig` suites are sensitive to machine load. A full run alongside other 
 
 A unit group's quick files share one Bun process, and they run in directory-listing order, which differs between CI runs. A test can therefore fail in one run and pass in the next on the same commit, because an earlier file left global state behind. To reproduce it, take the `##[group]<file>:` lines from the failing job's log up to the failing file and run `BUN_HEAVY_TESTS=false bun test <those files, in that order>` from the repository root; then halve the list until the smallest set that still fails is left. When a replay never fails, look at process-wide state instead: font providers attached to the shared font manager, a registered font that makes a `.fig` export shape text, or an installed text measurer. A test that attaches a font provider goes through `attachFontProvider` in `packages/core/tests/canvas/helpers.ts`, which detaches it when the test finishes.
 
-A spec that loads app modules from the page with `import('/src/…')` gets a second module instance once Vite has reloaded those modules, or once the server's branch changed under it: the store it reads is then empty, or the app fails to boot with a duplicate declaration. Restart the server rather than debug the spec.
+A spec loads app or helper modules in the page with `window.__openPencilTestImport('/src/…')`, from the list in `tests/helpers/runner/browser-modules.ts`, which the browser tests' build bundles with the editor, so the spec gets the editor's own instances. A module missing from that list fails by name; add it there.
 
 A few local results need a second look before they count:
 
@@ -114,7 +114,7 @@ A few local results need a second look before they count:
 
 The canonical `playwright.config.ts` owns app, Figma and Storybook projects. The `test`, `test:update`, `test:real-llm` and `test:figma` scripts select only the app server; `test:storybook` selects Storybook on port `6017`. Direct Playwright commands start both servers by default. Set `OPENPENCIL_TEST_SERVER=app`, `storybook` or `all`; `--project` selects tests, not servers.
 
-App tests start Vite from the current checkout and wait for its HTTP URL. Vite owns its MCP companion. Reuse is off by default and always off in CI. Default ports are app `1420` and MCP `7600`; concurrent worktrees need distinct free pairs:
+App tests build the editor once (`bun run build:e2e`: development mode, so the test hooks behind `import.meta.env.DEV` stay, and no service worker) and serve it with `vite preview`, which also starts the MCP companion and serves `tests/fixtures`. A bundled page loads in about a second, so spec files run in parallel on Playwright's default workers; tests inside a file run in order. Specs about the development server itself, its updates and restarts, are named `*.dev-server.spec.ts` and run in the `openpencil-dev-server` project against Vite's development server, on the app and MCP ports plus one. Reuse is off by default and always off in CI. Default ports are app `1420` and MCP `7600`; concurrent worktrees need distinct free pairs at least two apart:
 
 ```sh
 OPENPENCIL_TEST_SERVER=app OPENPENCIL_TEST_PORT=1482 OPENPENCIL_TEST_MCP_PORT=7682 \

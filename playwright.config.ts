@@ -16,6 +16,14 @@ for (const port of [appPort, mcpPort]) {
 }
 if (Number(appPort) === Number(mcpPort)) throw new Error('App and MCP test ports must differ')
 const origin = `http://localhost:${appPort}`
+// The development server, with its own automation server, for the few specs about the
+// development server itself (`*.dev-server.spec.ts`): its updates and restarts.
+const devPort = String(Number(appPort) + 1)
+const devMCPPort = String(Number(mcpPort) + 1)
+const devOrigin = `http://localhost:${devPort}`
+if ([devPort, devMCPPort].some((port) => [appPort, mcpPort].includes(port))) {
+  throw new Error('App and MCP test ports must be at least two apart')
+}
 const reuse = process.env.OPENPENCIL_TEST_REUSE_SERVER
 if (reuse !== undefined && reuse !== '0' && reuse !== '1') {
   throw new Error('OPENPENCIL_TEST_REUSE_SERVER must be 0 or 1')
@@ -76,8 +84,15 @@ export default defineConfig({
       ...appDefaults,
       name: 'openpencil',
       testDir: './tests/e2e',
-      testIgnore: ['**/native/**', '**/storybook/**'],
+      testIgnore: ['**/native/**', '**/storybook/**', '**/*.dev-server.spec.ts'],
       fullyParallel: false
+    },
+    {
+      ...appDefaults,
+      name: 'openpencil-dev-server',
+      testDir: './tests/e2e',
+      testMatch: ['**/*.dev-server.spec.ts'],
+      use: { ...appDefaults.use, baseURL: devOrigin }
     },
     {
       ...appDefaults,
@@ -131,6 +146,18 @@ export default defineConfig({
               OPENPENCIL_DEV_MCP_PORT: mcpPort,
               // The build embeds the automation token the preview's automation server checks.
               OPENPENCIL_DEV_TOKEN: randomUUID(),
+              PORTLESS_URL: ''
+            },
+            reuseExistingServer: !process.env.CI && reuse === '1'
+          },
+          {
+            command: `bun run dev --port ${devPort} --strictPort`,
+            cwd: import.meta.dirname,
+            url: devOrigin,
+            env: {
+              OPENPENCIL_DEV_ORIGIN: devOrigin,
+              OPENPENCIL_DEV_MCP_PORT: devMCPPort,
+              OPENPENCIL_BROWSER_TESTS: '1',
               PORTLESS_URL: ''
             },
             reuseExistingServer: !process.env.CI && reuse === '1'
