@@ -38,11 +38,11 @@ function atlaskitSubpathResolver() {
       '@atlaskit/pragmatic-drag-and-drop-hitbox/dist/esm/tree-item.js'
     ],
     [
-      '@atlaskit/pragmatic-drag-and-drop/combine',
-      '@atlaskit/pragmatic-drag-and-drop/dist/esm/entry-point/combine.js'
+      '@atlaskit/pragmatic-drag-and-drop/utils/combine',
+      '@atlaskit/pragmatic-drag-and-drop/dist/esm/public-utils/combine.js'
     ],
     [
-      '@atlaskit/pragmatic-drag-and-drop/element/adapter',
+      '@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter',
       '@atlaskit/pragmatic-drag-and-drop/dist/esm/adapter/element-adapter.js'
     ]
   ])
