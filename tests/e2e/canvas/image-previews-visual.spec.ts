@@ -1,14 +1,18 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import {
-  createImagePreviewScene,
-  createRotatedJpegPreviewScene,
-  imagePreviewState
-} from '#tests/helpers/canvas/image-previews'
+import type * as ImagePreviewScenes from '#tests/helpers/canvas/image-previews/scene'
+import { imagePreviewState } from '#tests/helpers/canvas/image-previews/state'
+import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const scenes = pageScene<typeof ImagePreviewScenes>(
+  () => editor.page,
+  '/tests/helpers/canvas/image-previews/scene.ts'
+)
+const HALF_ZOOM = { zoom: 0.5, panX: 0, panY: 0 }
 
 test('large-document previews preserve image fill modes and strokes across zoom', async () => {
-  await createImagePreviewScene(editor.page)
+  await showView(editor.page, HALF_ZOOM)
+  await scenes.build('createImagePreviewScene')
   await expect
     .poll(async () => {
       const state = await imagePreviewState(editor.page)
@@ -39,7 +43,8 @@ test('large-document previews preserve image fill modes and strokes across zoom'
 })
 
 test('a JPEG preview decoded at a reduced size keeps its Exif orientation', async () => {
-  await createRotatedJpegPreviewScene(editor.page)
+  await showView(editor.page, HALF_ZOOM)
+  await scenes.build('createRotatedJpegPreviewScene')
   await expect
     .poll(async () => {
       const state = await imagePreviewState(editor.page)

@@ -115,10 +115,10 @@ export class TiledSceneController {
    */
   private committedLevel: number | null = null
   /**
-   * Set from a pan until its level commits: tiles present as they land, since a pan keeps
-   * revealing tiles never rendered and its level may not be whole until it stops.
+   * The level a pan showed, until it commits: its tiles present as they land, since a pan keeps
+   * revealing tiles never rendered. Any other level, a zoom's included, still arrives whole.
    */
-  private panPresentation = false
+  private panLevel: number | null = null
   /**
    * Set when a frame of background work evicted a tile its own plan needs: the cache cannot hold
    * the plan, so the stages stop rather than render each other out until the view changes.
@@ -219,8 +219,6 @@ export class TiledSceneController {
       this.pageColor = pageColor
     }
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
-    // After the resets above, which clear it, so the first frame of a pan already counts.
-    this.trackPanPresentation(renderer.navigationPhase)
     const viewport = {
       minX: -renderer.panX / renderer.zoom,
       minY: -renderer.panY / renderer.zoom,
@@ -288,7 +286,8 @@ export class TiledSceneController {
       },
       true
     ).visible
-    const presentation = this.presentLevel(visible, renderer.pageId, level, index.bounds())
+    const panning = renderer.navigationPhase === 'pan'
+    const presentation = this.presentLevel(visible, renderer.pageId, level, index.bounds(), panning)
     canvas.save()
     // Snapped to device pixels, an exact tile lands texel on pixel and copies rather than samples.
     canvas.translate(
@@ -348,21 +347,18 @@ export class TiledSceneController {
     visible: TilePlan['visible'],
     pageId: string,
     level: number,
-    content: TileWorldBounds | null
+    content: TileWorldBounds | null,
+    panning: boolean
   ): VisiblePresentation {
+    // Recorded here, after the frame's resets, so the first frame of a pan already counts.
+    if (panning) this.panLevel = level
     if (this.committedLevel !== level && visible.every(({ tile }) => tile !== null)) {
       this.committedLevel = level
     }
-    if (this.committedLevel === level && !this.navigationActive) this.panPresentation = false
-    const whole = this.committedLevel === level || this.panPresentation
+    if (this.committedLevel === level && !this.navigationActive) this.panLevel = null
+    const whole = this.committedLevel === level || this.panLevel === level
     const presented = whole ? visible : visible.map(({ key }) => ({ key, tile: null }))
     return resolveVisible(this.tileCache, presented, pageId, level, content)
-  }
-
-  /** A pan presents tiles as they land; a zoom goes back to presenting a level whole. */
-  private trackPanPresentation(phase: SkiaRenderer['navigationPhase']): void {
-    if (phase === 'pan') this.panPresentation = true
-    else if (phase === 'zoom') this.panPresentation = false
   }
 
   invalidate(): void {
@@ -371,7 +367,7 @@ export class TiledSceneController {
     this.lastCoveredGeneration = ''
     this.lastLevel = null
     this.committedLevel = null
-    this.panPresentation = false
+    this.panLevel = null
     this.backgroundWaiting = false
     this.costs.clear()
     this.pictureCache.clear()

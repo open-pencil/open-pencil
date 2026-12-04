@@ -13,7 +13,7 @@ import {
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { TiledSceneController } from '#core/canvas/renderer/tiles'
+import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -291,6 +291,29 @@ describe('tile scheduling', () => {
       const visibleTiles = 3 * 2
       expect(landed.covered).toBe(false)
       expect(landed.uncoveredAreaCount).toBeLessThan(visibleTiles)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('a zoom after a pan that settles without a zoom frame presents its level whole', () => {
+    const { graph, renderer } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    const frames = (again: (frame: TiledSceneFrameResult) => boolean) =>
+      renderFramesWhile(controller, { renderer, graph }, 60, again, 1, 1)
+    try {
+      renderer.navigationPhase = 'pan'
+      frames((frame) => frame.metrics.mandatoryCompleted === 0)
+      // Wheel and pinch input may apply a zoom and settle before any frame sees the zoom phase.
+      renderer.zoom = 2
+      renderer.navigationPhase = 'settling'
+      const zoomed = frames((frame) => frame.metrics.mandatoryCompleted === 0)
+      const visibleTiles = 3 * 2
+      const exact = visibleTiles - zoomed.fallbackTileCount - zoomed.uncoveredAreaCount
+      expect(zoomed.covered).toBe(false)
+      expect(exact).toBe(0)
     } finally {
       controller.destroy()
       renderer.destroy()
