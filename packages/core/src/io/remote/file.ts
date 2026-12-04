@@ -1,7 +1,7 @@
 import { fileTypeFromBuffer } from 'file-type'
 import { basename, extname } from 'pathe'
 import { decode } from 'ufo'
-import MIMEType from 'whatwg-mimetype'
+import { MIMEType } from 'whatwg-mimetype'
 
 import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 import { DEADLINE_MS } from '@open-pencil/std/timing'

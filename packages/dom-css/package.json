@@ -98,13 +98,13 @@
     "vue": "^3.5.47"
   },
   "dependencies": {
-    "@acemir/cssom": "^0.9.31",
+    "@acemir/cssom": "^0.10.1",
     "@open-pencil/emit": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "css-tree": "^3.2.1",
     "cssesc": "^3.0.0",
     "dedent": "^1.7.2",
-    "entities": "^8.1.0",
+    "entities": "^9.0.0",
     "es-toolkit": "^1.53.2",
     "html-void-elements": "^3.0.0",
     "parse5": "^8.0.1",
