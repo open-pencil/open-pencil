@@ -30,8 +30,8 @@ const windowControlsTheme = {
     // Which physical end of the tab bar the buttons sit at, as the system lays them out; the
     // buttons keep their own left-to-right order in either reading direction.
     side: {
-      left: { root: 'rtl:order-last', buttons: 'ps-3 pe-1' },
-      right: { root: 'rtl:order-first', buttons: 'ps-2 pe-3' }
+      left: { root: 'rtl:order-last' },
+      right: { root: 'rtl:order-first' }
     },
     // Windows' close button turns red under the pointer.
     danger: {
@@ -39,6 +39,11 @@ const windowControlsTheme = {
       false: {}
     }
   },
+  // Linux's round buttons keep off the window's edge; Windows' reach it, as its caption buttons do.
+  compoundVariants: [
+    { look: 'linux', side: 'left', class: { buttons: 'ps-3 pe-1' } },
+    { look: 'linux', side: 'right', class: { buttons: 'ps-2 pe-3' } }
+  ] as const,
   defaultVariants: {
     look: 'windows' as const,
     side: 'right' as const,

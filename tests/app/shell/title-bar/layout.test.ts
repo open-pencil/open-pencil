@@ -24,6 +24,10 @@ describe('parseWindowButtonLayout', () => {
     })
   })
 
+  test('shows no buttons for an empty layout', () => {
+    expect(parseWindowButtonLayout('')).toEqual({ left: [], right: [] })
+  })
+
   test('reads a layout without a colon as the left side', () => {
     expect(parseWindowButtonLayout('close')).toEqual({ left: ['close'], right: [] })
   })

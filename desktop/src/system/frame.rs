@@ -8,6 +8,7 @@
 //! data folder and applied before the window first shows; a swap later hides the window briefly.
 
 use std::path::Path;
+#[cfg(target_os = "linux")]
 use std::sync::Mutex;
 
 /// The file whose presence says the window opens with the system's title bar; the compact frame
@@ -15,6 +16,7 @@ use std::sync::Mutex;
 const SYSTEM_FILE: &str = "system-window-frame";
 
 /// Whether the last choice, kept in `directory`, was the compact frame.
+#[cfg(any(target_os = "linux", test))]
 pub fn remembered_compact(directory: &Path) -> bool {
     !directory.join(SYSTEM_FILE).exists()
 }
@@ -247,8 +249,10 @@ pub fn apply(window: &gtk::ApplicationWindow, compact: bool) {
 }
 
 /// GTK's `gtk-decoration-layout`, such as `appmenu:minimize,maximize,close`: which window buttons
-/// the system shows and on which side, which GTK apps' own title bars follow.
-pub struct ButtonLayout(Mutex<String>);
+/// the system shows and on which side, which GTK apps' own title bars follow. An empty layout
+/// shows none; `None` when GTK has no setting.
+#[cfg(target_os = "linux")]
+pub struct ButtonLayout(Mutex<Option<String>>);
 
 /// Keeps the button layout and sends `window-button-layout` to the page when it changes.
 #[cfg(target_os = "linux")]
@@ -263,7 +267,6 @@ pub fn watch_button_layout<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         settings
             .gtk_decoration_layout()
             .map(|layout| layout.to_string())
-            .unwrap_or_default()
     };
     app.manage(ButtonLayout(Mutex::new(layout(&settings))));
     let handle = app.clone();
@@ -279,11 +282,19 @@ pub fn watch_button_layout<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// The window button layout, where the system has one.
 #[tauri::command]
 pub fn window_button_layout<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<String> {
-    use tauri::Manager;
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Manager;
 
-    let state = app.try_state::<ButtonLayout>()?;
-    let layout = state.0.lock().ok()?;
-    Some(layout.clone())
+        let state = app.try_state::<ButtonLayout>()?;
+        let layout = state.0.lock().ok()?;
+        layout.clone()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        None
+    }
 }
 
 #[cfg(test)]

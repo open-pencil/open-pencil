@@ -60,13 +60,14 @@ export function setMaximizeButtonBounds(bounds: Rect | null): void {
 export const windowButtonLayout = shallowRef<WindowButtonLayout>(DEFAULT_WINDOW_BUTTON_LAYOUT)
 
 if (IS_TAURI && platform() === 'linux') {
+  // An empty layout shows no buttons, as GTK's own title bars do; `null` means there is none.
   const follow = (layout: string | null) => {
-    if (layout) windowButtonLayout.value = parseWindowButtonLayout(layout)
+    if (layout !== null) windowButtonLayout.value = parseWindowButtonLayout(layout)
   }
   invoke<string | null>('window_button_layout')
     .then(follow)
     .catch((error: unknown) => {
       console.warn('[Window] Failed to read the window button layout', error)
     })
-  void listen<string>('window-button-layout', (event) => follow(event.payload))
+  void listen<string | null>('window-button-layout', (event) => follow(event.payload))
 }
