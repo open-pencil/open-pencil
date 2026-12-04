@@ -2,10 +2,10 @@ import * as v from 'valibot'
 
 /**
  * The contract between editors, Cloud, and the services Cloud advertises: AI models, web search,
- * image generation, and other paid capabilities as they arrive. Cloud only advertises the service
- * and signs short-lived tokens for it; the service, official or self-hosted, calls the providers
- * and keeps the credit wallet. It is versioned apart from the
- * Cloud protocol so a service can change without a Cloud release.
+ * image and vector generation, and other paid capabilities as they arrive. Cloud only advertises
+ * the service and signs short-lived tokens for it; the service, official or self-hosted, calls the
+ * providers and keeps the credit wallet. It is versioned apart from the Cloud protocol so a
+ * service can change without a Cloud release.
  */
 export const CLOUD_SERVICES_CONTRACT_VERSION = '1' as const
 /** The `aud` of every token Cloud signs for its services. */
@@ -24,7 +24,8 @@ export const CLOUD_SERVICES_API_PATHS = {
   wallet: '/v1/wallet',
   usage: '/v1/usage',
   search: '/v1/search',
-  images: '/v1/images'
+  images: '/v1/images',
+  vectors: '/v1/vectors'
 } as const
 
 const urlSchema = v.pipe(v.string(), v.url())
@@ -198,6 +199,78 @@ export function imagePrice(
   return price?.creditsPerImage ?? null
 }
 
+/** The longest prompt a vector request takes, in characters. */
+export const MAX_VECTOR_PROMPT_LENGTH = 4_000
+/** What a generated vector is, named by the answer's `Content-Type`. */
+export const VECTOR_MEDIA_TYPE = 'image/svg+xml' as const
+
+/**
+ * How a vector model is charged. `fixed` costs the same for every vector, so a service holds it
+ * and charges exactly it, as it does an image. `tokens` costs what the provider measures, at the
+ * model's rates: a service holds `creditsHeld` while it generates, then charges the measured
+ * tokens, which may be more or less than it held.
+ */
+export const vectorPricingSchema = v.variant('kind', [
+  v.object({ kind: v.literal('fixed'), creditsPerVector: creditsSchema }),
+  v.object({
+    kind: v.literal('tokens'),
+    creditsPerMillionInputTokens: creditsSchema,
+    creditsPerMillionOutputTokens: creditsSchema,
+    /** What one request holds while it runs, and roughly what a typical vector costs. */
+    creditsHeld: creditsSchema
+  })
+])
+export type VectorPricing = v.InferOutput<typeof vectorPricingSchema>
+
+/** A model that draws SVG from a prompt, in the aspect ratios it lists. */
+export const vectorModelSchema = v.object({
+  id: modelIDSchema,
+  label: v.pipe(v.string(), v.minLength(1)),
+  aspectRatios: v.pipe(v.array(v.picklist(IMAGE_ASPECT_RATIOS)), v.minLength(1)),
+  pricing: vectorPricingSchema
+})
+export type VectorModel = v.InferOutput<typeof vectorModelSchema>
+
+/** The vector models a service offers; a service without vector generation leaves it out. */
+export const vectorCatalogSchema = v.pipe(
+  v.object({
+    models: v.pipe(v.array(vectorModelSchema), v.minLength(1)),
+    defaultModelID: modelIDSchema
+  }),
+  v.check(
+    ({ models, defaultModelID }) => models.some((model) => model.id === defaultModelID),
+    'The default vector model is not in the catalog'
+  )
+)
+export type VectorCatalog = v.InferOutput<typeof vectorCatalogSchema>
+
+/**
+ * One vector drawing, generated from a prompt. The service answers with the SVG document as
+ * `VECTOR_MEDIA_TYPE`, and with a service error's JSON otherwise. The SVG comes from a model, so
+ * editors import it as layers rather than put it in a page as markup.
+ */
+export const vectorRequestSchema = v.object({
+  model: modelIDSchema,
+  prompt: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_VECTOR_PROMPT_LENGTH)),
+  aspectRatio: v.optional(v.picklist(IMAGE_ASPECT_RATIOS), '1:1')
+})
+export type VectorRequestInput = v.InferInput<typeof vectorRequestSchema>
+export type VectorRequest = v.InferOutput<typeof vectorRequestSchema>
+
+export function parseVectorRequest(input: unknown): VectorRequest {
+  return v.parse(vectorRequestSchema, input)
+}
+
+/**
+ * What a service holds for `request` on `model` before generating, or `null` when the model
+ * does not offer its aspect ratio, which a service refuses as `invalid_request`. A `fixed` model
+ * is charged exactly this; a `tokens` model is charged what it measures.
+ */
+export function vectorHold(model: VectorModel, request: Pick<VectorRequest, 'aspectRatio'>) {
+  if (!model.aspectRatios.includes(request.aspectRatio)) return null
+  return model.pricing.kind === 'fixed' ? model.pricing.creditsPerVector : model.pricing.creditsHeld
+}
+
 export const serviceCatalogSchema = v.pipe(
   v.object({
     models: v.array(chatModelSchema),
@@ -209,7 +282,8 @@ export const serviceCatalogSchema = v.pipe(
      */
     roleModels: v.optional(roleModelsSchema),
     search: v.optional(searchPricingSchema),
-    images: v.optional(imageCatalogSchema)
+    images: v.optional(imageCatalogSchema),
+    vectors: v.optional(vectorCatalogSchema)
   }),
   // Every recommendation names a model the catalog lists and can do its role: Design and Fast
   // call tools, and Vision reads images. An editor then never sets up a role it can't run.
@@ -249,6 +323,7 @@ export const creditWalletSchema = v.object({
 })
 export type CreditWallet = v.InferOutput<typeof creditWalletSchema>
 
+/** A vector drawing is charged as an image, its model named by `modelID`. */
 export const usageEntrySchema = v.object({
   id: v.pipe(v.string(), v.minLength(1)),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),

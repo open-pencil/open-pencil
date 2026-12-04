@@ -707,6 +707,15 @@ service holds the price before generating and charges exactly it, as it does a s
 editor places is stored like any other: a Cloud document uploads it with its next save, by checksum,
 and a local one keeps it in the file.
 
+Vector generation draws SVG from a prompt. A catalog with `vectors` lists each vector model with
+the aspect ratios it takes and how it is priced: `fixed`, a price per vector held and charged as an
+image's is, or `tokens`, the provider's measured input and output tokens at the model's rates, with
+`creditsHeld` held while it generates, since a model's own output limit may not bound what it
+spends. `vectorHold` gives what a request holds. `POST /v1/vectors` answers with the SVG document
+as `image/svg+xml`, which `generateVector` returns as text; it comes from a model, so editors import
+it as layers rather than put it in a page as markup. Its charge is recorded as an image's, under
+its model.
+
 Services that decide entitlements, such as billing, write them through the internal API rather than
 the database: `setAccountEntitlements` in `src/server/internal`, which runtimes expose over HTTP at
 `PUT /api/internal/accounts/:userId/entitlements` with a bearer token (`[internal_api]`) or a
