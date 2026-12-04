@@ -1,6 +1,15 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
+
+const editors: Editor[] = []
+afterEach(() => editors.splice(0).forEach((editor) => editor.dispose()))
+
+function setup() {
+  const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
 
 function renameOptions(replacement: string, match = '', startNumber = 1) {
   return { match, replacement, startNumber }
@@ -9,7 +18,7 @@ function renameOptions(replacement: string, match = '', startNumber = 1) {
 describe('selection semantics', () => {
   // Figma desktop 126: a layer and its own ancestor are never selected together.
   test('a plain selection keeps the outermost of nested layers', () => {
-    const editor = createEditor()
+    const editor = setup()
     const pageId = editor.state.currentPageId
     const frame = editor.graph.createNode('FRAME', pageId, { name: 'Frame' })
     const child = editor.graph.createNode('RECTANGLE', frame.id, { name: 'Child' })
@@ -18,7 +27,7 @@ describe('selection semantics', () => {
   })
 
   test('selecting the same layers again keeps the selection, so nothing reading it reruns', () => {
-    const editor = createEditor()
+    const editor = setup()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
     const second = editor.graph.createNode('RECTANGLE', pageId, { name: 'Second' })
@@ -39,7 +48,7 @@ describe('selection semantics', () => {
   })
 
   test('adding a layer replaces its selected ancestors and descendants', () => {
-    const editor = createEditor()
+    const editor = setup()
     const pageId = editor.state.currentPageId
     const frame = editor.graph.createNode('FRAME', pageId, { name: 'Frame' })
     const child = editor.graph.createNode('RECTANGLE', frame.id, { name: 'Child' })
@@ -54,7 +63,7 @@ describe('selection semantics', () => {
   })
 
   test('selectInverse selects unselected top-level layers', () => {
-    const editor = createEditor()
+    const editor = setup()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
     const second = editor.graph.createNode('RECTANGLE', pageId, { name: 'Second' })
@@ -67,7 +76,7 @@ describe('selection semantics', () => {
   })
 
   test('renameSelected applies one name and supports undo', () => {
-    const editor = createEditor()
+    const editor = setup()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
     const second = editor.graph.createNode('ELLIPSE', pageId, { name: 'Second' })
@@ -83,7 +92,7 @@ describe('selection semantics', () => {
   })
 
   test('renameSelected supports matching, current names, and numbered sequences', () => {
-    const editor = createEditor()
+    const editor = setup()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'Icon/Home' })
     const second = editor.graph.createNode('RECTANGLE', pageId, { name: 'Icon/Search' })
@@ -104,7 +113,7 @@ describe('selection semantics', () => {
   })
 
   test('renameSelected rejects invalid regular expressions', () => {
-    const editor = createEditor()
+    const editor = setup()
     const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { name: 'Home' })
     editor.select([node.id])
 
@@ -117,7 +126,7 @@ describe('selection semantics', () => {
   })
 
   test('blank results restore readable default names', () => {
-    const editor = createEditor()
+    const editor = setup()
     const componentSet = editor.graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
       name: 'Custom'
     })

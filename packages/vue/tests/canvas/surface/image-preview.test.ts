@@ -42,13 +42,18 @@ interface Stubs {
  * Browser decoding stubbed: the scaled decoder decodes near the size asked when it honours it,
  * else whole, and createImageBitmap decodes whole at `whole`.
  */
-function stubBrowser(whole: { width: number; height: number }, honoursSize: boolean): Stubs {
+function stubBrowser(
+  whole: { width: number; height: number },
+  honoursSize: boolean,
+  rejects = false
+): Stubs {
   const stubs: Stubs = { decoderRequests: [], wholeDecodes: 0, drawn: [] }
   class ImageDecoderStub {
     constructor(private readonly init: { desiredWidth?: number; desiredHeight?: number }) {
       stubs.decoderRequests.push(init)
     }
     decode() {
+      if (rejects) return Promise.reject(new DOMException('Unsupported JPEG', 'EncodingError'))
       // WebKit's decoder decodes whole, and reports the frame turned as Exif shows it.
       const image = honoursSize
         ? {
@@ -122,6 +127,17 @@ describe('image preview decoder', () => {
     expect(stubs.wholeDecodes).toBe(2)
     expect(preview).toMatchObject({ originalWidth: 3000, originalHeight: 4000 })
     expect(stubs.drawn.at(-1)).toEqual({ width: 96, height: 128 })
+  })
+
+  test('decodes a JPEG the scaled decoder rejects whole, and keeps asking it for the next', async () => {
+    const stubs = stubBrowser({ width: 4000, height: 3000 }, true, true)
+    const decoder = createImagePreviewDecoder()
+    const preview = await decoder.decode(jpeg(4000, 3000), 128)
+    await decoder.decode(jpeg(4000, 3000), 128)
+
+    expect(preview).toMatchObject({ originalWidth: 4000, originalHeight: 3000 })
+    expect(stubs.decoderRequests).toHaveLength(2)
+    expect(stubs.wholeDecodes).toBe(2)
   })
 
   test('decodes other formats and JPEGs within the edge whole', async () => {

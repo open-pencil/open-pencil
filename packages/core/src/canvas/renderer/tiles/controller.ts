@@ -211,7 +211,6 @@ export class TiledSceneController {
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
-    this.trackPanPresentation(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
     const pageColor = `${r},${g},${b},${a}`
     if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
@@ -220,6 +219,8 @@ export class TiledSceneController {
       this.pageColor = pageColor
     }
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
+    // After the resets above, which clear it, so the first frame of a pan already counts.
+    this.trackPanPresentation(renderer.navigationPhase)
     const viewport = {
       minX: -renderer.panX / renderer.zoom,
       minY: -renderer.panY / renderer.zoom,

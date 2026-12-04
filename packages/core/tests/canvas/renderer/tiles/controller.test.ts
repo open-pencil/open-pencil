@@ -271,6 +271,32 @@ describe('tile scheduling', () => {
     }
   })
 
+  test('a pan released after its first frame, which redrew from scratch, presents as tiles land', () => {
+    const { graph, surface, renderer } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    try {
+      // A fresh controller redraws from scratch on its first frame, as a page switch does.
+      renderer.navigationPhase = 'pan'
+      controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
+      renderer.navigationPhase = 'settling'
+      const landed = renderFramesWhile(
+        controller,
+        { renderer, graph },
+        60,
+        (frame) => frame.metrics.mandatoryCompleted === 0,
+        1,
+        1
+      )
+      const visibleTiles = 3 * 2
+      expect(landed.covered).toBe(false)
+      expect(landed.uncoveredAreaCount).toBeLessThan(visibleTiles)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
   test("records a tile's chunk pictures across frames when they exceed the budget", () => {
     const { graph, surface, renderer, pageId } = createGridScene(ck)
     // Every reading is 10 ms later, so a frame affords one chunk recording before deferring.

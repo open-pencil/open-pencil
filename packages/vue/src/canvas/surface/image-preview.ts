@@ -102,7 +102,13 @@ export function createImagePreviewDecoder(): ImagePreviewDecoder {
   async function decodeSource(data: Uint8Array<ArrayBuffer>, edge: number) {
     const stored = Decoder && scaledJpegDecodes ? storedJpeg(data) : null
     if (Decoder && stored && Math.max(stored.width, stored.height) > edge) {
-      const scaled = await decodeJpegScaled(Decoder, data, stored, edge)
+      let scaled: PreviewSource | null
+      try {
+        scaled = await decodeJpegScaled(Decoder, data, stored, edge)
+      } catch {
+        // Having the decoder is no promise it reads every JPEG; this one decodes whole.
+        return decodeWhole(data)
+      }
       if (scaled) return scaled
       scaledJpegDecodes = false
     }
