@@ -383,6 +383,8 @@ export const aiMessageDefaults = {
   ),
   aiSetupAgentToolsHint:
     'Check that OpenPencil’s MCP server is running in Settings → MCP, then press Check again.',
+  aiSetupAgentToolsInstallMCP: 'Install OpenPencil’s MCP server, then press Check again.',
+  aiSetupAgentToolsUpdateMCP: 'Update OpenPencil’s MCP server, then press Check again.',
   aiSetupAgentAdapterMismatch: params(
     'OpenPencil found {path}, another adapter it doesn’t support. Install the supported one, then remove this one or move it later on your PATH.'
   ),

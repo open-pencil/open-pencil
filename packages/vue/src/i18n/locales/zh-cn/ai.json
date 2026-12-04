@@ -334,6 +334,8 @@
   "aiSetupAgentToolsUnreachable": "无法连接",
   "aiSetupAgentToolsFailed": "{agent} 无法连接到 OpenPencil 的工具，因此无法开始与它的对话。",
   "aiSetupAgentToolsHint": "请在设置 → MCP 中确认 OpenPencil 的 MCP 服务器正在运行，然后点击重新检查。",
+  "aiSetupAgentToolsInstallMCP": "请安装 OpenPencil 的 MCP 服务器，然后点击重新检查。",
+  "aiSetupAgentToolsUpdateMCP": "请更新 OpenPencil 的 MCP 服务器，然后点击重新检查。",
   "aiSetupAgentAdapterMismatch": "OpenPencil 找到的 {path} 是它不支持的另一个适配器。请安装受支持的版本，并删除这个或将其在 PATH 中后移。",
   "aiSetupPiDescription": "OpenPencil 通过 Harness 配套程序运行 Pi，并使用你在 Pi 中登录的提供商。",
   "aiSetupPiCompanion": "Harness 配套程序",

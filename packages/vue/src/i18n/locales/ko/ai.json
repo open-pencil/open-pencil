@@ -334,6 +334,8 @@
   "aiSetupAgentToolsUnreachable": "연결할 수 없음",
   "aiSetupAgentToolsFailed": "{agent}에서 OpenPencil 도구에 접근할 수 없어 채팅을 시작할 수 없습니다.",
   "aiSetupAgentToolsHint": "설정 → MCP에서 OpenPencil MCP 서버가 실행 중인지 확인한 후 다시 확인을 누르세요.",
+  "aiSetupAgentToolsInstallMCP": "OpenPencil MCP 서버를 설치한 후 다시 확인을 누르세요.",
+  "aiSetupAgentToolsUpdateMCP": "OpenPencil MCP 서버를 업데이트한 후 다시 확인을 누르세요.",
   "aiSetupAgentAdapterMismatch": "OpenPencil이 지원하지 않는 다른 어댑터({path})를 발견했습니다. 지원되는 어댑터를 설치한 후 이 어댑터를 제거하거나 PATH에서 뒤쪽으로 옮기세요.",
   "aiSetupPiDescription": "OpenPencil은 Harness 컴패니언을 통해 Pi를 실행하며, Pi에서 로그인한 공급자를 사용합니다.",
   "aiSetupPiCompanion": "Harness 컴패니언",

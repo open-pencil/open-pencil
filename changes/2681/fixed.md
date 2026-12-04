@@ -1,1 +1,1 @@
-- Check again in AI setup restarts an MCP server that was updated or installed outside the app, and the outdated-server message names `bun add -g` for a copy installed with Bun instead of `npm i -g` (#2681).
+- Check again in AI setup restarts an MCP server that was updated or installed outside the app. When a coding agent can’t reach OpenPencil’s tools, the warning points at the MCP server fix in your language instead of showing an English error, names `bun add -g` for a server installed with Bun, shows commands as code, and keeps the agent’s own error under Details (#2681).

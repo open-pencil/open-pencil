@@ -334,6 +334,8 @@
   "aiSetupAgentToolsUnreachable": "nicht erreichbar",
   "aiSetupAgentToolsFailed": "{agent} erreicht die Werkzeuge von OpenPencil nicht, daher starten Chats damit nicht.",
   "aiSetupAgentToolsHint": "Prüfe unter Einstellungen → MCP, ob der MCP-Server von OpenPencil läuft, und drücke dann Erneut prüfen.",
+  "aiSetupAgentToolsInstallMCP": "Installiere den MCP-Server von OpenPencil und drücke dann Erneut prüfen.",
+  "aiSetupAgentToolsUpdateMCP": "Aktualisiere den MCP-Server von OpenPencil und drücke dann Erneut prüfen.",
   "aiSetupAgentAdapterMismatch": "OpenPencil hat {path} gefunden, einen anderen Adapter, den es nicht unterstützt. Installiere den unterstützten und entferne diesen oder setze ihn in deinem PATH weiter nach hinten.",
   "aiSetupPiDescription": "OpenPencil führt Pi über seinen Harness-Begleiter aus und nutzt die Anbieter, bei denen du dich in Pi angemeldet hast.",
   "aiSetupPiCompanion": "Harness-Begleiter",

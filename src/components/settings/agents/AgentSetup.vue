@@ -7,10 +7,12 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { codingAgentGuideURL, codingAgentSetupPrompt } from '@/app/ai/agents/setup/prompt'
 import { agentSetupView, type AgentSetupState } from '@/app/ai/agents/setup/view'
+import InlineCode from '@/components/markdown/InlineCode.vue'
 import SettingsLink from '@/components/settings/layout/SettingsLink.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import AppAlertDetails from '@/components/ui/feedback/AppAlertDetails.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import { NODE_DOWNLOAD_URL } from '@/constants'
 import theme from '@/theme/settings/agents'
@@ -29,6 +31,7 @@ const emit = defineEmits<{
   submitSignInCode: [code: string]
 }>()
 const ai = useMessages('ai')
+const automation = useMessages('automation')
 const common = useMessages('common')
 const styles = tv(theme)()
 const setupProblemMessage = useSetupProblemMessage()
@@ -71,6 +74,25 @@ const toolsState = computed(() => {
   if (current?.state === 'connected') return ai.value.aiSetupAgentToolsConnected
   if (current?.state === 'unreachable') return ai.value.aiSetupAgentToolsUnreachable
   return ai.value.aiSetupAgentAccountChecking
+})
+/**
+ * What to do when the agent cannot reach the tools. A missing or outdated MCP server is fixed in
+ * its own row, so the agent's error, which repeats that row in English, stays out of sight.
+ */
+const toolsHint = computed(() => {
+  const { ready, outdated } = view.value.bridge
+  if (ready) return ai.value.aiSetupAgentToolsHint
+  return outdated ? ai.value.aiSetupAgentToolsUpdateMCP : ai.value.aiSetupAgentToolsInstallMCP
+})
+/** The agent's own error, collapsed: it is untranslated and often names commands and paths. */
+const toolsDetail = computed(() => (view.value.bridge.ready ? tools.value?.reason : null) ?? null)
+/** The install hint around its command, which renders as code; the marker never occurs in copy. */
+const COMMAND_MARKER = '\uE000'
+const installRuns = computed(() => {
+  const [before = '', after = ''] = ai.value
+    .aiSetupAgentInstallRuns({ command: COMMAND_MARKER })
+    .split(COMMAND_MARKER)
+  return { before, after }
 })
 const accountAction = computed(() =>
   account.value?.canSignIn ? ai.value.aiSetupAgentSignIn : undefined
@@ -146,7 +168,8 @@ function agentState(): string {
       @submit-code="emit('submitSignInCode', $event)"
     />
     <p v-if="view.canInstallAdapter && agent.installCommand" :class="styles.help()">
-      {{ ai.aiSetupAgentInstallRuns({ command: agent.installCommand }) }}
+      {{ installRuns.before }}<InlineCode>{{ agent.installCommand }}</InlineCode
+      >{{ installRuns.after }}
     </p>
     <AppAlert
       v-if="account?.error === 'sign-in'"
@@ -157,8 +180,16 @@ function agentState(): string {
       v-if="tools?.state === 'unreachable'"
       tone="warning"
       :heading="ai.aiSetupAgentToolsFailed({ agent: agent.name })"
-      :description="tools.reason ?? ai.aiSetupAgentToolsHint"
-    />
+      :description="toolsHint"
+    >
+      <template v-if="toolsDetail" #details>
+        <AppAlertDetails
+          :label="automation.mcpFailureDetails"
+          :detail="toolsDetail"
+          data-test-id="settings-agent-tools-details"
+        />
+      </template>
+    </AppAlert>
     <AppAlert
       v-if="view.adapterMismatch"
       tone="warning"
