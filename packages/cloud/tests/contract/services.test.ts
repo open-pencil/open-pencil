@@ -160,10 +160,12 @@ describe('Cloud services contract', () => {
     expect(
       v.is(serviceCatalogSchema, { ...catalog, vectors: { ...vectors, defaultModelID: 'other' } })
     ).toBe(false)
+    // Valid but for its pricing, which names no token rates.
     const unpriced = { ...fixed, pricing: { kind: 'tokens', creditsHeld: 1 } }
-    expect(
-      v.is(serviceCatalogSchema, { ...catalog, vectors: { ...vectors, models: [unpriced] } })
-    ).toBe(false)
+    const priced = { ...unpriced, pricing: tokens.pricing }
+    const only = (model: unknown) => ({ models: [model], defaultModelID: fixed.id })
+    expect(v.is(serviceCatalogSchema, { ...catalog, vectors: only(priced) })).toBe(true)
+    expect(v.is(serviceCatalogSchema, { ...catalog, vectors: only(unpriced) })).toBe(false)
   })
 
   test('a vector request holds its fixed price, or what a token-priced model holds', () => {
