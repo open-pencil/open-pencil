@@ -201,16 +201,14 @@ describe('layers as HTML and CSS', () => {
   })
 })
 
-/** A button whose label is a text property, written with the marker design kits put before it. */
+/** A button whose label is a text property. */
 function labelledButton(graph: SceneGraph) {
   const button = graph.createNode('COMPONENT', graph.getPages()[0].id, {
     name: 'Button',
     width: 80,
     height: 32,
     layoutMode: 'HORIZONTAL',
-    componentPropertyDefinitions: [
-      { id: 'label', name: '𝐓  Label', type: 'TEXT', defaultValue: 'Go' }
-    ]
+    componentPropertyDefinitions: [{ id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Go' }]
   })
   graph.createNode('TEXT', button.id, {
     name: 'Label',

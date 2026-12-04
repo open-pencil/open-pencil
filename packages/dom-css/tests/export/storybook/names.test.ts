@@ -29,11 +29,11 @@ describe('identifierName', () => {
     expect(identifierName('🙂', 'Variant')).toBe('Variant')
   })
 
-  it('leaves out a marker written as a mathematical letter, and writes styled words plain', () => {
-    expect(identifierName('𝐓  Label', 'Prop')).toBe('Label')
-    expect(identifierName('𝐓', 'Prop')).toBe('Prop')
+  it('writes letters and digits in a mathematical style plain', () => {
+    expect(identifierName('𝐓  Label', 'Prop')).toBe('TLabel')
     expect(identifierName('Big 𝐁𝐨𝐥𝐝𝐞𝐫', 'Prop')).toBe('BigBolder')
     expect(identifierName('Size 𝟐', 'Prop')).toBe('Size2')
+    expect(identifierName('𝐱 axis', 'Prop')).not.toBe(identifierName('𝐲 axis', 'Prop'))
   })
 })
 
