@@ -26,6 +26,11 @@ describe('releaseServer', () => {
     expect(entry).toMatchObject({ description: 'Design tools' })
   })
 
+  test('keeps the hosted endpoints beside the package', () => {
+    const remotes = [{ type: 'streamable-http', url: 'https://cloud.example.test/mcp' }]
+    expect(releaseServer(json({ ...server, remotes }), json(manifest)).remotes).toEqual(remotes)
+  })
+
   test('refuses an mcpName the registry entry does not have', () => {
     expect(() =>
       releaseServer(json(server), json({ ...manifest, mcpName: 'dev.openpencil/other' }))
