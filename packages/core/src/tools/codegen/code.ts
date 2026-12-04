@@ -24,7 +24,7 @@ export const exportCode = defineTool({
   name: 'export_code',
   description:
     "Generate frontend code for layers, as the editor's Code panel does: each layer a Vue or React component, or all of them as HTML. " +
-    'For Vue and React, the components their instances use come with them, each instance that component with its values as props, and a component set becomes one component with its variants as props. A layer with a behaviour is built on Reka UI (Vue) or Radix (React) with its states; ' +
+    'For Vue and React, the components their instances use come with them, each instance that component with its values as props (an instance changed beyond its properties draws its own layers), and a component set becomes one component with its variants as props. A layer with a behaviour is built on Reka UI (Vue) or Radix (React) with its states; ' +
     'motion, bound variables as design tokens, and vectors as inline SVG are included. ' +
     'Returns the files a project would hold; binary files are base64. Use it as the starting point for a component and adapt it to the project.',
   execution: { kind: 'async', mutation: 'none' },
