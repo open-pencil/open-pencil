@@ -166,6 +166,8 @@ test('a mesh frame redrawn while the file is written is stored under the SHA-1 o
 
   const saved = await exportFigFile(graph, { ck: {} as never, renderer: redrawsThenFails as never })
   const reopened = await open(saved)
-  expect(reopened.images.size).toBeGreaterThan(0)
+  // The fill names the frame the records were written from, and the file holds those bytes.
+  const [fill] = layerNamed(reopened, 'A').fills
+  expect(reopened.images.get(fill.imageHash ?? '')).toEqual(FRAME)
   for (const [hash, bytes] of reopened.images) expect(hash).toBe(computeImageHash(bytes))
 })
