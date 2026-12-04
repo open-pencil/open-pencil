@@ -68,6 +68,7 @@
   "accentGreen": "Grün",
   "accentGraphite": "Graphit",
   "accentCustom": "Eigene Farbe",
+  "accentSystem": "Akzentfarbe des Systems",
   "toolbar": "Werkzeugleiste",
   "toolbarDescription": "Ziehe Werkzeuge, um sie neu anzuordnen, und lege eines auf ein anderes, um beide in ein Menü zu legen. Ausgeblendete Werkzeuge behalten ihre Tastenkürzel.",
   "toolbarShow": "{tool} anzeigen",

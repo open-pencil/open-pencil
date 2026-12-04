@@ -25,6 +25,7 @@ export const settingsMessageDefaults = {
   accentGreen: 'Green',
   accentGraphite: 'Graphite',
   accentCustom: 'Custom color',
+  accentSystem: 'System accent color',
   toolbar: 'Toolbar',
   toolbarDescription:
     'Drag tools to reorder them, and drop one onto another to put both in a menu. Hidden tools keep their shortcuts.',

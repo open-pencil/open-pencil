@@ -19,11 +19,12 @@ openpencil export design.fig -f pptx                  # editable PowerPoint
 openpencil export design.fig -f fig --page "Page 1"   # export one page as .fig
 openpencil export design.fig -f fig --node 1:23        # export one node as .fig
 openpencil export design.fig -f html --css tailwind    # export an HTML fragment with Tailwind classes
+openpencil export design.fig -f react --node 1:23      # export one layer as a React component
 ```
 
 Options:
 
-- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `jsx`, `html`, `fig`, `storybook`
+- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
 - `-s` — export scale (default: `1`)
 - `-q` — quality: `0`–`100` (JPG/WEBP only)
 - `-o` — output path
@@ -150,6 +151,18 @@ openpencil tool call import_design_tokens design.fig --args-file tokens.json --w
 ```
 
 It reads a file per mode grouped by folder, a resolver with the files it refers to, or a Tokens Studio file with `$themes`. Collections and modes with existing names, and variables and styles by name, are updated; the rest is added, and nothing is deleted. The result lists what was added, updated, and skipped, with the reason for each skip.
+
+## Component Export
+
+Write layers as Vue or React components, the code the Code panel shows, into a folder:
+
+```sh
+openpencil export design.fig -f vue                          # each top-level layer of the first page in ./design-vue/
+openpencil export design.fig -f react --node 1:23 -o src/components
+openpencil export design.fig -f react --css tailwind --page "Components"
+```
+
+A component set is one component with its variants as props; a component with a behaviour is built on Reka UI (Vue) or Radix (React). `--css inline` (the default) gives each component a stylesheet, a scoped `<style>` in Vue and a CSS module in React; `--css tailwind` writes utility classes. Tokens and motion are written as in [HTML export](#tokens-in-exported-code). In live app mode, pass `--node`. The MCP tool `export_code` returns the same files.
 
 ## Storybook Export
 

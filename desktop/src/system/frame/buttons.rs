@@ -8,8 +8,8 @@
 //! GTK draws only on its main thread, so the pictures are painted there when the window opens and
 //! again when the theme, icon theme, or display scale changes, and kept for the page to ask for.
 
-use super::announced::Announced;
 use super::style;
+use crate::system::announced::Announced;
 
 /// One button's pictures, as PNG files, in the states the theme styles.
 #[derive(Clone, serde::Serialize)]
@@ -65,15 +65,12 @@ pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, window: &gtk::Applica
     use gtk::prelude::{ObjectExt, WidgetExt};
     use tauri::Manager;
 
-    app.manage(Announced::<ButtonTheme>::default());
+    app.manage(Announced::<ButtonTheme>::new("window-button-theme"));
     let repaint = {
         let app = app.clone();
         move |window: &gtk::ApplicationWindow| {
-            app.state::<Announced<ButtonTheme>>().announce(
-                &app,
-                "window-button-theme",
-                paint(window.scale_factor()),
-            );
+            app.state::<Announced<ButtonTheme>>()
+                .announce(&app, paint(window.scale_factor()));
         }
     };
     repaint(window);

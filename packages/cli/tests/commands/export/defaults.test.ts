@@ -284,3 +284,17 @@ test('export CLI can write external standalone HTML assets', async () => {
   expect(css).toContain('.flex')
   expect(css).toContain('.op-stage')
 })
+
+test('export CLI writes each top-level layer of the page as a Vue component', async () => {
+  const { dir, figPath } = await createFigFixture()
+  const output = join(dir, 'components')
+
+  const { stderr, exitCode } = await runCLI(['export', figPath, '-f', 'vue', '-o', output])
+
+  expect(stderr).toBe('')
+  expect(exitCode).toBe(0)
+  const sfc = await Bun.file(join(output, 'FirstSlide.vue')).text()
+  expect(sfc).toContain('<template>')
+  expect(sfc).toContain('gap: 8px')
+  expect(await Bun.file(join(output, 'SecondSlide.vue')).exists()).toBe(false)
+})
