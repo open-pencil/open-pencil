@@ -1,0 +1,1 @@
+- `openpencil variables --json` and `openpencil tokens --json` print the results of the `list_variables` and `export_design_tokens` tools, the same as MCP: variables come as one list with their collections beside it, and a token stylesheet is `output` instead of `css`. The `@open-pencil/core/rpc` export is removed (#2680).
