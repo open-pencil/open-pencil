@@ -45,7 +45,7 @@ function physical(property: string): string[] {
  */
 export async function loadLonghands(): Promise<Longhands> {
   const { default: properties }: { default: Record<string, { computed?: unknown }> } =
-    await import('mdn-data/css/properties.json')
+    await import('mdn-data/css/properties.json', { with: { type: 'json' } })
   const found = new Map<string, ReadonlySet<string>>()
   const expand = (property: string, seen: Set<string>): string[] => {
     const computed = properties[property]?.computed
