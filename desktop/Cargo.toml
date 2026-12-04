@@ -36,25 +36,29 @@ serde_json = "1"
 # (`SerializeDisplay`; Tauri already builds serde_with).
 thiserror = "2"
 serde_with = { version = "3", default-features = false, features = ["macros"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# reqwest takes no crypto provider of its own: `network/http.rs` installs rustls's ring provider, as
+# tauri-plugin-updater does, so the app builds one TLS stack, and checks certificates against the
+# system trust store.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
 tauri-plugin-dialog = "2.6.0"
 tauri-plugin-fs = { version = "2.4.5", features = ["watch"] }
 tauri-plugin-shell = "2"
 tauri-plugin-notification = "2.8.0"
-zstd = "0.13"
-which = "7.0.3"
+zstd = "0.14"
+which = "8"
 semver = "1"
 # The MCP server's tokens (`host/mcp.rs`).
-getrandom = "0.3"
+getrandom = "0.4"
 hex = "0.4"
-hmac = "0.12"
-sha2 = "0.10"
+hmac = "0.13"
+sha2 = "0.11"
 # Locks without poisoning, for state the host commands share (`host/`).
-parking_lot = "0.12"
+parking_lot = "0.13"
 fontique = "0.14"
 # Lists the system fonts again when a font folder changes (`fonts/watch.rs`).
-notify = "8"
+notify = "9"
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", branch = "dev" }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"

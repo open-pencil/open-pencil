@@ -1,7 +1,7 @@
 import type { Editor } from '@open-pencil/core'
 
-import type { createGuideInput } from '#vue/canvas/guides/input'
 import { selectedTopLevelGuideFrameId } from '#vue/canvas/guides/input'
+import type { createGuideInput } from '#vue/canvas/guides/input'
 import { handlePenDragMove } from '#vue/canvas/pen/input'
 import { handlePencilDragMove } from '#vue/canvas/pencil/input'
 import type { createCanvasTransformInput } from '#vue/canvas/transform/input'

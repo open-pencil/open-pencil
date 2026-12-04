@@ -6,11 +6,14 @@ import {
   CLOUD_PROTOCOL_VERSION,
   parseCloudDiscovery,
   parseCreateServicesToken,
+  parseImageRequest,
   parseSearchRequest,
+  imagePrice,
   searchResultSchema,
   serviceCatalogSchema,
   workspaceEntitlementsSchema,
-  MAX_SEARCH_RESULTS
+  MAX_SEARCH_RESULTS,
+  type ImageModel
 } from '#cloud/contract'
 import * as v from 'valibot'
 
@@ -63,6 +66,55 @@ describe('Cloud services contract', () => {
     expect(
       v.parse(serviceCatalogSchema, { ...catalog, search: { creditsPerRequest: 7 } }).search
     ).toEqual({ creditsPerRequest: 7 })
+  })
+
+  test('a catalog lists image models only when the service generates images', () => {
+    const catalog = { models: [], defaultModelID: 'model' }
+    const model: ImageModel = {
+      id: 'image',
+      label: 'Image',
+      aspectRatios: ['1:1', '16:9'],
+      prices: [{ resolution: '1K', quality: 'auto', creditsPerImage: 60 }]
+    }
+    expect(v.parse(serviceCatalogSchema, catalog).images).toBeUndefined()
+    const images = { models: [model], defaultModelID: 'image' }
+    expect(v.parse(serviceCatalogSchema, { ...catalog, images }).images).toEqual(images)
+    expect(
+      v.is(serviceCatalogSchema, { ...catalog, images: { ...images, defaultModelID: 'other' } })
+    ).toBe(false)
+    const twice = {
+      ...model,
+      prices: [...model.prices, { ...model.prices[0], creditsPerImage: 1 }]
+    }
+    expect(v.is(serviceCatalogSchema, { ...catalog, images: { ...images, models: [twice] } })).toBe(
+      false
+    )
+  })
+
+  test('an image request is priced only at what its model offers', () => {
+    const model: ImageModel = {
+      id: 'image',
+      label: 'Image',
+      aspectRatios: ['1:1', '16:9'],
+      prices: [
+        { resolution: '1K', quality: 'auto', creditsPerImage: 60 },
+        { resolution: '2K', quality: 'high', creditsPerImage: 180 }
+      ]
+    }
+    const request = parseImageRequest({ model: 'image', prompt: '  a paper crane ' })
+    expect(request).toEqual({
+      model: 'image',
+      prompt: 'a paper crane',
+      resolution: '1K',
+      quality: 'auto',
+      aspectRatio: '1:1'
+    })
+    expect(imagePrice(model, request)).toBe(60)
+    expect(imagePrice(model, { ...request, resolution: '2K', quality: 'high' })).toBe(180)
+    expect(imagePrice(model, { ...request, quality: 'high' })).toBeNull()
+    expect(imagePrice(model, { ...request, aspectRatio: '4:3' })).toBeNull()
+    expect(() => parseImageRequest({ model: 'image', prompt: '   ' })).toThrow()
+    expect(() => parseImageRequest({ model: 'image', prompt: 'a', resolution: '8K' })).toThrow()
   })
 
   test('a catalog recommends only models it lists', () => {

@@ -27,7 +27,8 @@ import type {
   StrokeCap,
   StrokeJoin
 } from '@open-pencil/scene-graph'
-import { BLACK, UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
+import { normalizeColor } from '@open-pencil/scene-graph/color'
+import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -154,11 +155,6 @@ export function fillToKiwiPaint(fill: Fill): Paint {
   return paint
 }
 
-function convertColor(color?: Partial<Color>): Color {
-  if (!color) return { ...BLACK }
-  return { r: color.r ?? 0, g: color.g ?? 0, b: color.b ?? 0, a: color.a ?? 1 }
-}
-
 type MediaHash = string | Uint8Array | Record<string, number>
 
 function bytesHashToString(hash: Exclude<MediaHash, string>): string {
@@ -194,7 +190,7 @@ function resolveColorVar(paint: Paint): Color | undefined {
 
 function resolvedPaintColor(paint: Paint): { color: Color; opacity: number } {
   const resolved = resolveColorVar(paint)
-  if (!resolved) return { color: convertColor(paint.color), opacity: paint.opacity ?? 1 }
+  if (!resolved) return { color: normalizeColor(paint.color), opacity: paint.opacity ?? 1 }
   return {
     color: { ...resolved, a: paint.color?.a ?? 1 },
     opacity: paint.opacity ?? resolved.a
@@ -215,7 +211,7 @@ function convertBaseFill(p: Paint): Fill {
 function applyGradientPaintFields(fill: Fill, p: Paint): void {
   if (!p.type.startsWith('GRADIENT') || !p.stops) return
   fill.gradientStops = p.stops.map((s) => ({
-    color: convertColor(s.color),
+    color: normalizeColor(s.color),
     position: s.position
   }))
   if (p.transform) fill.gradientTransform = convertGradientTransform(p.transform)
@@ -344,7 +340,7 @@ export function convertEffects(effects?: KiwiEffect[]): Effect[] {
     if (!type) return []
     const effect: Effect = {
       type,
-      color: convertColor(e.color),
+      color: normalizeColor(e.color),
       offset: e.offset ?? { x: 0, y: 0 },
       radius: e.radius ?? 0,
       spread: e.spread ?? 0,
@@ -374,7 +370,7 @@ function convertNoise(e: KiwiEffect): NoiseEffectParams {
   }
   // A duotone without a second colour draws both tones in its first, as the renderer does.
   if (noise.noiseType === 'DUOTONE')
-    noise.secondaryColor = convertColor(e.secondaryColor ?? e.color)
+    noise.secondaryColor = normalizeColor(e.secondaryColor ?? e.color)
   if (noise.noiseType === 'MULTITONE') noise.opacity = finiteWithin(e.opacity, 1, 0, 1)
   if (e.seed !== undefined && Number.isFinite(e.seed)) noise.seed = e.seed
   return noise

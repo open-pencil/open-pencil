@@ -10,7 +10,7 @@
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/vue": "workspace:*",
     "@playwright/test": "^1.65.2",
-    "sharp": "0.34.5",
+    "sharp": "0.35.6",
     "valibot": "^1.5.0",
     "yaml": "^2.9.1"
   },

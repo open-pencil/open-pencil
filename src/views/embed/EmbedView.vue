@@ -138,7 +138,7 @@ onUnmounted(() => {
           {{ t.zoomToFit }}
         </button>
         <a
-          v-if="opened"
+          v-if="opened?.editorURL"
           :href="opened.editorURL"
           target="_blank"
           rel="noopener"

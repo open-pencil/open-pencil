@@ -42,7 +42,6 @@ export interface PhotoResult {
 
 type Download = { request: PhotoRequest; photo: StockPhotoResult; bytes: Uint8Array }
 
-/** Finds and downloads the photo `request` asks for, writing nothing. */
 /** Why `node` cannot take a photo, or `null` when it can. */
 function targetProblem(node: FigmaNodeProxy): string | null {
   if (!STOCK_PHOTO_TARGET_TYPES.has(node.type)) {
@@ -57,15 +56,26 @@ function targetProblem(node: FigmaNodeProxy): string | null {
   return null
 }
 
+/** The layer `id` names if it can take a photo, else the result that says why not. */
+function photoTarget(
+  figma: FigmaAPI,
+  id: string
+): { node: FigmaNodeProxy } | { failed: PhotoResult } {
+  const node = figma.getNodeById(id)
+  if (!node) return { failed: { id, error: 'Not found' } }
+  const problem = targetProblem(node)
+  return problem ? { failed: { id, error: problem } } : { node }
+}
+
+/** Finds and downloads the photo `request` asks for, writing nothing. */
 async function downloadPhoto(
   figma: FigmaAPI,
   provider: StockPhotoProvider,
   request: PhotoRequest
 ): Promise<Download | PhotoResult> {
-  const node = figma.getNodeById(request.id)
-  if (!node) return { id: request.id, error: 'Not found' }
-  const problem = targetProblem(node)
-  if (problem) return { id: request.id, error: problem }
+  const target = photoTarget(figma, request.id)
+  if ('failed' in target) return target.failed
+  const { node } = target
 
   const perPage = Math.min((request.index ?? 0) + 3, 15)
   const orientation = request.orientation ?? 'landscape'
@@ -110,10 +120,9 @@ export async function applyPhotos(
     if (!('bytes' in download)) return download
     const { request, photo, bytes } = download
     // Someone else may have removed or changed the target while the photo downloaded.
-    const node = figma.getNodeById(request.id)
-    if (!node) return { id: request.id, error: 'Not found' }
-    const problem = targetProblem(node)
-    if (problem) return { id: request.id, error: problem }
+    const target = photoTarget(figma, request.id)
+    if ('failed' in target) return target.failed
+    const { node } = target
     try {
       node.fills = [
         { type: 'IMAGE', imageHash: storeImage(graphOf(figma), bytes), scaleMode: 'FILL' }

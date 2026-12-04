@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   CloudServiceError,
+  CloudServiceImageError,
   cloudServicesFetch,
   createCloudServicesClient,
   createCloudAPIClient
@@ -125,6 +126,65 @@ describe('Cloud AI client', () => {
     expect(requests[0]?.url).toBe(`https://services.example.com${CLOUD_SERVICES_API_PATHS.search}`)
     expect(requests[0]?.method).toBe('POST')
     expect(await requests[0]?.json()).toEqual({ query: 'grids', numResults: 3 })
+  })
+
+  test('generates an image and reads its bytes and media type', async () => {
+    const requests: Request[] = []
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+    const client = createCloudServicesClient({
+      endpoint: 'https://services.example.com',
+      tokens: tokens('token').source,
+      fetch: async (input, init) => {
+        requests.push(new Request(input, init))
+        return new Response(png, { headers: { 'Content-Type': 'image/png' } })
+      }
+    })
+    const request = { model: 'image', prompt: 'a paper crane', resolution: '2K' as const }
+    expect(await client.generateImage(request)).toEqual({ bytes: png, mediaType: 'image/png' })
+    expect(requests[0]?.url).toBe(`https://services.example.com${CLOUD_SERVICES_API_PATHS.images}`)
+    expect(requests[0]?.method).toBe('POST')
+    expect(requests[0]?.headers.get('Authorization')).toBe('Bearer token')
+    expect(await requests[0]?.json()).toEqual(request)
+  })
+
+  test('reads an image media type in any case and with parameters', async () => {
+    const client = createCloudServicesClient({
+      endpoint: 'https://services.example.com',
+      tokens: tokens('token').source,
+      fetch: async () =>
+        new Response(new Uint8Array([1]), {
+          headers: { 'Content-Type': 'Image/PNG; charset=binary' }
+        })
+    })
+    expect(
+      (await client.generateImage({ model: 'image', prompt: 'a paper crane' })).mediaType
+    ).toBe('image/png')
+  })
+
+  test('an image request refused or answered with no image fails', async () => {
+    const answering = (response: Response) =>
+      createCloudServicesClient({
+        endpoint: 'https://services.example.com',
+        tokens: tokens('token').source,
+        fetch: async () => response
+      })
+    const request = { model: 'image', prompt: 'a paper crane' }
+    await expect(
+      answering(
+        Response.json({ error: { code: 'insufficient_credits' } }, { status: 402 })
+      ).generateImage(request)
+    ).rejects.toMatchObject({ status: 402, code: 'insufficient_credits' })
+    await expect(
+      answering(new Response('upstream down', { status: 502 })).generateImage(request)
+    ).rejects.toMatchObject({ status: 502, code: undefined })
+    await expect(
+      answering(Response.json({ data: [] })).generateImage(request)
+    ).rejects.toBeInstanceOf(CloudServiceImageError)
+    await expect(
+      answering(
+        new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } })
+      ).generateImage(request)
+    ).rejects.toBeInstanceOf(CloudServiceImageError)
   })
 
   test('does not resend a body it cannot replay', async () => {

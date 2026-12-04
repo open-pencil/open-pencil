@@ -1,5 +1,5 @@
-import type { ComarkPlugin, ElementNode, MarkdownExitPlugin } from 'comark/core'
 import { createMarkdownParser } from 'comark/core'
+import type { ComarkPlugin, ElementNode, MarkdownExitPlugin } from 'comark/core'
 import attributes from 'comark/plugins/attributes'
 import components from 'comark/plugins/components'
 import taskList from 'comark/plugins/task-list'

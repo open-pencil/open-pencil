@@ -5,6 +5,9 @@ import {
   servicesContract,
   CLOUD_SERVICES_API_PATHS,
   sendsTokenSafely,
+  IMAGE_MEDIA_TYPES,
+  type ImageMediaType,
+  type ImageRequestInput,
   type ServiceCatalog,
   type ServiceErrorCode,
   type CreditWallet,
@@ -13,6 +16,7 @@ import {
 } from '#cloud/contract'
 import { joinURL, withoutTrailingSlash } from 'ufo'
 import * as v from 'valibot'
+import { MIMEType } from 'whatwg-mimetype'
 
 /** Where a request gets the token it sends, and how it drops one the service refused. */
 export type CloudServicesTokenSource = {
@@ -79,6 +83,21 @@ function refused(status: number, body: unknown): CloudServiceError {
   return new CloudServiceError(status, error.success ? error.output.error.code : undefined)
 }
 
+const jsonBodySchema = v.pipe(v.string(), v.parseJson(), v.unknown())
+const imageMediaTypeSchema = v.picklist(IMAGE_MEDIA_TYPES)
+
+/** An image a service generated, as the bytes of its file. */
+export type GeneratedImage = { bytes: Uint8Array; mediaType: ImageMediaType }
+
+/** A service answered an image request with something other than an image. */
+export class CloudServiceImageError extends Error {
+  override readonly name = 'CloudServiceImageError'
+
+  constructor(readonly contentType: string | null) {
+    super(`OpenPencil services answered an image request with ${contentType ?? 'no content type'}`)
+  }
+}
+
 export type CloudServicesClientOptions = {
   /** The service's endpoint, as Cloud's discovery names it. */
   endpoint: string
@@ -86,7 +105,10 @@ export type CloudServicesClientOptions = {
   fetch: CloudFetch
 }
 
-/** The services a Cloud advertises: the model API base URL, catalog, wallet, and search. */
+/**
+ * The services a Cloud advertises: the model API base URL, catalog, wallet, search, and image
+ * generation.
+ */
 export function createCloudServicesClient(options: CloudServicesClientOptions) {
   const endpoint = withoutTrailingSlash(options.endpoint)
   const fetch = cloudServicesFetch(options.tokens, options.fetch)
@@ -111,6 +133,29 @@ export function createCloudServicesClient(options: CloudServicesClientOptions) {
     /** A web search, charged to the workspace; only when the catalog lists `search`. */
     search(input: SearchRequestInput): Promise<SearchResponse> {
       return service.search({ body: input })
+    },
+    /**
+     * One image, charged to the workspace; only with a model the catalog's `images` lists. The
+     * answer is the image's bytes rather than JSON, so it is read here instead of by the contract
+     * client.
+     */
+    async generateImage(input: ImageRequestInput): Promise<GeneratedImage> {
+      const response = await fetch(joinURL(endpoint, CLOUD_SERVICES_API_PATHS.images), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+        credentials: 'omit'
+      })
+      if (!response.ok) {
+        const body = v.safeParse(jsonBodySchema, await response.text())
+        throw refused(response.status, body.success ? body.output : null)
+      }
+      // The essence is the type and subtype in lowercase, without parameters such as `charset`.
+      const contentType = response.headers.get('Content-Type')
+      const essence = contentType === null ? null : MIMEType.parse(contentType)?.essence
+      const mediaType = v.safeParse(imageMediaTypeSchema, essence)
+      if (!mediaType.success) throw new CloudServiceImageError(contentType)
+      return { bytes: new Uint8Array(await response.arrayBuffer()), mediaType: mediaType.output }
     }
   }
 }

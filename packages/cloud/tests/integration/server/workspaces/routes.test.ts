@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { holdClockInOneRateLimitWindow } from '#cloud-tests/helpers/clock'
 import { contractClient, outcome } from '#cloud-tests/helpers/contract'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
@@ -202,51 +203,55 @@ describe('Cloud workspace routes', () => {
     }
   })
 
-  test("counts a workspace's invitations and resends on one budget, and caps the actor across workspaces", async () => {
-    const { app, runtime } = await testApp(alice)
-    try {
-      const api = contractClient(app)
-      const createWorkspace = async (slug: string) =>
-        (await api.workspaces.create({ body: { name: slug, slug } })).workspace.id
-      const first = await createWorkspace('first-team')
-      const second = await createWorkspace('second-team')
-      const third = await createWorkspace('third-team')
-      // Bodies the routes refuse still count: the budget is spent before the route answers.
-      const invite = async (workspaceId: string) =>
-        (
-          await app.request(`/api/workspaces/${workspaceId}/invitations`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: '{}'
-          })
-        ).status
-      const resend = async (workspaceId: string) => {
-        const resent = await outcome(
-          api.workspaces.resendInvitation({
-            params: { workspaceId, invitationId: crypto.randomUUID() }
-          })
-        )
-        return resent === 'ok' ? 200 : resent.status
-      }
+  describe('invitation budgets', () => {
+    holdClockInOneRateLimitWindow()
 
-      const { limit } = CLOUD_RATE_LIMITS.invitationMutation
-      for (let sent = 0; sent < limit; sent++) {
-        // A resend names a new invitation each time, as a chain of resends does.
-        const status = sent % 2 === 0 ? await invite(first) : await resend(first)
-        expect(status).not.toBe(429)
-      }
-      expect(await resend(first)).toBe(429)
-      expect(await invite(first)).toBe(429)
-      expect(await invite(second)).not.toBe(429)
+    test("counts a workspace's invitations and resends on one budget, and caps the actor across workspaces", async () => {
+      const { app, runtime } = await testApp(alice)
+      try {
+        const api = contractClient(app)
+        const createWorkspace = async (slug: string) =>
+          (await api.workspaces.create({ body: { name: slug, slug } })).workspace.id
+        const first = await createWorkspace('first-team')
+        const second = await createWorkspace('second-team')
+        const third = await createWorkspace('third-team')
+        // Bodies the routes refuse still count: the budget is spent before the route answers.
+        const invite = async (workspaceId: string) =>
+          (
+            await app.request(`/api/workspaces/${workspaceId}/invitations`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}'
+            })
+          ).status
+        const resend = async (workspaceId: string) => {
+          const resent = await outcome(
+            api.workspaces.resendInvitation({
+              params: { workspaceId, invitationId: crypto.randomUUID() }
+            })
+          )
+          return resent === 'ok' ? 200 : resent.status
+        }
 
-      // Spread over workspaces, each under its own budget, requests still meet the actor's.
-      const { actorLimit } = CLOUD_RATE_LIMITS.invitationMutation
-      for (let sent = limit + 1; sent < actorLimit; sent++) {
+        const { limit } = CLOUD_RATE_LIMITS.invitationMutation
+        for (let sent = 0; sent < limit; sent++) {
+          // A resend names a new invitation each time, as a chain of resends does.
+          const status = sent % 2 === 0 ? await invite(first) : await resend(first)
+          expect(status).not.toBe(429)
+        }
+        expect(await resend(first)).toBe(429)
+        expect(await invite(first)).toBe(429)
         expect(await invite(second)).not.toBe(429)
+
+        // Spread over workspaces, each under its own budget, requests still meet the actor's.
+        const { actorLimit } = CLOUD_RATE_LIMITS.invitationMutation
+        for (let sent = limit + 1; sent < actorLimit; sent++) {
+          expect(await invite(second)).not.toBe(429)
+        }
+        expect(await invite(third)).toBe(429)
+      } finally {
+        await runtime.close()
       }
-      expect(await invite(third)).toBe(429)
-    } finally {
-      await runtime.close()
-    }
+    })
   })
 })

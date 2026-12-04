@@ -2,8 +2,8 @@ import type { LayerMotion, MotionEase } from '#dom-css/types'
 import { camelCase } from 'es-toolkit/string'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
-import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
 import { segmentSpring } from '@open-pencil/scene-graph/motion'
+import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
 import { easingBezier } from '@open-pencil/scene-graph/variables'
 
 import { CSS_ANIMATION, trimContinuous } from './css'

@@ -15,7 +15,7 @@
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@playwright/test": "^1.65.2",
-    "sharp": "0.34.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

@@ -4,7 +4,7 @@
 //! editor gets the last two. The server asks the app over its standard streams before a tool
 //! reads or writes a file it was given, and the app asks the person.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 

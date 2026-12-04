@@ -1,6 +1,9 @@
 /** The deck's name in the gallery. */
 export const DECK_NAME = 'Lumen 2 launch'
 
+/** The slide the docs landing opens the deck on. */
+export const DECK_STAGE_SLIDE = 'Cover'
+
 /** The deck's sections and their slides, in order; the last section is skipped while presenting. */
 export const DECK_SECTIONS = [
   ['Cover', 'Agenda'],

@@ -1,0 +1,1 @@
+- The desktop app checks HTTPS certificates against the system trust store, so requests through a proxy or network that uses its own trusted certificate authority succeed (#2649).

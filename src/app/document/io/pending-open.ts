@@ -1,5 +1,6 @@
 import { basename } from 'pathe'
 
+import { openDeepLink } from '@/app/document/io/deep-link'
 // The queue the desktop shell fills before the editor exists: a double-clicked
 // document, an `Open With`, an argv path, or an `openpencil://` link. Rust tags each
 // entry with its producer because the frontend cannot tell them apart from the path
@@ -10,7 +11,6 @@ import { basename } from 'pathe'
 // deep-link resolver and which to the plain opener — is unit-testable without mounting
 // a view.
 import type { DeepLinkActions, DeepLinkTarget } from '@/app/document/io/deep-link'
-import { openDeepLink } from '@/app/document/io/deep-link'
 import { openDesignFileBatch, openFileFromPath } from '@/app/shell/menu/files'
 
 export interface PendingOpenFile extends DeepLinkTarget {

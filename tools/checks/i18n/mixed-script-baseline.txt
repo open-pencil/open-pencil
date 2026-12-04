@@ -813,6 +813,8 @@ zh-cn:files.openURLUnsupported
 zh-cn:menu.openURL
 ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
+ja:cloud/widget.openInEditor
+zh-cn:cloud/widget.openInEditor
 ja:panels.specEditMarkdown
 ja:panels.specCopyMarkdown
 zh-cn:panels.specEditMarkdown

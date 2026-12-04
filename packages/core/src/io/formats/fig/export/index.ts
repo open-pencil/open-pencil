@@ -269,9 +269,10 @@ async function writeFigFile(
     msg.blobs = blobs.blobs.map((bytes) => ({ bytes }))
   }
 
-  const imageNames = nameImagesForFigma(nodeChanges, graph.images)
+  const images = new Map(graph.images)
+  const imageNames = nameImagesForFigma(nodeChanges, images)
   const kiwiData = compiled.encodeMessage(msg)
-  const extras = await figFileExtras(graph, imageNames, options)
+  const extras = await figFileExtras(graph, images, imageNames, options)
 
   const canvasFig = await compressFigCanvas({
     schemaDeflated,

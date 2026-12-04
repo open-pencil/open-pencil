@@ -46,13 +46,13 @@
   "dependencies": {
     "@sveltejs/acorn-typescript": "^1.0.13",
     "acorn": "^8.18.0",
-    "entities": "^8.1.0",
+    "entities": "^9.0.0",
     "esrap": "^2.3.11"
   },
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@types/bun": "^1.4.5",
-    "tsdown": "^0.22.14",
+    "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vue": "^3.5.47"
   }

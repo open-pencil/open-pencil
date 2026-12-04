@@ -1,10 +1,10 @@
 import * as v from 'valibot'
 
 /**
- * The contract between editors, Cloud, and the services Cloud advertises: AI models today, and
- * other paid capabilities such as image generation and search as they arrive. Cloud only
- * advertises the service and signs short-lived tokens for it; the service, official or
- * self-hosted, calls the providers and keeps the credit wallet. It is versioned apart from the
+ * The contract between editors, Cloud, and the services Cloud advertises: AI models, web search,
+ * image generation, and other paid capabilities as they arrive. Cloud only advertises the service
+ * and signs short-lived tokens for it; the service, official or self-hosted, calls the providers
+ * and keeps the credit wallet. It is versioned apart from the
  * Cloud protocol so a service can change without a Cloud release.
  */
 export const CLOUD_SERVICES_CONTRACT_VERSION = '1' as const
@@ -23,7 +23,8 @@ export const CLOUD_SERVICES_API_PATHS = {
   catalog: '/v1/catalog',
   wallet: '/v1/wallet',
   usage: '/v1/usage',
-  search: '/v1/search'
+  search: '/v1/search',
+  images: '/v1/images'
 } as const
 
 const urlSchema = v.pipe(v.string(), v.url())
@@ -97,6 +98,106 @@ export const roleModelsSchema = v.object({
 })
 export type RoleModels = v.InferOutput<typeof roleModelsSchema>
 
+/** Output resolution tiers; a provider derives the pixel size from the tier and aspect ratio. */
+export const IMAGE_RESOLUTIONS = ['512', '1K', '2K', '4K'] as const
+export type ImageResolution = (typeof IMAGE_RESOLUTIONS)[number]
+/** `auto` is the provider's own choice, and the only one a model without a quality setting has. */
+export const IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high'] as const
+export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
+export const IMAGE_ASPECT_RATIOS = [
+  '1:1',
+  '4:3',
+  '3:4',
+  '3:2',
+  '2:3',
+  '4:5',
+  '5:4',
+  '16:9',
+  '9:16',
+  '21:9',
+  '9:21'
+] as const
+export type ImageAspectRatio = (typeof IMAGE_ASPECT_RATIOS)[number]
+/** What a generated image's bytes may be, named by the answer's `Content-Type`. */
+export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+export type ImageMediaType = (typeof IMAGE_MEDIA_TYPES)[number]
+/** The longest prompt an image request takes, in characters. */
+export const MAX_IMAGE_PROMPT_LENGTH = 4_000
+
+/**
+ * What one image costs at a resolution and quality. The price is fixed, so a service holds it
+ * before generating and charges exactly it, as it does a search.
+ */
+export const imagePriceSchema = v.object({
+  resolution: v.picklist(IMAGE_RESOLUTIONS),
+  quality: v.picklist(IMAGE_QUALITIES),
+  creditsPerImage: creditsSchema
+})
+export type ImagePrice = v.InferOutput<typeof imagePriceSchema>
+
+/** An image model; a request may ask only for a resolution and quality it has a price for. */
+export const imageModelSchema = v.pipe(
+  v.object({
+    id: modelIDSchema,
+    label: v.pipe(v.string(), v.minLength(1)),
+    aspectRatios: v.pipe(v.array(v.picklist(IMAGE_ASPECT_RATIOS)), v.minLength(1)),
+    prices: v.pipe(v.array(imagePriceSchema), v.minLength(1))
+  }),
+  v.check(
+    ({ prices }) =>
+      new Set(prices.map((price) => `${price.resolution} ${price.quality}`)).size === prices.length,
+    'An image model prices each resolution and quality once'
+  )
+)
+export type ImageModel = v.InferOutput<typeof imageModelSchema>
+
+/** The image models a service offers; a service without image generation leaves it out. */
+export const imageCatalogSchema = v.pipe(
+  v.object({
+    models: v.pipe(v.array(imageModelSchema), v.minLength(1)),
+    defaultModelID: modelIDSchema
+  }),
+  v.check(
+    ({ models, defaultModelID }) => models.some((model) => model.id === defaultModelID),
+    'The default image model is not in the catalog'
+  )
+)
+export type ImageCatalog = v.InferOutput<typeof imageCatalogSchema>
+
+/**
+ * One image, generated from a prompt. The service answers with the image's bytes, typed by
+ * `Content-Type` as one of `IMAGE_MEDIA_TYPES`, and with a service error's JSON otherwise.
+ */
+export const imageRequestSchema = v.object({
+  model: modelIDSchema,
+  prompt: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_IMAGE_PROMPT_LENGTH)),
+  resolution: v.optional(v.picklist(IMAGE_RESOLUTIONS), '1K'),
+  quality: v.optional(v.picklist(IMAGE_QUALITIES), 'auto'),
+  aspectRatio: v.optional(v.picklist(IMAGE_ASPECT_RATIOS), '1:1')
+})
+export type ImageRequestInput = v.InferInput<typeof imageRequestSchema>
+export type ImageRequest = v.InferOutput<typeof imageRequestSchema>
+
+export function parseImageRequest(input: unknown): ImageRequest {
+  return v.parse(imageRequestSchema, input)
+}
+
+/**
+ * What `request` costs on `model`, or `null` when the model does not offer its resolution,
+ * quality, or aspect ratio, which a service refuses as `invalid_request`.
+ */
+export function imagePrice(
+  model: ImageModel,
+  request: Pick<ImageRequest, 'resolution' | 'quality' | 'aspectRatio'>
+): number | null {
+  if (!model.aspectRatios.includes(request.aspectRatio)) return null
+  const price = model.prices.find(
+    (candidate) =>
+      candidate.resolution === request.resolution && candidate.quality === request.quality
+  )
+  return price?.creditsPerImage ?? null
+}
+
 export const serviceCatalogSchema = v.pipe(
   v.object({
     models: v.array(chatModelSchema),
@@ -107,7 +208,8 @@ export const serviceCatalogSchema = v.pipe(
      * and set nothing up when it calls no tools.
      */
     roleModels: v.optional(roleModelsSchema),
-    search: v.optional(searchPricingSchema)
+    search: v.optional(searchPricingSchema),
+    images: v.optional(imageCatalogSchema)
   }),
   // Every recommendation names a model the catalog lists and can do its role: Design and Fast
   // call tools, and Vision reads images. An editor then never sets up a role it can't run.

@@ -698,6 +698,15 @@ under Settings › Integrations is used instead, whatever the model, and Exa bil
 refuses browsers' cross-origin requests, so the web app has no such setting. Without either, the
 tool tells the model how to set search up.
 
+Image generation is priced per image rather than per token. A catalog with `images` lists each
+image model with the aspect ratios it takes and a fixed price for each resolution and quality it
+offers; a request asks for one of those, which `imagePrice` checks, and a service refuses any other
+as `invalid_request`. `POST /v1/images` answers with the image's bytes, typed by `Content-Type`, not
+with JSON, so `generateImage` in the services client reads it rather than the contract client. The
+service holds the price before generating and charges exactly it, as it does a search. An image the
+editor places is stored like any other: a Cloud document uploads it with its next save, by checksum,
+and a local one keeps it in the file.
+
 Services that decide entitlements, such as billing, write them through the internal API rather than
 the database: `setAccountEntitlements` in `src/server/internal`, which runtimes expose over HTTP at
 `PUT /api/internal/accounts/:userId/entitlements` with a bearer token (`[internal_api]`) or a

@@ -52,7 +52,7 @@ With a model that reads images, the AI checks its work by looking at a picture o
 ## While the AI Works
 
 - Keep working: the AI stays on the page where the message started. The chat says where it's working, with **Go to page** to get back.
-- To watch it, turn on **Follow agents**, the target button at the top of the chat. Your view follows the AI, also to another page. Clicking, scrolling, or <Keys mac="Esc" other="Esc" /> stops following.
+- To watch it, turn on **Follow agents**, the target button at the top of the chat. Your view follows the AI, also to another page, and shows the frame it works on: at 100% when it fits, else fitted to its width, from its top. The view rests while the AI stays in that frame. Clicking, scrolling, or <Keys mac="Esc" other="Esc" /> stops following.
 - Type another message and press <Keys mac="Enter" other="Enter" /> to send it once the current step is done, so the AI can change course. <Keys mac="⌥ Enter" other="Alt Enter" /> waits until it's done with everything. Waiting messages show dimmed below the reply.
 - **Stop** ends the reply. An edit already being made finishes; the next message tells the AI what changed.
 

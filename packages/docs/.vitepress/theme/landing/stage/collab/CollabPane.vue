@@ -14,7 +14,7 @@ import type { EditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 
 import { useRecordedChat } from '../ai/useRecordedChat'
-import { chapterSubject, frameStage, SCENES } from '../scenes'
+import { chapterSubject, frameStage, sceneBuilder, SCENES } from '../scenes'
 import StageCanvas from '../StageCanvas.vue'
 import { useStageDocument } from '../useStageDocument'
 import { useWheelEngagement } from '../useWheelEngagement'
@@ -48,8 +48,10 @@ function openRoom(store: EditorStore, origin: 'shared' | 'joined'): RoomSession 
   return opened
 }
 
+const heroStill = sceneBuilder(SCENES.heroStill)
+
 async function hostScene(store: EditorStore): Promise<void> {
-  await SCENES.heroStill(store)
+  await heroStill(store)
   openRoom(store, 'shared').shareDocument()
 }
 

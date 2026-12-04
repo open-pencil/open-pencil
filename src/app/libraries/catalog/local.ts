@@ -1,19 +1,19 @@
 import { omit } from 'es-toolkit'
 import type { DBSchema } from 'idb'
 
-import type {
-  ComponentLibraryRevision,
-  LibraryCatalog,
-  LibrarySummary,
-  PublishLibraryInput,
-  SerializedComponentLibraryRevision
-} from '@open-pencil/core/library'
 import {
   assertPublishesOnLatest,
   createLibraryRevision,
   deserializeLibraryRevision,
   librarySummary,
   serializeLibraryRevision
+} from '@open-pencil/core/library'
+import type {
+  ComponentLibraryRevision,
+  LibraryCatalog,
+  LibrarySummary,
+  PublishLibraryInput,
+  SerializedComponentLibraryRevision
 } from '@open-pencil/core/library'
 
 import {

@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ExportEffectWarning } from '@open-pencil/core/io/formats/svg'
 import { noise, texture } from '@open-pencil/design-jsx'
-import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { SceneGraph as Graph } from '@open-pencil/scene-graph'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
