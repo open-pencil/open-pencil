@@ -2,8 +2,7 @@ import { claimName } from '#dom-css/export/storybook/names'
 
 import { es } from '@open-pencil/emit'
 
-import type { ComponentModel } from '../model'
-import type { ComponentStyling } from '../styling'
+import type { ComponentGeneratorOptions, ComponentModel } from '../model'
 import {
   tailwindVariants,
   tvImport,
@@ -28,12 +27,12 @@ const PROPS_UI = es.parseModule('const $ui = $variants($props)')
 /** The component's `tv()` call, named apart from what its module declares; null unless styled so. */
 export async function componentVariants(
   component: ComponentModel,
-  styling: ComponentStyling,
+  { styling, themeVariables }: ComponentGeneratorOptions,
   taken: Set<string>
 ): Promise<ComponentVariants | null> {
   if (styling !== 'tailwind-variants') return null
   return {
-    tv: await tailwindVariants(component),
+    tv: await tailwindVariants(component, { themeVariables }),
     local: claimName('tv', taken),
     name: claimName(variantsName(component), taken),
     ui: claimName('ui', taken)

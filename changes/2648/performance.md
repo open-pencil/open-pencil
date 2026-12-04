@@ -1,3 +1,0 @@
-- Dragging the canvas with the Hand tool, Space, or the middle button draws the areas it reveals while it moves instead of leaving them blank until it stops (#1936).
-- Image previews of large JPEG photos decode at the preview's size in Chromium-based browsers, about twice as fast and with a fraction of the memory (#1936).
-- Marquee selection no longer rebuilds the design panel on every pointer move while the same layers stay inside it (#1936).

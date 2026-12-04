@@ -104,11 +104,15 @@ const compoundKey = (props: readonly PropCondition[]) =>
  * Reka and Radix set stay Tailwind variants in the slots, since the browser and the library
  * apply them, not the props.
  */
-export async function tailwindVariants(component: ComponentModel): Promise<TailwindVariants> {
+export async function tailwindVariants(
+  component: ComponentModel,
+  { themeVariables = [] }: { themeVariables?: readonly string[] } = {}
+): Promise<TailwindVariants> {
   const byProperty = new Map(component.props.map((prop) => [prop.property, prop]))
   const order = new Map(component.props.map((prop, index) => [prop.property, index]))
   const utilities = stateTailwindUtilities(component.styles, {
-    lifted: (condition) => byProperty.has(condition.name)
+    lifted: (condition) => byProperty.has(condition.name),
+    themeVariables
   })
   const { readable, slots } = slotNames(component)
   const [longhands, emitted] = await Promise.all([
@@ -116,7 +120,8 @@ export async function tailwindVariants(component: ComponentModel): Promise<Tailw
     emittedProperties(
       [...utilities.values()].flatMap(({ base, byProps }) =>
         [...base, ...byProps.flatMap((rule) => rule.utilities)].map((utility) => utility.bare)
-      )
+      ),
+      themeVariables
     )
   ])
 

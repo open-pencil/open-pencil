@@ -1,7 +1,7 @@
 import { layerClassNames } from '#dom-css/behaviours/states/names'
 import { stateTailwindClasses } from '#dom-css/behaviours/states/tailwind'
 
-import type { ComponentModel } from './model'
+import type { ComponentGeneratorOptions, ComponentModel } from './model'
 import { shaderElements } from './shaders'
 
 /**
@@ -22,11 +22,11 @@ export const SHADER_UTILITIES = 'pointer-events-none absolute inset-0 -z-10 roun
  */
 export function componentClasses(
   component: ComponentModel,
-  styling: Exclude<ComponentStyling, 'tailwind-variants'>
+  { styling = 'css', themeVariables }: ComponentGeneratorOptions
 ): (className: string) => string {
   if (styling === 'css') return (className) => className
   const readable = layerClassNames(component.styles)
-  const utilities = stateTailwindClasses(component.styles)
+  const utilities = stateTailwindClasses(component.styles, { themeVariables })
   const byClass = new Map<string, string>()
   for (const [element, className] of readable) byClass.set(className, utilities.get(element) ?? '')
   for (const { shader } of shaderElements(component.tree))

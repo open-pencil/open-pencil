@@ -1,1 +1,0 @@
-- Library lists say "1 asset" instead of "1 assets" (#2509).

@@ -200,3 +200,60 @@ describe('layers as HTML and CSS', () => {
     expect(images.map((image) => image.content)).toEqual([bytes])
   })
 })
+
+/** A button whose label is a text property. */
+function labelledButton(graph: SceneGraph) {
+  const button = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Button',
+    width: 80,
+    height: 32,
+    layoutMode: 'HORIZONTAL',
+    componentPropertyDefinitions: [{ id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Go' }]
+  })
+  graph.createNode('TEXT', button.id, {
+    name: 'Label',
+    text: 'Go',
+    componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' }]
+  })
+  return button
+}
+
+describe('layers that use components', () => {
+  test('use the components their instances are, generated after them', async () => {
+    const graph = new SceneGraph()
+    const button = labelledButton(graph)
+    const frame = card(graph, 'Checkout')
+    const instance = graph.createInstance(button.id, frame.id)
+    if (!instance) throw new Error('No instance')
+    graph.updateNode(instance.id, { componentPropertyAssignments: { label: 'Buy' } })
+
+    const components = await layerComponents(graph, [frame.id], 'react')
+
+    expect(components.map((component) => [component.name, component.layerId])).toEqual([
+      ['Checkout', frame.id],
+      ['Button', button.id]
+    ])
+    const checkout = fileText(components[0]?.files ?? [], 'Checkout.tsx')
+    expect(checkout).toContain('import { Button } from "./Button"')
+    expect(checkout).toContain('<Button')
+    expect(checkout).toContain('label="Buy"')
+    expect(fileText(components[1]?.files ?? [], 'Button.tsx')).toContain('label = "Go"')
+  })
+
+  test('with Tailwind, write a token from the theme as its utility', async () => {
+    const graph = new SceneGraph()
+    const theme = graph.createCollection('Theme')
+    const primary = graph.createVariable('Primary', 'COLOR', theme.id, { r: 0, g: 0, b: 1, a: 1 })
+    const frame = card(graph, 'Panel')
+    graph.updateNode(frame.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      boundVariables: { 'fills/0/color': primary.id }
+    })
+
+    const [vue] = await layerComponents(graph, [frame.id], 'vue', { styling: 'tailwind' })
+    const { html } = await layerMarkup(graph, [frame.id], { styling: 'tailwind' })
+
+    expect(fileText(vue?.files ?? [], 'Panel.vue')).toContain('bg-primary')
+    expect(html).toContain('bg-primary')
+  })
+})

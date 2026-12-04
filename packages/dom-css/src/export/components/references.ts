@@ -81,7 +81,7 @@ export function placementOnly(element: StateElement): void {
 export type ComponentReferences = ReadonlyMap<string, ComponentModel>
 
 /** The set a component belongs to, or the component itself when it stands alone. */
-function ownerId(graph: SceneGraph, component: SceneNode): string {
+export function ownerId(graph: SceneGraph, component: SceneNode): string {
   const parent = component.parentId ? graph.getNode(component.parentId) : undefined
   return parent?.type === 'COMPONENT_SET' ? parent.id : component.id
 }

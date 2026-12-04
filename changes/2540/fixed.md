@@ -1,1 +1,0 @@
-- A published component set's library thumbnail shows its default variant instead of every variant shrunk past reading (#2540).

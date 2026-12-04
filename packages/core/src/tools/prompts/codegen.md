@@ -27,7 +27,7 @@ export_design_tokens format=tailwind   → Tailwind v4 @theme, a @custom-variant
 export_design_tokens format=css        → :root and a scope per mode, for any other styling
 ```
 
-Write the result to the project's token stylesheet as it is. The generated code refers to the same custom properties (`var(--color-primary)`, `bg-(--color-primary)`), so tokens and components agree by name. Without variables in the file, `analyze_colors`, `analyze_typography`, and `analyze_spacing` show the palette, type scale, and spacing in use; name the values the project needs.
+Write the result to the project's token stylesheet as it is. The generated code refers to the same tokens, as `var(--color-primary)` in a stylesheet and as the theme's utility, such as `bg-primary`, with Tailwind, so tokens and components agree by name. Without variables in the file, `analyze_colors`, `analyze_typography`, and `analyze_spacing` show the palette, type scale, and spacing in use; name the values the project needs.
 
 ### 3. Generate
 
@@ -35,10 +35,11 @@ Write the result to the project's token stylesheet as it is. The generated code 
 export_code ids=[<component or layer>] framework=vue|react|html styling=css|tailwind
 ```
 
-Generate each component bottom-up, then the screens. What the generator already does, so you don't redo it:
+Generate a screen, or the components on their own. What the generator already does, so you don't redo it:
 
 - **Layout and styles** — auto layout as flexbox or grid, sizing that hugs or fills, corners, borders, effects, and text styles, as the canvas draws them.
-- **Variants** — a component set becomes one component with its variant properties as props, its boolean properties as props that show layers, and its slots as slots.
+- **Composition** — for Vue and React, the components a layer's instances use come with it, each its own file, and each instance is that component with the values it shows as props. An instance changed beyond its properties is drawn as its own layers.
+- **Properties** — for Vue and React, a component set becomes one component with its variant and text properties as props, its boolean properties as props that show layers, and its slots as slots.
 - **Behaviours** — a component with a behaviour (`get_behaviour`) is built on Reka UI for Vue and Radix for React, such as a switch, slider, tabs, select, or dialog, with its value bound and the hover, pressed, focus, checked, and disabled states the designer drew. Don't reimplement their keyboard and accessibility handling.
 - **Tokens** — bound variables as the custom properties from step 2.
 - **Motion** — a frame's Motion timeline as CSS animations.
@@ -49,7 +50,7 @@ Generate each component bottom-up, then the screens. What the generator already 
 Shape the generated files into the project's code:
 
 - Put files where the project keeps components and follow its naming. Import tokens and shared components from where the project already has them, and replace a generated copy of an existing component with that component.
-- Turn content that varies into props: generated plain layers hard-code their text and images.
+- Turn content that varies into props where the design has no property for it: a frame that is not a component hard-codes its text and images.
 - Add what a design cannot say: data, routing, events, loading and empty states, and interactive states for clickable layers the designer drew none for, consistent with the states they did draw.
 - Keep the generated values: sizes, spacing, colors, and type come from the design.
 

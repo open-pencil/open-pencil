@@ -1,1 +1,0 @@
-- SVG import draws gradient stops in the colors their `style` attribute gives them, as Inkscape writes them, rather than black (#2534).

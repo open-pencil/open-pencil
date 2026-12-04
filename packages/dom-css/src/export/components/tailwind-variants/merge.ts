@@ -69,12 +69,18 @@ export type Emitted = ReadonlyMap<string, ReadonlySet<string>>
 
 /**
  * The properties each utility writes, as Tailwind compiles it: `bg-none` writes only
- * `background-image`, whatever declaration it was made from. Compiled with a spacing step and no
- * other theme, so a utility naming another theme key, such as `text-sm`, writes nothing here.
+ * `background-image`, whatever declaration it was made from. Compiled with a spacing step and
+ * the project's theme variables; a utility naming another theme key, such as `text-sm` without
+ * `--text-sm`, writes nothing here.
  */
-export async function emittedProperties(utilities: Iterable<string>): Promise<Emitted> {
+export async function emittedProperties(
+  utilities: Iterable<string>,
+  themeVariables: readonly string[] = []
+): Promise<Emitted> {
   const { compile } = await import('tailwindcss')
-  const compiler = await compile('@theme { --spacing: 1px; }\n@tailwind utilities;')
+  // A theme variable's value does not change what its utility writes, only that it writes one.
+  const theme = ['--spacing: 1px;', ...themeVariables.map((name) => `${name}: 0;`)].join(' ')
+  const compiler = await compile(`@theme { ${theme} }\n@tailwind utilities;`)
   const found = new Map<string, Set<string>>()
   walk(parse(compiler.build([...utilities])), {
     visit: 'Rule',

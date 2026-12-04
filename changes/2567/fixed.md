@@ -1,1 +1,0 @@
-- The missing fonts notice belongs to the document it lists fonts for, so it no longer stays on Home or other tabs once that document is closed or left (#2567).

@@ -1,1 +1,0 @@
-- `@open-pencil/core/vector` no longer exports `computeAccurateBounds` and `cubicExtrema`: import them from `@open-pencil/scene-graph/geometry` (#2281).

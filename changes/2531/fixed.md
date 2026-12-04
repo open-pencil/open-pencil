@@ -1,1 +1,0 @@
-- On desktop, Paste places pictures and SVG files copied in Finder, Explorer, or a file manager, menu Paste pastes text from other apps as text, and a paste that finds nothing usable says so instead of reporting blocked clipboard access (#2531).

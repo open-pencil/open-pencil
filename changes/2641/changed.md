@@ -1,1 +1,0 @@
-- Following an agent frames the frame it works on, at 100% or fitted to the frame's width and read from its top, and holds still while the agent stays in that frame, instead of centering the corner of its last edit at your current zoom (#2549).

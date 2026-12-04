@@ -1,1 +1,0 @@
-- Auto layout and HTML import no longer resolve percentage heights against a height that is still measured from content, inside flex and grid items, as browsers do, and HTML import measures text closer to how browsers lay it out (#2632).

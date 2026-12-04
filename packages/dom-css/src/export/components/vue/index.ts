@@ -535,10 +535,10 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     'disabled',
     'invalid'
   ])
-  const variants = await componentVariants(component, styling, taken)
+  const variants = await componentVariants(component, options, taken)
   const uses: TemplateUses = {
     component,
-    classAttribute: classAttributes(component, styling, variants),
+    classAttribute: classAttributes(component, options, variants),
     variants,
     layers: new WeakMap(),
     kind: component.kind,

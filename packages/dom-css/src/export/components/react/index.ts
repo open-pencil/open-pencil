@@ -15,6 +15,7 @@ import {
   type ComponentElement,
   type ComponentModel,
   type ComponentGenerator,
+  type ComponentGeneratorOptions,
   type ComponentNode,
   type GeneratedKind
 } from '../model'
@@ -30,7 +31,7 @@ import {
   shaderImport,
   type ShaderLayer
 } from '../shaders'
-import { componentClasses, type ComponentStyling } from '../styling'
+import { componentClasses } from '../styling'
 import { slotCall } from '../tailwind-variants'
 import {
   ariaInvalid,
@@ -211,7 +212,7 @@ function joined(generated: es.SyntaxNode, { own, caller }: OwnClasses = {}): es.
 /** How the markup writes a layer's `className`, as the component is styled. */
 function classesOf(
   component: ComponentModel,
-  styling: ComponentStyling,
+  options: ComponentGeneratorOptions,
   variants: ComponentVariants | null
 ): MarkupUses['classOf'] {
   if (variants)
@@ -226,8 +227,9 @@ function classesOf(
           )
         : joined(es.string(found.utilities), extra)
     }
-  if (styling === 'css') return (className, extra) => joined(moduleClass(className), extra)
-  const classOf = componentClasses(component, 'tailwind')
+  if ((options.styling ?? 'css') === 'css')
+    return (className, extra) => joined(moduleClass(className), extra)
+  const classOf = componentClasses(component, options)
   return (className, extra) => joined(es.string(classOf(className)), extra)
 }
 
@@ -441,10 +443,10 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
   const taken = declaredNames(component)
-  const variants = await componentVariants(component, styling, taken)
+  const variants = await componentVariants(component, options, taken)
   const uses: MarkupUses = {
     component,
-    classOf: classesOf(component, styling, variants),
+    classOf: classesOf(component, options, variants),
     kind: component.kind,
     choice: component.choice,
     components: new Set(),

@@ -3,8 +3,8 @@ import { compact } from 'es-toolkit/array'
 
 import { es, vue } from '@open-pencil/emit'
 
-import type { ComponentModel } from '../model'
-import { componentClasses, type ComponentStyling } from '../styling'
+import type { ComponentGeneratorOptions, ComponentModel } from '../model'
+import { componentClasses } from '../styling'
 import {
   slotCall,
   tailwindVariants,
@@ -46,11 +46,11 @@ export interface ComponentVariants {
 /** The component's `tv()` call, named apart from what its script declares; null unless styled so. */
 export async function componentVariants(
   component: ComponentModel,
-  styling: ComponentStyling,
+  { styling, themeVariables }: ComponentGeneratorOptions,
   taken: Set<string>
 ): Promise<ComponentVariants | null> {
   if (styling !== 'tailwind-variants') return null
-  const tv = await tailwindVariants(component)
+  const tv = await tailwindVariants(component, { themeVariables })
   return {
     tv,
     local: claimName('tv', taken),
@@ -86,7 +86,7 @@ export function uiDeclaration({ tv, name, ui, props }: ComponentVariants): es.Sy
 /** How the template writes a layer's `class`: written out, or called from the `tv()` slots. */
 export function classAttributes(
   component: ComponentModel,
-  styling: ComponentStyling,
+  options: ComponentGeneratorOptions,
   variants: ComponentVariants | null
 ): ClassAttribute {
   if (variants)
@@ -99,6 +99,7 @@ export function classAttributes(
         )
       return vue.attribute('class', compact([own, found.utilities]).join(' '))
     }
-  const classOf = componentClasses(component, styling === 'css' ? 'css' : 'tailwind')
+  // Without Tailwind Variants, the layer's own utilities, or its class beside a stylesheet.
+  const classOf = componentClasses(component, options)
   return (className, own) => vue.attribute('class', compact([own, classOf(className)]).join(' '))
 }
