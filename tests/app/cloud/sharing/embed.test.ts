@@ -6,7 +6,7 @@ describe('Cloud embed code', () => {
   test('frames the link’s embed address with its secret, and escapes the title', () => {
     const code = cloudEmbedCode('https://cloud.example/share/abc#s3cret', 'Q3 "launch" & <plan>')
     expect(code).toContain('src="https://cloud.example/embed/share/abc#s3cret"')
-    expect(code).toContain('title="Q3 &quot;launch&quot; &amp; <plan>"')
+    expect(code).toContain('title="Q3 &quot;launch&quot; &amp; &lt;plan&gt;"')
     expect(code).toStartWith('<iframe ')
     expect(code).toEndWith('></iframe>')
   })
