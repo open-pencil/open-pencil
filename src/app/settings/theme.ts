@@ -15,6 +15,12 @@ export function resolveAppTheme(setting: unknown, prefersDark: boolean): 'dark' 
   return setting === 'light' ? 'light' : 'dark'
 }
 
+/** Gives the page a theme: the stylesheet's colours and the browser's own controls and scrollbars. */
+export function applyPageTheme(theme: 'dark' | 'light'): void {
+  document.documentElement.dataset.theme = theme
+  document.documentElement.style.colorScheme = theme
+}
+
 /** The stored setting as the page starts, or null where storage cannot be read. */
 export function readStoredTheme(): string | null {
   try {

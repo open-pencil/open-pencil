@@ -7,6 +7,7 @@ import IconsResolver from 'unplugin-icons/resolver'
 import Icons from 'unplugin-icons/vite'
 import Components from 'unplugin-vue-components/vite'
 import { defineConfig, loadEnv } from 'vite'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 
 import { ensureBrandAssets } from '@open-pencil/brand-tools'
 import { openPencil } from '@open-pencil/core/node/vite'
@@ -29,6 +30,7 @@ import { chunkFileNames, openPencilPwaPlugin } from './vite/pwa'
 import { rawMarkdownPlugin } from './vite/raw-markdown'
 import { createDevServerOptions } from './vite/server'
 import { thirdPartyNoticesPlugin } from './vite/third-party-notices'
+import { widgetLocalesPlugin } from './vite/widget'
 
 const host = process.env.TAURI_DEV_HOST
 const automationRoute = localAutomationRoute(host)
@@ -40,13 +42,22 @@ export default defineConfig(async ({ command, mode }) => {
   // `--mode metrics` builds only the metrics dashboard (`pages/metrics.html`) for the feedback Worker,
   // which serves it under /admin behind Cloudflare Access.
   const metrics = mode === 'metrics'
+  // `--mode widget` builds only the MCP document widget (`pages/widget.html`) as one HTML document
+  // with everything inside, which a Cloud server serves to MCP Apps clients as the widget's resource.
+  const widget = mode === 'widget'
   const env = loadEnv(mode, __dirname, 'VITE_')
   // `VITE_OPENPENCIL_CLOUD=off` builds the editor without OpenPencil Cloud.
   const cloud = env.VITE_OPENPENCIL_CLOUD !== 'off'
   // Agents automate the editor's own development server; a Cloud site, built or served, has none.
-  const automation = !metrics && !cloudSite
+  const automation = !metrics && !cloudSite && !widget
   await ensureBrandAssets(['web'])
-  const outDir = metrics ? 'dist-metrics/admin' : cloudSite ? 'dist-cloud' : 'dist'
+  const outDir = metrics
+    ? 'dist-metrics/admin'
+    : widget
+      ? 'dist-widget'
+      : cloudSite
+        ? 'dist-cloud'
+        : 'dist'
   return {
     resolve: {
       alias: createOpenPencilAliases(__dirname, { cloud })
@@ -85,7 +96,11 @@ export default defineConfig(async ({ command, mode }) => {
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
       automation ? openPencilAutomationPlugin(command, host) : undefined,
       vue(),
-      metrics ? metricsBrandPlugin((outDir) => resolve(outDir, '..')) : openPencilPwaPlugin(),
+      metrics
+        ? metricsBrandPlugin((outDir) => resolve(outDir, '..'))
+        : widget
+          ? [viteSingleFile(), widgetLocalesPlugin()]
+          : openPencilPwaPlugin(),
       cloudSite ? cloudSitePlugin() : undefined,
       thirdPartyNoticesPlugin(__dirname, resolve(__dirname, outDir))
     ],
@@ -95,7 +110,7 @@ export default defineConfig(async ({ command, mode }) => {
     // so it runs beside the editor's development server in the same checkout.
     appType: cloudSite ? 'mpa' : 'spa',
     cacheDir: cloudSite ? 'node_modules/.vite-cloud' : undefined,
-    publicDir: metrics ? false : 'public',
+    publicDir: metrics || widget ? false : 'public',
     base: metrics ? '/admin/' : '/',
     build: {
       // Syntax is lowered to the supported browser baseline; APIs are not polyfilled.
@@ -113,18 +128,20 @@ export default defineConfig(async ({ command, mode }) => {
         // alone.
         input: metrics
           ? { metrics: resolve(__dirname, 'pages/metrics.html') }
-          : cloudSite
-            ? {
-                main: resolve(__dirname, 'index.html'),
-                cloud: resolve(__dirname, 'pages/cloud.html'),
-                presenter: resolve(__dirname, 'pages/presenter.html')
-              }
-            : {
-                main: resolve(__dirname, 'index.html'),
-                updater: resolve(__dirname, 'pages/updater.html'),
-                permission: resolve(__dirname, 'pages/permission.html'),
-                presenter: resolve(__dirname, 'pages/presenter.html')
-              },
+          : widget
+            ? { widget: resolve(__dirname, 'pages/widget.html') }
+            : cloudSite
+              ? {
+                  main: resolve(__dirname, 'index.html'),
+                  cloud: resolve(__dirname, 'pages/cloud.html'),
+                  presenter: resolve(__dirname, 'pages/presenter.html')
+                }
+              : {
+                  main: resolve(__dirname, 'index.html'),
+                  updater: resolve(__dirname, 'pages/updater.html'),
+                  permission: resolve(__dirname, 'pages/permission.html'),
+                  presenter: resolve(__dirname, 'pages/presenter.html')
+                },
         output: { chunkFileNames }
       }
     },
