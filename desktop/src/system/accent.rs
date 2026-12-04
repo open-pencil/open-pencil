@@ -150,7 +150,6 @@ mod platform {
         let Ok(settings) = UISettings::new() else {
             return;
         };
-        announce(&app, read(&settings));
         let changed_app = app.clone();
         let handler =
             TypedEventHandler::<UISettings, windows::core::IInspectable>::new(move |sender, _| {
@@ -159,7 +158,10 @@ mod platform {
                 }
                 Ok(())
             });
-        if settings.ColorValuesChanged(&handler).is_ok() {
+        // Listening first, so a change while the accent is read still arrives.
+        let listening = settings.ColorValuesChanged(&handler).is_ok();
+        announce(&app, read(&settings));
+        if listening {
             app.manage(Listening(settings));
         }
     }

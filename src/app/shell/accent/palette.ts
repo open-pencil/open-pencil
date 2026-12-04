@@ -15,7 +15,7 @@ import { minOf } from '@open-pencil/std/arrays'
 
 import type { AccentPreference, AccentPreset } from './schema'
 
-const DEFAULT_ACCENT_PRESET: AccentPreset = 'blue'
+export const DEFAULT_ACCENT_PRESET: AccentPreset = 'blue'
 export const DEFAULT_ACCENT: Readonly<AccentPreference> = {
   kind: 'preset',
   preset: DEFAULT_ACCENT_PRESET
