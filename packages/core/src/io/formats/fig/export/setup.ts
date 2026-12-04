@@ -31,7 +31,7 @@ import { CANVAS_BG_COLOR } from '#core/constants'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { applyDocumentPluginData } from '#core/io/formats/fig/document-metadata'
 import { documentThumbnailSubject, figThumbnailPageId } from '#core/io/formats/fig/thumbnail-page'
-import { settleFontDigestMap } from '#core/kiwi/fig/node-change/serialize'
+import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 
 import { renderFigThumbnail, type FigThumbnailOptions } from './thumbnail'
 import { assignVariableGuid, assignVariableGuids } from './variables'

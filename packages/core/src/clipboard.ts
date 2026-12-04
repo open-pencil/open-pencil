@@ -41,7 +41,7 @@ import { shaderDefinitionFinder } from '#core/shaders/figma'
 
 import { prepareClipboardImport } from './clipboard/fig-import'
 import { withFigExportRuntime } from './io/formats/fig/export/runtime'
-import { buildFontDigestMap } from './kiwi/fig/node-change/serialize'
+import { buildFontDigestMap } from './kiwi/fig/node-change/font/digests'
 import { cloneSceneGraphForFigExport } from './kiwi/fig/parse/transfer'
 
 export async function prefetchFigmaSchema(): Promise<void> {
