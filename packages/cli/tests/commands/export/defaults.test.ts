@@ -312,3 +312,22 @@ test('export CLI writes React components whose tv() call chooses their utilities
   expect(source).toContain('import { tv } from "tailwind-variants"')
   expect(source).toContain('className={ui.root(')
 })
+
+test('export CLI refuses a component CSS output that is no styling, inherited names included', async () => {
+  const { dir, figPath } = await createFigFixture()
+  const output = join(dir, 'components')
+
+  const { stderr, exitCode } = await runCLI([
+    'export',
+    figPath,
+    '-f',
+    'vue',
+    '-o',
+    output,
+    '--css',
+    'constructor'
+  ])
+
+  expect(exitCode).toBe(1)
+  expect(stderr).toContain('Use inline, tailwind, tailwind-variants')
+})

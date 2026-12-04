@@ -105,7 +105,8 @@ export async function exportComponents(
     printError(`${args.page ? '--page' : '--page-id'} and --node cannot be used together.`)
     process.exit(1)
   }
-  const styling = COMPONENT_CSS[args.css]
+  // Own keys only: an inherited one, such as `constructor`, is no styling.
+  const styling = Object.hasOwn(COMPONENT_CSS, args.css) ? COMPONENT_CSS[args.css] : undefined
   if (!styling) {
     printError(
       `Invalid component CSS output "${args.css}". Use ${Object.keys(COMPONENT_CSS).join(', ')}.`
