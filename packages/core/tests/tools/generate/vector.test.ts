@@ -54,6 +54,8 @@ describe('generate_vector tool', () => {
     expect(frame?.parent?.id).toBe(parent.id)
     expect([frame?.x, frame?.y]).toEqual([10, 20])
     expect(frame?.children).toHaveLength(1)
+    // Only the drawing's own shapes paint; the frame adds no white square behind them.
+    expect(frame && 'fills' in frame ? frame.fills : null).toEqual([])
   })
 
   test('draws a square of the default size when no size is named', async () => {

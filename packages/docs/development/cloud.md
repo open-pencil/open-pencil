@@ -703,7 +703,8 @@ Image and vector generation are offered the same way. A catalog with `images` ta
 and answers with an SVG document. Each lists its models with their aspect ratios and prices. The
 editor offers `generate_image`, which fills a leaf image placeholder or closed shape with an image
 drawn in the aspect ratio closest to the layer's, and `generate_vector`, which imports a drawing as
-editable layers, as `import_svg` does, fitted within the size the call names. Both use the
+editable layers, as `import_svg` does but on a frame without a fill, fitted within the size the
+call names. Both use the
 catalog's default model, only when the Design model runs on the services and the catalog lists
 them; a catalog that cannot be read offers neither, since a request needs the model and aspect
 ratios it names. Neither has a key of one's own, and a WebMCP page cannot call them. A generated

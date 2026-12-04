@@ -33,10 +33,10 @@ function nameFrom(prompt: string): string {
 export const generateVector = defineTool({
   name: 'generate_vector',
   description:
-    'Draw an illustration, icon, or logo from a prompt as editable vector layers: a frame of ' +
-    'vectors, as import_svg makes, fitted within width by height in the aspect ratio closest to ' +
-    'theirs. Each drawing costs money and takes up to half a minute, so prefer insert_icon for ' +
-    'ordinary icons. Describe the subject, style, and colors in English.',
+    'Draw an illustration, icon, or logo from a prompt as editable vector layers, imported as ' +
+    'import_svg does but on a frame without a fill, fitted within width by height in the ' +
+    'aspect ratio closest to theirs. Each drawing costs money and takes up to half a minute, ' +
+    'so prefer insert_icon for ordinary icons. Describe the subject, style, and colors in English.',
   execution: { kind: 'async', mutation: 'document' },
   // A page's WebMCP gets document tools only; a drawing spends the person's money.
   exposure: { webmcp: false },
@@ -95,7 +95,9 @@ export const generateVector = defineTool({
       parentId: args.parent_id,
       x: args.x,
       y: args.y,
-      fit: { width, height }
+      fit: { width, height },
+      // The drawing carries its own background when it wants one.
+      transparentFrame: true
     })
     if (!created) return { error: 'The drawing had nothing OpenPencil can import.' }
     return {

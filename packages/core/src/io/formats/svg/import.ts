@@ -46,6 +46,11 @@ export interface SVGImportOptions {
   keepTextWeights?: boolean
   /** Draw it scaled to fit within this box, keeping its proportions, rather than at its own size. */
   fit?: { width: number; height: number }
+  /**
+   * Leave a sized SVG's frame without the white fill Figma gives a pasted file, for a drawing
+   * that is not a page of its own, such as one a model generated.
+   */
+  transparentFrame?: boolean
 }
 
 /** The layers SVG markup draws, or null when it does not parse as SVG. */
@@ -212,7 +217,9 @@ export function createSVGNodesFromImport(
         ...position,
         width: data.width,
         height: data.height,
-        fills: [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }],
+        fills: options.transparentFrame
+          ? []
+          : [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }],
         clipsContent: true
       })
     : graph.createNode('GROUP', parentId, {

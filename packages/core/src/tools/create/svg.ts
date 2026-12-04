@@ -24,6 +24,7 @@ export async function importSVGLayers(
     x?: number
     y?: number
     fit?: { width: number; height: number }
+    transparentFrame?: boolean
   } = {}
 ): Promise<SceneNode | null> {
   // The engine loads outside the import's edit, so an edit made meanwhile stays out of its undo step.
@@ -41,7 +42,8 @@ export async function importSVGLayers(
   return createSVGNodesFromImport(graphOf(figma), parentId, data, {
     name: options.name,
     x: options.x,
-    y: options.y
+    y: options.y,
+    transparentFrame: options.transparentFrame
   })
 }
 
