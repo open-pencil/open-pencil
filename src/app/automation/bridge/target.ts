@@ -57,7 +57,7 @@ export function responseWithTarget(body: unknown, target: AutomationTarget): Tar
 }
 
 /**
- * `tab` when it holds a document. Home and a New file tab carry an empty editor the window never
+ * `tab` when it holds a document. Home and a New tab carry an empty editor the window never
  * shows as a design, so automation neither lists nor edits them.
  */
 function documentTab(tab: Tab | undefined): Tab | undefined {
@@ -70,7 +70,7 @@ function documentTabs(): Tab[] {
 
 const NON_DOCUMENT_TAB_NAMES: Partial<Record<Tab['kind'], string>> = {
   home: 'Home',
-  'new-file': 'a New file tab'
+  'new-file': 'a New tab'
 }
 
 /** Why a call that names no document has none to work on, and what to call instead. */

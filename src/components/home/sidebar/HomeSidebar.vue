@@ -23,7 +23,8 @@ import type { HomeCloudAccount, HomeLocation } from '../cloud/types'
 
 /**
  * Where the home tab can show documents from: recent files, each Cloud workspace of the signed-in
- * account, documents shared with that account, its Trash, and the configured storage bucket.
+ * account, documents shared with that account, its Trash, and the configured storage bucket; Settings
+ * sits at its foot, as the editor's gear sits beside the file name.
  */
 const {
   active,
@@ -58,6 +59,7 @@ const emit = defineEmits<{
   connect: []
   openAccount: []
   storageSettings: []
+  settings: []
   switchServer: []
   newWorkspace: []
   signOut: []
@@ -66,6 +68,7 @@ const emit = defineEmits<{
 const ui = sideList()
 const menuUI = menu()
 const t = useMessages('cloud/editor')
+const settings = useMessages('settings')
 const isActive = (location: HomeLocation) =>
   active.kind === location.kind && active.id === location.id
 const workspaceLocations = computed(() =>
@@ -222,6 +225,18 @@ const workspaceLocations = computed(() =>
           <span :class="ui.trailing()">{{ storage.detail }}</span>
         </button>
       </div>
+    </div>
+
+    <div :class="ui.footer()">
+      <button
+        type="button"
+        data-test-id="home-settings-trigger"
+        :class="ui.item()"
+        @click="emit('settings')"
+      >
+        <icon-lucide-settings :class="ui.icon()" />
+        <span :class="ui.label()">{{ settings.title }}</span>
+      </button>
     </div>
   </nav>
 </template>

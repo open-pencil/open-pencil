@@ -158,7 +158,7 @@ describe('file paths in a browser go through the MCP server', () => {
     expect(getTabsSnapshot().map((tab) => tab.id)).toEqual(before)
   })
 
-  test('a New file tab in front gives way to the document once it is saved', async () => {
+  test('a New tab in front gives way to the document once it is saved', async () => {
     const picker = openNewFileTab()
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
     const response = await settle(
@@ -169,7 +169,7 @@ describe('file paths in a browser go through the MCP server', () => {
     expect(getTabById(response.target?.documentId ?? '')).toBeDefined()
   })
 
-  test('a New file tab in front stays when the new document cannot be saved', async () => {
+  test('a New tab in front stays when the new document cannot be saved', async () => {
     const picker = openNewFileTab()
     const before = getTabsSnapshot().map((tab) => tab.id)
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('disk full', { status: 500 }))
