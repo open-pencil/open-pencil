@@ -67,6 +67,8 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 
 const note = element('note', HTMLDivElement)
 const open = element('open', HTMLButtonElement)
+const copy = element('copy', HTMLButtonElement)
+const fullscreen = element('fullscreen', HTMLButtonElement)
 let shownDocument: string | null = null
 let link: string | null = null
 
@@ -85,6 +87,7 @@ async function show(documentId: string | undefined) {
   }
   link = view.url
   open.hidden = false
+  copy.hidden = false
   element('name', HTMLSpanElement).textContent = view.name
   const frame = document.createElement('iframe')
   frame.src = view.embed_url
@@ -95,6 +98,50 @@ async function show(documentId: string | undefined) {
 open.addEventListener('click', () => {
   if (link) request('ui/open-link', { url: link }).catch(() => undefined)
 })
+
+/** How long the copy button says the link was copied. */
+const COPIED_MS = 1500
+
+async function copyLink() {
+  if (!link) return
+  try {
+    await navigator.clipboard.writeText(link)
+  } catch {
+    copy.textContent = 'Copy failed'
+    return
+  }
+  copy.textContent = 'Copied'
+  setTimeout(() => {
+    copy.textContent = 'Copy link'
+  }, COPIED_MS)
+}
+
+copy.addEventListener('click', () => void copyLink())
+
+type DisplayMode = 'inline' | 'fullscreen'
+const displayModeSchema = v.picklist(['inline', 'fullscreen', 'pip'])
+const hostContextSchema = v.looseObject({
+  displayMode: v.optional(displayModeSchema),
+  availableDisplayModes: v.optional(v.array(v.string()))
+})
+
+/** Follows the mode the app shows the widget in, which full screen gives the document more of. */
+function showDisplayMode(mode: string | undefined) {
+  const full = mode === 'fullscreen'
+  document.body.classList.toggle('fullscreen', full)
+  fullscreen.textContent = full ? 'Exit full screen' : 'Full screen'
+}
+
+async function toggleFullscreen() {
+  const mode: DisplayMode = document.body.classList.contains('fullscreen') ? 'inline' : 'fullscreen'
+  const result = await request('ui/request-display-mode', { mode }).catch(() => null)
+  if (result === null) return
+  // The app answers with the mode it actually set.
+  const shown = v.safeParse(v.looseObject({ mode: displayModeSchema }), result)
+  showDisplayMode(shown.success ? shown.output.mode : mode)
+}
+
+fullscreen.addEventListener('click', () => void toggleFullscreen())
 
 window.addEventListener('message', (event) => {
   if (event.source !== window.parent) return
@@ -113,6 +160,9 @@ window.addEventListener('message', (event) => {
     if (input.success) void show(input.output.arguments?.document_id)
   } else if (message.method === 'ui/notifications/tool-result') {
     void show(jsonOf(message.params, createdSchema)?.document.id)
+  } else if (message.method === 'ui/notifications/host-context-changed') {
+    const context = v.safeParse(hostContextSchema, message.params)
+    if (context.success && context.output.displayMode) showDisplayMode(context.output.displayMode)
   } else if (message.method === 'ui/resource-teardown' && message.id !== undefined) {
     send({ id: message.id, result: {} })
   }
@@ -127,11 +177,16 @@ function reportSize() {
 }
 
 // The app answers before it sends the call; an app that refuses still gets told the page is ready.
-await request('ui/initialize', {
-  appCapabilities: { availableDisplayModes: ['inline'] },
+const initialized = await request('ui/initialize', {
+  appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
   appInfo: { name: 'OpenPencil', version: '1' },
   protocolVersion: PROTOCOL_VERSION
 }).catch(() => undefined)
+// Full screen is offered only where the app can show the widget that way.
+const host = v.safeParse(v.looseObject({ hostContext: v.optional(hostContextSchema) }), initialized)
+const context = host.success ? host.output.hostContext : undefined
+fullscreen.hidden = !context?.availableDisplayModes?.includes('fullscreen')
+showDisplayMode(context?.displayMode)
 send({ method: 'ui/notifications/initialized', params: {} })
 new ResizeObserver(reportSize).observe(document.body)
 reportSize()

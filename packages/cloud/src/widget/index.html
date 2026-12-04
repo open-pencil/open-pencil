@@ -44,9 +44,21 @@
         padding: 5px 12px;
         border-radius: 6px;
         border: 0;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: rgb(127 127 127 / 0.15);
+      }
+      button.primary {
         background: #0d99ff;
         color: #fff;
-        cursor: pointer;
+      }
+      /* Full screen, the document takes the height the bar leaves. */
+      body.fullscreen .frame {
+        height: calc(100vh - 44px);
+        border-radius: 0;
       }
       .note {
         position: absolute;
@@ -63,7 +75,9 @@
     <div class="frame" id="frame"><div class="note" id="note">Opening the document…</div></div>
     <div class="bar">
       <span class="name" id="name"></span>
-      <button id="open" hidden>Open in OpenPencil</button>
+      <button id="fullscreen" hidden>Full screen</button>
+      <button id="copy" hidden>Copy link</button>
+      <button id="open" class="primary" hidden>Open in OpenPencil</button>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

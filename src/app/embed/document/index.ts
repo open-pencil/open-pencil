@@ -6,12 +6,7 @@ import {
   sharedCloudRoomImages,
   type CloudAPIClient
 } from '@open-pencil/cloud/client'
-import {
-  cloudCommunityURL,
-  cloudDocumentURL,
-  cloudShareURL,
-  type CloudDiscovery
-} from '@open-pencil/cloud/contract'
+import { cloudCommunityURL, cloudShareURL, type CloudDiscovery } from '@open-pencil/cloud/contract'
 import type { CollabRoom } from '@open-pencil/collab'
 import type { Editor } from '@open-pencil/core'
 import { showDocument } from '@open-pencil/vue/canvas'
@@ -25,8 +20,11 @@ export { EmbedUnavailableError, readEmbedSource, type EmbedSource } from './sour
 /** An embed's open document: its name, where the editor opens it, and its room while live. */
 export type OpenedEmbed = {
   name: string
-  /** The document's own link, which opens it in the editor in a tab of its own. */
-  editorURL: string
+  /**
+   * The document's own link, which opens it in the editor in a tab of its own; null where the page
+   * around the embed offers it instead, as an app's widget does.
+   */
+  editorURL: string | null
   close(): void
 }
 
@@ -139,7 +137,8 @@ async function openViewed(
   }
   return {
     name: summary.name,
-    editorURL: cloudDocumentURL(context.origin, documentId),
+    // The widget around it opens the document through its app, where a plain link may not open.
+    editorURL: null,
     close: () => room?.dispose()
   }
 }

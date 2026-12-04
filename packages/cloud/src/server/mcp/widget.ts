@@ -12,7 +12,7 @@ import { toolInput } from './schema'
  * The widget apps that render MCP Apps show under a tool that works on a Cloud document. Apps keep
  * a widget by its address, so a changed page takes the next version's.
  */
-export const DOCUMENT_WIDGET_URI = 'ui://openpencil/document/2'
+export const DOCUMENT_WIDGET_URI = 'ui://openpencil/document/3'
 const WIDGET_MIME_TYPE = 'text/html;profile=mcp-app'
 /** The tool the widget calls for a fresh view ticket (`src/widget/main.ts`); apps keep it from the model. */
 const VIEW_TOOL = 'view_document'
@@ -52,6 +52,8 @@ export function registerDocumentWidget(
           _meta: {
             ui: {
               csp: { frameDomains: [new URL(caller.publicURL).origin] },
+              // Copy link writes the document's link to the clipboard.
+              permissions: { clipboardWrite: {} },
               prefersBorder: false
             }
           }

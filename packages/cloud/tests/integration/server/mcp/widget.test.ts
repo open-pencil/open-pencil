@@ -20,7 +20,7 @@ import * as v from 'valibot'
 
 const config = parseCloudServerConfig({ ...accountAuthenticationConfig, oauthEnabled: true })
 const resource = cloudMCPResource(config.publicURL)
-const WIDGET = 'ui://openpencil/document/2'
+const WIDGET = 'ui://openpencil/document/3'
 
 const textSchema = v.object({
   content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })])
@@ -118,7 +118,11 @@ describe('MCP document widget', () => {
       const { contents } = await client.readResource({ uri: WIDGET })
       expect(contents[0]?.mimeType).toBe('text/html;profile=mcp-app')
       expect(contents[0]?._meta).toEqual({
-        ui: { csp: { frameDomains: [new URL(config.publicURL).origin] }, prefersBorder: false }
+        ui: {
+          csp: { frameDomains: [new URL(config.publicURL).origin] },
+          permissions: { clipboardWrite: {} },
+          prefersBorder: false
+        }
       })
     })
   })
