@@ -43,6 +43,8 @@ export function useDocumentWidget() {
   const context = shallowRef<HostContext>()
   const view = shallowRef<CloudDocumentView | null>(null)
   const unavailable = shallowRef(false)
+  /** The app did not open the document's link, which its link can still be copied for. */
+  const linkFailed = shallowRef(false)
   let shown: string | null = null
 
   async function show(documentId: string | undefined) {
@@ -84,18 +86,22 @@ export function useDocumentWidget() {
 
   async function toggleFullscreen() {
     const requested = fullscreen.value ? 'inline' : 'fullscreen'
-    // The app answers with the mode it actually set.
-    const { mode } = await app.requestDisplayMode({ mode: requested })
-    context.value = { ...context.value, displayMode: mode }
+    // The app answers with the mode it actually set; one that fails keeps the mode it has.
+    const answer = await app.requestDisplayMode({ mode: requested }).catch(() => null)
+    if (answer) context.value = { ...context.value, displayMode: answer.mode }
   }
 
-  function openInEditor() {
-    if (view.value) void app.openLink({ url: view.value.url })
+  async function openInEditor() {
+    if (!view.value) return
+    // An app may refuse a link, as its policy allows, or not answer at all.
+    const answer = await app.openLink({ url: view.value.url }).catch(() => null)
+    linkFailed.value = !answer || answer.isError === true
   }
 
   return {
     view,
     unavailable,
+    linkFailed,
     theme: computed(() => context.value?.theme),
     canFullscreen,
     fullscreen,

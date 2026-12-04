@@ -18,6 +18,7 @@ const t = useMessages('cloud/widget')
 const {
   view,
   unavailable,
+  linkFailed,
   theme: hostTheme,
   canFullscreen,
   fullscreen,
@@ -47,7 +48,9 @@ watchEffect(() => applyPageTheme(theme.value))
       </p>
     </div>
     <div v-if="view" class="flex items-center gap-2 px-0.5" :class="fullscreen ? 'px-2 pb-2' : ''">
-      <span class="min-w-0 flex-1 truncate text-muted">{{ view.name }}</span>
+      <span class="min-w-0 flex-1 truncate text-muted" :role="linkFailed ? 'status' : undefined">
+        {{ linkFailed ? t.linkFailed : view.name }}
+      </span>
       <AppButton v-if="canFullscreen" @click="toggleFullscreen">
         <template #leading>
           <icon-lucide-minimize-2 v-if="fullscreen" aria-hidden="true" />

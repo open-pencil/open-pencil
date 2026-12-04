@@ -5,5 +5,6 @@
   "exitFullScreen": "الخروج من ملء الشاشة",
   "copyLink": "نسخ الرابط",
   "copied": "تم النسخ",
-  "openInEditor": "فتح في OpenPencil"
+  "openInEditor": "فتح في OpenPencil",
+  "linkFailed": "لم يُفتح الرابط هنا. انسخه بدلًا من ذلك."
 }

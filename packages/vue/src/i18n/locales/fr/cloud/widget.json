@@ -5,5 +5,6 @@
   "exitFullScreen": "Quitter le plein écran",
   "copyLink": "Copier le lien",
   "copied": "Copié",
-  "openInEditor": "Ouvrir dans OpenPencil"
+  "openInEditor": "Ouvrir dans OpenPencil",
+  "linkFailed": "Le lien ne s’est pas ouvert ici. Copiez-le plutôt."
 }
