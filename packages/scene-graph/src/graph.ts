@@ -502,6 +502,11 @@ export class SceneGraph {
     }
     return false
   }
+  /** Rebuilds the instance index from the nodes, for callers that replace `nodes` wholesale. */
+  reindexInstances(): void {
+    this.instanceIndex = new Map()
+    for (const node of this.nodes.values()) this.indexIfInstance(node)
+  }
   private indexInstance(componentId: string, instanceId: string): void {
     let set = this.instanceIndex.get(componentId)
     if (!set) {
@@ -528,12 +533,19 @@ export class SceneGraph {
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     this.nodes.set(node.id, node)
+    this.announceCreated(node)
+    return node
+  }
+  /** Indexes a node the graph now holds and tells observers and listeners it was created. */
+  private announceCreated(node: SceneNode): void {
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
     this.sharedStyleIndex.added(node)
     for (const observer of this.changeObservers) observer.created(node)
-    if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
+    this.indexIfInstance(node)
     this.emitter.emit('node:created', node)
-    return node
+  }
+  private indexIfInstance(node: SceneNode): void {
+    if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
   }
   /** Publish synchronous graph events only after the supplied mutation succeeds. */
   withBufferedEvents<T>(action: () => T): T {
@@ -1044,14 +1056,7 @@ export class SceneGraph {
 
   /** Reports the renamed nodes created under their new ids, and what followed them updated. */
   private addRenamed({ byDepth, renamedNodes, movedChildren, ends }: RenamePlan): void {
-    for (const { node } of byDepth) {
-      if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
-      this.sharedStyleIndex.added(node)
-      for (const observer of this.changeObservers) observer.created(node)
-      if (node.type === 'INSTANCE' && node.componentId)
-        this.indexInstance(node.componentId, node.id)
-      this.emitter.emit('node:created', node)
-    }
+    for (const { node } of byDepth) this.announceCreated(node)
     for (const child of movedChildren)
       this.emitter.emit('node:updated', child.id, { parentId: child.parentId })
     for (const { connector, changes } of ends)
