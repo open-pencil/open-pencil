@@ -6,6 +6,7 @@ import {
   hasLayerOverride,
   instanceLayerId,
   isInstanceLayerId,
+  migrateInstanceLayers,
   parseInstanceLayerId,
   recordInstanceOverride,
   setLayerOverride
@@ -337,5 +338,54 @@ describe('content an instance claimed', () => {
 
     expect(ownsSlotContent(graph, inner)).toBe(false)
     expect(isOwnedSlotContent(graph, child)).toBe(false)
+  })
+})
+
+describe('slot content saved before copies were named by their paths', () => {
+  test('an instance placed in a slot names its copies too, so a sync does not copy them again', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const item = graph.createNode('COMPONENT', page.id, { name: 'Item' })
+    const label = graph.createNode('TEXT', item.id, { name: 'Item', text: 'Item' })
+    const list = graph.createNode('COMPONENT', page.id, {
+      name: 'List',
+      componentPropertyDefinitions: [
+        { id: 'list:items', name: 'Items', type: 'SLOT', defaultValue: '' }
+      ]
+    })
+    const items = graph.createNode('FRAME', list.id, {
+      name: 'Items',
+      componentPropertyReferences: [{ propertyId: 'list:items', field: 'SLOT_CONTENT' }]
+    })
+    // As older graphs held them: copies under ids of their own, linked to their layers, and an
+    // Item placed in the instance's slot, which copies its own layer the same way.
+    const instance = graph.createNode('INSTANCE', page.id, {
+      name: 'List',
+      componentId: list.id,
+      componentPropertyAssignments: { 'list:items': '' }
+    })
+    const itemsCopy = graph.createNode('FRAME', instance.id, {
+      name: 'Items',
+      componentId: items.id,
+      componentPropertyReferences: [{ propertyId: 'list:items', field: 'SLOT_CONTENT' }]
+    })
+    const placed = graph.createNode('INSTANCE', itemsCopy.id, {
+      name: 'Item',
+      componentId: item.id
+    })
+    const labelCopy = graph.createNode('TEXT', placed.id, {
+      name: 'Item',
+      text: 'Item',
+      componentId: label.id
+    })
+
+    migrateInstanceLayers(graph)
+    graph.syncInstances(item.id)
+
+    expect(isOwnedSlotContent(graph, placed)).toBe(true)
+    expect(graph.getChildren(placed.id).map((child) => child.id)).toEqual([
+      instanceLayerId(placed.id, [label.id])
+    ])
+    expect(graph.getNode(instanceLayerId(placed.id, [label.id]))).toBe(labelCopy)
   })
 })
