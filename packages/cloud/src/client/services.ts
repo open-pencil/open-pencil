@@ -8,6 +8,8 @@ import {
   IMAGE_MEDIA_TYPES,
   type ImageMediaType,
   type ImageRequestInput,
+  VECTOR_MEDIA_TYPE,
+  type VectorRequestInput,
   type ServiceCatalog,
   type ServiceErrorCode,
   type CreditWallet,
@@ -85,16 +87,17 @@ function refused(status: number, body: unknown): CloudServiceError {
 
 const jsonBodySchema = v.pipe(v.string(), v.parseJson(), v.unknown())
 const imageMediaTypeSchema = v.picklist(IMAGE_MEDIA_TYPES)
+const vectorMediaTypeSchema = v.literal(VECTOR_MEDIA_TYPE)
 
 /** An image a service generated, as the bytes of its file. */
 export type GeneratedImage = { bytes: Uint8Array; mediaType: ImageMediaType }
 
-/** A service answered an image request with something other than an image. */
-export class CloudServiceImageError extends Error {
-  override readonly name = 'CloudServiceImageError'
+/** A service answered a request for a file, an image or a vector, with something else. */
+export class CloudServiceFileError extends Error {
+  override readonly name = 'CloudServiceFileError'
 
   constructor(readonly contentType: string | null) {
-    super(`OpenPencil services answered an image request with ${contentType ?? 'no content type'}`)
+    super(`OpenPencil services answered a file request with ${contentType ?? 'no content type'}`)
   }
 }
 
@@ -106,8 +109,8 @@ export type CloudServicesClientOptions = {
 }
 
 /**
- * The services a Cloud advertises: the model API base URL, catalog, wallet, search, and image
- * generation.
+ * The services a Cloud advertises: the model API base URL, catalog, wallet, search, and image and
+ * vector generation.
  */
 export function createCloudServicesClient(options: CloudServicesClientOptions) {
   const endpoint = withoutTrailingSlash(options.endpoint)
@@ -120,6 +123,31 @@ export function createCloudServicesClient(options: CloudServicesClientOptions) {
     credentials: 'omit',
     refusal: refused
   })
+
+  /** Posts `input` for a file, whose type `mediaTypes` must name, and refuses any other answer. */
+  async function requestFile<MediaType extends string>(
+    path: string,
+    input: unknown,
+    mediaTypes: v.GenericSchema<unknown, MediaType>
+  ): Promise<{ response: Response; mediaType: MediaType }> {
+    const response = await fetch(joinURL(endpoint, path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      credentials: 'omit'
+    })
+    if (!response.ok) {
+      const body = v.safeParse(jsonBodySchema, await response.text())
+      throw refused(response.status, body.success ? body.output : null)
+    }
+    // The essence is the type and subtype in lowercase, without parameters such as `charset`.
+    const contentType = response.headers.get('Content-Type')
+    const essence = contentType === null ? null : MIMEType.parse(contentType)?.essence
+    const mediaType = v.safeParse(mediaTypes, essence)
+    if (!mediaType.success) throw new CloudServiceFileError(contentType)
+    return { response, mediaType: mediaType.output }
+  }
+
   return {
     /** The base URL an OpenAI-compatible client sends chat completions below. */
     modelBaseURL: joinURL(endpoint, CLOUD_SERVICES_API_PATHS.base),
@@ -140,22 +168,25 @@ export function createCloudServicesClient(options: CloudServicesClientOptions) {
      * client.
      */
     async generateImage(input: ImageRequestInput): Promise<GeneratedImage> {
-      const response = await fetch(joinURL(endpoint, CLOUD_SERVICES_API_PATHS.images), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-        credentials: 'omit'
-      })
-      if (!response.ok) {
-        const body = v.safeParse(jsonBodySchema, await response.text())
-        throw refused(response.status, body.success ? body.output : null)
-      }
-      // The essence is the type and subtype in lowercase, without parameters such as `charset`.
-      const contentType = response.headers.get('Content-Type')
-      const essence = contentType === null ? null : MIMEType.parse(contentType)?.essence
-      const mediaType = v.safeParse(imageMediaTypeSchema, essence)
-      if (!mediaType.success) throw new CloudServiceImageError(contentType)
-      return { bytes: new Uint8Array(await response.arrayBuffer()), mediaType: mediaType.output }
+      const { response, mediaType } = await requestFile(
+        CLOUD_SERVICES_API_PATHS.images,
+        input,
+        imageMediaTypeSchema
+      )
+      return { bytes: new Uint8Array(await response.arrayBuffer()), mediaType }
+    },
+    /**
+     * One vector drawing as an SVG document, charged to the workspace; only with a model the
+     * catalog's `vectors` lists. It comes from a model, so import it rather than render it as
+     * markup.
+     */
+    async generateVector(input: VectorRequestInput): Promise<string> {
+      const { response } = await requestFile(
+        CLOUD_SERVICES_API_PATHS.vectors,
+        input,
+        vectorMediaTypeSchema
+      )
+      return response.text()
     }
   }
 }

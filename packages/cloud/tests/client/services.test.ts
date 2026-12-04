@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   CloudServiceError,
-  CloudServiceImageError,
+  CloudServiceFileError,
   cloudServicesFetch,
   createCloudServicesClient,
   createCloudAPIClient
@@ -179,12 +179,38 @@ describe('Cloud AI client', () => {
     ).rejects.toMatchObject({ status: 502, code: undefined })
     await expect(
       answering(Response.json({ data: [] })).generateImage(request)
-    ).rejects.toBeInstanceOf(CloudServiceImageError)
+    ).rejects.toBeInstanceOf(CloudServiceFileError)
     await expect(
       answering(
         new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } })
       ).generateImage(request)
-    ).rejects.toBeInstanceOf(CloudServiceImageError)
+    ).rejects.toBeInstanceOf(CloudServiceFileError)
+  })
+
+  test('generates a vector and reads its SVG, refusing an answer that is no SVG', async () => {
+    const requests: Request[] = []
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"/>'
+    const answering = (response: () => Response) =>
+      createCloudServicesClient({
+        endpoint: 'https://services.example.com',
+        tokens: tokens('token').source,
+        fetch: async (input, init) => {
+          requests.push(new Request(input, init))
+          return response()
+        }
+      })
+    const request = { model: 'arrow', prompt: 'a paper crane', aspectRatio: '16:9' as const }
+    const client = answering(
+      () => new Response(svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' } })
+    )
+    expect(await client.generateVector(request)).toBe(svg)
+    expect(requests[0]?.url).toBe(`https://services.example.com${CLOUD_SERVICES_API_PATHS.vectors}`)
+    expect(await requests[0]?.json()).toEqual(request)
+    await expect(
+      answering(
+        () => new Response(svg, { headers: { 'Content-Type': 'image/png' } })
+      ).generateVector(request)
+    ).rejects.toBeInstanceOf(CloudServiceFileError)
   })
 
   test('does not resend a body it cannot replay', async () => {

@@ -8,12 +8,15 @@ import {
   parseCreateServicesToken,
   parseImageRequest,
   parseSearchRequest,
-  imagePrice,
+  imageHold,
+  parseVectorRequest,
+  vectorHold,
   searchResultSchema,
   serviceCatalogSchema,
   workspaceEntitlementsSchema,
   MAX_SEARCH_RESULTS,
-  type ImageModel
+  type ImageModel,
+  type VectorModel
 } from '#cloud/contract'
 import * as v from 'valibot'
 
@@ -74,7 +77,10 @@ describe('Cloud services contract', () => {
       id: 'image',
       label: 'Image',
       aspectRatios: ['1:1', '16:9'],
-      prices: [{ resolution: '1K', quality: 'auto', creditsPerImage: 60 }]
+      pricing: {
+        kind: 'fixed',
+        prices: [{ resolution: '1K', quality: 'auto', creditsPerRequest: 60 }]
+      }
     }
     expect(v.parse(serviceCatalogSchema, catalog).images).toBeUndefined()
     const images = { models: [model], defaultModelID: 'image' }
@@ -82,24 +88,25 @@ describe('Cloud services contract', () => {
     expect(
       v.is(serviceCatalogSchema, { ...catalog, images: { ...images, defaultModelID: 'other' } })
     ).toBe(false)
-    const twice = {
-      ...model,
-      prices: [...model.prices, { ...model.prices[0], creditsPerImage: 1 }]
-    }
+    const price = { resolution: '1K', quality: 'auto', creditsPerRequest: 60 } as const
+    const twice = { ...model, pricing: { kind: 'fixed', prices: [price, price] } }
     expect(v.is(serviceCatalogSchema, { ...catalog, images: { ...images, models: [twice] } })).toBe(
       false
     )
   })
 
-  test('an image request is priced only at what its model offers', () => {
+  test('an image request holds only what its model offers, priced or measured', () => {
     const model: ImageModel = {
       id: 'image',
       label: 'Image',
       aspectRatios: ['1:1', '16:9'],
-      prices: [
-        { resolution: '1K', quality: 'auto', creditsPerImage: 60 },
-        { resolution: '2K', quality: 'high', creditsPerImage: 180 }
-      ]
+      pricing: {
+        kind: 'fixed',
+        prices: [
+          { resolution: '1K', quality: 'auto', creditsPerRequest: 60 },
+          { resolution: '2K', quality: 'high', creditsPerRequest: 180 }
+        ]
+      }
     }
     const request = parseImageRequest({ model: 'image', prompt: '  a paper crane ' })
     expect(request).toEqual({
@@ -109,12 +116,76 @@ describe('Cloud services contract', () => {
       quality: 'auto',
       aspectRatio: '1:1'
     })
-    expect(imagePrice(model, request)).toBe(60)
-    expect(imagePrice(model, { ...request, resolution: '2K', quality: 'high' })).toBe(180)
-    expect(imagePrice(model, { ...request, quality: 'high' })).toBeNull()
-    expect(imagePrice(model, { ...request, aspectRatio: '4:3' })).toBeNull()
+    expect(imageHold(model, request)).toBe(60)
+    expect(imageHold(model, { ...request, resolution: '2K', quality: 'high' })).toBe(180)
+    expect(imageHold(model, { ...request, quality: 'high' })).toBeNull()
+    expect(imageHold(model, { ...request, aspectRatio: '4:3' })).toBeNull()
+    const metered: ImageModel = {
+      ...model,
+      pricing: {
+        kind: 'tokens',
+        creditsPerMillionInputTokens: 7143,
+        creditsPerMillionOutputTokens: 42858,
+        holds: [{ resolution: '1K', quality: 'high', creditsHeld: 300 }]
+      }
+    }
+    expect(imageHold(metered, { ...request, quality: 'high' })).toBe(300)
+    expect(imageHold(metered, request)).toBeNull()
     expect(() => parseImageRequest({ model: 'image', prompt: '   ' })).toThrow()
     expect(() => parseImageRequest({ model: 'image', prompt: 'a', resolution: '8K' })).toThrow()
+  })
+
+  test('a catalog lists vector models, each priced per vector or by measured tokens', () => {
+    const catalog = { models: [], defaultModelID: 'model' }
+    const fixed: VectorModel = {
+      id: 'recraft',
+      label: 'Recraft',
+      aspectRatios: ['1:1'],
+      pricing: { kind: 'fixed', creditsPerRequest: 115 }
+    }
+    const tokens: VectorModel = {
+      id: 'arrow',
+      label: 'Arrow',
+      aspectRatios: ['1:1', '16:9'],
+      pricing: {
+        kind: 'tokens',
+        creditsPerMillionInputTokens: 5715,
+        creditsPerMillionOutputTokens: 28572,
+        creditsHeld: 430
+      }
+    }
+    expect(v.parse(serviceCatalogSchema, catalog).vectors).toBeUndefined()
+    const vectors = { models: [fixed, tokens], defaultModelID: 'arrow' }
+    expect(v.parse(serviceCatalogSchema, { ...catalog, vectors }).vectors).toEqual(vectors)
+    expect(
+      v.is(serviceCatalogSchema, { ...catalog, vectors: { ...vectors, defaultModelID: 'other' } })
+    ).toBe(false)
+    // Valid but for its pricing, which names no token rates.
+    const unpriced = { ...fixed, pricing: { kind: 'tokens', creditsHeld: 1 } }
+    const priced = { ...unpriced, pricing: tokens.pricing }
+    const only = (model: unknown) => ({ models: [model], defaultModelID: fixed.id })
+    expect(v.is(serviceCatalogSchema, { ...catalog, vectors: only(priced) })).toBe(true)
+    expect(v.is(serviceCatalogSchema, { ...catalog, vectors: only(unpriced) })).toBe(false)
+  })
+
+  test('a vector request holds its fixed price, or what a token-priced model holds', () => {
+    const request = parseVectorRequest({ model: 'arrow', prompt: '  a paper crane ' })
+    expect(request).toEqual({ model: 'arrow', prompt: 'a paper crane', aspectRatio: '1:1' })
+    const pricing = { kind: 'fixed', creditsPerRequest: 115 } as const
+    const model: VectorModel = { id: 'recraft', label: 'Recraft', aspectRatios: ['1:1'], pricing }
+    expect(vectorHold(model, request)).toBe(115)
+    expect(vectorHold(model, { aspectRatio: '16:9' })).toBeNull()
+    const metered: VectorModel = {
+      ...model,
+      pricing: {
+        kind: 'tokens',
+        creditsPerMillionInputTokens: 1,
+        creditsPerMillionOutputTokens: 1,
+        creditsHeld: 430
+      }
+    }
+    expect(vectorHold(metered, request)).toBe(430)
+    expect(() => parseVectorRequest({ model: 'arrow', prompt: ' ' })).toThrow()
   })
 
   test('a catalog recommends only models it lists', () => {

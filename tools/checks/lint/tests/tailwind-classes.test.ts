@@ -258,8 +258,8 @@ describe('@open-pencil/tailwind/no-interpolated-classes', () => {
         {
           'src/theme/spinner.ts': `const spin = 'animate-spin'\nexport default { slots: { spinner: \`size-3.5 \${spin}\` } }\n`,
           'src/components/variants.ts': `import { tv } from 'tailwind-variants'\nconst spin = 'animate-spin'\nexport const ui = tv({ base: \`size-3.5 \${spin}\` })\n`,
-          'src/components/merge.ts': `import { twMerge } from 'tailwind-merge'\nconst spin = 'animate-spin'\nexport const merged = twMerge(\`size-3.5 \${spin}\`)\n`,
-          'src/components/join.ts': `import { twJoin } from 'tailwind-merge'\nconst spin = 'animate-spin'\nexport const joined = twJoin(\`size-3.5 \${spin}\`)\n`
+          'src/components/merge.ts': `import { twMerge } from 'tailwind-variants'\nconst spin = 'animate-spin'\nexport const merged = twMerge(\`size-3.5 \${spin}\`)\n`,
+          'src/components/join.ts': `import { twJoin } from 'tailwind-variants'\nconst spin = 'animate-spin'\nexport const joined = twJoin(\`size-3.5 \${spin}\`)\n`
         },
         { [interpolatedRule]: 'error' }
       ),
