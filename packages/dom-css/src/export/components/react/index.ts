@@ -382,7 +382,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const component = radixPlacement(drawn)
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
-  const classOf = componentClasses(component, styling)
+  const classOf = componentClasses(component, options)
   const uses: MarkupUses = {
     component,
     // Styled with Tailwind, a layer's utilities are written out; otherwise its module class.
