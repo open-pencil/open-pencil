@@ -1,6 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { linearGradient, solid } from '../paints'
+import { blackToWhite, linearGradient, solid } from '../paints'
 
 /** Pattern fills drawn from a hidden source node. */
 export function createPatternFillScene(graph: SceneGraph, pageId: string): void {
@@ -174,12 +174,7 @@ export async function createLuminanceMaskScene(
     height: 90,
     isMask: true,
     maskType: 'LUMINANCE',
-    fills: [
-      linearGradient([
-        { r: 0, g: 0, b: 0, a: 1 },
-        { r: 1, g: 1, b: 1, a: 1 }
-      ])
-    ]
+    fills: [blackToWhite()]
   })
   for (let index = 0; index < 5; index++) {
     graph.createNode('RECTANGLE', frame.id, {

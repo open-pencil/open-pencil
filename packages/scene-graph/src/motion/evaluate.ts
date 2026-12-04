@@ -122,22 +122,35 @@ export function motionBaseValue(node: SceneNode, target: MotionTarget): Keyframe
   return effectBase(node, target)
 }
 
-/** A layer's animated fields at `time`: each track's value applied to the field's own, by address. */
-export function layerMotionAt(
+/**
+ * The layer's fields after `tracks` at `time`, by address. Each track works on what the tracks
+ * before it on the field left, from the field's own value.
+ */
+export function tracksAt(
   node: SceneNode,
+  tracks: Iterable<readonly [address: string, track: KeyframeTrack]>,
   time: number,
-  graph?: SceneGraph
+  easingOf: (keyframe: Keyframe) => Easing
 ): Map<string, KeyframeValue> {
   const values = new Map<string, KeyframeValue>()
-  const easingOf = (keyframe: Keyframe) => keyframeEasing(graph, node.id, keyframe)
-  // Each track works on what the tracks before it on the field left, from the field's own value.
-  for (const [address, track] of layerTracks(node)) {
+  for (const [address, track] of tracks) {
     const target = motionTarget(address)
     const base = values.get(address) ?? (target && motionBaseValue(node, target))
     const value = trackValueAt(track, time, easingOf)
     if (base && value) values.set(address, applyKeyframeOperation(track, base, value))
   }
   return values
+}
+
+/** A layer's animated fields at `time`: each track's value applied to the field's own, by address. */
+export function layerMotionAt(
+  node: SceneNode,
+  time: number,
+  graph?: SceneGraph
+): Map<string, KeyframeValue> {
+  return tracksAt(node, layerTracks(node), time, (keyframe) =>
+    keyframeEasing(graph, node.id, keyframe)
+  )
 }
 
 /** The layers under `rootId` (itself included) that have tracks, and their fields at `time`. */

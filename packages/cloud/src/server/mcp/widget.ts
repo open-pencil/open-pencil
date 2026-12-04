@@ -1,4 +1,9 @@
-import { cloudEmbedViewURL } from '#cloud/contract'
+import {
+  CLOUD_MCP_VIEW_TOOL,
+  CLOUD_MCP_WIDGET_URI,
+  cloudEmbedViewURL,
+  type CloudDocumentView
+} from '#cloud/contract'
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
@@ -8,21 +13,14 @@ import widget from './document-widget.json'
 import { jsonResult } from './results'
 import { toolInput } from './schema'
 
-/**
- * The widget apps that render MCP Apps show under a tool that works on a Cloud document. Apps keep
- * a widget by its address, so a changed page takes the next version's.
- */
-export const DOCUMENT_WIDGET_URI = 'ui://openpencil/document/2'
 const WIDGET_MIME_TYPE = 'text/html;profile=mcp-app'
-/** The tool the widget calls for a fresh view ticket (`src/widget/main.ts`); apps keep it from the model. */
-const VIEW_TOOL = 'view_document'
 
 /** What a tool names to have its document shown in the widget under its call. */
-export const DOCUMENT_WIDGET_META = { ui: { resourceUri: DOCUMENT_WIDGET_URI } }
+export const DOCUMENT_WIDGET_META = { ui: { resourceUri: CLOUD_MCP_WIDGET_URI } }
 
 /**
  * The widget: Cloud's read-only embed of the document the tool worked on, live as it changes, and
- * a button that opens it. Its page is `src/widget`, which the build bundles into one document.
+ * the ways out of the chat. Its page is the app's `pages/widget.html`, which the build makes one document.
  */
 const WIDGET_HTML = v.parse(v.object({ html: v.string() }), widget).html
 
@@ -38,7 +36,7 @@ export function registerDocumentWidget(
 ) {
   server.registerResource(
     'OpenPencil document',
-    DOCUMENT_WIDGET_URI,
+    CLOUD_MCP_WIDGET_URI,
     {
       mimeType: WIDGET_MIME_TYPE,
       description: 'The document a tool worked on, live, with a button that opens it.'
@@ -46,12 +44,14 @@ export function registerDocumentWidget(
     () => ({
       contents: [
         {
-          uri: DOCUMENT_WIDGET_URI,
+          uri: CLOUD_MCP_WIDGET_URI,
           mimeType: WIDGET_MIME_TYPE,
           text: WIDGET_HTML,
           _meta: {
             ui: {
               csp: { frameDomains: [new URL(caller.publicURL).origin] },
+              // Copy link writes the document's link to the clipboard.
+              permissions: { clipboardWrite: {} },
               prefersBorder: false
             }
           }
@@ -60,22 +60,23 @@ export function registerDocumentWidget(
     })
   )
   server.registerTool(
-    VIEW_TOOL,
+    CLOUD_MCP_VIEW_TOOL,
     {
       description: "Show a document in the tool's widget, read-only. Called by the widget itself.",
       inputSchema: toolInput(v.object({ document_id: v.pipe(v.string(), v.uuid()) })),
       annotations: toolAnnotations(true, false),
-      _meta: { ui: { resourceUri: DOCUMENT_WIDGET_URI, visibility: ['app'] } }
+      _meta: { ui: { resourceUri: CLOUD_MCP_WIDGET_URI, visibility: ['app'] } }
     },
     async ({ document_id: documentId }) =>
       answering(async () => {
         // The app's own token must reach the document before it gets a ticket for it.
         const { document } = await caller.api.documents.summary({ params: { documentId } })
-        return jsonResult({
+        const view: CloudDocumentView = {
           name: document.name,
           url: documentLink(caller, documentId),
           embed_url: cloudEmbedViewURL(caller.publicURL, documentId, await viewTicket(documentId))
-        })
+        }
+        return jsonResult(view)
       })
   )
 }

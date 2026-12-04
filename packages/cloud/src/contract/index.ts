@@ -1,6 +1,7 @@
 export * from './account'
 export * from './locale'
 export * from './agent-tools'
+export * from './widget'
 export * from './api'
 export * from './oauth'
 export {

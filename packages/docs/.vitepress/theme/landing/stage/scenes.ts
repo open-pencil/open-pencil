@@ -1,6 +1,8 @@
 import { BOARD_NAME, BOARD_SECTION } from '@open-pencil/demo-tools/board/names'
 import { CHAPTERS, sectionName, type TourChapter } from '@open-pencil/demo-tools/chapters'
+import { DECK_NAME, DECK_STAGE_SLIDE } from '@open-pencil/demo-tools/deck/names'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { slideRows } from '@open-pencil/scene-graph/slides'
 
 import { fetchOfficialExample, fetchOfficialTour } from '@/app/cloud/community/tour'
 import { followAppTheme } from '@/app/demo/theme'
@@ -8,29 +10,36 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { resolvedAppTheme } from '@/app/shell/theme'
 
 /**
- * One download of the tour, from OpenPencil Cloud's gallery as the app opens it, for every stage
- * that shows a chapter of it.
+ * Each gallery document downloads once, for every stage that shows it, and a stage starts the
+ * download as it begins loading, beside the engine, rather than once its canvas is ready.
  */
-let tourBytes: Promise<Uint8Array> | null = null
+const downloads = new Map<string, Promise<Uint8Array>>()
 
-function fetchTour(): Promise<Uint8Array> {
-  if (tourBytes) return tourBytes
-  const request = fetchOfficialTour().then((bytes) => {
-    if (!bytes) throw new Error('The tour is unavailable')
+function download(name: string, fetch: () => Promise<Uint8Array | null>): Promise<Uint8Array> {
+  const pending = downloads.get(name)
+  if (pending) return pending
+  const request = fetch().then((bytes) => {
+    if (!bytes) throw new Error(`The gallery has no "${name}"`)
     return bytes
   })
   // A failed download is tried again by the next stage rather than shared.
   request.catch(() => {
-    if (tourBytes === request) tourBytes = null
+    if (downloads.get(name) === request) downloads.delete(name)
   })
-  tourBytes = request
+  downloads.set(name, request)
   return request
 }
 
+const tour = () => download('tour', fetchOfficialTour)
+
+function example(name: string): () => Promise<Uint8Array> {
+  return () => download(name, () => fetchOfficialExample(name))
+}
+
 /** Opens the tour like any `.fig` file, in the theme the docs site shows, as `/demo` does. */
-async function openTour(store: EditorStore): Promise<void> {
+async function openTour(store: EditorStore, bytes: Uint8Array): Promise<void> {
   // A File copies the bytes, so every stage decodes its own.
-  await store.openFigFile(new File([Uint8Array.from(await fetchTour())], 'Demo.fig'))
+  await store.openFigFile(new File([Uint8Array.from(bytes)], 'Demo.fig'))
   followAppTheme(store, resolvedAppTheme)
 }
 
@@ -127,17 +136,27 @@ export function reframeStage(store: EditorStore): void {
   if (stage && node) frameNode(store, node, stage.insets)
 }
 
-/** Opens the tour on one chapter's subject, with nothing else in view. */
-async function chapter(
+/** How a chapter's stage opens: around the chapter's subject, with what it selects in it. */
+interface ChapterOptions extends FrameInsets {
+  select?: (store: EditorStore, subject: SceneNode) => string | undefined
+}
+
+/** A stage of the tour on one chapter's subject, with nothing else in view. */
+function chapter(tourChapter: TourChapter, options: ChapterOptions = {}): Scene {
+  return { source: tour, build: (store, bytes) => openChapter(store, bytes, tourChapter, options) }
+}
+
+async function openChapter(
   store: EditorStore,
+  bytes: Uint8Array,
   tourChapter: TourChapter,
-  options: FrameInsets & { select?: (subject: SceneNode) => string | undefined } = {}
+  options: ChapterOptions
 ): Promise<void> {
-  await openTour(store)
+  await openTour(store, bytes)
   const subject = chapterSubject(store, tourChapter)
   isolateChapter(store, tourChapter, subject)
   frameStage(store, subject, { preview: options.preview, toolbar: options.toolbar })
-  const selected = options.select?.(subject)
+  const selected = options.select?.(store, subject)
   if (selected) store.select([selected])
   if (options.preview) store.startPlay()
 }
@@ -181,8 +200,8 @@ function revealLayers(store: EditorStore, depth: number): void {
 }
 
 /** The whole tour in the layer tree, its chapters open, and the first one on the canvas. */
-async function figma(store: EditorStore): Promise<void> {
-  await openTour(store)
+async function figma(store: EditorStore, bytes: Uint8Array): Promise<void> {
+  await openTour(store, bytes)
   frameNode(store, chapterSection(store, CHAPTERS.hello))
   revealLayers(store, 1)
 }
@@ -191,9 +210,7 @@ async function figma(store: EditorStore): Promise<void> {
  * The gallery's sprint board, opened as any `.jam` file is, so the stage is a board with
  * FigJam's tools, its planning section filling the canvas above the toolbar.
  */
-async function board(store: EditorStore): Promise<void> {
-  const bytes = await fetchOfficialExample(BOARD_NAME)
-  if (!bytes) throw new Error(`The gallery has no "${BOARD_NAME}"`)
+async function board(store: EditorStore, bytes: Uint8Array): Promise<void> {
   await store.openFigFile(new File([Uint8Array.from(bytes)], `${BOARD_NAME}.jam`))
   const section = findByName(store, BOARD_SECTION)
   const node = section ? store.graph.getNode(section) : undefined
@@ -201,39 +218,66 @@ async function board(store: EditorStore): Promise<void> {
   frameStage(store, node, { toolbar: true })
 }
 
+/**
+ * The gallery's launch deck, opened as any `.deck` file is, so the stage is a deck with its
+ * filmstrip, on its cover.
+ */
+async function deck(store: EditorStore, bytes: Uint8Array): Promise<void> {
+  await store.openFigFile(new File([Uint8Array.from(bytes)], `${DECK_NAME}.deck`))
+  // By its place in the deck: a layer on a slide can share a slide's name.
+  const node = slideRows(store.graph, store.state.currentPageId)
+    .flat()
+    .find((slide) => slide.name === DECK_STAGE_SLIDE)
+  if (!node) throw new Error(`"${DECK_NAME}" has no "${DECK_STAGE_SLIDE}" slide`)
+  store.focusSlide(node.id)
+  store.select([node.id])
+  frameStage(store, node)
+}
+
+/** Builds a stage's document in its store once the canvas is ready. */
 export type SceneBuilder = (store: EditorStore) => Promise<void>
 
+/** What a stage shows: the gallery document it opens, and how it opens and frames it. */
+export interface Scene {
+  /** Downloads the document, once for every stage that shows it. */
+  source: () => Promise<Uint8Array>
+  build: (store: EditorStore, bytes: Uint8Array) => Promise<void>
+}
+
+/** The builder that opens `scene` from its downloaded document. */
+export function sceneBuilder(scene: Scene): SceneBuilder {
+  return async (store) => scene.build(store, await scene.source())
+}
+
 export const SCENES = {
-  figma,
-  board,
+  figma: { source: tour, build: figma },
+  board: { source: example(BOARD_NAME), build: board },
+  deck: { source: example(DECK_NAME), build: deck },
   // The main player's cover selected: a rectangle large enough to show its corner handles on
   // hover, in a row of instances that each bring their own cover through the artwork slot.
-  slots: (store) =>
-    chapter(store, CHAPTERS.slots, {
-      toolbar: true,
-      select: (players) => {
-        const main = store.graph.getNode(players.childIds[0] ?? '')
-        return main ? descendant(store, main, 'Cover') : undefined
-      }
-    }),
+  slots: chapter(CHAPTERS.slots, {
+    toolbar: true,
+    select: (store, players) => {
+      const main = store.graph.getNode(players.childIds[0] ?? '')
+      return main ? descendant(store, main, 'Cover') : undefined
+    }
+  }),
   // The players as they are, for scripts that restyle and extend them.
-  players: (store) => chapter(store, CHAPTERS.slots),
+  players: chapter(CHAPTERS.slots),
   // The hero in preview: its background moves and the player is a working control.
-  hero: (store) =>
-    chapter(store, CHAPTERS.hello, {
-      preview: true,
-      select: (s) => descendant(store, s, 'Player')
-    }),
+  hero: chapter(CHAPTERS.hello, {
+    preview: true,
+    select: (store, s) => descendant(store, s, 'Player')
+  }),
   // The hero still, beside which the recorded AI turn adds a card.
-  heroStill: (store) => chapter(store, CHAPTERS.hello),
-  modes: (store) => chapter(store, CHAPTERS.modes),
-  controls: (store) => chapter(store, CHAPTERS.controls, { toolbar: true }),
-  shaders: (store) =>
-    chapter(store, CHAPTERS.shaders, {
-      preview: true,
-      select: (s) => descendant(store, s, 'Shader')
-    }),
+  heroStill: chapter(CHAPTERS.hello),
+  modes: chapter(CHAPTERS.modes),
+  controls: chapter(CHAPTERS.controls, { toolbar: true }),
+  shaders: chapter(CHAPTERS.shaders, {
+    preview: true,
+    select: (store, s) => descendant(store, s, 'Shader')
+  }),
   // The sign-in card selected, so the Lint tab lists its planted problems alone.
-  lint: (store) => chapter(store, CHAPTERS.lint, { select: (card) => card.id }),
-  code: (store) => chapter(store, CHAPTERS.code, { select: (s) => s.id })
-} satisfies Record<string, SceneBuilder>
+  lint: chapter(CHAPTERS.lint, { select: (_store, card) => card.id }),
+  code: chapter(CHAPTERS.code, { select: (_store, s) => s.id })
+} satisfies Record<string, Scene>
