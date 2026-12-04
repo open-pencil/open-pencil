@@ -28,6 +28,7 @@ import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
+import { usePanDragNavigation } from '#vue/shared/input/pan/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
@@ -75,6 +76,7 @@ export function useCanvasInput(
   let metaHeld = false
   let controlHeld = false
   const spaceHeld = useSpaceHeld()
+  const panNavigation = usePanDragNavigation(editor)
   const { recordClick, getClickCount } = createClickCounter()
 
   const { getCoords, canvasToLocal, hitTestLayer, hitFns } = createCanvasPointer(
@@ -313,12 +315,14 @@ export function useCanvasInput(
       hoverCanvasTool({ event: e, ...coords }, toolContext)
     }
 
+    if (drag.value?.type === 'pan') panNavigation.move()
     if (drag.value) moveCanvasDrag(drag.value, e, () => getCoords(e), dragMoveContext)
   }
 
   function onMouseUp() {
     if (!drag.value) return
     const d = drag.value
+    if (d.type === 'pan') panNavigation.end()
 
     if (handleNodeEditPointerUp(drag, editor)) return
 
@@ -361,6 +365,7 @@ export function useCanvasInput(
     const d = drag.value
     // Cleared first: ending a preview fires events whose listeners cancel again.
     drag.value = null
+    if (d?.type === 'pan') panNavigation.end()
     if (d) discardCanvasDrag(d, editor)
     cursorOverride.value = null
     clearTransientInteractionFeedback()

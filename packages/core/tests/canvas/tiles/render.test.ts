@@ -278,14 +278,14 @@ describe('tile rendering', () => {
       expect(initial.pending).toBe(true)
       expect(initial.metrics.interruptibleCompleted).toBe(1)
 
-      // A new gesture drops the queue; the tiles it needs are planned afresh, and at 10 ms each
-      // they exceed the moving budget, so the frame keeps its fallback instead.
+      // A new gesture drops the queue and plans the tiles it needs afresh. At 10 ms each they
+      // exceed the moving budget, but none has a stand-in, so the frame renders one as mandatory.
       renderer.navigationPhase = 'pan'
       renderer.navigationGeneration = 1
       const navigating = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
       expect(navigating.metrics.cancelledJobs).toBeGreaterThan(0)
+      expect(navigating.metrics.mandatoryCompleted).toBe(1)
       expect(navigating.metrics.interruptibleCompleted).toBe(0)
-      expect(navigating.metrics.skippedWithFallback).toBeGreaterThan(0)
       expect(navigating.pending).toBe(true)
 
       renderer.navigationPhase = 'idle'

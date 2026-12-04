@@ -227,7 +227,7 @@ describe('tile scheduling', () => {
     }
   })
 
-  test('counts areas no level covers and keeps a moving frame within its budget', () => {
+  test('counts areas no level covers, and pans over them a tile a frame, presented as it lands', () => {
     const { graph, surface, renderer } = createGridScene(ck)
     let time = 0
     const controller = new TiledSceneController({ now: () => (time += 10) })
@@ -246,14 +246,14 @@ describe('tile scheduling', () => {
       expect(idle.metrics.interruptibleCompleted).toBe(1)
       expect(idle.uncoveredAreaCount).toBe(visibleTiles)
 
-      // Panning, a job estimated over the budget is skipped and the holes stay page colour.
+      // Panning, a tile no level stands in for is mandatory however dear, but the frame still
+      // stops after one; it presents as it lands, beside the tile the idle frame rendered.
       renderer.navigationPhase = 'pan'
       const panning = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
+      expect(panning.metrics.mandatoryCompleted).toBe(1)
       expect(panning.metrics.interruptibleCompleted).toBe(0)
-      // Every queued tile is too dear, and each is tried before the frame gives up.
-      expect(panning.metrics.skippedWithFallback).toBe(visibleTiles - 1)
       expect(panning.fallbackTileCount).toBe(0)
-      expect(panning.uncoveredAreaCount).toBe(visibleTiles)
+      expect(panning.uncoveredAreaCount).toBe(visibleTiles - 2)
       expect(panning.pending).toBe(true)
 
       // Idle again, the level presents once its last tile renders.
@@ -261,7 +261,8 @@ describe('tile scheduling', () => {
       let settled = panning
       for (let frame = 0; frame < 60 && !settled.covered; frame++) {
         settled = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
-        expect(settled.uncoveredAreaCount).toBe(settled.covered ? 0 : visibleTiles)
+        // The tiles the pan presented stay presented until the level is whole.
+        expect(settled.uncoveredAreaCount).toBeLessThan(visibleTiles - 1)
       }
       expect(settled.covered).toBe(true)
     } finally {

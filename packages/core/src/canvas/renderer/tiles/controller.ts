@@ -16,7 +16,7 @@ import {
 import { TilePageContent } from './content'
 import { TileCostModel } from './cost'
 import { exactTileLevel, type TileKey, tileLevel, type TileWorldBounds } from './geometry'
-import { type TilePlan, planTiles, type TilePlanOptions } from './planner'
+import { type TilePlan, planTiles, type TilePlanOptions, standInLookup } from './planner'
 import { drawPresentation, resolveVisible, type VisiblePresentation } from './presentation'
 import {
   childTileKeys,
@@ -115,6 +115,11 @@ export class TiledSceneController {
    */
   private committedLevel: number | null = null
   /**
+   * Set from a pan until its level commits: tiles present as they land, since a pan keeps
+   * revealing tiles never rendered and its level may not be whole until it stops.
+   */
+  private panPresentation = false
+  /**
    * Set when a frame of background work evicted a tile its own plan needs: the cache cannot hold
    * the plan, so the stages stop rather than render each other out until the view changes.
    */
@@ -206,6 +211,7 @@ export class TiledSceneController {
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
+    this.trackPanPresentation(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
     const pageColor = `${r},${g},${b},${a}`
     if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
@@ -335,7 +341,7 @@ export class TiledSceneController {
    * A level arrives whole: until every visible tile exists, those that do stay hidden behind
    * the nearest level, which the zoom just rendered, or behind the page colour when a page is
    * first shown, and the level is committed once they all exist, after which tiles present as
-   * they land.
+   * they land. A pan presents them as they land from the start.
    */
   private presentLevel(
     visible: TilePlan['visible'],
@@ -346,9 +352,16 @@ export class TiledSceneController {
     if (this.committedLevel !== level && visible.every(({ tile }) => tile !== null)) {
       this.committedLevel = level
     }
-    const presented =
-      this.committedLevel === level ? visible : visible.map(({ key }) => ({ key, tile: null }))
+    if (this.committedLevel === level && !this.navigationActive) this.panPresentation = false
+    const whole = this.committedLevel === level || this.panPresentation
+    const presented = whole ? visible : visible.map(({ key }) => ({ key, tile: null }))
     return resolveVisible(this.tileCache, presented, pageId, level, content)
+  }
+
+  /** A pan presents tiles as they land; a zoom goes back to presenting a level whole. */
+  private trackPanPresentation(phase: SkiaRenderer['navigationPhase']): void {
+    if (phase === 'pan') this.panPresentation = true
+    else if (phase === 'zoom') this.panPresentation = false
   }
 
   invalidate(): void {
@@ -357,6 +370,7 @@ export class TiledSceneController {
     this.lastCoveredGeneration = ''
     this.lastLevel = null
     this.committedLevel = null
+    this.panPresentation = false
     this.backgroundWaiting = false
     this.costs.clear()
     this.pictureCache.clear()
@@ -448,7 +462,8 @@ export class TiledSceneController {
           key,
           this.navigationActive
         ),
-      globalFallbackAvailable: true
+      globalFallbackAvailable: !this.navigationActive,
+      visibleFallback: standInLookup(this.tileCache, pageId, level, index.bounds())
     }
     // Background stages wait for idle, a moving frame having only its budget to give, and for
     // the content to have been still a while, so an edit in progress rebuilds the visible tiles
