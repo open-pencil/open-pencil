@@ -1,5 +1,8 @@
 import type { Page } from '@playwright/test'
 
+import type * as IdbModule from '@/app/ai/chat/history/idb'
+import type * as MetadataModule from '@/app/ai/chat/metadata'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
 import { injectToolLoopTransport } from '#tests/helpers/chat/tool-loop'
@@ -54,15 +57,16 @@ test('reverting a reply undoes its edits, marks it, saves the chat, and tells th
     .poll(() =>
       page.evaluate(async () => {
         const historyPath = '/src/app/ai/chat/history/idb.ts'
-        const { createConversationStore } = await import(historyPath)
+        const { createConversationStore } =
+          await window.__openPencilTestImport<typeof IdbModule>(historyPath)
+        const metadataPath = '/src/app/ai/chat/metadata.ts'
+        const { undoOf } = await window.__openPencilTestImport<typeof MetadataModule>(metadataPath)
         const store = createConversationStore()
         const [latest] = await store.list(undefined)
         const conversation = latest ? await store.read(latest.id) : null
         return (
-          conversation?.messages.some(
-            (entry: { message: { metadata?: { undo?: { undone?: string[] } } } }) =>
-              (entry.message.metadata?.undo?.undone?.length ?? 0) > 0
-          ) ?? false
+          conversation?.messages.some((entry) => (undoOf(entry.message)?.undone.length ?? 0) > 0) ??
+          false
         )
       })
     )

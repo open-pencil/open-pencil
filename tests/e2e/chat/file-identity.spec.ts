@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 
+import type * as IdbModule from '@/app/ai/chat/history/idb'
+
 // Playwright's bundled Chromium on macOS closes the page when a FileSystemFileHandle is read
 // back from IndexedDB, before any app code runs; installed Google Chrome on the same machine
 // reads and compares it correctly.
@@ -15,7 +17,8 @@ test('browser file identity survives reopening and distinguishes same-named file
   await page.goto('/')
   const ids = await page.evaluate(async () => {
     const modulePath = '/src/app/ai/chat/history/idb.ts'
-    const { createConversationStore } = await import(modulePath)
+    const { createConversationStore } =
+      await window.__openPencilTestImport<typeof IdbModule>(modulePath)
     const root = await navigator.storage.getDirectory()
     const directoryName = `chat-identity-${crypto.randomUUID()}`
     const directory = await root.getDirectoryHandle(directoryName, { create: true })

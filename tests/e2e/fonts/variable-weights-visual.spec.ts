@@ -45,12 +45,8 @@ async function exportLines(
     async ({ lines, font }) => {
       const store = window.openPencil?.getStore?.()
       if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-      const fontModuleURL = performance
-        .getEntriesByType('resource')
-        .map((entry) => entry.name)
-        .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-      if (!fontModuleURL) throw new Error('Active font manager module not found')
-      const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+      const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+      const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
         fontManager: FontManager
       }
       const pageId = store.state.currentPageId

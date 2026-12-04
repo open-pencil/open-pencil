@@ -1,3 +1,5 @@
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import {
   getCodeNodeSummaries,
@@ -169,7 +171,7 @@ test('keeps the last valid preview while showing invalid-code diagnostics', asyn
 
   await editor.page.evaluate(async () => {
     const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+    const themeModule = await window.__openPencilTestImport<typeof ThemeModule>(themeModulePath)
     themeModule.useAppTheme().setTheme('light')
   })
   await editor.page.waitForFunction(() => document.documentElement.dataset.theme === 'light')

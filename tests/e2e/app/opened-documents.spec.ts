@@ -12,7 +12,7 @@ async function openFixture(page: Page, fixture: string) {
   await new CanvasHelper(page).waitForInit()
   await page.evaluate(async (name) => {
     const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+    const tabs: typeof AppTabs = await window.__openPencilTestImport(tabsURL)
     const response = await fetch(`/__fixtures/${name}`)
     await tabs.openFileInNewTab(new File([await response.arrayBuffer()], name))
   }, fixture)

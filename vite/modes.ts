@@ -4,6 +4,7 @@ import type { PluginOption } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
 import { cloudSitePlugin } from './cloud-site.ts'
+import { browserTestPlugin } from './e2e.ts'
 import { metricsBrandPlugin } from './metrics.ts'
 import { openPencilPwaPlugin } from './pwa.ts'
 import { widgetLocalesPlugin } from './widget.ts'
@@ -92,7 +93,7 @@ const BUILD_MODES = {
     sourcemaps: false,
     automation: true,
     cloudSite: false,
-    plugins: () => [openPencilPwaPlugin({ disable: true })]
+    plugins: () => [openPencilPwaPlugin({ disable: true }), browserTestPlugin()]
   },
   // `--mode widget`: only the MCP document widget, as one HTML document with everything inside,
   // which a Cloud server serves to MCP Apps clients as the widget's resource.

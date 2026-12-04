@@ -1,3 +1,5 @@
+import type * as IdbModule from '@/app/ai/chat/history/idb'
+
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 const IMAGE = 'tests/fixtures/vectorize/pilot_avatar.png'
@@ -22,7 +24,8 @@ test('a conversation with an image keeps saving in a private WebKit context', as
   const storedTexts = () =>
     chat.page.evaluate(async () => {
       const historyPath = '/src/app/ai/chat/history/idb.ts'
-      const { createConversationStore } = await import(historyPath)
+      const { createConversationStore } =
+        await window.__openPencilTestImport<typeof IdbModule>(historyPath)
       const store = createConversationStore()
       const [latest] = await store.list(undefined)
       const conversation = latest ? await store.read(latest.id) : null

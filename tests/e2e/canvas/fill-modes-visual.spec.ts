@@ -71,8 +71,9 @@ test('FIT avatar preserves the full clipboard fixture image', async () => {
 
 test('gradients and image fill modes', async () => {
   await editor.page.evaluate(async () => {
-    const figURL = '/@id/@open-pencil/fig/node-change'
-    const { convertFills, nodeChangeToProps }: typeof FigNodeChange = await import(figURL)
+    const figURL = '@open-pencil/fig/node-change'
+    const { convertFills, nodeChangeToProps }: typeof FigNodeChange =
+      await window.__openPencilTestImport(figURL)
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const pageId = store.state.currentPageId

@@ -7,7 +7,7 @@ const editor = useEditorSetup('/?test')
 test('shows preparation status in an inactive tab without covering the active canvas', async () => {
   await editor.page.evaluate(async () => {
     const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+    const tabs: typeof AppTabs = await window.__openPencilTestImport(tabsURL)
     const first = tabs.getActiveStore()
     first.state.documentName = 'Preparing file'
     tabs.createTab()

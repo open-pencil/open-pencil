@@ -83,7 +83,8 @@ export function pageScene<Module>(page: () => Page, moduleURL: string) {
         async ({ url, builder, builderArgs }) => {
           const store = window.openPencil?.getStore?.()
           if (!store) throw new Error('OpenPencil store not initialized')
-          const scenes: Record<string, (...args: unknown[]) => unknown> = await import(url)
+          const scenes: Record<string, (...args: unknown[]) => unknown> =
+            await window.__openPencilTestImport(url)
           const scene = scenes[builder]
           if (!scene) throw new Error(`${url} has no scene ${builder}`)
           const built = await scene(store.graph, store.state.currentPageId, ...builderArgs)

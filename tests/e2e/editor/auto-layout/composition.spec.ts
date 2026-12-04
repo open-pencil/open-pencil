@@ -1,14 +1,16 @@
 import { expect, test } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`auto-layout spacing compositions in ${theme}`, async ({ page }) => {
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
     const id = await page.evaluate(async (colorMode) => {
       const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
+      const module = await window.__openPencilTestImport<typeof ThemeModule>(path)
       module.useAppTheme().setTheme(colorMode)
       const editor = window.openPencil?.getStore?.()
       if (!editor) throw new Error('Editor unavailable')

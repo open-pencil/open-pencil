@@ -7,7 +7,7 @@ import type { RenderStreamScenario } from './model'
 export function installRenderStream(page: Page, scenario: RenderStreamScenario) {
   return page.evaluateHandle(async (scenario) => {
     const fixturePath = '/tests/helpers/chat/render-stream/browser.ts'
-    const fixture: typeof BrowserFixture = await import(fixturePath)
+    const fixture: typeof BrowserFixture = await window.__openPencilTestImport(fixturePath)
     return fixture.installBrowserRenderStream(scenario)
   }, scenario)
 }

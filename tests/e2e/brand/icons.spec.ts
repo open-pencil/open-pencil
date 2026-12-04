@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 for (const deviceScaleFactor of [1, 2]) {
@@ -13,7 +15,7 @@ for (const deviceScaleFactor of [1, 2]) {
       for (const appearance of ['light', 'dark'] as const) {
         await page.evaluate(async (appearance) => {
           const path = '/src/app/shell/theme.ts'
-          const module = await import(path)
+          const module = await window.__openPencilTestImport<typeof ThemeModule>(path)
           module.useAppTheme().setTheme(appearance)
         }, appearance)
         await expect(logo).toHaveAttribute('src', '/brand/app-icon.svg')

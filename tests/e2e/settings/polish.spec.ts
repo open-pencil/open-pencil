@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import type * as ModelsModule from '@/app/ai/models/index'
+import type * as DialogModule from '@/app/settings/dialog'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function openSettings(page: Page) {
@@ -60,7 +63,7 @@ test('external Settings requests respect a dirty editor', async ({ page }) => {
   const requestSection = () =>
     page.evaluate(async () => {
       const path = '/src/app/settings/dialog.ts'
-      const { openSettingsDialog } = await import(path)
+      const { openSettingsDialog } = await window.__openPencilTestImport<typeof DialogModule>(path)
       openSettingsDialog('services')
     })
   await requestSection()
@@ -78,7 +81,7 @@ test('model credential Clear is staged until Save and Cancel preserves the saved
   await openSettings(page)
   const credential = await page.evaluateHandle(async () => {
     const path = '/src/app/ai/models/index.ts'
-    const models = await import(path)
+    const models = await window.__openPencilTestImport<typeof ModelsModule>(path)
     const draft = models.createModelProfileDraft()
     draft.name = 'Credential retention test'
     draft.providerID = 'openai'

@@ -1,14 +1,17 @@
-import process from 'node:process'
-
+import type * as BrowserRuntimeModule from '#dom-css/runtime/browser'
 import { test, type Page } from '@playwright/test'
 import { pick } from 'es-toolkit'
 
+import type * as LayersModule from '@open-pencil/core/io/formats/html/layers'
 import type { CSSComputeOptions, DesignDocument, DesignNode } from '@open-pencil/dom-css'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type * as DOMCSSBrowserModule from '@open-pencil/dom-css/browser'
+import type * as ExportModule from '@open-pencil/dom-css/export'
+import type { SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
+import type * as SceneGraphModule from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
-const BROWSER_RUNTIME_MODULE = `/@fs${process.cwd()}/packages/dom-css/src/runtime/browser.ts`
-const DOM_CSS_BROWSER_MODULE = '/@id/@open-pencil/dom-css/browser'
+const BROWSER_RUNTIME_MODULE = '/packages/dom-css/src/runtime/browser.ts'
+const DOM_CSS_BROWSER_MODULE = '@open-pencil/dom-css/browser'
 
 async function ensureAppPage(page: Page) {
   const baseURL = test.info().project.use.baseURL
@@ -27,8 +30,10 @@ export async function browserTokenStylesheet(page: Page) {
   await ensureAppPage(page)
   return page.evaluate(
     async ({ exportModule, graphModule }) => {
-      const { tokenStylesheet } = await import(exportModule)
-      const { SceneGraph } = await import(graphModule)
+      const { tokenStylesheet } =
+        await window.__openPencilTestImport<typeof ExportModule>(exportModule)
+      const { SceneGraph } =
+        await window.__openPencilTestImport<typeof SceneGraphModule>(graphModule)
       const graph = new SceneGraph()
       graph.addCollection({
         id: 'theme',
@@ -41,7 +46,13 @@ export async function browserTokenStylesheet(page: Page) {
         defaultModeId: 'light',
         variableIds: []
       })
-      const add = (id: string, name: string, type: string, values: object, extra = {}) =>
+      const add = (
+        id: string,
+        name: string,
+        type: Variable['type'],
+        values: Variable['valuesByMode'],
+        extra = {}
+      ) =>
         graph.addVariable({
           id,
           name,
@@ -80,8 +91,8 @@ export async function browserTokenStylesheet(page: Page) {
       return { css, issues: issues.map((issue: { message: string }) => issue.message) }
     },
     {
-      exportModule: '/@id/@open-pencil/dom-css/export',
-      graphModule: '/@id/@open-pencil/scene-graph'
+      exportModule: '@open-pencil/dom-css/export',
+      graphModule: '@open-pencil/scene-graph'
     }
   )
 }
@@ -103,7 +114,8 @@ export async function browserRuntimeComputeStyles(
 
   return page.evaluate(
     async ({ designDocument, css, modulePath, computeOptions }) => {
-      const { createBrowserCSSRuntime } = await import(modulePath)
+      const { createBrowserCSSRuntime } =
+        await window.__openPencilTestImport<typeof BrowserRuntimeModule>(modulePath)
       const runtime = createBrowserCSSRuntime({ document: window.document })
       return runtime.computeStyles(designDocument, css, computeOptions)
     },
@@ -129,7 +141,8 @@ async function importedFirstLayer(page: Page, source: BrowserImportSource, cssTe
 
   return page.evaluate(
     async ({ from, css, modulePath }) => {
-      const { browserHTMLToSceneGraph, browserJSXToSceneGraph, jsx } = await import(modulePath)
+      const { browserHTMLToSceneGraph, browserJSXToSceneGraph, jsx } =
+        await window.__openPencilTestImport<typeof DOMCSSBrowserModule>(modulePath)
       const graph: SceneGraph =
         'html' in from
           ? await browserHTMLToSceneGraph(from.html, { cssText: css })
@@ -184,9 +197,10 @@ export async function publicBrowserTextNode(page: Page, html: string, cssText: s
 
   return page.evaluate(
     async ({ sourceHTML, css, modulePath }) => {
-      const { browserHTMLToSceneGraph } = await import(modulePath)
+      const { browserHTMLToSceneGraph } =
+        await window.__openPencilTestImport<typeof DOMCSSBrowserModule>(modulePath)
       const graph = await browserHTMLToSceneGraph(sourceHTML, { cssText: css })
-      return graph.getAllNodes().find((node: SceneNode) => node.type === 'TEXT')
+      return [...graph.getAllNodes()].find((node: SceneNode) => node.type === 'TEXT')
     },
     { sourceHTML: html, css: cssText, modulePath: DOM_CSS_BROWSER_MODULE }
   )
@@ -205,7 +219,7 @@ export async function computedStyleProperties(
   }, properties)
 }
 
-const CORE_HTML_LAYERS_MODULE = '/@id/@open-pencil/core/io/formats/html/layers'
+const CORE_HTML_LAYERS_MODULE = '@open-pencil/core/io/formats/html/layers'
 
 /** A layer of imported HTML, as the probes below report it. */
 export interface ImportedLayerSummary {
@@ -240,8 +254,10 @@ async function importInBrowser(
   await ensureAppPage(page)
   return page.evaluate(
     async ({ source, size, domModule, layersModule }) => {
-      const { browserHTMLToDesignDocument } = await import(domModule)
-      const { sceneGraphFromStyledHTML } = await import(layersModule)
+      const { browserHTMLToDesignDocument } =
+        await window.__openPencilTestImport<typeof DOMCSSBrowserModule>(domModule)
+      const { sceneGraphFromStyledHTML } =
+        await window.__openPencilTestImport<typeof LayersModule>(layersModule)
       const styled: DesignDocument = await browserHTMLToDesignDocument(source, {
         compute: { layout: true, viewport: size }
       })

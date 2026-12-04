@@ -1,3 +1,5 @@
+import type * as ResolverModule from '#core/text/resolver/index'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
@@ -38,16 +40,14 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
     const baked = store.renderer.buildTextPicture(node)
     if (!baked) throw new Error('Could not build baked text fixture')
     node.fontFamily = 'Unavailable Visual Test Face'
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/resolver/index.ts'))
-    if (!fontModuleURL) throw new Error('Active font resolver module not found')
-    void import(/* @vite-ignore */ fontModuleURL).then(({ fontFaceDemand, fontResolver }) => {
-      fontResolver.exhaust(fontFaceDemand(node.fontFamily, 'Regular', node.text))
-      store.requestRender()
-      return node.id
-    })
+    const fontModuleURL = '/packages/core/src/text/resolver/index.ts'
+    void window
+      .__openPencilTestImport<typeof ResolverModule>(fontModuleURL)
+      .then(({ fontFaceDemand, fontResolver }) => {
+        fontResolver.exhaust(fontFaceDemand(node.fontFamily, 'Regular', node.text))
+        store.requestRender()
+        return node.id
+      })
     node.textPicture = baked
     store.select([node.id])
     store.requestRender()

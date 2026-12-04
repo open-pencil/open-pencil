@@ -56,12 +56,8 @@ test('international text is correct on its first visible paint', async ({ page }
   const result = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     const pageId = store.state.currentPageId
@@ -255,12 +251,8 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
       text: ''
     })
     const nodeIds = [tool.id, typed.id]
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     fontManager.blockNodesUntilFontsResolve(store.graph, nodeIds)
@@ -289,12 +281,8 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
   const pending = await page.evaluate(async (nodeIds) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not found')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     return nodeIds.every((id) => fontManager.isNodeBlocked(store.graph, id))
@@ -305,12 +293,8 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
   const resolved = await page.evaluate(async ({ nodeIds, toolId, typedId }) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     const [cjk, arabic] = await Promise.all([
@@ -378,12 +362,8 @@ test('substituted fonts still request fallbacks for CJK text', async ({ page }) 
   const result = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     const cjk = await fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>

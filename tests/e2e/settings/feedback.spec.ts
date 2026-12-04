@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import type * as ModelsModule from '@/app/ai/models/index'
+import type * as AppModule from '@/app/settings/credentials/app'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function openSettings(page: Page) {
@@ -77,7 +80,7 @@ test('storage validates preferences and test credentials without saving', async 
 async function failCredentialWrites(page: Page) {
   return page.evaluateHandle(async () => {
     const path = '/src/app/settings/credentials/app.ts'
-    const { appCredentialServices } = await import(path)
+    const { appCredentialServices } = await window.__openPencilTestImport<typeof AppModule>(path)
     const original = appCredentialServices.manager.set
     appCredentialServices.manager.set = async () => {
       throw new Error('Test credential write failure')
@@ -219,7 +222,7 @@ test('the sole design-capable profile cannot be deleted even with other profiles
   await openSettings(page)
   const designId = await page.evaluate(async () => {
     const path = '/src/app/ai/models/index.ts'
-    const models = await import(path)
+    const models = await window.__openPencilTestImport<typeof ModelsModule>(path)
     const design = models.resolveAIModelRole('design')
     if (!design) throw new Error('Missing Design profile')
     const draft = models.createModelProfileDraft()

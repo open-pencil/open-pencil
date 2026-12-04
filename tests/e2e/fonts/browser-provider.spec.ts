@@ -8,7 +8,8 @@ test('loads document font families from the browser provider before rendering', 
   test.setTimeout(60_000)
   const result = await editor.page.evaluate(async () => {
     const coreTextURL = '/packages/core/src/text/index.ts'
-    const { fontManager }: { fontManager: FontManager } = await import(coreTextURL)
+    const { fontManager }: { fontManager: FontManager } =
+      await window.__openPencilTestImport(coreTextURL)
     fontManager.setOnlineFontProviders({
       google: false,
       fontsource: true,

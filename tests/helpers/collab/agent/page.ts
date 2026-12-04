@@ -7,7 +7,7 @@ export function startAgent(page: Page, pageName: string, x: number, y: number) {
   return page.evaluate(
     async ({ pageName, x, y }) => {
       const fixturePath = '/tests/helpers/collab/agent/browser.ts'
-      const fixture: typeof AgentFixture = await import(fixturePath)
+      const fixture: typeof AgentFixture = await window.__openPencilTestImport(fixturePath)
       return fixture.startTestAgent(pageName, x, y)
     },
     { pageName, x, y }

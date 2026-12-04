@@ -13,7 +13,7 @@ async function pageScripts(page: Page) {
   await new CanvasHelper(page).waitForInit()
   return page.evaluate(async () => {
     const pageURL = '/src/app/document/io/url/render/page.ts'
-    const render: typeof RenderPage = await import(pageURL)
+    const render: typeof RenderPage = await window.__openPencilTestImport(pageURL)
     return render.RENDER_SCRIPTS
   })
 }

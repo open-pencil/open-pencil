@@ -10,7 +10,8 @@ test('Fill instances wrap inside narrower parents after component synchronizatio
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const fixtureURL = '/tests/helpers/canvas/instance-sizing.ts'
-    const { createInstanceSizingScene }: typeof SizingFixture = await import(fixtureURL)
+    const { createInstanceSizingScene }: typeof SizingFixture =
+      await window.__openPencilTestImport(fixtureURL)
     const { boardId, componentId } = await createInstanceSizingScene(
       store.graph,
       store.state.currentPageId

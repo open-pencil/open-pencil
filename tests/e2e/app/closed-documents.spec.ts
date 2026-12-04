@@ -9,7 +9,7 @@ const FIXTURE = 'gold-preview.fig'
 async function openFixtureInNewTab(page: Page) {
   await page.evaluate(async (fixture) => {
     const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+    const tabs: typeof AppTabs = await window.__openPencilTestImport(tabsURL)
     const response = await fetch(`/__fixtures/${fixture}`)
     await tabs.openFileInNewTab(new File([await response.arrayBuffer()], fixture))
   }, FIXTURE)
@@ -26,7 +26,7 @@ async function openFixtureInNewTab(page: Page) {
 function activeTabRenderers(page: Page) {
   return page.evaluate(async () => {
     const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+    const tabs: typeof AppTabs = await window.__openPencilTestImport(tabsURL)
     return tabs.getActiveStore().canvasRenderers.length
   })
 }
@@ -55,7 +55,7 @@ test('documents closed in tabs are released', async ({ page }) => {
     await openFixtureInNewTab(page)
     await page.evaluate(async () => {
       const tabsURL = '/src/app/tabs/index.ts'
-      const tabs: typeof AppTabs = await import(tabsURL)
+      const tabs: typeof AppTabs = await window.__openPencilTestImport(tabsURL)
       const store = tabs.getActiveStore()
       const graphs = Reflect.get(window, '__closedGraphs') as WeakRef<object>[]
       graphs.push(new WeakRef(store.graph))

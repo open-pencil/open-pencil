@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test'
+import type * as VueModule from 'vue'
+
+import type * as IconButtonModule from '@/components/ui/button/IconButton.vue'
+import type * as AppSelectModule from '@/components/ui/select/AppSelect.vue'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 
@@ -9,12 +13,14 @@ for (const custom of [false, true]) {
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
     const fixture = await page.evaluateHandle(async (custom) => {
-      const vuePath = '/node_modules/.vite/deps/vue.js'
+      const vuePath = 'vue'
       const selectPath = '/src/components/ui/select/AppSelect.vue'
       const buttonPath = '/src/components/ui/button/IconButton.vue'
-      const { createApp, h, ref } = await import(vuePath)
-      const { default: AppSelect } = await import(selectPath)
-      const { default: IconButton } = await import(buttonPath)
+      const { createApp, h, ref } = await window.__openPencilTestImport<typeof VueModule>(vuePath)
+      const { default: AppSelect } =
+        await window.__openPencilTestImport<typeof AppSelectModule>(selectPath)
+      const { default: IconButton } =
+        await window.__openPencilTestImport<typeof IconButtonModule>(buttonPath)
       const value = ref('first')
       const disabled = ref(false)
       const host = document.createElement('div')

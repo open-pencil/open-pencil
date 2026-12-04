@@ -43,7 +43,7 @@ export function gradientDriver(page: () => Page) {
         const transform = node?.fills[0]?.gradientTransform
         if (!node || !transform) return null
         const geometryURL = '/packages/core/src/geometry/gradient.ts'
-        const geometry: typeof Geometry = await import(geometryURL)
+        const geometry: typeof Geometry = await window.__openPencilTestImport(geometryURL)
         const { start, end } = geometry.gradientHandles(
           'GRADIENT_LINEAR',
           transform,

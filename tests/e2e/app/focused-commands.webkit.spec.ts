@@ -12,7 +12,7 @@ type FocusedCommands = { runFocusedCommand: typeof runFocusedCommand }
 function runAsNativeMenu(id: EditorCommandId): Promise<string[]> {
   return editor.page.evaluate(async (id) => {
     const modulePath = '/src/app/shell/commands/focused.ts'
-    const commands: FocusedCommands = await import(modulePath)
+    const commands: FocusedCommands = await window.__openPencilTestImport(modulePath)
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const ran: string[] = []

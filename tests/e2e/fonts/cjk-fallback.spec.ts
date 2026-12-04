@@ -21,14 +21,11 @@ test('tool-created CJK text requests fallback through app font loading', async (
     if (!store) throw new Error('OpenPencil store not initialized')
 
     const appFontsURL = '/src/app/editor/fonts/index.ts'
-    const { ensureGraphFonts, loadFont }: typeof AppFonts = await import(appFontsURL)
+    const { ensureGraphFonts, loadFont }: typeof AppFonts =
+      await window.__openPencilTestImport(appFontsURL)
     await loadFont('Inter', 'Regular')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     const originalEnsureFallbackPack = fontManager.ensureFallbackPack.bind(fontManager)
@@ -85,12 +82,8 @@ test('CJK text waits for fallback fonts and repaints after they load', async ({ 
     const renderer = store.renderer
     const response = await fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf')
     const fallbackData = await response.arrayBuffer()
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
+    const fontModuleURL = '/packages/core/src/text/font/manager.ts'
+    const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
       fontManager: FontManager
     }
     const cjkFallbackFamilies = fontManager.getCJKFallbackFamilies()

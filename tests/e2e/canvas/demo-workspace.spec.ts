@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
@@ -16,7 +18,7 @@ async function openDemo(page: Page, tour: readonly number[]) {
 async function setAppTheme(page: Page, theme: 'dark' | 'light') {
   await page.evaluate(async (value) => {
     const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+    const themeModule = await window.__openPencilTestImport<typeof ThemeModule>(themeModulePath)
     themeModule.useAppTheme().setTheme(value)
   }, theme)
   await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)

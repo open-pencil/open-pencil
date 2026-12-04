@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import type * as ToolLoopModule from '@/app/ai/transports/tool-loop'
+
 /**
  * Replaces the chat transport with the app's own tool loop, driven by a scripted model, so
  * replies run real tools, edit the document, and save the conversation as in production.
@@ -9,7 +11,8 @@ import type { Page } from '@playwright/test'
 export async function injectToolLoopTransport(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const transportsPath = '/src/app/ai/transports/tool-loop.ts'
-    const { createToolLoopTransport } = await import(transportsPath)
+    const { createToolLoopTransport } =
+      await window.__openPencilTestImport<typeof ToolLoopModule>(transportsPath)
     const api = window.openPencil
     const store = api?.getStore?.()
     if (!api?.setChatTransport || !store) throw new Error('Chat transport override not available')
@@ -26,7 +29,7 @@ export async function injectToolLoopTransport(page: Page): Promise<void> {
 
     let calls = 0
     const model = {
-      specificationVersion: 'v4',
+      specificationVersion: 'v4' as const,
       provider: 'scripted',
       modelId: 'scripted',
       supportedUrls: {},

@@ -1,15 +1,17 @@
 import { expect, test } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`typography groups remain directly editable in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1200 })
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
     const id = await page.evaluate(async (mode) => {
       const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
+      const module = await window.__openPencilTestImport<typeof ThemeModule>(path)
       module.useAppTheme().setTheme(mode)
       const editor = window.openPencil?.getStore?.()
       if (!editor) throw new Error('Editor unavailable')

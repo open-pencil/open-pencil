@@ -1,5 +1,7 @@
 import { toUint8Array } from 'js-base64'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 test('completed responses release streaming parser history', async ({ configuredChat: chat }) => {
@@ -21,7 +23,7 @@ test('code blocks follow light and dark themes', async ({ configuredChat: chat }
 
   await chat.page.evaluate(async () => {
     const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+    const themeModule = await window.__openPencilTestImport<typeof ThemeModule>(themeModulePath)
     themeModule.useAppTheme().setTheme('light')
   })
   await chat.page.waitForFunction(() => document.documentElement.dataset.theme === 'light')

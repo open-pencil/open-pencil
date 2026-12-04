@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import type * as VueModule from 'vue'
+
+import type * as ChatMarkdownModule from '@/components/chat/ChatMarkdown.vue'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 
@@ -8,10 +11,12 @@ test('streaming words, lists, and code lines fade in and respect reduced motion 
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
   const fixture = await page.evaluateHandle(async () => {
-    const vuePath = '/node_modules/.vite/deps/vue.js'
+    const vuePath = 'vue'
     const markdownPath = '/src/components/chat/ChatMarkdown.vue'
-    const { createApp, h, ref, nextTick } = await import(vuePath)
-    const { default: ChatMarkdown } = await import(markdownPath)
+    const { createApp, h, ref, nextTick } =
+      await window.__openPencilTestImport<typeof VueModule>(vuePath)
+    const { default: ChatMarkdown } =
+      await window.__openPencilTestImport<typeof ChatMarkdownModule>(markdownPath)
     const content = ref('A paragraph.\n\n- First item\n')
     const mode = ref('streaming')
     const host = document.createElement('div')

@@ -1,3 +1,5 @@
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 
 const editor = useEditorSetup('/?test&no-chrome&no-rulers')
@@ -30,7 +32,7 @@ test('shows staged and determinate document loading progress in the existing can
   for (const appearance of ['light', 'dark'] as const) {
     await editor.page.evaluate(async (appearance) => {
       const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
+      const module = await window.__openPencilTestImport<typeof ThemeModule>(path)
       module.useAppTheme().setTheme(appearance)
     }, appearance)
     const mark = loader.locator('img')

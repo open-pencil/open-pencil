@@ -10,7 +10,7 @@ export function maskSceneDriver(page: () => Page) {
         const store = window.openPencil?.getStore?.()
         if (!store) throw new Error('OpenPencil store not initialized')
         const sceneURL = '/tests/helpers/canvas/masks/scene.ts'
-        const scenes: typeof MaskScenes = await import(sceneURL)
+        const scenes: typeof MaskScenes = await window.__openPencilTestImport(sceneURL)
         await scenes.MASK_SCENES[name](store.graph, store.state.currentPageId, (bytes) =>
           store.storeImage(bytes)
         )

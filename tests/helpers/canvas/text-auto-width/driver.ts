@@ -11,7 +11,7 @@ export function textAutoWidthDriver(page: () => Page) {
           throw new Error('OpenPencil store not initialized')
         }
         const sceneURL = '/tests/helpers/canvas/text-auto-width/scene.ts'
-        const scenes: typeof TextAutoWidthScenes = await import(sceneURL)
+        const scenes: typeof TextAutoWidthScenes = await window.__openPencilTestImport(sceneURL)
         scenes.createTextAutoWidthScene(store.graph, store.state.currentPageId)
         // Layers built on the graph skip the editor's text sizing; apply it as an edit would.
         for (const node of store.graph.getAllNodes()) {
