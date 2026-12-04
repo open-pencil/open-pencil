@@ -1,11 +1,5 @@
-import { vectorElement } from '@open-pencil/core/io'
+import { layerCode, type CodeFile, type CodeStyling } from '@open-pencil/core/io'
 import { selectionToJSXWithLayers } from '@open-pencil/design-jsx'
-import {
-  layerComponents,
-  layerMarkup,
-  type ComponentStyling,
-  type LayerComponent
-} from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
@@ -29,7 +23,7 @@ export function generatedDesignJSX(graph: SceneGraph, nodeIds: string[]): Genera
 }
 
 /** Each file of each component under a comment naming it, as a project would hold them. */
-function componentFiles(files: readonly LayerComponent['files'][number][]): GeneratedCode {
+function componentFiles(files: readonly CodeFile[]): GeneratedCode {
   const code = files
     .map(({ path, content }) => {
       const text = typeof content === 'string' ? content : new TextDecoder().decode(content)
@@ -42,22 +36,20 @@ function componentFiles(files: readonly LayerComponent['files'][number][]): Gene
 
 /**
  * Code generated for the selection that takes a moment to make: Vue and React components, as
- * the Storybook export generates them, and the same markup as HTML, images as the files they
- * would be written to rather than inlined. Each is styled with a stylesheet or with Tailwind.
+ * the Storybook export generates them, and the same markup as HTML, its stylesheet in a `<style>`
+ * and images left as the files they would be written to. Each is styled with a stylesheet or
+ * with Tailwind.
  */
 export async function generatedCodeAsync(
   source: AsyncCodeSource,
-  styling: ComponentStyling,
+  styling: CodeStyling,
   graph: SceneGraph,
   nodeIds: string[]
 ): Promise<GeneratedCode> {
-  if (source === 'html-css') {
-    const { html, css, layerIds } = await layerMarkup(graph, nodeIds, { vectorElement, styling })
-    // The stylesheet's own element comes first and draws no layer.
-    return css
-      ? { code: `<style>\n${css}\n</style>\n\n${html}`, layerIds: [null, ...layerIds] }
-      : { code: html, layerIds }
-  }
-  const components = await layerComponents(graph, nodeIds, source, { vectorElement, styling })
-  return componentFiles(components.flatMap((component) => component.files))
+  const framework = source === 'html-css' ? 'html' : source
+  const files = await layerCode(graph, nodeIds, { framework, styling })
+  if (framework !== 'html') return componentFiles(files)
+  const page = files.at(0)
+  if (!page || typeof page.content !== 'string') return { code: '', layerIds: [] }
+  return { code: page.content, layerIds: page.layerIds ?? [] }
 }

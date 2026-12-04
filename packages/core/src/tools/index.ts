@@ -64,6 +64,7 @@ export type {
   SpacingValue,
   TypographyStyle
 } from './analyze'
+export type { ExportCodeResult, ExportedCodeFile } from './codegen'
 export type {
   FindNodesResult,
   GetNodeResult,

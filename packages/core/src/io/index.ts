@@ -18,6 +18,15 @@ export {
 } from './formats'
 export { vectorElement } from './formats/html/vectors'
 export {
+  CODE_FRAMEWORKS,
+  CODE_STYLINGS,
+  layerCode,
+  type CodeFile,
+  type CodeFramework,
+  type CodeStyling,
+  type LayerCodeOptions
+} from './code'
+export {
   renderNodesToPPTX,
   type PPTXExportOptions,
   type PPTXExportStats,
