@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
 
 import { registerRawImports } from './tests/helpers/runner/raw-imports'
@@ -69,7 +71,6 @@ const appDefaults = {
 export default defineConfig({
   testDir: './tests',
   timeout: 15_000,
-  workers: 1,
   projects: [
     {
       ...appDefaults,
@@ -118,12 +119,18 @@ export default defineConfig({
       ? []
       : [
           {
-            command: `bun run dev --port ${appPort} --strictPort`,
+            // A bundled build loads a page in about a second; the development server sends
+            // thousands of modules a load, which several workers loading pages at once outrun.
+            // `--mode e2e` keeps the development build's test hooks and its automation server.
+            command: `bun run build:e2e && vite preview --mode e2e --port ${appPort} --strictPort`,
             cwd: import.meta.dirname,
             url: origin,
+            timeout: 180_000,
             env: {
               OPENPENCIL_DEV_ORIGIN: origin,
               OPENPENCIL_DEV_MCP_PORT: mcpPort,
+              // The build embeds the automation token the preview's automation server checks.
+              OPENPENCIL_DEV_TOKEN: randomUUID(),
               PORTLESS_URL: ''
             },
             reuseExistingServer: !process.env.CI && reuse === '1'

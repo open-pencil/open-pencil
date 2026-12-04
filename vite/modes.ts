@@ -79,6 +79,21 @@ const BUILD_MODES = {
     cloudSite: false,
     plugins: () => [metricsBrandPlugin((outDir) => resolve(outDir, '..'))]
   },
+  // `--mode e2e`: the editor as the browser tests load it, built in development mode
+  // (`build:e2e`) so the test hooks behind `import.meta.env.DEV` stay, and served by `vite preview`
+  // with the automation server beside it. Bundled, a page loads in about a second where the
+  // development server sends thousands of modules a load. Like that server, it registers no service
+  // worker, which would keep files between tests.
+  e2e: {
+    pages: { main: EDITOR_PAGE, presenter: PRESENTER_PAGE },
+    outDir: 'dist-e2e',
+    base: '/',
+    publicDir: true,
+    sourcemaps: false,
+    automation: true,
+    cloudSite: false,
+    plugins: () => [openPencilPwaPlugin({ disable: true })]
+  },
   // `--mode widget`: only the MCP document widget, as one HTML document with everything inside,
   // which a Cloud server serves to MCP Apps clients as the widget's resource.
   widget: {

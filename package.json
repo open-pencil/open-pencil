@@ -81,6 +81,7 @@
     "cloud:dev": "bun tools/dev/cloud/src/index.ts up",
     "cloud:dev:down": "bun tools/dev/cloud/src/index.ts down",
     "build": "bun run build:packages && bun run lint && vite build",
+    "build:e2e": "NODE_ENV=development vite build --mode e2e",
     "build:cloud": "vite build --mode cloud",
     "build:metrics": "vite build --mode metrics",
     "build:widget": "vite build --mode widget",

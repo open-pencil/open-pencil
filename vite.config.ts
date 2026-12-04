@@ -54,7 +54,7 @@ export default defineConfig(async ({ command, mode }) => {
         env.VITE_OPENPENCIL_OFFICIAL_CLOUD_URL ?? null
       ),
       __OPENPENCIL_LOCAL_AUTOMATION_TOKEN__: JSON.stringify(
-        automation ? localAutomationToken(command) : null
+        automation ? localAutomationToken(command, mode) : null
       ),
       __OPENPENCIL_LOCAL_AUTOMATION_URL__: JSON.stringify(automationRoute.browserURL),
       __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__: JSON.stringify(
@@ -77,7 +77,7 @@ export default defineConfig(async ({ command, mode }) => {
       openPencil({ inject: false }),
       Icons({ compiler: 'vue3', customCollections: { ai: aiIconCollection() } }),
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
-      automation ? openPencilAutomationPlugin(command, host) : undefined,
+      automation ? openPencilAutomationPlugin(command, mode, host) : undefined,
       vue(),
       ...build.plugins(),
       thirdPartyNoticesPlugin(__dirname, resolve(__dirname, outDir))
