@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.openpencil/mcp",
   "title": "OpenPencil",
-  "description": "Read, create, and edit designs in the running OpenPencil editor, and export them.",
+  "description": "Read, create, and edit designs in OpenPencil, locally or in OpenPencil Cloud, and export them.",
   "websiteUrl": "https://openpencil.dev/developers/mcp-server",
   "repository": {
     "url": "https://github.com/open-pencil/open-pencil",
@@ -40,6 +40,12 @@
           "choices": ["document", "selection"]
         }
       ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://cloud.openpencil.dev/mcp"
     }
   ]
 }
