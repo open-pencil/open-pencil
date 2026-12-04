@@ -147,6 +147,20 @@ describe('Cloud AI client', () => {
     expect(await requests[0]?.json()).toEqual(request)
   })
 
+  test('reads an image media type in any case and with parameters', async () => {
+    const client = createCloudServicesClient({
+      endpoint: 'https://services.example.com',
+      tokens: tokens('token').source,
+      fetch: async () =>
+        new Response(new Uint8Array([1]), {
+          headers: { 'Content-Type': 'Image/PNG; charset=binary' }
+        })
+    })
+    expect(
+      (await client.generateImage({ model: 'image', prompt: 'a paper crane' })).mediaType
+    ).toBe('image/png')
+  })
+
   test('an image request refused or answered with no image fails', async () => {
     const answering = (response: Response) =>
       createCloudServicesClient({
@@ -165,6 +179,11 @@ describe('Cloud AI client', () => {
     ).rejects.toMatchObject({ status: 502, code: undefined })
     await expect(
       answering(Response.json({ data: [] })).generateImage(request)
+    ).rejects.toBeInstanceOf(CloudServiceImageError)
+    await expect(
+      answering(
+        new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } })
+      ).generateImage(request)
     ).rejects.toBeInstanceOf(CloudServiceImageError)
   })
 

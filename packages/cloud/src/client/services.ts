@@ -16,6 +16,7 @@ import {
 } from '#cloud/contract'
 import { joinURL, withoutTrailingSlash } from 'ufo'
 import * as v from 'valibot'
+import MIMEType from 'whatwg-mimetype'
 
 /** Where a request gets the token it sends, and how it drops one the service refused. */
 export type CloudServicesTokenSource = {
@@ -149,9 +150,10 @@ export function createCloudServicesClient(options: CloudServicesClientOptions) {
         const body = v.safeParse(jsonBodySchema, await response.text())
         throw refused(response.status, body.success ? body.output : null)
       }
-      // Parameters such as `; charset` are not part of the media type.
+      // The essence is the type and subtype in lowercase, without parameters such as `charset`.
       const contentType = response.headers.get('Content-Type')
-      const mediaType = v.safeParse(imageMediaTypeSchema, contentType?.split(';')[0]?.trim())
+      const essence = contentType === null ? null : MIMEType.parse(contentType)?.essence
+      const mediaType = v.safeParse(imageMediaTypeSchema, essence)
       if (!mediaType.success) throw new CloudServiceImageError(contentType)
       return { bytes: new Uint8Array(await response.arrayBuffer()), mediaType: mediaType.output }
     }
