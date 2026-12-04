@@ -183,14 +183,16 @@ describe('components styled with Tailwind Variants', () => {
     expect(reactFill.filter((name) => name.startsWith('bg-'))).toEqual(['bg-[#DB2626]'])
   })
 
-  test('a utility a value overrides that the merge cannot tell apart is written by its property', async () => {
+  test('a value overriding what the merge cannot set it against keeps its prop variant', async () => {
     const { files, component } = await sfc.generate(chipSet(), 'tailwind-variants')
-    // `hidden` and `[display:revert]` would both survive the merge, so the cascade would choose.
-    expect(fileText(files, 'Chip.vue')).toContain("badge: '[display:none]")
-    const badge = async (props: Record<string, string>) =>
-      classLists(await sfc.render(component, props))[1]?.filter((name) => name.includes('display'))
-    expect(await badge({})).toEqual(['[display:none]'])
-    expect(await badge({ size: 'Large' })).toEqual(['[display:revert]'])
+    // The merge keeps both `hidden` and `[display:revert]`, and Tailwind writes the second first,
+    // so the large badge shows only by being the more specific rule, as in a stylesheet.
+    expect(fileText(files, 'Chip.vue')).toContain(
+      "badge: 'group-data-[size=Large]/chip:[display:revert]'"
+    )
+    const large = await sfc.render(component, { size: 'Large' })
+    expect(large).toContain('data-size="Large"')
+    expect(classLists(large)[1]).toContain('group-data-[size=Large]/chip:[display:revert]')
   })
 
   test('states the library sets stay Tailwind variants inside the slot a prop chooses', async () => {

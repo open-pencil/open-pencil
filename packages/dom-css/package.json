@@ -107,6 +107,7 @@
     "entities": "^9.0.0",
     "es-toolkit": "^1.53.2",
     "html-void-elements": "^3.0.0",
+    "mdn-data": "2.27.1",
     "parse5": "^8.0.1",
     "postcss-value-parser": "^4.2.0",
     "property-information": "^7.2.0",

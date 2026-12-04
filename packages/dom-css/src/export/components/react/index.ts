@@ -436,7 +436,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
   const taken = declaredNames(component)
-  const variants = componentVariants(component, styling, taken)
+  const variants = await componentVariants(component, styling, taken)
   const uses: MarkupUses = {
     component,
     classOf: classesOf(component, styling, variants),

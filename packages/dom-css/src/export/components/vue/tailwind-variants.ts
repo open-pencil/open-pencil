@@ -36,13 +36,13 @@ export interface ComponentVariants {
 }
 
 /** The component's `tv()` call, named apart from what its script declares; null unless styled so. */
-export function componentVariants(
+export async function componentVariants(
   component: ComponentModel,
   styling: ComponentStyling,
   taken: Set<string>
-): ComponentVariants | null {
+): Promise<ComponentVariants | null> {
   if (styling !== 'tailwind-variants') return null
-  const tv = tailwindVariants(component)
+  const tv = await tailwindVariants(component)
   return {
     tv,
     name: claimName(variantsName(component), taken),

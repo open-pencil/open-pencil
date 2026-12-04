@@ -1,6 +1,7 @@
 import { splitWhitespace } from '#dom-css/export/html'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { compact } from 'es-toolkit/array'
+import { omit } from 'es-toolkit/object'
 import { twirl } from 'twirlwind'
 
 import { appendAll } from '@open-pencil/std/arrays'
@@ -44,42 +45,88 @@ function variant(condition: StateCondition, group: string | null, held = false):
   return `${on('not-data-disabled')}${valid}${on(condition.state === 'hover' ? 'hover' : 'active')}`
 }
 
+/** Options for writing utilities, and whether to read the declarations each one writes. */
+type WrittenOptions = StateTailwindOptions & { declarations?: boolean }
+
+/** A declaration a utility writes. */
+export interface UtilityDeclaration {
+  property: string
+  value: string
+}
+
 /**
- * A utility a layer takes, behind its variants, with the declaration it writes when it writes
- * one, so a caller can tell which utilities set the same property.
+ * A utility a layer takes, behind its variants, with the declarations it writes when asked for,
+ * so a caller can tell which utilities set the same property.
  */
 export interface StateUtility {
   /** The utility with its variants, such as `hover:bg-white`. */
   className: string
+  /** The utility alone, such as `bg-white`. */
+  bare: string
   /** Its variants, such as `hover:`. */
   prefix: string
-  /** The declaration it writes; none for a group's name. */
-  declaration?: { property: string; value: string }
+  /**
+   * Its variants with those of the lifted props it was kept apart by, as Tailwind styling
+   * writes it, such as `data-[size=large]:hover:`.
+   */
+  withProps: string
+  /** The declarations it writes, several for one folding longhands such as `p-0`; none for a group's name or when not asked for. */
+  declarations: UtilityDeclaration[]
 }
 
 /** A group's name, which writes no declaration. */
-const groupName = (name: string): StateUtility => ({ className: `group/${name}`, prefix: '' })
+const groupName = (name: string): StateUtility => ({
+  className: `group/${name}`,
+  bare: `group/${name}`,
+  prefix: '',
+  withProps: '',
+  declarations: []
+})
+
+const cssText = (style: DesignStyleDeclaration) =>
+  Object.entries(style)
+    .map(([property, value]) => `${property}: ${value}`)
+    .join('; ')
+
+const classesOf = (style: DesignStyleDeclaration, options: StateTailwindOptions) => {
+  const css = cssText(style)
+  return css
+    ? splitWhitespace(twirl(css, { theme: { variables: options.themeVariables ?? [] } }))
+    : []
+}
+
+/**
+ * The declarations each class writes: those without which twirl no longer writes it, as a class
+ * folding several longhands, such as `p-0` for four sides, goes when any of them does.
+ */
+function writtenBy(
+  style: DesignStyleDeclaration,
+  classes: readonly string[],
+  options: StateTailwindOptions
+): Map<string, UtilityDeclaration[]> {
+  const written = new Map(classes.map((name) => [name, [] as UtilityDeclaration[]]))
+  for (const [property, value] of Object.entries(style)) {
+    const without = new Set(classesOf(omit(style, [property]), options))
+    for (const name of classes)
+      if (!without.has(name)) written.get(name)?.push({ property, value: String(value) })
+  }
+  return written
+}
 
 function utilities(
   style: DesignStyleDeclaration,
-  options: StateTailwindOptions,
-  prefix = ''
+  options: WrittenOptions,
+  prefix = '',
+  withProps = prefix
 ): StateUtility[] {
-  const css = Object.entries(style)
-    .map(([property, value]) => `${property}: ${value}`)
-    .join('; ')
-  if (!css) return []
-  const converted = twirl.convert(css, { theme: { variables: options.themeVariables ?? [] } })
-  const declarations = new Map(
-    [...converted.exact, ...converted.arbitrary].map((declaration) => [
-      declaration.className,
-      { property: declaration.property, value: declaration.value }
-    ])
-  )
-  return splitWhitespace(converted.className).map((utility) => ({
+  const classes = classesOf(style, options)
+  const written = options.declarations ? writtenBy(style, classes, options) : null
+  return classes.map((utility) => ({
     className: `${prefix}${utility}`,
+    bare: utility,
     prefix,
-    declaration: declarations.get(utility)
+    withProps,
+    declarations: written?.get(utility) ?? []
   }))
 }
 
@@ -120,7 +167,7 @@ function elementUtilities(
   node: StateElement,
   groups: Groups,
   isRoot: boolean,
-  options: StateTailwindOptions,
+  options: WrittenOptions,
   lifted: (condition: PropCondition) => boolean
 ): ElementUtilities {
   const anchor = groups.anchors.get(node)
@@ -139,17 +186,21 @@ function elementUtilities(
     const isLifted = (condition: StateCondition): condition is PropCondition =>
       condition.type === 'prop' && lifted(condition)
     const tested = rule.conditions.filter(isLifted)
-    const prefix = [
-      ...rule.conditions
-        .filter((condition) => !isLifted(condition))
-        .map((condition) =>
+    const prefixOf = (conditions: StateCondition[]) =>
+      [
+        ...conditions.map((condition) =>
           condition.type === 'state' ? variant(condition, group, held) : variant(condition, props)
         ),
-      ...(rule.pseudo
-        ? [rule.pseudo === 'placeholder' ? 'placeholder:' : `[&::${rule.pseudo}]:`]
-        : [])
-    ].join('')
-    const ruled = utilities(rule.style, options, prefix)
+        ...(rule.pseudo
+          ? [rule.pseudo === 'placeholder' ? 'placeholder:' : `[&::${rule.pseudo}]:`]
+          : [])
+      ].join('')
+    const ruled = utilities(
+      rule.style,
+      options,
+      prefixOf(rule.conditions.filter((condition) => !isLifted(condition))),
+      prefixOf(rule.conditions)
+    )
     if (tested.length === 0) appendAll(base, ruled)
     else byProps.push({ props: tested, utilities: ruled })
   }
@@ -197,10 +248,12 @@ export function stateTailwindUtilities(
   const root = cssName(styles.name, 'component')
   const groups = { root, anchors: anchorGroups(styles.root, root), portal: styles.portal }
   const lifted = options.lifted ?? (() => false)
+  // Only a caller that lifts props merges the utilities, and needs what each one writes.
+  const written = { ...options, declarations: options.lifted !== undefined }
   const found = new Map<StateElement, ElementUtilities>()
   const visit = (node: StateNode, isRoot: boolean) => {
     if (node.type === 'text') return
-    found.set(node, elementUtilities(node, groups, isRoot, options, lifted))
+    found.set(node, elementUtilities(node, groups, isRoot, written, lifted))
     for (const child of node.children) visit(child, false)
   }
   visit(styles.root, true)

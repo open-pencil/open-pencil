@@ -537,7 +537,7 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     'disabled',
     'invalid'
   ])
-  const variants = componentVariants(component, styling, taken)
+  const variants = await componentVariants(component, styling, taken)
   const uses: TemplateUses = {
     component,
     classAttribute: classAttributes(component, styling, variants),

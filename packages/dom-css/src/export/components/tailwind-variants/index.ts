@@ -14,7 +14,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 import type { ComponentModel, VariantProp } from '../model'
 import { shaderElements } from '../shaders'
 import { SHADER_UTILITIES } from '../styling'
-import { mergeLikeCascade, type SlotBucket } from './merge'
+import { emittedProperties, loadLonghands, mergeLikeCascade, type SlotBucket } from './merge'
 
 /** The `tv()` call a component's classes come from, and how its markup reaches them. */
 export interface TailwindVariants {
@@ -79,13 +79,21 @@ const compoundKey = (props: readonly PropCondition[]) =>
  * Reka and Radix set stay Tailwind variants in the slots, since the browser and the library
  * apply them, not the props.
  */
-export function tailwindVariants(component: ComponentModel): TailwindVariants {
+export async function tailwindVariants(component: ComponentModel): Promise<TailwindVariants> {
   const byProperty = new Map(component.props.map((prop) => [prop.property, prop]))
   const order = new Map(component.props.map((prop, index) => [prop.property, index]))
   const utilities = stateTailwindUtilities(component.styles, {
     lifted: (condition) => byProperty.has(condition.name)
   })
   const { readable, slots } = slotNames(component)
+  const [longhands, emitted] = await Promise.all([
+    loadLonghands(),
+    emittedProperties(
+      [...utilities.values()].flatMap(({ base, byProps }) =>
+        [...base, ...byProps.flatMap((rule) => rule.utilities)].map((utility) => utility.bare)
+      )
+    )
+  ])
 
   const base = new Map<string, SlotBucket>()
   const variants = new Map<string, Map<string, Map<string, SlotBucket>>>()
@@ -123,7 +131,9 @@ export function tailwindVariants(component: ComponentModel): TailwindVariants {
         base.get(slot),
         ...ordered.flatMap(([, values]) => [...values.values()].map((bySlot) => bySlot.get(slot))),
         ...[...compounds.values()].map(({ bySlot }) => bySlot.get(slot))
-      ])
+      ]),
+      longhands,
+      emitted
     )
 
   // A prop that changes no utility is left out; a prop that does lists every option, so the

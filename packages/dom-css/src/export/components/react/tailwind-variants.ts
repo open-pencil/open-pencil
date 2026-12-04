@@ -38,14 +38,14 @@ const UI = es.parseModule('const $ui = $variants()')
 const PROPS_UI = es.parseModule('const $ui = $variants($props)')
 
 /** The component's `tv()` call, named apart from what its module declares; null unless styled so. */
-export function componentVariants(
+export async function componentVariants(
   component: ComponentModel,
   styling: ComponentStyling,
   taken: Set<string>
-): ComponentVariants | null {
+): Promise<ComponentVariants | null> {
   if (styling !== 'tailwind-variants') return null
   return {
-    tv: tailwindVariants(component),
+    tv: await tailwindVariants(component),
     name: claimName(variantsName(component), taken),
     ui: claimName('ui', taken)
   }
