@@ -24,6 +24,16 @@ interface ReaderState {
   complete?: true
 }
 const states = new WeakMap<SceneGraph, ReaderState>()
+/** Stops the population worker loading this graph's pages, while one does. */
+const workerStops = new WeakMap<SceneGraph, () => void>()
+
+/**
+ * Registers how to stop the population worker loading `graph`'s pages. Both readers would name
+ * the layers they build alike, so a reader opened on this thread stops the worker first.
+ */
+export function registerReaderWorkerStop(graph: SceneGraph, stop: () => void): void {
+  workerStops.set(graph, stop)
+}
 
 export function registerReaderRecovery(
   graph: SceneGraph,
@@ -175,13 +185,19 @@ export function updateReaderRecovery(graph: SceneGraph, checkpoint: FigSessionCh
 
 export function releaseReaderRecovery(graph: SceneGraph): void {
   states.delete(graph)
+  workerStops.delete(graph)
 }
 
-/** The live session, opened on this thread from the checkpoint once a worker has stopped loading. */
+/**
+ * The live session on this thread, opened from the checkpoint. The worker stops loading first:
+ * both readers would carry on from that checkpoint and give the layers they build the same IDs.
+ */
 function liveReaderSession(
   graph: SceneGraph,
   state: ReaderState
 ): ReturnType<typeof createFigDocumentSession> {
+  workerStops.get(graph)?.()
+  workerStops.delete(graph)
   if (!state.session) {
     if (!state.checkpoint || !state.bytes) throw new Error('Missing reader checkpoint')
     state.session = createFigDocumentSession(state.bytes, readerSessionOptions(state.diagnostics), {
