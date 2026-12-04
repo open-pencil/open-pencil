@@ -1,8 +1,9 @@
-import { computed, ref, type ComputedRef } from 'vue'
+import { computed, ref, type ComputedRef, type Ref } from 'vue'
 
 import { AI_MODEL_ROLES, type AIModelRole } from '@/app/ai/models/types'
 
 import {
+  type AgentImageInput,
   planConnections,
   roleChoiceKey,
   roleOptions,
@@ -14,12 +15,13 @@ import {
 /** The person's model choices per role on top of the recommended plan. */
 export function useOnboardingRoles(
   recommended: ComputedRef<OnboardingPlan>,
-  configured: PlannedModel[]
+  configured: PlannedModel[],
+  agentImages: Readonly<Ref<AgentImageInput>>
 ) {
   const choices = ref<Partial<Record<AIModelRole, string>>>({})
 
   function options(role: AIModelRole): PlannedRole[] {
-    return roleOptions(role, recommended.value, configured)
+    return roleOptions(role, recommended.value, configured, agentImages.value)
   }
 
   function chosen(role: AIModelRole): PlannedRole {
