@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuPortal, PopoverContent, PopoverPortal } from 'reka-ui'
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { CommentThread } from '@open-pencil/scene-graph'
@@ -64,7 +64,14 @@ const draftCls = usePopoverUI({ content: ui.draftCard() })
 const { activeThreadId, draft, showOnCanvas, listShowResolved } = comments
 const commenting = computed(() => store.state.activeTool === 'COMMENT')
 
-const draftText = ref('')
+const draftText = comments.draftText
+/** The open thread's unsent reply, kept with this tab while another is in front. */
+const replyText = computed({
+  get: () => (activeThreadId.value ? comments.replyDraft(activeThreadId.value).value : ''),
+  set: (text: string) => {
+    if (activeThreadId.value) comments.replyDraft(activeThreadId.value).value = text
+  }
+})
 const draftComposer = useTemplateRef<{ focus: () => void }>('draftComposer')
 const threadCard = useTemplateRef<{ focus: () => void }>('threadCard')
 
@@ -334,6 +341,7 @@ function closeCard() {
           <CommentThreadCard
             v-else-if="activePin"
             ref="threadCard"
+            v-model:reply="replyText"
             :thread="activePin.thread"
             :read-only="!canComment"
             :mentionable="comments.mentionable"

@@ -13,6 +13,7 @@ import { changePreviewSize } from '@/app/ai/chat/preferences'
 import type { ChatInstance } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import { clearTurns, revertTurn, turnEdits, undoToReport } from '@/app/ai/reply/turns'
+import { followTurnUndo } from '@/app/ai/reply/undo'
 import { createAITools, endRun, startRun } from '@/app/ai/tools'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -114,6 +115,8 @@ function submission(
   ensureChat: () => Promise<ChatInstance | null> = async () => chat,
   current = shallowRef<ChatInstance | null>(chat)
 ) {
+  // The document's chat keeps the marks, which the panel's submission does not.
+  followTurnUndo({ chat: current })
   return useChatSubmission({
     chat: current,
     ensureChat,

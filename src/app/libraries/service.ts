@@ -156,18 +156,18 @@ export class LibraryService implements ComponentCatalog {
     return this.#summaries.value
   }
 
-  async listComponents(input: {
-    name?: string
-    libraryId?: string
-    enabledOnly?: boolean
-  }): Promise<EnabledLibraryAsset[]> {
+  /** The components, as `editor` has their libraries enabled; by default the last one read. */
+  async listComponents(
+    input: Parameters<ComponentCatalog['listComponents']>[0],
+    editor: EditorStore | null = this.#activeEditor
+  ): Promise<EnabledLibraryAsset[]> {
     const normalizedName = input.name?.trim().toLowerCase()
     const libraries = await this.#catalog.listLibraries()
     const assets: EnabledLibraryAsset[] = []
     for (const summary of libraries) {
       if (input.libraryId && input.libraryId !== summary.libraryId) continue
       const revision = await this.#getRevision(summary.libraryId, summary.latestRevisionId)
-      const binding = this.#activeEditor?.graph.enabledLibraries.get(summary.libraryId)
+      const binding = editor?.graph.enabledLibraries.get(summary.libraryId)
       if (input.enabledOnly && !binding?.enabled) continue
       appendAll(
         assets,
@@ -210,9 +210,9 @@ export class LibraryService implements ComponentCatalog {
   }
 
   async insertComponent(
-    input: ComponentCatalogInsertInput
+    input: ComponentCatalogInsertInput,
+    editor: EditorStore | null = this.#activeEditor
   ): Promise<{ id: string; componentId: string }> {
-    const editor = this.#activeEditor
     if (!editor) throw new Error('No active editor is bound to the library catalog')
     const revisionId =
       input.revisionId ?? editor.graph.enabledLibraries.get(input.libraryId)?.revisionId

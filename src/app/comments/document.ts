@@ -52,7 +52,11 @@ export function setCommentsKeptElsewhere(store: EditorStore, kept: KeptComments 
  */
 export function followDocumentComments(
   storeRef: Ref<EditorStore | undefined>,
-  onDocumentChange: () => void
+  /**
+   * Another document's comments show: `from` is the one left, when another tab came to the front
+   * rather than the same tab's document being replaced.
+   */
+  onDocumentChange: (change: { from: EditorStore | null; to: EditorStore | null }) => void
 ) {
   const threads = ref<CommentThread[]>([])
   // Where each pinned thread's layer last put it, kept as layers change rather than as pins are
@@ -138,9 +142,9 @@ export function followDocumentComments(
     )
   }
 
-  function replaceDocument() {
+  function replaceDocument(from: EditorStore | null = null) {
     lastSeen.clear()
-    onDocumentChange()
+    onDocumentChange({ from, to: bound })
     show(bound ? readComments(bound.graph) : [])
   }
 
@@ -148,8 +152,9 @@ export function followDocumentComments(
     if ((store ?? null) === bound) return
     unsubscribe?.()
     unsubscribe = null
+    const from = bound
     bound = store ?? null
-    replaceDocument()
+    replaceDocument(from)
     if (!store) return
     const stops = [
       // Comments change on the document node: here, from a collaborator, or by a tool.
@@ -163,7 +168,7 @@ export function followDocumentComments(
         if (node.parentId === null) queueMicrotask(() => show(readComments(store.graph)))
       }),
       store.onEditorEvent('node:deleted', (id) => queueMicrotask(() => detachFromLayer(id))),
-      store.onEditorEvent('graph:replaced', replaceDocument)
+      store.onEditorEvent('graph:replaced', () => replaceDocument())
     ]
     unsubscribe = () => {
       for (const stop of stops) stop()

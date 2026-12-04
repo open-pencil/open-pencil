@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuTrigger } from 'reka-ui'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import type { CommentThread } from '@open-pencil/scene-graph'
 import { liveReplies } from '@open-pencil/scene-graph/comments'
@@ -46,7 +46,8 @@ const messages = useMessages('comments')
 const common = useMessages('common')
 const menuCls = useMenuUI({ content: 'min-w-40' })
 const ui = comments()
-const replyText = ref('')
+/** The unsent reply, which the owner keeps while the card is closed or its tab in the back. */
+const replyText = defineModel<string>('reply', { default: '' })
 const composer = useTemplateRef<{ focus: () => void }>('composer')
 const replies = computed(() => liveReplies(thread))
 const deletable = (replyId: string) => canDeleteReply?.(replyId) ?? true

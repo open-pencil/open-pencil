@@ -3,17 +3,15 @@ import { computed } from 'vue'
 
 import { agentModeKind } from '@/app/ai/agents/acp/modes'
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
-import {
-  chatAgentChoices,
-  chatAgentID,
-  chatAgentOptions,
-  chooseAgentOption
-} from '@/app/ai/chat/thinking'
+import { useChatChoices } from '@/app/ai/chat/document'
+import { chatAgentID } from '@/app/ai/chat/thinking'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { chatAgentTheme, chatProfileTheme } from '../ui'
 import ChatAgentModeIcon from './ChatAgentModeIcon.vue'
+
+const { chatAgentChoices, chatAgentOptions, chooseAgentOption } = useChatChoices()
 
 /**
  * How the Design agent works on the next message, such as Claude Code's Plan: the mode's icon and

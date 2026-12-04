@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import type { AgentChoices, AgentModelChoices } from '@/app/ai/agents/acp/options'
-import { agentSessionChoices, chatAgentChoices, chooseAgentOptions } from '@/app/ai/chat/thinking'
+import { provideChatChoices } from '@/app/ai/chat/document'
+import { createChatChoices } from '@/app/ai/chat/thinking'
 import {
   modelSettingsSnapshot,
   replaceAIModelSettings,
@@ -13,6 +14,10 @@ import {
 import ChatAgentAccess from './ChatAgentAccess.vue'
 import ChatAgentModelMenu from './ChatAgentModelMenu.vue'
 import ChatAgentModeSelect from './ChatAgentModeSelect.vue'
+
+/** The controls' chat, whose choices each story starts from the agent's own. */
+const { agentSessionChoices, chatAgentChoices, chooseAgentOptions, ...chatChoices } =
+  createChatChoices()
 
 /** What Codex offers: its thinking levels, its sandbox presets as access, and Plan as its mode. */
 const CODEX: AgentModelChoices = {
@@ -170,7 +175,15 @@ const meta = {
   },
   render: (args) => ({
     components: { ChatAgentAccess, ChatAgentModelMenu, ChatAgentModeSelect },
-    setup: () => ({ args, codex: (args.agent ?? 'codex') === 'codex' }),
+    setup: () => {
+      provideChatChoices({
+        ...chatChoices,
+        agentSessionChoices,
+        chatAgentChoices,
+        chooseAgentOptions
+      })
+      return { args, codex: (args.agent ?? 'codex') === 'codex' }
+    },
     template: `
       <div class="rounded-xl bg-input p-2" :style="{ width: args.width }">
         <div data-slot="agent-controls" class="@container flex min-w-0 items-center gap-0.5">

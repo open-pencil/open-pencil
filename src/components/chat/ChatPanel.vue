@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import type { Chat } from '@ai-sdk/vue'
-import type { UIMessage } from 'ai'
-import { computed, provide, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, provide, useTemplateRef, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -10,14 +8,8 @@ import { isAttachableImageFile, revokeImagePreviewURL } from '@/app/ai/attachmen
 import { useChatContext } from '@/app/ai/chat/compaction/limits'
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { useChatCompaction } from '@/app/ai/chat/compaction/use'
+import { documentChat, provideDocumentChat } from '@/app/ai/chat/document'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
-import {
-  clearQueuedMessages,
-  enqueueMessage,
-  queuedMessages,
-  removeQueuedMessage,
-  takeNextMessage
-} from '@/app/ai/chat/queue'
 import { leadingCommand, type LeadingCommand } from '@/app/ai/chat/references/command'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
@@ -36,11 +28,10 @@ import {
 import { useChatReview } from '@/app/ai/review/use'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { cloudBillingURL } from '@/app/cloud/integration'
-import { getActiveEditorStore, getActiveEditorStoreOrNull } from '@/app/editor/active-store'
+import { useEditorStore } from '@/app/editor/active-store'
 import { useDateFormat } from '@/app/i18n/date'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { openExternalLink, toast } from '@/app/shell/ui'
-import { activeTab } from '@/app/tabs'
 import ChatContextMeter from '@/components/chat/ChatContextMeter.vue'
 import ChatContextWarning from '@/components/chat/ChatContextWarning.vue'
 import ChatCreditBalance from '@/components/chat/ChatCreditBalance.vue'
@@ -59,25 +50,27 @@ import { useImageDrop } from '@/components/ui/drop/useImageDrop'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 
-const {
-  isConfigured,
-  ensureChat,
-  compactAgent,
-  history,
-  chatFailure,
-  clearChatFailure,
-  providerID
-} = useAIChat()
+const { isConfigured, providerID } = useAIChat()
+/**
+ * The chat of this tab's document, which outlives the panel: a reply goes on while another tab is
+ * in front, and this panel picks it up again when the tab comes back.
+ */
+const store = useEditorStore()
+const documentChatState = documentChat(store)
+provideDocumentChat(documentChatState)
+const { history, session, queue, chat } = documentChatState
+const { ensureChat } = history
+const { compactAgent, failure: chatFailure, clearFailure: clearChatFailure } = session
+const { queuedMessages, removeQueuedMessage, enqueueMessage, takeNextMessage } = queue
 const ai = useMessages('ai')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
-const chat = shallowRef<Chat<UIMessage> | null>(null)
 const compaction = useChatCompaction({ chat, ensureChat, flush: history.flush, compactAgent })
 const review = useChatReview({
   chat,
   ensureChat,
-  store: getActiveEditorStoreOrNull,
+  store: () => store,
   generation: () => viewGeneration,
   flush: history.flush
 })
@@ -86,7 +79,7 @@ const submission = useChatSubmission({
   ensureChat,
   flush: history.flush,
   clearFailure: clearChatFailure,
-  getEditor: getActiveEditorStore,
+  getEditor: () => store,
   messages: computed(() => ({
     openSettings: ai.value.openProviderSettingsAction,
     requestFailed: ai.value.chatRequestFailed,
@@ -261,7 +254,7 @@ const historyOptions = computed(() => {
   if (current && !rows.some((row) => row.id === current.id)) rows.unshift(current)
   return rows.map((conversation) => ({
     ...conversation,
-    available: conversation.documentId === chatDocumentId(getActiveEditorStore())
+    available: conversation.documentId === chatDocumentId(store)
   }))
 })
 const agentHistoryReadOnly = computed(
@@ -288,7 +281,7 @@ async function historyAction(action: () => Promise<unknown>) {
       // way, after it opened another, has left too; a switch that failed before keeps them.
       if (switched || history.current.value?.id !== left) {
         chat.value = null
-        clearQueuedMessages()
+        queue.clearQueuedMessages()
       } else if (status.value === 'ready') {
         // The stopped reply may have ended while the switch held the queue, which then waits
         // for no reply to end.
@@ -439,11 +432,11 @@ function failureAction(failedId: string | undefined): { label: string; run: () =
     ? { label: ai.value.openProviderSettingsAction, run: () => openSettingsDialog('ai') }
     : { label: ai.value.retryRequest, run: () => retryFailed(failedId) }
 }
+// The document reopening or loading again, as after a reload of its file; the panel belongs to
+// this tab, so another tab coming to the front unmounts it instead and leaves the chat running.
 watch(
-  () => [activeTab.value?.id, activeTab.value?.store.state.preparation] as const,
-  async ([tabId, preparation], [previousTabId]) => {
-    // Another tab's waiting messages never go to this one, even one that opens still preparing.
-    if (tabId !== previousTabId) clearQueuedMessages()
+  () => store.state.preparation,
+  async (preparation) => {
     if (preparation) {
       viewGeneration++
       submission.cancel()
@@ -452,7 +445,6 @@ watch(
     const generation = ++viewGeneration
     const conversationId = history.current.value?.id
     submission.cancel()
-    if (tabId !== previousTabId) chat.value = null
     try {
       await history.initialize()
     } catch {
@@ -468,6 +460,11 @@ watch(
     }
   }
 )
+
+// A reply that ended while the tab was in the back leaves its waiting messages to send now.
+onMounted(() => {
+  if (status.value === 'ready' && submission.sending.value === null) sendNextQueued()
+})
 
 function handleStop() {
   submission.stop()

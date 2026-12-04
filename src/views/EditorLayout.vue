@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { onMounted, onScopeDispose, onUnmounted } from 'vue'
+import { onMounted, onScopeDispose, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { provideLibraryAssetSource } from '@open-pencil/vue/controls/library-assets'
@@ -26,7 +26,7 @@ import { scheduleStartupUpdateCheck } from '@/app/shell/updater/check'
 import { useWebUpdates } from '@/app/shell/updater/web'
 import { openSaveTo } from '@/app/storage/save-to/session'
 import { kickSyncEngine } from '@/app/storage/sync'
-import { prepareForReload } from '@/app/tabs'
+import { activeTab, prepareForReload } from '@/app/tabs'
 import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
@@ -59,6 +59,13 @@ useAutosaveFeedback()
 useRestartApprovals()
 useWebUpdates()
 startRecoverySession()
+// A field still being typed in, such as a number or a layer name, commits to its own document
+// before another tab's workspace replaces it; a click on the tab blurs it, a shortcut does not.
+watch(
+  () => activeTab.value?.id,
+  () => commitFocusedField(),
+  { flush: 'sync' }
+)
 useEventListener(window, 'pagehide', () => {
   // A field still being typed in, such as a slide's notes, writes what it shows first.
   commitFocusedField()

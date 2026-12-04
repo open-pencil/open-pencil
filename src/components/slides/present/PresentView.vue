@@ -96,6 +96,9 @@ watch(isFullscreen, (full) => {
 })
 onUnmounted(() => {
   if (isFullscreen.value) exit().catch(noop)
+  // Another tab came to the front mid-deck: the deck ends, as the presenter window is told,
+  // rather than coming back without the gesture full screen needs.
+  if (store.state.presentation) store.stopPresenting()
 })
 
 const NEXT_KEYS = new Set(['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'])
