@@ -106,7 +106,7 @@ export async function layerMarkup(
     const name = claimName(styles.name, taken, { separator: ' ' })
     const named = { ...styles, name }
     const sheet =
-      options.styling === 'tailwind'
+      options.styling && options.styling !== 'css'
         ? { document: stateStylesToTailwind(named), css: '' }
         : await stateStylesToCSS(named)
     html.push(serializeHTML(sheet.document, { indent: true }))

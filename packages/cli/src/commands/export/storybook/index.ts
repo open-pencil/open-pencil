@@ -21,6 +21,7 @@ import {
   type StorybookFile,
   type StorybookFramework
 } from '@open-pencil/dom-css'
+import type { ComponentStyling } from '@open-pencil/dom-css/export'
 import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 
@@ -44,7 +45,10 @@ interface StorybookArgs {
   'page-id'?: string
   node?: string
   framework: string
-  /** `tailwind` styles Vue and React components with utilities rather than a stylesheet. */
+  /**
+   * `tailwind` styles Vue and React components with utilities rather than a stylesheet, and
+   * `tailwind-variants` chooses them by the variant props with Tailwind Variants.
+   */
   css: string
   'design-images': boolean
   'font-policy': string
@@ -170,7 +174,7 @@ async function writeStories(
   const source = toPosix(relative(outputDir, resolve(file)))
   const files = await exportStorybook(graph, {
     framework,
-    styling: args.css === 'tailwind' ? 'tailwind' : 'css',
+    styling: STORYBOOK_STYLINGS[args.css] ?? 'css',
     pageId,
     plan: rules ? storyPlan(rules) : undefined,
     fonts: args.fonts === 'none' ? undefined : storyFonts,
@@ -278,6 +282,13 @@ function outputFor(args: StorybookArgs, file: string): string {
 }
 
 /** An editor saves a file in a few writes; it is exported once they stop for this long. */
+/** `--css` values and how each styles Vue and React components. */
+const STORYBOOK_STYLINGS: Partial<Record<string, ComponentStyling>> = {
+  inline: 'css',
+  tailwind: 'tailwind',
+  'tailwind-variants': 'tailwind-variants'
+}
+
 const SAVE_SETTLE_MS = 200
 
 export async function exportStorybookFromFile(args: StorybookArgs): Promise<void> {
@@ -298,8 +309,10 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     )
     process.exit(1)
   }
-  if (args.css !== 'inline' && args.css !== 'tailwind') {
-    printError(`Invalid Storybook CSS output "${args.css}". Use inline or tailwind.`)
+  if (!Object.hasOwn(STORYBOOK_STYLINGS, args.css)) {
+    printError(
+      `Invalid Storybook CSS output "${args.css}". Use ${Object.keys(STORYBOOK_STYLINGS).join(', ')}.`
+    )
     process.exit(1)
   }
   let documents: string[]

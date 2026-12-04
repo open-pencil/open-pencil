@@ -36,7 +36,7 @@ import {
   type DesignJSXLayerLine
 } from '@/app/code/live-preview'
 import { useSpecSource } from '@/app/code/spec/source'
-import { codeStyling } from '@/app/code/styling'
+import { codeStyling, isStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
 import type { BlockLines } from '@/components/code-editor/layers/blocks'
@@ -156,12 +156,20 @@ const sourceOptions = computed(() => [
   { value: 'vue' as const, label: code.value.sourceVue },
   { value: 'react' as const, label: code.value.sourceReact }
 ])
-const stylingOptions = computed(() => [
-  { value: 'css', label: code.value.stylingCSS },
-  { value: 'tailwind', label: code.value.stylingTailwind }
-])
 /** Components are generated; Design JSX and HTML are edited into layers. */
 const readOnly = computed(() => source.value === 'vue' || source.value === 'react')
+/** Tailwind Variants chooses utilities by props, which components have and HTML does not. */
+const stylingOptions = computed(() => [
+  { value: 'css', label: code.value.stylingCSS },
+  { value: 'tailwind', label: code.value.stylingTailwind },
+  ...(readOnly.value
+    ? [{ value: 'tailwind-variants', label: code.value.stylingTailwindVariants }]
+    : [])
+])
+/** The styling the control shows: HTML styled with Tailwind Variants takes plain Tailwind. */
+const shownStyling = computed(() =>
+  !readOnly.value && codeStyling.value === 'tailwind-variants' ? 'tailwind' : codeStyling.value
+)
 /** A read-only document's code is read, never previewed or applied back. */
 const codeReadOnly = computed(() => readOnly.value || !resolveEditorProfile(store.state).edits)
 const editorLabel = computed(() => {
@@ -344,7 +352,7 @@ function changeSource(next: CodeSource): Promise<void> | undefined {
 }
 
 function changeStyling(next: string): Promise<void> | undefined {
-  if (next === codeStyling.value || (next !== 'css' && next !== 'tailwind')) return
+  if (next === codeStyling.value || !isStyling(next)) return
   return regenerate(() => (codeStyling.value = next))
 }
 
@@ -536,7 +544,7 @@ watch(
       />
       <SegmentedControl
         v-if="source !== 'design-jsx' && source !== 'markdown'"
-        :model-value="codeStyling"
+        :model-value="shownStyling"
         :options="stylingOptions"
         :label="code.styling"
         data-test-id="code-panel-styling"

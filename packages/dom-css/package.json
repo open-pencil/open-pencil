@@ -110,6 +110,7 @@
     "parse5": "^8.0.1",
     "postcss-value-parser": "^4.2.0",
     "property-information": "^7.2.0",
+    "tailwind-variants": "^4.1.0",
     "tailwindcss": "^4.3.5",
     "twirlwind": "^0.4.2"
   }

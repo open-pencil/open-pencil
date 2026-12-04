@@ -8,6 +8,7 @@
   "styling": "التنسيق",
   "stylingCSS": "CSS",
   "stylingTailwind": "Tailwind",
+  "stylingTailwindVariants": "tv()",
   "editorDesignLabel": "Design JSX",
   "editorHTMLCSSLabel": "HTML وCSS",
   "updating": "جارٍ التحديث…",

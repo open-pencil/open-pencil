@@ -300,7 +300,7 @@ export default defineCommand({
     css: {
       type: 'string',
       description:
-        'CSS output: inline or tailwind; for Storybook, how Vue and React components are styled (default: inline)',
+        'CSS output: inline or tailwind; for Storybook, how Vue and React components are styled, also tailwind-variants (default: inline)',
       default: 'inline'
     },
     assets: {
