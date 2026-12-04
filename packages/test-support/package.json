@@ -41,7 +41,7 @@
     "#test-support/*": "./src/*.ts"
   },
   "peerDependencies": {
-    "@acemir/cssom": "^0.9.31",
+    "@acemir/cssom": "^0.10.1",
     "@open-pencil/collab": "workspace:*",
     "@open-pencil/core": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",

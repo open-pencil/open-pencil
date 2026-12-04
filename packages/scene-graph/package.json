@@ -470,7 +470,7 @@
     "es-toolkit": "^1.53.2",
     "image-size": "^2.0.4",
     "js-base64": "^3.9.8",
-    "nanoevents": "^9.1.0",
+    "nanoevents": "^10.0.0",
     "postcss-value-parser": "^4.2.0",
     "svgpath": "^2.6.0",
     "ufo": "^1.6.4",
