@@ -1,1 +1,0 @@
-- AI agents and the CLI generate layers as Vue or React components or HTML, as the Code panel does: MCP and AI chat get an `export_code` tool, `openpencil export` takes `-f vue` and `-f react`, and the design-to-code skill starts from the generated files (#2664).

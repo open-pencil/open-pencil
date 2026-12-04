@@ -49,6 +49,7 @@ This is a pre-release that lists changes since 0.18.0-beta.1: npm packages are p
 - HTML export plays slide builds: layers fade or slide in and out as on the presenter, the first step as the slide appears and each later one on a click on the slide or →, Space, or Enter. Slide transitions are not exported yet (#2594).
 - A deck exported whole as a standalone HTML page presents it: one slide at a time fitted to the window, builds and slide transitions played as on the presenter, with clicks and the arrow keys to step through and the slide in the address (#2596).
 - The AI chat comes with a built-in `design-to-code` skill that it loads when asked to turn a design into frontend code; switch it off or replace it with your own in Settings → Skills (#2599).
+- AI agents and the CLI generate layers as Vue or React components or HTML, as the Code panel does: MCP and AI chat get an `export_code` tool, `openpencil export` takes `-f vue` and `-f react`, and the design-to-code skill starts from the generated files (#2664).
 - Cloud servers answer `get_authoring_reference` and `get_codegen_prompt` like the local MCP server, so an agent connected to Cloud writes JSX that `render` accepts without the OpenPencil skill installed (#2607).
 - An empty AI chat offers example requests in your language, chosen for the document, which fill the message field when picked; Settings → Models → Chat → Example requests turns them off (#2609).
 - Live controls on a presented slide play the slide's Motion timeline with the canvas around them, staying operable (#2610).
