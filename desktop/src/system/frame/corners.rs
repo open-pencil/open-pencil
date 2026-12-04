@@ -3,6 +3,10 @@
 //! painted, its corners are cut to the theme's shape and the shadow is drawn again where they were.
 //! A maximized or tiled window gets the theme's square corners, and the shape and shadow follow the
 //! theme and the window's focus as GTK's own title bars do.
+//!
+//! GTK3 themes such as Adwaita and Yaru round only a window's top corners, while GNOME's own apps,
+//! built on libadwaita, round all four; the compact frame rounds its bottom corners as its top ones,
+//! so it sits among them.
 
 use super::{style, COMPACT_CLASS};
 
@@ -13,17 +17,38 @@ const SHAPE_CSS: &str = "decoration { background-color: black; background-image:
 /// The theme's window shadow and outline without its background, which would cover the page.
 const SHADOW_CSS: &str = "decoration { background-color: transparent; background-image: none; }";
 
+/// A window the theme rounds: not maximized, fullscreen, or tiled, which keep square corners.
+const FLOATING: &str = ":not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top)\
+    :not(.tiled-right):not(.tiled-bottom):not(.tiled-left)";
+
 /// How far into the window from each corner its shape is cut, in pixels: past any theme's window
 /// radius (Orchis's is 18), so each corner is redrawn on its own instead of the whole window.
 const CORNER_REACH: f64 = 48.0;
 
-/// Cuts the page's corners after each time the window draws.
+/// Rounds the frame's bottom corners, and cuts the page's corners after each time the window draws.
 pub fn install<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> tauri::Result<()> {
-    use gtk::glib::{self, closure_local, ObjectExt};
+    use gtk::glib::{self, clone, closure_local, ObjectExt};
+    use gtk::prelude::GtkWindowExt;
 
+    let gtk_window = window.gtk_window()?;
+    let bottom = gtk::CssProvider::new();
+    if let Some(screen) = GtkWindowExt::screen(&gtk_window) {
+        gtk::StyleContext::add_provider_for_screen(
+            &screen,
+            &bottom,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+    round_bottom(&bottom);
+    if let Some(settings) = gtk::Settings::default() {
+        settings.connect_notify_local(
+            Some("gtk-theme-name"),
+            clone!(@strong bottom => move |_, _| round_bottom(&bottom)),
+        );
+    }
     let shape = provider(SHAPE_CSS);
     let shadow = provider(SHADOW_CSS);
-    window.gtk_window()?.connect_closure(
+    gtk_window.connect_closure(
         "draw",
         true,
         closure_local!(
@@ -34,6 +59,39 @@ pub fn install<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> tauri::Re
         ),
     );
     Ok(())
+}
+
+/// Gives the compact frame's bottom corners the theme's top radius while the window floats.
+fn round_bottom(provider: &gtk::CssProvider) {
+    use gtk::prelude::CssProviderExt;
+
+    let radius = top_radius();
+    let css = format!(
+        "window.{COMPACT_CLASS}{FLOATING} decoration {{ \
+         border-bottom-left-radius: {radius}px; border-bottom-right-radius: {radius}px; }}"
+    );
+    if let Err(error) = provider.load_from_data(css.as_bytes()) {
+        eprintln!("[frame] the window corner style did not load: {error}");
+    }
+}
+
+/// The radius the theme gives a floating window's top corners; GTK reads `border-radius` as the
+/// top left one.
+fn top_radius() -> i32 {
+    use gtk::prelude::{StaticType, StyleContextExt};
+
+    let nodes = [
+        style::Node::new(
+            gtk::ApplicationWindow::static_type(),
+            "window",
+            &["background", "csd"],
+        ),
+        style::Node::new(gtk::Widget::static_type(), "decoration", &[]),
+    ];
+    style::chain(&nodes, 1)
+        .style_property_for_state("border-radius", gtk::StateFlags::NORMAL)
+        .get::<i32>()
+        .unwrap_or(0)
 }
 
 fn provider(css: &str) -> gtk::CssProvider {
