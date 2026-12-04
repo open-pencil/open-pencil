@@ -1,7 +1,7 @@
 import { defineAsyncComponent, type Component } from 'vue'
 
 import type { SingleStageKind } from './kinds'
-import { SCENES, type SceneBuilder } from './scenes'
+import { SCENES, type Scene } from './scenes'
 
 /**
  * A component a stage downloads only when it shows it, with the loader, so the stage can have it
@@ -29,7 +29,7 @@ const SdkSnippetPanel = lazy(() => import('./panels/SdkSnippetPanel.vue'))
 const TerminalPanel = lazy(() => import('./panels/TerminalPanel.vue'))
 
 export interface StageDefinition {
-  scene: SceneBuilder
+  scene: Scene
   panel?: LazyComponent
   panelProps?: Record<string, unknown>
   /** The app nests the layer tree under a "Layers" heading; the stage supplies it. */
