@@ -16,7 +16,7 @@ import {
 import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
-import { instanceLayerSource, overrideTarget, overriddenFields } from './addressing'
+import { instanceLayerSource, isSwappedCopy, overrideTarget, overriddenFields } from './addressing'
 import { adoptCopies, lineageOverrides } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
@@ -295,13 +295,29 @@ function parkedContent(parked: ParkedSlotContent): ReadonlySet<string> {
   return new Set(parked.slots.flatMap((slot) => slot.content))
 }
 
+/**
+ * The fields a copy its owner swapped keeps from the layer it replaced, such as the size the
+ * component it sits in gave that layer. Figma keeps a template's overrides across a nested swap
+ * and does not write them again for the swap, so a swap read from a file records none of them,
+ * where a swap made here records them when it happens.
+ */
+function swappedTemplateFields(graph: SceneGraph, instance: SceneNode): ReadonlySet<string> {
+  if (!isSwappedCopy(graph, instance)) return NO_FIELDS
+  return new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
+}
+
+const NO_FIELDS: ReadonlySet<string> = new Set()
+
 /** What an instance takes from its component, and which fields it keeps as its own. */
 function ownSyncedProps(
   graph: SceneGraph,
   instance: SceneNode,
   source: SceneNode
 ): { updates: Partial<SceneNode>; kept: (field: string) => boolean } {
-  const protectedField = bindingProtection([overriddenFields(graph, instance)])
+  const protectedField = bindingProtection([
+    overriddenFields(graph, instance),
+    swappedTemplateFields(graph, instance)
+  ])
   const updates: Partial<SceneNode> = {}
   syncBindingFields(instance, source, updates, protectedField)
   const kept = (key: string) => isProtectedSyncField(instance, key, protectedField)
