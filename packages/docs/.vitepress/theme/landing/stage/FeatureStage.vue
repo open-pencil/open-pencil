@@ -9,6 +9,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { lazy, STAGES } from './definitions'
 import { prepareEngine } from './engine-assets'
 import type { SingleStageKind } from './kinds'
+import { sceneBuilder } from './scenes'
 import StageCanvas from './StageCanvas.vue'
 import { useDocsAppearance } from './useDocsAppearance'
 import { useStageDocument } from './useStageDocument'
@@ -28,7 +29,7 @@ const definition = STAGES[kind]
 
 useDocsAppearance()
 const panels = useMessages('panels')
-const { build, focus, ready } = useStageDocument(definition.scene)
+const { build, focus, ready } = useStageDocument(sceneBuilder(definition.scene))
 watch(ready, () => emit('ready'), { once: true })
 const { engage, disengage, guardWheel } = useWheelEngagement()
 
@@ -42,6 +43,8 @@ const { stop } = useIntersectionObserver(
     if (!entry?.isIntersecting) return
     stop()
     emit('start')
+    // The document downloads beside the engine; the scene awaits it, and tries again on failure.
+    definition.scene.source().catch(() => undefined)
     // Its panel, toolbar, and pill are downloaded before it mounts, so they are in place by the
     // time its scene's first frame is on screen and it reports ready, as the posters rely on.
     // One that fails to download is tried again as it mounts, and shows nothing if it fails then
