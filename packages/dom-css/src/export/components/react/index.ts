@@ -31,6 +31,7 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { componentClasses, type ComponentStyling } from '../styling'
+import { slotCall } from '../tailwind-variants'
 import {
   ariaInvalid,
   INPUT_PROPS,
@@ -56,7 +57,6 @@ import {
 import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
 import {
   componentVariants,
-  slotCall,
   variantsDeclarations,
   type ComponentVariants
 } from './tailwind-variants'
@@ -218,7 +218,12 @@ function classesOf(
     return (className, extra) => {
       const found = variants.tv.classOf(className)
       return 'slot' in found
-        ? slotCall(variants.ui, found.slot, extra)
+        ? slotCall(
+            variants.ui,
+            found.slot,
+            'className',
+            compact([extra?.own && es.string(extra.own), extra?.caller])
+          )
         : joined(es.string(found.utilities), extra)
     }
   if (styling === 'css') return (className, extra) => joined(moduleClass(className), extra)

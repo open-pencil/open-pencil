@@ -5,12 +5,18 @@ import { es, vue } from '@open-pencil/emit'
 
 import type { ComponentModel } from '../model'
 import { componentClasses, type ComponentStyling } from '../styling'
-import { tailwindVariants, variantsName, type TailwindVariants } from '../tailwind-variants'
+import {
+  slotCall,
+  tailwindVariants,
+  tvImport,
+  variantArgument,
+  variantsName,
+  type TailwindVariants
+} from '../tailwind-variants'
 
 const identifier = (name: string) => es.identifier(name)
 
 const NAMED = es.parseModule('const $name = $value')
-export const TV_IMPORT = es.parseModule(`import { tv } from 'tailwind-variants'`).body
 const UI = es.parseModule('const $ui = $variants()')
 const PROPS_UI = es.parseModule('const $ui = computed(() => $variants($props))')
 
@@ -27,6 +33,8 @@ export type ClassAttribute = (
 /** A component's `tv()` call and the names the script declares it, its props, and its classes by. */
 export interface ComponentVariants {
   tv: TailwindVariants
+  /** What `tv` is imported as, apart from a prop of that name. */
+  local: string
   /** The `tv()` call's constant. */
   name: string
   /** The computed classes of each slot, which the template calls. */
@@ -45,43 +53,34 @@ export async function componentVariants(
   const tv = await tailwindVariants(component)
   return {
     tv,
+    local: claimName('tv', taken),
     name: claimName(variantsName(component), taken),
     ui: claimName('ui', taken),
     props: tv.props.length > 0 ? claimName('props', taken) : null
   }
 }
 
-export function variantsDeclaration(variants: ComponentVariants): es.SyntaxNode[] {
-  return es.fill(NAMED, { $name: identifier(variants.name), $value: variants.tv.call }).body
+/** The import of `tv`, and the component's call to it. */
+export function variantsDeclaration({ tv, local, name }: ComponentVariants): es.SyntaxNode[] {
+  return [
+    ...tvImport(local),
+    ...es.fill(NAMED, { $name: identifier(name), $value: es.call(local, [tv.config]) }).body
+  ]
 }
 
 /** `ui`: the slots' classes for the props, computed again as they change. */
 export function uiDeclaration({ tv, name, ui, props }: ComponentVariants): es.SyntaxNode[] {
   if (!props) return es.fill(UI, { $ui: identifier(ui), $variants: identifier(name) }).body
   const args = es.object(
-    tv.props.map((prop) => [prop.name, es.member(identifier(props), prop.name)] as const)
+    tv.props.map(
+      (prop) => [prop.name, variantArgument(prop, es.member(identifier(props), prop.name))] as const
+    )
   )
   return es.fill(PROPS_UI, {
     $ui: identifier(ui),
     $variants: identifier(name),
     $props: args
   }).body
-}
-
-/**
- * `ui.label()`, given the design's own classes and the caller's, which Tailwind Variants
- * merges after the slot's: `ui.root({ class: [$attrs.class] })`.
- */
-function slotCall(ui: string, slot: string, own?: string, caller?: es.SyntaxNode): es.SyntaxNode {
-  const classes = [...(own ? [es.string(own)] : []), ...(caller ? [caller] : [])]
-  const [only] = classes
-  const value = classes.length > 1 ? es.array(classes) : only
-  return {
-    type: 'CallExpression',
-    callee: es.member(identifier(ui), slot),
-    arguments: classes.length > 0 ? [es.object([['class', value]])] : [],
-    optional: false
-  }
 }
 
 /** How the template writes a layer's `class`: written out, or called from the `tv()` slots. */
@@ -93,7 +92,11 @@ export function classAttributes(
   if (variants)
     return (className, own, caller) => {
       const found = variants.tv.classOf(className)
-      if ('slot' in found) return vue.bound('class', slotCall(variants.ui, found.slot, own, caller))
+      if ('slot' in found)
+        return vue.bound(
+          'class',
+          slotCall(variants.ui, found.slot, 'class', compact([own && es.string(own), caller]))
+        )
       return vue.attribute('class', compact([own, found.utilities]).join(' '))
     }
   const classOf = componentClasses(component, styling === 'css' ? 'css' : 'tailwind')

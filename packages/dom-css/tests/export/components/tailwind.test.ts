@@ -44,6 +44,46 @@ function chipSet() {
   return { graph, set: graph.getNode(set.id) ?? set }
 }
 
+/**
+ * A chip whose danger tone fills it, large and danger together in a fill of their own, and an
+ * outline on top of both in a third: a compound of three props over one of two. Its outline is a
+ * `true`/`false` property, and its label a text property named `Tv`, as the import is.
+ */
+function outlinedChipSet() {
+  const graph = new SceneGraph()
+  const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, {
+    name: 'Chip',
+    componentPropertyDefinitions: [
+      variantProperty('Size', ['Small', 'Large']),
+      variantProperty('Tone', ['Neutral', 'Danger']),
+      variantProperty('Outlined', ['false', 'true']),
+      { id: 'tv', name: 'Tv', type: 'TEXT', defaultValue: 'Chip' }
+    ]
+  })
+  for (const size of ['Small', 'Large'])
+    for (const tone of ['Neutral', 'Danger'])
+      for (const outlined of ['false', 'true']) {
+        const strong = size === 'Large' && tone === 'Danger'
+        const fill = strong ? (outlined === 'true' ? COLORS.hover : COLORS.error) : COLORS.on
+        const variant = graph.createNode('COMPONENT', set.id, {
+          name: `Size=${size}, Tone=${tone}, Outlined=${outlined}`,
+          componentPropertyValues: { Size: size, Tone: tone, Outlined: outlined },
+          width: 40,
+          height: 24,
+          fills: tone === 'Danger' ? fill : COLORS.off
+        })
+        graph.createNode('TEXT', variant.id, {
+          name: 'Label',
+          text: 'Chip',
+          componentPropertyReferences: [{ propertyId: 'tv', field: 'TEXT' }]
+        })
+      }
+  return { graph, set: graph.getNode(set.id) ?? set }
+}
+
+/** The root's fill utilities in rendered markup. */
+const rootFill = (html: string) => rootClasses(html).filter((name) => name.startsWith('bg-'))
+
 const variantProperty = (name: string, options: string[]) => ({
   id: name.toLowerCase(),
   name,
@@ -193,6 +233,35 @@ describe('components styled with Tailwind Variants', () => {
     const large = await sfc.render(component, { size: 'Large' })
     expect(large).toContain('data-size="Large"')
     expect(classLists(large)[1]).toContain('group-data-[size=Large]/chip:[display:revert]')
+  })
+
+  test('a compound of more props applies after one of fewer, as the more specific rule', async () => {
+    const strong = { size: 'Large', tone: 'Danger' }
+    const { files, component } = await sfc.generate(outlinedChipSet(), 'tailwind-variants')
+    expect(rootFill(await sfc.render(component, strong))).toEqual(['bg-[#DB2626]'])
+    expect(rootFill(await sfc.render(component, { ...strong, outlined: 'true' }))).toEqual([
+      'bg-[#B8C4D6]'
+    ])
+    const source = fileText(files, 'Chip.vue')
+    expect(source.indexOf('outlined: true')).toBeGreaterThan(source.indexOf("tone: 'Danger'"))
+  })
+
+  test('true and false options are the booleans Tailwind Variants types them as', async () => {
+    const { files, component, folder } = await tsx.generate(outlinedChipSet(), 'tailwind-variants')
+    const source = fileText(files, 'Chip.tsx')
+    expect(source).toContain('defaultVariants: { size: "Small", tone: "Neutral", outlined: false }')
+    expect(source).toContain('outlined: outlined === "true"')
+    expect(await tsx.typeErrors(folder, 'Chip')).toEqual([])
+    const props = { size: 'Large', tone: 'Danger', outlined: 'true' }
+    expect(rootFill(tsx.render(component, props))).toEqual(['bg-[#B8C4D6]'])
+  })
+
+  test('the tv import keeps apart from a prop named tv', async () => {
+    const { files, component } = await sfc.generate(outlinedChipSet(), 'tailwind-variants')
+    const source = fileText(files, 'Chip.vue')
+    expect(source).toContain("import { tv as tv2 } from 'tailwind-variants'")
+    expect(source).toContain('const chipVariants = tv2({')
+    expect(await sfc.render(component, { tv: 'Hello' })).toContain('Hello')
   })
 
   test('states the library sets stay Tailwind variants inside the slot a prop chooses', async () => {

@@ -36,7 +36,6 @@ import { REKA } from './reka'
 import {
   classAttributes,
   componentVariants,
-  TV_IMPORT,
   uiDeclaration,
   variantsDeclaration,
   type ClassAttribute,
@@ -440,7 +439,6 @@ function scriptImports(uses: TemplateUses): es.SyntaxNode[] {
   const helpers = compact([computes && 'computed', uses.models.length > 0 && 'ref'])
   return [
     ...(helpers.length > 0 ? [namedImport(helpers, 'vue')] : []),
-    ...(uses.variants ? TV_IMPORT : []),
     ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
     ...(uses.icons ? [namedImport(['Icon'], '@iconify/vue', () => ICONIFY)] : []),
     ...(uses.reka.size > 0 ? [namedImport([...uses.reka].sort(), 'reka-ui')] : []),
