@@ -1,1 +1,0 @@
-- Saving a `.fig` file no longer fails with "Missing instance geometry address" after a save or PDF export loaded pages that had not been opened while others were still loading (#2559, #2657).

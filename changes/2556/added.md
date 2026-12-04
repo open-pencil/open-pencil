@@ -1,1 +1,0 @@
-- Sketch documents keep Smart Layout and Sketch 2025 stacks as auto layout wherever auto layout places every layer as Sketch does, and instances grow and shrink with the text their overrides change (#2556).

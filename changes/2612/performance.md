@@ -1,1 +1,0 @@
-- A canvas scrolled off the page stops playing its shaders, so a page with several canvases, such as openpencil.dev, no longer redraws the ones out of view every frame (#2612).

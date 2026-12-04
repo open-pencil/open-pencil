@@ -1,2 +1,0 @@
-- A nested instance swapped inside another, such as a tab shown selected in preview, keeps the text and other overrides its component set on it (#2541).
-- A field bound to a formula variable shows its value instead of reading as unresolved (#2541).

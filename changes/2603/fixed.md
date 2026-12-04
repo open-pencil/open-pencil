@@ -1,1 +1,0 @@
-- Layers turned inside auto layout are sized and placed by their turned box, as in Figma (#2603).

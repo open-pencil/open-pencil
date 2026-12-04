@@ -1,1 +1,0 @@
-- Saving an opened `.fig` document keeps a mesh gradient fill given to a layer the file already held, and a mesh frame redrawn since an earlier save, instead of reopening them as a missing image without the mesh (#2643).

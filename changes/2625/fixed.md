@@ -1,1 +1,0 @@
-- React and Tailwind JSX export name HTML and SVG attributes as React does, such as `strokeWidth` and `tabIndex`, and keep attributes React does not alias, such as `white-space`, as written (#2625).

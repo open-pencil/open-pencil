@@ -1,1 +1,0 @@
-- A middle click on the canvas on Linux no longer pastes the selected text as a text layer (#2487).

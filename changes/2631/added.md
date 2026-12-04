@@ -1,1 +1,0 @@
-- Preview plays every frame's Motion timeline on the page, with a button to pause and play them; Reset plays them from the start (#2631).

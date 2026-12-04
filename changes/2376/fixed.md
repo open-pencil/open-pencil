@@ -1,1 +1,0 @@
-- Layers with a locked aspect ratio in a resized component instance from a `.fig` file keep their proportions and position (#2376).

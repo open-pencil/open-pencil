@@ -1,1 +1,0 @@
-- `Editor.commitRotation` is removed: turn layers with `rotateNodes`, `turnNodes` or `updateNodeWithUndo`, which record the layout the turn triggers so undo puts back every layer it moved or resized (#2603).

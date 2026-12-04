@@ -1,1 +1,0 @@
-- An ellipse's arc and a polygon's or star's points changed inside an instance stay changed when the component is edited and when the document is saved to `.fig`, as in Figma.

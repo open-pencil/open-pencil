@@ -1,1 +1,0 @@
-- Boolean operations draw their fills with the fills' blend modes (#2458).

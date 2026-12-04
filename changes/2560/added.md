@@ -1,1 +1,0 @@
-- Korean (`ko`) interface localization across the editor UI, app notifications, and Cloud transactional emails, selectable from the Language menu and detected automatically from Korean browser or system locales (#2560).
