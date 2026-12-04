@@ -207,8 +207,9 @@ jobs:
       - uses: ./.github/actions/setup/workspace
         with:
           pr-run: ${{ needs.changes.outputs.pr-run }}
-          # Cloud's MCP tool list and document widget build through vite.config.ts, which loads Core.
-          packages: '@open-pencil/core'
+          # Cloud's MCP tool list and document widget build through vite.config.ts, which loads Core
+          # and the MCP server (the editor's automation plugin), and so their builds.
+          packages: '@open-pencil/core @open-pencil/mcp'
 
       - name: Validate generated brand assets
         run: bun run check:icons
@@ -423,8 +424,8 @@ jobs:
           # Quick shards read only the small fixtures; ci-heavy.yml pulls the large .fig corpora.
           lfs-include: tests/fixtures/gold-preview.fig,tests/fixtures/circle-text.fig,tests/fixtures/slots.fig,tests/fixtures/variable-override-precedence.fig,tests/fixtures/fonts/*
           # Core is a shared test dependency, and Cloud's MCP tool list and document widget build
-          # through vite.config.ts, which loads it.
-          packages: '@open-pencil/core'
+          # through vite.config.ts, which loads Core and the MCP server (the automation plugin).
+          packages: '@open-pencil/core @open-pencil/mcp'
 
       # Cloud's integration tests run its source, which lists the tools its build generates from Core's.
       - name: Generate Cloud's MCP tool list and document widget
