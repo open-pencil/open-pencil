@@ -3,6 +3,7 @@
 
 pub mod crash;
 pub mod env;
+pub mod frame;
 pub mod opener;
 #[cfg(windows)]
 pub mod snap_layouts;

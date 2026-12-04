@@ -7,14 +7,17 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { animationsEnabled } from '@/app/shell/motion'
 import {
+  menusInTabBar,
   tabBarIsTitleBar,
   titleBar,
   titleBarStyle,
   windowButtonsShown
 } from '@/app/shell/title-bar'
+import { windowButtonLayout } from '@/app/shell/title-bar/controls'
 import { openNewFileTab, useTabsStore } from '@/app/tabs'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import PreparationIndicator from '@/components/preparation/tab/PreparationIndicator.vue'
+import TitleBarMenu from '@/components/shell/TitleBarMenu.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
 import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -24,6 +27,9 @@ const files = useMessages('files')
 
 const { tabs, activeTabId, switchTab, closeTab } = useTabsStore()
 const tabBarStyles = tv(tabBarTheme)
+const showWindowButtons = computed(
+  () => titleBar.value === 'window-controls' && windowButtonsShown.value
+)
 const baseStyles = computed(() => tabBarStyles({ titleBar: tabBarIsTitleBar.value }))
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
@@ -84,6 +90,12 @@ function onClose(e: MouseEvent, tabId: string) {
     :class="baseStyles.root()"
     :style="titleBarStyle"
   >
+    <WindowControls
+      v-if="showWindowButtons && windowButtonLayout.left.length > 0"
+      side="left"
+      :buttons="windowButtonLayout.left"
+    />
+    <TitleBarMenu v-if="menusInTabBar" :class="baseStyles.mainMenu()" />
     <div
       ref="scroller"
       :class="baseStyles.scroller()"
@@ -174,7 +186,9 @@ function onClose(e: MouseEvent, tabId: string) {
       </button>
     </Tip>
     <WindowControls
-      v-if="titleBar === 'window-controls' && windowButtonsShown"
+      v-if="showWindowButtons && windowButtonLayout.right.length > 0"
+      side="right"
+      :buttons="windowButtonLayout.right"
       class="ltr:ms-auto"
     />
   </TabsRoot>

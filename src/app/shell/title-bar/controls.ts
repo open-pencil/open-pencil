@@ -6,6 +6,11 @@ import { shallowRef } from 'vue'
 
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import {
+  DEFAULT_WINDOW_BUTTON_LAYOUT,
+  parseWindowButtonLayout,
+  type WindowButtonLayout
+} from '@/app/shell/title-bar/layout'
 import { IS_TAURI } from '@/constants'
 
 /**
@@ -46,4 +51,22 @@ export function setMaximizeButtonBounds(bounds: Rect | null): void {
   if (!SNAP_LAYOUTS) return
   if (bounds === null) maximizeHovered.value = false
   void invoke('set_maximize_button_bounds', { bounds })
+}
+
+/**
+ * Which window buttons the tab bar draws on each side. Windows' are fixed; on Linux they follow
+ * the system's layout, as GTK apps' title bars do (`desktop/src/system/frame.rs`).
+ */
+export const windowButtonLayout = shallowRef<WindowButtonLayout>(DEFAULT_WINDOW_BUTTON_LAYOUT)
+
+if (IS_TAURI && platform() === 'linux') {
+  const follow = (layout: string | null) => {
+    if (layout) windowButtonLayout.value = parseWindowButtonLayout(layout)
+  }
+  invoke<string | null>('window_button_layout')
+    .then(follow)
+    .catch((error: unknown) => {
+      console.warn('[Window] Failed to read the window button layout', error)
+    })
+  void listen<string>('window-button-layout', (event) => follow(event.payload))
 }

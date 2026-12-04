@@ -3,6 +3,8 @@ import { focusStyles } from '@open-pencil/theme'
 const tabBarTheme = {
   slots: {
     root: 'flex h-9 shrink-0 items-end border-b border-border bg-canvas',
+    // Linux's compact title bar starts with the main menu (`src/app/shell/title-bar`).
+    mainMenu: 'mx-1 shrink-0 self-center',
     // Sized by its tabs until the bar runs out of room; then it scrolls and fades the clipped side.
     scroller:
       'scrollbar-none h-full min-w-0 scroll-px-8 overflow-x-auto ltr:data-overflow-end:mask-r-from-[calc(100%-2rem)] ltr:data-overflow-start:mask-l-from-[calc(100%-2rem)] rtl:data-overflow-end:mask-l-from-[calc(100%-2rem)] rtl:data-overflow-start:mask-r-from-[calc(100%-2rem)]',
