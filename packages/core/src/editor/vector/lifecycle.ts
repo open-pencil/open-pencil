@@ -1,17 +1,16 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
-import { slotScope } from '@open-pencil/scene-graph/slots'
 import {
   transformVectorNetwork,
   vectorNetworksEqual
 } from '@open-pencil/scene-graph/vector-network'
 
-import { getNodeEditCapability } from '#core/editor/capabilities'
 import type { EditorContext } from '#core/editor/types'
 import { vectorChangesFromPagePath } from '#core/vector'
 
 import { createVectorEditHistory } from './history'
+import { pathEditable } from './limits'
 import { getLiveNetwork, setNodeEditNetwork } from './network'
 import type {
   NodeEditExitOptions,
@@ -127,12 +126,7 @@ export function createVectorEditLifecycle(ctx: EditorContext, actions: VectorEdi
   }
 
   function openSession(nodeId: string, options: NodeEditOptions): boolean {
-    const node = ctx.graph.getNode(nodeId)
-    if (node?.type !== 'VECTOR' || !node.vectorNetwork) return false
-    // A vector inside an instance draws its component's path, so Figma does not open it.
-    if (node.parentId && slotScope(ctx.graph, node.parentId).kind === 'locked') return false
-    // A library's own layers change in the library, not in a document that uses them.
-    if (!getNodeEditCapability(ctx.graph, nodeId).editable) return false
+    if (!pathEditable(ctx.graph, nodeId)) return false
     // The path already open stays as edited; another one is committed before this one opens.
     const open = ctx.state.nodeEditState
     if (open?.nodeId === nodeId) return false

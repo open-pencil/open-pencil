@@ -7,12 +7,10 @@ import type {
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { slotScope } from '@open-pencil/scene-graph/slots'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import { getNodeEditCapability } from '#core/editor/capabilities'
 import type { EditorContext, EditorState, ResumedPath } from '#core/editor/types'
-import { editsHandlesOnly } from '#core/editor/vector/limits'
+import { editsHandlesOnly, pathEditable } from '#core/editor/vector/limits'
 import { offeredTool } from '#core/editor/views'
 
 type PenStateInit = NonNullable<EditorState['penState']>
@@ -119,11 +117,7 @@ export interface PenResumeDeps {
 export function createPenResumeActions(ctx: EditorContext, deps: PenResumeDeps) {
   /** Whether the pen can continue `nodeId`'s path: an editable vector, with the pen on offer. */
   function resumable(nodeId: string) {
-    const node = ctx.graph.getNode(nodeId)
-    if (node?.type !== 'VECTOR' || !node.vectorNetwork) return false
-    // A vector inside an instance draws its component's path, so it is not continued there.
-    if (node.parentId && slotScope(ctx.graph, node.parentId).kind === 'locked') return false
-    if (!getNodeEditCapability(ctx.graph, nodeId).editable) return false
+    if (!pathEditable(ctx.graph, nodeId)) return false
     // Continuing a path adds points to it, and leaves the path open for editing.
     if (editsHandlesOnly(ctx.state) || ctx.state.nodeEditState?.keepOpen) return false
     return offeredTool(ctx.state, 'PEN') === 'PEN'

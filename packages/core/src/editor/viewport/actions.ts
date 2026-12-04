@@ -86,17 +86,31 @@ export function fitViewport(
   insets: ViewportInsets,
   maxZoom = ZOOM_MAX
 ): ViewportTransform {
-  // A canvas too small for the insets fits into all of itself rather than a negative area.
-  const fitted = size.width > insets.left + insets.right && size.height > insets.top + insets.bottom
-  const { left, top } = fitted ? insets : { left: 0, top: 0 }
-  const areaWidth = fitted ? size.width - insets.left - insets.right : size.width
-  const areaHeight = fitted ? size.height - insets.top - insets.bottom : size.height
+  const { left, top, areaWidth, areaHeight } = viewportArea(size, insets)
   const fit = Math.min(areaWidth / bounds.width, areaHeight / bounds.height)
   const zoom = clampZoom(Math.min(Number.isNaN(fit) ? 1 : fit, maxZoom))
   return {
     zoom,
     panX: left + areaWidth / 2 - (bounds.x + bounds.width / 2) * zoom,
     panY: top + areaHeight / 2 - (bounds.y + bounds.height / 2) * zoom
+  }
+}
+
+/**
+ * Where layers go in the `size` canvas less `insets`. A canvas too small for the insets uses all of
+ * itself rather than a negative area.
+ */
+function viewportArea(
+  size: { width: number; height: number },
+  insets: ViewportInsets
+): { left: number; top: number; areaWidth: number; areaHeight: number } {
+  const fitted = size.width > insets.left + insets.right && size.height > insets.top + insets.bottom
+  if (!fitted) return { left: 0, top: 0, areaWidth: size.width, areaHeight: size.height }
+  return {
+    left: insets.left,
+    top: insets.top,
+    areaWidth: size.width - insets.left - insets.right,
+    areaHeight: size.height - insets.top - insets.bottom
   }
 }
 
@@ -110,10 +124,7 @@ export function followViewport(
   size: { width: number; height: number },
   insets: ViewportInsets
 ): ViewportTransform {
-  const fitted = size.width > insets.left + insets.right && size.height > insets.top + insets.bottom
-  const { left, top } = fitted ? insets : { left: 0, top: 0 }
-  const areaWidth = fitted ? size.width - insets.left - insets.right : size.width
-  const areaHeight = fitted ? size.height - insets.top - insets.bottom : size.height
+  const { left, top, areaWidth, areaHeight } = viewportArea(size, insets)
   const across = areaWidth / bounds.width
   const zoom = clampZoom(Math.min(Number.isFinite(across) ? across : 1, 1))
   const tall = bounds.height * zoom > areaHeight
