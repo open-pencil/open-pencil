@@ -92,6 +92,9 @@ export default defineConfig({
       name: 'openpencil-dev-server',
       testDir: './tests/e2e',
       testMatch: ['**/*.dev-server.spec.ts'],
+      // These specs reload the app from the development server, which sends it unbundled, about
+      // 4,280 modules: 8–12 s a load while other workers run, where the bundled build takes 1 s.
+      timeout: 45_000,
       use: { ...appDefaults.use, baseURL: devOrigin }
     },
     {
