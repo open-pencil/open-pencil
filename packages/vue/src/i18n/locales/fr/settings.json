@@ -68,6 +68,7 @@
   "accentGreen": "Vert",
   "accentGraphite": "Graphite",
   "accentCustom": "Couleur personnalisée",
+  "accentSystem": "Couleur d’accentuation du système",
   "toolbar": "Barre d’outils",
   "toolbarDescription": "Faites glisser les outils pour les réordonner, et déposez-en un sur un autre pour les réunir dans un menu. Les outils masqués gardent leurs raccourcis.",
   "toolbarShow": "Afficher {tool}",

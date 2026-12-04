@@ -7,12 +7,12 @@ import { shallowRef } from 'vue'
 
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
-import { followDesktopValue } from '@/app/shell/title-bar/follow'
 import {
   DEFAULT_WINDOW_BUTTON_LAYOUT,
   parseWindowButtonLayout,
   type WindowButtonLayout
 } from '@/app/shell/title-bar/layout'
+import { followDesktopValue } from '@/app/tauri/follow'
 import { IS_TAURI } from '@/constants'
 
 /**

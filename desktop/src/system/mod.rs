@@ -1,6 +1,8 @@
 //! The operating system around the editor window: its WebView, environment, browser, and
 //! window.
 
+pub mod accent;
+pub mod announced;
 pub mod crash;
 pub mod env;
 pub mod frame;
