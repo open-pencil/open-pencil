@@ -1,7 +1,7 @@
 import { Chat } from '@ai-sdk/vue'
 import type { ChatTransport, FinishReason, UIMessage } from 'ai'
-import type { ComputedRef, Ref } from 'vue'
 import { ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 
 import { acpAgentFor, AI_PROVIDERS } from '@open-pencil/core/constants'
 import type { AIProviderID } from '@open-pencil/core/constants'

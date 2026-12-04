@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import type { LibraryAssetChange } from '@open-pencil/core/library'
 import {
   ensureLibraryAssetKeys,
   publishableLibraryAssets,
   readSourceLibraryPublication
 } from '@open-pencil/core/library'
+import type { LibraryAssetChange } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { followWorkspaceLibraries } from '@/app/cloud/integration'

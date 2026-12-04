@@ -1,5 +1,5 @@
-import type { Component } from 'vue'
 import { computed } from 'vue'
+import type { Component } from 'vue'
 import IconDownload from '~icons/lucide/download'
 import IconEye from '~icons/lucide/eye'
 import IconFile from '~icons/lucide/file'
@@ -42,6 +42,7 @@ import { visibleMenuEntries } from '@/app/shell/menu/entry'
 import { menuFeatureAvailable } from '@/app/shell/menu/features'
 import { createHelpMenuActions } from '@/app/shell/menu/help'
 import { createSaveMenuActions } from '@/app/shell/menu/save-actions'
+import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import type {
   AppMenuActionItem,
   AppMenuEntry,
@@ -49,7 +50,6 @@ import type {
   AppMenuGroupSchema,
   AppMenuIcon
 } from '@/app/shell/menu/schema'
-import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { useAppTheme } from '@/app/shell/theme'
 

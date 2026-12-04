@@ -4,8 +4,8 @@ import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/co
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
-import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import {

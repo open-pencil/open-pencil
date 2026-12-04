@@ -1,4 +1,3 @@
-import type { StorageDocument, StorageLocation } from '@/app/integrations/storage'
 import {
   activeStorageProviderID,
   createStorageAdapter,
@@ -6,6 +5,7 @@ import {
   sameStorageLocation,
   storageLocationOf
 } from '@/app/integrations/storage'
+import type { StorageDocument, StorageLocation } from '@/app/integrations/storage'
 import {
   getLocalCanvasStore,
   type LocalCanvasMeta,

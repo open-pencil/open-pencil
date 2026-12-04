@@ -16,8 +16,8 @@ import {
   type LibraryCatalogSource,
   type LibraryService
 } from '@/app/libraries'
-import type { LibraryAssetUpdateGroup } from '@/app/libraries/updates/groups'
 import { scopeLibraryUpdateGroups } from '@/app/libraries/updates/groups'
+import type { LibraryAssetUpdateGroup } from '@/app/libraries/updates/groups'
 import { toast } from '@/app/shell/ui'
 
 export function useLibraryManager(

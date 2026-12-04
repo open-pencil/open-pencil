@@ -11,9 +11,7 @@ const keys = computed(() => (platform.value === 'mac' ? mac : other).split(' '))
 </script>
 
 <template>
-  <span class="keys"
-    ><kbd v-for="key in keys" :key="key">{{ key }}</kbd></span
-  >
+  <span class="keys"><kbd v-for="key in keys" :key="key">{{ key }}</kbd></span>
 </template>
 
 <style scoped>

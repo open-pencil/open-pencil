@@ -1,11 +1,11 @@
 import { createEnrollmentService, type EnrollmentService } from '#cloud/admin'
 import type { AgentToolCall, AgentToolOutcome } from '#cloud/contract'
+import { enrollmentEmailOptions } from '#cloud/server/auth'
 import type {
   CloudAuthAdapter,
   CloudIdentityResolver,
   CloudSessionResolver
 } from '#cloud/server/auth'
-import { enrollmentEmailOptions } from '#cloud/server/auth'
 import { createBillingTokenService, createSeatNotifier } from '#cloud/server/billing'
 import { createCollaborationTicketService } from '#cloud/server/collaboration'
 import { createCommentService } from '#cloud/server/comments'
