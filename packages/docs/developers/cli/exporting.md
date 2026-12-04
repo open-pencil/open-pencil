@@ -162,7 +162,7 @@ openpencil export design.fig -f react --node 1:23 -o src/components
 openpencil export design.fig -f react --css tailwind --page "Components"
 ```
 
-A component set is one component with its variants as props; a component with a behaviour is built on Reka UI (Vue) or Radix (React). `--css inline` (the default) gives each component a stylesheet, a scoped `<style>` in Vue and a CSS module in React; `--css tailwind` writes utility classes. Tokens and motion are written as in [HTML export](#tokens-in-exported-code). In live app mode, pass `--node`. The MCP tool `export_code` returns the same files.
+A component set is one component with its variants as props; a component with a behaviour is built on Reka UI (Vue) or Radix (React). `--css inline` (the default) gives each component a stylesheet, a scoped `<style>` in Vue and a CSS module in React; `--css tailwind` writes utility classes; `--css tailwind-variants` writes them in one `tv()` call that chooses them by the component's props (see [Storybook Export](#storybook-export) for its shape). Tokens and motion are written as in [HTML export](#tokens-in-exported-code). In live app mode, pass `--node`. The MCP tool `export_code` returns the same files.
 
 ## Storybook Export
 

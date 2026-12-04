@@ -21,12 +21,12 @@ import {
   type StorybookFile,
   type StorybookFramework
 } from '@open-pencil/dom-css'
-import type { ComponentStyling } from '@open-pencil/dom-css/export'
 import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { requireFile } from '#cli/app/client'
 import { requestedPage } from '#cli/app/target'
+import { COMPONENT_CSS } from '#cli/commands/export/components'
 import { applyExportFontPolicy } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
 import { cliIO as io, loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
@@ -174,7 +174,7 @@ async function writeStories(
   const source = toPosix(relative(outputDir, resolve(file)))
   const files = await exportStorybook(graph, {
     framework,
-    styling: STORYBOOK_STYLINGS[args.css] ?? 'css',
+    styling: COMPONENT_CSS[args.css] ?? 'css',
     pageId,
     plan: rules ? storyPlan(rules) : undefined,
     fonts: args.fonts === 'none' ? undefined : storyFonts,
@@ -282,13 +282,6 @@ function outputFor(args: StorybookArgs, file: string): string {
 }
 
 /** An editor saves a file in a few writes; it is exported once they stop for this long. */
-/** `--css` values and how each styles Vue and React components. */
-const STORYBOOK_STYLINGS: Partial<Record<string, ComponentStyling>> = {
-  inline: 'css',
-  tailwind: 'tailwind',
-  'tailwind-variants': 'tailwind-variants'
-}
-
 const SAVE_SETTLE_MS = 200
 
 export async function exportStorybookFromFile(args: StorybookArgs): Promise<void> {
@@ -309,9 +302,9 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     )
     process.exit(1)
   }
-  if (!Object.hasOwn(STORYBOOK_STYLINGS, args.css)) {
+  if (!Object.hasOwn(COMPONENT_CSS, args.css)) {
     printError(
-      `Invalid Storybook CSS output "${args.css}". Use ${Object.keys(STORYBOOK_STYLINGS).join(', ')}.`
+      `Invalid Storybook CSS output "${args.css}". Use ${Object.keys(COMPONENT_CSS).join(', ')}.`
     )
     process.exit(1)
   }

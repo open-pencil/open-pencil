@@ -41,7 +41,9 @@ export const exportCode = defineTool({
     styling: v.optional(
       v.pipe(
         v.picklist(COMPONENT_STYLINGS),
-        v.description('css: a stylesheet with a class per layer; tailwind: utility classes')
+        v.description(
+          'css: a stylesheet with a class per layer; tailwind: utility classes; tailwind-variants: utilities a tv() call chooses by the variant props (components only)'
+        )
       ),
       'css'
     )
