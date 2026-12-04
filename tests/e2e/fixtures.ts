@@ -10,6 +10,7 @@ import {
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { fetchTour } from '#tests/helpers/demo'
+import { blockedRequests, keepOffline } from '#tests/helpers/network/offline'
 
 /** Downloading the tour has its own budget: it runs once per worker, not inside one test. */
 const TOUR_DOWNLOAD_TIMEOUT_MS = 60_000
@@ -19,7 +20,30 @@ type WorkerFixtures = {
   tour: number[]
 }
 
-const test = base.extend<object, WorkerFixtures>({
+type TestFixtures = {
+  /** Fails a test whose request to a service outside the tests could not be answered (`keepOffline`). */
+  noOutsideRequests: undefined
+}
+
+/** How many refused requests earlier tests already reported, in this worker. */
+let reportedRequests = 0
+
+const test = base.extend<TestFixtures, WorkerFixtures>({
+  context: async ({ context }, use) => {
+    await keepOffline(context)
+    await use(context)
+  },
+  noOutsideRequests: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright reads a fixture's dependencies from this pattern, and this one has none.
+    async ({}, use) => {
+      await use(undefined)
+      // A shared page's own setup runs before its first test; whatever it asked for counts here.
+      const refused = blockedRequests.slice(reportedRequests)
+      reportedRequests = blockedRequests.length
+      expect(refused, 'Requests to services outside the tests that failed').toEqual([])
+    },
+    { auto: true }
+  ],
   tour: [
     async ({ browser }, use) => {
       const page = await openPage(browser)
@@ -36,11 +60,13 @@ const test = base.extend<object, WorkerFixtures>({
  * A browser context of a spec's own, for one that drives several at once, such as collaborators.
  * Every context and page a spec opens itself starts here, so all of them share one setup.
  */
-export function openContext(
+export async function openContext(
   browser: Browser,
   options?: BrowserContextOptions
 ): Promise<BrowserContext> {
-  return browser.newContext(options)
+  const context = await browser.newContext(options)
+  await keepOffline(context)
+  return context
 }
 
 /** A page of a spec's own, for one that keeps a page across its tests (`useEditorSetup`). */
