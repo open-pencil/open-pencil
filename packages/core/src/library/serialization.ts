@@ -115,14 +115,9 @@ export function deserializeLibraryRevision(
   graph.variables = new Map(revision.graph.variables)
   graph.variableCollections = new Map(revision.graph.variableCollections)
   graph.documentColorSpace = revision.graph.documentColorSpace
-  graph.instanceIndex = new Map()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.getAllNodes())
     if (node.type === 'CONNECTOR') graph.connectorIds.add(node.id)
-    if (node.type !== 'INSTANCE' || !node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
+  graph.reindexInstances()
   // Revisions published before copies were named by their paths hold them under ids of their own.
   migrateInstanceLayers(graph)
   return { manifest: structuredClone(revision.manifest), graph }
