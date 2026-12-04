@@ -20,7 +20,7 @@ import { createCanvasPointer } from '#vue/canvas/pointer/use'
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
 import { hoverCanvasTool, pressCanvasTool } from '#vue/canvas/tools/input'
 import type { CanvasToolContext, CanvasToolPointer } from '#vue/canvas/tools/registry'
-import { createCanvasTransformInput } from '#vue/canvas/transform/input'
+import { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { finishMarquee } from '#vue/canvas/transform/marquee'
 import { commitRotationDrag } from '#vue/canvas/transform/rotation'
 import { handleNodeEditPointerUp, updateNodeEditHover } from '#vue/canvas/vector-input/input'
@@ -174,7 +174,7 @@ export function useCanvasInput(
     setDrag
   })
 
-  const transform = createCanvasTransformInput(editor, setDrag)
+  const transform = createTransformInputActions(editor, setDrag)
   const { tryStartRotation } = transform
   const dragMoveContext: CanvasDragMoveContext = {
     editor,
