@@ -1,0 +1,1 @@
+- Check again in AI setup restarts an MCP server that was updated or installed outside the app, and an outdated server installed with Bun is shown the `bun add -g` command instead of `npm i -g`.
