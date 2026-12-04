@@ -2,10 +2,12 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { platform } from '@tauri-apps/plugin-os'
+import * as v from 'valibot'
 import { shallowRef } from 'vue'
 
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import { followDesktopValue } from '@/app/shell/title-bar/follow'
 import {
   DEFAULT_WINDOW_BUTTON_LAYOUT,
   parseWindowButtonLayout,
@@ -64,10 +66,12 @@ if (IS_TAURI && platform() === 'linux') {
   const follow = (layout: string | null) => {
     if (layout !== null) windowButtonLayout.value = parseWindowButtonLayout(layout)
   }
-  invoke<string | null>('window_button_layout')
-    .then(follow)
-    .catch((error: unknown) => {
-      console.warn('[Window] Failed to read the window button layout', error)
-    })
-  void listen<string | null>('window-button-layout', (event) => follow(event.payload))
+  followDesktopValue(
+    'window_button_layout',
+    'window-button-layout',
+    v.nullable(v.string()),
+    follow
+  ).catch((error: unknown) => {
+    console.warn('[Window] Failed to read the window button layout', error)
+  })
 }

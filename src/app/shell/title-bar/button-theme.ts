@@ -1,8 +1,8 @@
-import { invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
 import { platform } from '@tauri-apps/plugin-os'
+import * as v from 'valibot'
 import { shallowRef } from 'vue'
 
+import { followDesktopValue } from '@/app/shell/title-bar/follow'
 import { IS_TAURI } from '@/constants'
 
 /** A state the GTK theme draws a window button in. */
@@ -14,19 +14,37 @@ export type ThemedButton = 'minimize' | 'maximize' | 'restore' | 'close'
 const BUTTON_STATES: readonly ButtonState[] = ['normal', 'hover', 'pressed', 'backdrop']
 const THEMED_BUTTONS: readonly ThemedButton[] = ['minimize', 'maximize', 'restore', 'close']
 
-type ButtonFiles = Record<ButtonState, number[]>
+/** One button's pictures, as PNG bytes, in each state. */
+const buttonFilesSchema = v.object({
+  normal: v.array(v.number()),
+  hover: v.array(v.number()),
+  pressed: v.array(v.number()),
+  backdrop: v.array(v.number())
+})
 
 /** The GTK title bar's button size, the room between the buttons and from the window's edges. */
-interface ButtonMetrics {
-  width: number
-  height: number
-  gap: number
-  insetLeft: number
-  insetRight: number
-}
+const buttonMetricsSchema = v.object({
+  width: v.number(),
+  height: v.number(),
+  gap: v.number(),
+  insetLeft: v.number(),
+  insetRight: v.number()
+})
 
 /** What `window_button_theme` sends: sizes in CSS pixels and each picture as PNG bytes. */
-type ButtonThemeFiles = Record<ThemedButton, ButtonFiles> & ButtonMetrics
+const buttonThemeFilesSchema = v.nullable(
+  v.object({
+    ...buttonMetricsSchema.entries,
+    minimize: buttonFilesSchema,
+    maximize: buttonFilesSchema,
+    restore: buttonFilesSchema,
+    close: buttonFilesSchema
+  })
+)
+
+type ButtonFiles = v.InferOutput<typeof buttonFilesSchema>
+type ButtonMetrics = v.InferOutput<typeof buttonMetricsSchema>
+type ButtonThemeFiles = v.InferOutput<typeof buttonThemeFilesSchema>
 
 /** The GTK theme's window buttons: their metrics and picture URLs. */
 export interface WindowButtonTheme extends ButtonMetrics {
@@ -40,7 +58,7 @@ export interface WindowButtonTheme extends ButtonMetrics {
  */
 export const windowButtonTheme = shallowRef<WindowButtonTheme | null>(null)
 
-function pictureUrl(bytes: number[]): string {
+function pictureURL(bytes: number[]): string {
   return URL.createObjectURL(new Blob([Uint8Array.from(bytes)], { type: 'image/png' }))
 }
 
@@ -52,14 +70,14 @@ function revoke(theme: WindowButtonTheme | null): void {
 
 function pictures(files: ButtonFiles): Record<ButtonState, string> {
   return {
-    normal: pictureUrl(files.normal),
-    hover: pictureUrl(files.hover),
-    pressed: pictureUrl(files.pressed),
-    backdrop: pictureUrl(files.backdrop)
+    normal: pictureURL(files.normal),
+    hover: pictureURL(files.hover),
+    pressed: pictureURL(files.pressed),
+    backdrop: pictureURL(files.backdrop)
   }
 }
 
-function follow(files: ButtonThemeFiles | null): void {
+function follow(files: ButtonThemeFiles): void {
   revoke(windowButtonTheme.value)
   windowButtonTheme.value = files && {
     width: files.width,
@@ -77,10 +95,12 @@ function follow(files: ButtonThemeFiles | null): void {
 }
 
 if (IS_TAURI && platform() === 'linux') {
-  invoke<ButtonThemeFiles | null>('window_button_theme')
-    .then(follow)
-    .catch((error: unknown) => {
-      console.warn('[Window] Failed to read the theme window buttons', error)
-    })
-  void listen<ButtonThemeFiles | null>('window-button-theme', (event) => follow(event.payload))
+  followDesktopValue(
+    'window_button_theme',
+    'window-button-theme',
+    buttonThemeFilesSchema,
+    follow
+  ).catch((error: unknown) => {
+    console.warn('[Window] Failed to read the theme window buttons', error)
+  })
 }
