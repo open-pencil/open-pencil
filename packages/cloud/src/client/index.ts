@@ -1,7 +1,7 @@
 export { createContractClient, type ServiceContractClientOptions } from './contract'
 export {
   CloudServiceError,
-  CloudServiceImageError,
+  CloudServiceFileError,
   CloudServiceInsecureEndpointError,
   cloudServicesFetch,
   createCloudServicesClient,
