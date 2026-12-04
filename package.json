@@ -229,7 +229,7 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@trystero-p2p/mqtt": "^0.26.0",
-    "@unhead/vue": "^2.1.19",
+    "@unhead/vue": "^3.5.5",
     "@valibot/to-json-schema": "^1.8.0",
     "@vueuse/core": "^14.4.0",
     "@xmldom/xmldom": "^0.9.12",
