@@ -67,6 +67,20 @@ function appendChildId(parent: SceneNode, id: string): void {
   else parent.childIds.push(id)
 }
 
+/** What one `renameNodes` call changes, read before anything changes. */
+interface RenamePlan {
+  /** The renamed nodes, parents first. */
+  byDepth: Array<{ node: SceneNode; from: string; to: string }>
+  /** Each renamed node's new id, by its old one. */
+  sources: ReadonlyMap<string, string>
+  renamedNodes: ReadonlySet<SceneNode>
+  /** The nodes whose child lists name a renamed node. */
+  lists: ReadonlySet<SceneNode>
+  /** Children that keep their ids under a renamed parent. */
+  movedChildren: readonly SceneNode[]
+  ends: Array<{ connector: SceneNode; changes: Partial<SceneNode> }>
+}
+
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
@@ -477,6 +491,11 @@ export class SceneGraph {
     }
     return false
   }
+  /** Rebuilds the instance index from the nodes, for callers that replace `nodes` wholesale. */
+  reindexInstances(): void {
+    this.instanceIndex = new Map()
+    for (const node of this.nodes.values()) this.indexIfInstance(node)
+  }
   private indexInstance(componentId: string, instanceId: string): void {
     let set = this.instanceIndex.get(componentId)
     if (!set) {
@@ -491,20 +510,38 @@ export class SceneGraph {
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     this.nodes.set(node.id, node)
+    this.announceCreated(node)
+    return node
+  }
+  /** Indexes a node the graph now holds and tells observers and listeners it was created. */
+  private announceCreated(node: SceneNode): void {
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
     this.sharedStyleIndex.added(node)
     for (const observer of this.changeObservers) observer.created(node)
-    if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
+    this.indexIfInstance(node)
     this.emitter.emit('node:created', node)
-    return node
+  }
+  private indexIfInstance(node: SceneNode): void {
+    if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
   }
   /** Publish synchronous graph events only after the supplied mutation succeeds. */
   withBufferedEvents<T>(action: () => T): T {
     return this.emitter.batch(action)
   }
 
-  createNode(type: NodeType, parentId: string, overrides: Partial<SceneNode> = {}): SceneNode {
-    const node = createDefaultNode(() => this.generateEntityId(), type, overrides)
+  /**
+   * Creates a node under `parentId`. `id` names it instead of the generator, as a copy inside an
+   * instance is named by its path (`instances/layer-ids.ts`); it must not be in use.
+   */
+  createNode(
+    type: NodeType,
+    parentId: string,
+    overrides: Partial<SceneNode> = {},
+    id?: string
+  ): SceneNode {
+    if (id !== undefined && this.nodes.has(id)) throw new Error(`Node id ${id} is in use`)
+    const node = createDefaultNode(() => id ?? this.generateEntityId(), type, overrides)
+    if (id !== undefined) node.id = id
     Object.assign(
       node,
       strokeLineChanges(node, overrides),
@@ -869,6 +906,140 @@ export class SceneGraph {
     this.emitter.emit('node:deleted', id, node.parentId)
   }
 
+  /**
+   * A fresh node id from the graph's generator, for a node about to be created or renamed.
+   * `issued` collects the ids handed out before those nodes exist, so none repeats.
+   */
+  nextNodeId(issued?: Set<string>): string {
+    return this.generateEntityId(issued)
+  }
+
+  /**
+   * Gives nodes new ids, keeping them and their values. Listeners see the old ids deleted and the
+   * new ones created, children before parents and parents before children respectively, as a
+   * subtree's deletion and creation report them; recorders see each node change before it goes,
+   * and then a node created. Children that keep their ids, and connector ends naming a renamed
+   * node, follow it as updates, and observers hear the renames. The document root keeps its id,
+   * and no two nodes take one id.
+   */
+  renameNodes(renames: ReadonlyMap<string, string>): void {
+    const plan = this.planRenames(renames)
+    if (!plan) return
+    this.emitter.batch(() => {
+      this.removeRenamed(plan)
+      this.moveRenamed(plan)
+      this.addRenamed(plan)
+    })
+    Instances.renameKeptOverrides(this, plan.sources)
+    for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
+  }
+
+  /** What `renameNodes` changes, read before anything changes, or undefined when nothing does. */
+  private planRenames(renames: ReadonlyMap<string, string>): RenamePlan | undefined {
+    const renamed = [...renames].flatMap(([from, to]) => {
+      const node = this.nodes.get(from)
+      return node && from !== to ? [{ node, from, to }] : []
+    })
+    if (renamed.length === 0) return undefined
+    const sources = new Map(renamed.map(({ from, to }) => [from, to]))
+    const targets = new Set<string>()
+    for (const { from, to } of renamed) {
+      // `rootId` names the document; a root under another id would leave it naming nothing.
+      if (from === this.rootId) throw new Error('The document root keeps its id')
+      if (targets.has(to)) throw new Error(`Node id ${to} is given twice`)
+      targets.add(to)
+      if (this.nodes.has(to) && !sources.has(to)) throw new Error(`Node id ${to} is in use`)
+    }
+    const renamedNodes = new Set(renamed.map(({ node }) => node))
+    // Each child list is mapped once, from the ids it holds now.
+    const lists = new Set<SceneNode>()
+    // Children that keep their ids move with a renamed parent, which collaboration must hear.
+    const movedChildren: SceneNode[] = []
+    for (const { node } of renamed) {
+      const parent = node.parentId ? this.nodes.get(node.parentId) : undefined
+      if (parent) lists.add(parent)
+      if (node.childIds.some((id) => sources.has(id))) lists.add(node)
+      for (const child of this.getChildren(node.id))
+        if (!renamedNodes.has(child)) movedChildren.push(child)
+    }
+    const depth = (node: SceneNode) => {
+      // `closest` visits the node itself first and stops on a parent cycle in bad data.
+      let count = -1
+      this.closest(node.id, () => {
+        count++
+        return false
+      })
+      return count
+    }
+    const byDepth = renamed
+      .map((entry) => ({ ...entry, depth: depth(entry.node) }))
+      .toSorted((left, right) => left.depth - right.depth)
+    return {
+      byDepth,
+      sources,
+      renamedNodes,
+      lists,
+      movedChildren,
+      ends: this.renamedConnectorEnds(sources)
+    }
+  }
+
+  /** The connector ends that name a renamed node, and where they point once it is renamed. */
+  private renamedConnectorEnds(sources: ReadonlyMap<string, string>): RenamePlan['ends'] {
+    return [...this.connectorIds].flatMap((id) => {
+      const connector = this.nodes.get(id)
+      if (!connector) return []
+      const changes: Partial<SceneNode> = {}
+      for (const field of ['connectorStart', 'connectorEnd'] as const) {
+        const end = connector[field]
+        const to = end?.nodeId ? sources.get(end.nodeId) : undefined
+        if (end && to) changes[field] = { ...end, nodeId: to }
+      }
+      return isEmptyObject(changes) ? [] : [{ connector, changes }]
+    })
+  }
+
+  /** Reports what a rename changes, and takes the renamed nodes out under their old ids. */
+  private removeRenamed({ byDepth, movedChildren, ends }: RenamePlan): void {
+    for (const { node } of byDepth) {
+      this.willChangeNode(node)
+      this.willChangeNode(node.parentId ? this.nodes.get(node.parentId) : undefined)
+    }
+    for (const child of movedChildren) this.willChangeNode(child)
+    for (const { connector } of ends) this.willChangeNode(connector)
+    for (const { node, from } of byDepth.toReversed()) {
+      if (node.type === 'INSTANCE' && node.componentId) this.unindexInstance(node.componentId, from)
+      this.connectorIds.delete(from)
+      this.sharedStyleIndex.removed(node)
+      this.emitter.emit('node:deleted', from, node.parentId)
+    }
+    for (const { from } of byDepth) this.nodes.delete(from)
+  }
+
+  /** Puts the renamed nodes under their new ids, and what names them along. */
+  private moveRenamed({ byDepth, sources, lists, movedChildren, ends }: RenamePlan): void {
+    const rename = (id: string) => sources.get(id) ?? id
+    for (const { node, to } of byDepth) {
+      node.id = to
+      this.nodes.set(to, node)
+      node.parentId = node.parentId && rename(node.parentId)
+    }
+    // Lists are replaced, never edited: an empty one is shared and frozen.
+    for (const node of lists) node.childIds = node.childIds.map(rename)
+    for (const child of movedChildren) child.parentId = child.parentId && rename(child.parentId)
+    for (const { connector, changes } of ends) Object.assign(connector, changes)
+    this.absPosCache.clear()
+  }
+
+  /** Reports the renamed nodes created under their new ids, and what followed them updated. */
+  private addRenamed({ byDepth, renamedNodes, movedChildren, ends }: RenamePlan): void {
+    for (const { node } of byDepth) this.announceCreated(node)
+    for (const child of movedChildren)
+      this.emitter.emit('node:updated', child.id, { parentId: child.parentId })
+    for (const { connector, changes } of ends)
+      if (!renamedNodes.has(connector)) this.emitter.emit('node:updated', connector.id, changes)
+  }
+
   hitTest(px: number, py: number, scopeId?: string): SceneNode | null {
     return HitTest.hitTest(this, px, py, scopeId)
   }
@@ -916,43 +1087,46 @@ export class SceneGraph {
     return HitTest.hitTestDropTarget(this, px, py, excludeIds, scopeId, options)
   }
 
+  /**
+   * Clones a layer and everything in it. An instance's copies are named after the new instance;
+   * layers cloned out of an instance become layers of their own, and a nested instance among them
+   * an instance of its own holding what its owner overrode inside it (`instances/clone-tree.ts`).
+   */
   cloneTree(
     sourceId: string,
     parentId: string,
     overrides: Partial<SceneNode> = {}
   ): SceneNode | null {
-    const ids = new Map<string, string>()
-    const clone = this.cloneSubtree(sourceId, parentId, overrides, ids)
+    const source = this.nodes.get(sourceId)
+    if (!source) return null
+    const ids = Instances.clonedLayerIds(this, source)
+    const clone = this.cloneSubtree(source, parentId, overrides, ids)
     // Copies point at one another, as a paste's do: an instance at a component cloned with it,
-    // as Figma's clone does (desktop 126), and its override records at its copies' new ids.
+    // as Figma's clone does (desktop 126), and its override paths at that component's layers.
     remapCopiedReferences(this, ids)
     // A copy placed in other modes than its source shows its bound paints there, as a move does.
-    if (clone) Variables.refreshMovedBoundPaints(this, clone.id, this.nodes.get(sourceId)?.parentId)
+    Variables.refreshMovedBoundPaints(this, clone.id, source.parentId)
     return clone
   }
 
   private cloneSubtree(
-    sourceId: string,
+    src: SceneNode,
     parentId: string,
     overrides: Partial<SceneNode>,
-    ids: Map<string, string>
-  ): SceneNode | null {
-    const src = this.nodes.get(sourceId)
-    if (!src) return null
-
+    ids: ReadonlyMap<string, string>
+  ): SceneNode {
     const props = cloneNodeProps(src, null)
     // Null out Figma source identifiers so the clone is treated as local.
     if (props.source) props.source = { ...props.source, id: null, orderKey: null }
     // A copy is a new design nobody has reviewed: Figma's duplicate and clone() drop the status.
     props.status = null
-    const clone = this.createNode(src.type, parentId, { ...props, ...overrides })
+    const own = Instances.clonedLayerOverrides(this, src, ids)
+    if (own) props.instanceOverrides = own
+    const clone = this.createNode(src.type, parentId, { ...props, ...overrides }, ids.get(src.id))
     Variables.copyAppliedBoundPaints(src, clone)
     if (src.status) markSourceFieldsEdited(clone, ['status'])
-    ids.set(src.id, clone.id)
 
-    for (const childId of src.childIds) {
-      this.cloneSubtree(childId, clone.id, {}, ids)
-    }
+    for (const child of this.getChildren(src.id)) this.cloneSubtree(child, clone.id, {}, ids)
 
     return clone
   }
@@ -993,8 +1167,9 @@ export class SceneGraph {
     Instances.syncInstance(this, instanceId)
   }
 
-  detachInstance(instanceId: string): void {
-    Instances.detachInstance(this, instanceId)
+  /** Turns an instance into a frame of its own layers (`Instances.detachInstance`); returns it. */
+  detachInstance(instanceId: string): SceneNode | undefined {
+    return Instances.detachInstance(this, instanceId)
   }
 
   getMainComponent(instanceId: string): SceneNode | undefined {

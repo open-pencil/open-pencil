@@ -1,5 +1,7 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 
+import { followKeptOverrides, type RenameBatch } from '#core/editor/history/document-change'
+import type { Side } from '#core/editor/history/records'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
@@ -31,14 +33,30 @@ export function recordSubtreeEdit(
 ): void {
   const roots = typeof rootIds === 'string' ? [rootIds] : rootIds
   const before = roots.map((id) => snapshotSubtree(ctx.graph, id))
-  mutate()
+  // Layers given new ids, such as a detach's copies, take what switches kept for them along.
+  const renames: RenameBatch[] = []
+  const stop = ctx.graph.observeNodeChanges({
+    before: () => undefined,
+    created: () => undefined,
+    renamed: (renamed) => renames.push([...renamed])
+  })
+  try {
+    mutate()
+  } finally {
+    stop()
+  }
   const after = roots.map((id) => snapshotSubtree(ctx.graph, id))
-  const apply = (snapshots: Map<string, SceneNode>[]) => {
+  const apply = (snapshots: Map<string, SceneNode>[], side: Side) => {
     for (const [index, id] of roots.entries()) replaceSubtree(ctx, id, snapshots[index])
+    followKeptOverrides(ctx.graph, renames, side)
     for (const id of roots) ctx.runLayoutForNode(id)
     ctx.requestRender()
   }
   for (const id of roots) ctx.runLayoutForNode(id)
   ctx.requestRender()
-  ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
+  ctx.undo.push({
+    label,
+    forward: () => apply(after, 'after'),
+    inverse: () => apply(before, 'before')
+  })
 }

@@ -5,6 +5,7 @@ import { materializeDocument } from '#fig/document/materialize'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
@@ -31,7 +32,13 @@ function setup() {
   const boundFill = { fills: [BLACK_FILL], boundVariables: { 'fills/0/color': accent.id } }
   const layer = graph.createNode('RECTANGLE', page, boundFill)
   const instance = graph.createNode('INSTANCE', page)
-  const copy = graph.createNode('RECTANGLE', instance.id, boundFill)
+  // The instance's copy of the layer, named by its path.
+  const copy = graph.createNode(
+    'RECTANGLE',
+    instance.id,
+    boundFill,
+    instanceLayerId(instance.id, [layer.id])
+  )
   return { graph, layer, instance, copy }
 }
 
@@ -67,8 +74,8 @@ test("an instance's copy takes its variable's color", () => {
 })
 
 test('a copy whose fills the instance overrides keeps them as saved', () => {
-  const { graph, instance, copy } = setup()
-  setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'fills', copy.fills)
+  const { graph, layer, instance, copy } = setup()
+  setInstanceOverride(instance.instanceOverrides, [layer.id], 'fills', copy.fills)
   applyDocumentPaintBindings(graph, [copy])
   expect(copy.fills[0].color).toEqual(BLACK_FILL.color)
   expect(copy.fills[0].opacity).toBe(0.5)

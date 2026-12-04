@@ -1,0 +1,146 @@
+// Building the copies an instance shows, named by their paths, for creation, sync, and swap.
+import { cloneNodeProps, type NodeCloneMode } from '../copy'
+import type { SceneGraph } from '../graph'
+import { isOwnedSlotContent } from '../slots/frames'
+import type { SceneNode } from '../types'
+import { copyAppliedBoundPaints } from '../variables/paints'
+import { isSwappedAt } from './addressing'
+import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
+import { instanceMainComponent } from './main-component'
+import { createInstanceOverrideState, getInstanceOverride, type OverridePath } from './overrides'
+import { sourceInTargetCoordinates } from './synced-fields'
+
+/**
+ * Where copies are made: the outermost instance, which records the overrides of every copy in
+ * it, and the scope that names them.
+ */
+export interface CopyScope {
+  readonly owner: SceneNode
+  readonly scope: InstanceScope
+}
+
+/** The scope that names the copies `instance` shows, or undefined when its owner is missing. */
+export function copyScopeOf(graph: SceneGraph, instance: SceneNode): CopyScope | undefined {
+  const scope = instanceScope(instance)
+  const owner = graph.getNode(scope.owner)
+  return owner ? { owner, scope } : undefined
+}
+
+/** The path a copy's id names in its owner, empty for a layer that is not a copy. */
+export function copyPath(node: Pick<SceneNode, 'id'>): OverridePath {
+  return parseInstanceLayerId(node.id)?.path ?? []
+}
+
+/**
+ * The component an instance copy shows: the one its owner swapped in, or the one the layer it
+ * copies shows. Only instances name a component.
+ */
+export function shownComponentId(
+  graph: SceneGraph,
+  owner: SceneNode,
+  path: OverridePath,
+  source: SceneNode
+): string | null {
+  if (source.type !== 'INSTANCE') return null
+  const swapped = getInstanceOverride(owner.instanceOverrides, path, 'componentId')
+  if (typeof swapped === 'string') return swapped
+  return instanceMainComponent(graph, source)?.id ?? source.componentId
+}
+
+/** Whether an instance copy shows the component its owner swapped in. */
+export function isSwappedIn(context: CopyScope, copy: SceneNode): boolean {
+  return copy.type === 'INSTANCE' && isSwappedAt(context.owner, copyPath(copy))
+}
+
+/**
+ * Whether an instance takes its contents from its component directly: an outermost one, one
+ * its owner swapped, or one in slot content its instance owns. Any other copy of a nested
+ * instance takes them from the layer it copies.
+ */
+export function syncsFromComponent(graph: SceneGraph, instance: SceneNode): boolean {
+  const address = parseInstanceLayerId(instance.id)
+  if (!address) return true
+  const owner = graph.getNode(address.owner)
+  return !owner || isSwappedAt(owner, address.path) || isOwnedSlotContent(graph, instance)
+}
+
+/**
+ * Makes the copy of `source` in `targetParent`, without its layers. A copy is named by what it
+ * copies, so one that exists already is that copy.
+ */
+export function createCopy(
+  graph: SceneGraph,
+  context: CopyScope,
+  source: SceneNode,
+  sourceParent: SceneNode,
+  targetParent: SceneNode,
+  mode: NodeCloneMode = 'deep'
+): SceneNode {
+  const id = copyLayerId(context.scope, source)
+  const existing = graph.getNode(id)
+  if (existing) return existing
+  const componentScale =
+    (source.componentScale * targetParent.componentScale) / sourceParent.componentScale
+  // Passing the source marks the props as a copy's: no provenance or status of its own.
+  const props = cloneNodeProps(sourceInTargetCoordinates(source, componentScale), source.id, mode)
+  const path = parseInstanceLayerId(id)?.path ?? []
+  const copy = graph.createNode(
+    source.type,
+    targetParent.id,
+    {
+      ...props,
+      componentId: shownComponentId(graph, context.owner, path, source),
+      // A copy records no overrides; its owner holds them for every layer inside it.
+      instanceOverrides: createInstanceOverrideState(),
+      componentScale
+    },
+    id
+  )
+  copyAppliedBoundPaints(source, copy)
+  return copy
+}
+
+/**
+ * Where an instance copy's layers come from: the component swapped in, whose layers are named
+ * from the copy, or the layer it copies.
+ */
+export function contentsOf(
+  graph: SceneGraph,
+  context: CopyScope,
+  copy: SceneNode,
+  source: SceneNode
+): { source: SceneNode; context: CopyScope } | undefined {
+  if (!isSwappedIn(context, copy)) return { source, context }
+  const component = copy.componentId ? graph.getNode(copy.componentId) : undefined
+  return component
+    ? { source: component, context: { owner: context.owner, scope: instanceScope(copy) } }
+    : undefined
+}
+
+/** True when copying `sourceParent` into `targetParent` would copy a layer into itself. */
+export function isCyclicCopy(
+  graph: SceneGraph,
+  sourceParent: SceneNode,
+  targetParent: SceneNode
+): boolean {
+  return sourceParent.id === targetParent.id || graph.isDescendant(targetParent.id, sourceParent.id)
+}
+
+/** Makes the copies of `sourceParent`'s layers in `targetParent`, and their layers. */
+export function createCopies(
+  graph: SceneGraph,
+  context: CopyScope,
+  sourceParent: SceneNode,
+  targetParent: SceneNode,
+  mode: NodeCloneMode = 'deep'
+): void {
+  // A component that contains itself, directly or through a cycle of instances, would copy
+  // without end; such a layer is left without copies.
+  if (isCyclicCopy(graph, sourceParent, targetParent)) return
+  for (const source of graph.getChildren(sourceParent.id)) {
+    const copy = createCopy(graph, context, source, sourceParent, targetParent, mode)
+    const contents = contentsOf(graph, context, copy, source)
+    if (contents && contents.source.childIds.length > 0)
+      createCopies(graph, contents.context, contents.source, copy, mode)
+  }
+}

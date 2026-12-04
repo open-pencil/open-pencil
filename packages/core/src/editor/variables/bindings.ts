@@ -2,18 +2,19 @@ import { omit, pick, pickBy } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { copyFills, copyStrokes } from '@open-pencil/scene-graph/copy'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import { overrideTarget } from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
+  cloneInstanceOverrideState,
   deleteInstanceOverride,
   getInstanceOverride,
   hasInstanceOverride,
+  instanceOverridesAt,
   overriddenBindingField,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
 import type { InstanceOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import {
-  variableBindingOwner,
   isNumericVariableBindingField,
   paintBindingTarget
 } from '@open-pencil/scene-graph/variables'
@@ -51,38 +52,33 @@ export function createVariableBindingActions(ctx: EditorContext) {
       target && targetPaint
         ? { ...target, color: { ...targetPaint.color }, opacity: targetPaint.opacity }
         : null
-    const owner = variableBindingOwner(ctx.graph, node)
-    const nearest = findInstanceAncestor(ctx.graph, nodeId)
-    // The change claims this field's binding, and the layer's bindings as a whole, on the instances
-    // around the layer. Undo gives back those claims alone, so claims made since stay.
+    // The change claims this field's binding, and the layer's bindings as a whole, on the
+    // outermost instance the layer sits in. Undo gives back those claims alone, so claims made
+    // since stay.
+    const claimTarget = overrideTarget(ctx.graph, node)
     const claimFields = [bindingOverrideField(path), 'boundVariables']
-    const previousClaims = new Map(
-      [owner, ...(nearest ? [nearest] : [])].map((instance) => {
-        const state = instance.instanceOverrides
-        const claims = new Map<InstanceOverrideField, unknown>()
-        for (const field of claimFields)
-          if (hasInstanceOverride(state, instance.id, nodeId, field))
-            claims.set(field, getInstanceOverride(state, instance.id, nodeId, field))
-        return [instance.id, claims] as const
-      })
-    )
+    const previousClaims = new Map<InstanceOverrideField, unknown>()
+    if (claimTarget) {
+      const state = claimTarget.owner.instanceOverrides
+      for (const field of claimFields)
+        if (hasInstanceOverride(state, claimTarget.path, field))
+          previousClaims.set(field, getInstanceOverride(state, claimTarget.path, field))
+    }
     const restoreClaims = () => {
-      for (const [instanceId, claims] of previousClaims) {
-        const instance = ctx.graph.getNode(instanceId)
-        if (!instance) continue
-        const state = instance.instanceOverrides
-        ctx.graph.willChangeNode(instance)
-        for (const field of claimFields) {
-          if (claims.has(field))
-            setInstanceOverride(state, instanceId, nodeId, field, claims.get(field))
-          else deleteInstanceOverride(state, instanceId, nodeId, field)
-        }
-        // A claim on another binding made since needs the layer's claim beside it.
-        const fields = instanceId === nodeId ? state.self : state.descendants.get(nodeId)
-        if (fields && [...fields.keys()].some((field) => overriddenBindingField(field) !== null))
-          setInstanceOverride(state, instanceId, nodeId, 'boundVariables')
-        ctx.graph.updateNode(instanceId, { instanceOverrides: state })
+      const owner = claimTarget && ctx.graph.getNode(claimTarget.owner.id)
+      if (!claimTarget || !owner) return
+      const { path: layerPath } = claimTarget
+      const state = cloneInstanceOverrideState(owner.instanceOverrides)
+      for (const field of claimFields) {
+        if (previousClaims.has(field))
+          setInstanceOverride(state, layerPath, field, previousClaims.get(field))
+        else deleteInstanceOverride(state, layerPath, field)
       }
+      // A claim on another binding made since needs the layer's claim beside it.
+      const fields = instanceOverridesAt(state, layerPath)
+      if ([...fields.keys()].some((field) => overriddenBindingField(field) !== null))
+        setInstanceOverride(state, layerPath, 'boundVariables')
+      ctx.graph.updateNode(owner.id, { instanceOverrides: state })
     }
     const apply = () => {
       if (variableId === undefined) ctx.graph.unbindVariable(nodeId, path)

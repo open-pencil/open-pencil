@@ -76,6 +76,12 @@ export interface Build {
   replaced: Set<string>
   /** Components whose layers are being copied into a use, so a ring of components ends. */
   copying: Set<string>
+  /**
+   * The pen.dev layer each layer a detach renamed copies, by its new id: a component made of a
+   * filled instance holds its copies under ids of their own, which override paths still name by
+   * the pen.dev IDs they came from.
+   */
+  copiedFrom: Map<string, string>
 }
 
 function penPlacement(pen: PenOverride, ctx: VarContext): PenPlacement {

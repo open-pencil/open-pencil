@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 
 function setup() {
   const editor = createEditor()
@@ -119,13 +120,17 @@ describe('manual component property authoring', () => {
     editor.bindComponentProperty(second.id, 'TEXT', id)
     await Promise.resolve()
     expect(
-      editor.graph.getChildren(instance.id).find((node) => node.componentId === second.id)?.text
+      editor.graph
+        .getChildren(instance.id)
+        .find((node) => instanceLayerSource(editor.graph, node)?.id === second.id)?.text
     ).toBe('Custom')
     editor.undo.undo()
     await Promise.resolve()
     expect(second.componentPropertyReferences).toEqual([])
     expect(
-      editor.graph.getChildren(instance.id).find((node) => node.componentId === second.id)?.text
+      editor.graph
+        .getChildren(instance.id)
+        .find((node) => instanceLayerSource(editor.graph, node)?.id === second.id)?.text
     ).toBe('Second')
     expect(instance.componentPropertyAssignments[id]).toBe('Custom')
   })

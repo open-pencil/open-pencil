@@ -5,6 +5,10 @@ import { generateId, type SceneGraph, type SceneNode } from '@open-pencil/scene-
 import {
   detachInstance,
   INSTANCE_OVERRIDE_FIELDS,
+  instanceLayerLineage,
+  instanceLayerSource,
+  isInstanceLayerId,
+  parseInstanceLayerId,
   populateInstanceChildren,
   recordInstanceOverride,
   resolveCopyPath,
@@ -27,11 +31,29 @@ import { referencedComponent } from './variants'
 type Populate = (id: string) => void
 
 /**
- * The layer an override's key names: pen.dev IDs separated by `/`, each one inside the copy of the
- * instance the one before it names.
+ * The layer an override's key names: pen.dev IDs separated by `/`, each one inside the copy the
+ * one before it names. A frame on the way names no instance, so the layers after it are still the
+ * enclosing instance's.
  */
-function resolvePath(graph: SceneGraph, instance: SceneNode, path: string): SceneNode | undefined {
-  return resolveCopyPath(graph, instance, path.split('/'))
+function resolvePath(build: Build, instance: SceneNode, path: string): SceneNode | undefined {
+  let scope = instance
+  let found: SceneNode | undefined = instance
+  for (const id of path.split('/')) {
+    const layer = scope
+    found = layersNamed(build, id)
+      .map((layerId) => resolveCopyPath(build.graph, layer, [layerId]))
+      .find((node) => node !== undefined)
+    if (!found) return undefined
+    if (found.type === 'INSTANCE') scope = found
+  }
+  return found
+}
+
+/** The layer ids a pen.dev ID names: its own, and those of layers a detach made from it. */
+function layersNamed(build: Build, id: string): string[] {
+  const ids = [id]
+  for (const [layerId, penId] of build.copiedFrom) if (ids.includes(penId)) ids.push(layerId)
+  return ids
 }
 
 /** A theme laid over another, axis by axis. The one on top wins where both set an axis. */
@@ -219,13 +241,70 @@ function overrideLayer(build: Build, target: SceneNode, override: PenOverride): 
  */
 function detachReplacingInstances(build: Build): void {
   const { graph } = build
-  for (const id of build.replaced) {
-    for (let node = graph.getNode(id); node;) {
-      if (node.type === 'INSTANCE') detachInstance(graph, node.id)
-      node = node.parentId ? graph.getNode(node.parentId) : undefined
+  // Detaching an instance renames the copies inside it, so the layers are held, not their ids.
+  const replaced = [...build.replaced].flatMap((id) => graph.getNode(id) ?? [])
+  for (const layer of replaced) {
+    // The outermost instance first: detaching it makes the ones inside it instances of their own.
+    for (let outermost = outermostInstance(graph, layer); outermost;) {
+      detachTracked(build, outermost)
+      outermost = outermostInstance(graph, layer)
     }
   }
   build.replaced.clear()
+}
+
+/** The outermost instance `layer` sits in, itself included. */
+function outermostInstance(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
+  let outermost: SceneNode | undefined
+  graph.closest(layer.id, (node) => {
+    if (node.type === 'INSTANCE') outermost = node
+    return false
+  })
+  return outermost
+}
+
+/**
+ * Detaches `instance`, which gives the copies inside it ids of their own, and moves what the
+ * build records about those layers to their new ids.
+ */
+function detachTracked(build: Build, instance: SceneNode): void {
+  const layers = [instance, ...descendantLayers(build.graph, instance)].map(
+    (node) => [node, node.id] as const
+  )
+  detachInstance(build.graph, instance.id)
+  const renames = new Map(layers.flatMap(([node, id]) => (node.id === id ? [] : [[id, node.id]])))
+  if (renames.size > 0) renameBuildRecords(build, renames)
+  // A layer that stops being a copy is still named in override paths by the layer it copied.
+  for (const [id, renamed] of renames) {
+    const copied = parseInstanceLayerId(id)?.path.at(-1)
+    if (copied && !isInstanceLayerId(renamed)) build.copiedFrom.set(renamed, copied)
+  }
+}
+
+function descendantLayers(graph: SceneGraph, node: SceneNode): SceneNode[] {
+  return graph.getChildren(node.id).flatMap((child) => [child, ...descendantLayers(graph, child)])
+}
+
+/** Moves what the build records by layer id to the layers' new ids, keeping reading order. */
+function renameBuildRecords(build: Build, renames: ReadonlyMap<string, string>): void {
+  const rename = (id: string) => renames.get(id) ?? id
+  const renameKeys = <T>(map: Map<string, T>) => {
+    const entries = [...map].map(([id, value]) => [rename(id), value] as const)
+    map.clear()
+    for (const [id, value] of entries) map.set(id, value)
+  }
+  const renameItems = (set: Set<string>) => {
+    const items = [...set].map(rename)
+    set.clear()
+    for (const id of items) set.add(id)
+  }
+  renameKeys(build.effective)
+  renameKeys(build.instances)
+  renameKeys(build.placements)
+  renameKeys(build.copiedFrom)
+  renameItems(build.groupIds)
+  renameItems(build.aroundIds)
+  renameItems(build.replaced)
 }
 
 /**
@@ -258,14 +337,8 @@ function recordThemeResolvedFields(
 
 /** The `ref` node read from the file that a copy of an instance copies, through copies of copies. */
 function sourceRef(build: Build, copy: SceneNode): PenNode | undefined {
-  const seen = new Set<string>()
-  for (
-    let id = copy.componentId;
-    id && !seen.has(id);
-    id = build.graph.getNode(id)?.componentId ?? null
-  ) {
-    seen.add(id)
-    const ref = build.instances.get(id)
+  for (const source of instanceLayerLineage(build.graph, copy)) {
+    const ref = build.instances.get(source.id)
     if (ref) return ref
   }
   return undefined
@@ -300,7 +373,7 @@ function applyDescendants(
   populate: Populate
 ): void {
   for (const [path, override] of Object.entries(descendants ?? {})) {
-    const target = resolvePath(build.graph, instance, path)
+    const target = resolvePath(build, instance, path)
     if (!target) continue
     const switched = override.variant && !override.type && switchedVariant(build, target, override)
     if (override.type) replaceLayer(build, target, override, populate)
@@ -324,7 +397,7 @@ function descendantThemes(
   for (const [path, override] of Object.entries(descendants)) {
     // A replacement is built in the override's theme; only an existing subtree needs it early.
     if (!override.theme || override.type || override.children) continue
-    const target = resolvePath(build.graph, instance, path)
+    const target = resolvePath(build, instance, path)
     if (!target) continue
     themes ??= new Map()
     // Two paths can name one copy; their themes merge, as applying both overrides does.
@@ -348,7 +421,7 @@ function inheritCopyFields(
   const { graph, effective, placements } = build
   const copies = graph.getChildren(root.id)
   for (const copy of copies) {
-    const source = copy.componentId
+    const source = instanceLayerSource(graph, copy)?.id
     const fields = source ? effective.get(source) : undefined
     const theme = themes?.get(copy.id)
     const pen = fields && theme ? { ...fields, theme: mergeTheme(fields.theme, theme) } : fields
@@ -370,9 +443,11 @@ function inheritCopyFields(
  * Makes a component of a filled instance that pen.dev marks reusable, a component that is itself
  * a `ref`, so its uses are instances of it, as Figma makes a component from an instance.
  */
-function makeComponent(graph: SceneGraph, id: string): void {
-  detachInstance(graph, id)
-  graph.updateNode(id, { type: 'COMPONENT' })
+function makeComponent(build: Build, id: string): void {
+  const instance = build.graph.getNode(id)
+  if (!instance) return
+  detachTracked(build, instance)
+  build.graph.updateNode(instance.id, { type: 'COMPONENT' })
 }
 
 /**
@@ -406,7 +481,7 @@ export function populateInstances(build: Build): void {
     if (ref.children) overrideLayer(build, instance, { children: ref.children })
     // Before anything copies this instance, so the copies are of what it became.
     detachReplacingInstances(build)
-    if (ref.reusable) makeComponent(graph, instance.id)
+    if (ref.reusable) makeComponent(build, instance.id)
   }
 
   // A replacement may hold instances of its own, which join the map as they are read.

@@ -95,7 +95,7 @@ describe('filesystem library catalog', () => {
       commandsBlob,
       commandsBlob
     ])
-    expect(instance?.instanceOverrides.descendants.size).toBe(1)
+    expect(instance?.instanceOverrides.layers.size).toBe(1)
   })
 
   test('rejects revisions that are malformed or fail integrity validation', async () => {

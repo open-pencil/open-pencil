@@ -8,6 +8,7 @@ import {
   rememberPaintOkHCL
 } from '@open-pencil/scene-graph/color'
 import { readIcon, readIconTint, withIcon, withIconTint } from '@open-pencil/scene-graph/icons'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createShaderPaint,
@@ -61,8 +62,9 @@ function button() {
     )
   /** The copy overrides `fields`, as an edit inside the instance records it. */
   const override = (copy: SceneNode, changes: Partial<SceneNode>) => {
+    const path = must(parseInstanceLayerId(copy.id), `path of ${copy.name}`).path
     for (const field of Object.keys(changes))
-      setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, field)
+      setInstanceOverride(instance.instanceOverrides, path, field)
     graph.updateNode(copy.id, changes)
   }
   return { graph, component, icon, path, swatch, shader, instance, copyOf, override }

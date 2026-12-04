@@ -34,8 +34,8 @@ export interface LayerDependencies {
  * behaviour's transition, slide transition and animation follow.
  */
 export function layerVariableIds(node: SceneNode): string[] {
-  const { self, descendants } = node.instanceOverrides
-  const overridden = [...self, ...[...descendants.values()].flatMap((fields) => [...fields])]
+  const { self, layers } = node.instanceOverrides
+  const overridden = [...self, ...[...layers.values()].flatMap((fields) => [...fields])]
   const behaviour = readBehaviour(node)
   return [
     ...Object.values(node.boundVariables),

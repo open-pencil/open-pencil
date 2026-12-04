@@ -10,6 +10,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import { renameKeptOverrides } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSceneMutationImpact,
@@ -79,6 +80,27 @@ export interface DocumentChange {
   children: Record<Side, ChildList[]>
   variables: RecordChange<Variable>[]
   collections: RecordChange<VariableCollection>[]
+  /**
+   * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
+   * Undo and redo move what variant switches kept for them along (`renameKeptOverrides`).
+   */
+  renames: RenameBatch[]
+}
+
+/** One `SceneGraph.renameNodes` call: each renamed layer's old and new id. */
+export type RenameBatch = Array<[from: string, to: string]>
+
+/** Moves what switches kept for the layers renames named, to the ids of `side`. */
+export function followKeptOverrides(
+  graph: SceneGraph,
+  renames: readonly RenameBatch[],
+  side: Side
+): void {
+  const batches = side === 'after' ? renames : renames.toReversed()
+  for (const batch of batches) {
+    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
+    renameKeptOverrides(graph, new Map(pairs))
+  }
 }
 
 /** Layers by id: the live graph's, or those captured before the edit. */
@@ -246,6 +268,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
   const layersAtPause = new Map<string, SceneNode>()
   const variablesAtPause: RecordCopies<Variable> = new Map()
   const collectionsAtPause: RecordCopies<VariableCollection> = new Map()
+  const renames: RenameBatch[] = []
   const unbindEvents = recordSceneMutations(graph, impact, () => !elsewhere)
   let stopElsewhere: () => void = () => undefined
 
@@ -265,6 +288,9 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     before: (node) => {
       if (!elsewhere) copyLineage(node)
       else if (!layersAtPause.has(node.id)) layersAtPause.set(node.id, captureNode(node))
+    },
+    renamed: (renamed) => {
+      if (!elsewhere) renames.push([...renamed])
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
@@ -314,10 +340,13 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     }
     // Ancestors are copied because the graph writes instance overrides into them in place.
     const ids = new Set([...touchedIds(impact), ...captured.keys()])
-    return buildDocumentChange(graph, pageId, ids, previous, created, {
-      variables: recordChangesOf(variables, graph.variables),
-      collections: recordChangesOf(collections, graph.variableCollections)
-    })
+    return {
+      ...buildDocumentChange(graph, pageId, ids, previous, created, {
+        variables: recordChangesOf(variables, graph.variables),
+        collections: recordChangesOf(collections, graph.variableCollections)
+      }),
+      renames
+    }
   }
 }
 
@@ -371,7 +400,8 @@ export function emptyDocumentChange(pageId: string): DocumentChange {
     updated: [],
     children: { before: [], after: [] },
     variables: [],
-    collections: []
+    collections: [],
+    renames: []
   }
 }
 
@@ -490,6 +520,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) restoreLayer(graph, update, side)
   })
+  followKeptOverrides(graph, change.renames, side)
   graph.clearAbsPosCache()
 }
 

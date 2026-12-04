@@ -122,8 +122,7 @@ describe('layerDependencies', () => {
     const instance = graph.createNode('INSTANCE', graph.getPages()[0].id)
     setInstanceOverride(
       instance.instanceOverrides,
-      instance.id,
-      'label',
+      ['label'],
       'boundVariables/fills/0/color',
       accent.id
     )

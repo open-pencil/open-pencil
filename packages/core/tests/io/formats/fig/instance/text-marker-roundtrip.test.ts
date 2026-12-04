@@ -4,7 +4,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { getLayerOverride } from '@open-pencil/scene-graph/instances'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 beforeAll(() => registerTestFont())
 
@@ -22,11 +22,9 @@ for (const text of ['User edit', '']) {
     const inherited = component.createInstance()
     inherited.name = 'Inherited'
     edited.children[0].characters = text
-    const raw = graph.getNode(edited.id)
-    if (!raw) throw new Error('Missing instance')
-    expect(
-      getInstanceOverride(raw.instanceOverrides, edited.id, edited.children[0].id, 'text')
-    ).toBe(true)
+    const copy = graph.getNode(edited.children[0].id)
+    if (!copy) throw new Error('Missing copy')
+    expect(getLayerOverride(graph, copy, 'text')).toBe(true)
     label.characters = 'Component edit'
     graph.syncInstances(component.id)
     expect(edited.children[0].characters).toBe(text)

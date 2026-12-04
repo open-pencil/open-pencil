@@ -87,7 +87,7 @@ describe('storage library catalog', () => {
     })
     const instance = graph.createInstance(nestedComponent.id, component.id)
     if (!instance) throw new Error('Expected instance')
-    setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'pluginData', {
+    setInstanceOverride(instance.instanceOverrides, [], 'pluginData', {
       $openPencilType: 'openpencil/map',
       entries: []
     })
@@ -104,14 +104,10 @@ describe('storage library catalog', () => {
     if (!restoredInstance) throw new Error('Expected restored instance')
 
     expect(restoredInstance.instanceOverrides.self).toBeInstanceOf(Map)
-    expect(
-      getInstanceOverride(
-        restoredInstance.instanceOverrides,
-        restoredInstance.id,
-        restoredInstance.id,
-        'pluginData'
-      )
-    ).toEqual({ $openPencilType: 'openpencil/map', entries: [] })
+    expect(getInstanceOverride(restoredInstance.instanceOverrides, [], 'pluginData')).toEqual({
+      $openPencilType: 'openpencil/map',
+      entries: []
+    })
   })
 
   test('rejects corrupted revision content', async () => {
