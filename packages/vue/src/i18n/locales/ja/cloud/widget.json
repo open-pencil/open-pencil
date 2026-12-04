@@ -1,0 +1,9 @@
+{
+  "opening": "ドキュメントを開いています…",
+  "unavailable": "このドキュメントはここに表示できません。",
+  "fullScreen": "全画面表示",
+  "exitFullScreen": "全画面表示を終了",
+  "copyLink": "リンクをコピー",
+  "copied": "コピーしました",
+  "openInEditor": "OpenPencil で開く"
+}

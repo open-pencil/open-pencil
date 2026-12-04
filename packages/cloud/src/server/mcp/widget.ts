@@ -14,7 +14,7 @@ import { toolInput } from './schema'
  */
 export const DOCUMENT_WIDGET_URI = 'ui://openpencil/document/3'
 const WIDGET_MIME_TYPE = 'text/html;profile=mcp-app'
-/** The tool the widget calls for a fresh view ticket (`src/widget/main.ts`); apps keep it from the model. */
+/** The tool the widget calls for a fresh view ticket (`src/app/widget/document.ts`); apps keep it from the model. */
 const VIEW_TOOL = 'view_document'
 
 /** What a tool names to have its document shown in the widget under its call. */
@@ -22,7 +22,7 @@ export const DOCUMENT_WIDGET_META = { ui: { resourceUri: DOCUMENT_WIDGET_URI } }
 
 /**
  * The widget: Cloud's read-only embed of the document the tool worked on, live as it changes, and
- * a button that opens it. Its page is `src/widget`, which the build bundles into one document.
+ * the ways out of the chat. Its page is the app's `pages/widget.html`, which the build makes one document.
  */
 const WIDGET_HTML = v.parse(v.object({ html: v.string() }), widget).html
 

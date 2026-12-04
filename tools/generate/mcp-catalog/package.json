@@ -13,6 +13,7 @@
     "@open-pencil/core": "workspace:*",
     "@open-pencil/mcp": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@open-pencil/vite-config": "workspace:*",
     "dedent": "^1.7.2",
     "es-toolkit": "^1.53.2",
     "valibot": "^1.5.0"

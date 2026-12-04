@@ -4,17 +4,21 @@
   "type": "module",
   "exports": {
     "./app-source": "./app-source.ts",
-    "./pwa": "./pwa.ts"
+    "./pwa": "./pwa.ts",
+    "./widget": "./widget.ts"
   },
   "dependencies": {
     "@open-pencil/core": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.1",
     "rollup-plugin-license": "^3.7.1",
     "spdx-satisfies": "^6.0.0",
     "unplugin-icons": "^23.0.1",
     "unplugin-vue-components": "^31.1.0",
     "valibot": "^1.5.0",
     "vite": "8.1.4",
-    "vite-plugin-pwa": "^1.3.0"
+    "vite-plugin-pwa": "^1.3.0",
+    "vite-plugin-singlefile": "^2.3.4"
   },
   "devDependencies": {
     "@types/spdx-satisfies": "^6.0.0"
