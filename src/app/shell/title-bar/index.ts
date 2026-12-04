@@ -10,8 +10,9 @@ const PLATFORM = IS_TAURI ? platform() : undefined
 
 /**
  * What frames the desktop window's tab bar. On macOS the native traffic lights are drawn over its
- * leading end (`desktop/src/lib.rs`); with `window-controls` the window has no decorations and the
- * tab bar ends in the app's own minimize, maximize, and close buttons; with `system` the window
+ * leading end (`desktop/src/lib.rs`); with `window-controls` the tab bar is the title bar and has
+ * the app's own minimize, maximize, and close buttons, in a window without decorations on Windows
+ * and in GTK's frame on Linux (`desktop/src/system/frame.rs`); with `system` the window
  * manager's title bar sits above it, and the browser has neither.
  */
 export type TitleBar = 'traffic-lights' | 'window-controls' | 'system'
