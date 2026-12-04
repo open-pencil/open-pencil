@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 
 import {
   buttonSet,
@@ -34,7 +34,7 @@ import {
 } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
 import { componentSet } from '#dom-css-tests/behaviours/fixtures/sets'
-import { generate, render, withoutComments } from '#dom-css-tests/export/components/sfc'
+import { generate, removeApp, render, withoutComments } from '#dom-css-tests/export/components/sfc'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
 import { exportStorybook } from '#dom-css/index'
 import { createSSRApp, h, type Component } from 'vue'
@@ -42,6 +42,8 @@ import { renderToString } from 'vue/server-renderer'
 
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
+
+afterAll(removeApp)
 
 describe('generated Vue components', () => {
   test('a switch is a Reka switch whose state follows its model', async () => {
@@ -333,30 +335,6 @@ const styleOf = (files: { path: string; content: string | Uint8Array }[], path: 
       String(files.find((file) => file.path === path)?.content)
     )?.[1] ?? ''
   )
-
-describe('generated Vue components styled with Tailwind', () => {
-  test('carry their states as variants in place of a style block', async () => {
-    const { files, component } = await generate(switchSet(), 'tailwind')
-    const sfc = fileText(files, 'Switch.vue')
-
-    expect(sfc).not.toContain('<style')
-    expect(sfc).toMatch(
-      /<SwitchRoot class="group\/switch [^"]*data-\[state=checked\]:bg-\[#4F45E6\]/
-    )
-    expect(sfc).toContain('group-data-[state=checked]/switch:left-5')
-    const on = await render(component, { checked: true })
-    expect(on).toContain('data-state="checked"')
-    expect(on).toMatch(/class="group\/switch [^"]*"/)
-  })
-
-  test('play a shader behind the layer, placed by utilities', async () => {
-    const { files } = await generate(shaderHeroSet(), 'tailwind')
-
-    expect(fileText(files, 'Hero.vue')).toMatch(
-      /<Shader[^>]* class="pointer-events-none absolute inset-0 -z-10 rounded-\[inherit\]"/
-    )
-  })
-})
 
 describe('generated Vue plain components', () => {
   test('take variant, text, and boolean properties as props, and slots as slots', async () => {

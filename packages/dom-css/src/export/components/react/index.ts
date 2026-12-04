@@ -13,7 +13,9 @@ import { isAccordionHeader, needsOwnHeader } from '../groups'
 import {
   FIELD_KINDS,
   type ComponentElement,
+  type ComponentModel,
   type ComponentGenerator,
+  type ComponentGeneratorOptions,
   type ComponentNode,
   type GeneratedKind
 } from '../model'
@@ -30,6 +32,7 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { componentClasses } from '../styling'
+import { slotCall } from '../tailwind-variants'
 import {
   ariaInvalid,
   INPUT_PROPS,
@@ -43,8 +46,21 @@ import {
 } from './fields'
 import { contentPlacement, inOverlayParts, itemText, overlayDepth, selectValue } from './overlays'
 import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
-import { classValue, drawing, elementLayers, moduleClass, numeric, type MarkupUses } from './shared'
+import {
+  classValue,
+  drawing,
+  elementLayers,
+  moduleClass,
+  numeric,
+  type MarkupUses,
+  type OwnClasses
+} from './shared'
 import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
+import {
+  componentVariants,
+  variantsDeclarations,
+  type ComponentVariants
+} from './tailwind-variants'
 
 const HEADING_STYLE = jsx.container(
   es.object(
@@ -180,13 +196,41 @@ function element(node: ComponentNode, uses: MarkupUses, depth: number): es.Synta
  * which the spread would otherwise lose to the generated one.
  */
 function classNameOf(node: ComponentElement, root: boolean, uses: MarkupUses): es.SyntaxNode {
-  const classes = [
-    ...(node.attrs.class ? [es.string(node.attrs.class)] : []),
-    uses.classOf(node.className),
-    ...(root ? [es.parseExpression('props.className')] : [])
-  ]
+  return uses.classOf(node.className, {
+    own: node.attrs.class,
+    caller: root ? es.parseExpression('props.className') : undefined
+  })
+}
+
+/** A layer's generated class between its own and the caller's, skipping the caller's if absent. */
+function joined(generated: es.SyntaxNode, { own, caller }: OwnClasses = {}): es.SyntaxNode {
+  const classes = [...(own ? [es.string(own)] : []), generated, ...(caller ? [caller] : [])]
   const only = classes.length === 1 ? classes.at(0) : undefined
   return only ?? es.fill(CLASS_NAMES, { $classes: es.array(classes) })
+}
+
+/** How the markup writes a layer's `className`, as the component is styled. */
+function classesOf(
+  component: ComponentModel,
+  options: ComponentGeneratorOptions,
+  variants: ComponentVariants | null
+): MarkupUses['classOf'] {
+  if (variants)
+    return (className, extra) => {
+      const found = variants.tv.classOf(className)
+      return 'slot' in found
+        ? slotCall(
+            variants.ui,
+            found.slot,
+            'className',
+            compact([extra?.own && es.string(extra.own), extra?.caller])
+          )
+        : joined(es.string(found.utilities), extra)
+    }
+  if ((options.styling ?? 'css') === 'css')
+    return (className, extra) => joined(moduleClass(className), extra)
+  const classOf = componentClasses(component, options)
+  return (className, extra) => joined(es.string(classOf(className)), extra)
 }
 
 /**
@@ -373,6 +417,22 @@ const MOTION_IMPORT = es.parseModule(
 ).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
+/** The names a component's module declares: itself, its props' type, imports, and its props. */
+function declaredNames(component: ComponentModel): Set<string> {
+  return new Set([
+    component.name,
+    `${component.name}Props`,
+    'styles',
+    'motion',
+    'props',
+    ...component.props.map((prop) => prop.name),
+    ...component.texts.map((text) => text.name),
+    ...component.booleans.map((prop) => prop.name),
+    ...component.slots.map((slot) => slot.name),
+    ...(component.model ? [component.model, defaultOf(component.model)] : [])
+  ])
+}
+
 /**
  * A component as a React component on Radix UI: its parts as Radix primitives from the
  * `radix-ui` package, its variants' state styles in a CSS module, and props that extend the
@@ -382,12 +442,11 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const component = radixPlacement(drawn)
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
-  const classOf = componentClasses(component, options)
+  const taken = declaredNames(component)
+  const variants = await componentVariants(component, options, taken)
   const uses: MarkupUses = {
     component,
-    // Styled with Tailwind, a layer's utilities are written out; otherwise its module class.
-    classOf: (className) =>
-      styling === 'css' ? moduleClass(className) : es.string(classOf(className)),
+    classOf: classesOf(component, options, variants),
     kind: component.kind,
     choice: component.choice,
     components: new Set(),
@@ -396,18 +455,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     shaders: new Set(),
     motions: [],
     // The component, its props' type, what it imports, and the props it takes apart.
-    taken: new Set([
-      component.name,
-      `${component.name}Props`,
-      'styles',
-      'motion',
-      'props',
-      ...component.props.map((prop) => prop.name),
-      ...component.texts.map((text) => text.name),
-      ...component.booleans.map((prop) => prop.name),
-      ...component.slots.map((slot) => slot.name),
-      ...(component.model ? [component.model, defaultOf(component.model)] : [])
-    ])
+    taken
   }
   const body = element(component.tree, uses, 1)
   const imports = [
@@ -433,7 +481,8 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   }).body
   const state =
     component.kind === 'numberField' && component.range ? NUMBER_STATE(component.range) : []
-  prepend(rest.at(-1), state)
+  const declared = variantsDeclarations(variants)
+  prepend(rest.at(-1), [...state, ...declared.ui])
   const react = reactImport({
     state: state.length > 0,
     // A single choice group's props come from Radix's own type, not `ComponentProps`.
@@ -446,7 +495,9 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     body: [
       ...react,
       ...imports,
+      ...declared.imports,
       ...(styling === 'css' ? [stylesImport] : []),
+      ...declared.call,
       ...uses.motions,
       ...rest
     ]

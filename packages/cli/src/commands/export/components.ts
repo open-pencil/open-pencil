@@ -38,8 +38,12 @@ async function writeFiles(outputDir: string, files: readonly CodeFile[]) {
   console.log(ok(`Exported ${files.length} files to ${outputDir}`))
 }
 
-/** How each `--css` value styles the components. */
-const STYLINGS: Partial<Record<string, ComponentStyling>> = { inline: 'css', tailwind: 'tailwind' }
+/** How each `--css` value styles generated components, for code and for Storybook. */
+export const COMPONENT_CSS: Partial<Record<string, ComponentStyling>> = {
+  inline: 'css',
+  tailwind: 'tailwind',
+  'tailwind-variants': 'tailwind-variants'
+}
 
 async function componentsFromApp(
   framework: ComponentFormat,
@@ -101,9 +105,12 @@ export async function exportComponents(
     printError(`${args.page ? '--page' : '--page-id'} and --node cannot be used together.`)
     process.exit(1)
   }
-  const styling = STYLINGS[args.css]
+  // Own keys only: an inherited one, such as `constructor`, is no styling.
+  const styling = Object.hasOwn(COMPONENT_CSS, args.css) ? COMPONENT_CSS[args.css] : undefined
   if (!styling) {
-    printError(`Invalid component CSS output "${args.css}". Use inline or tailwind.`)
+    printError(
+      `Invalid component CSS output "${args.css}". Use ${Object.keys(COMPONENT_CSS).join(', ')}.`
+    )
     process.exit(1)
   }
   const files = fromApp

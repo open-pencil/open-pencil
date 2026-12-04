@@ -10,6 +10,7 @@
   "styling": "スタイル",
   "stylingCSS": "CSS",
   "stylingTailwind": "Tailwind",
+  "stylingTailwindVariants": "tv()",
   "editorDesignLabel": "Design JSX",
   "editorHTMLCSSLabel": "HTML と CSS",
   "updating": "更新中…",

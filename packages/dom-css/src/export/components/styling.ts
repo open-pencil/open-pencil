@@ -4,8 +4,12 @@ import { stateTailwindClasses } from '#dom-css/behaviours/states/tailwind'
 import type { ComponentGeneratorOptions, ComponentModel } from './model'
 import { shaderElements } from './shaders'
 
-/** How a generated component is styled: a stylesheet, or Tailwind utilities in its markup. */
-export const COMPONENT_STYLINGS = ['css', 'tailwind'] as const
+/**
+ * How a generated component is styled: a stylesheet, Tailwind utilities in its markup, or
+ * Tailwind utilities chosen by its variant props with Tailwind Variants. Markup without
+ * components, such as HTML, has no props to choose by and takes plain utilities for the last.
+ */
+export const COMPONENT_STYLINGS = ['css', 'tailwind', 'tailwind-variants'] as const
 export type ComponentStyling = (typeof COMPONENT_STYLINGS)[number]
 
 /** Where a layer's shader plays: filling the layer, beneath its content, inside its corners. */

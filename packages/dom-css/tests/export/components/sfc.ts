@@ -1,7 +1,6 @@
-import { afterAll, expect } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { expect } from 'bun:test'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import type { ComponentStyling } from '#dom-css/export'
 import { exportStorybook } from '#dom-css/index'
@@ -11,18 +10,15 @@ import { renderToString } from 'vue/server-renderer'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
-/** The packages generated code imports, linked so it resolves them as an app would. */
-const APP_PACKAGES = ['vue', 'reka-ui', '@iconify/vue', 'storybook', 'shaders']
+import { linkedApp } from './app'
 
-const output = await mkdtemp(join(tmpdir(), 'open-pencil-vue-'))
-await mkdir(join(output, 'node_modules'))
-await mkdir(join(output, 'node_modules', '@iconify'))
-for (const name of APP_PACKAGES)
-  await symlink(
-    dirname(Bun.resolveSync(`${name}/package.json`, import.meta.dir)),
-    join(output, 'node_modules', name)
-  )
-afterAll(() => rm(output, { recursive: true, force: true }))
+/** The packages generated code imports, linked so it resolves them as an app would. */
+const APP_PACKAGES = ['vue', 'reka-ui', '@iconify/vue', 'storybook', 'shaders', 'tailwind-variants']
+
+const app = linkedApp('open-pencil-vue-', APP_PACKAGES)
+
+/** Removes the app the generated components are written into; once a test file is done with it. */
+export const removeApp = () => app.remove()
 
 /** Exports a fixture's set to Vue stories and loads the component and stories it writes. */
 export async function generate(
@@ -33,8 +29,7 @@ export async function generate(
   const source = (suffix: string) =>
     String(files.find((file) => file.path.endsWith(suffix))?.content)
   const name = fixture.set.name
-  // Bun caches a folder's listing once it imports from it, so each export gets its own.
-  const folder = await mkdtemp(join(output, `${name}-`))
+  const folder = await app.folder(name)
   // `./Name.vue` resolves to `Name.vue.ts`, so components and stories import compiled ones.
   for (const file of files.filter((item) => item.path.endsWith('.vue'))) {
     const id = file.path.slice(0, -'.vue'.length)

@@ -31,9 +31,16 @@ import {
   shaderImport,
   type ShaderLayer
 } from '../shaders'
-import { componentClasses } from '../styling'
 import { contentPlacement, inOverlayParts, itemText, overlayModels, selectValue } from './overlays'
 import { REKA } from './reka'
+import {
+  classAttributes,
+  componentVariants,
+  uiDeclaration,
+  variantsDeclaration,
+  type ClassAttribute,
+  type ComponentVariants
+} from './tailwind-variants'
 
 /**
  * Kinds whose two-way value is their input's, which binds it rather than the root. Their input
@@ -152,13 +159,13 @@ function inputNode(className: string, uses: TemplateUses): vue.VueElement {
   if (component.kind === 'numberField') {
     uses.reka.add('NumberFieldInput')
     return vue.element('NumberFieldInput', [
-      vue.attribute('class', uses.classOf(className)),
+      uses.classAttribute(className),
       ...(component.invalid ? [inputAriaInvalid()] : [])
     ])
   }
   const placeholder = component.text?.placeholder
   return vue.element(component.kind === 'textarea' ? 'textarea' : 'input', [
-    vue.attribute('class', uses.classOf(className)),
+    uses.classAttribute(className),
     ...(component.model ? [vue.model(identifier(component.model))] : []),
     ...(placeholder ? [vue.attribute('placeholder', placeholder)] : []),
     // The caller's attributes, such as `name` or a placeholder of its own, after the design's.
@@ -179,8 +186,13 @@ interface TemplateUses {
   /** Other generated components. */
   components: Set<string>
   icons: boolean
-  /** The class a layer's readable class name stands for, as the component is styled. */
-  classOf: (className: string) => string
+  /**
+   * The `class` a layer's readable class name stands for, as the component is styled, after
+   * the design's own classes on the layer.
+   */
+  classAttribute: ClassAttribute
+  /** The `tv()` call the classes come from, styled with Tailwind Variants. */
+  variants: ComponentVariants | null
   /** The layer each element draws, which code links back to. */
   layers: WeakMap<vue.VueElement, string>
   /** Effects of the `shaders` library its layers fill with. */
@@ -202,7 +214,7 @@ function reference(node: ComponentReference, uses: TemplateUses): vue.VueElement
     : null
   if (model) uses.models.push({ name: model })
   return vue.element(node.component, [
-    vue.attribute('class', uses.classOf(node.className)),
+    uses.classAttribute(node.className),
     ...node.props.map((prop) =>
       typeof prop.value === 'boolean'
         ? vue.bound(prop.name, es.parseExpression(String(prop.value)))
@@ -230,8 +242,7 @@ function elementAttributes(
     ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
       vue.attribute(name, value)
     ),
-    vue.attribute('class', compact([node.attrs.class, uses.classOf(node.className)]).join(' ')),
-    ...(root && attrsToInput(uses.component) ? [vue.bound('class', ROOT_CLASS)] : []),
+    ...classAttributesOf(node, uses),
     ...(root && uses.component.overlay ? [vue.spread(ALL_ATTRS)] : []),
     ...contentPlacement(node, uses.component),
     ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
@@ -256,10 +267,7 @@ function shaderCanvas(shader: ShaderLayer, uses: TemplateUses): vue.VueNode {
   }
   return vue.element(
     SHADER_CANVAS,
-    [
-      vue.attribute('class', uses.classOf(shader.className)),
-      vue.bound('disable-telemetry', es.json(true))
-    ],
+    [uses.classAttribute(shader.className), vue.bound('disable-telemetry', es.json(true))],
     drawnEffects(shader.preset.components).map(effect)
   )
 }
@@ -327,7 +335,7 @@ function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
   if (node.type === 'input') {
     // A select's label shows its value, where a field's input takes it.
     const input = uses.component.overlay
-      ? selectValue(uses.component, uses.classOf(node.className), uses.reka)
+      ? selectValue(uses.component, uses.classAttribute(node.className), uses.reka)
       : inputNode(node.className, uses)
     return drawing(input, node.layerId, uses)
   }
@@ -335,7 +343,7 @@ function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
     uses.icons = true
     const icon = vue.element(ICONIFY, [
       vue.attribute('icon', node.icon),
-      vue.attribute('class', uses.classOf(node.className))
+      uses.classAttribute(node.className)
     ])
     return drawing(icon, node.layerId, uses)
   }
@@ -366,11 +374,14 @@ const hasDefaults = (component: ComponentModel) =>
   component.texts.length > 0 ||
   component.booleans.length > 0
 
-function propsDeclaration(component: ComponentModel): es.SyntaxNode[] {
-  const optional = hasDefaults(component)
-  return optional
-    ? es.fill(PROPS, { $Props: propsType(component), $defaults: propsDefaults(component) }).body
-    : es.fill(REQUIRED_PROPS, { $Props: propsType(component) }).body
+/** The props' declaration, kept as `name` when the script reads them. */
+function propsDeclaration(component: ComponentModel, name: string | null): es.SyntaxNode[] {
+  const $Props = propsType(component)
+  if (!hasDefaults(component)) return es.fill(REQUIRED_PROPS, { $Props }).body
+  const $defaults = propsDefaults(component)
+  return name
+    ? es.fill(NAMED_PROPS, { $name: identifier(name), $Props, $defaults }).body
+    : es.fill(PROPS, { $Props, $defaults }).body
 }
 
 function propsDefaults(component: ComponentModel): es.SyntaxNode {
@@ -387,6 +398,7 @@ function propsDefaults(component: ComponentModel): es.SyntaxNode {
 
 const PROPS = es.parseModule('withDefaults(defineProps<$Props>(), $defaults)')
 const REQUIRED_PROPS = es.parseModule('defineProps<$Props>()')
+const NAMED_PROPS = es.parseModule('const $name = withDefaults(defineProps<$Props>(), $defaults)')
 const MODEL = es.parseModule('const $model = defineModel<boolean>($name, { default: false })')
 const CHOICE_MODEL = es.parseModule(
   'const $model = defineModel<$Type>($name, { default: $default })'
@@ -423,7 +435,8 @@ const MODEL_REF = es.parseModule('const $name = ref(true)')
 
 /** What the script imports: Vue's helpers, Iconify, Reka, and other generated components. */
 function scriptImports(uses: TemplateUses): es.SyntaxNode[] {
-  const helpers = compact([uses.sliderValues && 'computed', uses.models.length > 0 && 'ref'])
+  const computes = !!uses.sliderValues || !!uses.variants?.props
+  const helpers = compact([computes && 'computed', uses.models.length > 0 && 'ref'])
   return [
     ...(helpers.length > 0 ? [namedImport(helpers, 'vue')] : []),
     ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
@@ -465,8 +478,26 @@ function modelDeclaration(component: ComponentModel, uses: TemplateUses): es.Syn
   return [...model, ...values]
 }
 
+/**
+ * A design element's `class`: its own and its generated classes, and on a field's root the
+ * caller's, since its other attributes go to the input. Vue joins a static `class` with a
+ * bound one, and Tailwind Variants takes the caller's into its one binding.
+ */
+function classAttributesOf(node: ComponentElement, uses: TemplateUses): vue.VueAttribute[] {
+  const caller = node.part === 'root' && attrsToInput(uses.component) ? ROOT_CLASS : undefined
+  if (uses.variants) return [uses.classAttribute(node.className, node.attrs.class, caller)]
+  return [
+    uses.classAttribute(node.className, node.attrs.class),
+    ...(caller ? [vue.bound('class', caller)] : [])
+  ]
+}
+
 function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
-  const props = component.valueProp || hasDefaults(component) ? propsDeclaration(component) : []
+  const { variants } = uses
+  const props =
+    component.valueProp || hasDefaults(component)
+      ? propsDeclaration(component, variants?.props ?? null)
+      : []
   const refs = uses.models.flatMap(
     (item) => es.fill(MODEL_REF, { $name: identifier(item.name) }).body
   )
@@ -476,8 +507,10 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
     sourceType: 'module',
     body: [
       ...scriptImports(uses),
+      ...(variants ? variantsDeclaration(variants) : []),
       ...options,
       ...props,
+      ...(variants ? uiDeclaration(variants) : []),
       ...modelDeclaration(component, uses),
       ...overlayModels(component),
       ...refs,
@@ -502,9 +535,11 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     'disabled',
     'invalid'
   ])
+  const variants = await componentVariants(component, options, taken)
   const uses: TemplateUses = {
     component,
-    classOf: componentClasses(component, options),
+    classAttribute: classAttributes(component, options, variants),
+    variants,
     layers: new WeakMap(),
     kind: component.kind,
     sliderValues:
