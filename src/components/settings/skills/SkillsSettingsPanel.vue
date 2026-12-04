@@ -219,8 +219,7 @@ async function remove() {
           <AppAlert v-if="group.problems.length" tone="warning" :heading="ai.skillsProblems">
             <ul class="flex flex-col gap-0.5">
               <li v-for="problem in group.problems" :key="problem.location">
-                <code>{{ problem.location }}</code
-                >: {{ messages.error(problem.error) }}
+                <code>{{ problem.location }}</code>: {{ messages.error(problem.error) }}
               </li>
             </ul>
           </AppAlert>

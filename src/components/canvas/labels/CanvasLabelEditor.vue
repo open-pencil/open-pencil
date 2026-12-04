@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { ReferenceElement } from 'reka-ui'
 import { PopoverContent, PopoverPortal } from 'reka-ui'
+import type { ReferenceElement } from 'reka-ui'
 import { computed } from 'vue'
 
 import {

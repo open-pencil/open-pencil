@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
-import type { AppMenuEntry } from '@/app/shell/menu/schema'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
+import type { AppMenuEntry } from '@/app/shell/menu/schema'
 
 function actionItems(entries: readonly AppMenuEntry[]): AppMenuEntry[] {
   const result: AppMenuEntry[] = []

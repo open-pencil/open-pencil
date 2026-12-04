@@ -81,7 +81,7 @@
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@types/bun": "^1.4.5",
-    "tsdown": "^0.22.14",
+    "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

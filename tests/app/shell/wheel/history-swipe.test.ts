@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { HorizontalScroller } from '@/app/shell/wheel/history-swipe'
 import { startsHistorySwipe } from '@/app/shell/wheel/history-swipe'
+import type { HorizontalScroller } from '@/app/shell/wheel/history-swipe'
 
 const BACK = { deltaX: -40, deltaY: 2 }
 const FORWARD = { deltaX: 40, deltaY: 2 }

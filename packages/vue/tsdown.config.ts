@@ -150,7 +150,7 @@ export default defineConfig({
   platform: 'browser',
   format: ['esm'],
   dts: {
-    vue: true,
+    tsc: { vue: true },
     sourcemap: true
   },
   sourcemap: true,

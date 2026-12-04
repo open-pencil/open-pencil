@@ -2,8 +2,8 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import { getNodeEditCapability } from '#core/editor/capabilities'
-import type { EditorProfileInputs } from '#core/editor/views'
 import { resolveEditorProfile } from '#core/editor/views'
+import type { EditorProfileInputs } from '#core/editor/views'
 
 /**
  * Whether a layer's path can be edited at all, by opening it or continuing it with the pen: a

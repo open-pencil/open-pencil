@@ -25,6 +25,7 @@ import { OPEN_PENCIL_PLUGIN_DATA, pluginDataEntry } from '@open-pencil/scene-gra
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { imagePaint, type PenImages } from './images'
+import { meshGradientPaintSchema } from './schema'
 import type {
   PenGradientPaint,
   PenImagePaint,
@@ -36,7 +37,6 @@ import type {
   PenPaints,
   PenSides
 } from './schema'
-import { meshGradientPaintSchema } from './schema'
 import {
   bindIfVar,
   resolveBoolean,

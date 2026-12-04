@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 
 import { boxOf, buildScene, selectLayer, settle, within } from '../app.ts'
-import type { Callout } from '../compose.ts'
 import { inside } from '../compose.ts'
+import type { Callout } from '../compose.ts'
 import { themedCard } from '../scenes.ts'
 import { PANEL_RADIUS, picture, type Shot } from './shared.ts'
 
