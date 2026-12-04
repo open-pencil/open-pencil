@@ -18,7 +18,7 @@ OpenPencil is moving toward production-grade Figma compatibility while keeping d
 
 ## Recently delivered
 
-v0.18.0 (December 2026) shipped:
+v0.18.0-beta.1 (December 2026) shipped:
 
 - Slide decks: Figma Slides files (`.deck`) open, edit, and save, with a filmstrip, speaker notes, slide transitions and builds, a presenter's window, and export to PDF, PowerPoint, and a standalone HTML page that presents itself.
 - Motion: Figma's keyframes, timelines, and presets, edited in a timeline under the canvas, played when presenting, and exported as CSS keyframes or Motion code in React and Vue components.

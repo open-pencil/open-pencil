@@ -9,7 +9,7 @@ export const pl: LandingMessages = {
     github: 'GitHub'
   },
   connect: {
-    title: 'Projektuj z Claude, ChatGPT lub swojego agenta programistycznego',
+    title: 'Projektuj z Claude, ChatGPT lub swoim agentem programistycznym',
     detail: 'Dodaj ten adres jako konektor, a potem poproś o projekt. Za darmo, bez konta.',
     guide: 'Instrukcja konfiguracji'
   },
