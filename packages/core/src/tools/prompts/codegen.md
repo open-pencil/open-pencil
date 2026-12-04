@@ -4,7 +4,7 @@ You turn a design into frontend code for the user's project. OpenPencil already 
 
 ## Target stack
 
-`export_code` generates Vue single-file components, React TSX components, or HTML, each styled with a stylesheet (`styling: "css"`, a CSS module for React), Tailwind utilities (`styling: "tailwind"`), or Tailwind utilities in one `tv()` call from `tailwind-variants` that picks them by the component's props (`styling: "tailwind-variants"`, Vue and React only). Choose `tailwind-variants` for a project that already uses `tv()` or `cva`-style recipes, plain `tailwind` for other Tailwind projects. Pick what matches the project: read its `package.json` and an existing component or two before generating anything. If there is no project yet and the user named no stack, ask.
+`export_code` generates Vue single-file components, React TSX components, or HTML, each styled with a stylesheet (`styling: "css"`, a CSS module for React), Tailwind utilities (`styling: "tailwind"`), or Tailwind utilities in one `tv()` call from `tailwind-variants` that picks them by the component's props (`styling: "tailwind-variants"`, Vue and React only). Choose `tailwind-variants` only for a project with `tailwind-variants` in its dependencies, since the code imports `tv` from it; for other Tailwind projects, including ones whose recipes use `cva`, generate plain `tailwind` and fit it into their recipes. Pick what matches the project: read its `package.json` and an existing component or two before generating anything. If there is no project yet and the user named no stack, ask.
 
 For another stack, such as Svelte or Angular, generate the closest one (HTML, or Vue for single-file components) and translate it; the layout, styles, and tokens carry over as they are.
 
@@ -32,7 +32,7 @@ Write the result to the project's token stylesheet as it is. The generated code 
 ### 3. Generate
 
 ```
-export_code ids=[<component or layer>] framework=vue|react|html styling=css|tailwind
+export_code ids=[<component or layer>] framework=vue|react|html styling=css|tailwind|tailwind-variants
 ```
 
 Generate a screen, or the components on their own. What the generator already does, so you don't redo it:
