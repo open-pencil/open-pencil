@@ -2,11 +2,12 @@
 import { platform } from '@tauri-apps/plugin-os'
 import { useDevicePixelRatio, useElementBounding, useWindowFocus } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import { onBeforeUnmount, shallowRef, watchEffect, type StyleValue } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, watchEffect, type StyleValue } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { windowState } from '@/app/shell/title-bar'
+import { windowButtonTheme, type ThemedButton } from '@/app/shell/title-bar/button-theme'
 import {
   closeWindow,
   maximizeHovered,
@@ -22,11 +23,44 @@ import windowControlsTheme from '@/theme/tabs/window-controls'
 const { buttons, side } = defineProps<{ buttons: WindowButton[]; side: 'left' | 'right' }>()
 
 const menu = useMessages('menu')
-const look = platform() === 'windows' ? 'windows' : 'linux'
 const styles = tv(windowControlsTheme)
-const base = styles({ look, side })
-// GNOME's title buttons fade while their window is in the background.
+// On Linux the GTK theme's own buttons, once GTK has drawn them; until then the drawn GNOME look.
+const look = computed(() => {
+  if (platform() === 'windows') return 'windows'
+  return windowButtonTheme.value ? 'gtk' : 'linux'
+})
+const base = computed(() => styles({ look: look.value, side }))
+// Title buttons change while their window is in the background.
 const focused = useWindowFocus()
+
+/** A GTK theme button's size and its pictures in each state, for `look` `gtk`. */
+function themed(button: ThemedButton): StyleValue | undefined {
+  const theme = windowButtonTheme.value
+  if (!theme) return undefined
+  const pictures = theme.pictures[button]
+  return {
+    width: `${theme.width}px`,
+    height: `${theme.height}px`,
+    '--normal': `url(${pictures.normal})`,
+    '--hover': `url(${pictures.hover})`,
+    '--pressed': `url(${pictures.pressed})`,
+    '--backdrop': `url(${pictures.backdrop})`
+  }
+}
+
+function buttonStyle(button: ThemedButton): StyleValue | undefined {
+  return look.value === 'windows' ? WINDOWS_BUTTON : themed(button)
+}
+
+/** GTK's title bar spacing: between the buttons, from the window's edge, and from the tabs. */
+const buttonsStyle = computed<StyleValue | undefined>(() => {
+  const theme = windowButtonTheme.value
+  if (look.value !== 'gtk' || !theme) return undefined
+  const gap = `${theme.gap}px`
+  return side === 'left'
+    ? { gap, paddingLeft: `${theme.insetLeft}px`, paddingRight: gap }
+    : { gap, paddingLeft: gap, paddingRight: `${theme.insetRight}px` }
+})
 
 /**
  * Windows 11's caption buttons are 46 px wide with 10 px Segoe glyphs at any interface scale;
@@ -72,7 +106,7 @@ if (SNAP_LAYOUTS) {
     :data-backdrop="!focused || undefined"
     :class="base.root()"
   >
-    <div dir="ltr" :class="base.buttons()">
+    <div dir="ltr" :class="base.buttons()" :style="buttonsStyle">
       <template v-for="button in buttons" :key="button">
         <button
           v-if="button === 'minimize'"
@@ -81,13 +115,13 @@ if (SNAP_LAYOUTS) {
           data-test-id="window-minimize"
           :aria-label="menu.minimizeWindow"
           :class="base.button()"
-          :style="look === 'windows' ? WINDOWS_BUTTON : undefined"
+          :style="buttonStyle('minimize')"
           @click="minimizeWindow"
         >
           <span v-if="look === 'windows'" aria-hidden="true" :style="WINDOWS_GLYPH">{{
             WINDOWS_GLYPHS.minimize
           }}</span>
-          <icon-lucide-minus v-else :class="base.icon()" />
+          <icon-lucide-minus v-else-if="look === 'linux'" :class="base.icon()" />
         </button>
         <button
           v-else-if="button === 'maximize'"
@@ -98,14 +132,17 @@ if (SNAP_LAYOUTS) {
           :aria-label="windowState.maximized ? menu.restoreWindow : menu.maximizeWindow"
           :data-hovered="maximizeHovered || undefined"
           :class="base.button()"
-          :style="look === 'windows' ? WINDOWS_BUTTON : undefined"
+          :style="buttonStyle(windowState.maximized ? 'restore' : 'maximize')"
           @click="toggleMaximizeWindow"
         >
           <span v-if="look === 'windows'" aria-hidden="true" :style="WINDOWS_GLYPH">{{
             windowState.maximized ? WINDOWS_GLYPHS.restore : WINDOWS_GLYPHS.maximize
           }}</span>
-          <icon-lucide-copy v-else-if="windowState.maximized" :class="base.icon()" />
-          <icon-lucide-square v-else :class="base.icon()" />
+          <icon-lucide-copy
+            v-else-if="look === 'linux' && windowState.maximized"
+            :class="base.icon()"
+          />
+          <icon-lucide-square v-else-if="look === 'linux'" :class="base.icon()" />
         </button>
         <button
           v-else
@@ -114,13 +151,13 @@ if (SNAP_LAYOUTS) {
           data-test-id="window-close"
           :aria-label="menu.closeWindow"
           :class="styles({ look, side, danger: look === 'windows' }).button()"
-          :style="look === 'windows' ? WINDOWS_BUTTON : undefined"
+          :style="buttonStyle('close')"
           @click="closeWindow"
         >
           <span v-if="look === 'windows'" aria-hidden="true" :style="WINDOWS_GLYPH">{{
             WINDOWS_GLYPHS.close
           }}</span>
-          <icon-lucide-x v-else :class="base.icon()" />
+          <icon-lucide-x v-else-if="look === 'linux'" :class="base.icon()" />
         </button>
       </template>
     </div>

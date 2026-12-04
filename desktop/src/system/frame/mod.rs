@@ -7,6 +7,9 @@
 //! GTK swaps a title bar only on a window that is not realized, so the choice is kept in the app's
 //! data folder and applied before the window first shows; a swap later hides the window briefly.
 
+#[cfg(target_os = "linux")]
+pub mod buttons;
+
 use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::sync::Mutex;

@@ -25,6 +25,13 @@ const windowControlsTheme = {
         button:
           'size-6 rounded-full bg-surface/10 transition-opacity hover:bg-surface/15 active:bg-surface/30 in-data-backdrop:opacity-50 in-data-backdrop:hover:opacity-100',
         icon: 'size-4'
+      },
+      // The GTK theme's own title buttons, drawn by GTK in each state
+      // (`src/app/shell/title-bar/button-theme.ts`); the drawn Linux look stands in until then.
+      gtk: {
+        buttons: 'items-center',
+        button:
+          'bg-(image:--normal) bg-contain bg-center bg-no-repeat hover:bg-(image:--hover) active:bg-(image:--pressed) in-data-backdrop:not-hover:bg-(image:--backdrop)'
       }
     },
     // Which physical end of the tab bar the buttons sit at, as the system lays them out; the
@@ -39,7 +46,8 @@ const windowControlsTheme = {
       false: {}
     }
   },
-  // Linux's round buttons keep off the window's edge; Windows' reach it, as its caption buttons do.
+  // The drawn Linux buttons keep off the window's edge; Windows' reach it, as its caption buttons
+  // do. The GTK theme's buttons take its title bar's spacing (`WindowControls.vue`).
   compoundVariants: [
     { look: 'linux', side: 'left', class: { buttons: 'ps-3 pe-1' } },
     { look: 'linux', side: 'right', class: { buttons: 'ps-2 pe-3' } }

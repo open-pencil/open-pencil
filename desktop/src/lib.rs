@@ -203,6 +203,8 @@ pub fn run() {
             set_native_menu_bar_shown,
             system::frame::set_compact_window_frame,
             system::frame::window_button_layout,
+            #[cfg(target_os = "linux")]
+            system::frame::buttons::window_button_theme,
             set_native_menu_disabled,
             native_menu_checked,
             set_native_menu_checked,
@@ -278,6 +280,8 @@ pub fn run() {
             let window = builder.build()?;
             #[cfg(target_os = "linux")]
             system::frame::watch_button_layout(app.handle());
+            #[cfg(target_os = "linux")]
+            system::frame::buttons::watch(app.handle(), &window.gtk_window()?);
             #[cfg(target_os = "linux")]
             if compact_frame {
                 system::frame::apply(&window.gtk_window()?, true);
