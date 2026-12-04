@@ -38,8 +38,7 @@ export async function generate(
 ) {
   const files = await exportStorybook(fixture.graph, { framework: 'react', styling })
   const name = fixture.set.name
-  const folder = await app.folder(name)
-  for (const file of files) await writeFile(join(folder, file.path), file.content)
+  const folder = await written(name, files)
   const module: Record<string, ComponentType<Props>> = await import(join(folder, `${name}.tsx`))
   const stories: Record<string, { args?: Props; play?: unknown }> = await import(
     join(folder, `${name}.stories.ts`)
@@ -47,6 +46,16 @@ export async function generate(
   const component = module[name]
   if (!component) throw new Error(`${name}.tsx exports no ${name}`)
   return { files, component, stories, folder }
+}
+
+/** Writes generated files into the app, in a folder named `name`, and returns that folder. */
+export async function written(
+  name: string,
+  files: readonly { path: string; content: string | Uint8Array }[]
+): Promise<string> {
+  const folder = await app.folder(name)
+  for (const file of files) await writeFile(join(folder, file.path), file.content)
+  return folder
 }
 
 const CSS_MODULES =

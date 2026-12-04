@@ -22,6 +22,8 @@ export type VueAttribute =
    * override its own of the same name, as Vue merges them in order.
    */
   | { type: 'spread'; expression: SyntaxNode }
+  /** `#name` on a `<template>`: the content it holds fills the component's slot of that name. */
+  | { type: 'slot'; name: string }
 
 export interface VueElement {
   type: 'element'
@@ -65,6 +67,8 @@ export const renderIf = (expression: SyntaxNode): VueAttribute => ({ type: 'if',
 
 export const spread = (expression: SyntaxNode): VueAttribute => ({ type: 'spread', expression })
 
+export const slotTarget = (name: string): VueAttribute => ({ type: 'slot', name })
+
 export const element = (
   tag: string,
   attributes: VueAttribute[] = [],
@@ -80,6 +84,7 @@ export const interpolation = (expression: SyntaxNode): VueInterpolation => ({
 
 function printAttribute(item: VueAttribute): string {
   if (item.type === 'static') return `${item.name}="${escapeAttribute(item.value)}"`
+  if (item.type === 'slot') return `#${item.name}`
   const value = escapeAttribute(printExpression(item.expression))
   if (item.type === 'bound') return `:${item.name}="${value}"`
   if (item.type === 'if') return `v-if="${value}"`

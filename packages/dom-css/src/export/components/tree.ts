@@ -1,10 +1,10 @@
-import type { StateElement } from '#dom-css/behaviours/states/types'
+import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
 
 import type { ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 import type { InputLayers } from './fields'
 import type { ComponentBinding, ComponentElement, ComponentNode } from './model'
-import type { UsedLayer } from './references'
+import type { ComponentReference, UsedLayer } from './references'
 import type { RepeatedPart } from './repeats'
 import { shaderLayer } from './shaders'
 
@@ -69,10 +69,12 @@ export function componentTree(
     // A bound text layer draws its prop in place of the design's words and their runs.
     children: text
       ? [{ type: 'textProp', name: text }]
-      : node.children.flatMap((child) =>
-          child.type === 'text' ? [{ type: 'text', value: child.text }] : childNode(child, labels)
-        )
+      : node.children.flatMap((child) => contentNode(child, labels))
   }
+}
+
+function contentNode(node: StateNode, labels: TreeLabels): ComponentNode[] {
+  return node.type === 'text' ? [{ type: 'text', value: node.text }] : childNode(node, labels)
 }
 
 function childNode(element: StateElement, labels: TreeLabels): ComponentNode[] {
@@ -82,6 +84,15 @@ function childNode(element: StateElement, labels: TreeLabels): ComponentNode[] {
   if (labels.input?.replaced.includes(element)) return []
   const used = labels.used.get(element)
   if (!used) return [componentTree(element, labels, [])]
+  if (used.type === 'icon') return [{ ...used, className, layerId }]
+  const { swaps, ...reference } = used
+  const node: ComponentReference = { ...reference, className, layerId }
   const part = labels.parts.get(element)
-  return [{ ...used, className, layerId, ...(part && used.type === 'reference' ? { part } : {}) }]
+  if (part) node.part = part
+  if (swaps)
+    node.swaps = swaps.map((swap) => ({
+      name: swap.name,
+      content: swap.content.flatMap((child) => contentNode(child, labels))
+    }))
+  return [node]
 }

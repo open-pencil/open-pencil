@@ -152,6 +152,18 @@ function reference(node: ComponentReference, uses: MarkupUses, depth: number): e
       [
         jsx.attribute('className', classValue(uses.classOf(node.className))),
         ...node.props.map((prop) => jsx.attribute(prop.name, referenceValue(prop.value))),
+        // What it swaps in is the content of the component's prop for that property.
+        ...(node.swaps ?? []).map((swap) =>
+          jsx.attribute(
+            swap.name,
+            jsx.container(
+              jsx.fragment(
+                swap.content.map((child) => element(child, uses, at + 1)),
+                at
+              )
+            )
+          )
+        ),
         ...(node.model ? [jsx.attribute(defaultOf(node.model), null)] : [])
       ],
       [],

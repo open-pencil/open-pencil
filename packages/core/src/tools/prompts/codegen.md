@@ -39,7 +39,7 @@ Generate a screen, or the components on their own. What the generator already do
 
 - **Layout and styles** — auto layout as flexbox or grid, sizing that hugs or fills, corners, borders, effects, and text styles, as the canvas draws them.
 - **Composition** — for Vue and React, the components a layer's instances use come with it, each its own file, and each instance is that component with the values it shows as props. An instance changed beyond its properties is drawn as its own layers.
-- **Properties** — for Vue and React, a component set becomes one component with its variant and text properties as props, its boolean properties as props that show layers, and its slots as slots.
+- **Properties** — for Vue and React, a component set becomes one component with its variant and text properties as props, its boolean properties as props that show layers, and its slot and instance-swap properties as slots (a `ReactNode` prop in React) that fall back to what the design draws. An instance that swaps in another component passes what it shows as that slot's content.
 - **Behaviours** — a component with a behaviour (`get_behaviour`) is built on Reka UI for Vue and Radix for React, such as a switch, slider, tabs, select, or dialog, with its value bound and the hover, pressed, focus, checked, and disabled states the designer drew. Don't reimplement their keyboard and accessibility handling.
 - **Tokens** — bound variables as the custom properties from step 2.
 - **Motion** — a frame's Motion timeline as CSS animations.

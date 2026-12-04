@@ -213,16 +213,27 @@ function reference(node: ComponentReference, uses: TemplateUses): vue.VueElement
     ? claimName(`${camelCase(node.component)}${upperFirst(node.model)}`, uses.taken)
     : null
   if (model) uses.models.push({ name: model })
-  return vue.element(node.component, [
-    uses.classAttribute(node.className),
-    ...node.props.map((prop) =>
-      typeof prop.value === 'boolean'
-        ? vue.bound(prop.name, es.parseExpression(String(prop.value)))
-        : vue.attribute(prop.name, prop.value)
-    ),
-    // The control stays operable, starting from the value the design draws.
-    ...(model && node.model ? [vue.model(identifier(model), node.model)] : [])
-  ])
+  return vue.element(
+    node.component,
+    [
+      uses.classAttribute(node.className),
+      ...node.props.map((prop) =>
+        typeof prop.value === 'boolean'
+          ? vue.bound(prop.name, es.parseExpression(String(prop.value)))
+          : vue.attribute(prop.name, prop.value)
+      ),
+      // The control stays operable, starting from the value the design draws.
+      ...(model && node.model ? [vue.model(identifier(model), node.model)] : [])
+    ],
+    // What it swaps in fills the component's slot for that property.
+    (node.swaps ?? []).map((swap) =>
+      vue.element(
+        'template',
+        [vue.slotTarget(swap.name)],
+        swap.content.map((child) => templateNode(child, uses))
+      )
+    )
+  )
 }
 
 /** A design element's attributes: what shows it, its part's own, the design's, and bindings. */

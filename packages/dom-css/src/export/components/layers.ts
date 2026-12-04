@@ -39,13 +39,18 @@ export interface LayerComponent {
 /**
  * The components the instances below `layerIds` are drawn as, each a set or a component that
  * stands alone, found once, with the components their own instances use after them. An instance
- * changed beyond its properties draws its own layers, so what those use is found instead.
+ * changed beyond its properties draws its own layers, and so does one an instance-swap property
+ * swaps, which holds the caller's content, so what those use is found instead.
  */
 function usedComponents(graph: SceneGraph, layerIds: readonly string[]): SceneNode[] {
   const found = new Map<string, SceneNode>()
   const visit = (id: string) => {
     for (const child of graph.getChildren(id)) {
-      const main = child.type === 'INSTANCE' ? instanceMainComponent(graph, child) : undefined
+      const swapped = child.componentPropertyReferences.some(
+        (reference) => reference.field === 'INSTANCE_SWAP'
+      )
+      const main =
+        child.type === 'INSTANCE' && !swapped ? instanceMainComponent(graph, child) : undefined
       const owner = main && drawsAsMain(graph, child, main) && graph.getNode(ownerId(graph, main))
       if (!owner) {
         visit(child.id)

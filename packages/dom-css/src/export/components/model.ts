@@ -40,6 +40,7 @@ import { bindContent, overlayModel, placeTrigger, type OverlayModel } from './ov
 import {
   booleanProps,
   slotProps,
+  swappedLayers,
   textProps,
   type BooleanProp,
   type SlotProp,
@@ -421,10 +422,13 @@ function usedLayers(
   root: StateElement,
   variantIds: readonly string[],
   items: ReadonlyMap<StateElement, UsedLayer> | undefined,
-  references: ComponentReferences = new Map()
+  references: ComponentReferences = new Map(),
+  /** Instances a swap property shows, which hold the caller's content rather than a component. */
+  swapped: ReadonlyMap<StateElement, unknown> = new Map()
 ): Map<StateElement, UsedLayer> {
   const used = new Map(items)
-  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, used))
+  const taken = new Map<StateElement, unknown>([...used, ...swapped])
+  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, taken))
     used.set(element, layer)
   return used
 }
@@ -529,7 +533,14 @@ export function componentModel(
   const taken = new Set([...(model ? [model] : []), ...FLAGS, 'value'])
   const props = variantProps(graph, set, args, taken)
   const flags = drawnFlags(args)
-  const used = usedLayers(graph, styles.root, variantIds, items?.used, options.references)
+  const used = usedLayers(
+    graph,
+    styles.root,
+    variantIds,
+    items?.used,
+    options.references,
+    swappedLayers(graph, set, allElements(styles.root))
+  )
   const focusable = placeTrigger(overlay, kind, { parts, used }, options.references)
   const elements = allElements(styles.root)
   const texts = textProps(graph, set, elements, taken, inputProperty)

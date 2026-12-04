@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
+import { iconButton, iconToolbar } from '#dom-css-tests/export/components/swap-fixtures'
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
@@ -272,5 +273,38 @@ describe('layers that use components', () => {
     })
 
     expect(fileText(react?.files ?? [], 'Panel.tsx')).toMatch(/root: "[^"]*\bbg-primary\b/)
+  })
+})
+
+describe('instance-swap properties', () => {
+  test('are content props that show the design’s instance by default', async () => {
+    const graph = new SceneGraph()
+    const { button } = iconButton(graph)
+
+    const [react] = await layerComponents(graph, [button.id], 'react')
+    const [vue] = await layerComponents(graph, [button.id], 'vue')
+
+    const tsx = fileText(react?.files ?? [], 'IconButton.tsx')
+    expect(tsx).toContain('icon?: ReactNode')
+    expect(tsx).toContain('{icon ?? ')
+    const sfc = fileText(vue?.files ?? [], 'IconButton.vue')
+    expect(sfc).toContain('<slot name="icon">')
+    // The default is what the design draws, not a component generated for it.
+    expect(react?.files.map((file) => file.path)).not.toContain('Star.tsx')
+  })
+
+  test('an instance that swaps the icon passes what it swaps in', async () => {
+    const { graph, toolbar } = iconToolbar()
+
+    const react = await layerComponents(graph, [toolbar.id], 'react')
+    const vue = await layerComponents(graph, [toolbar.id], 'vue')
+
+    expect(react.map((component) => component.name)).toEqual(['Toolbar', 'IconButton'])
+    const tsx = fileText(react[0]?.files ?? [], 'Toolbar.tsx')
+    expect(tsx.match(/<IconButton/g)).toHaveLength(2)
+    expect(tsx.match(/icon=\{<>/g)).toHaveLength(1)
+    const sfc = fileText(vue[0]?.files ?? [], 'Toolbar.vue')
+    expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
+    expect(sfc).toMatch(/background-color: #FF0000/i)
   })
 })
