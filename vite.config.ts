@@ -7,7 +7,6 @@ import IconsResolver from 'unplugin-icons/resolver'
 import Icons from 'unplugin-icons/vite'
 import Components from 'unplugin-vue-components/vite'
 import { defineConfig, loadEnv } from 'vite'
-import { viteSingleFile } from 'vite-plugin-singlefile'
 
 import { ensureBrandAssets } from '@open-pencil/brand-tools'
 import { openPencil } from '@open-pencil/core/node/vite'
@@ -21,43 +20,27 @@ import {
   openPencilAutomationPlugin
 } from './vite/automation'
 import { bootSplashPlugin } from './vite/boot-splash'
-import { cloudSitePlugin } from './vite/cloud-site'
 import { donationDefine } from './vite/funding'
 import { aiIconCollection } from './vite/icons'
 import { inlineScriptPlugin } from './vite/inline-script'
-import { metricsBrandPlugin } from './vite/metrics'
-import { chunkFileNames, openPencilPwaPlugin } from './vite/pwa'
+import { buildMode } from './vite/modes'
+import { chunkFileNames } from './vite/pwa'
 import { rawMarkdownPlugin } from './vite/raw-markdown'
 import { createDevServerOptions } from './vite/server'
 import { thirdPartyNoticesPlugin } from './vite/third-party-notices'
-import { widgetLocalesPlugin } from './vite/widget'
 
 const host = process.env.TAURI_DEV_HOST
 const automationRoute = localAutomationRoute(host)
 
 export default defineConfig(async ({ command, mode }) => {
-  // `--mode cloud` builds what a Cloud server serves on its own address: the editor and the
-  // server's own pages (`pages/cloud.html`).
-  const cloudSite = mode === 'cloud'
-  // `--mode metrics` builds only the metrics dashboard (`pages/metrics.html`) for the feedback Worker,
-  // which serves it under /admin behind Cloudflare Access.
-  const metrics = mode === 'metrics'
-  // `--mode widget` builds only the MCP document widget (`pages/widget.html`) as one HTML document
-  // with everything inside, which a Cloud server serves to MCP Apps clients as the widget's resource.
-  const widget = mode === 'widget'
+  // What this build makes: the editor, a Cloud server's site, the metrics dashboard, or the MCP
+  // document widget (`vite/modes.ts`).
+  const build = buildMode(mode)
+  const { automation, cloudSite, outDir } = build
   const env = loadEnv(mode, __dirname, 'VITE_')
   // `VITE_OPENPENCIL_CLOUD=off` builds the editor without OpenPencil Cloud.
   const cloud = env.VITE_OPENPENCIL_CLOUD !== 'off'
-  // Agents automate the editor's own development server; a Cloud site, built or served, has none.
-  const automation = !metrics && !cloudSite && !widget
   await ensureBrandAssets(['web'])
-  const outDir = metrics
-    ? 'dist-metrics/admin'
-    : widget
-      ? 'dist-widget'
-      : cloudSite
-        ? 'dist-cloud'
-        : 'dist'
   return {
     resolve: {
       alias: createOpenPencilAliases(__dirname, { cloud })
@@ -96,22 +79,14 @@ export default defineConfig(async ({ command, mode }) => {
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
       automation ? openPencilAutomationPlugin(command, host) : undefined,
       vue(),
-      metrics
-        ? metricsBrandPlugin((outDir) => resolve(outDir, '..'))
-        : widget
-          ? [viteSingleFile(), widgetLocalesPlugin()]
-          : openPencilPwaPlugin(),
-      cloudSite ? cloudSitePlugin() : undefined,
+      ...build.plugins(),
       thirdPartyNoticesPlugin(__dirname, resolve(__dirname, outDir))
     ],
     clearScreen: false,
-    // A Cloud server routes its own pages and falls back to the editor itself, so a development
-    // server it takes files from answers only the files it has. Its dependency cache is its own,
-    // so it runs beside the editor's development server in the same checkout.
     appType: cloudSite ? 'mpa' : 'spa',
     cacheDir: cloudSite ? 'node_modules/.vite-cloud' : undefined,
-    publicDir: metrics || widget ? false : 'public',
-    base: metrics ? '/admin/' : '/',
+    publicDir: build.publicDir ? 'public' : false,
+    base: build.base,
     build: {
       // Syntax is lowered to the supported browser baseline; APIs are not polyfilled.
       target: viteBuildTarget(),
@@ -120,28 +95,12 @@ export default defineConfig(async ({ command, mode }) => {
       manifest: true,
       // Official releases upload their maps to PostHog for error reports, then remove them
       // (`tools/release/release-packages/src/sourcemaps/publish.ts`); no chunk links one.
-      sourcemap: !metrics && env.VITE_OPENPENCIL_FEEDBACK === 'on' ? 'hidden' : false,
+      sourcemap: build.sourcemaps && env.VITE_OPENPENCIL_FEEDBACK === 'on' ? 'hidden' : false,
       outDir,
       rolldownOptions: {
-        // The desktop Software Update and permission windows and a deck's presenter window are their own
-        // pages; a Cloud server adds its own pages beside the editor, and the metrics dashboard builds
-        // alone.
-        input: metrics
-          ? { metrics: resolve(__dirname, 'pages/metrics.html') }
-          : widget
-            ? { widget: resolve(__dirname, 'pages/widget.html') }
-            : cloudSite
-              ? {
-                  main: resolve(__dirname, 'index.html'),
-                  cloud: resolve(__dirname, 'pages/cloud.html'),
-                  presenter: resolve(__dirname, 'pages/presenter.html')
-                }
-              : {
-                  main: resolve(__dirname, 'index.html'),
-                  updater: resolve(__dirname, 'pages/updater.html'),
-                  permission: resolve(__dirname, 'pages/permission.html'),
-                  presenter: resolve(__dirname, 'pages/presenter.html')
-                },
+        input: Object.fromEntries(
+          Object.entries(build.pages).map(([name, page]) => [name, resolve(__dirname, page)])
+        ),
         output: { chunkFileNames }
       }
     },

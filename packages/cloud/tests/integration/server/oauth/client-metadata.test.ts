@@ -1,13 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  setSystemTime,
-  test
-} from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   accountAuthenticationConfig,
@@ -15,6 +6,7 @@ import {
   createVerifiedCredentialAccount,
   withCookie
 } from '#cloud-tests/helpers/account-authentication'
+import { holdClockInOneRateLimitWindow } from '#cloud-tests/helpers/clock'
 import { contractClient } from '#cloud-tests/helpers/contract'
 import { OAUTH_CALLBACK, oauthTestApp, pkce } from '#cloud-tests/helpers/oauth'
 import { responseJSON } from '#cloud-tests/helpers/response'
@@ -129,13 +121,7 @@ describe('apps named by a client metadata document', () => {
   })
 
   describe('fetches', () => {
-    // Held within one budget window, whenever the test runs.
-    beforeEach(() => {
-      setSystemTime(Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS + 1000)
-    })
-    afterEach(() => {
-      setSystemTime()
-    })
+    holdClockInOneRateLimitWindow()
 
     /** The app's authorization through an adapter of its own, as a Worker makes one per request. */
     async function authorizeAfresh(id: string) {

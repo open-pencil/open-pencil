@@ -81,18 +81,23 @@ export function createNodeActions(ctx: EditorContext) {
     }
   }
 
-  function updateNode(id: string, changes: Partial<SceneNode>) {
-    const node = ctx.graph.getNode(id)
-    if (!node) return
+  /** `changes` with what they imply for the layer: detached styles, stroke lines, region fills, text. */
+  function preparedChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
     // Path-edit last so its reflowed glyphs win over auto-resize's glyph clear
     // (path text is textAutoResize NONE so they don't collide today).
-    const nextChanges = styleDetachmentChanges(node, {
+    return styleDetachmentChanges(node, {
       ...changes,
       ...strokeLineChanges(node, changes),
       ...regionFillChanges(node, changes),
       ...textAutoResizeChanges(node, changes),
       ...pathTextEditChanges(node, changes)
     })
+  }
+
+  function updateNode(id: string, changes: Partial<SceneNode>) {
+    const node = ctx.graph.getNode(id)
+    if (!node) return
+    const nextChanges = preparedChanges(node, changes)
     const overridden = instanceOverrideFields(node, nextChanges)
     ctx.graph.updateNode(id, nextChanges)
     recordInstanceOverride(ctx.graph, id, overridden)
@@ -117,14 +122,7 @@ export function createNodeActions(ctx: EditorContext) {
 
   function recordNodeUpdate(node: SceneNode, changes: Partial<SceneNode>, label: string) {
     const { id } = node
-    // Same ordering rationale as updateNode: reflowed path-text glyphs win.
-    const nextChanges = styleDetachmentChanges(node, {
-      ...changes,
-      ...strokeLineChanges(node, changes),
-      ...regionFillChanges(node, changes),
-      ...textAutoResizeChanges(node, changes),
-      ...pathTextEditChanges(node, changes)
-    })
+    const nextChanges = preparedChanges(node, changes)
     const overridden = instanceOverrideFields(node, nextChanges)
     function apply() {
       ctx.graph.updateNode(id, nextChanges)

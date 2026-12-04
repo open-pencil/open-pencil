@@ -172,7 +172,7 @@
     "kysely": "^0.29.6",
     "lib0": "^0.2.120",
     "nanostores": "^1.5.5",
-    "nodemailer": "^9.0.5",
+    "nodemailer": "^10.6.3",
     "posthog-node": "5.56.0",
     "semver": "^7.8.6",
     "smol-toml": "^1.8.0",
