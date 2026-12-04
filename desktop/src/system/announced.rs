@@ -1,5 +1,6 @@
-//! Values the desktop side keeps for the page and announces when they change; the page listens and
-//! then reads (`src/app/shell/title-bar/follow.ts`).
+//! Values the desktop side keeps for the page and announces when they change, such as the window
+//! buttons and the system accent colour; the page listens and then reads
+//! (`src/app/shell/title-bar/follow.ts`).
 
 use std::sync::Mutex;
 

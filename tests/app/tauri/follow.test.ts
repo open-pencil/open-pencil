@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
-import { followDesktopValue } from '@/app/shell/title-bar/follow'
+import { followDesktopValue } from '@/app/tauri/follow'
 
 import { clearTauriMocks, installTauriMockWindow } from '#tests/helpers/tauri/mocks'
 

@@ -68,6 +68,7 @@
   "accentGreen": "Zielony",
   "accentGraphite": "Grafitowy",
   "accentCustom": "Własny kolor",
+  "accentSystem": "Kolor akcentu systemu",
   "toolbar": "Pasek narzędzi",
   "toolbarDescription": "Przeciągaj narzędzia, aby zmienić ich kolejność, i upuść jedno na drugie, aby umieścić je w jednym menu. Ukryte narzędzia zachowują skróty.",
   "toolbarShow": "Pokaż {tool}",

@@ -8,8 +8,6 @@
 //! data folder and applied before the window first shows; a swap later hides the window briefly.
 
 #[cfg(target_os = "linux")]
-mod announced;
-#[cfg(target_os = "linux")]
 pub mod buttons;
 #[cfg(target_os = "linux")]
 pub mod corners;

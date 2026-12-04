@@ -12,6 +12,7 @@ import type { PickerCancelCause } from '@open-pencil/vue/primitives/ColorPicker'
 import { accentPreference } from '@/app/shell/accent'
 import { ACCENT_PRESET_COLORS, accentBaseColor } from '@/app/shell/accent/palette'
 import { ACCENT_PRESETS, type AccentPreference, type AccentPreset } from '@/app/shell/accent/schema'
+import { SYSTEM_ACCENT_AVAILABLE, systemAccentColor } from '@/app/shell/accent/system'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import theme from '@/theme/settings/accent'
@@ -32,16 +33,28 @@ const presetLabels = computed<Record<AccentPreset, string>>(() => ({
   graphite: messages.value.accentGraphite
 }))
 
-const selectedPreset = computed(() =>
-  accentPreference.value.kind === 'preset' ? accentPreference.value.preset : undefined
+/** The value the swatches show as chosen: a preset's name, `system`, or none for a custom one. */
+const SYSTEM = 'system'
+const selectedPreset = computed(() => {
+  const preference = accentPreference.value
+  if (preference.kind === 'preset') return preference.preset
+  return preference.kind === 'system' ? SYSTEM : undefined
+})
+/** The system swatch shows the accent it follows, the default one where the desktop sets none. */
+const systemBackground = computed(() =>
+  colorToHex(accentBaseColor({ kind: 'system' }, systemAccentColor.value))
 )
 const custom = computed(() => accentPreference.value.kind === 'custom')
 const customBackground = computed(() =>
   accentPreference.value.kind === 'custom' ? accentPreference.value.color : undefined
 )
-const customColor = computed(() => accentBaseColor(accentPreference.value))
+const customColor = computed(() => accentBaseColor(accentPreference.value, systemAccentColor.value))
 
 function selectPreset(value: unknown): void {
+  if (value === SYSTEM) {
+    accentPreference.value = { kind: 'system' }
+    return
+  }
   const preset = ACCENT_PRESETS.find((candidate) => candidate === value)
   if (preset) accentPreference.value = { kind: 'preset', preset }
 }
@@ -83,6 +96,17 @@ function onCancel(cause: PickerCancelCause): void {
       :class="styles.presets()"
       @update:model-value="selectPreset"
     >
+      <Tip v-if="SYSTEM_ACCENT_AVAILABLE" as-child :label="messages.accentSystem">
+        <RadioGroupItem
+          :value="SYSTEM"
+          :aria-label="messages.accentSystem"
+          data-test-id="settings-accent-system"
+          :class="[styles.swatch(), styles.system()]"
+          :style="{ background: systemBackground }"
+        >
+          <icon-lucide-monitor :class="styles.systemIcon()" aria-hidden="true" />
+        </RadioGroupItem>
+      </Tip>
       <Tip v-for="preset in ACCENT_PRESETS" :key="preset" as-child :label="presetLabels[preset]">
         <RadioGroupItem
           :value="preset"

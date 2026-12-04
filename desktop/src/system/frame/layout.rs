@@ -3,7 +3,7 @@
 //! bar (`src/app/shell/title-bar/layout.ts`). An empty layout shows none; there is none when GTK
 //! has no setting.
 
-use super::announced::Announced;
+use crate::system::announced::Announced;
 
 /// The layout the page reads and is told of, as `window-button-layout`.
 #[derive(Clone, serde::Serialize)]

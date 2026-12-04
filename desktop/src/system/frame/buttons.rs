@@ -8,8 +8,8 @@
 //! GTK draws only on its main thread, so the pictures are painted there when the window opens and
 //! again when the theme, icon theme, or display scale changes, and kept for the page to ask for.
 
-use super::announced::Announced;
 use super::style;
+use crate::system::announced::Announced;
 
 /// One button's pictures, as PNG files, in the states the theme styles.
 #[derive(Clone, serde::Serialize)]
