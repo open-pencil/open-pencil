@@ -10,25 +10,26 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-/// The file whose presence says the window opens with the compact frame.
-const COMPACT_FILE: &str = "compact-window-frame";
+/// The file whose presence says the window opens with the system's title bar; the compact frame
+/// is the default, as the page's setting is (`src/app/settings/preferences/store.ts`).
+const SYSTEM_FILE: &str = "system-window-frame";
 
 /// Whether the last choice, kept in `directory`, was the compact frame.
 pub fn remembered_compact(directory: &Path) -> bool {
-    directory.join(COMPACT_FILE).exists()
+    !directory.join(SYSTEM_FILE).exists()
 }
 
 /// Keeps the choice in `directory` for the next launch.
 fn remember_compact(directory: &Path, compact: bool) -> std::io::Result<()> {
-    let file = directory.join(COMPACT_FILE);
+    let file = directory.join(SYSTEM_FILE);
     if compact {
-        std::fs::create_dir_all(directory)?;
-        std::fs::write(file, b"")
-    } else {
         match std::fs::remove_file(file) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
+    } else {
+        std::fs::create_dir_all(directory)?;
+        std::fs::write(file, b"")
     }
 }
 
@@ -293,12 +294,12 @@ mod tests {
     fn keeps_the_choice_for_the_next_launch() {
         let temp = tempfile::tempdir().unwrap();
         let directory = temp.path().join("data");
-        assert!(!remembered_compact(&directory));
-        remember_compact(&directory, true).unwrap();
         assert!(remembered_compact(&directory));
         remember_compact(&directory, false).unwrap();
         assert!(!remembered_compact(&directory));
-        // Turning it off twice is not an error.
-        remember_compact(&directory, false).unwrap();
+        remember_compact(&directory, true).unwrap();
+        assert!(remembered_compact(&directory));
+        // Turning it on twice is not an error.
+        remember_compact(&directory, true).unwrap();
     }
 }
