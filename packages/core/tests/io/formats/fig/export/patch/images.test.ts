@@ -148,3 +148,24 @@ test('a mesh frame redrawn on a layer whose mesh the archive holds reopens redra
   expect(reopened.images.get(fill.imageHash ?? '')).toEqual(REDRAWN)
   expect(meshOfPaint(again, fill)).not.toBeNull()
 })
+
+test('a mesh frame redrawn while the file is written is stored under the SHA-1 of its bytes', async () => {
+  const graph = await open(await fixtureBytes())
+  fillWithMesh(graph, layerNamed(graph, 'A'))
+  const name = expectDefined(layerNamed(graph, 'A').fills[0].imageHash)
+  // The preview is drawn after the records are named; a redraw then puts new bytes under the frame's name.
+  const redrawsThenFails = new Proxy(
+    {},
+    {
+      get() {
+        graph.images.set(name, REDRAWN)
+        throw new Error('no canvas')
+      }
+    }
+  )
+
+  const saved = await exportFigFile(graph, { ck: {} as never, renderer: redrawsThenFails as never })
+  const reopened = await open(saved)
+  expect(reopened.images.size).toBeGreaterThan(0)
+  for (const [hash, bytes] of reopened.images) expect(hash).toBe(computeImageHash(bytes))
+})
