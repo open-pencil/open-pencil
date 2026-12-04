@@ -44,18 +44,25 @@ export interface SVGImportOptions {
    * it as Regular or Bold, as an SVG file imports.
    */
   keepTextWeights?: boolean
+  /** Draw it scaled to fit within this box, keeping its proportions, rather than at its own size. */
+  fit?: { width: number; height: number }
 }
 
 /** The layers SVG markup draws, or null when it does not parse as SVG. */
 export function prepareSVGImport(
   source: string,
-  options: Pick<SVGImportOptions, 'defaultColor' | 'keepTextWeights'> = {}
+  options: Pick<SVGImportOptions, 'defaultColor' | 'keepTextWeights' | 'fit'> = {}
 ): SVGImportData | null {
   if (!parseSVGDocument(source)) return null
   // Stylesheets apply once their engine is loaded (`loadSVGStyles`); until then they are skipped.
   const markup = withLoadedStylesheets(source)
   const sized = parseSVGSize(markup, { width: 0, height: 0 }).width > 0
-  const { width, height } = parseSVGSize(markup)
+  const own = parseSVGSize(markup)
+  const scale = options.fit
+    ? Math.min(options.fit.width / own.width, options.fit.height / own.height)
+    : 1
+  const width = own.width * scale
+  const height = own.height * scale
   const vectorized = svgToVectorPaths(
     markup,
     { width, height },
