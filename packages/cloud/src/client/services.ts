@@ -16,7 +16,7 @@ import {
 } from '#cloud/contract'
 import { joinURL, withoutTrailingSlash } from 'ufo'
 import * as v from 'valibot'
-import MIMEType from 'whatwg-mimetype'
+import { MIMEType } from 'whatwg-mimetype'
 
 /** Where a request gets the token it sends, and how it drops one the service refused. */
 export type CloudServicesTokenSource = {
