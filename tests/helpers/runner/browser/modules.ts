@@ -91,7 +91,7 @@ window.__openPencilTestImport = <T>(specifier: string): Promise<T> => {
   const load = SOURCES[specifier] ?? PACKAGES[specifier]
   if (!load) {
     throw new Error(
-      `${specifier} is not a browser test module; list it in tests/helpers/runner/browser-modules.ts`
+      `${specifier} is not a browser test module; list it in tests/helpers/runner/browser/modules.ts`
     )
   }
   return load() as Promise<T>

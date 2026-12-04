@@ -73,8 +73,9 @@ export async function openContext(
 export async function openPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
   const context = await openContext(browser, options)
   const page = await context.newPage()
+  // Playwright may have disposed the context already, as a run ends.
   page.once('close', () => {
-    void context.close()
+    void context.close().catch(() => undefined)
   })
   return page
 }

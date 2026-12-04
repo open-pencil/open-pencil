@@ -8,7 +8,7 @@ import type { Plugin } from 'vite'
 const ROOT = resolve(import.meta.dirname, '..')
 
 /** The registry of modules browser specs load in the page (`tests/helpers/runner`). */
-const BROWSER_MODULES = '/tests/helpers/runner/browser-modules.ts'
+const BROWSER_MODULES = '/tests/helpers/runner/browser/modules.ts'
 
 /** Repository folders whose files browser specs fetch, as the development server served them. */
 const TEST_FILE_ROOTS = ['/tests/fixtures/', '/packages/core/assets/']
