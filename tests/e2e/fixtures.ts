@@ -29,8 +29,9 @@ type TestFixtures = {
 let reportedRequests = 0
 
 const test = base.extend<TestFixtures, WorkerFixtures>({
-  context: async ({ context }, use) => {
-    await keepOffline(context)
+  context: async ({ context }, use, testInfo) => {
+    // A real-LLM spec checks the provider itself, so it must reach it rather than a cached answer.
+    if (!testInfo.tags.includes('@real-llm')) await keepOffline(context)
     await use(context)
   },
   noOutsideRequests: [

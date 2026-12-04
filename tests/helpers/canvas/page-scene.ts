@@ -69,8 +69,8 @@ export function showView(page: Page, view: ViewportTransform) {
 
 /**
  * The builders of a scene module, run in the page on the open page's graph. `moduleURL` is the
- * module's path on the dev server, such as `/tests/helpers/canvas/blend/scene.ts`; the module is
- * imported there, so a scene draws with the page's own SceneGraph. Building clears the selection,
+ * module's path from the repository root, such as `/tests/helpers/canvas/blend/scene.ts`, which the
+ * page loads from the browser test registry, so a scene draws with the page's own SceneGraph. Building clears the selection,
  * waits for the redrawn scene to settle, and returns what the builder returned.
  */
 export function pageScene<Module>(page: () => Page, moduleURL: string) {

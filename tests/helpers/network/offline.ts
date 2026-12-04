@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 
 import type { BrowserContext, Request, Route } from '@playwright/test'
 import * as v from 'valibot'
 
+import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 /** Hosts a browser test reaches: the test servers. */
@@ -56,13 +57,6 @@ async function fromCache(route: Route, name: string): Promise<boolean> {
   return true
 }
 
-/** Writes `data` whole or not at all, so a worker never reads another's half-written file. */
-async function writeWhole(path: string, data: string | Buffer): Promise<void> {
-  const partial = `${path}.${process.pid}.partial`
-  await writeFile(partial, data)
-  await rename(partial, path)
-}
-
 async function download(route: Route, name: string): Promise<void> {
   const response = await route.fetch()
   const all = response.headers()
@@ -73,8 +67,9 @@ async function download(route: Route, name: string): Promise<void> {
   if (response.ok()) {
     await mkdir(CACHE, { recursive: true })
     // The body first, so a cached entry's description never points at a missing body.
-    await writeWhole(`${CACHE}/${name}.body`, body)
-    await writeWhole(
+    // Each write goes to a file of its own first, so concurrent misses never share a path.
+    await writeFileAtomic(`${CACHE}/${name}.body`, body)
+    await writeFileAtomic(
       `${CACHE}/${name}.json`,
       JSON.stringify({ url: route.request().url(), status: response.status(), headers })
     )

@@ -28,7 +28,9 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
       rule
     )
     expect(
-      diagnostics.map((diagnostic) => diagnostic.filename.replace(/^.*\/tests\//, 'tests/')).sort()
+      diagnostics
+        .map((diagnostic) => (diagnostic.filename ?? '').replace(/^.*\/tests\//, 'tests/'))
+        .sort()
     ).toEqual([
       'tests/e2e/page.spec.ts',
       'tests/e2e/raw.spec.ts',

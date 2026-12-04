@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
-import { extname, join, normalize, resolve } from 'node:path'
+import { extname, join, normalize, resolve, sep } from 'node:path'
 
 import type { Plugin } from 'vite'
 
@@ -27,7 +27,9 @@ const CONTENT_TYPES: Record<string, string> = {
 /** Sends the repository file at `path`, or hands the request on when there is none. */
 async function sendTestFile(path: string, response: ServerResponse, next: () => void) {
   const file = normalize(join(ROOT, path))
-  const info = file.startsWith(ROOT) ? await stat(file).catch(() => null) : null
+  // Encoded `..` segments resolve here; only files still inside an allowed folder are served.
+  const allowed = TEST_FILE_ROOTS.some((root) => file.startsWith(resolve(ROOT, `.${root}`) + sep))
+  const info = allowed ? await stat(file).catch(() => null) : null
   if (!info?.isFile()) {
     next()
     return
