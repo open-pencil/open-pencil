@@ -2,10 +2,10 @@ import * as v from 'valibot'
 
 /**
  * The contract between editors, Cloud, and the services Cloud advertises: AI models, web search,
- * image generation, and other paid capabilities as they arrive. Cloud only advertises the service
- * and signs short-lived tokens for it; the service, official or self-hosted, calls the providers
- * and keeps the credit wallet. It is versioned apart from the
- * Cloud protocol so a service can change without a Cloud release.
+ * image and vector generation, and other paid capabilities as they arrive. Cloud only advertises
+ * the service and signs short-lived tokens for it; the service, official or self-hosted, calls the
+ * providers and keeps the credit wallet. It is versioned apart from the Cloud protocol so a
+ * service can change without a Cloud release.
  */
 export const CLOUD_SERVICES_CONTRACT_VERSION = '1' as const
 /** The `aud` of every token Cloud signs for its services. */
@@ -24,7 +24,8 @@ export const CLOUD_SERVICES_API_PATHS = {
   wallet: '/v1/wallet',
   usage: '/v1/usage',
   search: '/v1/search',
-  images: '/v1/images'
+  images: '/v1/images',
+  vectors: '/v1/vectors'
 } as const
 
 const urlSchema = v.pipe(v.string(), v.url())
@@ -67,18 +68,28 @@ export const servicesTokenClaimsSchema = v.object({
 })
 export type ServicesTokenClaims = v.InferOutput<typeof servicesTokenClaimsSchema>
 
+/**
+ * What a model charges per million input and output tokens, named alike wherever a price is
+ * measured in tokens.
+ */
+const tokenRatesEntries = {
+  creditsPerMillionInputTokens: creditsSchema,
+  creditsPerMillionOutputTokens: creditsSchema
+}
+
 export const chatModelSchema = v.object({
   id: v.pipe(v.string(), v.minLength(1)),
   label: v.pipe(v.string(), v.minLength(1)),
-  /** Credits per million input and output tokens. */
-  creditsPerMillionInputTokens: creditsSchema,
-  creditsPerMillionOutputTokens: creditsSchema,
+  ...tokenRatesEntries,
   contextTokens: v.pipe(v.number(), v.integer(), v.minValue(1)),
   capabilities: v.object({ reasoning: v.boolean(), vision: v.boolean(), tools: v.boolean() })
 })
 export type ChatModel = v.InferOutput<typeof chatModelSchema>
 
-/** What one web search costs; a service without search leaves it out of its catalog. */
+/**
+ * What one web search costs; a service without search leaves it out of its catalog. Every fixed
+ * price, a search's, an image's, or a vector's, is `creditsPerRequest`.
+ */
 export const searchPricingSchema = v.object({ creditsPerRequest: creditsSchema })
 export type SearchPricing = v.InferOutput<typeof searchPricingSchema>
 
@@ -98,13 +109,8 @@ export const roleModelsSchema = v.object({
 })
 export type RoleModels = v.InferOutput<typeof roleModelsSchema>
 
-/** Output resolution tiers; a provider derives the pixel size from the tier and aspect ratio. */
-export const IMAGE_RESOLUTIONS = ['512', '1K', '2K', '4K'] as const
-export type ImageResolution = (typeof IMAGE_RESOLUTIONS)[number]
-/** `auto` is the provider's own choice, and the only one a model without a quality setting has. */
-export const IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high'] as const
-export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
-export const IMAGE_ASPECT_RATIOS = [
+/** The aspect ratios a generated image or vector may have. */
+export const ASPECT_RATIOS = [
   '1:1',
   '4:3',
   '3:4',
@@ -117,38 +123,84 @@ export const IMAGE_ASPECT_RATIOS = [
   '21:9',
   '9:21'
 ] as const
-export type ImageAspectRatio = (typeof IMAGE_ASPECT_RATIOS)[number]
+export type AspectRatio = (typeof ASPECT_RATIOS)[number]
+/** The longest prompt an image or vector request takes, in characters. */
+export const MAX_PROMPT_LENGTH = 4_000
+
+const promptSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_PROMPT_LENGTH))
+const aspectRatiosSchema = v.pipe(v.array(v.picklist(ASPECT_RATIOS)), v.minLength(1))
+
+/**
+ * A price measured in tokens: a service holds `creditsHeld` while the request runs, then charges
+ * the tokens the provider measured at the model's rates, which may be more or less than it held,
+ * since a model's own output limit may not bound what it spends.
+ */
+const tokenPricingEntries = {
+  kind: v.literal('tokens'),
+  ...tokenRatesEntries
+}
+
+/** Output resolution tiers; a provider derives the pixel size from the tier and aspect ratio. */
+export const IMAGE_RESOLUTIONS = ['512', '1K', '2K', '4K'] as const
+export type ImageResolution = (typeof IMAGE_RESOLUTIONS)[number]
+/** `auto` is the provider's own choice, and the only one a model without a quality setting has. */
+export const IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high'] as const
+export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
 /** What a generated image's bytes may be, named by the answer's `Content-Type`. */
 export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 export type ImageMediaType = (typeof IMAGE_MEDIA_TYPES)[number]
-/** The longest prompt an image request takes, in characters. */
-export const MAX_IMAGE_PROMPT_LENGTH = 4_000
+
+const imageOptionEntries = {
+  resolution: v.picklist(IMAGE_RESOLUTIONS),
+  quality: v.picklist(IMAGE_QUALITIES)
+}
+
+/** Each resolution and quality an image model offers, listed once. */
+function eachOptionOnce(options: { resolution: string; quality: string }[]): boolean {
+  return (
+    new Set(options.map((option) => `${option.resolution} ${option.quality}`)).size ===
+    options.length
+  )
+}
 
 /**
- * What one image costs at a resolution and quality. The price is fixed, so a service holds it
- * before generating and charges exactly it, as it does a search.
+ * How an image model is charged, for each resolution and quality it offers. `fixed` lists what
+ * one image costs, which a service holds before generating and charges exactly, as it does a
+ * search. `tokens` lists what a service holds for each, and charges the measured tokens.
  */
-export const imagePriceSchema = v.object({
-  resolution: v.picklist(IMAGE_RESOLUTIONS),
-  quality: v.picklist(IMAGE_QUALITIES),
-  creditsPerImage: creditsSchema
-})
-export type ImagePrice = v.InferOutput<typeof imagePriceSchema>
-
-/** An image model; a request may ask only for a resolution and quality it has a price for. */
-export const imageModelSchema = v.pipe(
+export const imagePricingSchema = v.variant('kind', [
   v.object({
-    id: modelIDSchema,
-    label: v.pipe(v.string(), v.minLength(1)),
-    aspectRatios: v.pipe(v.array(v.picklist(IMAGE_ASPECT_RATIOS)), v.minLength(1)),
-    prices: v.pipe(v.array(imagePriceSchema), v.minLength(1))
+    kind: v.literal('fixed'),
+    prices: v.pipe(
+      v.array(v.object({ ...imageOptionEntries, creditsPerRequest: creditsSchema })),
+      v.minLength(1),
+      v.check(
+        (prices) => eachOptionOnce(prices),
+        'An image model prices each resolution and quality once'
+      )
+    )
   }),
-  v.check(
-    ({ prices }) =>
-      new Set(prices.map((price) => `${price.resolution} ${price.quality}`)).size === prices.length,
-    'An image model prices each resolution and quality once'
-  )
-)
+  v.object({
+    ...tokenPricingEntries,
+    holds: v.pipe(
+      v.array(v.object({ ...imageOptionEntries, creditsHeld: creditsSchema })),
+      v.minLength(1),
+      v.check(
+        (holds) => eachOptionOnce(holds),
+        'An image model holds for each resolution and quality once'
+      )
+    )
+  })
+])
+export type ImagePricing = v.InferOutput<typeof imagePricingSchema>
+
+/** An image model; a request may ask only for a resolution and quality its pricing lists. */
+export const imageModelSchema = v.object({
+  id: modelIDSchema,
+  label: v.pipe(v.string(), v.minLength(1)),
+  aspectRatios: aspectRatiosSchema,
+  pricing: imagePricingSchema
+})
 export type ImageModel = v.InferOutput<typeof imageModelSchema>
 
 /** The image models a service offers; a service without image generation leaves it out. */
@@ -170,10 +222,10 @@ export type ImageCatalog = v.InferOutput<typeof imageCatalogSchema>
  */
 export const imageRequestSchema = v.object({
   model: modelIDSchema,
-  prompt: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_IMAGE_PROMPT_LENGTH)),
+  prompt: promptSchema,
   resolution: v.optional(v.picklist(IMAGE_RESOLUTIONS), '1K'),
   quality: v.optional(v.picklist(IMAGE_QUALITIES), 'auto'),
-  aspectRatio: v.optional(v.picklist(IMAGE_ASPECT_RATIOS), '1:1')
+  aspectRatio: v.optional(v.picklist(ASPECT_RATIOS), '1:1')
 })
 export type ImageRequestInput = v.InferInput<typeof imageRequestSchema>
 export type ImageRequest = v.InferOutput<typeof imageRequestSchema>
@@ -183,19 +235,89 @@ export function parseImageRequest(input: unknown): ImageRequest {
 }
 
 /**
- * What `request` costs on `model`, or `null` when the model does not offer its resolution,
- * quality, or aspect ratio, which a service refuses as `invalid_request`.
+ * What a service holds for `request` on `model` before generating, or `null` when the model does
+ * not offer its resolution, quality, or aspect ratio, which a service refuses as
+ * `invalid_request`. A `fixed` model is charged exactly this; a `tokens` model what it measures.
  */
-export function imagePrice(
+export function imageHold(
   model: ImageModel,
   request: Pick<ImageRequest, 'resolution' | 'quality' | 'aspectRatio'>
 ): number | null {
   if (!model.aspectRatios.includes(request.aspectRatio)) return null
-  const price = model.prices.find(
-    (candidate) =>
-      candidate.resolution === request.resolution && candidate.quality === request.quality
+  const offers = (option: { resolution: string; quality: string }) =>
+    option.resolution === request.resolution && option.quality === request.quality
+  const { pricing } = model
+  return pricing.kind === 'fixed'
+    ? (pricing.prices.find(offers)?.creditsPerRequest ?? null)
+    : (pricing.holds.find(offers)?.creditsHeld ?? null)
+}
+
+/** What a generated vector is, named by the answer's `Content-Type`. */
+export const VECTOR_MEDIA_TYPE = 'image/svg+xml' as const
+
+/**
+ * How a vector model is charged. `fixed` costs the same for every vector, which a service holds
+ * and charges exactly, as it does an image. `tokens` holds `creditsHeld` and charges the measured
+ * tokens.
+ */
+export const vectorPricingSchema = v.variant('kind', [
+  v.object({ kind: v.literal('fixed'), creditsPerRequest: creditsSchema }),
+  v.object({ ...tokenPricingEntries, creditsHeld: creditsSchema })
+])
+export type VectorPricing = v.InferOutput<typeof vectorPricingSchema>
+
+/** A model that draws SVG from a prompt, in the aspect ratios it lists. */
+export const vectorModelSchema = v.object({
+  id: modelIDSchema,
+  label: v.pipe(v.string(), v.minLength(1)),
+  aspectRatios: aspectRatiosSchema,
+  pricing: vectorPricingSchema
+})
+export type VectorModel = v.InferOutput<typeof vectorModelSchema>
+
+/** The vector models a service offers; a service without vector generation leaves it out. */
+export const vectorCatalogSchema = v.pipe(
+  v.object({
+    models: v.pipe(v.array(vectorModelSchema), v.minLength(1)),
+    defaultModelID: modelIDSchema
+  }),
+  v.check(
+    ({ models, defaultModelID }) => models.some((model) => model.id === defaultModelID),
+    'The default vector model is not in the catalog'
   )
-  return price?.creditsPerImage ?? null
+)
+export type VectorCatalog = v.InferOutput<typeof vectorCatalogSchema>
+
+/**
+ * One vector drawing, generated from a prompt. The service answers with the SVG document as
+ * `VECTOR_MEDIA_TYPE`, and with a service error's JSON otherwise. The SVG comes from a model, so
+ * editors import it as layers rather than put it in a page as markup.
+ */
+export const vectorRequestSchema = v.object({
+  model: modelIDSchema,
+  prompt: promptSchema,
+  aspectRatio: v.optional(v.picklist(ASPECT_RATIOS), '1:1')
+})
+export type VectorRequestInput = v.InferInput<typeof vectorRequestSchema>
+export type VectorRequest = v.InferOutput<typeof vectorRequestSchema>
+
+export function parseVectorRequest(input: unknown): VectorRequest {
+  return v.parse(vectorRequestSchema, input)
+}
+
+/**
+ * What a service holds for `request` on `model` before generating, or `null` when the model does
+ * not offer its aspect ratio, which a service refuses as `invalid_request`. A `fixed` model is
+ * charged exactly this; a `tokens` model what it measures.
+ */
+export function vectorHold(
+  model: VectorModel,
+  request: Pick<VectorRequest, 'aspectRatio'>
+): number | null {
+  if (!model.aspectRatios.includes(request.aspectRatio)) return null
+  return model.pricing.kind === 'fixed'
+    ? model.pricing.creditsPerRequest
+    : model.pricing.creditsHeld
 }
 
 export const serviceCatalogSchema = v.pipe(
@@ -209,7 +331,8 @@ export const serviceCatalogSchema = v.pipe(
      */
     roleModels: v.optional(roleModelsSchema),
     search: v.optional(searchPricingSchema),
-    images: v.optional(imageCatalogSchema)
+    images: v.optional(imageCatalogSchema),
+    vectors: v.optional(vectorCatalogSchema)
   }),
   // Every recommendation names a model the catalog lists and can do its role: Design and Fast
   // call tools, and Vision reads images. An editor then never sets up a role it can't run.
@@ -252,7 +375,7 @@ export type CreditWallet = v.InferOutput<typeof creditWalletSchema>
 export const usageEntrySchema = v.object({
   id: v.pipe(v.string(), v.minLength(1)),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
-  kind: v.picklist(['model', 'image', 'search']),
+  kind: v.picklist(['model', 'image', 'vector', 'search']),
   modelID: v.nullable(v.string()),
   userId: v.pipe(v.string(), v.minLength(1)),
   credits: creditsSchema

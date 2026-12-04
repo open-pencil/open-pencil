@@ -698,14 +698,25 @@ under Settings › Integrations is used instead, whatever the model, and Exa bil
 refuses browsers' cross-origin requests, so the web app has no such setting. Without either, the
 tool tells the model how to set search up.
 
-Image generation is priced per image rather than per token. A catalog with `images` lists each
-image model with the aspect ratios it takes and a fixed price for each resolution and quality it
-offers; a request asks for one of those, which `imagePrice` checks, and a service refuses any other
-as `invalid_request`. `POST /v1/images` answers with the image's bytes, typed by `Content-Type`, not
-with JSON, so `generateImage` in the services client reads it rather than the contract client. The
-service holds the price before generating and charges exactly it, as it does a search. An image the
-editor places is stored like any other: a Cloud document uploads it with its next save, by checksum,
-and a local one keeps it in the file.
+Image and vector generation are priced one of two ways, named alike for both. A `fixed` price is
+`creditsPerRequest`, as a search's is: the service holds it before generating and charges exactly
+it. A `tokens` price has the per-million input and output rates chat models have, and a
+`creditsHeld` the service holds while it generates; it then charges the tokens the provider
+measured, which may be more or less than it held, since a model's own output limit may not bound
+what it spends. `imageHold` and `vectorHold` give what a request holds, and `null` for one its model
+does not offer, which a service refuses as `invalid_request`. Both answer with a file rather than
+JSON, so the services client reads it in `generateImage` and `generateVector` rather than through
+the contract client, and usage lists each as its own kind, `image` or `vector`, under its model.
+
+A catalog with `images` lists each image model with the aspect ratios it takes and, for each
+resolution and quality it offers, its price or what it holds. `POST /v1/images` answers with the
+image's bytes, typed by `Content-Type`. An image the editor places is stored like any other: a
+Cloud document uploads it with its next save, by checksum, and a local one keeps it in the file.
+
+A catalog with `vectors` lists each vector model with the aspect ratios it takes and its pricing.
+`POST /v1/vectors` answers with the SVG document as `image/svg+xml`, which `generateVector` returns
+as text; it comes from a model, so editors import it as layers rather than put it in a page as
+markup.
 
 Services that decide entitlements, such as billing, write them through the internal API rather than
 the database: `setAccountEntitlements` in `src/server/internal`, which runtimes expose over HTTP at
