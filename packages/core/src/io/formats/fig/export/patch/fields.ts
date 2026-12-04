@@ -36,13 +36,7 @@ function archivedGraph(source: SceneGraph, baseline: ArchiveBaseline): SceneGrap
   const graph = cloneSceneGraphForFigExport(source)
   for (const id of baseline.created) graph.nodes.delete(id)
   for (const [id, node] of baseline.before) graph.nodes.set(id, structuredClone(node))
-  graph.instanceIndex = new Map()
-  for (const node of graph.nodes.values()) {
-    if (node.type !== 'INSTANCE' || !node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
+  graph.reindexInstances()
   graph.variables = new Map(
     [...baseline.variables].map(([id, variable]) => [id, structuredClone(variable)])
   )
