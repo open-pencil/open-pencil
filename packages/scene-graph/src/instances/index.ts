@@ -1,5 +1,6 @@
+import { uniq } from 'es-toolkit/array'
 import { omitBy } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
+import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
@@ -28,11 +29,13 @@ import { instanceMainComponent } from './main-component'
 import {
   cloneInstanceOverrideState,
   createInstanceOverrideState,
+  getInstanceOverride as getOverrideAt,
   hasInstanceOverride as hasOverrideAt,
   overriddenBindingField,
   setInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
+import { layerOverrideValue } from './overrides/values'
 import { bindingProtection, isProtectedSyncField, syncBindingFields } from './protection'
 import { followComponentLayers } from './swap'
 import { syncCopyFromSource, syncInstanceChildren } from './sync'
@@ -63,6 +66,7 @@ export {
   type OverrideTarget
 } from './addressing'
 export { adoptCopies, lineageOverrides, ownOverrides } from './adopt'
+export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
 export { renameKeptOverrides } from './kept-overrides'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
@@ -80,6 +84,12 @@ export {
   type InstanceScope
 } from './layer-ids'
 export { isLegacyInstanceLayer, migrateInstanceLayers } from './migrate'
+export {
+  appliedOverrideValue,
+  layerOverrideValue,
+  overrideValueChanges,
+  takeOverrideValuesFromLayers
+} from './overrides/values'
 export { walkInstanceSources } from './source-walk'
 export {
   INSTANCE_FOLLOWED_FIELDS,
@@ -473,7 +483,11 @@ export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNo
   return fields.filter((field) => field !== 'strokes')
 }
 
-/** Records `fields` of a layer inside an instance as overridden, on its outermost instance. */
+/**
+ * Records `fields` of a layer inside an instance as overridden, on its outermost instance, with
+ * the values the layer shows now; call it after the edit. A field recorded already takes its
+ * new value.
+ */
 export function recordInstanceOverride(
   graph: SceneGraph,
   nodeId: string,
@@ -484,16 +498,19 @@ export function recordInstanceOverride(
   if (!target) return
   const { owner, path } = target
 
-  const relevant = [...fields].filter((field) =>
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
-  )
-
-  const added = relevant.filter((field) => !hasOverrideAt(owner.instanceOverrides, path, field))
-  if (added.length === 0) return
+  const changed: [string, unknown][] = []
+  for (const field of uniq([...fields])) {
+    if (!(INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)) continue
+    const value = layerOverrideValue(node, field)
+    const recorded = getOverrideAt(owner.instanceOverrides, path, field)
+    if (!hasOverrideAt(owner.instanceOverrides, path, field) || !isEqual(recorded, value))
+      changed.push([field, value])
+  }
+  if (changed.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
   // puts it back on cancel.
   const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
-  for (const field of added) setInstanceOverride(overrides, path, field)
+  for (const [field, value] of changed) setInstanceOverride(overrides, path, field, value)
   graph.updateNode(owner.id, { instanceOverrides: overrides })
 }

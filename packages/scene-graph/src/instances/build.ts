@@ -5,10 +5,18 @@ import { isOwnedSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { copyAppliedBoundPaints } from '../variables/paints'
 import { isSwappedAt } from './addressing'
+import { assignedFieldValues, propertyDrivenFields } from './assignments'
+import { remeasureChangedText } from './content-size'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { createInstanceOverrideState, getInstanceOverride, type OverridePath } from './overrides'
-import { sourceInTargetCoordinates } from './synced-fields'
+import {
+  createInstanceOverrideState,
+  getInstanceOverride,
+  instanceOverridesAt,
+  type OverridePath
+} from './overrides'
+import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
+import { applySyncedStrokeLines, sourceInTargetCoordinates } from './synced-fields'
 
 /**
  * Where copies are made: the outermost instance, which records the overrides of every copy in
@@ -82,8 +90,33 @@ export function createCopy(
   const componentScale =
     (source.componentScale * targetParent.componentScale) / sourceParent.componentScale
   // Passing the source marks the props as a copy's: no provenance or status of its own.
-  const props = cloneNodeProps(sourceInTargetCoordinates(source, componentScale), source.id, mode)
+  const scaled = sourceInTargetCoordinates(source, componentScale)
+  const props = cloneNodeProps(scaled, source.id, mode)
   const path = parseInstanceLayerId(id)?.path ?? []
+  // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
+  // shows them from the start.
+  const { layers } = context.owner.instanceOverrides
+  if (layers.size > 0 && path.length > 0) {
+    // Where the copy will sit, so the assignments around it are found before it exists.
+    const placed = { ...source, id, parentId: targetParent.id }
+    const driven = propertyDrivenFields(graph, placed, source)
+    const overridden = instanceOverridesAt(context.owner.instanceOverrides, path)
+    // Bindings first: a field the owner unbinds shows the value it records.
+    const bindings = recordedBindingChanges(overridden, scaled, componentScale)
+    if (bindings) Object.assign(props, bindings)
+    const recorded = overrideValueChanges(
+      overridden,
+      componentScale,
+      props.boundVariables ?? source.boundVariables,
+      (field) => driven.has(field)
+    )
+    // A field a property drives shows what the instances around it assign, as a sync shows it.
+    if (driven.size > 0) Object.assign(recorded, assignedFieldValues(graph, placed, source))
+    remeasureChangedText(recorded, source)
+    Object.assign(props, recorded)
+    // Strokes win over line fields on creation, so recorded line fields go on the strokes too.
+    applySyncedStrokeLines(source, props, (field) => Object.hasOwn(recorded, field))
+  }
   const copy = graph.createNode(
     source.type,
     targetParent.id,

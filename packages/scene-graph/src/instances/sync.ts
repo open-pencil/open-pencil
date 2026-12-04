@@ -32,6 +32,7 @@ import {
 import { copyLayerId, instanceLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField, sourceWithEffectiveFill } from './main-component'
 import { instanceOverridesAt } from './overrides'
+import { overrideValueChanges } from './overrides/values'
 import { fitCopiedGroup } from './placement'
 import {
   copyProtection,
@@ -64,6 +65,20 @@ export function ownerProtection(
   const template = overriddenFields(graph, source)
   if (template.size === 0) return own
   return (field) => own(field) || ownsFillField(template, field)
+}
+
+const NOTHING_RECORDED: ReadonlyMap<string, unknown> = new Map()
+
+/**
+ * What the owner records for a copy. A layer of the instance's own that a swap matched by name
+ * has no path, and the owner's own record is not its.
+ */
+function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, unknown> {
+  const { layers } = context.owner.instanceOverrides
+  const path = copyPath(copy)
+  return layers.size === 0 || path.length === 0
+    ? NOTHING_RECORDED
+    : instanceOverridesAt(context.owner.instanceOverrides, path)
 }
 
 /**
@@ -99,11 +114,19 @@ export function syncCopy(
     if (shown !== instChild.componentId) updates.componentId = shown
   }
   syncBindingFields(instChild, source, updates, protectedField)
+  // The copy shows what its owner records for it, except where a property or a variable decides.
+  const recorded = overrideValueChanges(
+    recordedAt(context, instChild),
+    componentScale,
+    updates.boundVariables ?? instChild.boundVariables,
+    (key) => driven.has(key)
+  )
   const placement = copySyncedFields(graph, updates, instChild, source, {
     compParent,
     instParent,
     factor: componentScale / compChild.componentScale,
-    skip: kept
+    skip: kept,
+    recorded
   })
   // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
   // paints they belong to follow. A swapped copy shows another component, so keeps its own.

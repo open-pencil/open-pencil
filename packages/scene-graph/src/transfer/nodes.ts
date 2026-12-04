@@ -60,6 +60,8 @@ export function prepareNodeTransfer(
   const variable = (id: string) => required(refs.variables, id, 'variable')
   const property = (id: string) => required(refs.properties, id, 'property')
   const style = (id: string) => required(refs.styles, id, 'style')
+  // A text link to a layer the transfer leaves behind keeps naming it.
+  const link = (id: string) => refs.nodes.get(id) ?? id
   const propertyValue = (id: string, value: string): string => {
     const type = refs.propertyTypes.get(id)
     if (!type) throw new Error(`Missing property transfer type: ${id}`)
@@ -75,7 +77,10 @@ export function prepareNodeTransfer(
     node,
     variable,
     collection: (id) => refs.collections.get(id),
-    property: (id) => refs.properties.get(id)
+    property: (id) => refs.properties.get(id),
+    style: (id) => refs.styles.get(id) ?? id,
+    mode: (id) => refs.modes.get(id) ?? id,
+    link
   })
   Object.assign(
     result,
@@ -84,8 +89,7 @@ export function prepareNodeTransfer(
       collection: (id) => required(refs.collections, id, 'collection'),
       mode: (id) => required(refs.modes, id, 'mode'),
       style,
-      // A link to a layer the transfer leaves behind keeps naming it.
-      layer: (id) => refs.nodes.get(id) ?? id
+      layer: link
     })
   )
   // A connector keeps the layers it was attached to when they are left behind; the end becomes

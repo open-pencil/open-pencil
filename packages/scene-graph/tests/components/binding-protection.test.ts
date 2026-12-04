@@ -21,7 +21,7 @@ function claimedBindings(claims: string[]) {
     paddingLeft: 10,
     paddingRight: 7.5
   })
-  for (const claim of claims) setLayerOverride(graph, instance, claim, true)
+  for (const claim of claims) setLayerOverride(graph, instance, claim)
   graph.syncInstances(component.id)
   return instance
 }

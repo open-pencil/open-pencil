@@ -28,8 +28,9 @@ export function createStructureStateActions(ctx: EditorContext) {
       refitGroupsAroundLayers(ctx, [id])
     }
     const forward = () => {
-      recordInstanceOverride(ctx.graph, id, ['visible'])
       show(visible)
+      // An override records the value the layer shows after the change.
+      recordInstanceOverride(ctx.graph, id, ['visible'])
     }
     forward()
     ctx.undo.push({

@@ -219,10 +219,15 @@ function overrideScope(swap: Swap): OverrideScope {
   }
 }
 
-/** Removes a copy the new variant has no layer for, keeping its overrides for a later switch. */
-function removeStaleCopy(swap: Swap, copy: SceneNode): void {
-  keepOverrides(overrideScope(swap), copy)
-  removeCopy(swap, copy)
+/**
+ * Removes copies the new variant has no layer for, keeping their overrides for a later switch.
+ * All are kept before any is removed, so each one's order among its namesakes is read with them
+ * all still standing.
+ */
+function removeStaleCopies(swap: Swap, copies: readonly SceneNode[]): void {
+  const scope = overrideScope(swap)
+  for (const copy of copies) keepOverrides(scope, copy)
+  for (const copy of copies) removeCopy(swap, copy)
 }
 
 function isSwappedCopy(swap: Swap, copy: SceneNode): boolean {
@@ -390,9 +395,7 @@ function followLayers(swap: Swap, compParent: SceneNode, instParent: SceneNode):
   // Paths are read while the old copies still stand in their old order. A copy the new variant
   // draws as another type gives its overrides to the new copy the same way, so the layers in it
   // keep theirs too, as Figma keeps a rectangle's opacity on the ellipse of the same name.
-  for (const copy of [...stale, ...retyped.values()]) {
-    removeStaleCopy(swap, copy)
-  }
+  removeStaleCopies(swap, [...stale, ...retyped.values()])
   compParent.childIds.forEach((layerId, index) => {
     const layer = graph.getNode(layerId)
     if (!layer) {
