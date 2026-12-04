@@ -17,6 +17,27 @@ describe('selection semantics', () => {
     expect(editor.state.selectedIds).toEqual(new Set([frame.id]))
   })
 
+  test('selecting the same layers again keeps the selection, so nothing reading it reruns', () => {
+    const editor = createEditor()
+    const pageId = editor.state.currentPageId
+    const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
+    const second = editor.graph.createNode('RECTANGLE', pageId, { name: 'Second' })
+    const changes: string[][] = []
+    editor.onEditorEvent('selection:changed', (selected) => changes.push(selected))
+
+    editor.select([first.id, second.id])
+    const selection = editor.state.selectedIds
+    editor.select([first.id, second.id])
+    expect(editor.state.selectedIds).toBe(selection)
+
+    editor.select([second.id, first.id])
+    expect(editor.state.selectedIds).not.toBe(selection)
+    expect(changes).toEqual([
+      [first.id, second.id],
+      [second.id, first.id]
+    ])
+  })
+
   test('adding a layer replaces its selected ancestors and descendants', () => {
     const editor = createEditor()
     const pageId = editor.state.currentPageId
