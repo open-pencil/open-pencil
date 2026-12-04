@@ -221,7 +221,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     accent: { ...DEFAULT_ACCENT },
     interfaceScale: 100,
     mirrorInterface: true,
-    windowFrame: 'system'
+    windowFrame: 'compact'
   },
   chat: {
     reasoningDisplay: 'collapsed',

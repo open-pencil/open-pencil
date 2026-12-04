@@ -31,8 +31,8 @@ use fonts::{family_font_files, font_files, read_font_file};
 use launch::args;
 use menu::events::handle_menu_event;
 use menu::{
-    install_app_menu, native_menu_checked, set_native_menu_checked, set_native_menu_disabled,
-    set_native_menu_features, NativeMenuInputs, NativeMenuState,
+    install_app_menu, native_menu_checked, set_native_menu_bar_shown, set_native_menu_checked,
+    set_native_menu_disabled, set_native_menu_features, NativeMenuInputs, NativeMenuState,
 };
 use network::http::{cancel_http_request, proxy_http_request, ProxyHttpRequests};
 use std::sync::Mutex;
@@ -200,6 +200,12 @@ pub fn run() {
             files::recent::missing_recent_files,
             files::recent::set_recent_files,
             set_native_menu_features,
+            set_native_menu_bar_shown,
+            system::frame::set_compact_window_frame,
+            #[cfg(target_os = "linux")]
+            system::frame::layout::window_button_layout,
+            #[cfg(target_os = "linux")]
+            system::frame::buttons::window_button_theme,
             set_native_menu_disabled,
             native_menu_checked,
             set_native_menu_checked,
@@ -260,15 +266,34 @@ pub fn run() {
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
                 .traffic_light_position(tauri::LogicalPosition::new(14.0, 21.0));
-            // On Windows it is too, ending in the page's own window buttons; Linux keeps the
-            // window manager's decorations until the page's setting removes them.
+            // On Windows it is too, ending in the page's own window buttons. On Linux it is by
+            // choice, with GTK still drawing the frame (`system::frame`); the window opens hidden
+            // until its title bar is swapped, which GTK does only before it shows.
             #[cfg(windows)]
             let builder = builder.decorations(false);
+            #[cfg(target_os = "linux")]
+            let compact_frame = app
+                .path()
+                .app_data_dir()
+                .is_ok_and(|directory| system::frame::remembered_compact(&directory));
+            #[cfg(target_os = "linux")]
+            let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
+            #[cfg(target_os = "linux")]
+            system::frame::layout::watch(app.handle());
+            #[cfg(target_os = "linux")]
+            system::frame::buttons::watch(app.handle(), &window.gtk_window()?);
+            #[cfg(target_os = "linux")]
+            if compact_frame {
+                system::frame::apply(&window.gtk_window()?, true);
+                window.show()?;
+            }
             #[cfg(windows)]
             app.manage(system::snap_layouts::SnapLayouts::default());
             #[cfg(target_os = "linux")]
             pinch::install(&window)?;
+            #[cfg(target_os = "linux")]
+            system::frame::corners::install(&window)?;
             fonts::watch::start(app.handle(), &window);
 
             launch::queue_open_paths(app.handle(), args::startup_open_paths());

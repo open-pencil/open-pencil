@@ -228,6 +228,25 @@ describe('theme module class lists', () => {
     const named = diagnostics.map((item) => /instead of `([^`]+)`/.exec(item.message)?.[1])
     expect(named.toSorted()).toEqual(['ml-1', 'ml-5', 'mr-2'])
   })
+
+  test('read compound variants written with `as const`, on the list or an entry', async () => {
+    const theme = [
+      'export default {',
+      '  slots: { root: "" },',
+      '  variants: { side: { left: {}, right: {} } },',
+      '  compoundVariants: [',
+      '    { side: "left", class: { root: "ml-1" } } as const,',
+      '    { side: "right", class: { root: "ml-2" } }',
+      '  ] as const',
+      '}'
+    ].join('\n')
+    const files = { 'src/theme/variants.ts': `${theme}\n` }
+    const sides = ruleDiagnostics(await lintFiles(files, { [sideRule]: 'error' }), sideRule)
+    const named = sides.map((item) => /instead of `([^`]+)`/.exec(item.message)?.[1])
+    expect(named.toSorted()).toEqual(['ml-1', 'ml-2'])
+    const unknown = ruleDiagnostics(await lintFiles(files, { [rule]: 'error' }), rule)
+    expect(unknown).toEqual([])
+  })
 })
 
 describe('@open-pencil/tailwind/no-interpolated-classes', () => {
