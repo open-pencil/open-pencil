@@ -41,6 +41,8 @@ export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, __dirname, 'VITE_')
   // `VITE_OPENPENCIL_CLOUD=off` builds the editor without OpenPencil Cloud.
   const cloud = env.VITE_OPENPENCIL_CLOUD !== 'off'
+  // The development server the browser tests start for `*.dev-server.spec.ts`.
+  const browserTests = command === 'serve' && process.env.OPENPENCIL_BROWSER_TESTS === '1'
   await ensureBrandAssets(['web'])
   return {
     resolve: {
@@ -79,11 +81,8 @@ export default defineConfig(async ({ command, mode }) => {
       Icons({ compiler: 'vue3', customCollections: { ai: aiIconCollection() } }),
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
       automation ? openPencilAutomationPlugin(command, mode, host) : undefined,
-      // The development server the browser tests start for `*.dev-server.spec.ts` loads their
-      // module registry too; the e2e build adds it itself (`vite/modes.ts`).
-      command === 'serve' && process.env.OPENPENCIL_BROWSER_TESTS === '1'
-        ? browserTestPlugin()
-        : undefined,
+      // The browser tests' module registry; the e2e build adds it itself (`vite/modes.ts`).
+      browserTests ? browserTestPlugin() : undefined,
       vue(),
       ...build.plugins(),
       thirdPartyNoticesPlugin(__dirname, resolve(__dirname, outDir))
