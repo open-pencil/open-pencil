@@ -49,9 +49,9 @@ const windowControlsTheme = {
   // The drawn Linux buttons keep off the window's edge; Windows' reach it, as its caption buttons
   // do. The GTK theme's buttons take its title bar's spacing (`WindowControls.vue`).
   compoundVariants: [
-    { look: 'linux', side: 'left', class: { buttons: 'ps-3 pe-1' } },
-    { look: 'linux', side: 'right', class: { buttons: 'ps-2 pe-3' } }
-  ] as const,
+    { look: 'linux', side: 'left', class: { buttons: 'ps-3 pe-1' } } as const,
+    { look: 'linux', side: 'right', class: { buttons: 'ps-2 pe-3' } } as const
+  ],
   defaultVariants: {
     look: 'windows' as const,
     side: 'right' as const,
