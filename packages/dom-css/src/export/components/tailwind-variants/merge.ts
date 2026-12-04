@@ -44,8 +44,10 @@ function physical(property: string): string[] {
  * export rather than with the app: its table of every property is large.
  */
 export async function loadLonghands(): Promise<Longhands> {
-  const { default: properties }: { default: Record<string, { computed?: unknown }> } =
-    await import('mdn-data/css/properties.json', { with: { type: 'json' } })
+  const { default: properties }: { default: Record<string, { computed?: unknown }> } = await import(
+    'mdn-data/css/properties.json',
+    { with: { type: 'json' } }
+  )
   const found = new Map<string, ReadonlySet<string>>()
   const expand = (property: string, seen: Set<string>): string[] => {
     const computed = properties[property]?.computed
