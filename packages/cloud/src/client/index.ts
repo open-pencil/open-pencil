@@ -1,12 +1,14 @@
 export { createContractClient, type ServiceContractClientOptions } from './contract'
 export {
   CloudServiceError,
+  CloudServiceImageError,
   CloudServiceInsecureEndpointError,
   cloudServicesFetch,
   createCloudServicesClient,
   type CloudServicesClient,
   type CloudServicesClientOptions,
-  type CloudServicesTokenSource
+  type CloudServicesTokenSource,
+  type GeneratedImage
 } from './services'
 export { cloudEditorReturnURL, cloudRedirectPath, cloudSignInURL } from './auth/navigation'
 export * from './files'

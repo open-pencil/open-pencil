@@ -21,7 +21,7 @@ import { at } from './route'
 
 /**
  * Every route a service answers besides chat completions, which OpenAI-compatible clients call
- * themselves, below the service's discovered `endpoint`. Errors come as the service's own
+ * themselves, and images, which answer with bytes, below the service's discovered `endpoint`. Errors come as the service's own
  * `{ "error": { "code", "message" } }`, which `CloudServiceError` reads.
  */
 export const servicesContract = {
