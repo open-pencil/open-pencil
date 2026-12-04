@@ -54,3 +54,38 @@ describe('text case by range', () => {
     expect(shownCharacters(deseret).map((shown) => shown.sourceIndex)).toEqual([0, 2])
   })
 })
+
+describe('text case in the text language', () => {
+  function inLanguage(characters: string, textCase: TextCase, textLanguage: string | null) {
+    return createDefaultNode(() => 'text', 'TEXT', { text: characters, textCase, textLanguage })
+  }
+
+  test('case letters as the text language cases them', () => {
+    expect(shownText(inLanguage('istanbul', 'UPPER', 'tr'))).toBe('İSTANBUL')
+    expect(shownText(inLanguage('ISPARTA', 'LOWER', 'tr'))).toBe('ısparta')
+    expect(shownText(inLanguage('izmir ılgın', 'TITLE', 'tr'))).toBe('İzmir Ilgın')
+    expect(shownText(inLanguage('file', 'UPPER', 'en'))).toBe('FILE')
+  })
+
+  test('case a text without a language the same on every machine', () => {
+    expect(shownText(inLanguage('file', 'UPPER', null))).toBe('FILE')
+    expect(shownText(inLanguage('FILE', 'LOWER', null))).toBe('file')
+    expect(shownText(inLanguage('straße', 'UPPER', null))).toBe('STRASSE')
+  })
+
+  test('case a range in its own language', () => {
+    const node = createDefaultNode(() => 'text', 'TEXT', {
+      text: 'file istanbul',
+      textCase: 'UPPER',
+      textLanguage: 'en',
+      styleRuns: [{ start: 5, length: 8, style: { textLanguage: 'tr' } }]
+    })
+    expect(shownText(node)).toBe('FILE İSTANBUL')
+    expect(shownTextSlice(node, 3, 7)).toBe('E İS')
+  })
+
+  test('case a text whose language tag is not valid as one without a language', () => {
+    expect(shownText(inLanguage('file', 'UPPER', 'en_US'))).toBe('FILE')
+    expect(shownText(inLanguage('file', 'UPPER', 'not a tag'))).toBe('FILE')
+  })
+})
