@@ -5,6 +5,7 @@ import type * as RenderPage from '@/app/document/io/url/render/page'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const SITE = 'https://spa.example.test'
 
@@ -12,9 +13,11 @@ const SITE = 'https://spa.example.test'
 async function pageScripts(page: Page) {
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
-  return page.evaluate(async () => {
-    const pageURL = '/src/app/document/io/url/render/page.ts'
-    const render: typeof RenderPage = await window.__openPencilTestImport(pageURL)
+  const renderPageModule = await pageModule<typeof RenderPage>(
+    page,
+    '/src/app/document/io/url/render/page.ts'
+  )
+  return renderPageModule.evaluate(async (render) => {
     return render.RENDER_SCRIPTS
   })
 }

@@ -11,6 +11,7 @@ import type * as SceneGraphModule from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { test } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const BROWSER_RUNTIME_MODULE = '/packages/dom-css/src/runtime/browser.ts'
 const DOM_CSS_BROWSER_MODULE = '@open-pencil/dom-css/browser'
@@ -30,12 +31,10 @@ async function ensureAppPage(page: Page) {
  */
 export async function browserTokenStylesheet(page: Page) {
   await ensureAppPage(page)
-  return page.evaluate(
-    async ({ exportModule, graphModule }) => {
-      const { tokenStylesheet } =
-        await window.__openPencilTestImport<typeof ExportModule>(exportModule)
-      const { SceneGraph } =
-        await window.__openPencilTestImport<typeof SceneGraphModule>(graphModule)
+  const exportModule = await pageModule<typeof ExportModule>(page, '@open-pencil/dom-css/export')
+  const graphModule = await pageModule<typeof SceneGraphModule>(page, '@open-pencil/scene-graph')
+  return exportModule.evaluate(
+    async ({ tokenStylesheet }, { graphModule: { SceneGraph } }) => {
       const graph = new SceneGraph()
       graph.addCollection({
         id: 'theme',
@@ -92,10 +91,7 @@ export async function browserTokenStylesheet(page: Page) {
       const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
       return { css, issues: issues.map((issue: { message: string }) => issue.message) }
     },
-    {
-      exportModule: '@open-pencil/dom-css/export',
-      graphModule: '@open-pencil/scene-graph'
-    }
+    { graphModule }
   )
 }
 
@@ -114,17 +110,15 @@ export async function browserRuntimeComputeStyles(
 ) {
   await ensureAppPage(page)
 
-  return page.evaluate(
-    async ({ designDocument, css, modulePath, computeOptions }) => {
-      const { createBrowserCSSRuntime } =
-        await window.__openPencilTestImport<typeof BrowserRuntimeModule>(modulePath)
+  const runtimeModule = await pageModule<typeof BrowserRuntimeModule>(page, BROWSER_RUNTIME_MODULE)
+  return runtimeModule.evaluate(
+    async ({ createBrowserCSSRuntime }, { designDocument, css, computeOptions }) => {
       const runtime = createBrowserCSSRuntime({ document: window.document })
       return runtime.computeStyles(designDocument, css, computeOptions)
     },
     {
       designDocument: document,
       css: cssText,
-      modulePath: BROWSER_RUNTIME_MODULE,
       computeOptions: compute
     }
   )
@@ -141,10 +135,9 @@ async function importedFirstLayer(page: Page, source: BrowserImportSource, cssTe
   await ensureAppPage(page)
   await page.setContent('<main></main>')
 
-  return page.evaluate(
-    async ({ from, css, modulePath }) => {
-      const { browserHTMLToSceneGraph, browserJSXToSceneGraph, jsx } =
-        await window.__openPencilTestImport<typeof DOMCSSBrowserModule>(modulePath)
+  const browserModule = await pageModule<typeof DOMCSSBrowserModule>(page, DOM_CSS_BROWSER_MODULE)
+  return browserModule.evaluate(
+    async ({ browserHTMLToSceneGraph, browserJSXToSceneGraph, jsx }, { from, css }) => {
       const graph: SceneGraph =
         'html' in from
           ? await browserHTMLToSceneGraph(from.html, { cssText: css })
@@ -159,7 +152,7 @@ async function importedFirstLayer(page: Page, source: BrowserImportSource, cssTe
       const layer = pageNode ? graph.getChildren(pageNode.id)[0] : undefined
       return layer ? { layer, storedImages: [...graph.images.keys()] } : null
     },
-    { from: source, css: cssText, modulePath: DOM_CSS_BROWSER_MODULE }
+    { from: source, css: cssText }
   )
 }
 
@@ -197,14 +190,13 @@ export async function publicBrowserTextNode(page: Page, html: string, cssText: s
   await ensureAppPage(page)
   await page.setContent('<main></main>')
 
-  return page.evaluate(
-    async ({ sourceHTML, css, modulePath }) => {
-      const { browserHTMLToSceneGraph } =
-        await window.__openPencilTestImport<typeof DOMCSSBrowserModule>(modulePath)
+  const browserModule = await pageModule<typeof DOMCSSBrowserModule>(page, DOM_CSS_BROWSER_MODULE)
+  return browserModule.evaluate(
+    async ({ browserHTMLToSceneGraph }, { sourceHTML, css }) => {
       const graph = await browserHTMLToSceneGraph(sourceHTML, { cssText: css })
       return [...graph.getAllNodes()].find((node: SceneNode) => node.type === 'TEXT')
     },
-    { sourceHTML: html, css: cssText, modulePath: DOM_CSS_BROWSER_MODULE }
+    { sourceHTML: html, css: cssText }
   )
 }
 
@@ -254,12 +246,13 @@ async function importInBrowser(
   viewport: { width: number; height: number }
 ): Promise<BrowserImport> {
   await ensureAppPage(page)
-  return page.evaluate(
-    async ({ source, size, domModule, layersModule }) => {
-      const { browserHTMLToDesignDocument } =
-        await window.__openPencilTestImport<typeof DOMCSSBrowserModule>(domModule)
-      const { sceneGraphFromStyledHTML } =
-        await window.__openPencilTestImport<typeof LayersModule>(layersModule)
+  const browserModule = await pageModule<typeof DOMCSSBrowserModule>(page, DOM_CSS_BROWSER_MODULE)
+  const layersModule = await pageModule<typeof LayersModule>(page, CORE_HTML_LAYERS_MODULE)
+  return browserModule.evaluate(
+    async (
+      { browserHTMLToDesignDocument },
+      { source, size, layersModule: { sceneGraphFromStyledHTML } }
+    ) => {
       const styled: DesignDocument = await browserHTMLToDesignDocument(source, {
         compute: { layout: true, viewport: size }
       })
@@ -292,8 +285,7 @@ async function importInBrowser(
     {
       source: html,
       size: viewport,
-      domModule: DOM_CSS_BROWSER_MODULE,
-      layersModule: CORE_HTML_LAYERS_MODULE
+      layersModule
     }
   )
 }

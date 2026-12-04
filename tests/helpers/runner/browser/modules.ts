@@ -2,8 +2,8 @@
 /**
  * The modules browser specs load inside the page, which the browser tests' build (`--mode e2e`,
  * `vite/e2e.ts`) bundles with the editor, so a spec gets the editor's own instances: the font
- * manager it runs, the theme it applies. A spec calls `window.__openPencilTestImport(path)` with a
- * path from the repository root, or a package name below; a module missing here fails by name.
+ * manager it runs, the theme it applies. A spec loads one with `pageModule` (`./handle.ts`), by its
+ * path from the repository root or a package name below; a module missing here fails by name.
  */
 const SOURCES = import.meta.glob([
   '/packages/core/src/geometry/gradient.ts',
@@ -87,12 +87,13 @@ const PACKAGES: Record<string, () => Promise<unknown>> = {
   '@open-pencil/scene-graph': () => import('@open-pencil/scene-graph')
 }
 
-window.__openPencilTestImport = <T>(specifier: string): Promise<T> => {
-  const load = SOURCES[specifier] ?? PACKAGES[specifier]
+const api = (window.openPencil ??= {})
+;(api.test ??= {}).modules = (path) => {
+  const load = SOURCES[path] ?? PACKAGES[path]
   if (!load) {
     throw new Error(
-      `${specifier} is not a browser test module; list it in tests/helpers/runner/browser/modules.ts`
+      `${path} is not a browser test module; list it in tests/helpers/runner/browser/modules.ts`
     )
   }
-  return load() as Promise<T>
+  return load()
 }

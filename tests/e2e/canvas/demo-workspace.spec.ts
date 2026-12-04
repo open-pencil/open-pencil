@@ -6,6 +6,7 @@ import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { openTour } from '#tests/helpers/demo'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openDemo(page: Page, tour: readonly number[]) {
   const canvas = new CanvasHelper(page)
@@ -16,9 +17,8 @@ async function openDemo(page: Page, tour: readonly number[]) {
 }
 
 async function setAppTheme(page: Page, theme: 'dark' | 'light') {
-  await page.evaluate(async (value) => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await window.__openPencilTestImport<typeof ThemeModule>(themeModulePath)
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  await themeModule.evaluate(async (themeModule, value) => {
     themeModule.useAppTheme().setTheme(value)
   }, theme)
   await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)

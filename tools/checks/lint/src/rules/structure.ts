@@ -392,7 +392,7 @@ export const browserSpecsUseFixtures: RuleDefinition = {
         if (!source?.startsWith('/')) return
         context.report({
           node,
-          message: `Load '${source}' with \`window.__openPencilTestImport\`; development server paths are not served to the browser tests (tests/helpers/runner/browser/modules.ts).`
+          message: `Load '${source}' with \`pageModule\` (tests/helpers/runner/browser/handle.ts); development server paths are not served to the browser tests.`
         })
       }
     }

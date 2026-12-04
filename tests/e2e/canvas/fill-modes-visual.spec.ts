@@ -11,6 +11,7 @@ import type * as ImageAdjustmentScenes from '#tests/helpers/canvas/image-adjustm
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import { contrastingBlocksPNG, exportedPNG } from '#tests/helpers/canvas/raster-images'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -70,10 +71,11 @@ test('FIT avatar preserves the full clipboard fixture image', async () => {
 })
 
 test('gradients and image fill modes', async () => {
-  await editor.page.evaluate(async () => {
-    const figURL = '@open-pencil/fig/node-change'
-    const { convertFills, nodeChangeToProps }: typeof FigNodeChange =
-      await window.__openPencilTestImport(figURL)
+  const nodeChangeModule = await pageModule<typeof FigNodeChange>(
+    editor.page,
+    '@open-pencil/fig/node-change'
+  )
+  await nodeChangeModule.evaluate(async ({ convertFills, nodeChangeToProps }) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const pageId = store.state.currentPageId

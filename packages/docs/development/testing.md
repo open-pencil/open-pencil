@@ -102,7 +102,7 @@ Heavier `.fig` suites are sensitive to machine load. A full run alongside other 
 
 A unit group's quick files share one Bun process, and they run in directory-listing order, which differs between CI runs. A test can therefore fail in one run and pass in the next on the same commit, because an earlier file left global state behind. To reproduce it, take the `##[group]<file>:` lines from the failing job's log up to the failing file and run `BUN_HEAVY_TESTS=false bun test <those files, in that order>` from the repository root; then halve the list until the smallest set that still fails is left. When a replay never fails, look at process-wide state instead: font providers attached to the shared font manager, a registered font that makes a `.fig` export shape text, or an installed text measurer. A test that attaches a font provider goes through `attachFontProvider` in `packages/core/tests/canvas/helpers.ts`, which detaches it when the test finishes.
 
-A spec loads app or helper modules in the page with `window.__openPencilTestImport('/src/…')`, from the list in `tests/helpers/runner/browser/modules.ts`, which the browser tests' build bundles with the editor, so the spec gets the editor's own instances. A module missing from that list fails by name; add it there.
+A spec works with an app or helper module in the page through `pageModule(page, '/src/…')` (`tests/helpers/runner/browser/handle.ts`), a handle to the module from the list in `tests/helpers/runner/browser/modules.ts`, which the browser tests' build bundles with the editor, so the spec gets the editor's own instances. A module missing from that list fails by name; add it there.
 
 A few local results need a second look before they count:
 

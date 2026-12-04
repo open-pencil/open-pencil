@@ -9,10 +9,9 @@ import type { FontManager } from '#core/text/font/manager'
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openEditor(page: Page): Promise<void> {
-  await trackFontModuleResources(page)
   // The variable fixture is installed explicitly; remote arrivals must not race it.
   await mockFontsource(page, [])
   await page.goto('/?test&no-chrome&no-rulers')
@@ -41,14 +40,13 @@ async function exportLines(
   lines: Array<Partial<SceneNode> & { text: string }>,
   font: VariableFixture = INTER_VARIABLE
 ) {
-  return page.evaluate(
-    async ({ lines, font }) => {
+  const managerModule = await pageModule<{
+    fontManager: FontManager
+  }>(page, '/packages/core/src/text/font/manager.ts')
+  return managerModule.evaluate(
+    async ({ fontManager }, { lines, font }) => {
       const store = window.openPencil?.getStore?.()
       if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-      const fontModuleURL = '/packages/core/src/text/font/manager.ts'
-      const { fontManager } = (await window.__openPencilTestImport(fontModuleURL)) as {
-        fontManager: FontManager
-      }
       const pageId = store.state.currentPageId
       for (const id of store.graph.getNode(pageId)?.childIds.slice() ?? []) {
         store.graph.deleteNode(id)

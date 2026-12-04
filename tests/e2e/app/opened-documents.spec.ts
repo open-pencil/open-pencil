@@ -11,9 +11,8 @@ async function openFixture(page: Page, fixture: string) {
   )
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
-  await page.evaluate(async (name) => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await window.__openPencilTestImport(tabsURL)
+  const tabsModule = await pageModule<typeof AppTabs>(page, '/src/app/tabs/index.ts')
+  await tabsModule.evaluate(async (tabs, name) => {
     const response = await fetch(`/__fixtures/${name}`)
     await tabs.openFileInNewTab(new File([await response.arrayBuffer()], name))
   }, fixture)
@@ -24,6 +23,7 @@ async function openFixture(page: Page, fixture: string) {
   await waitForPreparation(page)
   return tab
 }
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function waitForPreparation(page: Page) {
   await expect

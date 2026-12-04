@@ -11,6 +11,7 @@ import {
   waitForNode,
   waitForNodeNamed
 } from '#tests/helpers/code-panel'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetup()
 
@@ -169,9 +170,8 @@ test('keeps the last valid preview while showing invalid-code diagnostics', asyn
   await expect(errorAlert).toBeVisible()
   await expect(errorAlert).toHaveCSS('color', 'rgb(250, 133, 133)')
 
-  await editor.page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await window.__openPencilTestImport<typeof ThemeModule>(themeModulePath)
+  const themeModule = await pageModule<typeof ThemeModule>(editor.page, '/src/app/shell/theme.ts')
+  await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('light')
   })
   await editor.page.waitForFunction(() => document.documentElement.dataset.theme === 'light')

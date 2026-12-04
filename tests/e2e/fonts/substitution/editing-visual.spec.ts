@@ -2,7 +2,7 @@ import type * as ResolverModule from '#core/text/resolver/index'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
   await canvas.waitForRender()
@@ -13,12 +13,15 @@ async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
 test('first edit replaces baked missing-font glyphs with visible live substitution', async ({
   page
 }) => {
-  await trackFontModuleResources(page)
   await page.goto('/?test&no-chrome&no-rulers')
   const editor = { page, canvas: new CanvasHelper(page) }
   await editor.canvas.waitForInit()
   await editor.canvas.clearCanvas()
-  const textId = await editor.page.evaluate(() => {
+  const resolverModule = await pageModule<typeof ResolverModule>(
+    page,
+    '/packages/core/src/text/resolver/index.ts'
+  )
+  const textId = await resolverModule.evaluate(({ fontFaceDemand, fontResolver }) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
     const pageId = store.state.currentPageId
@@ -40,14 +43,11 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
     const baked = store.renderer.buildTextPicture(node)
     if (!baked) throw new Error('Could not build baked text fixture')
     node.fontFamily = 'Unavailable Visual Test Face'
-    const fontModuleURL = '/packages/core/src/text/resolver/index.ts'
-    void window
-      .__openPencilTestImport<typeof ResolverModule>(fontModuleURL)
-      .then(({ fontFaceDemand, fontResolver }) => {
-        fontResolver.exhaust(fontFaceDemand(node.fontFamily, 'Regular', node.text))
-        store.requestRender()
-        return node.id
-      })
+    // The face gives up after the baked picture is in place, as a font that never arrives does.
+    queueMicrotask(() => {
+      fontResolver.exhaust(fontFaceDemand(node.fontFamily, 'Regular', node.text))
+      store.requestRender()
+    })
     node.textPicture = baked
     store.select([node.id])
     store.requestRender()
