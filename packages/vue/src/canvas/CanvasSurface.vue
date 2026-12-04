@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { watchEffect } from 'vue'
+import { useTemplateRef, watchEffect } from 'vue'
 
 import { useCanvasContext } from '#vue/canvas/context'
 
 const { canvasRef, cursor } = useCanvasContext()
-const surfaceRef = templateRef<HTMLCanvasElement>('surfaceRef')
+const surfaceRef = useTemplateRef<HTMLCanvasElement>('surfaceRef')
 
 watchEffect(() => {
   canvasRef.value = surfaceRef.value

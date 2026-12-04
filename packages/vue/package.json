@@ -480,7 +480,7 @@
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@tanstack/hotkeys": "^0.24.0",
-    "@vueuse/core": "^14.4.0",
+    "@vueuse/core": "^15.1.0",
     "es-toolkit": "^1.53.2",
     "fuse.js": "^7.5.0",
     "motion-dom": "^13.5.1",

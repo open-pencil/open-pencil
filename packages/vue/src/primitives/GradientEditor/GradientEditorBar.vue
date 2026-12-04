@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { ref } from 'vue'
+import { ref, useTemplateRef } from 'vue'
 
 import type { GradientStop } from '@open-pencil/scene-graph'
 
@@ -18,7 +17,7 @@ const emit = defineEmits<{
   dragStop: [index: number, position: number]
 }>()
 
-const barRef = templateRef<HTMLElement>('barRef')
+const barRef = useTemplateRef<HTMLElement>('barRef')
 const draggingIndex = ref<number | null>(null)
 
 function stopPointerDown(index: number, e: PointerEvent) {

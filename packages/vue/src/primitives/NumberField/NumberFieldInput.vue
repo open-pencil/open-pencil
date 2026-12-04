@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { computed, watchEffect } from 'vue'
+import { computed, useTemplateRef, watchEffect } from 'vue'
 
 import { useNumberField } from '#vue/primitives/NumberField/context'
 
 const ctx = useNumberField()
-const inputEl = templateRef<HTMLInputElement>('inputEl')
+const inputEl = useTemplateRef<HTMLInputElement>('inputEl')
 
 const ariaAttrs = computed(() => ({
   role: 'spinbutton' as const,

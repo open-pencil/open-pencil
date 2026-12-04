@@ -33,7 +33,7 @@ const notesSize = ref(2)
 
 /** The timer counts from the presentation's start, or from when the presenter restarted it. */
 const timerStart = ref<number | null>(null)
-const now = useTimestamp({ interval: 1000 })
+const now = useTimestamp({ scheduler: (update) => useIntervalFn(update, 1000) })
 const elapsed = computed(() => {
   const start = timerStart.value ?? status.value?.startedAt
   if (start === undefined) return '0:00'

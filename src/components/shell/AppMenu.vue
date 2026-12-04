@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
 import {
   MenubarCheckboxItem,
   MenubarContent,
@@ -52,7 +51,7 @@ import { IS_TAURI } from '@/constants'
 const store = useEditorStore()
 
 const { rename, editingName, startRename, commitRename } = useDocumentNameRename(store)
-const nameInput = templateRef<HTMLInputElement>('nameInput')
+const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
 
 watch(nameInput, (input) => {
   if (input) void rename.focusInput(input)

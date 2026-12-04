@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { templateRef, unrefElement } from '@vueuse/core'
+import { unrefElement } from '@vueuse/core'
 import {
   ComboboxAnchor,
   ComboboxContent,
@@ -42,7 +42,7 @@ const {
 const modelValue = defineModel<string>({ required: true })
 const emit = defineEmits<{ select: [family: string] }>()
 
-const contentRef = templateRef<HTMLElement>('contentRef')
+const contentRef = useTemplateRef<HTMLElement>('contentRef')
 
 function focusSearchInput() {
   nextTick(() => {

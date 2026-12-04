@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAsyncState, useNow } from '@vueuse/core'
+import { useAsyncState, useIntervalFn, useNow } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { TrashedDocument } from '@open-pencil/cloud/contract'
@@ -25,7 +25,7 @@ const { serverId, query = '' } = defineProps<{
 const { locale } = useLocale()
 const t = useMessages('cloud/editor')
 const dates = useDateFormat()
-const now = useNow({ interval: 60_000 })
+const now = useNow({ scheduler: (update) => useIntervalFn(update, 60_000) })
 
 function client() {
   const server = findCloudServer(serverId)

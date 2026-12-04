@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import type { DocumentKind } from '@open-pencil/scene-graph'
 import { focusStyles } from '@open-pencil/theme'
@@ -39,7 +38,7 @@ defineSlots<{
 const menu = useMessages('menu')
 const files = useMessages('files')
 const { isMobile, isTouch } = useViewportKind()
-const searchInput = templateRef<{ focus: (options?: FocusOptions) => void }>('searchInput')
+const searchInput = useTemplateRef<{ focus: (options?: FocusOptions) => void }>('searchInput')
 
 function focusSearch(onCleanup: (cleanup: () => void) => void): void {
   // Focusing the field would raise a touch screen's keyboard over the page.

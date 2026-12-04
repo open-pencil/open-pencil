@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useNow } from '@vueuse/core'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -26,7 +26,7 @@ import CloudInvitationDialog from './CloudInvitationDialog.vue'
 /** The invitation an opened link names, until it is accepted or dismissed. */
 const { locale } = useLocale()
 const router = useRouter()
-const now = useNow({ interval: 60_000 })
+const now = useNow({ scheduler: (update) => useIntervalFn(update, 60_000) })
 const HOUR = 3_600_000
 
 const summary = computed(() => {

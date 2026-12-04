@@ -4,7 +4,7 @@ import {
   toCalendarDate,
   type CalendarDate
 } from '@internationalized/date'
-import { createSharedComposable, useNow } from '@vueuse/core'
+import { createSharedComposable, useIntervalFn, useNow } from '@vueuse/core'
 
 import { useLocale } from '@open-pencil/vue/i18n'
 
@@ -100,7 +100,9 @@ export function formatRelativeTime(value: DateInput, now: number, locale: string
 }
 
 /** One clock for every relative time, so "now" turns into "1 min. ago" on its own. */
-const useSharedNow = createSharedComposable(() => useNow({ interval: 30_000 }))
+const useSharedNow = createSharedComposable(() =>
+  useNow({ scheduler: (update) => useIntervalFn(update, 30_000) })
+)
 
 /**
  * Dates as the interface shows them, in the language the app is set to. Read inside a computed or
