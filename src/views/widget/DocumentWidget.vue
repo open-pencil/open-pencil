@@ -4,6 +4,7 @@ import { computed, watchEffect } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { applyPageTheme } from '@/app/settings/theme'
 import { useDocumentWidget } from '@/app/widget/document'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
@@ -26,10 +27,7 @@ const {
 
 const prefersDark = usePreferredDark()
 const theme = computed(() => hostTheme.value ?? (prefersDark.value ? 'dark' : 'light'))
-watchEffect(() => {
-  document.documentElement.dataset.theme = theme.value
-  document.documentElement.style.colorScheme = theme.value
-})
+watchEffect(() => applyPageTheme(theme.value))
 </script>
 
 <template>

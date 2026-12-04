@@ -2,26 +2,21 @@ import { App } from '@modelcontextprotocol/ext-apps'
 import * as v from 'valibot'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
-/**
- * The tool the widget calls for a fresh view ticket (`packages/cloud/src/server/mcp/widget.ts`);
- * apps keep it from the model.
- */
-const VIEW_TOOL = 'view_document'
+import {
+  CLOUD_MCP_VIEW_TOOL,
+  cloudCreatedDocumentSchema,
+  cloudDocumentViewSchema,
+  type CloudDocumentView
+} from '@open-pencil/cloud/contract'
 
 const textResultSchema = v.looseObject({
   isError: v.optional(v.boolean()),
   content: v.array(v.looseObject({ type: v.string(), text: v.optional(v.string()) }))
 })
-const viewSchema = v.object({ name: v.string(), url: v.string(), embed_url: v.string() })
-/** What a tool that made a document answers, such as `create_document`. */
-const createdSchema = v.looseObject({ document: v.looseObject({ id: v.string() }) })
 const toolInputSchema = v.looseObject({ document_id: v.optional(v.string()) })
 
 /** What the app tells the widget about where it shows it: its theme and display modes. */
 type HostContext = NonNullable<ReturnType<App['getHostContext']>>
-
-/** The document the widget shows: its name, its link, and the read-only embed of it. */
-export type DocumentView = v.InferOutput<typeof viewSchema>
 
 /** A tool result's JSON text, read with `schema`, or null for an error or anything else. */
 function toolJSON<T extends v.GenericSchema>(result: unknown, schema: T): v.InferOutput<T> | null {
@@ -46,7 +41,7 @@ export function useDocumentWidget() {
     { availableDisplayModes: ['inline', 'fullscreen'] }
   )
   const context = shallowRef<HostContext>()
-  const view = shallowRef<DocumentView | null>(null)
+  const view = shallowRef<CloudDocumentView | null>(null)
   const unavailable = shallowRef(false)
   let shown: string | null = null
 
@@ -54,9 +49,9 @@ export function useDocumentWidget() {
     if (!documentId || documentId === shown) return
     shown = documentId
     const result = await app
-      .callServerTool({ name: VIEW_TOOL, arguments: { document_id: documentId } })
+      .callServerTool({ name: CLOUD_MCP_VIEW_TOOL, arguments: { document_id: documentId } })
       .catch(() => null)
-    view.value = toolJSON(result, viewSchema)
+    view.value = toolJSON(result, cloudDocumentViewSchema)
     unavailable.value = view.value === null
   }
 
@@ -64,7 +59,8 @@ export function useDocumentWidget() {
     const parsed = v.safeParse(toolInputSchema, input)
     if (parsed.success) void show(parsed.output.document_id)
   }
-  app.ontoolresult = (result) => void show(toolJSON(result, createdSchema)?.document.id)
+  app.ontoolresult = (result) =>
+    void show(toolJSON(result, cloudCreatedDocumentSchema)?.document.id)
   app.onhostcontextchanged = (changed) => {
     context.value = { ...context.value, ...changed }
   }
