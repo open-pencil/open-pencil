@@ -108,7 +108,6 @@ export function useModelProfileEditor({ profileId, keyInput, labels: ai }: Profi
     try {
       applyKnownModelMetadata()
       if (!draft.name.trim()) draft.name = modelDisplayName.value || providerDisplayName.value
-      const adding = !draft.profileId
       const profile = saveModelProfileDraft(draft)
       persisted = true
       // A credential failure must not create another profile on retry.
@@ -119,7 +118,13 @@ export function useModelProfileEditor({ profileId, keyInput, labels: ai }: Profi
         await refreshAIProviderStatus()
         keyInput.value = ''
       }
-      if (adding) takeOverDesignAgent(profile, () => isConfigured.value)
+      // An editor opened to add a model stays one through a retried save, which already has an id.
+      if (!profileId)
+        await takeOverDesignAgent(profile, async () => {
+          // The key status describes the Design agent's connection, which this may have changed.
+          await refreshAIProviderStatus()
+          return isConfigured.value
+        })
       saveResult.value = 'saved'
       return 'saved'
     } catch (reason) {

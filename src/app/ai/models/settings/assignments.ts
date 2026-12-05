@@ -13,13 +13,17 @@ import {
  * A model added while the Design agent's own cannot run, such as the placeholder that still needs
  * a key, takes over the Design agent when it can run itself, so the chat works without a second
  * trip to the assignments; one that cannot run either leaves the assignment as it was. `runs`
- * says whether the Design agent's model, as assigned now, can run.
+ * says whether the Design agent's model, as assigned now, can run; it may need to look up the
+ * credential of the connection just assigned.
  */
-export function takeOverDesignAgent(profile: AIModelProfile, runs: () => boolean): void {
-  if (runs() || !isDesignModelProfile(profile)) return
+export async function takeOverDesignAgent(
+  profile: AIModelProfile,
+  runs: () => Promise<boolean>
+): Promise<void> {
+  if (!isDesignModelProfile(profile) || (await runs())) return
   const { design, vision } = aiModelSettings.value.assignments
   setModelRoleAssignment('design', profile.id)
-  if (!runs()) {
+  if (!(await runs())) {
     setModelRoleAssignment('design', design)
     return
   }

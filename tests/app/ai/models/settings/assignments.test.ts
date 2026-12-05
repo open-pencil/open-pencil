@@ -100,26 +100,27 @@ describe('role options with coding agents', () => {
   // Adding Claude Code left the Design agent on a model that still needed a key, so the chat kept
   // asking to connect a provider.
   describe('a model added while the Design agent cannot run', () => {
-    const runsOnly = (id: AIModelProfileId) => () => aiModelSettings.value.assignments.design === id
+    const runsOnly = (id: AIModelProfileId) => async () =>
+      aiModelSettings.value.assignments.design === id
 
-    test('takes over the Design agent, and Vision when it reads images', () => {
+    test('takes over the Design agent, and Vision when it reads images', async () => {
       const added = aiModelSettings.value.models[1]
       if (!added) throw new Error('The fixture has no vision model.')
 
-      takeOverDesignAgent(added, runsOnly('model-acp-vision'))
+      await takeOverDesignAgent(added, runsOnly('model-acp-vision'))
 
       expect(aiModelSettings.value.assignments.design).toBe('model-acp-vision')
       expect(aiModelSettings.value.assignments.vision).toBe('design')
     })
 
-    test('leaves the assignment alone when it cannot run either, or the current one runs', () => {
+    test('leaves the assignment alone when it cannot run either, or the current one runs', async () => {
       const [, added] = aiModelSettings.value.models
       if (!added) throw new Error('The fixture has no vision model.')
 
-      takeOverDesignAgent(added, () => false)
+      await takeOverDesignAgent(added, async () => false)
       expect(aiModelSettings.value.assignments.design).toBe('model-acp')
 
-      takeOverDesignAgent(added, () => true)
+      await takeOverDesignAgent(added, async () => true)
       expect(aiModelSettings.value.assignments.design).toBe('model-acp')
     })
   })
