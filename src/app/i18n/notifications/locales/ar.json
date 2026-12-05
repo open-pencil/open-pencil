@@ -1,5 +1,5 @@
 {
-  "placementDestinationGone": "لم يعد الموقع الذي وُضعت فيه الملفات موجودًا.",
+  "placementDestinationGone": "لم تعد وجهة وضع الملفات موجودة.",
   "chatInitializationFailed": "تعذّر تهيئة المحادثة: {error}",
   "linkCopied": "تم نسخ الرابط إلى الحافظة.",
   "clipboardMissingDesignData": "لا تحتوي الحافظة على بيانات تصميم.",

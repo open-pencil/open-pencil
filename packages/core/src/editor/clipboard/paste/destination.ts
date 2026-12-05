@@ -21,7 +21,7 @@ export class PlacementDestinationError extends Error {
   override name = 'PlacementDestinationError'
 
   constructor() {
-    super('The location where the files were placed is gone')
+    super('The placement destination no longer exists.')
   }
 }
 
@@ -40,15 +40,21 @@ export function capturePlacementDestination(
 
 export function assertPlacementDestination(
   ctx: PlacementContext,
-  destination: PlacementDestination
+  { graph, pageId, rootId, parentId }: PlacementDestination
 ): void {
   if (
-    ctx.graph !== destination.graph ||
-    ctx.graph.pageOf(destination.parentId) !== destination.pageId ||
-    !acceptsChildren(ctx, destination.parentId)
+    ctx.graph !== graph ||
+    graph.pageOf(parentId) !== pageId ||
+    // An explicit page-level placement stays on the page when a slide is on the stage.
+    (parentId !== pageId && !insidePlacementRoot(graph, parentId, rootId)) ||
+    !acceptsChildren(ctx, parentId)
   ) {
     throw new PlacementDestinationError()
   }
+}
+
+function insidePlacementRoot(graph: SceneGraph, parentId: string, rootId: string): boolean {
+  return parentId === rootId || graph.isDescendant(parentId, rootId)
 }
 
 export function showsPlacementDestination(
@@ -57,6 +63,6 @@ export function showsPlacementDestination(
 ): boolean {
   return (
     canvasRootId(ctx.graph, ctx.state) === rootId &&
-    (parentId === rootId || ctx.graph.isDescendant(parentId, rootId))
+    insidePlacementRoot(ctx.graph, parentId, rootId)
   )
 }

@@ -239,7 +239,7 @@ test('a dropped SVG reports when its selected destination was deleted during the
     await read.evaluate((reading) => reading.release())
 
     const alert = page.getByRole('alert').filter({ hasText: 'queued-art.svg' })
-    await expect(alert).toContainText('The location where the files were placed is gone')
+    await expect(alert).toContainText('The placement destination no longer exists.')
     await page.clock.fastForward(12_000)
     await expect(alert).toBeVisible()
     await expect(page.getByTestId('layers-item').filter({ hasText: 'queued-art' })).toHaveCount(0)

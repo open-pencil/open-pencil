@@ -6,6 +6,7 @@ import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
 import {
   assertPlacementDestination,
+  PlacementDestinationError,
   showsPlacementDestination,
   type PlacementDestination
 } from '#core/editor/clipboard/paste/destination'
@@ -257,6 +258,8 @@ export function createSpecActions(ctx: EditorContext) {
         createdIds.push(created.id)
         await queueSpecBlocks(graph, created.id, blocks)
         assertStillEditable(graph)
+        if (destination) assertPlacementDestination(ctx, destination)
+        if (!graph.getNode(created.id)) throw new PlacementDestinationError()
         ctx.runLayoutForNode(created.id)
         if (!destination || showsPlacementDestination(ctx, destination)) {
           ctx.setSelectedIds(new Set([created.id]))

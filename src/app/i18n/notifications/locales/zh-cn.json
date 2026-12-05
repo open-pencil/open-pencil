@@ -1,5 +1,5 @@
 {
-  "placementDestinationGone": "放置文件的位置已不存在。",
+  "placementDestinationGone": "文件的放置目标已不存在。",
   "chatInitializationFailed": "无法初始化聊天：{error}",
   "linkCopied": "链接已复制到剪贴板。",
   "clipboardMissingDesignData": "剪贴板中没有设计数据。",

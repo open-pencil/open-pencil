@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, PlacementDestinationError } from '@open-pencil/core'
 import { renderTree } from '@open-pencil/core/design-jsx'
 import { readSpecMarkdown } from '@open-pencil/core/specs'
 import { Component, ComponentSet, property, Text } from '@open-pencil/design-jsx'
@@ -32,6 +32,28 @@ async function recorded(editor: ReturnType<typeof createEditor>, specId: string)
   }
   return editor.graph.getChildren(specId).map((layer) => readSpecBlock(layer)?.source)
 }
+
+test('a placed spec fails when another edit removes its destination as blocks are queued', async () => {
+  const editor = createEditor()
+  editors.push(editor)
+  const graph = editor.graph
+  const frame = graph.createNode('FRAME', editor.state.currentPageId)
+  const destination = editor.capturePlacementDestination(frame.id)
+  const off = graph.onNodeEvents({
+    created: (node) => {
+      if (node.type === 'SPEC') graph.runOutsideEdits(() => graph.deleteNode(frame.id))
+    }
+  })
+  try {
+    await expect(
+      editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', 'Placed spec')
+    ).rejects.toBeInstanceOf(PlacementDestinationError)
+    expect(graph.getNode(frame.id)).toBeUndefined()
+    expect(editor.undo.canUndo).toBe(false)
+  } finally {
+    off()
+  }
+})
 
 describe('a spec block records the Markdown Comark writes from its text', () => {
   test('after its text changes, and back after an undo', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createDocumentGraph, createEditor } from '@open-pencil/core'
+import { createDocumentGraph, createEditor, PlacementDestinationError } from '@open-pencil/core'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 function svgFile(name = 'mark.svg', width = 40, height = 20) {
@@ -180,8 +180,45 @@ describe('dropped file placement', () => {
     editor.select([])
     finishRead()
 
-    await expect(placement).rejects.toThrow('The location where the files were placed is gone')
+    await expect(placement).rejects.toBeInstanceOf(PlacementDestinationError)
     expect(editor.graph.getChildren(page)).toHaveLength(0)
     expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('refuses artwork when the target frame has moved to another slide', async () => {
+    const editor = createEditor()
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const slide = expectDefined(editor.state.focusedSlideId)
+    const other = expectDefined(editor.addSlide(slide))
+    const frame = editor.graph.createNode('FRAME', slide)
+    editor.focusSlide(slide)
+    editor.select([frame.id])
+    editor.undo.clear()
+    const { file, finishRead } = deferredSVG()
+
+    const placement = editor.placeFiles([file], 200, 100)
+    editor.graph.reparentNode(frame.id, other)
+    finishRead()
+
+    await expect(placement).rejects.toBeInstanceOf(PlacementDestinationError)
+    expect(editor.graph.getChildren(frame.id)).toHaveLength(0)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('still places artwork when its target moves within the same slide', async () => {
+    const editor = createEditor()
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const slide = expectDefined(editor.state.focusedSlideId)
+    const frame = editor.graph.createNode('FRAME', slide)
+    const container = editor.graph.createNode('FRAME', slide)
+    editor.select([frame.id])
+    const { file, finishRead } = deferredSVG()
+
+    const placement = editor.placeFiles([file], 200, 100)
+    editor.graph.reparentNode(frame.id, container.id)
+    finishRead()
+
+    expect(await placement).toBe(true)
+    expect(editor.graph.getChildren(frame.id).map((node) => node.name)).toEqual(['mark'])
   })
 })

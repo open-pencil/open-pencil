@@ -1,5 +1,5 @@
 {
-  "placementDestinationGone": "Miejsce, w którym umieszczono pliki, już nie istnieje.",
+  "placementDestinationGone": "Miejsce docelowe plików już nie istnieje.",
   "chatInitializationFailed": "Nie udało się uruchomić czatu: {error}",
   "linkCopied": "Link skopiowano do schowka.",
   "clipboardMissingDesignData": "Schowek nie zawiera danych projektu.",
