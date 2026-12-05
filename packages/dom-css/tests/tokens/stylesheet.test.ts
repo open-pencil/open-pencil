@@ -257,6 +257,162 @@ describe('token stylesheet', () => {
     ])
   })
 
+  test('declares the value of a deleted variable an alias reaches, in every mode', async () => {
+    const graph = designSystem()
+    graph.deleteVariable('blue-500')
+    graph.deleteVariable('blue-300')
+
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues).toEqual([])
+    expect(css).toContain('--color-primary: #3B82F5;')
+    expect(css).toContain('--color-primary: #94C4FC;')
+    expect(css).not.toContain('--color-blue-')
+  })
+
+  test('reports deleted variables that alias each other', async () => {
+    const graph = designSystem()
+    add(graph, 'primitives', 'loop', 'Loop', 'COLOR', { base: { aliasId: 'blue-500' } })
+    add(graph, 'primitives', 'blue-500', 'Blue/500', 'COLOR', { base: { aliasId: 'loop' } })
+    graph.deleteVariable('loop')
+    graph.deleteVariable('blue-500')
+
+    const { issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues.map((issue) => issue.message)).toContain(
+      'Primary aliases deleted Blue/500, which aliases deleted Loop, which aliases deleted variables that alias each other'
+    )
+  })
+
+  test('names the deleted variable an alias reaches when that one has no value', async () => {
+    const graph = designSystem()
+    add(graph, 'primitives', 'blue-500', 'Blue/500', 'COLOR', {})
+    graph.deleteVariable('blue-500')
+
+    const { issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues.map((issue) => issue.message)).toEqual([
+      'Primary aliases deleted Blue/500, which has no value in this mode'
+    ])
+  })
+
+  test('declares an alias to a deleted variable again in the modes of that variable', async () => {
+    const graph = designSystem()
+    graph.addCollection({
+      id: 'brand',
+      name: 'Brand',
+      modes: [
+        { modeId: 'a', name: 'A' },
+        { modeId: 'b', name: 'B' }
+      ],
+      defaultModeId: 'a',
+      variableIds: []
+    })
+    add(graph, 'brand', 'accent', 'Accent', 'COLOR', { a: BLUE_500, b: BLUE_300 })
+    add(graph, 'theme', 'primary', 'Primary', 'COLOR', {
+      light: { aliasId: 'accent' },
+      dark: { aliasId: 'accent' }
+    })
+    graph.deleteVariable('accent')
+
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues).toEqual([])
+    expect(css).toContain('[data-brand="b"] {\n  --color-primary: #94C4FC;\n}')
+  })
+
+  test('declares a chain through a deleted variable again where its live end changes', async () => {
+    const graph = designSystem()
+    graph.addCollection({
+      id: 'palette',
+      name: 'Palette',
+      modes: [
+        { modeId: 'x', name: 'X' },
+        { modeId: 'y', name: 'Y' }
+      ],
+      defaultModeId: 'x',
+      variableIds: []
+    })
+    add(graph, 'palette', 'live', 'Live', 'COLOR', { x: BLUE_500, y: BLUE_300 })
+    add(graph, 'theme', 'middle', 'Middle', 'COLOR', {
+      light: { aliasId: 'live' },
+      dark: { aliasId: 'live' }
+    })
+    add(graph, 'theme', 'primary', 'Primary', 'COLOR', {
+      light: { aliasId: 'middle' },
+      dark: { aliasId: 'blue-300' }
+    })
+    graph.deleteVariable('middle')
+
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues).toEqual([])
+    expect(css).toContain(
+      '[data-palette="y"] {\n  --color-primary: var(--color-live);\n  --color-live: #94C4FC;\n}'
+    )
+  })
+
+  test('gives a deleted collection no mode scope of its own', async () => {
+    const graph = designSystem()
+    graph.addCollection({
+      id: 'old',
+      name: 'Old',
+      modes: [
+        { modeId: 'old-light', name: 'Light' },
+        { modeId: 'old-dark', name: 'Dark' }
+      ],
+      defaultModeId: 'old-light',
+      variableIds: []
+    })
+    add(graph, 'old', 'old-ink', 'Ink', 'COLOR', { 'old-light': INK, 'old-dark': WHITE })
+    add(graph, 'theme', 'text', 'Text', 'COLOR', {
+      light: { aliasId: 'old-ink' },
+      dark: { aliasId: 'old-ink' }
+    })
+    graph.deleteCollection('old')
+
+    const { css } = await tokenStylesheet(graph, { format: 'tailwind' })
+
+    expect(css).toContain('@custom-variant dark (')
+    expect(css).not.toContain('theme-dark')
+    expect(css).not.toContain('/* Old: Dark */')
+  })
+
+  test('declares an alias again where a deleted variable it reaches changes its expression', async () => {
+    const graph = designSystem()
+    add(
+      graph,
+      'space',
+      'base-gap',
+      'Base gap',
+      'FLOAT',
+      { comfortable: 8, compact: 8 },
+      {
+        unit: 'px',
+        expressions: {
+          compact: { css: 'clamp(4px, 1vw, 8px)' }
+        }
+      }
+    )
+    add(
+      graph,
+      'theme',
+      'card-gap',
+      'Card gap',
+      'FLOAT',
+      {
+        light: { aliasId: 'base-gap' },
+        dark: { aliasId: 'base-gap' }
+      },
+      { unit: 'px' }
+    )
+    graph.deleteVariable('base-gap')
+
+    const { css } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[^}]*--card-gap: clamp\(4px, 1vw, 8px\);/)
+  })
+
   test('puts namespaced tokens in @theme, so Tailwind generates utilities and mode variants', async () => {
     const { css, issues } = await tokenStylesheet(designSystem(), { format: 'tailwind' })
     expect(issues).toEqual([])
