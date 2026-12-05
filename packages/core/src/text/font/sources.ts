@@ -1,3 +1,5 @@
+import type { FontFaceStyle } from '@open-pencil/scene-graph/font-style'
+
 import type { WebFontProviderId } from '#core/text/web-font/resolver'
 
 export interface FontInfo {
@@ -23,6 +25,9 @@ export interface DownloadedFontCache {
 }
 
 export type HostFontLoader = (family: string, style: string) => Promise<ArrayBuffer | null>
+
+/** The installed face a PostScript name names, with its weight and slant, or `null` for none. */
+export type HostPostScriptLookup = (postscriptName: string) => Promise<FontFaceStyle | null>
 
 /** Why an installed face could not be loaded, when the host can tell. */
 export type FontUnavailableReason = 'unsupported-format'

@@ -1,4 +1,4 @@
-import { isEqual, pick } from 'es-toolkit'
+import { pick } from 'es-toolkit'
 
 import type {
   ColorProfile,
@@ -14,7 +14,6 @@ import {
   cloneVectorNetwork,
   mapEffectColors,
   copyFill,
-  copyStroke,
   copyLayoutGrids,
   copyStyleRuns
 } from '@open-pencil/scene-graph/copy'
@@ -23,7 +22,6 @@ import {
   foldFormula,
   hasBoundPaints,
   layersUsingVariables,
-  paintBindingTarget,
   recordWrittenBoundPaints,
   variableValueReferences
 } from '@open-pencil/scene-graph/variables'
@@ -174,20 +172,11 @@ interface PageConversion {
   colors: ColorChanges
 }
 
-/**
- * What a conversion rewrote: each color it changed, by owner and slot, and each page's source
- * before and after. Undoing and redoing swap only colors that still hold the value the other
- * side left, so edits made since, to those colors or to anything else, are kept.
- */
+/** What a conversion rewrote: each color it changed, by owner and slot, and each page's source. */
 export interface ColorConversion {
   layers: Map<string, ColorChanges>
   pages: Map<string, PageConversion>
   variables: Map<string, ColorChanges>
-  /**
-   * The slots the last undo swapped back, as `owner slot`, which a redo swaps again and no
-   * others: a color undo left alone, edited since, stays as it is through redo too.
-   */
-  undone: Set<string>
 }
 
 /** The field each slot's first segment names, so a write sets only the fields whose colors changed. */
@@ -228,30 +217,6 @@ function recording(convert: (color: Color) => Color, changes: ColorChanges): Map
 }
 
 /**
- * Undoing swaps each color of `owner` still at the value the conversion left, recording it in
- * `conversion.undone`; redoing swaps back only those still at the value undo left. Each slot
- * swapped is added to `swapped`.
- */
-function swapping(
-  conversion: ColorConversion,
-  owner: string,
-  changes: ColorChanges,
-  redo: boolean,
-  swapped: string[] = []
-): MapColor {
-  return (color, slot) => {
-    const change = changes.get(slot)
-    const key = `${owner} ${slot}`
-    if (!change || (redo && !conversion.undone.has(key))) return color
-    const [expected, next] = redo ? [change.from, change.to] : [change.to, change.from]
-    if (!sameColor(color, expected)) return color
-    swapped.push(slot)
-    if (!redo) conversion.undone.add(key)
-    return { ...next }
-  }
-}
-
-/**
  * Records the converted variables' colors as the ones their bound paints last received.
  * Converting is no edit to a variable, so those paints keep what they hold, their own opacity
  * included, where a changed variable would otherwise write its color and alpha into them.
@@ -266,63 +231,8 @@ function keepBoundPaints(graph: SceneGraph, variableIds: readonly string[]): voi
 }
 
 /**
- * The color each bound paint's variable gives its layer, and the paint's own color, by layer and
- * binding field, as they are before a replay writes anything.
- */
-type BoundColors = Map<string, Map<string, { variable: Color; paint: Color }>>
-
-function boundColors(graph: SceneGraph, variableIds: readonly string[]): BoundColors {
-  const colors: BoundColors = new Map()
-  if (variableIds.length === 0) return colors
-  for (const node of layersUsingVariables(graph, variableIds)) {
-    const fields = new Map<string, { variable: Color; paint: Color }>()
-    for (const [field, variableId] of Object.entries(node.boundVariables)) {
-      const target = paintBindingTarget(field)
-      const paint = target && node[target.list].at(target.index)
-      const variable = graph.resolveColorVariableForNode(node.id, variableId)
-      if (paint && variable) fields.set(field, { variable, paint: { ...paint.color } })
-    }
-    if (fields.size > 0) colors.set(node.id, fields)
-  }
-  return colors
-}
-
-/**
- * Gives each bound paint that showed the color its variable gave it before a replay, such as one
- * refreshed in another mode since converting, the color its variable gives it now, keeping the
- * paint's own opacity. Undo puts a variable's colors back, and a paint showing the converted one
- * would otherwise keep it. A paint that held a color of its own is left to the layer's replay.
- */
-function followBoundPaints(graph: SceneGraph, before: BoundColors): void {
-  for (const [id, fields] of before) {
-    const node = graph.getNode(id)
-    if (!node) continue
-    const lists: Pick<Partial<SceneNode>, 'fills' | 'strokes'> = {}
-    for (const [field, before] of fields) {
-      const target = paintBindingTarget(field)
-      const variableId = node.boundVariables[field]
-      const now = variableId && graph.resolveColorVariableForNode(id, variableId)
-      if (!target || !now || !sameRGB(before.paint, before.variable)) continue
-      if (sameRGB(before.variable, now)) continue
-      const list =
-        target.list === 'fills'
-          ? (lists.fills ??= node.fills.map(copyFill))
-          : (lists.strokes ??= node.strokes.map(copyStroke))
-      const paint = list.at(target.index)
-      if (paint) paint.color = { ...now, a: paint.color.a }
-    }
-    if (lists.fills || lists.strokes) graph.updateNode(id, lists)
-  }
-}
-
-function sameRGB(a: Color, b: Color): boolean {
-  return a.r === b.r && a.g === b.g && a.b === b.b
-}
-
-/**
  * Rewrites every stored color in `graph` through `convert`: layers' color fields, page
- * backgrounds, and color variables unless `variables` is false. Returns what it changed, for
- * {@link replayConversion}.
+ * backgrounds, and color variables unless `variables` is false. Returns what it changed.
  */
 export function convertColors(
   graph: SceneGraph,
@@ -332,8 +242,7 @@ export function convertColors(
   const conversion: ColorConversion = {
     layers: new Map(),
     pages: new Map(),
-    variables: new Map(),
-    undone: new Set()
+    variables: new Map()
   }
   // Variables are mapped before anything is written: a formula too deep to walk throws here,
   // leaving the document as it was. Other variables' formulas are walked too, as reconciling
@@ -378,46 +287,6 @@ export function convertColors(
  * Undoes `conversion`, or redoes it when `redo` is set. A page untouched since gets its whole
  * source from the other side; everywhere else only colors still at the value it left swap.
  */
-export function replayConversion(graph: SceneGraph, conversion: ColorConversion, redo: boolean) {
-  if (!redo) conversion.undone.clear()
-  const bound = boundColors(graph, [...conversion.variables.keys()])
-  const variables = new Map<string, Variable['valuesByMode']>()
-  for (const [id, changes] of conversion.variables) {
-    const variable = graph.variables.get(id)
-    const map = swapping(conversion, `variable:${id}`, changes, redo)
-    if (variable) variables.set(id, mappedVariableValues(variable.valuesByMode, map))
-  }
-  for (const [id, changes] of conversion.layers) {
-    const node = graph.getNode(id)
-    const swapped: string[] = []
-    const map = swapping(conversion, `layer:${id}`, changes, redo, swapped)
-    const fields = node && mapNodeColors(node, map)
-    if (fields) writeChangedFields(graph, id, fields, swapped)
-  }
-  for (const [id, { before, after, colors }] of conversion.pages) {
-    const page = graph.getNode(id)
-    if (!page) continue
-    const owner = `page:${id}`
-    const [expected, target] = redo ? [before, after] : [after, before]
-    const whole = !redo || conversion.undone.has(`${owner} *`)
-    if (whole && isEqual(page.source, expected)) {
-      graph.updateNode(id, { source: structuredClone(target) })
-      if (!redo) {
-        conversion.undone.add(`${owner} *`)
-        for (const slot of colors.keys()) conversion.undone.add(`${owner} ${slot}`)
-      }
-      continue
-    }
-    const map = swapping(conversion, owner, colors, redo)
-    const backgrounds = mapFills(getPageBackgrounds(page), map, 'backgrounds')
-    graph.updateNode(id, { source: pageSourceWithBackgrounds(page, backgrounds) })
-  }
-  for (const [id, values] of variables) writeVariableValues(graph, id, values)
-  followBoundPaints(graph, bound)
-  keepBoundPaints(graph, [...conversion.variables.keys()])
-  reconcileVariableLayouts(graph, { variables: [...conversion.variables.keys()] })
-}
-
 /**
  * Converts every color a copy of a document stores on its layers and pages into `to`, and gives
  * it that profile, for a format that can only hold one, such as PPTX or draw.io. Variables are

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import type { Fill, GradientTransform, SceneNode } from '@open-pencil/scene-graph'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Fill, GradientTransform, SceneNode } from '@open-pencil/scene-graph'
 import { rgbaToOkHCL, setNodeFillOkHCL, setNodeStrokeOkHCL } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 

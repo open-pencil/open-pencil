@@ -30,6 +30,7 @@ import {
   noViteHotOutsideReload
 } from '#lint/rules/runtime.ts'
 import {
+  browserSpecsUseFixtures,
   componentNamespaceCasing,
   noComponentRootSiblingFolder,
   noFlatKiwiModules,
@@ -107,6 +108,7 @@ export const domains = {
     'no-vue-self-package': noVueSelfPackageImports
   },
   structure: {
+    'browser-specs-use-fixtures': browserSpecsUseFixtures,
     'component-namespace-casing': componentNamespaceCasing,
     'no-component-root-sibling-folder': noComponentRootSiblingFolder,
     'no-flat-kiwi-modules': noFlatKiwiModules,

@@ -5,11 +5,13 @@ import {
   createCanvasKitRasterCodec,
   headlessRenderNodes
 } from '@open-pencil/core/io/formats/raster'
-import { ALL_TOOLS } from '@open-pencil/core/tools'
+import { ALL_TOOLS, parseToolArgs } from '@open-pencil/core/tools'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { isRecord } from '@open-pencil/std/records'
 
 import { isAppMode, requireFile, rpc } from '#cli/app/client'
 import { appPageTargetRPCArgs, requestedPage, type PageCLIArgs } from '#cli/app/target'
+import { printError } from '#cli/format'
 import {
   editDocument,
   loadDocument,
@@ -85,4 +87,83 @@ export async function runToolData(
   const { graph, figma } = await openHeadlessFigma(requireFile(file), targetArgs)
   await tool.loadFonts(figma, args)
   return { result: await editDocument(graph, () => tool.execute(figma, args)), graph }
+}
+
+function isToolError(value: unknown): value is { error: string } {
+  return isRecord(value) && typeof value.error === 'string'
+}
+
+/**
+ * The pages a read loads before its tool runs: the current page, every page for a summary of the
+ * whole document, or none for a read of variables, which load with the document.
+ */
+export type ReadPages = 'current' | 'all' | 'none'
+
+/**
+ * A Figma API over a document file for a tool that only reads: the page `--page` or `--page-id`
+ * names, else the first, which a document opens on, is the current page; `pages` says which
+ * pages load first, and a layer the tool asks for on another page loads that page. Layers keep
+ * the sizes the file gives them, so reading needs neither the renderer nor the document's fonts.
+ */
+export async function openDocumentForReading(
+  file: string,
+  pageArgs: PageCLIArgs,
+  pages: ReadPages = 'current'
+): Promise<{ graph: SceneGraph; figma: FigmaAPI }> {
+  const graph = await loadDocument(file)
+  const page = requirePage(graph, requestedPage(pageArgs))
+  if (pages === 'all') populateWholeDocument(graph)
+  else if (pages === 'current') populateDocumentPage(graph, page.id)
+  const figma = new FigmaAPI(graph, {
+    loadPage: async (id) => {
+      populateDocumentPage(graph, id)
+    },
+    pageOfNode: (id) => pendingFigPageOfNode(graph, id)
+  })
+  figma.currentPage = figma.wrapNode(page.id)
+  return { graph, figma }
+}
+
+async function readTool(
+  file: string | undefined,
+  name: string,
+  args: Record<string, unknown>,
+  targetArgs: PageCLIArgs,
+  pages: ReadPages
+): Promise<unknown> {
+  if (isAppMode(file)) {
+    const target = await appPageTargetRPCArgs(targetArgs)
+    return rpc('tool', { ...target, name, args })
+  }
+  const tool = ALL_TOOLS.find((candidate) => candidate.name === name)
+  if (!tool || tool.mutates) throw new Error(`Unknown read tool: ${name}`)
+  try {
+    // Wrong flags are the user's to fix, so they read as a message before the file loads.
+    parseToolArgs(name, tool.input, args)
+  } catch (error) {
+    printError(error)
+    process.exit(1)
+  }
+  const { figma } = await openDocumentForReading(requireFile(file), targetArgs, pages)
+  return tool.execute(figma, args)
+}
+
+/**
+ * The result of a Core tool that reads, in the running app or a document file, as `R`, the result
+ * type the tool exports; in a file, `pages` says which pages load first. A tool that reports an
+ * error ends the command with it.
+ */
+export async function loadToolResult<R>(
+  file: string | undefined,
+  name: string,
+  args: Record<string, unknown>,
+  targetArgs: PageCLIArgs = {},
+  pages: ReadPages = 'current'
+): Promise<R> {
+  const result = await readTool(file, name, args, targetArgs, pages)
+  if (isToolError(result)) {
+    printError(result.error)
+    process.exit(1)
+  }
+  return result as R
 }

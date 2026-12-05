@@ -1,15 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createDocumentGraph } from '@open-pencil/core'
-import { createSlidePlayer, presentedFrames, presentedSlides } from '@open-pencil/core/present'
+import { createSlidePlayer, presentedFrames, timelinePosition } from '@open-pencil/core/present'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { MotionTimeline } from '@open-pencil/scene-graph/motion'
 import {
+  presentedSlides,
   createSlide,
   defaultLayerAnimation,
   defaultSlideTransition,
   slideRows,
   type SlideTransition
 } from '@open-pencil/scene-graph/slides'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
 
 /** A deck of four slides, the third skipped; the first holds a title and a box. */
 function deck() {
@@ -196,5 +199,54 @@ describe("presenting a design's frames", () => {
     graph.createNode('RECTANGLE', pageId, { name: 'Loose' })
     expect(presentedFrames(graph, pageId)).toEqual([left, right, below])
     expect(presentedFrames(graph, pageId, [below, right])).toEqual([right, below])
+  })
+})
+
+describe('presenting a frame that animates', () => {
+  function animatedDeck(timeline: MotionTimeline | null) {
+    const { graph, pageId, first, box } = deck()
+    graph.updateNode(first.id, { timeline })
+    graph.updateNode(box.id, {
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'FLOAT', value: 0 }, easing: easingPreset('LINEAR') },
+            { time: 1, value: { type: 'FLOAT', value: 1 }, easing: easingPreset('LINEAR') }
+          ]
+        }
+      }
+    })
+    return { player: createSlidePlayer(graph, presentedSlides(graph, pageId)), box }
+  }
+  const opacityAt = (player: ReturnType<typeof createSlidePlayer>, now: number, id: string) =>
+    player.sceneAt(now).motion?.get(id)?.fields.opacity
+
+  test('its timeline plays from when the slide appears and starts over at its end', () => {
+    const { player, box } = animatedDeck(null)
+    player.start(10)
+    expect(opacityAt(player, 10.5, box.id)).toBeCloseTo(0.5, 6)
+    // The default timeline is 2 s long and loops.
+    expect(opacityAt(player, 12.25, box.id)).toBeCloseTo(0.25, 6)
+    expect(player.animating(100)).toBe(true)
+    // A timeline is no step: the build is not under way.
+    expect(player.moving(100)).toBe(false)
+  })
+
+  test('a timeline that plays once stops at its end; one waiting for a trigger stays at its start', () => {
+    const once = animatedDeck({ duration: 1.5, autoplay: true, loop: false, muted: false })
+    once.player.start(0)
+    expect(opacityAt(once.player, 5, once.box.id)).toBe(1)
+    expect(once.player.animating(5)).toBe(false)
+    const waiting = animatedDeck({ duration: 2, autoplay: false, loop: true, muted: false })
+    waiting.player.start(0)
+    expect(opacityAt(waiting.player, 0.5, waiting.box.id)).toBe(0)
+  })
+
+  test('positions a timeline at a moment', () => {
+    const timeline = { duration: 2, autoplay: true, loop: true, muted: false }
+    expect(timelinePosition(timeline, 5)).toBe(1)
+    expect(timelinePosition({ ...timeline, loop: false }, 5)).toBe(2)
+    expect(timelinePosition({ ...timeline, autoplay: false }, 5)).toBe(0)
   })
 })

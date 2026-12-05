@@ -84,6 +84,22 @@ async function recordTraffic({ store, env, services, today, yesterday }: Run) {
 }
 
 /**
+ * The first day a run fetches: the day after the last one `recorded`, or the first of the last
+ * `settling` days, which the source may still be counting, whichever is earlier, but never further
+ * back than the `kept` days the source still has.
+ */
+function firstDayToFetch(
+  yesterday: CalendarDate,
+  recorded: string | undefined,
+  kept: number,
+  settling: number
+): CalendarDate {
+  const oldest = yesterday.subtract({ days: kept - 1 })
+  const next = recorded ? parseDate(recorded).add({ days: 1 }) : oldest
+  return maxDate(minDate(next, yesterday.subtract({ days: settling - 1 })), oldest) ?? oldest
+}
+
+/**
  * Visits per hostname, and the website's pages and countries, for every day not recorded yet
  * plus the last few, which Cloudflare may still have been counting.
  */
@@ -95,13 +111,8 @@ async function recordSite({ store, env, services, yesterday }: Run) {
   )
   const hosts = env.SITE_HOSTS.split(',').map((host) => host.trim())
   const [website] = hosts
-  const oldest = yesterday.subtract({ days: BACKFILL_DAYS - 1 })
   const recorded = await lastVisitDay(store.db, hosts)
-  const next = recorded ? parseDate(recorded).add({ days: 1 }) : oldest
-  const settling = yesterday.subtract({ days: SETTLING_DAYS - 1 })
-  // Start at the first missing day or the first still settling, whichever is earlier, but never
-  // before the oldest day Cloudflare still has.
-  const start = maxDate(minDate(next, settling), oldest) ?? oldest
+  const start = firstDayToFetch(yesterday, recorded, BACKFILL_DAYS, SETTLING_DAYS)
 
   const days = eachDay(start, yesterday)
   const counted = await cloudflare.visits(start, yesterday, hosts)
@@ -152,10 +163,9 @@ async function recordActivity({ store, env, services }: Run) {
  */
 async function recordCloud({ store, env, yesterday }: Run) {
   const recorded = await lastCloudDay(store.db)
-  const oldest = yesterday.subtract({ days: CLOUD_USAGE_MAX_DAYS - 1 })
   // After a long gap, the days before what one request reaches are skipped rather than asked for.
-  const next = recorded ? parseDate(recorded).add({ days: 1 }) : oldest
-  const start = maxDate(minDate(next, yesterday) ?? yesterday, oldest) ?? oldest
+  // Cloud's own records are final, so only yesterday is fetched again.
+  const start = firstDayToFetch(yesterday, recorded, CLOUD_USAGE_MAX_DAYS, 1)
   const usage = await fetchCloudUsage(env.CLOUD, env.CLOUD_SERVICE_TOKEN, start, yesterday)
   const active = (day: CloudUsage['days'][number]) =>
     day.signUps + day.activeAccounts + day.documentsCreated + day.revisions > 0
@@ -185,11 +195,8 @@ async function recordCloud({ store, env, yesterday }: Run) {
 async function recordNpm({ store, env, services, yesterday }: Run) {
   const npm = npmClient(services.fetch)
   const packages = await npm.packages(env.NPM_ORG)
-  const oldest = yesterday.subtract({ days: NPM_MAX_DAYS - 1 })
   const recorded = await lastNpmDay(store.db, packages)
-  const next = recorded ? parseDate(recorded).add({ days: 1 }) : oldest
-  const settling = yesterday.subtract({ days: SETTLING_DAYS - 1 })
-  const start = maxDate(minDate(next, settling), oldest) ?? oldest
+  const start = firstDayToFetch(yesterday, recorded, NPM_MAX_DAYS, SETTLING_DAYS)
   const rows = []
   // One after the other, to stay polite to a public API that needs no token.
   for (const name of packages) {

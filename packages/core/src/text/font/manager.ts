@@ -8,7 +8,8 @@ import {
   faceLoadKey,
   namesWeight,
   normalizeFontFamily,
-  parseFontStyle
+  parseFontStyle,
+  type FontFaceStyle
 } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
@@ -37,6 +38,7 @@ import {
   type FontLoadedSource,
   type FontUnavailableReason,
   type HostFontLoader,
+  type HostPostScriptLookup,
   type LocalFontAccessState
 } from '#core/text/font/sources'
 import { fontStandIn, standInFont } from '#core/text/font/stand-in'
@@ -79,6 +81,11 @@ export class FontManager {
    */
   private replacedFileData = new Map<string, Set<ArrayBuffer>>()
   /**
+   * Where a shard's `@font-face` rule comes among its page's, which keeps a face's shards in the
+   * page's order, whichever loaded first; a shard without one comes after those with one.
+   */
+  private shardOrder = new WeakMap<ArrayBuffer, number>()
+  /**
    * Faces drawn from a variable file loaded for another style of their family, rather than a file
    * of their own: a document's later variable file replaces these, never a face it registered.
    */
@@ -99,6 +106,7 @@ export class FontManager {
   private downloadedFontCache: DownloadedFontCache | null = null
   private fallbackUserAgent: string | undefined
   private hostFontLoader: HostFontLoader | null = null
+  private hostPostScriptLookup: HostPostScriptLookup | null = null
   private readonly hostFontRequests = new SharedReads()
   private webFonts = new WebFontResolver()
   private readonly faceListeners = new Set<(family: string, style: string) => void>()
@@ -251,6 +259,29 @@ export class FontManager {
   setHostFontLoader(loader: HostFontLoader | null): void {
     this.hostFontLoader = loader
     this.hostFontRequests.clear()
+  }
+
+  /** Lets a host that lists installed fonts find a face by the PostScript name its font gives it. */
+  setHostPostScriptLookup(lookup: HostPostScriptLookup | null): void {
+    this.hostPostScriptLookup = lookup
+  }
+
+  /**
+   * The face a PostScript name names, as design files such as Sketch's name faces, with the
+   * weight and slant it draws at: an installed face, one of the browser's local fonts once
+   * listed, or a bundled one; `null` when none is it.
+   */
+  async faceForPostScriptName(postscriptName: string): Promise<FontFaceStyle | null> {
+    const installed = await this.hostPostScriptLookup?.(postscriptName).catch((error: unknown) => {
+      // The local and bundled fonts still answer when the host cannot list its own.
+      console.warn(`Installed fonts could not be searched for "${postscriptName}":`, error)
+      return null
+    })
+    if (installed) return installed
+    const local = this.localFonts.list()?.find((font) => font.postscriptName === postscriptName)
+    // The browser lists a face by its style name alone, which gives its weight and slant.
+    if (local) return { family: local.family, style: local.style, ...parseFontStyle(local.style) }
+    return this.bundled.postScriptFace(postscriptName)
   }
 
   /** Lets a host that bundles `@open-pencil/core/assets` itself say where each file ended up. */
@@ -699,18 +730,70 @@ export class FontManager {
   }
 
   /**
+   * Makes `data` the file of a face a document splits into files by `unicode-range`, ahead of
+   * the one loaded for it so far, which stays one of the files the face draws the characters it
+   * lacks from, in the place `behind` its rule takes: a split web font's first subset that loads
+   * after another of its subsets.
+   */
+  async markLoadedAhead(
+    family: string,
+    style: string,
+    data: ArrayBuffer,
+    behind: number
+  ): Promise<void> {
+    const previous = this.loadedFamilies.get(`${family}|${style}`)
+    await this.markLoaded(family, style, data)
+    if (previous) this.declareShard(family, style, previous, behind)
+  }
+
+  /**
+   * Makes `data` a subset of a face a page splits into files, in the place `order` its rule
+   * takes: of the face, and of the weights drawn from a file equal to the face's own, as the file
+   * each keeps, which an earlier page may have replaced in it. Faces a document loaded for
+   * themselves keep what they replaced.
+   */
+  private declareShard(family: string, style: string, data: ArrayBuffer, order?: number): void {
+    const own = this.loadedFamilies.get(`${family}|${style}`)
+    const drawnFromOwn = [...this.inferredFaces].filter((key) => {
+      const file = this.loadedFamilies.get(key)
+      return (
+        key.startsWith(`${family}|`) &&
+        own !== undefined &&
+        file !== undefined &&
+        sameFontFile(file, own)
+      )
+    })
+    for (const key of new Set([`${family}|${style}`, ...drawnFromOwn])) {
+      const kept = this.registerSupplemental(
+        family,
+        key.slice(family.length + 1),
+        data,
+        'registered'
+      )
+      this.replacedFileData.get(key)?.delete(kept)
+      if (order !== undefined) this.shardOrder.set(kept, order)
+      this.sortShards(key)
+    }
+  }
+
+  /** Puts a face's shards in their rules' order, those without one last. */
+  private sortShards(key: string): void {
+    const order = (file: ArrayBuffer) => this.shardOrder.get(file) ?? Number.POSITIVE_INFINITY
+    this.supplementalFamilyData.get(key)?.sort((a, b) => order(a) - order(b))
+  }
+
+  /**
    * Adds a file that covers more of a face's characters than the file loaded for it, such as one
    * of the subsets a web page splits a font into by `unicode-range`; text draws what the face's
-   * own file lacks from it.
+   * own file lacks from it, from the face's subsets in their `order`, their rules' in the page.
    */
-  async addFaceShard(family: string, style: string, data: ArrayBuffer): Promise<void> {
-    this.registerSupplemental(family, style, data, 'registered')
-    // The weights drawn from this face's file draw what it lacks from the same subsets.
-    const file = this.loadedFamilies.get(`${family}|${style}`)
-    for (const key of this.inferredFaces) {
-      if (!key.startsWith(`${family}|`) || !file || this.loadedFamilies.get(key) !== file) continue
-      this.registerSupplemental(family, key.slice(family.length + 1), data, 'registered')
-    }
+  async addFaceShard(
+    family: string,
+    style: string,
+    data: ArrayBuffer,
+    order?: number
+  ): Promise<void> {
+    this.declareShard(family, style, data, order)
     await loadHarfBuzz()
   }
 

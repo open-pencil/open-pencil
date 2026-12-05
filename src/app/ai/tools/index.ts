@@ -21,6 +21,7 @@ import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { recordToolCompleted, type AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
+import { documentCatalog } from '@/app/libraries/catalog/document'
 
 import { aiToolDefinitions } from './catalog'
 import { runEditorTool } from './runner'
@@ -33,7 +34,7 @@ export {
   recordStep,
   runAgentId,
   runPageId,
-  runUndoEntries,
+  runUndoSteps,
   startRun
 } from '@/app/ai/reply/run'
 
@@ -53,7 +54,7 @@ export function createAITools(
 ) {
   const libraryService = useLibraryService()
   libraryService.bindEditor(store)
-  registerComponentCatalog(store.graph, libraryService)
+  registerComponentCatalog(store.graph, documentCatalog(libraryService, store))
 
   return toolsToAI(
     aiToolDefinitions,

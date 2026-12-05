@@ -13,6 +13,12 @@ export function moduleClass(className: string): es.SyntaxNode {
   }
 }
 
+/** Classes a layer takes beside its generated ones: the design's own, and the caller's. */
+export interface OwnClasses {
+  own?: string
+  caller?: es.SyntaxNode
+}
+
 /** What a component's markup uses, which its module imports. */
 export interface MarkupUses {
   component: ComponentModel
@@ -21,12 +27,19 @@ export interface MarkupUses {
   /** Other generated components. */
   components: Set<string>
   icons: boolean
-  /** A layer's class as the component is styled: its CSS module class, or its utilities. */
-  classOf: (className: string) => es.SyntaxNode
+  /**
+   * A layer's class as the component is styled: its CSS module class, its utilities, or its
+   * Tailwind Variants slot, after the design's own classes and before the caller's.
+   */
+  classOf: (className: string, extra?: OwnClasses) => es.SyntaxNode
   /** The layer each JSX element draws, which code links back to. */
   layers: WeakMap<es.SyntaxNode, string>
   /** Effects of the `shaders` library its layers fill with. */
   shaders: Set<string>
+  /** The motion each layer plays with the Motion library, declared beside the component. */
+  motions: es.SyntaxNode[]
+  /** Names the module declares, which a motion's constant keeps apart from. */
+  taken: Set<string>
 }
 
 export const numeric = (name: string, value: number) =>

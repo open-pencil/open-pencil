@@ -34,9 +34,7 @@ const emit = defineEmits<{ reset: [] }>()
 <template>
   <Primitive :as="as" :class="ui.row()" data-slot="settings-row">
     <span :class="ui.rowText()">
-      <span :class="ui.rowLabel()"
-        ><slot name="label">{{ label }}</slot></span
-      >
+      <span :class="ui.rowLabel()"><slot name="label">{{ label }}</slot></span>
       <span v-if="description" :class="ui.rowDescription()">{{ description }}</span>
       <slot name="description" />
     </span>

@@ -2,7 +2,7 @@ import { ref, type Ref } from 'vue'
 
 import { getActiveEditorStoreOrNull, type EditorStore } from '@/app/editor/active-store'
 
-export type PropertiesTab = 'design' | 'animate' | 'code' | 'ai' | 'lint'
+export type PropertiesTab = 'design' | 'motion' | 'animate' | 'code' | 'ai' | 'lint'
 
 /** The properties panel's tab; `ai` shows the chat. */
 export const propertiesTab = ref<PropertiesTab>('design')
@@ -24,6 +24,11 @@ export function floatingChatOpen(store: EditorStore): Ref<boolean> {
 
 export function showChatPanel(): void {
   propertiesTab.value = 'ai'
+}
+
+/** Shows the Code tab, which edits a selected spec's Markdown live. */
+export function showCodePanel(): void {
+  propertiesTab.value = 'code'
 }
 
 /**

@@ -66,7 +66,7 @@ import type { Color } from '@open-pencil/scene-graph/primitives'
  * builds that sync the layer tree or variables differently, or encode what they send
  * differently, never join each other's rooms; change it with either.
  */
-export const COLLAB_APP_ID = 'openpencil/8'
+export const COLLAB_APP_ID = 'openpencil/9'
 
 // 32 base36 characters provide roughly 165 bits of entropy. The room ID is a
 // bearer credential and must resist offline enumeration from public signaling topics.
@@ -164,6 +164,5 @@ export const ROTATION_SNAP_DEGREES = 15
 export const DEFAULT_TEXT_WIDTH = 200
 export const DEFAULT_TEXT_HEIGHT = 24
 
-export const ACP_PERMISSION_TIMEOUT_MS = 60_000
 /** How long a request waits unanswered before a notification says an agent needs you. */
 export const AGENT_INPUT_NOTIFY_DELAY_MS = 6_000

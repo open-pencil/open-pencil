@@ -6,6 +6,8 @@
     "test": "bun test tests"
   },
   "dependencies": {
-    "@open-pencil/package-artifacts-tools": "workspace:*"
+    "@open-pencil/package-artifacts-tools": "workspace:*",
+    "mdast-util-from-markdown": "^2.0.3",
+    "unist-util-visit": "^5.1.0"
   }
 }

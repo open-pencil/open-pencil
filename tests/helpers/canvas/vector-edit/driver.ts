@@ -11,6 +11,27 @@ export function vectorEditDriver(page: () => Page) {
   )
   return {
     build: () => scenes.build('createComponentVectorScene'),
+    buildLine: () => scenes.build('createLineScene'),
+
+    /** Opens the layer's path for editing. */
+    open(id: string) {
+      return page().evaluate(
+        (nodeId) => window.openPencil?.getStore?.().enterNodeEditMode(nodeId),
+        id
+      )
+    },
+
+    /** The open path's points, rounded to whole pixels, and whether redo has a step. */
+    pathState() {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        const vertices = store?.getNodeEditState()?.vertices ?? []
+        return {
+          points: vertices.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })),
+          canRedo: store?.undo.canRedo ?? false
+        }
+      })
+    },
 
     select(id: string) {
       return page().evaluate((nodeId) => window.openPencil?.getStore?.().select([nodeId]), id)

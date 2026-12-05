@@ -6,11 +6,19 @@ description: Abre documentos y páginas web, coloca archivos y guarda tu trabajo
 
 # Abrir y guardar
 
-OpenPencil abre y guarda archivos `.fig`, el mismo formato que usa Figma. También abre páginas web y archivos `.pen` de pen.dev.
+OpenPencil abre y guarda archivos `.fig`, el mismo formato que usa Figma. También abre páginas web, archivos `.pen` de pen.dev y archivos de Sketch.
 
 ## Abrir un documento
 
 Pulsa <Keys mac="⌘ O" other="Ctrl O" /> y elige un archivo, o arrastra uno a la ventana. Se abre en una pestaña nueva.
+
+## Abrir un archivo de Sketch
+
+Abre un archivo `.sketch` como cualquier otro. Sus páginas y capas llegan con sus símbolos y sus instancias, anulaciones incluidas, los símbolos de bibliotecas, los estilos de capa y de texto compartidos y las variables de color. Smart Layout y las pilas se convierten en auto-layout allí donde el auto-layout coloca las capas igual que Sketch.
+
+El texto usa las fuentes que incrusta el archivo o, si no, la fuente instalada, local o incluida con el mismo nombre. Una fuente que no está en ninguno de ellos [falta](./text-editing#cuando-falta-una-fuente), como en cualquier archivo. Un archivo en un formato demasiado antiguo para abrirse pide que primero lo vuelvas a guardar en un Sketch actual.
+
+En la app de escritorio en macOS, las capas copiadas en Sketch se pegan como capas, con los símbolos, estilos y variables de color que usan.
 
 ## Abrir una página web
 
@@ -40,7 +48,7 @@ Elige **Archivo → Colocar**, o arrastra el archivo al lienzo. Puedes colocar i
 - **Guardar**, con <Keys mac="⌘ S" other="Ctrl S" />, actualiza el archivo que abriste. Los navegadores que no pueden escribir en tus archivos, como Firefox y Safari, lo descargan en su lugar.
 - **Guardar como**, con <Keys mac="⇧ ⌘ S" other="Ctrl Shift S" />, te permite elegir un nombre o una ubicación nuevos.
 
-Los archivos en otros formatos, como `.pen`, se guardan como un archivo `.fig` nuevo, y el original se queda como estaba. Los archivos guardados se abren en Figma.
+Los archivos en otros formatos, como `.pen` y `.sketch`, se guardan como un archivo `.fig` nuevo, y el original se queda como estaba. Los archivos guardados se abren en Figma.
 
 ## Reducir el tamaño de un archivo
 

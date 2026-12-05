@@ -1,5 +1,5 @@
-import type { Dialect } from 'kysely'
 import { CamelCasePlugin, Kysely } from 'kysely'
+import type { Dialect } from 'kysely'
 
 import type { CloudDatabase } from './tables'
 

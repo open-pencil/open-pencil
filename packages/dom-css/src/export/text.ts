@@ -9,8 +9,11 @@ import type {
   SceneNode,
   TextLength
 } from '@open-pencil/scene-graph'
+import { BLACK } from '@open-pencil/scene-graph/constants'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import {
   hasTextList,
+  LIST_CHECKBOX_SIZE,
   listNumberFormat,
   paragraphSpacingAt,
   paragraphStyleAt,
@@ -25,7 +28,8 @@ import {
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { fillToCSS, letterSpacingToCSS, lineHeightToCSS } from './css'
+import { cssColor, fillToCSS, letterSpacingToCSS, lineHeightToCSS, showsOnlyShaders } from './css'
+import type { FieldCSS } from './paint-style'
 
 /** The character styles CSS writes, as a text layer and its runs hold them. */
 type CharacterStyle = Pick<
@@ -195,7 +199,9 @@ function characterCSS(
   profile: ColorProfile
 ): DesignStyleDeclaration {
   return {
-    color: fillToCSS(style.fills.at(0), profile) ?? '',
+    color: showsOnlyShaders(style.fills)
+      ? 'transparent'
+      : (fillToCSS(style.fills.find(isDrawnPaint), profile) ?? ''),
     'font-family': style.fontFamily,
     'font-size': px(style.fontSize),
     'font-weight': String(style.fontWeight),
@@ -221,11 +227,22 @@ function spanCSS(
 ): DesignStyleDeclaration {
   const own = characterCSS(style, decorated, profile)
   const css = differing(own, base)
+  if (inheritsHiddenColor(style, css, base)) {
+    css.color = cssColor(BLACK, profile)
+  }
   const { unit, value } = style.letterSpacing
   if (unit === 'PERCENT' && value !== 0 && 'font-size' in css) {
     css['letter-spacing'] = own['letter-spacing']
   }
   return css
+}
+
+function inheritsHiddenColor(
+  style: CharacterStyle,
+  css: DesignStyleDeclaration,
+  base: DesignStyleDeclaration
+): boolean {
+  return base.color === 'transparent' && !('color' in css) && !showsOnlyShaders(style.fills)
 }
 
 /** What `css` sets differently from `base`. */
@@ -335,6 +352,8 @@ function spaceAfter(node: SceneNode, index: number, count: number): number {
 
 function listStyleType(item: TextListItem): string {
   if (item.listType === 'UNORDERED') return 'disc'
+  // A checklist's box is an input of its own.
+  if (item.listType === 'CHECKLIST') return 'none'
   const format = listNumberFormat(item.level)
   if (format === 'LOWER_ALPHA') return 'lower-alpha'
   if (format === 'LOWER_ROMAN') return 'lower-roman'
@@ -433,9 +452,32 @@ function blockContent(projection: TextProjection): DesignNode[] {
     const list = open.at(-1)
     if (!list) continue
     const style: DesignStyleDeclaration = after > 0 ? { 'margin-bottom': px(after) } : {}
-    list.item = appendTo(list.element, element('li', style, paragraphContent(projection, range)))
+    const content = paragraphContent(projection, range)
+    const children = item.listType === 'CHECKLIST' ? [checkbox(item.checked), ...content] : content
+    list.item = appendTo(list.element, element('li', style, children))
   }
   return blocks
+}
+
+/**
+ * A checklist item's box as a disabled checkbox where the canvas draws it: centred three quarters
+ * of an em before the words, which its margins leave where they are.
+ */
+function checkbox(checked: boolean): DesignElement {
+  const size = LIST_CHECKBOX_SIZE
+  const before = 0.75 + size / 2
+  const box = element(
+    'input',
+    {
+      width: `${size}em`,
+      height: `${size}em`,
+      margin: `0 ${before - size}em 0 -${before}em`,
+      'vertical-align': 'baseline'
+    },
+    []
+  )
+  box.attrs = { type: 'checkbox', disabled: '', ...(checked ? { checked: '' } : {}) }
+  return box
 }
 
 /** Margins above and below a block, written out: paragraphs and lists have their own in CSS. */
@@ -537,4 +579,13 @@ export function addTextBox(
   if (node.textAlignHorizontal !== 'LEFT' || rtl)
     style['text-align'] =
       node.textAlignHorizontal === 'JUSTIFIED' ? 'justify' : node.textAlignHorizontal.toLowerCase()
+}
+
+export function textColor(node: SceneNode, css: FieldCSS, profile: ColorProfile): string {
+  const colorIndex = node.fills.findIndex(isDrawnPaint)
+  if (colorIndex === -1) {
+    return showsOnlyShaders(node.fills) ? 'transparent' : cssColor(BLACK, profile)
+  }
+  const color = fillToCSS(node.fills[colorIndex], profile)
+  return color ? css(`fills/${colorIndex}/color`, color) : cssColor(BLACK, profile)
 }

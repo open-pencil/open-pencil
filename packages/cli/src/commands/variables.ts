@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty'
 
-import type { VariablesResult } from '@open-pencil/core/rpc'
+import type { ListVariablesResult } from '@open-pencil/core/tools'
 
 import { appTargetOptions } from '#cli/app/target'
 import { bold, entity, fmtList, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 /** Document, filters, and output shared by the commands that read variables. */
 export const variableCommandArgs = {
@@ -14,46 +14,54 @@ export const variableCommandArgs = {
     required: false
   },
   collection: { type: 'string', description: 'Filter by collection name' },
-  type: { type: 'string', description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN' },
+  type: {
+    type: 'string',
+    description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN, EASING, TIMING'
+  },
   ...appTargetOptions,
   json: { type: 'boolean', description: 'Output as JSON' }
 } as const
+
+/** The `--collection` and `--type` filters as the variable tools take them. */
+export function variableFilters(args: { collection?: string; type?: string }) {
+  return { collection: args.collection, type: args.type?.toUpperCase() }
+}
 
 export default defineCommand({
   meta: { description: 'List design variables and collections' },
   args: variableCommandArgs,
   async run({ args }) {
-    const data = await loadRPCData<VariablesResult>(
+    const data = await loadToolResult<ListVariablesResult>(
       args.file,
-      'variables',
-      {
-        collection: args.collection,
-        type: args.type
-      },
-      args
+      'list_variables',
+      variableFilters(args),
+      args,
+      'none'
     )
-
-    if (data.totalVariables === 0) {
-      console.log('No variables found.')
-      return
-    }
 
     if (args.json) {
       console.log(JSON.stringify(data, null, 2))
       return
     }
 
+    if (data.count === 0) {
+      console.log('No variables found.')
+      return
+    }
+
     console.log('')
 
-    for (const coll of data.collections) {
-      console.log(bold(entity(coll.name, coll.modes.join(', '))))
+    for (const collection of data.collections) {
+      console.log(bold(entity(collection.name, collection.modes.join(', '))))
       console.log('')
       console.log(
         fmtList(
-          coll.variables.map((v) => ({
-            header: v.name,
-            details: { value: v.value, type: v.type.toLowerCase() }
-          })),
+          data.variables
+            .filter((variable) => variable.collectionId === collection.id)
+            .map((variable) => ({
+              header: variable.name,
+              details: { value: variable.value, type: variable.type.toLowerCase() }
+            })),
           { compact: true }
         )
       )
@@ -62,8 +70,8 @@ export default defineCommand({
 
     console.log(
       fmtSummary({
-        variables: data.totalVariables,
-        collections: data.totalCollections
+        variables: data.count,
+        collections: data.collections.length
       })
     )
     console.log('')

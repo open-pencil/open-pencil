@@ -15,6 +15,7 @@ import type { JSONObject } from '@open-pencil/std/json'
 
 import { effectiveFigmaRawNodeFields } from '../source-metadata'
 import { computeExportTransform, mapToFigmaType } from './basics'
+import type { FigBlobTable } from './blobs'
 import { buildNodeDerivedTextData } from './derived-text/build'
 import { fillsOwnSizingAxis } from './export/fill-sizing'
 import {
@@ -82,8 +83,7 @@ function serializeTextProps(
   nc: KiwiNodeChange,
   _graph: SceneGraph,
   fontDigestMap: Map<string, Uint8Array> | undefined,
-  blobs: Uint8Array[],
-  glyphBlobMap: Map<string, number> | undefined,
+  blobs: FigBlobTable,
   runtime: FigNodeChangeExportRuntime
 ): void {
   node.pluginData = withPluginData(
@@ -127,7 +127,6 @@ function serializeTextProps(
     nc.derivedTextData = buildNodeDerivedTextData(node, {
       digestMap: fontDigestMap,
       blobs,
-      glyphBlobMap: glyphBlobMap ?? new Map(),
       shapeText: (textNode) => runtime.shapeText(textNode),
       textDecorations: (textNode, glyphs) => runtime.textDecorations(textNode, glyphs),
       fontStyleName: runtime.fontStyleName
@@ -365,7 +364,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
 function serializeGeometry(
   node: SceneNode,
   nc: KiwiNodeChange,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   styleReference: (id: string) => StyleReference
 ): void {
   if (node.isMask) {
@@ -386,9 +385,9 @@ function serializeGeometry(
 
   const vectorData: Record<string, unknown> = {}
   if (network) {
-    const blobIdx = blobs.length
-    blobs.push(encodeVectorNetworkBlob(network, styleToId, regionStyleIds))
-    vectorData.vectorNetworkBlob = blobIdx
+    vectorData.vectorNetworkBlob = blobs.add(
+      encodeVectorNetworkBlob(network, styleToId, regionStyleIds)
+    )
     vectorData.normalizedSize = { x: node.width, y: node.height }
   }
 
@@ -396,12 +395,11 @@ function serializeGeometry(
     // Fill geometry is the regions' outlines, one entry each, and Figma names the same style on both.
     const regionGeometry = node.fillGeometry.length === regionStyleIds.length
     nc.fillGeometry = node.fillGeometry.map((geometry, index) => {
-      const blobIdx = blobs.length
-      blobs.push(geometry.commandsBlob)
+      const commandsBlob = blobs.add(geometry.commandsBlob)
       const styleID = regionGeometry ? regionStyleIds[index] : 0
       return {
         windingRule: toKiwiWindingRule(geometry.windingRule),
-        commandsBlob: blobIdx,
+        commandsBlob,
         ...(styleID ? { styleID } : {})
       }
     })
@@ -412,9 +410,10 @@ function serializeGeometry(
 
   if (node.strokeGeometry.length > 0) {
     nc.strokeGeometry = node.strokeGeometry.map((g) => {
-      const blobIdx = blobs.length
-      blobs.push(g.commandsBlob)
-      return { windingRule: toKiwiWindingRule(g.windingRule), commandsBlob: blobIdx }
+      return {
+        windingRule: toKiwiWindingRule(g.windingRule),
+        commandsBlob: blobs.add(g.commandsBlob)
+      }
     })
   }
 }
@@ -462,8 +461,6 @@ export interface SceneNodeToKiwiOptions {
   nodeIdToGuid?: Map<string, GUID>
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
-  glyphBlobMap?: Map<string, number>
-  blobIndexByHex?: Map<string, number>
   assignedGuidValues?: Set<string>
   runtime?: FigNodeChangeExportRuntime
   componentPropertyDefinitionsById?: ReadonlyMap<string, ComponentPropertyDefinition>
@@ -472,6 +469,8 @@ export interface SceneNodeToKiwiOptions {
   /** The GUID each variant's copy of a set property is written with, shared by every record. */
   propertyCopyGuids?: Map<string, GUID>
   slotContentRecords?: KiwiNodeChange[]
+  /** Receives layers' keyframe tracks for the internal canvas (`placeKeyframeTracks`). */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -485,15 +484,13 @@ export function sceneNodeToKiwi(
   childIndex: number,
   localIdCounter: { value: number },
   graph: SceneGraph,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   options: SceneNodeToKiwiOptions = {}
 ): KiwiNodeChange[] {
   const {
     nodeIdToGuid,
     fontDigestMap,
     varIdToGuid,
-    glyphBlobMap = new Map<string, number>(),
-    blobIndexByHex,
     assignedGuidValues,
     runtime = EMPTY_EXPORT_RUNTIME,
     componentPropertyDefinitionsById = buildComponentPropIndex(graph),
@@ -501,6 +498,7 @@ export function sceneNodeToKiwi(
     propertyIdToGuid = new Map<string, GUID>(),
     propertyCopyGuids = new Map<string, GUID>(),
     slotContentRecords,
+    keyframeRecords,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -509,17 +507,16 @@ export function sceneNodeToKiwi(
   return sceneNodeToKiwiWithContext(node, parentGuid, childIndex, localIdCounter, {
     graph,
     blobs,
-    blobIndexByHex,
     nodeIdToGuid,
     assignedGuidValues,
     fontDigestMap,
-    glyphBlobMap,
     varIdToGuid,
     modeIdToGuid,
     componentPropertyDefinitionsById,
     propertyIdToGuid,
     propertyCopyGuids,
     slotContentRecords,
+    keyframeRecords,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -530,8 +527,8 @@ export function sceneNodeToKiwi(
     safeColor,
     computeExportTransform,
     serializeCornerRadii,
-    serializeTextProps: (textNode, nc, textGraph, digests, textBlobs, glyphs) =>
-      serializeTextProps(textNode, nc, textGraph, digests, textBlobs, glyphs, runtime),
+    serializeTextProps: (textNode, nc, textGraph, digests, textBlobs) =>
+      serializeTextProps(textNode, nc, textGraph, digests, textBlobs, runtime),
     serializeLayoutProps: (layoutNode, nc) => serializeLayoutProps(layoutNode, nc, graph),
     serializeGeometry,
     serializeVariableBindings,

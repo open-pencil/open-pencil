@@ -1,12 +1,52 @@
 import { defineCommand } from 'citty'
 
-import type { NodeResult } from '@open-pencil/core/rpc'
+import type { GetNodeResult } from '@open-pencil/core/tools'
 import { colorToHex } from '@open-pencil/scene-graph/color'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import { isRecord } from '@open-pencil/std/records'
 
 import { appTargetOptions } from '#cli/app/target'
-import { fmtNode, printError, formatType } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { fmtNode, formatType } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
+
+function numberField(data: GetNodeResult, key: string): number | undefined {
+  const value = data[key]
+  return typeof value === 'number' ? value : undefined
+}
+
+function stringField(data: GetNodeResult, key: string): string | undefined {
+  const value = data[key]
+  return typeof value === 'string' ? value : undefined
+}
+
+/** The first visible solid fill as hex, with its opacity when it is not opaque. */
+function solidFill(data: GetNodeResult): string | undefined {
+  const fills = data.fills
+  if (!Array.isArray(fills)) return undefined
+  for (const fill of fills) {
+    if (!isRecord(fill) || fill.type !== 'SOLID' || fill.visible === false) continue
+    const color = fill.color
+    if (!isRecord(color)) continue
+    const { r, g, b } = color
+    if (typeof r !== 'number' || typeof g !== 'number' || typeof b !== 'number') continue
+    const hex = colorToHex({ r, g, b, a: 1 })
+    const opacity = typeof fill.opacity === 'number' ? fill.opacity : 1
+    return opacity < 1 ? `${hex} ${Math.round(opacity * 100)}%` : hex
+  }
+  return undefined
+}
+
+/** Each bound field by the name of the variable it is bound to. */
+function boundVariables(data: GetNodeResult): Record<string, string> {
+  const bound = data.boundVariables
+  if (!isRecord(bound)) return {}
+  const names: Record<string, string> = {}
+  for (const [field, binding] of Object.entries(bound)) {
+    if (isRecord(binding) && typeof binding.variableName === 'string') {
+      names[`var:${field}`] = binding.variableName
+    }
+  }
+  return names
+}
 
 export default defineCommand({
   meta: { description: 'Show detailed node properties by ID' },
@@ -21,19 +61,12 @@ export default defineCommand({
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const data = await loadRPCData<NodeResult | { error: string }>(
+    const data = await loadToolResult<GetNodeResult>(
       args.file,
-      'node',
-      {
-        id: args.id
-      },
+      'get_node',
+      { id: args.id, depth: 0 },
       args
     )
-
-    if ('error' in data) {
-      printError(data.error)
-      process.exit(1)
-    }
 
     if (args.json) {
       console.log(JSON.stringify(data, null, 2))
@@ -44,35 +77,33 @@ export default defineCommand({
       type: formatType(data.type),
       name: data.name,
       id: data.id,
-      width: data.width,
-      height: data.height,
-      x: data.x,
-      y: data.y
+      width: Math.round(numberField(data, 'width') ?? 0),
+      height: Math.round(numberField(data, 'height') ?? 0),
+      x: Math.round(numberField(data, 'x') ?? 0),
+      y: Math.round(numberField(data, 'y') ?? 0)
     }
 
     const details: Record<string, unknown> = {}
     if (data.parent) details.parent = `${data.parent.name} (${data.parent.id})`
-    if (data.text) details.text = data.text
-    if (data.fills.length > 0) {
-      const solid = (
-        data.fills as Array<{ type: string; visible: boolean; color: Color; opacity: number }>
-      ).find((f) => f.type === 'SOLID' && f.visible)
-      if (solid) {
-        const hex = colorToHex(solid.color)
-        details.fill = solid.opacity < 1 ? `${hex} ${Math.round(solid.opacity * 100)}%` : hex
-      }
-    }
-    if (data.cornerRadius) details.radius = `${data.cornerRadius}px`
-    if (data.rotation) details.rotate = `${Math.round(data.rotation)}°`
-    if (data.opacity < 1) details.opacity = data.opacity
-    if (!data.visible) details.visible = false
-    if (data.locked) details.locked = true
-    if (data.fontFamily) details.font = `${data.fontSize}px ${data.fontFamily}`
-    if (data.layoutMode !== 'NONE') details.layout = data.layoutMode.toLowerCase()
-    if (data.children > 0) details.children = data.children
-    for (const [field, name] of Object.entries(data.boundVariables)) {
-      details[`var:${field}`] = name
-    }
+    const text = stringField(data, 'characters')
+    if (text) details.text = text
+    const fill = solidFill(data)
+    if (fill) details.fill = fill
+    const radius = numberField(data, 'cornerRadius')
+    if (radius) details.radius = `${radius}px`
+    const rotation = numberField(data, 'rotation')
+    if (rotation) details.rotate = `${Math.round(rotation)}°`
+    const opacity = numberField(data, 'opacity')
+    if (opacity !== undefined && opacity < 1) details.opacity = opacity
+    if (data.visible === false) details.visible = false
+    if (data.locked === true) details.locked = true
+    const fontFamily = stringField(data, 'fontFamily')
+    if (fontFamily) details.font = `${numberField(data, 'fontSize')}px ${fontFamily}`
+    const layout = stringField(data, 'layoutMode')
+    if (layout) details.layout = layout.toLowerCase()
+    const children = numberField(data, 'childCount')
+    if (children) details.children = children
+    Object.assign(details, boundVariables(data))
 
     console.log('')
     console.log(fmtNode(nodeData, details))

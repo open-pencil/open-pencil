@@ -12,10 +12,10 @@
 | **File Format** | Kiwi binary + Zstd | Figma's own format — compact, fast parsing, .fig compatible |
 | **Collaboration** | Trystero + Yjs | P2P WebRTC via MQTT signaling, CRDT sync, y-indexeddb persistence |
 | **Color** | culori | Color space conversions (HSV, RGB, hex) |
-| **AI/MCP** | MCP SDK + Hono | 90+ tools for AI coding tools, stdio + HTTP transports |
+| **AI/MCP** | MCP SDK + Hono | 100+ tools for AI coding tools, stdio + HTTP transports |
 | **JSX Transform** | Sucrase | Lightweight (201 KB) JSX → JS, synchronous, browser-compatible |
 | **Events** | nanoevents | 108 bytes, typed event emitter for SceneGraph mutations |
-| **Desktop** | Tauri v2 | ~5MB native app (vs Electron's ~100MB), Rust backend |
+| **Desktop** | Tauri v2 | ~20 MB native installers (vs Electron's ~100MB+), Rust backend |
 | **Build** | Vite 7 | Fast HMR, native ES modules |
 | **Testing** | Playwright + bun:test | Visual regression (E2E) + fast unit tests |
 | **Linting** | oxlint | Rust-based, orders of magnitude faster than ESLint |
@@ -44,6 +44,25 @@ vue-tsc is pinned to 3.3.11: later versions report "Cannot find name" for a `v-f
 }
 ```
 
+## Documentation entrypoints
+
+Before using an unfamiliar dependency API or writing a replacement, inspect existing project wrappers and read the official documentation. Start with these indexes, then fetch specific pages rather than entire `llms-full.txt` dumps. Match versions in the manifests and lockfile; verify signatures against installed types when versions differ. Do not guess APIs or invent primitives already supplied by dependencies. Read current Reka UI, VueUse, and Tailwind/tailwind-variants docs before inventing UI primitives or composables, and update local wrappers deliberately when upstream APIs changed.
+
+| Dependency                   | Official documentation entrypoint                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| Vue                          | https://vuejs.org/llms.txt                                                                     |
+| VueUse                       | https://vueuse.org/guide/ — follow individual composable documentation.                        |
+| Reka UI                      | https://reka-ui.com/llms.txt                                                                   |
+| Tauri v2                     | https://v2.tauri.app/llms.txt                                                                  |
+| Tailwind CSS                 | https://tailwindcss.com/docs                                                                   |
+| Tailwind Variants            | https://www.tailwind-variants.org/llms.txt                                                     |
+| Motion (use the Vue section) | https://motion.dev/llms.txt                                                                    |
+| Valibot                      | https://valibot.dev/llms.txt                                                                   |
+| es-toolkit                   | https://es-toolkit.dev/llms.txt                                                                |
+| CanvasKit                    | https://skia.org/docs/user/modules/canvaskit/ and installed `@open-pencil/canvaskit/types/index.d.ts`. |
+
+VueUse serves HTML at its `llms.txt` URL; Tailwind CSS and Skia have no verified index. If an index disappears or returns HTML, fall back to official API documentation, not guessed methods or unofficial generated indexes.
+
 ## Why Not...
 
 ### Why not SVG rendering?
@@ -52,7 +71,7 @@ SVG is slow for complex documents. Every node is a DOM element — 10,000 nodes 
 
 ### Why not Electron (like Figma desktop)?
 
-Tauri v2 uses the system webview (~5MB) instead of bundling Chromium (~100MB). The Rust backend provides native performance for file I/O and system integration.
+Tauri v2 uses the system webview instead of bundling Chromium, so a release is a ~20 MB download where an Electron app ships ~100 MB+. The Rust backend provides native performance for file I/O and system integration.
 
 ### Why not React (like the original plan)?
 

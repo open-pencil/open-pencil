@@ -15,7 +15,7 @@ import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scen
 import { nodeChangeToProps } from '../node-change'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
-import { EFFECT_VARIABLE_FIELDS } from '../node-change/variable/effects'
+import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
 import { variableModeLayer } from '../node-change/variable/maps'
 import {
   recordVariableBindingClaims,
@@ -137,6 +137,8 @@ export interface MaterializeInstanceOptions {
    * its saved GUID, so it keeps one id across loads. Undefined creates it under a fresh id.
    */
   recordId?: (occurrence: InstanceOccurrence) => string | undefined
+  /** The motion a record's layer plays, read from records apart from it, such as its tracks. */
+  motion?: (record: InstanceOccurrence['properties']) => Partial<SceneNode>
 }
 
 /** A document or a variable is a resource record, never a node in an expansion. */
@@ -155,12 +157,19 @@ export function materializeInstance(
   components: ReadonlyMap<string, string>,
   options: MaterializeInstanceOptions = {}
 ): MaterializedInstance {
-  const { blobs = [], sourceChildren = new Map(), existingNodes = new Map(), recordId } = options
+  const {
+    blobs = [],
+    sourceChildren = new Map(),
+    existingNodes = new Map(),
+    recordId,
+    motion
+  } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
@@ -223,11 +232,14 @@ export function materializeInstance(
     const propsWithIdentity = Object.assign(props, {
       variableAssignmentScales: occurrenceAssignmentScales(current),
       componentScale: occurrenceScale(current),
-      variableBindingScales: numericVariableBindingScales(
-        props.boundVariables ?? {},
-        current.layoutScale ?? 1,
-        current.variableBindingScales
-      ),
+      variableBindingScales: {
+        ...numericVariableBindingScales(
+          props.boundVariables ?? {},
+          current.layoutScale ?? 1,
+          current.variableBindingScales
+        ),
+        ...effectBindingScales(props.variableBindingScales, current.scaleSavedInOwnEffectBindings)
+      },
       componentId:
         current.mainComponentId === null
           ? (sourceChildren.get(current) ?? null)
@@ -355,7 +367,9 @@ function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects:
     const index = indexes[rawIndex]
     if (index === null) continue
     for (const property of EFFECT_BINDING_PROPERTIES) {
-      if (!effect[EFFECT_VARIABLE_FIELDS[property]]?.value?.alias) continue
+      if (!effectVariableBinding(effect, property)) {
+        continue
+      }
       const path = effectBindingField(index, property)
       setInstanceOverride(
         owner.instanceOverrides,

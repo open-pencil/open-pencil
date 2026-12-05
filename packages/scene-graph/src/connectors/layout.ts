@@ -249,15 +249,22 @@ function* connectorsIn(graph: SceneGraph): Generator<SceneNode> {
 
 /**
  * The connectors with an end on one of `ids` or a layer inside them, which go when those layers
- * are deleted, as in FigJam. Connectors inside `ids` themselves are left out.
+ * are deleted, as in FigJam. Connectors inside `ids` themselves are left out, and so are ends
+ * within `kept`, layers inside `ids` the delete keeps.
  */
-export function attachedConnectors(graph: SceneGraph, ids: Iterable<string>): SceneNode[] {
+export function attachedConnectors(
+  graph: SceneGraph,
+  ids: Iterable<string>,
+  kept: ReadonlySet<string> = new Set()
+): SceneNode[] {
   const roots = new Set(ids)
   const attached: SceneNode[] = []
   for (const node of connectorsIn(graph)) {
     if (withinAny(graph, node.id, roots)) continue
     const ends = [node.connectorStart?.nodeId, node.connectorEnd?.nodeId]
-    if (ends.some((id) => id && withinAny(graph, id, roots))) attached.push(node)
+    const goes = (id: string | null | undefined) =>
+      !!id && withinAny(graph, id, roots) && !withinAny(graph, id, kept)
+    if (ends.some(goes)) attached.push(node)
   }
   return attached
 }

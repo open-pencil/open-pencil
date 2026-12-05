@@ -35,8 +35,14 @@ function assertResourceOwnership(
   }
   for (const variable of variables) {
     const collection = sets.get(variable.collectionId)
-    if (!collection?.variableIds.includes(variable.id))
-      throw new Error(`Missing collection membership for ${variable.id}`)
+    if (!collection) throw new Error(`Missing collection membership for ${variable.id}`)
+    // A collection lists only its live variables; a deleted one still transfers with its bindings.
+    if (collection.variableIds.includes(variable.id) === !!variable.deleted)
+      throw new Error(
+        variable.deleted
+          ? `Deleted variable ${variable.id} listed in ${collection.id}`
+          : `Missing collection membership for ${variable.id}`
+      )
     const modes = new Set(collection.modes.map((mode) => mode.modeId))
     for (const mode of Object.keys(variable.valuesByMode)) {
       if (!modes.has(mode)) throw new Error(`Unknown mode ${mode} for ${variable.id}`)

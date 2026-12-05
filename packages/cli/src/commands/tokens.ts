@@ -3,12 +3,12 @@ import { dirname, join } from 'node:path'
 
 import { defineCommand } from 'citty'
 
-import type { TokensResult } from '@open-pencil/core/rpc'
+import type { DesignTokensResult } from '@open-pencil/core/tools'
 
 import { fmtList } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
-import { variableCommandArgs } from './variables'
+import { variableCommandArgs, variableFilters } from './variables'
 
 export default defineCommand({
   meta: {
@@ -30,11 +30,15 @@ export default defineCommand({
     }
   },
   async run({ args }) {
-    const data = await loadRPCData<TokensResult>(
+    const dtcg = args.format === 'dtcg'
+    const data = await loadToolResult<DesignTokensResult>(
       args.file,
-      'tokens',
-      { format: args.format, collection: args.collection, type: args.type },
-      args
+      'export_design_tokens',
+      // W3C token files carry no collection or type filter.
+      dtcg ? { format: args.format } : { format: args.format, ...variableFilters(args) },
+      args,
+      // Token files hold the text and effect styles too; a stylesheet only variables.
+      dtcg ? 'all' : 'none'
     )
 
     if (args.json) {
@@ -42,7 +46,7 @@ export default defineCommand({
       return
     }
 
-    if (data.files) {
+    if ('files' in data) {
       if (!args.out) throw new Error('The dtcg format writes several files: pass --out <folder>.')
       for (const file of data.files) {
         const path = join(args.out, file.path)
@@ -53,10 +57,10 @@ export default defineCommand({
     } else if (data.tokenCount === 0) {
       console.error('No variables found.')
       return
+    } else {
+      // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
+      process.stdout.write(data.output)
     }
-
-    // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
-    if (!data.files) process.stdout.write(data.css)
     if (data.issues.length > 0) {
       console.error(
         fmtList(

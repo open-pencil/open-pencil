@@ -9,6 +9,7 @@ import es from './locales/es.json'
 import fr from './locales/fr.json'
 import it from './locales/it.json'
 import ja from './locales/ja.json'
+import ko from './locales/ko.json'
 import pl from './locales/pl.json'
 import ptBR from './locales/pt-br.json'
 import ru from './locales/ru.json'
@@ -26,6 +27,7 @@ const TRANSLATIONS = {
   fr,
   it,
   ja,
+  ko,
   pl,
   'pt-BR': ptBR,
   ru,

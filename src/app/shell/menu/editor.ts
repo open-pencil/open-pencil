@@ -111,7 +111,7 @@ export function useEditorMenu() {
       const index = Number(id.slice(OPEN_RECENT_EVENT_PREFIX.length))
       const path = Number.isInteger(index) ? recentLocalFileAt(index) : null
       if (path) {
-        void openFileFromPath(path).catch((error) => {
+        void openFileFromPath(path, { askAgain: true }).catch((error) => {
           if (isAbortError(error)) return
           forgetRecentFile(path)
           console.warn('[Recent files] Failed to open file', error)

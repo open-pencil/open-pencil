@@ -1,8 +1,12 @@
+import { uniqBy } from 'es-toolkit'
 import { shallowRef, type ShallowRef } from 'vue'
 
 import { AI_ACTIVE_COLOR } from '@open-pencil/core/constants'
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
+import { computeBounds } from '@open-pencil/scene-graph/geometry'
+import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { randomHex } from '@open-pencil/std/random'
 
 import type { RemotePeer } from '@/app/collab/types'
@@ -48,6 +52,8 @@ interface Presence {
   followPage: string | null
   /** The page a follow switch is on its way to, so cursor updates do not restart it. */
   switching: string | null
+  /** The frames following last put in view of an agent's work, kept there while it stays in them. */
+  framed: string | null
   /** True while following centers the view; any other viewport change is yours. */
   moving: boolean
   /** Our agents the person stopped following mid-work; following them again waits until they rest. */
@@ -70,6 +76,7 @@ export function presenceOf(store: EditorStore): Presence {
     following: shallowRef(null),
     followPage: null,
     switching: null,
+    framed: null,
     moving: false,
     declined: new Set(),
     autoFollowed: null,
@@ -227,6 +234,7 @@ function autoFollow(store: EditorStore): void {
   const next = working.find((agent) => !presence.declined.has(agent.id))
   if (next) {
     presence.following.value = { kind: 'agent', agentId: next.id }
+    presence.framed = null
     presence.autoFollowed = next.id
     presence.followPage = store.state.currentPageId
   } else if (presence.autoFollowed !== null && target?.agentId === presence.autoFollowed) {
@@ -245,7 +253,7 @@ export function followWorkingAgents(store: EditorStore): void {
  * Where the followed person or agent is: null when they left, idle while an agent rests or a
  * person has not pointed anywhere yet.
  */
-function followedPoint(store: EditorStore, target: FollowTarget): PersonPoint | 'idle' | null {
+function followedPoint(store: EditorStore, target: FollowTarget): FollowedPoint | 'idle' | null {
   const { agents, peers } = presenceOf(store)
   if (target.kind === 'person') {
     const peer = peers.value.find((entry) => entry.clientId === target.clientId)
@@ -255,7 +263,47 @@ function followedPoint(store: EditorStore, target: FollowTarget): PersonPoint | 
     (entry) => entry.id === target.agentId
   )
   if (!agent) return null
-  return agent.status === 'idle' ? 'idle' : (agent.cursor ?? 'idle')
+  if (agent.status === 'idle' || !agent.cursor) return 'idle'
+  return { ...agent.cursor, work: agent.selection }
+}
+
+/** Where the view follows someone to, with the layers an agent works on. */
+interface FollowedPoint extends PersonPoint {
+  work?: readonly string[]
+}
+
+/** A layer at the top of its page, section, or slide row: the frame a person reads as one. */
+function isTopLayer(graph: SceneGraph, node: SceneNode): boolean {
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  return parent?.type === 'CANVAS' || parent?.type === 'SECTION' || parent?.type === 'SLIDE_ROW'
+}
+
+/**
+ * The view that shows an agent's work: the top layers holding what it touched, at 100% or fitted
+ * to their width, read from their top. Kept while the agent stays in the same frames at the same
+ * width, so the view rests during a long build; null for work that is no layer on `pageId` here
+ * yet, such as a selection left on the page the agent's cursor just moved from.
+ */
+function agentView(
+  store: EditorStore,
+  work: readonly string[],
+  pageId: string
+): { center: Vector; zoom: number } | 'kept' | null {
+  const presence = presenceOf(store)
+  const frames = uniqBy(
+    work
+      .filter((id) => store.graph.pageOf(id) === pageId)
+      .flatMap((id) => store.graph.closest(id, (node) => isTopLayer(store.graph, node)) ?? []),
+    (node) => node.id
+  )
+  if (frames.length === 0) return null
+  const bounds = computeBounds(frames.map((node) => getAxisAlignedWorldBounds(node, store.graph)))
+  const framed = `${frames.map((node) => node.id).join(',')}@${Math.round(bounds.width)}`
+  if (presence.framed === framed) return 'kept'
+  presence.framed = framed
+  const { zoom, panX, panY } = store.viewportFollowing(bounds)
+  const { width, height } = store.getViewportSize()
+  return { center: { x: (width / 2 - panX) / zoom, y: (height / 2 - panY) / zoom }, zoom }
 }
 
 /** Move the view to the followed person or agent; stop when they are gone. */
@@ -278,13 +326,20 @@ function keepFollowing(store: EditorStore): void {
     if (presence.switching === point.pageId) return
     const pageId = point.pageId
     presence.switching = pageId
+    presence.framed = null
     void store.switchPage(pageId).finally(() => {
       if (presence.switching === pageId) presence.switching = null
       if (store.state.currentPageId === pageId) keepFollowing(store)
     })
     return
   }
-  glideViewTo(store, point, point.zoom ?? store.state.zoom, (x, y, zoom) => {
+  const view = point.work ? agentView(store, point.work, point.pageId) : null
+  if (view === 'kept') return
+  // Following the cursor leaves the frames, so coming back to them frames them again.
+  if (!view) presence.framed = null
+  const center = view?.center ?? point
+  const zoom = view?.zoom ?? point.zoom ?? store.state.zoom
+  glideViewTo(store, center, zoom, (x, y, zoom) => {
     // Following ended while the view was on its way: leave it where the person left it.
     if (!presence.following.value) return
     presence.moving = true
@@ -344,6 +399,7 @@ function stopFollowing(store: EditorStore, byPerson: boolean): void {
   const presence = presenceOf(store)
   if (byPerson) declineFollowed(presence)
   presence.following.value = null
+  presence.framed = null
   stopViewGlide(store)
   if (presence.switching) {
     presence.switching = null
@@ -359,6 +415,7 @@ export function follow(store: EditorStore, target: FollowTarget | null): void {
   }
   const presence = presenceOf(store)
   presence.following.value = target
+  presence.framed = null
   // Picked by the person, so it keeps following an agent that rests.
   presence.autoFollowed = null
   presence.followPage = store.state.currentPageId

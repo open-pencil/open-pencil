@@ -3,11 +3,18 @@
 //! (`packages/fig/src/instance-overrides/resize.ts`), and a uniform scale multiplies them
 //! (`scale/layout.ts`).
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use serde::Deserialize;
+use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, keeps};
-use crate::expand::{MODES, SCALED, SIZE, Source, Step};
-use crate::model::{ConstraintType, Matrix, NodeField, StackMode, StackPositioning, Vector};
+use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
+use crate::model::{
+    ConstraintType, Matrix, NodeField, NodeType, OptionalVector, StackMode, StackPositioning,
+    TextAutoResize, Vector,
+};
 
 /// A layer's size and position, from its `size` and `transform`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -18,7 +25,7 @@ pub struct Geometry {
 }
 
 /// The fields of an entry the replay reads; the rest are skipped in the bytes.
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone)]
 #[serde(default)]
 struct Placed {
     size: Option<Vector>,
@@ -31,6 +38,13 @@ struct Placed {
     horizontal: Option<ConstraintType>,
     #[serde(rename = "verticalConstraint")]
     vertical: Option<ConstraintType>,
+    r#type: Option<NodeType>,
+    #[serde(rename = "targetAspectRatio")]
+    target_aspect_ratio: Option<OptionalVector>,
+    #[serde(rename = "textAutoResize")]
+    text_auto_resize: Option<TextAutoResize>,
+    #[serde(rename = "resizeToFit")]
+    resize_to_fit: Option<bool>,
 }
 
 /// What a resize reads of a layer besides its geometry.
@@ -40,6 +54,57 @@ struct Placement {
     absolute: bool,
     horizontal: Option<ConstraintType>,
     vertical: Option<ConstraintType>,
+    node_type: Option<NodeType>,
+    target_aspect_ratio: Option<Vector>,
+    text_auto_resize: Option<TextAutoResize>,
+    resize_to_fit: bool,
+}
+
+impl Placement {
+    fn aspect_ratio(&self) -> Option<f64> {
+        let target = self.target_aspect_ratio.as_ref()?;
+        let positive =
+            target.x.is_finite() && target.y.is_finite() && target.x > 0.0 && target.y > 0.0;
+        let sized_by_content = !matches!(self.text_auto_resize, None | Some(TextAutoResize::None));
+        let holds = match self.node_type {
+            Some(NodeType::Document | NodeType::Variable | NodeType::Group) => false,
+            Some(NodeType::Frame) => !self.is_frame_stored_group(),
+            Some(NodeType::Text | NodeType::TextPath) => !sized_by_content,
+            _ => true,
+        };
+        (positive && holds).then(|| target.x / target.y)
+    }
+
+    fn is_frame_stored_group(&self) -> bool {
+        self.resize_to_fit && !self.auto_layout
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Axis {
+    position: f64,
+    size: f64,
+    flipped: bool,
+}
+
+impl Axis {
+    fn at(position: f64, size: f64) -> Self {
+        Self {
+            position,
+            size,
+            flipped: false,
+        }
+    }
+}
+
+/// `Math.round`, which takes a half up where `f64::round` takes it away from zero.
+fn round_half_up(value: f64) -> f64 {
+    let rounded = value.round();
+    if value - rounded == 0.5 {
+        rounded + 1.0
+    } else {
+        rounded
+    }
 }
 
 /// A layer's position and size along one axis once its parent goes from `before` to `after`.
@@ -49,18 +114,88 @@ fn constrained(
     size: f64,
     before: f64,
     after: f64,
-) -> (f64, f64) {
-    let delta = after - before;
+) -> Axis {
+    let delta = round_half_up(after) - round_half_up(before);
     match constraint {
+        Some(ConstraintType::Max) => Axis::at(position + delta, size),
+        Some(ConstraintType::Center) => Axis::at(
+            position + round_half_up(after / 2.0) - round_half_up(before / 2.0),
+            size,
+        ),
+        Some(ConstraintType::Stretch) => stretched(position, size, size + delta),
         Some(ConstraintType::Scale) if before > 0.0 => {
             let factor = after / before;
-            (position * factor, size * factor)
+            Axis::at(position * factor, size * factor)
         }
-        Some(ConstraintType::Max) => (position + delta, size),
-        Some(ConstraintType::Center) => (position + delta / 2.0, size),
-        Some(ConstraintType::Stretch) => (position, (size + delta).max(0.0)),
-        _ => (position, size),
+        _ => Axis::at(position, size),
     }
+}
+
+fn stretched(position: f64, size: f64, stretched: f64) -> Axis {
+    if stretched == 0.0 {
+        return Axis::at(position, size);
+    }
+    if stretched > 0.0 {
+        return Axis::at(position, stretched);
+    }
+    Axis {
+        position: position + stretched,
+        size: -stretched,
+        flipped: true,
+    }
+}
+
+fn follows_parent(constraint: Option<&ConstraintType>) -> bool {
+    matches!(
+        constraint,
+        Some(ConstraintType::Stretch | ConstraintType::Scale)
+    )
+}
+
+fn resized_in_place(placed: Axis, size: f64, constraint: Option<&ConstraintType>) -> Axis {
+    match constraint {
+        Some(ConstraintType::Max) => Axis::at(placed.position + placed.size - size, size),
+        Some(ConstraintType::Center) => {
+            Axis::at(placed.position + (placed.size - size) / 2.0, size)
+        }
+        _ => Axis::at(placed.position, size),
+    }
+}
+
+fn keep_locked_ratio(x: Axis, y: Axis, place: &Placement) -> (Axis, Axis) {
+    let (horizontal, vertical) = (place.horizontal.as_ref(), place.vertical.as_ref());
+    let Some(ratio) = place.aspect_ratio() else {
+        return (x, y);
+    };
+    let flexible_x = follows_parent(horizontal);
+    if flexible_x == follows_parent(vertical) {
+        return (x, y);
+    }
+    if flexible_x {
+        (x, resized_in_place(y, x.size / ratio, vertical))
+    } else {
+        (resized_in_place(x, y.size * ratio, horizontal), y)
+    }
+}
+
+fn placed_transform(transform: [f64; 6], x: Axis, y: Axis) -> [f64; 6] {
+    let [m00, m01, _, m10, m11, _] = transform;
+    let mut placed = transform;
+    placed[2] = x.position;
+    placed[5] = y.position;
+    if x.flipped {
+        placed[0] = -m00;
+        placed[3] = -m10;
+        placed[2] += x.size * m00;
+        placed[5] += x.size * m10;
+    }
+    if y.flipped {
+        placed[1] = -m01;
+        placed[4] = -m11;
+        placed[2] += y.size * m01;
+        placed[5] += y.size * m11;
+    }
+    placed
 }
 
 const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
@@ -71,28 +206,37 @@ fn matrix(m: &Matrix) -> [f64; 6] {
 
 impl Properties<'_> {
     /// Sizes and positions after every step, for every occurrence.
-    pub(super) fn replay_geometry(&self) -> crate::Result<Vec<Geometry>> {
+    pub(super) fn replay_geometry(&self) -> crate::Result<TiVec<OccurrenceId, Geometry>> {
         let occurrences = &self.expansion.occurrences;
-        let mut geometry = vec![Geometry::default(); occurrences.len()];
-        let mut placement = vec![Placement::default(); occurrences.len()];
+        let mut geometry: TiVec<OccurrenceId, Geometry> =
+            vec![Geometry::default(); occurrences.len()].into();
+        let mut placement: TiVec<OccurrenceId, Placement> =
+            vec![Placement::default(); occurrences.len()].into();
         // The size each occurrence had before its latest record layer: its component's size.
-        let mut before: Vec<Option<[f64; 2]>> = vec![None; occurrences.len()];
+        let mut before: TiVec<OccurrenceId, Option<[f64; 2]>> =
+            vec![None; occurrences.len()].into();
+        // Each entry's placement, read once: a component's records place every instance of it.
+        let mut read: HashMap<Source, Placed> = HashMap::new();
         for step in &self.expansion.steps {
             match *step {
                 Step::Layer(layer) => {
                     if matches!(layer.source, Source::DefaultName(_)) {
                         continue;
                     }
-                    let Some(span) = self.span(layer.source) else {
+                    let Some(span) = self.span(layer.source)? else {
                         continue;
                     };
-                    let at = layer.target as usize;
+                    let at = layer.target;
                     if matches!(layer.source, Source::Record(_))
-                        && layer.only & (SCALED | SIZE | MODES) == 0
+                        && !layer.only.intersects(FieldFilter::PLACED)
                     {
                         before[at] = geometry[at].size;
                     }
-                    let placed: Placed = self.decode(span)?;
+                    let placed = match read.entry(layer.source) {
+                        Entry::Occupied(found) => found.into_mut(),
+                        Entry::Vacant(slot) => slot.insert(self.decode(span)?),
+                    }
+                    .clone();
                     let (shape, place) = (&mut geometry[at], &mut placement[at]);
                     let kept = |field| keeps(&layer, field);
                     if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {
@@ -124,10 +268,31 @@ impl Properties<'_> {
                     {
                         place.vertical = Some(constraint);
                     }
+                    if let Some(node_type) = placed.r#type.filter(|_| kept(NodeField::Type)) {
+                        place.node_type = Some(node_type);
+                    }
+                    if let Some(target) = placed
+                        .target_aspect_ratio
+                        .filter(|_| kept(NodeField::TargetAspectRatio))
+                    {
+                        place.target_aspect_ratio = target.value;
+                    }
+                    if let Some(resize) = placed
+                        .text_auto_resize
+                        .filter(|_| kept(NodeField::TextAutoResize))
+                    {
+                        place.text_auto_resize = Some(resize);
+                    }
+                    if let Some(fits) = placed
+                        .resize_to_fit
+                        .filter(|_| kept(NodeField::ResizeToFit))
+                    {
+                        place.resize_to_fit = fits;
+                    }
                 }
                 Step::Scale { owner, factor } => {
-                    let end = occurrences[owner as usize].end as usize;
-                    for shape in &mut geometry[owner as usize..end] {
+                    let end = occurrences[owner].end;
+                    for shape in &mut geometry[owner..end] {
                         if let Some(size) = &mut shape.size {
                             size[0] *= factor;
                             size[1] *= factor;
@@ -139,15 +304,15 @@ impl Properties<'_> {
                     }
                 }
                 Step::Resize { owner, record } => {
-                    let Some(base) = before[owner as usize] else {
+                    let Some(base) = before[owner] else {
                         continue;
                     };
-                    let placed: Placed = self.decode(self.index.records[record as usize].span)?;
+                    let placed: Placed = self.decode(self.index.records[record].span)?;
                     let Some(after) = placed.size else {
                         continue;
                     };
                     // An invalid scale is none, as expansion treats it.
-                    let scale = f64::from(self.index.records[record as usize].scale);
+                    let scale = f64::from(self.index.records[record].scale);
                     let scale = if scale.is_finite() && scale > 0.0 {
                         scale
                     } else {
@@ -165,19 +330,18 @@ impl Properties<'_> {
     /// following it in turn (`resizeFreeformOccurrence`).
     fn resize(
         &self,
-        geometry: &mut [Geometry],
-        placement: &[Placement],
-        root: u32,
+        geometry: &mut TiSlice<OccurrenceId, Geometry>,
+        placement: &TiSlice<OccurrenceId, Placement>,
+        root: OccurrenceId,
         before: [f64; 2],
         after: [f64; 2],
     ) {
         if before == after {
             return;
         }
-        let auto_layout = placement[root as usize].auto_layout;
-        let children: Vec<u32> = self.expansion.children_of(root).collect();
-        for child in children {
-            let at = child as usize;
+        let auto_layout = placement[root].auto_layout;
+        let children: Vec<OccurrenceId> = self.expansion.children_of(root).collect();
+        for at in children {
             if auto_layout && !placement[at].absolute {
                 continue;
             }
@@ -186,27 +350,27 @@ impl Properties<'_> {
             };
             let transform = geometry[at].transform.unwrap_or(IDENTITY);
             let place = &placement[at];
-            let (x, width) = constrained(
-                place.horizontal.as_ref(),
-                transform[2],
-                size[0],
-                before[0],
-                after[0],
+            let (x, y) = keep_locked_ratio(
+                constrained(
+                    place.horizontal.as_ref(),
+                    transform[2],
+                    size[0],
+                    before[0],
+                    after[0],
+                ),
+                constrained(
+                    place.vertical.as_ref(),
+                    transform[5],
+                    size[1],
+                    before[1],
+                    after[1],
+                ),
+                place,
             );
-            let (y, height) = constrained(
-                place.vertical.as_ref(),
-                transform[5],
-                size[1],
-                before[1],
-                after[1],
-            );
-            let resized = [width, height];
-            self.resize(geometry, placement, child, size, resized);
+            let resized = [x.size, y.size];
+            self.resize(geometry, placement, at, size, resized);
             geometry[at].size = Some(resized);
-            let mut moved = transform;
-            moved[2] = x;
-            moved[5] = y;
-            geometry[at].transform = Some(moved);
+            geometry[at].transform = Some(placed_transform(transform, x, y));
         }
     }
 }

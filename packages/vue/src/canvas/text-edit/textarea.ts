@@ -65,6 +65,9 @@ export function useTextEditingSession({
           resetComposition()
         })
       }
-    }
+    },
+    // iOS raises the keyboard only for focus taken while the tap's own handler runs, and a
+    // deferred watcher runs after it has returned, leaving a new text layer that ignores typing.
+    { flush: 'sync' }
   )
 }

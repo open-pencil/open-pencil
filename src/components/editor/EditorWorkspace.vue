@@ -3,14 +3,14 @@ import { useElementSize } from '@vueuse/core'
 import { clamp } from 'es-toolkit'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 import { formatShortcut } from '@open-pencil/vue/editor/commands'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { floatingChatOpen } from '@/app/ai/chat/panel'
+import { floatingChatOpen, propertiesTab } from '@/app/ai/chat/panel'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { interfaceScaleFactor } from '@/app/shell/interface-scale'
@@ -25,9 +25,11 @@ import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
 import { useRoomActions } from '@/components/collab-room/useRoomActions'
 import CommentDeleteDialog from '@/components/comments/CommentDeleteDialog.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
+import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
+import MotionTimeline from '@/components/motion/timeline/MotionTimeline.vue'
 import PropertiesPanel from '@/components/PropertiesPanel.vue'
 import PresentButton from '@/components/slides/present/PresentButton.vue'
 import PresentView from '@/components/slides/present/PresentView.vue'
@@ -133,39 +135,16 @@ const toolsStay = computed(() => {
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
  */
 const showPanels = computed(() => store.state.showUI && !canvasAlone.value)
+const timelineShown = computed(() => showPanels.value && propertiesTab.value === 'motion')
 const notesShown = computed(() => showPanels.value && resolveEditorProfile(store.state).filmstrip)
-/**
- * Reka (2.11) attaches a resize handle's arrow-key listener in an effect that runs before a
- * handle mounted into an existing splitter is in the document, and never again, so handles that
- * come back with the panels could not be resized from the keyboard. They start disabled and are
- * enabled once rendered, which runs that effect again. Remove once
- * https://github.com/unovue/reka-ui/issues/3160 is fixed.
- */
-const handlesReady = ref(false)
-watch(
-  showPanels,
-  (shown) => {
-    handlesReady.value = false
-    if (shown) void nextTick(() => (handlesReady.value = true))
-  },
-  { immediate: true }
-)
-// The notes strip comes and goes with a deck, not only with the panels, so its handle waits too.
-const notesHandleReady = ref(false)
-watch(
-  notesShown,
-  (shown) => {
-    notesHandleReady.value = false
-    if (shown) void nextTick(() => (notesHandleReady.value = true))
-  },
-  { immediate: true }
-)
 const editor = useMessages('editor')
 // Until a room's document arrives there is nothing to edit, so its screen replaces the editor.
 const { pending: roomPending } = useRoomActions()
 </script>
 
 <template>
+  <!-- The document's own fonts, so the notice follows its tab and goes with it. -->
+  <FontStatusBanner />
   <div v-if="roomPending" :key="'room-' + tab.id" class="relative flex flex-1 overflow-hidden">
     <ActiveRoomOverlay />
   </div>
@@ -193,7 +172,6 @@ const { pending: roomPending } = useRoomActions()
       </SplitterPanel>
       <SplitterResizeHandle
         data-test-id="left-splitter-handle"
-        :disabled="!handlesReady"
         :class="horizontalSplitterStyles.handle()"
         @dragging="onDragging(0, $event)"
         @keydown.capture="onResizeKeyDown(0, $event)"
@@ -216,6 +194,8 @@ const { pending: roomPending } = useRoomActions()
                 mode="preview"
                 :document-name="store.state.documentName"
                 :shortcut="formatShortcut(appMenuShortcut('toggle-preview')) ?? ''"
+                :motion="store.playMotionState()"
+                @toggle-motion="store.togglePlayMotion()"
                 @reset="store.resetPlay()"
                 @leave="store.stopPlay()"
               />
@@ -232,10 +212,27 @@ const { pending: roomPending } = useRoomActions()
             </template>
           </div>
         </SplitterPanel>
+        <template v-if="timelineShown">
+          <SplitterResizeHandle
+            data-test-id="motion-timeline-splitter-handle"
+            :class="verticalSplitterStyles.handle()"
+          >
+            <div :class="verticalSplitterStyles.divider()" />
+          </SplitterResizeHandle>
+          <SplitterPanel
+            id="timeline"
+            :order="2"
+            :default-size="30"
+            :min-size="12"
+            :max-size="60"
+            class="flex"
+          >
+            <MotionTimeline />
+          </SplitterPanel>
+        </template>
         <template v-if="notesShown">
           <SplitterResizeHandle
             data-test-id="slide-notes-splitter-handle"
-            :disabled="!notesHandleReady"
             :class="verticalSplitterStyles.handle()"
           >
             <div :class="verticalSplitterStyles.divider()" />
@@ -256,7 +253,6 @@ const { pending: roomPending } = useRoomActions()
     <template v-if="showPanels">
       <SplitterResizeHandle
         data-test-id="right-splitter-handle"
-        :disabled="!handlesReady"
         :class="horizontalSplitterStyles.handle()"
         @dragging="onDragging(2, $event)"
         @keydown.capture="onResizeKeyDown(2, $event)"

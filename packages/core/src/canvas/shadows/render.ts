@@ -1,11 +1,7 @@
 import type { Canvas, ImageFilter } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  blurSigma,
-  drawnBlurRadius,
-  shadowSpreadOf,
-  blurReach
-} from '@open-pencil/scene-graph/geometry'
+import { blurSigma, drawnBlurRadius, blurReach } from '@open-pencil/scene-graph/blur'
+import { shadowSpreadOf } from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import { regionFills } from '@open-pencil/scene-graph/vector-network'
@@ -18,6 +14,7 @@ import {
 } from '#core/canvas/blend/modes'
 import { makeBooleanOperationPath } from '#core/canvas/boolean'
 import { renderGlassLight, renderGlassRefraction } from '#core/canvas/glass/render'
+import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
 import { fillsCastShadow, shadowSpread } from '#core/geometry/shadows'
@@ -41,12 +38,6 @@ import {
   silhouetteBounds,
   separateShadowChildren
 } from './silhouette'
-function resetEffectLayerPaint(r: SkiaRenderer): void {
-  r.effectLayerPaint.setImageFilter(null)
-  r.effectLayerPaint.setColorFilter(null)
-  r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-}
-
 /**
  * `behind` draws drop shadows, background blur, and glass refraction, `inner` inner shadows and
  * glass light over fills. Noise wraps the whole content instead (`withNoiseEffects`).

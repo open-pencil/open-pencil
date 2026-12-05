@@ -38,10 +38,10 @@ function keepEntryOfUnheldVariable(
     return
   }
   const raw = target.source.fig.rawNodeFields
-  Object.assign(
-    raw,
-    mergeVariableConsumptionMaps(raw, { parameterConsumptionMap: { entries: [entry] } })
-  )
+  target.source.fig.rawNodeFields = {
+    ...raw,
+    ...mergeVariableConsumptionMaps(raw, { parameterConsumptionMap: { entries: [entry] } })
+  }
 }
 
 export function recordVariableBindingClaims(

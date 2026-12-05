@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { normalizedFilename } from '#lint/support/context.ts'
+import { inlineImportSource, normalizedFilename } from '#lint/support/context.ts'
 import { createProgramFilenameRule } from '#lint/support/factories.ts'
 import type { RuleDefinition } from '#lint/support/types.ts'
 import type {
@@ -326,4 +326,92 @@ export {
   noTopLevelPrefixedTestFiles,
   noFlatKiwiModules,
   storyTitles
+}
+
+const SPEC_PAGE_OPENERS = new Set(['newPage', 'newContext'])
+const SPEC_FIXTURE_VALUES = new Set(['test', 'expect'])
+
+/**
+ * Browser specs share one setup, `tests/e2e/fixtures.ts`: `test` and `expect` come from it, a
+ * page or context a spec keeps of its own opens through its `openPage` or `openContext`, and a
+ * module loads in the page through the browser test registry, which the bundled build serves;
+ * the development server's paths, such as `/src/…`, exist only on that server. A spec waits for
+ * what it checks, or moves the page's clock, instead of sleeping: a fixed pause guesses how long
+ * the editor takes, which a busy machine outlasts. The live Figma helper is exempt, since the
+ * test cannot observe Figma's canvas.
+ */
+export const browserSpecsUseFixtures: RuleDefinition = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'Keep browser specs on the shared fixtures and the in-page module registry'
+    },
+    schema: []
+  },
+  create(context) {
+    const file = normalizedFilename(context)
+    if (!/\/tests\/(e2e|helpers)\//.test(file)) return {}
+    if (
+      /\/tests\/e2e\/(native|storybook)\//.test(file) ||
+      file.endsWith('/tests/e2e/fixtures.ts')
+    ) {
+      return {}
+    }
+    const mayPause = file.endsWith('/tests/helpers/figma.ts')
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== '@playwright/test' || node.importKind === 'type') return
+        for (const specifier of node.specifiers) {
+          if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') continue
+          const name =
+            specifier.imported.type === 'Identifier'
+              ? specifier.imported.name
+              : specifier.imported.value
+          if (!SPEC_FIXTURE_VALUES.has(name)) continue
+          context.report({
+            node: specifier,
+            message: `Import \`${name}\` from '#tests/e2e/fixtures', which every browser spec shares.`
+          })
+        }
+      },
+      CallExpression(node) {
+        const { callee } = node
+        if (
+          !mayPause &&
+          callee.type === 'MemberExpression' &&
+          callee.property.type === 'Identifier' &&
+          callee.property.name === 'waitForTimeout'
+        ) {
+          context.report({
+            node,
+            message:
+              "Wait for the state the test checks, or move the page's clock (`page.clock.runFor`), instead of sleeping."
+          })
+          return
+        }
+        if (
+          callee.type !== 'MemberExpression' ||
+          callee.object.type !== 'Identifier' ||
+          callee.object.name !== 'browser' ||
+          callee.property.type !== 'Identifier' ||
+          !SPEC_PAGE_OPENERS.has(callee.property.name)
+        ) {
+          return
+        }
+        context.report({
+          node,
+          message:
+            "Open the spec's own page or context with `openPage` or `openContext` from '#tests/e2e/fixtures'."
+        })
+      },
+      ImportExpression(node) {
+        const source = inlineImportSource(node)
+        if (!source?.startsWith('/')) return
+        context.report({
+          node,
+          message: `Load '${source}' with \`pageModule\` (tests/helpers/runner/browser/handle.ts); development server paths are not served to the browser tests.`
+        })
+      }
+    }
+  }
 }

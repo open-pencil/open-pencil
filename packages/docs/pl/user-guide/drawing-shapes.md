@@ -50,6 +50,7 @@ Kliknij kwadrat z kolorem w sekcji **Wypełnienie**. Przyciski u góry okna wybo
 - **Gradient**: liniowy, radialny, kątowy lub rombowy. Gdy okno wyboru jest otwarte, płótno pokazuje uchwyty gradientu. Przeciągnij koniec, aby go przesunąć (z <Keys mac="⇧" other="Shift" />, aby obracać co 15°), a kwadrat punktu, aby go przesunąć wzdłuż gradientu.
 - **Obraz**: zdjęcie z komputera albo [zdjęcie stockowe](./photos). Może wypełniać kształt w trybie **Fill**, **Fit**, **Crop** lub **Tile**, a suwaki zmieniają ekspozycję, kontrast i inne ustawienia.
 - **Shader**: ruchomy efekt, na przykład **Aurora**. Płótno pokazuje nieruchomą klatkę, a efekt odtwarza się w podglądzie: kliknij **▷** w prawym górnym rogu okna albo naciśnij <Keys mac="⌘ ⌥ Enter" other="Ctrl Alt Enter" />. Kliknij **{ }**, aby wkleić ustawienie skopiowane z shaders.com.
+- **Siatka**: kolory w punktach siatki, płynnie przechodzące jeden w drugi. Wybierz liczbę kolumn i wierszy, a kliknij próbkę punktu, aby zmienić jego kolor. Gdy selektor jest otwarty, płótno pokazuje punkty: przeciągnij jeden, aby przesunąć jego kolor, a przeciągnij uchwyt, aby wygiąć wokół niego siatkę. Punkty na krawędzi przesuwają się wzdłuż niej.
 
 </GuideLegend>
 

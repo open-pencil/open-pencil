@@ -7,6 +7,7 @@ import {
   parseCSSShadows,
   splitCSSValue
 } from '@open-pencil/scene-graph/css'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -204,21 +205,24 @@ export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean)
   if (!ring) return shadows
   const { color, spread: weight } = ring
   node.strokes = [
-    { type: 'SOLID', color, weight, opacity: color.a, visible: true, align: 'OUTSIDE' }
+    { type: 'SOLID', ...solidPaintColor(color), weight, visible: true, align: 'OUTSIDE' }
   ]
   return shadows.filter((shadow) => shadow !== ring)
 }
 
-/**
- * Whether the element has a border on any side: a side needs a style other than `none`, its CSS
- * default, or `hidden`, whatever its width and color.
- */
+/** Whether a style gives a side of its box a border of a color that shows. */
+function paintsBorder(style: DesignStyleDeclaration): boolean {
+  return paintedSides(style).some(
+    (side) => anyCSSColor(sideValue(style, `border-${side}-color`, 'border-color', side))?.a !== 0
+  )
+}
+
 /** Whether a box draws anything of its own: a background, a border, or a shadow. */
 export function paintsBox(style: DesignStyleDeclaration): boolean {
   return (
     fillsFromStyle(style, 'background-color').length > 0 ||
     (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none' ||
-    hasBorder(style) ||
+    paintsBorder(style) ||
     parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0
   )
 }
@@ -230,6 +234,10 @@ export function clipsOverflow(style: DesignStyleDeclaration): boolean {
   )
 }
 
+/**
+ * Whether the element has a border on any side: a side needs a style other than `none`, its CSS
+ * default, or `hidden`, whatever its width and color.
+ */
 export function hasBorder(style: DesignStyleDeclaration): boolean {
   return paintedSides(style).length > 0
 }

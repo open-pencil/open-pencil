@@ -5,6 +5,7 @@ import { computeBounds } from '@open-pencil/scene-graph/geometry'
 import {
   autoLayoutSizingFields,
   includedStrokeWeights,
+  layoutSizing,
   layoutSizingUpdates
 } from '@open-pencil/scene-graph/layout'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -127,35 +128,114 @@ function offset(rect: Rect, origin: Rect): Rect {
   return { x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height }
 }
 
-function near(a: number, b: number): boolean {
-  return Math.abs(a - b) <= TOLERANCE
+function near(a: number, b: number, slack = 0): boolean {
+  return Math.abs(a - b) <= TOLERANCE + slack
 }
 
 /**
- * Whether a layer is the size it was captured at. Text's height follows its lines as it
- * measures them, and a single line's width follows its font, so neither is compared.
+ * How far, across and down, a layer's laid-out size may be from its captured one because text it
+ * sizes to is measured in the editor's fonts, which set words a pixel or more wider or narrower
+ * than the page's. A box that hugs its text grows or shrinks with it, as it would in the page,
+ * rather than being fixed at a size that clips a longer text.
  */
-function sizeMatches(node: SceneNode, captured: CapturedBox): boolean {
+interface Slack {
+  width: number
+  height: number
+}
+
+const NO_SLACK: Slack = { width: 0, height: 0 }
+
+/** The slack of each laid-out layer, and of what each container lays out, for one comparison. */
+function slackOf(graph: SceneGraph, boxes: CapturedBoxes) {
+  const own = new Map<string, Slack>()
+  /** What a stack's children differ by: along it, all of theirs added up; across, the widest. */
+  const content = (node: SceneNode): Slack => {
+    const mode = node.layoutMode
+    if (mode !== 'HORIZONTAL' && mode !== 'VERTICAL') return NO_SLACK
+    const along = mode === 'HORIZONTAL' ? 'width' : 'height'
+    const across = mode === 'HORIZONTAL' ? 'height' : 'width'
+    const slack = { width: 0, height: 0 }
+    for (const child of graph.getChildren(node.id)) {
+      if (!child.visible || child.layoutPositioning === 'ABSOLUTE') continue
+      const each = layer(child)
+      slack[along] += each[along]
+      // Wrapped lines stack across, so theirs add up too.
+      slack[across] =
+        node.layoutWrap === 'WRAP'
+          ? slack[across] + each[across]
+          : Math.max(slack[across], each[across])
+    }
+    return slack
+  }
+  const layer = (node: SceneNode): Slack => {
+    const known = own.get(node.id)
+    if (known) return known
+    const slack = node.type === 'TEXT' ? textSlack(node, boxes.get(node.id)) : hugged(node)
+    own.set(node.id, slack)
+    return slack
+  }
+  const hugged = (node: SceneNode): Slack => {
+    const slack = content(node)
+    const hugs = (axis: 'HORIZONTAL' | 'VERTICAL') => layoutSizing(graph, node, axis) === 'HUG'
+    return {
+      width: hugs('HORIZONTAL') ? slack.width : 0,
+      height: hugs('VERTICAL') ? slack.height : 0
+    }
+  }
+  return { layer, content }
+}
+
+/**
+ * How far text sized to its words is from the words the page set: a single line's width, and
+ * the height of lines it measures itself. Words a fraction of a pixel wide leave the boxes around
+ * them up to a pixel off their sum, as the page snaps their edges to whole pixels.
+ */
+function textSlack(node: SceneNode, captured: CapturedBox | undefined): Slack {
+  if (!captured) return NO_SLACK
+  const words = captured.extent ?? captured.box
+  const snapped = Number.isInteger(words.width) ? 0 : 1
+  return {
+    width: isSingleLine(node, captured) ? Math.abs(node.width - words.width) + snapped : 0,
+    height: node.textAutoResize === 'NONE' ? 0 : Math.abs(node.height - captured.box.height)
+  }
+}
+
+/**
+ * Whether a layer is the size it was captured at, give or take its slack. Text's height follows
+ * its lines as it measures them, and a single line's width follows its font, so neither is
+ * compared.
+ */
+function sizeMatches(node: SceneNode, captured: CapturedBox, slack: Slack = NO_SLACK): boolean {
   if (isSingleLine(node, captured)) return true
-  if (!near(node.width, captured.box.width)) return false
-  return node.type === 'TEXT' || near(node.height, captured.box.height)
+  if (!near(node.width, captured.box.width, slack.width)) return false
+  return node.type === 'TEXT' || near(node.height, captured.box.height, slack.height)
 }
 
 /**
  * Whether a single line of text starts where its words did. Centered or right-aligned words
- * move by up to the difference between the two fonts' widths, so that much is allowed.
+ * move by up to the difference between the two fonts' widths, so that much is allowed, and by
+ * as much as the text around it moves them.
  */
-function lineMatches(node: SceneNode, captured: CapturedBox, origin: Rect): boolean {
+function lineMatches(node: SceneNode, captured: CapturedBox, origin: Rect, shift: number): boolean {
   const words = offset(captured.extent ?? captured.box, origin)
-  return Math.abs(node.x - words.x) <= TOLERANCE + Math.abs(node.width - words.width)
+  return near(node.x, words.x, Math.abs(node.width - words.width) + shift)
 }
 
-/** Whether a layer sits where it was captured relative to `origin`. */
-function matches(node: SceneNode, captured: CapturedBox, origin: Rect): boolean {
+/**
+ * Whether a layer sits where it was captured relative to `origin`, give or take `shift`: how far
+ * the text its siblings and its parent size to moves it.
+ */
+function matches(
+  node: SceneNode,
+  captured: CapturedBox,
+  origin: Rect,
+  slack: Slack,
+  shift: Slack
+): boolean {
   const rect = offset(captured.box, origin)
-  if (!near(node.y, rect.y)) return false
-  if (isSingleLine(node, captured)) return lineMatches(node, captured, origin)
-  return near(node.x, rect.x) && sizeMatches(node, captured)
+  if (!near(node.y, rect.y, shift.height)) return false
+  if (isSingleLine(node, captured)) return lineMatches(node, captured, origin, shift.width)
+  return near(node.x, rect.x, shift.width) && sizeMatches(node, captured, slack)
 }
 
 /** Whether a layer lays its children out, as a stack or a grid, rather than holding them where they are. */
@@ -184,32 +264,58 @@ function fixSize(node: SceneNode, captured: CapturedBox): boolean {
   return !isEqual(pick(node, SIZE_FIELDS), before)
 }
 
-/** Moves a layer to where it was captured relative to `origin`; a single line where its words were. */
-function place(node: SceneNode, captured: CapturedBox, origin: Rect): void {
+/**
+ * Moves a layer to where it was captured relative to `origin`, a single line where its words
+ * were, and gives it its captured size unless it already has it, give or take its slack. Placed,
+ * it no longer fills its parent.
+ */
+function place(node: SceneNode, captured: CapturedBox, origin: Rect, slack?: Slack): void {
   const rect = offset(captured.box, origin)
   const words =
     isSingleLine(node, captured) && captured.extent ? offset(captured.extent, origin) : rect
   node.x = words.x
   node.y = rect.y
-  fixSize(node, captured)
+  if (!slack || !sizeMatches(node, captured, slack)) {
+    fixSize(node, captured)
+    return
+  }
+  node.layoutGrow = 0
+  if (node.layoutAlignSelf === 'STRETCH') node.layoutAlignSelf = 'AUTO'
 }
 
-/** Places the page's top-level layers where the page had them, at the size it gave them. */
+/**
+ * Places the page's top-level layers where the page had them, at the size it gave them. A box
+ * keeps how it sizes, so one that hugs its content, as an inline-level box does, still hugs it
+ * where layout reproduces its size; `placeLayersFromLayout` fixes the size of one it does not.
+ */
 export function placeTopLevelLayers(graph: SceneGraph, pageId: string, boxes: CapturedBoxes): void {
   for (const node of graph.getChildren(pageId)) {
     const captured = boxes.get(node.id)
-    if (captured) place(node, captured, PAGE_ORIGIN)
+    if (!captured) continue
+    const sizing = pick(node, SIZING_MODE_FIELDS)
+    place(node, captured, PAGE_ORIGIN)
+    if (node.type !== 'TEXT') Object.assign(node, sizing)
   }
 }
 
-/** Positions a container's children where they were captured, instead of by auto layout. */
-function placeChildren(graph: SceneGraph, node: SceneNode, own: CapturedBox, boxes: CapturedBoxes) {
+/**
+ * Positions a container's children where they were captured, instead of by auto layout. A child
+ * already its captured size keeps how it sizes, so a button among them still hugs its label.
+ */
+function placeChildren(
+  graph: SceneGraph,
+  node: SceneNode,
+  own: CapturedBox,
+  boxes: CapturedBoxes,
+  slack: (layer: SceneNode) => Slack
+) {
+  const sizes = graph.getChildren(node.id).map((child) => slack(child))
   node.layoutMode = 'NONE'
   node.width = own.box.width
   node.height = own.box.height
-  for (const child of graph.getChildren(node.id)) {
+  for (const [index, child] of graph.getChildren(node.id).entries()) {
     const captured = boxes.get(child.id)
-    if (captured) place(child, captured, own.box)
+    if (captured) place(child, captured, own.box, sizes[index])
   }
 }
 
@@ -271,6 +377,41 @@ function respace(graph: SceneGraph, node: SceneNode, own: CapturedBox, boxes: Ca
 const resizedLayers = new WeakMap<CapturedBoxes, Set<string>>()
 
 /**
+ * Whether a container's children land where the page had them. A box out of the flow takes no
+ * part in auto layout, and its siblings do not move it, so it is placed where it was while auto
+ * layout keeps laying out the rest; `placed` counts those.
+ */
+function checkChildren(
+  graph: SceneGraph,
+  node: SceneNode,
+  own: CapturedBox,
+  boxes: CapturedBoxes,
+  slack: ReturnType<typeof slackOf>,
+  imposed: ReadonlySet<string>
+): { misplaced: boolean; placed: number } {
+  // Text a child hugs moves the siblings after it, and those its parent centers or ends.
+  const shift = slack.content(node)
+  let misplaced = false
+  let placed = 0
+  for (const child of graph.getChildren(node.id)) {
+    const captured = boxes.get(child.id)
+    if (captured === undefined) continue
+    const outOfFlow = child.layoutPositioning === 'ABSOLUTE'
+    const moves = outOfFlow ? NO_SLACK : shift
+    const fits =
+      !imposed.has(child.id) && matches(child, captured, own.box, slack.layer(child), moves)
+    if (fits) continue
+    if (!outOfFlow) {
+      misplaced = true
+      continue
+    }
+    place(child, captured, own.box, slack.layer(child))
+    placed++
+  }
+  return { misplaced, placed }
+}
+
+/**
  * Compares laid-out layers with where the page laid their elements out, and keeps auto layout
  * only where it reproduces them: a layer of the wrong size takes its captured size, and a
  * container whose children land elsewhere places them at their captured boxes instead. Sizes come
@@ -286,11 +427,12 @@ export function placeLayersFromLayout(graph: SceneGraph, boxes: CapturedBoxes): 
   const resizedBefore = resizedLayers.get(boxes) ?? new Set<string>()
   resizedLayers.set(boxes, resizedBefore)
   const imposed = new Set<string>()
+  const slack = slackOf(graph, boxes)
   let changed = 0
   let resized = 0
   for (const node of layers) {
     const own = boxes.get(node.id)
-    if (!own || sizeMatches(node, own)) continue
+    if (!own || sizeMatches(node, own, slack.layer(node))) continue
     const sizing = pick(node, SIZING_MODE_FIELDS)
     const changedSize = fixSize(node, own)
     if (!isEqual(pick(node, SIZING_MODE_FIELDS), sizing)) {
@@ -314,10 +456,8 @@ export function placeLayersFromLayout(graph: SceneGraph, boxes: CapturedBoxes): 
   for (const node of layers) {
     const own = boxes.get(node.id)
     if (!own || !laysOutChildren(node)) continue
-    const misplaced = graph.getChildren(node.id).some((child) => {
-      const captured = boxes.get(child.id)
-      return captured !== undefined && (imposed.has(child.id) || !matches(child, captured, own.box))
-    })
+    const { misplaced, placed } = checkChildren(graph, node, own, boxes, slack, imposed)
+    changed += placed
     if (!misplaced) continue
     // A stack spaced as the page did is laid out again before its children are placed.
     if (!respaced.has(node.id)) {
@@ -327,7 +467,7 @@ export function placeLayersFromLayout(graph: SceneGraph, boxes: CapturedBoxes): 
         continue
       }
     }
-    placeChildren(graph, node, own, boxes)
+    placeChildren(graph, node, own, boxes, slack.layer)
     changed++
   }
   return changed

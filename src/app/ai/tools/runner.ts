@@ -1,6 +1,6 @@
 import { executeAtomicTool, isEmptyDocumentChange, type DocumentChange } from '@open-pencil/core'
-import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import { graphOf } from '@open-pencil/core/figma-api'
+import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
   isAtomicTool,
   toolChangesDocument,

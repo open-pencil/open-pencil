@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+
+import { getTool, setupToolTest } from '#core-tests/helpers/tools'
+import { toUint8Array } from 'js-base64'
+
+import { GenerationRefusedError, setImageGenerator } from '@open-pencil/core/tools'
+
+import { graphOf } from '#core/figma-api/graph'
+
+/** A 1×1 PNG. */
+const PNG = toUint8Array(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+)
+
+function setup() {
+  const { figma } = setupToolTest()
+  const placeholder = figma.createRectangle()
+  placeholder.resize(320, 180)
+  return {
+    figma,
+    placeholder,
+    generate: (args: Record<string, unknown>) => getTool('generate_image').execute(figma, args)
+  }
+}
+
+afterEach(() => setImageGenerator(null))
+
+describe('generate_image tool', () => {
+  test("fills the layer with an image drawn in the ratio nearest the layer's", async () => {
+    const { placeholder, generate } = setup()
+    const asked: unknown[] = []
+    setImageGenerator({
+      aspectRatios: ['1:1', '4:3', '16:9'],
+      async generate(request) {
+        asked.push(request)
+        return PNG
+      }
+    })
+    expect(await generate({ id: placeholder.id, prompt: ' a paper crane ' })).toEqual({
+      id: placeholder.id,
+      aspectRatio: '16:9'
+    })
+    expect(asked).toEqual([{ prompt: 'a paper crane', aspectRatio: '16:9' }])
+    expect(placeholder.fills).toEqual([
+      expect.objectContaining({ type: 'IMAGE', scaleMode: 'FILL', imageHash: expect.any(String) })
+    ])
+  })
+
+  test('refuses a layer an image cannot fill before generating', async () => {
+    const { figma, generate } = setup()
+    let generated = 0
+    setImageGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        generated += 1
+        return PNG
+      }
+    })
+    const text = figma.createText()
+    expect(await generate({ id: text.id, prompt: 'a crane' })).toEqual({
+      error: expect.stringContaining('is not a suitable image target')
+    })
+    expect(await generate({ id: '0:404', prompt: 'a crane' })).toEqual({ error: 'Not found' })
+    expect(generated).toBe(0)
+  })
+
+  test("refuses a library's own layer before generating", async () => {
+    const { figma, placeholder, generate } = setup()
+    let generated = 0
+    setImageGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        generated += 1
+        return PNG
+      }
+    })
+    graphOf(figma).updateNode(placeholder.id, {
+      librarySource: {
+        identity: { libraryId: 'design-system', assetKey: 'hero', revisionId: 'r1' },
+        sourceNodeId: 'source',
+        readOnly: true
+      }
+    })
+    expect(await generate({ id: placeholder.id, prompt: 'a crane' })).toEqual({
+      error: expect.stringContaining('belongs to library design-system')
+    })
+    expect(generated).toBe(0)
+  })
+
+  test('fills nothing when the layer is gone by the time the image arrives', async () => {
+    const { placeholder, generate } = setup()
+    setImageGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        placeholder.remove()
+        return PNG
+      }
+    })
+    expect(await generate({ id: placeholder.id, prompt: 'a crane' })).toEqual({
+      error: 'Not found'
+    })
+  })
+
+  test("passes a provider's refusal on, and hides any other failure's details", async () => {
+    const { placeholder, generate } = setup()
+    const fills = placeholder.fills
+    setImageGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        throw new GenerationRefusedError('The workspace is out of OpenPencil credits.')
+      }
+    })
+    expect(await generate({ id: placeholder.id, prompt: 'a crane' })).toEqual({
+      error: 'The workspace is out of OpenPencil credits.'
+    })
+    setImageGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        throw new Error('socket hang up')
+      }
+    })
+    expect(await generate({ id: placeholder.id, prompt: 'a crane' })).toEqual({
+      error: 'The image could not be generated.'
+    })
+    expect(placeholder.fills).toEqual(fills)
+  })
+
+  test('tells the model what to use instead when nothing generates images', async () => {
+    const { placeholder, generate } = setup()
+    expect(await generate({ id: placeholder.id, prompt: 'a crane' })).toEqual({
+      error: expect.stringContaining('stock photos')
+    })
+  })
+
+  test('refuses an empty prompt before generating', () => {
+    const { placeholder, generate } = setup()
+    expect(() => generate({ id: placeholder.id, prompt: '   ' })).toThrow()
+  })
+})

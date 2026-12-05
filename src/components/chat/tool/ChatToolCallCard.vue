@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -63,6 +63,15 @@ const views = computed(() => {
   return available
 })
 const chosenView = ref<DetailView | null>(null)
+const open = ref(false)
+// A group's last row follows each new call; what was opened or chosen belongs to the one before.
+watch(
+  () => part.toolCallId,
+  () => {
+    open.value = false
+    chosenView.value = null
+  }
+)
 // What a call changed is the most useful view; until it exists, its output, then its input.
 const shownView = computed<DetailView | null>(() => {
   const available = views.value.map((option) => option.value)
@@ -88,6 +97,7 @@ function json(value: unknown): string {
 
 <template>
   <CollapsibleRoot
+    v-model:open="open"
     :class="ui.root()"
     :data-tool-state="state"
     :data-undone="undone"

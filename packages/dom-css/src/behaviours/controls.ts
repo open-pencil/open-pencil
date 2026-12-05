@@ -5,11 +5,16 @@ import {
   behaviourProperties,
   booleanBinding,
   hasBehaviour,
+  groupLabel,
+  isOverlayKind,
   layerPath,
+  listingEntries,
+  listingPart,
   partBinding,
   readBehaviour,
   textBinding,
-  type Behaviour
+  type Behaviour,
+  type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { findComponentPropertyTargets } from '@open-pencil/scene-graph/components'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
@@ -59,6 +64,47 @@ export interface ControlModel {
   panels: string[]
   /** For tabs, each trigger's layer path, in order. */
   triggers: string[]
+  /**
+   * For a select or a dropdown menu, the items of its content, in order: each one's layer path,
+   * and the words it reads, which a select takes as its value.
+   */
+  options: OptionModel[]
+  /** For a select or a dropdown menu, the layers of its content that are no items. */
+  listing: ListingModel[]
+}
+
+/**
+ * A group, label, or separator of a menu's or a select's content, which no one chooses. A group
+ * names the label that names it, as a layer path below the root.
+ */
+export interface ListingModel {
+  path: string
+  part: ListingPart
+  labelledBy?: string
+}
+
+/** An item of an overlay's content, which a person chooses. */
+export interface OptionModel {
+  path: string
+  text: string
+}
+
+/**
+ * The words a layer reads: its own, when it is text, or its shown text layers' joined in order.
+ * Text under a hidden layer is not shown either, so it reads none.
+ */
+function wordsOf(graph: SceneGraph, node: SceneNode): string {
+  if (node.type === 'TEXT') return node.text
+  // The tree is depth-first, so a hidden layer's subtree is every deeper layer that follows it.
+  let hidden = Infinity
+  return graph
+    .flattenTree(node.id)
+    .flatMap(({ node: layer, depth }) => {
+      if (depth > hidden) return []
+      hidden = layer.visible ? Infinity : depth
+      return layer.type === 'TEXT' && layer.visible ? [layer.text] : []
+    })
+    .join(' ')
 }
 
 function designedBoolean(
@@ -175,7 +221,25 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
   const childPaths = (frame: SceneNode | undefined) =>
     (frame ? graph.getChildren(frame.id) : []).map((child) => layerPath(graph, rootId, child.id))
   const panels = behaviour.kind === 'tabs' ? childPaths(frameOf('panels')) : []
-  const content = behaviour.kind === 'collapsible' ? frameOf('content') : undefined
+  // The slot whose children are a menu's or a select's items: its content, or a select's viewport.
+  const optionsPart = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
+  const optionsFrame = optionsPart && frameOf(optionsPart.id)
+  // Its groups' items are items too; its labels and separators are not.
+  const entries = optionsFrame ? listingEntries(graph, optionsFrame.id) : []
+  const options = entries.flatMap(({ node, part }) =>
+    part === 'item' ? [{ path: layerPath(graph, rootId, node.id), text: wordsOf(graph, node) }] : []
+  )
+  const listing = entries.flatMap(({ node, part }): ListingModel[] => {
+    if (part === 'item') return []
+    const path = layerPath(graph, rootId, node.id)
+    const label = part === 'group' ? groupLabel(graph, node.id) : undefined
+    return [label ? { path, part, labelledBy: layerPath(graph, rootId, label.id) } : { path, part }]
+  })
+  // A collapsible's or an overlay's content shows while it is open, wherever the design hides it.
+  const content =
+    behaviour.kind === 'collapsible' || isOverlayKind(behaviour.kind)
+      ? frameOf('content')
+      : undefined
   return {
     path,
     kind: behaviour.kind,
@@ -187,7 +251,9 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
     items,
     reveal: content ? [layerPath(graph, rootId, content.id)] : panels,
     panels,
-    triggers: behaviour.kind === 'tabs' ? childPaths(frameOf('list')) : []
+    triggers: behaviour.kind === 'tabs' ? childPaths(frameOf('list')) : [],
+    options,
+    listing
   }
 }
 
@@ -207,6 +273,47 @@ export function behaviourControls(graph: SceneGraph, rootId: string): Map<string
   }
   const root = graph.getNode(rootId)
   if (root) visit(root)
+  return controls
+}
+
+/**
+ * A control as its instance draws it at rest, with what only its open overlay draws. An overlay
+ * may draw its content, and the items and controls in it, only in its Open variant, so its
+ * listing comes from `opened`, the same control found where its overlays show open, and so do
+ * the parts and texts the rest state does not draw. Its values and states stay as `designed`
+ * draws them, which is how it starts.
+ */
+function withOpenContent(designed: ControlModel, opened: ControlModel): ControlModel {
+  const either = <T>(rest: T[], open: T[]) => (rest.length > 0 ? rest : open)
+  return {
+    ...designed,
+    parts: { ...opened.parts, ...designed.parts },
+    texts: { ...opened.texts, ...designed.texts },
+    items: either(designed.items, opened.items),
+    reveal: either(designed.reveal, opened.reveal),
+    panels: either(designed.panels, opened.panels),
+    triggers: either(designed.triggers, opened.triggers),
+    options: opened.options,
+    listing: opened.listing
+  }
+}
+
+/**
+ * The controls of a root whose overlays may draw content only while open: `designed`, each
+ * control as it is drawn where it is first found, and `opened`, as they are found with every
+ * overlay shown open. A control only open content holds, such as a switch in a popover, starts
+ * as that content draws it. Both are keyed by layer path, which an overlay's variant switch keeps.
+ */
+export function openedControls(
+  designed: ReadonlyMap<string, ControlModel>,
+  opened: ReadonlyMap<string, ControlModel>
+): Map<string, ControlModel> {
+  const controls = new Map<string, ControlModel>()
+  for (const [path, control] of designed) {
+    const open = opened.get(path)
+    controls.set(path, open ? withOpenContent(control, open) : control)
+  }
+  for (const [path, control] of opened) if (!controls.has(path)) controls.set(path, control)
   return controls
 }
 

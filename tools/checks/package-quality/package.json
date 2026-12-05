@@ -15,7 +15,7 @@
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "citty": "^0.2.2",
-    "es-toolkit": "^1.52.0",
+    "es-toolkit": "^1.53.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

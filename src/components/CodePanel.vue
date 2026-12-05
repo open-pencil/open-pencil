@@ -35,9 +35,11 @@ import {
   type DesignJSXEditSession,
   type DesignJSXLayerLine
 } from '@/app/code/live-preview'
-import { codeStyling } from '@/app/code/styling'
+import { useSpecSource } from '@/app/code/spec/source'
+import { codeStyling, isStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
+import type { BlockLines } from '@/components/code-editor/layers/blocks'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
@@ -77,6 +79,11 @@ let previewedVersion: number | null = null
 let followedSelection: string | null = null
 /** Code typed since the last preview started, which the canvas does not show yet. */
 let previewDue = false
+/**
+ * Markdown typed for a spec that it refused, such as one past the spec's length limit: the panel
+ * keeps it and that spec, following nothing, until an edit of it applies.
+ */
+let heldMarkdown = false
 /**
  * Canvas edits made while code waits to render. Code replaced as a whole has no links to patch
  * them into until its preview links it again, so they are applied once more after that preview.
@@ -128,24 +135,48 @@ function writeJSX() {
 }
 const codeLayers = useCodeLayers(source)
 
+const specSource = useSpecSource(store)
+/** The source shown before a spec was selected, which the panel goes back to after it. */
+let sourceBeforeSpec: CodeSource | null = null
+/** Which layer draws each block of the spec's Markdown, linking the cursor to the canvas. */
+const specBlocks = shallowRef<readonly BlockLines[] | null>(null)
+
+/** Links the blocks of `markdown`, the spec's Markdown now, while the editor still shows it. */
+async function linkSpecBlocks(markdown: string) {
+  const links = await specSource.blockLinks(markdown)
+  if (source.value === 'markdown' && draft.value === markdown) specBlocks.value = links
+}
+
 const sourceOptions = computed(() => [
+  ...(specSource.specId.value
+    ? [{ value: 'markdown' as const, label: code.value.sourceMarkdown }]
+    : []),
   { value: 'design-jsx' as const, label: code.value.sourceDesignJSX },
   { value: 'html-css' as const, label: code.value.sourceHTML },
   { value: 'vue' as const, label: code.value.sourceVue },
   { value: 'react' as const, label: code.value.sourceReact }
 ])
-const stylingOptions = computed(() => [
-  { value: 'css', label: code.value.stylingCSS },
-  { value: 'tailwind', label: code.value.stylingTailwind }
-])
 /** Components are generated; Design JSX and HTML are edited into layers. */
 const readOnly = computed(() => source.value === 'vue' || source.value === 'react')
+/** Tailwind Variants chooses utilities by props, which components have and HTML does not. */
+const stylingOptions = computed(() => [
+  { value: 'css', label: code.value.stylingCSS },
+  { value: 'tailwind', label: code.value.stylingTailwind },
+  ...(readOnly.value
+    ? [{ value: 'tailwind-variants', label: code.value.stylingTailwindVariants }]
+    : [])
+])
+/** The styling the control shows: HTML styled with Tailwind Variants takes plain Tailwind. */
+const shownStyling = computed(() =>
+  !readOnly.value && codeStyling.value === 'tailwind-variants' ? 'tailwind' : codeStyling.value
+)
 /** A read-only document's code is read, never previewed or applied back. */
 const codeReadOnly = computed(() => readOnly.value || !resolveEditorProfile(store.state).edits)
 const editorLabel = computed(() => {
   if (source.value === 'html-css') return code.value.editorHTMLCSSLabel
   if (source.value === 'vue') return code.value.sourceVue
   if (source.value === 'react') return code.value.sourceReact
+  if (source.value === 'markdown') return code.value.sourceMarkdown
   return code.value.editorDesignLabel
 })
 /** What the empty state says each generated source shows for a selection. */
@@ -214,8 +245,12 @@ async function runPreview(version: number): Promise<void> {
   previewing += 1
   let result: { ok: true } | { ok: false; error: string }
   let previewLayers: DesignJSXLayerLine[] | null = null
+  let released = false
   try {
-    if (source.value === 'html-css') {
+    if (source.value === 'markdown') {
+      result = await previewSpecMarkdown()
+      released = result.ok && heldMarkdown
+    } else if (source.value === 'html-css') {
       result = await previewDOMCode(store, beginDOMSession(), draft.value, codeStyling.value)
     } else {
       const session = beginDesignSession()
@@ -229,6 +264,13 @@ async function runPreview(version: number): Promise<void> {
     previewing -= 1
     previewedVersion = store.state.sceneVersion
     followedSelection = selectionKey.value
+  }
+  if (released) {
+    // The held Markdown applied, so the panel catches up with what was selected meanwhile.
+    heldMarkdown = false
+    followedSelection = null
+    followSpecSelectionChange()
+    followCanvas()
   }
   if (version !== updateVersion) {
     returnCanvasEdits(edits)
@@ -302,11 +344,15 @@ async function regenerate(change: () => void): Promise<void> {
 
 function changeSource(next: CodeSource): Promise<void> | undefined {
   if (next === source.value) return
-  return regenerate(() => (source.value = next))
+  return regenerate(() => {
+    // Markdown is offered for a spec selected alone; one deselected meanwhile leaves none to show.
+    if (next === 'markdown' && !specSource.specId.value) return
+    source.value = next
+  })
 }
 
 function changeStyling(next: string): Promise<void> | undefined {
-  if (next === codeStyling.value || (next !== 'css' && next !== 'tailwind')) return
+  if (next === codeStyling.value || !isStyling(next)) return
   return regenerate(() => (codeStyling.value = next))
 }
 
@@ -319,6 +365,18 @@ let generation = 0
 function showCanvas(next: CodeSource) {
   const selected = [...store.state.selectedIds]
   followedSelection = selectionKey.value
+  if (next === 'markdown') {
+    codeLayers.showGenerated(null)
+    specSource.begin()
+    // A read finishing after another spec was selected belongs to a session gone by.
+    void specSource.read().then(async (read) => {
+      if (!read || source.value !== 'markdown' || !specSource.isCurrent(read)) return read
+      draft.value = read.markdown
+      await linkSpecBlocks(read.markdown)
+      return read
+    })
+    return
+  }
   if (next === 'design-jsx') {
     const generated = generatedDesignJSX(store.graph, selected)
     codeLayers.showGenerated(generated)
@@ -349,7 +407,13 @@ function showCanvas(next: CodeSource) {
 function followCanvas(live = false) {
   const current = source.value
   if (!editorActive.value || previewing > 0) return
+  if (current === 'markdown' && heldMarkdown) return
   if (selectionKey.value !== followedSelection) {
+    // Markdown typed for the spec being left goes to that spec before another is shown.
+    if (current === 'markdown' && previewDue) {
+      void flushSpecMarkdown().then((ok) => (ok ? followCanvas() : undefined))
+      return
+    }
     // HTML/CSS written for the last selection is kept as it was previewed.
     if (current === 'html-css' && edited.value) void commitCurrentSession()
     if (designSession.value) designSession.value = null
@@ -361,10 +425,84 @@ function followCanvas(live = false) {
   }
   // HTML/CSS someone wrote stays as written: unlike Design JSX, it has no links to patch.
   if (current === 'html-css') return
+  // A spec's Markdown changed on the canvas, by an agent, or by a collaborator comes into the
+  // editor as a minimal change, unless typing here has yet to be applied.
+  if (current === 'markdown') {
+    if (!previewDue) followSpecMarkdown()
+    return
+  }
   // A live preview leaves the scene version alone, so it is followed whatever the version.
   if (!live && store.state.sceneVersion === previewedVersion) return
   codeEditor.value?.patchFromLayers()
 }
+
+/** Applies the draft to the session's spec and links its blocks once drawn. */
+async function previewSpecMarkdown(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const markdown = draft.value
+  const applied = await specSource.apply(markdown)
+  if (!applied.ok) return applied
+  // A change made elsewhere meanwhile was kept; it shows unless more was typed since.
+  if (applied.markdown !== markdown && draft.value === markdown) draft.value = applied.markdown
+  await linkSpecBlocks(applied.markdown)
+  return { ok: true }
+}
+
+/** Applies Markdown typed and not yet applied to the spec it was typed for, at once. */
+async function flushSpecMarkdown(): Promise<boolean> {
+  updateVersion += 1
+  previewDue = false
+  const markdown = draft.value
+  previewing += 1
+  try {
+    const result = await specSource.apply(markdown)
+    if (result.ok) return true
+    // Kept with its spec rather than retried: the next edit of it is the retry.
+    heldMarkdown = true
+    status.value = 'error'
+    error.value = result.error
+    return false
+  } finally {
+    previewing -= 1
+  }
+}
+
+/** A change of the spec made elsewhere, into the editor; what is typed here stays as typed. */
+function followSpecMarkdown() {
+  void specSource.changedElsewhere().then(async (read) => {
+    if (!read || source.value !== 'markdown' || previewDue || !specSource.isCurrent(read))
+      return read
+    draft.value = read.markdown
+    await linkSpecBlocks(read.markdown)
+    return read
+  })
+}
+
+// A selected spec shows its Markdown; another selection goes back to the source shown before.
+/**
+ * Shows Markdown while a spec is selected alone and the source shown before it otherwise. The
+ * last session commits first, so this is decided by what is selected once it has, however the
+ * selection changed meanwhile.
+ */
+function followSpecSelection(): Promise<void> {
+  return regenerate(() => {
+    if (specSource.specId.value) {
+      if (source.value === 'markdown') return
+      sourceBeforeSpec = source.value
+      source.value = 'markdown'
+    } else if (source.value === 'markdown') {
+      source.value = sourceBeforeSpec ?? 'design-jsx'
+      sourceBeforeSpec = null
+    }
+  })
+}
+
+/** Follows a spec selected or deselected, unless Markdown the spec refused is held. */
+function followSpecSelectionChange() {
+  if (heldMarkdown) return
+  if (Boolean(specSource.specId.value) !== (source.value === 'markdown')) void followSpecSelection()
+}
+
+watch(() => specSource.specId.value, followSpecSelectionChange, { immediate: true })
 
 watch([() => store.state.sceneVersion, selectionKey, source, editorActive], () => followCanvas(), {
   immediate: true
@@ -405,8 +543,8 @@ watch(
         @update:model-value="changeSource"
       />
       <SegmentedControl
-        v-if="source !== 'design-jsx'"
-        :model-value="codeStyling"
+        v-if="source !== 'design-jsx' && source !== 'markdown'"
+        :model-value="shownStyling"
         :options="stylingOptions"
         :label="code.styling"
         data-test-id="code-panel-styling"
@@ -458,6 +596,8 @@ watch(
         :describe-layer="source === 'design-jsx' ? codeLayers.describe : undefined"
         :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
         @active-layers="codeLayers.markActive"
+        :completion-names="source === 'markdown' ? specSource.names : undefined"
+        :block-links="source === 'markdown' ? specBlocks : null"
       />
     </div>
 
@@ -484,7 +624,7 @@ watch(
       </span>
       <div class="flex items-center gap-1">
         <AppButton
-          v-if="edited && !codeReadOnly"
+          v-if="edited && !codeReadOnly && source !== 'markdown'"
           color="neutral"
           variant="ghost"
           size="xs"

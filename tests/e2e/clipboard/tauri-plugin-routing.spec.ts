@@ -1,7 +1,17 @@
 import type { Page } from '@playwright/test'
+import { gzipSync, strToU8 } from 'fflate'
+import { toUint8Array } from 'js-base64'
+
+import {
+  frame,
+  rectangle,
+  symbolInstance,
+  symbolMaster
+} from '@open-pencil/test-support/sketch/archive'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { layerDriver } from '#tests/helpers/canvas/layers'
 import { installTauriClipboardMock } from '#tests/helpers/tauri/clipboard-mock'
 
 type PageChildSummary = {
@@ -201,4 +211,120 @@ test('Tauri context-menu copy uses plugin clipboard fallback instead of blocked 
   await expect.poll(() => clipboard.snapshot()).toMatchObject({ text: 'Rectangle 1' })
   await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
   canvas.assertNoErrors()
+})
+
+const ONE_PIXEL_PNG = toUint8Array(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+)
+
+async function pasteFromCanvasMenu(page: Page, canvas: CanvasHelper) {
+  const box = await canvas.canvas.boundingBox()
+  if (!box) throw new Error('Canvas has no bounding box')
+  await page.mouse.click(box.x + 300, box.y + 300, { button: 'right' })
+  await page.getByTestId('context-paste').click()
+}
+
+test('Tauri paste places images copied in a file manager', async ({ page }) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  clipboard.copyFiles({
+    '/Users/designer/Pictures/photo.png': ONE_PIXEL_PNG,
+    '/Users/designer/Pictures/mark.svg':
+      '<svg width="20" height="20" viewBox="0 0 20 20"><rect width="20" height="20" fill="#f00"/></svg>'
+  })
+
+  await dispatchClipboardEvent(page, 'paste')
+
+  await expect
+    .poll(() => pageChildren(page))
+    .toEqual([
+      { name: 'photo', type: 'RECTANGLE' },
+      { name: 'mark', type: 'FRAME' }
+    ])
+  expect(await selectedCount(page)).toBe(2)
+  canvas.assertNoErrors()
+})
+
+test('Tauri paste builds layers copied in Sketch, with the symbols they use', async ({ page }) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  // What Sketch puts under its own pasteboard type: the layers' JSON, gzip-compressed, with the
+  // symbols they use apart from them.
+  const badge = symbolMaster('badge', [rectangle({ name: 'Dot' })], { name: 'Badge' })
+  clipboard.copySketch(
+    gzipSync(
+      strToU8(
+        JSON.stringify({
+          modelVersion: 182,
+          absolutePosition: { _class: 'NSValue', type: 'point', value: '{300, 200}' },
+          layers: [
+            rectangle({ name: 'Card', frame: frame(0, 0, 120, 80) }),
+            symbolInstance('badge', {}, { name: 'Badge', frame: frame(140, 0, 100, 100) })
+          ],
+          localSymbols: { badge }
+        })
+      )
+    )
+  )
+
+  // ⌘V keeps where the layers were copied, wherever the pointer is.
+  const box = await canvas.canvas.boundingBox()
+  if (!box) throw new Error('Canvas has no bounding box')
+  await page.mouse.move(box.x + 40, box.y + 40)
+
+  // Sketch puts a picture of the layers beside them, which is all the webview's event holds.
+  await page.evaluate(
+    (png) => {
+      const data = new DataTransfer()
+      data.items.add(new File([new Uint8Array(png)], 'image.png', { type: 'image/png' }))
+      window.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+      )
+    },
+    [...ONE_PIXEL_PNG]
+  )
+
+  // The symbol comes along as its component, as a paste from another document brings one.
+  await expect
+    .poll(() => pageChildren(page))
+    .toEqual([
+      { name: 'Badge', type: 'COMPONENT' },
+      { name: 'Card', type: 'RECTANGLE' },
+      { name: 'Badge', type: 'INSTANCE' }
+    ])
+  expect(await layerDriver(() => page).position('Card')).toEqual({ x: 300, y: 200 })
+  canvas.assertNoErrors()
+})
+
+test('Tauri menu Paste pastes text from elsewhere as text', async ({ page }) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  clipboard.copyText('Copied from a text editor')
+
+  await pasteFromCanvasMenu(page, canvas)
+
+  await expect
+    .poll(() => pageChildren(page))
+    .toEqual([{ name: 'Copied from a text editor', type: 'TEXT' }])
+  canvas.assertNoErrors()
+})
+
+test('Tauri menu Paste says when the clipboard holds nothing it can paste', async ({ page }) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  clipboard.copyFiles({})
+
+  await pasteFromCanvasMenu(page, canvas)
+
+  await expect(page.getByText('The clipboard holds nothing OpenPencil can paste.')).toBeVisible()
+  await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
+  expect(await pageChildren(page)).toEqual([])
+})
+
+test('Tauri paste says the clipboard is blocked when copied images cannot be read', async ({
+  page
+}) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  clipboard.copyFiles({ '/Users/designer/Pictures/locked.png': null })
+
+  await pasteFromCanvasMenu(page, canvas)
+
+  await expect(page.getByText('Clipboard access is blocked in this browser context')).toBeVisible()
+  expect(await pageChildren(page)).toEqual([])
 })

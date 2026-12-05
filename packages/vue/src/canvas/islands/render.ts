@@ -2,6 +2,7 @@ import { h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
+  HEADING_RESET,
   type ControlModel,
   type ControlRole,
   type DesignElement,
@@ -14,6 +15,7 @@ import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { wrapRole } from './controls'
 import IslandShader from './IslandShader.vue'
 import type { IslandState } from './state'
+import type { IslandTimeline } from './timeline'
 import { layerTransition } from './transition'
 
 export interface IslandRenderContext {
@@ -30,9 +32,22 @@ export interface IslandRenderContext {
    * build has not brought on or has taken off: they take no pointer or focus.
    */
   hidden?: ReadonlySet<string>
+  /** The timeline the layers' motion plays on, while a presentation plays one. */
+  timeline?: IslandTimeline
 }
 
+/** What a layer the timeline plays leaves to it: its CSS animation and its own turn. */
+const PLAYED_BY_TIMELINE = ['animation', 'transform', 'rotate']
+
 /** How a role's wrapper changes the element it wraps. */
+/** What a tag a part renders as styles of its own, cleared so the part keeps the design's look. */
+const TAG_RESETS: Readonly<Record<string, Record<string, string>>> = {
+  button: BUTTON_RESET,
+  h3: HEADING_RESET
+}
+
+const tagReset = (tag: string | undefined) => (tag ? TAG_RESETS[tag] : undefined)
+
 export interface ElementOverride {
   tag?: string
   style?: Record<string, string | undefined>
@@ -65,10 +80,12 @@ export function renderElement(
 ): VNode {
   // Omitted properties are removed, not cleared: a Reka part that renders through this element
   // sets them, and an `undefined` here would override it.
-  const omitted = new Set(override.omit)
+  const { motion } = element
+  const timeline = motion && context.timeline?.playing ? context.timeline : undefined
+  const omitted = new Set([...(override.omit ?? []), ...(timeline ? PLAYED_BY_TIMELINE : [])])
   const style = Object.fromEntries(
     Object.entries({
-      ...(override.tag === 'button' ? BUTTON_RESET : {}),
+      ...tagReset(override.tag),
       ...element.inlineStyle,
       // A layer keeps its element through a state change, so its new look eases in.
       ...layerTransition(context.transitions, path),
@@ -90,9 +107,25 @@ export function renderElement(
   ]
   const { 'data-open-pencil-node-id': _id, ...attrs } = element.attrs
   const tag = override.tag ?? element.tagName
+  // A layer with motion is handed to the timeline once it is in the page, and let go after.
+  const played =
+    timeline && motion
+      ? {
+          ref: (found: unknown) =>
+            timeline.register(path, found instanceof Element ? found : null, motion)
+        }
+      : {}
   return h(
     tag,
-    { ...attrs, ...linkProps(tag), key: path, 'data-layer': path, style, ...override.props },
+    {
+      ...attrs,
+      ...linkProps(tag),
+      key: path,
+      'data-layer': path,
+      style,
+      ...played,
+      ...override.props
+    },
     children()
   )
 }

@@ -1,4 +1,8 @@
-import type { BehaviourKind, InteractionState } from '@open-pencil/scene-graph/behaviours'
+import type {
+  BehaviourKind,
+  InteractionState,
+  ListingPart
+} from '@open-pencil/scene-graph/behaviours'
 
 import type { MotionControl } from '#vue/controls/motion'
 import type { VariantDefinitionControl } from '#vue/controls/variants'
@@ -62,6 +66,14 @@ export interface BehaviourStatesControl {
   options: VariantDefinitionControl[]
 }
 
+/** What a layer of a dropdown menu's or select's listing is. */
+export interface ListingRoleControl {
+  nodeId: string
+  /** The kind of control that lists it. */
+  kind: BehaviourKind
+  role: ListingPart | 'item'
+}
+
 export interface BehaviourControl {
   kind: BehaviourKind
   values: BehaviourValueControl[]
@@ -71,4 +83,6 @@ export interface BehaviourControl {
   transition: MotionControl | null
   /** Ids of required values and parts that are still unbound, in contract order. */
   missing: string[]
+  /** Ids of optional parts worth binding that are still unbound, such as a dialog's title. */
+  recommended: string[]
 }

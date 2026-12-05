@@ -2,6 +2,7 @@ import {
   commentsContract,
   documentToolsContract,
   documentsContract,
+  librariesContract,
   sessionContract,
   sharingContract,
   versionsContract,
@@ -55,6 +56,13 @@ export const versionTokenRoutes = {
   duplicate: write.document
 } satisfies TokenRoutesOf<typeof versionsContract>
 
+export const libraryTokenRoutes = {
+  list: read.workspace,
+  download: read.workspace,
+  createUpload: write.document,
+  publish: write.document
+} satisfies TokenRoutesOf<typeof librariesContract>
+
 export const commentTokenRoutes = {
   people: read.document,
   list: read.document,
@@ -83,8 +91,8 @@ export const sharingTokenRoutes = {
   listInvitations: read.personal,
   createInvitation: write.personal,
   revokeInvitation: write.personal,
-  // A ticket lets its holder edit, so a token that may only read gets none.
-  collaborationTicket: write.document
+  // A token that may only read gets a ticket that only views the room.
+  collaborationTicket: read.document
 } satisfies TokenRoutesOf<typeof sharingContract>
 
 export const workspaceTokenRoutes = {
@@ -128,6 +136,7 @@ export const declaredContractTokenRoute = contractTokenRoutes([
   ...declared(documentsContract, documentTokenRoutes, '/api'),
   ...declared(documentToolsContract, documentToolTokenRoutes, '/api'),
   ...declared(versionsContract, versionTokenRoutes, '/api'),
+  ...declared(librariesContract, libraryTokenRoutes, '/api'),
   ...declared(commentsContract, commentTokenRoutes, '/api'),
   ...declared(sharingContract, sharingTokenRoutes, '/api'),
   ...declared(workspacesContract, workspaceTokenRoutes, '/api'),

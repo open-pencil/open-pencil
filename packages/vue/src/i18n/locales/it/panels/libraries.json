@@ -8,11 +8,20 @@
   "manageLibraries": "Gestire le librerie",
   "manageLibrariesDescription": "Sfoglia le librerie ed esamina gli aggiornamenti disponibili in questo file.",
   "reviewLibraryUpdates": "Esamina gli aggiornamenti della libreria",
+  "libraryUpdatesAvailable": {
+    "one": "Una libreria usata da questo file ha un aggiornamento",
+    "many": "{count} librerie usate da questo file hanno aggiornamenti"
+  },
   "enableLibrary": "Abilita libreria",
   "disableLibrary": "Disabilita libreria",
   "noLibraries": "Nessuna libreria pubblicata",
-  "libraryAssetCount": "{count} risorse",
+  "libraryAssetCount": {
+    "one": "{count} risorsa",
+    "many": "{count} risorse"
+  },
+  "libraryLicense": "Licenza {license}",
   "libraryInstanceCount": "Istanze: {count}",
+  "libraryChangeCount": "Modifiche: {count}",
   "libraryUpdateAvailable": "Aggiornamento disponibile",
   "applyLibraryUpdate": "Applica aggiornamento",
   "browseLibraries": "Sfoglia le librerie",
@@ -42,6 +51,7 @@
   "publishingLibrary": "Pubblicazione...",
   "publishLibraryHelp": "Pubblica i componenti, gli stili e le variabili di questo file come revisione immutabile.",
   "libraryId": "Identificativo della libreria",
+  "libraryIdTaken": "Un altro file pubblica la libreria di questo file. Assegnagli un ID tutto suo.",
   "libraryName": "Nome della libreria",
   "revisionDescription": "Descrizione della revisione",
   "libraryPublishFailed": "Impossibile pubblicare la libreria",
@@ -57,7 +67,11 @@
   "cancel": "Annulla",
   "localLibraries": "Locale",
   "storageLibraries": "Archiviazione",
+  "workspaceLibraries": "Area di lavoro",
   "storageNotConfigured": "Lo spazio di archiviazione non è configurato",
   "storageLibrariesUnavailable": "Questo provider di archiviazione non supporta le librerie",
+  "workspaceLibrariesUnavailable": "Apri un documento da un’area di lavoro Cloud per usarne le librerie",
+  "communityLibraries": "Comunità",
+  "communityLibrariesDescription": "Pubblicate dalla galleria di OpenPencil Cloud per qualsiasi documento. Le nuove versioni pubblicate dalla galleria compaiono come aggiornamenti.",
   "preferLibrary": "Preferisci questa libreria"
 }

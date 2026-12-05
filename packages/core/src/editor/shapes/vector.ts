@@ -1,10 +1,11 @@
 import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
-import { computeAccurateBounds } from '#core/vector'
 
 export type CreateShape = (
   type: 'VECTOR',
@@ -46,7 +47,10 @@ export function createVectorFromNetwork(
     })),
     regions: local.regions
   }
-  const nodeId = createShape('VECTOR', bounds.x, bounds.y, bounds.width, bounds.height, parentId)
-  ctx.graph.updateNode(nodeId, { ...style, vectorNetwork })
-  return nodeId
+  // One step: the layer as created with its path, so redo brings both back.
+  return recordEdit(ctx, { label: 'Create vector', selection: 'keep' }, () => {
+    const nodeId = createShape('VECTOR', bounds.x, bounds.y, bounds.width, bounds.height, parentId)
+    ctx.graph.updateNode(nodeId, { ...style, vectorNetwork })
+    return nodeId
+  })
 }

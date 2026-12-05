@@ -15,6 +15,13 @@ import {
   TRANSPARENT
 } from '@open-pencil/scene-graph/constants'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
+import {
+  createShaderEffect,
+  type ShaderComponent,
+  type ShaderPreset
+} from '@open-pencil/scene-graph/shaders'
+
+import { shaderPresetInput } from './paints'
 
 export type EffectColor = string | Color
 
@@ -220,4 +227,31 @@ export function texture(options: TextureEffectOptions = {}): Effect {
     visible: options.visible ?? true,
     texture: params
   }
+}
+
+/** A Shader effect, carrying its preset until the layer it is on stores it. */
+export interface ShaderEffectValue extends Effect {
+  shaderPreset: ShaderPreset
+}
+
+/** Whether an effect value came from {@link shaderEffect}. */
+export function isShaderEffectValue(value: Effect): value is ShaderEffectValue {
+  return 'shaderPreset' in value
+}
+
+export interface ShaderEffectOptions {
+  visible?: boolean
+}
+
+/**
+ * An effect that draws the layer through a shader from the `shaders` library that changes what it
+ * is given, such as `shaderEffect([{ type: 'WaveDistortion' }])`.
+ */
+export function shaderEffect(
+  preset: ShaderPreset | ShaderComponent[],
+  options: ShaderEffectOptions = {}
+): ShaderEffectValue {
+  const parsed = shaderPresetInput('shaderEffect', preset)
+  const { effect } = createShaderEffect(parsed)
+  return { ...effect, visible: options.visible ?? true, shaderPreset: parsed }
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { TextCase } from '@open-pencil/scene-graph'
+import type { TextCase, TextListType } from '@open-pencil/scene-graph'
 import { MIXED, type MixedValue } from '@open-pencil/vue/controls/node-props'
 import type { FontFeatureSections } from '@open-pencil/vue/controls/typography'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -12,13 +12,13 @@ import { openSettingsDialog } from '@/app/settings/dialog'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import FontPicker from '@/components/font-picker/FontPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
+import LinkField from '@/components/links/LinkField.vue'
 import SharedStyleField from '@/components/properties/shared-style/SharedStyleField.vue'
 import DecorationSettings from '@/components/properties/typography/DecorationSettings.vue'
 import FontAxisField from '@/components/properties/typography/FontAxisField.vue'
 import FontFeaturesPopover from '@/components/properties/typography/FontFeaturesPopover.vue'
 import LetterSpacingField from '@/components/properties/typography/LetterSpacingField.vue'
 import LineHeightField from '@/components/properties/typography/LineHeightField.vue'
-import LinkField from '@/components/properties/typography/LinkField.vue'
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import LeftToRight from '@/components/ui/direction/LeftToRight.vue'
@@ -26,6 +26,7 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
+import PanelToolbar from '@/components/ui/panel/PanelToolbar.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
@@ -72,7 +73,8 @@ function textCaseOptions(sections: FontFeatureSections | null) {
 const listOptions = computed(() => [
   { value: 'NONE', label: panels.value.listNone },
   { value: 'UNORDERED', label: panels.value.listBulleted },
-  { value: 'ORDERED', label: panels.value.listNumbered }
+  { value: 'ORDERED', label: panels.value.listNumbered },
+  { value: 'CHECKLIST', label: panels.value.listChecklist }
 ])
 const paragraphFields = computed(
   () =>
@@ -294,11 +296,7 @@ function decorated(value: MixedValue<string>): boolean {
           class="mb-3"
           :ui="{ container: 'flex-row gap-1.5' }"
         >
-          <div
-            class="inline-flex items-center gap-0.5 rounded bg-panel-field p-0.5 hover:bg-panel-field-hover"
-            role="toolbar"
-            :aria-label="panels.textFormatting"
-          >
+          <PanelToolbar :label="panels.textFormatting">
             <IconButton
               :label="`${menu.bold} (${appMenuShortcutLabel('text.bold')})`"
               size="xs"
@@ -331,7 +329,7 @@ function decorated(value: MixedValue<string>): boolean {
             >
               <icon-lucide-strikethrough class="size-3.5" />
             </IconButton>
-          </div>
+          </PanelToolbar>
         </PanelFieldGroup>
 
         <DecorationSettings
@@ -409,12 +407,16 @@ function decorated(value: MixedValue<string>): boolean {
                 :options="listOptions"
                 :label="panels.listStyle"
                 data-property="list-style"
-                @change="ctx.actions.setListType($event as 'NONE' | 'ORDERED' | 'UNORDERED')"
+                @change="ctx.actions.setListType($event as TextListType)"
               >
                 <template #option="{ option }">
                   <icon-lucide-list v-if="option.value === 'UNORDERED'" class="size-3.5" />
                   <icon-lucide-list-ordered
                     v-else-if="option.value === 'ORDERED'"
+                    class="size-3.5"
+                  />
+                  <icon-lucide-list-todo
+                    v-else-if="option.value === 'CHECKLIST'"
                     class="size-3.5"
                   />
                   <icon-lucide-minus v-else class="size-3.5" />

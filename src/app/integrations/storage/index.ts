@@ -10,7 +10,11 @@ export { defineStorageProvider, StorageProviderRegistry } from './registry'
 export { createS3StorageAdapter } from './s3/adapter'
 export type { S3StorageAdapter } from './s3/adapter'
 export type { S3CompatibleConfig, S3ConnectionResult } from './s3/types'
-export { StorageRevisionConflictError, StorageUnavailableError } from './errors'
+export {
+  StorageDocumentInTrashError,
+  StorageRevisionConflictError,
+  StorageUnavailableError
+} from './errors'
 export {
   DEFAULT_STORAGE_PROFILE,
   sameStorageDocument,

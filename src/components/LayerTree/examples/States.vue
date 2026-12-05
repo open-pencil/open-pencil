@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { noop } from 'es-toolkit'
+
 import type { NodeType, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import type { LayerNode, LayerOutline } from '@open-pencil/vue/primitives/LayerTree'
@@ -16,10 +18,6 @@ import { provideLayerTreeUI } from '@/components/LayerTree/ui'
 const { adjacent = false } = defineProps<{ adjacent?: boolean }>()
 
 provideLayerTreeUI(() => undefined)
-
-function noop() {
-  return undefined
-}
 
 const actions: LayerTreeItemActions = {
   select: noop,

@@ -212,6 +212,16 @@ const metadata = (document: CloudDocumentRow) =>
           <Tip v-if="document.permission === 'view'" :label="t.homeViewOnlyTip">
             <icon-lucide-eye class="size-3" role="img" :aria-label="t.viewOnly" />
           </Tip>
+          <Tip
+            v-if="document.libraryName"
+            :label="t.homeLibraryTip({ name: document.libraryName })"
+          >
+            <icon-lucide-library
+              class="size-3 text-component"
+              role="img"
+              :aria-label="t.homeLibraryTip({ name: document.libraryName })"
+            />
+          </Tip>
           <Tip v-if="document.shared" :label="t.homeSharedTip">
             <icon-lucide-users class="size-3" role="img" :aria-label="t.homeShared" />
           </Tip>

@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import type { Chat } from '@ai-sdk/vue'
-import type { UIMessage } from 'ai'
-import { computed, provide, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onActivated, onMounted, provide, useTemplateRef, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -10,18 +8,13 @@ import { isAttachableImageFile, revokeImagePreviewURL } from '@/app/ai/attachmen
 import { useChatContext } from '@/app/ai/chat/compaction/limits'
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { useChatCompaction } from '@/app/ai/chat/compaction/use'
+import { documentChat, provideDocumentChat } from '@/app/ai/chat/document'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
-import {
-  clearQueuedMessages,
-  enqueueMessage,
-  queuedMessages,
-  removeQueuedMessage,
-  takeNextMessage
-} from '@/app/ai/chat/queue'
 import { leadingCommand, type LeadingCommand } from '@/app/ai/chat/references/command'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
+import { useChatSuggestions } from '@/app/ai/chat/suggestions/use'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
 import { ModelQuestionUnsupportedError } from '@/app/ai/models/ask'
@@ -35,18 +28,16 @@ import {
 import { useChatReview } from '@/app/ai/review/use'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { cloudBillingURL } from '@/app/cloud/integration'
-import { getActiveEditorStore, getActiveEditorStoreOrNull } from '@/app/editor/active-store'
+import { useEditorStore } from '@/app/editor/active-store'
 import { useDateFormat } from '@/app/i18n/date'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { openExternalLink, toast } from '@/app/shell/ui'
-import { activeTab } from '@/app/tabs'
 import ChatContextMeter from '@/components/chat/ChatContextMeter.vue'
 import ChatContextWarning from '@/components/chat/ChatContextWarning.vue'
 import ChatCreditBalance from '@/components/chat/ChatCreditBalance.vue'
 import ChatFollowAgentsToggle from '@/components/chat/ChatFollowAgentsToggle.vue'
 import ChatHistory from '@/components/chat/ChatHistory.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
-import ChatPermissionDialog from '@/components/chat/ChatPermissionDialog.vue'
 import ChatProviderSetup from '@/components/chat/ChatProviderSetup.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
@@ -59,25 +50,27 @@ import { useImageDrop } from '@/components/ui/drop/useImageDrop'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 
-const {
-  isConfigured,
-  ensureChat,
-  compactAgent,
-  history,
-  chatFailure,
-  clearChatFailure,
-  providerID
-} = useAIChat()
+const { isConfigured, providerID } = useAIChat()
+/**
+ * The chat of this tab's document, which outlives the panel: a reply goes on while another tab is
+ * in front, and this panel picks it up again when the tab comes back.
+ */
+const store = useEditorStore()
+const documentChatState = documentChat(store)
+provideDocumentChat(documentChatState)
+const { history, session, queue, chat } = documentChatState
+const { ensureChat } = history
+const { compactAgent, failure: chatFailure, clearFailure: clearChatFailure } = session
+const { queuedMessages, removeQueuedMessage, enqueueMessage, takeNextMessage } = queue
 const ai = useMessages('ai')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
-const chat = shallowRef<Chat<UIMessage> | null>(null)
 const compaction = useChatCompaction({ chat, ensureChat, flush: history.flush, compactAgent })
 const review = useChatReview({
   chat,
   ensureChat,
-  store: getActiveEditorStoreOrNull,
+  store: () => store,
   generation: () => viewGeneration,
   flush: history.flush
 })
@@ -86,7 +79,7 @@ const submission = useChatSubmission({
   ensureChat,
   flush: history.flush,
   clearFailure: clearChatFailure,
-  getEditor: getActiveEditorStore,
+  getEditor: () => store,
   messages: computed(() => ({
     openSettings: ai.value.openProviderSettingsAction,
     requestFailed: ai.value.chatRequestFailed,
@@ -110,7 +103,9 @@ const submission = useChatSubmission({
 const chatInput = useTemplateRef<{
   restoreDraft: (submission: ChatSubmission) => void
   dropFiles: (files: File[]) => void
+  writeDraft: (text: string) => void
 }>('chatInput')
+const suggestions = useChatSuggestions()
 const panel = useTemplateRef<HTMLElement>('panel')
 // Images dropped anywhere on the chat go to the composer, when there is one to take them.
 const { dragging: draggingImages } = useImageDrop(panel, {
@@ -126,14 +121,29 @@ let viewGeneration = 0
  * next.
  */
 async function submitMessage(message: ChatSubmission) {
+  // Counted on the document, so a panel shown again meanwhile sends nothing ahead of it.
+  documentChatState.pending.sends++
+  let completed = false
+  try {
+    completed = await sendMessage(message)
+  } finally {
+    documentChatState.pending.sends--
+    // What waits goes next once this went through, as after a reply that ended while the send was
+    // still finishing with no panel shown to see it end; a failed one, such as a review the next
+    // message builds on, keeps it waiting.
+    if (completed) sendWaitingOnShow()
+  }
+}
+
+/** Whether the message went through: sent, or its review or compaction done. */
+async function sendMessage(message: ChatSubmission): Promise<boolean> {
   const generation = viewGeneration
   const reviewAsk = reviewCommand(message)
   if (reviewAsk) {
     const reviewed = await review.review({ focus: reviewAsk.rest, references: message.images })
     if (!reviewed && generation === viewGeneration) chatInput.value?.restoreDraft(message)
     else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
-    if (reviewed && status.value === 'ready') sendNextQueued()
-    return
+    return reviewed
   }
   const command = compactCommand(message)
   if (command) {
@@ -142,12 +152,12 @@ async function submitMessage(message: ChatSubmission) {
       instructions: command.rest || undefined
     })
     if (!compacted && generation === viewGeneration) chatInput.value?.restoreDraft(message)
-    if (compacted && status.value === 'ready') sendNextQueued()
-    return
+    return compacted
   }
-  if (await submission.submit(message)) return
+  if (await submission.submit(message)) return true
   if (generation === viewGeneration) chatInput.value?.restoreDraft(message)
   else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
+  return false
 }
 // Restoring local history must not open a provider connection or read credentials.
 void history.initialize().catch(() => {
@@ -259,20 +269,19 @@ const historyOptions = computed(() => {
   if (current && !rows.some((row) => row.id === current.id)) rows.unshift(current)
   return rows.map((conversation) => ({
     ...conversation,
-    available: conversation.documentId === chatDocumentId(getActiveEditorStore())
+    available: conversation.documentId === chatDocumentId(store)
   }))
 })
 const agentHistoryReadOnly = computed(
   () => history.agentReadOnly.value && (!chat.value || history.chatEnded.value)
 )
-/** Set while the conversation changes, so stopping its reply does not send what waits. */
-let queueHeld = false
 async function historyAction(action: () => Promise<unknown>) {
   const generation = ++viewGeneration
   const left = history.current.value?.id
   let switched = false
   submission.cancel()
-  queueHeld = true
+  // Held on the document, so stopping the reply sends nothing, nor does a panel shown meanwhile.
+  documentChatState.pending.switching = true
   try {
     await chat.value?.stop()
     await action()
@@ -280,13 +289,13 @@ async function historyAction(action: () => Promise<unknown>) {
   } catch {
     toast.error(ai.value.chatHistoryFailed)
   } finally {
-    queueHeld = false
+    documentChatState.pending.switching = false
     if (generation === viewGeneration) {
       // Waiting messages belong to the conversation that was left, which a switch failing part
       // way, after it opened another, has left too; a switch that failed before keeps them.
       if (switched || history.current.value?.id !== left) {
         chat.value = null
-        clearQueuedMessages()
+        queue.clearQueuedMessages()
       } else if (status.value === 'ready') {
         // The stopped reply may have ended while the switch held the queue, which then waits
         // for no reply to end.
@@ -382,8 +391,8 @@ function sendNextQueued() {
   if (next) void submitMessage(next)
 }
 watch(status, (now, before) => {
-  if (now !== 'ready' || before === 'ready' || queueHeld) return
-  sendNextQueued()
+  if (now !== 'ready' || before === 'ready') return
+  sendWaitingOnShow()
 })
 const showContinue = computed(() => {
   if (history.readOnly.value || agentHistoryReadOnly.value) return false
@@ -437,11 +446,11 @@ function failureAction(failedId: string | undefined): { label: string; run: () =
     ? { label: ai.value.openProviderSettingsAction, run: () => openSettingsDialog('ai') }
     : { label: ai.value.retryRequest, run: () => retryFailed(failedId) }
 }
+// The document reopening or loading again, as after a reload of its file; the panel belongs to
+// this tab, so another tab coming to the front unmounts it instead and leaves the chat running.
 watch(
-  () => [activeTab.value?.id, activeTab.value?.store.state.preparation] as const,
-  async ([tabId, preparation], [previousTabId]) => {
-    // Another tab's waiting messages never go to this one, even one that opens still preparing.
-    if (tabId !== previousTabId) clearQueuedMessages()
+  () => store.state.preparation,
+  async (preparation) => {
     if (preparation) {
       viewGeneration++
       submission.cancel()
@@ -450,7 +459,6 @@ watch(
     const generation = ++viewGeneration
     const conversationId = history.current.value?.id
     submission.cancel()
-    if (tabId !== previousTabId) chat.value = null
     try {
       await history.initialize()
     } catch {
@@ -466,6 +474,17 @@ watch(
     }
   }
 )
+
+/**
+ * Sends what waits once nothing holds it: a reply that ended while the tab was in the back, or
+ * while a send was still finishing. A message still being sent keeps its place ahead of them.
+ */
+function sendWaitingOnShow() {
+  const { switching, sends } = documentChatState.pending
+  if (status.value === 'ready' && !switching && sends === 0) sendNextQueued()
+}
+onMounted(sendWaitingOnShow)
+onActivated(sendWaitingOnShow)
 
 function handleStop() {
   submission.stop()
@@ -543,6 +562,8 @@ function handleStop() {
           :compacting="compaction.compacting.value"
           :reviewing="review.reviewing.value"
           :reviews-actionable="reviewReady"
+          :suggestions="chatInput ? suggestions : []"
+          @suggest="(text) => chatInput?.writeDraft(text)"
           @remove-queued="removeQueuedMessage"
           @fix-review="fixReview"
           :nodes-live="!history.readOnly.value"
@@ -613,8 +634,6 @@ function handleStop() {
         @interrupt="handleStop"
         @error="toast.error"
       />
-
-      <ChatPermissionDialog />
     </template>
   </div>
 </template>

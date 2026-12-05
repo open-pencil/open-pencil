@@ -1,3 +1,5 @@
+import { pick } from 'es-toolkit/object'
+
 import { CONSTRAINT_PARENT_TYPES } from './constraints'
 import { getNodeLocalMatrix } from './coordinate'
 import {
@@ -8,6 +10,7 @@ import {
   copyStrokes,
   scaleGeometryPaths
 } from './copy'
+import { computeAccurateBounds } from './cubic'
 import { groupFitChanges } from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
 import Matrix, { type Mat3 } from './matrix'
@@ -22,24 +25,24 @@ import type { ConstraintType, DerivedTextGlyph, SceneNode, Stroke, VectorNetwork
  * geometry that must scale with the node, and textPathBox is the layout box the
  * glyphs were reflowed against.
  */
-export type ResizeSnapshot = Pick<
-  SceneNode,
-  | 'type'
-  | 'x'
-  | 'y'
-  | 'width'
-  | 'height'
-  | 'flipX'
-  | 'flipY'
-  | 'vectorNetwork'
-  | 'fillGeometry'
-  | 'strokeGeometry'
-  | 'derivedTextGlyphs'
-  | 'strokes'
-  | 'textPathData'
-  | 'textPathBox'
->
+const RESIZE_SNAPSHOT_FIELDS = [
+  'type',
+  'x',
+  'y',
+  'width',
+  'height',
+  'flipX',
+  'flipY',
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'derivedTextGlyphs',
+  'strokes',
+  'textPathData',
+  'textPathBox'
+] as const satisfies readonly (keyof SceneNode)[]
 
+export type ResizeSnapshot = Pick<SceneNode, (typeof RESIZE_SNAPSHOT_FIELDS)[number]>
 interface ResizeGraph {
   readonly rootId: string
   getNode(id: string): SceneNode | undefined
@@ -329,6 +332,31 @@ export function scaledGeometryChanges(
   return changes
 }
 
+/**
+ * A layer's geometry resized from `from` to `width` by `height`, as Figma's resize does. A side
+ * that goes to zero keeps the path along it, and a vector side already at zero scales from its
+ * path's own extent, so sizing the layer again gets the shape back.
+ */
+export function resizedGeometryChanges(
+  node: SceneNode,
+  from: Pick<Rect, 'width' | 'height'>,
+  width: number,
+  height: number
+): Partial<SceneNode> {
+  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+  const bounds =
+    network && (from.width <= 0 || from.height <= 0) ? computeAccurateBounds(network) : null
+  const fromWidth = from.width > 0 ? from.width : (bounds?.width ?? 0)
+  const fromHeight = from.height > 0 ? from.height : (bounds?.height ?? 0)
+  return scaledGeometryChanges(
+    node,
+    fromWidth,
+    fromHeight,
+    width || fromWidth,
+    height || fromHeight
+  )
+}
+
 /** Copies of the geometry a resize may change, as the snapshot held it before the resize. */
 function snapshotGeometry(orig: ResizeSnapshot): Partial<SceneNode> {
   return {
@@ -361,9 +389,19 @@ function constrainedGeometryChanges(
   return scalesGeometry(orig, current) ? snapshotGeometry(orig) : {}
 }
 
+/**
+ * A node's resize state holding its own geometry rather than copies of it. It stays the state the
+ * resize began from only while nothing edits that geometry in place, as a resize plan does not:
+ * it writes new paths and outlines.
+ */
+export function sharedResizeSnapshot(node: SceneNode): ResizeSnapshot {
+  return pick(node, RESIZE_SNAPSHOT_FIELDS)
+}
+
 export function collectResizeDescendants(
   graph: ResizeGraph,
-  rootId: string
+  rootId: string,
+  snapshot: (node: SceneNode) => ResizeSnapshot = createResizeSnapshot
 ): Map<string, ResizeSnapshot> | null {
   const root = graph.getNode(rootId)
   if (!root || !CONSTRAINT_CONTAINER_TYPES.has(root.type)) return null
@@ -375,7 +413,7 @@ export function collectResizeDescendants(
     for (const childId of parent.childIds) {
       const child = graph.getNode(childId)
       if (!child) continue
-      snapshots.set(childId, createResizeSnapshot(child))
+      snapshots.set(childId, snapshot(child))
       collect(childId)
     }
   }

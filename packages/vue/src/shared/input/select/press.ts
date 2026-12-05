@@ -1,7 +1,9 @@
 import {
   canvasRootId,
   editedBlurRamp,
+  hasShaderHandles,
   editedGradient,
+  editedMesh,
   resolveEditorProfile,
   type Editor
 } from '@open-pencil/core'
@@ -12,6 +14,8 @@ import { tryStartConnectorEndDrag } from '#vue/shared/input/connector/end'
 import { tryStartConnectorLineDrag } from '#vue/shared/input/connector/line'
 import { tryStartGradientDrag } from '#vue/shared/input/gradient'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
+import { tryStartMeshDrag } from '#vue/shared/input/mesh'
+import { drawnGrip, restingPoint } from '#vue/shared/input/motion'
 import { tryStartSelectionResize } from '#vue/shared/input/resize/selection'
 import { tryStartResize } from '#vue/shared/input/resize/start'
 import { tryStartScale } from '#vue/shared/input/scale'
@@ -22,6 +26,7 @@ import {
   pressSelects,
   selectionIsLocked
 } from '#vue/shared/input/select/move'
+import { tryStartShaderDrag } from '#vue/shared/input/shader'
 import { tryStartShapeHandleDrag } from '#vue/shared/input/shape-handles'
 import { createSlidesDrag, selectionIsSlides } from '#vue/shared/input/slides/drag'
 import { tryStartStickyScale } from '#vue/shared/input/sticky/scale'
@@ -53,7 +58,7 @@ function startMarquee(cx: number, cy: number, editor: Editor, setDrag: (d: DragS
 }
 
 /**
- * Starts dragging a gradient handle, or else the selection's corner radius, resize, or rotation
+ * Starts dragging a gradient or mesh handle, or else the selection's corner radius, resize, or rotation
  * handles. A layer's label takes the press before rotation but after resizing, as in Figma; a
  * read-only document has no handles.
  */
@@ -71,10 +76,14 @@ function tryStartHandleDrag(
   if (resolveEditorProfile(editor.state).layerEdits !== 'all') return false
   if (tryStartGradientDrag(editor, sx, sy, setDrag)) return true
   if (tryStartBlurRampDrag(editor, sx, sy, setDrag)) return true
-  // An open gradient's or blur's handles replace the layer's selection handles, which then do not
-  // respond.
+  if (tryStartMeshDrag(editor, sx, sy, setDrag)) return true
+  if (tryStartShaderDrag(editor, sx, sy, setDrag)) return true
+  // An open gradient's, mesh's, blur's, or shader's handles replace the layer's selection handles,
+  // which then do not respond.
   if (editedGradient(editor.graph, editor.state.gradientEdit)) return false
+  if (editedMesh(editor.graph, editor.state.meshEdit)) return false
   if (editedBlurRamp(editor.graph, editor.state.blurRampEdit)) return false
+  if (hasShaderHandles(editor.graph, editor.state.shaderEdit)) return false
   if (tryStartShapeHandleDrag(editor, sx, sy, altKey, setDrag)) return true
   if (tryStartConnectorEndDrag(editor, sx, sy, setDrag)) return true
   if (tryStartConnectorLineDrag(editor, cx, cy, sx, sy, setDrag)) return true
@@ -85,15 +94,43 @@ function tryStartHandleDrag(
     return true
   }
   // A multi-selection resizes from its bounds' handles, the only ones it draws.
-  const resizeDrag =
-    editor.state.selectedIds.size > 1
-      ? tryStartSelectionResize(cx, cy, editor)
-      : tryStartResize(cx, cy, editor)
+  if (editor.state.selectedIds.size > 1) {
+    const resizeDrag = tryStartSelectionResize(cx, cy, editor)
+    if (resizeDrag) {
+      setDrag(resizeDrag)
+      return true
+    }
+    return !hitTestLabel(cx, cy, fns) && tryStartRotation(cx, cy)
+  }
+  return tryStartLayerTransform(cx, cy, editor, fns, tryStartRotation, setDrag)
+}
+
+/**
+ * Starts resizing or turning the one selected layer from a handle. On an open Motion timeline
+ * the handles are drawn where the timeline moves the layer, so the press is read where the layer
+ * rests, and the layer's motion is held while the drag runs, to key what it ends as.
+ */
+function tryStartLayerTransform(
+  cx: number,
+  cy: number,
+  editor: Editor,
+  fns: HitTestFns,
+  tryStartRotation: (cx: number, cy: number) => boolean,
+  setDrag: (d: DragState) => void
+): boolean {
+  const [id] = [...editor.state.selectedIds]
+  if (!id) return false
+  const at = restingPoint(editor, id, { x: cx, y: cy })
+  const grip = drawnGrip(editor, id, { x: cx, y: cy })
+  const resizeDrag = tryStartResize(at.x, at.y, editor)
   if (resizeDrag) {
+    editor.holdLayerMotion(resizeDrag.nodeId, grip)
     setDrag(resizeDrag)
     return true
   }
-  return !hitTestLabel(cx, cy, fns) && tryStartRotation(cx, cy)
+  if (hitTestLabel(cx, cy, fns) || !tryStartRotation(at.x, at.y)) return false
+  editor.holdLayerMotion(id, grip)
+  return true
 }
 
 /**

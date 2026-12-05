@@ -1,6 +1,7 @@
 import { commentsContract, sharedCommentsContract } from './comments'
 import { communityContract } from './community'
 import { documentsContract } from './documents'
+import { librariesContract } from './libraries'
 import { publicSharingContract, sharingContract } from './sharing'
 import { documentToolsContract } from './tools'
 import { versionsContract } from './versions'
@@ -18,6 +19,7 @@ export {
 export { commentsContract, sharedCommentsContract } from './comments'
 export { communityContract } from './community'
 export { documentsContract } from './documents'
+export { librariesContract } from './libraries'
 export { billingContract, servicesContract } from './services'
 export {
   dailyUsageSchema,
@@ -34,6 +36,7 @@ export { sessionContract, workspacesContract } from './workspaces'
 export {
   CLOUD_API_ERROR_STATUS,
   DOCUMENT_ERRORS,
+  LIBRARY_ERRORS,
   cloudAPIErrorBodySchema,
   type CloudAPIErrorCode
 } from './errors'
@@ -50,6 +53,7 @@ export const cloudAPIContract = {
   documents: documentsContract,
   documentTools: documentToolsContract,
   versions: versionsContract,
+  libraries: librariesContract,
   comments: commentsContract,
   sharing: sharingContract,
   workspaces: workspacesContract,

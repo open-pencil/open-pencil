@@ -16,13 +16,13 @@ import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { focusStyles } from '@open-pencil/theme'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
 import { nodeIcon } from '@/components/icons'
-import LibraryManagerDialog from '@/components/libraries/LibraryManagerDialog.vue'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogRoot, useDialogUI } from '@/components/ui/dialog'
@@ -75,12 +75,10 @@ const commands = useMessages('commands')
 const query = ref('')
 const assetView = ref<AssetView>('grid')
 const detailsOpen = ref(false)
-const {
-  open: librariesOpen,
-  initialSection: libraryInitialSection,
-  updateCount: libraryUpdateCount,
-  openManager: openLibraries
-} = useLibraryEntry(editor, libraryService)
+const { updateCount: libraryUpdateCount, openManager: openLibraries } = useLibraryEntry(
+  editor,
+  libraryService
+)
 const selectedAssetId = ref<string | null>(null)
 const previewBlob = shallowRef<Blob | null>(null)
 const previewURL = useObjectUrl(previewBlob)
@@ -222,6 +220,7 @@ watch(selectedAsset, (asset) => {
 })
 
 onMounted(() => {
+  followWorkspaceLibraries(editor, libraryService)
   void libraryService.refresh(editor)
 })
 
@@ -427,30 +426,31 @@ async function insertSelectedAsset() {
                     assetView === 'grid' ? ASSET_GRID_THUMBNAIL_SIZE : ASSET_LIST_THUMBNAIL_SIZE
                   "
                 />
+                <!-- A library asset without a drawn thumbnail keeps the box, with its kind's icon. -->
                 <AssetThumbnail
-                  v-else-if="asset.thumbnail"
-                  :png="asset.thumbnail"
+                  v-else
+                  :png="asset.thumbnail ?? undefined"
                   :alt="`${asset.name} preview`"
                   :size="
                     assetView === 'grid' ? ASSET_GRID_THUMBNAIL_SIZE : ASSET_LIST_THUMBNAIL_SIZE
                   "
-                />
-                <component
-                  :is="nodeIcon(asset.node)"
-                  v-else
-                  class="size-4 shrink-0 text-component"
-                  aria-hidden="true"
-                />
+                >
+                  <component :is="nodeIcon(asset.node)" class="size-4 text-component" />
+                </AssetThumbnail>
                 <span :class="assetView === 'grid' ? 'w-full min-w-0' : 'min-w-0 flex-1'">
                   <span class="flex min-w-0 items-center gap-1">
+                    <!-- An icon before the name, not a word after it, so a long name keeps its room. -->
+                    <Tip v-if="asset.sourceLibraryKey" :label="libraryMessages.assetLibraryBadge">
+                      <span
+                        data-test-id="asset-library-badge"
+                        role="img"
+                        :aria-label="libraryMessages.assetLibraryBadge"
+                        class="flex shrink-0 text-component"
+                      >
+                        <icon-lucide-library class="size-3" />
+                      </span>
+                    </Tip>
                     <span data-test-id="asset-name" class="truncate">{{ asset.name }}</span>
-                    <span
-                      v-if="asset.sourceLibraryKey"
-                      data-test-id="asset-library-badge"
-                      class="shrink-0 rounded bg-component/15 px-1 py-px text-4xs font-medium text-component uppercase"
-                    >
-                      {{ libraryMessages.assetLibraryBadge }}
-                    </span>
                   </span>
                   <span
                     v-if="assetView === 'list' && asset.variants.length > 0"
@@ -540,8 +540,6 @@ async function insertSelectedAsset() {
         </template>
       </AppPlaceholder>
     </div>
-
-    <LibraryManagerDialog v-model="librariesOpen" :initial-section="libraryInitialSection" />
 
     <AppDialogRoot
       v-if="shownAsset"

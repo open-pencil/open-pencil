@@ -40,13 +40,24 @@ export interface EditorRestrictions {
 }
 
 /**
+ * The clock preview plays its frames' timelines on, in seconds of `performance.now()`: when they
+ * started, and the moment they were paused at, if they are.
+ */
+export interface PreviewMotion {
+  startedAt: number
+  pausedAt: number | null
+  /** Whether timelines that wait to be started play too, as they do once preview restarts them. */
+  started: boolean
+}
+
+/**
  * What a canvas shows: the design being edited, the design running as a preview whose controls
  * respond to the pointer, or a deck being presented, whose canvas draws what `scene` gives for the
  * moment it draws. Each pane has its own.
  */
 export type CanvasView =
   | { id: 'edit' }
-  | { id: 'play'; revision: number }
+  | { id: 'play'; revision: number; motion: PreviewMotion }
   | { id: 'present'; scene: () => PlayerScene }
 
 /**
@@ -64,9 +75,10 @@ export interface EditorProfile {
   editChrome: boolean
   /**
    * The run of layers that hold controls as live components, and of animated shaders; a new
-   * revision starts them afresh. Null while layers draw as designed.
+   * revision starts them afresh. Its motion is the clock frames' timelines play on. Null while
+   * layers draw as designed.
    */
-  live: { revision: number } | null
+  live: { revision: number; motion: PreviewMotion } | null
   /** Whether the editor's panels stay beside a canvas shown on its own. */
   panels: boolean
   /** The view leaving this one returns to, as Escape does, or null when there is none. */
@@ -114,6 +126,8 @@ export interface EditorProfile {
   rulers: boolean
   /** Whether the document is a deck, worked on slide by slide from a filmstrip in place of pages. */
   filmstrip: boolean
+  /** Whether the canvas offers a minimap of the page; a deck moves slide by slide instead. */
+  minimap: boolean
   /**
    * Whether the side panels start open: a design's do, while a board starts on the canvas alone,
    * as FigJam shows it, with the panels a click away.

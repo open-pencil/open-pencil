@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { delay } from 'es-toolkit'
-import type { Plugin } from 'vite'
+import type { Connect, Plugin } from 'vite'
 
 import { serializeDisabledTools } from '@open-pencil/mcp/tools'
 import { platformHasUnixSockets } from '@open-pencil/mcp/transport'
@@ -268,38 +268,51 @@ export function automationPlugin(
     await startChild()
   }
 
+  /** Answers restart requests on the server's own address and starts the automation server. */
+  async function serve(middlewares: Connect.Server): Promise<void> {
+    middlewares.use(DEV_MCP_RESTART_PATH, (request, response, next) => {
+      if (request.method !== 'POST') {
+        next()
+        return
+      }
+      if (!authToken || request.headers.authorization !== `Bearer ${authToken}`) {
+        response.statusCode = 401
+        response.end('Unauthorized')
+        return
+      }
+      void (async () => {
+        try {
+          const rawConfiguration = await readDevMCPConfiguration(request)
+          const nextConfiguration = parseDevMCPConfiguration(rawConfiguration)
+          if (!nextConfiguration) {
+            response.statusCode = 400
+            response.end('Invalid MCP configuration')
+            return
+          }
+          await enqueue(() => restartChild(nextConfiguration))
+          response.statusCode = 204
+          response.end()
+        } catch (error) {
+          response.statusCode = devMCPConfigurationErrorStatus(error)
+          response.end(errorMessage(error))
+        }
+      })()
+    })
+    await enqueue(startChild)
+  }
+
   return {
     name: 'open-pencil-automation',
     async configureServer(server) {
-      server.middlewares.use(DEV_MCP_RESTART_PATH, (request, response, next) => {
-        if (request.method !== 'POST') {
-          next()
-          return
-        }
-        if (!authToken || request.headers.authorization !== `Bearer ${authToken}`) {
-          response.statusCode = 401
-          response.end('Unauthorized')
-          return
-        }
-        void (async () => {
-          try {
-            const rawConfiguration = await readDevMCPConfiguration(request)
-            const nextConfiguration = parseDevMCPConfiguration(rawConfiguration)
-            if (!nextConfiguration) {
-              response.statusCode = 400
-              response.end('Invalid MCP configuration')
-              return
-            }
-            await enqueue(() => restartChild(nextConfiguration))
-            response.statusCode = 204
-            response.end()
-          } catch (error) {
-            response.statusCode = devMCPConfigurationErrorStatus(error)
-            response.end(errorMessage(error))
-          }
-        })()
+      await serve(server.middlewares)
+    },
+    // The browser tests serve their build (`--mode e2e`) with `vite preview`, which never ends a
+    // build, so the automation server stops with the preview server itself.
+    async configurePreviewServer(server) {
+      server.httpServer.once('close', () => {
+        void enqueue(stopChild)
       })
-      await enqueue(startChild)
+      await serve(server.middlewares)
     },
     async buildEnd() {
       await enqueue(stopChild)

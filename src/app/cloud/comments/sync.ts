@@ -292,7 +292,7 @@ export function followCloudComments(
           id: thread.id,
           ...threadAnchor(thread),
           body: thread.text,
-          mentions: mentionedAccounts(thread.text),
+          mentions: await mentionedAccounts(thread.text),
           agent: agentName(thread.agent)
         })
       }
@@ -305,13 +305,13 @@ export function followCloudComments(
         return cloud.reply(change.threadId, {
           id: change.reply.id,
           body: change.reply.text,
-          mentions: mentionedAccounts(change.reply.text),
+          mentions: await mentionedAccounts(change.reply.text),
           agent: agentName(change.reply.agent)
         })
       case 'edit':
         return cloud.updateComment(change.threadId, change.commentId, {
           body: change.body,
-          mentions: mentionedAccounts(change.body)
+          mentions: await mentionedAccounts(change.body)
         })
     }
     return cloud.deleteComment(change.threadId, change.commentId)

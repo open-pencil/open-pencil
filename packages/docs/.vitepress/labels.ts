@@ -9,12 +9,15 @@ export interface SidebarLabels {
   selection: string
   shapes: string
   text: string
+  specs: string
+  motion: string
   pen: string
   vectorEditing: string
   icons: string
   photos: string
   layers: string
   exporting: string
+  slides: string
   autoLayout: string
   components: string
   variables: string
@@ -228,6 +231,8 @@ export const EN: SidebarLabels = {
   selection: 'Selection & Manipulation',
   shapes: 'Drawing Shapes',
   text: 'Text Editing',
+  specs: 'Specs',
+  motion: 'Motion',
   pen: 'Pen Tool',
   vectorEditing: 'Vector Editing',
   layers: 'Layers & Pages',
@@ -241,6 +246,7 @@ export const EN: SidebarLabels = {
   cloudStorage: 'Cloud Storage',
   icons: 'Icons',
   photos: 'Photos',
+  slides: 'Slides',
   gettingStarted: 'Getting Started',
   responsiveCard: 'Build a Responsive Card',
   comingFromFigma: 'Coming from Figma',
@@ -266,6 +272,8 @@ export const DE: SidebarLabels = {
   selection: 'Auswahl & Bearbeitung',
   shapes: 'Formen zeichnen',
   text: 'Textbearbeitung',
+  specs: 'Specs',
+  motion: 'Motion',
   pen: 'Stiftwerkzeug',
   vectorEditing: 'Vektorbearbeitung',
   layers: 'Ebenen & Seiten',
@@ -279,6 +287,7 @@ export const DE: SidebarLabels = {
   cloudStorage: 'Cloud-Speicher',
   icons: 'Symbole',
   photos: 'Fotos',
+  slides: 'Folien',
   gettingStarted: 'Erste Schritte',
   responsiveCard: 'Eine responsive Karte bauen',
   comingFromFigma: 'Umstieg von Figma',
@@ -304,6 +313,8 @@ export const IT: SidebarLabels = {
   selection: 'Selezione e manipolazione',
   shapes: 'Disegno forme',
   text: 'Modifica testo',
+  specs: 'Specifiche',
+  motion: 'Movimento',
   pen: 'Strumento penna',
   vectorEditing: 'Modifica vettoriale',
   layers: 'Livelli e pagine',
@@ -317,6 +328,7 @@ export const IT: SidebarLabels = {
   cloudStorage: 'Archiviazione cloud',
   icons: 'Icone',
   photos: 'Foto',
+  slides: 'Diapositive',
   gettingStarted: 'Per iniziare',
   responsiveCard: 'Creare una scheda adattiva',
   comingFromFigma: 'Arrivare da Figma',
@@ -342,6 +354,8 @@ export const FR: SidebarLabels = {
   selection: 'Sélection et manipulation',
   shapes: 'Dessiner des formes',
   text: 'Édition de texte',
+  specs: 'Spécifications',
+  motion: 'Animation',
   pen: 'Outil plume',
   vectorEditing: 'Édition vectorielle',
   layers: 'Calques et pages',
@@ -355,6 +369,7 @@ export const FR: SidebarLabels = {
   cloudStorage: 'Stockage cloud',
   icons: 'Icônes',
   photos: 'Photos',
+  slides: 'Diapositives',
   gettingStarted: 'Premiers pas',
   responsiveCard: 'Créer une carte adaptative',
   comingFromFigma: 'Venir de Figma',
@@ -380,6 +395,8 @@ export const ES: SidebarLabels = {
   selection: 'Selección y manipulación',
   shapes: 'Dibujar formas',
   text: 'Edición de texto',
+  specs: 'Especificaciones',
+  motion: 'Movimiento',
   pen: 'Herramienta pluma',
   vectorEditing: 'Edición vectorial',
   layers: 'Capas y páginas',
@@ -393,6 +410,7 @@ export const ES: SidebarLabels = {
   cloudStorage: 'Almacenamiento en la nube',
   icons: 'Iconos',
   photos: 'Fotos',
+  slides: 'Diapositivas',
   gettingStarted: 'Primeros pasos',
   responsiveCard: 'Crear una tarjeta adaptable',
   comingFromFigma: 'Si vienes de Figma',
@@ -418,6 +436,8 @@ export const PL: SidebarLabels = {
   selection: 'Zaznaczanie i edycja',
   shapes: 'Rysowanie kształtów',
   text: 'Edycja tekstu',
+  specs: 'Specyfikacje',
+  motion: 'Ruch',
   pen: 'Narzędzie pióro',
   vectorEditing: 'Edycja wektorów',
   layers: 'Warstwy i strony',
@@ -431,6 +451,7 @@ export const PL: SidebarLabels = {
   cloudStorage: 'Przechowywanie w chmurze',
   icons: 'Ikony',
   photos: 'Zdjęcia',
+  slides: 'Slajdy',
   gettingStarted: 'Rozpoczęcie pracy',
   responsiveCard: 'Tworzenie responsywnej karty',
   comingFromFigma: 'Przejście z Figmy',
@@ -456,6 +477,8 @@ export const RU: SidebarLabels = {
   selection: 'Выделение и редактирование',
   shapes: 'Рисование фигур',
   text: 'Редактирование текста',
+  specs: 'Спецификации',
+  motion: 'Анимация',
   pen: 'Инструмент «Перо»',
   vectorEditing: 'Редактирование векторов',
   layers: 'Слои и страницы',
@@ -469,6 +492,7 @@ export const RU: SidebarLabels = {
   cloudStorage: 'Облачное хранилище',
   icons: 'Иконки',
   photos: 'Фото',
+  slides: 'Слайды',
   gettingStarted: 'Начало работы',
   responsiveCard: 'Адаптивная карточка',
   comingFromFigma: 'Переход с Figma',

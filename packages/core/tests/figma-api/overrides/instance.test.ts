@@ -134,6 +134,46 @@ describe('instance.overrides', () => {
   })
 })
 
+describe('a nested swap in an instance', () => {
+  // Figma desktop 126: a Tabs component relabels the caption inside its tab; after a swap of the
+  // tab in an instance of Tabs the label stays, and the instance lists it.
+  test('keeps and lists the text its component gave a layer of a nested instance', () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const caption = figma.createComponent()
+    caption.name = 'Caption'
+    const text = figma.createText()
+    text.characters = 'Tab'
+    caption.appendChild(text)
+    const variant = (name: string) => {
+      const node = figma.createComponent()
+      node.name = name
+      node.appendChild(caption.createInstance())
+      return node
+    }
+    const off = variant('Selected=Off')
+    const on = variant('Selected=On')
+    figma.combineAsVariants([off, on], figma.currentPage)
+    const tabs = figma.createComponent()
+    tabs.name = 'Tabs'
+    const trigger = off.createInstance()
+    tabs.appendChild(trigger)
+    const label = trigger.findOne((node) => node.type === 'TEXT')
+    if (!label || label.type !== 'TEXT') throw new Error('No label')
+    label.characters = 'Password'
+    const outer = tabs.createInstance()
+    const nested = outer.children[0]
+    if (nested?.type !== 'INSTANCE') throw new Error('No nested tab')
+
+    nested.swapComponent(on)
+
+    const copied = nested.findOne((node) => node.type === 'TEXT')
+    expect(copied?.type === 'TEXT' && copied.characters).toBe('Password')
+    expect(outer.overrides.find((entry) => entry.id === copied?.id)?.overriddenFields).toContain(
+      'characters'
+    )
+  })
+})
+
 describe('instance.resetOverrides', () => {
   test('returns the instance and the ones inside it to their components', () => {
     const { card, instance, find, overrides } = setup()

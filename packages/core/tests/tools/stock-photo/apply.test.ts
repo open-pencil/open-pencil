@@ -268,7 +268,7 @@ describe('applyPhotos', () => {
 
       // A page reads as Figma's PAGE, the type the error names.
       const named = type === 'CANVAS' ? 'PAGE' : type
-      expect(result.error).toContain(`(${named}) is not a suitable stock photo target`)
+      expect(result.error).toContain(`(${named}) is not a suitable image target`)
       expect(calls).toHaveLength(0)
       expect(node.fills).toEqual(originalFills)
       expect(graph.images.size).toBe(0)

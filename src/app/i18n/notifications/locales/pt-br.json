@@ -3,6 +3,7 @@
   "linkCopied": "Link copiado para a área de transferência.",
   "clipboardMissingDesignData": "A área de transferência não contém dados de design.",
   "clipboardAccessBlocked": "O acesso à área de transferência está bloqueado neste contexto do navegador.",
+  "clipboardNothingToPaste": "A área de transferência não contém nada que o OpenPencil possa colar.",
   "copiedAs": "Copiado como {format}.",
   "copiedProperties": "Propriedades copiadas.",
   "tokensLeftOut": "Ficou de fora da folha de estilos: {names}.",

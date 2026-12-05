@@ -1,0 +1,8 @@
+# Cloudflare Pages response headers.
+# Built files and landing posters carry a content hash or fingerprint in their paths, so a
+# changed file gets a new URL and browsers can keep these without asking again.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/landing-posters/*
+  Cache-Control: public, max-age=31536000, immutable

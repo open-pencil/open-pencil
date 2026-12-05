@@ -1,0 +1,19 @@
+{
+  "workspace": "스토리지 워크스페이스",
+  "openWorkspace": "워크스페이스 열기",
+  "newStoredDocument": "새 문서",
+  "emptyStorageWorkspace": "저장된 문서가 아직 없습니다.",
+  "loadingDocuments": "문서 불러오는 중…",
+  "notConfigured": "이 워크스페이스를 사용하려면 먼저 스토리지를 구성하세요.",
+  "providerS3": "S3 스토리지",
+  "providerR2": "Cloudflare R2",
+  "providerAmazonS3": "Amazon S3",
+  "providerBackblaze": "Backblaze B2",
+  "loadingWorkspace": "스토리지 워크스페이스 불러오는 중…",
+  "copyCors": "CORS JSON 복사",
+  "endpoint": "엔드포인트",
+  "bucket": "버킷",
+  "region": "리전",
+  "accessKeyID": "액세스 키 ID",
+  "secretAccessKey": "시크릿 액세스 키"
+}

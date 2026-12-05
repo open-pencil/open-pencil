@@ -80,6 +80,7 @@ describe('normalizeToolbarLayout', () => {
     const stored: ToolbarEntry[][] = [['TEXT'], ['SELECT'], SHAPES, ['HAND']]
     expect(layout(stored).groups).toEqual([
       ['TEXT'],
+      ['SPEC'],
       ['STICKY'],
       ['SHAPE_WITH_TEXT'],
       ['CONNECTOR'],

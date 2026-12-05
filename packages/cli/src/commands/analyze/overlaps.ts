@@ -1,125 +1,14 @@
 import { defineCommand } from 'citty'
 
-import type { AnalyzeOverlapsResult } from '@open-pencil/core/rpc'
-import {
-  VALID_OVERLAP_CATEGORIES,
-  VALID_OVERLAP_SCOPES,
-  VALID_OVERLAP_SEVERITIES,
-  parseOverlapCategories,
-  parseOverlapScope,
-  parseOverlapSeverity
-} from '@open-pencil/core/tools'
+import type { AnalyzeOverlapsResult } from '@open-pencil/core/tools'
 
 import { pageOptions } from '#cli/app/target'
-import { bold, fail, fmtList, fmtSummary, kv } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { bold, fmtList, fmtSummary, kv } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
 
-function validateScope(scope: string): string | undefined {
-  const normalized = scope.toLowerCase()
-  return (VALID_OVERLAP_SCOPES as readonly string[]).includes(normalized)
-    ? undefined
-    : `Invalid scope "${scope}". Must be one of: ${[...VALID_OVERLAP_SCOPES].join(', ')}`
-}
-
-function validateSeverity(severity: string): string | undefined {
-  const normalized = severity.toLowerCase()
-  return (VALID_OVERLAP_SEVERITIES as readonly string[]).includes(normalized)
-    ? undefined
-    : `Invalid severity "${severity}". Must be one of: ${[...VALID_OVERLAP_SEVERITIES].join(', ')}`
-}
-
-function validateMinRatio(minRatio: number | undefined): string | undefined {
-  if (minRatio === undefined) return undefined
-  if (Number.isNaN(minRatio) || minRatio < 0 || minRatio > 1) {
-    return '--min-ratio must be a number between 0.0 and 1.0'
-  }
-  return undefined
-}
-
-function validateLimit(limit: string): string | undefined {
-  const value = Number(limit)
-  if (!Number.isFinite(value) || !Number.isInteger(value) || value <= 0) {
-    return '--limit must be a positive integer'
-  }
-  return undefined
-}
-
-function validateMinArea(minArea: string): string | undefined {
-  const value = Number(minArea)
-  if (!Number.isFinite(value) || value < 0) {
-    return '--min-area must be a non-negative number'
-  }
-  return undefined
-}
-
-function validateCategory(category: string): string | undefined {
-  const values = category
-    .split(',')
-    .map((c) => c.trim().toLowerCase())
-    .filter((c) => c.length > 0)
-  if (values.length === 0) return undefined
-  const validCount = (parseOverlapCategories(category) ?? []).length
-  if (validCount === 0) {
-    return `Invalid categories: ${values.join(', ')}. Must be one or more of: ${[...VALID_OVERLAP_CATEGORIES].join(', ')}`
-  }
-  const invalid = values.filter((c) => !(VALID_OVERLAP_CATEGORIES as readonly string[]).includes(c))
-  if (invalid.length > 0) {
-    return `Invalid categor${invalid.length === 1 ? 'y' : 'ies'}: ${invalid.join(', ')}. Must be one or more of: ${[...VALID_OVERLAP_CATEGORIES].join(', ')}`
-  }
-  return undefined
-}
-
-function collectValidationError(args: {
-  scope: string
-  severity: string
-  category?: string
-  limit: string
-  'min-area'?: string
-  'min-ratio'?: string
-}): string | undefined {
-  return (
-    validateScope(args.scope) ??
-    validateSeverity(args.severity) ??
-    validateLimit(args.limit) ??
-    (args.category ? validateCategory(args.category) : undefined) ??
-    (args['min-area'] !== undefined ? validateMinArea(args['min-area']) : undefined) ??
-    validateMinRatio(args['min-ratio'] ? Number(args['min-ratio']) : undefined)
-  )
-}
-
-function buildRPCArgs(args: {
-  scope: string
-  severity: string
-  category?: string
-  limit: string
-  'min-area'?: string
-  'min-ratio'?: string
-  'include-hidden'?: boolean
-  'include-locked'?: boolean
-  'include-absolute'?: boolean
-  type?: string
-}): { rpcArgs: Record<string, unknown>; error?: string } {
-  const error = collectValidationError(args)
-  if (error) return { rpcArgs: {}, error }
-
-  const minAreaRaw = args['min-area']
-  const minArea = minAreaRaw ? Number(minAreaRaw) : undefined
-  const minRatio = args['min-ratio'] ? Number(args['min-ratio']) : undefined
-
-  const rpcArgs: Record<string, unknown> = {
-    scope: parseOverlapScope(args.scope) ?? 'all',
-    severity: parseOverlapSeverity(args.severity) ?? 'info',
-    limit: Number(args.limit)
-  }
-  if (args.category) rpcArgs.category = args.category
-  if (minArea !== undefined) rpcArgs.min_area = minArea
-  if (minRatio !== undefined) rpcArgs.min_ratio = minRatio
-  if (args['include-hidden']) rpcArgs.include_hidden = true
-  if (args['include-locked']) rpcArgs.include_locked = true
-  if (args['include-absolute']) rpcArgs.include_absolute = true
-  if (args.type) rpcArgs.type = args.type
-
-  return { rpcArgs }
+/** A numeric option as the tool takes it; a value that is not a number fails the tool's check. */
+function numberOption(value: string | undefined): number | undefined {
+  return value === undefined ? undefined : Number(value)
 }
 
 export default defineCommand({
@@ -178,16 +67,21 @@ export default defineCommand({
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const { rpcArgs, error } = buildRPCArgs(args)
-    if (error) {
-      console.error(fail(error))
-      process.exit(1)
-    }
-
-    const data = await loadRPCData<AnalyzeOverlapsResult>(
+    const data = await loadToolResult<AnalyzeOverlapsResult>(
       args.file,
       'analyze_overlaps',
-      rpcArgs,
+      {
+        scope: args.scope.toLowerCase(),
+        severity: args.severity.toLowerCase(),
+        limit: Number(args.limit),
+        category: args.category?.toLowerCase(),
+        min_area: numberOption(args['min-area']),
+        min_ratio: numberOption(args['min-ratio']),
+        include_hidden: args['include-hidden'],
+        include_locked: args['include-locked'],
+        include_absolute: args['include-absolute'],
+        type: args.type
+      },
       args
     )
 

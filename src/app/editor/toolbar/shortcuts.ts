@@ -18,6 +18,7 @@ const UNKEYED: Readonly<Record<Tool, string>> = {
   PENCIL: '',
   TEXT: '',
   STICKY: '',
+  SPEC: '',
   SHAPE_WITH_TEXT: '',
   CONNECTOR: '',
   HAND: '',

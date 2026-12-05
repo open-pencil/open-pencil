@@ -28,6 +28,7 @@ import { useCanvasStatusLabels } from '@open-pencil/vue/canvas/statuses'
 import { useCanvas } from '@open-pencil/vue/canvas/surface'
 import { useTextEdit } from '@open-pencil/vue/canvas/text-edit'
 import { toolCursor } from '@open-pencil/vue/editor/tool-cursor'
+import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { autoLayoutValueAnchor, type AutoLayoutValueField } from '@open-pencil/vue/shared/input'
 
 import { useAIChat } from '@/app/ai/chat/use'
@@ -40,6 +41,7 @@ import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { appPreferences } from '@/app/settings/preferences/store'
 import CanvasEyedropperLoupe from '@/components/canvas/CanvasEyedropperLoupe.vue'
+import CanvasMinimap from '@/components/canvas/minimap/CanvasMinimap.vue'
 import CommentsLayer from '@/components/comments/CommentsLayer.vue'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
 import SelectionToolbar from '@/components/figjam/SelectionToolbar.vue'
@@ -57,6 +59,7 @@ import CanvasMenu from './canvas/CanvasMenu.vue'
 import CanvasLabelEditor from './canvas/labels/CanvasLabelEditor.vue'
 import { canvasLabelPresentation } from './canvas/labels/presentation'
 import NumberField from './inputs/NumberField.vue'
+import SpecInsertMenu from './spec/SpecInsertMenu.vue'
 
 const { paneId } = defineProps<{
   paneId?: string
@@ -67,7 +70,8 @@ const sceneCanvasRef = ref<HTMLCanvasElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
 const isActivePane = computed(() => !paneId || store.activePaneId.value === paneId)
-const followView = useFollowView(useTemplateRef<HTMLElement>('area'))
+const area = useTemplateRef<HTMLElement>('area')
+const followView = useFollowView(area)
 
 function activatePane() {
   if (paneId) store.setActivePane(paneId)
@@ -296,6 +300,18 @@ const valueEditorIcon = computed(() => {
     : IconLucideAlignHorizontalSpaceBetween
 })
 
+const { isMobile } = useViewportKind()
+// An overview of the page, as editing chrome: hidden with the interface and where nothing is edited.
+const minimapShown = computed(
+  () =>
+    appRuntimeConfig.showMinimap &&
+    appPreferences.value.navigation.showMinimap &&
+    store.state.showUI &&
+    !isMobile.value &&
+    paneProfile.value.editChrome &&
+    paneProfile.value.minimap
+)
+
 const eyedropperLoupe = useEyedropperLoupe(store, canvasRef, () => isActivePane.value)
 
 // The eyedropper's loupe stands in for the cursor while it shows.
@@ -356,6 +372,7 @@ const cursor = computed(() =>
           @commit="commitCanvasLabelEdit"
           @cancel="cancelCanvasLabelEdit"
         />
+        <SpecInsertMenu v-if="isActivePane" :canvas="canvasRef" :view="overlayView" />
         <SelectionToolbar
           v-if="selectionToolbar"
           :canvas="canvasRef"
@@ -405,6 +422,7 @@ const cursor = computed(() =>
           @stop="followView.stop"
         />
         <CommentsLayer v-if="isActivePane" :canvas-el="canvasRef" :drawn="drawnView" />
+        <CanvasMinimap v-if="minimapShown" :view="paneView" :area="area" />
         <PreparationOverlay
           v-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
           :preparation="store.state.preparation"

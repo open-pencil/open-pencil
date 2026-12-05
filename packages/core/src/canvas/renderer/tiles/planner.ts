@@ -23,6 +23,11 @@ export interface TilePlanOptions {
   estimateCost: (key: TileKey) => number
   globalFallbackAvailable?: boolean
   /**
+   * Whether another cached level stands in for a visible tile, asked per tile when there is no
+   * global fallback. A tile with none is mandatory, so the viewport never stays blank for it.
+   */
+  visibleFallback?: (key: TileKey) => boolean
+  /**
    * A coarser level rendered around the viewport once the visible level and its overscan are
    * complete, so zooming out has scaled tiles to show where the visible level has none.
    */
@@ -124,6 +129,24 @@ function planPyramid(
   }
 }
 
+/**
+ * Whether another cached level stands in for a visible tile. Idle frames always make progress, so
+ * the controller lets every hole wait; moving frames skip a tile dearer than their budget, so it
+ * asks per tile, and one with no stand-in is mandatory rather than blank until the view stops.
+ */
+export function standInLookup(
+  cache: TileImageCache,
+  pageId: string,
+  level: number,
+  content: TileWorldBounds | null
+): (key: TileKey) => boolean {
+  let levels: number[] | undefined
+  return (key) => {
+    levels ??= cache.fallbackLevels(pageId, level)
+    return cache.findFallback(key, levels, content) !== null
+  }
+}
+
 function planCachedVisibleTiles(cache: TileImageCache, options: TilePlanOptions): TilePlan {
   const visible = tileKeysForWorldBounds(options.pageId, options.level, options.viewport).map(
     (key) => ({ key, tile: cache.getIfPresent(key) })
@@ -135,12 +158,18 @@ function planVisibleJobs(options: TilePlanOptions, visible: TilePlan['visible'])
   const jobs: TileJob[] = []
   for (const { key, tile } of visible) {
     if (tile?.contentGeneration === options.contentGeneration) continue
+    // A tile whose content changed draws until replaced, but is no stand-in to wait behind.
+    const standIn = tile && !tile.outdated ? tile : null
+    const fallbackAvailable =
+      standIn !== null ||
+      options.globalFallbackAvailable === true ||
+      options.visibleFallback?.(key) === true
     jobs.push({
       key,
       navigationGeneration: options.navigationGeneration,
       contentGeneration: options.contentGeneration,
-      priority: tile || options.globalFallbackAvailable ? 'visible' : 'mandatory',
-      fallbackAvailable: tile !== null || options.globalFallbackAvailable === true,
+      priority: fallbackAvailable ? 'visible' : 'mandatory',
+      fallbackAvailable,
       estimatedCost: options.estimateCost(key)
     })
   }

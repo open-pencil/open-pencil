@@ -37,8 +37,7 @@ export function addVariantValue(
       item.id === propertyId ? { ...item, variantOptions: [...options, normalized] } : item
     )
   })
-  const after = captureVariantSnapshot(ctx, setId)
-  if (after) recordSnapshotChange(ctx, setId, 'Add variant value', before, after)
+  recordSnapshotChange(ctx, setId, 'Add variant value', before)
   return true
 }
 
@@ -103,7 +102,6 @@ export function removeVariantValue(
         ...node.componentPropertyValues,
         [definition.name]: replacement
       })
-  const after = captureVariantSnapshot(ctx, setId)
-  if (after) recordSnapshotChange(ctx, setId, 'Remove variant value', before, after)
+  recordSnapshotChange(ctx, setId, 'Remove variant value', before)
   return { kind: 'changed' }
 }

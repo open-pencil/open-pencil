@@ -315,18 +315,20 @@ const noNonUIImportsInSharedUI = createImportRule(
   }
 )
 
-// The editor's root, router, and the views its routes load together, the desktop Software Update window's page entry, a
-// deck's presenter window's page entry, the Cloud portal's entry and router, and the metrics dashboard's entry.
+// The editor's root, router, and the views its routes load together, the desktop Software Update and permission windows'
+// page entries, a deck's presenter window's page entry, the Cloud portal's entry and router, and the metrics dashboard's and MCP document widget's entries.
 const VIEW_ENTRYPOINTS = new Set([
   'src/App.vue',
   'src/main.ts',
   'src/router.ts',
   'src/views/editor.ts',
   'src/updater/main.ts',
+  'src/permission/main.ts',
   'src/presenter/main.ts',
   'src/cloud/main.ts',
   'src/cloud/router.ts',
-  'src/metrics/main.ts'
+  'src/metrics/main.ts',
+  'src/widget/main.ts'
 ])
 
 const noViewsImportedOutsideEntry = createImportRule(
@@ -338,8 +340,8 @@ const noViewsImportedOutsideEntry = createImportRule(
   }
 )
 
-// The Cloud portal is served by the Cloud server on its own, and the metrics dashboard by the
-// feedback Worker; both reuse the app's UI, never the editor, so their builds stay small.
+// The Cloud portal and the MCP document widget are served by the Cloud server on their own, and the
+// metrics dashboard by the feedback Worker; all reuse the app's UI, never the editor, so their builds stay small.
 const CLOUD_PORTAL_SOURCES = [
   'src/cloud/',
   'src/views/cloud/',
@@ -350,7 +352,10 @@ const CLOUD_PORTAL_SOURCES = [
   'src/views/metrics/',
   'src/app/metrics/',
   'src/components/metrics/',
-  'src/theme/metrics/'
+  'src/theme/metrics/',
+  'src/widget/',
+  'src/views/widget/',
+  'src/app/widget/'
 ]
 const EDITOR_ONLY_MODULES = ['src/app/editor/', 'src/app/shell/']
 // The read-only document viewer brings the editor with it, so these pages load it lazily, through

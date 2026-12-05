@@ -1,5 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { instanceMainComponent, keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -96,6 +96,19 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   ctx.onEditorEvent('graph:replaced', syncPageColor)
   ctx.onEditorEvent('node:updated', (id, changes) => {
     if (id === ctx.state.currentPageId && changes.source) syncPageColor()
+  })
+  // Undo or redo can take away the page on screen, as one that brings back pages an edit replaced
+  // does: the page the edit was made from opens, where it exists, else the first page.
+  ctx.onEditorEvent('history:changed', (change, step) => {
+    if (change !== 'undo' && change !== 'redo') return
+    if (ctx.graph.getNode(ctx.state.currentPageId)) return
+    const madeFrom = step?.changes.flatMap((item) =>
+      item.kind === 'document' ? [item.change.pageId] : []
+    )
+    const target =
+      madeFrom?.find((pageId) => ctx.graph.getNode(pageId)?.type === 'CANVAS') ??
+      ctx.graph.getPages().at(0)?.id
+    if (target) void switchPage(target)
   })
   let populationWorkerInstance: ReturnType<typeof createFigPopulationWorker> | undefined
   let populationWorkerGeneration = 0
@@ -319,6 +332,8 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     const pages = ctx.graph.getPages()
     if (pages.length <= 1) return
     const idx = pages.findIndex((p) => p.id === pageId)
+    // A main component that instances on other pages use moves to the internal page.
+    keepUsedMainComponents(ctx.graph, [pageId])
     ctx.graph.deleteNode(pageId)
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {

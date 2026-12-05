@@ -80,8 +80,14 @@ function restoreDraft(draft: string): boolean {
   editor.setText(draft)
   return true
 }
+/** Replaces what the field holds and puts the cursor after it. */
+function write(draft: string): void {
+  editor.setText(draft)
+  editor.focusEnd()
+}
 defineExpose({
   restoreDraft,
+  write,
   insert: editor.insert,
   focus: editor.focus
 })

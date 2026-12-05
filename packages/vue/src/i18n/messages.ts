@@ -3,6 +3,7 @@ import { mapValues } from 'es-toolkit'
 
 import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
+import { suggestionMessageDefaults } from '#vue/i18n/messages/ai/suggestions'
 import { automationMessageDefaults } from '#vue/i18n/messages/automation'
 import { cloudMessageDefaults } from '#vue/i18n/messages/cloud/editor'
 import { cloudEmbedMessageDefaults } from '#vue/i18n/messages/cloud/embed'
@@ -13,6 +14,7 @@ import { personPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/per
 import { planPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/plan'
 import { requestPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/requests'
 import { accessTokenPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/tokens'
+import { cloudWidgetMessageDefaults } from '#vue/i18n/messages/cloud/widget'
 import { codeMessageDefaults } from '#vue/i18n/messages/code'
 import { collaborationMessageDefaults } from '#vue/i18n/messages/collaboration'
 import { commandMessageDefaults } from '#vue/i18n/messages/commands'
@@ -31,8 +33,10 @@ import { pageMessageDefaults } from '#vue/i18n/messages/pages'
 import { panelMessageDefaults } from '#vue/i18n/messages/panels'
 import { behaviourPanelMessageDefaults } from '#vue/i18n/messages/panels/behaviours'
 import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries'
+import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
 import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
+import { permissionMessageDefaults } from '#vue/i18n/messages/permission'
 import { recoveryMessageDefaults } from '#vue/i18n/messages/recovery'
 import { renameMessageDefaults } from '#vue/i18n/messages/rename'
 import { settingsMessageDefaults } from '#vue/i18n/messages/settings'
@@ -52,6 +56,7 @@ import { variableTypeMessageDefaults } from '#vue/i18n/messages/variables/types'
  */
 export const messageDefaults = {
   ai: aiMessageDefaults,
+  'ai/suggestions': suggestionMessageDefaults,
   automation: automationMessageDefaults,
   'cloud/editor': cloudMessageDefaults,
   'cloud/embed': cloudEmbedMessageDefaults,
@@ -62,6 +67,7 @@ export const messageDefaults = {
   'cloud/portal/plan': planPortalMessageDefaults,
   'cloud/portal/requests': requestPortalMessageDefaults,
   'cloud/portal/tokens': accessTokenPortalMessageDefaults,
+  'cloud/widget': cloudWidgetMessageDefaults,
   code: codeMessageDefaults,
   collaboration: collaborationMessageDefaults,
   commands: commandMessageDefaults,
@@ -79,9 +85,11 @@ export const messageDefaults = {
   pages: pageMessageDefaults,
   panels: panelMessageDefaults,
   'panels/behaviours': behaviourPanelMessageDefaults,
+  'panels/motion': motionPanelMessageDefaults,
   'panels/libraries': libraryPanelMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,
+  permission: permissionMessageDefaults,
   recovery: recoveryMessageDefaults,
   rename: renameMessageDefaults,
   settings: settingsMessageDefaults,

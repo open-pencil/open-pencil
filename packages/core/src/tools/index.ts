@@ -50,7 +50,33 @@ export {
   diffPageLayersJSX,
   wrapEvalCode
 } from './analyze'
-export type { DocumentDiff, DocumentDiffOptions, LayerJSXChange } from './analyze'
+export type {
+  AnalyzeClustersResult,
+  AnalyzeColorsResult,
+  AnalyzeOverlapsResult,
+  AnalyzeSpacingResult,
+  AnalyzeTypographyResult,
+  DocumentDiff,
+  DocumentDiffOptions,
+  LayerCluster,
+  LayerJSXChange,
+  SimilarColorCluster,
+  SpacingValue,
+  TypographyStyle
+} from './analyze'
+export type { DesignTokensResult, ExportCodeResult, ExportedCodeFile } from './codegen'
+export type { AutomationDocumentSummary } from './documents'
+export type { ListedVariable, ListVariablesResult } from './variables'
+export type {
+  DocumentInfoResult,
+  DocumentPageInfo,
+  FindNodesResult,
+  GetNodeResult,
+  ListPagesResult,
+  PageTreeResult,
+  QueryNodesResult,
+  TreeEntry
+} from './read'
 export {
   VALID_OVERLAP_CATEGORIES,
   VALID_OVERLAP_SCOPES,
@@ -60,6 +86,15 @@ export {
   parseOverlapSeverity
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
+export {
+  GenerationRefusedError,
+  MAX_GENERATION_PROMPT_LENGTH,
+  setImageGenerator,
+  setVectorGenerator,
+  type AspectRatio,
+  type ImageGenerator,
+  type VectorGenerator
+} from './generate'
 export {
   MAX_WEB_SEARCH_QUERY_LENGTH,
   MAX_WEB_SEARCH_RESULTS,

@@ -10,6 +10,7 @@ import {
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 
+import { recordEdit } from '#core/editor/history/edit'
 import { refitGroupsAroundLayers } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
 
@@ -57,35 +58,15 @@ export function applyBoundVisibilityEdit(
     ownerOverrides: owner && cloneInstanceOverrideState(owner.instanceOverrides),
     layers: layers.map((id) => [id, ctx.graph.getNode(id)?.visible ?? true] as const)
   })
-  const before = snapshot()
-  applyComponentPropertyValue(ctx.graph, instance.id, definition, String(visible))
-  // The property already had the value, as when another layer it drives was just shown.
-  if (isEqual(before, snapshot())) {
-    return true
-  }
-  recordAssignmentOverride(ctx.graph, instance.id, propertyId)
-  const after = snapshot()
-  refitGroupsAroundLayers(ctx, layers)
-  const apply = (values: typeof before) => {
-    ctx.graph.updateNode(instance.id, {
-      componentPropertyAssignments: { ...values.componentPropertyAssignments },
-      instanceOverrides: cloneInstanceOverrideState(values.instanceOverrides)
-    })
-    if (owner && values.ownerOverrides) {
-      ctx.graph.updateNode(owner.id, {
-        instanceOverrides: cloneInstanceOverrideState(values.ownerOverrides)
-      })
-    }
-    for (const [id, shown] of values.layers) ctx.graph.updateNode(id, { visible: shown })
+  recordEdit(ctx, { label: visible ? 'Show layer' : 'Hide layer', selection: 'keep' }, () => {
+    const before = snapshot()
+    applyComponentPropertyValue(ctx.graph, instance.id, definition, String(visible))
+    // The property already had the value, as when another layer it drives was just shown.
+    if (isEqual(before, snapshot())) return
+    recordAssignmentOverride(ctx.graph, instance.id, propertyId)
     refitGroupsAroundLayers(ctx, layers)
     ctx.runLayoutForNode(instance.id)
-    ctx.requestRender()
-  }
-  ctx.runLayoutForNode(instance.id)
-  ctx.undo.push({
-    label: visible ? 'Show layer' : 'Hide layer',
-    forward: () => apply(after),
-    inverse: () => apply(before)
   })
+  ctx.requestRender()
   return true
 }

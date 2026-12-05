@@ -1,21 +1,25 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, SkPicture } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
+import { recordSamplingDetail } from '#core/canvas/images/sampling'
 import { paintPageBackground } from '#core/canvas/page/background'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
 import { playIslandRoots } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
+import { previewMotionAt, previewSeconds } from '#core/editor/views/preview'
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
 import { worldRectToScreen } from '#core/geometry'
+import { motionAtPlayhead, type MotionView } from '#core/geometry/motion'
 import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
 import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
+import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
@@ -56,7 +60,8 @@ export function renderSceneToCanvas(
   >,
   canvas: Canvas,
   graph: SceneGraph,
-  pageId: string
+  pageId: string,
+  overlays: RenderOverlays = {}
 ): void {
   r.nodePaths.releaseUncached()
   const prevViewport = r.worldViewport
@@ -69,7 +74,7 @@ export function renderSceneToCanvas(
     withoutTextEdit(r, () => {
       const pageNode = graph.getNode(pageId)
       if (pageNode) {
-        for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, {})
+        for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
       }
     })
   } finally {
@@ -125,7 +130,7 @@ export function renderFromEditorState(
 ): void {
   const presentation = resolveEditorProfile(state).presentation
   if (presentation) {
-    Object.assign(r, { dpr, viewportWidth, viewportHeight })
+    Object.assign(r, { dpr, viewportWidth, viewportHeight, chromeMotion: undefined })
     drawPresentation(r, graph, presentation())
     return
   }
@@ -148,6 +153,13 @@ export function renderFromEditorState(
   r.navigationGeneration = state.navigation.generation
   const profile = resolveEditorProfile(state)
   const { editChrome, live, edits } = profile
+  let motion: MotionView | undefined
+  if (state.motionPlayhead)
+    motion = motionAtPlayhead(graph, { ...state.motionPlayhead, sceneVersion: state.sceneVersion })
+  // Preview plays every frame's timeline at once, each at its own moment.
+  else if (live) motion = previewMotionAt(graph, state.currentPageId, live.motion, previewSeconds())
+  // Chrome sits on layers where the open timeline draws them.
+  r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
   r.sectionTitles = profile.sectionTitles
   r.editHandles = edits && profile.layerEdits === 'all'
@@ -160,11 +172,15 @@ export function renderFromEditorState(
       playIslands: live ? new Set(playIslandRoots(graph, state.currentPageId)) : undefined,
       // The Animate tab's Play moves the slide's layers through its build.
       layerMotion: state.buildPreview?.layers,
+      // The Motion timeline draws its frame at the playhead.
+      motion,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
       showSizeLabels: state.showSizeLabels,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
+      meshEdit: state.meshEdit,
+      shaderEdit: state.shaderEdit,
       transforming: state.transforming,
       measurementMode: state.measurementMode,
       editingTextId: state.editingTextId,
@@ -206,8 +222,9 @@ function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
     overlays.rotationPreview != null ||
     overlays.nodeEditState != null ||
     overlays.playing === true ||
-    // A build playing on the canvas moves its layers every frame.
-    overlays.layerMotion != null
+    // A build or a timeline playing on the canvas moves its layers every frame.
+    overlays.layerMotion != null ||
+    overlays.motion != null
   )
 }
 
@@ -221,13 +238,46 @@ function scenePictureMissReason(
   if (hasPositionPreview) return 'position-preview'
   if (hasTransientPreviews(r, graph)) return 'transient-preview'
   if (sceneContentDependsOnOverlay(overlays)) return 'volatile-overlay'
-  if (!r.wholeScene.picture) return 'missing-picture'
+  if (r.wholeScene.pictures.size === 0) {
+    return 'missing-picture'
+  }
   if (graph.positionPreviewVersion !== r.wholeScene.positionPreviewVersion)
     return 'position-preview-version'
   if (sceneVersion !== r.wholeScene.version) return 'scene-version'
   if (r.fontGeneration !== r.wholeScene.fontGeneration) return 'font-generation'
   if (r.pageId !== r.wholeScene.pageId) return 'page'
+  if (!scenePictureToReplay(r)) {
+    return 'image-sampling'
+  }
   return 'unknown'
+}
+
+interface SceneReplay {
+  picture: SkPicture
+  sampledAlike: boolean
+}
+
+function scenePictureToReplay(r: SkiaRenderer): SceneReplay | undefined {
+  const { pictures } = r.wholeScene
+  const sampledAlike = pictures.at(r.images.detailScale)
+  if (sampledAlike) {
+    return { picture: sampledAlike.picture, sampledAlike: true }
+  }
+  const latest = navigating(r.navigationPhase) ? pictures.latest : undefined
+  return latest && { picture: latest.picture, sampledAlike: false }
+}
+
+function scenePicturesRecordedFor(
+  r: SkiaRenderer,
+  graph: SceneGraph,
+  sceneVersion: number
+): boolean {
+  return (
+    graph.positionPreviewVersion === r.wholeScene.positionPreviewVersion &&
+    sceneVersion === r.wholeScene.version &&
+    r.fontGeneration === r.wholeScene.fontGeneration &&
+    r.pageId === r.wholeScene.pageId
+  )
 }
 
 function canUseScenePicture(
@@ -238,11 +288,8 @@ function canUseScenePicture(
 ): boolean {
   return (
     !requiresUncachedSceneRender &&
-    !!r.wholeScene.picture &&
-    graph.positionPreviewVersion === r.wholeScene.positionPreviewVersion &&
-    sceneVersion === r.wholeScene.version &&
-    r.fontGeneration === r.wholeScene.fontGeneration &&
-    r.pageId === r.wholeScene.pageId
+    scenePicturesRecordedFor(r, graph, sceneVersion) &&
+    scenePictureToReplay(r) !== undefined
   )
 }
 
@@ -372,41 +419,43 @@ export function render(
       r.tiledScenePending = false
       r.tiledSceneCovered = true
     }
-    sceneCanvas.save()
-    sceneCanvas.scale(r.dpr, r.dpr)
-    clipToStage(r, sceneCanvas, graph)
+    const sceneSaves = sceneCanvas.save()
+    try {
+      sceneCanvas.scale(r.dpr, r.dpr)
+      clipToStage(r, sceneCanvas, graph)
 
-    p.beginPhase('render:scene')
-    if (layer === 'scene' && !requiresUncachedSceneRender) {
-      // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
-      const tiled = r.tiledScene.renderFrame(
-        r,
-        sceneCanvas,
-        graph,
-        sceneVersion,
-        r.navigationGeneration
-      )
-      r.tiledScenePending = tiled.pending
-      r.tiledSceneBackgroundPending = tiled.backgroundPending
-      r.tiledSceneCovered = tiled.covered
-      p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
-    } else {
-      sceneCanvas.translate(r.panX, r.panY)
-      sceneCanvas.scale(r.zoom, r.zoom)
-      renderSceneContent(
-        r,
-        sceneCanvas,
-        graph,
-        overlays,
-        sceneVersion,
-        canUsePicture,
-        cacheMissReason,
-        requiresUncachedSceneRender
-      )
+      p.beginPhase('render:scene')
+      if (layer === 'scene' && !requiresUncachedSceneRender) {
+        // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
+        const tiled = r.tiledScene.renderFrame(
+          r,
+          sceneCanvas,
+          graph,
+          sceneVersion,
+          r.navigationGeneration
+        )
+        r.tiledScenePending = tiled.pending
+        r.tiledSceneBackgroundPending = tiled.backgroundPending
+        r.tiledSceneCovered = tiled.covered
+        p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
+      } else {
+        sceneCanvas.translate(r.panX, r.panY)
+        sceneCanvas.scale(r.zoom, r.zoom)
+        renderSceneContent(
+          r,
+          sceneCanvas,
+          graph,
+          overlays,
+          sceneVersion,
+          canUsePicture,
+          cacheMissReason,
+          requiresUncachedSceneRender
+        )
+      }
+      p.endPhase('render:scene')
+    } finally {
+      sceneCanvas.restoreToCount(sceneSaves)
     }
-    p.endPhase('render:scene')
-
-    sceneCanvas.restore()
     if (documentSurface) presentDocumentSurface(canvas, documentSurface)
   }
 
@@ -456,11 +505,11 @@ function renderSceneContent(
 ): void {
   const p = r.profiler
   if (canUsePicture) {
-    p.setScenePictureMode('hit')
+    const replay = scenePictureToReplay(r)
+    p.setScenePictureMode('hit', replay?.sampledAlike === false ? 'navigating-sampling' : '')
     p.beginPhase('render:drawPicture')
-    if (r.wholeScene.picture) {
-      const picture = r.wholeScene.picture
-      const { duration } = measure(() => canvas.drawPicture(picture))
+    if (replay) {
+      const { duration } = measure(() => canvas.drawPicture(replay.picture))
       p.setScenePictureDrawTime(duration)
     }
     p.endPhase('render:drawPicture')
@@ -502,8 +551,9 @@ function recordScenePicture(
   graph: SceneGraph,
   sceneVersion: number
 ): void {
-  r.wholeScene.picture?.delete()
-  r.wholeScene.picture = null
+  if (!scenePicturesRecordedFor(r, graph, sceneVersion)) {
+    r.wholeScene.pictures.release()
+  }
   const prevViewport = r.worldViewport
   r.worldViewport = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 }
   try {
@@ -524,16 +574,19 @@ function recordScenePicture(
       sceneBounds.x + sceneBounds.width + padding,
       sceneBounds.y + sceneBounds.height + padding
     )
-    r.wholeScene.picture = recordPicture(r, bounds, (recCanvas) => {
-      for (const childId of pageNode?.childIds ?? []) {
-        r.renderNode(recCanvas, graph, childId, {})
-      }
-    })
+    const { value: picture, detail } = recordSamplingDetail(r, () =>
+      recordPicture(r, bounds, (recCanvas) => {
+        for (const childId of pageNode?.childIds ?? []) {
+          r.renderNode(recCanvas, graph, childId, {})
+        }
+      })
+    )
+    r.wholeScene.pictures.put({ picture, samplingDetail: detail })
     r.wholeScene.version = sceneVersion
     r.wholeScene.fontGeneration = r.fontGeneration
     r.wholeScene.positionPreviewVersion = graph.positionPreviewVersion
     r.wholeScene.pageId = r.pageId
-    canvas.drawPicture(r.wholeScene.picture)
+    canvas.drawPicture(picture)
   } finally {
     r.worldViewport = prevViewport
   }

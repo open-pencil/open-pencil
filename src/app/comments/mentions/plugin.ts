@@ -1,6 +1,8 @@
 import { defineComarkPlugin, type ElementNode } from 'comark'
 import { visit } from 'comark/utils'
 
+import { isMarkdownElement } from '@open-pencil/core/text'
+
 import { mentionedAccount } from './links'
 
 /** The inline component a mention renders as; the comment renderer registers it. */
@@ -16,7 +18,7 @@ export const mentionPlugin = defineComarkPlugin(() => ({
   post(state) {
     visit(
       state.tree,
-      (node) => Array.isArray(node) && node[0] === 'a',
+      (node) => isMarkdownElement(node) && node[0] === 'a',
       (node) => {
         const [, attributes, ...children] = node as ElementNode
         const href = attributes.href

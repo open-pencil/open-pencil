@@ -20,10 +20,12 @@ import {
   propsToOverrides,
   shapeOverrides
 } from '../overrides'
+import { motionOverrides } from '../overrides/motion'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
-import { readElementProps, readLayerProps, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownService } from '../services'
+import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
+import type { DesignJSXServices, MarkdownReader } from '../services'
+import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
 import type { TreeNode } from '../tree'
@@ -267,7 +269,7 @@ export function elementOverrides(
   tree: TreeNode,
   parentId: string,
   context?: RenderContext,
-  markdown?: MarkdownService
+  markdown?: MarkdownReader
 ): ElementOverrides {
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const isText = nodeType === 'TEXT'
@@ -285,6 +287,7 @@ export function elementOverrides(
   const overrides = {
     ...propsToOverrides(props, isText, parentLayout, graph.documentColorSpace),
     ...shapeOverrides(nodeType, props),
+    ...motionOverrides(graph, props),
     ...layerMetadata(modes, bound.references)
   }
 
@@ -312,6 +315,8 @@ export interface RenderContext {
   created: string[]
   /** The component properties the render created, which a failed render removes. */
   properties: string[]
+  /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
+  markdown?: MarkdownReader
 }
 
 /**
@@ -348,6 +353,29 @@ export async function renderNode<Artwork>(
   return node
 }
 
+/** `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service. */
+async function renderSpecElement<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context?: RenderContext
+): Promise<SceneNode> {
+  if (!services.spec) throw new Error('<Spec> needs an engine that draws Markdown')
+  const element = elementOwnLayer(SPEC_ELEMENT)
+  if (!element) throw new Error('<Spec> is not defined')
+  const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
+  const { markdown } = readElementProps(specPropsSchema, tree.props)
+  try {
+    await services.spec(graph, spec.id, markdown ?? '')
+  } catch (error) {
+    // A failed render leaves no layers behind, as one whose binding fails.
+    graph.deleteNode(spec.id)
+    throw error
+  }
+  return spec
+}
+
 /**
  * The elements rendered their own way rather than as the layer their definition names, or null
  * for any other element.
@@ -365,6 +393,8 @@ function renderOwnElement<Artwork>(
       return renderArtworkNode(services, graph, tree, parentId, context)
     case 'instance':
       return renderInstanceNode(graph, tree, parentId, context)
+    case SPEC_ELEMENT:
+      return renderSpecElement(services, graph, tree, parentId, context)
     default: {
       const element = elementOwnLayer(tree.type)
       return element
@@ -401,7 +431,7 @@ async function renderNodeContent<Artwork>(
         element,
         elementParentId,
         context,
-        services.markdown
+        context?.markdown
       )
       const created = graph.createNode(nodeType, elementParentId, overrides)
       context?.created.push(created.id)
@@ -429,7 +459,7 @@ async function renderNodeContent<Artwork>(
     tree,
     parentId,
     context,
-    services.markdown
+    context?.markdown
   )
   const node = graph.createNode(nodeType, parentId, overrides)
   context?.created.push(node.id)

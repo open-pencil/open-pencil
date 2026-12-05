@@ -84,27 +84,26 @@ function saveEdit(text: string): void {
   emit('edit', text)
 }
 
-const firstAssistantTextPartIndex = computed(() =>
-  message.parts.findIndex((part) => isTextUIPart(part) && part.text.length > 0)
-)
 const lastAssistantTextPartIndex = computed(() =>
   message.parts.findLastIndex((part) => isTextUIPart(part) && part.text.length > 0)
 )
 const ui = chatReplyTheme()
-/** The text the copy button sits on: the reply's first, when there is text to copy. */
-const copyPartIndex = computed(() => (assistantText.value ? firstAssistantTextPartIndex.value : -1))
+/**
+ * The text whose corner holds the copy button, and the usage when it shows on hover: the reply's
+ * last, when there is text to copy.
+ */
+const cornerPartIndex = computed(() =>
+  assistantText.value ? lastAssistantTextPartIndex.value : -1
+)
 
 // The AI SDK updates parts in place and replaces only the message, so copy each part for
 // the cards' computed state to see the new values.
 const undo = computed(() => undoOf(message))
 const usage = computed(() => usageOf(message))
-/** With usage shown on hover, the reply's last text shows it on hover, beside the copy button. */
+/** With usage shown on hover, the reply's last text shows it on hover, before the copy button. */
 const usageOnHover = computed(() =>
   usage.value && tokenUsageDisplay.value === 'hover' ? usageParts(ai.value, usage.value) : undefined
 )
-/** Whether the text part at `index` shows the usage in its corner. */
-const showsUsage = (index: number) =>
-  usageOnHover.value !== undefined && index === lastAssistantTextPartIndex.value
 const undoneCalls = computed(() => new Set(undo.value?.undone))
 const reverted = computed(
   () =>
@@ -185,14 +184,15 @@ function groupKey(group: MessagePartGroup): string {
             <div
               v-else-if="isTextUIPart(group.part) && group.part.text"
               data-test-id="chat-text-bubble"
-              :class="ui.bubble()"
+              :class="ui.bubble({ copies: group.index === cornerPartIndex })"
             >
               <ChatMarkdown :content="group.part.text" :mode="markdownMode" />
-              <!-- With usage shown on hover, the usage appears in the last text's corner over the
-                   bubble's own colour, fading the line's end out under it, so it takes no room at
-                   rest. It shows the parts that fit whole, so a narrow reply drops its last. -->
-              <div v-if="usageOnHover && showsUsage(group.index)" :class="ui.corner()">
-                <span :class="ui.parts()" data-slot="chat-reply-usage">
+              <!-- On hover the last text's corner shows the copy button, in the room its last
+                   paragraph leaves, after the usage when that shows on hover. The usage fades the
+                   line's end out under it and takes no room at rest; only its parts that fit whole
+                   show, so a narrow reply drops its last. -->
+              <div v-if="group.index === cornerPartIndex" :class="ui.corner()">
+                <span v-if="usageOnHover" :class="ui.parts()" data-slot="chat-reply-usage">
                   <span class="h-6" aria-hidden="true" />
                   <span
                     v-for="(part, index) in usageOnHover"
@@ -203,17 +203,15 @@ function groupKey(group: MessagePartGroup): string {
                     {{ index === 0 ? part : `· ${part}` }}
                   </span>
                 </span>
+                <span :class="ui.copy()">
+                  <AppCopyButton
+                    icon
+                    :value="assistantText"
+                    :label="ai.copyResponse"
+                    :copied-label="ai.responseCopied"
+                  />
+                </span>
               </div>
-              <!-- Beside the bubble's end, where a short reply leaves it room, as the edit button
-                   sits beside a request. -->
-              <AppCopyButton
-                v-if="group.index === copyPartIndex"
-                :class="ui.copy()"
-                icon
-                :value="assistantText"
-                :label="ai.copyResponse"
-                :copied-label="ai.responseCopied"
-              />
             </div>
           </template>
         </div>

@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { parseVariableFormula } from '@open-pencil/scene-graph/variables'
 
 import { bindVariable } from '#core/tools/variables/bindings'
-import { listVariables } from '#core/tools/variables/read'
+import { getVariable, listVariables } from '#core/tools/variables/read'
 import { createVariable } from '#core/tools/variables/values'
 
 async function setup() {
@@ -47,7 +48,84 @@ describe('list_variables', () => {
     })
     expect(await listVariables.execute(figma, { query: 'button' })).toEqual({
       count: 0,
+      collections: [],
       variables: []
+    })
+  })
+
+  test('leaves out a deleted variable the file keeps for its bindings', async () => {
+    const { graph, figma, variable } = await setup()
+    const record = graph.variables.get(variable.id)
+    if (!record) throw new Error('Expected the variable in the graph')
+    Object.assign(record, { deleted: true })
+
+    expect(await listVariables.execute(figma, {})).toEqual({
+      count: 0,
+      collections: [],
+      variables: []
+    })
+  })
+
+  test('a collection filter keeps its variables and reports the collection with its modes', async () => {
+    const { graph, figma } = await setup()
+    const theme = graph.createCollection('Theme')
+    graph.renameMode(theme.id, theme.defaultModeId, 'Light')
+    graph.createVariable('Primary', 'COLOR', theme.id, { r: 1, g: 0, b: 0, a: 1 })
+
+    expect(await listVariables.execute(figma, { collection: 'theme' })).toMatchObject({
+      count: 1,
+      collections: [{ id: theme.id, name: 'Theme', modes: ['Light'] }],
+      variables: [{ name: 'Primary', value: '#ff0000' }]
+    })
+  })
+
+  test('lists a formula as written, with what it gives', async () => {
+    const { graph, figma } = await setup()
+    const collection = graph.createCollection('Spacing')
+    graph.createVariable('Gap', 'FLOAT', collection.id, 8)
+    const large = graph.createVariable('Large', 'FLOAT', collection.id, 0)
+    large.valuesByMode[collection.defaultModeId] = parseVariableFormula(
+      graph,
+      large.id,
+      collection.defaultModeId,
+      '({Gap} * 2)'
+    ).value
+
+    expect(await listVariables.execute(figma, { query: 'large' })).toMatchObject({
+      variables: [{ value: '{Gap} * 2 = 16' }]
+    })
+  })
+
+  test('lists a timing in milliseconds and an easing by name', async () => {
+    const { graph, figma } = await setup()
+    const collection = graph.createCollection('Motion')
+    graph.createVariable('Fast', 'TIMING', collection.id, 0.15)
+    graph.createVariable('Out', 'EASING', collection.id, { easing: 'OUT_CUBIC' })
+
+    expect(await listVariables.execute(figma, { collection: 'motion' })).toMatchObject({
+      variables: [
+        { name: 'Fast', value: '150ms' },
+        { name: 'Out', value: 'Ease out' }
+      ]
+    })
+  })
+})
+
+describe('library variables in the tools', () => {
+  test('list and get report a library copy, not hidden from publishing', async () => {
+    const { graph, figma } = await setup()
+    const library = graph.createCollection('Library')
+    Object.assign(library, { key: 'library-collection', version: '1:1' })
+    const shared = graph.createVariable('shared/gap', 'FLOAT', library.id, 4)
+    Object.assign(shared, { key: 'library-gap', version: '1:1', hiddenFromPublishing: true })
+
+    expect(await listVariables.execute(figma, { query: 'gap' })).toMatchObject({
+      count: 1,
+      variables: [{ id: shared.id, hiddenFromPublishing: false }]
+    })
+    expect(await getVariable.execute(figma, { id: shared.id })).toMatchObject({
+      id: shared.id,
+      hiddenFromPublishing: false
     })
   })
 })

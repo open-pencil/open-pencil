@@ -1,9 +1,11 @@
 //! Component property records as the reader prepares them before layering
 //! (`packages/fig/src/document/property-records.ts` and `document/property-inheritance.ts`).
 
+use std::sync::Arc;
+
 use crate::model::{
-    ComponentPropDef, ComponentPropNodeField, ComponentPropRef, NodeChange, VariableDataType,
-    VariableField,
+    ComponentPropDef, ComponentPropNodeField, ComponentPropRef, NodeChange, NodeValue,
+    VariableDataType, VariableField,
 };
 
 /// The layer field a component property binds through a parameter map entry for `field`.
@@ -22,8 +24,7 @@ fn bound_field(field: &VariableField) -> Option<ComponentPropNodeField> {
 /// (`normalizeComponentPropertyRecords`).
 pub fn normalize(node: &mut NodeChange) {
     let references: Vec<ComponentPropRef> = node
-        .parameter_consumption_map
-        .as_deref()
+        .parameter_consumption_map()
         .and_then(|map| map.entries.as_deref())
         .unwrap_or_default()
         .iter()
@@ -46,31 +47,23 @@ pub fn normalize(node: &mut NodeChange) {
             })
         })
         .collect();
-    node.component_prop_refs = (!references.is_empty()).then_some(references);
+    node.set_component_prop_refs((!references.is_empty()).then_some(references));
     for entry in nested(node) {
         normalize(entry);
     }
 }
 
 /// A text's ranges, a vector's regions, and an instance's overrides and derived entries: records
-/// of their own inside a record.
+/// of their own inside a record. A record read fresh holds its values alone, so none is copied.
 pub fn nested(node: &mut NodeChange) -> impl Iterator<Item = &mut NodeChange> {
-    let ranges = node
-        .text_data
-        .as_deref_mut()
-        .and_then(|text| text.style_override_table.as_mut());
-    let regions = node
-        .vector_data
-        .as_deref_mut()
-        .and_then(|vector| vector.style_override_table.as_mut());
-    let overrides = node
-        .symbol_data
-        .as_deref_mut()
-        .and_then(|data| data.symbol_overrides.as_mut());
-    let derived = node.derived_symbol_data.as_mut();
-    [ranges, regions, overrides, derived]
-        .into_iter()
-        .flatten()
+    node.values_mut()
+        .filter_map(|value| match value {
+            NodeValue::TextData(text) => Arc::make_mut(text).style_override_table.as_mut(),
+            NodeValue::VectorData(vector) => Arc::make_mut(vector).style_override_table.as_mut(),
+            NodeValue::SymbolData(data) => Arc::make_mut(data).symbol_overrides.as_mut(),
+            NodeValue::DerivedSymbolData(derived) => Some(Arc::make_mut(derived)),
+            _ => None,
+        })
         .flatten()
 }
 

@@ -28,6 +28,9 @@ export interface VariantLayer {
   children: Array<VariantLayer | DesignText>
 }
 
+/** What Motion plays in place of the stylesheet: the animation and the layer's turn. */
+const MOTION_PLAYED = ['animation', 'transform', 'rotate']
+
 /** Where the set places a variant, which is not the component's own style. */
 export const PLACEMENT = ['position', 'left', 'top', 'right', 'bottom', 'inset']
 
@@ -35,6 +38,13 @@ function textContent(element: DesignElement): string | null {
   const texts = element.children.filter((child): child is DesignText => child.type === 'text')
   return texts.length > 0 ? texts.map((text) => text.text).join('') : null
 }
+
+/**
+ * The path of the layer an element draws, which every variant shares: its key without what tells
+ * layers drawn differently at that path apart, their kind and their words.
+ */
+export const elementPath = (element: Pick<StateElement, 'key'>): string =>
+  element.key.split('\0')[0] ?? ''
 
 /**
  * What a layer draws other than its own box: an instance of a component (of any of its set's
@@ -148,6 +158,7 @@ export function layersByKey(
 
 /** A merged layer starting from a variant's layer, with that layer's style as its base. */
 export function stateElement(layer: VariantLayer): StateElement {
+  const { motion } = layer.element
   return {
     type: 'element',
     key: layer.key,
@@ -155,9 +166,12 @@ export function stateElement(layer: VariantLayer): StateElement {
     name: layer.name,
     tagName: layer.element.tagName,
     attrs: { ...layer.element.attrs },
-    base: { ...layer.element.inlineStyle },
+    // A layer the Motion library plays leaves its turn to Motion. No layer keeps a CSS
+    // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
+    base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
     rules: [],
     shader: layer.element.shader,
+    ...(motion && { motion }),
     children: layer.children.map((child) => (child.type === 'text' ? child : stateElement(child)))
   }
 }
@@ -198,6 +212,10 @@ export function mergeVariant(
 }
 
 /** Every element of the merged tree, root first. */
+/** Whether `inner` is a layer below `outer`, which `outer` then tests itself to hold. */
+export const holdsLayer = (outer: StateElement, inner: StateElement) =>
+  outer !== inner && allElements(outer).includes(inner)
+
 export function allElements(root: StateElement, into: StateElement[] = []): StateElement[] {
   into.push(root)
   for (const child of root.children) if (child.type === 'element') allElements(child, into)

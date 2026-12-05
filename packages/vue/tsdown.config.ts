@@ -38,11 +38,11 @@ function atlaskitSubpathResolver() {
       '@atlaskit/pragmatic-drag-and-drop-hitbox/dist/esm/tree-item.js'
     ],
     [
-      '@atlaskit/pragmatic-drag-and-drop/combine',
-      '@atlaskit/pragmatic-drag-and-drop/dist/esm/entry-point/combine.js'
+      '@atlaskit/pragmatic-drag-and-drop/utils/combine',
+      '@atlaskit/pragmatic-drag-and-drop/dist/esm/public-utils/combine.js'
     ],
     [
-      '@atlaskit/pragmatic-drag-and-drop/element/adapter',
+      '@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter',
       '@atlaskit/pragmatic-drag-and-drop/dist/esm/adapter/element-adapter.js'
     ]
   ])
@@ -72,7 +72,6 @@ export default defineConfig({
     'controls/behaviour/index': './src/controls/behaviour/index.ts',
     'controls/binding-provider/index': './src/controls/binding-provider/index.ts',
     'controls/color-model/index': './src/controls/color-model/index.ts',
-    'controls/color-variable-binding/index': './src/controls/color-variable-binding/index.ts',
     'controls/component-props/index': './src/controls/component-props/index.ts',
     'controls/connector/index': './src/controls/connector/index.ts',
     'controls/constraints/index': './src/controls/constraints/index.ts',
@@ -81,10 +80,10 @@ export default defineConfig({
     'controls/fill/index': './src/controls/fill/index.ts',
     'controls/icon/index': './src/controls/icon/index.ts',
     'controls/layout/index': './src/controls/layout/index.ts',
+    'controls/library-assets/index': './src/controls/library-assets/index.ts',
     'controls/mask/index': './src/controls/mask/index.ts',
     'controls/node-props/index': './src/controls/node-props/index.ts',
     'controls/number-expression/index': './src/controls/number-expression/index.ts',
-    'controls/number-variable-binding/index': './src/controls/number-variable-binding/index.ts',
     'controls/okhcl/index': './src/controls/okhcl/index.ts',
     'controls/position/index': './src/controls/position/index.ts',
     'controls/prop-scrub/index': './src/controls/prop-scrub/index.ts',
@@ -99,7 +98,6 @@ export default defineConfig({
     'controls/sticky/index': './src/controls/sticky/index.ts',
     'controls/stroke/index': './src/controls/stroke/index.ts',
     'controls/typography/index': './src/controls/typography/index.ts',
-    'controls/variable-binding/index': './src/controls/variable-binding/index.ts',
     'controls/variable-modes/index': './src/controls/variable-modes/index.ts',
     'controls/variants/index': './src/controls/variants/index.ts',
     'document/export/index': './src/document/export/index.ts',
@@ -115,6 +113,7 @@ export default defineConfig({
     'editor/viewport-kind/index': './src/editor/viewport-kind/index.ts',
     'i18n/index': './src/i18n/index.ts',
     'internal/scene-computed/index': './src/internal/scene-computed/index.ts',
+    'lifecycle/active-window/index': './src/lifecycle/active-window/index.ts',
     'lifecycle/retention/index': './src/lifecycle/retention/index.ts',
     'primitives/AppearanceControls/index': './src/primitives/AppearanceControls/index.ts',
     'primitives/BindableValue/index': './src/primitives/BindableValue/index.ts',
@@ -152,7 +151,7 @@ export default defineConfig({
   platform: 'browser',
   format: ['esm'],
   dts: {
-    vue: true,
+    tsc: { vue: true },
     sourcemap: true
   },
   sourcemap: true,

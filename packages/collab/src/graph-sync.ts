@@ -6,7 +6,7 @@ import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 
 import type { CollabEditor } from './editor'
-import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node-codec'
+import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
 import {
   claimRoot,
   markTreeFormat,
@@ -149,8 +149,9 @@ export function registerYjsObservers({
     if (getSuppressYjsEvents()) return
     setSuppressGraphSync(true)
     try {
-      // A collaborator's change is never an edit in progress here, such as an agent's.
-      editor.graph.runOutsideEdits(() => applyYjsToGraph(events))
+      // A collaborator's change is never an edit in progress here, such as an agent's, and it
+      // carries what its edit derived, such as the layers instances gained from a component.
+      editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
       editor.requestRender()
     } catch (error) {
       logCollabSyncError('Failed to apply remote graph changes', error)

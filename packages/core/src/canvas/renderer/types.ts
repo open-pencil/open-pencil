@@ -1,3 +1,4 @@
+import type { AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
@@ -5,7 +6,14 @@ import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
 import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
-import type { BlurRampEdit, GradientEdit, PencilState, ShapeHandleHover } from '#core/editor/types'
+import type {
+  BlurRampEdit,
+  GradientEdit,
+  MeshEdit,
+  PencilState,
+  ShaderEdit,
+  ShapeHandleHover
+} from '#core/editor/types'
 import type { RotationPreview } from '#core/geometry'
 import type { TextEditor } from '#core/text/editor'
 
@@ -56,6 +64,11 @@ export interface RenderOverlays {
    * in their parent's coordinates and an opacity the layer's own is multiplied by.
    */
   layerMotion?: ReadonlyMap<string, LayerMotion>
+  /**
+   * Layers a playing timeline animates, by ID: the fields their keyframes change at the moment
+   * drawn, and the move, turn, and scale they have only while animating.
+   */
+  motion?: ReadonlyMap<string, AnimatedLayer>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
@@ -65,6 +78,9 @@ export interface RenderOverlays {
   gradientEdit?: GradientEdit | null
   /** The progressive blur whose start and end handles to draw in place of the selection. */
   blurRampEdit?: BlurRampEdit | null
+  shaderEdit?: ShaderEdit | null
+  /** The mesh gradient whose points and handles to draw in place of the selection. */
+  meshEdit?: MeshEdit | null
   transforming?: boolean
   measurementMode?: MeasurementMode
   editingTextId?: string | null

@@ -114,15 +114,18 @@ export function createEditorSignals(state: EditorState) {
 
   function setSelectedIds(ids: Set<string>) {
     const previous = [...state.selectedIds]
-    state.selectedIds = ids
     if (ids.size === 0) state.measurementMode = 'off'
     const selected = [...ids]
+    // The same layers in the same order keep the set, so a marquee dragged across empty canvas
+    // does not rebuild everything that reads the selection on every pointer move.
     if (
-      previous.length !== selected.length ||
-      previous.some((id, index) => id !== selected[index])
+      previous.length === selected.length &&
+      previous.every((id, index) => id === selected[index])
     ) {
-      emitEditorEvent('selection:changed', selected, previous)
+      return
     }
+    state.selectedIds = ids
+    emitEditorEvent('selection:changed', selected, previous)
   }
 
   function setActiveTool(tool: EditorState['activeTool']) {

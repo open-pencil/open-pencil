@@ -272,11 +272,11 @@ export function createDocumentUploads(
     )
   }
 
-  async function commitUpload(
-    userId: string,
-    uploadId: string,
-    input: CommitUploadInput
-  ): Promise<DocumentSummary> {
+  /**
+   * An upload this person made, of a document they may still edit, which a commit names with the
+   * checksum it declared.
+   */
+  async function ownUpload(userId: string, uploadId: string, checksum: string): Promise<UploadRow> {
     const upload = await selectUploads()
       .where('upload.id', '=', uploadId)
       .where('upload.createdBy', '=', userId)
@@ -285,7 +285,16 @@ export function createDocumentUploads(
     const access = await resolveDocumentAccess(database, userId, upload.documentId)
     if (!access) throw new DocumentNotFoundError()
     if (!canEditDocument(access)) throw new DocumentForbiddenError()
-    if (input.checksum !== upload.checksum) throw new UploadInvalidError()
+    if (checksum !== upload.checksum) throw new UploadInvalidError()
+    return upload
+  }
+
+  async function commitUpload(
+    userId: string,
+    uploadId: string,
+    input: CommitUploadInput
+  ): Promise<DocumentSummary> {
+    const upload = await ownUpload(userId, uploadId, input.checksum)
     if (upload.status !== 'committed') {
       await refuseAtStorageLimit(upload.documentId)
       if (input.cover && !(await images.isCover(upload.workspaceId, input.cover))) {
@@ -319,6 +328,87 @@ export function createDocumentUploads(
     return document
   }
 
+  /**
+   * Reserves the workspace's storage for an upload of one kind to the document and asks the store
+   * where to send it, under the key `key` gives the upload.
+   */
+  async function offerUpload(
+    userId: string,
+    {
+      documentId,
+      workspaceId,
+      kind,
+      baseRevisionId,
+      key,
+      maximumStorageBytes
+    }: {
+      documentId: string
+      workspaceId: string
+      kind: 'revision' | 'library'
+      baseRevisionId: string | null
+      key: (uploadId: string) => string
+      maximumStorageBytes: number | null
+    },
+    input: { byteSize: number; checksum: string; contentType: string }
+  ): Promise<CreateDocumentUploadResult> {
+    const uploadId = crypto.randomUUID()
+    const objectKey = key(uploadId)
+    const expiresAt = new Date(Date.now() + UPLOAD_LIFETIME_MS)
+    await database.transaction().execute(async (transaction) => {
+      await transaction
+        .insertInto('upload')
+        .values({
+          id: uploadId,
+          documentId,
+          kind,
+          baseRevisionId,
+          objectKey,
+          checksum: input.checksum,
+          byteSize: input.byteSize,
+          contentType: input.contentType,
+          multipartUploadId: null,
+          status: 'pending',
+          finalizationStartedAt: null,
+          createdBy: userId,
+          expiresAt
+        })
+        .execute()
+      await quota.reserveInTransaction(transaction, {
+        workspaceId,
+        uploadId,
+        bytes: input.byteSize,
+        expiresAt,
+        maximumBytes: maximumStorageBytes
+      })
+    })
+    let objectUpload
+    try {
+      objectUpload = await objects.createUpload({
+        key: objectKey,
+        byteSize: input.byteSize,
+        checksum: input.checksum,
+        contentType: input.contentType,
+        expiresAt
+      })
+    } catch (error) {
+      await quota.release(uploadId)
+      await database
+        .updateTable('upload')
+        .set({ status: 'abandoned' })
+        .where('id', '=', uploadId)
+        .execute()
+      throw error
+    }
+    if (objectUpload.kind === 'multipart') {
+      await database
+        .updateTable('upload')
+        .set({ multipartUploadId: objectUpload.uploadId })
+        .where('id', '=', uploadId)
+        .execute()
+    }
+    return { id: uploadId, upload: objectUpload }
+  }
+
   return {
     async createUpload(
       userId: string,
@@ -333,62 +423,23 @@ export function createDocumentUploads(
       )
       if (document.currentRevisionId !== input.baseRevisionId) throw new DocumentConflictError()
       if (input.byteSize > maximumFileBytes) throw new UploadInvalidError()
-      const uploadId = crypto.randomUUID()
-      const objectKey = `documents/${document.workspaceId}/${documentId}/uploads/${uploadId}.fig`
-      const expiresAt = new Date(Date.now() + UPLOAD_LIFETIME_MS)
-      await database.transaction().execute(async (transaction) => {
-        await transaction
-          .insertInto('upload')
-          .values({
-            id: uploadId,
-            documentId,
-            baseRevisionId: input.baseRevisionId,
-            objectKey,
-            checksum: input.checksum,
-            byteSize: input.byteSize,
-            contentType: input.contentType,
-            multipartUploadId: null,
-            status: 'pending',
-            finalizationStartedAt: null,
-            createdBy: userId,
-            expiresAt
-          })
-          .execute()
-        await quota.reserveInTransaction(transaction, {
+      return offerUpload(
+        userId,
+        {
+          documentId,
           workspaceId: document.workspaceId,
-          uploadId,
-          bytes: input.byteSize,
-          expiresAt,
-          maximumBytes: maximumStorageBytes
-        })
-      })
-      let objectUpload
-      try {
-        objectUpload = await objects.createUpload({
-          key: objectKey,
-          byteSize: input.byteSize,
-          checksum: input.checksum,
-          contentType: input.contentType,
-          expiresAt
-        })
-      } catch (error) {
-        await quota.release(uploadId)
-        await database
-          .updateTable('upload')
-          .set({ status: 'abandoned' })
-          .where('id', '=', uploadId)
-          .execute()
-        throw error
-      }
-      if (objectUpload.kind === 'multipart') {
-        await database
-          .updateTable('upload')
-          .set({ multipartUploadId: objectUpload.uploadId })
-          .where('id', '=', uploadId)
-          .execute()
-      }
-      return { id: uploadId, upload: objectUpload }
+          kind: 'revision',
+          baseRevisionId: input.baseRevisionId,
+          key: (uploadId) =>
+            `documents/${document.workspaceId}/${documentId}/uploads/${uploadId}.fig`,
+          maximumStorageBytes
+        },
+        input
+      )
     },
+
+    /** What uploads of other kinds, such as a library's file, build on. */
+    objectUploads: { offerUpload, ownUpload, finalizeUpload, refuseAtStorageLimit },
 
     /** Uploads for the images a save of the document will name that its workspace lacks. */
     async requestImageUploads(

@@ -1,18 +1,27 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
+  animatedLayersAt,
+  animatesUnder,
+  motionTimeline,
+  type AnimatedLayer,
+  type MotionTimeline
+} from '@open-pencil/scene-graph/motion'
+import {
   layerAtRest,
-  layerFrame,
+  layerFrameAt,
   resolveSlideTransition,
   slideBuild,
-  slideRows,
-  slideSettings,
+  timedBuild,
   transitionFrames,
   type BuildStep,
   type LayerFrame,
   type ResolvedSlideTransition,
-  type SlideFrame
+  type SlideFrame,
+  type TimedStep
 } from '@open-pencil/scene-graph/slides'
 import { easingPosition, easingSeconds, resolveMotion } from '@open-pencil/scene-graph/variables'
+
+import { withMotionLayout } from '#core/layout/motion'
 
 /** What a presentation draws at a moment: its slides, the first drawn first, and their layers. */
 export interface PlayerScene {
@@ -21,15 +30,20 @@ export interface PlayerScene {
   layers: Map<string, LayerFrame>
   /** Layers live islands show in place of the canvas, which leaves them out. */
   islands?: ReadonlySet<string>
+  /** The layers the slides' timelines animate, as they are drawn at the moment. */
+  motion?: Map<string, AnimatedLayer>
+}
+
+/**
+ * Where a slide's timeline is `elapsed` seconds after the slide appeared: it plays by itself and
+ * starts over at its end unless set otherwise, and one that waits for a trigger stays at its start.
+ */
+export function timelinePosition(timeline: MotionTimeline, elapsed: number): number {
+  if (!timeline.autoplay || elapsed <= 0 || timeline.duration <= 0) return 0
+  return timeline.loop ? elapsed % timeline.duration : Math.min(elapsed, timeline.duration)
 }
 
 /** A step's layers with when each starts and how long it plays, in seconds from the step's start. */
-interface TimedStep {
-  onClick: boolean
-  layers: { id: string; step: BuildStep['layers'][number]; start: number; seconds: number }[]
-  seconds: number
-}
-
 interface RunningTransition {
   from: string
   to: string
@@ -41,14 +55,6 @@ interface RunningTransition {
 }
 
 const STILL: SlideFrame = { x: 0, y: 0, opacity: 1, dim: 0 }
-
-/** The slides a deck on `pageId` presents, in order: skipped ones are passed by. */
-export function presentedSlides(graph: SceneGraph, pageId: string): string[] {
-  return slideRows(graph, pageId)
-    .flat()
-    .filter((slide) => !slideSettings(slide)?.skipped)
-    .map((slide) => slide.id)
-}
 
 /** The layers that present as slides on a design's page: frames and components at its top. */
 const FRAME_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
@@ -87,20 +93,27 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
   /** When the slide on show appeared, for an After delay transition. */
   let shownAt = 0
   let started = false
+  /** Whether a slide has keyframes under it now: a track added while presenting plays too. */
+  const animates = (slideId: string) => animatesUnder(graph, slideId)
+
+  /** The animated layers of a slide `elapsed` seconds after it appeared. */
+  function timelineAt(slideId: string, elapsed: number): Map<string, AnimatedLayer> {
+    const slide = graph.getNode(slideId)
+    if (!slide || !animates(slideId)) return new Map()
+    const time = timelinePosition(motionTimeline(slide), elapsed)
+    return withMotionLayout(graph, [slideId], animatedLayersAt(graph, slideId, time))
+  }
+
+  /** Whether the slide's timeline still moves `elapsed` seconds after it appeared. */
+  function timelineMoving(slideId: string | undefined, elapsed: number): boolean {
+    const slide = slideId ? graph.getNode(slideId) : undefined
+    if (!slide || !animates(slide.id)) return false
+    const timeline = motionTimeline(slide)
+    return timeline.autoplay && (timeline.loop || elapsed < timeline.duration)
+  }
 
   function timedSteps(slideId: string | undefined): TimedStep[] {
-    if (!slideId) return []
-    return slideBuild(graph, slideId).map((step) => {
-      let start = 0
-      const layers = step.layers.map((layer) => {
-        const motion = resolveMotion(graph, layer.animation, layer.id)
-        const seconds = easingSeconds(motion.easing, motion.duration)
-        const timed = { id: layer.id, step: layer, start, seconds }
-        start += seconds
-        return timed
-      })
-      return { onClick: step.onClick, layers, seconds: start }
-    })
+    return slideId ? timedBuild(graph, slideId) : []
   }
 
   function stepsOf(slideId: string | undefined): BuildStep[] {
@@ -244,7 +257,25 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
       return moveOn(now)
     },
 
-    /** Whether something is still moving at `now`, so the caller keeps drawing. */
+    /**
+     * Whether the picture changes at `now`, so the caller keeps drawing: something moves, or the
+     * slide on show plays its timeline.
+     */
+    animating(now: number): boolean {
+      return player.moving(now) || timelineMoving(slides[index], now - shownAt)
+    },
+
+    /**
+     * Where the slide on show is on its own timeline at `now`, in seconds, or null for a slide
+     * that has none to play: what live islands on it play their layers' motion at.
+     */
+    timelineTime(now: number): number | null {
+      const slide = graph.getNode(slides[index] ?? '')
+      if (!slide || !animates(slide.id)) return null
+      return timelinePosition(motionTimeline(slide), now - shownAt)
+    },
+
+    /** Whether a build step or a transition is under way at `now`. */
     moving(now: number): boolean {
       if (running && now < running.start + running.seconds) return true
       return stepping !== null && now < stepping.start + (steps[stepping.index]?.seconds ?? 0)
@@ -276,7 +307,12 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
           for (const layer of step.layers) layers.set(layer.id, layerAtRest(layer.animation, false))
         const from = { id: running.from, frame: frames.from }
         const to = { id: running.to, frame: frames.to }
-        return { slides: frames.above === 'to' ? [from, to] : [to, from], layers }
+        // The slide left goes on playing; the one coming starts once it has arrived.
+        const motion = new Map([
+          ...timelineAt(running.from, now - shownAt),
+          ...timelineAt(running.to, 0)
+        ])
+        return { slides: frames.above === 'to' ? [from, to] : [to, from], layers, motion }
       }
       const slideId = slides[index]
       for (const [stepIndex, step] of steps.entries()) {
@@ -291,15 +327,16 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
           if (elapsed <= 0) layers.set(layer.id, layerAtRest(animation, false))
           else if (elapsed >= layer.seconds) layers.set(layer.id, layerAtRest(animation, true))
           else {
-            const motion = resolveMotion(graph, animation, layer.id)
-            layers.set(
-              layer.id,
-              layerFrame(animation, easingPosition(motion.easing, elapsed, motion.duration))
-            )
+            const { easing } = resolveMotion(graph, animation, layer.id)
+            layers.set(layer.id, layerFrameAt(animation, easing, elapsed, layer.seconds))
           }
         }
       }
-      return { slides: slideId ? [{ id: slideId, frame: STILL }] : [], layers }
+      return {
+        slides: slideId ? [{ id: slideId, frame: STILL }] : [],
+        layers,
+        motion: slideId ? timelineAt(slideId, now - shownAt) : new Map()
+      }
     }
   }
   return player

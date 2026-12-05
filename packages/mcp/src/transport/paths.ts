@@ -2,6 +2,8 @@ import { chmod, mkdir } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
+
 /**
  * Platform-specific paths for the MCP server's Unix domain socket
  * and the discovery JSON file.
@@ -20,6 +22,10 @@ import { dirname, join } from 'node:path'
  * from the well-known location.
  * Socket file:     <socketDir>/mcp.sock  (or the override path)
  *
+ * A server on another port than the default keeps its own files, `mcp-<port>.sock` and
+ * `mcp-<port>.json`, so it runs beside one on the default port. A client reaches the server whose
+ * port `OPENPENCIL_MCP_PORT` names, or the default one's (see `mcpFilesPort`).
+ *
  * IMPORTANT: getSocketDir() returns the directory that contains the socket
  * file. It does NOT always contain the discovery file — when
  * OPENPENCIL_MCP_SOCKET is set, the discovery file stays at getPlatformDir().
@@ -27,8 +33,20 @@ import { dirname, join } from 'node:path'
 
 const DIR_NAME_UNIX = 'openpencil'
 const DIR_NAME_MACOS = 'OpenPencil'
-const SOCKET_FILENAME = 'mcp.sock'
-const DISCOVERY_FILENAME = 'mcp.json'
+/** The name a server's runtime files share: `mcp`, or `mcp-<port>` off the default port. */
+function runtimeName(port: number): string {
+  return port > 0 && port !== AUTOMATION_HTTP_PORT ? `mcp-${port}` : 'mcp'
+}
+
+/**
+ * The port whose files a client reads: `OPENPENCIL_MCP_PORT`, or the default port's when it is
+ * unset or not a port.
+ */
+export function mcpFilesPort(): number {
+  const text = process.env.OPENPENCIL_MCP_PORT?.trim() ?? ''
+  const port = /^\d+$/.test(text) ? Number(text) : 0
+  return port > 0 && port <= 65535 ? port : AUTOMATION_HTTP_PORT
+}
 
 const isMacOS = platform() === 'darwin'
 const isWindows = platform() === 'win32'
@@ -103,7 +121,7 @@ export async function getSocketDir(): Promise<string> {
  * When OPENPENCIL_MCP_SOCKET is set, its value is returned directly
  * (no directory resolution needed).
  */
-export async function getSocketPath(): Promise<string> {
+export async function getSocketPath(port: number = mcpFilesPort()): Promise<string> {
   const socketOverride = process.env.OPENPENCIL_MCP_SOCKET?.trim()
   if (socketOverride) {
     // Ensure the override directory exists. getSocketDir() creates the
@@ -113,7 +131,7 @@ export async function getSocketPath(): Promise<string> {
   }
 
   const dir = await getSocketDir()
-  return join(dir, SOCKET_FILENAME)
+  return join(dir, `${runtimeName(port)}.sock`)
 }
 
 /**
@@ -132,7 +150,7 @@ export async function getSocketPath(): Promise<string> {
  * standalone server invocations. The parent directory is created (0o700) so
  * writeDiscoveryFile's atomic temp-then-rename succeeds.
  */
-export async function getDiscoveryPath(): Promise<string> {
+export async function getDiscoveryPath(port: number = mcpFilesPort()): Promise<string> {
   const override = process.env.OPENPENCIL_MCP_DISCOVERY_PATH?.trim()
   if (override) {
     const dir = dirname(override)
@@ -140,7 +158,7 @@ export async function getDiscoveryPath(): Promise<string> {
     return override
   }
   const dir = await getPlatformDir()
-  return join(dir, DISCOVERY_FILENAME)
+  return join(dir, `${runtimeName(port)}.json`)
 }
 
 /**

@@ -29,7 +29,7 @@ type SchemaCoverageBucket =
   | 'internalBookkeeping'
 
 const SCHEMA_PATH = 'packages/kiwi/src/fig/schema/fig.kiwi'
-const CODEC_PATH = 'packages/kiwi/src/fig/codec.ts'
+const NODE_CHANGE_RECORDS_PATH = 'packages/kiwi/src/fig/records.ts'
 
 function nodeChangeSchemaFields(): SchemaField[] {
   const schema = parseSchema(readFileSync(SCHEMA_PATH, 'utf8'))
@@ -40,8 +40,8 @@ function nodeChangeSchemaFields(): SchemaField[] {
 
 function modeledNodeChangeFields(): Set<string> {
   const source = ts.createSourceFile(
-    CODEC_PATH,
-    readFileSync(CODEC_PATH, 'utf8'),
+    NODE_CHANGE_RECORDS_PATH,
+    readFileSync(NODE_CHANGE_RECORDS_PATH, 'utf8'),
     ts.ScriptTarget.Latest,
     true
   )
@@ -329,7 +329,6 @@ function classifySchemaOnlyField(
       'colorprofile',
       'stability',
       'migration',
-      'ancestorpathbeforedeletion',
       'root',
       'belongs',
       'isprimary',
@@ -384,10 +383,10 @@ describe('Figma Kiwi schema coverage', () => {
     expect(
       Object.fromEntries([...buckets].map(([bucket, items]) => [bucket, items.length]))
     ).toEqual({
-      modeled: 128,
+      modeled: 129,
       schemaTag: 60,
-      internalBookkeeping: 16,
-      rawPreserved: 48,
+      internalBookkeeping: 15,
+      rawPreserved: 51,
       styleLibraryMetadata: 39,
       componentInstanceMetadata: 33,
       textMetadata: 20,
@@ -397,8 +396,8 @@ describe('Figma Kiwi schema coverage', () => {
       prototypeConnectorMetadata: 34,
       variableDevMetadata: 14,
       widgetMetadata: 11,
-      codeCmsAiMetadata: 73,
-      mediaMotionMetadata: 33
+      codeCmsAiMetadata: 71,
+      mediaMotionMetadata: 32
     })
   })
 

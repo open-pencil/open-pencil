@@ -2,13 +2,16 @@ import { readFile } from 'node:fs/promises'
 
 import type * as FigNodeChange from '@open-pencil/fig/node-change'
 import type { Fill } from '@open-pencil/scene-graph'
-import { shaderPresetKey } from '@open-pencil/scene-graph/shaders'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import type * as FigmaShaderScenes from '#tests/helpers/canvas/figma-shader-paints/scene'
 import type * as ImageAdjustmentScenes from '#tests/helpers/canvas/image-adjustments/scene'
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
+import { contrastingBlocksPNG, exportedPNG } from '#tests/helpers/canvas/raster-images'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -68,9 +71,11 @@ test('FIT avatar preserves the full clipboard fixture image', async () => {
 })
 
 test('gradients and image fill modes', async () => {
-  await editor.page.evaluate(async () => {
-    const figURL = '/@id/@open-pencil/fig/node-change'
-    const { convertFills, nodeChangeToProps }: typeof FigNodeChange = await import(figURL)
+  const nodeChangeModule = await pageModule<typeof FigNodeChange>(
+    editor.page,
+    '@open-pencil/fig/node-change'
+  )
+  await nodeChangeModule.evaluate(async ({ convertFills, nodeChangeToProps }) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const pageId = store.state.currentPageId
@@ -321,7 +326,7 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
     }, color)
   const saved = await square('#f97316')
   const preset = { components: [{ type: 'Aurora' }] }
-  const presetKey = shaderPresetKey(preset)
+  const presetKey = stillContentKey(preset)
   await editor.page.evaluate(
     ({ frame, preset, presetKey }) => {
       const store = window.openPencil?.getStore?.()
@@ -386,6 +391,22 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
   await expectCanvas('shader-saved-frame')
 })
 
+test('a Figma shader paint adds no pixels to the paints beside it', async () => {
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
+  const { tileProbes, backgroundProbe } = await pageScene<typeof FigmaShaderScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/figma-shader-paints/scene.ts'
+  ).build('createFigmaShaderTilesScene')
+  const [solid, underShader, shaderOnly, shaderStroke, background] = await readScenePixels(
+    editor.page,
+    [...tileProbes, backgroundProbe]
+  )
+  expect(underShader).toEqual(solid)
+  expect(shaderStroke).toEqual(solid)
+  expect(shaderOnly).toEqual(background)
+  await expectCanvas('figma-shader-paints')
+})
+
 test('image adjustments', async () => {
   const bytes = await readFile(repoPath('tests/fixtures/vectorize/pilot_avatar.png'))
   await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
@@ -394,4 +415,15 @@ test('image adjustments', async () => {
     '/tests/helpers/canvas/image-adjustments/scene.ts'
   ).build('createImageAdjustmentsScene', [...bytes])
   await expectCanvas('image-adjustments')
+})
+
+test('image adjustments in a PNG export at 1.5x', async () => {
+  const ids = await pageScene<typeof ImageAdjustmentScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/image-adjustments/scene.ts'
+  ).build('createImageAdjustmentsScene', await contrastingBlocksPNG(editor.page))
+  expect(await exportedPNG(editor.page, ids, 1.5)).toMatchSnapshot('image-adjustments-export.png', {
+    maxDiffPixelRatio: 0,
+    threshold: 0
+  })
 })

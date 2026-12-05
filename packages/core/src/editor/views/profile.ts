@@ -18,7 +18,8 @@ import {
   type CanvasView,
   type EditorProfile,
   type EditorProfileInputs,
-  type EditorRestrictions
+  type EditorRestrictions,
+  type PreviewMotion
 } from './types'
 
 export const EDIT_VIEW: CanvasView = { id: 'edit' }
@@ -50,6 +51,7 @@ type DocumentBehaviour = Pick<
   | 'lint'
   | 'rulers'
   | 'filmstrip'
+  | 'minimap'
   | 'panelsOpen'
 >
 
@@ -70,13 +72,14 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   lint: true,
   rulers: true,
   filmstrip: false,
+  minimap: true,
   panelsOpen: true
 }
 
 const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
   design: DESIGN_BEHAVIOUR,
   // A slide is drawn with everything a design is.
-  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true },
+  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true, minimap: false },
   board: {
     edits: true,
     tools: BOARD_TOOLS,
@@ -91,6 +94,7 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     lint: false,
     rulers: false,
     filmstrip: false,
+    minimap: true,
     panelsOpen: false
   }
 }
@@ -106,12 +110,12 @@ const EDIT_BEHAVIOUR: ViewBehaviour = {
 }
 
 /** A preview runs the design: the canvas only pans, and its controls take the pointer. */
-function playBehaviour(revision: number): ViewBehaviour {
+function playBehaviour(revision: number, motion: PreviewMotion): ViewBehaviour {
   return {
     pointer: 'pan',
     shortcuts: 'view',
     editChrome: false,
-    live: { revision },
+    live: { revision, motion },
     panels: false,
     leaveTo: EDIT_VIEW,
     presentation: null
@@ -132,7 +136,7 @@ function presentBehaviour(scene: () => PlayerScene): ViewBehaviour {
 }
 
 function viewBehaviour(view: CanvasView): ViewBehaviour {
-  if (view.id === 'play') return playBehaviour(view.revision)
+  if (view.id === 'play') return playBehaviour(view.revision, view.motion)
   return view.id === 'present' ? presentBehaviour(view.scene) : EDIT_BEHAVIOUR
 }
 
