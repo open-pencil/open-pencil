@@ -30,6 +30,11 @@ export class CanvasHelper extends CanvasPointer {
     }
   }
 
+  /** Probe whether the canvas is drawing a selection marquee. */
+  hasMarquee() {
+    return this.page.evaluate(() => Boolean(window.openPencil?.getStore?.()?.state.marquee))
+  }
+
   async waitForRender() {
     await this.page.evaluate(() => new Promise(requestAnimationFrame))
   }

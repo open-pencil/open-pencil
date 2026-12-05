@@ -37,3 +37,26 @@ test('touch cancellation discards a rectangle in progress', async ({ browser, ba
     await context.close()
   }
 })
+
+test('touch cancellation clears the selection marquee', async ({ browser, baseURL }) => {
+  const context = await openContext(browser, { baseURL, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('/?test&no-chrome&no-rulers')
+    const canvas = new CanvasHelper(page)
+    await canvas.waitForInit()
+    const bounds = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
+    const session = await context.newCDPSession(page)
+    const start = { x: bounds.x + 160, y: bounds.y + 140, id: 1 }
+    const end = { ...start, x: start.x + 100, y: start.y + 90 }
+
+    expect(await canvas.hasMarquee()).toBe(false)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+    expect(await canvas.hasMarquee()).toBe(true)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    expect(await canvas.hasMarquee()).toBe(false)
+  } finally {
+    await context.close()
+  }
+})
