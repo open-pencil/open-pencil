@@ -1,0 +1,1 @@
+- Keep all files in a batch export on the document version that started the export.
