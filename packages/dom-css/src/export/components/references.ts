@@ -182,17 +182,21 @@ export type UsedLayer =
 const layerAt = (graph: SceneGraph, variantId: string, element: StateElement) =>
   findLayerByPath(graph, variantId, element.key.split('\0')[0] ?? '')
 
-/** The element below `element` that draws `layerId` in `variantId`, if any. */
+/**
+ * The element below `element` that draws the target layer in `variantId`, if any: the one at
+ * its path drawn as it is, since layers drawn differently at one path are separate elements.
+ */
 function elementOf(
   graph: SceneGraph,
   variantId: string,
   element: StateElement,
-  layerId: string
+  target: { layerId: string; kind: string | undefined }
 ): StateElement | undefined {
   for (const child of element.children) {
     if (child.type !== 'element') continue
-    if (layerAt(graph, variantId, child)?.id === layerId) return child
-    const found = elementOf(graph, variantId, child, layerId)
+    if (child.kind === target.kind && layerAt(graph, variantId, child)?.id === target.layerId)
+      return child
+    const found = elementOf(graph, variantId, child, target)
     if (found) return found
   }
   return undefined
@@ -204,6 +208,7 @@ function swapTargets(graph: SceneGraph, instance: SceneNode, propertyId: string)
     .filter((item) => item.field === 'INSTANCE_SWAP' && item.node.type === 'INSTANCE')
     .map((item) => ({
       layerId: item.node.id,
+      kind: layerKind(graph, item.node),
       swapped:
         instanceMainComponent(graph, item.node)?.id !==
         instanceMainComponent(graph, item.source)?.id
@@ -214,8 +219,8 @@ function swapTargets(graph: SceneGraph, instance: SceneNode, propertyId: string)
  * The content an instance passes for each instance-swap property of `owner` that some variant
  * drawing it swaps to another component: the layer each such variant shows for the property,
  * whole, swapped or not, each already shown only in the variants that draw it. Null when a swap
- * has no slot to pass it through, such as one bound to a behaviour's part, so the instance
- * draws its own layers.
+ * has no slot to pass it through, such as one bound to a behaviour's part, or binds several
+ * layers, which one value would fill alike, so the instance draws its own layers.
  */
 function swappedContent(
   graph: SceneGraph,
@@ -231,10 +236,16 @@ function swappedContent(
   const passed: SwapContent<StateNode>[] = []
   for (const definition of behaviourProperties(graph, owner)) {
     if (definition.type !== 'INSTANCE_SWAP') continue
-    const shown = instances.flatMap(({ variantId, node }) =>
-      swapTargets(graph, node, definition.id).map((target) => ({
+    const targets = instances.map(({ variantId, node }) => ({
+      variantId,
+      targets: swapTargets(graph, node, definition.id)
+    }))
+    // Content goes to every layer the property swaps, so one value cannot stand for several.
+    if (targets.some((variant) => variant.targets.length > 1)) return null
+    const shown = targets.flatMap(({ variantId, targets: found }) =>
+      found.map((target) => ({
         ...target,
-        element: elementOf(graph, variantId, drawn.element, target.layerId)
+        element: elementOf(graph, variantId, drawn.element, target)
       }))
     )
     if (!shown.some((target) => target.swapped)) continue

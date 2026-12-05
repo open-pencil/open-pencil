@@ -71,10 +71,15 @@ export function iconToolbar(): { graph: SceneGraph; toolbar: SceneNode } {
   return { graph, toolbar }
 }
 
-/** A rating set whose On variant swaps its button's icon to a heart and whose Off keeps the star. */
-export function ratingSet(): { graph: SceneGraph; set: SceneNode } {
-  const graph = new SceneGraph()
-  const { button, heart } = iconButton(graph)
+/**
+ * A rating set of Off and On variants, each holding the button with its icon swapped to what
+ * `swaps` gives for the state, or left as the star.
+ */
+function rating(
+  graph: SceneGraph,
+  button: SceneNode,
+  swaps: Partial<Record<'Off' | 'On', SceneNode>>
+): SceneNode {
   const definition = button.componentPropertyDefinitions.at(0)
   if (!definition) throw new Error('No swap property')
   const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, {
@@ -89,7 +94,7 @@ export function ratingSet(): { graph: SceneGraph; set: SceneNode } {
       }
     ]
   })
-  for (const state of ['Off', 'On']) {
+  for (const state of ['Off', 'On'] as const) {
     const variant = graph.createNode('COMPONENT', set.id, {
       name: `State=${state}`,
       componentPropertyValues: { State: state },
@@ -99,7 +104,52 @@ export function ratingSet(): { graph: SceneGraph; set: SceneNode } {
     })
     const instance = graph.createInstance(button.id, variant.id)
     if (!instance) throw new Error('No button instance')
-    if (state === 'On') applyComponentPropertyValue(graph, instance.id, definition, heart.id)
+    const swap = swaps[state]
+    if (swap) applyComponentPropertyValue(graph, instance.id, definition, swap.id)
   }
-  return { graph, set }
+  return set
+}
+
+/** A rating set whose On variant swaps its button's icon to a heart and whose Off keeps the star. */
+export function ratingSet(): { graph: SceneGraph; set: SceneNode } {
+  const graph = new SceneGraph()
+  const { button, heart } = iconButton(graph)
+  return { graph, set: rating(graph, button, { On: heart }) }
+}
+
+/** A rating set whose variants swap to two components both named Glyph, blue and green. */
+export function glyphRatingSet(): { graph: SceneGraph; set: SceneNode } {
+  const graph = new SceneGraph()
+  const { button } = iconButton(graph)
+  const blue = icon(graph, 'Glyph', { r: 0, g: 0, b: 1 })
+  const green = icon(graph, 'Glyph', { r: 0, g: 1, b: 0 })
+  return { graph, set: rating(graph, button, { Off: blue, On: green }) }
+}
+
+/**
+ * A toolbar holding a button that draws its swappable icon twice, on its left and its right,
+ * with the icon swapped to a heart.
+ */
+export function twinIconToolbar(): { graph: SceneGraph; toolbar: SceneNode } {
+  const graph = new SceneGraph()
+  const { button, heart } = iconButton(graph)
+  const definition = button.componentPropertyDefinitions.at(0)
+  const right = graph.getChildren(button.id).at(0)
+  if (!definition || !right) throw new Error('No icon')
+  const left = graph.createInstance(right.componentId ?? '', button.id)
+  if (!left) throw new Error('No second icon')
+  graph.updateNode(left.id, {
+    name: 'Left',
+    componentPropertyReferences: [{ propertyId: 'icon', field: 'INSTANCE_SWAP' }]
+  })
+  const toolbar = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Toolbar',
+    width: 120,
+    height: 40,
+    layoutMode: 'HORIZONTAL'
+  })
+  const instance = graph.createInstance(button.id, toolbar.id)
+  if (!instance) throw new Error('No button instance')
+  applyComponentPropertyValue(graph, instance.id, definition, heart.id)
+  return { graph, toolbar }
 }

@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
-import { iconButton, iconToolbar, ratingSet } from '#dom-css-tests/behaviours/fixtures/swaps'
+import {
+  glyphRatingSet,
+  iconButton,
+  iconToolbar,
+  ratingSet,
+  twinIconToolbar
+} from '#dom-css-tests/behaviours/fixtures/swaps'
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
@@ -322,5 +328,26 @@ describe('instance-swap properties', () => {
     expect(sfc).toMatch(/\.rating__heart \{[^}]*display: none/)
     expect(sfc).toContain('.rating[data-state="On"] .rating__star { display: none; }')
     expect(sfc).toContain('.rating[data-state="On"] .rating__heart { display: revert; }')
+  })
+
+  test('variants that swap to components of one name each keep their own', async () => {
+    const { graph, set } = glyphRatingSet()
+
+    const [rating] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(rating?.files ?? [], 'Rating.vue')
+    expect(sfc.match(/<div class="rating__glyph(-2)?">/g)).toHaveLength(2)
+    expect(sfc).toMatch(/background-color: #0000FF/i)
+    expect(sfc).toMatch(/background-color: #00FF00/i)
+  })
+
+  test('an instance swapping a property bound to two layers draws its own layers', async () => {
+    const { graph, toolbar } = twinIconToolbar()
+
+    const [toolbarComponent] = await layerComponents(graph, [toolbar.id], 'react')
+
+    const tsx = fileText(toolbarComponent?.files ?? [], 'Toolbar.tsx')
+    expect(tsx).not.toContain('<IconButton')
+    expect(tsx.match(/toolbar__heart|toolbar__left/g)?.length).toBeGreaterThanOrEqual(2)
   })
 })
