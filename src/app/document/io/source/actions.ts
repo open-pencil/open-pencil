@@ -9,6 +9,7 @@ import {
 import { createMutex } from '@open-pencil/std/async'
 
 import { createAutosave } from '@/app/document/autosave'
+import { isFileWriteRefused } from '@/app/document/io/capability'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import {
   documentFileName,
@@ -71,6 +72,7 @@ export function createDocumentSourceActions({
 }: DocumentSourceOptions) {
   const changes = createDocumentChanges(editor)
   const saveTargets = createMutex()
+  let disposed = false
 
   /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
   async function saveAndTrack(save: () => Promise<boolean>) {
@@ -138,10 +140,11 @@ export function createDocumentSourceActions({
     autosaves: () => hasWritableSource() && state.autosaveEnabled
   })
 
-  const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
+  const { saveFigFileInPlace, saveFigFileAs, writeFile } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
+    runSave: (save) => saveTargets.run(save),
     withSaveTarget,
     getFilePath,
     setFilePath,
@@ -177,9 +180,19 @@ export function createDocumentSourceActions({
     version: changes.revision,
     getSavedVersion,
     hasWritableSource,
-    saveCurrentDocument: async (version) => {
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
-    },
+    saveCurrentDocument: () =>
+      saveTargets.run(async () => {
+        const version = changes.revision()
+        if (
+          disposed ||
+          !state.autosaveEnabled ||
+          !hasWritableSource() ||
+          version <= getSavedVersion()
+        ) {
+          return
+        }
+        await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      }),
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
 
@@ -200,11 +213,13 @@ export function createDocumentSourceActions({
 
   // Only names the person gives; a save's provisional name and the room's own are no rename.
   const renamed = createEventHook<string>()
+  let renameGeneration = 0
 
   function renameDocument(name: string) {
     const trimmed = name.trim()
     if (state.hostRestrictions.readOnly || !trimmed || trimmed === state.documentName) return
     state.documentName = trimmed
+    renameGeneration++
     // Storage keeps the name with the document; a file's name is its path, which saving leaves as is.
     if (getStorageBinding()) changes.markChanged()
     void renamed.trigger(trimmed)
@@ -285,54 +300,74 @@ export function createDocumentSourceActions({
     }
   }
 
-  /** Serializes target changes and restores the original source if a write fails. */
-  function withSaveTarget(
+  /** Restores the original source after a failed write. Call while holding saveTargets. */
+  async function withSaveTarget(
     planTarget: () => void,
     save: () => Promise<boolean>,
     rollback: 'always' | 'existing-source' = 'always'
   ): Promise<boolean> {
-    return saveTargets.run(async () => {
-      const previous = { ...currentTarget(), documentName: state.documentName }
-      const restorePrevious = rollback === 'always' || hasWritableSource()
-      planTarget()
-      const planned = currentTarget()
-      const plannedName = state.documentName
-      const restore = () => {
-        // Keep a first picked file available for retry when there was no writable source.
-        if (!restorePrevious) return
-        const now = currentTarget()
-        const moved =
-          now.filePath !== planned.filePath ||
-          now.fileHandle !== planned.fileHandle ||
-          now.storageBinding !== planned.storageBinding ||
-          now.keeper !== planned.keeper ||
-          now.downloadName !== planned.downloadName
-        if (moved) return
-        setStorageBinding(previous.storageBinding)
-        setDocumentKeeper(previous.keeper)
-        setFileHandle(previous.fileHandle)
-        setFilePath(previous.filePath)
-        setDownloadName(previous.downloadName)
-        // A rename made while the save waited stays.
-        if (state.documentName === plannedName) state.documentName = previous.documentName
-        if (previous.filePath || previous.fileHandle) void startWatchingFile()
+    const previous = { ...currentTarget(), documentName: state.documentName }
+    const restorePrevious = rollback === 'always' || hasWritableSource()
+    const startRename = renameGeneration
+    planTarget()
+    const planned = currentTarget()
+    const plannedName = state.documentName
+    const restore = (error?: unknown) => {
+      // A first picked file remains available for retry if the browser can write to it.
+      if (!restorePrevious && !isFileWriteRefused(error)) return
+      const now = currentTarget()
+      const moved =
+        now.filePath !== planned.filePath ||
+        now.fileHandle !== planned.fileHandle ||
+        now.storageBinding !== planned.storageBinding ||
+        now.keeper !== planned.keeper ||
+        now.downloadName !== planned.downloadName
+      if (moved) return
+      setStorageBinding(previous.storageBinding)
+      setDocumentKeeper(previous.keeper)
+      setFileHandle(previous.fileHandle)
+      setFilePath(previous.filePath)
+      setDownloadName(previous.downloadName)
+      const renamedWhileSaving = renameGeneration !== startRename
+      if (!renamedWhileSaving && state.documentName === plannedName) {
+        state.documentName = previous.documentName
       }
-      try {
-        const saved = await save()
-        if (!saved) restore()
-        return saved
-      } catch (error) {
-        restore()
-        throw error
+      if (
+        renamedWhileSaving &&
+        previous.storageBinding &&
+        !planned.storageBinding &&
+        state.documentName !== previous.documentName
+      ) {
+        changes.markChanged()
       }
-    })
+      if (previous.filePath || previous.fileHandle) void startWatchingFile()
+    }
+    try {
+      const saved = await saveAndTrack(save)
+      if (!saved) restore()
+      return saved
+    } catch (error) {
+      restore(error)
+      throw error
+    }
   }
 
-  async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
+  async function saveFigFile(): Promise<boolean> {
+    const saved = await saveTargets.run(() =>
+      hasWritableSource() || getDownloadName() ? saveAndTrack(saveFigFileInPlace) : null
+    )
+    return saved ?? saveFigFileAs()
+  }
+
+  async function saveToNewTarget(planTarget: () => void, onSaved: () => void): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
     try {
-      return await withSaveTarget(planTarget, () => saveAndTrack(saveFigFile))
+      return await saveTargets.run(async () => {
+        const saved = await withSaveTarget(planTarget, saveFigFileInPlace)
+        if (saved) onSaved()
+        return saved
+      })
     } finally {
       retargeting = false
     }
@@ -341,9 +376,10 @@ export function createDocumentSourceActions({
   async function saveFigFileToPath(path: string): Promise<boolean> {
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
-    const saved = await saveToNewTarget(() => setPlannedFilePath(path))
-    if (saved) void startWatchingFile()
-    return saved
+    return saveToNewTarget(
+      () => setPlannedFilePath(path),
+      () => void startWatchingFile()
+    )
   }
 
   /**
@@ -358,20 +394,21 @@ export function createDocumentSourceActions({
   }
 
   /** Upload the document to storage as a new stored document and keep editing it there. */
-  async function saveFigFileToStorage(location: StorageLocation): Promise<boolean> {
-    const saved = await saveToNewTarget(() => {
-      stopWatchingFile()
-      setFileHandle(null)
-      setFilePath(null)
-      setDocumentKeeper(null)
-      setDownloadName(documentFileName(state.documentName, state.documentKind))
-      setStorageBinding({ ...storageLocationOf(location), documentId: createCanvasId() })
-    })
-    if (saved) {
-      setSourceIdentity({ handle: null, path: null })
-      state.autosaveEnabled = true
-    }
-    return saved
+  function saveFigFileToStorage(location: StorageLocation): Promise<boolean> {
+    return saveToNewTarget(
+      () => {
+        stopWatchingFile()
+        setFileHandle(null)
+        setFilePath(null)
+        setDocumentKeeper(null)
+        setDownloadName(documentFileName(state.documentName, state.documentKind))
+        setStorageBinding({ ...storageLocationOf(location), documentId: createCanvasId() })
+      },
+      () => {
+        setSourceIdentity({ handle: null, path: null })
+        state.autosaveEnabled = true
+      }
+    )
   }
 
   function startWatchingCurrentFile() {
@@ -379,6 +416,7 @@ export function createDocumentSourceActions({
   }
 
   function disposeDocumentIO() {
+    disposed = true
     changes.dispose()
     stopWatchingFile()
     autosave.disposeAutosave()
@@ -399,8 +437,8 @@ export function createDocumentSourceActions({
     setKeptDocumentSource,
     startWatchingCurrentFile,
     disposeDocumentIO,
-    saveFigFile: () => saveAndTrack(saveFigFile),
-    saveFigFileAs: () => saveAndTrack(saveFigFileAs),
+    saveFigFile,
+    saveFigFileAs,
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,
     markDocumentChanged: changes.markChanged,

@@ -18,6 +18,7 @@ type SaveActionsOptions = Omit<DocumentSourceAccess, 'getSavedVersion'> & {
   version: () => number
   /** The `.fig`, encoded and compressed, streaming as its target writes it. */
   buildFigStream: () => Promise<ReadableStream<Uint8Array>>
+  runSave: (save: () => Promise<boolean>) => Promise<boolean>
   withSaveTarget: (
     plan: () => void,
     save: () => Promise<boolean>,
@@ -34,6 +35,7 @@ export function createSaveActions({
   state,
   version: currentVersion,
   buildFigStream,
+  runSave,
   withSaveTarget,
   getFilePath,
   setFilePath,
@@ -83,7 +85,15 @@ export function createSaveActions({
     }
   }
 
-  function saveFigFile() {
+  async function finishDownload(version: number) {
+    try {
+      await onDownloadSuccess?.(version)
+    } catch (error) {
+      console.warn('[Recovery] Cleanup after document download failed:', error)
+    }
+  }
+
+  async function saveFigFileInPlace(): Promise<boolean> {
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
     const storageBinding = getStorageBinding()
@@ -100,11 +110,11 @@ export function createSaveActions({
       return withProgress(async (progress) => {
         const { stream, version } = await buildVersionedFigStream()
         await download(downloadName, progress.track(stream))
-        await onDownloadSuccess?.(version)
+        await finishDownload(version)
         return true
       })
     }
-    return saveFigFileAs()
+    return false
   }
 
   function writePickedFile(target: DocumentSourceIdentity, name: string): Promise<boolean> {
@@ -136,19 +146,21 @@ export function createSaveActions({
   async function saveFigFileAs() {
     if (IS_TAURI) {
       const path = await chooseTauriFigSavePath(state.documentKind)
-      return path ? writePickedFile({ path, handle: null }, path) : false
+      return path ? runSave(() => writePickedFile({ path, handle: null }, path)) : false
     }
 
     // The picker helper returns null when the browser has no File System Access API.
     const handle = await chooseBrowserFigSaveHandle(state.documentKind)
     if (handle) {
-      try {
-        return await writePickedFile({ path: null, handle }, handle.name)
-      } catch (error) {
-        if (!isFileWriteRefused(error)) throw error
-        // If the browser refuses the picked file, a download builds the archive again.
-        return downloadBuilt(handle.name, true)
-      }
+      return runSave(async () => {
+        try {
+          return await writePickedFile({ path: null, handle }, handle.name)
+        } catch (error) {
+          if (!isFileWriteRefused(error)) throw error
+          // If the browser refuses the picked file, a download builds the archive again.
+          return downloadBuilt(handle.name, true)
+        }
+      })
     }
 
     const filename = prompt(
@@ -156,7 +168,7 @@ export function createSaveActions({
       getDownloadName() ?? documentFileName('Untitled', state.documentKind)
     )
     if (!filename) return false
-    return downloadBuilt(filename)
+    return runSave(() => downloadBuilt(filename))
   }
 
   async function download(filename: string, stream: ReadableStream<Uint8Array>) {
@@ -185,11 +197,11 @@ export function createSaveActions({
             setSourceIdentity({ handle: null, path: null })
             startWatchingFile()
           }
-          await onDownloadSuccess?.(version)
+          await finishDownload(version)
           return true
         })
     )
   }
 
-  return { saveFigFile, saveFigFileAs, writeFile }
+  return { saveFigFileInPlace, saveFigFileAs, writeFile }
 }
