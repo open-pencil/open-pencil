@@ -12,7 +12,7 @@ function sanitizeZipEntryName(name: string): string {
     })
     .join('')
   const flat = withoutControl
-    .replace(/[/\\]+/g, '_') // path separators
+    .replace(/[/\\<>:"|?*]+/g, '_') // separators and punctuation Windows filenames exclude
     .replace(/\.{2,}/g, '_') // parent-dir refs / repeated dots
     .replace(/^[.\s]+/, '') // leading dots / whitespace
     .trim()

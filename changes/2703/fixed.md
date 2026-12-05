@@ -1,1 +1,1 @@
-- ZIP exports keep both files when their names differ only in case, so both extract on Windows.
+- ZIP exports replace punctuation Windows filenames reject and preserve separate files for names that differ only by case.
