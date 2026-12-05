@@ -86,15 +86,11 @@ export function createDocumentRecovery({
   }
 
   /**
-   * Whether the copy that keeps the current edits was made before layout changed them, which no
-   * edit counts: a document saved elsewhere, or with no edits, has no copy to keep current.
+   * Whether the copy was made before layout changed what it holds, which no edit counts: a
+   * document saved elsewhere, or with no edits, has no copy to keep current.
    */
   function copyBehindLayout(): boolean {
-    return (
-      persistedVersion !== null &&
-      persistedVersion === protectedVersion &&
-      copiedLayout !== currentLayout()
-    )
+    return persistedVersion !== null && copiedLayout !== currentLayout()
   }
 
   async function runWrites(generation: number): Promise<void> {
@@ -118,7 +114,8 @@ export function createDocumentRecovery({
     copiedLayout = layout
     if (generation !== lifecycleGeneration) return
     protectedVersion = version
-    if (requestedVersion !== version) await runWrites(generation)
+    // Edits or layout that changed while this copy was written get the next one.
+    if (requestedVersion !== version || copyBehindLayout()) await runWrites(generation)
   }
 
   async function persistNow(): Promise<void> {
@@ -225,8 +222,9 @@ export function createDocumentRecovery({
       protectedVersion = version
       requestedVersion = currentVersion()
       if (persistedVersion == null || persistedVersion <= version) {
-        await store.remove(id)
+        // Cleared first, so layout that changes during the removal does not write the copy back.
         persistedVersion = null
+        await store.remove(id)
       }
     },
     async discardRecovery() {
