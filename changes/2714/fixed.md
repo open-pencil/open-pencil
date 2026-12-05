@@ -1,0 +1,1 @@
+- A failed Save As keeps the document's original name and save destination.
