@@ -71,7 +71,7 @@ function textRun(text: string, presentation: PresentationAttributes): SVGTextRun
 }
 
 function anchor(presentation: PresentationAttributes): SVGTextPiece['anchor'] {
-  const value = presentation.textAnchor.trim()
+  const value = presentation.textAnchor.trim().toLowerCase()
   return value === 'middle' || value === 'end' ? value : 'start'
 }
 

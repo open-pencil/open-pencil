@@ -91,16 +91,18 @@ describe('SVG import applies the SVG’s own stylesheets', async () => {
     const root = createSVGNodes(
       graph,
       graph.getPages()[0].id,
-      `<svg width="200" height="40">
-      <style>.rtl { direction: rtl }</style>
-      <text class="rtl" direction="ltr" x="150" y="25">Label</text>
+      `<svg width="200" height="80">
+      <style>.rtl { direction: rtl } :where(.centered) { text-anchor: middle }</style>
+      <text class="rtl" direction="ltr" text-anchor="end" x="150" y="25">Label</text>
+      <text class="rtl centered" text-anchor="end" x="150" y="65">Centered</text>
     </svg>`
     )
     if (!root) throw new Error('Nothing imported')
-    const [text] = graph.getChildren(root.id)
+    const [text, centered] = graph.getChildren(root.id)
 
-    expect(text).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'RIGHT' })
-    expect(text && text.x + text.width).toBeCloseTo(150)
+    expect(text).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'LEFT', x: 150 })
+    expect(centered).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'CENTER' })
+    expect(centered && centered.x + centered.width / 2).toBeCloseTo(150)
   })
 
   test('replaces an attribute with a rule equal to what the element inherits or starts from', () => {
