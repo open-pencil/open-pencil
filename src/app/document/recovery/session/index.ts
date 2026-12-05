@@ -12,6 +12,16 @@ function sessionLocks(): SessionLocks | undefined {
   return typeof navigator === 'undefined' ? undefined : navigator.locks
 }
 
+/** Other windows can still show the card while this window takes over its copy. */
+export async function withRecoveryCopy<T>(id: string, operation: () => Promise<T>): Promise<T> {
+  const locks = sessionLocks()
+  if (!locks) return operation()
+  return locks.request(`open-pencil:recovery-copy:${id}`, { ifAvailable: true }, (lock) => {
+    if (!lock) throw new Error('Recovery snapshot is no longer available')
+    return operation()
+  })
+}
+
 /** Bumped when the session ends, so a lock granted after that is let go at once. */
 let sessionGeneration = 0
 let lockRequested = false
