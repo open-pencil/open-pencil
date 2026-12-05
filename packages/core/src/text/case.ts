@@ -86,21 +86,115 @@ export function textCaseSegments(node: CasedText): TextCaseSegment[] {
   return segments
 }
 
-/** `text[start, end)` as it is shown, in the case each of its characters has. */
-export function shownTextSlice(node: CasedText, start: number, end: number): string {
-  let shown = ''
-  for (const segment of textCaseSegments(node)) {
-    const from = Math.max(start, segment.start)
-    const to = Math.min(end, segment.end)
-    if (to <= from) continue
-    shown += transformTextCase(
-      node.text.slice(from, to),
+/** A shown character and the index of the character of `text` it comes from. */
+interface ShownCharacter {
+  character: string
+  sourceIndex: number
+}
+
+/**
+ * The characters `segment` shows, each with its source index. The stretch is cased whole, as
+ * `shownText` cases it, so a letter that depends on its neighbors (a final `ς`, a Turkish `I`
+ * with a combining dot) is the one shown; a case can give one character several (`ß` to `SS`).
+ */
+function segmentCharacters(node: CasedText, segment: TextCaseSegment): ShownCharacter[] {
+  const slice = node.text.slice(segment.start, segment.end)
+  const startsInWord = continuesWord(node.text, segment.start)
+  const whole = Array.from(transformTextCase(slice, segment.textCase, startsInWord, segment.locale))
+  const sources: Array<{ count: number; sourceIndex: number }> = []
+  let sourceIndex = segment.start
+  for (const sourceCharacter of slice) {
+    const shown = transformTextCase(
+      sourceCharacter,
       segment.textCase,
-      continuesWord(node.text, from),
+      continuesWord(node.text, sourceIndex),
       segment.locale
     )
+    sources.push({ count: Array.from(shown).length, sourceIndex })
+    sourceIndex += sourceCharacter.length
+  }
+  const result: ShownCharacter[] = []
+  // Where casing each character on its own shows as many characters as casing the stretch whole,
+  // each source character takes its own share of the whole.
+  if (sources.reduce((count, source) => count + source.count, 0) === whole.length) {
+    for (const source of sources) {
+      for (let i = 0; i < source.count; i++) {
+        result.push({ character: whole[result.length], sourceIndex: source.sourceIndex })
+      }
+    }
+    return result
+  }
+  // Otherwise the context changed the count: each shown character comes from the source
+  // character whose prefix, cased, first reaches it.
+  for (const [i, source] of sources.entries()) {
+    const reached =
+      i + 1 < sources.length
+        ? Array.from(
+            transformTextCase(
+              slice.slice(0, sources[i + 1].sourceIndex - segment.start),
+              segment.textCase,
+              startsInWord,
+              segment.locale
+            )
+          ).length
+        : whole.length
+    while (result.length < Math.min(reached, whole.length)) {
+      result.push({ character: whole[result.length], sourceIndex: source.sourceIndex })
+    }
+  }
+  return result
+}
+
+/** The shown part of `segment` that comes from `text[start, end)`. */
+function segmentSlice(
+  node: CasedText,
+  segment: TextCaseSegment,
+  start: number,
+  end: number,
+  characters: () => ShownCharacter[]
+): string {
+  const from = Math.max(start, segment.start)
+  const to = Math.min(end, segment.end)
+  if (to <= from) return ''
+  if (segment.textCase === 'ORIGINAL') return node.text.slice(from, to)
+  let shown = ''
+  for (const { character, sourceIndex } of characters()) {
+    if (sourceIndex >= from && sourceIndex < to) shown += character
   }
   return shown
+}
+
+/**
+ * A function that gives `text[start, end)` as it is shown, for callers that cut one text into
+ * many ranges: each stretch is cased at most once, however many ranges touch it.
+ */
+export function shownTextSlicer(node: CasedText): (start: number, end: number) => string {
+  const segments = textCaseSegments(node)
+  const cased = new Map<TextCaseSegment, ShownCharacter[]>()
+  const charactersOf = (segment: TextCaseSegment) => () => {
+    let characters = cased.get(segment)
+    if (!characters) {
+      characters = segmentCharacters(node, segment)
+      cased.set(segment, characters)
+    }
+    return characters
+  }
+  return (start, end) =>
+    segments
+      .map((segment) => segmentSlice(node, segment, start, end, charactersOf(segment)))
+      .join('')
+}
+
+/**
+ * `text[start, end)` as it is shown, in the case each of its characters has. A cased stretch the
+ * range touches is cased whole, so a range that ends beside a final `ς` still shows it.
+ */
+export function shownTextSlice(node: CasedText, start: number, end: number): string {
+  return textCaseSegments(node)
+    .map((segment) =>
+      segmentSlice(node, segment, start, end, () => segmentCharacters(node, segment))
+    )
+    .join('')
 }
 
 /** A text as it is shown, in the case each of its characters has. */
@@ -117,49 +211,10 @@ export function shownText(node: CasedText): string {
 
 /**
  * Each character of the shown text with the index of the character of `text` it comes from;
- * a case can give one character several, as `ß` upper-cases to `SS`. Each stretch is cased as
- * a whole, as `shownText` cases it, so a letter that depends on its word, such as a final `ς`,
- * is the one shown.
+ * a case can give one character several, as `ß` upper-cases to `SS`.
  */
-export function shownCharacters(
-  node: CasedText
-): Array<{ character: string; sourceIndex: number }> {
-  const result: Array<{ character: string; sourceIndex: number }> = []
-  for (const segment of textCaseSegments(node)) {
-    const slice = node.text.slice(segment.start, segment.end)
-    const whole = Array.from(
-      transformTextCase(
-        slice,
-        segment.textCase,
-        continuesWord(node.text, segment.start),
-        segment.locale
-      )
-    )
-    const sources: Array<{ shown: string[]; sourceIndex: number }> = []
-    let sourceIndex = segment.start
-    for (const sourceCharacter of slice) {
-      const shown = transformTextCase(
-        sourceCharacter,
-        segment.textCase,
-        continuesWord(node.text, sourceIndex),
-        segment.locale
-      )
-      sources.push({ shown: Array.from(shown), sourceIndex })
-      sourceIndex += sourceCharacter.length
-    }
-    // Where casing the stretch whole shows as many characters as casing each one, each source
-    // character takes its own share of the whole; otherwise each keeps its own casing.
-    const aligned =
-      sources.reduce((count, source) => count + source.shown.length, 0) === whole.length
-    let at = 0
-    for (const source of sources) {
-      for (const character of source.shown) {
-        result.push({ character: aligned ? whole[at] : character, sourceIndex: source.sourceIndex })
-        at++
-      }
-    }
-  }
-  return result
+export function shownCharacters(node: CasedText): ShownCharacter[] {
+  return textCaseSegments(node).flatMap((segment) => segmentCharacters(node, segment))
 }
 
 /** The index of the character of `text` each UTF-16 unit of the shown text comes from. */

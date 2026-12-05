@@ -84,6 +84,18 @@ describe('text case in the text language', () => {
     expect(shownTextSlice(node, 3, 7)).toBe('E İS')
   })
 
+  test('cut a cased text anywhere and still show the letters its neighbors decide', () => {
+    const sigma = text('ΟΔΟΣ', [{ start: 3, length: 1, style: { fontSize: 20 } }], 'LOWER')
+    expect(shownText(sigma)).toBe('οδος')
+    expect(shownTextSlice(sigma, 0, 3) + shownTextSlice(sigma, 3, 4)).toBe('οδος')
+
+    const dotted = inLanguage('I\u0307stanbul', 'LOWER', 'tr')
+    const characters = shownCharacters(dotted)
+    expect(characters.map(({ character }) => character).join('')).toBe(shownText(dotted))
+    expect(characters[0]).toEqual({ character: 'i', sourceIndex: 0 })
+    expect(shownTextSlice(dotted, 0, 2)).toBe('i')
+  })
+
   test('case a text whose language tag is not valid as one without a language', () => {
     expect(shownText(inLanguage('file', 'UPPER', 'en_US'))).toBe('FILE')
     expect(shownText(inLanguage('file', 'UPPER', 'not a tag'))).toBe('FILE')

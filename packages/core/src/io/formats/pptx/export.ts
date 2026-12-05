@@ -9,7 +9,7 @@ import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { slideSettings } from '@open-pencil/scene-graph/slides'
 import { lineHeightPixels, styleRunPieces, textLengthPixels } from '@open-pencil/scene-graph/text'
 
-import { shownTextSlice } from '#core/text/case'
+import { shownTextSlicer } from '#core/text/case'
 
 import {
   hasUnsupportedTransform,
@@ -485,6 +485,7 @@ function addEditableText(ctx: ExportCtx, node: SceneNode, opacity: number): void
 /** Merges styleRuns with base style into PPT text runs (keeps partial styling editable). */
 function buildTextRuns(ctx: ExportCtx, node: SceneNode, opacity: number): PptxGenJS.TextProps[] {
   const pieces = styleRunPieces(node.styleRuns, node.text.length)
+  const shownSlice = shownTextSlicer(node)
   const segs = pieces.length > 0 ? pieces : [{ start: 0, end: 0, style: null }]
 
   const baseFill = firstVisibleFill(node)
@@ -496,7 +497,7 @@ function buildTextRuns(ctx: ExportCtx, node: SceneNode, opacity: number): PptxGe
     const weight = s.fontWeight ?? node.fontWeight
     const deco = s.textDecoration ?? node.textDecoration
     return {
-      text: shownTextSlice(node, seg.start, seg.end),
+      text: shownSlice(seg.start, seg.end),
       options: {
         fontFace: s.fontFamily ?? node.fontFamily,
         fontSize: round2(pt(ctx, fontSize)),
