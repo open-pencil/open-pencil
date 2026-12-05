@@ -311,10 +311,11 @@ export function useCanvasInput(
 
   function onMouseMove(e: MouseEvent) {
     if (!isEnabled()) return
-    reconcileModifiers(e)
     pointerInside.value = true
     const coords = getCoords(e)
     lastPointer.value = { cx: coords.cx, cy: coords.cy, sx: coords.sx, sy: coords.sy }
+    // After where the pointer is, which measuring reads.
+    reconcileModifiers(e)
     if (onCursorMove) {
       onCursorMove(coords.cx, coords.cy)
     }
