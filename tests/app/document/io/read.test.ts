@@ -51,6 +51,10 @@ function reloadHarness(
       revision++
       dirty = true
     },
+    undo() {
+      revision++
+      dirty = false
+    },
     wrote() {
       lastWriteTime++
     }
@@ -156,6 +160,29 @@ describe('reloading a document that changed on disk', () => {
     read.resolve(new SceneGraph())
     await reloaded
     expect(saved).not.toHaveBeenCalled()
+    expect(toast.toasts.value).toHaveLength(0)
+  })
+
+  test('applies a pending reload when an edit was undone before the read finished', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    const read = createDeferred<SceneGraph>()
+    vi.spyOn(reloadSource, 'readReloadSource').mockReturnValue(read.promise)
+    const replace = vi
+      .spyOn(importedDocument, 'applyImportedDocument')
+      .mockImplementation(
+        async (_editor, _graph, _load, options) => options?.canReplace?.() ?? true
+      )
+    vi.spyOn(reloadState, 'restoreReloadState').mockResolvedValue(undefined)
+    const saved = vi.fn()
+    const { actions, edit, undo } = reloadHarness(false, { path: '/designs/original.fig' }, saved)
+    const reloaded = actions.reloadFromDisk()
+    edit()
+    undo()
+    const updated = new SceneGraph()
+    read.resolve(updated)
+    await reloaded
+    expect(replace.mock.calls[0]?.[1]).toBe(updated)
+    expect(saved).toHaveBeenCalledTimes(1)
     expect(toast.toasts.value).toHaveLength(0)
   })
 

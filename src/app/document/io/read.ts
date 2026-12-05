@@ -162,9 +162,9 @@ export function createReloadActions({
         canReplace() {
           if (getFilePath() !== filePath || getFileHandle() !== fileHandle) return false
           if (getLastWriteTime() !== lastWriteTime) return false
-          if (getDocumentRevision() === revision) return true
+          if (getDocumentRevision() === revision || !hasUnsavedChanges()) return true
           // Even a confirmed reload only covers work present when that reload began.
-          if (hasUnsavedChanges()) offerReload()
+          offerReload()
           return false
         }
       })
