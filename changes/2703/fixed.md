@@ -1,0 +1,1 @@
+- ZIP exports keep both files when their names differ only in case, so both extract on Windows.
