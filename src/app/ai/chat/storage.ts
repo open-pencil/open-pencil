@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 
+import { refreshGenerators } from '@/app/ai/generation'
 import {
   designCustomAPIType,
   designCustomBaseURL,
@@ -147,8 +148,8 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
     void refreshAIProviderStatus()
     markTransportDirty()
   })
-  // `search_web` follows the saved Exa key and the Design model's Cloud workspace, for the chat
-  // and for agents reaching OpenPencil's tools.
+  // `search_web` follows the saved Exa key and the Design model's Cloud workspace, and image and
+  // vector generation the workspace alone, for the chat and for agents reaching OpenPencil's tools.
   watch(
     () =>
       [
@@ -157,7 +158,11 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
         designModelConnection.value?.providerID,
         designModelConnection.value?.cloudWorkspaceId
       ] as const,
-    () => void refreshWebSearchProvider(designModelConnection.value ?? null),
+    () => {
+      const connection = designModelConnection.value ?? null
+      void refreshWebSearchProvider(connection)
+      void refreshGenerators(connection)
+    },
     { immediate: true }
   )
 }

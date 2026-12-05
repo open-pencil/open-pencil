@@ -87,6 +87,15 @@ export {
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export {
+  GenerationRefusedError,
+  MAX_GENERATION_PROMPT_LENGTH,
+  setImageGenerator,
+  setVectorGenerator,
+  type AspectRatio,
+  type ImageGenerator,
+  type VectorGenerator
+} from './generate'
+export {
   MAX_WEB_SEARCH_QUERY_LENGTH,
   MAX_WEB_SEARCH_RESULTS,
   setWebSearchProvider,

@@ -90,12 +90,24 @@ export function prepareSlotMove(
  * from the component, and a slot's content becomes the instance's own first.
  */
 export function prepareSlotInsertion(g: SceneGraph, parentId: string, method: string): void {
+  const refusal = slotInsertionRefusal(g, parentId, method)
+  if (refusal) throw new Error(refusal)
   const target = slotScope(g, parentId)
-  if (target.kind === 'locked')
-    throw new Error(
-      `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
-    )
   if (target.kind === 'slot') claimSlotContent(g, target)
+}
+
+/**
+ * Why `prepareSlotInsertion` would refuse new layers under `parentId`, or `null`, changing
+ * nothing: for a tool that checks before work it cannot take back, such as a paid generation.
+ */
+export function slotInsertionRefusal(
+  g: SceneGraph,
+  parentId: string,
+  method: string
+): string | null {
+  return slotScope(g, parentId).kind === 'locked'
+    ? `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
+    : null
 }
 
 /**
