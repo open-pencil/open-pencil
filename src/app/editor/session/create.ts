@@ -166,9 +166,15 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       preparation.signal.throwIfAborted()
       if (prepared) {
         editor.commitPageSwitch(prepared)
-        preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
+        if (options.waitForPresentation !== false) {
+          preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
+        }
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()
+        if (options.waitForPresentation === false) {
+          succeeded = true
+          return
+        }
         try {
           await preparationController.waitForPresentation(preparation.id, editor.state)
         } catch (error) {

@@ -3,6 +3,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { focusNodesByName } from '@/app/editor/selection/focus'
 import { createEditorStore } from '@/app/editor/session/create'
 import { toast } from '@/app/shell/ui'
 import { onTabDocumentShown, showImportedGraph } from '@/app/tabs/open/show'
@@ -44,6 +45,27 @@ test('a page that cannot be shown stays in and fails its preparation as a render
   expect(failures).toEqual(['render-failed'])
   expect(store.state.preparation).toBeNull()
   expect(toast.toasts.value.map((entry) => entry.variant)).toEqual(['error'])
+})
+
+test('a link selects a layer on another page without waiting for a canvas', async () => {
+  const store = createEditorStore()
+  const page = store.graph.addPage('Linked')
+  const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+  const waitForPresentation = spyOn(
+    store.preparationController,
+    'waitForPresentation'
+  ).mockRejectedValue(new Error('No canvas attached'))
+
+  try {
+    expect(await focusNodesByName(store, layer.name)).toBe('found')
+    expect(store.state.currentPageId).toBe(page.id)
+    expect([...store.state.selectedIds]).toEqual([layer.id])
+    expect(store.state.preparation).toBeNull()
+    expect(waitForPresentation).not.toHaveBeenCalled()
+  } finally {
+    waitForPresentation.mockRestore()
+    store.dispose()
+  }
 })
 
 test.each([
