@@ -1,0 +1,1 @@
+- Failed recovery copies no longer block saving, discarding edits, or turning off recovery.
