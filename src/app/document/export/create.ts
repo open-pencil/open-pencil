@@ -72,7 +72,13 @@ export function createDocumentExportActions(
         downloadBlob
       )
     } catch (error) {
-      toast.error(notificationMessages.get().operationFailed({ error: errorMessage(error) }))
+      toast.error(
+        notificationMessages.get().operationFailed({ error: errorMessage(error) }),
+        undefined,
+        {
+          sticky: true
+        }
+      )
       return false
     }
   }
