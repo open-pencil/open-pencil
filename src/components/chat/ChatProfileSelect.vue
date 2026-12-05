@@ -43,11 +43,18 @@ function manageModels(close: () => void): void {
       </span>
     </template>
     <template #option-end="{ option }">
-      <icon-lucide-eye
-        v-if="profileOf(option.value)?.takesImages"
-        :class="ui.capability()"
-        :aria-label="ai.modelCapabilityVision"
-      />
+      <span :class="ui.capabilities()">
+        <icon-lucide-eye
+          v-if="profileOf(option.value)?.takesImages"
+          :class="ui.capability()"
+          :aria-label="ai.modelCapabilityVision"
+        />
+        <icon-lucide-image
+          v-if="profileOf(option.value)?.generatesImages"
+          :class="ui.capability()"
+          :aria-label="ai.modelCapabilityImageGeneration"
+        />
+      </span>
     </template>
     <template #footer="{ close }">
       <button type="button" :class="ui.footer()" @click="manageModels(close)">
