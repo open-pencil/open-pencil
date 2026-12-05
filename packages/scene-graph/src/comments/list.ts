@@ -19,7 +19,7 @@ export interface CommentListOptions {
 function matches(thread: CommentThread, query: string): boolean {
   const words = [thread.text, thread.author, thread.nodeName ?? '', thread.pageName ?? '']
   for (const entry of liveReplies(thread)) words.push(entry.text, entry.author)
-  return words.some((word) => word.toLocaleLowerCase().includes(query))
+  return words.some((word) => word.toLowerCase().includes(query))
 }
 
 /**
@@ -36,7 +36,7 @@ export function listCommentThreads(
   threads: readonly CommentThread[],
   options: CommentListOptions
 ): CommentThread[] {
-  const query = options.query.trim().toLocaleLowerCase()
+  const query = options.query.trim().toLowerCase()
   const author = options.author.trim()
   const listed = threads.filter(
     (thread) =>

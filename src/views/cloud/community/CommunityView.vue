@@ -45,10 +45,10 @@ const kindOptions = computed(() => [
 
 const documents = computed(() => (state.value.status === 'ready' ? state.value.documents : []))
 const shown = computed(() => {
-  const words = query.value.trim().toLocaleLowerCase()
+  const words = query.value.trim().toLowerCase()
   return documents.value.filter(
     (entry) =>
-      ofKind(entry.kind, kind.value) && (!words || entry.name.toLocaleLowerCase().includes(words))
+      ofKind(entry.kind, kind.value) && (!words || entry.name.toLowerCase().includes(words))
   )
 })
 

@@ -5,6 +5,7 @@ import { LibraryRevisionConflictError } from '@open-pencil/core/library'
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { isTauri } from '@/app/tauri/env'
 
@@ -185,7 +186,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           )
         )
       }
-      return documents.sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
+      return documents.sort((first, second) => compareCodeUnits(second.updatedAt, first.updatedAt))
     },
 
     async getDocument(id, onProgress, signal) {

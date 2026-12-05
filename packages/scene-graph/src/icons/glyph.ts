@@ -1,6 +1,7 @@
 import { omit } from 'es-toolkit'
 
 import { maxOf, minOf } from '@open-pencil/std/arrays'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import type { Fill, SceneNode, Stroke, VectorNetwork } from '../types'
 import { readIcon, readIconTint } from './model'
@@ -72,7 +73,7 @@ function canonical(value: unknown): unknown {
         PAINT_DEFAULTS[key] !== item &&
         !(Array.isArray(item) && item.length === 0)
     )
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareCodeUnits(a, b))
   return Object.fromEntries(entries.map(([key, item]) => [key, canonical(item)]))
 }
 
