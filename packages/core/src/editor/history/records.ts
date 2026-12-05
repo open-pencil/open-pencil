@@ -10,7 +10,6 @@ export interface RecordChange<T> {
   after: T | null
 }
 
-/** Restores records in place where they exist, as views may hold them, as atomic tools do. */
 /** Make `target` hold `value` under `id`, or nothing; an existing record is kept and rewritten. */
 export function writeRecord<T extends object>(
   target: Map<string, T>,
@@ -27,19 +26,6 @@ export function writeRecord<T extends object>(
     Object.assign(existing, structuredClone(value))
   } else {
     target.set(id, structuredClone(value))
-  }
-}
-
-export function restoreRecords<T extends object>(
-  target: Map<string, T>,
-  changes: RecordChange<T>[],
-  side: Side,
-  willChange: (id: string) => void
-): void {
-  for (const change of changes) {
-    // An edit recording meanwhile, such as an agent's waiting on a download, sees undo's change.
-    willChange(change.id)
-    writeRecord(target, change.id, change[side])
   }
 }
 

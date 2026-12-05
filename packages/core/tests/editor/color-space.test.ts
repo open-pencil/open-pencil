@@ -419,18 +419,18 @@ describe('document color profile', () => {
     })
 
     // Undo and redo keep the moved point, which the conversion did not touch, and put back the
-    // colors it changed. The paints were replaced as a list of another length since, so they go
-    // back as the conversion left them on each side.
+    // colors it changed: the first paint, whose color it converted, comes back on each side, and
+    // the paint added after it since stays.
     editor.undo.undo()
     expect(network()?.vertices[1]).toEqual({ x: 40, y: 0 })
     expectColor(network()?.regions[0].fills?.[0].color, BLUE)
-    expect(fills().map(({ color }) => color)).toEqual([BLUE])
+    expect(fills().map(({ color }) => color)).toEqual([BLUE, converted])
     expect(fill()?.color).toEqual(P3_RED)
 
     editor.undo.redo()
     expect(network()?.vertices[1]).toEqual({ x: 40, y: 0 })
     expectColor(network()?.regions[0].fills?.[0].color, toExtendedSRGB(BLUE, 'display-p3'))
-    expect(fills().map(({ color }) => color)).toEqual([converted])
+    expect(fills().map(({ color }) => color)).toEqual([converted, converted])
   })
 
   test('a conversion leaves the history with its document, so undo cannot change another', async () => {

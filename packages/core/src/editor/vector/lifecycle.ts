@@ -123,7 +123,8 @@ export function createVectorEditLifecycle(ctx: EditorContext, actions: VectorEdi
     // The step that opened the session opens it again on redo; the one that left it, on undo.
     if ((side === 'after') === opens) {
       if (ctx.state.nodeEditState?.nodeId !== nodeId) openSession(nodeId, { showHandles })
-    } else if (ctx.state.nodeEditState?.nodeId === nodeId) {
+    } else if (ctx.state.nodeEditState?.nodeId === nodeId && !ctx.state.nodeEditState.keepOpen) {
+      // A path the host keeps open is the host's to end, so undo and redo leave it open.
       close()
     }
   })

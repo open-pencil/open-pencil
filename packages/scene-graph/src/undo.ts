@@ -115,9 +115,11 @@ export class UndoManager<C = unknown> {
 
   undo(): string | null {
     this.settle()
-    const entry = this.undoStack.pop()
+    const entry = this.undoStack.at(-1)
     if (!entry) return null
+    // A step that cannot be replayed, which leaves the document as it was, stays where it is.
     this.replay(() => this.applyAll(entry.changes, 'before'))
+    this.undoStack.pop()
     this.redoStack.push(entry)
     this.onChange?.('undo')
     return entry.label
@@ -125,9 +127,10 @@ export class UndoManager<C = unknown> {
 
   redo(): string | null {
     this.settle()
-    const entry = this.redoStack.pop()
+    const entry = this.redoStack.at(-1)
     if (!entry) return null
     this.replay(() => this.applyAll(entry.changes, 'after'))
+    this.redoStack.pop()
     this.undoStack.push(entry)
     this.onChange?.('redo')
     return entry.label

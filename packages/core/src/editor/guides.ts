@@ -69,6 +69,8 @@ export function createGuideActions(ctx: EditorContext) {
     guideId: string,
     position: number
   ): boolean {
+    // Within one frame or page, a transfer is a move, which keeps one guide of that id.
+    if (fromOwnerId === toOwnerId) return moveGuide(fromOwnerId, guideId, position)
     const from = owner(ctx, fromOwnerId)
     const to = owner(ctx, toOwnerId)
     const guide = from?.guides.find((candidate) => candidate.id === guideId)

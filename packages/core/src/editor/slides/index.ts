@@ -9,6 +9,7 @@ import {
   type SlidePlacement
 } from '@open-pencil/scene-graph/slides'
 
+import { isEmptyDocumentChange, type DocumentChange } from '#core/editor/history/document-change'
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
@@ -125,14 +126,13 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
     // Undone or redone from another page, the deck changes there; what is shown stays put.
     const deckPage = ctx.graph.getNode(gridId)?.parentId
     if (!deckPage) return
-    ctx.undo.runBatch(label, () => {
-      // Undo takes changes back in reverse, so this one stages the slide once the deck is back.
-      ctx.undo.push({
-        label,
-        changes: [{ kind: 'slide-view', side: 'before', pageId: deckPage, stage: focusBefore }]
-      })
-      let stage: string | null = null
-      recordEdit(ctx, { label, selection: 'restore' }, () => {
+    const selectedBefore = [...ctx.state.selectedIds]
+    let stage: string | null = null
+    const recorded: { change?: DocumentChange } = {}
+    recordEdit(
+      ctx,
+      { label, push: false, onRecorded: (edited) => (recorded.change = edited) },
+      () => {
         const { target, select, touched: slides } = change()
         const after = target.filter((section) => section.slides.length > 0)
         const changed = target.filter((section) => !prior.some(({ id }) => id === section.id))
@@ -150,12 +150,24 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
           ctx.setSelectedIds(new Set(select))
           ctx.state.enteredContainerId = null
         }
-      })
-      showStage(deckPage, stage)
-      ctx.undo.push({
-        label,
-        changes: [{ kind: 'slide-view', side: 'after', pageId: deckPage, stage }]
-      })
+      }
+    )
+    const edited = recorded.change
+    // A move that leaves the deck as it was leaves no step, not even one of the view.
+    if (!edited || isEmptyDocumentChange(edited)) return
+    showStage(deckPage, stage)
+    // Undo takes changes back in reverse, so the stage before is shown once the deck is back.
+    ctx.undo.push({
+      label,
+      changes: [
+        { kind: 'slide-view', side: 'before', pageId: deckPage, stage: focusBefore },
+        {
+          kind: 'document',
+          change: edited,
+          selection: { before: selectedBefore, after: [...ctx.state.selectedIds] }
+        },
+        { kind: 'slide-view', side: 'after', pageId: deckPage, stage }
+      ]
     })
   }
 
@@ -163,12 +175,19 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
   function showStage(pageId: string, id: string | null): void {
     if (ctx.state.currentPageId !== pageId) return
     ctx.state.enteredContainerId = null
-    if (id !== null || ctx.state.focusedSlideId !== null) setFocus(id)
+    // A slide someone else deleted since is not staged; the whole deck shows instead.
+    const shown = id !== null && isSlide(id) ? id : null
+    if (shown !== null || ctx.state.focusedSlideId !== null) setFocus(shown)
   }
 
   ctx.handleUndoChange('slide-view', (change, side) => {
     if (change.side !== side) return
-    if (change.stage !== undefined) showStage(change.pageId, change.stage)
+    if (change.stage !== undefined) {
+      // Slides added or moved by someone else since keep the deck's numbers in order.
+      const deck = slideGrid(ctx.graph, change.pageId)
+      if (deck) renumber(deck.id)
+      showStage(change.pageId, change.stage)
+    }
     const focused = ctx.state.focusedSlideId
     // A staged slide that changed size fills the stage again.
     if (change.refit && focused !== null && change.refit.includes(focused)) zoomToFit()

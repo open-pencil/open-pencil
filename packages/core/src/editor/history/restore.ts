@@ -1,6 +1,11 @@
-import { isEqual, isPlainObject } from 'es-toolkit'
+import { isEqual, isPlainObject, uniq } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type {
+  EnabledLibraryBinding,
+  PluginDataEntry,
+  SceneGraph,
+  SceneNode
+} from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
 
 import type { EditorContext } from '#core/editor/types'
@@ -18,7 +23,7 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
-import { restoreRecords, type Side } from './records'
+import { writeRecord, type RecordChange, type Side } from './records'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -71,11 +76,17 @@ function restoredField(states: FieldStates, side: Side, depth = 3): unknown {
 }
 
 /** Items the edit changed, from `side`, over the live ones, when no list changed its length. */
+/**
+ * Items the edit changed, from `side`, over the live ones, when the edit kept the list's length
+ * and items were at most added after it since, as a paint appended meanwhile is.
+ */
 function restoredItems(live: unknown[], before: unknown[], after: unknown[], side: Side) {
   const value = side === 'before' ? before : after
-  if (before.length !== after.length || live.length !== before.length) return value
+  if (before.length !== after.length || live.length < before.length) return value
   return live.map((item, index) =>
-    isEqual(before[index], after[index]) ? item : structuredClone(value[index])
+    index >= before.length || isEqual(before[index], after[index])
+      ? item
+      : structuredClone(value[index])
   )
 }
 
@@ -94,21 +105,24 @@ function restoredEntries(
     const had = before.has(key)
     const has = after.has(key)
     if (had === has && isEqual(before.get(key), after.get(key))) continue
-    if (!merged.has(key)) {
+    const existing = had ? before.get(key) : after.get(key)
+    const empty = emptyLike(existing)
+    // A value that is not an object or map, or one missing now, takes the recorded one whole,
+    // present or absent as recorded, even present holding nothing.
+    if (!merged.has(key) || empty === undefined) {
       if (recorded.has(key)) merged.set(key, structuredClone(recorded.get(key)))
+      else merged.delete(key)
       continue
     }
     // An entry one side lacks is an empty one there, so an entry the edit added keeps what
     // someone else put in it since, less what the edit put there.
-    const existing = had ? before.get(key) : after.get(key)
     const states = {
       live: merged.get(key),
-      before: had ? before.get(key) : emptyLike(existing),
-      after: has ? after.get(key) : emptyLike(existing)
+      before: had ? before.get(key) : empty,
+      after: has ? after.get(key) : empty
     }
     const next = restoredField(states, side, depth - 1)
-    const dropped = next === undefined || (!recorded.has(key) && isEmptyContainer(next))
-    if (dropped) merged.delete(key)
+    if (!recorded.has(key) && isEmptyContainer(next)) merged.delete(key)
     else merged.set(key, structuredClone(next))
   }
   return merged
@@ -133,7 +147,8 @@ function restoreChildList(
   const moving = new Set([...placed, ...broughtBack])
   for (const [index, childId] of childIds.entries()) {
     const live = graph.getNode(id)?.childIds ?? []
-    if (!moving.has(childId) && live.includes(childId)) continue
+    // A child the edit did not place stays where it is, even moved elsewhere since.
+    if (!moving.has(childId)) continue
     const others = live.filter((child) => child !== childId)
     const anchor = childIds.slice(0, index).findLast((child) => others.includes(child))
     const at = anchor === undefined ? 0 : others.indexOf(anchor) + 1
@@ -168,9 +183,19 @@ function restoreSettings(graph: SceneGraph, changes: FieldChanges<DocumentSettin
   const values = structuredClone(changes[side])
   if (values.colorSpace) graph.documentColorSpace = values.colorSpace
   if (values.libraries) {
-    // Views may hold the map, so it is refilled rather than replaced.
-    graph.enabledLibraries.clear()
-    for (const binding of values.libraries) graph.enabledLibraries.set(binding.libraryId, binding)
+    // Only the libraries the edit changed, by id; one someone else enabled since stays. The map
+    // is written in place, as views may hold it.
+    const byId = (bindings: EnabledLibraryBinding[] | undefined) =>
+      new Map((bindings ?? []).map((binding) => [binding.libraryId, binding]))
+    const before = byId(changes.before.libraries)
+    const after = byId(changes.after.libraries)
+    const recorded = side === 'before' ? before : after
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+      if (isEqual(before.get(id), after.get(id))) continue
+      const binding = recorded.get(id)
+      if (binding) graph.enabledLibraries.set(id, structuredClone(binding))
+      else graph.enabledLibraries.delete(id)
+    }
   }
 }
 
@@ -181,6 +206,29 @@ function withChanges<T extends object>(value: T, changes: FieldChanges<T> | null
   return result
 }
 
+/** Plugin data as entries by plugin and key, which is what tells two entries apart. */
+function pluginDataEntries(value: unknown): Entries | null {
+  if (!Array.isArray(value)) return null
+  const entries: Entries = new Map()
+  for (const entry of value as PluginDataEntry[]) {
+    entries.set(`${entry.pluginId}\u0000${entry.key}`, entry)
+  }
+  return entries
+}
+
+/**
+ * Plugin data back on `side`: only the entries the edit added, changed, or removed, by plugin
+ * and key, so an entry someone else wrote on the layer since, such as another setting on the
+ * document, stays.
+ */
+function restoredPluginData(states: FieldStates, side: Side): unknown {
+  const live = pluginDataEntries(states.live)
+  const before = pluginDataEntries(states.before)
+  const after = pluginDataEntries(states.after)
+  if (!live || !before || !after) return side === 'before' ? states.before : states.after
+  return [...restoredEntries(live, before, after, side, 1).values()]
+}
+
 function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
   const node = graph.getNode(update.id)
   if (!node) return
@@ -188,11 +236,10 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
   if (update.fields) {
     const { before, after } = update.fields
     for (const key of Object.keys(update.fields[side]) as (keyof SceneNode)[]) {
-      Reflect.set(
-        changes,
-        key,
-        restoredField({ live: node[key], before: before[key], after: after[key] }, side)
-      )
+      const states = { live: node[key], before: before[key], after: after[key] }
+      const value =
+        key === 'pluginData' ? restoredPluginData(states, side) : restoredField(states, side)
+      Reflect.set(changes, key, value)
     }
   }
   if (update.source || update.fig) {
@@ -223,13 +270,13 @@ function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): v
     if (!live) continue
     const others = live.childIds.filter((childId) => !removedIds.has(childId))
     if (others.length === 0) continue
-    let outermost = live
-    let holder = live.parentId ? graph.getNode(live.parentId) : undefined
-    while (holder && removedIds.has(holder.id)) {
-      outermost = holder
-      holder = holder.parentId ? graph.getNode(holder.parentId) : undefined
-    }
+    // The nearest ancestor that stays, found by the graph's walk, which stops on a parent cycle,
+    // and the outermost removed layer below it, where the children go.
+    const holder = live.parentId
+      ? graph.closest(live.parentId, (node) => !removedIds.has(node.id))
+      : undefined
     if (!holder) continue
+    const outermost = graph.closest(id, (node) => node.parentId === holder.id) ?? live
     for (const childId of others) {
       graph.reparentNode(childId, holder.id)
       graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
@@ -252,10 +299,12 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     if (graph.getNode(id)) throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
   }
   if (change.settings) restoreSettings(graph, change.settings, side)
-  restoreRecords(graph.variableCollections, change.collections, side, (id) =>
+  restoreRecordChanges(graph.variableCollections, change.collections, side, (id) =>
     graph.willChangeCollection(id)
   )
-  restoreRecords(graph.variables, change.variables, side, (id) => graph.willChangeVariable(id))
+  restoreRecordChanges(graph.variables, change.variables, side, (id) =>
+    graph.willChangeVariable(id)
+  )
   if (change.collectionOrder) {
     reorderRecords(graph.variableCollections, change.collectionOrder[side], (id) =>
       graph.willChangeCollection(id)
@@ -291,10 +340,63 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
  * The variables whose values the step changes, as an edit of a value or a conversion of colors
  * does; adding, copying, or reordering variables changes none, so layers keep what they saved.
  */
-function changedVariableIds(change: DocumentChange): string[] {
-  return change.variables.flatMap(({ id, before, after }) =>
+/**
+ * The variables whose values the step changes, as an edit of a value or a conversion of colors
+ * does, and those of a collection whose default mode or modes it changes, which they resolve in.
+ * Adding, copying, or reordering variables changes none, so layers keep what they saved.
+ */
+function changedVariableIds(graph: SceneGraph, change: DocumentChange): string[] {
+  const valued = change.variables.flatMap(({ id, before, after }) =>
     before && after && !isEqual(before.valuesByMode, after.valuesByMode) ? [id] : []
   )
+  const remoded = new Set(
+    change.collections.flatMap(({ id, before, after }) =>
+      before &&
+      after &&
+      (before.defaultModeId !== after.defaultModeId || !isEqual(before.modes, after.modes))
+        ? [id]
+        : []
+    )
+  )
+  const inRemoded = [...graph.variables.values()]
+    .filter((variable) => remoded.has(variable.collectionId))
+    .map(({ id }) => id)
+  return uniq([...valued, ...inRemoded])
+}
+
+/** Layers whose bindings the step changed, which take their variables' values as they are now. */
+function rebound(change: DocumentChange): string[] {
+  return change.updated.flatMap(({ id, fields }) =>
+    fields && Object.hasOwn(fields.after, 'boundVariables') ? [id] : []
+  )
+}
+
+/**
+ * Restores records in place where they exist, as views may hold them. A record on both sides
+ * takes back only what the step changed in it, such as one mode's value, so what someone else
+ * changed in it since, such as another mode's, stays.
+ */
+function restoreRecordChanges<T extends object>(
+  target: Map<string, T>,
+  changes: readonly RecordChange<T>[],
+  side: Side,
+  willChange: (id: string) => void
+): void {
+  for (const change of changes) {
+    // An edit recording meanwhile, such as an agent's waiting on a download, sees undo's change.
+    willChange(change.id)
+    const live = target.get(change.id)
+    const { before, after } = change
+    if (live && before && after) {
+      const merged = restoredField({ live, before, after }, side)
+      if (isPlainObject(merged)) Object.assign(live, merged)
+      for (const key of Object.keys(live)) {
+        if (isPlainObject(merged) && !Object.hasOwn(merged, key)) Reflect.deleteProperty(live, key)
+      }
+    } else {
+      writeRecord(target, change.id, change[side])
+    }
+  }
 }
 
 function selectedAfterReplay(
@@ -333,8 +435,11 @@ export function restoreDocumentChange(
   }
   // Layers on any page bound to a variable whose value the step changed take its value on this
   // side, in whatever mode they are in now, as the edit's own refresh gave them.
-  const variables = changedVariableIds(change)
+  const variables = changedVariableIds(ctx.graph, change)
   if (variables.length > 0) reconcileVariableLayouts(ctx.graph, { variables })
+  // A binding brought back resolves against its variable as it is now, not as it was.
+  const subtrees = rebound(change)
+  if (subtrees.length > 0) reconcileVariableLayouts(ctx.graph, { subtrees })
   if (pageIds.has(ctx.state.currentPageId)) {
     const selected = selectedAfterReplay(ctx, selection, side)
     ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))

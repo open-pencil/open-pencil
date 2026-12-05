@@ -260,8 +260,12 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
   const variablesAtPause: RecordCopies<Variable> = new Map()
   const collectionsAtPause: RecordCopies<VariableCollection> = new Map()
   const unbindEvents = recordSceneMutations(graph, impact, () => !elsewhere)
-  const settingsBefore = documentSettings(graph)
-  const collectionsBefore = [...graph.variableCollections.keys()]
+  // Document settings and collection order before the edit, rebased like layers and records
+  // when someone else changes them while the edit waits outside itself.
+  let settingsBefore = documentSettings(graph)
+  let collectionsBefore = [...graph.variableCollections.keys()]
+  let settingsAtPause = settingsBefore
+  let orderAtPause = collectionsBefore
   // The layers the edit itself puts somewhere, as someone else's reorder meanwhile is not.
   const placed = new Set<string>()
   const place = (id: string) => {
@@ -300,6 +304,8 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     },
     pause: () => {
       if (elsewhere) return
+      settingsAtPause = documentSettings(graph)
+      orderAtPause = [...graph.variableCollections.keys()]
       const other = createSceneMutationImpact()
       elsewhere = other
       stopElsewhere = recordSceneMutations(graph, other)
@@ -323,6 +329,11 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
       adoptRecordChanges(collections, collectionsAtPause, graph.variableCollections)
       variablesAtPause.clear()
       collectionsAtPause.clear()
+      settingsBefore = adoptChanges(settingsBefore, settingsAtPause, documentSettings(graph))
+      // An order the edit had not changed by the pause starts from the one someone else gave it.
+      if (isEqual(collectionsBefore, orderAtPause)) {
+        collectionsBefore = [...graph.variableCollections.keys()]
+      }
       elsewhere = null
     }
   })

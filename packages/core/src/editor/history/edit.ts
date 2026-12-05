@@ -10,7 +10,7 @@ import {
   type FieldEdit,
   type SelectionChange
 } from '#core/editor/history/document-change'
-import { restoreDocumentChange } from '#core/editor/history/restore'
+import { applyDocumentChange, restoreDocumentChange } from '#core/editor/history/restore'
 import { documentStep, type EditorUndoEntry } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
 
@@ -29,9 +29,10 @@ export interface RecordEditOptions {
   /**
    * What undo and redo select on the page the edit changed: nothing (`clear`, the default), the
    * selection as it is then (`keep`), as a property edit leaves it, or what was selected before
-   * the edit and what it left selected (`restore`), as Figma does after Group or Ungroup.
+   * the edit and what it left selected (`restore`), as Figma does after Group or Ungroup; `before`
+   * names what undo selects instead, as a layer the edit removes, and redo selects what it left.
    */
-  selection?: 'clear' | 'keep' | 'restore'
+  selection?: 'clear' | 'keep' | 'restore' | { before: readonly string[] }
   /**
    * Records the step on its own, settling any batch first, rather than as part of an open batch.
    * An edit that finishes after an await needs this: a batch open by then belongs to another
@@ -66,14 +67,25 @@ function foldsIntoOuterEdit(options: RecordEditOptions): boolean {
 
 function begin(ctx: EditorContext, options: RecordEditOptions) {
   const pageId = options.pageId ?? ctx.state.currentPageId
-  const policy = options.selection ?? 'clear'
-  const selectedBefore = policy === 'restore' ? [...ctx.state.selectedIds] : []
-  const finish = captureDocumentChange(ctx.graph, pageId)
+  const requested = options.selection ?? 'clear'
+  const policy = typeof requested === 'string' ? requested : 'restore'
+  const selectedBefore =
+    typeof requested === 'string' ? [...ctx.state.selectedIds] : [...requested.before]
+  const graph = ctx.graph
+  const finish = captureDocumentChange(graph, pageId)
   const selection = (): SelectionChange =>
     policy === 'restore' ? { before: selectedBefore, after: [...ctx.state.selectedIds] } : policy
   /** Ends the edit; true when it left no step, rolled back or changing nothing. */
   return (failed: boolean): boolean => {
     const change = finish()
+    // An edit that ends after the editor replaced its document, as one awaiting a download can,
+    // changed that document, not the one open now: no step of it enters the history, and a
+    // failure is rolled back in the document it changed.
+    if (ctx.graph !== graph) {
+      if (failed && !isEmptyDocumentChange(change)) applyDocumentChange(graph, change, 'before')
+      options.onRecorded?.(emptyDocumentChange(pageId))
+      return true
+    }
     // A response whose step has moved on would change a document that is no longer the one it
     // answered, so it goes back as a failed edit does.
     const stale =
@@ -113,8 +125,9 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
 export function recordEdit<T>(ctx: EditorContext, options: RecordEditOptions, run: () => T): T {
   // Inside another synchronous edit, such as Scale run by a slide resize, the outer edit records
   // these changes as its own; a step of their own would hold them twice.
-  if ((recording.get(ctx.graph) ?? 0) > 0 && foldsIntoOuterEdit(options)) return run()
-  const finish = begin(ctx, options)
+  // It still records what it changes, so a failure that the outer edit catches is rolled back.
+  const nested = (recording.get(ctx.graph) ?? 0) > 0 && foldsIntoOuterEdit(options)
+  const finish = begin(ctx, nested ? { ...options, push: false } : options)
   const graph = ctx.graph
   recording.set(graph, (recording.get(graph) ?? 0) + 1)
   // Open while it runs, so its changes wait for its step rather than count as outside history.

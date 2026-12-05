@@ -163,7 +163,8 @@ export function createVariantActions(ctx: EditorContext) {
     const componentSetId = variant?.parentId
     if (variant?.type !== 'COMPONENT' || !componentSetId) return false
     if (getComponentSetVariants(ctx.graph, componentSetId).length <= 1) return false
-    recordEdit(ctx, { label: 'Remove variant', selection: 'restore' }, () => {
+    // Undo brings the variant back selected, ready to edit; redo selects the set.
+    recordEdit(ctx, { label: 'Remove variant', selection: { before: [variantId] } }, () => {
       ctx.graph.deleteNode(variantId)
       ctx.setSelectedIds(new Set([componentSetId]))
     })

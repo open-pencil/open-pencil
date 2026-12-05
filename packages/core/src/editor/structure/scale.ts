@@ -16,10 +16,9 @@ import type { UndoChange } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
 import { isFixedSizeText, measuredFixedTextReach } from '#core/layout/text-auto-resize'
 
-/** One layer's fields a Scale edit changed: as they were, and as it left them. */
+/** One layer's fields a Scale edit changes, as it leaves them. */
 interface ScaledFields {
   id: string
-  before: Partial<SceneNode>
   after: Partial<SceneNode>
 }
 
@@ -81,7 +80,7 @@ export function scaleLayers(
       (key) => !(key === 'derivedTextHeight' && reaches.has(id)) && !isEqual(node[key], after[key])
     )
     if (keys.length === 0) return []
-    return [{ id, before: structuredClone(pick(node, keys)), after: pick(after, keys) }]
+    return [{ id, after: pick(after, keys) }]
   })
   const recorded: { change?: DocumentChange } = {}
   recordEdit(
