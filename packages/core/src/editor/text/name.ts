@@ -5,6 +5,7 @@ import {
 } from '@open-pencil/scene-graph/generated'
 import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 /**
@@ -12,11 +13,7 @@ import type { EditorContext } from '#core/editor/types'
  * label, renames a frame that was never renamed, as FigJam does; emptied, it takes its type's
  * name back. The caller records the text edit; this records the rename beside it.
  */
-export function applyGeneratedTextNameEdit(
-  ctx: Pick<EditorContext, 'graph' | 'undo'>,
-  nodeId: string,
-  text: string
-): void {
+export function applyGeneratedTextNameEdit(ctx: EditorContext, nodeId: string, text: string): void {
   const node = ctx.graph.getNode(nodeId)
   const frame = node && generatedFrameOwner(ctx.graph, node)
   if (!frame?.autoRename || !generatedFrameKind(frame)?.namedByText) return
@@ -24,7 +21,7 @@ export function applyGeneratedTextNameEdit(
   const before = frame.name
   const after = text.trim() === '' ? defaultNodeName(frame.type) : text
   if (before === after) return
-  const rename = (name: string) => () => ctx.graph.updateNode(frame.id, { name })
-  rename(after)()
-  ctx.undo.push({ label: 'Rename', forward: rename(after), inverse: rename(before) })
+  recordEdit(ctx, { label: 'Rename', selection: 'keep' }, () =>
+    ctx.graph.updateNode(frame.id, { name: after })
+  )
 }

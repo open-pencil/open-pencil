@@ -14,7 +14,7 @@ import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import type { LayerFrame } from '@open-pencil/scene-graph/slides'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
-import type { HistoryChange, UndoEntry, UndoManager } from '@open-pencil/scene-graph/undo'
+import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
@@ -22,6 +22,11 @@ import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
 import type { InterfaceTheme } from '#core/constants'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
+import type {
+  createUndoReplay,
+  EditorUndoEntry,
+  EditorUndoManager
+} from '#core/editor/history/step'
 import type { DecidedMove } from '#core/editor/move-policy'
 import type { SnappingPreferences } from '#core/editor/preferences'
 import type { ShaderRasterizer } from '#core/editor/shaders/types'
@@ -363,7 +368,7 @@ export interface EditorEvents extends SceneGraphEvents {
    * responds to `'record'`, joining its response to the step (`recordEdit`'s `joinStep`); undo and
    * redo bring back a document that was already responded to.
    */
-  'history:changed': (change: HistoryChange, step?: UndoEntry) => void
+  'history:changed': (change: HistoryChange, step?: EditorUndoEntry) => void
   /**
    * An edit or batch ended without a step, rolled back or changing nothing, so what it changed
    * meanwhile is undone. The history is unchanged.
@@ -422,7 +427,7 @@ export interface EditorOptions {
 export interface EditorContext {
   get graph(): SceneGraph
   set graph(g: SceneGraph)
-  undo: UndoManager
+  undo: EditorUndoManager
   state: EditorState
   loadFont: (
     family: string,
@@ -467,4 +472,9 @@ export interface EditorContext {
     fallbackId?: string
   ) => Promise<MutationWithLayout<T>>
   subscribeToGraph: () => void
+  /**
+   * Registers how the module owning one kind of undo change replays it (`history/step.ts`);
+   * each kind has one owner. Returns the function that unregisters it.
+   */
+  handleUndoChange: ReturnType<typeof createUndoReplay>['handle']
 }

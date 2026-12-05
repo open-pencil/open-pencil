@@ -1,13 +1,5 @@
-import { uniq } from 'es-toolkit/array'
-import { pick } from 'es-toolkit/object'
-
 import type { SceneNode } from '@open-pencil/scene-graph'
-import {
-  findInstanceAncestor,
-  instanceOverrideFields,
-  recordInstanceOverride
-} from '@open-pencil/scene-graph/instances'
-import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import { instanceOverrideFields, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 import { strokeLineChanges } from '@open-pencil/scene-graph/strokes'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
@@ -35,29 +27,6 @@ export function opacityFromBuffer(buffer: string): number {
   if (!Number.isFinite(n)) return 1
   const percent = buffer.length === 1 ? n * 10 : n
   return Math.min(100, Math.max(0, percent)) / 100
-}
-
-/**
- * Fields that let layout size a layer: Fill, Hug, stretch, and its limits. Layout writes the size
- * it gives the layer into its width and height, which a Fixed axis then keeps, so a step that sets
- * one of these keeps the layer's size from before to give back on undo, as Figma does.
- */
-const LAYOUT_SIZED_FIELDS = new Set<keyof SceneNode>([
-  'layoutGrow',
-  'layoutAlignSelf',
-  'primaryAxisSizing',
-  'counterAxisSizing',
-  'minWidth',
-  'maxWidth',
-  'minHeight',
-  'maxHeight'
-])
-
-function undoneFields(changes: Partial<SceneNode>): (keyof SceneNode)[] {
-  const keys = Object.keys(changes) as (keyof SceneNode)[]
-  return keys.some((key) => LAYOUT_SIZED_FIELDS.has(key))
-    ? uniq([...keys, 'width', 'height'] as const)
-    : keys
 }
 
 function changesMoreThanModes(changes: Partial<SceneNode>): boolean {
@@ -129,29 +98,8 @@ export function createNodeActions(ctx: EditorContext) {
       recordInstanceOverride(ctx.graph, id, overridden)
       runChangedLayout(id, nextChanges)
     }
-    if ('rotation' in nextChanges) {
-      recordEdit(ctx, { label, restoresSelection: true }, apply)
-      ctx.requestRender()
-      return
-    }
-    const owner = findInstanceAncestor(ctx.graph, id)
-    const previousOverrides = owner
-      ? cloneInstanceOverrideState(owner.instanceOverrides)
-      : undefined
-    const previous = pick(node, undoneFields(nextChanges)) as Partial<SceneNode>
-    apply()
-    ctx.undo.push({
-      label,
-      forward: apply,
-      inverse: () => {
-        ctx.graph.updateNode(id, previous)
-        if (owner && previousOverrides)
-          ctx.graph.updateNode(owner.id, {
-            instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-          })
-        runChangedLayout(id, nextChanges)
-      }
-    })
+    // A turn reselects what it turned, as Figma does; other edits keep the selection.
+    recordEdit(ctx, { label, selection: 'rotation' in nextChanges ? 'restore' : 'keep' }, apply)
     ctx.requestRender()
   }
 

@@ -1,23 +1,37 @@
-export interface UndoEntry {
+/** Which state of a recorded change: as it found the document, or as it left it. */
+export type UndoSide = 'before' | 'after'
+
+/**
+ * One undo step: plain data, never a closure, so a history can be copied with `structuredClone`
+ * and kept apart from the document it changes. Its changes run in order on redo and in reverse
+ * on undo, each applied by the manager's `apply`.
+ */
+export interface UndoEntry<C = unknown> {
   label: string
-  forward: () => void
-  inverse: () => void
+  changes: C[]
   coalesceKey?: string
 }
 
 /**
- * Why committed history changed: a new step, a change joining the newest step, undo, redo, or
- * clearing it.
+ * Why committed history changed: a new step, a change joining the newest step, undo, redo,
+ * clearing it, or loading steps kept elsewhere.
  */
-export type HistoryChange = 'record' | 'join' | 'undo' | 'redo' | 'clear'
+export type HistoryChange = 'record' | 'join' | 'undo' | 'redo' | 'clear' | 'load'
 
-export interface UndoManagerOptions {
+export interface UndoManagerOptions<C> {
+  /** Puts what `change` touched as it was on `side` of it; the owner of the document does this. */
+  apply: (change: C, side: UndoSide) => void
+  /**
+   * One change doing what `previous` and then `next` did, or null when they cannot be one, so a
+   * run joined into one step, such as a coalesced drag, keeps one change rather than every one.
+   */
+  merge?: (previous: C, next: C) => C | null
   limit?: number
   /**
-   * Called after recording, joining, undoing, redoing, or clearing committed history, with which,
+   * Called after recording, joining, undoing, redoing, clearing, or loading committed history, with which,
    * and with the step recorded or joined for `'record'` and `'join'`.
    */
-  onChange?: (change: HistoryChange, step?: UndoEntry) => void
+  onChange?: (change: HistoryChange, step?: UndoEntry<C>) => void
   /**
    * Called when an edit ends without a step, its changes undone or amounting to nothing: a batch
    * rolled back, or an edit reported with `discardEdit`. History is unchanged, so `onChange` is not.
@@ -30,51 +44,37 @@ export interface UndoManagerOptions {
   runReplay?: (replay: () => void) => void
 }
 
-interface UndoBatch {
-  label: string
-  entries: UndoEntry[]
-  coalesceKey?: string
-}
-
 /** How many edits undo keeps by default. */
 export const DEFAULT_HISTORY_LIMIT = 200
 
-export class UndoManager {
-  private undoStack: UndoEntry[] = []
-  private redoStack: UndoEntry[] = []
-  private batches: UndoBatch[] = []
+export class UndoManager<C = unknown> {
+  private undoStack: UndoEntry<C>[] = []
+  private redoStack: UndoEntry<C>[] = []
+  private batches: UndoEntry<C>[] = []
   private replaying = 0
   private openEdits = 0
   private readonly settlers = new Set<() => void>()
   private readonly limit: number
-  private readonly onChange: ((change: HistoryChange, step?: UndoEntry) => void) | undefined
+  private readonly applyChange: (change: C, side: UndoSide) => void
+  private readonly merge: ((previous: C, next: C) => C | null) | undefined
+  private readonly onChange: ((change: HistoryChange, step?: UndoEntry<C>) => void) | undefined
   private readonly onDiscard: (() => void) | undefined
   private readonly runReplay: (replay: () => void) => void
 
-  constructor(options: UndoManagerOptions = {}) {
+  constructor(options: UndoManagerOptions<C>) {
     this.limit = options.limit ?? DEFAULT_HISTORY_LIMIT
+    this.applyChange = options.apply
+    this.merge = options.merge
     this.onChange = options.onChange
     this.onDiscard = options.onDiscard
     this.runReplay = options.runReplay ?? ((replay) => replay())
   }
 
-  apply(entry: UndoEntry): void {
-    this.execute(entry)
-  }
-
-  execute(entry: UndoEntry): void {
-    entry.forward()
-    this.record(entry)
-  }
-
-  push(entry: UndoEntry): void {
-    this.record(entry)
-  }
-
-  record(entry: UndoEntry): void {
+  /** Records a step, or adds its changes to the batch open around it. */
+  push(entry: UndoEntry<C>): void {
     const batch = this.currentBatch
     if (batch) {
-      batch.entries.push(entry)
+      this.append(batch.changes, entry.changes)
       return
     }
     this.pushUndoEntry(entry)
@@ -85,7 +85,7 @@ export class UndoManager {
    * edit made while a colour picker is open. Batches settle first, so the step follows the
    * changes they hold so far.
    */
-  pushStep(entry: UndoEntry): void {
+  pushStep(entry: UndoEntry<C>): void {
     this.settle()
     this.pushUndoEntry(entry)
   }
@@ -107,7 +107,7 @@ export class UndoManager {
     this.settle()
     const entry = this.undoStack.pop()
     if (!entry) return null
-    this.replay(() => entry.inverse())
+    this.replay(() => this.applyAll(entry.changes, 'before'))
     this.redoStack.push(entry)
     this.onChange?.('undo')
     return entry.label
@@ -117,24 +117,30 @@ export class UndoManager {
     this.settle()
     const entry = this.redoStack.pop()
     if (!entry) return null
-    this.replay(() => entry.forward())
+    this.replay(() => this.applyAll(entry.changes, 'after'))
     this.undoStack.push(entry)
     this.onChange?.('redo')
     return entry.label
   }
 
   beginBatch(label: string, coalesceKey?: string): void {
-    this.batches.push({ label, entries: [], coalesceKey })
+    this.batches.push({ label, changes: [], coalesceKey })
   }
 
   commitBatch(): void {
     const batch = this.batches.pop()
-    if (!batch || batch.entries.length === 0) return
+    if (!batch || batch.changes.length === 0) return
 
-    const entry = this.createBatchEntry(batch)
     const parentBatch = this.currentBatch
-    if (parentBatch) parentBatch.entries.push(entry)
-    else this.pushUndoEntry(entry)
+    if (parentBatch) {
+      this.append(parentBatch.changes, batch.changes)
+      return
+    }
+    this.pushUndoEntry({
+      label: batch.label,
+      changes: batch.changes,
+      ...(batch.coalesceKey ? { coalesceKey: batch.coalesceKey } : {})
+    })
   }
 
   runBatch<T>(label: string, fn: () => T, coalesceKey?: string): T {
@@ -154,7 +160,7 @@ export class UndoManager {
     if (!batch) return
     // Still open while it rolls back, so what the rollback changes belongs to the batch.
     try {
-      for (const entry of batch.entries.toReversed()) entry.inverse()
+      this.applyAll(batch.changes, 'before')
     } finally {
       this.batches.pop()
     }
@@ -190,23 +196,15 @@ export class UndoManager {
    * Adds a change that the newest step caused, as one an editor makes in response to it, so undo
    * and redo apply them together. Inside a batch it joins the batch. False with no step to join.
    */
-  extendLastStep(entry: UndoEntry): boolean {
+  extendLastStep(entry: UndoEntry<C>): boolean {
     if (this.currentBatch) {
-      this.currentBatch.entries.push(entry)
+      this.append(this.currentBatch.changes, entry.changes)
       return true
     }
     const last = this.undoStack.at(-1)
     if (!last) return false
     // The step keeps its identity, so callers that hold it still find it in the history.
-    const { forward, inverse } = last
-    last.forward = () => {
-      forward()
-      entry.forward()
-    }
-    last.inverse = () => {
-      entry.inverse()
-      inverse()
-    }
+    this.append(last.changes, entry.changes)
     this.onChange?.('join', last)
     return true
   }
@@ -217,6 +215,22 @@ export class UndoManager {
       this.runReplay(step)
     } finally {
       this.replaying--
+    }
+  }
+
+  /** Redo applies changes in the order they were made; undo takes them back in reverse. */
+  private applyAll(changes: readonly C[], side: UndoSide) {
+    const ordered = side === 'after' ? changes : changes.toReversed()
+    for (const change of ordered) this.applyChange(change, side)
+  }
+
+  /** Appends `changes` to `target`, merging each into the one before it where they can be one. */
+  private append(target: C[], changes: readonly C[]) {
+    for (const change of changes) {
+      const previous = target.at(-1)
+      const merged = previous === undefined ? null : (this.merge?.(previous, change) ?? null)
+      if (merged === null) target.push(change)
+      else target[target.length - 1] = merged
     }
   }
 
@@ -249,7 +263,7 @@ export class UndoManager {
   /** Committed history, or changes in an open batch that a settling hook commits first. */
   get canUndo(): boolean {
     if (this.undoStack.length > 0) return true
-    return this.settlers.size > 0 && this.batches.some((batch) => batch.entries.length > 0)
+    return this.settlers.size > 0 && this.batches.some((batch) => batch.changes.length > 0)
   }
 
   get canRedo(): boolean {
@@ -260,20 +274,41 @@ export class UndoManager {
    * The entry `depth` steps below the top of the undo stack, so a caller that pushed entries
    * can tell whether they are still the most recent ones.
    */
-  peekUndo(depth = 0): UndoEntry | undefined {
+  peekUndo(depth = 0): UndoEntry<C> | undefined {
     return this.undoStack.at(-1 - depth)
   }
 
   /** The entry `depth` steps below the top of the redo stack, the next one Redo applies at 0. */
-  peekRedo(depth = 0): UndoEntry | undefined {
+  peekRedo(depth = 0): UndoEntry<C> | undefined {
     return this.redoStack.at(-1 - depth)
+  }
+
+  /**
+   * Both stacks, oldest step first, for a caller that keeps or inspects the history. They are the
+   * live steps: copy them before changing them.
+   */
+  get stacks(): { undo: readonly UndoEntry<C>[]; redo: readonly UndoEntry<C>[] } {
+    return { undo: this.undoStack, redo: this.redoStack }
+  }
+
+  /**
+   * Replaces both stacks with steps kept elsewhere, oldest first, as a document rebuilt from a
+   * stored copy takes back its history; batches in progress are dropped. The steps must describe
+   * the document as it is now: the newest undo step its last edit, the newest redo step the next.
+   */
+  load(stacks: { undo: readonly UndoEntry<C>[]; redo: readonly UndoEntry<C>[] }): void {
+    this.batches = []
+    this.undoStack = [...stacks.undo]
+    this.redoStack = [...stacks.redo]
+    this.trimUndoStack()
+    this.onChange?.('load')
   }
 
   /**
    * Whether `entry` is applied (on the undo stack) or undone (on the redo stack); null once it
    * left the history, trimmed or dropped when an edit cleared Redo.
    */
-  stateOf(entry: UndoEntry): 'applied' | 'undone' | null {
+  stateOf(entry: UndoEntry<C>): 'applied' | 'undone' | null {
     if (this.undoStack.includes(entry)) return 'applied'
     if (this.redoStack.includes(entry)) return 'undone'
     return null
@@ -287,35 +322,18 @@ export class UndoManager {
     return this.redoStack.at(-1)?.label ?? null
   }
 
-  private get currentBatch(): UndoBatch | null {
+  private get currentBatch(): UndoEntry<C> | null {
     return this.batches.at(-1) ?? null
   }
 
-  private createBatchEntry(batch: UndoBatch): UndoEntry {
-    return {
-      label: batch.label,
-      forward: () => batch.entries.forEach((entry) => entry.forward()),
-      inverse: () => batch.entries.toReversed().forEach((entry) => entry.inverse()),
-      coalesceKey: batch.coalesceKey
-    }
-  }
-
-  private pushUndoEntry(entry: UndoEntry): void {
+  private pushUndoEntry(entry: UndoEntry<C>): void {
     const previous = this.undoStack.at(-1)
     if (entry.coalesceKey && previous?.coalesceKey === entry.coalesceKey) {
       // The run is one step: each change in it may touch something the others do not, so redo
       // makes them all in order and undo takes them all back in reverse, as a batch does.
-      this.undoStack[this.undoStack.length - 1] = {
-        ...entry,
-        forward: () => {
-          previous.forward()
-          entry.forward()
-        },
-        inverse: () => {
-          entry.inverse()
-          previous.inverse()
-        }
-      }
+      const changes = [...previous.changes]
+      this.append(changes, entry.changes)
+      this.undoStack[this.undoStack.length - 1] = { ...entry, changes }
     } else {
       this.undoStack.push(entry)
     }

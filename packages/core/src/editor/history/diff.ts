@@ -44,3 +44,32 @@ export function diffFields<T extends object>(
   }
   return Object.keys(after).length ? { id, before, after, absent } : null
 }
+
+/**
+ * The fields `previous` and then `next` changed, as one change: each field's value before the
+ * first of them that touched it, and after the last.
+ */
+export function mergeFieldChanges<T>(
+  previous: FieldChanges<T> | null,
+  next: FieldChanges<T> | null
+): FieldChanges<T> | null {
+  if (!previous) return next
+  if (!next) return previous
+  const touchedBefore = new Set(Object.keys(previous.after))
+  const touchedAfter = new Set(Object.keys(next.after))
+  return {
+    id: previous.id,
+    before: { ...next.before, ...previous.before },
+    after: { ...previous.after, ...next.after },
+    absent: {
+      before: [
+        ...previous.absent.before,
+        ...next.absent.before.filter((key) => !touchedBefore.has(String(key)))
+      ],
+      after: [
+        ...next.absent.after,
+        ...previous.absent.after.filter((key) => !touchedAfter.has(String(key)))
+      ]
+    }
+  }
+}

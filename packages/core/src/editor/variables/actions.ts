@@ -1,4 +1,4 @@
-import { difference, sortBy } from 'es-toolkit/array'
+import { difference } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
@@ -12,6 +12,7 @@ import {
 } from '@open-pencil/scene-graph'
 import { tokenExpressionForValue, type BindingScope } from '@open-pencil/scene-graph/variables'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
@@ -20,19 +21,6 @@ export type VariableTokenFields = Pick<
   Variable,
   'unit' | 'expressions' | 'scopes' | 'codeSyntax' | 'description' | 'hiddenFromPublishing'
 >
-
-/** Every token field, unset ones included, so restoring it also clears what was added. */
-function tokenFields(variable: Variable): VariableTokenFields {
-  const { unit, expressions, scopes, codeSyntax, description, hiddenFromPublishing } = variable
-  return structuredClone({
-    unit,
-    expressions,
-    scopes,
-    codeSyntax,
-    description,
-    hiddenFromPublishing
-  })
-}
 
 /** A mode's value with the CSS expression written for it, which the value must keep matching. */
 interface ModeEntry {
@@ -127,117 +115,50 @@ export function createVariableActions(ctx: EditorContext) {
     return ctx.graph.getLiveVariables().length
   }
 
+  /**
+   * Runs a change of variables or collections as one undo step that leaves the selection be. A
+   * change that re-resolves layers does so inside it, so the step puts back what they showed.
+   */
+  function record<T>(label: string, run: () => T, coalesceKey?: string): T {
+    return recordEdit(ctx, { label, selection: 'keep', coalesceKey }, run)
+  }
+
   function renameCollection(id: string, newName: string) {
-    const collection = ctx.graph.variableCollections.get(id)
-    if (!collection) return
-    const prevName = collection.name
-    ctx.graph.willChangeCollection(id)
-    collection.name = newName
-    ctx.undo.push({
-      label: 'Rename collection',
-      forward: () => {
-        const c = changingCollection(id)
-        if (c) c.name = newName
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        const c = changingCollection(id)
-        if (c) c.name = prevName
-        ctx.requestRefresh()
-      }
+    if (!ctx.graph.variableCollections.has(id)) return
+    record('Rename collection', () => {
+      const collection = changingCollection(id)
+      if (collection) collection.name = newName
     })
     ctx.requestRefresh()
   }
 
   function addCollection(collection: VariableCollection) {
-    ctx.graph.addCollection(collection)
-    ctx.undo.push({
-      label: 'Add collection',
-      forward: () => {
-        ctx.graph.addCollection(collection)
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        ctx.graph.removeCollection(collection.id)
-        ctx.requestRefresh()
-      }
-    })
+    record('Add collection', () => ctx.graph.addCollection(collection))
     ctx.requestRefresh()
   }
 
   function removeCollection(id: string) {
     const collection = ctx.graph.variableCollections.get(id)
     if (!collection) return
-    const snapshot = structuredClone(collection)
-    const order = [...ctx.graph.variableCollections.keys()]
-    const scope: BindingScope = { variables: snapshot.variableIds }
-    const variables = snapshot.variableIds
-      .map((vid) => ctx.graph.variables.get(vid))
-      .filter((v): v is Variable => v != null)
-      .map((v) => structuredClone(v))
-    ctx.graph.removeCollection(id)
-    ctx.undo.push({
-      label: 'Remove collection',
-      forward: () => {
-        ctx.graph.removeCollection(id)
-        refreshVariables(scope)
-      },
-      inverse: () => {
-        ctx.graph.addCollection(snapshot)
-        placeCollections(order)
-        for (const v of variables) ctx.graph.addVariable(v)
-        refreshVariables(scope)
-      }
+    const scope: BindingScope = { variables: [...collection.variableIds] }
+    record('Remove collection', () => {
+      ctx.graph.removeCollection(id)
+      refreshVariables(scope)
     })
-    refreshVariables(scope)
-  }
-
-  function placeCollections(order: readonly string[]) {
-    const collections = ctx.graph.variableCollections
-    const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-    const placed = sortBy([...collections.values()], [(collection) => rank(collection.id)])
-    collections.clear()
-    for (const collection of placed) {
-      collections.set(collection.id, collection)
-    }
   }
 
   function addVariable(variable: Variable) {
-    ctx.graph.addVariable(variable)
-    ctx.undo.push({
-      label: 'Add variable',
-      forward: () => {
-        ctx.graph.addVariable(variable)
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        ctx.graph.removeVariable(variable.id)
-        ctx.requestRefresh()
-      }
-    })
+    record('Add variable', () => ctx.graph.addVariable(variable))
     ctx.requestRefresh()
   }
 
   function removeVariable(id: string) {
-    const variable = ctx.graph.variables.get(id)
-    if (!variable) return
-    const snapshot = structuredClone(variable)
-    const order = [...(ctx.graph.variableCollections.get(variable.collectionId)?.variableIds ?? [])]
-    ctx.graph.removeVariable(id)
-    ctx.undo.push({
-      label: 'Remove variable',
-      forward: () => {
-        ctx.graph.removeVariable(id)
-        refreshVariables({ variables: [id] })
-      },
-      // Undo puts the variable back where it was, not at the end of its collection.
-      inverse: () => {
-        ctx.graph.addVariable(structuredClone(snapshot))
-        placeVariables(snapshot.collectionId, order)
-        refreshVariables({ variables: [id] })
-      }
+    if (!ctx.graph.variables.has(id)) return
+    // Undo puts the variable back where it was: its collection's order is recorded with it.
+    record('Remove variable', () => {
+      ctx.graph.removeVariable(id)
+      refreshVariables({ variables: [id] })
     })
-    refreshVariables({ variables: [id] })
   }
 
   /** Puts a collection's variables in `order`; ids it does not hold are ignored. */
@@ -252,23 +173,8 @@ export function createVariableActions(ctx: EditorContext) {
 
   /** Reorders a collection's variables in one undo step; the order is what files and lists show. */
   function setVariableOrder(collectionId: string, order: readonly string[]) {
-    const collection = ctx.graph.variableCollections.get(collectionId)
-    if (!collection) return
-    const previous = [...collection.variableIds]
-    const next = [...order]
-    placeVariables(collectionId, next)
-    if (previous.join('\n') === collection.variableIds.join('\n')) return
-    ctx.undo.push({
-      label: 'Reorder variables',
-      forward: () => {
-        placeVariables(collectionId, next)
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        placeVariables(collectionId, previous)
-        ctx.requestRefresh()
-      }
-    })
+    if (!ctx.graph.variableCollections.has(collectionId)) return
+    record('Reorder variables', () => placeVariables(collectionId, order))
     ctx.requestRefresh()
   }
 
@@ -277,47 +183,24 @@ export function createVariableActions(ctx: EditorContext) {
     const source = ctx.graph.variables.get(id)
     const collection = source && ctx.graph.variableCollections.get(source.collectionId)
     if (!source || !collection) return undefined
-    const created = ctx.graph.createVariable(name, source.type, source.collectionId)
-    const copy: Variable = { ...structuredClone(source), id: created.id, name }
-    ctx.graph.addVariable(copy)
-    const before = [...collection.variableIds]
-    const order = before.filter((candidate) => candidate !== copy.id)
-    order.splice(order.indexOf(id) + 1, 0, copy.id)
-    placeVariables(collection.id, order)
-    ctx.undo.push({
-      label: 'Duplicate variable',
-      forward: () => {
-        ctx.graph.addVariable(structuredClone(copy))
-        placeVariables(collection.id, order)
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        ctx.graph.removeVariable(copy.id)
-        ctx.requestRefresh()
-      }
+    const copy = record('Duplicate variable', () => {
+      const created = ctx.graph.createVariable(name, source.type, source.collectionId)
+      const duplicate: Variable = { ...structuredClone(source), id: created.id, name }
+      ctx.graph.addVariable(duplicate)
+      const order = collection.variableIds.filter((candidate) => candidate !== duplicate.id)
+      order.splice(order.indexOf(id) + 1, 0, duplicate.id)
+      placeVariables(collection.id, order)
+      return duplicate
     })
     ctx.requestRefresh()
     return copy.id
   }
 
   function renameVariable(id: string, newName: string) {
-    const variable = ctx.graph.variables.get(id)
-    if (!variable) return
-    const prevName = variable.name
-    ctx.graph.willChangeVariable(id)
-    variable.name = newName
-    ctx.undo.push({
-      label: 'Rename variable',
-      forward: () => {
-        const v = changingVariable(id)
-        if (v) v.name = newName
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        const v = changingVariable(id)
-        if (v) v.name = prevName
-        ctx.requestRefresh()
-      }
+    if (!ctx.graph.variables.has(id)) return
+    record('Rename variable', () => {
+      const variable = changingVariable(id)
+      if (variable) variable.name = newName
     })
     ctx.requestRefresh()
   }
@@ -326,64 +209,22 @@ export function createVariableActions(ctx: EditorContext) {
     const collection = ctx.graph.variableCollections.get(collectionId)
     if (!collection) return undefined
     const modeName = name ?? `Mode ${collection.modes.length + 1}`
-    const modeId = ctx.graph.createMode(collectionId, modeName)
-    if (!modeId) return undefined
-    ctx.undo.push({
-      label: 'Add mode',
-      forward: () => {
-        ctx.graph.addMode(collectionId, modeId, modeName)
-        refreshVariables(collectionScope(collectionId))
-      },
-      inverse: () => {
-        ctx.graph.removeMode(collectionId, modeId)
-        refreshVariables(collectionScope(collectionId))
-      }
+    return record('Add mode', () => {
+      const modeId = ctx.graph.createMode(collectionId, modeName)
+      if (modeId) refreshVariables(collectionScope(collectionId))
+      return modeId
     })
-    refreshVariables(collectionScope(collectionId))
-    return modeId
   }
 
   function removeMode(collectionId: string, modeId: string) {
     const collection = ctx.graph.variableCollections.get(collectionId)
     if (!collection || collection.modes.length <= 1) return
-    const removedMode = collection.modes.find((m) => m.modeId === modeId)
-    if (!removedMode) {
-      return
-    }
-    const modeIndex = collection.modes.indexOf(removedMode)
-    const savedMode = structuredClone(removedMode)
-    const wasDefault = collection.defaultModeId === modeId
-    const valueSnapshots = new Map<string, VariableValue>()
-    for (const varId of collection.variableIds) {
-      const v = ctx.graph.variables.get(varId)
-      if (v?.valuesByMode[modeId] !== undefined) {
-        valueSnapshots.set(varId, structuredClone(v.valuesByMode[modeId]))
-      }
-    }
-    ctx.graph.removeMode(collectionId, modeId)
-    ctx.undo.push({
-      label: 'Remove mode',
-      forward: () => {
-        ctx.graph.removeMode(collectionId, modeId)
-        refreshVariables(collectionScope(collectionId))
-      },
-      inverse: () => {
-        ctx.graph.addMode(collectionId, modeId, savedMode.name)
-        const col = changingCollection(collectionId)
-        if (col) {
-          col.modes = col.modes
-            .filter((m) => m.modeId !== modeId)
-            .toSpliced(modeIndex, 0, structuredClone(savedMode))
-        }
-        for (const [varId, value] of valueSnapshots) {
-          const v = changingVariable(varId)
-          if (v) v.valuesByMode[modeId] = structuredClone(value)
-        }
-        if (wasDefault) ctx.graph.setDefaultMode(collectionId, modeId)
-        refreshVariables(collectionScope(collectionId))
-      }
+    if (!collection.modes.some((m) => m.modeId === modeId)) return
+    // The mode's place, its values, and whether it was the default come back with undo.
+    record('Remove mode', () => {
+      ctx.graph.removeMode(collectionId, modeId)
+      refreshVariables(collectionScope(collectionId))
     })
-    refreshVariables(collectionScope(collectionId))
   }
 
   function renameMode(collectionId: string, modeId: string, newName: string) {
@@ -391,46 +232,18 @@ export function createVariableActions(ctx: EditorContext) {
     if (!collection) return
     const mode = collection.modes.find((m) => m.modeId === modeId)
     if (!mode) return
-    const prevName = mode.name
-    ctx.graph.renameMode(collectionId, modeId, newName)
-    ctx.undo.push({
-      label: 'Rename mode',
-      forward: () => {
-        ctx.graph.renameMode(collectionId, modeId, newName)
-        ctx.requestRefresh()
-      },
-      inverse: () => {
-        ctx.graph.renameMode(collectionId, modeId, prevName)
-        ctx.requestRefresh()
-      }
-    })
+    record('Rename mode', () => ctx.graph.renameMode(collectionId, modeId, newName))
     ctx.requestRefresh()
   }
 
   function setDefaultMode(collectionId: string, modeId: string) {
     const collection = ctx.graph.variableCollections.get(collectionId)
     if (!collection) return
-    const prevDefault = collection.defaultModeId
-    const prevModes = structuredClone(collection.modes)
-    ctx.graph.setDefaultMode(collectionId, modeId)
-    ctx.undo.push({
-      label: 'Set default mode',
-      forward: () => {
-        ctx.graph.setDefaultMode(collectionId, modeId)
-        refreshVariables(collectionScope(collectionId))
-      },
-      inverse: () => {
-        // Setting a default moves it first; undo restores the column order too. Look the
-        // collection up again: undoing its removal in between restores a copy.
-        const current = changingCollection(collectionId)
-        if (current) {
-          current.modes = structuredClone(prevModes)
-          current.defaultModeId = prevDefault
-        }
-        refreshVariables(collectionScope(collectionId))
-      }
+    // Setting a default moves it first; undo restores the column order too.
+    record('Set default mode', () => {
+      ctx.graph.setDefaultMode(collectionId, modeId)
+      refreshVariables(collectionScope(collectionId))
     })
-    refreshVariables(collectionScope(collectionId))
   }
 
   function duplicateMode(collectionId: string, sourceModeId: string): string | undefined {
@@ -439,21 +252,11 @@ export function createVariableActions(ctx: EditorContext) {
     const sourceMode = collection.modes.find((m) => m.modeId === sourceModeId)
     if (!sourceMode) return undefined
     const modeName = `${sourceMode.name} copy`
-    const modeId = ctx.graph.createMode(collectionId, modeName, sourceModeId)
-    if (!modeId) return undefined
-    ctx.undo.push({
-      label: 'Duplicate mode',
-      forward: () => {
-        ctx.graph.addMode(collectionId, modeId, modeName, sourceModeId)
-        refreshVariables(collectionScope(collectionId))
-      },
-      inverse: () => {
-        ctx.graph.removeMode(collectionId, modeId)
-        refreshVariables(collectionScope(collectionId))
-      }
+    return record('Duplicate mode', () => {
+      const modeId = ctx.graph.createMode(collectionId, modeName, sourceModeId)
+      if (modeId) refreshVariables(collectionScope(collectionId))
+      return modeId
     })
-    refreshVariables(collectionScope(collectionId))
-    return modeId
   }
 
   /**
@@ -473,30 +276,25 @@ export function createVariableActions(ctx: EditorContext) {
       value: structuredClone(value),
       expression: tokenExpressionForValue(previous.expression, value)
     }
-    const apply = (entry: ModeEntry) => {
-      const target = changingVariable(id)
-      if (target) setModeEntry(target, modeId, entry)
-      refreshVariables({ variables: [id] })
-    }
-    apply(next)
-    ctx.undo.push({
-      label: 'Update variable value',
-      forward: () => apply(next),
-      inverse: () => apply(previous),
+    record(
+      'Update variable value',
+      () => {
+        const target = changingVariable(id)
+        if (target) setModeEntry(target, modeId, next)
+        refreshVariables({ variables: [id] })
+      },
       coalesceKey
-    })
+    )
   }
 
   /** Change token fields in one undo step; a field set to `undefined` is cleared. */
   function updateVariableToken(id: string, patch: Partial<VariableTokenFields>) {
     const variable = ctx.graph.variables.get(id)
     if (!variable) return
-    const previous = tokenFields(variable)
-    const next = structuredClone(patch)
-    const apply = (values: Partial<VariableTokenFields>) => {
+    record('Update variable token', () => {
       const target = changingVariable(id)
       if (!target) return
-      const { description, ...fields } = structuredClone(values)
+      const { description, ...fields } = structuredClone(patch)
       // A cleared field is removed, not kept as a key set to `undefined`.
       for (const key of Object.keys(fields) as Array<keyof typeof fields>) {
         if (fields[key] === undefined) Reflect.deleteProperty(target, key)
@@ -506,15 +304,9 @@ export function createVariableActions(ctx: EditorContext) {
         omitBy(fields, (value) => value === undefined)
       )
       // Every variable has a description; clearing it leaves an empty one.
-      if ('description' in values) target.description = description ?? ''
-      ctx.requestRefresh()
-    }
-    apply(next)
-    ctx.undo.push({
-      label: 'Update variable token',
-      forward: () => apply(next),
-      inverse: () => apply(previous)
+      if ('description' in patch) target.description = description ?? ''
     })
+    ctx.requestRefresh()
   }
 
   /** The selector or query a mode applies under; an empty condition restores the default. */
@@ -526,19 +318,13 @@ export function createVariableActions(ctx: EditorContext) {
     const previous = mode.condition
     const next = condition?.trim() || undefined
     if (next === previous) return
-    const apply = (value: string | undefined) => {
+    record('Set mode condition', () => {
       const target = changingCollection(collectionId)?.modes.find(
         (candidate) => candidate.modeId === modeId
       )
-      if (target) target.condition = value
-      ctx.requestRefresh()
-    }
-    apply(next)
-    ctx.undo.push({
-      label: 'Set mode condition',
-      forward: () => apply(next),
-      inverse: () => apply(previous)
+      if (target) target.condition = next
     })
+    ctx.requestRefresh()
   }
 
   /**
@@ -551,17 +337,11 @@ export function createVariableActions(ctx: EditorContext) {
     const previous = collection.modeAttribute
     const next = name?.trim() || undefined
     if (next === previous || (next !== undefined && !isModeAttributeName(next))) return
-    const apply = (value: string | undefined) => {
+    record('Set mode attribute', () => {
       const target = changingCollection(collectionId)
-      if (target) target.modeAttribute = value
-      ctx.requestRefresh()
-    }
-    apply(next)
-    ctx.undo.push({
-      label: 'Set mode attribute',
-      forward: () => apply(next),
-      inverse: () => apply(previous)
+      if (target) target.modeAttribute = next
     })
+    ctx.requestRefresh()
   }
 
   return {

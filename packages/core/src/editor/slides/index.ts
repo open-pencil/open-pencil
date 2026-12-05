@@ -9,7 +9,7 @@ import {
   type SlidePlacement
 } from '@open-pencil/scene-graph/slides'
 
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { createSlideAnimateActions } from './animate'
@@ -75,36 +75,25 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
   }
 
   /**
-   * Puts what an edit `touched` where `target` has it, bringing back what is missing and dropping
-   * what `from` has beyond it. Each touched section or slide goes after the nearest one before it
-   * in `target` that is still in place; nothing else moves, so slides a collaborator added or moved
-   * meanwhile stay where they are.
+   * Puts what an edit `touched` where `target` has it, dropping what `from` has beyond it. Each
+   * touched section or slide goes after the nearest one before it in `target` that is in place;
+   * nothing else moves, so slides a collaborator added or moved meanwhile stay where they are.
    */
   function arrange(
     gridId: string,
     from: readonly DeckSection[],
     target: readonly DeckSection[],
-    kept: Map<string, Map<string, SceneNode>>,
     touched: ReadonlySet<string>
   ): void {
-    const bring = (id: string, parentId: string) => {
-      const subtree = kept.get(id)
-      const root = subtree?.get(id)
-      if (!ctx.graph.getNode(id) && subtree && root) {
-        restoreSubtree(ctx.graph, root, parentId, subtree)
-      }
-    }
     const holds = (parentId: string, id: string) => ctx.graph.getNode(id)?.parentId === parentId
     const keep = new Set(target.flatMap(({ id, slides }) => [id, ...slides]))
     for (const [index, section] of target.entries()) {
       if (touched.has(section.id) || !holds(gridId, section.id)) {
-        bring(section.id, gridId)
         const before = target.slice(0, index).findLast(({ id }) => holds(gridId, id))
         placeAfter(section.id, gridId, before?.id)
       }
       for (const [column, id] of section.slides.entries()) {
         if (!touched.has(id) && holds(section.id, id)) continue
-        bring(id, section.id)
         placeAfter(
           id,
           section.id,
@@ -112,19 +101,13 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
         )
       }
     }
-    const drop = (id: string, subtree: Map<string, SceneNode>) => {
-      kept.set(id, subtree)
-      ctx.graph.deleteNode(id)
-    }
     for (const id of from.flatMap(({ slides }) => slides)) {
-      if (!keep.has(id) && ctx.graph.getNode(id)) drop(id, snapshotSubtree(ctx.graph, id))
+      if (!keep.has(id) && ctx.graph.getNode(id)) ctx.graph.deleteNode(id)
     }
     for (const { id } of from) {
       const row = ctx.graph.getNode(id)
-      if (row && !keep.has(id) && row.childIds.length === 0)
-        drop(id, snapshotSubtree(ctx.graph, id))
+      if (row && !keep.has(id) && row.childIds.length === 0) ctx.graph.deleteNode(id)
     }
-    // Undo may replay an edit made on another page: its own deck is renumbered.
     renumber(gridId)
   }
 
@@ -135,44 +118,61 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
     change: () => { target: DeckSection[]; select: readonly string[]; touched: readonly string[] },
     prior: DeckSection[] = sections()
   ): void {
-    const selectionBefore = new Set(ctx.state.selectedIds)
     const focusBefore = ctx.state.focusedSlideId
-    const kept = new Map<string, Map<string, SceneNode>>()
-    const { target, select, touched: slides } = change()
-    const after = target.filter((section) => section.slides.length > 0)
     // Undo and redo come back to the view the edit was made in: Slide view, even after the edit
     // emptied the stage, or Grid view.
     const staged = focusBefore !== null
     // Undone or redone from another page, the deck changes there; what is shown stays put.
     const deckPage = ctx.graph.getNode(gridId)?.parentId
-    const show = (ids: Iterable<string>, focus: string | null) => {
-      if (ctx.state.currentPageId !== deckPage) return
-      ctx.setSelectedIds(new Set(ids))
-      ctx.state.enteredContainerId = null
-      if (staged) setFocus(focus)
-      else if (ctx.state.focusedSlideId !== null) setFocus(null)
-    }
-    const changed = target.filter((section) => !prior.some(({ id }) => id === section.id))
-    // The slides the edit adds, removes, or moves, and the sections it adds or empties.
-    const touched = new Set([
-      ...slides,
-      ...changed.map(({ id }) => id),
-      ...prior.filter(({ id }) => !after.some((section) => section.id === id)).map(({ id }) => id)
-    ])
-    const apply = () => {
-      arrange(gridId, [...prior, ...changed], after, kept, touched)
-      show(select, select.at(0) ?? null)
-    }
-    apply()
-    ctx.undo.push({
-      label,
-      forward: apply,
-      inverse: () => {
-        arrange(gridId, after, prior, kept, touched)
-        show(selectionBefore, focusBefore)
-      }
+    if (!deckPage) return
+    ctx.undo.runBatch(label, () => {
+      // Undo takes changes back in reverse, so this one stages the slide once the deck is back.
+      ctx.undo.push({
+        label,
+        changes: [{ kind: 'slide-view', side: 'before', pageId: deckPage, stage: focusBefore }]
+      })
+      let stage: string | null = null
+      recordEdit(ctx, { label, selection: 'restore' }, () => {
+        const { target, select, touched: slides } = change()
+        const after = target.filter((section) => section.slides.length > 0)
+        const changed = target.filter((section) => !prior.some(({ id }) => id === section.id))
+        // The slides the edit adds, removes, or moves, and the sections it adds or empties.
+        const touched = new Set([
+          ...slides,
+          ...changed.map(({ id }) => id),
+          ...prior
+            .filter(({ id }) => !after.some((section) => section.id === id))
+            .map(({ id }) => id)
+        ])
+        arrange(gridId, [...prior, ...changed], after, touched)
+        stage = staged ? (select.at(0) ?? null) : null
+        if (ctx.state.currentPageId === deckPage) {
+          ctx.setSelectedIds(new Set(select))
+          ctx.state.enteredContainerId = null
+        }
+      })
+      showStage(deckPage, stage)
+      ctx.undo.push({
+        label,
+        changes: [{ kind: 'slide-view', side: 'after', pageId: deckPage, stage }]
+      })
     })
   }
+
+  /** Stages `id` on the deck's page, or shows the whole deck with null, when it is on screen. */
+  function showStage(pageId: string, id: string | null): void {
+    if (ctx.state.currentPageId !== pageId) return
+    ctx.state.enteredContainerId = null
+    if (id !== null || ctx.state.focusedSlideId !== null) setFocus(id)
+  }
+
+  ctx.handleUndoChange('slide-view', (change, side) => {
+    if (change.side !== side) return
+    if (change.stage !== undefined) showStage(change.pageId, change.stage)
+    const focused = ctx.state.focusedSlideId
+    // A staged slide that changed size fills the stage again.
+    if (change.refit && focused !== null && change.refit.includes(focused)) zoomToFit()
+  })
 
   function setFocus(id: string | null): void {
     ctx.state.focusedSlideId = id
@@ -323,20 +323,10 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
     })
     if (before.length === 0) return
     const gridId = grid()?.id
-    const write = (value: (settings: (typeof before)[number]['settings']) => boolean) => {
-      for (const { id, settings } of before) {
-        const current = ctx.graph.getNode(id)
-        const kept = current ? slideSettings(current) : null
-        if (kept) ctx.graph.updateNode(id, { slide: { ...kept, skipped: value(settings) } })
-      }
+    recordEdit(ctx, { label: skipped ? 'Skip slides' : 'Show slides', selection: 'keep' }, () => {
+      for (const { id, settings } of before)
+        ctx.graph.updateNode(id, { slide: { ...settings, skipped } })
       renumber(gridId)
-    }
-    const forward = () => write(() => skipped)
-    forward()
-    ctx.undo.push({
-      label: skipped ? 'Skip slides' : 'Show slides',
-      forward,
-      inverse: () => write((settings) => settings.skipped)
     })
   }
 
@@ -345,16 +335,9 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
     const node = ctx.graph.getNode(id)
     const before = node ? slideSettings(node)?.notes : undefined
     if (before === undefined || before === notes) return
-    const write = (value: string) => {
-      const current = ctx.graph.getNode(id)
-      const kept = current ? slideSettings(current) : null
-      if (kept) ctx.graph.updateNode(id, { slide: { ...kept, notes: value } })
-    }
-    write(notes)
-    ctx.undo.push({
-      label: 'Edit notes',
-      forward: () => write(notes),
-      inverse: () => write(before)
+    recordEdit(ctx, { label: 'Edit notes', selection: 'keep' }, () => {
+      const settings = node && slideSettings(node)
+      if (settings) ctx.graph.updateNode(id, { slide: { ...settings, notes } })
     })
   }
 

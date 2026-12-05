@@ -12,28 +12,14 @@ export function createFlipRotateActions(ctx: EditorContext) {
   function flipNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
     if (nodeIds.length === 0) return
 
-    const originals = new Map<string, { flipX: boolean; flipY: boolean }>()
-    for (const id of nodeIds) {
-      const node = ctx.graph.getNode(id)
-      if (!node) continue
-      originals.set(id, { flipX: node.flipX, flipY: node.flipY })
-      const changes = axis === 'horizontal' ? { flipX: !node.flipX } : { flipY: !node.flipY }
-      ctx.graph.updateNode(id, changes)
-    }
-
-    const finals = new Map<string, { flipX: boolean; flipY: boolean }>()
-    for (const [id] of originals) {
-      const node = ctx.graph.getNode(id)
-      if (node) finals.set(id, { flipX: node.flipX, flipY: node.flipY })
-    }
-
-    ctx.undo.push({
-      label: 'Flip',
-      forward: () => {
-        for (const [id, val] of finals) ctx.graph.updateNode(id, val)
-      },
-      inverse: () => {
-        for (const [id, val] of originals) ctx.graph.updateNode(id, val)
+    recordEdit(ctx, { label: 'Flip', selection: 'keep' }, () => {
+      for (const id of nodeIds) {
+        const node = ctx.graph.getNode(id)
+        if (!node) continue
+        ctx.graph.updateNode(
+          id,
+          axis === 'horizontal' ? { flipX: !node.flipX } : { flipY: !node.flipY }
+        )
       }
     })
 
@@ -48,7 +34,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
     for (const [id] of turned) {
       assertNodeEditable(ctx.graph, id)
     }
-    recordEdit(ctx, { label: 'Rotate', restoresSelection: true }, () => {
+    recordEdit(ctx, { label: 'Rotate', selection: 'restore' }, () => {
       for (const [id, turn] of turned) {
         ctx.graph.updateNode(id, turn)
       }

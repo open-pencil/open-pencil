@@ -1,10 +1,9 @@
 import { computed, ref } from 'vue'
 
-import type { Editor } from '@open-pencil/core'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
+import type { Editor, EditorUndoEntry } from '@open-pencil/core'
 
 /** Stands for the history of a save whose state was not captured, which history never returns to. */
-const UNKNOWN_HISTORY: UndoEntry = { label: '', forward: () => undefined, inverse: () => undefined }
+const UNKNOWN_HISTORY: EditorUndoEntry = { label: '', changes: [] }
 
 /**
  * Content-only revisions: viewport repainting, layout, loading a page's layers, and recovery
@@ -35,12 +34,12 @@ export function createDocumentChanges(editor: Editor) {
   let outsideRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
-  let savedHistory: UndoEntry | undefined = editor.undo.peekUndo()
+  let savedHistory: EditorUndoEntry | undefined = editor.undo.peekUndo()
   /**
    * The history at each captured revision, for a save that finishes after later edits, with how
    * many saves in progress hold it.
    */
-  const capturedHistory = new Map<number, { history: UndoEntry | undefined; saves: number }>()
+  const capturedHistory = new Map<number, { history: EditorUndoEntry | undefined; saves: number }>()
   /** How many changes the document already had elsewhere are being applied. */
   let adopting = 0
 

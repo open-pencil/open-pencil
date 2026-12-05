@@ -6,7 +6,6 @@ import {
   type ComponentLibraryRevision,
   type LibraryDefinitionUpdate
 } from '@open-pencil/core/library'
-import { captureGraphCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryRevisionReader } from '@/app/libraries/updates/groups'
@@ -26,22 +25,8 @@ export function applyLibraryInstancePlans(
   plans: ReturnType<typeof planOutdatedLibraryInstances>,
   label: string
 ): void {
-  const apply = () => {
-    swapInstances(editor, plans)
-    editor.requestRender()
-  }
-  const restore = () => {
-    swapInstances(
-      editor,
-      plans.map((plan) => ({
-        instanceId: plan.instanceId,
-        componentId: plan.previousComponentId
-      }))
-    )
-    editor.requestRender()
-  }
-  apply()
-  editor.pushUndoEntry({ label, forward: apply, inverse: restore })
+  editor.recordEdit({ label, selection: 'keep' }, () => swapInstances(editor, plans))
+  editor.requestRender()
 }
 
 /**
@@ -114,26 +99,16 @@ export async function updateLibraryDefinitionsInPlace(
     })
   }
   if (updates.length === 0) return false
-  const before = captureGraphCheckpoint(editor.graph)
-  const restore = (checkpoint: typeof before) => () => {
-    checkpoint.restore()
-    editor.refreshDocumentSettings()
-  }
-  try {
+  // An update that cannot be drawn, such as one leaving two components using each other, is
+  // rolled back whole, and undo puts the document back as it was.
+  editor.recordEdit({ label, selection: 'keep' }, () =>
     editor.updateEnabledLibraries(() => {
       for (const { revision, assetKeys } of updates) {
         const update = updateLibraryDefinitions(editor.graph, revision, { assetKeys })
         if (update.replaced.length > 0) replaceDefinitions(editor, revision, update)
       }
     })
-  } catch (error) {
-    // An update that cannot be drawn, such as one leaving two components using each other,
-    // must not leave half of it behind.
-    restore(before)()
-    throw error
-  }
-  const after = captureGraphCheckpoint(editor.graph)
+  )
   editor.requestRender()
-  editor.pushUndoEntry({ label, forward: restore(after), inverse: restore(before) })
   return true
 }

@@ -110,3 +110,16 @@ export function adoptRecordChanges<T extends object>(
     else if (copy && paused) copies.set(id, adoptChanges(copy, paused, now))
   }
 }
+
+/** The records `previous` and then `next` changed, as one change of each record. */
+export function mergeRecordChanges<T>(
+  previous: RecordChange<T>[],
+  next: RecordChange<T>[]
+): RecordChange<T>[] {
+  const merged = new Map(previous.map((change) => [change.id, change]))
+  for (const change of next) {
+    const earlier = merged.get(change.id)
+    merged.set(change.id, earlier ? { ...change, before: earlier.before } : change)
+  }
+  return [...merged.values()]
+}

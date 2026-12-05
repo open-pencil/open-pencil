@@ -3,20 +3,10 @@ import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinat
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
+import { recordEdit } from '#core/editor/history/edit'
 import { wrapParentId } from '#core/editor/structure/container-wrap'
 import type { EditorContext } from '#core/editor/types'
 import { computeLayout } from '#core/layout'
-
-/** The place and size of each layer and everything inside it, which the new layout can change. */
-function captureGeometry(ctx: EditorContext, nodes: SceneNode[]): Map<string, Rect> {
-  const geometry = new Map<string, Rect>()
-  const visit = (node: SceneNode) => {
-    geometry.set(node.id, { x: node.x, y: node.y, width: node.width, height: node.height })
-    for (const child of ctx.graph.getChildren(node.id)) visit(child)
-  }
-  for (const node of nodes) visit(node)
-  return geometry
-}
 
 type Axis = { start: 'x' | 'y'; size: 'width' | 'height' }
 const ROW: Axis = { start: 'x', size: 'width' }
@@ -66,9 +56,7 @@ export function wrapInAutoLayout(ctx: EditorContext, selectedNodes: SceneNode[])
   if (!parent) return null
   const parentId = parent.id
 
-  const prevSelection = new Set(ctx.state.selectedIds)
   const order = [...parent.childIds]
-  const geometry = captureGeometry(ctx, selectedNodes)
   const bounds = getAxisAlignedBoundsInParent(selectedNodes, parentId, ctx.graph)
   const boxes = selectedNodes.map((node) => ({
     id: node.id,
@@ -94,33 +82,13 @@ export function wrapInAutoLayout(ctx: EditorContext, selectedNodes: SceneNode[])
   // Just above the topmost selected layer, before the selected layers move into the frame.
   const slot = maxOf(selectedNodes.map((n) => order.indexOf(n.id))) + 1
 
-  function wrap(frameId?: string): string {
-    const frame = ctx.graph.createNode('FRAME', parentId, {
-      ...frameFields,
-      ...(frameId ? { id: frameId } : {})
-    })
+  return recordEdit(ctx, { label: 'Wrap in auto layout', selection: 'restore' }, () => {
+    const frame = ctx.graph.createNode('FRAME', parentId, frameFields)
     ctx.graph.insertChildAt(frame.id, parentId, slot)
     for (const id of sortedIds) ctx.graph.reparentNode(id, frame.id)
     computeLayout(ctx.graph, frame.id)
     ctx.runLayoutForNode(frame.id)
     ctx.setSelectedIds(new Set([frame.id]))
     return frame.id
-  }
-
-  const frameId = wrap()
-  ctx.undo.push({
-    label: 'Wrap in auto layout',
-    forward: () => {
-      wrap(frameId)
-    },
-    inverse: () => {
-      for (const id of sortedIds) ctx.graph.reparentNode(id, parentId)
-      ctx.graph.deleteNode(frameId)
-      order.forEach((id, index) => ctx.graph.insertChildAt(id, parentId, index))
-      for (const [id, rect] of geometry) ctx.graph.updateNode(id, rect)
-      ctx.runLayoutForParents([parentId])
-      ctx.setSelectedIds(prevSelection)
-    }
   })
-  return frameId
 }

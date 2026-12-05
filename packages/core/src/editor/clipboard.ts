@@ -25,9 +25,7 @@ import type { ClipboardSnapshot } from './clipboard/copy'
 import { importClipboardDependenciesWithUndo } from './clipboard/dependencies'
 import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
-import { deleteIds, recreateSnapshots, restoreDeletedEntries } from './clipboard/history'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
-import type { PasteHistoryOperation } from './clipboard/paste/replace'
 import {
   pastedComponentIds,
   requestedPasteTarget,
@@ -38,9 +36,11 @@ import { createClipboardSketchActions } from './clipboard/sketch'
 import type { ClipboardNodeTree } from './clipboard/snapshot'
 import { createClipboardWebActions } from './clipboard/web'
 import { acceptsChildren, prepareSlotEdits } from './components/slots'
-import { collectSubtrees, restoreSubtree, snapshotSubtree } from './history/subtree'
+import { recordEdit } from './history/edit'
+import { collectSubtrees } from './history/subtree'
 import { fitEnclosingGroupsWithUndo } from './structure/group/bounds'
 import type { EditorContext } from './types'
+import { pushCreatedSubtreesUndo } from './undo'
 
 type PasteOptions = {
   replaceSelection?: boolean
@@ -70,7 +70,6 @@ export function createClipboardActions(ctx: EditorContext) {
   }
 
   function duplicateLayers(selectedNodes: SceneNode[]) {
-    const prevSelection = new Set(ctx.state.selectedIds)
     const selectedSet = new Set(selectedNodes.map((n) => n.id))
     const stackIndex = (node: SceneNode) =>
       ctx.graph.getNode(node.parentId ?? ctx.state.currentPageId)?.childIds.indexOf(node.id) ?? -1
@@ -80,9 +79,13 @@ export function createClipboardActions(ctx: EditorContext) {
       .sort((a, b) => stackIndex(a) - stackIndex(b))
     const parents = topLevel.map((node) => node.parentId ?? ctx.state.currentPageId)
     if (!prepareSlotEdits(ctx, parents)) return
+    recordEdit(ctx, { label: 'Duplicate', selection: 'restore' }, () =>
+      duplicateInto(topLevel, parents)
+    )
+  }
 
+  function duplicateInto(topLevel: readonly SceneNode[], parents: readonly string[]) {
     const newRootIds: string[] = []
-    const allSnapshots = new Map<string, SceneNode>()
     // The topmost layer each parent's copies came from.
     const topSource = new Map<string, number>()
 
@@ -99,8 +102,6 @@ export function createClipboardActions(ctx: EditorContext) {
       topSource.set(parentId, Math.max(topSource.get(parentId) ?? -1, sourceIndex))
       placed.push(getAxisAlignedBoundsInParent([clone], parentId, ctx.graph))
       newRootIds.push(clone.id)
-      const subtree = snapshotSubtree(ctx.graph, clone.id)
-      for (const [id, snap] of subtree) allSnapshots.set(id, snap)
     }
 
     // Figma stacks the copies directly above the topmost layer they copy, in their own order,
@@ -114,63 +115,16 @@ export function createClipboardActions(ctx: EditorContext) {
       stacked.set(parentId, offset + 1)
       return [{ id, parentId, index: top + 1 + offset }]
     })
-    const stack = () => {
-      for (const { id, parentId, index } of stacking) ctx.graph.insertChildAt(id, parentId, index)
-    }
-    // A copy joins its parent's flow and a hugging parent resizes, on undo and redo too, since
-    // neither stores the parent's layout.
-    const relayoutParents = () => ctx.runLayoutForParents(parents)
-    stack()
-
-    if (newRootIds.length > 0) {
-      relayoutParents()
-      ctx.setSelectedIds(new Set(newRootIds))
-      ctx.undo.push({
-        label: 'Duplicate',
-        forward: () => {
-          for (const rootId of newRootIds) {
-            const snapshot = allSnapshots.get(rootId)
-            if (!snapshot) continue
-            const parentId = snapshot.parentId ?? ctx.state.currentPageId
-            restoreSubtree(ctx.graph, snapshot, parentId, allSnapshots)
-          }
-          stack()
-          relayoutParents()
-          ctx.setSelectedIds(new Set(newRootIds))
-        },
-        inverse: () => {
-          for (const id of newRootIds.slice().reverse()) ctx.graph.deleteNode(id)
-          relayoutParents()
-          ctx.setSelectedIds(prevSelection)
-        }
-      })
-    }
+    for (const { id, parentId, index } of stacking) ctx.graph.insertChildAt(id, parentId, index)
+    if (newRootIds.length === 0) return
+    // A copy joins its parent's flow and a hugging parent resizes.
+    ctx.runLayoutForParents(parents)
+    ctx.setSelectedIds(new Set(newRootIds))
   }
 
-  function pushCreatedNodesUndo(
-    created: string[],
-    prevSelection: Set<string>,
-    label = 'Paste',
-    operation?: PasteHistoryOperation
-  ) {
-    const allNodes = collectSubtrees(ctx.graph, created)
-    const pageId = ctx.state.currentPageId
-    operation?.capture()
-    ctx.undo.push({
-      label,
-      forward: () => {
-        if (operation) operation.redo()
-        else recreateSnapshots(ctx, allNodes, pageId)
-        computeAllLayouts(ctx.graph, pageId)
-        ctx.setSelectedIds(new Set(created))
-      },
-      inverse: () => {
-        if (operation) operation.undo()
-        else deleteIds(ctx, created)
-        computeAllLayouts(ctx.graph, pageId)
-        ctx.setSelectedIds(prevSelection)
-      }
-    })
+  /** Records layers already created as a paste of its own, selecting them. */
+  function pushCreatedNodesUndo(created: string[], prevSelection: Set<string>, label = 'Paste') {
+    pushCreatedSubtreesUndo(ctx, label, created, prevSelection)
   }
 
   async function pasteSnapshot(
@@ -203,37 +157,38 @@ export function createClipboardActions(ctx: EditorContext) {
     if (figma) {
       // One undo step for the paste and any slot it claims.
       const pasted = ctx.undo.runBatch('Paste', () => {
-        const prevSelection = new Set(ctx.state.selectedIds)
         const replacementTargets = options.replaceSelection ? selectedReplacementTargets(ctx) : []
         const pasteTarget = replacementTargets[0]?.parentId ?? resolvePasteTarget(ctx)
         if (!prepareSlotEdits(ctx, [pasteTarget])) return null
         const operation = prepareClipboardImport(figma.nodes, ctx.graph, pasteTarget, figma.blobs)
-        let deliveryError: CommittedGraphEventError | undefined
-        try {
-          operation.commit()
-        } catch (error) {
-          if (!(error instanceof CommittedGraphEventError)) throw error
-          deliveryError = error
-        }
-        const created = operation.plan.rootIds
-        if (created.length === 0) return null
+        const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
+        return recordEdit(ctx, { label, selection: 'restore' }, () => {
+          let deliveryError: CommittedGraphEventError | undefined
+          try {
+            operation.commit()
+          } catch (error) {
+            if (!(error instanceof CommittedGraphEventError)) throw error
+            deliveryError = error
+          }
+          const created = operation.plan.rootIds
+          if (created.length === 0) return null
 
-        if (replacementTargets.length > 0) {
-          // The clipboard holds each layer as drawn on its canvas, and the import keeps that as
-          // the layer's transform in the target's frame: turn it back, as the in-app paste does.
-          const copied = created.flatMap((id) => {
-            const node = ctx.graph.getNode(id)
-            return node ? [getNodeLocalMatrix(node)] : []
-          })
-          placementActions.keepCanvasTransforms(created, copied)
-          replaceTargetsWithCreated(ctx, created, replacementTargets, prevSelection, operation)
-        } else {
-          placementActions.placeForeignPaste(created, pasteTarget, cursorPos)
-          computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-          ctx.setSelectedIds(new Set(created))
-          pushCreatedNodesUndo(created, prevSelection, 'Paste', operation)
-        }
-        return { created, deliveryError }
+          if (replacementTargets.length > 0) {
+            // The clipboard holds each layer as drawn on its canvas, and the import keeps that as
+            // the layer's transform in the target's frame: turn it back, as the in-app paste does.
+            const copied = created.flatMap((id) => {
+              const node = ctx.graph.getNode(id)
+              return node ? [getNodeLocalMatrix(node)] : []
+            })
+            placementActions.keepCanvasTransforms(created, copied)
+            replaceTargetsWithCreated(ctx, created, replacementTargets)
+          } else {
+            placementActions.placeForeignPaste(created, pasteTarget, cursorPos)
+            computeAllLayouts(ctx.graph, ctx.state.currentPageId)
+            ctx.setSelectedIds(new Set(created))
+          }
+          return { created, deliveryError }
+        })
       })
       if (!pasted) return
       const { created, deliveryError } = pasted
@@ -256,7 +211,6 @@ export function createClipboardActions(ctx: EditorContext) {
     cursorPos?: Vector,
     options: PasteOptions = {}
   ) {
-    const prevSelection = new Set(ctx.state.selectedIds)
     const replacementTargets = options.replaceSelection ? selectedReplacementTargets(ctx) : []
     for (const [hash, bytes] of images) ctx.graph.images.set(hash, bytes)
 
@@ -285,50 +239,46 @@ export function createClipboardActions(ctx: EditorContext) {
       pastedComponentIds(ctx.graph, [...nodes, ...dependencies])
     )
     if (!prepareSlotEdits(ctx, [pasteTarget])) return created
-    const dependencyRootIds: string[] = []
-    for (const dependency of dependencies)
-      dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
-    for (const node of nodes) created.push(createNodeTree(node, pasteTarget))
-    for (const id of copiedIds.values()) {
-      const node = ctx.graph.getNode(id)
-      if (!node) continue
-      const componentId = node.componentId ? copiedIds.get(node.componentId) : undefined
-      const instanceOverrides = {
-        self: node.instanceOverrides.self,
-        descendants: new Map(
-          [...node.instanceOverrides.descendants].map(([target, fields]) => [
-            copiedIds.get(target) ?? target,
-            fields
-          ])
-        )
+    const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
+    return recordEdit(ctx, { label, selection: 'restore' }, () => {
+      const dependencyRootIds: string[] = []
+      for (const dependency of dependencies)
+        dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
+      for (const node of nodes) created.push(createNodeTree(node, pasteTarget))
+      for (const id of copiedIds.values()) {
+        const node = ctx.graph.getNode(id)
+        if (!node) continue
+        const componentId = node.componentId ? copiedIds.get(node.componentId) : undefined
+        const instanceOverrides = {
+          self: node.instanceOverrides.self,
+          descendants: new Map(
+            [...node.instanceOverrides.descendants].map(([target, fields]) => [
+              copiedIds.get(target) ?? target,
+              fields
+            ])
+          )
+        }
+        ctx.graph.updateNode(id, {
+          componentId: componentId ?? node.componentId,
+          instanceOverrides
+        })
       }
-      ctx.graph.updateNode(id, { componentId: componentId ?? node.componentId, instanceOverrides })
-    }
-    keepPastedBoundPaints(ctx.graph, copiedIds, applied)
-    if (dependencyRootIds.length > 0) {
-      const snapshots = collectSubtrees(ctx.graph, dependencyRootIds)
-      ctx.undo.push({
-        label: 'Import component dependencies',
-        forward: () => recreateSnapshots(ctx, snapshots, ctx.state.currentPageId),
-        inverse: () => deleteIds(ctx, dependencyRootIds)
-      })
-    }
-    if (created.length === 0) return created
-    placementActions.keepCanvasTransforms(created, placement.transforms)
+      keepPastedBoundPaints(ctx.graph, copiedIds, applied)
+      if (created.length === 0) return created
+      placementActions.keepCanvasTransforms(created, placement.transforms)
 
-    if (replacementTargets.length > 0) {
-      replaceTargetsWithCreated(ctx, created, replacementTargets, prevSelection)
+      if (replacementTargets.length > 0) {
+        replaceTargetsWithCreated(ctx, created, replacementTargets)
+        return created
+      }
+
+      if (cursorPos) placementActions.centerNodesAtCanvasPoint(created, cursorPos)
+      else if (returningTo === pasteTarget) placementActions.placeReturned(created)
+      else placementActions.placePasted(created, placement, pasteTarget, requestedTarget)
+      computeAllLayouts(ctx.graph, ctx.state.currentPageId)
+      ctx.setSelectedIds(new Set(created))
       return created
-    }
-
-    if (cursorPos) placementActions.centerNodesAtCanvasPoint(created, cursorPos)
-    else if (returningTo === pasteTarget) placementActions.placeReturned(created)
-    else placementActions.placePasted(created, placement, pasteTarget, requestedTarget)
-    computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-    ctx.setSelectedIds(new Set(created))
-
-    pushCreatedNodesUndo(created, prevSelection)
-    return created
+    })
   }
 
   function missingImageHashes(nodeIds: string[]) {
@@ -397,66 +347,34 @@ export function createClipboardActions(ctx: EditorContext) {
     // a main component the delete keeps for its instances.
     const used = new Set(usedMainComponents(ctx.graph, requested).map((node) => node.id))
     const attached = attachedConnectors(ctx.graph, requested, used).map((node) => node.id)
-    const entries: Array<{
-      id: string
-      parentId: string
-      index: number
-      subtree: Map<string, SceneNode>
-    }> = []
+    const entries: Array<{ id: string; parentId: string }> = []
     for (const id of uniq([...requested, ...attached])) {
       const node = ctx.graph.getNode(id)
       if (!node || !deletable(id)) continue
-      const parentId = node.parentId ?? ctx.state.currentPageId
-      const parent = ctx.graph.getNode(parentId)
-      const index = parent?.childIds.indexOf(id) ?? -1
-      entries.push({ id, parentId, index, subtree: snapshotSubtree(ctx.graph, id) })
+      entries.push({ id, parentId: node.parentId ?? ctx.state.currentPageId })
     }
     if (entries.length === 0) return
-    prepareSlotEdits(
-      ctx,
-      entries.map((entry) => entry.parentId)
-    )
-    for (const entry of entries) entry.subtree = snapshotSubtree(ctx.graph, entry.id)
+    const parentIds = entries.map((entry) => entry.parentId)
+    prepareSlotEdits(ctx, parentIds)
 
-    const relayoutParents = () => ctx.runLayoutForParents(entries.map((entry) => entry.parentId))
-    const remove = () => {
-      // A main component that instances elsewhere still use moves to the internal page instead.
-      const kept = keepUsedMainComponents(
-        ctx.graph,
-        entries.map((entry) => entry.id)
-      )
-      for (const { id } of entries) if (!kept.has(id)) ctx.graph.deleteNode(id)
-    }
-
-    const prevSelection = new Set(ctx.state.selectedIds)
+    const prevSelection = [...ctx.state.selectedIds]
     // What stays selected leaves out the deleted layers, those kept for instances among them.
     const deletedIds = new Set(entries.map((entry) => entry.id))
-    const survivors = [...prevSelection].filter(
+    const survivors = prevSelection.filter(
       (id) => !ctx.graph.closest(id, (node) => deletedIds.has(node.id))
     )
-    remove()
-    relayoutParents()
-    const selectionAfter = nextSelection ?? new Set(survivors.filter((id) => ctx.graph.getNode(id)))
-
-    ctx.undo.push({
-      label: 'Delete',
-      forward: () => {
-        remove()
-        relayoutParents()
-        ctx.setSelectedIds(new Set(selectionAfter))
-      },
-      inverse: () => {
-        restoreDeletedEntries(ctx, entries)
-        relayoutParents()
-        ctx.setSelectedIds(prevSelection)
-      }
+    const selectionAfter = recordEdit(ctx, { label: 'Delete', selection: 'restore' }, () => {
+      // A main component that instances elsewhere still use moves to the internal page instead.
+      const kept = keepUsedMainComponents(ctx.graph, [...deletedIds])
+      for (const { id } of entries) if (!kept.has(id)) ctx.graph.deleteNode(id)
+      ctx.runLayoutForParents(parentIds)
+      const after = nextSelection ?? new Set(survivors.filter((id) => ctx.graph.getNode(id)))
+      ctx.setSelectedIds(new Set(after))
+      return after
     })
     // Groups shrink to the layers left in them, and one left empty goes, in the same undo step,
     // which `deleteNodes` batches.
-    fitEnclosingGroupsWithUndo(
-      ctx,
-      entries.map((entry) => entry.parentId)
-    )
+    fitEnclosingGroupsWithUndo(ctx, parentIds)
     ctx.setSelectedIds(new Set(selectionAfter))
   }
 

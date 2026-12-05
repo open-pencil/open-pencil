@@ -38,7 +38,7 @@ export function addVariantValue(
     )
   })
   const after = captureVariantSnapshot(ctx, setId)
-  if (after) recordSnapshotChange(ctx, setId, 'Add variant value', before, after)
+  if (after) recordSnapshotChange(ctx, setId, 'Add variant value', before)
   return true
 }
 
@@ -104,6 +104,6 @@ export function removeVariantValue(
         [definition.name]: replacement
       })
   const after = captureVariantSnapshot(ctx, setId)
-  if (after) recordSnapshotChange(ctx, setId, 'Remove variant value', before, after)
+  if (after) recordSnapshotChange(ctx, setId, 'Remove variant value', before)
   return { kind: 'changed' }
 }

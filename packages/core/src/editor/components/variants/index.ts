@@ -5,13 +5,7 @@ import { buildVariantName, parseVariantName } from '@open-pencil/scene-graph/var
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
-import {
-  applyDocumentChange,
-  isEmptyDocumentChange,
-  type DocumentChange
-} from '#core/editor/history/document-change'
 import { recordEdit } from '#core/editor/history/edit'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
 import { addVariant, appendVariant } from './add'
@@ -94,23 +88,6 @@ export function createVariantActions(ctx: EditorContext) {
     })
   }
 
-  function pushSwitchStep(change: DocumentChange) {
-    if (isEmptyDocumentChange(change)) {
-      return
-    }
-    const show = (side: 'before' | 'after') => {
-      applyDocumentChange(ctx.graph, change, side)
-      ctx.setSelectedIds(new Set())
-      ctx.state.hoveredNodeId = null
-      ctx.requestRender()
-    }
-    ctx.undo.push({
-      label: 'Switch variant',
-      forward: () => show('after'),
-      inverse: () => show('before')
-    })
-  }
-
   function switchInstanceVariant(
     instanceId: string,
     propertyName: string,
@@ -137,12 +114,8 @@ export function createVariantActions(ctx: EditorContext) {
     if (!target) return { kind: 'unavailable', requested }
     if (target.id === instance.componentId) return { kind: 'unchanged', componentId: target.id }
 
-    const options = {
-      label: 'Switch variant',
-      push: false,
-      onRecorded: pushSwitchStep
-    }
-    recordEdit(ctx, options, () => {
+    // Undo and redo leave nothing selected, as the switch may replace the selected layers.
+    recordEdit(ctx, { label: 'Switch variant', selection: 'clear' }, () => {
       ctx.graph.swapInstanceComponent(instanceId, target.id)
       reapplyInstanceComponentProperties(ctx, instanceId)
       ctx.runLayoutForNode(instanceId)
@@ -190,22 +163,9 @@ export function createVariantActions(ctx: EditorContext) {
     const componentSetId = variant?.parentId
     if (variant?.type !== 'COMPONENT' || !componentSetId) return false
     if (getComponentSetVariants(ctx.graph, componentSetId).length <= 1) return false
-    const snapshots = snapshotSubtree(ctx.graph, variantId)
-    ctx.graph.deleteNode(variantId)
-    ctx.setSelectedIds(new Set([componentSetId]))
-    ctx.undo.push({
-      label: 'Remove variant',
-      forward: () => {
-        ctx.graph.deleteNode(variantId)
-        ctx.setSelectedIds(new Set([componentSetId]))
-        ctx.requestRender()
-      },
-      inverse: () => {
-        const root = snapshots.get(variantId)
-        if (root) restoreSubtree(ctx.graph, root, componentSetId, snapshots)
-        ctx.setSelectedIds(new Set([variantId]))
-        ctx.requestRender()
-      }
+    recordEdit(ctx, { label: 'Remove variant', selection: 'restore' }, () => {
+      ctx.graph.deleteNode(variantId)
+      ctx.setSelectedIds(new Set([componentSetId]))
     })
     ctx.requestRender()
     return true

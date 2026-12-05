@@ -181,7 +181,7 @@ test('a turn that ends with a view change, such as zoom to fit, stays revertable
 test('an edit made after the turn closes the revert, so it never undoes other work', async () => {
   const { card, actions } = setup()
   await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
-  store.pushUndoEntry({ label: 'User edit', forward: () => undefined, inverse: () => undefined })
+  store.pushUndoEntry({ label: 'User edit', changes: [] })
 
   expect(turnEdits('reply-1')).toEqual({
     count: 1,
@@ -405,7 +405,7 @@ test('an edit made after an undo closes the restore, and the edit stays marked u
   const { card, chat, actions } = setup()
   await actions.submit(send('Wider'))
   store.undoAction()
-  store.pushUndoEntry({ label: 'User edit', forward: () => undefined, inverse: () => undefined })
+  store.pushUndoEntry({ label: 'User edit', changes: [] })
 
   expect(turnEdits('reply-1')?.restorable).toBe(false)
   await actions.restore('reply-1')

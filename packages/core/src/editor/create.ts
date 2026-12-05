@@ -40,6 +40,7 @@ import { createFigJamListActions } from './figjam/lists'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
+import { createUndoReplay, mergeUndoChanges, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
@@ -99,7 +100,10 @@ export function createEditor(options?: EditorOptions) {
     setSelectedIds,
     setActiveTool
   } = signals
-  const undo = new UndoManager({
+  const undoReplay = createUndoReplay(() => ctx)
+  const undo = new UndoManager<UndoChange>({
+    apply: undoReplay.apply,
+    merge: mergeUndoChanges,
     onChange: (change, step) => emitEditorEvent('history:changed', change, step),
     onDiscard: () => emitEditorEvent('edit:discarded'),
     runReplay: (replay) => _graph.runOutsideEdits(replay)
@@ -198,7 +202,8 @@ export function createEditor(options?: EditorOptions) {
     runLayoutForNode,
     runLayoutForParents,
     runMutationWithLayout,
-    subscribeToGraph
+    subscribeToGraph,
+    handleUndoChange: undoReplay.handle
   }
 
   // Assemble domain modules
@@ -327,7 +332,8 @@ export function createEditor(options?: EditorOptions) {
     nodes.cancelNodePreviews()
     // A pen path belongs to the document it was drawn in.
     if (state.penState) shapes.penCancel()
-    undo.discardBatches()
+    // Undo steps describe the document they were made in, so they go with it.
+    undo.clear()
     pendingTextLayout.clear()
     _graph = newGraph
     state.documentKind = _graph.documentKind

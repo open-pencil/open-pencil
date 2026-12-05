@@ -1,6 +1,5 @@
-import type { DocumentChange, PageSnapshot } from '@open-pencil/core'
+import type { DocumentChange, EditorUndoEntry, PageSnapshot } from '@open-pencil/core'
 import type { StepBudget } from '@open-pencil/core/tools'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
 
 import { describeUndoneCalls, type CallRef } from '@/app/ai/chat/context'
 import type { PreviewFocus } from '@/app/ai/preview/canvas'
@@ -16,7 +15,7 @@ import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/regis
  */
 /** An undo entry one of a run's tool calls pushed. */
 export interface RunUndoCall extends CallRef {
-  entry: UndoEntry
+  entry: EditorUndoEntry
 }
 
 /** What a chat reply's undo entries start with, before the tool's name. */
@@ -265,7 +264,7 @@ export function recordRunUndoEntry(
   store: EditorStore,
   run: Run,
   call: CallRef,
-  previous: UndoEntry | undefined
+  previous: EditorUndoEntry | undefined
 ): void {
   const entry = store.undo.peekUndo()
   if (
@@ -278,7 +277,7 @@ export function recordRunUndoEntry(
   }
 }
 
-export function runUndoEntries(store: EditorStore): readonly UndoEntry[] {
+export function runUndoEntries(store: EditorStore): readonly EditorUndoEntry[] {
   return getRunState(store).run.undoCalls.map(({ entry }) => entry)
 }
 

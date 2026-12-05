@@ -5,6 +5,7 @@ import {
   setDocumentThumbnail
 } from '@open-pencil/scene-graph/thumbnail'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 /** The layer a document shows as its thumbnail, as Figma's Set as thumbnail chooses it. */
@@ -27,12 +28,8 @@ export function createThumbnailActions(ctx: EditorContext) {
       const node = graph.getNode(nodeId)
       if (!node || !canBeDocumentThumbnail(graph, node)) return false
     }
-    setDocumentThumbnail(graph, nodeId)
-    ctx.undo.push({
-      label: nodeId === null ? 'Restore default thumbnail' : 'Set as thumbnail',
-      forward: () => setDocumentThumbnail(graph, nodeId),
-      inverse: () => setDocumentThumbnail(graph, previous)
-    })
+    const label = nodeId === null ? 'Restore default thumbnail' : 'Set as thumbnail'
+    recordEdit(ctx, { label, selection: 'keep' }, () => setDocumentThumbnail(graph, nodeId))
     return true
   }
 

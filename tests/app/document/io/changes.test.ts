@@ -26,11 +26,7 @@ test('repainting and selection do not dirty a document; content mutations do', (
     expect(changes.hasUnsavedChanges()).toBe(true)
     changes.markSaved()
     expect(changes.hasUnsavedChanges()).toBe(false)
-    editor.undo.record({
-      label: 'Variable edit',
-      forward: () => undefined,
-      inverse: () => undefined
-    })
+    editor.undo.push({ label: 'Variable edit', changes: [] })
     expect(changes.hasUnsavedChanges()).toBe(true)
   } finally {
     changes.dispose()
@@ -226,11 +222,7 @@ test('changes typed while editing text belong to the step the edit records when 
     expect(changes.hasUnsavedChanges()).toBe(true)
 
     editor.state.editingTextId = null
-    editor.undo.push({
-      label: 'Edit text',
-      forward: () => editor.graph.updateNode(id, { name: 'Typing more', width: 47 }),
-      inverse: () => editor.graph.updateNode(id, { name: 'Rectangle', width: 20 })
-    })
+    editor.commitNodeUpdate(id, { name: 'Rectangle', width: 20 }, 'Edit text')
     await settle()
     expect(changes.hasUnsavedChanges()).toBe(true)
 
