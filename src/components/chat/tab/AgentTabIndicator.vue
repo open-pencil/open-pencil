@@ -10,8 +10,9 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import { motionStyles } from '@/theme/motion/styles'
 
 /**
- * A document tab's icon while its agent has something to show, as a browser tab's icon turns into
- * a spinner while the page loads: the tab's own dot keeps saying whether the document is saved.
+ * A document tab's icon while its agent has something to show: the AI sparkle, pulsing, while it
+ * works, which a tab still loading its document never shows, as that one spins; a badge on the
+ * document's icon once it has news. The tab's own dot keeps saying whether the document is saved.
  */
 const { activity, kind } = defineProps<{
   activity: AgentActivity
@@ -38,10 +39,10 @@ const label = computed(() => {
       :data-activity="activity"
       class="relative flex size-3 shrink-0 items-center justify-center"
     >
-      <icon-lucide-loader-circle
+      <icon-lucide-sparkles
         v-if="activity === 'working'"
         class="size-3 text-primary"
-        :class="motionStyles.spinner"
+        :class="motionStyles.pulse"
       />
       <template v-else>
         <component :is="DOCUMENT_KIND_ICONS[kind]" v-if="kind" class="size-3 opacity-50" />
