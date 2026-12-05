@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { iconToolbar } from '#dom-css-tests/behaviours/fixtures/swaps'
 import {
   compiled,
   removeApp as removeVueApp,
   render,
   withoutComments
 } from '#dom-css-tests/export/components/sfc'
-import { iconToolbar } from '#dom-css-tests/export/components/swap-fixtures'
 import {
   removeApp as removeReactApp,
   typeErrors,

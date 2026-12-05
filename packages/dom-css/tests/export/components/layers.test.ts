@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
-import { iconButton, iconToolbar } from '#dom-css-tests/export/components/swap-fixtures'
+import { iconButton, iconToolbar } from '#dom-css-tests/behaviours/fixtures/swaps'
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
