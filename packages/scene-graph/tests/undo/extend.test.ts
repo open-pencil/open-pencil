@@ -12,7 +12,7 @@ test('a change a step caused joins it, so undo and redo apply them together', ()
   undo.redo()
   expect(applied).toEqual(['undo carry', 'undo move', 'redo move', 'redo carry'])
   // The step is still the one its caller recorded, holding the joined change as data.
-  expect(undo.stateOf(step)).toBe('applied')
+  expect(undo.stateOf(String(step.id))).toBe('applied')
   expect(step.changes.map(({ key }) => key)).toEqual(['move', 'carry'])
 })
 

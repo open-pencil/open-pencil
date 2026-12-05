@@ -168,6 +168,19 @@ test('reverts a turn while its edits are the newest on the undo stack', async ()
   expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
 })
 
+test('a turn stays revertable and restorable once its history is stored and loaded back', async () => {
+  const { card, actions } = setup()
+  await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
+  // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
+  store.undo.load(structuredClone(store.undo.stacks))
+
+  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 0, revertable: true, restorable: false })
+  expect(revertTurn('reply-1')).toBe(true)
+  expect(width(card.id)).toBe(100)
+  store.undo.load(structuredClone(store.undo.stacks))
+  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
+})
+
 test('a turn that ends with a view change, such as zoom to fit, stays revertable', async () => {
   // The agent often ends a run by framing its work; that edit belongs to the turn too.
   const { card, actions } = setup(async (tools) => tools.zoom_to_fit.execute?.({}, call('zoom')))

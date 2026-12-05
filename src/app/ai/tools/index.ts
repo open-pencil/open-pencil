@@ -33,7 +33,7 @@ export {
   recordStep,
   runAgentId,
   runPageId,
-  runUndoEntries,
+  runUndoSteps,
   startRun
 } from '@/app/ai/reply/run'
 

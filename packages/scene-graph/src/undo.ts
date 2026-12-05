@@ -1,3 +1,5 @@
+import { randomHex } from '@open-pencil/std/random'
+
 /** Which state of a recorded change: as it found the document, or as it left it. */
 export type UndoSide = 'before' | 'after'
 
@@ -7,10 +9,18 @@ export type UndoSide = 'before' | 'after'
  * on undo, each applied by the manager's `apply`.
  */
 export interface UndoEntry<C = unknown> {
+  /**
+   * The step's own id, given when it is recorded and kept by a copy of it, so whatever refers to
+   * a step, such as an agent's reply, still finds it in a history stored and loaded back.
+   */
+  id?: string
   label: string
   changes: C[]
   coalesceKey?: string
 }
+
+/** A step in the history, which always has its id. */
+export type UndoStep<C = unknown> = UndoEntry<C> & { id: string }
 
 /**
  * Why committed history changed: a new step, a change joining the newest step, undo, redo,
@@ -31,7 +41,7 @@ export interface UndoManagerOptions<C> {
    * Called after recording, joining, undoing, redoing, clearing, or loading committed history, with which,
    * and with the step recorded or joined for `'record'` and `'join'`.
    */
-  onChange?: (change: HistoryChange, step?: UndoEntry<C>) => void
+  onChange?: (change: HistoryChange, step?: UndoStep<C>) => void
   /**
    * Called when an edit ends without a step, its changes undone or amounting to nothing: a batch
    * rolled back, or an edit reported with `discardEdit`. History is unchanged, so `onChange` is not.
@@ -48,8 +58,8 @@ export interface UndoManagerOptions<C> {
 export const DEFAULT_HISTORY_LIMIT = 200
 
 export class UndoManager<C = unknown> {
-  private undoStack: UndoEntry<C>[] = []
-  private redoStack: UndoEntry<C>[] = []
+  private undoStack: UndoStep<C>[] = []
+  private redoStack: UndoStep<C>[] = []
   private batches: UndoEntry<C>[] = []
   private replaying = 0
   private openEdits = 0
@@ -57,7 +67,7 @@ export class UndoManager<C = unknown> {
   private readonly limit: number
   private readonly applyChange: (change: C, side: UndoSide) => void
   private readonly merge: ((previous: C, next: C) => C | null) | undefined
-  private readonly onChange: ((change: HistoryChange, step?: UndoEntry<C>) => void) | undefined
+  private readonly onChange: ((change: HistoryChange, step?: UndoStep<C>) => void) | undefined
   private readonly onDiscard: (() => void) | undefined
   private readonly runReplay: (replay: () => void) => void
 
@@ -274,12 +284,12 @@ export class UndoManager<C = unknown> {
    * The entry `depth` steps below the top of the undo stack, so a caller that pushed entries
    * can tell whether they are still the most recent ones.
    */
-  peekUndo(depth = 0): UndoEntry<C> | undefined {
+  peekUndo(depth = 0): UndoStep<C> | undefined {
     return this.undoStack.at(-1 - depth)
   }
 
   /** The entry `depth` steps below the top of the redo stack, the next one Redo applies at 0. */
-  peekRedo(depth = 0): UndoEntry<C> | undefined {
+  peekRedo(depth = 0): UndoStep<C> | undefined {
     return this.redoStack.at(-1 - depth)
   }
 
@@ -287,7 +297,7 @@ export class UndoManager<C = unknown> {
    * Both stacks, oldest step first, for a caller that keeps or inspects the history. They are the
    * live steps: copy them before changing them.
    */
-  get stacks(): { undo: readonly UndoEntry<C>[]; redo: readonly UndoEntry<C>[] } {
+  get stacks(): { undo: readonly UndoStep<C>[]; redo: readonly UndoStep<C>[] } {
     return { undo: this.undoStack, redo: this.redoStack }
   }
 
@@ -298,19 +308,19 @@ export class UndoManager<C = unknown> {
    */
   load(stacks: { undo: readonly UndoEntry<C>[]; redo: readonly UndoEntry<C>[] }): void {
     this.batches = []
-    this.undoStack = [...stacks.undo]
-    this.redoStack = [...stacks.redo]
+    this.undoStack = stacks.undo.map((step) => withId(step))
+    this.redoStack = stacks.redo.map((step) => withId(step))
     this.trimUndoStack()
     this.onChange?.('load')
   }
 
   /**
-   * Whether `entry` is applied (on the undo stack) or undone (on the redo stack); null once it
-   * left the history, trimmed or dropped when an edit cleared Redo.
+   * Whether the step `id` is applied (on the undo stack) or undone (on the redo stack); null once
+   * it left the history, trimmed or dropped when an edit cleared Redo.
    */
-  stateOf(entry: UndoEntry<C>): 'applied' | 'undone' | null {
-    if (this.undoStack.includes(entry)) return 'applied'
-    if (this.redoStack.includes(entry)) return 'undone'
+  stateOf(id: string): 'applied' | 'undone' | null {
+    if (this.undoStack.some((step) => step.id === id)) return 'applied'
+    if (this.redoStack.some((step) => step.id === id)) return 'undone'
     return null
   }
 
@@ -331,11 +341,12 @@ export class UndoManager<C = unknown> {
     if (entry.coalesceKey && previous?.coalesceKey === entry.coalesceKey) {
       // The run is one step: each change in it may touch something the others do not, so redo
       // makes them all in order and undo takes them all back in reverse, as a batch does.
+      // The run keeps the id its first step was given.
       const changes = [...previous.changes]
       this.append(changes, entry.changes)
-      this.undoStack[this.undoStack.length - 1] = { ...entry, changes }
+      this.undoStack[this.undoStack.length - 1] = { ...entry, id: previous.id, changes }
     } else {
-      this.undoStack.push(entry)
+      this.undoStack.push(withId(entry))
     }
     this.redoStack = []
     this.trimUndoStack()
@@ -347,4 +358,9 @@ export class UndoManager<C = unknown> {
     const overflow = this.undoStack.length - this.limit
     if (overflow > 0) this.undoStack.splice(0, overflow)
   }
+}
+
+/** `entry` as a step of the history, given an id if it has none, so it stays the same object. */
+function withId<C>(entry: UndoEntry<C>): UndoStep<C> {
+  return Object.assign(entry, { id: entry.id ?? randomHex(8) })
 }

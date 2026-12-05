@@ -1,4 +1,4 @@
-import type { UndoEntry, UndoManager, UndoSide } from '@open-pencil/scene-graph/undo'
+import type { UndoEntry, UndoManager, UndoSide, UndoStep } from '@open-pencil/scene-graph/undo'
 
 import type { EditorContext, EditorState, Tool } from '#core/editor/types'
 import type { ShownHandles } from '#core/vector/handle-selection'
@@ -86,6 +86,8 @@ export type UndoChange =
   | TextReachUndoChange
 
 export type EditorUndoEntry = UndoEntry<UndoChange>
+/** A step in the editor's history, with the id it was given when recorded. */
+export type EditorUndoStep = UndoStep<UndoChange>
 export type EditorUndoManager = UndoManager<UndoChange>
 
 type ReplayedKind = Exclude<UndoChange['kind'], 'document'>

@@ -13,9 +13,9 @@ import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/regis
  * finished, stopped, or failed; a tool that was already running finishes into the run it
  * started in, even after that run ended, so its edit stays part of that reply.
  */
-/** An undo entry one of a run's tool calls pushed. */
+/** The undo step one of a run's tool calls pushed, by its id, which a stored history keeps. */
 export interface RunUndoCall extends CallRef {
-  entry: EditorUndoEntry
+  stepId: string
 }
 
 /** What a chat reply's undo entries start with, before the tool's name. */
@@ -269,16 +269,17 @@ export function recordRunUndoEntry(
   const entry = store.undo.peekUndo()
   if (
     entry &&
-    entry !== previous &&
+    entry.id !== previous?.id &&
     entry.label === aiUndoLabel(call.tool) &&
-    !run.undoCalls.some((recorded) => recorded.entry === entry)
+    !run.undoCalls.some(({ stepId }) => stepId === entry.id)
   ) {
-    run.undoCalls.push({ ...call, entry })
+    run.undoCalls.push({ ...call, stepId: entry.id })
   }
 }
 
-export function runUndoEntries(store: EditorStore): readonly EditorUndoEntry[] {
-  return getRunState(store).run.undoCalls.map(({ entry }) => entry)
+/** The ids of the undo steps the run's edits pushed, oldest first. */
+export function runUndoSteps(store: EditorStore): readonly string[] {
+  return getRunState(store).run.undoCalls.map(({ stepId }) => stepId)
 }
 
 /**
@@ -288,8 +289,8 @@ export function runUndoEntries(store: EditorStore): readonly EditorUndoEntry[] {
 export function takeRunUndoNote(store: EditorStore, run = currentRun(store)): string {
   const undone: CallRef[] = []
   const redone: CallRef[] = []
-  for (const { entry, tool, toolCallId } of run.undoCalls) {
-    const state = store.undo.stateOf(entry)
+  for (const { stepId, tool, toolCallId } of run.undoCalls) {
+    const state = store.undo.stateOf(stepId)
     if (state === 'undone' && !run.reportedUndone.has(toolCallId)) {
       undone.push({ tool, toolCallId })
       run.reportedUndone.add(toolCallId)

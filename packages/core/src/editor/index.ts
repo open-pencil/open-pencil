@@ -75,6 +75,7 @@ export type { RecordEditOptions, RecordMadeEditOptions } from './history/edit'
 export type {
   DocumentUndoChange,
   EditorUndoEntry,
+  EditorUndoStep,
   EditorUndoManager,
   PathSessionUndoChange,
   PenPathUndoChange,

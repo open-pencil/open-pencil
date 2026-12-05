@@ -132,6 +132,21 @@ async function withSavedRectangle(
   }
 }
 
+test('a history stored and loaded back still knows the step the document was saved at', async () => {
+  await withSavedRectangle(async (editor, _id, changes) => {
+    // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
+    editor.undo.load(structuredClone(editor.undo.stacks))
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+    editor.undoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    editor.redoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  })
+})
+
 test('undoing or redoing back to the saved state saves the document again', async () => {
   await withSavedRectangle(async (editor, id, changes) => {
     const states: boolean[] = []

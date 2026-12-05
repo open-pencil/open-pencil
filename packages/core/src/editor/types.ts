@@ -22,11 +22,7 @@ import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
 import type { InterfaceTheme } from '#core/constants'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
-import type {
-  createUndoReplay,
-  EditorUndoEntry,
-  EditorUndoManager
-} from '#core/editor/history/step'
+import type { createUndoReplay, EditorUndoManager, EditorUndoStep } from '#core/editor/history/step'
 import type { DecidedMove } from '#core/editor/move-policy'
 import type { SnappingPreferences } from '#core/editor/preferences'
 import type { ShaderRasterizer } from '#core/editor/shaders/types'
@@ -368,7 +364,7 @@ export interface EditorEvents extends SceneGraphEvents {
    * responds to `'record'`, joining its response to the step (`recordEdit`'s `joinStep`); undo and
    * redo bring back a document that was already responded to.
    */
-  'history:changed': (change: HistoryChange, step?: EditorUndoEntry) => void
+  'history:changed': (change: HistoryChange, step?: EditorUndoStep) => void
   /**
    * An edit or batch ended without a step, rolled back or changing nothing, so what it changed
    * meanwhile is undone. The history is unchanged.
