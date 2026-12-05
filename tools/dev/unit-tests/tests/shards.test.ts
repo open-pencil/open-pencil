@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { sep } from 'node:path'
 
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools'
 
@@ -22,7 +23,10 @@ const OWN_SUITES = [
 ]
 
 async function discover(pattern: string): Promise<string[]> {
-  return Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: REPO_ROOT }))
+  // Bun returns native separators, while shard paths use forward slashes.
+  return Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: REPO_ROOT }), (file) =>
+    file.split(sep).join('/')
+  )
 }
 
 test('every central and package-local test belongs to exactly one shard', async () => {
