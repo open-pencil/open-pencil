@@ -336,9 +336,11 @@ describe('instance-swap properties', () => {
     const [rating] = await layerComponents(graph, [set.id], 'vue')
 
     const sfc = fileText(rating?.files ?? [], 'Rating.vue')
-    expect(sfc.match(/<div class="rating__glyph(-2)?">/g)).toHaveLength(2)
-    expect(sfc).toMatch(/background-color: #0000FF/i)
-    expect(sfc).toMatch(/background-color: #00FF00/i)
+    expect(sfc).toContain('<div class="rating__glyph">')
+    expect(sfc).toContain('<div class="rating__glyph-2">')
+    // Each glyph's shape keeps its own color under a class of its own.
+    expect(sfc).toMatch(/\.rating__shape \{[^}]*background-color: #0000FF/i)
+    expect(sfc).toMatch(/\.rating__shape-2 \{[^}]*background-color: #00FF00/i)
   })
 
   test('an instance swapping a property bound to two layers draws its own layers', async () => {
@@ -346,8 +348,10 @@ describe('instance-swap properties', () => {
 
     const [toolbarComponent] = await layerComponents(graph, [toolbar.id], 'react')
 
+    // The component's markup, its styles being a module of their own.
     const tsx = fileText(toolbarComponent?.files ?? [], 'Toolbar.tsx')
     expect(tsx).not.toContain('<IconButton')
-    expect(tsx.match(/toolbar__heart|toolbar__left/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(tsx).toContain('<div className={styles.toolbar__heart}>')
+    expect(tsx).toContain('<div className={styles["toolbar__heart-2"]}>')
   })
 })
