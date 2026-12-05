@@ -1,3 +1,4 @@
+import { elementPath } from '#dom-css/behaviours/states/layers'
 import type { StateElement } from '#dom-css/behaviours/states/types'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -38,7 +39,7 @@ export function groupItems(
     (child): child is StateElement => child.type === 'element'
   )
   const instances = elements.map((element) => {
-    const path = element.key.split('\0')[0] ?? ''
+    const path = elementPath(element)
     const node = variantIds
       .map((id) => findLayerByPath(graph, id, path))
       .find((found) => found?.type === 'INSTANCE')

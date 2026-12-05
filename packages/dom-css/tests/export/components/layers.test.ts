@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
+import {
+  glowSwitchSet,
+  knobSwitchSet,
+  switchSet
+} from '#dom-css-tests/behaviours/fixtures/controls'
 import {
   glyphRatingSet,
   iconButton,
@@ -84,6 +88,42 @@ describe('layers as components', () => {
     const [vue] = await layerComponents(graph, [set.id], 'vue')
 
     expect(fileText(vue?.files ?? [], `${vue?.name}.vue`)).toContain('SwitchRoot')
+  })
+
+  test('a component instance can be a behaviour part', async () => {
+    const { graph, set } = knobSwitchSet()
+
+    const [vue] = await layerComponents(graph, [set.id], 'vue')
+    const [react] = await layerComponents(graph, [set.id], 'react')
+
+    expect(fileText(vue?.files ?? [], 'Switch.vue')).toContain('<SwitchThumb')
+    expect(fileText(react?.files ?? [], 'Switch.tsx')).toContain('<SwitchPrimitive.Thumb')
+    // The primitive renders the part, so the knob is drawn there rather than generated.
+    const components = await layerComponents(graph, [set.id], 'react')
+    expect(components.map((component) => component.name)).toEqual(['Switch'])
+  })
+
+  test('variants drawing a part with other components keep one part, the rest variant’s', async () => {
+    const { graph, set } = knobSwitchSet({ lit: true })
+
+    const [vue] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(vue?.files ?? [], 'Switch.vue')
+    expect(sfc.match(/<SwitchThumb/g)).toHaveLength(1)
+    expect(sfc).toContain('<SwitchThumb class="switch__knob"')
+    // The lit knob is drawn as the design draws it, in the variant that shows it.
+    expect(sfc).toContain('<div class="switch__lit-knob"')
+    expect(sfc).not.toContain('<LitKnob')
+  })
+
+  test('the part is the rest variant’s own frame for its slot', async () => {
+    const { graph, set } = glowSwitchSet()
+
+    const [vue] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(vue?.files ?? [], 'Switch.vue')
+    expect(sfc.match(/<SwitchThumb/g)).toHaveLength(1)
+    expect(sfc).toContain('<SwitchThumb class="switch__thumb"')
   })
 
   test('a component lists the layer each element draws, in the order they open', async () => {
