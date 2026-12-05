@@ -10,6 +10,7 @@ export const codeMessageDefaults = {
   styling: 'Styling',
   stylingCSS: 'CSS',
   stylingTailwind: 'Tailwind',
+  stylingTailwindVariants: 'tv()',
   editorDesignLabel: 'Design JSX',
   editorHTMLCSSLabel: 'HTML and CSS',
   updating: 'Updating…',

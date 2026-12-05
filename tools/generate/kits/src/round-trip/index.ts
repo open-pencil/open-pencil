@@ -36,6 +36,9 @@ export interface ComponentTrip {
 
 export type RoundTripReport = Record<string, ComponentTrip>
 
+/** How the generated components are styled: utilities, or utilities chosen by `tv()`. */
+export type RoundTripStyling = 'tailwind' | 'tailwind-variants'
+
 /** A story file's title, `document/Page/Set`, and the component it imports. */
 function storyOf(content: string): { title: string; name: string; path: string } | null {
   const title = /title: '([^']+)'/.exec(content)?.[1]
@@ -75,7 +78,8 @@ function heldOpen(set: SceneNode, variants: VariantStory[] | null): VariantStory
  */
 async function exportComponents(
   graph: SceneGraph,
-  folder: string
+  folder: string,
+  styling: RoundTripStyling
 ): Promise<{
   plan: RoundTripPlan
   modules: Record<string, string>
@@ -83,7 +87,7 @@ async function exportComponents(
   tokens: string
 }> {
   await rm(folder, { recursive: true, force: true })
-  const files = await exportStorybook(graph, { framework: 'react', styling: 'tailwind' })
+  const files = await exportStorybook(graph, { framework: 'react', styling })
   for (const file of files) {
     const path = join(folder, file.path)
     await mkdir(dirname(path), { recursive: true })
@@ -117,11 +121,15 @@ async function exportComponents(
  * Round-trips the kit whose graph `graph` is: what each component it generates draws, compared
  * with the variants the kit drew.
  */
-export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<RoundTripReport> {
+export async function roundTrip(
+  kit: KitDefinition,
+  graph: SceneGraph,
+  styling: RoundTripStyling = 'tailwind'
+): Promise<RoundTripReport> {
   const sources = await kit.sources()
   // Under the stylesheet's folder, which Tailwind reads for the classes the components use.
   const folder = join(dirname(sources.stylesheet), 'round-trip')
-  const { plan, modules, sets, tokens } = await exportComponents(graph, folder)
+  const { plan, modules, sets, tokens } = await exportComponents(graph, folder, styling)
   const planPath = join(folder, 'plan.json')
   await Bun.write(planPath, JSON.stringify(plan))
   // The generated components are drawn as they are, not as instances of the kit's.

@@ -9,7 +9,8 @@ const stored = useLocalStorage<string>('open-pencil:code-styling-choice', 'tailw
   writeDefaults: false
 })
 
-function isStyling(value: string): value is ComponentStyling {
+/** Whether a stored or chosen value is a styling the Code tab offers. */
+export function isStyling(value: string): value is ComponentStyling {
   return COMPONENT_STYLINGS.some((styling) => styling === value)
 }
 

@@ -10,6 +10,7 @@
   "styling": "Estilos",
   "stylingCSS": "CSS",
   "stylingTailwind": "Tailwind",
+  "stylingTailwindVariants": "tv()",
   "editorDesignLabel": "Design JSX",
   "editorHTMLCSSLabel": "HTML y CSS",
   "updating": "Actualizando…",

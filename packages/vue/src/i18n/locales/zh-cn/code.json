@@ -10,6 +10,7 @@
   "styling": "样式",
   "stylingCSS": "CSS",
   "stylingTailwind": "Tailwind",
+  "stylingTailwindVariants": "tv()",
   "editorDesignLabel": "Design JSX",
   "editorHTMLCSSLabel": "HTML 和 CSS",
   "updating": "正在更新…",

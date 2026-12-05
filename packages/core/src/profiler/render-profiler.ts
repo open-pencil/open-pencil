@@ -3,12 +3,12 @@ import type { CanvasKit, Canvas, Font } from '@open-pencil/canvaskit'
 import { createCaptureSession, createFrameCapture } from './capture-session'
 import type { CaptureSession } from './capture-session'
 import { DrawCallCounter } from './draw-call-counter'
+import { toSpeedscopeJSON } from './frame/capture'
 import type { FrameCapture } from './frame/capture'
 import { FrameStats } from './frame/stats'
 import { GPUTimer } from './gpu-timer'
 import { HudController } from './hud-controller'
 import { PhaseTimer } from './phase-timer'
-import { exportSpeedscopeCapture } from './speedscope-export'
 
 const now = typeof performance !== 'undefined' ? () => performance.now() : () => 0
 
@@ -135,7 +135,7 @@ export class RenderProfiler {
   }
 
   exportSpeedscope(): string | null {
-    return exportSpeedscopeCapture(this.lastCapture)
+    return this.lastCapture ? toSpeedscopeJSON(this.lastCapture) : null
   }
 
   downloadSpeedscope(): void {
