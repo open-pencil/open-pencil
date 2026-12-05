@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { ref } from 'vue'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 
@@ -115,3 +117,44 @@ export const LongRun: Story = {
   args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
 }
 export const WebSearch: Story = { args: { parts: [searched] } }
+
+function running(index: number): ToolCallPart {
+  return part({
+    type: 'tool-get_node',
+    toolCallId: `running-${index}`,
+    input: { id: `1:${index}` }
+  })
+}
+
+/** An agent starting calls one after another; the folded run's last row follows the newest. */
+export const RunningCalls: Story = {
+  render: () => ({
+    components: { ChatToolCallGroup },
+    setup() {
+      const parts = ref<ToolCallPart[]>([described, rendered, failed, running(1)])
+      const start = () => {
+        parts.value = [...parts.value, running(parts.value.length)]
+      }
+      return { parts, start }
+    },
+    template: `<div class="w-80 space-y-2">
+      <ChatToolCallGroup :parts="parts" />
+      <button type="button" @click="start">Start a call</button>
+    </div>`
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const spinner = () => {
+      const rows = canvasElement.querySelectorAll('[data-slot="chat-tool-call"]')
+      return rows[rows.length - 1]?.querySelector('[data-state="pending"] svg')
+    }
+    const turning = spinner()
+    await expect(turning).toBeTruthy()
+    for (const shown of ['1:4', '1:5']) {
+      await userEvent.click(canvas.getByRole('button', { name: 'Start a call' }))
+      await waitFor(() => expect(canvas.getByText(shown, { exact: false })).toBeVisible())
+      // The row shows the new call with the spinner it had, so the turn does not start over.
+      await expect(spinner()).toBe(turning)
+    }
+  }
+}
