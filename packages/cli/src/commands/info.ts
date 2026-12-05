@@ -28,7 +28,7 @@ export default defineCommand({
     console.log('')
 
     const pageItems = data.pages.map((page) => ({ label: page.name, value: page.nodes }))
-    console.log(fmtHistogram(pageItems, { unit: 'nodes' }))
+    console.log(fmtHistogram(pageItems, { unit: ' nodes' }))
 
     console.log('')
     console.log(fmtSummary(data.types))
