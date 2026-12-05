@@ -3,7 +3,7 @@ import { useLocalStorage } from '@vueuse/core'
 import { computed, ref, shallowRef } from 'vue'
 
 import type { DocumentKind } from '@open-pencil/scene-graph'
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -202,6 +202,7 @@ async function openRecent(document: RecentDocument): Promise<void> {
     const listed = storageWorkspace.lastRefreshedAt.value ? storageDocuments.value : undefined
     await openRecentDocument(document, listed)
   } catch (error) {
+    if (isAbortError(error)) return
     openError.value = errorMessage(error)
   }
 }
@@ -211,6 +212,7 @@ async function openStorageDocument(document: StorageDocument): Promise<void> {
   try {
     await openStorageDocumentInNewTab(document)
   } catch (error) {
+    if (isAbortError(error)) return
     openError.value = errorMessage(error)
   }
 }
