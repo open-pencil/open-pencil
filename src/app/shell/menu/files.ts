@@ -202,7 +202,7 @@ export async function activateTabForPath(path: string): Promise<EditorStore | un
   const tab = await findTabByFileIdentity(getTabsSnapshot(), { handle: null, path })
   // The tab can close while the identity lookup awaits, and `switchTab` then does nothing:
   // reporting success here would make the caller skip opening the file.
-  if (tab && switchTab(tab.id)) return tab.store
+  return tab && switchTab(tab.id) ? tab.store : undefined
 }
 
 export async function openFileDialog() {
