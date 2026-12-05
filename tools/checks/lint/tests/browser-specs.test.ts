@@ -21,6 +21,10 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
             "import { test, expect } from '@playwright/test'\nexport const open = (browser: { newPage(): Promise<unknown> }) => browser.newPage()\nexport { test, expect }",
           'tests/e2e/sleep.spec.ts':
             'export const settle = (page: { waitForTimeout(ms: number): Promise<void> }) => page.waitForTimeout(100)',
+          'tests/e2e/timer.spec.ts':
+            'export const settle = () => new Promise((resolve) => setTimeout(resolve, 100))\nexport const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0))',
+          'tests/helpers/poll.ts':
+            'export const tick = () => new Promise((resolve) => setTimeout(resolve, 2))',
           'tests/helpers/figma.ts':
             'export const settle = (page: { waitForTimeout(ms: number): Promise<void> }) => page.waitForTimeout(500)',
           'tests/e2e/native/app.spec.ts':
@@ -40,6 +44,7 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
       'tests/e2e/raw.spec.ts',
       'tests/e2e/raw.spec.ts',
       'tests/e2e/sleep.spec.ts',
+      'tests/e2e/timer.spec.ts',
       'tests/helpers/module.ts'
     ])
   })

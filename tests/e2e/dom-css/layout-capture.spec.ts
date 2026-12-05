@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 
+import type { Page } from '@playwright/test'
+
 import {
   parseHTMLDocument,
   type DesignDocument,
@@ -30,11 +32,17 @@ function byId(document: DesignDocument, id: string): DesignElement {
   return element
 }
 
-function captured(
-  page: Parameters<typeof browserRuntimeComputeStyles>[0],
-  html: string,
-  css: string
-) {
+/** Resolves once the page has drawn two more frames. */
+function afterTwoFrames(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
+}
+
+function captured(page: Page, html: string, css: string) {
   const document = parseHTMLDocument(html)
   return browserRuntimeComputeStyles(page, document, css, {
     layout: true,
@@ -378,12 +386,11 @@ test.describe('@open-pencil/dom-css browser layout capture', () => {
   })
 
   test('waits for images before recording layout', async ({ page }) => {
-    // Served late, so layout is read before the image arrives unless it waits for it.
+    // Served two frames after it is asked for, so layout is read before it arrives unless the
+    // capture waits for it.
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="30"></svg>'
     await page.route('https://images.test/late.svg', async (route) => {
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 500)
-      })
+      await afterTwoFrames(page)
       await route.fulfill({ contentType: 'image/svg+xml', body: svg })
     })
     const document = await captured(
@@ -399,9 +406,7 @@ test.describe('@open-pencil/dom-css browser layout capture', () => {
   test('loads lazy images below the view before recording layout', async ({ page }) => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"></svg>'
     await page.route('https://images.test/lazy.svg', async (route) => {
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 300)
-      })
+      await afterTwoFrames(page)
       await route.fulfill({ contentType: 'image/svg+xml', body: svg })
     })
     const document = await captured(

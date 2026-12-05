@@ -331,6 +331,14 @@ export {
 const SPEC_PAGE_OPENERS = new Set(['newPage', 'newContext'])
 const SPEC_FIXTURE_VALUES = new Set(['test', 'expect'])
 
+/** `setTimeout(resolve, ms)`: a promise that settles after a delay, apart from a zero-delay yield. */
+function isPromiseSleep(node: TSESTree.CallExpression): boolean {
+  if (node.callee.type !== 'Identifier' || node.callee.name !== 'setTimeout') return false
+  const [callback, delay] = node.arguments
+  if (callback?.type !== 'Identifier' || !delay) return false
+  return !(delay.type === 'Literal' && delay.value === 0)
+}
+
 /**
  * Browser specs share one setup, `tests/e2e/fixtures.ts`: `test` and `expect` come from it, a
  * page or context a spec keeps of its own opens through its `openPage` or `openContext`, and a
@@ -358,6 +366,7 @@ export const browserSpecsUseFixtures: RuleDefinition = {
       return {}
     }
     const mayPause = file.endsWith('/tests/helpers/figma.ts')
+    const isSpec = /\/tests\/e2e\//.test(file)
     return {
       ImportDeclaration(node) {
         if (node.source.value !== '@playwright/test' || node.importKind === 'type') return
@@ -376,6 +385,14 @@ export const browserSpecsUseFixtures: RuleDefinition = {
       },
       CallExpression(node) {
         const { callee } = node
+        if (isSpec && isPromiseSleep(node)) {
+          context.report({
+            node,
+            message:
+              "Wait for the state the test checks, or move the page's clock (`page.clock.runFor`), instead of sleeping."
+          })
+          return
+        }
         if (
           !mayPause &&
           callee.type === 'MemberExpression' &&
