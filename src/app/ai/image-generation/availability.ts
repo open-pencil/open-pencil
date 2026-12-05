@@ -42,7 +42,7 @@ let refresh = 0
  * cannot be read is left out, as it leaves the tool unset up.
  */
 export async function refreshImageGenerationAvailability(
-  connections: readonly AIModelConnection[],
+  connections: readonly Pick<AIModelConnection, 'id' | 'providerID'>[],
   readCredential?: ReadCredential
 ): Promise<void> {
   const current = ++refresh
