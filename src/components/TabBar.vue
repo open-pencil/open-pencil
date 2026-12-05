@@ -60,7 +60,7 @@ const modelValue = computed({
   set: (id: string) => switchTab(id)
 })
 
-/** A New file tab, as Figma's + opens: what to create, and the recent files. */
+/** A New tab, as Figma's + opens: what to create, and the recent files. */
 function createNewTab(event: MouseEvent): void {
   event.preventDefault()
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.blur()
@@ -121,6 +121,7 @@ function onClose(e: MouseEvent, tabId: string) {
             :data-dirty="tab.isDirty || undefined"
           >
             <icon-lucide-house v-if="tab.isHome" :class="baseStyles.icon()" />
+            <icon-lucide-layout-grid v-else-if="tab.isNewFile" :class="baseStyles.icon()" />
             <PreparationIndicator v-else-if="tab.isPreparing" :progress="tab.preparationProgress" />
             <component
               :is="DOCUMENT_KIND_ICONS[tab.fileKind]"
@@ -129,7 +130,7 @@ function onClose(e: MouseEvent, tabId: string) {
             />
             <icon-lucide-file v-else :class="baseStyles.icon()" />
             <span v-if="!tab.isHome" :class="baseStyles.label()">{{
-              tab.isNewFile ? files.newFile : tab.name
+              tab.isNewFile ? files.newTab : tab.name
             }}</span>
             <Tip v-if="tab.isDirty" :label="files.unsavedChanges" side="bottom">
               <span role="img" :aria-label="files.unsavedChanges" :class="baseStyles.dirtyDot()" />
@@ -137,7 +138,7 @@ function onClose(e: MouseEvent, tabId: string) {
           </TabsTrigger>
           <Tip
             v-if="!tab.isHome"
-            :label="files.closeTab({ name: tab.isNewFile ? files.newFile : tab.name })"
+            :label="files.closeTab({ name: tab.isNewFile ? files.newTab : tab.name })"
             side="bottom"
           >
             <button
@@ -145,7 +146,7 @@ function onClose(e: MouseEvent, tabId: string) {
               data-test-id="tabbar-close"
               :class="tabBarStyles({ active: tab.isActive }).close()"
               :data-active="tab.isActive || undefined"
-              :aria-label="files.closeTab({ name: tab.isNewFile ? files.newFile : tab.name })"
+              :aria-label="files.closeTab({ name: tab.isNewFile ? files.newTab : tab.name })"
               tabindex="-1"
               @click="onClose($event, tab.id)"
             >
@@ -174,11 +175,11 @@ function onClose(e: MouseEvent, tabId: string) {
       />
       <icon-lucide-chevron-left v-else data-direction="reading" :class="baseStyles.scrollIcon()" />
     </button>
-    <Tip :label="files.newFile" side="bottom">
+    <Tip :label="files.newTab" side="bottom">
       <button
         type="button"
         data-test-id="tabbar-new"
-        :aria-label="files.newFile"
+        :aria-label="files.newTab"
         :class="baseStyles.newTab()"
         @click="createNewTab"
       >

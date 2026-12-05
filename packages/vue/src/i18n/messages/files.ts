@@ -73,7 +73,6 @@ export const filesMessageDefaults = {
   searchFiles: 'Search files…',
   searchRecentAndStorageFiles: 'Search recent and storage files…',
   newDesign: 'New design',
-  newFile: 'New file',
   createDesign: 'Design',
   createBoard: 'Board',
   createSlides: 'Slides',

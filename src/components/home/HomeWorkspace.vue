@@ -237,6 +237,7 @@ function formattedDate(updatedAt: string): string {
         @connect="places.connect"
         @open-account="places.openAccount"
         @storage-settings="places.storageSettings"
+        @settings="openSettingsDialog()"
         @switch-server="places.connect"
         @new-workspace="places.newWorkspace"
         @sign-out="places.signOut"
