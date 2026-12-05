@@ -12,6 +12,17 @@ function svgFile(name = 'mark.svg', width = 40, height = 20) {
   )
 }
 
+function deferredSVG() {
+  const read = Promise.withResolvers<true>()
+  const file = svgFile()
+  const text = file.text.bind(file)
+  file.text = async () => {
+    await read.promise
+    return text()
+  }
+  return { file, finishRead: () => read.resolve(true) }
+}
+
 describe('dropped file placement', () => {
   test('places files in order with one selection and undo entry', async () => {
     const editor = createEditor()
@@ -60,5 +71,59 @@ describe('dropped file placement', () => {
     const frame = editor.graph.getChildren(editor.state.currentPageId)[0]
     expect(frame.name).toBe('fallback')
     expect(frame.type).toBe('FRAME')
+  })
+
+  test('keeps late artwork on its original page and leaves the new selection alone', async () => {
+    const editor = createEditor()
+    const original = editor.state.currentPageId
+    const other = editor.graph.addPage('Other').id
+    const kept = editor.graph.createNode('RECTANGLE', other, { name: 'Already there' })
+    const { file, finishRead } = deferredSVG()
+
+    const placement = editor.placeFiles([file], 200, 100)
+    await editor.switchPage(other)
+    editor.select([kept.id])
+    finishRead()
+
+    expect(await placement).toBe(true)
+    expect(editor.graph.getChildren(original).map((node) => node.name)).toEqual(['mark'])
+    expect(editor.graph.getChildren(other).map((node) => node.id)).toEqual([kept.id])
+    expect([...editor.state.selectedIds]).toEqual([kept.id])
+    expect(editor.undo.undoLabel).toBe('Place files')
+
+    editor.undoAction()
+    expect(editor.graph.getChildren(original)).toHaveLength(0)
+    expect([...editor.state.selectedIds]).toEqual([kept.id])
+
+    editor.redoAction()
+    expect(editor.graph.getChildren(original).map((node) => node.name)).toEqual(['mark'])
+    expect([...editor.state.selectedIds]).toEqual([kept.id])
+
+    await editor.switchPage(original)
+    editor.undoAction()
+    expect(editor.graph.getChildren(original)).toHaveLength(0)
+    expect(editor.state.selectedIds.size).toBe(0)
+
+    editor.redoAction()
+    const [artwork] = editor.graph.getChildren(original)
+    expect(artwork.name).toBe('mark')
+    expect([...editor.state.selectedIds]).toEqual([artwork.id])
+  })
+
+  test('reports a deleted destination without moving the artwork to another parent', async () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const frame = editor.graph.createNode('FRAME', page, { name: 'Target' })
+    editor.select([frame.id])
+    const { file, finishRead } = deferredSVG()
+
+    const placement = editor.placeFiles([file], 200, 100)
+    editor.graph.deleteNode(frame.id)
+    editor.select([])
+    finishRead()
+
+    await expect(placement).rejects.toThrow('The location where the files were placed is gone')
+    expect(editor.graph.getChildren(page)).toHaveLength(0)
+    expect(editor.undo.canUndo).toBe(false)
   })
 })

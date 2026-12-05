@@ -118,3 +118,71 @@ test('File → Place… places an HTML page and an SVG in the open document', as
   await expect(page.getByTestId('layers-item').filter({ hasText: 'mark' })).toHaveCount(1)
   await expect(tabs.getByRole('tab')).toHaveCount(1)
 })
+
+test('an SVG chosen with Place stays on its starting page while it loads', async ({ page }) => {
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  const pages = page.getByTestId('pages-item')
+  const rows = page.getByTestId('pages-row')
+  await page.getByTestId('pages-add').click()
+  await expect(pages).toHaveCount(2)
+  await pages.first().click()
+  await expect(rows.first()).toHaveAttribute('data-active', 'true')
+
+  const read = await page.evaluateHandle(() => {
+    const original = Blob.prototype.text
+    const started = Promise.withResolvers<true>()
+    const ready = Promise.withResolvers<true>()
+    Blob.prototype.text = function () {
+      if (!(this instanceof File) || this.name !== 'queued-art.svg') return original.call(this)
+      Blob.prototype.text = original
+      started.resolve(true)
+      return ready.promise.then(() => original.call(this))
+    }
+    return {
+      started: started.promise,
+      finish() {
+        Blob.prototype.text = original
+        ready.resolve(true)
+      }
+    }
+  })
+
+  try {
+    await page.getByTestId('menubar-file').click()
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByRole('menuitem', { name: 'Place…' }).click()
+    await (
+      await chooser
+    ).setFiles({
+      name: 'queued-art.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(
+        '<svg width="20" height="20"><rect width="20" height="20" fill="red"/></svg>'
+      )
+    })
+    await read.evaluate((reading) => reading.started)
+    await pages.last().click()
+    await expect(rows.last()).toHaveAttribute('data-active', 'true')
+    await read.evaluate((reading) => reading.finish())
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const store = window.openPencil?.getStore?.()
+          return store?.graph
+            .getPages()
+            .map((item) =>
+              store.graph.getChildren(item.id).some((node) => node.name === 'queued-art')
+            )
+        })
+      )
+      .toEqual([true, false])
+    await expect(rows.last()).toHaveAttribute('data-active', 'true')
+    await pages.first().click()
+    await expect(page.getByTestId('layers-item').filter({ hasText: 'queued-art' })).toBeVisible()
+  } finally {
+    await read.evaluate((reading) => reading.finish())
+    await read.dispose()
+  }
+})
