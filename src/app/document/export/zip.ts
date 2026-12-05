@@ -45,6 +45,10 @@ export function bundleExportFiles(
 ): Uint8Array {
   const entries: Zippable = {}
   const name = createZipEntryNamer()
-  for (const file of files) entries[name(file.fileName)] = file.bytes
+  for (const { bytes, fileName } of files) {
+    // PNG already compresses its image data. Store it directly in the archive.
+    entries[name(fileName)] =
+      extname(fileName).toLowerCase() === '.png' ? [bytes, { level: 0 }] : bytes
+  }
   return zipSync(entries)
 }
