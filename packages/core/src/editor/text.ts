@@ -15,8 +15,8 @@ import { prepareTextFonts } from '#core/text/prepare'
 
 import { applyBoundTextEdit } from './components/authoring/text-edit'
 import { fitEmptyLabelToPlaceholder } from './connectors/label-edit'
-import { recordFieldEdits } from './history/edit'
-import { applyGeneratedTextNameEdit } from './text/name'
+import { recordEdit, recordFieldEdits } from './history/edit'
+import { generatedTextRename } from './text/name'
 import { pathTextEditChanges } from './text/path-edit'
 import {
   createTextEditSession,
@@ -235,7 +235,12 @@ export function createTextActions(ctx: EditorContext) {
         if (node && 'text' in node.boundVariables)
           variableBindings.unbindVariable(result.nodeId, 'text')
         applyBoundTextEdit(ctx, result.nodeId, after.text)
-        applyGeneratedTextNameEdit(ctx, result.nodeId, after.text)
+        const rename = generatedTextRename(ctx.graph, result.nodeId, after.text)
+        if (rename) {
+          recordEdit(ctx, { label: 'Rename', selection: 'keep' }, () =>
+            ctx.graph.updateNode(rename.frameId, { name: rename.name })
+          )
+        }
       }
     })
   }
