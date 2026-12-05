@@ -34,14 +34,23 @@ export function switchSet(graph?: SceneGraph) {
   )
 }
 
-/** A switch whose thumb is an instance of a knob component, in the thumb's slot. */
-export function knobSwitchSet() {
+/**
+ * A switch whose thumb is an instance of a knob component, in the thumb's slot; with `lit`, the
+ * On variant draws it with another knob, a lit one.
+ */
+export function knobSwitchSet({ lit = false }: { lit?: boolean } = {}) {
   const graph = new SceneGraph()
   const knob = graph.createNode('COMPONENT', graph.getPages()[0].id, {
     name: 'Knob',
     width: 18,
     height: 18,
     fills: COLORS.white
+  })
+  const litKnob = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Lit knob',
+    width: 18,
+    height: 18,
+    fills: COLORS.on
   })
   return componentSet(
     'Switch',
@@ -57,7 +66,7 @@ export function knobSwitchSet() {
         height: 22,
         fills: State === 'On' ? COLORS.on : COLORS.off
       })
-      const thumb = graph.createInstance(knob.id, variant)
+      const thumb = graph.createInstance(lit && State === 'On' ? litKnob.id : knob.id, variant)
       if (!thumb) throw new Error('No knob instance')
       graph.updateNode(thumb.id, {
         x: State === 'On' ? 20 : 2,

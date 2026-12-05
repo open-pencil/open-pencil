@@ -456,12 +456,15 @@ function drawnParts(
   set: SceneNode,
   behaviour: Behaviour | null,
   kind: GeneratedKind,
-  root: StateElement
+  { root, restId }: Pick<StateStyles, 'root' | 'restId'>
 ) {
   // A component without a behaviour has no parts but its root.
-  const parts = behaviour
-    ? behaviourParts(graph, set, behaviour, root)
-    : new Map<StateElement, string>([[root, 'root']])
+  const { parts, alternates } = behaviour
+    ? behaviourParts(graph, set, behaviour, { root, restId })
+    : {
+        parts: new Map<StateElement, string>([[root, 'root']]),
+        alternates: new Set<StateElement>()
+      }
   const tabs = behaviour?.kind === 'tabs' ? tabParts(parts) : null
   const repeated = tabs?.repeated ?? new Map<StateElement, RepeatedPart>()
   activeTriggers(repeated)
@@ -469,7 +472,7 @@ function drawnParts(
   freePlacedParts(kind, parts)
   blockRoot(kind, root)
   borderBoxes(root)
-  return { parts, tabs, repeated }
+  return { parts, alternates, tabs, repeated }
 }
 
 export function componentModel(
@@ -485,7 +488,7 @@ export function componentModel(
   if (!kind || !styles) return null
   const name = options.name ?? identifierName(set.name, 'Component')
 
-  const { parts, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles.root)
+  const { parts, alternates, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles)
   disableDrawnTabs(graph, styles, repeated)
   const overlay = overlayModel(graph, set, behaviour, styles, { parts, repeated }, options)
 
@@ -521,7 +524,7 @@ export function componentModel(
     items?.used,
     options.references,
     swappedLayers(graph, set, allElements(styles.root)),
-    primitiveParts(parts, overlay)
+    primitiveParts({ parts, alternates }, overlay)
   )
   const focusable = placeTrigger(overlay, kind, { parts, used }, options.references)
   const elements = allElements(styles.root)

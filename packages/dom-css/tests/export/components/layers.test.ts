@@ -99,6 +99,19 @@ describe('layers as components', () => {
     expect(components.map((component) => component.name)).toEqual(['Switch'])
   })
 
+  test('variants drawing a part with other components keep one part, the rest variant’s', async () => {
+    const { graph, set } = knobSwitchSet({ lit: true })
+
+    const [vue] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(vue?.files ?? [], 'Switch.vue')
+    expect(sfc.match(/<SwitchThumb/g)).toHaveLength(1)
+    expect(sfc).toContain('<SwitchThumb class="switch__knob"')
+    // The lit knob is drawn as the design draws it, in the variant that shows it.
+    expect(sfc).toContain('<div class="switch__lit-knob"')
+    expect(sfc).not.toContain('<LitKnob')
+  })
+
   test('a component lists the layer each element draws, in the order they open', async () => {
     const { graph, set } = switchSet()
     const rest = graph.getNode(set.childIds[0])
