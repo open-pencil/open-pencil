@@ -1,6 +1,6 @@
 import type * as BrowserRuntimeModule from '#dom-css/runtime/browser'
 import type { Page } from '@playwright/test'
-import { pick } from 'es-toolkit'
+import { groupBy, pick } from 'es-toolkit'
 
 import type * as LayersModule from '@open-pencil/core/io/formats/html/layers'
 import type { CSSComputeOptions, DesignDocument, DesignNode } from '@open-pencil/dom-css'
@@ -234,6 +234,8 @@ interface BrowserImport {
   captured: Record<string, Rect>
   /** The words of each block with an id that holds only text, which its text layer holds. */
   texts: Record<string, string>
+  /** The widest of the lines each element with an id wrapped its text to. */
+  widestLines: Record<string, number>
   /** Every layer in tree order, with its box on the page before any rotation. */
   layers: (ImportedLayerSummary & { x: number; y: number; layoutMode: SceneNode['layoutMode'] })[]
 }
@@ -261,10 +263,17 @@ async function importInBrowser(
       const graph: SceneGraph = await sceneGraphFromStyledHTML(styled)
       const captured: Record<string, Rect> = {}
       const texts: Record<string, string> = {}
+      const widestLines: Record<string, number> = {}
       const walk = (nodes: DesignNode[]) => {
         for (const node of nodes) {
           if (node.type !== 'element') continue
           if (node.attrs.id && node.layout) captured[node.attrs.id] = node.layout.box
+          if (node.attrs.id && node.layout?.lines && node.layout.lines.length > 1) {
+            widestLines[node.attrs.id] = node.layout.lines.reduce(
+              (widest, line) => Math.max(widest, line.width),
+              0
+            )
+          }
           const words = node.children.map((child) => (child.type === 'text' ? child.text : null))
           // A block's text layer takes the box of its lines; an inline element's box is shorter.
           if (node.attrs.id && node.layout?.lines?.length && !words.includes(null)) {
@@ -295,7 +304,7 @@ async function importInBrowser(
           layoutMode: node.layoutMode
         }
       })
-      return { captured, texts, layers }
+      return { captured, texts, widestLines, layers }
     },
     {
       source: html,
@@ -312,6 +321,8 @@ export interface ImportedLayer {
   captured: Rect
   layer: Rect
   layoutMode: SceneNode['layoutMode']
+  /** For text that wrapped, the widest of its lines. */
+  widestLine?: number
 }
 
 /** Imports HTML as the app does, and pairs each element with an id with the layer built for it. */
@@ -320,19 +331,20 @@ export async function browserImportedLayers(
   html: string,
   viewport: { width: number; height: number }
 ): Promise<ImportedLayer[]> {
-  const { captured, texts, layers } = await importInBrowser(page, html, viewport)
+  const { captured, texts, widestLines, layers } = await importInBrowser(page, html, viewport)
   // A layer is named for its element's id, except a text layer the element itself became, which
-  // is named for its words.
+  // is named for its words; elements with the same words pair with their layers in order.
   const named = new Set(layers.map((layer) => layer.name))
-  const byText = new Map(
-    Object.entries(texts).flatMap(([id, words]) => (named.has(id) ? [] : [[words, id] as const]))
+  const byText = groupBy(
+    Object.entries(texts).filter(([id]) => !named.has(id)),
+    ([, words]) => words
   )
   return layers.flatMap(({ name, type, text, x, y, width, height, layoutMode }) => {
-    const byWords = type === 'TEXT' ? byText.get(text.trim()) : undefined
+    const byWords = type === 'TEXT' ? byText[text.trim()]?.shift()?.[0] : undefined
     const id = name in captured ? name : byWords
-    return id
-      ? [{ id, type, captured: captured[id], layer: { x, y, width, height }, layoutMode }]
-      : []
+    if (!id) return []
+    const layer = { x, y, width, height }
+    return [{ id, type, captured: captured[id], layer, layoutMode, widestLine: widestLines[id] }]
   })
 }
 

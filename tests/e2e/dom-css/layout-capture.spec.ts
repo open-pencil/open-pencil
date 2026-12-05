@@ -441,12 +441,17 @@ test.describe('HTML import from the browser layout', () => {
       expect(layers.map((layer) => layer.id)).toEqual(
         expect.arrayContaining(['nav', 'hero', 'title', 'cta', 'art', 'cards', 'media', 'card-3'])
       )
-      for (const { id, type, captured, layer } of layers) {
+      for (const { id, type, captured, layer, widestLine } of layers) {
         // Text on one line sizes to its words in the editor's font, so only its place is the page's.
         const keys =
           type === 'TEXT' ? (['x', 'y'] as const) : (['x', 'y', 'width', 'height'] as const)
         for (const key of keys) {
           expect(Math.abs(layer[key] - captured[key]), `${id} ${key}`).toBeLessThanOrEqual(1)
+        }
+        // Wrapped text spans its lines, which balanced text may keep narrower than its element.
+        if (type === 'TEXT' && widestLine !== undefined) {
+          expect(layer.width, `${id} width`).toBeGreaterThanOrEqual(widestLine - 1)
+          expect(layer.width, `${id} width`).toBeLessThanOrEqual(captured.width + 1)
         }
       }
     })

@@ -22,7 +22,13 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
           'tests/e2e/sleep.spec.ts':
             'export const settle = (page: { waitForTimeout(ms: number): Promise<void> }) => page.waitForTimeout(100)',
           'tests/e2e/timer.spec.ts':
-            'export const settle = () => new Promise((resolve) => setTimeout(resolve, 100))\nexport const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0))',
+            'export const settle = () => new Promise((resolve) => setTimeout(resolve, 100))',
+          'tests/e2e/timer-arrow.spec.ts':
+            'export const settle = () => new Promise<void>((done) => globalThis.setTimeout(() => done(), 100))',
+          'tests/e2e/timer-yield.spec.ts':
+            'export const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0))',
+          'tests/e2e/timer-watchdog.spec.ts':
+            'export const watch = (abort: () => void) => setTimeout(abort, 1000)',
           'tests/helpers/poll.ts':
             'export const tick = () => new Promise((resolve) => setTimeout(resolve, 2))',
           'tests/helpers/figma.ts':
@@ -44,6 +50,7 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
       'tests/e2e/raw.spec.ts',
       'tests/e2e/raw.spec.ts',
       'tests/e2e/sleep.spec.ts',
+      'tests/e2e/timer-arrow.spec.ts',
       'tests/e2e/timer.spec.ts',
       'tests/helpers/module.ts'
     ])

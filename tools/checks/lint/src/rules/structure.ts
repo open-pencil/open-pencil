@@ -331,12 +331,67 @@ export {
 const SPEC_PAGE_OPENERS = new Set(['newPage', 'newContext'])
 const SPEC_FIXTURE_VALUES = new Set(['test', 'expect'])
 
-/** `setTimeout(resolve, ms)`: a promise that settles after a delay, apart from a zero-delay yield. */
+const TIMER_GLOBALS = new Set(['globalThis', 'window', 'self'])
+
+/** Whether `callee` is the global `setTimeout`, called bare or on the global object. */
+function isSetTimeout(callee: TSESTree.Expression): boolean {
+  if (callee.type === 'Identifier') return callee.name === 'setTimeout'
+  return (
+    callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    TIMER_GLOBALS.has(callee.object.name) &&
+    callee.property.type === 'Identifier' &&
+    callee.property.name === 'setTimeout'
+  )
+}
+
+/** The function a timer calls: named, or called alone in a callback, as `() => resolve()`. */
+function timerTarget(callback: TSESTree.CallExpressionArgument): string | undefined {
+  if (callback.type === 'Identifier') return callback.name
+  if (callback.type !== 'ArrowFunctionExpression' && callback.type !== 'FunctionExpression') {
+    return undefined
+  }
+  let body: TSESTree.Node = callback.body
+  if (body.type === 'BlockStatement') {
+    const [statement] = body.body
+    if (body.body.length !== 1 || statement.type !== 'ExpressionStatement') return undefined
+    body = statement.expression
+  }
+  return body.type === 'CallExpression' && body.callee.type === 'Identifier'
+    ? body.callee.name
+    : undefined
+}
+
+/** Whether `name` settles a `new Promise` whose executor holds `node`. */
+function settlesEnclosingPromise(node: TSESTree.Node, name: string): boolean {
+  for (let current = node.parent; current; current = current.parent) {
+    if (current.type !== 'ArrowFunctionExpression' && current.type !== 'FunctionExpression') {
+      continue
+    }
+    const created = current.parent
+    if (
+      created?.type === 'NewExpression' &&
+      created.callee.type === 'Identifier' &&
+      created.callee.name === 'Promise' &&
+      current.params.some((param) => param.type === 'Identifier' && param.name === name)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * A promise that a timer settles after a delay, as `setTimeout(resolve, ms)`, apart from a
+ * zero-delay yield; a timer that only calls something else, such as a watchdog, is no sleep.
+ */
 function isPromiseSleep(node: TSESTree.CallExpression): boolean {
-  if (node.callee.type !== 'Identifier' || node.callee.name !== 'setTimeout') return false
+  if (!isSetTimeout(node.callee)) return false
   const [callback, delay] = node.arguments
-  if (callback?.type !== 'Identifier' || !delay) return false
-  return !(delay.type === 'Literal' && delay.value === 0)
+  if (!callback || !delay || (delay.type === 'Literal' && delay.value === 0)) return false
+  const target = timerTarget(callback)
+  return target !== undefined && settlesEnclosingPromise(node, target)
 }
 
 /**
