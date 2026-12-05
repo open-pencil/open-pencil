@@ -1,0 +1,1 @@
+- Collaboration data, exported JSX, icon matching, and searches no longer depend on the computer's locale, so they come out the same everywhere and a Turkish system finds `Istanbul` when searching for `istanbul` (#2696).
