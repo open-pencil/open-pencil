@@ -61,6 +61,19 @@ const test = base.extend<TestFixtures, WorkerFixtures>({
  * A browser context of a spec's own, for one that drives several at once, such as collaborators.
  * Every context and page a spec opens itself starts here, so all of them share one setup.
  */
+/**
+ * How long the editor may take to start in a page: CanvasKit, fonts, and the editor, which several
+ * workers starting pages at once on a busy machine slow down. Startup has a budget of its own, on
+ * top of the test's, so a slow start cannot use up the time the test itself has.
+ */
+export const APP_BOOT_TIMEOUT_MS = 60_000
+
+/** Adds the editor's startup budget to the running test or hook, once a page starts it. */
+export function allowAppBoot(): void {
+  const info = test.info()
+  info.setTimeout(info.timeout + APP_BOOT_TIMEOUT_MS)
+}
+
 export async function openContext(
   browser: Browser,
   options?: BrowserContextOptions

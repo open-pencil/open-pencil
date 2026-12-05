@@ -2,6 +2,8 @@ import type { Page, Locator } from '@playwright/test'
 
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS } from '#tests/e2e/fixtures'
+
 import { CanvasPointer } from './canvas/pointer'
 
 export class CanvasHelper extends CanvasPointer {
@@ -32,13 +34,16 @@ export class CanvasHelper extends CanvasPointer {
     await this.page.evaluate(() => new Promise(requestAnimationFrame))
   }
 
+  /** Waits for the editor to start, within its own startup budget (`allowAppBoot`). */
   async waitForInit() {
+    allowAppBoot()
+    const timeout = APP_BOOT_TIMEOUT_MS
     await this.page
       .getByTestId('canvas-element')
       .and(this.page.locator('[data-ready="1"]'))
-      .waitFor({ timeout: 30000 })
-    await this.page.getByTestId('canvas-loading').waitFor({ state: 'hidden', timeout: 30000 })
-    await this.page.locator('#loader').waitFor({ state: 'detached', timeout: 30000 })
+      .waitFor({ timeout })
+    await this.page.getByTestId('canvas-loading').waitFor({ state: 'hidden', timeout })
+    await this.page.locator('#loader').waitFor({ state: 'detached', timeout })
     await this.useLightPage()
   }
 
