@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, useTemplateRef, watch } from 'vue'
+import { computed, onActivated, onMounted, provide, useTemplateRef, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -121,6 +121,16 @@ let viewGeneration = 0
  * next.
  */
 async function submitMessage(message: ChatSubmission) {
+  // Counted on the document, so a panel shown again meanwhile sends nothing ahead of it.
+  documentChatState.pending.sends++
+  try {
+    await sendMessage(message)
+  } finally {
+    documentChatState.pending.sends--
+  }
+}
+
+async function sendMessage(message: ChatSubmission) {
   const generation = viewGeneration
   const reviewAsk = reviewCommand(message)
   if (reviewAsk) {
@@ -260,14 +270,13 @@ const historyOptions = computed(() => {
 const agentHistoryReadOnly = computed(
   () => history.agentReadOnly.value && (!chat.value || history.chatEnded.value)
 )
-/** Set while the conversation changes, so stopping its reply does not send what waits. */
-let queueHeld = false
 async function historyAction(action: () => Promise<unknown>) {
   const generation = ++viewGeneration
   const left = history.current.value?.id
   let switched = false
   submission.cancel()
-  queueHeld = true
+  // Held on the document, so stopping the reply sends nothing, nor does a panel shown meanwhile.
+  documentChatState.pending.switching = true
   try {
     await chat.value?.stop()
     await action()
@@ -275,7 +284,7 @@ async function historyAction(action: () => Promise<unknown>) {
   } catch {
     toast.error(ai.value.chatHistoryFailed)
   } finally {
-    queueHeld = false
+    documentChatState.pending.switching = false
     if (generation === viewGeneration) {
       // Waiting messages belong to the conversation that was left, which a switch failing part
       // way, after it opened another, has left too; a switch that failed before keeps them.
@@ -377,7 +386,7 @@ function sendNextQueued() {
   if (next) void submitMessage(next)
 }
 watch(status, (now, before) => {
-  if (now !== 'ready' || before === 'ready' || queueHeld) return
+  if (now !== 'ready' || before === 'ready' || documentChatState.pending.switching) return
   sendNextQueued()
 })
 const showContinue = computed(() => {
@@ -462,9 +471,12 @@ watch(
 )
 
 // A reply that ended while the tab was in the back leaves its waiting messages to send now.
-onMounted(() => {
-  if (status.value === 'ready' && submission.sending.value === null) sendNextQueued()
-})
+function sendWaitingOnShow() {
+  const { switching, sends } = documentChatState.pending
+  if (status.value === 'ready' && !switching && sends === 0) sendNextQueued()
+}
+onMounted(sendWaitingOnShow)
+onActivated(sendWaitingOnShow)
 
 function handleStop() {
   submission.stop()

@@ -5,6 +5,7 @@ import { computed } from 'vue'
 
 import { isEditing } from '@open-pencil/vue/editor/keyboard'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { useActiveWindow } from '@open-pencil/vue/lifecycle/active-window'
 
 import type { FollowedLabel } from '@/app/presence/registry'
 import followFrameTheme from '@/theme/collaboration/follow-frame'
@@ -28,7 +29,8 @@ const text = computed(() =>
 )
 
 // Escape stops following, unless something else took it or you are typing.
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+const activeWindow = useActiveWindow()
+useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
   if (event.key === 'Escape' && !event.defaultPrevented && !isEditing(event)) emit('stop')
 })
 </script>

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import type { ToolExecutionOptions, UIMessage } from 'ai'
-import { ref, shallowRef, toRaw } from 'vue'
+import { effectScope, ref, shallowRef, toRaw, type EffectScope } from 'vue'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 
@@ -24,8 +24,11 @@ type EditorStore = ReturnType<typeof createEditorStore>
 let store: EditorStore
 let previousPreferences: typeof appPreferences.value
 let factory: ReturnType<typeof spyOn>
+/** Where each test's chat follows undo, as the document's chat does; stopped after the test. */
+let scope: EffectScope
 
 beforeEach(() => {
+  scope = effectScope()
   previousPreferences = structuredClone(toRaw(appPreferences.value))
   changePreviewSize.value = 'off'
   store = createEditorStore()
@@ -40,6 +43,7 @@ afterEach(() => {
   appPreferences.value = previousPreferences
   factory.mockRestore()
   clearTurns()
+  scope.stop()
   store.dispose()
 })
 
@@ -116,7 +120,7 @@ function submission(
   current = shallowRef<ChatInstance | null>(chat)
 ) {
   // The document's chat keeps the marks, which the panel's submission does not.
-  followTurnUndo({ chat: current })
+  scope.run(() => followTurnUndo({ chat: current }))
   return useChatSubmission({
     chat: current,
     ensureChat,

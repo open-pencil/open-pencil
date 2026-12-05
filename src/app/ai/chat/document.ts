@@ -44,6 +44,11 @@ export interface DocumentChat {
   choices: ChatChoices
   /** The chat the panel shows and sends through, which outlives the panel. */
   chat: ShallowRef<Chat<UIMessage> | null>
+  /**
+   * What keeps the waiting messages waiting, read by whichever panel shows the chat: a change of
+   * conversation in progress, and sends still opening the chat.
+   */
+  pending: { switching: boolean; sends: number }
 }
 
 const chats = new Map<EditorStore, DocumentChat>()
@@ -77,7 +82,7 @@ function createDocumentChat(store: EditorStore): DocumentChat {
   })
   const chat = shallowRef<Chat<UIMessage> | null>(null)
   followTurnUndo({ chat, flush: history.flush })
-  return { store, history, session, queue, choices, chat }
+  return { store, history, session, queue, choices, chat, pending: { switching: false, sends: 0 } }
 }
 
 /**
@@ -91,6 +96,8 @@ export function documentChat(store: EditorStore): DocumentChat {
     const documentChat = createDocumentChat(store)
     onScopeDispose(() => {
       chats.delete(store)
+      // Waiting messages go with the tab, their image previews too.
+      documentChat.queue.clearQueuedMessages()
       void documentChat.history.dispose().catch(() => undefined)
     })
     return documentChat

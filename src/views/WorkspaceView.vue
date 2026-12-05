@@ -62,7 +62,7 @@ import {
   CloudVersionDialog
 } from '@/components/cloud/integration'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
-import EditorWorkspace from '@/components/editor/EditorWorkspace.vue'
+import { useWarmWorkspaces } from '@/components/editor/useWarmWorkspaces'
 import FileApiBanner from '@/components/FileApiBanner.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
@@ -83,6 +83,9 @@ const shown = computed(() => {
     key: tab.id + versionPreviewKey(tab.store)
   }
 })
+const { workspaceFor, include: warmWorkspaces } = useWarmWorkspaces(() =>
+  shown.value?.tab.kind === 'document' ? shown.value : null
+)
 // Shortcuts, menus, and the clipboard act on what the tab shows.
 watch(
   () => shown.value?.tab.store,
@@ -332,11 +335,15 @@ onUnmounted(() => {
       @new-document="createDocumentTab"
     />
     <CloudVersionDialog />
-    <EditorWorkspace
-      v-if="shown && shown.tab.kind === 'document'"
-      :key="shown.key"
-      :tab="shown.tab"
-    />
+    <!-- Tabs shown lately keep their editor, so coming back finds it as it was left. -->
+    <KeepAlive :include="warmWorkspaces">
+      <component
+        :is="workspaceFor(shown.key)"
+        v-if="shown && shown.tab.kind === 'document'"
+        :key="shown.key"
+        :tab="shown.tab"
+      />
+    </KeepAlive>
     <LoadingScreen v-if="openingCloudLink" />
   </div>
 </template>

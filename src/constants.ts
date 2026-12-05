@@ -166,3 +166,9 @@ export const DEFAULT_TEXT_HEIGHT = 24
 
 /** How long a request waits unanswered before a notification says an agent needs you. */
 export const AGENT_INPUT_NOTIFY_DELAY_MS = 6_000
+
+/**
+ * How many document tabs keep their editor mounted while another is in front, so switching back
+ * finds the panels, drafts, and scroll as they were; their canvases give their GPU memory back.
+ */
+export const WARM_DOCUMENT_TABS = 5

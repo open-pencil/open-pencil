@@ -35,7 +35,6 @@ import {
   type DesignJSXEditSession,
   type DesignJSXLayerLine
 } from '@/app/code/live-preview'
-import { parkCode, takeParkedCode } from '@/app/code/parked'
 import { useSpecSource } from '@/app/code/spec/source'
 import { codeStyling, isStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
@@ -503,21 +502,6 @@ function followSpecSelectionChange() {
   if (Boolean(specSource.specId.value) !== (source.value === 'markdown')) void followSpecSelection()
 }
 
-// The tab comes back: the panel shows the language it showed, and code typed for this selection
-// that never reached the canvas, rather than generating it again from the layers.
-const returning = takeParkedCode(store)
-if (returning) {
-  source.value = returning.source
-  const unapplied = returning.unapplied
-  if (unapplied && unapplied.selection === selectionKey.value) {
-    draft.value = unapplied.draft
-    edited.value = true
-    heldMarkdown = unapplied.held
-    followedSelection = unapplied.selection
-    previewDue = true
-  }
-}
-
 watch(() => specSource.specId.value, followSpecSelectionChange, { immediate: true })
 
 watch([() => store.state.sceneVersion, selectionKey, source, editorActive], () => followCanvas(), {
@@ -536,15 +520,6 @@ useEditorEvent('node:previewUpdated', () => {
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(livePreviewFrame)
-  // Code the canvas does not show yet stays with the tab: it may not compile, or its spec refused
-  // it, so committing the session keeps only the last preview that applied.
-  const unapplied = edited.value && (status.value === 'error' || heldMarkdown || previewDue)
-  parkCode(store, {
-    source: source.value,
-    unapplied: unapplied
-      ? { draft: draft.value, selection: selectionKey.value, held: heldMarkdown }
-      : undefined
-  })
   void commitCurrentSession()
 })
 

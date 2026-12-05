@@ -11,6 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { commentPreview } from '@/app/comments/format'
 import { useComments } from '@/app/comments/use'
 import { useEditorStore } from '@/app/editor/active-store'
+import { isTabLeave } from '@/app/shell/tab-leave'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
@@ -64,14 +65,8 @@ const draftCls = usePopoverUI({ content: ui.draftCard() })
 const { activeThreadId, draft, showOnCanvas, listShowResolved } = comments
 const commenting = computed(() => store.state.activeTool === 'COMMENT')
 
-const draftText = comments.draftText
-/** The open thread's unsent reply, kept with this tab while another is in front. */
-const replyText = computed({
-  get: () => (activeThreadId.value ? comments.replyDraft(activeThreadId.value).value : ''),
-  set: (text: string) => {
-    if (activeThreadId.value) comments.replyDraft(activeThreadId.value).value = text
-  }
-})
+const { draftText, draftPicked } = comments
+
 const draftComposer = useTemplateRef<{ focus: () => void }>('draftComposer')
 const threadCard = useTemplateRef<{ focus: () => void }>('threadCard')
 
@@ -241,6 +236,14 @@ function onCardOpen(event: Event) {
 const cardKey = computed(() => (draftAt.value ? 'draft' : (activePin.value?.thread.id ?? null)))
 watch(cardKey, (key) => key && focusCard(), { flush: 'post' })
 
+/**
+ * Leaving the tab does not close the card: the comments follow the tab in front, which parks this
+ * tab's open card and its unsent text until it is back.
+ */
+function keepThroughTabLeave(event: CustomEvent<{ originalEvent: PointerEvent }>) {
+  if (isTabLeave(event.detail.originalEvent)) event.preventDefault()
+}
+
 function closeCard() {
   comments.closeCard()
 }
@@ -327,11 +330,13 @@ function closeCard() {
           :class="draftAt ? draftCls.content : threadCls.content"
           data-canvas-obstacle
           @open-auto-focus="onCardOpen"
+          @pointer-down-outside="keepThroughTabLeave"
         >
           <CommentComposer
             v-if="draftAt"
             ref="draftComposer"
             v-model="draftText"
+            v-model:picked="draftPicked"
             bare
             :label="messages.addComment"
             :mentionable="comments.mentionable"
@@ -341,7 +346,7 @@ function closeCard() {
           <CommentThreadCard
             v-else-if="activePin"
             ref="threadCard"
-            v-model:reply="replyText"
+            :draft="comments.replyDraftOf(activePin.thread.id)"
             :thread="activePin.thread"
             :read-only="!canComment"
             :mentionable="comments.mentionable"
@@ -349,6 +354,7 @@ function closeCard() {
             @close="closeCard"
             @resolve="comments.setResolved"
             @reply="comments.reply"
+            @draft="comments.setReplyDraft"
             @delete-reply="comments.deleteReply"
           >
             <template v-if="canComment" #menu>

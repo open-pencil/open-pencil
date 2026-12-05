@@ -19,6 +19,7 @@ import { libraryManagerOpen, libraryManagerSection } from '@/app/libraries/manag
 import { watchLibraryUpdatesOnOpen } from '@/app/libraries/notice'
 import { offerCrashReports } from '@/app/reports/crash'
 import { commitFocusedField } from '@/app/shell/menu/save-actions'
+import { leaveTab } from '@/app/shell/tab-leave'
 import { useAppTheme } from '@/app/shell/theme'
 import { toast } from '@/app/shell/ui'
 import { useRestartApprovals } from '@/app/shell/updater/approvals'
@@ -59,13 +60,9 @@ useAutosaveFeedback()
 useRestartApprovals()
 useWebUpdates()
 startRecoverySession()
-// A field still being typed in, such as a number or a layer name, commits to its own document
-// before another tab's workspace replaces it; a click on the tab blurs it, a shortcut does not.
-watch(
-  () => activeTab.value?.id,
-  () => commitFocusedField(),
-  { flush: 'sync' }
-)
+// The tab left commits what is typed and closes what floats over the page, before another tab's
+// workspace replaces it.
+watch(() => activeTab.value?.id, leaveTab, { flush: 'sync' })
 useEventListener(window, 'pagehide', () => {
   // A field still being typed in, such as a slide's notes, writes what it shows first.
   commitFocusedField()

@@ -51,7 +51,7 @@ export const useComments = createGlobalState(() => {
   const storeRef = useActiveEditorStoreRef()
 
   const open = createOpenComments()
-  const { activeThreadId, draft, draftText, replyDraft } = open
+  const { activeThreadId, draft, draftText, draftPicked, replyDraftOf, setReplyDraft } = open
   /** Deleting asks first; the confirmation dialog listens for which thread. */
   const deleteRequested = createEventHook<string>()
   const listQuery = ref('')
@@ -205,7 +205,9 @@ export const useComments = createGlobalState(() => {
     activeThreadId,
     draft,
     draftText,
-    replyDraft,
+    draftPicked,
+    replyDraftOf,
+    setReplyDraft,
     onDeleteRequested: deleteRequested.on,
     author: computed(() => me.value.name),
     canComment,

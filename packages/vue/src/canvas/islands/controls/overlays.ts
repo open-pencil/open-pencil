@@ -8,6 +8,7 @@ import { findLayerByPath } from '@open-pencil/scene-graph/behaviours'
 
 import type { IslandRenderContext } from '#vue/canvas/islands/render'
 import type { ControlState } from '#vue/canvas/islands/state'
+import { useActiveWindow } from '#vue/lifecycle/active-window'
 import { useOverlayOpen } from '#vue/lifecycle/overlays'
 
 import { disabled, interaction, stateOf, type RoleContext } from './shared'
@@ -124,7 +125,8 @@ const OverlayRoot = defineComponent({
     // While open, the overlay holds the editor's keys, so Escape closes it rather than leaving
     // preview, wherever focus is: a tooltip the pointer opened never took it.
     useOverlayOpen(() => props.open)
-    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+    const activeWindow = useActiveWindow()
+    useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !props.open) return
       // An overlay open inside this one, such as a select in a dialog, closes first, alone.
       if (element.value?.querySelector(`${OVERLAY}[data-state="open"]`)) return

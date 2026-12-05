@@ -1,6 +1,7 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { getNodeById, getSelectedNode } from '#tests/helpers/store'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 
 /** Work in a tab that another tab replaces on screen is still there when the tab comes back. */
@@ -14,18 +15,10 @@ test.beforeEach(async () => {
   await editor.canvas.waitForInit()
 })
 
-async function selectFrame(name: string): Promise<string> {
-  return editor.page.evaluate((frameName) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: frameName,
-      width: 100,
-      height: 100
-    })
-    store.select([frame.id])
-    return frame.id
-  }, name)
+/** Draws a rectangle, which leaves it selected, and returns its ID. */
+async function drawSelectedLayer(): Promise<string> {
+  await editor.canvas.drawRect(100, 100, 200, 150)
+  return expectDefined(await getSelectedNode(editor.page), 'drawn layer').id
 }
 
 /** Opens another design in front, then brings the first document back. */
@@ -40,7 +33,7 @@ async function visitAnotherTab(away: () => Promise<void> = async () => undefined
 }
 
 test('code that does not compile yet is still in the editor', async () => {
-  await selectFrame('Card')
+  await drawSelectedLayer()
   await editor.page.getByTestId('properties-tab-code').click()
   await expect(codeEditor()).toBeVisible()
   await codeEditor().fill('<Frame name="Half written"')
@@ -72,7 +65,7 @@ test('a comment being written keeps its pin and text', async () => {
 
 test('a number typed and not yet committed reaches its document when a shortcut switches tabs', async () => {
   await visitAnotherTab()
-  const id = await selectFrame('Box')
+  const id = await drawSelectedLayer()
   const width = () => editor.page.getByRole('spinbutton', { name: 'Width', exact: true })
   await width().focus()
   await width().fill('240')
@@ -82,10 +75,5 @@ test('a number typed and not yet committed reaches its document when a shortcut 
   await expect(tabs().last()).toHaveAttribute('aria-selected', 'true')
   await tabs().first().click()
   await editor.canvas.waitForInit()
-  const committed = await editor.page.evaluate((nodeId) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getNode(nodeId)?.width
-  }, id)
-  expect(committed).toBe(240)
+  expect((await getNodeById(editor.page, id))?.width).toBe(240)
 })
