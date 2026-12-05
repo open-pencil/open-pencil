@@ -74,7 +74,8 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/tiled-edits/scene.ts',
   '/tests/helpers/canvas/vector-edit/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
-  '/tests/helpers/collab/agent/browser.ts'
+  '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/export/reload-scene.ts'
 ])
 
 const PACKAGES: Record<string, () => Promise<unknown>> = {
