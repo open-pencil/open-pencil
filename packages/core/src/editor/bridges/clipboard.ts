@@ -51,6 +51,7 @@ export function createClipboardBridge(
     pasteText: clipboard.pasteText,
     prepareStyledHTML: clipboard.prepareStyledHTML,
     htmlPasteTarget: clipboard.htmlPasteTarget,
+    prepareSketchClipboard: clipboard.prepareSketchClipboard,
     loadFontsForNodes: clipboard.loadFontsForNodes,
     copySelectionAsText: clipboard.copySelectionAsText,
     copySelectionAsSVG: clipboard.copySelectionAsSVG,

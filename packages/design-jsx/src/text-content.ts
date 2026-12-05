@@ -17,8 +17,9 @@ import {
 } from '@open-pencil/scene-graph/text'
 import { minOf } from '@open-pencil/std/arrays'
 
+import { isComponentProperty } from './components/properties'
 import { parseScriptInput } from './schema'
-import type { MarkdownService } from './services'
+import type { MarkdownReader } from './services'
 import { isTreeNode, type TreeNode } from './tree'
 
 /** `<Span>`: characters of a text styled apart from the rest of it. */
@@ -68,7 +69,8 @@ const lengthSchema = v.pipe(v.number(), v.finite())
 
 const paragraphPropsSchema = v.pipe(
   v.object({
-    list: v.optional(v.picklist(['ordered', 'unordered'])),
+    list: v.optional(v.picklist(['ordered', 'unordered', 'checklist'])),
+    checked: v.optional(v.boolean()),
     level: v.optional(
       v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_LIST_INDENTATION))
     ),
@@ -79,8 +81,14 @@ const paragraphPropsSchema = v.pipe(
   v.check(
     (props) => props.level === undefined || props.list !== undefined,
     '`level` nests list items; set `list` too'
+  ),
+  v.check(
+    (props) => props.checked === undefined || props.list === 'checklist',
+    '`checked` ticks a checklist item; set `list="checklist"` too'
   )
 )
+
+const LIST_TYPES = { ordered: 'ORDERED', unordered: 'UNORDERED', checklist: 'CHECKLIST' } as const
 
 /** Characters appended so far, each stretch with the style its spans give it. */
 interface Segment {
@@ -134,13 +142,13 @@ function textOf(children: TreeNode['children']): string {
 }
 
 function paragraphStyle(props: Record<string, unknown>): TextParagraphStyle {
-  const { list, level, spacing, listSpacing, indent } = parseScriptInput(
+  const { list, checked, level, spacing, listSpacing, indent } = parseScriptInput(
     'Invalid <Paragraph> props',
     paragraphPropsSchema,
     props
   )
   const style: TextParagraphStyle = list
-    ? { listType: list === 'ordered' ? 'ORDERED' : 'UNORDERED', indentation: level ?? 1 }
+    ? { listType: LIST_TYPES[list], indentation: level ?? 1, ...(checked ? { checked } : {}) }
     : { ...PLAIN_PARAGRAPH }
   if (spacing !== undefined) style.paragraphSpacing = spacing
   if (listSpacing !== undefined) style.listSpacing = listSpacing
@@ -206,7 +214,7 @@ export function textContentFields(
   props: Record<string, unknown>,
   overrides: Partial<SceneNode>,
   spanOverrides: SpanOverrides,
-  markdown?: MarkdownService
+  markdown?: MarkdownReader
 ): TextContentFields {
   if (props.markdown === true) return markdownContentFields(tree, props, overrides, markdown)
   if (!tree.children.some(isTextContent)) {
@@ -268,13 +276,25 @@ function markdownContentFields(
   tree: TreeNode,
   props: Record<string, unknown>,
   overrides: Partial<SceneNode>,
-  markdown: MarkdownService | undefined
+  markdown: MarkdownReader | undefined
 ): TextContentFields {
   if (tree.children.some(isTreeNode))
     throw new Error('<Text markdown> holds only its Markdown text, not <Span> or <Paragraph>')
   if (!markdown) throw new Error('<Text markdown> needs the renderer to read Markdown')
-  const childText = tree.children.filter((c): c is string => typeof c === 'string').join('')
-  const source = childText || (typeof props.text === 'string' ? props.text : '')
   const base = createDefaultNode(() => '', 'TEXT', overrides)
-  return markdown(withoutSharedIndent(source), base)
+  return markdown(markdownSource(tree, props), base)
+}
+
+/** The Markdown a `<Text markdown>` holds: its text children or its `text`, unindented. */
+function markdownSource(tree: TreeNode, props: Record<string, unknown>): string {
+  const childText = tree.children.filter((c): c is string => typeof c === 'string').join('')
+  // A text bound to a component property draws its default, which is what is read.
+  const text = isComponentProperty(props.text) ? props.text.defaultValue : props.text
+  return withoutSharedIndent(childText || (typeof text === 'string' ? text : ''))
+}
+
+/** The Markdown of every `<Text markdown>` in `tree`, which a render reads before it draws. */
+export function markdownSources(tree: TreeNode): string[] {
+  const own = tree.props.markdown === true ? [markdownSource(tree, tree.props)] : []
+  return [...own, ...tree.children.filter(isTreeNode).flatMap(markdownSources)]
 }

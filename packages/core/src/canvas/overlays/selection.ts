@@ -169,16 +169,19 @@ function withNodeBounds(
   draw: (x1: number, y1: number, x2: number, y2: number) => void,
   preview?: RotationPreview | null
 ): void {
-  const worldMatrix = createSceneGeometry(
+  const geometry = createSceneGeometry(
     graph,
-    preview ?? { nodeId: node.id, angle: rotation }
-  ).worldMatrix(node)
+    preview ?? { nodeId: node.id, angle: rotation },
+    r.chromeMotion
+  )
+  // The box the layer is drawn as, an open timeline's size included.
+  const drawn = geometry.node(node)
 
   canvas.save()
   canvas.translate(r.panX, r.panY)
   canvas.scale(r.zoom, r.zoom)
-  canvas.concat(worldMatrix)
-  draw(0, 0, node.width, node.height)
+  canvas.concat(geometry.worldMatrix(node))
+  draw(0, 0, drawn.width, drawn.height)
 
   canvas.restore()
 }

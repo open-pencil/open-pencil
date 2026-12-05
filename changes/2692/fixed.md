@@ -1,0 +1,1 @@
+- After signing out of OpenPencil Cloud, Home shows Sign in right away instead of a loading placeholder that stayed until the window regained focus (#2692).

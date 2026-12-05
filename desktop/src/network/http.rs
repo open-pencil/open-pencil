@@ -69,6 +69,10 @@ impl ProxyHttpError {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "`map_err` passes the error by value"
+    )]
     fn network(error: reqwest::Error) -> Self {
         Self {
             network: true,
@@ -118,7 +122,7 @@ impl ProxyHttpRequests {
     fn requests(&self) -> std::sync::MutexGuard<'_, Requests> {
         self.0
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -178,6 +182,17 @@ fn redirect_policy(follow: bool, public_only: bool) -> reqwest::redirect::Policy
     })
 }
 
+/// A client builder with rustls's ring provider installed. reqwest is built without a provider so the
+/// app shares tauri-plugin-updater's, which installs ring the same way before its own requests.
+fn client_builder() -> reqwest::ClientBuilder {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Fails only when another thread installed a provider first, which serves as well.
+        #[expect(deprecated, reason = "the provider the updater installs")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
+}
+
 async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpError> {
     let parsed =
         reqwest::Url::parse(&request.url).map_err(|e| ProxyHttpError::request(e.to_string()))?;
@@ -193,7 +208,7 @@ async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpE
         ));
     }
 
-    let mut client = reqwest::Client::builder()
+    let mut client = client_builder()
         .redirect(redirect_policy(
             request.follow_redirects.unwrap_or(true),
             public_only,
@@ -228,8 +243,8 @@ fn size_limit_error() -> ProxyHttpError {
     ProxyHttpError::request("HTTP response exceeds the configured size limit")
 }
 
-fn end_body(on_body: &Channel<InvokeResponseBody>, end: ProxyHttpBodyEnd) {
-    if let Ok(json) = serde_json::to_string(&end) {
+fn end_body(on_body: &Channel<InvokeResponseBody>, end: &ProxyHttpBodyEnd) {
+    if let Ok(json) = serde_json::to_string(end) {
         let _ = on_body.send(InvokeResponseBody::Json(json));
     }
 }
@@ -280,7 +295,7 @@ async fn run(
                 if limit.is_some_and(|limit| received > limit) {
                     end_body(
                         &on_body,
-                        ProxyHttpBodyEnd::Error {
+                        &ProxyHttpBodyEnd::Error {
                             error: size_limit_error(),
                         },
                     );
@@ -294,13 +309,13 @@ async fn run(
                 }
             }
             Ok(None) => {
-                end_body(&on_body, ProxyHttpBodyEnd::Done { done: true });
+                end_body(&on_body, &ProxyHttpBodyEnd::Done { done: true });
                 return;
             }
             Err(error) => {
                 end_body(
                     &on_body,
-                    ProxyHttpBodyEnd::Error {
+                    &ProxyHttpBodyEnd::Error {
                         error: ProxyHttpError::network(error),
                     },
                 );
@@ -444,7 +459,7 @@ mod tests {
         // The redirecting server is on this machine too, so the page's own policy is tried on it
         // directly: the app's requests follow the redirect, a page's are stopped.
         let client = |public_only| {
-            reqwest::Client::builder()
+            super::client_builder()
                 .redirect(super::redirect_policy(true, public_only))
                 .build()
                 .unwrap()

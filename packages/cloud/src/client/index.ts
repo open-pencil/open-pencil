@@ -1,15 +1,19 @@
 export { createContractClient, type ServiceContractClientOptions } from './contract'
 export {
   CloudServiceError,
+  CloudServiceFileError,
   CloudServiceInsecureEndpointError,
   cloudServicesFetch,
   createCloudServicesClient,
   type CloudServicesClient,
   type CloudServicesClientOptions,
-  type CloudServicesTokenSource
+  type CloudServicesTokenSource,
+  type GeneratedImage
 } from './services'
 export { cloudEditorReturnURL, cloudRedirectPath, cloudSignInURL } from './auth/navigation'
 export * from './files'
+export { throughCommunityRoute } from './community'
+export { downloadCloudLibrary, publishCloudLibrary } from './libraries'
 export {
   fetchCommunityExample,
   fetchCommunityTour,

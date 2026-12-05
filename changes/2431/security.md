@@ -1,1 +1,0 @@
-- The desktop app updates its TLS, certificate, URL, cookie, async runtime, and Zstandard libraries past their published vulnerabilities, and the HTML import engine its URL parser (#2431).

@@ -1,8 +1,12 @@
 import type { Page } from '@playwright/test'
 
+import type * as IdbModule from '@/app/ai/chat/history/idb'
+import type * as MetadataModule from '@/app/ai/chat/metadata'
+
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
 import { injectToolLoopTransport } from '#tests/helpers/chat/tool-loop'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const cardCount = (page: Page) =>
   page.evaluate(() => {
@@ -50,21 +54,26 @@ test('reverting a reply undoes its edits, marks it, saves the chat, and tells th
   canvas.assertNoErrors()
 
   // The mark is stored with the conversation; wait for the save before reloading drops it.
+  const idbModule = await pageModule<typeof IdbModule>(page, '/src/app/ai/chat/history/idb.ts')
+  const metadataModule = await pageModule<typeof MetadataModule>(
+    page,
+    '/src/app/ai/chat/metadata.ts'
+  )
   await expect
     .poll(() =>
-      page.evaluate(async () => {
-        const historyPath = '/src/app/ai/chat/history/idb.ts'
-        const { createConversationStore } = await import(historyPath)
-        const store = createConversationStore()
-        const [latest] = await store.list(undefined)
-        const conversation = latest ? await store.read(latest.id) : null
-        return (
-          conversation?.messages.some(
-            (entry: { message: { metadata?: { undo?: { undone?: string[] } } } }) =>
-              (entry.message.metadata?.undo?.undone?.length ?? 0) > 0
-          ) ?? false
-        )
-      })
+      idbModule.evaluate(
+        async ({ createConversationStore }, { metadataModule: { undoOf } }) => {
+          const store = createConversationStore()
+          const [latest] = await store.list(undefined)
+          const conversation = latest ? await store.read(latest.id) : null
+          return (
+            conversation?.messages.some(
+              (entry) => (undoOf(entry.message)?.undone.length ?? 0) > 0
+            ) ?? false
+          )
+        },
+        { metadataModule }
+      )
     )
     .toBe(true)
   await page.reload()

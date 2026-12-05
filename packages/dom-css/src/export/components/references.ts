@@ -1,18 +1,23 @@
 import { FLAGS, isFlag } from '#dom-css/behaviours/args'
-import { layerKind } from '#dom-css/behaviours/states/layers'
-import type { StateElement } from '#dom-css/behaviours/states/types'
+import { elementPath, layerKind } from '#dom-css/behaviours/states/layers'
+import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
 import type { DesignStyleDeclaration } from '#dom-css/types'
+import { compact, uniq } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { behaviourOwner, findLayerByPath } from '@open-pencil/scene-graph/behaviours'
+import {
+  behaviourOwner,
+  behaviourProperties,
+  findLayerByPath
+} from '@open-pencil/scene-graph/behaviours'
 import { findComponentPropertyTargets } from '@open-pencil/scene-graph/components'
 import { isIconModified, isNamedIcon, readIcon } from '@open-pencil/scene-graph/icons'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { drawsAsMain } from './drawn'
-import type { ComponentModel } from './model'
+import type { ComponentModel, ComponentNode } from './model'
 
 /** A prop a reference sets on the component it uses: a variant or text value, or a flag. */
 export interface ReferenceProp {
@@ -35,6 +40,17 @@ export interface ComponentReference {
   props: ReferenceProp[]
   /** The two-way value the instance is drawn with, when it is on. */
   model: string | null
+  /** The behaviour part it is, such as the button an overlay's trigger goes on. */
+  part?: string
+  /** What it passes for each instance-swap property it swaps: the swapped-in layers. */
+  swaps?: SwapContent<ComponentNode>[]
+}
+
+/** The content a reference passes for one instance-swap property, as the layers draw it. */
+export interface SwapContent<Node> {
+  /** The component's prop for the property. */
+  name: string
+  content: Node[]
 }
 
 /** An icon from a set, drawn by the framework's Iconify component. */
@@ -79,7 +95,7 @@ export function placementOnly(element: StateElement): void {
 export type ComponentReferences = ReadonlyMap<string, ComponentModel>
 
 /** The set a component belongs to, or the component itself when it stands alone. */
-function ownerId(graph: SceneGraph, component: SceneNode): string {
+export function ownerId(graph: SceneGraph, component: SceneNode): string {
   const parent = component.parentId ? graph.getNode(component.parentId) : undefined
   return parent?.type === 'COMPONENT_SET' ? parent.id : component.id
 }
@@ -157,8 +173,89 @@ export function referenceValues(
   return { props, model }
 }
 
-/** A used layer, before the parent's class name for it is known. */
-export type UsedLayer = Omit<ComponentReference, 'className'> | Omit<IconReference, 'className'>
+/** A used layer, before the parent's class name for it is known and its content is built. */
+export type UsedLayer =
+  | (Omit<ComponentReference, 'className' | 'swaps'> & { swaps?: SwapContent<StateNode>[] })
+  | Omit<IconReference, 'className'>
+
+/** The layer of `variantId` an element draws, found by the path every variant shares. */
+const layerAt = (graph: SceneGraph, variantId: string, element: StateElement) =>
+  findLayerByPath(graph, variantId, elementPath(element))
+
+/**
+ * The element below `element` that draws the target layer in `variantId`, if any: the one at
+ * its path drawn as it is, since layers drawn differently at one path are separate elements.
+ */
+function elementOf(
+  graph: SceneGraph,
+  variantId: string,
+  element: StateElement,
+  target: { layerId: string; kind: string | undefined }
+): StateElement | undefined {
+  for (const child of element.children) {
+    if (child.type !== 'element') continue
+    if (child.kind === target.kind && layerAt(graph, variantId, child)?.id === target.layerId)
+      return child
+    const found = elementOf(graph, variantId, child, target)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** The layers `instance` shows for a swap property, each with whether it swaps the component. */
+function swapTargets(graph: SceneGraph, instance: SceneNode, propertyId: string) {
+  return findComponentPropertyTargets(graph, instance, propertyId)
+    .filter((item) => item.field === 'INSTANCE_SWAP' && item.node.type === 'INSTANCE')
+    .map((item) => ({
+      layerId: item.node.id,
+      kind: layerKind(graph, item.node),
+      swapped:
+        instanceMainComponent(graph, item.node)?.id !==
+        instanceMainComponent(graph, item.source)?.id
+    }))
+}
+
+/**
+ * The content an instance passes for each instance-swap property of `owner` that some variant
+ * drawing it swaps to another component: the layer each such variant shows for the property,
+ * whole, swapped or not, each already shown only in the variants that draw it. Null when a swap
+ * has no slot to pass it through, such as one bound to a behaviour's part, or binds several
+ * layers, which one value would fill alike, so the instance draws its own layers.
+ */
+function swappedContent(
+  graph: SceneGraph,
+  owner: SceneNode,
+  drawn: { variantIds: readonly string[]; element: StateElement },
+  component: ComponentModel
+): SwapContent<StateNode>[] | null {
+  const slots = new Map(component.slots.map((slot) => [slot.id, slot.name]))
+  const instances = drawn.variantIds.flatMap((variantId) => {
+    const node = layerAt(graph, variantId, drawn.element)
+    return node?.type === 'INSTANCE' ? [{ variantId, node }] : []
+  })
+  const passed: SwapContent<StateNode>[] = []
+  for (const definition of behaviourProperties(graph, owner)) {
+    if (definition.type !== 'INSTANCE_SWAP') continue
+    const targets = instances.map(({ variantId, node }) => ({
+      variantId,
+      targets: swapTargets(graph, node, definition.id)
+    }))
+    // Content goes to every layer the property swaps, so one value cannot stand for several.
+    if (targets.some((variant) => variant.targets.length > 1)) return null
+    const shown = targets.flatMap(({ variantId, targets: found }) =>
+      found.map((target) => ({
+        ...target,
+        element: elementOf(graph, variantId, drawn.element, target)
+      }))
+    )
+    if (!shown.some((target) => target.swapped)) continue
+    const name = slots.get(definition.id)
+    const content = uniq(compact(shown.map((target) => target.element)))
+    if (!name || content.length === 0) return null
+    passed.push({ name, content })
+  }
+  return passed
+}
 
 /**
  * What the layer at `element` uses in place of drawing itself, if anything, read from the first
@@ -171,23 +268,28 @@ function usedLayer(
   element: StateElement,
   references: ComponentReferences
 ): UsedLayer | null {
-  const path = element.key.split('\0')[0] ?? ''
   // The variant's layer at that path drawn as this element is: a frame, or that instance or icon.
   const node = variantIds
-    .map((id) => findLayerByPath(graph, id, path))
+    .map((variantId) => layerAt(graph, variantId, element))
     .find((found) => found !== undefined && layerKind(graph, found) === element.kind)
   if (!node) return null
   const main = node.type === 'INSTANCE' ? instanceMainComponent(graph, node) : undefined
   // An instance changed beyond its properties draws its own layers, which the component's
   // props could not reproduce.
+  const owner = main && graph.getNode(ownerId(graph, main))
   const component =
-    main && drawsAsMain(graph, node, main) ? references.get(ownerId(graph, main)) : undefined
-  if (component)
-    return {
+    main && owner && drawsAsMain(graph, node, main) ? references.get(owner.id) : undefined
+  const swaps =
+    owner && component ? swappedContent(graph, owner, { variantIds, element }, component) : null
+  if (component && swaps) {
+    const reference: UsedLayer = {
       type: 'reference',
       component: component.name,
       ...referenceValues(graph, node, component)
     }
+    if (swaps.length > 0) reference.swaps = swaps
+    return reference
+  }
   const icon = readIcon(node)
   return icon && isNamedIcon(icon) && !isIconModified(graph, node)
     ? { type: 'icon', icon: icon.name }
@@ -206,19 +308,23 @@ export function referencedLayers(
   variantIds: readonly string[],
   references: ComponentReferences,
   /** Layers already used otherwise, such as a group's items. */
-  taken: ReadonlyMap<StateElement, unknown> = new Map()
+  taken: ReadonlyMap<StateElement, unknown> = new Map(),
+  /** Layers drawn as themselves, such as a behaviour's parts, whose own layers may still be used. */
+  own: ReadonlySet<StateElement> = new Set()
 ): Map<StateElement, UsedLayer> {
   const used = new Map<StateElement, UsedLayer>()
   const visit = (element: StateElement) => {
     for (const child of element.children) {
       if (child.type !== 'element' || taken.has(child)) continue
-      const layer = usedLayer(graph, variantIds, child, references)
+      const layer = own.has(child) ? null : usedLayer(graph, variantIds, child, references)
       if (!layer) {
         visit(child)
         continue
       }
       used.set(child, layer)
-      child.children = []
+      // What a reference passes stays below it, so its layers keep their classes and styles.
+      child.children =
+        layer.type === 'reference' ? (layer.swaps ?? []).flatMap((swap) => swap.content) : []
       if (layer.type === 'reference') placementOnly(child)
     }
   }

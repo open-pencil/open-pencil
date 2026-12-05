@@ -1,13 +1,8 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { blurSigma, drawnBlurRadius } from '@open-pencil/scene-graph/blur'
 import { nodeHasRadius } from '@open-pencil/scene-graph/corners'
-import {
-  blurSigma,
-  drawnBlurRadius,
-  borderWeights,
-  strokeAlignShare,
-  isWholeArc
-} from '@open-pencil/scene-graph/geometry'
+import { borderWeights, strokeAlignShare, isWholeArc } from '@open-pencil/scene-graph/geometry'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'

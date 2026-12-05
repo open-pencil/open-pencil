@@ -32,7 +32,8 @@ export const programmableSidebar = (
     text: labels.libraries,
     items: [
       { text: 'Vue SDK', link: `${prefix}/developers/sdk/` },
-      { text: 'Native JavaScript APIs', link: '/developers/native-api' }
+      { text: 'Native JavaScript APIs', link: '/developers/native-api' },
+      { text: 'Designs in Markdown', link: '/developers/comark/' }
     ]
   }
 ]
@@ -83,8 +84,10 @@ export const docsSidebar = (
       { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
       { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
       { text: labels.text, link: `${prefix}/user-guide/text-editing` },
+      { text: labels.specs, link: `${prefix}/user-guide/specs` },
       { text: labels.icons, link: `${prefix}/user-guide/icons` },
-      { text: labels.photos, link: `${prefix}/user-guide/photos` }
+      { text: labels.photos, link: `${prefix}/user-guide/photos` },
+      { text: labels.motion, link: `${prefix}/user-guide/motion` }
     ]
   },
   {
@@ -109,6 +112,7 @@ export const docsSidebar = (
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
+      { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
       { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
     ]
@@ -117,7 +121,22 @@ export const docsSidebar = (
     text: labels.about,
     items: [
       { text: labels.features, link: `${prefix}/overview/features` },
-      { text: labels.comparison, link: `${prefix}/overview/comparison` },
+      {
+        text: labels.comparison,
+        link: `${prefix}/overview/comparison/`,
+        collapsed: true,
+        // Product names read the same in every locale.
+        items: [
+          ['Figma', 'figma'],
+          ['Penpot', 'penpot'],
+          ['pen.dev', 'pen-dev'],
+          ['Lunacy', 'lunacy'],
+          ['Paper', 'paper']
+        ].map(([product, page]) => ({
+          text: product,
+          link: `${prefix}/overview/comparison/${page}`
+        }))
+      },
       { text: labels.privacy, link: `${prefix}/overview/privacy` }
     ]
   },
@@ -207,6 +226,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
     text: 'Self-hosting',
     items: [
       { text: 'Install and Configure', link: '/cloud/self-hosting/' },
+      { text: 'Access and Features', link: '/cloud/self-hosting/features' },
       { text: 'Cloudflare Workers', link: '/cloud/self-hosting/cloudflare' },
       { text: 'Storage and Email', link: '/cloud/self-hosting/storage-and-email' },
       { text: 'AI Services', link: '/cloud/self-hosting/ai-services' },

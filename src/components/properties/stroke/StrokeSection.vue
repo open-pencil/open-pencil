@@ -27,7 +27,7 @@ import {
   paintBindingTargets
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
-import { useGradientEditing } from '@/components/properties/paint/gradient-edit'
+import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
 import { createStrokeOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
@@ -40,7 +40,7 @@ const {
   visible: stylesVisible,
   hasStyle,
   value: styleValue,
-  options: styleOptions,
+  groups: styleGroups,
   update: updateStyle
 } = useSharedStylePicker('stroke')
 
@@ -127,7 +127,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         <AppSelect
           v-if="stylesVisible && !hasStyle"
           :model-value="styleValue"
-          :options="styleOptions"
+          :groups="styleGroups"
           @update:model-value="updateStyle"
         >
           <template #trigger>
@@ -144,7 +144,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       <AppSelect
         v-if="stylesVisible && hasStyle"
         :model-value="styleValue"
-        :options="styleOptions"
+        :groups="styleGroups"
         :label="panels.strokeStyle"
         data-property="stroke-style"
         class="mb-1.5"

@@ -49,15 +49,55 @@
   },
   "canvas-navigation/zoom": {
     "width": 238,
-    "height": 420
+    "height": 449
   },
   "canvas-navigation/zoom-other": {
     "width": 282,
-    "height": 420
+    "height": 449
   },
   "checking-designs/lint": {
     "width": 935,
     "height": 410
+  },
+  "cloud/account/new-token": {
+    "width": 414,
+    "height": 389
+  },
+  "cloud/account/profile": {
+    "width": 1132,
+    "height": 660
+  },
+  "cloud/account/security": {
+    "width": 1132,
+    "height": 540
+  },
+  "cloud/connect/connect": {
+    "width": 414,
+    "height": 366
+  },
+  "cloud/connect/servers": {
+    "width": 870,
+    "height": 786
+  },
+  "cloud/documents/home": {
+    "width": 1312,
+    "height": 660
+  },
+  "cloud/documents/trash": {
+    "width": 1312,
+    "height": 500
+  },
+  "cloud/documents/version-history": {
+    "width": 1312,
+    "height": 660
+  },
+  "cloud/sharing/members": {
+    "width": 542,
+    "height": 460
+  },
+  "cloud/sharing/share": {
+    "width": 542,
+    "height": 451
   },
   "component-libraries/publish": {
     "width": 542,
@@ -131,6 +171,22 @@
     "width": 326,
     "height": 368
   },
+  "motion/easing": {
+    "width": 287,
+    "height": 89
+  },
+  "motion/preset": {
+    "width": 287,
+    "height": 179
+  },
+  "motion/settings": {
+    "width": 272,
+    "height": 179
+  },
+  "motion/timeline": {
+    "width": 1312,
+    "height": 820
+  },
   "pen-tool/done": {
     "width": 346,
     "height": 261
@@ -174,6 +230,42 @@
   "selection-and-manipulation/several": {
     "width": 284,
     "height": 180
+  },
+  "slides/animate": {
+    "width": 1312,
+    "height": 740
+  },
+  "slides/grid": {
+    "width": 1312,
+    "height": 740
+  },
+  "slides/present-menu": {
+    "width": 216,
+    "height": 112
+  },
+  "slides/presenter": {
+    "width": 1312,
+    "height": 740
+  },
+  "slides/slide-menu": {
+    "width": 206,
+    "height": 178
+  },
+  "slides/slide-view": {
+    "width": 1312,
+    "height": 740
+  },
+  "specs/code": {
+    "width": 1312,
+    "height": 820
+  },
+  "specs/insert": {
+    "width": 254,
+    "height": 338
+  },
+  "specs/spec": {
+    "width": 1312,
+    "height": 820
   },
   "text-editing/typography": {
     "width": 348,

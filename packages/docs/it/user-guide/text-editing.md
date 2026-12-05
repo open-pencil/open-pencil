@@ -47,7 +47,7 @@ Sotto queste, **Maiuscole/minuscole** mostra il testo in maiuscolo o in minuscol
 
 ## Creare un elenco
 
-In **Elenchi e paragrafi**, scegli un elenco puntato o numerato per le righe selezionate. I campi sotto impostano lo spazio tra le voci dell’elenco, lo spazio tra i paragrafi e il rientro della prima riga di un paragrafo. **Elenchi sporgenti** mette punti e numeri fuori dal bordo del testo, così le righe di testo restano allineate.
+In **Elenchi e paragrafi**, scegli un elenco puntato, un elenco numerato o un elenco di controllo per le righe selezionate. Fai clic sulla casella di una voce per spuntarla, e di nuovo per togliere la spunta. In una lavagna, digita `- `, `1. ` o `[ ] ` all’inizio di una riga per iniziare un elenco puntato, numerato o di controllo (`[x] ` inizia una voce spuntata); la barra sopra il testo di una lavagna ha anche pulsanti per punti ed elenchi di controllo. I campi sotto impostano lo spazio tra le voci dell’elenco, lo spazio tra i paragrafi e il rientro della prima riga di un paragrafo. **Elenchi sporgenti** mette punti e numeri fuori dal bordo del testo, così le righe di testo restano allineate.
 
 ## Dimensionare la casella di testo
 

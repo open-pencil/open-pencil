@@ -1,110 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { contractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
-import { COVER_PNG, saveDocument, THUMBNAIL_PNG } from '#cloud-tests/helpers/save'
+import { closeGalleries, gallery } from '#cloud-tests/helpers/community'
+import { outcome } from '#cloud-tests/helpers/contract'
+import { COVER_PNG, THUMBNAIL_PNG } from '#cloud-tests/helpers/save'
 import { fetchCommunityExample, fetchCommunityTour } from '#cloud/client'
 import { CLOUD_COVER_MAX_BYTES } from '#cloud/contract'
-import {
-  createBetterAuthAdapter,
-  createCloudApp,
-  parseCloudServerConfig,
-  type CloudActor,
-  type CloudServerConfig
-} from '#cloud/server'
 import { unzipSync } from 'fflate'
-import { testClient } from 'hono/testing'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
-
-const alice: CloudActor = { userId: 'alice', email: 'alice@example.com', name: 'Alice' }
-
-/** Every gallery's database, closed after its test. */
-const opened: { close(): Promise<void> }[] = []
-afterEach(async () => {
-  for (const runtime of opened.splice(0)) await runtime.close()
-})
-
-/**
- * Alice's server with two workspaces: Community, which the deployment names as its gallery, and
- * Studio, which stays private. Requests to `community` come from nobody signed in.
- */
-async function gallery() {
-  const runtime = await createCloudTestDatabase()
-  opened.push(runtime)
-  const objects = createMemoryObjectStore()
-  const app = (serverConfig: CloudServerConfig, signedIn: boolean) =>
-    createCloudApp({
-      config: serverConfig,
-      database: runtime.database,
-      auth: createBetterAuthAdapter(serverConfig, runtime.database),
-      objects: objects.store,
-      resolveSession: async () => (signedIn ? alice : null)
-    })
-  const ownerApp = app(config, true)
-  const ownerAPI = contractClient(ownerApp)
-
-  async function workspace(name: string) {
-    const created = await ownerAPI.workspaces.create({ body: { name } })
-    return created.workspace.id
-  }
-  async function document(workspaceId: string, name: string) {
-    const created = await ownerAPI.documents.create({ params: { workspaceId }, body: { name } })
-    return created.document.id
-  }
-  const save = (
-    documentId: string,
-    baseRevisionId: string | null,
-    label: string,
-    cover?: Uint8Array
-  ) =>
-    saveDocument(
-      { api: ownerAPI, database: runtime.database, objects: objects.store },
-      documentId,
-      baseRevisionId,
-      label,
-      cover
-    )
-  async function nameVersion(documentId: string, name: string, description = '') {
-    const named = await ownerAPI.versions.save({
-      params: { documentId },
-      body: { name, description }
-    })
-    return named.version.id
-  }
-
-  const communityId = await workspace('Community')
-  const studioId = await workspace('Studio')
-  const community = app({ ...config, community: { workspaceId: communityId } }, false)
-  return {
-    runtime,
-    ownerAPI,
-    workspace: { community: communityId, studio: studioId },
-    document,
-    save,
-    nameVersion,
-    objects,
-    visitor: testClient(community),
-    visitorAPI: contractClient(community),
-    /** A request to the gallery's server as a page sends it, headers and all. */
-    request: (path: string, init?: RequestInit) => community.request(path, init),
-    /** The gallery's server, naming `tour` as the tour editors open. */
-    withTour: (tour: string) =>
-      app({ ...config, community: { workspaceId: communityId, tourDocumentId: tour } }, false),
-    withoutGalleryAPI: contractClient(app(config, false))
-  }
-}
+afterEach(closeGalleries)
 
 describe('community gallery', () => {
   test('lists what the community workspace holds, for someone not signed in', async () => {
@@ -153,6 +56,8 @@ describe('community gallery', () => {
         id: tour,
         name: 'Tour',
         description: null,
+        license: null,
+        credits: [],
         kind: 'design',
         updatedAt: expect.any(String),
         revisionId: current,
@@ -175,42 +80,6 @@ describe('community gallery', () => {
       )
     ).toMatchObject({ status: 404 })
     expect(await outcome(server.withoutGalleryAPI.community.list())).toMatchObject({ status: 404 })
-  })
-
-  test('lists the description its editors set, which is not a change to the file', async () => {
-    const server = await gallery()
-    const tour = await server.document(server.workspace.community, 'Tour')
-    await server.save(tour, null, 'first')
-    const listed = async () => {
-      const [document] = (await server.visitorAPI.community.list()).body.documents
-      if (!document) throw new Error('The gallery lists nothing')
-      return document
-    }
-    const before = await listed()
-
-    await server.ownerAPI.documents.update({
-      params: { documentId: tour },
-      body: { description: '  A tour of the editor.  ' }
-    })
-    expect(await listed()).toEqual({ ...before, description: 'A tour of the editor.' })
-    const { documents } = await server.ownerAPI.documents.list({
-      params: { workspaceId: server.workspace.community }
-    })
-    expect(documents[0]).toMatchObject({ description: 'A tour of the editor.' })
-
-    await server.ownerAPI.documents.update({
-      params: { documentId: tour },
-      body: { description: '' }
-    })
-    expect(await listed()).toEqual(before)
-    expect(
-      await outcome(
-        server.visitorAPI.documents.update({
-          params: { documentId: tour },
-          body: { description: 'Spam' }
-        })
-      )
-    ).toMatchObject({ status: 401 })
   })
 
   test('opens a document as it is now or as a named version, and nothing outside it', async () => {
@@ -306,6 +175,82 @@ describe('community gallery', () => {
     // Nothing outside the gallery, whatever checksum is named.
     expect((await object(secret, await checksumOf(secret))).status).toBe(404)
     expect((await object(tour, 'not-a-checksum')).status).toBe(400)
+  })
+
+  test('lists the libraries gallery documents publish, and hands their files to any page', async () => {
+    const server = await gallery()
+    const kit = await server.document(server.workspace.community, 'shadcn/ui')
+    const first = await server.save(kit, null, 'first')
+    const release = { documentId: kit, versionId: await server.nameVersion(kit, '0.17.0') }
+    const published = await server.publishLibrary(release, 'shadcn-ui', 'first')
+    await server.save(kit, first, 'second')
+    const next = { documentId: kit, versionId: await server.nameVersion(kit, '0.18.0') }
+    await server.publishLibrary(next, 'shadcn-ui', 'second', published.revisionId)
+    // A library of a private workspace is not the gallery's.
+    const secret = await server.document(server.workspace.studio, 'Brand')
+    await server.save(secret, null, 'brand')
+    const brand = { documentId: secret, versionId: await server.nameVersion(secret, 'Brand') }
+    await server.publishLibrary(brand, 'brand', 'brand')
+    // Each library says the license its document is shared under.
+    await server.ownerAPI.documents.update({
+      params: { documentId: kit },
+      body: { license: 'MIT' }
+    })
+
+    const listed = await server.visitorAPI.community.libraries()
+    expect(listed.headers['cache-control']).toBe('public, max-age=300')
+    const fromAnyPage = await server.request('/api/community/libraries', {
+      headers: { Origin: 'https://docs.example.com' }
+    })
+    expect(fromAnyPage.headers.get('access-control-allow-origin')).toBe('*')
+    expect(
+      listed.body.libraries.map(({ libraryId, revisionId, license }) => [
+        libraryId,
+        revisionId,
+        license
+      ])
+    ).toEqual([['shadcn-ui', 'shadcn-ui-second', 'MIT']])
+    const newest = await server.visitorAPI.community.library({
+      params: { libraryId: 'shadcn-ui' },
+      query: {}
+    })
+    expect(newest.library.versionId).toBe(next.versionId)
+    const older = await server.visitorAPI.community.library({
+      params: { libraryId: 'shadcn-ui' },
+      query: { revisionId: published.revisionId }
+    })
+    expect(older.library.versionId).toBe(release.versionId)
+
+    // Its file, through the gallery's route for any page, as the version it was published at.
+    const file = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: release.versionId })}`,
+      { headers: { Origin: 'http://localhost:5173' } }
+    )
+    expect(file.status).toBe(200)
+    expect(new TextDecoder().decode(await file.arrayBuffer())).toBe('{"label":"first"}')
+    // Not as another version, which holds a library file of its own.
+    const elsewhere = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: next.versionId })}`
+    )
+    expect(elsewhere.status).toBe(404)
+    // A version renamed to a checkpoint still holds the library listed at it.
+    await server.ownerAPI.versions.update({
+      params: { documentId: kit, versionId: release.versionId },
+      body: { name: null }
+    })
+    const unnamed = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: release.versionId })}`
+    )
+    expect(unnamed.status).toBe(200)
+    expect(
+      await outcome(
+        server.visitorAPI.community.library({ params: { libraryId: 'brand' }, query: {} })
+      )
+    ).toMatchObject({ status: 404 })
+
+    // A document taken out of the gallery takes its library with it.
+    await server.ownerAPI.documents.remove({ params: { documentId: kit } })
+    expect((await server.visitorAPI.community.libraries()).body.libraries).toEqual([])
   })
 
   test('lets any page read the gallery and the discovery, without an account', async () => {

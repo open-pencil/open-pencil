@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 // Figma desktop 126 grows a Hug frame with its label as the label is typed, and keeps it fitting
@@ -11,7 +12,7 @@ let canvas: CanvasHelper
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
+  page = await openPage(browser)
   await page.goto('/?test&no-rulers')
   canvas = new CanvasHelper(page)
   await canvas.waitForInit()

@@ -1,6 +1,11 @@
-export { HTMLEngine, type HTMLEngineLayout, type HTMLEngineLayoutOptions } from './engine'
+export {
+  HTMLEngine,
+  type HTMLEngineLayout,
+  type HTMLEngineLayoutOptions,
+  type HTMLEngineSyncLayoutOptions
+} from './engine'
 export { rasterImageSize } from './images'
-export { loadHTMLEngine, setHTMLEngineLocator, type HTMLEngineLocator } from './load'
+export { loadHTMLEngine, type HTMLEngineLocator } from './load'
 export {
   createHTMLEngineRuntime,
   type HTMLEngineFontFace,

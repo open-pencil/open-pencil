@@ -29,8 +29,10 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 - [Narzędzie pióro](./pen-tool) — rysowanie ścieżek z prostymi i zakrzywionymi odcinkami
 - [Edycja wektorów](./vector-edit) — zmiana punktów i krzywych ścieżki oraz łączenie kształtów
 - [Edycja tekstu](./text-editing) — dodawanie tekstu i nadawanie mu stylu
+- [Specyfikacje](./specs) — dokumentacja projektu w Markdown na płótnie, z żywymi komponentami i zmiennymi
 - [Ikony](./icons) — wstawianie ikon z otwartych zestawów i SF Symbols oraz ich podmiana i zmiana koloru
 - [Zdjęcia](./photos) — wypełnianie warstwy darmowym zdjęciem stockowym
+- [Ruch](./motion) — animowanie warstw ramki na osi czasu oraz przenoszenie animacji do Figmy i kodu
 
 ## Budowanie systemu projektowego
 
@@ -49,6 +51,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 
 - [Sprawdzanie projektów](./checking-designs) — znajdowanie tekstu trudnego do odczytania, elementów zbyt małych do dotknięcia i kolorów, które powinny używać zmiennej
 - [Eksportowanie](./exporting) — obrazy, PDF, slajdy i kopiowanie do innych aplikacji
+- [Slajdy](./slides) — tworzenie prezentacji, animowanie jej i prezentowanie z notatkami prelegenta
 - [Współpraca](./collaboration) — wspólna edycja pliku z innymi osobami
 - [OpenPencil Cloud](/cloud/) — pliki w OpenPencil Cloud lub na serwerze Twojego zespołu
 - [Przechowywanie w chmurze](./cloud-storage) — pliki i biblioteki we własnym zasobniku zgodnym z S3
@@ -56,7 +59,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 ## O OpenPencil
 
 - [Funkcje](/pl/overview/features) — co potrafi OpenPencil
-- [Porównanie](/pl/overview/comparison) — jak wypada na tle innych narzędzi projektowych
+- [Porównanie](/pl/overview/comparison/) — jak wypada na tle innych narzędzi projektowych
 - [Prywatność](/pl/overview/privacy) — co OpenPencil wysyła przez sieć i jak to wyłączyć
 
 ## Referencja

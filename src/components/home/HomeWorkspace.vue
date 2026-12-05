@@ -237,22 +237,10 @@ function formattedDate(updatedAt: string): string {
         @connect="places.connect"
         @open-account="places.openAccount"
         @storage-settings="places.storageSettings"
+        @settings="openSettingsDialog()"
         @switch-server="places.connect"
         @new-workspace="places.newWorkspace"
         @sign-out="places.signOut"
-      />
-    </template>
-    <template #locations>
-      <HomeLocationMenu
-        :cloud="CLOUD_INCLUDED"
-        :active="places.active.value"
-        :account="places.account.value"
-        :checking="places.checking.value"
-        :workspaces="places.workspaces.value"
-        :storage="sidebarStorage"
-        @select="places.select"
-        @connect="places.connect"
-        @new-workspace="places.newWorkspace"
       />
     </template>
     <HomeSearchActions
@@ -260,7 +248,21 @@ function formattedDate(updatedAt: string): string {
       :destination="newDesignTarget?.label ?? null"
       :creating-disabled="places.settling.value"
       @new-document="newDocument"
-    />
+    >
+      <template #location>
+        <HomeLocationMenu
+          :cloud="CLOUD_INCLUDED"
+          :active="places.active.value"
+          :account="places.account.value"
+          :checking="places.checking.value"
+          :workspaces="places.workspaces.value"
+          :storage="sidebarStorage"
+          @select="places.select"
+          @connect="places.connect"
+          @new-workspace="places.newWorkspace"
+        />
+      </template>
+    </HomeSearchActions>
 
     <p v-if="openError" class="mb-4 text-xs text-error" role="alert">{{ openError }}</p>
     <!-- Unsaved work is this device's, so it shows in every place. -->

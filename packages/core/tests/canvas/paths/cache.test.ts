@@ -283,6 +283,20 @@ describe('renderer path caches', () => {
     })
   })
 
+  test('draws each graph with its own effects before the first viewport render', () => {
+    const first = effectGraph({ r: 1, g: 0, b: 0, a: 1 })
+    const second = effectGraph({ r: 0, g: 0, b: 1, a: 1 })
+    withRenderer(first.pageId, (renderer) => {
+      const canvas = renderer.surface.getCanvas()
+      renderer.renderSceneToCanvas(canvas, first.graph, first.pageId)
+      expect(pixelAt(surfacePixels(renderer), 30, 30)).toEqual([255, 0, 0, 255])
+
+      canvas.clear(ck.WHITE)
+      renderer.renderSceneToCanvas(canvas, second.graph, second.pageId)
+      expect(pixelAt(surfacePixels(renderer), 30, 30)).toEqual([0, 0, 255, 255])
+    })
+  })
+
   test('exports replacement graph vectors whose node ids were reused', () => {
     const before = replacementGraph('upper-right')
     const after = replacementGraph('lower-left')

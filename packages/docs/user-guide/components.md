@@ -110,7 +110,7 @@ Slot settings take a description, the components it prefers, and how many items 
 
 ## Make a Component Work Like a Control
 
-A behaviour turns a component into a working button, switch, slider, tab, or text field when you preview your design. The controls come from [Reka UI](https://reka-ui.com).
+A behaviour turns a component into a working button, switch, slider, tab, text field, popover, menu, select, or dialog when you preview your design. The controls come from [Reka UI](https://reka-ui.com).
 
 1. Select the component or component set.
 2. Click **+** beside **Behaviour** and choose a control.
@@ -126,9 +126,11 @@ A behaviour turns a component into a working button, switch, slider, tab, or tex
 
 </GuideLegend>
 
-**Ready** shows once the control works. Until then, a line under its name says what's missing: click it to go there.
+**Ready** shows once the control works. Until then, a line under its name says what's missing: click a name in it to go to that row. A dialog without a **Title** works too, but the section recommends one, since the title names the dialog for screen readers; click **Title** in that line to set it.
 
-To try your controls, press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**. Switches flip, sliders drag, tabs open, and text fields take typing. Preview doesn't change your file. **Reset** puts every control back, and <Keys mac="Esc" other="Esc" /> returns to editing.
+Every layer in a menu's or select's content is an item you can choose. To make one a heading, a dividing line, or a group of items, select it inside the main component and set **Role** under **Behaviour** to **Label**, **Separator**, or **Group**; **Item** makes it an item again. Only layers directly in the content, or directly in a group there, have a role; select the item itself, not a layer inside it. A group's own layers are items, labels, and separators too. Labels and separators are never chosen in preview, and a group is named by its label.
+
+To try your controls, press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**. Switches flip, sliders drag, tabs open, and text fields take typing. Popovers, menus, selects, and dialogs open from their trigger and close on <Keys mac="Esc" other="Esc" /> or a click outside, and a dialog dims the frame it's in. Draw an overlay's content where it shows in its **Open** variant, beside the trigger; other variants needn't draw it, and the items, fields, and switches in it work as drawn there. Preview doesn't change your file. Frames with [motion](./motion#play-motion-elsewhere) play their timelines. **Reset** puts every control back and plays the timelines from the start, and <Keys mac="Esc" other="Esc" /> returns to editing once no popover or dialog is open.
 
 Behaviours are saved in `.fig` files, and exported Vue, React, and Storybook components keep them, with each transition written as CSS.
 

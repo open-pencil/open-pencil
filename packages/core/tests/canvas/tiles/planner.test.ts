@@ -9,7 +9,8 @@ import {
   TileImageCache,
   type RenderedTile,
   type TileKey,
-  type TilePlanOptions
+  type TilePlanOptions,
+  standInLookup
 } from '#core/canvas/renderer/tiles'
 
 function renderedTile(key: TileKey): RenderedTile {
@@ -96,6 +97,33 @@ describe('tile planner', () => {
       contentGeneration: 7,
       estimatedCost: 12
     })
+  })
+
+  test('while navigating, makes only the holes no other level stands in for mandatory', () => {
+    const cache = new TileImageCache()
+    // A level 1 tile covers the left half of the level 2 viewport.
+    cache.install(rendered(0), 2)
+    const options = (navigating: boolean) =>
+      baseOptions({
+        level: 2,
+        viewport: { minX: 0, minY: 0, maxX: 1024, maxY: 256 },
+        globalFallbackAvailable: !navigating,
+        visibleFallback: standInLookup(cache, 'page', 2, null)
+      })
+    const priorities = (navigating: boolean) =>
+      planTiles(cache, options(navigating)).jobs.map((job) => [job.key.x, job.priority] as const)
+
+    expect(new Map(priorities(true))).toEqual(
+      new Map([
+        [0, 'visible'],
+        [1, 'visible'],
+        [2, 'mandatory'],
+        [3, 'mandatory']
+      ])
+    )
+    // Idle frames always make progress, so no hole needs to be mandatory.
+    expect(priorities(false).every(([, priority]) => priority === 'visible')).toBe(true)
+    cache.clear()
   })
 
   test('plans the coarse backdrop only once the visible level and its overscan are complete', () => {

@@ -1,0 +1,20 @@
+{
+  "requestTitle": "권한 요청",
+  "runCommand": "{agent}이(가) 이 명령을 실행하도록 허용하시겠습니까?",
+  "changeFile": "{agent}이(가) 이 파일을 수정하도록 허용하시겠습니까?",
+  "deleteFile": "{agent}이(가) 이 파일을 삭제하도록 허용하시겠습니까?",
+  "readFile": "{agent}이(가) 이 파일을 읽도록 허용하시겠습니까?",
+  "openPage": "{agent}이(가) 이 페이지를 열도록 허용하시겠습니까?",
+  "useTool": "{agent}이(가) {tool}을(를) 사용하도록 허용하시겠습니까?",
+  "modeTitle": "묻지 않고 도구를 실행하시겠습니까?",
+  "modeRequest": "{mode} 모드에서는 {agent}이(가) 먼저 묻지 않고 명령을 실행하고 파일을 수정합니다.",
+  "modeAllow": "모드 전환",
+  "modeKeep": "계속 묻기",
+  "moreWaiting": "{count}건 더 대기 중",
+  "fileTitle": "에이전트가 파일을 사용하도록 허용하시겠습니까?",
+  "fileRead": "{client}이(가) {path} 읽기를 요청합니다.",
+  "fileWrite": "{client}이(가) {path} 쓰기를 요청합니다.",
+  "fileSomeAgent": "에이전트",
+  "fileAllow": "허용",
+  "fileRefuse": "허용 안 함"
+}

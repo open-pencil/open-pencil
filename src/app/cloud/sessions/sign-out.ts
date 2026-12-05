@@ -5,7 +5,7 @@ import { leaveAfterSignOut } from '@/app/cloud-portal/site'
 import { IS_CLOUD_SITE } from '@/constants'
 
 import { isCloudSiteServer, rememberCloudAccount } from '../servers/store'
-import { cloudServerFetch, forgetCloudConnection } from './connection'
+import { cloudServerFetch, signedOutCloudConnection } from './connection'
 import { forgetCloudAccountCopies } from './forget'
 import { clearCloudSessionToken } from './token'
 
@@ -33,7 +33,8 @@ export async function signOutOfCloud(
   await dependencies.revoke(discovery, { fetch: cloudServerFetch(serverId) })
   await dependencies.clear(serverId)
   rememberCloudAccount(serverId, null)
-  forgetCloudConnection(serverId)
+  // Signed out, not checking: nothing else asks the server again until the window regains focus.
+  signedOutCloudConnection(serverId, discovery)
   // The session is over either way. Recent is cleared first, and a copy this could not remove is
   // listed only in its own account's workspaces.
   await forgetCloudAccountCopies(serverId).catch((error: unknown) => {

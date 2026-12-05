@@ -1,4 +1,14 @@
-import { hasInjectionContext, inject, onScopeDispose, shallowReactive, toValue, watch } from 'vue'
+import {
+  getCurrentInstance,
+  hasInjectionContext,
+  inject,
+  onActivated,
+  onDeactivated,
+  onScopeDispose,
+  shallowReactive,
+  toValue,
+  watch
+} from 'vue'
 import type { InjectionKey, MaybeRefOrGetter, Plugin } from 'vue'
 
 /**
@@ -45,14 +55,23 @@ export function useOverlayOpen(open: MaybeRefOrGetter<boolean>, kind: OverlayKin
   const registry = hasInjectionContext() ? inject(OPEN_OVERLAYS, undefined) : undefined
   if (!registry) return
   const id = Symbol('overlay')
-  watch(
-    () => toValue(open),
-    (isOpen) => {
-      if (isOpen) registry.open.set(id, kind)
-      else registry.open.delete(id)
-    },
-    { immediate: true, flush: 'sync' }
-  )
+  // An overlay in an editor a `KeepAlive` keeps hidden holds back nothing in the one in front.
+  let shown = true
+  const sync = () => {
+    if (shown && toValue(open)) registry.open.set(id, kind)
+    else registry.open.delete(id)
+  }
+  watch(() => toValue(open), sync, { immediate: true, flush: 'sync' })
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      shown = false
+      sync()
+    })
+    onActivated(() => {
+      shown = true
+      sync()
+    })
+  }
   onScopeDispose(() => registry.open.delete(id))
 }
 

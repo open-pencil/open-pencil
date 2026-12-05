@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 
+import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
 import type { OkHCLPayload } from '../color/okhcl'
 import { exportColorProfileSchema } from '../color/schema'
@@ -8,8 +9,10 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
+import { specBlockSchema } from '../specs/schema'
 import { nodeStatusSchema, statusWorkflowSchema } from '../statuses/schema'
 import {
   MODE_ATTRIBUTE_PATTERN,
@@ -52,6 +55,19 @@ const boundVariablesSchema = v.pipe(
       Object.entries(value).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string'
       )
+    )
+  )
+)
+
+/** Bindings by the style ID of the range that has them; a malformed entry is dropped. */
+const textRunBindingsSchema = v.pipe(
+  v.record(v.string(), v.unknown()),
+  v.transform((value) =>
+    Object.fromEntries(
+      Object.entries(value).flatMap(([styleID, bound]) => {
+        const read = v.safeParse(boundVariablesSchema, bound)
+        return /^\d+$/.test(styleID) && read.success ? [[styleID, read.output]] : []
+      })
     )
   )
 )
@@ -163,10 +179,15 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
   /** An auto-layout frame's direction. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
-  /** Marks a component set Figma would read as a plain frame. */
-  nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET']),
+  /** Marks a component set or a spec, which Figma would read as a plain frame. */
+  nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET', 'SPEC']),
   /** Variable bindings by field path, including those Figma cannot store natively. */
   boundVariables: jsonPluginDataField('boundVariables', 'format', boundVariablesSchema),
+  /**
+   * On a TEXT node, the bindings of its ranges Figma cannot store, such as the characters a
+   * spec's token shows, by the style ID its record gives each range.
+   */
+  textRunBindings: jsonPluginDataField('textRunBindings', 'format', textRunBindingsSchema),
   exportSettings: jsonPluginDataField('exportSettings', 'format', exportSettingsSchema),
   /** The node-local rect a TEXT_PATH layout maps onto, which Kiwi has no field for. */
   textPathBox: jsonPluginDataField('textPathBox', 'format', textPathBoxSchema),
@@ -232,13 +253,32 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   okhcl: jsonPluginDataField('okhcl', 'content', okhclSchema),
   /** How a main component or component set behaves as a control in preview. */
   behaviour: jsonPluginDataField('behaviour', 'content', behaviourSchema),
+  /**
+   * What a child of a menu's or a select's listing is other than an item: a group, a label, or a
+   * separator, on that layer.
+   */
+  listingPart: textPluginDataField('listingPart', 'content', LISTING_PARTS),
   /** The icon a frame draws, such as `lucide:home`, on the frame its paths are in. */
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */
-  shader: jsonPluginDataField('shader', 'content', shaderPaintSchema)
+  shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
+  /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
+  mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
+  /** The block a spec's sublayer draws, on each sublayer of a spec. */
+  specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
+  /**
+   * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
+   * its frame; reading the file back removes it.
+   */
+  shaderFrame: jsonPluginDataField('shaderFrame', 'format', v.literal(true))
 } satisfies Record<string, PluginDataKey>
+
+/** OpenPencil's `content` fields: what a layer is or draws, which only plugin data keeps. */
+export const CONTENT_PLUGIN_DATA: readonly PluginDataKey[] = Object.values(
+  OPEN_PENCIL_PLUGIN_DATA
+).filter((field) => field.role === 'content')
 
 const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(
   (field) => field.role !== 'content'

@@ -106,6 +106,21 @@ describe('room log', () => {
     expect((await store.load(room)).updates).toHaveLength(2)
   })
 
+  test('writes a save past the byte limit as the snapshot rather than a log row', async () => {
+    const { store } = await openLog()
+    const opened = await openRoomLog(store, room, { updates: 100, bytes: 1_000 })
+    const { type } = editor()
+    type(opened.log, 'a')
+    await opened.log.save()
+    expect((await store.load(room)).updates).toHaveLength(1)
+    // An editor's whole document arriving in one save, as on joining an empty room.
+    type(opened.log, 'x'.repeat(10_000))
+    await opened.log.save()
+    const saved = await store.load(room)
+    expect(saved.updates).toEqual([])
+    expect(saved.snapshot?.byteLength).toBeGreaterThan(10_000)
+  })
+
   test('keeps a refused save for the next one, which writes a snapshot', async () => {
     const memory = memoryStateStore()
     let refuse = true

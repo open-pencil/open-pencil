@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { normalizeFigFragment } from '#fig/document/fragment'
 import { generationOverridesOf } from '#fig/node-change/generated/records'
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -110,7 +110,7 @@ describe('shapes with text', () => {
 
   test('export writes the paint on the background and the text on the label', () => {
     const { graph, shape } = importShape(decision)
-    const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, [])
+    const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, new FigBlobTable())
     expect(record).toMatchObject({
       type: 'SHAPE_WITH_TEXT',
       shapeWithTextType: 'DIAMOND',
@@ -137,7 +137,7 @@ describe('shapes with text', () => {
       { shapeWithTextType: 'ENG_DATABASE', width: 160, height: 120, fills: [solid(green)] },
       { text: 'Orders' }
     )
-    const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, [])
+    const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, new FigBlobTable())
     const { graph: reread, shape: copy } = importShape({ ...record, guid: guid(5) })
     expect(copy).toMatchObject({ shapeWithTextType: 'ENG_DATABASE', cornerRadius: 6 })
     expect(copy.fills[0]?.color).toEqual(green)
@@ -153,7 +153,7 @@ describe('shapes with text', () => {
       { width: 180, height: 120, shapeUserHeight: 120, shapeTruncates: true },
       { text: 'A label longer than the shape', textTruncation: 'ENDING', textAutoResize: 'NONE' }
     )
-    const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, [])
+    const [record] = sceneNodeToKiwi(shape, guid(1), 0, { value: 10 }, graph, new FigBlobTable())
     expect(record).toMatchObject({ shapeUserHeight: 120, shapeTruncates: true })
     const label = generationOverridesOf(record).get(1)
     expect([label?.textAutoResize, label?.textTruncation]).toEqual([undefined, undefined])

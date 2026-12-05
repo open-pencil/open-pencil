@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import process from 'node:process'
 
 import {
   parseHTMLDocument,
@@ -348,7 +347,7 @@ test.describe('@open-pencil/dom-css browser layout capture', () => {
 
   test('waits for web fonts before recording layout', async ({ page }) => {
     const origin = new URL(test.info().project.use.baseURL ?? '').origin
-    const font = `${origin}/@fs${process.cwd()}/packages/core/assets/CaveatVariable.woff2`
+    const font = `${origin}/packages/core/assets/CaveatVariable.woff2`
     const face = `@font-face { font-family: Hand; src: url(${JSON.stringify(font)}) format('woff2') }`
     const text = 'Handwritten words'
     const document = await captured(

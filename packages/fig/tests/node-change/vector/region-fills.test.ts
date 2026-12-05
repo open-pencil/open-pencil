@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   decodeVectorNetworkBlob,
   sceneNodeToKiwi,
-  type StyleOverride
+  type StyleOverride,
+  FigBlobTable
 } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -61,7 +62,14 @@ describe('a vector whose regions have their own colors', () => {
       ]
     })
     const blobs: Uint8Array[] = []
-    const [change] = sceneNodeToKiwi(node, ROOT_GUID, 0, { value: 100 }, graph, blobs)
+    const [change] = sceneNodeToKiwi(
+      node,
+      ROOT_GUID,
+      0,
+      { value: 100 },
+      graph,
+      new FigBlobTable(blobs)
+    )
     const vectorData = change.vectorData as {
       vectorNetworkBlob: number
       styleOverrideTable: Array<{ styleID: number }>
@@ -108,7 +116,14 @@ test('a region keeps its own paints, an empty list, or none through export and i
     }
   })
   const blobs: Uint8Array[] = []
-  const [change] = sceneNodeToKiwi(node, ROOT_GUID, 0, { value: 100 }, graph, blobs)
+  const [change] = sceneNodeToKiwi(
+    node,
+    ROOT_GUID,
+    0,
+    { value: 100 },
+    graph,
+    new FigBlobTable(blobs)
+  )
   const vectorData = change.vectorData as {
     vectorNetworkBlob: number
     styleOverrideTable: StyleOverride[]

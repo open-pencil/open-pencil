@@ -4,7 +4,8 @@ import {
   isVerifiedTree,
   queuedPullRequest,
   recordVerifiedTree,
-  VERIFIED_TREE_CONTEXT
+  VERIFIED_TREE_CONTEXT,
+  verifiedRun
 } from '#ci/verified-tree/status'
 
 const HEAD = 'a'.repeat(40)
@@ -91,6 +92,17 @@ test('a record counts only from a passing CI run on the same pull request head',
   expect(await verified(status(TREE), { ...PASSING_RUN, path: '.github/workflows/x.yml' })).toBe(
     false
   )
+})
+
+test('names the run behind the latest record, whatever tree the queue tests', async () => {
+  const run = (statuses: unknown[], record?: Run) =>
+    verifiedRun(access(github(statuses, record)), QUEUE_REF)
+
+  expect(await run([status(OTHER_TREE), status(TREE)])).toEqual({ runId: '42', tree: OTHER_TREE })
+  expect(await run([status(TREE)], { ...PASSING_RUN, head_sha: OTHER_HEAD })).toBeUndefined()
+  expect(await run([status(TREE, { creator: { login: 'someone' } })])).toBeUndefined()
+  expect(await run([status('not a tree')])).toBeUndefined()
+  expect(await run([])).toBeUndefined()
 })
 
 test('records the tested tree and its run on the pull request head', async () => {

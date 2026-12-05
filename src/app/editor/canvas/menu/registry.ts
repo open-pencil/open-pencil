@@ -9,6 +9,7 @@ export type CanvasContextActionId =
   | 'copy-as-svg'
   | 'copy-as-png'
   | 'copy-as-jsx'
+  | 'copy-as-markdown'
   | 'copy-node-id'
   | 'copy-xpath'
   | 'copy-properties'
@@ -19,6 +20,7 @@ export type CanvasContextLabelKey =
   | 'copyAsSVG'
   | 'copyAsPNG'
   | 'copyAsJSX'
+  | 'copyAsMarkdown'
   | 'copyNodeId'
   | 'copyXPath'
   | 'copyProperties'
@@ -40,6 +42,7 @@ export const CANVAS_COPY_AS_ACTIONS = [
   { id: 'copy-as-svg', labelKey: 'copyAsSVG', testId: 'context-copy-as-svg' },
   { id: 'copy-as-png', labelKey: 'copyAsPNG', shortcut: COPY_AS_PNG_SHORTCUT },
   { id: 'copy-as-jsx', labelKey: 'copyAsJSX', testId: 'context-copy-as-jsx' },
+  { id: 'copy-as-markdown', labelKey: 'copyAsMarkdown', testId: 'context-copy-as-markdown' },
   { id: 'copy-node-id', labelKey: 'copyNodeId' },
   { id: 'copy-xpath', labelKey: 'copyXPath' }
 ] satisfies CanvasContextActionMeta[]

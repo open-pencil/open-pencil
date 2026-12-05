@@ -14,6 +14,7 @@ import type {
   GridStyle,
   ImagePaint,
   InstanceNode,
+  MotionNodeMixin,
   PageNode,
   Paint,
   PaintStyle,
@@ -41,6 +42,7 @@ import type {
 } from './node-types'
 import type { OpenPencilPaint } from './paints'
 import type { FigmaNodeProxy } from './proxy'
+import type { FigmaShaderPaint } from './shaders'
 import type {
   FigmaEffectStyle,
   FigmaGridStyle,
@@ -170,8 +172,12 @@ const _effectShapeMatch: EffectShapeMatch = true
 
 // `Paint` here is Figma's plugin-typings union. `fills`, `strokes`, and `backgrounds` share one
 // paint type: every paint they read is one of Figma's, apart from the noise and custom paints
-// OpenPencil models and Figma has no type for, and they take every paint Figma's types allow.
-type ReadPaint = Exclude<Exclude<FigmaNodeProxy['fills'], symbol>[number], OpenPencilPaint>
+// OpenPencil models and Figma has no type for, and OpenPencil's own shaders, whose properties are
+// the `shaders` library's values; and they take every paint Figma's types allow.
+type ReadPaint = Exclude<
+  Exclude<FigmaNodeProxy['fills'], symbol>[number],
+  OpenPencilPaint | FigmaShaderPaint
+>
 type PaintShapeMatch = Expect<Extends<ReadPaint, Paint>>
 const _paintShapeMatch: PaintShapeMatch = true
 type PaintArgumentMatch = Expect<
@@ -442,7 +448,7 @@ const _textStyleMatch: Expect<StyleMatch<FigmaTextStyle, TextStyle>> = true
 
 // A paint style's paints are those `fills` reads; a text style's fields are never mixed.
 type StylePaintsMatch = Expect<
-  Extends<Exclude<FigmaPaintStyle['paints'][number], OpenPencilPaint>, Paint>
+  Extends<Exclude<FigmaPaintStyle['paints'][number], OpenPencilPaint | FigmaShaderPaint>, Paint>
 >
 const _stylePaintsMatch: StylePaintsMatch = true
 type TextStyleKeys =
@@ -487,3 +493,15 @@ type ViewportMatch = Expect<
   Equal<Pick<FigmaViewport, SupportedViewportKeys>, Pick<ViewportAPI, SupportedViewportKeys>>
 >
 const _viewportMatch: ViewportMatch = true
+
+type MotionKeys =
+  | 'manualKeyframeTracks'
+  | 'animations'
+  | 'timelines'
+  | 'applyManualKeyframeTrack'
+  | 'removeManualKeyframeTrack'
+  | 'setTimelineDuration'
+type MotionSurfaceMatch = Expect<
+  Extends<Pick<FigmaNodeProxy, MotionKeys>, Pick<MotionNodeMixin, MotionKeys>>
+>
+const _motionSurfaceMatch: MotionSurfaceMatch = true

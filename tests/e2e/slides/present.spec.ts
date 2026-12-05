@@ -1,8 +1,15 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import {
+  allowAppBoot,
+  APP_BOOT_TIMEOUT_MS,
+  expect,
+  test,
+  useEditorSetup,
+  withHeldClock
+} from '#tests/e2e/fixtures'
 import { deckDriver } from '#tests/helpers/canvas/deck-driver'
 import { createSwitch, island, setSwitchBehaviour } from '#tests/helpers/components/behaviours'
 
-const editor = useEditorSetup()
+const editor = useEditorSetup('/?test', { clock: true })
 const deck = deckDriver(() => editor.page)
 
 test.afterEach(async () => {
@@ -100,6 +107,37 @@ test("the presenter's window shows the notes and moves the deck", async () => {
   await presenter.close()
 })
 
+test("the presenter's window shows each slide's text", async () => {
+  const [first] = await deck.open([2])
+  await deck.addText(first, 'Hello')
+  await deck.select([first])
+  await editor.page.getByTestId('slides-present').click()
+  const [presenter] = await Promise.all([
+    editor.page.context().waitForEvent('page'),
+    editor.page.getByTestId('slides-present-notes').click()
+  ])
+  const picture = presenter.getByTestId('presenter-current')
+  // The presenter's window starts an editor of its own.
+  allowAppBoot()
+  await expect(picture).toBeVisible({ timeout: APP_BOOT_TIMEOUT_MS })
+  // The slide is white but for its text: without the text, no pixel of its picture is dark.
+  const darkPixels = await picture.evaluate(async (image: HTMLImageElement) => {
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('No 2D context')
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let dark = 0
+    for (let at = 0; at < data.length; at += 4) if (data[at] < 64) dark++
+    return dark
+  })
+  expect(darkPixels).toBeGreaterThan(0)
+  await presenter.close()
+})
+
 test('the Animate tab sets the transition of the slide on the stage', async () => {
   const [first] = await deck.open([2])
   await deck.show(first)
@@ -118,4 +156,37 @@ test('the Animate tab sets the transition of the slide on the stage', async () =
 test('a design has no Present button; only decks present', async () => {
   await expect(editor.page.getByTestId('editor-start-preview')).toBeVisible()
   await expect(editor.page.getByTestId('slides-present')).toHaveCount(0)
+})
+
+test("a live control's layers play the slide's timeline at the moment the deck draws", async () => {
+  const [first] = await deck.open([1])
+  const ids = await createSwitch(editor.page, { nested: true })
+  await setSwitchBehaviour(editor.page, ids.setId)
+  await deck.placeOnSlide(ids.islandId, first, 400, 300)
+  await deck.addFadingGlow(ids.islandId)
+  await deck.present(first)
+  await expect(island(editor.page, ids.islandId).getByRole('switch')).toBeVisible()
+  // Where the glow's track is at a time on the 2 s loop.
+  const drawn = (time: number) => {
+    const t = time % 2
+    if (t >= 1) return 1
+    return t < 0.5 ? 1 - t / 0.5 : (t - 0.5) / 0.5
+  }
+  let lowest = Infinity
+  let highest = -Infinity
+  await withHeldClock(editor.page, async () => {
+    // Samples over more than a whole loop, so the fade is among them wherever they start.
+    for (let i = 0; i < 26; i++) {
+      // One step to the next moment, drawn once, rather than every frame between.
+      await editor.page.clock.fastForward(90)
+      const { time, opacity } = await deck.islandLayerAt(ids.islandId, 'Glow')
+      expect(time).not.toBeNull()
+      expect(opacity).not.toBeNull()
+      // The clock stands still, so the layer shows the timeline's time; allow one frame of it.
+      expect.soft(Math.abs((opacity ?? 0) - drawn(time ?? 0))).toBeLessThan(0.04)
+      lowest = Math.min(lowest, opacity ?? 0)
+      highest = Math.max(highest, opacity ?? 0)
+    }
+  })
+  expect(highest - lowest).toBeGreaterThan(0.3)
 })

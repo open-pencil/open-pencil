@@ -6,35 +6,25 @@ import {
   type Flag
 } from '#dom-css/behaviours/args'
 import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
-import { BUTTON_RESET } from '#dom-css/behaviours/reset'
 import { allElements } from '#dom-css/behaviours/states/layers'
 import { ownerVariants, restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
 import { layerClassNames, propAttribute } from '#dom-css/behaviours/states/names'
 import type { StateElement, StateStyles } from '#dom-css/behaviours/states/types'
+import type { LayerMotion } from '#dom-css/types'
 import { camelCase } from 'es-toolkit/string'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  behaviourContract,
   behaviourProperties,
-  layerPath,
+  booleanBinding,
   readBehaviour,
-  textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
-import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SceneGraphToDesignOptions } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
-import {
-  blockRoot,
-  freePlacedParts,
-  inputLayers,
-  inputValue,
-  numberInput,
-  rangeModel,
-  textModel
-} from './fields'
+import { resetButtons } from './buttons'
+import { blockRoot, freePlacedParts, inputOf, numberInput, valueModels } from './fields'
 import {
   groupItems,
   GROUP_ITEMS,
@@ -43,9 +33,12 @@ import {
   type ItemBuilder,
   type ItemKind
 } from './groups'
+import { bindContent, overlayModel, placeTrigger, type OverlayModel } from './overlays'
+import { behaviourParts, primitiveParts } from './parts'
 import {
   booleanProps,
   slotProps,
+  swappedLayers,
   textProps,
   type BooleanProp,
   type SlotProp,
@@ -78,10 +71,15 @@ export const GENERATED_KINDS = [
   'progress',
   'numberField',
   'textField',
-  'textarea'
+  'textarea',
+  'popover',
+  'tooltip',
+  'hoverCard',
+  'dropdownMenu',
+  'select',
+  'dialog'
 ] as const
 
-/** What a generated component is: a control on its own, or a group's item. */
 /**
  * What a generated component is: a control on its own, a group's item, or `plain`, a component
  * without a behaviour, which takes its properties as props and has no control of its own.
@@ -129,14 +127,23 @@ export interface ComponentElement {
   shownBy?: string
   /** The slot prop whose content the layer shows in place of its own. */
   slot?: string
+  /**
+   * The slot prop whose content is drawn in place of the whole layer, an instance an
+   * instance-swap property shows, the layer itself being what it shows by default.
+   */
+  swap?: string
   /** The layer of the rest variant it draws, which code links back to. */
   layerId?: string
   /** The value a repeated part stands for, such as a tab trigger's tab. */
   value?: string
   /** A tab trigger that cannot be chosen. */
   disabled?: boolean
+  /** An overlay's trigger frame that holds no button, so it renders as a native button itself. */
+  focusable?: boolean
   /** The shader the layer fills with, which plays behind its content. */
   shader?: ShaderLayer
+  /** Its motion on its frame's timeline, played by a Motion element. */
+  motion?: LayerMotion
   children: ComponentNode[]
 }
 
@@ -162,7 +169,10 @@ export type ComponentNode =
   | { type: 'text'; value: string }
   /** The value of a text prop, drawn where the design binds a text layer to it. */
   | { type: 'textProp'; name: string }
-  /** A field's input, drawn where the design binds its text layer to the field's text. */
+  /**
+   * A field's input, drawn where the design binds its text layer to the field's text, or the
+   * label a select's trigger shows its value in.
+   */
   | { type: 'input'; className: string; layerId?: string }
   | ComponentReference
   | IconReference
@@ -198,6 +208,8 @@ export interface ComponentModel {
   range: RangeModel | null
   /** The text a text field or textarea binds. */
   text: TextModel | null
+  /** Where an overlay's content opens, and a select's placeholder; null for other kinds. */
+  overlay: OverlayModel | null
   /** A group's item takes the `value` it stands for, which the group chooses among. */
   valueProp: boolean
   /** The component of a group's items, generated beside the group's own. */
@@ -233,34 +245,17 @@ export interface GeneratedComponent {
 export interface ComponentGeneratorOptions {
   /** A stylesheet beside the component, by default, or Tailwind utilities in its markup. */
   styling?: ComponentStyling
+  /**
+   * With Tailwind, the custom properties a `@theme` declares, whose `var()` becomes the theme's
+   * utility (`bg-primary`) rather than an arbitrary value (`bg-(--color-primary)`).
+   */
+  themeVariables?: readonly string[]
 }
 
 export type ComponentGenerator = (
   component: ComponentModel,
   options?: ComponentGeneratorOptions
 ) => Promise<GeneratedComponent>
-
-/** Parts each kind renders as a native button, which the reset clears for the design. */
-const BUTTON_PARTS: Record<GeneratedKind, readonly string[]> = {
-  button: ['root'],
-  switch: ['root'],
-  checkbox: ['root'],
-  toggle: ['root'],
-  collapsible: ['trigger'],
-  tabs: ['trigger'],
-  radioGroup: [],
-  toggleGroup: [],
-  accordion: [],
-  slider: [],
-  progress: [],
-  numberField: ['increment', 'decrement'],
-  textField: [],
-  textarea: [],
-  plain: [],
-  radioGroupItem: ['root'],
-  toggleGroupItem: ['root'],
-  accordionItem: ['trigger']
-}
 
 const isGenerated = (kind: Behaviour['kind']): kind is (typeof GENERATED_KINDS)[number] =>
   (GENERATED_KINDS as readonly string[]).includes(kind)
@@ -269,20 +264,6 @@ const isGenerated = (kind: Behaviour['kind']): kind is (typeof GENERATED_KINDS)[
 function generatedKind(kind: Behaviour['kind'], itemOf?: GroupKind): GeneratedKind | null {
   if (itemOf) return GROUP_ITEMS[itemOf]
   return isGenerated(kind) ? kind : null
-}
-
-/** Layer paths of the slot frames that draw each part, the same in every variant. */
-function partPaths(graph: SceneGraph, set: SceneNode, behaviour: Behaviour): Map<string, string> {
-  const partOfSlot = new Map(Object.entries(behaviour.parts).map(([part, slot]) => [slot, part]))
-  const paths = new Map<string, string>()
-  const visit = (variant: SceneNode, node: SceneNode) => {
-    const part = partOfSlot.get(slotPropertyId(node) ?? '')
-    if (part) paths.set(layerPath(graph, variant.id, node.id), part)
-    for (const child of graph.getChildren(node.id)) visit(variant, child)
-  }
-  for (const variant of ownerVariants(graph, set))
-    for (const child of graph.getChildren(variant.id)) visit(variant, child)
-  return paths
 }
 
 /**
@@ -301,34 +282,6 @@ export interface ComponentModelOptions extends Pick<SceneGraphToDesignOptions, '
   itemName?: string
   /** Generate the owner as the item of a group of this kind, which only lives in the group. */
   itemOf?: GroupKind
-}
-
-/** Each layer's behaviour part: the root, and the slot frames that draw the others. */
-function behaviourParts(
-  graph: SceneGraph,
-  set: SceneNode,
-  behaviour: Behaviour,
-  root: StateElement
-): Map<StateElement, string> {
-  const paths = partPaths(graph, set, behaviour)
-  const contract = behaviourContract(behaviour.kind).parts
-  const parts = new Map<StateElement, string>([[root, 'root']])
-  for (const element of allElements(root)) {
-    const part = paths.get(element.key)
-    if (part && contract.some((item) => item.id === part)) parts.set(element, part)
-  }
-  return parts
-}
-
-/** Clears the native button look from the parts a kind renders as buttons. */
-function resetButtons(
-  kind: GeneratedKind,
-  parts: ReadonlyMap<StateElement, string>,
-  repeated: ReadonlyMap<StateElement, RepeatedPart>
-): void {
-  const all = [...parts, ...[...repeated].map(([element, item]) => [element, item.part] as const)]
-  for (const [element, part] of all)
-    if (BUTTON_PARTS[kind].includes(part)) element.base = { ...BUTTON_RESET, ...element.base }
 }
 
 /** The variant properties that are not values or states, as props set as `data-*`. */
@@ -391,11 +344,25 @@ function itemsOf(
  * number or text, its boolean such as `checked`, or none for a group's item, which its group
  * chooses.
  */
-function modelName(args: BehaviourArgs, item: boolean, valued: boolean): string | null {
+function modelName(
+  args: BehaviourArgs,
+  item: boolean,
+  valued: boolean,
+  overlay: boolean
+): string | null {
   if (valued) return 'value'
   if (item) return null
-  return [...args.booleans.values()].find((arg) => !isFlag(arg.name))?.name ?? null
+  const drawn = [...args.booleans.values()].find((arg) => !isFlag(arg.name))?.name
+  // An overlay opens two ways even when no variant draws it open, as Reka and Radix roots do.
+  return drawn ?? (overlay ? 'open' : null)
 }
+
+/**
+ * The boolean property that opens an overlay, which is its open model rather than a prop of its
+ * own: the content it shows renders whenever Reka and Radix mount it open.
+ */
+const opensBy = (overlay: OverlayModel | null, behaviour: Behaviour | null) =>
+  overlay && behaviour ? booleanBinding(behaviour, 'open')?.propertyId : undefined
 
 /**
  * Kinds whose input is the control a person fills in, which `aria-invalid` marks; other
@@ -427,10 +394,22 @@ function usedLayers(
   root: StateElement,
   variantIds: readonly string[],
   items: ReadonlyMap<StateElement, UsedLayer> | undefined,
-  references: ComponentReferences = new Map()
+  references: ComponentReferences = new Map(),
+  /** Instances a swap property shows, which hold the caller's content rather than a component. */
+  swapped: ReadonlyMap<StateElement, unknown> = new Map(),
+  /** A behaviour's parts, which its primitive renders, whatever they show. */
+  parts: ReadonlySet<StateElement> = new Set()
 ): Map<StateElement, UsedLayer> {
   const used = new Map(items)
-  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, used))
+  const taken = new Map<StateElement, unknown>([...used, ...swapped])
+  for (const [element, layer] of referencedLayers(
+    graph,
+    root,
+    variantIds,
+    references,
+    taken,
+    parts
+  ))
     used.set(element, layer)
   return used
 }
@@ -477,12 +456,15 @@ function drawnParts(
   set: SceneNode,
   behaviour: Behaviour | null,
   kind: GeneratedKind,
-  root: StateElement
+  { root, restId }: Pick<StateStyles, 'root' | 'restId'>
 ) {
   // A component without a behaviour has no parts but its root.
-  const parts = behaviour
-    ? behaviourParts(graph, set, behaviour, root)
-    : new Map<StateElement, string>([[root, 'root']])
+  const { parts, alternates } = behaviour
+    ? behaviourParts(graph, set, behaviour, { root, restId })
+    : {
+        parts: new Map<StateElement, string>([[root, 'root']]),
+        alternates: new Set<StateElement>()
+      }
   const tabs = behaviour?.kind === 'tabs' ? tabParts(parts) : null
   const repeated = tabs?.repeated ?? new Map<StateElement, RepeatedPart>()
   activeTriggers(repeated)
@@ -490,26 +472,7 @@ function drawnParts(
   freePlacedParts(kind, parts)
   blockRoot(kind, root)
   borderBoxes(root)
-  return { parts, tabs, repeated }
-}
-
-/** The number or text the component holds, and the text property a field's input shows. */
-function valueModels(
-  graph: SceneGraph,
-  set: SceneNode,
-  kind: GeneratedKind,
-  behaviour: Behaviour | null,
-  args: BehaviourArgs
-): { range: RangeModel | null; text: TextModel | null; inputProperty: string | undefined } {
-  if (!behaviour) return { range: null, text: null, inputProperty: undefined }
-  const valueText = inputValue(kind)
-  const inputProperty = valueText && textBinding(behaviour, valueText)
-  const definition = behaviourProperties(graph, set).find((item) => item.id === inputProperty)
-  return {
-    range: rangeModel(kind, behaviour),
-    text: textModel(kind, definition, args),
-    inputProperty
-  }
+  return { parts, alternates, tabs, repeated }
 }
 
 export function componentModel(
@@ -525,8 +488,9 @@ export function componentModel(
   if (!kind || !styles) return null
   const name = options.name ?? identifierName(set.name, 'Component')
 
-  const { parts, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles.root)
+  const { parts, alternates, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles)
   disableDrawnTabs(graph, styles, repeated)
+  const overlay = overlayModel(graph, set, behaviour, styles, { parts, repeated }, options)
 
   // A group's items first, so its item component is used for them rather than a standalone one.
   const variantIds = [styles.restId, ...ownerVariants(graph, set).map((variant) => variant.id)]
@@ -549,41 +513,61 @@ export function componentModel(
 
   const choice = tabs?.choice ?? items?.choice ?? null
   const { range, text, inputProperty } = valueModels(graph, set, kind, behaviour, args)
-  const model = modelName(args, !!options.itemOf, !!(choice ?? range ?? text))
+  const model = modelName(args, !!options.itemOf, !!(choice ?? range ?? text), !!overlay)
   const taken = new Set([...(model ? [model] : []), ...FLAGS, 'value'])
   const props = variantProps(graph, set, args, taken)
   const flags = drawnFlags(args)
-  const used = usedLayers(graph, styles.root, variantIds, items?.used, options.references)
+  const used = usedLayers(
+    graph,
+    styles.root,
+    variantIds,
+    items?.used,
+    options.references,
+    swappedLayers(graph, set, allElements(styles.root)),
+    primitiveParts({ parts, alternates }, overlay)
+  )
+  const focusable = placeTrigger(overlay, kind, { parts, used }, options.references)
   const elements = allElements(styles.root)
   const texts = textProps(graph, set, elements, taken, inputProperty)
-  const input = inputLayers(texts.input)
+  const input = inputOf(kind, texts.input)
   numberInput(input, range)
-  const { booleans, shownBy } = booleanProps(graph, set, elements, taken)
-  const { slots, slotOf } = slotProps(graph, set, elements, taken, parts)
+  const { booleans, shownBy } = booleanProps(
+    graph,
+    set,
+    elements,
+    taken,
+    opensBy(overlay, behaviour)
+  )
+  const { slots, slotOf, swapOf } = slotProps(graph, set, elements, taken, parts)
+  const tree = componentTree(
+    styles.root,
+    {
+      parts,
+      classes: layerClassNames(styles),
+      texts: texts.bound,
+      used,
+      repeated,
+      input,
+      shownBy,
+      slotOf,
+      swapOf,
+      shaders: shaderLayers(graph, styles.restId, elements),
+      layerOf: (element) => restLayerOf(graph, styles, element),
+      focusable
+    },
+    rootBindings(model, !!options.itemOf, flags, props)
+  )
+  if (overlay) bindContent(tree, tree)
   return {
     name,
     kind,
     styles,
-    tree: componentTree(
-      styles.root,
-      {
-        parts,
-        classes: layerClassNames(styles),
-        texts: texts.bound,
-        used,
-        repeated,
-        input,
-        shownBy,
-        slotOf,
-        shaders: shaderLayers(graph, styles.restId, elements),
-        layerOf: (element) => restLayerOf(graph, styles, element)
-      },
-      rootBindings(model, !!options.itemOf, flags, props)
-    ),
+    tree,
     model,
     choice,
     range,
     text,
+    overlay,
     valueProp: !!options.itemOf,
     item: items?.item ?? null,
     ...flags,

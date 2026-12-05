@@ -5,7 +5,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { graphOf } from '#core/figma-api/graph'
 import { findPageId } from '#core/io/subgraph'
-import { defineTool } from '#core/tools/schema'
+import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 import { formatOperations } from './format'
 import { deltaOperations, type DiffOperation } from './operations'
@@ -61,7 +61,7 @@ export const diffChanges = defineTool({
     const baseline = figma.changeBaseline(pageId)
     if (!baseline) return { diff: null, message: 'This run has not changed that page' }
     if (!baseline.getNode(targetId) && !graphOf(figma).getNode(targetId)) {
-      return { error: `Node "${targetId}" not found` }
+      return nodeNotFound(targetId)
     }
     const operations =
       targetId === pageId

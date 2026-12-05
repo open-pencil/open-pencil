@@ -1,6 +1,8 @@
 import { isEqual, omit, pickBy } from 'es-toolkit'
 
 import type {
+  ColorProfile,
+  EnabledLibraryBinding,
   FigmaSourcePayload,
   SceneGraph,
   SceneNode,
@@ -17,16 +19,12 @@ import {
 } from '@open-pencil/scene-graph/mutation-impact'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
-import type { EditorContext } from '#core/editor/types'
-import { computeAllLayouts } from '#core/layout'
-
 import { diffFields, type FieldChanges } from './diff'
 import {
   adoptChanges,
   adoptRecordChanges,
   copyRecord,
   recordChangesOf,
-  restoreRecords,
   type RecordChange,
   type RecordCopies,
   type Side
@@ -37,7 +35,7 @@ import {
  * a level down and its `.fig` payload a level below that, so marking a field edited keeps that
  * change rather than the layer's whole `.fig` record.
  */
-interface LayerUpdate {
+export interface LayerUpdate {
   id: string
   fields: FieldChanges<SceneNode> | null
   source: FieldChanges<SourceMetadata> | null
@@ -52,10 +50,32 @@ interface LayerUpdate {
 export type StoredLayer = Partial<SceneNode> &
   Pick<SceneNode, 'id' | 'type' | 'parentId' | 'childIds'>
 
+/**
+ * Settings of the whole document that the graph holds rather than a layer: its color profile and
+ * the libraries it uses.
+ */
+export interface DocumentSettings {
+  colorSpace: ColorProfile
+  libraries: EnabledLibraryBinding[]
+}
+
+/**
+ * What undo and redo select: nothing on the page the edit changed, the selection as it stands
+ * less layers that no longer exist, or what was selected on each side of the edit.
+ */
+export type SelectionChange = 'clear' | 'keep' | { before: string[]; after: string[] }
+
 /** A parent's children in one state, listed parents first. */
-interface ChildList {
+export interface ChildList {
   id: string
   childIds: string[]
+  /**
+   * The children the edit itself put in the list, created, moved in, or reordered. Restoring the
+   * list moves only these and the layers it brings back, each after the nearest child before it
+   * in the list, so an order someone else gave the rest meanwhile stays. Without it, the whole
+   * list is restored.
+   */
+  placed?: string[]
 }
 
 /**
@@ -79,6 +99,20 @@ export interface DocumentChange {
   children: Record<Side, ChildList[]>
   variables: RecordChange<Variable>[]
   collections: RecordChange<VariableCollection>[]
+  /** Document settings the edit changed, or null. */
+  settings: FieldChanges<DocumentSettings> | null
+  /**
+   * The order of the document's collections on each side, which panels list them in, when the
+   * edit changed it; null otherwise.
+   */
+  collectionOrder: Record<Side, string[]> | null
+}
+
+function documentSettings(graph: SceneGraph): DocumentSettings {
+  return {
+    colorSpace: graph.documentColorSpace,
+    libraries: structuredClone([...graph.enabledLibraries.values()])
+  }
 }
 
 /** Layers by id: the live graph's, or those captured before the edit. */
@@ -97,18 +131,11 @@ function diffLayer(id: string, previous: SceneNode, current: SceneNode): LayerUp
   return update.fields || update.source || update.fig ? update : null
 }
 
-function withChanges<T extends object>(value: T, changes: FieldChanges<T> | null, side: Side): T {
-  if (!changes) return value
-  const result = { ...value, ...structuredClone(changes[side]) }
-  for (const key of changes.absent[side]) Reflect.deleteProperty(result, key)
-  return result
-}
-
 /**
  * `editedFields` marking plugin data edited as `live` does. The mark makes `.fig` export write
  * the document node's comments, so it follows them rather than undo.
  */
-function markedLike(editedFields: string[], live: SceneNode): string[] {
+export function markedLike(editedFields: string[], live: SceneNode): string[] {
   const marked = live.source.editedFields.includes('pluginData')
   if (editedFields.includes('pluginData') === marked) return editedFields
   return marked
@@ -123,26 +150,6 @@ function withCommentsOf(root: SceneNode, live: SceneNode): SceneNode {
     pluginData: withLiveComments(root.pluginData, live.pluginData),
     source: { ...root.source, editedFields: markedLike(root.source.editedFields, live) }
   }
-}
-
-function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
-  const node = graph.getNode(update.id)
-  if (!node) return
-  const changes: Partial<SceneNode> = update.fields ? structuredClone(update.fields[side]) : {}
-  if (update.source || update.fig) {
-    changes.source = {
-      ...withChanges(node.source, update.source, side),
-      fig: withChanges(node.source.fig, update.fig, side)
-    }
-  }
-  if (node.id === graph.rootId) {
-    if (changes.pluginData)
-      changes.pluginData = withLiveComments(changes.pluginData, node.pluginData)
-    if (changes.source) {
-      changes.source.editedFields = markedLike(changes.source.editedFields, node)
-    }
-  }
-  graph.restoreNodeProperties(update.id, changes, update.fields?.absent[side] ?? [])
 }
 
 /**
@@ -196,13 +203,19 @@ function recordLayer(
   change: DocumentChange,
   id: string,
   previous: SceneNode | undefined,
-  current: SceneNode | undefined
+  current: SceneNode | undefined,
+  placed: ReadonlySet<string> | undefined
 ): void {
+  const list = (childIds: readonly string[]): ChildList => ({
+    id,
+    childIds: [...childIds],
+    ...(placed ? { placed: childIds.filter((child) => placed.has(child)) } : {})
+  })
   if (previous && !isEqual(previous.childIds, current?.childIds ?? [])) {
-    change.children.before.push({ id, childIds: previous.childIds })
+    change.children.before.push(list(previous.childIds))
   }
   if (current && !isEqual(current.childIds, previous?.childIds ?? [])) {
-    change.children.after.push({ id, childIds: [...current.childIds] })
+    change.children.after.push(list(current.childIds))
   }
   if (!previous) {
     if (current) change.created.push(storeLayer(current))
@@ -247,6 +260,22 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
   const variablesAtPause: RecordCopies<Variable> = new Map()
   const collectionsAtPause: RecordCopies<VariableCollection> = new Map()
   const unbindEvents = recordSceneMutations(graph, impact, () => !elsewhere)
+  // Document settings and collection order before the edit, rebased like layers and records
+  // when someone else changes them while the edit waits outside itself.
+  let settingsBefore = documentSettings(graph)
+  let collectionsBefore = [...graph.variableCollections.keys()]
+  let settingsAtPause = settingsBefore
+  let orderAtPause = collectionsBefore
+  // The layers the edit itself puts somewhere, as someone else's reorder meanwhile is not.
+  const placed = new Set<string>()
+  const place = (id: string) => {
+    if (!elsewhere) placed.add(id)
+  }
+  const unbindPlacement = graph.onNodeEvents({
+    created: (node) => place(node.id),
+    reparented: (id) => place(id),
+    reordered: (id) => place(id)
+  })
   let stopElsewhere: () => void = () => undefined
 
   /** Copies `node` and each ancestor below its page not copied yet, nearest first. */
@@ -275,6 +304,8 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     },
     pause: () => {
       if (elsewhere) return
+      settingsAtPause = documentSettings(graph)
+      orderAtPause = [...graph.variableCollections.keys()]
       const other = createSceneMutationImpact()
       elsewhere = other
       stopElsewhere = recordSceneMutations(graph, other)
@@ -298,6 +329,11 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
       adoptRecordChanges(collections, collectionsAtPause, graph.variableCollections)
       variablesAtPause.clear()
       collectionsAtPause.clear()
+      settingsBefore = adoptChanges(settingsBefore, settingsAtPause, documentSettings(graph))
+      // An order the edit had not changed by the pause starts from the one someone else gave it.
+      if (isEqual(collectionsBefore, orderAtPause)) {
+        collectionsBefore = [...graph.variableCollections.keys()]
+      }
       elsewhere = null
     }
   })
@@ -305,6 +341,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
   return () => {
     unobserve()
     unbindEvents()
+    unbindPlacement()
     stopElsewhere()
 
     // Layers not copied are as they were, apart from those the edit added.
@@ -312,12 +349,27 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
       get: (id) => captured.get(id) ?? (created.has(id) ? undefined : graph.getNode(id)),
       size: graph.nodes.size + captured.size
     }
-    // Ancestors are copied because the graph writes instance overrides into them in place.
-    const ids = new Set([...touchedIds(impact), ...captured.keys()])
-    return buildDocumentChange(graph, pageId, ids, previous, created, {
-      variables: recordChangesOf(variables, graph.variables),
-      collections: recordChangesOf(collections, graph.variableCollections)
-    })
+    // Ancestors are copied because the graph writes instance overrides into them in place. Layers
+    // the edit created count even when an observer failing on the event left them unreported.
+    const ids = new Set([...touchedIds(impact), ...captured.keys(), ...created])
+    const change = buildDocumentChange(
+      graph,
+      pageId,
+      ids,
+      previous,
+      created,
+      {
+        variables: recordChangesOf(variables, graph.variables),
+        collections: recordChangesOf(collections, graph.variableCollections)
+      },
+      placed
+    )
+    change.settings = diffFields('document', settingsBefore, documentSettings(graph))
+    const collectionsAfter = [...graph.variableCollections.keys()]
+    if (!isEqual(collectionsBefore, collectionsAfter)) {
+      change.collectionOrder = { before: collectionsBefore, after: collectionsAfter }
+    }
+    return change
   }
 }
 
@@ -334,7 +386,8 @@ function buildDocumentChange(
   ids: Iterable<string>,
   previous: Lookup,
   created: ReadonlySet<string>,
-  records: RecordChanges
+  records: RecordChanges,
+  placed?: ReadonlySet<string>
 ): DocumentChange {
   const change: DocumentChange = {
     ...emptyDocumentChange(pageId),
@@ -348,7 +401,7 @@ function buildDocumentChange(
     const current = graph.getNode(id)
     // Comments are never part of an undo step.
     const kept = before && current && id === graph.rootId ? withCommentsOf(before, current) : before
-    recordLayer(change, id, kept, current)
+    recordLayer(change, id, kept, current, placed)
     for (const page of [pageOf(previous, id), pageOf(graph.nodes, id)]) if (page) pageIds.add(page)
   }
   change.pageIds = [...pageIds]
@@ -371,7 +424,9 @@ export function emptyDocumentChange(pageId: string): DocumentChange {
     updated: [],
     children: { before: [], after: [] },
     variables: [],
-    collections: []
+    collections: [],
+    settings: null,
+    collectionOrder: null
   }
 }
 
@@ -429,90 +484,54 @@ export function isEmptyDocumentChange(change: DocumentChange): boolean {
     change.children.before.length === 0 &&
     change.children.after.length === 0 &&
     change.variables.length === 0 &&
-    change.collections.length === 0
+    change.collections.length === 0 &&
+    change.settings === null &&
+    change.collectionOrder === null
   )
 }
 
 /**
- * Puts what an edit touched back as it was on one side of it. The graph must be as the other
- * side left it; what the edit did not touch is left alone, and so are comments. A graph that
- * holds only part of the document, such as one page, gets the part of the change it has room
- * for.
+ * The change of an edit already made, from the state before it of each layer it touched, as a
+ * drag that writes as it goes records once it lands: `previous` holds those layers as they were,
+ * including the parents of a layer it moved between them, with their child lists then.
  */
-/**
- * Moves the children of `removed` layers that are not removed with them, layers someone else put
- * there, to the nearest parent that stays, where the outermost removed layer was, keeping their
- * place on the canvas.
- */
-function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): void {
-  const removedIds = new Set(removed.map((node) => node.id))
-  for (const { id } of removed) {
-    const live = graph.getNode(id)
-    if (!live) continue
-    const others = live.childIds.filter((childId) => !removedIds.has(childId))
-    if (others.length === 0) continue
-    let outermost = live
-    let holder = live.parentId ? graph.getNode(live.parentId) : undefined
-    while (holder && removedIds.has(holder.id)) {
-      outermost = holder
-      holder = holder.parentId ? graph.getNode(holder.parentId) : undefined
-    }
-    if (!holder) continue
-    for (const childId of others) {
-      graph.reparentNode(childId, holder.id)
-      graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
-    }
+export function documentChangeFromStates(
+  graph: SceneGraph,
+  pageId: string,
+  previous: ReadonlyMap<string, SceneNode>,
+  createdIds: Iterable<string> = []
+): DocumentChange {
+  const created = new Set(createdIds)
+  const lookup: Lookup = {
+    get: (id) => previous.get(id) ?? (created.has(id) ? undefined : graph.getNode(id)),
+    size: graph.nodes.size
   }
-}
-
-export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
-  const restored = side === 'before' ? change.deleted : change.created
-  const removed = side === 'before' ? change.created : change.deleted
-  restoreRecords(graph.variableCollections, change.collections, side, (id) =>
-    graph.willChangeCollection(id)
-  )
-  restoreRecords(graph.variables, change.variables, side, (id) => graph.willChangeVariable(id))
-  graph.preserveSourceMetadataDuring(() => {
-    for (const node of restored) {
-      const { parentId, childIds: _childIds, ...fields } = structuredClone(node)
-      if (!parentId || !graph.getNode(parentId)) continue
-      graph.createNode(node.type, parentId, { ...fields, childIds: [] })
-    }
-    // Parents come first, so a layer never moves under one of its own descendants.
-    for (const { id, childIds } of change.children[side]) {
-      for (const [index, childId] of childIds.entries()) {
-        if (graph.getNode(id)?.childIds[index] !== childId) graph.insertChildAt(childId, id, index)
-      }
-    }
-    // Layers that survive have moved out of the removed ones by now, except ones the edit never
-    // touched, such as a collaborator's put into an agent's frame: those move out here.
-    keepOthersLayers(graph, removed)
-    for (const node of removed) graph.deleteNode(node.id)
-    for (const update of change.updated) restoreLayer(graph, update, side)
+  const ids = new Set([...previous.keys(), ...created])
+  return buildDocumentChange(graph, pageId, ids, lookup, created, {
+    variables: [],
+    collections: []
   })
-  graph.clearAbsPosCache()
+}
+
+/** One layer's fields before an edit already made, which `documentChangeFromFields` records. */
+export interface FieldEdit {
+  id: string
+  before: Partial<SceneNode>
 }
 
 /**
- * Undoes or redoes an edit in the editor, whichever page is on screen. The selection on that page
- * is cleared, or becomes `selection` where the edit says what it selects.
+ * The change of an edit already made that rewrote fields of layers, given what each field held
+ * before it. Layers that no longer exist are left out.
  */
-export function restoreDocumentChange(
-  ctx: EditorContext,
-  change: DocumentChange,
-  side: Side,
-  selection?: ReadonlySet<string>
-): void {
-  applyDocumentChange(ctx.graph, change, side)
-  const pageIds = new Set(change.pageIds)
-  // Bound values follow their variables, so the page on screen is laid out again.
-  if (change.variables.length > 0) pageIds.add(ctx.state.currentPageId)
-  for (const pageId of pageIds) {
-    if (ctx.graph.getNode(pageId)) computeAllLayouts(ctx.graph, pageId)
+export function documentChangeFromFields(
+  graph: SceneGraph,
+  pageId: string,
+  edits: Iterable<FieldEdit>
+): DocumentChange {
+  const previous = new Map<string, SceneNode>()
+  for (const { id, before } of edits) {
+    const node = previous.get(id) ?? graph.getNode(id)
+    if (node) previous.set(id, { ...node, ...before })
   }
-  if (pageIds.has(ctx.state.currentPageId)) {
-    ctx.setSelectedIds(new Set([...(selection ?? [])].filter((id) => ctx.graph.getNode(id))))
-    ctx.state.hoveredNodeId = null
-  }
-  ctx.requestRender()
+  return documentChangeFromStates(graph, pageId, previous)
 }

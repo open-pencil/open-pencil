@@ -11,7 +11,11 @@ import {
   setInMemoryClipboardPayload
 } from '@/app/editor/clipboard/memory'
 import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste/replace'
-import { executeClipboardCommand, type SystemClipboard } from '@/app/editor/clipboard/system'
+import {
+  executeClipboardCommand,
+  pasteFromClipboard,
+  type SystemClipboard
+} from '@/app/editor/clipboard/system'
 import { createBrowserSystemClipboard } from '@/app/editor/clipboard/system/browser'
 import type { BrowserClipboardIO, ClipboardPayload } from '@/app/editor/clipboard/system/types'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -24,7 +28,7 @@ beforeEach(() => {
 
 const unavailableClipboard: SystemClipboard = {
   copy: async () => false,
-  paste: async () => false
+  paste: async () => 'unavailable' as const
 }
 
 const memoryIO: BrowserClipboardIO = {
@@ -126,7 +130,7 @@ describe('in-memory clipboard', () => {
       },
       read: async () => ({ available: false })
     })
-    expect(await executeClipboardCommand(store, 'cut', undefined, clipboard)).toBe(false)
+    expect(await executeClipboardCommand(store, 'cut', clipboard)).toBe(false)
     expect(store.graph.getNode(node.id)).toBeDefined()
   })
 
@@ -140,7 +144,7 @@ describe('in-memory clipboard', () => {
     })
     store.select([node.id])
     expect(await memoryClipboard.copy(store)).toBe(true)
-    expect(await memoryClipboard.paste(store)).toBe(true)
+    expect(await memoryClipboard.paste(store)).toBe('pasted')
     const pasted = store.graph.getNode([...store.state.selectedIds][0])
     expect(pasted?.id).not.toBe(node.id)
     expect(pasted?.textAutoResize).toBe('WIDTH_AND_HEIGHT')
@@ -231,18 +235,23 @@ describe('in-memory clipboard', () => {
     expect(success).toBe(false)
   })
 
-  test('browser clipboard does not paste cached design data over unrelated current HTML', async () => {
+  test('browser clipboard pastes unrelated current text, not cached design data', async () => {
     setInMemoryClipboardHTML('<!--(figma)cached(/figma)-->')
     const store = createEditorStore()
     const paste = mock(async () => undefined)
     store.pasteFromHTML = paste
     const clipboard = createBrowserSystemClipboard({
       write: async () => true,
-      read: async () => ({ available: true, html: '<p>ordinary current clipboard</p>', text: null })
+      read: async () => ({ available: true, html: null, text: 'ordinary current clipboard' })
     })
 
-    expect(await clipboard.paste(store)).toBe(false)
+    // The current text pastes as text, as ⌘V pastes it.
+    expect(await clipboard.paste(store, { x: 0, y: 0 })).toBe('pasted')
     expect(paste).not.toHaveBeenCalled()
+    const pasted = store.graph.getChildren(store.state.currentPageId)
+    expect(pasted.map((node) => [node.type, node.text])).toEqual([
+      ['TEXT', 'ordinary current clipboard']
+    ])
   })
 
   test('browser clipboard rejects a successful plain-text-only read over stale memory', async () => {
@@ -255,7 +264,7 @@ describe('in-memory clipboard', () => {
       read: async () => ({ available: true, html: null, text: null })
     })
 
-    expect(await clipboard.paste(store)).toBe(false)
+    expect(await clipboard.paste(store)).toBe('empty')
     expect(paste).not.toHaveBeenCalled()
   })
 
@@ -271,7 +280,7 @@ describe('in-memory clipboard', () => {
     })
     store.select([rect.id])
 
-    const cutOk = await executeClipboardCommand(store, 'cut', undefined, unavailableClipboard)
+    const cutOk = await executeClipboardCommand(store, 'cut', unavailableClipboard)
     expect(cutOk).toBe(false)
     expect(store.graph.getNode(rect.id)).toBeDefined()
   })
@@ -285,10 +294,10 @@ describe('in-memory clipboard', () => {
     const copying = Promise.withResolvers<boolean>()
     const clipboard: SystemClipboard = {
       copy: () => copying.promise,
-      paste: async () => false
+      paste: async () => 'unavailable' as const
     }
 
-    const cutting = executeClipboardCommand(store, 'cut', undefined, clipboard)
+    const cutting = executeClipboardCommand(store, 'cut', clipboard)
     store.select([second.id])
     copying.resolve(true)
 
@@ -310,7 +319,7 @@ describe('in-memory clipboard', () => {
     store.select([target.id])
 
     // Copy target (populates in-memory clipboard)
-    await executeClipboardCommand(store, 'copy', undefined, memoryClipboard)
+    await executeClipboardCommand(store, 'copy', memoryClipboard)
 
     expect(hasInMemoryClipboardHTML()).toBe(true)
 
@@ -344,12 +353,12 @@ describe('in-memory clipboard', () => {
     })
     store.select([rect.id])
 
-    const cutOk = await executeClipboardCommand(store, 'cut', undefined, memoryClipboard)
+    const cutOk = await executeClipboardCommand(store, 'cut', memoryClipboard)
     expect(cutOk).toBe(true)
     expect(store.graph.getNode(rect.id)).toBeUndefined()
   })
 
-  test('executeClipboardCommand paste forwards cursorPos to the matching snapshot', async () => {
+  test('pasteFromClipboard forwards cursorPos to the matching snapshot', async () => {
     const store = createEditorStore()
     const pageId = store.state.currentPageId
     const rect = store.graph.createNode('RECTANGLE', pageId, {
@@ -360,7 +369,7 @@ describe('in-memory clipboard', () => {
       height: 50
     })
     store.select([rect.id])
-    await executeClipboardCommand(store, 'copy', undefined, memoryClipboard)
+    await executeClipboardCommand(store, 'copy', memoryClipboard)
 
     let receivedCursorPos: Vector | undefined
     const originalPaste = store.pasteSnapshot.bind(store)
@@ -370,12 +379,11 @@ describe('in-memory clipboard', () => {
     }
 
     const cursorPos: Vector = { x: 150, y: 250 }
-    const pasteOk = await executeClipboardCommand(store, 'paste', cursorPos, memoryClipboard)
-    expect(pasteOk).toBe(true)
+    expect(await pasteFromClipboard(store, cursorPos, memoryClipboard)).toBe('pasted')
     expect(receivedCursorPos).toEqual(cursorPos)
   })
 
-  test('executeClipboardCommand paste falls back to memory clipboard', async () => {
+  test('pasteFromClipboard falls back to memory clipboard', async () => {
     const store = createEditorStore()
     const pageId = store.state.currentPageId
     const rect = store.graph.createNode('RECTANGLE', pageId, {
@@ -387,11 +395,10 @@ describe('in-memory clipboard', () => {
     })
     store.select([rect.id])
 
-    await executeClipboardCommand(store, 'copy', undefined, memoryClipboard)
+    await executeClipboardCommand(store, 'copy', memoryClipboard)
     expect(hasInMemoryClipboardHTML()).toBe(true)
 
-    const pasteOk = await executeClipboardCommand(store, 'paste', undefined, memoryClipboard)
-    expect(pasteOk).toBe(true)
+    expect(await pasteFromClipboard(store, undefined, memoryClipboard)).toBe('pasted')
 
     // An additional node should have been pasted
     const selected = [...store.state.selectedIds]

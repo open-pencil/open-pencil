@@ -1,5 +1,5 @@
-import type { Component } from 'vue'
 import { computed } from 'vue'
+import type { Component } from 'vue'
 import IconDownload from '~icons/lucide/download'
 import IconEye from '~icons/lucide/eye'
 import IconFile from '~icons/lucide/file'
@@ -31,6 +31,7 @@ import { openSettingsDialog } from '@/app/settings/dialog'
 import {
   setCommentsOnCanvas,
   setDesignIssuesOnCanvas,
+  setMinimapShown,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
 import { appPreferences } from '@/app/settings/preferences/store'
@@ -41,6 +42,7 @@ import { visibleMenuEntries } from '@/app/shell/menu/entry'
 import { menuFeatureAvailable } from '@/app/shell/menu/features'
 import { createHelpMenuActions } from '@/app/shell/menu/help'
 import { createSaveMenuActions } from '@/app/shell/menu/save-actions'
+import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import type {
   AppMenuActionItem,
   AppMenuEntry,
@@ -48,7 +50,6 @@ import type {
   AppMenuGroupSchema,
   AppMenuIcon
 } from '@/app/shell/menu/schema'
-import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { useAppTheme } from '@/app/shell/theme'
 
@@ -143,6 +144,7 @@ export function useAppMenu() {
     'view-pixel-grid': 'pixelGrid',
     'view-multiplayer-cursors': 'multiplayerCursors',
     'view-design-issues': 'designIssues',
+    'view-minimap': 'minimap',
     'view-comments': 'comments',
     'snap-geometry': 'snapToGeometry',
     'snap-objects': 'snapToObjects',
@@ -219,6 +221,8 @@ export function useAppMenu() {
         return store.state.showRemoteCursors
       case 'view-design-issues':
         return appPreferences.value.designCheck.showOnCanvas
+      case 'view-minimap':
+        return appPreferences.value.navigation.showMinimap
       case 'view-comments':
         return appPreferences.value.comments.showOnCanvas
       case 'snap-geometry':
@@ -260,6 +264,8 @@ export function useAppMenu() {
         }
       case 'view-design-issues':
         return (value: boolean) => setDesignIssuesOnCanvas(value)
+      case 'view-minimap':
+        return (value: boolean) => setMinimapShown(value)
       case 'view-comments':
         return (value: boolean) => setCommentsOnCanvas(value)
       case 'snap-geometry':

@@ -3,10 +3,11 @@ import { expect, test } from 'bun:test'
 import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
 
 import { createEditor } from '@open-pencil/core'
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
@@ -213,4 +214,39 @@ test('undoing an unbind keeps the other bindings to variables the file lacks', a
     aliasGuids(entry).includes(radius) ? [entry.variableField] : []
   )
   expect(fieldsBoundToRadius.sort()).toEqual(['CORNER_RADIUS', 'STROKE_WEIGHT'])
+})
+
+test('a rewritten text keeps the bindings its ranges hold to variables the file lacks', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const text = source.createNode('TEXT', source.getPages()[0].id, {
+    name: 'Note',
+    text: 'Hello world'
+  })
+  const collection = source.createCollection('Library')
+  const caption = source.createVariable('Caption', 'FLOAT', collection.id, 11)
+  const face = source.createVariable('Face', 'STRING', collection.id, 'Bold')
+  const api = new FigmaAPI(source)
+  const node = expectDefined(api.getNodeById(text.id), 'text')
+  if (node.type !== 'TEXT') throw new Error('Expected a text')
+  node.setRangeBoundVariable(0, 5, 'fontSize', api.variables.getVariableById(caption.id))
+  node.setRangeBoundVariable(0, 5, 'fontStyle', api.variables.getVariableById(face.id))
+  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
+  const guids = parsed.nodeChanges.flatMap((record) =>
+    record.type === 'VARIABLE' && record.guid ? [guidToString(record.guid)] : []
+  )
+  parsed.nodeChanges = parsed.nodeChanges.filter((record) => record.type !== 'VARIABLE')
+  const graph = await open(encodeArchive(parsed))
+  graph.updateNode(layerNamed(graph, 'Note').id, { text: 'Hello there' })
+
+  const runs = savedRecord(await exportFigFile(graph), 'Note').textData?.styleOverrideTable ?? []
+
+  const entries = runs.flatMap((run) => run.parameterConsumptionMap?.entries ?? [])
+  expect(
+    entries.map((entry) => [entry.variableField, entry.variableData?.resolvedDataType]).sort()
+  ).toEqual([
+    ['FONT_SIZE', 'FLOAT'],
+    ['FONT_STYLE', 'STRING']
+  ])
+  expect(new Set(aliasGuids(entries))).toEqual(new Set(guids))
 })

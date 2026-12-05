@@ -1,13 +1,19 @@
-import { once, uniq } from 'es-toolkit'
+import { once, pick, uniq } from 'es-toolkit'
 
 import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text/direction'
 import { computeLayout as computeBoxes, type LayoutNode } from '@open-pencil/taffy'
 
-import { applyComputedLayout } from './layout/apply'
+import {
+  applyComputedLayout,
+  type ComputeLayoutFn,
+  laysOutOwnChildrenAlone,
+  resizedSince
+} from './layout/apply'
 import {
   asLaidOutIn,
   fillKeepsSizeInHuggingParent,
+  holdFillMinimum,
   ownAxisSizing,
   setCrossAxisSizing,
   setMainAxisSizing
@@ -19,6 +25,7 @@ import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text-auto-resize'
+import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
 export { sizeAutoResizingText } from './layout/text-auto-resize'
 export {
   flowGaps,
@@ -55,7 +62,8 @@ import {
   mapGridTrack,
   parentSizedAcross,
   parentStretchedAxis,
-  setLayoutPadding
+  setLayoutPadding,
+  turnedFrameGrownAxis
 } from './layout/node'
 import { fitShapeWithTextFrame } from './layout/shape-with-text'
 
@@ -63,20 +71,65 @@ export function computeLayout(graph: SceneGraph, frameId: string): void {
   graph.withLayoutMutations(() => computeLayoutInternal(graph, frameId))
 }
 
+type SizeAlone = (child: SceneNode) => SceneNode
+
+type LayoutPass = 'final' | 'turned-frame-resized-after-placing'
+
+const sizedAlready: SizeAlone = (child) => child
+
 function computeLayoutInternal(graph: SceneGraph, frameId: string): void {
+  const sizeAlone: SizeAlone = (child) => sizedOnItsOwn(graph, child)
+  layOutToTheFinalSizes(graph, frameId, sizeAlone, computeLayoutInternal)
+}
+
+function relayOutSizedAlone(graph: SceneGraph, frameId: string): void {
+  layOutToTheFinalSizes(graph, frameId, sizedAlready, relayOutSizedAlone)
+}
+
+function layOutToTheFinalSizes(
+  graph: SceneGraph,
+  frameId: string,
+  sizeAlone: SizeAlone,
+  computeLayout: ComputeLayoutFn
+): void {
+  if (layOut(graph, frameId, sizeAlone, computeLayout) !== 'final') {
+    layOut(graph, frameId, sizedAlready, computeLayout)
+  }
+}
+
+function layOut(
+  graph: SceneGraph,
+  frameId: string,
+  sizeAlone: SizeAlone,
+  computeLayout: ComputeLayoutFn
+): LayoutPass {
   const frame = graph.getNode(frameId)
-  if (!frame || frame.layoutMode === 'NONE') return
+  if (!frame || frame.layoutMode === 'NONE') return 'final'
   // A shape with text takes its size from its label before laying the label out in it.
   fitShapeWithTextFrame(graph, frame)
 
   const rootDirection = resolveComputedLayoutDirection(graph, frame)
   const root =
     frame.layoutMode === 'GRID'
-      ? buildGridTree(graph, frame, rootDirection)
-      : buildFlexTree(graph, frame, rootDirection)
+      ? buildGridTree(graph, frame, rootDirection, sizeAlone)
+      : buildFlexTree(graph, frame, rootDirection, sizeAlone)
   computeBoxes(root)
-  applyComputedLayout(graph, frame, root, computeLayoutInternal)
+  let pass: LayoutPass = 'final'
+  const relayOut: ComputeLayoutFn = (layoutGraph, id) => {
+    const placed = layoutGraph.getNode(id)
+    if (!placed) {
+      return
+    }
+    const placedSize = pick(placed, ['width', 'height'])
+    relayOutSizedAlone(layoutGraph, id)
+    if (resizedSince(layoutGraph, id, placedSize)) {
+      pass = 'turned-frame-resized-after-placing'
+    }
+  }
+  applyComputedLayout(graph, frame, root, computeLayout, relayOut)
+  return pass
 }
+
 function resolveComputedLayoutDirection(
   graph: SceneGraph,
   node: Pick<SceneNode, 'layoutDirection' | 'parentId'>
@@ -128,16 +181,24 @@ export function layOutPreparedText(
   if (scopes.length > 0) graph.withLayoutMutations(() => layOutScopesOnce(graph, uniq(scopes)))
 }
 
-/** Lays out each scope's layers, then each auto layout around them once, the deepest first. */
-function layOutScopesOnce(graph: SceneGraph, scopes: readonly string[]): void {
+/**
+ * Lays out each scope's layers, then each auto layout around them once, the deepest first. An
+ * imported instance keeps the layout its file saved unless `relaidInstances` names it.
+ */
+export function layOutScopesOnce(
+  graph: SceneGraph,
+  scopes: readonly string[],
+  relaidInstances: ReadonlySet<string> = new Set()
+): void {
   const depths = new Map<string, number>()
   for (const id of scopes) {
-    computeAllLayouts(graph, id)
+    computeSubtreeLayouts(graph, id, relaidInstances)
     const chain: SceneNode[] = []
     for (let node = graph.getNode(id); node?.parentId;) {
       const parent = graph.getNode(node.parentId)
       // An imported instance keeps the layout its file saved, so nothing above it moves either.
-      if (!parent || preservesImportedInstanceLayout(parent)) break
+      if (!parent || (preservesImportedInstanceLayout(parent) && !relaidInstances.has(parent.id)))
+        break
       chain.push(parent)
       node = parent
     }
@@ -243,7 +304,8 @@ function preservesImportedInstanceLayout(node: SceneNode): boolean {
 function buildFlexTree(
   graph: SceneGraph,
   frame: SceneNode,
-  inheritedDirection: 'LTR' | 'RTL'
+  inheritedDirection: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): LayoutNode {
   const root = createLayoutNode()
   const direction = resolveNodeLayoutDirection(frame, inheritedDirection)
@@ -261,12 +323,19 @@ function buildFlexTree(
   const stretchedAxis = parentStretchedAxis(graph, frame)
   if (stretchedAxis === 'width') root.style.width = frame.width
   if (stretchedAxis === 'height') root.style.height = frame.height
+  const grownAxis = turnedFrameGrownAxis(graph, frame)
+  if (grownAxis === 'width') {
+    root.style.width = frame.width
+  }
+  if (grownAxis === 'height') {
+    root.style.height = frame.height
+  }
   const heldAxes = heldHugAxes(graph, frame)
   if (heldAxes.includes('width')) root.style.width = frame.width
   if (heldAxes.includes('height')) root.style.height = frame.height
 
   configureFlexContainer(root, frame, direction)
-  insertFlexChildren(root, frame, graph, direction)
+  insertFlexChildren(root, frame, graph, direction, sizeAlone)
 
   return root
 }
@@ -275,12 +344,14 @@ function insertFlexChildren(
   parentNode: LayoutNode,
   parent: SceneNode,
   graph: SceneGraph,
-  direction: 'LTR' | 'RTL'
+  direction: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
   const box = insertFlowBox(parentNode, parent)
   const flow: LayoutNode[] = []
   const sizedAcross = once(() => parentSizedAcross(graph, parent))
-  for (const node of graph.getChildren(parent.id)) {
+  for (const listed of graph.getChildren(parent.id)) {
+    const node = sizeAlone(listed)
     const child = asLaidOutIn(graph, node, parent)
     const item = createLayoutNode()
 
@@ -289,8 +360,11 @@ function insertFlexChildren(
     } else if (!inLayoutFlow(child)) {
       item.style.display = 'none'
     } else {
-      configureInFlowChild(item, child, parent, graph, direction)
-      alignCappedFill(item, child, parent, sizedAcross)
+      const laidOut = asTurnedInLayout(child, parent)
+      configureInFlowChild(item, laidOut, parent, graph, direction, sizeAlone)
+      measureTurnedText(item, child)
+      holdFillMinimum(item, laidOut, parent)
+      alignCappedFill(item, laidOut, parent, sizedAcross)
       flow.push(item)
     }
 
@@ -299,17 +373,26 @@ function insertFlexChildren(
   setFlowEdges(parentNode, box, parent, flow, direction)
 }
 
+function sizedOnItsOwn(graph: SceneGraph, child: SceneNode): SceneNode {
+  if (!laysOutOwnChildrenAlone(child)) {
+    return child
+  }
+  computeLayoutInternal(graph, child.id)
+  return graph.getNode(child.id) ?? child
+}
+
 function configureInFlowChild(
   item: LayoutNode,
   child: SceneNode,
   parent: SceneNode,
   graph: SceneGraph,
-  direction: 'LTR' | 'RTL'
+  direction: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
   if (child.layoutMode === 'GRID') {
-    configureChildAsGrid(item, child, parent, graph, direction)
+    configureChildAsGrid(item, child, parent, graph, direction, sizeAlone)
   } else if (child.layoutMode !== 'NONE') {
-    configureChildAsAutoLayout(item, child, parent, graph, direction)
+    configureChildAsAutoLayout(item, child, parent, graph, direction, sizeAlone)
   } else {
     configureChildAsLeaf(item, child, parent, graph)
   }
@@ -332,7 +415,8 @@ function configureChildAsGrid(
   child: SceneNode,
   parent: SceneNode,
   graph: SceneGraph,
-  inheritedDirection: 'LTR' | 'RTL'
+  inheritedDirection: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
   const direction = resolveNodeLayoutDirection(child, inheritedDirection)
   item.style.display = 'grid'
@@ -387,7 +471,7 @@ function configureChildAsGrid(
       configureAbsoluteChild(grandchild, gc)
       item.append(grandchild)
     } else {
-      item.append(createGridChildNode(graph, gc))
+      item.append(createGridChildNode(graph, sizeAlone(gc)))
     }
   }
 }
@@ -424,7 +508,8 @@ function configureChildAsAutoLayout(
   child: SceneNode,
   parent: SceneNode,
   graph: SceneGraph,
-  inheritedDirection: 'LTR' | 'RTL'
+  inheritedDirection: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
   const direction = resolveNodeLayoutDirection(child, inheritedDirection)
   const widthSizing = layoutSizing(graph, child, 'HORIZONTAL')
@@ -452,5 +537,5 @@ function configureChildAsAutoLayout(
   if (heldAxes.includes('width') && widthSizing === 'HUG') item.style.width = child.width
   if (heldAxes.includes('height') && heightSizing === 'HUG') item.style.height = child.height
 
-  insertFlexChildren(item, child, graph, direction)
+  insertFlexChildren(item, child, graph, direction, sizeAlone)
 }

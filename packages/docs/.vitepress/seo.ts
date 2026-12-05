@@ -33,6 +33,14 @@ const SOFTWARE_APPLICATION = {
   license: 'https://opensource.org/licenses/MIT',
   screenshot: `${BASE}/screenshot.png`,
   downloadUrl: `${BASE}/download`,
+  // Another, unrelated project is also named OpenPencil; these profiles say which one this is.
+  sameAs: [
+    'https://github.com/open-pencil/open-pencil',
+    'https://www.npmjs.com/package/@open-pencil/cli',
+    'https://x.com/openpencildev',
+    'https://alternativeto.net/software/open-pencil/about/',
+    'https://openalternative.co/openpencil'
+  ],
   featureList: [
     'Opens and saves Figma .fig files',
     'AI agents that design on the canvas with your own provider keys',
@@ -88,6 +96,7 @@ type PageDataLike = {
   description?: string
   frontmatter: {
     head?: HeadConfig[]
+    translations?: string[]
   }
 }
 
@@ -157,7 +166,13 @@ export function applyPageSeo(pageData: PageDataLike): void {
     head.push(['script', { type: 'application/ld+json' }, JSON.stringify(SOFTWARE_APPLICATION)])
   }
 
-  for (const localeOption of availableLocalesForPage(pageData.relativePath)) {
+  const available = availableLocalesForPage(pageData.relativePath)
+  // The locales the language menu may link this page in, by VitePress's keys (`localeLink`).
+  pageData.frontmatter.translations = available.map(
+    (localeOption) => localeOption.prefix.slice(1) || 'root'
+  )
+
+  for (const localeOption of available) {
     if (localeOption.prefix !== locale.prefix) {
       head.push(['meta', { property: 'og:locale:alternate', content: localeOption.ogLocale }])
     }

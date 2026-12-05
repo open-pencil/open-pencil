@@ -97,9 +97,12 @@ packages/feedback/.dev.vars
 packages/cloud/deploy/generated/
 # Written by its build from Core's tools (tools/generate/mcp-catalog).
 packages/cloud/src/server/mcp/design-tools.json
+packages/cloud/src/server/mcp/document-widget.json
 packages/cloud/dist-standalone/
 dist-cloud/
 dist-metrics/
+dist-widget/
+dist-e2e/
 
 # SwiftPM output of desktop Swift packages built by hand
 desktop/swift/*/.build/
@@ -108,6 +111,7 @@ desktop/swift/*/.build/
 /target
 packages/fig/wasm/
 packages/html-engine/wasm/
+packages/scene-graph/wasm/
 
 # The release .deb a snap is packed from (packaging/snap/snapcraft.yaml)
 /packaging/snap/*.deb

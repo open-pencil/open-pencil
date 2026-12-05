@@ -17,6 +17,8 @@ ja:ai.aiSetupAgentPromptHint
 ja:ai.aiSetupAgentTools
 ja:ai.aiSetupAgentToolsFailed
 ja:ai.aiSetupAgentToolsHint
+ja:ai.aiSetupAgentToolsInstallMCP
+ja:ai.aiSetupAgentToolsUpdateMCP
 ja:ai.aiSetupChatGPTCallbackCancelled
 ja:ai.aiSetupChatGPTCallbackSignedIn
 ja:ai.aiSetupChatGPTCallbackStale
@@ -125,6 +127,7 @@ ja:automation.mcpFailureUnreachable
 ja:automation.noConnections
 ja:automation.restart
 ja:automation.rootDirectory
+ja:automation.portDescription
 ja:automation.rootDirectoryDescription
 ja:automation.selectionScopeDescription
 ja:automation.serverURL
@@ -215,6 +218,9 @@ ja:panels.colorHintHsb
 ja:panels.colorHintHsl
 ja:panels.colorHintOkhcl
 ja:panels/libraries.libraryId
+ja:panels/libraries.communityLibrariesDescription
+ja:panels/libraries.libraryIdTaken
+ja:panels/libraries.workspaceLibrariesUnavailable
 ja:panels/pickers.localFontsAccessHint
 ja:panels/pickers.photoKeyDescription
 ja:panels.sizingFillFr
@@ -224,6 +230,7 @@ ja:panels.yAxis
 ja:panels.shaderPreset
 ja:panels.invalidShaderPreset
 ja:panels.shaderNeedsWebGPU
+ja:panels.figmaShaderEffect
 ja:recovery.sectionDescription
 ja:settings.baseURLHint
 ja:settings.invalidURL
@@ -258,6 +265,8 @@ zh-cn:ai.aiSetupAgentPromptHint
 zh-cn:ai.aiSetupAgentTools
 zh-cn:ai.aiSetupAgentToolsFailed
 zh-cn:ai.aiSetupAgentToolsHint
+zh-cn:ai.aiSetupAgentToolsInstallMCP
+zh-cn:ai.aiSetupAgentToolsUpdateMCP
 zh-cn:ai.aiSetupChatGPTCallbackCancelled
 zh-cn:ai.aiSetupChatGPTCallbackSignedIn
 zh-cn:ai.aiSetupChatGPTCallbackStale
@@ -366,6 +375,7 @@ zh-cn:automation.mcpFailureTimeout
 zh-cn:automation.mcpFailureUnknown
 zh-cn:automation.mcpFailureUnreachable
 zh-cn:automation.noConnections
+zh-cn:automation.portDescription
 zh-cn:automation.restart
 zh-cn:automation.rootDirectory
 zh-cn:automation.rootDirectoryDescription
@@ -456,6 +466,9 @@ zh-cn:panels.colorHintHsb
 zh-cn:panels.colorHintHsl
 zh-cn:panels.colorHintOkhcl
 zh-cn:panels/libraries.libraryId
+zh-cn:panels/libraries.communityLibrariesDescription
+zh-cn:panels/libraries.libraryIdTaken
+zh-cn:panels/libraries.workspaceLibrariesUnavailable
 zh-cn:panels/pickers.localFontsAccessHint
 zh-cn:panels/pickers.photoKeyDescription
 zh-cn:panels.sizingFillFr
@@ -487,7 +500,6 @@ ja:variables/panel.cssExpressionSyntax
 ja:variables/panel.expressionHint
 ja:variables/panel.conditionHint
 ja:variables/panel.conditionCustom
-ja:variables/panel.libraryCollectionHint
 ja:variables/panel.addedToLibraryCollection
 ja:variables/panel.unsupportedExpression
 zh-cn:variables/panel.cssName
@@ -499,12 +511,12 @@ zh-cn:variables/panel.cssExpressionSyntax
 zh-cn:variables/panel.expressionHint
 zh-cn:variables/panel.conditionHint
 zh-cn:variables/panel.conditionCustom
-zh-cn:variables/panel.libraryCollectionHint
 zh-cn:variables/panel.addedToLibraryCollection
 zh-cn:variables/panel.unsupportedExpression
 zh-cn:panels.shaderPreset
 zh-cn:panels.invalidShaderPreset
 zh-cn:panels.shaderNeedsWebGPU
+zh-cn:panels.figmaShaderEffect
 ja:panels.gridSummaryGrid
 ja:statuses.figmaShows
 ja:statuses.presetHandoff
@@ -787,7 +799,9 @@ ja:settings.nameImportedIconsDescription
 zh-cn:settings.nameImportedIcons
 zh-cn:settings.nameImportedIconsDescription
 ja:settings.importingDescription
+ja:settings.windowFrameDescription
 zh-cn:settings.importingDescription
+zh-cn:settings.windowFrameDescription
 ja:cloud/portal.pendingHiddenEmail
 zh-cn:cloud/portal.pendingHiddenEmail
 ja:files.openURLHeading
@@ -803,3 +817,21 @@ zh-cn:files.openURLUnsupported
 zh-cn:menu.openURL
 ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
+ja:cloud/widget.openInEditor
+zh-cn:cloud/widget.openInEditor
+ja:panels.specEditMarkdown
+ja:panels.specCopyMarkdown
+zh-cn:panels.specEditMarkdown
+zh-cn:panels.specCopyMarkdown
+ja:menu.copyAsMarkdown
+zh-cn:menu.copyAsMarkdown
+ja:panels/motion.positionX
+ja:panels/motion.positionY
+ja:panels/motion.scaleX
+ja:panels/motion.scaleY
+zh-cn:panels/motion.positionX
+zh-cn:panels/motion.positionY
+zh-cn:panels/motion.scaleX
+zh-cn:panels/motion.scaleY
+ja:ai/suggestions.writeCodePrompt
+zh-cn:ai/suggestions.writeCodePrompt

@@ -6,6 +6,7 @@ import { whenever } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { readEmbedderOrigin } from '@open-pencil/embed'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -23,8 +24,9 @@ import { useJoinRoom } from '@/app/collab/join'
 import { bindDesktopRoomLinks } from '@/app/collab/room/links'
 import { COLLAB_KEY, useCollab } from '@/app/collab/use'
 import { openDemoDocument } from '@/app/demo/document'
-import type { PendingOpenFile } from '@/app/document/io/pending-open'
+import { startEmbedderBridge } from '@/app/document/io/embedder'
 import { openPendingFiles } from '@/app/document/io/pending-open'
+import type { PendingOpenFile } from '@/app/document/io/pending-open'
 import { openWebLinkFromLocation, withoutWebLinkParams } from '@/app/document/io/web-link'
 import { setActiveEditorStore } from '@/app/editor/active-store'
 import { focusNodesByName } from '@/app/editor/selection/focus'
@@ -42,7 +44,9 @@ import {
   createDocumentTab,
   createTab,
   getActiveStore,
+  getTabForStore,
   getTabsSnapshot,
+  openFileInNewTab,
   tabCount,
   type Tab
 } from '@/app/tabs'
@@ -58,9 +62,8 @@ import {
   CloudVersionDialog
 } from '@/components/cloud/integration'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
-import EditorWorkspace from '@/components/editor/EditorWorkspace.vue'
+import { useWarmWorkspaces } from '@/components/editor/useWarmWorkspaces'
 import FileApiBanner from '@/components/FileApiBanner.vue'
-import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
 import LoadingScreen from '@/components/shell/LoadingScreen.vue'
@@ -80,6 +83,9 @@ const shown = computed(() => {
     key: tab.id + versionPreviewKey(tab.store)
   }
 })
+const { workspaceFor, include: warmWorkspaces } = useWarmWorkspaces(() =>
+  shown.value?.tab.kind === 'document' ? shown.value : null
+)
 // Shortcuts, menus, and the clipboard act on what the tab shows.
 watch(
   () => shown.value?.tab.store,
@@ -260,6 +266,8 @@ async function bindAssociatedFileOpen(): Promise<void> {
 }
 
 let stopWebMCP: (() => void) | undefined
+let stopEmbedderBridge: (() => void) | undefined
+let unmounted = false
 
 onMounted(async () => {
   stopWebMCP = startWebMCP(getActiveStore)
@@ -290,10 +298,19 @@ onMounted(async () => {
     } catch (error) {
       console.error('[Web link]', error)
     }
+    const embedder = readEmbedderOrigin(window.location.search)
+    if (embedder && window.parent !== window && !unmounted) {
+      stopEmbedderBridge = startEmbedderBridge(embedder, window, {
+        open: openFileInNewTab,
+        isOpen: (store) => getTabForStore(store) !== undefined
+      })
+    }
   }
 })
 
 onUnmounted(() => {
+  unmounted = true
+  stopEmbedderBridge?.()
   stopWebMCP?.()
   void stopMCPRuntime()
   fileAssociationCleanup.value?.()
@@ -303,26 +320,30 @@ onUnmounted(() => {
 
 <template>
   <div data-test-id="editor-root" class="flex h-screen w-screen flex-col">
+    <!-- First, because on the desktop it can be the window's title bar (`src/app/shell/title-bar`). -->
+    <TabBar />
     <CloudMovingBanner />
     <FileApiBanner />
     <ColorSpaceBanner />
-    <FontStatusBanner />
     <CloudCreditsBanner />
     <CloudEditorUpdateBanner />
     <CloudCommunityBanner />
     <RenameSelectionDialog />
     <CommandPalette />
-    <TabBar />
     <HomeWorkspace
       v-show="activeTab && activeTab.kind !== 'document'"
       @new-document="createDocumentTab"
     />
     <CloudVersionDialog />
-    <EditorWorkspace
-      v-if="shown && shown.tab.kind === 'document'"
-      :key="shown.key"
-      :tab="shown.tab"
-    />
+    <!-- Tabs shown lately keep their editor, so coming back finds it as it was left. -->
+    <KeepAlive :include="warmWorkspaces">
+      <component
+        :is="workspaceFor(shown.key)"
+        v-if="shown && shown.tab.kind === 'document'"
+        :key="shown.key"
+        :tab="shown.tab"
+      />
+    </KeepAlive>
     <LoadingScreen v-if="openingCloudLink" />
   </div>
 </template>

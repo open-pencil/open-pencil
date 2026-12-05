@@ -23,9 +23,11 @@ import {
   placedOwnLayerPropsSchema,
   shapeLayerPropsSchema,
   shapePropsSchema,
+  specPropsSchema,
   stickyPropsSchema,
   type ElementPropsSchema
 } from '../schema'
+import { renderSpecNode } from '../specs'
 import type { TreeNode } from '../tree'
 
 /** How an element that draws a layer of its own, such as a sticky note, renders it. */
@@ -66,6 +68,8 @@ function rekaDescription(namespace: string, part: string): string {
   if (role?.role === 'root')
     return `A main component that behaves as Reka UI's ${namespace} ${part}.`
   if (role?.role === 'input') return `The text layer of a ${namespace}'s text property.`
+  if (role?.role === 'listing')
+    return `A ${role.part} among a ${namespace}'s items, which no one chooses.`
   return `The ${namespace} ${part}, drawn by a slot of its component.`
 }
 
@@ -227,6 +231,19 @@ export const DESIGN_JSX_ELEMENTS: DesignJSXElementDefinition[] = [
       textLayer: connectorLabelLayer
     },
     writes: ['CONNECTOR']
+  },
+  {
+    name: 'Spec',
+    runtimeType: 'spec',
+    description:
+      'A Markdown document on the canvas, one layer per block; `markdown` is its Comark source.',
+    schema: specPropsSchema,
+    ownLayer: {
+      layer: placedOwnLayerPropsSchema,
+      render: renderSpecNode,
+      textLayer: () => null
+    },
+    writes: ['SPEC']
   },
   ...rekaElementDefinitions()
 ]

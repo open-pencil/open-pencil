@@ -101,6 +101,18 @@ describe('text export', () => {
     expect(html).toContain('list-style-type: disc"><li>Dot</li></ul>')
   })
 
+  test('writes a checklist as a task list, each item after a checkbox ticked as it is', () => {
+    const { html } = text({
+      text: 'Pay\nShip',
+      textParagraphs: [
+        { listType: 'CHECKLIST', indentation: 1 },
+        { listType: 'CHECKLIST', indentation: 1, checked: true }
+      ]
+    })
+    expect(html).toContain('list-style-type: none"><li><input type="checkbox" disabled')
+    expect(html).toMatch(/<input type="checkbox" disabled checked[^>]*>Ship<\/li>/)
+  })
+
   test('gives an empty paragraph a line break, and a first-line indent to plain paragraphs', () => {
     const { html } = text({ text: 'One\n\nTwo', paragraphIndent: 8 })
     expect(html).toContain('text-indent: 8px">One</p>')

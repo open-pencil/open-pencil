@@ -12,7 +12,7 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/kiwi": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",
-    "es-toolkit": "^1.52.0",
+    "es-toolkit": "^1.53.2",
     "fflate": "^0.8.3"
   }
 }

@@ -1,9 +1,10 @@
 import { effectiveFigmaRawNodeFields } from '#fig/source-metadata'
+import { isPlainObject } from 'es-toolkit'
 import { uniqBy } from 'es-toolkit/array'
 import { invert } from 'es-toolkit/object'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
-import type { VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
+import type { Effect as KiwiEffect, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type {
   SceneNode,
@@ -16,7 +17,13 @@ import type {
 import { boundNumberValue, isNumericVariableBindingField } from '@open-pencil/scene-graph/variables'
 
 import { cloneRecord } from '../clone'
-import { linearVariableExpression, visitVariableReferences } from './expression'
+import { effectBindingScalesFromKiwi } from './effects'
+import {
+  linearVariableExpression,
+  multipliedVariableData,
+  staticVariableData,
+  visitVariableReferences
+} from './expression'
 import { mergeVariableModeMaps } from './maps'
 
 export const VARIABLE_BINDING_FIELDS: Record<string, string> = {
@@ -124,9 +131,37 @@ export function referencesVariable(dataType: string | undefined): boolean {
   return dataType === 'ALIAS' || dataType === 'EXPRESSION'
 }
 
+/** Stands for a consumption map a record leaves out, as a cache key. */
+const NO_MAP = {}
+
+function cacheKey(map: unknown): object {
+  return typeof map === 'object' && map !== null ? map : NO_MAP
+}
+
+/**
+ * Each pair of consumption maps' entries, by the maps: a layer's reader asks for the same record's
+ * entries several times, and maps are replaced, never edited in place.
+ */
+const consumptionEntries = new WeakMap<
+  object,
+  WeakMap<object, readonly VariableConsumptionEntry[]>
+>()
+
 export function variableConsumptionEntries(
   node: VariableConsumptionSource
-): VariableConsumptionEntry[] {
+): readonly VariableConsumptionEntry[] {
+  const variables = cacheKey(node.variableConsumptionMap)
+  const parameters = cacheKey(node.parameterConsumptionMap)
+  let byParameters = consumptionEntries.get(variables)
+  const known = byParameters?.get(parameters)
+  if (known) return known
+  const entries = readConsumptionEntries(node)
+  if (!byParameters) consumptionEntries.set(variables, (byParameters = new WeakMap()))
+  byParameters.set(parameters, entries)
+  return entries
+}
+
+function readConsumptionEntries(node: VariableConsumptionSource): VariableConsumptionEntry[] {
   const parameters = node.parameterConsumptionMap as
     | { entries?: VariableConsumptionEntry[] }
     | undefined
@@ -142,29 +177,59 @@ export function variableConsumptionEntries(
   return [...unkeyed, ...fields.values()]
 }
 
+/**
+ * `base`'s entries with `patch`'s laid over them, a field's later entry taking its earlier one's
+ * place; `undefined` when `patch` has none.
+ */
+function mergedVariableConsumptionEntries(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): VariableConsumptionEntry[] | undefined {
+  const incoming = variableConsumptionEntries(patch)
+  if (incoming.length === 0) return undefined
+  const entries: VariableConsumptionEntry[] = []
+  const byField = new Map<string, number>()
+  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
+    const at = entry.variableField ? byField.get(entry.variableField) : undefined
+    if (at !== undefined) {
+      entries[at] = entry
+      continue
+    }
+    if (entry.variableField) byField.set(entry.variableField, entries.length)
+    entries.push(entry)
+  }
+  return entries
+}
+
+/** `base`'s consumption map with `patch`'s entries laid over it, each entry a copy. */
 export function mergeVariableConsumptionMaps(
   base: VariableConsumptionSource,
   patch: VariableConsumptionSource
 ): Record<string, unknown> {
-  const incoming = variableConsumptionEntries(patch)
-  if (incoming.length === 0) return {}
-  const entries: VariableConsumptionEntry[] = []
-  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
-    const index = entry.variableField
-      ? entries.findIndex((previous) => previous.variableField === entry.variableField)
-      : -1
-    if (index < 0) entries.push(cloneRecord(entry))
-    else entries[index] = cloneRecord(entry)
-  }
+  const entries = mergedVariableConsumptionEntries(base, patch)
   // VariableDataMap carries nothing but its entries, so the merged list is the whole map.
-  return { parameterConsumptionMap: { entries } }
+  return entries
+    ? { parameterConsumptionMap: { entries: entries.map((entry) => cloneRecord(entry)) } }
+    : {}
+}
+
+/**
+ * `mergeVariableConsumptionMaps` for a layer the reader builds, sharing the entries rather than
+ * copying them: the reader replaces entries and never changes one in place.
+ */
+export function shareVariableConsumptionMaps(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): Record<string, unknown> {
+  const entries = mergedVariableConsumptionEntries(base, patch)
+  return entries ? { parameterConsumptionMap: { entries } } : {}
 }
 
 export function claimedVariableMaps(
   layer: VariableConsumptionSource,
   claim: VariableConsumptionSource
 ): Record<string, unknown> {
-  return { ...mergeVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
+  return { ...shareVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
 }
 
 const VARIABLE_TYPES = [
@@ -186,15 +251,20 @@ export function entryNamesVariable(entry: VariableConsumptionEntry, variableId: 
   return named
 }
 
-function archivedVariableType(node: SceneNode, variableId: string): VariableType | undefined {
+function archivedVariableType(
+  sources: readonly VariableConsumptionSource[],
+  variableId: string
+): VariableType | undefined {
   const types: Array<string | undefined> = []
   const collect = (reference: { guid?: GUID }, data: { resolvedDataType?: string }) => {
     if (reference.guid !== undefined && guidToString(reference.guid) === variableId) {
       types.push(data.resolvedDataType)
     }
   }
-  for (const entry of variableConsumptionEntries(effectiveFigmaRawNodeFields(node))) {
-    visitVariableReferences(entry.variableData, collect)
+  for (const source of sources) {
+    for (const entry of variableConsumptionEntries(source)) {
+      visitVariableReferences(entry.variableData, collect)
+    }
   }
   return types.find(isVariableType)
 }
@@ -219,7 +289,9 @@ function boundVariable(
   if (held) {
     return held
   }
-  const type = archivedVariableType(node, variableId) ?? singleTypeOfField(field)
+  const type =
+    archivedVariableType([effectiveFigmaRawNodeFields(node)], variableId) ??
+    singleTypeOfField(field)
   return type && { id: variableId, type }
 }
 
@@ -258,18 +330,50 @@ const TEXT_RUN_BINDING_FIELDS_INVERSE: Partial<Record<string, TextBindableField>
   invert(TEXT_RUN_BINDING_FIELDS)
 
 /** The entries a range of characters' bindings are written with, in its style override. */
+/** The type each text run field's variable holds; a face bound by weight shows in the record. */
+const TEXT_RUN_FIELD_TYPES: Readonly<Record<keyof typeof TEXT_RUN_BINDING_FIELDS, VariableType>> = {
+  fontFamily: 'STRING',
+  fontStyle: 'STRING',
+  fontSize: 'FLOAT',
+  letterSpacing: 'FLOAT',
+  lineHeight: 'FLOAT',
+  paragraphSpacing: 'FLOAT',
+  paragraphIndent: 'FLOAT'
+}
+
+export function isTextRunBindingField(
+  field: string
+): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
+  return Object.hasOwn(TEXT_RUN_BINDING_FIELDS, field)
+}
+
+/**
+ * The style overrides of the text a layer was read with. They stay in its record after the text
+ * is rewritten, and name the type of each variable its ranges bound.
+ */
+function savedTextRuns(node: SceneNode): VariableConsumptionSource[] {
+  const textData = node.source.fig.rawNodeFields.textData
+  const table = isPlainObject(textData) ? textData.styleOverrideTable : undefined
+  return Array.isArray(table) ? table.filter(isPlainObject) : []
+}
+
+/**
+ * A range's bindings as Figma writes them. A variable the file does not hold, such as one of a
+ * library, keeps its binding with the type the record saved or the field holds.
+ */
 export function textRunVariableEntries(
+  node: SceneNode,
   bound: TextBoundVariables,
   graph: SceneGraph,
   ids?: Map<string, GUID>
 ): VariableConsumptionEntry[] {
   return Object.entries(bound).flatMap(([field, variableId]) => {
-    const variableField = (TEXT_RUN_BINDING_FIELDS as Partial<Record<string, string>>)[field]
-    const variable = variableId ? graph.variables.get(variableId) : undefined
-    if (!variableField || !variable) {
-      return []
+    if (!variableId || !isTextRunBindingField(field)) return []
+    const variable = graph.variables.get(variableId) ?? {
+      id: variableId,
+      type: archivedVariableType(savedTextRuns(node), variableId) ?? TEXT_RUN_FIELD_TYPES[field]
     }
-    return [consumptionEntry(variableField, variable, graph, ids)]
+    return [consumptionEntry(TEXT_RUN_BINDING_FIELDS[field], variable, graph, ids)]
   })
 }
 
@@ -335,22 +439,7 @@ function consumptionEntry(
   }
   if (variable.type !== 'FLOAT' || (!expression && multiplier === 1))
     return { variableField, variableData: alias }
-  return {
-    variableField,
-    variableData: {
-      dataType: 'EXPRESSION',
-      resolvedDataType: 'FLOAT',
-      value: {
-        expressionValue: {
-          expressionFunction: 'MULTIPLY',
-          expressionArguments: [
-            { dataType: 'FLOAT', resolvedDataType: 'FLOAT', value: { floatValue: multiplier } },
-            alias
-          ]
-        }
-      }
-    }
-  }
+  return { variableField, variableData: multipliedVariableData(alias, multiplier) }
 }
 
 function numericBindingUnit(field: string, distanceScale: number): number {
@@ -426,8 +515,9 @@ export function resolveVariableConsumptionEntry(
     ? VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     : undefined
   if (!field) return undefined
-  const expression = linearVariableExpression(entry.variableData)
-  if (entry.variableData?.value?.expressionValue && !expression?.reference)
+  const data = staticVariableData(entry.variableData)
+  const expression = linearVariableExpression(data)
+  if (data?.value?.expressionValue && !expression?.reference)
     throw new Error('Variable expression must contain one alias')
   const guid = expression?.reference?.guid
   return guid
@@ -436,7 +526,7 @@ export function resolveVariableConsumptionEntry(
 }
 
 export function sourceVariableBindingScales(
-  source: VariableConsumptionSource
+  source: VariableConsumptionSource & { effects?: readonly KiwiEffect[] }
 ): Record<string, number> {
   const scales: Record<string, number> = {}
   for (const entry of variableConsumptionEntries(source)) {
@@ -446,7 +536,7 @@ export function sourceVariableBindingScales(
         binding.multiplier * (binding.field === 'opacity' ? OPACITY_UNIT_PER_PERCENT : 1)
     }
   }
-  return scales
+  return { ...scales, ...effectBindingScalesFromKiwi(source.effects) }
 }
 
 /** Omit identity conversions: most unscaled scopes need only percentage opacity units. */

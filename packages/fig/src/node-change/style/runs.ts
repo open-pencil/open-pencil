@@ -9,11 +9,13 @@ import type {
   StyleRun,
   TextCase
 } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 
 import { convertFontFeatures } from '../font/features'
 import { savedFace } from '../font/style'
 import { convertFontVariations } from '../font/variations'
 import { convertFills } from '../paint'
+import { readNodeChangePluginData } from '../plugin-data'
 import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../text/values'
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
@@ -40,10 +42,20 @@ export function importHyperlink(value: unknown): HyperlinkTarget | undefined {
  * What a range refers to beyond its look: its case, link, styles, and bindings. A style the
  * text uses itself is the range's own only when the range names another.
  */
+/** The colour variables a range's own fills are bound to, as a layer's paints carry them. */
+function rangePaintBindings(override: NodeChange): Record<string, string> {
+  const bound: Record<string, string> = {}
+  override.fillPaints?.forEach((paint, index) => {
+    const guid = paint.colorVar?.value?.alias?.guid
+    if (guid) bound[`fills/${index}/color`] = guidToString(guid)
+  })
+  return bound
+}
+
 function applyRangeReferences(
   style: CharacterStyleOverride,
   override: NodeChange,
-  text: Pick<NodeChange, 'styleIdForText' | 'styleIdForFill'>
+  text: Pick<NodeChange, 'styleIdForText' | 'styleIdForFill' | 'pluginData'>
 ): void {
   if (TEXT_CASES.has(override.textCase)) style.textCase = override.textCase as TextCase
   const hyperlink = importHyperlink(override.hyperlink)
@@ -56,7 +68,14 @@ function applyRangeReferences(
     const id = styleRefId(override[field])
     if (id !== styleRefId(text[field])) style[key] = id
   }
-  const boundVariables = textRunVariableBindings(override)
+  const boundVariables = {
+    // Bindings Figma has no field for, which OpenPencil keeps on the text's own record.
+    ...readNodeChangePluginData(text, OPEN_PENCIL_PLUGIN_DATA.textRunBindings)?.[
+      String(override.styleID)
+    ],
+    ...textRunVariableBindings(override),
+    ...rangePaintBindings(override)
+  }
   if (!isEmptyObject(boundVariables)) style.boundVariables = boundVariables
 }
 

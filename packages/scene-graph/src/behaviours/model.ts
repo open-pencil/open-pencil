@@ -145,6 +145,27 @@ export function missingBindings(
   return [...values, ...parts, ...states]
 }
 
+/**
+ * Optional parts the contract recommends that are unbound, or bound to a slot the component no
+ * longer has, by part id: a dialog without a title. Unlike `missingBindings`, the behaviour
+ * works without them.
+ */
+export function recommendedBindings(
+  graph: SceneGraph,
+  owner: SceneNode,
+  behaviour: Behaviour
+): string[] {
+  const slots = new Set(
+    behaviourProperties(graph, owner)
+      .filter((definition) => definition.type === 'SLOT')
+      .map((definition) => definition.id)
+  )
+  return behaviourContract(behaviour.kind)
+    .parts.filter((part) => part.recommended)
+    .filter((part) => !slots.has(partBinding(behaviour, part.id) ?? ''))
+    .map((part) => part.id)
+}
+
 /** Variant value names that usually mean each interaction state, compared case-insensitively. */
 const STATE_NAMES: Record<InteractionState, readonly string[]> = {
   rest: ['default', 'rest', 'idle', 'normal', 'enabled'],

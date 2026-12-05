@@ -29,8 +29,10 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 - [Outil plume](./pen-tool) — dessiner des tracés avec des segments droits et courbes
 - [Édition vectorielle](./vector-edit) — modifier les points et les courbes d’un tracé, et combiner des formes
 - [Édition de texte](./text-editing) — ajouter du texte et le mettre en forme
+- [Spécifications](./specs) — documentation de design en Markdown sur le canevas, avec des composants et des variables vivants
 - [Icônes](./icons) — insérer des icônes issues de jeux open source et des SF Symbols, puis les remplacer ou les recolorer
 - [Photos](./photos) — remplir un calque avec une photo libre de droits
+- [Animation](./motion) — animer les calques d'un cadre sur une timeline, et emporter l'animation dans Figma et dans le code
 
 ## Créer un design system
 
@@ -49,6 +51,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 
 - [Vérifier les designs](./checking-designs) — repérer le texte difficile à lire, les commandes trop petites pour être touchées et les couleurs qui devraient utiliser une variable
 - [Exportation](./exporting) — images, PDF, diapositives et copie vers d’autres applications
+- [Diapositives](./slides) — créer une présentation, l’animer et la présenter avec des notes
 - [Collaboration](./collaboration) — modifier un fichier à plusieurs
 - [OpenPencil Cloud](/cloud/) — des fichiers sur OpenPencil Cloud ou sur le serveur de votre équipe
 - [Stockage cloud](./cloud-storage) — des fichiers et des bibliothèques dans votre propre bucket compatible S3
@@ -56,7 +59,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 ## À propos d’OpenPencil
 
 - [Fonctionnalités](/fr/overview/features) — ce que fait OpenPencil
-- [Comparaison](/fr/overview/comparison) — comment il se compare aux autres outils de design
+- [Comparaison](/fr/overview/comparison/) — comment il se compare aux autres outils de design
 - [Confidentialité](/fr/overview/privacy) — ce qu’OpenPencil envoie sur le réseau, et comment le désactiver
 
 ## Référence

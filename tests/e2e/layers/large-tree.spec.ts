@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test'
-
+import { test, expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 const NODE_COUNT = 5000

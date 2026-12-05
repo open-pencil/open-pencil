@@ -2,6 +2,7 @@ import type { EnrollmentStatus } from '#cloud/admin/enrollment/service'
 import type {
   CloudSignInMethod,
   CommentEmailSetting,
+  DocumentCredit,
   DocumentPermission,
   WorkspaceRole
 } from '#cloud/contract'
@@ -14,6 +15,8 @@ import type * as OAuth from '#cloud/server/oauth/tables'
 import type { UsageTables } from '#cloud/server/usage/tables'
 import type { Account, Session } from 'better-auth'
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely'
+
+import type { DocumentVersionTable } from './document-version'
 
 export type TimestampColumn = ColumnType<Date, Date | string | undefined, Date | string | null>
 
@@ -94,6 +97,10 @@ export interface DocumentTable {
   name: string
   /** What the file is, in a few sentences, for the community gallery; see migration 020. */
   description: Generated<string | null>
+  /** The SPDX license it is shared under; see migration 025. */
+  license: Generated<string | null>
+  /** The works it credits; see migration 025. Written as JSON text, not a Postgres array. */
+  credits: ColumnType<DocumentCredit[] | null, string | null | undefined, string | null>
   /** A design or a board; see migration 027. */
   kind: Generated<'design' | 'board' | 'slides'>
   currentRevisionId: string | null
@@ -237,19 +244,7 @@ export interface RevisionImageTable {
 }
 
 /** A revision kept in the document's history; see migration 021. */
-export interface DocumentVersionTable {
-  id: string
-  documentId: string
-  revisionId: string
-  kind: 'checkpoint' | 'named'
-  name: string | null
-  description: string | null
-  createdBy: string
-  restoredFromVersionId: string | null
-  createdAt: TimestampColumn
-}
-
-export type UploadKind = 'revision' | 'image'
+export type UploadKind = 'revision' | 'image' | 'library'
 
 export interface UploadTable {
   id: string
@@ -315,7 +310,7 @@ export interface PasskeyTable {
   name: string | null
   publicKey: string
   userId: string
-  credentialID: string
+  credentialId: string
   counter: number
   deviceType: string
   backedUp: boolean
@@ -585,6 +580,7 @@ export type NewWorkspace = Insertable<WorkspaceTable>
 export type WorkspaceUpdate = Updateable<WorkspaceTable>
 export type Document = Selectable<DocumentTable>
 export type NewDocument = Insertable<DocumentTable>
+export type DocumentUpdate = Updateable<DocumentTable>
 export type DocumentRevision = Selectable<DocumentRevisionTable>
 export type DocumentVersion = Selectable<DocumentVersionTable>
 export type NewDocumentRevision = Insertable<DocumentRevisionTable>
@@ -598,3 +594,5 @@ export type StorageObject = Selectable<StorageObjectTable>
 export type NewStorageObject = Insertable<StorageObjectTable>
 export type Upload = Selectable<UploadTable>
 export type NewUpload = Insertable<UploadTable>
+
+export type { DocumentVersionTable } from './document-version'

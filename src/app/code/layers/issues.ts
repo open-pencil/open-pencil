@@ -50,7 +50,9 @@ function designJSXProps(issue: DesignIssue): readonly string[] {
 const CLASS_PROPS: Record<Exclude<CodeSource, 'design-jsx'>, readonly string[]> = {
   'html-css': ['class'],
   vue: ['class'],
-  react: ['className']
+  react: ['className'],
+  // A spec's Markdown links no layers, so no issue is underlined in it.
+  markdown: []
 }
 
 /**

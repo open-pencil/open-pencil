@@ -2,7 +2,6 @@ import { variantSet } from '#fig/document/component/links'
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
 import { effectiveFigmaRawNodeFields, effectiveFigmaSourcePayload } from '#fig/source-metadata'
 /* eslint-disable max-lines */
-import { bytesToHex } from '@noble/hashes/utils.js'
 import { compact } from 'es-toolkit/array'
 
 import type { Effect as KiwiEffect, NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -20,6 +19,7 @@ import {
   DEFAULT_STROKE_WEIGHT
 } from '@open-pencil/scene-graph/constants'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import {
   layoutGridAlignment,
   layoutGridColor,
@@ -31,8 +31,15 @@ import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-grap
 import type { GUID, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import type { FigBlobTable } from '../blobs'
 import { exportCanvasGuides } from '../canvas-guides'
-import { instanceExportAddress, snapshotInstanceGeometry } from '../instance/geometry'
+import {
+  derivedOutlines,
+  instanceExportAddress,
+  snapshotInstanceGeometry
+} from '../instance/geometry'
+import { serializeMotionPresets } from '../motion/presets/write'
+import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
 import {
   applyExportSettingsPluginData,
@@ -69,6 +76,7 @@ import { writeOwnInstanceName } from './instance-name'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
 import { exportedNode } from './resolved-bindings'
+import { shaderEffectFrameRecord, withShaderEffectPlacement } from './shader-effects'
 import { hiddenSlotAssignments, slotDefinitionFields } from './slots'
 import { serializeText } from './text'
 import { applyVariableModes } from './variable-modes'
@@ -175,7 +183,7 @@ function isPropRefVariableMapEntry(value: unknown): boolean {
 
 function materializeSafeVariableMap(
   value: unknown,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   options: MaterializeFigmaPayloadOptions,
   predicate: (value: unknown) => boolean
 ): unknown {
@@ -186,25 +194,16 @@ function materializeSafeVariableMap(
 }
 
 interface MaterializeFigmaPayloadOptions {
-  blobIndexByHex?: Map<string, number>
   includePaintVariables?: boolean
   includeVariableMaps?: boolean
 }
 
 function materializeFigmaBlob(
   value: { __openPencilFigmaBlob?: Uint8Array | Record<string, number> },
-  blobs: Uint8Array[],
-  options: MaterializeFigmaPayloadOptions
+  blobs: FigBlobTable
 ): number {
   const blob = value.__openPencilFigmaBlob
-  const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(Object.values(blob ?? {}))
-  const key = bytesToHex(bytes)
-  const existing = options.blobIndexByHex?.get(key)
-  if (existing !== undefined) return existing
-  const index = blobs.length
-  blobs.push(bytes)
-  options.blobIndexByHex?.set(key, index)
-  return index
+  return blobs.add(blob instanceof Uint8Array ? blob : new Uint8Array(Object.values(blob ?? {})))
 }
 
 function normalizeFigmaPayloadValue(key: string, value: unknown): unknown {
@@ -223,7 +222,7 @@ function normalizeFigmaPayloadValue(key: string, value: unknown): unknown {
 
 function materializeFigmaPayload(
   value: unknown,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   options: MaterializeFigmaPayloadOptions = {}
 ): unknown {
   if (value instanceof Uint8Array) return value
@@ -233,8 +232,7 @@ function materializeFigmaPayload(
   if ('__openPencilFigmaBlob' in value) {
     return materializeFigmaBlob(
       value as { __openPencilFigmaBlob?: Uint8Array | Record<string, number> },
-      blobs,
-      options
+      blobs
     )
   }
 
@@ -361,7 +359,6 @@ function applyRawFigmaNodeFields(
 ): void {
   const rawFields = writableRawFields(context, node)
   const materialized = materializeFigmaPayload(rawFields, context.blobs, {
-    blobIndexByHex: context.blobIndexByHex,
     includePaintVariables: true,
     includeVariableMaps: true
   }) as Partial<KiwiNodeChange>
@@ -405,6 +402,25 @@ function applyRawFigmaNodeFields(
   }
 }
 
+/**
+ * Where a main component kept for its instances sat, as Figma's "Restore main component" reads
+ * it. A layer deleted since keeps the GUID it was saved under.
+ */
+function applyDeletedFrom(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  localIdCounter: { value: number }
+): void {
+  if (node.deletedFrom.length === 0) return
+  nc.ancestorPathBeforeDeletion = node.deletedFrom.flatMap((id) => {
+    const guid = context.graph.getNode(id)
+      ? getOrCreateNodeGuid(context, id, localIdCounter)
+      : parseGuidOrNull(id)
+    return guid ? [guid] : []
+  })
+}
+
 function applyInstancePayload(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
@@ -424,7 +440,6 @@ function applyInstancePayload(
       appendAll(
         symbolOverrides,
         materializeFigmaPayload(node.source.fig.symbolOverrides, context.blobs, {
-          blobIndexByHex: context.blobIndexByHex,
           includePaintVariables: true,
           includeVariableMaps: true
         }) as KiwiSymbolOverridePayload[]
@@ -459,7 +474,6 @@ function applyInstancePayload(
       node.source.fig.componentPropAssignments,
       context.blobs,
       {
-        blobIndexByHex: context.blobIndexByHex,
         includePaintVariables: true,
         includeVariableMaps: true
       }
@@ -469,7 +483,6 @@ function applyInstancePayload(
     node.source.fig.derivedSymbolData,
     context.blobs,
     {
-      blobIndexByHex: context.blobIndexByHex,
       includePaintVariables: true,
       includeVariableMaps: true
     }
@@ -479,7 +492,13 @@ function applyInstancePayload(
     node,
     instanceGuidResolver(context, localIdCounter),
     retainedGeometry,
-    (target) => ({ size: exportNodeSize(target), transform: exportNodeTransform(context, target) })
+    (target) => ({
+      size: exportNodeSize(target),
+      transform: exportNodeTransform(context, target),
+      ...derivedOutlines(context.graph, target, (bytes) =>
+        materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs)
+      )
+    })
   )
   if (node.source.fig.derivedSymbolDataLayoutVersion != null) {
     nc.derivedSymbolDataLayoutVersion = node.source.fig.derivedSymbolDataLayoutVersion
@@ -843,7 +862,6 @@ function withUnmodeledRawEffects(
   if (!Array.isArray(raw)) return effects
   const recorded = (
     materializeFigmaPayload({ effects: raw }, context.blobs, {
-      blobIndexByHex: context.blobIndexByHex,
       includePaintVariables: true
     }) as Partial<KiwiNodeChange>
   ).effects
@@ -1009,7 +1027,20 @@ function exportedChildren(node: SceneNode, context: SceneNodeToKiwiContext): Sce
   }
   return context.graph
     .getChildren(node.id)
-    .filter((child) => !child.internalOnly && child.sharedStyleType === null)
+    .filter(
+      (child) =>
+        !child.internalOnly &&
+        child.sharedStyleType === null &&
+        !isUnusedDeletedComponent(context.graph, child)
+    )
+}
+
+/**
+ * A deleted main component kept for its instances that none uses any more: a save leaves it out,
+ * as Figma's does.
+ */
+export function isUnusedDeletedComponent(graph: SceneGraph, node: SceneNode): boolean {
+  return node.deletedFrom.length > 0 && unusedKeptComponents(graph).has(node.id)
 }
 
 /** Stroke geometry and lock state, which a layer's record and its instance claims both write. */
@@ -1057,7 +1088,7 @@ export function sceneNodeToKiwiWithContext(
   localIdCounter: { value: number },
   context: SceneNodeToKiwiContext
 ): KiwiNodeChange[] {
-  const node = nodeToSerialize(context, source)
+  const node = withShaderEffectPlacement(nodeToSerialize(context, source))
   const guid = getOrCreateNodeGuid(context, node.id, localIdCounter) ?? {
     sessionID: 1,
     localID: localIdCounter.value++
@@ -1090,11 +1121,14 @@ export function sceneNodeToKiwiWithContext(
   applyNodeStateProps(node, nc)
   applyNodeVisualProps(context, node, nc)
   applyComponentMetadata(context, node, nc, localIdCounter)
+  applyDeletedFrom(context, node, nc, localIdCounter)
   applyInstancePayload(context, node, nc, localIdCounter)
   if (node.type === 'COMPONENT_SET') {
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
     applyStateGroup(context, node, nc)
   }
+  if (node.type === 'SPEC')
+    node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
   if (nc.type === 'CANVAS') nc.pageType = 'DESIGN'
   if (node.type === 'BOOLEAN_OPERATION')
     nc.booleanOperation = toKiwiBooleanOperation(node.booleanOperation)
@@ -1107,6 +1141,9 @@ export function sceneNodeToKiwiWithContext(
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)
   applyRawFigmaNodeFields(context, node, nc)
+  serializeKeyframeTracks(context, node, nc, localIdCounter)
+  serializeMotionPresets(context, node, nc, localIdCounter)
+  serializeMotionTimeline(node, nc)
   applyVariableModes(context, node, nc)
 
   applyExportSettingsPluginData(node)
@@ -1120,6 +1157,14 @@ export function sceneNodeToKiwiWithContext(
     nc.pluginRelaunchData = serializePluginRelaunchData(node.pluginRelaunchData)
   }
 
+  // The frame standing in for the layer makes it transparent before a generated frame copies it.
+  const frame = shaderEffectFrameRecord(
+    context,
+    node,
+    nc,
+    () => nextSiblingOrderKey(context, node, childIndex),
+    localIdCounter
+  )
   const result: KiwiNodeChange[] = [generatedFrameRecord(context, node, nc) ?? nc]
   const children = exportedChildren(node, context)
   for (let i = 0; i < children.length; i++) {
@@ -1127,5 +1172,20 @@ export function sceneNodeToKiwiWithContext(
     for (const record of context.sceneNodeToKiwi(children[i], guid, i, localIdCounter, context))
       result.push(record)
   }
+  if (frame) result.push(frame)
   return result
+}
+
+/** The order key of the layer just above `node`, which a record placed above it goes below. */
+function nextSiblingOrderKey(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  childIndex: number
+): string | null {
+  const siblings = node.parentId
+    ? context.graph.getChildren(node.parentId).filter((child) => !child.internalOnly)
+    : []
+  const at = siblings.findIndex((sibling) => sibling.id === node.id)
+  const next = at === -1 ? undefined : siblings[at + 1]
+  return next ? exportOrderKey(context, next, childIndex + 1) : null
 }

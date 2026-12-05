@@ -1,10 +1,11 @@
 import { compact, isEqual } from 'es-toolkit'
 import { toRaw } from 'vue'
 
-import type { Editor } from '@open-pencil/core'
+import { getNodeEditCapability, type Editor } from '@open-pencil/core'
 import { ROTATION_SNAP_DEGREES } from '@open-pencil/core/constants'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
-import { computeAllLayouts } from '@open-pencil/core/layout'
+import { computeLayoutsAround } from '@open-pencil/core/layout'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import { placeRotatedAbout, selectionPlacement } from '@open-pencil/scene-graph/coordinate'
 import { layerRotates } from '@open-pencil/scene-graph/generated'
 
@@ -22,6 +23,15 @@ function normalizeRotation(angle: number) {
   return ((((angle + 180) % 360) + 360) % 360) - 180
 }
 
+function editable(editor: Editor, nodeId: string) {
+  return getNodeEditCapability(editor.graph, nodeId).editable
+}
+
+function turnsByHand(editor: Editor, node: SceneNode) {
+  // FigJam keeps sticky notes upright, and a connector follows its ends.
+  return !node.locked && layerRotates(node) && editable(editor, node.id)
+}
+
 export function tryStartRotation(
   editor: Editor,
   setDrag: SetDrag,
@@ -32,8 +42,7 @@ export function tryStartRotation(
   if (editor.state.selectedIds.size !== 1) return false
   const id = [...editor.state.selectedIds][0]
   const node = editor.graph.getNode(id)
-  // FigJam keeps sticky notes upright, and a connector follows its ends.
-  if (!node || node.locked || !layerRotates(node)) return false
+  if (!node || !turnsByHand(editor, node)) return false
 
   const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
   const center = geometry.rotationOrigin(node)
@@ -94,8 +103,7 @@ function tryStartSelectionRotation(
   const members = compact(
     [...editor.state.selectedIds].map((id) => {
       const node = editor.graph.getNode(id)
-      // FigJam keeps sticky notes upright, and a connector follows its ends.
-      if (!node || node.locked || !layerRotates(node)) return undefined
+      if (!node || !turnsByHand(editor, node)) return undefined
       return { nodeId: id, placement: selectionPlacement(node, editor.graph) }
     })
   )
@@ -103,7 +111,7 @@ function tryStartSelectionRotation(
   const centerX = box.x + box.width / 2
   const centerY = box.y + box.height / 2
   const startAngle = Math.atan2(cy - centerY, cx - centerX) * (180 / Math.PI)
-  setDrag({ type: 'rotate-selection', centerX, centerY, startAngle, members })
+  setDrag({ type: 'rotate-selection', centerX, centerY, startAngle, members, preview: null })
   return true
 }
 
@@ -123,20 +131,37 @@ export function handleSelectionRotateMove(
   let delta = normalizeRotation(currentAngle - d.startAngle)
   if (shiftKey) delta = Math.round(delta / ROTATION_SNAP_DEGREES) * ROTATION_SNAP_DEGREES
   const pivot = { x: d.centerX, y: d.centerY }
-  for (const { nodeId, placement } of d.members) {
-    editor.graph.updateNodePreview(nodeId, placeRotatedAbout(placement, pivot, delta))
+  const members = d.members.filter(({ nodeId }) => editable(editor, nodeId))
+  previewFromStart(editor, d).updateWith(
+    members.map(({ nodeId }) => nodeId),
+    () => {
+      for (const { nodeId, placement } of members) {
+        editor.graph.updateNode(nodeId, placeRotatedAbout(placement, pivot, delta))
+      }
+      layOutAutoLayoutParents(editor, members)
+    }
+  )
+}
+
+function previewFromStart(editor: Editor, d: DragRotateSelection) {
+  if (d.preview && !d.preview.closed) {
+    d.preview.reset()
+    return d.preview
   }
-  // An auto layout places its turned children again, as the commit's layout will, and Figma's.
-  for (const parentId of autoLayoutParents(editor, d)) {
-    editor.graph.runPreviewUpdates(() => computeAllLayouts(editor.graph, parentId))
+  d.preview = editor.beginNodePreview('Rotate')
+  return d.preview
+}
+
+function layOutAutoLayoutParents(editor: Editor, members: DragRotateSelection['members']) {
+  for (const parentId of autoLayoutParents(editor, members)) {
+    computeLayoutsAround(editor.graph, parentId)
   }
-  editor.requestRepaint()
 }
 
 /** The auto layout frames that place some of the turning layers. */
-function autoLayoutParents(editor: Editor, d: DragRotateSelection): Set<string> {
+function autoLayoutParents(editor: Editor, members: DragRotateSelection['members']) {
   const parents = new Set<string>()
-  for (const { placement } of d.members) {
+  for (const { placement } of members) {
     const parentId = placement.node.parentId
     const parent = parentId ? editor.graph.getNode(parentId) : undefined
     if (parent && parent.layoutMode !== 'NONE' && placement.node.layoutPositioning !== 'ABSOLUTE') {
@@ -146,8 +171,8 @@ function autoLayoutParents(editor: Editor, d: DragRotateSelection): Set<string> 
   return parents
 }
 
-function startingPlace({ placement }: DragRotateSelection['members'][number]) {
-  const { x, y, rotation } = placement.node
+function placeOf(node: SceneNode) {
+  const { x, y, rotation } = node
   return { x, y, rotation }
 }
 
@@ -156,17 +181,18 @@ export function commitSelectionRotation(editor: Editor, dragState: DragRotateSel
   const d = toRaw(dragState)
   const finals = d.members.map((member) => {
     const node = editor.graph.getNode(member.nodeId)
-    return node ? { member, final: { x: node.x, y: node.y, rotation: node.rotation } } : null
+    return node ? { member, final: placeOf(node) } : null
   })
   const turned = compact(finals).filter(
-    ({ member, final }) => !isEqual(final, startingPlace(member))
+    ({ member, final }) =>
+      editable(editor, member.nodeId) && !isEqual(final, placeOf(member.placement.node))
   )
-  if (turned.length === 0) return
+  d.preview?.cancel()
+  if (turned.length === 0) {
+    return
+  }
   editor.undo.runBatch('Rotate', () => {
-    for (const { member, final } of turned) {
-      editor.graph.updateNodePreview(member.nodeId, startingPlace(member))
-      editor.updateNodeWithUndo(member.nodeId, final, 'Rotate')
-    }
+    editor.turnNodes(new Map(turned.map(({ member, final }) => [member.nodeId, final])))
     const parentIds = compact(
       turned.map(({ member }) => editor.graph.getNode(member.nodeId)?.parentId)
     )
@@ -179,10 +205,7 @@ export function cancelRotationDrag(editor: Editor, dragState: DragState | null) 
   if (dragState?.type === 'rotate') {
     if (editor.state.rotationPreview?.nodeId === dragState.nodeId) editor.setRotationPreview(null)
   } else if (dragState?.type === 'rotate-selection') {
-    for (const member of toRaw(dragState).members) {
-      editor.graph.updateNodePreview(member.nodeId, startingPlace(member))
-    }
-    editor.requestRepaint()
+    toRaw(dragState).preview?.cancel()
   }
 }
 
@@ -193,9 +216,10 @@ export function commitRotationDrag(editor: Editor, d: DragRotate | DragRotateSel
     return
   }
   const preview = editor.state.rotationPreview
-  if (preview?.nodeId === d.nodeId && preview.angle !== d.origRotation) {
-    editor.updateNode(d.nodeId, { rotation: preview.angle })
-    editor.commitRotation(d.nodeId, d.origRotation)
+  const lands =
+    preview?.nodeId === d.nodeId && preview.angle !== d.origRotation && editable(editor, d.nodeId)
+  if (lands) {
+    editor.updateNodeWithUndo(d.nodeId, { rotation: preview.angle }, 'Rotate')
   }
   if (editor.state.rotationPreview === preview) editor.setRotationPreview(null)
 }

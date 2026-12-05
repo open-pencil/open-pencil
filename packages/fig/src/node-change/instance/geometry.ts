@@ -6,7 +6,42 @@ import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 
+import { toKiwiWindingRule } from '../vector/geometry'
+
 type ResolveGuid = (id: string) => GUID | undefined
+
+type DerivedGeometry = Pick<
+  DerivedSymbolOverride,
+  'size' | 'transform' | 'fillGeometry' | 'strokeGeometry'
+>
+
+type Outlines = Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'>
+
+/**
+ * The occurrence's own outlines, as Figma saves them in derived data: a layer an instance
+ * resizes or strokes differently draws these, not its component's. A reader that finds none
+ * falls back to the component layer's outlines, so an outline an edit cleared is written as an
+ * empty list, and one neither layer has is `undefined`, which drops an outline retained from the
+ * opened file.
+ */
+export function derivedOutlines(
+  graph: SceneGraph,
+  node: SceneNode,
+  addBlob: (bytes: Uint8Array) => number
+): Outlines {
+  const owner = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
+  const sourceId = owner ? sourceOf(owner, node) : null
+  const source = sourceId ? graph.getNode(sourceId) : undefined
+  const outline = (field: keyof Outlines) => {
+    if (node[field].length > 0)
+      return node[field].map((path) => ({
+        windingRule: toKiwiWindingRule(path.windingRule),
+        commandsBlob: addBlob(path.commandsBlob)
+      }))
+    return source?.[field].length ? [] : undefined
+  }
+  return { fillGeometry: outline('fillGeometry'), strokeGeometry: outline('strokeGeometry') }
+}
 
 export function instanceExportAddress(
   graph: SceneGraph,
@@ -67,7 +102,7 @@ export function snapshotInstanceGeometry(
   owner: SceneNode,
   resolveGuid: ResolveGuid,
   retained: DerivedSymbolOverride[],
-  geometry: (node: SceneNode) => Pick<DerivedSymbolOverride, 'size' | 'transform'>
+  geometry: (node: SceneNode) => DerivedGeometry
 ): DerivedSymbolOverride[] {
   const key = (path: GUID[]) => path.map((guid) => `${guid.sessionID}:${guid.localID}`).join('/')
   const entries = new Map<string, DerivedSymbolOverride>()
@@ -90,7 +125,10 @@ export function snapshotInstanceGeometry(
       if (visited.has(id))
         throw new Error(`Ambiguous instance geometry address ${id} under ${owner.id}`)
       visited.add(id)
-      entries.set(id, { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) })
+      const entry = { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) }
+      if (entry.fillGeometry === undefined) delete entry.fillGeometry
+      if (entry.strokeGeometry === undefined) delete entry.strokeGeometry
+      entries.set(id, entry)
       // Slot content the instance owns is written as its own records, not as derived data.
       if (!ownsSlotContent(graph, child)) visit(child)
     }

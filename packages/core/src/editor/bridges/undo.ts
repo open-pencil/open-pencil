@@ -19,7 +19,6 @@ export function createUndoBridge(
     commitDuplicateMove: undoActions.commitDuplicateMove,
     commitResize: undoActions.commitResize,
     commitGroupResize: undoActions.commitGroupResize,
-    commitRotation: undoActions.commitRotation,
     commitNodeUpdate: undoActions.commitNodeUpdate,
     undoAction: () => {
       flushPending()

@@ -7,7 +7,10 @@ import { fromUint8Array } from 'js-base64'
 import { createCloudAPIClient } from '@open-pencil/cloud/client'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { StorageRevisionConflictError } from '@/app/integrations/storage'
+import {
+  StorageDocumentInTrashError,
+  StorageRevisionConflictError
+} from '@/app/integrations/storage'
 import { createCloudStorageAdapter } from '@/app/integrations/storage/cloud/adapter'
 
 const WORKSPACE = '0b5a4e0a-2d1c-4d6e-9f1a-6b2c3d4e5f60'
@@ -31,6 +34,8 @@ function cloudServer() {
     images?: Image[]
   }
   const documents = new Map<string, Doc>()
+  /** Ids of documents in Trash: out of the listing, and taken. */
+  const trashed = new Set<string>()
   const objects = new Map<string, Uint8Array>()
   let fullReads = 0
   let cancelledReads = 0
@@ -72,6 +77,7 @@ function cloudServer() {
       documentsPath,
       (_match, body) => {
         const id = String(body.id)
+        if (trashed.has(id)) return json({ error: { code: 'document_in_trash' } }, 409)
         const doc = { name: String(body.name), revision: null, version: 0 }
         documents.set(id, doc)
         return json({ document: summary(id, doc) }, 201)
@@ -277,6 +283,11 @@ function cloudServer() {
     client,
     objectFetch,
     saveElsewhere,
+    /** Someone moves the document to Trash, before it was ever saved or after. */
+    moveToTrash(id: string) {
+      documents.delete(id)
+      trashed.add(id)
+    },
     objects,
     /** The checksums of every image an upload was offered for. */
     imageUploads,
@@ -431,6 +442,15 @@ describe('Cloud storage adapter', () => {
       }
     )
     await expect(stale).rejects.toBeInstanceOf(StorageRevisionConflictError)
+  })
+
+  test('waits for a restore when its file was moved to Trash before the first save', async () => {
+    const server = cloudServer()
+    const storage = adapter(server)
+    const id = crypto.randomUUID()
+    server.moveToTrash(id)
+    const save = storage.putDocument(id, new Uint8Array([1]), { name: 'Doc', updatedAt: '' })
+    await expect(save).rejects.toBeInstanceOf(StorageDocumentInTrashError)
   })
 
   test('rejects bytes that do not match what the server stored', async () => {

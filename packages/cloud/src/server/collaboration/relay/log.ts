@@ -1,5 +1,3 @@
-import { sumBy } from 'es-toolkit'
-
 import type { CollaborationRoomIdentity, CollaborationStateStore } from './persistence'
 import { roomStateFromSaved, savedState, savedUpdates, type RoomState } from './state'
 
@@ -57,26 +55,28 @@ export async function openRoomLog(
   let saving: Promise<void> = Promise.resolve()
 
   async function write(closing: boolean) {
-    const share = snapshotBytes * LOG_SHARE
-    const unfolded = loggedBytes + sumBy(pending, (update) => update.byteLength)
-    const compact =
-      compactNext ||
-      loggedCount >= limits.updates ||
-      loggedBytes >= Math.max(limits.bytes, share) ||
-      (closing && unfolded > 0 && unfolded >= share)
     // Updates that arrive while this save is in flight go to the next one, as does a compaction
     // asked for meanwhile; a failed save asks for one again.
     const batch = pending
+    const asked = compactNext || loggedCount >= limits.updates
     pending = []
     compactNext = false
+    // The row this save would log, measured as stored, so a large save, such as an editor's whole
+    // document on joining an empty room, becomes the snapshot instead of a row every load reads.
+    const update = !asked && batch.length > 0 ? savedUpdates(batch) : null
+    const share = snapshotBytes * LOG_SHARE
+    const unfolded = loggedBytes + (update?.byteLength ?? 0)
+    const compact =
+      asked ||
+      (unfolded > 0 && unfolded >= Math.max(limits.bytes, share)) ||
+      (closing && unfolded > 0 && unfolded >= share)
     if (compact) {
       const snapshot = savedState(state)
       await store.compact(room, sequence, snapshot)
       snapshotBytes = snapshot.byteLength
       loggedCount = 0
       loggedBytes = 0
-    } else if (batch.length > 0) {
-      const update = savedUpdates(batch)
+    } else if (update) {
       sequence += 1
       await store.append(room, sequence, update)
       loggedCount += 1

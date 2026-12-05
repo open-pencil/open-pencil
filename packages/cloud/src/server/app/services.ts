@@ -1,11 +1,11 @@
 import { createEnrollmentService, type EnrollmentService } from '#cloud/admin'
 import type { AgentToolCall, AgentToolOutcome } from '#cloud/contract'
+import { enrollmentEmailOptions } from '#cloud/server/auth'
 import type {
   CloudAuthAdapter,
   CloudIdentityResolver,
   CloudSessionResolver
 } from '#cloud/server/auth'
-import { enrollmentEmailOptions } from '#cloud/server/auth'
 import { createBillingTokenService, createSeatNotifier } from '#cloud/server/billing'
 import { createCollaborationTicketService } from '#cloud/server/collaboration'
 import { createCommentService } from '#cloud/server/comments'
@@ -83,6 +83,8 @@ export type CloudServices = {
    * (`createAgentPairingHub`); without one, the server pairs no tabs.
    */
   callPairedTool?: (pairingId: string, call: AgentToolCall) => Promise<AgentToolOutcome>
+  /** Whether this host serves the site, whose brand icons the MCP server names; unless false, it does. */
+  servesSite?: boolean
   /**
    * Keeps work a request started running after its answer, as Workers' `waitUntil` does; without
    * it the work runs on its own, as Node lets it.

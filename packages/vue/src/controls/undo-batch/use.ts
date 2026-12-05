@@ -5,7 +5,7 @@ import type { UndoManager } from '@open-pencil/scene-graph/undo'
 
 const BATCH_IDLE_MS = 300
 
-export function useUndoBatch(undo: UndoManager, beginInteractiveEdit?: () => () => void) {
+export function useUndoBatch<C>(undo: UndoManager<C>, beginInteractiveEdit?: () => () => void) {
   let batchKey: string | null = null
   let endInteraction: (() => void) | undefined
 

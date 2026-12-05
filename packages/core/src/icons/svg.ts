@@ -1,5 +1,6 @@
 import { DOMImplementation, type Document as XMLDocument, type Element } from '@xmldom/xmldom'
 import { compact } from 'es-toolkit'
+import { find, normalize, svg } from 'property-information'
 
 import {
   dimension,
@@ -32,27 +33,6 @@ interface SVGElementInput {
 }
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
-/** The SVG attributes behind the camelCase props JSX spells them with, for each one SVG import reads. */
-const JSX_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
-  className: 'class',
-  clipPath: 'clip-path',
-  fillOpacity: 'fill-opacity',
-  fillRule: 'fill-rule',
-  fontFamily: 'font-family',
-  fontSize: 'font-size',
-  fontStyle: 'font-style',
-  fontWeight: 'font-weight',
-  letterSpacing: 'letter-spacing',
-  stopColor: 'stop-color',
-  stopOpacity: 'stop-opacity',
-  strokeLinecap: 'stroke-linecap',
-  strokeLinejoin: 'stroke-linejoin',
-  strokeOpacity: 'stroke-opacity',
-  strokeWidth: 'stroke-width',
-  textAnchor: 'text-anchor',
-  textDecoration: 'text-decoration',
-  xlinkHref: 'xlink:href'
-}
 
 const SHAPE_NAMES = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline'])
 const NON_RENDERED_CONTAINERS = new Set(['defs', 'clipPath', 'mask', 'symbol'])
@@ -311,7 +291,10 @@ function appendSVGElement(svgDocument: XMLDocument, parent: Element, input: SVGE
   const element = svgDocument.createElementNS(SVG_NAMESPACE, input.type)
   for (const [propName, value] of Object.entries(input.props)) {
     if (typeof value !== 'string' && typeof value !== 'number') continue
-    const attributeName = JSX_ATTRIBUTE_NAMES[propName] ?? propName
+    // The attribute behind a prop JSX spells in camelCase, such as `strokeWidth`, as SVG names it.
+    // A name an object has of its own, such as `constructor`, is not one the schema can look up.
+    const attributeName =
+      normalize(propName) in Object.prototype ? propName : find(svg, propName).attribute
     element.setAttribute(attributeName, String(value))
   }
   if (input.type === 'path' && !element.hasAttribute('d') && typeof input.props.body === 'string') {

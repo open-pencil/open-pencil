@@ -1,42 +1,12 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { canCreateInstance } from '@open-pencil/scene-graph/instances'
-import {
-  cloneInstanceOverrideState,
-  type InstanceOverrideState
-} from '@open-pencil/scene-graph/instances/overrides'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { prepareSlotEdits } from '#core/editor/components/slots'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
-
-type InstanceCreateSnapshot = Partial<SceneNode> & { id: string }
-
-function createInstanceSnapshot(instance: SceneNode): InstanceCreateSnapshot {
-  const { childIds: _childIds, parentId: _parentId, type: _type, ...snapshot } = instance
-  return snapshot
-}
-
-/**
- * The overrides of the instances an instance holds, down to the first instance on each branch:
- * the ones detaching it hands their layers' overrides to.
- */
-function nestedInstanceOverrides(
-  ctx: EditorContext,
-  instanceId: string
-): Map<string, InstanceOverrideState> {
-  const states = new Map<string, InstanceOverrideState>()
-  const visit = (parentId: string): void => {
-    for (const child of ctx.graph.getChildren(parentId)) {
-      if (child.type === 'INSTANCE')
-        states.set(child.id, cloneInstanceOverrideState(child.instanceOverrides))
-      else visit(child.id)
-    }
-  }
-  visit(instanceId)
-  return states
-}
 
 type DefaultInstancePlacement = {
   local: Vector
@@ -93,33 +63,19 @@ export function createComponentInstanceActions(ctx: EditorContext) {
     if (!canCreateInstance(ctx.graph, componentId, parentId)) return null
     if (!prepareSlotEdits(ctx, [parentId])) return null
 
-    const previousSelection = new Set(ctx.state.selectedIds)
-    const defaultPlacement = defaultInstancePlacement(ctx, component, parentId)
-    const instance = ctx.graph.createInstance(componentId, parentId, {
-      x: x ?? defaultPlacement.local.x,
-      y: y ?? defaultPlacement.local.y
-    })
-    if (!instance) return null
-    if (x === undefined && y === undefined) {
-      alignInstanceWorldBounds(ctx, instance, parentId, defaultPlacement.world)
-    }
-
-    const instanceId = instance.id
-    const snapshot = createInstanceSnapshot(instance)
-    ctx.setSelectedIds(new Set([instanceId]))
-
-    ctx.undo.push({
-      label: 'Create instance',
-      forward: () => {
-        ctx.graph.createInstance(componentId, parentId, { ...snapshot })
-        ctx.setSelectedIds(new Set([instanceId]))
-      },
-      inverse: () => {
-        ctx.graph.deleteNode(instanceId)
-        ctx.setSelectedIds(new Set(previousSelection))
+    return recordEdit(ctx, { label: 'Create instance', selection: 'restore' }, () => {
+      const defaultPlacement = defaultInstancePlacement(ctx, component, parentId)
+      const instance = ctx.graph.createInstance(componentId, parentId, {
+        x: x ?? defaultPlacement.local.x,
+        y: y ?? defaultPlacement.local.y
+      })
+      if (!instance) return null
+      if (x === undefined && y === undefined) {
+        alignInstanceWorldBounds(ctx, instance, parentId, defaultPlacement.world)
       }
+      ctx.setSelectedIds(new Set([instance.id]))
+      return instance.id
     })
-    return instanceId
   }
 
   /** Place an instance of a component; claiming a slot it lands in is part of the same undo step. */
@@ -135,30 +91,13 @@ export function createComponentInstanceActions(ctx: EditorContext) {
   function detachInstance(selectedNode: SceneNode | undefined) {
     if (selectedNode?.type !== 'INSTANCE') return
 
-    const prevComponentId = selectedNode.componentId
-    const previousOverrides = cloneInstanceOverrideState(selectedNode.instanceOverrides)
-    const previousNestedOverrides = nestedInstanceOverrides(ctx, selectedNode.id)
-
-    ctx.graph.detachInstance(selectedNode.id)
-    ctx.setSelectedIds(new Set([selectedNode.id]))
-
-    ctx.undo.push({
-      label: 'Detach instance',
-      forward: () => {
-        ctx.graph.detachInstance(selectedNode.id)
-        ctx.requestRender()
-      },
-      inverse: () => {
-        ctx.graph.updateNode(selectedNode.id, {
-          type: 'INSTANCE',
-          componentId: prevComponentId,
-          instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-        })
-        // Detaching gave the instances it holds their layers' overrides; undoing takes them back.
-        for (const [id, overrides] of previousNestedOverrides)
-          ctx.graph.updateNode(id, { instanceOverrides: cloneInstanceOverrideState(overrides) })
-      }
+    recordEdit(ctx, { label: 'Detach instance', selection: 'keep' }, () => {
+      // Detaching rewrites the instance in place, so it is reported first to be recorded.
+      ctx.graph.willChangeNode(ctx.graph.getNode(selectedNode.id))
+      ctx.graph.detachInstance(selectedNode.id)
     })
+    ctx.setSelectedIds(new Set([selectedNode.id]))
+    ctx.requestRender()
   }
 
   return { createInstanceFromComponent, detachInstance }

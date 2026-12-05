@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { getEditingTextId } from '#tests/helpers/store'
 
@@ -107,13 +108,11 @@ test('double-clicks reach nested text one level at a time and edit it last', asy
   // another to edit, as in Figma.
   await canvas.click(145, 145)
   await expect.poll(() => selectedIds(page)).toEqual([ids.innerId])
-  await page.waitForTimeout(600)
   await canvas.dblclick(145, 145)
   await expect.poll(() => selectedIds(page)).toEqual([ids.textId])
   expect(await getEditingTextId(page)).toBeNull()
-  await page.waitForTimeout(600)
   await canvas.dblclick(145, 145)
-  await expect.poll(() => getEditingTextId(page), { timeout: 3000 }).toBe(ids.textId)
+  await expect.poll(() => getEditingTextId(page)).toBe(ids.textId)
 })
 
 test('quick clicks reach nested text and select it; a double-click then edits', async ({
@@ -137,12 +136,10 @@ test('quick clicks reach nested text and select it; a double-click then edits', 
     await page.mouse.down({ clickCount: count + 1 })
     await page.mouse.up({ clickCount: count + 1 })
     await expect.poll(() => selectedIds(page)).toEqual([expected])
-    await page.waitForTimeout(80)
   }
   expect(await getEditingTextId(page)).toBeNull()
-  await page.waitForTimeout(600)
   await canvas.dblclick(145, 145)
-  await expect.poll(() => getEditingTextId(page), { timeout: 3000 }).toBe(ids.textId)
+  await expect.poll(() => getEditingTextId(page)).toBe(ids.textId)
 })
 
 test('double-clicking top-level text enters text edit mode', async ({ page }) => {
@@ -157,7 +154,7 @@ test('double-clicking top-level text enters text edit mode', async ({ page }) =>
   await canvas.pressKey('Escape')
   await canvas.dblclick(275, 215)
 
-  await expect.poll(() => getEditingTextId(page), { timeout: 3000 }).toBe(textId)
+  await expect.poll(() => getEditingTextId(page)).toBe(textId)
 })
 
 test('single-clicking another text switches text edit target', async ({ page }) => {
@@ -170,10 +167,10 @@ test('single-clicking another text switches text edit target', async ({ page }) 
   const ids = await addTwoTopLevelTexts(page)
   await canvas.waitForRender()
   await canvas.dblclick(245, 215)
-  await expect.poll(() => getEditingTextId(page), { timeout: 3000 }).toBe(ids.first)
+  await expect.poll(() => getEditingTextId(page)).toBe(ids.first)
 
   await canvas.click(250, 265)
-  await expect.poll(() => getEditingTextId(page), { timeout: 3000 }).toBe(ids.second)
+  await expect.poll(() => getEditingTextId(page)).toBe(ids.second)
 })
 
 test('double-click drill enters nested text edit mode', async ({ page }) => {
@@ -188,6 +185,6 @@ test('double-click drill enters nested text edit mode', async ({ page }) => {
 
   await canvas.dblclick(125, 125)
 
-  await expect.poll(() => getEditingTextId(page), { timeout: 3000 }).toBe(ids.textId)
+  await expect.poll(() => getEditingTextId(page)).toBe(ids.textId)
   await expect.poll(() => selectedIds(page)).toEqual([ids.textId])
 })

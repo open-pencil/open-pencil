@@ -1,4 +1,4 @@
-import { useElementSize } from '@vueuse/core'
+import { useElementSize, useElementVisibility } from '@vueuse/core'
 import type { Ref } from 'vue'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
@@ -56,11 +56,15 @@ export function useCanvas(
   if (options?.layer !== 'overlays') {
     // The view's size in CSS pixels, which the editor's pan and zoom map the page onto.
     const viewport = useElementSize(canvasRef)
+    // A page can hold several canvases, as the docs site's feature stages do; one scrolled away
+    // stops playing its shaders. A browser without IntersectionObserver counts it as shown.
+    const onPage = useElementVisibility(canvasRef, { initialValue: true })
     useShaderPlayback({
       editor,
       getRenderer: surface.getRenderer,
       getView: () => options?.getRenderState?.() ?? editor.state,
       getViewport: () => ({ width: viewport.width.value, height: viewport.height.value }),
+      onPage: () => onPage.value,
       markDirty: surface.markDirty
     })
   }

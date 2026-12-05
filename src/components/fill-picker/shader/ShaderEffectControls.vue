@@ -1,18 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { type ShaderDefinition, type ShaderPropControl } from '@open-pencil/core/shaders'
 import { colorToHexRaw, parseColor } from '@open-pencil/scene-graph/color'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 import { provideColorSpace } from '@open-pencil/vue/controls/color-model'
-import {
-  fillStops,
-  seedStops,
-  shaderStops,
-  stopsFill,
-  type ShaderEffect,
-  type ShaderPropControl
-} from '@open-pencil/vue/controls/shader'
+import { fillStops, seedStops, shaderStops, stopsFill } from '@open-pencil/vue/controls/shader'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { inputChecked } from '@open-pencil/vue/shared/dom-events'
 
@@ -32,7 +26,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
  * edited in the preset's JSON.
  */
 const { effect, component } = defineProps<{
-  effect: ShaderEffect
+  effect: ShaderDefinition
   component: ShaderComponent
 }>()
 const emit = defineEmits<{ set: [key: string, value: unknown] }>()

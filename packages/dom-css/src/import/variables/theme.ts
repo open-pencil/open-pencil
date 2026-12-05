@@ -114,6 +114,13 @@ export class ThemeVariables {
         this.#collectionId
       )
       variable.codeSyntax = { WEB: `var(${property})` }
+      // A plain number, such as a line height of 1.5, stays one, not a length in pixels, where
+      // every mode has it plain: a length in any mode keeps its unit, which a variable has one of.
+      const plain = modes.every((mode) => {
+        const own = valueIn(mode, property)
+        return own?.type !== 'FLOAT' || own.unit === 'number'
+      })
+      if (value.type === 'FLOAT' && value.unit === 'number' && plain) variable.unit = 'none'
       this.#byProperty.set(property, variable)
     }
     for (const [property, variable] of this.#byProperty) {

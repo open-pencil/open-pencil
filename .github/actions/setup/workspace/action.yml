@@ -17,7 +17,10 @@ inputs:
     default: ''
 
   packages:
-    description: Build the workspace packages (`bun run build:packages`) after installing.
+    description: >-
+      Build the workspace packages after installing: 'true' for all of them (`bun run
+      build:packages`), or space-separated package names to build only those and their
+      dependencies, for a job that imports no others.
     required: false
     default: 'false'
 
@@ -31,6 +34,12 @@ inputs:
     description: Separate dependency caches for independently running workflow groups.
     required: false
     default: workspace
+  pr-run:
+    description: >-
+      In the merge queue, the queued pull request's passing CI run (the changes job's `pr-run`),
+      whose WebAssembly modules fill those whose cache missed when built from the same sources.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -87,18 +96,55 @@ runs:
     # Their build scripts skip Cargo when a module and its stamp match them, so only a change to a
     # crate compiles Rust; the job that builds one saves it when it ends.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: html-engine-wasm
       with:
         path: packages/html-engine/wasm
         key: html-engine-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/html-engine/crate/**', 'packages/html-engine/scripts/wasm.ts', 'packages/html-engine/src/exports.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
         enableCrossOsArchive: true
 
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: fig-wasm
       with:
         path: packages/fig/wasm
         key: fig-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/fig/crate/**', 'packages/fig/scripts/wasm.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
         enableCrossOsArchive: true
 
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: scene-graph-wasm
+      with:
+        path: packages/scene-graph/wasm
+        # It reads documents with the fig crate, so that crate's sources count too.
+        key: scene-graph-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/scene-graph/crate/**', 'packages/fig/crate/**', 'packages/scene-graph/scripts/wasm.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
+        enableCrossOsArchive: true
+
+    # The queue reads caches from master and its own ref only, so a pull request that changes what a
+    # module is built from finds none there. Its own CI built them (ci.yml, `wasm-modules`); one is
+    # kept only when its build script finds it built from the sources checked out here.
+    - name: Download the pull request's WebAssembly modules
+      id: pull-request-wasm
+      if: inputs.pr-run != '' && (steps.html-engine-wasm.outputs.cache-hit != 'true' || steps.fig-wasm.outputs.cache-hit != 'true' || steps.scene-graph-wasm.outputs.cache-hit != 'true')
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: wasm-modules
+        run-id: ${{ inputs.pr-run }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/pull-request-wasm
+
+    - name: Use the pull request's WebAssembly modules where a cache missed
+      if: steps.pull-request-wasm.outcome == 'success'
+      shell: bash
+      run: bun tools/ci/policy/src/wasm-modules/adopt.ts "$RUNNER_TEMP/pull-request-wasm"
+
     - name: Build the workspace packages
       if: inputs.packages == 'true'
       shell: bash
       run: bun run build:packages
+
+    - name: Build the named workspace packages
+      if: inputs.packages != 'true' && inputs.packages != 'false'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      # Unquoted: the input holds several names.
+      run: bun run build:packages $PACKAGES

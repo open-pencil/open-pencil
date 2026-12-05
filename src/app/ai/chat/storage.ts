@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 
+import { refreshGenerators } from '@/app/ai/generation'
 import {
   designCustomAPIType,
   designCustomBaseURL,
@@ -109,7 +110,12 @@ export async function setAPIKey(key: string): Promise<void> {
 
 export { browserCredentialsRemembered }
 
-export function registerAIChatEffects(markTransportDirty: () => void) {
+/**
+ * Marks the chats' transports out of date when what they read changes: `transport` for every
+ * chat, `harness` for what Pi reads only when its session starts.
+ */
+export function registerAIChatEffects(mark: { transport: () => void; harness: () => void }) {
+  const markTransportDirty = mark.transport
   watch(
     () => designModelConnection.value?.id,
     () => {
@@ -129,7 +135,8 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
     markTransportDirty()
   })
   watch(credentialRevision, markTransportDirty)
-  // Pi gets the skills when its session starts; the built-in chat reads them per message anyway.
+  // Pi gets the skills when its session starts; the built-in chat reads them per message, and an
+  // ACP agent keeps its own, so only Pi's chats start again.
   watch(
     () =>
       enabledSkills.value
@@ -140,15 +147,15 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
           )
         )
         .join('\0'),
-    markTransportDirty
+    mark.harness
   )
   // A key saved in Settings; the chat reads it when it builds its transport.
   watch(modelCredentialRevision, () => {
     void refreshAIProviderStatus()
     markTransportDirty()
   })
-  // `search_web` follows the saved Exa key and the Design model's Cloud workspace, for the chat
-  // and for agents reaching OpenPencil's tools.
+  // `search_web` follows the saved Exa key and the Design model's Cloud workspace, and image and
+  // vector generation the workspace alone, for the chat and for agents reaching OpenPencil's tools.
   watch(
     () =>
       [
@@ -157,7 +164,11 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
         designModelConnection.value?.providerID,
         designModelConnection.value?.cloudWorkspaceId
       ] as const,
-    () => void refreshWebSearchProvider(designModelConnection.value ?? null),
+    () => {
+      const connection = designModelConnection.value ?? null
+      void refreshWebSearchProvider(connection)
+      void refreshGenerators(connection)
+    },
     { immediate: true }
   )
 }

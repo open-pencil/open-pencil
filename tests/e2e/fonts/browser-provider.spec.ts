@@ -1,14 +1,17 @@
 import type { FontManager } from '#core/text/font/manager'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetup('/?test&no-chrome&no-rulers')
 
 test('loads document font families from the browser provider before rendering', async () => {
   test.setTimeout(60_000)
-  const result = await editor.page.evaluate(async () => {
-    const coreTextURL = '/packages/core/src/text/index.ts'
-    const { fontManager }: { fontManager: FontManager } = await import(coreTextURL)
+  const textModule = await pageModule<{ fontManager: FontManager }>(
+    editor.page,
+    '/packages/core/src/text/index.ts'
+  )
+  const result = await textModule.evaluate(async ({ fontManager }) => {
     fontManager.setOnlineFontProviders({
       google: false,
       fontsource: true,

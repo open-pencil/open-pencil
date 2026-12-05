@@ -1,9 +1,17 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { isEmptyBoolean, layoutSizing } from '@open-pencil/scene-graph/layout'
+import { isEmptyBoolean, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text/direction'
 import type { LayoutNode } from '@open-pencil/taffy'
 
-import { configureAbsoluteChild, createLayoutNode, mapGridTrack, setLayoutPadding } from './node'
+import { holdFillMinimum } from './axis-sizing'
+import {
+  applyMinMaxConstraints,
+  configureAbsoluteChild,
+  createLayoutNode,
+  mapGridTrack,
+  setLayoutPadding
+} from './node'
+import { asTurnedInCell } from './turn/child'
 
 function configureAsGrid(
   layoutNode: LayoutNode,
@@ -41,10 +49,24 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
       item.style.gridRow = { start: pos.row, span: pos.rowSpan }
     }
     // Each axis fills its cell on its own, as in Figma: grow for width, stretch for height.
-    if (layoutSizing(graph, child, 'HORIZONTAL') === 'FILL') item.style.justifySelf = 'stretch'
-    else item.style.width = child.width
-    if (layoutSizing(graph, child, 'VERTICAL') === 'FILL') item.style.alignSelf = 'stretch'
-    else item.style.height = child.height
+    const parent = child.parentId ? graph.getNode(child.parentId) : undefined
+    const cell = asTurnedInCell(child)
+    if (layoutSizingInParent(parent, cell, 'HORIZONTAL') === 'FILL') {
+      item.style.justifySelf = 'stretch'
+    } else {
+      item.style.width = cell.width
+    }
+    if (layoutSizingInParent(parent, cell, 'VERTICAL') === 'FILL') {
+      item.style.alignSelf = 'stretch'
+    } else {
+      item.style.height = cell.height
+    }
+    if (parent) {
+      holdFillMinimum(item, cell, parent)
+    }
+    // In a grid cell the layer's own minimum takes the place of the 1 px Fill keeps, even a
+    // smaller one, as Figma lays it out.
+    applyMinMaxConstraints(item, cell)
   }
   return item
 }
@@ -52,14 +74,16 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
 export function buildGridTree(
   graph: SceneGraph,
   frame: SceneNode,
-  inheritedDirection: 'LTR' | 'RTL'
+  inheritedDirection: 'LTR' | 'RTL',
+  sizedOnItsOwn: (child: SceneNode) => SceneNode
 ): LayoutNode {
   const root = createLayoutNode()
   const direction = resolveNodeLayoutDirection(frame, inheritedDirection)
   configureAsGrid(root, frame, direction)
 
   const children = graph.getChildren(frame.id)
-  for (const child of children) {
+  for (const listed of children) {
+    const child = sizedOnItsOwn(listed)
     if (child.layoutPositioning === 'ABSOLUTE') {
       const item = createLayoutNode()
       configureAbsoluteChild(item, child)

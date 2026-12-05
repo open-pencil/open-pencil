@@ -7,7 +7,8 @@ export default defineConfig(
     entry: {
       index: './src/index.ts',
       'commands/index': './src/commands/index.ts',
-      'library/index': './src/library/index.ts'
+      'library/index': './src/library/index.ts',
+      'comark/index': './src/comark/index.ts'
     },
     // A Node program: chunks keep rolldown's hashed names, and nothing is shaken out.
     platform: 'node',

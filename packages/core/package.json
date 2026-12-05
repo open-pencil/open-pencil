@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/core",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.2",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -84,6 +84,11 @@
       "import": "./dist/design-jsx/index.js",
       "default": "./dist/design-jsx/index.js"
     },
+    "./specs": {
+      "types": "./dist/specs/index.d.ts",
+      "import": "./dist/specs/index.js",
+      "default": "./dist/specs/index.js"
+    },
     "./tools": {
       "types": "./dist/tools/index.d.ts",
       "import": "./dist/tools/index.js",
@@ -93,11 +98,6 @@
       "types": "./dist/profiler/index.d.ts",
       "import": "./dist/profiler/index.js",
       "default": "./dist/profiler/index.js"
-    },
-    "./rpc": {
-      "types": "./dist/rpc/index.d.ts",
-      "import": "./dist/rpc/index.js",
-      "default": "./dist/rpc/index.js"
     },
     "./library": {
       "bun": "./src/library/index.ts",
@@ -135,6 +135,11 @@
       "import": "./dist/io/formats/html/layers.js",
       "default": "./dist/io/formats/html/layers.js"
     },
+    "./io/formats/html/naming": {
+      "types": "./dist/io/formats/html/naming.d.ts",
+      "import": "./dist/io/formats/html/naming.js",
+      "default": "./dist/io/formats/html/naming.js"
+    },
     "./io/formats/raster": {
       "types": "./dist/io/formats/raster/index.d.ts",
       "import": "./dist/io/formats/raster/index.js",
@@ -164,6 +169,11 @@
       "types": "./dist/constants.d.ts",
       "import": "./dist/constants.js",
       "default": "./dist/constants.js"
+    },
+    "./shaders": {
+      "types": "./dist/shaders/index.d.ts",
+      "import": "./dist/shaders/index.js",
+      "default": "./dist/shaders/index.js"
     },
     "./present": {
       "types": "./dist/present/index.d.ts",
@@ -215,10 +225,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
-    "@figma/plugin-typings": "^1.140.0",
+    "@figma/plugin-typings": "^1.143.0",
     "@iconify/utils": "^3.1.4",
     "@noble/hashes": "^2.4.0",
     "@open-pencil/canvaskit": "workspace:*",
+    "@open-pencil/comark": "workspace:*",
     "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
     "@open-pencil/drawio": "workspace:*",
@@ -228,58 +239,57 @@
     "@open-pencil/mermaid": "workspace:*",
     "@open-pencil/pen": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/sketch": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@open-pencil/taffy": "workspace:*",
-    "@tauri-apps/api": "^2.12.1",
+    "@tauri-apps/api": "^2.13.0",
     "@valibot/to-json-schema": "^1.8.0",
     "@xmldom/xmldom": "^0.9.12",
     "acorn": "^8.18.0",
+    "comark": "0.9.2",
     "culori": "^4.0.2",
     "destr": "^2.0.5",
-    "diff": "^8.0.4",
+    "diff": "^9.0.0",
     "elkjs": "^0.12.0",
-    "entities": "^8.0.0",
-    "es-toolkit": "^1.52.0",
+    "entities": "^9.0.0",
+    "es-toolkit": "^1.53.2",
     "fflate": "^0.8.3",
-    "file-type": "^21.3.4",
+    "file-type": "^22.3.0",
     "fontoxpath": "^3.34.0",
     "harfbuzzjs": "1.6.4",
-    "js-base64": "^3.9.3",
+    "js-base64": "^3.9.8",
     "jsep": "^1.4.0",
     "jsondiffpatch": "^0.7.6",
-    "mdast-util-from-markdown": "^2.0.3",
-    "mdast-util-gfm": "^3",
-    "mdast-util-to-string": "^4.0.0",
-    "micromark-extension-gfm": "^3",
-    "nanoevents": "^9.1.0",
+    "nanoevents": "^10.0.0",
     "ofetch": "^1.5.1",
     "opencc-js": "1.4.2",
     "parse5": "^8.0.1",
     "pathe": "^2.0.3",
     "pixelmatch": "^7.2.0",
     "pptxgenjs": "^4.0.1",
+    "property-information": "^7.2.0",
     "rbush": "^4.0.1",
+    "shaders": "5.0.0",
     "sucrase": "^3.35.1",
     "svgpath": "^2.6.0",
-    "twirlwind": "^0.4.1",
+    "twirlwind": "^0.4.2",
     "ufo": "^1.6.4",
     "unifont": "1.0.3",
     "valibot": "^1.5.0",
     "whaticon": "^0.4.0",
-    "whatwg-mimetype": "^4.0.0",
+    "whatwg-mimetype": "^5.0.0",
     "woff2-encoder": "2.0.0"
   },
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.3.14",
+    "@types/bun": "^1.4.5",
     "@types/culori": "^4.0.1",
     "@types/diff": "^8.0.0",
-    "@types/mdast": "^4.0.4",
     "@types/rbush": "^4.0.0",
-    "@types/whatwg-mimetype": "^3.0.2",
+    "@types/whatwg-mimetype": "^5.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "unplugin-raw": "^0.7.0",
+    "unplugin-raw": "^0.8.0",
     "vite": "8.1.4"
   },
   "peerDependencies": {

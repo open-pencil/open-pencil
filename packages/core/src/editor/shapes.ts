@@ -3,7 +3,7 @@ import { createShapeWithText } from '@open-pencil/scene-graph/generated'
 import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 
 import { prepareSlotEdits } from './components/slots'
-import { restoreSubtree, snapshotSubtree } from './history/subtree'
+import { recordEdit } from './history/edit'
 import { adoptCoveredLayers } from './shapes/adopt'
 import { layerTheme, newLayerDefaults } from './shapes/defaults'
 import { createFramePresetActions } from './shapes/frame-presets'
@@ -52,33 +52,18 @@ export function createShapeActions(ctx: EditorContext, updateNodeWithUndo: Updat
       height: h,
       name: name ?? drawnLayerName(type, pid)
     }
-    const node =
-      type === 'SHAPE_WITH_TEXT'
-        ? createShapeWithText(ctx.graph, pid, {
-            ...overrides,
-            shapeWithTextType: ctx.state.shapeWithTextKind
-          })
-        : ctx.graph.createNode(type, pid, overrides)
-    const id = node.id
-    // Callers finish the layer after this returns (the pen writes its path, fills and strokes),
-    // so redo restores the layer as it was when undone, not as first created. A shape with text
-    // brings its label, so the layer is kept with its sublayers.
-    let snapshots = snapshotSubtree(ctx.graph, id)
-    ctx.undo.push({
-      label: `Create ${type.toLowerCase()}`,
-      forward: () => {
-        const snapshot = snapshots.get(id)
-        if (snapshot) restoreSubtree(ctx.graph, snapshot, pid, snapshots)
-      },
-      inverse: () => {
-        if (ctx.graph.getNode(id)) snapshots = snapshotSubtree(ctx.graph, id)
-        ctx.graph.deleteNode(id)
-        const next = new Set(ctx.state.selectedIds)
-        next.delete(id)
-        ctx.setSelectedIds(next)
-      }
+    // Callers finish the layer after this returns, each recording its own change, such as a
+    // drawn size, or running this inside an edit of its own, as the pen does with its path.
+    return recordEdit(ctx, { label: `Create ${type.toLowerCase()}`, selection: 'keep' }, () => {
+      const node =
+        type === 'SHAPE_WITH_TEXT'
+          ? createShapeWithText(ctx.graph, pid, {
+              ...overrides,
+              shapeWithTextType: ctx.state.shapeWithTextKind
+            })
+          : ctx.graph.createNode(type, pid, overrides)
+      return node.id
     })
-    return id
   }
 
   const penActions = createPenActions(ctx, createShape, updateNodeWithUndo)

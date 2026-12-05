@@ -1,6 +1,5 @@
-import type { DocumentChange, PageSnapshot } from '@open-pencil/core'
+import type { DocumentChange, EditorUndoEntry, PageSnapshot } from '@open-pencil/core'
 import type { StepBudget } from '@open-pencil/core/tools'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
 
 import { describeUndoneCalls, type CallRef } from '@/app/ai/chat/context'
 import type { PreviewFocus } from '@/app/ai/preview/canvas'
@@ -14,9 +13,9 @@ import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/regis
  * finished, stopped, or failed; a tool that was already running finishes into the run it
  * started in, even after that run ended, so its edit stays part of that reply.
  */
-/** An undo entry one of a run's tool calls pushed. */
+/** The undo step one of a run's tool calls pushed, by its id, which a stored history keeps. */
 export interface RunUndoCall extends CallRef {
-  entry: UndoEntry
+  stepId: string
 }
 
 /** What a chat reply's undo entries start with, before the tool's name. */
@@ -109,7 +108,7 @@ export function startRun(store: EditorStore, maxSteps: number, model?: string): 
   return state.run
 }
 
-/** Each ACP chat's document, by the chat id its agent's MCP session carries. */
+/** Each app chat's document, by the chat id its agent's MCP session carries. */
 const agentChats = new Map<string, EditorStore>()
 
 /** The document of the ACP chat `chat` names, where its agent's calls go unless they say. */
@@ -126,6 +125,14 @@ export function startAgentRun(store: EditorStore, chat: string): Run {
   state.run = new Run(DEFAULT_AGENT_STEPS, store.state.currentPageId, false)
   agentChats.set(chat, store)
   return state.run
+}
+
+/**
+ * Ties a chat's agent to its document before any reply runs, for an agent whose replies start no
+ * run of their own, as Pi's: its calls that name no document go there, not to the tab in front.
+ */
+export function linkAgentChat(store: EditorStore, chat: string): void {
+  agentChats.set(chat, store)
 }
 
 /** The ACP chat is gone, so a late call from its agent belongs to no reply. */
@@ -265,21 +272,22 @@ export function recordRunUndoEntry(
   store: EditorStore,
   run: Run,
   call: CallRef,
-  previous: UndoEntry | undefined
+  previous: EditorUndoEntry | undefined
 ): void {
   const entry = store.undo.peekUndo()
   if (
     entry &&
-    entry !== previous &&
+    entry.id !== previous?.id &&
     entry.label === aiUndoLabel(call.tool) &&
-    !run.undoCalls.some((recorded) => recorded.entry === entry)
+    !run.undoCalls.some(({ stepId }) => stepId === entry.id)
   ) {
-    run.undoCalls.push({ ...call, entry })
+    run.undoCalls.push({ ...call, stepId: entry.id })
   }
 }
 
-export function runUndoEntries(store: EditorStore): readonly UndoEntry[] {
-  return getRunState(store).run.undoCalls.map(({ entry }) => entry)
+/** The ids of the undo steps the run's edits pushed, oldest first. */
+export function runUndoSteps(store: EditorStore): readonly string[] {
+  return getRunState(store).run.undoCalls.map(({ stepId }) => stepId)
 }
 
 /**
@@ -289,8 +297,8 @@ export function runUndoEntries(store: EditorStore): readonly UndoEntry[] {
 export function takeRunUndoNote(store: EditorStore, run = currentRun(store)): string {
   const undone: CallRef[] = []
   const redone: CallRef[] = []
-  for (const { entry, tool, toolCallId } of run.undoCalls) {
-    const state = store.undo.stateOf(entry)
+  for (const { stepId, tool, toolCallId } of run.undoCalls) {
+    const state = store.undo.stateOf(stepId)
     if (state === 'undone' && !run.reportedUndone.has(toolCallId)) {
       undone.push({ tool, toolCallId })
       run.reportedUndone.add(toolCallId)

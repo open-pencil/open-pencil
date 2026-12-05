@@ -25,6 +25,7 @@ const router = createRouter({
     ...(__OPENPENCIL_CLOUD__
       ? [
           { path: '/embed/share/:shareId', component: EmbedView },
+          { path: '/embed/view/:documentId', component: EmbedView },
           { path: '/embed/community/:documentId', component: EmbedView }
         ]
       : []),

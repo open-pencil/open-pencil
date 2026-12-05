@@ -49,7 +49,8 @@ export function instanceBindings(
   rank?: number,
   ownerId?: string
 ): PropertyBinding[] {
-  const result = structuredClone([...defaults])
+  // Bindings are replaced, never changed in place, and applying one copies its value.
+  const result = [...defaults]
   for (const assignment of assignments) {
     const value = assignmentValue(assignment)
     if (!assignment.defID || !value) continue

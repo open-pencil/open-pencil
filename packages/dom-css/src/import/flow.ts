@@ -349,19 +349,33 @@ function applyParentFill(
   if (parentFlow === 'flex' && grows(style)) fill(mainAxis)
   if (isFullSize(style, 'width')) fill('HORIZONTAL')
   if (isFullSize(style, 'height')) fill('VERTICAL')
-  if (parentFlow === 'flex') keepFixedCrossSize(node, parent, mainAxis, { fixedWidth, fixedHeight })
+  if (parentFlow === 'flex') {
+    keepOwnCrossSize(node, parent, mainAxis, { fixedWidth, fixedHeight }, style)
+  }
 }
 
-/** An item with its own cross size keeps it in a stretching flex container, as in CSS. */
-function keepFixedCrossSize(
+/** The sizes that size a box to its content, which a flex container does not stretch. */
+const INTRINSIC_SIZES = new Set(['fit-content', 'min-content', 'max-content'])
+
+/**
+ * An item with a cross size of its own keeps it where a flex container or the item stretches
+ * it, as in CSS, where only an `auto` cross size stretches: a fixed one, or one its content decides, as
+ * `width: fit-content` does.
+ */
+function keepOwnCrossSize(
   node: SceneNode,
   parent: SceneNode,
   mainAxis: 'HORIZONTAL' | 'VERTICAL',
-  { fixedWidth, fixedHeight }: BoxSize
+  { fixedWidth, fixedHeight }: BoxSize,
+  style: DesignStyleDeclaration
 ): void {
   const crossFixed = mainAxis === 'VERTICAL' ? fixedWidth : fixedHeight
+  const crossSize = pickStyle(style, mainAxis === 'VERTICAL' ? 'width' : 'height')
+  const own = crossFixed || (crossSize !== undefined && INTRINSIC_SIZES.has(crossSize))
   const inheritsStretch = node.layoutAlignSelf === 'AUTO' && parent.counterAxisAlign === 'STRETCH'
-  if (crossFixed && inheritsStretch) node.layoutAlignSelf = 'MIN'
+  // `align-self: stretch` too, which stretches only an `auto` cross size.
+  const stretches = inheritsStretch || pickStyle(style, 'align-self') === 'stretch'
+  if (own && stretches) node.layoutAlignSelf = 'MIN'
 }
 
 function hasDefiniteWidth(graph: SceneGraph, node: SceneNode): boolean {

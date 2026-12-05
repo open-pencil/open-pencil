@@ -7,6 +7,7 @@ import {
   changePreviewSize,
   compactAutomatically,
   maxAgentSteps,
+  promptSuggestions,
   reasoningDisplay,
   tokenUsageDisplay
 } from '@/app/ai/chat/preferences'
@@ -94,6 +95,13 @@ const previewOptions = computed(() => [
           :label="ai.tokenUsage"
           :options="usageOptions"
           :ui="settingsSelectUI"
+        />
+      </SettingsRow>
+      <SettingsRow as="label" :label="ai.promptSuggestions" :description="ai.promptSuggestionsHint">
+        <AppSwitch
+          v-model="promptSuggestions"
+          :label="ai.promptSuggestions"
+          data-test-id="settings-chat-prompt-suggestions"
         />
       </SettingsRow>
       <SettingsRow

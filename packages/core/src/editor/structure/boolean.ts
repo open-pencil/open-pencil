@@ -2,13 +2,12 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { copyFills } from '@open-pencil/scene-graph/copy'
 import {
   fitEnclosingGroups,
-  undoGroupFit,
   type GroupFit,
   type GroupFitOptions
 } from '@open-pencil/scene-graph/group-bounds'
 
 import { canMakeBooleanSourceNode, groupFitOptions } from '#core/canvas/boolean'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import { newLayerDefaults } from '#core/editor/shapes/defaults'
 import type { EditorContext } from '#core/editor/types'
 
@@ -67,66 +66,20 @@ export function booleanOperationSelected(
   if (selection.topLevel.some((node) => !canMakeBooleanSourceNode(node, ctx.graph))) return null
 
   const operands = inStackOrder(ctx.graph, selection.topLevel, parentId)
-  const prevSelection = new Set(ctx.state.selectedIds)
-  const childSnapshots = operands.map((node) => ({
-    id: node.id,
-    subtree: snapshotSubtree(ctx.graph, node.id)
-  }))
-  const origPositions = operands.map((node) => ({
-    id: node.id,
-    x: node.x,
-    y: node.y,
-    index: parent.childIds.indexOf(node.id)
-  }))
   const index = canvasWrapIndex(parent, operands)
-  const { node: booleanNode, fit: createdFit } = createBooleanOperation(
-    ctx.graph,
-    operands,
-    parentId,
-    operation,
-    index,
-    booleanOperationPaints(operation, operands, 'canvas'),
-    groupFitOptions(ctx.getRenderer(), ctx.graph)
-  )
-  const booleanId = booleanNode.id
-  let fit = createdFit
-  ctx.setSelectedIds(new Set([booleanId]))
-
-  ctx.undo.push({
-    label: operationLabel(operation),
-    forward: () => {
-      const nodes = origPositions.flatMap((pos) => ctx.graph.getNode(pos.id) ?? [])
-      fit = createBooleanOperation(
-        ctx.graph,
-        nodes,
-        parentId,
-        operation,
-        index,
-        { ...booleanNode, childIds: [], id: booleanId },
-        groupFitOptions(ctx.getRenderer(), ctx.graph)
-      ).fit
-      ctx.setSelectedIds(new Set([booleanId]))
-    },
-    inverse: () => {
-      // The groups around the boolean go back first, so the operands' places mean what they did.
-      if (fit) undoGroupFit(ctx.graph, fit)
-      for (const { id, subtree } of childSnapshots) {
-        const root = subtree.get(id)
-        if (!root) continue
-        if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, root, parentId, subtree)
-        else ctx.graph.reparentNode(id, parentId)
-      }
-      ctx.graph.deleteNode(booleanId)
-      // Back to their own places in the stack, lowest first so each index is still free.
-      for (const pos of origPositions) {
-        ctx.graph.insertChildAt(pos.id, parentId, pos.index)
-        ctx.graph.updateNode(pos.id, { x: pos.x, y: pos.y })
-      }
-      ctx.setSelectedIds(prevSelection)
-    }
+  return recordEdit(ctx, { label: operationLabel(operation), selection: 'restore' }, () => {
+    const { node } = createBooleanOperation(
+      ctx.graph,
+      operands,
+      parentId,
+      operation,
+      index,
+      booleanOperationPaints(operation, operands, 'canvas'),
+      groupFitOptions(ctx.getRenderer(), ctx.graph)
+    )
+    ctx.setSelectedIds(new Set([node.id]))
+    return node.id
   })
-
-  return booleanId
 }
 
 function operationLabel(operation: BooleanOperation) {

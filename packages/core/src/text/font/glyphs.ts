@@ -20,6 +20,18 @@ import {
 
 export type { OutlineCommand } from './harfbuzz'
 
+/** Outline commands drawn in units of `size`, such as a keycap or checkbox, scaled to pixels. */
+export function scaledOutline(commands: readonly OutlineCommand[], size: number): OutlineCommand[] {
+  return commands.map((command) => {
+    const scaled: OutlineCommand = { type: command.type }
+    for (const key of ['x', 'y', 'x1', 'y1', 'x2', 'y2'] as const) {
+      const value = command[key]
+      if (value !== undefined) scaled[key] = value * size
+    }
+    return scaled
+  })
+}
+
 export interface GlyphOutlineProbe {
   family: string
   style: string
@@ -40,9 +52,18 @@ const shardFontCache = new WeakMap<ArrayBuffer, HarfBuzzFont | null>()
 
 /** Whether a shard of a style, one of `FontManager.shardData`'s files, maps `character`. */
 export function shardCovers(data: ArrayBuffer, character: string): boolean {
-  if (!isHarfBuzzLoaded()) return false
-  const parsed = shardFont(data)
-  return parsed !== null && glyphIndex(parsed, character) !== 0
+  return shardGlyph(data, character) !== null
+}
+
+/** The glyph a shard of a style maps `character` to, with the shard as HarfBuzz reads it. */
+function shardGlyph(
+  data: ArrayBuffer,
+  character: string
+): { shard: HarfBuzzFont; glyph: number } | null {
+  if (!isHarfBuzzLoaded()) return null
+  const shard = shardFont(data)
+  const glyph = shard ? glyphIndex(shard, character) : 0
+  return shard && glyph !== 0 ? { shard, glyph } : null
 }
 
 function shardFont(data: ArrayBuffer): HarfBuzzFont | null {
@@ -87,6 +108,18 @@ function glyphAdvanceUnits(parsed: HarfBuzzFont, glyphId: number): number {
     parsed.advances.set(glyphId, advance)
   }
   return advance
+}
+
+/**
+ * A character's advance in ems from the first shard of a face that maps it, the subsets a web
+ * font split by `unicode-range` holds beside the face's own file; null when none does.
+ */
+function shardAdvance(shards: readonly ArrayBuffer[], character: string): number | null {
+  for (const data of shards) {
+    const found = shardGlyph(data, character)
+    if (found) return glyphAdvanceUnits(found.shard, found.glyph) / found.shard.face.upem
+  }
+  return null
 }
 
 /** A glyph's advance in the font's default instance, at `fontSize`. */
@@ -138,6 +171,21 @@ export interface MeasuredTextLines {
   lineHeight: number
 }
 
+/**
+ * Lines a paragraph `singleLineWidth` wide takes when it wraps at `maxWidth`: as many as its
+ * width fills, each `maxWidth` wide; a paragraph that fits stays one line, rounded up to a pixel.
+ */
+export function wrappedLines(
+  singleLineWidth: number,
+  maxWidth: number | undefined,
+  lineHeight: number
+): MeasuredTextLines {
+  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
+    return { width: maxWidth, lines: Math.ceil(singleLineWidth / maxWidth), lineHeight }
+  }
+  return { width: Math.ceil(singleLineWidth), lines: 1, lineHeight }
+}
+
 export function measureTextWithFont(
   text: string,
   fontSize: number,
@@ -153,15 +201,19 @@ export function measureTextWithFont(
   const { ascender, descender, lineGap } = lineMetrics(parsed)
   const lineH = lineHeight ?? Math.ceil((ascender - descender + lineGap) * scale)
 
+  // The face's own glyphs in its units, scaled once; a character only a shard holds, in ems.
+  const shards = fontManager.shardData(family, style)
   let units = 0
-  for (const character of text) units += glyphAdvanceUnits(parsed, glyphIndex(parsed, character))
-  const singleLineWidth = units * scale
-
-  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
-    const lines = Math.ceil(singleLineWidth / maxWidth)
-    return { width: maxWidth, lines, lineHeight: lineH }
+  let shardEms = 0
+  for (const character of text) {
+    const own = glyphIndex(parsed, character)
+    const shard = own === 0 ? shardAdvance(shards, character) : null
+    if (shard === null) units += glyphAdvanceUnits(parsed, own)
+    else shardEms += shard
   }
-  return { width: Math.ceil(singleLineWidth), lines: 1, lineHeight: lineH }
+  const singleLineWidth = units * scale + shardEms * fontSize
+
+  return wrappedLines(singleLineWidth, maxWidth, lineH)
 }
 
 /**

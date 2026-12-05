@@ -5,11 +5,13 @@ import type { Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-gra
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import type { UndoManager } from '@open-pencil/scene-graph/undo'
 
+import { drawAtDetail } from '#core/canvas/images/sampling'
 import { documentImageInfo } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
+
+import type { EditorUndoManager } from './history/step'
 
 /** Which paint of the selection a sampled colour replaces. Alt samples into the stroke. */
 export type EyedropperTarget = 'fill' | 'stroke'
@@ -21,6 +23,8 @@ type SampleRenderer = Pick<
   | 'documentColorSpace'
   | 'useDocumentColorSpace'
   | 'renderNode'
+  | 'images'
+  | 'dpr'
 >
 
 /** A square of the document's pixels: RGBA rows, `size` pixels a side, the centre one sampled. */
@@ -76,7 +80,11 @@ export function sampleScenePixels(
     renderer.worldViewport = { x: x - reach, y: y - reach, w: reach * 2, h: reach * 2 }
     renderer.viewportImageRendering = false
     renderer.useDocumentColorSpace(graph.documentColorSpace)
-    for (const childId of page.childIds) renderer.renderNode(canvas, graph, childId, {})
+    drawAtDetail(renderer, scale * renderer.dpr, () => {
+      for (const childId of page.childIds) {
+        renderer.renderNode(canvas, graph, childId, {})
+      }
+    })
     surface.flush()
     const data = canvas.readPixels(0, 0, {
       width: size,
@@ -170,7 +178,7 @@ export function eyedropperChanges(
 
 interface EyedropperEditor {
   graph: SceneGraph
-  undo: UndoManager
+  undo: EditorUndoManager
   state: { selectedIds: ReadonlySet<string> }
   updateNodeWithUndo: (id: string, changes: Partial<SceneNode>, label?: string) => void
 }

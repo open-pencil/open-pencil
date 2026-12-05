@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { holdClockInOneRateLimitWindow } from '#cloud-tests/helpers/clock'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import type { CloudAPIEnvironment } from '#cloud/server/api'
 import {
@@ -16,6 +17,8 @@ const SECRET = 'a rate limit secret'
 const policy = (namespace: string, limit: number) => ({ namespace, windowMs: 60_000, limit })
 
 describe('rate limit budgets', () => {
+  holdClockInOneRateLimitWindow()
+
   test("leaves a route's own requests to its own budget", async () => {
     const runtime = await createCloudTestDatabase()
     try {

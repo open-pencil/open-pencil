@@ -3,23 +3,9 @@ import { errorMessage } from '@open-pencil/std/errors'
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
-import type { FigmaNodeProxy } from '#core/figma-api/proxy'
+import { imageTarget } from '#core/tools/image-target'
 
 import type { StockPhotoProvider, StockPhotoResult } from './providers'
-
-const STOCK_PHOTO_TARGET_TYPES: ReadonlySet<FigmaNodeProxy['type']> = new Set([
-  'FRAME',
-  'SLOT',
-  'RECTANGLE',
-  'ROUNDED_RECTANGLE',
-  'ELLIPSE',
-  'STAR',
-  'POLYGON',
-  'VECTOR',
-  'BOOLEAN_OPERATION',
-  'COMPONENT',
-  'INSTANCE'
-])
 
 export interface PhotoRequest {
   id: string
@@ -43,29 +29,14 @@ export interface PhotoResult {
 type Download = { request: PhotoRequest; photo: StockPhotoResult; bytes: Uint8Array }
 
 /** Finds and downloads the photo `request` asks for, writing nothing. */
-/** Why `node` cannot take a photo, or `null` when it can. */
-function targetProblem(node: FigmaNodeProxy): string | null {
-  if (!STOCK_PHOTO_TARGET_TYPES.has(node.type)) {
-    return `"${node.name}" (${node.type}) is not a suitable stock photo target`
-  }
-  if (node.type === 'VECTOR' && (node.vectorNetwork.regions?.length ?? 0) === 0) {
-    return `"${node.name}" has no closed vector regions — use closed area geometry`
-  }
-  if (node.type !== 'BOOLEAN_OPERATION' && node.children.length > 0) {
-    return `"${node.name}" has children — use a leaf image placeholder`
-  }
-  return null
-}
-
 async function downloadPhoto(
   figma: FigmaAPI,
   provider: StockPhotoProvider,
   request: PhotoRequest
 ): Promise<Download | PhotoResult> {
-  const node = figma.getNodeById(request.id)
-  if (!node) return { id: request.id, error: 'Not found' }
-  const problem = targetProblem(node)
-  if (problem) return { id: request.id, error: problem }
+  const target = imageTarget(figma, request.id)
+  if ('failed' in target) return target.failed
+  const { node } = target
 
   const perPage = Math.min((request.index ?? 0) + 3, 15)
   const orientation = request.orientation ?? 'landscape'
@@ -110,10 +81,9 @@ export async function applyPhotos(
     if (!('bytes' in download)) return download
     const { request, photo, bytes } = download
     // Someone else may have removed or changed the target while the photo downloaded.
-    const node = figma.getNodeById(request.id)
-    if (!node) return { id: request.id, error: 'Not found' }
-    const problem = targetProblem(node)
-    if (problem) return { id: request.id, error: problem }
+    const target = imageTarget(figma, request.id)
+    if ('failed' in target) return target.failed
+    const { node } = target
     try {
       node.fills = [
         { type: 'IMAGE', imageHash: storeImage(graphOf(figma), bytes), scaleMode: 'FILL' }

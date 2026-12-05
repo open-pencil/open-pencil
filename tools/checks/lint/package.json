@@ -9,10 +9,10 @@
     "test": "bun test tests"
   },
   "dependencies": {
-    "@oxc-project/types": "0.137.0",
-    "@tailwindcss/node": "^4.3.3",
-    "es-toolkit": "^1.52.0",
-    "oxc-parser": "^0.137.0",
+    "@oxc-project/types": "0.161.0",
+    "@tailwindcss/node": "^4.3.5",
+    "es-toolkit": "^1.53.2",
+    "oxc-parser": "^0.161.0",
     "valibot": "^1.5.0"
   },
   "devDependencies": {

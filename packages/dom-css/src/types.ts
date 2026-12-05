@@ -49,6 +49,43 @@ export interface DesignDocument {
   sourceGraph?: SceneGraph
   /** Variable references the projection wrote, for Tailwind names and the token stylesheet. */
   tokens?: DesignTokens
+  /** The `@keyframes` rules its layers' `animation` names, as a timeline plays their motion. */
+  keyframes?: string[]
+  /** Scripts the page runs, such as the one that plays slides' builds on clicks. */
+  scripts?: string[]
+  /**
+   * A page that presents its content, such as a deck one slide at a time: its own styles, in
+   * place of the stage a standalone page fits its layers in.
+   */
+  presentation?: { css: string }
+}
+
+/** How a Motion value eases from one keyframe to the next: straight, or a cubic Bézier. */
+export type MotionEase =
+  | 'linear'
+  | [x1: number, y1: number, x2: number, y2: number]
+  /**
+   * A spring's easing, the oscillator `segmentSpring` gives over the stretch's progress, which an
+   * export writes as a function Motion calls with progress, and a page plays as one.
+   */
+  | { spring: { natural: number; ratio: number } }
+
+/**
+ * A layer's motion as the Motion library plays it, by value: its keyframes, when each is
+ * reached as a share of the timeline, and how each stretch eases. Moves, turns, and scales are
+ * Motion's own `x`, `y`, `rotate`, `scaleX`, and `scaleY`; other values are CSS properties in
+ * camel case.
+ */
+export interface LayerMotion {
+  /** Seconds the timeline runs. */
+  duration: number
+  /** Whether it starts over when it ends. */
+  loop: boolean
+  /** Whether it starts by itself; one that does not waits at its start. */
+  autoplay: boolean
+  values: Record<string, { keyframes: (string | number)[]; times: number[]; ease: MotionEase[] }>
+  /** The layer's own turn, in degrees, which Motion's transform must keep. */
+  rotate: number
 }
 
 export interface DesignElement {
@@ -69,6 +106,8 @@ export interface DesignElement {
   modes?: DesignElementMode[]
   /** The picture an `<img>` shows, as the runtime that styled the page loaded it. */
   image?: DesignResource
+  /** Its motion on its frame's timeline, for exports that play it with the Motion library. */
+  motion?: LayerMotion
   /**
    * The pictures its `background-image` layers show, as the runtime that styled the page loaded
    * them, each by the address its computed `url()` names.

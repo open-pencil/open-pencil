@@ -88,29 +88,51 @@ export async function resolveAppAccessToken(
   const resources = stored.resources ?? []
   const served = new Set([cloudAPIResource(publicURL), cloudMCPResource(publicURL)])
   if (resources.length > 0 && !resources.some((resource) => served.has(resource))) return null
-  // The grant's workspace, kept as text by the provider, while the account still belongs to it.
-  const member = await database
-    .selectFrom('workspaceMember')
-    .select('workspaceId')
-    .where('workspaceId', '=', stored.referenceId)
-    .where('userId', '=', stored.userId)
-    .executeTakeFirst()
-  if (!member) return null
-  // The person's consent for this app and workspace, as it stands: a token issued before it, for a
-  // connection since ended, stays dead after the app connects again, and a token reaches no scope
-  // the person has since taken back.
-  const consent = await database
-    .selectFrom('oauthConsent')
-    .select(['scopes', 'createdAt'])
-    .where('clientId', '=', stored.clientId)
-    .where('userId', '=', stored.userId)
-    .where('referenceId', '=', stored.referenceId)
-    .executeTakeFirst()
+  const consent = await appConnection(database, {
+    userId: stored.userId,
+    clientId: stored.clientId,
+    workspaceId: stored.referenceId,
+    issuedAt: new Date(stored.createdAt)
+  })
   if (!consent) return null
-  if (new Date(stored.createdAt).getTime() < new Date(consent.createdAt).getTime()) return null
   return {
     userId: stored.userId,
     scopes: stored.scopes.filter(isTokenScope).filter((scope) => consent.scopes.includes(scope)),
     grant: { clientId: stored.clientId, workspaceId: stored.referenceId }
   }
+}
+
+/**
+ * The person's consent for an app on a workspace they still belong to, as it stands, or null: a
+ * credential issued before it, for a connection since ended, stays dead after the app connects
+ * again, and reaches no scope the person has since taken back.
+ */
+export async function appConnection(
+  database: Kysely<CloudDatabase>,
+  grant: { userId: string; clientId: string; workspaceId: string; issuedAt: Date }
+): Promise<{ scopes: string[] } | null> {
+  const client = await database
+    .selectFrom('oauthClient')
+    .select('disabled')
+    .where('clientId', '=', grant.clientId)
+    .executeTakeFirst()
+  if (!client || client.disabled) return null
+  // The grant's workspace, kept as text by the provider, while the account still belongs to it.
+  const member = await database
+    .selectFrom('workspaceMember')
+    .select('workspaceId')
+    .where('workspaceId', '=', grant.workspaceId)
+    .where('userId', '=', grant.userId)
+    .executeTakeFirst()
+  if (!member) return null
+  const consent = await database
+    .selectFrom('oauthConsent')
+    .select(['scopes', 'createdAt'])
+    .where('clientId', '=', grant.clientId)
+    .where('userId', '=', grant.userId)
+    .where('referenceId', '=', grant.workspaceId)
+    .executeTakeFirst()
+  if (!consent) return null
+  if (grant.issuedAt.getTime() < new Date(consent.createdAt).getTime()) return null
+  return { scopes: consent.scopes }
 }

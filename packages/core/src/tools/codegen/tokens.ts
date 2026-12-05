@@ -17,11 +17,14 @@ export type TokenExport = {
   css: string
   tokenCount: number
   issues: string[]
-  /** W3C design token files, for the `dtcg` format. */
-  files?: DesignTokenFile[]
 }
 
-/** The document's variables as a token stylesheet, shared by the tool, the CLI, and the app. */
+/** `export_design_tokens`: a stylesheet as `output`, or W3C design token files for `dtcg`. */
+export type DesignTokensResult =
+  | { output: string; tokenCount: number; issues: string[] }
+  | { files: DesignTokenFile[]; issues: string[] }
+
+/** The document's variables as a token stylesheet. */
 export async function exportTokenStylesheet(
   graph: SceneGraph,
   options: TokenExportOptions
@@ -70,7 +73,7 @@ export const designToTokens = defineTool({
     ),
     type: v.optional(v.pipe(v.picklist(VARIABLE_TYPES), v.description('Filter by variable type')))
   }),
-  execute: async (figma, args) => {
+  execute: async (figma, args): Promise<DesignTokensResult> => {
     if (args.format === 'dtcg') {
       const { designTokenIssueMessage, exportDesignTokens } =
         await import('#core/io/formats/design-tokens')

@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   EMPTY_EXPORT_RUNTIME,
   sceneNodeToKiwi,
-  type FigNodeChangeExportRuntime
+  type FigNodeChangeExportRuntime,
+  FigBlobTable
 } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -20,7 +21,14 @@ describe('exporting text', () => {
       letterSpacing: percentLength(10),
       styleRuns: [{ start: 0, length: 2, style: { lineHeight: pixelLength(30) } }]
     })
-    const [change] = sceneNodeToKiwi(text, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+    const [change] = sceneNodeToKiwi(
+      text,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
     expect(change.lineHeight).toEqual({ value: 1.5, units: 'RAW' })
     expect(change.letterSpacing).toEqual({ value: 10, units: 'PERCENT' })
     expect(change.textData?.styleOverrideTable).toEqual([
@@ -71,10 +79,9 @@ describe('exporting text', () => {
       0,
       { value: 2 },
       graph,
-      blobs,
+      new FigBlobTable(blobs),
       {
         fontDigestMap: new Map([['Inter|Regular', new Uint8Array([1, 2, 3])]]),
-        glyphBlobMap: new Map(),
         runtime
       }
     )

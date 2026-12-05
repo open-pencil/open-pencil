@@ -13,6 +13,7 @@ import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import {
   setCommentsOnCanvas,
   setDesignIssuesOnCanvas,
+  setMinimapShown,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
 import { appPreferences } from '@/app/settings/preferences/store'
@@ -87,6 +88,7 @@ export function createSharedEditorMenuActions(
     },
     'view-design-issues': () =>
       setDesignIssuesOnCanvas(!appPreferences.value.designCheck.showOnCanvas),
+    'view-minimap': () => setMinimapShown(!appPreferences.value.navigation.showMinimap),
     'view-comments': () => setCommentsOnCanvas(!appPreferences.value.comments.showOnCanvas),
     'snap-geometry': () =>
       setSnappingPreference('geometry', !store.state.snappingPreferences.geometry),

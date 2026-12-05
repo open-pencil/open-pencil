@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { getPageChildren, getPageColor, getPageTexts } from '#tests/helpers/store'
 
@@ -96,10 +97,9 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
   // The page behind the layers is the site's own background.
   expect(await getPageColor(page)).toMatchObject({ r: 0xf0 / 255, g: 0xf4 / 255, b: 0xf8 / 255 })
   // Text in the page's own web font is set in it, loaded from the site.
-  expect(await getPageTexts(page)).toContainEqual({
-    text: 'Set in the site font',
-    fontFamily: 'Site Sans'
-  })
+  expect(await getPageTexts(page)).toContainEqual(
+    expect.objectContaining({ text: 'Set in the site font', fontFamily: 'Site Sans' })
+  )
 })
 
 test('an address that holds a picture opens it in a new design', async ({ page }) => {

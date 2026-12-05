@@ -7,7 +7,8 @@ import type { WorkspacePackage } from '#package-artifacts/manifest/types'
 import {
   discoverPublicPackages,
   groupPackagesByDependencyLevel,
-  orderPackagesByDependencies
+  orderPackagesByDependencies,
+  packagesWithDependencies
 } from '#package-artifacts/workspace/catalog'
 
 function pkg(name: string, dependencies: Record<string, string> = {}): WorkspacePackage {
@@ -100,5 +101,25 @@ describe('groupPackagesByDependencyLevel', () => {
       ['app'],
       ['cli']
     ])
+  })
+})
+
+describe('packagesWithDependencies', () => {
+  const packages = [
+    pkg('cli', { app: 'workspace:*' }),
+    pkg('app', { left: 'workspace:*', external: '^1.0.0' }),
+    pkg('left', { base: 'workspace:*' }),
+    pkg('base'),
+    pkg('standalone')
+  ]
+
+  test('keeps the packages named and what they depend on, in order', () => {
+    expect(
+      packagesWithDependencies(packages, ['app']).map(({ manifest }) => manifest.name)
+    ).toEqual(['app', 'left', 'base'])
+  })
+
+  test('refuses a name no package has, so a typo does not build nothing', () => {
+    expect(() => packagesWithDependencies(packages, ['ap'])).toThrow('No public workspace package')
   })
 })

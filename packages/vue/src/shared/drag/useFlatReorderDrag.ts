@@ -6,12 +6,12 @@ import {
   type Operation
 } from '@atlaskit/pragmatic-drag-and-drop-hitbox/list-item'
 import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hitbox/util/get-reorder-destination-index'
-import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine'
 import {
   draggable,
   dropTargetForElements,
   monitorForElements
-} from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
+} from '@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter'
+import { combine } from '@atlaskit/pragmatic-drag-and-drop/utils/combine'
 import { onScopeDispose, ref } from 'vue'
 
 export type FlatReorderAxis = 'vertical' | 'horizontal'

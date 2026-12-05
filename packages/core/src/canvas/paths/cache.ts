@@ -93,7 +93,6 @@ export class NodePathCaches {
   useGraph(graph: SceneGraph): void {
     if (this.graph === graph || this.aliases.has(graph)) return
     this.clear()
-    this.aliases = new WeakSet()
     this.graph = graph
   }
 
@@ -124,5 +123,6 @@ export class NodePathCaches {
     this.sharedKeys.clear()
     this.releaseUncached()
     this.graph = null
+    this.aliases = new WeakSet()
   }
 }

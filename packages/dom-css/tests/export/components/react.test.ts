@@ -1,7 +1,4 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 
 import {
   badgeToggleSet,
@@ -26,82 +23,31 @@ import {
   tabsOfTabSets,
   toggleGroupComponent
 } from '#dom-css-tests/behaviours/fixtures/groups'
+import {
+  booleanPopoverSet,
+  dialogSet,
+  menuSet,
+  placedPopoverSet,
+  popoverSet,
+  selectSet,
+  sizedPopoverSet,
+  titledDialogSet,
+  tooltipSet
+} from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
-import type { ComponentStyling } from '#dom-css/export'
-import { exportStorybook } from '#dom-css/index'
-import { createElement, type ComponentType } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import ts from 'typescript'
+import {
+  generate,
+  removeApp,
+  render,
+  typeErrors,
+  type Props
+} from '#dom-css-tests/export/components/tsx'
+import { createElement } from 'react'
 
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
 
-/** The packages generated code imports, linked so it resolves them as an app would. */
-const APP_PACKAGES = [
-  'react',
-  'react-dom',
-  'radix-ui',
-  '@iconify/react',
-  'shaders',
-  'storybook',
-  '@types/react'
-]
-
-const output = await mkdtemp(join(tmpdir(), 'open-pencil-react-'))
-await mkdir(join(output, 'node_modules'))
-await mkdir(join(output, 'node_modules', '@iconify'))
-await mkdir(join(output, 'node_modules', '@types'))
-for (const name of APP_PACKAGES)
-  await symlink(
-    dirname(Bun.resolveSync(`${name}/package.json`, import.meta.dir)),
-    join(output, 'node_modules', name)
-  )
-afterAll(() => rm(output, { recursive: true, force: true }))
-
-type Props = Record<string, unknown>
-
-/** Exports a fixture's set to React stories and loads the component and stories it writes. */
-async function generate(fixture: ReturnType<typeof switchSet>, styling?: ComponentStyling) {
-  const files = await exportStorybook(fixture.graph, { framework: 'react', styling })
-  const name = fixture.set.name
-  // Bun caches a folder's listing once it imports from it, so each export gets its own.
-  const folder = await mkdtemp(join(output, `${name}-`))
-  for (const file of files) await writeFile(join(folder, file.path), file.content)
-  const module: Record<string, ComponentType<Props>> = await import(join(folder, `${name}.tsx`))
-  const stories: Record<string, { args?: Props; play?: unknown }> = await import(
-    join(folder, `${name}.stories.ts`)
-  )
-  const component = module[name]
-  if (!component) throw new Error(`${name}.tsx exports no ${name}`)
-  return { files, component, stories, folder }
-}
-
-const CSS_MODULES =
-  "declare module '*.module.css' { const styles: Record<string, string>; export default styles }"
-
-/** A generated component's type errors, checked as an app's strict TypeScript would. */
-async function typeErrors(folder: string, name: string): Promise<string[]> {
-  await writeFile(join(folder, 'css-modules.d.ts'), CSS_MODULES)
-  const program = ts.createProgram(
-    [join(folder, `${name}.tsx`), join(folder, 'css-modules.d.ts')],
-    {
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      target: ts.ScriptTarget.ES2022,
-      types: []
-    }
-  )
-  return ts
-    .getPreEmitDiagnostics(program)
-    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-}
-
-const render = (component: ComponentType<Props>, props: Props = {}) =>
-  renderToStaticMarkup(createElement(component, props))
+afterAll(removeApp)
 
 describe('generated React plain components', () => {
   test('take variant, text, boolean, and slot properties as props, and type-check', async () => {
@@ -121,37 +67,6 @@ describe('generated React plain components', () => {
     const filled = render(component, { extra: createElement('b', null, 'Custom') })
     expect(filled).toContain('<b>Custom</b>')
     expect(filled).not.toContain('Note')
-  })
-})
-
-describe('generated React components styled with Tailwind', () => {
-  test('carry their states as variants in place of a CSS module, and type-check', async () => {
-    const { files, component, folder } = await generate(switchSet(), 'tailwind')
-    const source = fileText(files, 'Switch.tsx')
-
-    expect(files.map((file) => file.path).sort()).toEqual(['Switch.stories.ts', 'Switch.tsx'])
-    expect(await typeErrors(folder, 'Switch')).toEqual([])
-    expect(source).not.toContain('styles')
-    // The root names its group, which the thumb's checked look keys on.
-    expect(source).toMatch(/"group\/switch [^"]*data-\[state=checked\]:bg-\[#4F45E6\]/)
-    expect(source).toContain('group-data-[state=checked]/switch:left-5')
-    const on = render(component, { defaultChecked: true })
-    expect(on).toContain('data-state="checked"')
-    expect(on).toMatch(/class="group\/switch [^"]*"/)
-    // A class the caller passes joins the utilities rather than replacing them.
-    expect(render(component, { className: 'custom' })).toMatch(/class="group\/switch [^"]* custom"/)
-  })
-
-  test('play a shader behind the layer, placed by utilities', async () => {
-    const { files, folder } = await generate(shaderHeroSet(), 'tailwind')
-    const source = fileText(files, 'Hero.tsx')
-
-    expect(await typeErrors(folder, 'Hero')).toEqual([])
-    expect(source).toContain(
-      '<ShaderCanvas className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]" disableTelemetry>'
-    )
-    // The layer holds the shader in its own stacking context.
-    expect(source).toMatch(/"group\/hero relative [^"]*\bisolate\b/)
   })
 })
 
@@ -265,6 +180,27 @@ describe('generated React form controls', () => {
     expect(render(component, { value: 500 })).toContain('width:100%')
   })
 
+  test('the value places a progress indicator and a slider thumb, not where they are drawn', async () => {
+    const progress = progressComponent()
+    const indicator = [...progress.graph.getAllNodes()].find(({ name }) => name === 'Indicator')
+    // Drawn full width and moved out of its track, as shadcn/ui draws one.
+    if (indicator) progress.graph.updateNode(indicator.id, { x: -150, width: 200 })
+    const rules = async (fixture: ReturnType<typeof sliderComponent>) => {
+      const { files } = await generate(fixture)
+      return [...cssRules(fileText(files, `${fixture.set.name}.module.css`)).values()]
+    }
+    expect((await rules(progress)).some((rule) => rule.left === '-150px')).toBe(false)
+    // Radix places the thumb in a box of its own, which the thumb sits in as drawn.
+    const slider = sliderComponent()
+    const drawn = [...slider.graph.getAllNodes()].find(({ name }) => name === 'Thumb')
+    if (drawn) slider.graph.updateNode(drawn.id, { y: -4 })
+    const thumb = (await rules(slider)).find(
+      (rule) => rule.width === '20px' && rule.height === '20px'
+    )
+    expect(thumb).toBeDefined()
+    for (const property of ['position', 'left', 'top']) expect(thumb?.[property]).toBeUndefined()
+  })
+
   test('a number field is a native number input between steppers named for what they do', async () => {
     const { component } = await generate(numberFieldComponent())
     const html = render(component)
@@ -313,6 +249,130 @@ describe('generated React components', () => {
     expect(render(component, { defaultOpen: true })).toMatch(/^<div data-state="open"/)
   })
 
+  test('an overlay is the design element inside the Radix root, its trigger the button it holds', async () => {
+    const { component, folder } = await generate(popoverSet())
+    expect(await typeErrors(folder, 'Popover')).toEqual([])
+    const trigger = (html: string) => /<button[^>]*>/.exec(html)?.[0] ?? ''
+    // Radix's root renders no element, so the design's root takes the caller's props.
+    const closed = render(component, { id: 'details' })
+    expect(closed).toMatch(/^<div id="details"/)
+    // The button is the trigger, which takes focus back when the content closes.
+    expect(trigger(closed)).toContain('aria-expanded="false"')
+    expect(closed).toMatch(/<div[^>]*><button/)
+    expect(closed.match(/<button/g)).toHaveLength(1)
+    const open = render(component, { defaultOpen: true })
+    expect(trigger(open)).toContain('aria-expanded="true"')
+    expect(trigger(open)).toContain('data-state="open"')
+  })
+
+  test('an overlay opens its content in a portal, placed by Radix where the design draws it', async () => {
+    const { files } = await generate(popoverSet())
+    const source = fileText(files, 'Popover.tsx')
+    expect(source).toMatch(
+      /<PopoverPrimitive.Portal>\s*<PopoverPrimitive.Content side="bottom" sideOffset=\{8\} align="start"/
+    )
+    // Outside the root in a portal, the content is styled from itself, and shown whenever open.
+    const content = cssRules(fileText(files, 'Popover.module.css')).get('.popover__content')
+    expect(content).toMatchObject({ width: '160px', position: 'relative' })
+    expect(content).not.toHaveProperty('top')
+    expect(content).not.toHaveProperty('display')
+    const tooltip = await generate(tooltipSet())
+    expect(await typeErrors(tooltip.folder, 'Tooltip')).toEqual([])
+    expect(fileText(tooltip.files, 'Tooltip.tsx')).toMatch(
+      /<TooltipPrimitive.Provider>\s*<TooltipPrimitive.Root [^>]*>[\s\S]*side="top"/
+    )
+    expect(render(tooltip.component)).toContain('data-state="closed"')
+  })
+
+  test('a trigger holding no button is one itself, and the content opens where a prop moves it', async () => {
+    const sized = await generate(sizedPopoverSet())
+    expect(await typeErrors(sized.folder, 'Popover')).toEqual([])
+    expect(fileText(sized.files, 'Popover.tsx')).toMatch(
+      /<PopoverPrimitive.Trigger asChild>\s*<button type="button" className=\{styles.popover__trigger\}>/
+    )
+    // A native button, so Enter and Space open the popover, drawn as the frame was.
+    expect(
+      cssRules(fileText(sized.files, 'Popover.module.css')).get('.popover .popover__trigger')
+    ).toMatchObject({ border: 'none', padding: '0', background: 'none', display: 'block' })
+    expect(
+      cssRules(fileText(sized.files, 'Popover.module.css')).get(
+        '.popover[data-size="Large"] .popover__trigger[data-state="open"]'
+      )
+    ).toMatchObject({ 'background-color': '#DB2626' })
+    const placed = await generate(placedPopoverSet())
+    expect(await typeErrors(placed.folder, 'Popover')).toEqual([])
+    expect(fileText(placed.files, 'Popover.tsx')).toContain(
+      'side={placement === "Below" ? "bottom" : "top"} sideOffset={8} align="start"'
+    )
+  })
+
+  test('a boolean property that opens the overlay is its open model, not a gate on the content', async () => {
+    const { files, folder } = await generate(booleanPopoverSet())
+    expect(await typeErrors(folder, 'Popover')).toEqual([])
+    const source = fileText(files, 'Popover.tsx')
+    expect(source).toContain('<PopoverPrimitive.Root open={open}')
+    // Radix mounts the content while open, so no prop of its own hides it then.
+    expect(source).toMatch(/<PopoverPrimitive.Portal>\s*<PopoverPrimitive.Content className=/)
+    expect(source).not.toContain('&&')
+  })
+
+  test('a dialog opens its content in a portal the app places', async () => {
+    const { files, component, folder } = await generate(dialogSet())
+    expect(await typeErrors(folder, 'Dialog')).toEqual([])
+    expect(fileText(files, 'Dialog.tsx')).toMatch(
+      /<DialogPrimitive.Portal>\s*<DialogPrimitive.Content className=/
+    )
+    expect(render(component, { defaultOpen: true })).toContain('aria-expanded="true"')
+    const titled = await generate(titledDialogSet())
+    expect(await typeErrors(titled.folder, 'Dialog')).toEqual([])
+    const source = fileText(titled.files, 'Dialog.tsx')
+    expect(source).toMatch(
+      /<DialogPrimitive.Title asChild>\s*<div className=\{styles.dialog__title\}>/
+    )
+    expect(source).toMatch(/<DialogPrimitive.Description asChild>/)
+  })
+
+  test('a select shows its value in its trigger, the placeholder until one is chosen', async () => {
+    const { files, component, folder } = await generate(selectSet())
+    expect(await typeErrors(folder, 'Select')).toEqual([])
+    const html = render(component)
+    expect(html).toContain('role="combobox"')
+    // Radix's label takes no class, so the text layer's span around it carries its look.
+    expect(html).toMatch(/<span[^>]*><span style="pointer-events:none">Pick a fruit<\/span>/)
+    expect(fileText(files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Content position="popper" side="bottom" sideOffset=\{4\}/
+    )
+    // Each item stands for the words it reads, which the trigger shows once it is chosen.
+    expect(fileText(files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Item value="Banana" className=\{styles.select__banana\}>\s*<SelectPrimitive.ItemText asChild>\s*<span/
+    )
+    // Without a viewport, which Radix leaves optional, the content lists the items itself.
+    const flat = await generate(selectSet({ viewport: false }))
+    expect(await typeErrors(flat.folder, 'Select')).toEqual([])
+    expect(fileText(flat.files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Content [^>]*>\s*<SelectPrimitive.Item value="Apple" className=\{styles.select__apple\}>/
+    )
+  })
+
+  test("a menu's label, separators, and group are Radix's, and type-check", async () => {
+    const { files, component, folder } = await generate(menuSet())
+    expect(await typeErrors(folder, 'Menu')).toEqual([])
+    const source = fileText(files, 'Menu.tsx')
+    expect(source).toMatch(/<DropdownMenuPrimitive.Label className=\{styles.menu__label\}>/)
+    expect(source).toContain(
+      '<DropdownMenuPrimitive.Separator className={styles.menu__separator} />'
+    )
+    expect(source).toMatch(
+      /<DropdownMenuPrimitive.Group className=\{styles.menu__group\}>\s*<DropdownMenuPrimitive.Item className=\{styles.menu__profile\}>/
+    )
+    expect(source.match(/<DropdownMenuPrimitive.Item /g)).toHaveLength(3)
+    expect(render(component)).toContain('menu')
+    const grouped = await generate(selectSet({ grouped: true }))
+    expect(await typeErrors(grouped.folder, 'Select')).toEqual([])
+    expect(fileText(grouped.files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Group className=\{styles.select__group\}>\s*<SelectPrimitive.Label className=\{styles.select__label\}>/
+    )
+  })
   test('a text property is a prop the bound layer draws, kept off the root element', async () => {
     const { component, stories } = await generate(labelledButtonSet())
     expect(render(component)).toMatch(/>Save</)
@@ -418,6 +478,22 @@ describe('generated React components', () => {
     expect(render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit"/)
   })
 
+  test('an accordion item’s header part is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: 'part' }))
+    const html = render(component)
+    // One heading per item, the row the design draws, holding the trigger itself.
+    expect(html.match(/<h3/g)).toHaveLength(2)
+    expect(html).toMatch(/<h3[^>]*style="margin:0;font:inherit"[^>]*><button/)
+    // Not a heading of its own inside the row, which would lay the trigger out apart from it.
+    expect(html).not.toMatch(/<div><h3/)
+  })
+
+  test('a row around an accordion trigger that is no header part stays a row', async () => {
+    const { component } = await generate(accordionComponent({ header: 'row' }))
+    // The trigger has a heading of its own inside the row, which the design does not name.
+    expect(render(component)).toMatch(/<div><h3[^>]*><button/)
+  })
+
   test('a single choice group takes the single choice props Radix types', async () => {
     for (const fixture of [accordionComponent(), toggleGroupComponent()]) {
       const { folder } = await generate(fixture)
@@ -441,5 +517,12 @@ describe('generated React stories', () => {
     expect(meta.args).toEqual({ defaultChecked: false, disabled: false })
     expect(stories.Checked?.args).toEqual({ defaultChecked: true })
     expect(typeof stories.Default?.play).toBe('function')
+  })
+
+  test('open and close a menu and a select, which list items', async () => {
+    for (const fixture of [menuSet(), selectSet()]) {
+      const { stories } = await generate(fixture)
+      expect(typeof stories.Default?.play).toBe('function')
+    }
   })
 })

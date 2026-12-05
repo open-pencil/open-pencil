@@ -326,6 +326,30 @@ describe('import_svg', () => {
     expect(path.strokes[0]).toMatchObject({ type: 'GRADIENT_LINEAR', weight: 2 })
   })
 
+  test('reads gradient stop colors from their inline style over their attributes', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="10" height="10"><defs><linearGradient id="a"><stop offset="0" stop-color="#000" style="stop-color:#ff0000;stop-opacity:0.5"/><stop offset="1" style="stop-color:#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="url(#a)"/></svg>`
+    })) as { id: string }
+
+    const stops = graph.getChildren(result.id)[0]?.fills[0]?.gradientStops
+    expect(stops?.map(({ color }) => color)).toEqual([
+      { r: 1, g: 0, b: 0, a: 0.5 },
+      { r: 0, g: 0, b: 1, a: 1 }
+    ])
+  })
+
+  test('reads a stop’s important inline color, and its opacity as a percentage', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="10" height="10"><defs><linearGradient id="a"><stop offset="0" stop-color="#000" style="stop-color:#ff0000 !important;stop-color:#0000ff;stop-opacity:50%"/><stop offset="1" stop-color="#0000ff" stop-opacity="25%"/></linearGradient></defs><rect width="10" height="10" fill="url(#a)"/></svg>`
+    })) as { id: string }
+
+    const stops = graph.getChildren(result.id)[0]?.fills[0]?.gradientStops
+    expect(stops?.map(({ color }) => color)).toEqual([
+      { r: 1, g: 0, b: 0, a: 0.5 },
+      { r: 0, g: 0, b: 1, a: 0.25 }
+    ])
+  })
+
   test('paints currentColor in the color the SVG sets', async () => {
     const result = (await importSVG.execute(figma, {
       svg: `<svg width="10" height="10" color="#ff0000"><rect width="10" height="10" fill="currentColor"/></svg>`

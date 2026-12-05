@@ -153,8 +153,6 @@ export const aiMessageDefaults = {
   changePreviewMedium: 'Medium (480 px)',
   changePreviewLarge: 'Large (960 px)',
   unknownTool: 'Unknown tool',
-  permissionRequestTitle: 'Permission request',
-  permissionRequest: params('{tool} is requesting permission.'),
   baseURLPlaceholder: 'Base URL (e.g. http://localhost:11434/v1)',
   modelIDPlaceholder: 'Model ID (e.g. llama-3.3-70b)',
   provider: 'AI Provider',
@@ -360,7 +358,7 @@ export const aiMessageDefaults = {
   aiSetupAgentLookupFailed: 'Couldn’t check this computer. Try again.',
   aiSetupAgentCopyPrompt: 'Copy setup prompt',
   aiSetupAgentCheckAgain: 'Check again',
-  aiSetupAgentInstallRuns: params('Installing runs {command}.'),
+  aiSetupAgentInstallRuns: 'Installing runs:',
   aiSetupDetectNotFound: 'Not found on this computer',
   aiSetupDetectFound: 'Found on this computer',
   aiSetupDetectSignedOut: 'Found · not signed in',
@@ -385,6 +383,8 @@ export const aiMessageDefaults = {
   ),
   aiSetupAgentToolsHint:
     'Check that OpenPencil’s MCP server is running in Settings → MCP, then press Check again.',
+  aiSetupAgentToolsInstallMCP: 'Install OpenPencil’s MCP server, then press Check again.',
+  aiSetupAgentToolsUpdateMCP: 'Update OpenPencil’s MCP server, then press Check again.',
   aiSetupAgentAdapterMismatch: params(
     'OpenPencil found {path}, another adapter it doesn’t support. Install the supported one, then remove this one or move it later on your PATH.'
   ),
@@ -478,6 +478,7 @@ export const aiMessageDefaults = {
   skillsFolderUntrusted: 'Trust its folder to use this skill.',
   skillsAgentsSource: 'Shared agent skills',
   skillsClaudeSource: 'Claude Code skills',
+  skillsBuiltInSource: 'Built in',
   skillsNoUploads: 'No uploaded skills yet.',
   skillsNoneInFolder: 'No skills in this folder.',
   skillsProblems: 'Some folders could not be read as skills',
@@ -519,6 +520,8 @@ export const aiMessageDefaults = {
   compactCommand: 'Summarize the conversation so far; text after it says what to keep',
   compactAutomatically: 'Compact automatically',
   compactAutomaticallyHint: 'Summarizes older messages when the context window fills up.',
+  promptSuggestions: 'Example requests',
+  promptSuggestionsHint: 'Shows requests to try in an empty chat.',
   compacting: 'Compacting the conversation…',
   compactionFailed: 'The conversation could not be compacted. Nothing was changed.',
   compactAndRetry: 'Compact and retry',

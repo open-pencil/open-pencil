@@ -3,7 +3,7 @@
  * with an editor says the same, from the tool list its build generates.
  */
 export const DESIGN_TOOLS_INSTRUCTIONS =
-  'Read with get_page_tree, get_node, and describe; build layers from JSX with render, and change them with update_node and the set_* tools.'
+  'Read with get_page_tree, get_node, and describe; build layers from JSX with render, and change them with update_node and the set_* tools. Call get_authoring_reference before writing JSX for render.'
 
 /**
  * What an MCP client tells its model about OpenPencil's tools before the first call. The tools that

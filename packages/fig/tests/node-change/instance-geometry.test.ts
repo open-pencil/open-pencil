@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 import { snapshotInstanceGeometry } from '#fig/node-change/instance/geometry'
 
 import { materializeDocument } from '@open-pencil/fig'
@@ -99,10 +99,41 @@ test('layers saved with the unset override key keep distinct geometry addresses'
     1,
     { value: 10 },
     graph,
-    []
+    new FigBlobTable()
   )
   const derived = (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
   const paths = derived.map((entry) => JSON.stringify(entry.guidPath?.guids))
   expect(paths).toHaveLength(2)
   expect(new Set(paths).size).toBe(2)
+})
+
+test('an outline neither an instance layer nor its component has does not survive from the opened file', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const component = graph.createNode('COMPONENT', page.id, { width: 20, height: 20 })
+  graph.createNode('RECTANGLE', component.id, { width: 20, height: 20 })
+  const instance = expectDefined(graph.createInstance(component.id, page.id))
+  const derived = () => {
+    const [change] = sceneNodeToKiwi(
+      instance,
+      { sessionID: 0, localID: 1 },
+      1,
+      { value: 10 },
+      graph,
+      new FigBlobTable()
+    )
+    return (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
+  }
+  const [entry] = derived()
+  // The file saved an outline for the layer, which an edit has since cleared.
+  instance.source.fig.derivedSymbolData = [
+    {
+      guidPath: entry.guidPath,
+      fillGeometry: [
+        { windingRule: 'NONZERO', commandsBlob: { __openPencilFigmaBlob: new Uint8Array([0]) } }
+      ]
+    }
+  ]
+
+  expect(derived().map((saved) => 'fillGeometry' in saved)).toEqual([false])
 })

@@ -1,6 +1,7 @@
 import type { Canvas, ImageFilter, MaskFilter, Path } from '@open-pencil/canvaskit'
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { blurSigma, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { blurSigma } from '@open-pencil/scene-graph/blur'
+import { type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -8,6 +9,7 @@ import { ResourceCache } from '#core/cache/resource'
 
 import { isPlainRamp, makeProgressiveBlur, progressiveBlurRamp } from './blur/progressive'
 import { withNoiseEffects } from './noise/render'
+import { resetEffectLayerPaint } from './renderer/paints'
 import type { SkiaRenderer } from './renderer/skia'
 import { withLeafTexture } from './texture/render'
 
@@ -116,10 +118,7 @@ export function applyClippedBlur(
   shape: Path | null = null
 ): void {
   const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
-  // Entry guard: reset shared paint to known state
-  r.effectLayerPaint.setImageFilter(null)
-  r.effectLayerPaint.setColorFilter(null)
-  r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
+  resetEffectLayerPaint(r)
 
   canvas.save()
   if (shape) canvas.clipPath(shape, r.ck.ClipOp.Intersect, true)
@@ -132,10 +131,7 @@ export function applyClippedBlur(
   })
   canvas.saveLayer(undefined, rect, filter, undefined, r.ck.TileMode.Clamp)
   canvas.restore()
-  // Exit guard: ensure shared paint is in clean state
-  r.effectLayerPaint.setImageFilter(null)
-  r.effectLayerPaint.setColorFilter(null)
-  r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
+  resetEffectLayerPaint(r)
   canvas.restore()
 }
 
