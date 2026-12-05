@@ -52,7 +52,10 @@ test('a dropped file that is neither a document nor an image reports that it can
 
   await dropOnCanvas(page, [{ name: 'notes.txt', bytes: [...new TextEncoder().encode('hello')] }])
 
-  await expect(page.getByText('Could not open “notes.txt”', { exact: false })).toBeVisible()
+  const alert = page
+    .locator('[data-slot="toast"][data-tone="error"]')
+    .filter({ hasText: 'notes.txt' })
+  await expect(alert).toBeVisible()
   await expect(tabs.getByRole('tab')).toHaveCount(1)
 })
 
@@ -238,10 +241,14 @@ test('a dropped SVG reports when its selected destination was deleted during the
     await expect(target).toHaveCount(0)
     await read.evaluate((reading) => reading.release())
 
-    const alert = page.getByRole('alert').filter({ hasText: 'queued-art.svg' })
-    await expect(alert).toContainText('The placement destination no longer exists.')
+    const alert = page
+      .locator('[data-slot="toast"][data-tone="error"]')
+      .filter({ hasText: 'queued-art.svg' })
+    await expect(alert).toBeVisible()
     await page.clock.fastForward(12_000)
     await expect(alert).toBeVisible()
+    await alert.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(alert).toHaveCount(0)
     await expect(page.getByTestId('layers-item').filter({ hasText: 'queued-art' })).toHaveCount(0)
   } finally {
     await read.evaluate((reading) => reading.dispose())

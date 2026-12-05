@@ -201,6 +201,8 @@ export async function recordEditAsync<T>(
 
 export interface RecordMadeEditOptions {
   label: string
+  /** The page the edit was made from, if it finished while a different page was shown. */
+  pageId?: string
   /** What undo and redo select; `keep` by default, as an edit made by dragging leaves it. */
   selection?: SelectionChange
   coalesceKey?: string
@@ -209,6 +211,8 @@ export interface RecordMadeEditOptions {
    * editor makes in response to a step do (`UndoManager.extendLastStep`).
    */
   joinLastStep?: boolean
+  /** An asynchronous edit records separately from a batch that opened while it was waiting. */
+  ownStep?: boolean
 }
 
 /**
@@ -229,7 +233,8 @@ export function recordMadeChange(
     options.coalesceKey
   )
   if (options.joinLastStep) return ctx.undo.extendLastStep(entry)
-  ctx.undo.push(entry)
+  if (options.ownStep) ctx.undo.pushStep(entry)
+  else ctx.undo.push(entry)
   return true
 }
 
@@ -253,6 +258,7 @@ export function recordLayerStates(
   previous: ReadonlyMap<string, SceneNode>,
   createdIds: Iterable<string> = []
 ): boolean {
-  const change = documentChangeFromStates(ctx.graph, ctx.state.currentPageId, previous, createdIds)
+  const pageId = options.pageId ?? ctx.state.currentPageId
+  const change = documentChangeFromStates(ctx.graph, pageId, previous, createdIds)
   return recordMadeChange(ctx, options, change)
 }

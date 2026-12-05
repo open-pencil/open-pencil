@@ -55,6 +55,70 @@ test('a placed spec fails when another edit removes its destination as blocks ar
   }
 })
 
+test.each([false, true])(
+  'a refused spec placement keeps a destination moved while it drew (outside edit: %s)',
+  async (outside) => {
+    const editor = createEditor()
+    editors.push(editor)
+    const graph = editor.graph
+    const first = editor.state.currentPageId
+    const second = graph.addPage('Second').id
+    const frame = graph.createNode('FRAME', first)
+    const destination = editor.capturePlacementDestination(frame.id)
+    const off = graph.onNodeEvents({
+      created: (node) => {
+        if (node.type !== 'TEXT' || graph.getNode(node.parentId ?? '')?.type !== 'SPEC') return
+        const move = () => graph.reparentNode(frame.id, second)
+        if (outside) graph.runOutsideEdits(move)
+        else move()
+      }
+    })
+    try {
+      await expect(
+        editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', 'Placed spec')
+      ).rejects.toBeInstanceOf(PlacementDestinationError)
+      expect(graph.getNode(frame.id)?.parentId).toBe(second)
+      expect(graph.getChildren(frame.id)).toEqual([])
+      expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      off()
+    }
+  }
+)
+
+test('a refused placement leaves a concurrent move as its own undo step', async () => {
+  const editor = createEditor()
+  editors.push(editor)
+  const graph = editor.graph
+  const first = editor.state.currentPageId
+  const second = graph.addPage('Second').id
+  const frame = graph.createNode('FRAME', first, { x: 15, y: 25 })
+  const destination = editor.capturePlacementDestination(frame.id)
+  const off = graph.onNodeEvents({
+    created: (node) => {
+      if (node.type !== 'TEXT' || graph.getNode(node.parentId ?? '')?.type !== 'SPEC') return
+      graph.reparentNode(frame.id, second)
+      editor.commitMoveWithReparent(new Map([[frame.id, { x: 15, y: 25, parentId: first }]]))
+    }
+  })
+  try {
+    await expect(
+      editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title')
+    ).rejects.toBeInstanceOf(PlacementDestinationError)
+    expect(graph.getNode(frame.id)?.parentId).toBe(second)
+    expect(graph.getChildren(frame.id)).toEqual([])
+    expect(editor.undo.peekUndo()?.label).toBe('Move')
+    editor.undo.undo()
+    expect(graph.getNode(frame.id)?.parentId).toBe(first)
+    expect(graph.getChildren(frame.id)).toEqual([])
+    editor.undo.redo()
+    expect(graph.getNode(frame.id)?.parentId).toBe(second)
+    expect(graph.getChildren(frame.id)).toEqual([])
+  } finally {
+    off()
+  }
+})
+
 describe('a spec block records the Markdown Comark writes from its text', () => {
   test('after its text changes, and back after an undo', async () => {
     const { editor, spec } = await setup('# Title\n\nOld words.\n')
