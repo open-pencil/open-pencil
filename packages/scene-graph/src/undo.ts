@@ -231,10 +231,24 @@ export class UndoManager<C = unknown> {
     }
   }
 
-  /** Redo applies changes in the order they were made; undo takes them back in reverse. */
+  /**
+   * Redo applies changes in the order they were made; undo takes them back in reverse. A change
+   * that throws leaves the document as it was before the step: those already applied are put
+   * back, latest first, and the error goes on.
+   */
   private applyAll(changes: readonly C[], side: UndoSide) {
     const ordered = side === 'after' ? changes : changes.toReversed()
-    for (const change of ordered) this.applyChange(change, side)
+    const opposite: UndoSide = side === 'after' ? 'before' : 'after'
+    const applied: C[] = []
+    try {
+      for (const change of ordered) {
+        this.applyChange(change, side)
+        applied.push(change)
+      }
+    } catch (error) {
+      for (const change of applied.toReversed()) this.applyChange(change, opposite)
+      throw error
+    }
   }
 
   /** Appends `changes` to `target`, merging each into the one before it where they can be one. */
