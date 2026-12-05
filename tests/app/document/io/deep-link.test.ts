@@ -1,6 +1,12 @@
 import { describe, expect, mock, test } from 'bun:test'
 
+import { asDouble } from '@open-pencil/test-support/doubles'
+
 import { openDeepLink, resolveDeepLinkFile } from '@/app/document/io/deep-link'
+import type { FocusStore } from '@/app/editor/selection/focus'
+
+const existingDocument = asDouble<FocusStore>({ state: { currentPageId: 'existing' } })
+const pickedDocument = asDouble<FocusStore>({ state: { currentPageId: 'picked' } })
 
 /**
  * Stands in for the `path_matches_suffix` Tauri command. The real comparator asks the
@@ -19,8 +25,8 @@ const caseInsensitiveMatches = async (candidate: string, relative: string): Prom
 function io(overrides: Partial<Parameters<typeof openDeepLink>[2]> = {}) {
   return {
     choosePaths: mock(async (): Promise<string[]> => []),
-    openPath: mock(async (): Promise<void> => undefined),
-    activateTab: mock(async (): Promise<boolean> => true),
+    openPath: mock(async () => pickedDocument),
+    activateTab: mock(async () => existingDocument),
     matchesSuffix,
     ...overrides
   }
@@ -96,12 +102,12 @@ describe('openDeepLink', () => {
     expect(deps.activateTab).toHaveBeenCalledTimes(1)
     expect(deps.activateTab).toHaveBeenCalledWith('/r/hikyo/web/design/hikyo.pen')
     expect(deps.openPath).not.toHaveBeenCalled()
-    expect(selectByName).toHaveBeenCalledWith('Button/Large/Default')
+    expect(selectByName).toHaveBeenCalledWith(existingDocument, 'Button/Large/Default')
     expect(notices).toEqual([])
   })
 
   test('opens the path when its tab closed between the snapshot and the activate', async () => {
-    const deps = io({ activateTab: mock(async () => false) })
+    const deps = io({ activateTab: mock(async () => undefined) })
     const notices: string[] = []
 
     await openDeepLink(
@@ -140,7 +146,7 @@ describe('openDeepLink', () => {
     expect(deps.openPath).toHaveBeenCalledTimes(1)
     expect(deps.openPath).toHaveBeenCalledWith('/picked/web/design/hikyo.pen')
     expect(deps.openPath).not.toHaveBeenCalledWith('web/design/hikyo.pen')
-    expect(selectByName).toHaveBeenCalledWith('Button/Large/Default')
+    expect(selectByName).toHaveBeenCalledWith(pickedDocument, 'Button/Large/Default')
     expect(notices).toHaveLength(1)
   })
 
@@ -207,7 +213,7 @@ describe('openDeepLink', () => {
   test('cancels the link when the picked file is not the requested one', async () => {
     const deps = io({
       choosePaths: mock(async () => ['/elsewhere/other.pen']),
-      openPath: mock(async (path: string): Promise<void> => {
+      openPath: mock(async (path: string) => {
         throw new Error(`unexpected open of ${path}`)
       })
     })

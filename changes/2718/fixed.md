@@ -1,0 +1,1 @@
+- Document links select layers in the linked document when a different tab comes to the front.
