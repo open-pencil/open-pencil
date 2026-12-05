@@ -15,30 +15,43 @@ export function createFileWatcher({
   reloadFromDisk
 }: FileWatchOptions) {
   let unwatchFile: (() => void) | null = null
+  let watchGeneration = 0
 
   function stopWatchingFile() {
-    if (unwatchFile) {
-      unwatchFile()
-      unwatchFile = null
-    }
+    watchGeneration++
+    unwatchFile?.()
+    unwatchFile = null
   }
 
   async function startWatchingFile() {
     stopWatchingFile()
+    const generation = watchGeneration
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
+    const isCurrentWatch = () =>
+      generation === watchGeneration && getFilePath() === filePath && getFileHandle() === fileHandle
+    const reloadCurrentFile = () => {
+      if (isCurrentWatch()) reloadFromDisk()
+    }
+    const stopCurrentWatch = () => {
+      if (generation === watchGeneration) stopWatchingFile()
+    }
 
+    let stop: (() => void) | null = null
     if (filePath && IS_TAURI) {
-      unwatchFile = await watchTauriFile(filePath, getLastWriteTime, reloadFromDisk)
+      stop = await watchTauriFile(filePath, getLastWriteTime, reloadCurrentFile)
     } else if (fileHandle) {
-      unwatchFile = await watchBrowserFile(
+      stop = await watchBrowserFile(
         fileHandle,
         getFileHandle,
         getLastWriteTime,
-        reloadFromDisk,
-        stopWatchingFile
+        reloadCurrentFile,
+        stopCurrentWatch
       )
     }
+    // Registration may finish after the tab closes or another file starts being watched.
+    if (isCurrentWatch()) unwatchFile = stop
+    else stop?.()
   }
 
   return { startWatchingFile, stopWatchingFile }
