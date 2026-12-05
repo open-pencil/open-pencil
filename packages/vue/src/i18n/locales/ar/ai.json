@@ -312,7 +312,7 @@
   "aiSetupAgentLookupFailed": "تعذّر فحص هذا الكمبيوتر. حاول مرة أخرى.",
   "aiSetupAgentCopyPrompt": "نسخ موجّه الإعداد",
   "aiSetupAgentCheckAgain": "التحقق مرة أخرى",
-  "aiSetupAgentInstallRuns": "يشغّل التثبيت {command}.",
+  "aiSetupAgentInstallRuns": "يشغّل التثبيت:",
   "aiSetupDetectNotFound": "غير موجود على هذا الكمبيوتر",
   "aiSetupDetectFound": "موجود على هذا الكمبيوتر",
   "aiSetupDetectSignedOut": "موجود · غير مسجّل الدخول",

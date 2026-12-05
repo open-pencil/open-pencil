@@ -312,7 +312,7 @@
   "aiSetupAgentLookupFailed": "Nie udało się sprawdzić tego komputera. Spróbuj ponownie.",
   "aiSetupAgentCopyPrompt": "Kopiuj prompt konfiguracji",
   "aiSetupAgentCheckAgain": "Sprawdź ponownie",
-  "aiSetupAgentInstallRuns": "Instalacja uruchamia {command}.",
+  "aiSetupAgentInstallRuns": "Instalacja uruchamia:",
   "aiSetupDetectNotFound": "Nie znaleziono na tym komputerze",
   "aiSetupDetectFound": "Znaleziono na tym komputerze",
   "aiSetupDetectSignedOut": "Znaleziono · niezalogowany",

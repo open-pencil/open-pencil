@@ -312,7 +312,7 @@
   "aiSetupAgentLookupFailed": "No se pudo comprobar este equipo. Vuelve a intentarlo.",
   "aiSetupAgentCopyPrompt": "Copiar prompt de configuración",
   "aiSetupAgentCheckAgain": "Comprobar de nuevo",
-  "aiSetupAgentInstallRuns": "La instalación ejecuta {command}.",
+  "aiSetupAgentInstallRuns": "La instalación ejecuta:",
   "aiSetupDetectNotFound": "No se encontró en este equipo",
   "aiSetupDetectFound": "Encontrado en este equipo",
   "aiSetupDetectSignedOut": "Encontrado · sesión no iniciada",

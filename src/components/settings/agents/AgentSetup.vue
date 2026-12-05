@@ -75,24 +75,11 @@ const toolsState = computed(() => {
   if (current?.state === 'unreachable') return ai.value.aiSetupAgentToolsUnreachable
   return ai.value.aiSetupAgentAccountChecking
 })
-/**
- * What to do when the agent cannot reach the tools. A missing or outdated MCP server is fixed in
- * its own row, so the agent's error, which repeats that row in English, stays out of sight.
- */
 const toolsHint = computed(() => {
-  const { ready, outdated } = view.value.bridge
-  if (ready) return ai.value.aiSetupAgentToolsHint
-  return outdated ? ai.value.aiSetupAgentToolsUpdateMCP : ai.value.aiSetupAgentToolsInstallMCP
-})
-/** The agent's own error, collapsed: it is untranslated and often names commands and paths. */
-const toolsDetail = computed(() => (view.value.bridge.ready ? tools.value?.reason : null) ?? null)
-/** The install hint around its command, which renders as code; the marker never occurs in copy. */
-const COMMAND_MARKER = '\uE000'
-const installRuns = computed(() => {
-  const [before = '', after = ''] = ai.value
-    .aiSetupAgentInstallRuns({ command: COMMAND_MARKER })
-    .split(COMMAND_MARKER)
-  return { before, after }
+  const fix = tools.value?.fix
+  if (fix === 'update-mcp') return ai.value.aiSetupAgentToolsUpdateMCP
+  if (fix === 'install-mcp') return ai.value.aiSetupAgentToolsInstallMCP
+  return ai.value.aiSetupAgentToolsHint
 })
 const accountAction = computed(() =>
   account.value?.canSignIn ? ai.value.aiSetupAgentSignIn : undefined
@@ -168,8 +155,7 @@ function agentState(): string {
       @submit-code="emit('submitSignInCode', $event)"
     />
     <p v-if="view.canInstallAdapter && agent.installCommand" :class="styles.help()">
-      {{ installRuns.before }}<InlineCode>{{ agent.installCommand }}</InlineCode
-      >{{ installRuns.after }}
+      {{ ai.aiSetupAgentInstallRuns }} <InlineCode>{{ agent.installCommand }}</InlineCode>
     </p>
     <AppAlert
       v-if="account?.error === 'sign-in'"
@@ -182,10 +168,10 @@ function agentState(): string {
       :heading="ai.aiSetupAgentToolsFailed({ agent: agent.name })"
       :description="toolsHint"
     >
-      <template v-if="toolsDetail" #details>
+      <template v-if="tools.reason" #details>
         <AppAlertDetails
           :label="automation.mcpFailureDetails"
-          :detail="toolsDetail"
+          :detail="tools.reason"
           data-test-id="settings-agent-tools-details"
         />
       </template>

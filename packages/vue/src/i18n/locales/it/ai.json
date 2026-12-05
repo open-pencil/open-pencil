@@ -312,7 +312,7 @@
   "aiSetupAgentLookupFailed": "Impossibile controllare questo computer. Riprova.",
   "aiSetupAgentCopyPrompt": "Copia il prompt di configurazione",
   "aiSetupAgentCheckAgain": "Controlla di nuovo",
-  "aiSetupAgentInstallRuns": "L’installazione esegue {command}.",
+  "aiSetupAgentInstallRuns": "L’installazione esegue:",
   "aiSetupDetectNotFound": "Non trovato su questo computer",
   "aiSetupDetectFound": "Trovato su questo computer",
   "aiSetupDetectSignedOut": "Trovato · accesso non effettuato",

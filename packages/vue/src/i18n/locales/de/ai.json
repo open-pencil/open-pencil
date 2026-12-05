@@ -312,7 +312,7 @@
   "aiSetupAgentLookupFailed": "Dieser Computer konnte nicht geprüft werden. Versuche es erneut.",
   "aiSetupAgentCopyPrompt": "Einrichtungs-Prompt kopieren",
   "aiSetupAgentCheckAgain": "Erneut prüfen",
-  "aiSetupAgentInstallRuns": "Die Installation führt {command} aus.",
+  "aiSetupAgentInstallRuns": "Die Installation führt aus:",
   "aiSetupDetectNotFound": "Auf diesem Computer nicht gefunden",
   "aiSetupDetectFound": "Auf diesem Computer gefunden",
   "aiSetupDetectSignedOut": "Gefunden · nicht angemeldet",

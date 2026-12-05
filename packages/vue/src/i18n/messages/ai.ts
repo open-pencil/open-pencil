@@ -358,7 +358,7 @@ export const aiMessageDefaults = {
   aiSetupAgentLookupFailed: 'Couldn’t check this computer. Try again.',
   aiSetupAgentCopyPrompt: 'Copy setup prompt',
   aiSetupAgentCheckAgain: 'Check again',
-  aiSetupAgentInstallRuns: params('Installing runs {command}.'),
+  aiSetupAgentInstallRuns: 'Installing runs:',
   aiSetupDetectNotFound: 'Not found on this computer',
   aiSetupDetectFound: 'Found on this computer',
   aiSetupDetectSignedOut: 'Found · not signed in',

@@ -312,7 +312,7 @@
   "aiSetupAgentLookupFailed": "无法检查这台电脑，请重试。",
   "aiSetupAgentCopyPrompt": "复制设置提示词",
   "aiSetupAgentCheckAgain": "重新检查",
-  "aiSetupAgentInstallRuns": "安装将运行 {command}。",
+  "aiSetupAgentInstallRuns": "安装将运行：",
   "aiSetupDetectNotFound": "在这台电脑上未找到",
   "aiSetupDetectFound": "已在这台电脑上找到",
   "aiSetupDetectSignedOut": "已找到 · 未登录",
