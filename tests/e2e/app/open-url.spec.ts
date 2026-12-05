@@ -269,3 +269,40 @@ test('the dialog asks for a web address', async ({ page }) => {
   )
   await expect(page.getByTestId('tabbar-tab')).toHaveCount(1)
 })
+
+test('an extensionless download link opens the named design', async ({ page }) => {
+  await page.route(`${SITE}/download/123`, (route) =>
+    route.fulfill({
+      headers: {
+        ...OPEN,
+        'access-control-expose-headers': 'Content-Disposition',
+        'content-type': 'application/octet-stream',
+        'content-disposition': "attachment; filename=Design.pen; filename*=UTF-8''Caf%C3%A9.pen"
+      },
+      body: JSON.stringify({
+        version: '2.21',
+        children: [
+          {
+            type: 'rectangle',
+            id: 'route-rectangle',
+            name: 'Download route rectangle',
+            x: 10,
+            y: 10,
+            width: 80,
+            height: 50,
+            fill: '#FF0000'
+          }
+        ]
+      })
+    })
+  )
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+
+  const dialog = await openFromURL(page, `${SITE}/download/123`)
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('tabbar-tab').filter({ hasText: 'Café' })).toBeVisible()
+  await expect(
+    page.getByTestId('layers-item').filter({ hasText: 'Download route rectangle' })
+  ).toBeVisible()
+})
