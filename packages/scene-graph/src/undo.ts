@@ -234,7 +234,7 @@ export class UndoManager<C = unknown> {
   /**
    * Redo applies changes in the order they were made; undo takes them back in reverse. A change
    * that throws leaves the document as it was before the step: those already applied are put
-   * back, latest first, and the error goes on.
+   * back, latest first, and the error goes on, with any of them that could not be put back.
    */
   private applyAll(changes: readonly C[], side: UndoSide) {
     const ordered = side === 'after' ? changes : changes.toReversed()
@@ -246,8 +246,22 @@ export class UndoManager<C = unknown> {
         applied.push(change)
       }
     } catch (error) {
-      for (const change of applied.toReversed()) this.applyChange(change, opposite)
-      throw error
+      // Every change already applied is put back, even past one that fails to; the error that
+      // stopped the step comes first, so the caller sees what failed before what could not be
+      // put back.
+      const unreverted: unknown[] = []
+      for (const change of applied.toReversed()) {
+        try {
+          this.applyChange(change, opposite)
+        } catch (failure) {
+          unreverted.push(failure)
+        }
+      }
+      if (unreverted.length === 0) throw error
+      throw new AggregateError(
+        [error, ...unreverted],
+        `The step failed to replay, and ${unreverted.length} of its changes could not be put back`
+      )
     }
   }
 
