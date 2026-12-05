@@ -3,8 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { allowAppBoot, expect, test } from '#tests/e2e/fixtures'
-import { holdFileBytes, openAutomationBridge } from '#tests/helpers/automation/open-bridge'
+import {
+  holdFileBytes,
+  holdImportedPageFrame,
+  openAutomationBridge
+} from '#tests/helpers/automation/open-bridge'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { currentPageId } from '#tests/helpers/pages'
 
 const FILE_PATH = '/plan.pen'
 const ROUTE = '**/files//plan.pen'
@@ -124,18 +129,18 @@ test('cancelling the first automation caller leaves a shared file open running',
   }
 })
 
-for (const reuse of [false, true]) {
-  test(`cancelling HTML during presentation discards unedited import layers (reuse: ${reuse})`, async ({
-    page
-  }) => {
+for (const { reuse, edited, outcome } of [
+  { reuse: false, edited: false, outcome: 'closes an unedited import tab' },
+  { reuse: true, edited: false, outcome: 'restores an empty tab it reused' },
+  { reuse: false, edited: true, outcome: 'keeps an imported tab with a collection edit' }
+]) {
+  test(`cancelling HTML during presentation ${outcome}`, async ({ page }) => {
     allowAppBoot()
     await page.goto('/?test')
     const canvas = new CanvasHelper(page)
     await canvas.waitForInit()
     if (!reuse) await canvas.drawRect(100, 100, 40, 40)
-    const originalPage = await page.evaluate(
-      () => window.openPencil?.getStore?.().state.currentPageId
-    )
+    const originalPage = await currentPageId(page)
 
     await page.route('**/files//interrupted.html', (route) =>
       route.fulfill({
@@ -143,51 +148,28 @@ for (const reuse of [false, true]) {
         body: '<div style="width:80px;height:40px;background:red">Example</div>'
       })
     )
-    const held = await page.evaluateHandle(() => {
-      const originalFrame = window.requestAnimationFrame
-      const originalCancel = window.cancelAnimationFrame
-      const callbacks = new Map<number, FrameRequestCallback>()
-      const waiting = Promise.withResolvers<true>()
-      let nextId = -1
-      window.requestAnimationFrame = (callback) => {
-        const page = window.openPencil?.getStore?.().graph.getPages()[0]
-        if (page?.name !== 'interrupted') return originalFrame.call(window, callback)
-        const id = nextId--
-        callbacks.set(id, callback)
-        waiting.resolve(true)
-        return id
-      }
-      window.cancelAnimationFrame = (id) => {
-        if (id < 0) callbacks.delete(id)
-        else originalCancel.call(window, id)
-      }
-      return {
-        waiting: waiting.promise,
-        release() {
-          window.requestAnimationFrame = originalFrame
-          window.cancelAnimationFrame = originalCancel
-          for (const callback of callbacks.values()) originalFrame.call(window, callback)
-          callbacks.clear()
-        }
-      }
-    })
+    const held = await holdImportedPageFrame(page, 'interrupted')
     const bridge = await openAutomationBridge(page)
     try {
       bridge.open('html', '/interrupted.html')
       await held.evaluate((control) => control.waiting)
       const imported = page.getByRole('tab', { name: /^interrupted(?: |$)/ })
       await expect(imported).toBeVisible()
+      if (edited) await held.evaluate((control) => control.addCollection('New tokens'))
       bridge.cancel('html')
       expect(await bridge.reply('html')).toMatchObject({ ok: false })
       await held.evaluate((control) => control.release())
-      await expect(imported).toHaveCount(0)
-      await expect(page.getByRole('tab', { name: /Untitled/ })).toHaveAttribute(
-        'aria-selected',
-        'true'
-      )
-      expect(await page.evaluate(() => window.openPencil?.getStore?.().state.currentPageId)).toBe(
-        originalPage
-      )
+      if (edited) {
+        await expect(imported).toHaveAttribute('aria-selected', 'true')
+        expect(await held.evaluate((control) => control.collectionNames())).toContain('New tokens')
+      } else {
+        await expect(imported).toHaveCount(0)
+        await expect(page.getByRole('tab', { name: /Untitled/ })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+        expect(await currentPageId(page)).toBe(originalPage)
+      }
     } finally {
       await held.evaluate((control) => control.release())
       await held.dispose()

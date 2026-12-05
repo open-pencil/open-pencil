@@ -80,3 +80,48 @@ export function holdFileBytes(page: Page, name: string) {
     }
   }, name)
 }
+
+/** Hold presentation after the imported graph has reached the active tab. */
+export function holdImportedPageFrame(page: Page, name: string) {
+  return page.evaluateHandle((name) => {
+    const activeStore = () => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('Editor missing')
+      return store
+    }
+    const originalFrame = window.requestAnimationFrame
+    const originalCancel = window.cancelAnimationFrame
+    const callbacks = new Map<number, FrameRequestCallback>()
+    const waiting = Promise.withResolvers<true>()
+    let nextId = -1
+    window.requestAnimationFrame = (callback) => {
+      if (window.openPencil?.getStore?.().graph.getPages()[0]?.name !== name) {
+        return originalFrame.call(window, callback)
+      }
+      const id = nextId--
+      callbacks.set(id, callback)
+      waiting.resolve(true)
+      return id
+    }
+    window.cancelAnimationFrame = (id) => {
+      if (id < 0) callbacks.delete(id)
+      else originalCancel.call(window, id)
+    }
+    return {
+      waiting: waiting.promise,
+      addCollection(name: string) {
+        const store = activeStore()
+        store.recordEdit({ label: 'Add collection' }, () => store.graph.createCollection(name))
+      },
+      collectionNames() {
+        return [...activeStore().graph.variableCollections.values()].map(({ name }) => name)
+      },
+      release() {
+        window.requestAnimationFrame = originalFrame
+        window.cancelAnimationFrame = originalCancel
+        for (const callback of callbacks.values()) originalFrame.call(window, callback)
+        callbacks.clear()
+      }
+    }
+  }, name)
+}

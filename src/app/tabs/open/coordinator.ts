@@ -1,10 +1,17 @@
 import { createDeferred } from '@open-pencil/std/async'
-import { untilAborted } from '@open-pencil/std/timing'
+import { untilAborted, withDeadline } from '@open-pencil/std/timing'
 
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import { fileIdentitiesMatch, hasFileIdentity } from '@/app/tabs/open/identity'
+
+const FILE_OPEN_CLEANUP_TIMEOUT_MS = 10_000
+
+/** Waits for a cancelled open to release its tab so the same file can be retried. */
+export function waitForFileOpenCleanup(completion: Promise<undefined>, signal?: AbortSignal) {
+  return withDeadline(FILE_OPEN_CLEANUP_TIMEOUT_MS, () => completion.catch(() => undefined), signal)
+}
 
 export function createPendingFileOpen(
   identity: DocumentSourceIdentity,
@@ -30,7 +37,7 @@ export function createPendingFileOpen(
           cancelledByCallers = true
           load.cancel('user')
           // The last caller can retry as soon as its aborted request finishes.
-          await completion.promise.catch(() => undefined)
+          await waitForFileOpenCleanup(completion.promise).catch(() => undefined)
         }
       }
     }

@@ -98,12 +98,13 @@ export async function showImportedGraph(
   store: EditorStore,
   graph: SceneGraph,
   prepare?: () => void | Promise<void>,
-  load?: DocumentLoadSession
+  load?: DocumentLoadSession,
+  beforeReplace?: () => void
 ): Promise<void> {
   load?.update({ phase: 'materializing', detail: store.state.documentName })
   // The page this tab will show is prepared by switchPage below. Preparing the first page in a
   // staging editor would load its fonts twice, and an inactive Cover page stays lazy until used.
-  await applyImportedDocument(store, graph, load, { prepare: false })
+  await applyImportedDocument(store, graph, load, { prepare: false, beforeReplace })
   void documentReplaced.trigger(store)
   load?.signal.throwIfAborted()
   await prepare?.()

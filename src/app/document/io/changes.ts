@@ -48,14 +48,15 @@ export function createDocumentChanges(editor: Editor) {
   /** How many changes the document already had elsewhere are being applied. */
   let adopting = 0
 
-  const dirty = computed(() => {
-    if (revision.value === savedRevision.value) return false
-    const saved = savedRevision.value
+  function changedSince(saved: number, stepId: string | undefined): boolean {
+    if (revision.value === saved) return false
     if (outsideRevision > saved) return true
     if (typingRevision > Math.max(historyRevision, saved)) return true
     if (contentRevision > Math.max(historyRevision, discardRevision, saved)) return true
-    return editor.undo.peekUndo()?.id !== savedHistory
-  })
+    return editor.undo.peekUndo()?.id !== stepId
+  }
+
+  const dirty = computed(() => changedSince(savedRevision.value, savedHistory))
 
   const changed = () => {
     revision.value++
@@ -127,8 +128,11 @@ export function createDocumentChanges(editor: Editor) {
 
   return {
     hasUnsavedChanges: () => dirty.value,
+    // A pending import has no saved source yet. Its installed graph is the baseline for edits.
     hasUnsavedDocumentEdits: () =>
-      dirty.value && Math.max(contentRevision, outsideRevision) > graphReplacementRevision,
+      savedRevision.value < graphReplacementRevision
+        ? changedSince(graphReplacementRevision, undefined)
+        : dirty.value,
     revision: () => revision.value,
     capture,
     markSaved: (version = capture()) => {

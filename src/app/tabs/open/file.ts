@@ -13,7 +13,11 @@ import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { appIcons } from '@/app/editor/icons/provider'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
-import { createFileOpenCoordinator, createPendingFileOpen } from '@/app/tabs/open/coordinator'
+import {
+  createFileOpenCoordinator,
+  createPendingFileOpen,
+  waitForFileOpenCleanup
+} from '@/app/tabs/open/coordinator'
 import { refreshOpenedFigCover, watchOpenedFigCover } from '@/app/tabs/open/cover'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
 import {
@@ -26,6 +30,13 @@ import { getTabForStore, getTabsSnapshot, switchTab } from '@/app/tabs/state'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 const fileOpenCoordinator = createFileOpenCoordinator()
+
+class EditedOpeningTabError extends Error {
+  constructor() {
+    super('The opening tab was edited while the file was loading')
+    this.name = 'EditedOpeningTabError'
+  }
+}
 
 function isDOMImportFile(file: File): boolean {
   return /\.(html?|xhtml)$/i.test(file.name)
@@ -72,15 +83,22 @@ export async function openFileInNewTab(
     path: path ?? null
   }
   const kind = webPage || isDOMImportFile(file) ? 'dom-import' : 'document-open'
-  const decision = await decideFileOpen(file, identity, kind, options)
-  if (decision.kind === 'existing') return decision.store
-  const waiting = decision.waitForOpen()
-  if (decision.kind === 'owner') {
-    void finishFileOpen(file, kind, options, decision).catch((error) => {
-      decision.pendingOpen.reject(error)
-    })
+  for (;;) {
+    const decision = await decideFileOpen(file, identity, kind, options)
+    if (decision.kind === 'existing') return decision.store
+    if (decision.kind === 'closing') {
+      // Cleanup only holds retries for this file, leaving other open decisions free to run.
+      await waitForFileOpenCleanup(decision.completion, signal)
+      continue
+    }
+    const waiting = decision.waitForOpen()
+    if (decision.kind === 'owner') {
+      void finishFileOpen(file, kind, options, decision).catch((error) => {
+        decision.pendingOpen.reject(error)
+      })
+    }
+    return waiting
   }
-  return waiting
 }
 
 function decideFileOpen(
@@ -94,10 +112,9 @@ function decideFileOpen(
     const pending = await fileOpenCoordinator.findPending(identity)
     signal?.throwIfAborted()
     if (pending?.cancelledByCallers) {
-      const closing = pending.completion.catch(() => undefined)
-      await (signal ? untilAborted(closing, signal) : closing)
-      signal?.throwIfAborted()
-    } else if (pending) {
+      return { kind: 'closing' as const, completion: pending.completion }
+    }
+    if (pending) {
       const tab = getTabForStore(pending.store)
       if (tab) switchTab(tab.id)
       return { kind: 'pending' as const, waitForOpen: pending.join(signal) }
@@ -119,7 +136,8 @@ function decideFileOpen(
     const reused = opening.created
       ? null
       : { graph: store.graph, name: store.state.documentName, showUI: store.state.showUI }
-    store.state.documentName = webPage?.title ?? filename(file.name) ?? file.name
+    const openingName = webPage?.title ?? filename(file.name) ?? file.name
+    store.state.documentName = openingName
     const load = store.preparationController.begin({ kind, subject: file.name })
 
     const pendingOpen = createPendingFileOpen(identity, store, load)
@@ -130,6 +148,7 @@ function decideFileOpen(
       opening,
       load,
       reused,
+      openingName,
       waitForOpen: pendingOpen.join(signal)
     }
   })
@@ -141,15 +160,31 @@ async function finishFileOpen(
   file: File,
   kind: 'dom-import' | 'document-open',
   { handle, path, webPage }: OpenInTabOptions,
-  { pendingOpen, opening, load, reused }: OwnedFileOpen
+  { pendingOpen, opening, load, reused, openingName }: OwnedFileOpen
 ) {
   const { store } = pendingOpen
+  let writtenName = openingName
+  const setName = (name: string) => {
+    if (store.state.documentName !== writtenName) return
+    store.state.documentName = name
+    writtenName = name
+  }
+  const beforeReplace = () => {
+    if (store.hasUnsavedDocumentEdits()) throw new EditedOpeningTabError()
+  }
   try {
     load.signal.throwIfAborted()
     if (kind === 'dom-import') {
-      await store.openDOMFile(file, { handle, path, webPage, preparation: load })
+      await store.openDOMFile(file, {
+        handle,
+        path,
+        webPage,
+        preparation: load,
+        beforeReplace,
+        setName
+      })
     } else {
-      await showFileGraph(store, file, handle, path, load)
+      await showFileGraph(store, file, handle, path, load, beforeReplace)
     }
     if (pendingOpen.cancelledByCallers) load.signal.throwIfAborted()
     load.complete()
@@ -157,9 +192,10 @@ async function finishFileOpen(
   } catch (error) {
     failPreparation(load, 'decode-failed', error)
     try {
+      const editedBeforeImport = error instanceof EditedOpeningTabError
       const callerCancelled = pendingOpen.cancelledByCallers
       const hasEdits = callerCancelled && store.hasUnsavedDocumentEdits()
-      if (callerCancelled && reused && !store.state.preparation) {
+      if ((callerCancelled || editedBeforeImport) && reused && !store.state.preparation) {
         // HTML can be visible before the import sets its source. Restore the empty tab when its
         // imported layers are the only change and no different preparation took over.
         const { handle: sourceHandle, path: sourcePath } = store.getSourceIdentity()
@@ -170,9 +206,9 @@ async function finishFileOpen(
           store.markDocumentSaved()
           store.state.showUI = reused.showUI
         }
-        if (reused.graph === store.graph) store.state.documentName = reused.name
+        if (reused.graph === store.graph) setName(reused.name)
       }
-      if (!hasEdits) await releaseOpeningTab(opening)
+      if (!hasEdits && !editedBeforeImport) await releaseOpeningTab(opening)
     } finally {
       pendingOpen.reject(error)
     }
@@ -186,7 +222,8 @@ async function showFileGraph(
   file: File,
   handle: FileSystemFileHandle | undefined,
   path: string | undefined,
-  load: EditorPreparationHandle
+  load: EditorPreparationHandle,
+  beforeReplace: () => void
 ) {
   await untilAborted(nextFrame(), load.signal)
   load.update({ phase: 'reading', detail: file.name })
@@ -220,7 +257,8 @@ async function showFileGraph(
       store.setDocumentSource(file.name, sourceFormat, handle, path)
       if (isFig && path) watchOpenedFigCover(path, store)
     },
-    load
+    load,
+    beforeReplace
   )
   if (isFig && path) refreshOpenedFigCover(path, store)
 }
