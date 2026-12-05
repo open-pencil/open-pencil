@@ -354,6 +354,52 @@ describe('Harness companion setup', () => {
     expect(discovery.error.value).toBeNull()
   })
 
+  test('restarts a server that failed as outdated once a matching copy is installed', async () => {
+    let version = '0.12.0'
+    let needsInstall = true
+    const restartBridge = mock(async () => {
+      needsInstall = false
+    })
+    const discovery = createAgentDiscovery({
+      enabled: true,
+      lookup: async () => ({
+        ...lookup('npm', 'openpencil-mcp-http'),
+        versions: { '@open-pencil/mcp': version }
+      }),
+      install: async () => undefined,
+      restartBridge,
+      bridgeNeedsInstall: () => needsInstall
+    })
+    await discovery.refresh()
+    // Still outdated: a restart would start the same old copy.
+    await discovery.restartInstalledBridge()
+    expect(restartBridge).not.toHaveBeenCalled()
+
+    // Installed by hand, outside the app.
+    version = '0.0.0'
+    await discovery.refresh(true)
+    await discovery.restartInstalledBridge()
+    expect(restartBridge).toHaveBeenCalledTimes(1)
+    // A server that started needs no further restarts.
+    await discovery.restartInstalledBridge()
+    expect(restartBridge).toHaveBeenCalledTimes(1)
+    expect(discovery.error.value).toBeNull()
+  })
+
+  test('leaves a server alone when its failure is not one installing fixes', async () => {
+    const restartBridge = mock(async () => undefined)
+    const discovery = createAgentDiscovery({
+      enabled: true,
+      lookup: async () => lookup('npm', 'openpencil-mcp-http'),
+      install: async () => undefined,
+      restartBridge,
+      bridgeNeedsInstall: () => false
+    })
+    await discovery.refresh()
+    await discovery.restartInstalledBridge()
+    expect(restartBridge).not.toHaveBeenCalled()
+  })
+
   test('never updates a Bun copy through npm, which would leave it first on the path', async () => {
     const installBridge = mock(async () => undefined)
     const restartBridge = mock(async () => undefined)

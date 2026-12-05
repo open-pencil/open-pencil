@@ -358,7 +358,7 @@ export const aiMessageDefaults = {
   aiSetupAgentLookupFailed: 'Couldn’t check this computer. Try again.',
   aiSetupAgentCopyPrompt: 'Copy setup prompt',
   aiSetupAgentCheckAgain: 'Check again',
-  aiSetupAgentInstallRuns: params('Installing runs {command}.'),
+  aiSetupAgentInstallRuns: 'Installing runs:',
   aiSetupDetectNotFound: 'Not found on this computer',
   aiSetupDetectFound: 'Found on this computer',
   aiSetupDetectSignedOut: 'Found · not signed in',
@@ -383,6 +383,8 @@ export const aiMessageDefaults = {
   ),
   aiSetupAgentToolsHint:
     'Check that OpenPencil’s MCP server is running in Settings → MCP, then press Check again.',
+  aiSetupAgentToolsInstallMCP: 'Install OpenPencil’s MCP server, then press Check again.',
+  aiSetupAgentToolsUpdateMCP: 'Update OpenPencil’s MCP server, then press Check again.',
   aiSetupAgentAdapterMismatch: params(
     'OpenPencil found {path}, another adapter it doesn’t support. Install the supported one, then remove this one or move it later on your PATH.'
   ),

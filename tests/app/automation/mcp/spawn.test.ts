@@ -222,6 +222,33 @@ describe('Tauri MCP spawning', () => {
     expect(String(error)).toContain('npm i -g @open-pencil/mcp@0.0.0-test')
   })
 
+  test('names the package manager that installed an outdated server it launched', async () => {
+    installDesktop('MacIntel', 'Macintosh')
+    let serverRuns = true
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fetchStub(async () => {
+        if (!serverRuns) throw new TypeError('connection refused')
+        return Response.json({ status: 'ok', version: '0.15.1', clientTokens: true })
+      })
+    )
+    const launch = desktopLaunch()
+    const host = await mockHost({
+      otherwise: (cmd) =>
+        cmd === 'mcp_lookup'
+          ? { ...MCP_LOOKUP, path: '/mock/home/.bun/bin/openpencil-mcp-http' }
+          : launch(cmd)
+    })
+
+    expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).toBeNull()
+    expect(host.calls).toContainEqual({ cmd: 'host_kill', args: { id: 1 } })
+    serverRuns = false
+    expect(getAutomationStartupFailure()).toEqual({ code: 'outdated', detail: '0.15.1' })
+    // npm would install a second copy behind the Bun one, which stays first on PATH.
+    const error = await getAutomationAuthToken().catch((reason: unknown) => reason)
+    expect(String(error)).toContain('bun add -g @open-pencil/mcp@0.0.0-test')
+    expect(String(error)).not.toContain('npm i -g')
+  })
+
   test('starts the MCP server through the desktop app and uses the tokens it hands over', async () => {
     installDesktop('MacIntel')
     const healthTokens: Array<string | null> = []
