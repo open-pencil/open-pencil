@@ -41,6 +41,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/constraint-indicators/scene.ts',
   '/tests/helpers/canvas/corners/scene.ts',
   '/tests/helpers/canvas/effects/scene.ts',
+  '/tests/helpers/canvas/export-preview/scene.ts',
   '/tests/helpers/canvas/figma-shader-paints/scene.ts',
   '/tests/helpers/canvas/gradient/scene.ts',
   '/tests/helpers/canvas/image-adjustments/scene.ts',
