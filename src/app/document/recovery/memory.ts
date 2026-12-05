@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type {
   RecoverySnapshot,
   RecoverySnapshotInput,
@@ -13,7 +15,7 @@ export function createMemoryRecoveryStore(): RecoveryStore {
     async list() {
       return [...snapshots.values()]
         .map(({ figBytes: _figBytes, ...metadata }) => structuredClone(metadata))
-        .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+        .toSorted((left, right) => compareCodeUnits(right.updatedAt, left.updatedAt))
     },
     async read(id: string) {
       const snapshot = snapshots.get(id)

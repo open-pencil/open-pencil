@@ -120,7 +120,7 @@ export class DocumentFontUses {
     }
     const faces = [...uses.values()]
       .map((use) => faceStatus(use, manager))
-      .sort((a, b) => a.family.localeCompare(b.family) || a.name.localeCompare(b.name))
+      .sort((a, b) => a.family.localeCompare(b.family, 'en') || a.name.localeCompare(b.name, 'en'))
     const issues = faces.filter((face) => face.status !== 'available')
     return { faithful: issues.length === 0, faces, issues }
   }

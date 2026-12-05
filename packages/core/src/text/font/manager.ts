@@ -418,7 +418,7 @@ export class FontManager {
       ...this.faces.hostFamilies()
     ]
     for (const family of installed) byFamily.set(family, { family, source: 'local' })
-    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family))
+    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family, 'en'))
   }
 
   preloadWebFontFamilies(): void {

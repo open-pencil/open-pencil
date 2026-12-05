@@ -66,9 +66,7 @@ export function useDocumentFontStatus() {
       await Promise.all(
         issues.map(async ({ family, style }) => {
           fontManager.resetWebFontFailures(family, style)
-          fontResolver.reset(
-            `face:${family.trim().toLocaleLowerCase()}:${style.toLocaleLowerCase()}`
-          )
+          fontResolver.reset(`face:${family.trim().toLowerCase()}:${style.toLowerCase()}`)
           await loadFont(family, style, '', preparation.signal)
         })
       )

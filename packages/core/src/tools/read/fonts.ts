@@ -67,7 +67,7 @@ export const listAvailableFonts = defineTool({
       const q = args.family.toLowerCase()
       families = families.filter((family) => family.toLowerCase().includes(q))
     }
-    families.sort((a, b) => a.localeCompare(b))
+    families.sort((a, b) => a.localeCompare(b, 'en'))
     return { count: families.length, fonts: families }
   }
 })

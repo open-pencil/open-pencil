@@ -1,5 +1,7 @@
 import * as v from 'valibot'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
 import type { OkHCLPayload } from '../color/okhcl'
@@ -291,6 +293,6 @@ const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(
  */
 export function contentPluginData(entries: readonly PluginDataEntry[]): PluginDataEntry[] {
   return withoutPluginData(entries, NOT_CONTENT).sort(
-    (a, b) => a.pluginId.localeCompare(b.pluginId) || a.key.localeCompare(b.key)
+    (a, b) => compareCodeUnits(a.pluginId, b.pluginId) || compareCodeUnits(a.key, b.key)
   )
 }

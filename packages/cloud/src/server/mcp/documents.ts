@@ -65,10 +65,10 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
       const workspace = workspaceOf(caller, args.workspace_id)
       if (!workspace) return NO_WORKSPACE
       const { documents } = await caller.api.documents.list({ params: { workspaceId: workspace } })
-      const query = typeof args.query === 'string' ? args.query.toLocaleLowerCase() : ''
+      const query = typeof args.query === 'string' ? args.query.toLowerCase() : ''
       return jsonResult({
         documents: documents
-          .filter((document) => document.name.toLocaleLowerCase().includes(query))
+          .filter((document) => document.name.toLowerCase().includes(query))
           .map((document) => withLink(caller, document))
       })
     }

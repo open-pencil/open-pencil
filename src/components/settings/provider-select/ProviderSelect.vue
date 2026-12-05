@@ -11,7 +11,7 @@ import {
   providerKind
 } from '@open-pencil/core/constants'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
-import { useMessages } from '@open-pencil/vue/i18n'
+import { locale, useMessages } from '@open-pencil/vue/i18n'
 
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
 import { automationHTTPURL } from '@/app/automation/mcp/health'
@@ -107,7 +107,7 @@ const groups = computed(() => {
           cloudAIAvailable.value ||
           providerID.value === OPENPENCIL_AI_PROVIDER)
     )
-      .sort((left, right) => left.name.localeCompare(right.name))
+      .sort((left, right) => left.name.localeCompare(right.name, locale.get()))
       .map((provider) => ({
         value: provider.id,
         label: provider.name

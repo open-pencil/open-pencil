@@ -63,9 +63,7 @@ const results = computed(() =>
   conversations.filter(
     (chat) =>
       (all.value || chat.available) &&
-      `${chat.title} ${chat.documentName}`
-        .toLocaleLowerCase()
-        .includes(query.value.trim().toLocaleLowerCase())
+      `${chat.title} ${chat.documentName}`.toLowerCase().includes(query.value.trim().toLowerCase())
   )
 )
 watch(
