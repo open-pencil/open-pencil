@@ -6,7 +6,7 @@ import { documentFileName, documentNameFromFigPath } from '@/app/document/io/nam
 import { startSaveProgress, type SaveProgress } from '@/app/document/io/save/feedback'
 import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/document/io/save/targets'
 import type { NamedDocumentState } from '@/app/document/io/state'
-import type { DocumentSourceAccess } from '@/app/document/io/types'
+import type { DocumentSourceAccess, DocumentSourceIdentity } from '@/app/document/io/types'
 import { createDocumentWriter } from '@/app/document/io/write'
 import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -18,6 +18,7 @@ type SaveActionsOptions = Omit<DocumentSourceAccess, 'getSavedVersion'> & {
   version: () => number
   /** The `.fig`, encoded and compressed, streaming as its target writes it. */
   buildFigStream: () => Promise<ReadableStream<Uint8Array>>
+  withSaveTarget: (plan: () => void, save: () => Promise<boolean>) => Promise<boolean>
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
@@ -29,6 +30,7 @@ export function createSaveActions({
   state,
   version: currentVersion,
   buildFigStream,
+  withSaveTarget,
   getFilePath,
   setFilePath,
   getFileHandle,
@@ -101,52 +103,46 @@ export function createSaveActions({
     return saveFigFileAs()
   }
 
+  function writePickedFile(target: DocumentSourceIdentity, name: string): Promise<boolean> {
+    return withSaveTarget(
+      () => {
+        setStorageBinding(null)
+        setDocumentKeeper(null)
+        setFilePath(target.path)
+        setFileHandle(target.handle)
+        state.documentName = documentNameFromFigPath(name)
+      },
+      async () => {
+        const wrote = await withProgress(async (progress) => {
+          const { stream, version } = await buildVersionedFigStream()
+          return writeFile(progress.track(stream), version)
+        })
+        if (wrote) {
+          setSourceIdentity(target)
+          // A file saved to disk is listed on Home like one opened from there.
+          if (target.path) rememberRecentFile(target.path, state.documentKind)
+          startWatchingFile()
+        }
+        return wrote
+      }
+    )
+  }
+
   async function saveFigFileAs() {
     if (IS_TAURI) {
       const path = await chooseTauriFigSavePath(state.documentKind)
-      if (!path) return false
-      setStorageBinding(null)
-      setDocumentKeeper(null)
-      setFilePath(path)
-      setFileHandle(null)
-      state.documentName = documentNameFromFigPath(path)
-      const wrote = await withProgress(async (progress) => {
-        const { stream, version } = await buildVersionedFigStream()
-        return writeFile(progress.track(stream), version)
-      })
-      if (wrote) {
-        setSourceIdentity({ handle: null, path })
-        // A file saved to disk is listed on Home like one opened from there.
-        rememberRecentFile(path, state.documentKind)
-      }
-      startWatchingFile()
-      return wrote
+      return path ? writePickedFile({ path, handle: null }, path) : false
     }
 
     // The picker helper returns null when the browser has no File System Access API.
     const handle = await chooseBrowserFigSaveHandle(state.documentKind)
     if (handle) {
-      setStorageBinding(null)
-      setDocumentKeeper(null)
-      setFileHandle(handle)
-      setFilePath(null)
-      state.documentName = documentNameFromFigPath(handle.name)
       try {
-        const wrote = await withProgress(async (progress) => {
-          const { stream, version } = await buildVersionedFigStream()
-          return writeFile(progress.track(stream), version)
-        })
-        if (wrote) setSourceIdentity({ handle, path: null })
-        startWatchingFile()
-        return wrote
+        return await writePickedFile({ path: null, handle }, handle.name)
       } catch (error) {
         if (!isFileWriteRefused(error)) throw error
-        // The browser gave out the file but will not write to it: download it under that name,
-        // and forget the file, so the tab is not taken for it. The refused write may have read
-        // part of the stream, so the download writes the document again.
-        setFileHandle(null)
-        setSourceIdentity({ handle: null, path: null })
-        return downloadBuilt(handle.name)
+        // If the browser refuses the picked file, a download builds the archive again.
+        return downloadBuilt(handle.name, true)
       }
     }
 
@@ -163,18 +159,31 @@ export function createSaveActions({
   }
 
   /** A download builds its stream only once the person has chosen the name. */
-  async function downloadBuilt(filename: string): Promise<boolean> {
-    setStorageBinding(null)
-    setDocumentKeeper(null)
-    setDownloadName(filename)
-    // Named first, as the other targets are, so the archive's meta.json records the new name.
-    state.documentName = documentNameFromFigPath(filename)
-    return withProgress(async (progress) => {
-      const { stream, version } = await buildVersionedFigStream()
-      await download(filename, progress.track(stream))
-      await onDownloadSuccess?.(version)
-      return true
-    })
+  function downloadBuilt(filename: string, clearLocalSource = false): Promise<boolean> {
+    return withSaveTarget(
+      () => {
+        setStorageBinding(null)
+        setDocumentKeeper(null)
+        if (clearLocalSource) {
+          setFileHandle(null)
+          setFilePath(null)
+        }
+        setDownloadName(filename)
+        // Named first, as the other targets are, so the archive's meta.json records the new name.
+        state.documentName = documentNameFromFigPath(filename)
+      },
+      () =>
+        withProgress(async (progress) => {
+          const { stream, version } = await buildVersionedFigStream()
+          await download(filename, progress.track(stream))
+          if (clearLocalSource) {
+            setSourceIdentity({ handle: null, path: null })
+            startWatchingFile()
+          }
+          await onDownloadSuccess?.(version)
+          return true
+        })
+    )
   }
 
   return { saveFigFile, saveFigFileAs, writeFile }

@@ -6,6 +6,7 @@ import {
   exportFigFileStream,
   madeDuplicateResourcesLocal
 } from '@open-pencil/core/io/formats/fig'
+import { createMutex } from '@open-pencil/std/async'
 
 import { createAutosave } from '@/app/document/autosave'
 import { createDocumentChanges } from '@/app/document/io/changes'
@@ -69,6 +70,7 @@ export function createDocumentSourceActions({
   getRenderer
 }: DocumentSourceOptions) {
   const changes = createDocumentChanges(editor)
+  const saveTargets = createMutex()
 
   /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
   async function saveAndTrack(save: () => Promise<boolean>) {
@@ -140,6 +142,7 @@ export function createDocumentSourceActions({
     state,
     version: changes.revision,
     buildFigStream,
+    withSaveTarget,
     getFilePath,
     setFilePath,
     getFileHandle,
@@ -282,44 +285,47 @@ export function createDocumentSourceActions({
     }
   }
 
-  /**
-   * Save to a new target; when the write fails, the document keeps the source it had. A second
-   * retarget while one is in flight is refused, and a failure restores nothing once the document
-   * has moved on from the planned target, such as to a file Save As chose meanwhile, so a failure
-   * never restores over another save's target.
-   */
+  /** Serializes target changes and restores the original source if a write fails. */
+  function withSaveTarget(planTarget: () => void, save: () => Promise<boolean>): Promise<boolean> {
+    return saveTargets.run(async () => {
+      const previous = { ...currentTarget(), documentName: state.documentName }
+      planTarget()
+      const planned = currentTarget()
+      const plannedName = state.documentName
+      const restore = () => {
+        const now = currentTarget()
+        const moved =
+          now.filePath !== planned.filePath ||
+          now.fileHandle !== planned.fileHandle ||
+          now.storageBinding !== planned.storageBinding ||
+          now.keeper !== planned.keeper ||
+          now.downloadName !== planned.downloadName
+        if (moved) return
+        setStorageBinding(previous.storageBinding)
+        setDocumentKeeper(previous.keeper)
+        setFileHandle(previous.fileHandle)
+        setFilePath(previous.filePath)
+        setDownloadName(previous.downloadName)
+        // A rename made while the save waited stays.
+        if (state.documentName === plannedName) state.documentName = previous.documentName
+        if (previous.filePath || previous.fileHandle) void startWatchingFile()
+      }
+      try {
+        const saved = await save()
+        if (!saved) restore()
+        return saved
+      } catch (error) {
+        restore()
+        throw error
+      }
+    })
+  }
+
   async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
-    const previous = { ...currentTarget(), documentName: state.documentName }
-    planTarget()
-    const planned = currentTarget()
-    const plannedName = state.documentName
-    const restore = () => {
-      const now = currentTarget()
-      const moved =
-        now.filePath !== planned.filePath ||
-        now.fileHandle !== planned.fileHandle ||
-        now.storageBinding !== planned.storageBinding ||
-        now.keeper !== planned.keeper ||
-        now.downloadName !== planned.downloadName
-      if (moved) return
-      setStorageBinding(previous.storageBinding)
-      setDocumentKeeper(previous.keeper)
-      setFileHandle(previous.fileHandle)
-      setFilePath(previous.filePath)
-      setDownloadName(previous.downloadName)
-      // A rename made while the save waited stays.
-      if (state.documentName === plannedName) state.documentName = previous.documentName
-      if (previous.filePath || previous.fileHandle) void startWatchingFile()
-    }
     try {
-      const saved = await saveAndTrack(saveFigFile)
-      if (!saved) restore()
-      return saved
-    } catch (error) {
-      restore()
-      throw error
+      return await withSaveTarget(planTarget, () => saveAndTrack(saveFigFile))
     } finally {
       retargeting = false
     }
