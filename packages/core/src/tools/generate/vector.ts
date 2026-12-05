@@ -25,7 +25,7 @@ function parentRefusal(figma: FigmaAPI, parentId: string): string | null {
   const graph = graphOf(figma)
   const parent = graph.getNode(parentId)
   if (!parent) return `Parent ${parentId} not found`
-  if (!graph.isContainer(parentId) && parent.type !== 'SLOT') {
+  if (!graph.isContainer(parentId)) {
     return `Parent ${parentId} (${parent.type}) cannot hold layers; use a frame, group, or page`
   }
   const capability = getNodeEditCapability(graph, parentId)
