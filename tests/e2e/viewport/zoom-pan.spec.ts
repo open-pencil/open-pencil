@@ -2,6 +2,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const NODE_COUNT = 200
 
@@ -140,8 +141,7 @@ test.describe('Zoom and pan', () => {
       store.clearSelection()
       store.requestRender()
     })
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(100)
+    await waitForSettledScene(helper.page)
     const before = await helper.screenshotCanvas()
 
     // Change fill color — always visible
@@ -157,8 +157,7 @@ test.describe('Zoom and pan', () => {
       })
       store.requestRender()
     })
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(100)
+    await waitForSettledScene(helper.page)
 
     const after = await helper.screenshotCanvas()
     expect(Buffer.from(before)).not.toEqual(Buffer.from(after))
@@ -193,8 +192,7 @@ test.describe('Zoom and pan', () => {
       if (!firstId) throw new Error('First page child not found')
       store.select([firstId])
     })
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
+    await waitForSettledScene(helper.page)
 
     const after = await helper.screenshotCanvas()
     // Selection border should change the rendering

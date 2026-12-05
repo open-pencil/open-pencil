@@ -94,7 +94,15 @@ export async function openPage(browser: Browser, options?: BrowserContextOptions
   return page
 }
 
-export function useEditorSetup(url = '/?test') {
+export interface EditorSetupOptions {
+  /**
+   * Lets the spec move the page's clock (`page.clock.runFor`) past the editor's delays, debounces,
+   * and animations instead of sleeping through them. Time still passes on its own as usual.
+   */
+  clock?: boolean
+}
+
+export function useEditorSetup(url = '/?test', options: EditorSetupOptions = {}) {
   let page: Page
   let canvas: CanvasHelper
 
@@ -102,6 +110,7 @@ export function useEditorSetup(url = '/?test') {
 
   test.beforeAll(async ({ browser }) => {
     page = await openPage(browser)
+    if (options.clock) await page.clock.install()
     await page.goto(url)
     canvas = new CanvasHelper(page)
     await canvas.waitForInit()
@@ -121,8 +130,25 @@ export function useEditorSetup(url = '/?test') {
   }
 }
 
-export function useEditorSetupWithClear(url = '/?test') {
-  const ctx = useEditorSetup(url)
+/** How far ahead of the page's time the clock stops, past the time it takes to ask the page. */
+const HOLD_CLOCK_AHEAD_MS = 1_000
+
+/**
+ * Runs `steps` with the page's clock held still, so time moves only by the test's
+ * `page.clock.runFor`, and lets it run on afterwards. The page needs `clock: true`.
+ */
+export async function withHeldClock(page: Page, steps: () => Promise<void>): Promise<void> {
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + HOLD_CLOCK_AHEAD_MS)
+  try {
+    await steps()
+  } finally {
+    await page.clock.resume()
+  }
+}
+
+export function useEditorSetupWithClear(url = '/?test', options: EditorSetupOptions = {}) {
+  const ctx = useEditorSetup(url, options)
 
   test.beforeEach(async () => {
     await ctx.canvas.clearCanvas()

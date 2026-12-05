@@ -129,7 +129,8 @@ export class CanvasHelper extends CanvasPointer {
     return this.canvas.screenshot()
   }
 
-  async screenshotCanvasRegion(width = 900, height = 700) {
+  /** The canvas's top-left region; `mask` covers app UI drawn over it, such as a toolbar. */
+  async screenshotCanvasRegion(width = 900, height = 700, mask: Locator[] = []) {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas has no bounding box — is it visible?')
     const viewport = this.page.viewportSize()
@@ -140,7 +141,8 @@ export class CanvasHelper extends CanvasPointer {
         y: box.y,
         width: Math.min(width, viewport.width - box.x),
         height: Math.min(height, viewport.height - box.y)
-      }
+      },
+      mask
     })
   }
 

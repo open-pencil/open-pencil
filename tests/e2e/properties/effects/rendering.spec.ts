@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -469,9 +470,7 @@ test('text drop shadow on glyphs', async () => {
     store.clearSelection()
     store.requestRender()
   })
-  await editor.canvas.waitForRender()
-  await editor.page.waitForTimeout(500)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   await expectCanvas('text-drop-shadow')
 })
 
