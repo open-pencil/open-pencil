@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { graphOf } from '#core/figma-api/graph'
+import { collectNodeFontFaceRefs } from '#core/text/requirements/collect'
 import { defineTool } from '#core/tools/schema'
 
 export interface DocumentPageInfo {
@@ -43,7 +44,7 @@ export const getDocumentInfo = defineTool({
     const countNode = (node: SceneNode) => {
       totalNodes++
       types[node.type] = (types[node.type] ?? 0) + 1
-      if (node.fontFamily) fonts.add(node.fontFamily)
+      for (const face of collectNodeFontFaceRefs(node)) fonts.add(face.family)
     }
 
     const pages = graph.getPages().map((page) => {

@@ -31,4 +31,21 @@ describe('get_document_info', () => {
       fonts: ['Geist', 'Inter']
     })
   })
+
+  test('lists only the families text layers and their style runs use', async () => {
+    const graph = new SceneGraph()
+    const [page] = graph.getPages()
+    const frame = graph.createNode('FRAME', page.id, { name: 'Card' })
+    graph.createNode('RECTANGLE', frame.id, { name: 'Box' })
+    graph.createNode('TEXT', frame.id, {
+      name: 'Title',
+      text: 'Hello',
+      fontFamily: 'Geist',
+      styleRuns: [{ start: 0, length: 2, style: { fontFamily: 'Lora' } }]
+    })
+
+    const result = (await getDocumentInfo.execute(new FigmaAPI(graph), {})) as DocumentInfoResult
+
+    expect(result.fonts).toEqual(['Geist', 'Lora'])
+  })
 })
