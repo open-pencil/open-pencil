@@ -181,10 +181,38 @@ fn queue_rooms<R: tauri::Runtime>(app: &tauri::AppHandle<R>, rooms: Vec<String>)
 }
 
 #[cfg(test)]
-#[cfg(windows)]
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn queues_associated_document_and_grants_the_file_to_the_webview() {
+        let tree = temp_tree::TempTree::new();
+        let design = tree.file("designs/design.fig");
+        let path = args::file_association_path(&design).expect("a design file");
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .manage(PendingOpen::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("build the mock desktop app");
+
+        queue_open_paths(app.handle(), vec![path.clone()]);
+
+        let pending = app.state::<PendingOpen>();
+        let files = pending.0.lock().expect("read the open queue");
+        assert_eq!(files.len(), 1);
+        assert!(!files[0].deep_link);
+        assert!(files[0].node.is_none());
+        assert_eq!(
+            std::path::Path::new(&files[0].path)
+                .canonicalize()
+                .expect("resolve the queued document"),
+            path
+        );
+        assert!(app.fs_scope().is_allowed(&design));
+    }
+
+    #[cfg(windows)]
     #[test]
     fn associated_file_uses_the_picker_path_for_a_regular_windows_file() {
         let tree = temp_tree::TempTree::new();
@@ -206,6 +234,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn associated_file_retains_the_prefix_when_the_path_needs_it() {
         let folder = "a".repeat(240);
