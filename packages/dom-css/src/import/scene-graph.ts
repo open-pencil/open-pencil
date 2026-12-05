@@ -47,7 +47,7 @@ import { applyImageFill, backgroundImageFills, type BackgroundPicture } from './
 import { isSVGArtwork, maskSVG } from './pictures'
 import {
   applyCapturedLines,
-  capturedBox,
+  capturedLayerBox,
   capturedTextBox,
   ownTextBox,
   placeTopLevelLayers,
@@ -281,7 +281,7 @@ function recordElement(
   element: DesignElement,
   style: DesignStyleDeclaration
 ) {
-  record(graph, recorded, node, capturedBox(element))
+  record(graph, recorded, node, capturedLayerBox(element, node.type === 'TEXT'))
   recorded.sources.set(node.id, element)
   const transform = cssTransform(style)
   if (transform) recorded.transforms.set(node.id, transform)

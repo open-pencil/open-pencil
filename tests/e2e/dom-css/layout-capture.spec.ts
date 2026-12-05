@@ -441,8 +441,11 @@ test.describe('HTML import from the browser layout', () => {
       expect(layers.map((layer) => layer.id)).toEqual(
         expect.arrayContaining(['nav', 'hero', 'title', 'cta', 'art', 'cards', 'media', 'card-3'])
       )
-      for (const { id, captured, layer } of layers) {
-        for (const key of ['x', 'y', 'width', 'height'] as const) {
+      for (const { id, type, captured, layer } of layers) {
+        // Text on one line sizes to its words in the editor's font, so only its place is the page's.
+        const keys =
+          type === 'TEXT' ? (['x', 'y'] as const) : (['x', 'y', 'width', 'height'] as const)
+        for (const key of keys) {
           expect(Math.abs(layer[key] - captured[key]), `${id} ${key}`).toBeLessThanOrEqual(1)
         }
       }

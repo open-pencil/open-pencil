@@ -232,7 +232,9 @@ export interface ImportedLayerSummary {
 interface BrowserImport {
   /** The box the browser laid out for each element with an id. */
   captured: Record<string, Rect>
-  /** Every layer in tree order, with its position on the page. */
+  /** The words of each block with an id that holds only text, which its text layer holds. */
+  texts: Record<string, string>
+  /** Every layer in tree order, with its box on the page before any rotation. */
   layers: (ImportedLayerSummary & { x: number; y: number; layoutMode: SceneNode['layoutMode'] })[]
 }
 
@@ -258,29 +260,42 @@ async function importInBrowser(
       })
       const graph: SceneGraph = await sceneGraphFromStyledHTML(styled)
       const captured: Record<string, Rect> = {}
+      const texts: Record<string, string> = {}
       const walk = (nodes: DesignNode[]) => {
         for (const node of nodes) {
           if (node.type !== 'element') continue
           if (node.attrs.id && node.layout) captured[node.attrs.id] = node.layout.box
+          const words = node.children.map((child) => (child.type === 'text' ? child.text : null))
+          // A block's text layer takes the box of its lines; an inline element's box is shorter.
+          if (node.attrs.id && node.layout?.lines?.length && !words.includes(null)) {
+            texts[node.attrs.id] = words.join('').replace(/\s+/g, ' ').trim()
+          }
           walk(node.children)
         }
       }
       walk(styled.children)
       const layers = graph.flattenTree(graph.getPages()[0].id).map(({ node }) => {
         const position = graph.getAbsolutePosition(node.id)
+        // A layer's position is its rotated corner; the box before rotation shares its center,
+        // as a browser's layout box does with its transformed box.
+        const turn = (node.rotation * Math.PI) / 180
+        const center = {
+          x: position.x + (node.width / 2) * Math.cos(turn) - (node.height / 2) * Math.sin(turn),
+          y: position.y + (node.width / 2) * Math.sin(turn) + (node.height / 2) * Math.cos(turn)
+        }
         return {
           name: node.name,
           type: node.type,
           text: node.text,
-          x: position.x,
-          y: position.y,
+          x: center.x - node.width / 2,
+          y: center.y - node.height / 2,
           width: node.width,
           height: node.height,
           paints: [...node.fills, ...node.strokes].filter((paint) => paint.visible).length,
           layoutMode: node.layoutMode
         }
       })
-      return { captured, layers }
+      return { captured, texts, layers }
     },
     {
       source: html,
@@ -293,23 +308,32 @@ async function importInBrowser(
 /** An element with an id: its captured box, and the box of the layer named for it. */
 export interface ImportedLayer {
   id: string
+  type: SceneNode['type']
   captured: Rect
   layer: Rect
   layoutMode: SceneNode['layoutMode']
 }
 
-/** Imports HTML as the app does, and pairs each element with an id with the layer named for it. */
+/** Imports HTML as the app does, and pairs each element with an id with the layer built for it. */
 export async function browserImportedLayers(
   page: Page,
   html: string,
   viewport: { width: number; height: number }
 ): Promise<ImportedLayer[]> {
-  const { captured, layers } = await importInBrowser(page, html, viewport)
-  return layers.flatMap(({ name, x, y, width, height, layoutMode }) =>
-    name in captured
-      ? [{ id: name, captured: captured[name], layer: { x, y, width, height }, layoutMode }]
-      : []
+  const { captured, texts, layers } = await importInBrowser(page, html, viewport)
+  // A layer is named for its element's id, except a text layer the element itself became, which
+  // is named for its words.
+  const named = new Set(layers.map((layer) => layer.name))
+  const byText = new Map(
+    Object.entries(texts).flatMap(([id, words]) => (named.has(id) ? [] : [[words, id] as const]))
   )
+  return layers.flatMap(({ name, type, text, x, y, width, height, layoutMode }) => {
+    const byWords = type === 'TEXT' ? byText.get(text.trim()) : undefined
+    const id = name in captured ? name : byWords
+    return id
+      ? [{ id, type, captured: captured[id], layer: { x, y, width, height }, layoutMode }]
+      : []
+  })
 }
 
 /**

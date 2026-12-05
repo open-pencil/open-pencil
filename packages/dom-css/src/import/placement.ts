@@ -90,6 +90,14 @@ export function capturedTextBox(element: DesignElement): CapturedBox | undefined
 }
 
 /**
+ * The box of the layer built for an element: a text layer the element itself became takes the box
+ * its lines are in, which balanced text narrows to its widest line; any other layer the element's.
+ */
+export function capturedLayerBox(element: DesignElement, isText: boolean): CapturedBox | undefined {
+  return (isText && capturedTextBox(element)) || capturedBox(element)
+}
+
+/**
  * The box a run of text that is a flex or grid item of its own was laid out in: the extent of its
  * container's lines, which are that run's alone.
  */
