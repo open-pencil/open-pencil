@@ -6,7 +6,7 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
   const rule = '@open-pencil/structure/browser-specs-use-fixtures'
   const rules = { [rule]: 'error' }
 
-  test('keeps browser specs on the shared fixtures, their page openers, and the module registry', async () => {
+  test('keeps browser specs on the shared fixtures, their page openers, the module registry, and no sleeps', async () => {
     const diagnostics = ruleDiagnostics(
       await lintFiles(
         {
@@ -19,6 +19,10 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
             "import type { Page } from '@playwright/test'\nimport { expect, test } from '#tests/e2e/fixtures'\nexport const page: Page | null = null\ntest('x', () => expect(1).toBe(1))",
           'tests/e2e/fixtures.ts':
             "import { test, expect } from '@playwright/test'\nexport const open = (browser: { newPage(): Promise<unknown> }) => browser.newPage()\nexport { test, expect }",
+          'tests/e2e/sleep.spec.ts':
+            'export const settle = (page: { waitForTimeout(ms: number): Promise<void> }) => page.waitForTimeout(100)',
+          'tests/helpers/figma.ts':
+            'export const settle = (page: { waitForTimeout(ms: number): Promise<void> }) => page.waitForTimeout(500)',
           'tests/e2e/native/app.spec.ts':
             "import { expect } from '@playwright/test'\nexport { expect }",
           'packages/core/tests/load.test.ts': "export const load = () => import('/src/x.ts')"
@@ -35,6 +39,7 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
       'tests/e2e/page.spec.ts',
       'tests/e2e/raw.spec.ts',
       'tests/e2e/raw.spec.ts',
+      'tests/e2e/sleep.spec.ts',
       'tests/helpers/module.ts'
     ])
   })
