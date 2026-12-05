@@ -164,7 +164,7 @@ export function createDocumentRecovery({
       const activeWrite = writing
       cleanup = cleanup
         .then(async () => {
-          await activeWrite
+          await activeWrite?.catch(() => undefined)
           await store.remove(snapshotId)
           if (cleanupGeneration === lifecycleGeneration) persistedVersion = null
           return undefined
@@ -176,7 +176,8 @@ export function createDocumentRecovery({
 
   async function invalidateActiveWrite(): Promise<void> {
     lifecycleGeneration++
-    await Promise.all([writing, cleanup])
+    // The writer still reports its failure to the callers awaiting it. Cleanup waits for it to end.
+    await Promise.all([writing?.catch(() => undefined), cleanup])
   }
 
   return {

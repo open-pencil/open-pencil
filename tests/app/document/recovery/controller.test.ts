@@ -3,6 +3,7 @@ import { describe, expect, jest, test } from 'bun:test'
 import { reactive, ref } from 'vue'
 
 import { createEditor } from '@open-pencil/core'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { createDocumentChanges } from '@/app/document/io/changes'
 import { createDocumentRecovery } from '@/app/document/recovery/controller'
@@ -230,6 +231,47 @@ describe('document recovery controller', () => {
     expect(await store.list()).toEqual([])
     recovery.disposeRecovery()
   })
+
+  for (const action of ['save', 'discard', 'disable'] as const) {
+    test(`${action} removes the old snapshot even if building its replacement fails`, async () => {
+      const started = createDeferred<undefined>()
+      const nextCopy = createDeferred<Uint8Array>()
+      const { version, store, recovery, setEnabled } = setup(async () => {
+        if (version.value === 1) return new Uint8Array([1])
+        started.resolve(undefined)
+        return nextCopy.promise
+      })
+
+      try {
+        version.value = 1
+        await recovery.persistNow()
+        expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+
+        version.value = 2
+        const write = recovery.persistNow()
+        await started.promise
+        const cleanups = {
+          save: () => recovery.markProtectedVersion(2),
+          discard: () => recovery.discardRecovery(),
+          disable: () => {
+            setEnabled(false)
+            return recovery.persistNow()
+          }
+        }
+        const outcome = Promise.allSettled([write, cleanups[action]()])
+        const failure = new Error('Could not build recovery copy')
+        nextCopy.reject(failure)
+        expect(await outcome).toEqual([
+          { status: 'rejected', reason: failure },
+          { status: 'fulfilled', value: undefined }
+        ])
+
+        expect(await store.list()).toEqual([])
+      } finally {
+        recovery.disposeRecovery()
+      }
+    })
+  }
 
   test('save waits for an active write before deleting its snapshot', async () => {
     const deferred = deferredWriteStore()
