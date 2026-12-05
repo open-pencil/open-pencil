@@ -1,1 +1,1 @@
-- Keep batch exports on their original document when a reload replaces it.
+- Keep batch exports and Copy as PNG on the original document when a reload replaces it.

@@ -50,3 +50,58 @@ export function exportReloadDriver(page: Page) {
     }
   }
 }
+
+export function holdCopyImageRender(page: Page, id: string) {
+  return page.evaluateHandle((id) => {
+    const store = window.openPencil?.getStore?.()
+    const renderer = store?.renderer
+    const original = store?.graph.getNode(id)
+    if (!store || !renderer || !original?.parentId) throw new Error('Copy layer missing')
+
+    const Graph = store.graph.constructor as typeof SceneGraph
+    const reloaded = new Graph()
+    const [empty] = reloaded.getPages()
+    reloaded.createNodeWithId(original.parentId, 'CANVAS', reloaded.rootId)
+    reloaded.deleteNode(empty.id)
+    reloaded.createNodeWithId(id, original.type, original.parentId, {
+      name: original.name,
+      x: original.x,
+      y: original.y,
+      width: original.width * 2,
+      height: original.height,
+      fills: original.fills
+    })
+
+    const fontWait = Promise.withResolvers<undefined>()
+    const renderStarted = Promise.withResolvers<undefined>()
+    const copy = Promise.withResolvers<{ width: number; height: number }>()
+    const originalFontWait = renderer.whenFontsLoaded
+    renderer.whenFontsLoaded = () => {
+      renderStarted.resolve(undefined)
+      return fontWait.promise
+    }
+    const originalWrite = navigator.clipboard.write
+    navigator.clipboard.write = async ([item]) => {
+      try {
+        const bitmap = await createImageBitmap(await item.getType('image/png'))
+        copy.resolve({ width: bitmap.width, height: bitmap.height })
+        bitmap.close()
+      } catch (error) {
+        copy.reject(error)
+      }
+    }
+    return {
+      started: renderStarted.promise,
+      image: copy.promise,
+      reload() {
+        store.replaceGraph(reloaded)
+        fontWait.resolve(undefined)
+      },
+      dispose() {
+        renderer.whenFontsLoaded = originalFontWait
+        navigator.clipboard.write = originalWrite
+        fontWait.resolve(undefined)
+      }
+    }
+  }, id)
+}
