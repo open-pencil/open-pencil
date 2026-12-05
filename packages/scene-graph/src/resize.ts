@@ -10,6 +10,7 @@ import {
   copyStrokes,
   scaleGeometryPaths
 } from './copy'
+import { computeAccurateBounds } from './cubic'
 import { groupFitChanges } from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
 import Matrix, { type Mat3 } from './matrix'
@@ -329,6 +330,31 @@ export function scaledGeometryChanges(
     changes.strokes = scaleStrokes(orig.strokes, sx, sy)
   }
   return changes
+}
+
+/**
+ * A layer's geometry resized from `from` to `width` by `height`, as Figma's resize does. A side
+ * that goes to zero keeps the path along it, and a vector side already at zero scales from its
+ * path's own extent, so sizing the layer again gets the shape back.
+ */
+export function resizedGeometryChanges(
+  node: SceneNode,
+  from: Pick<Rect, 'width' | 'height'>,
+  width: number,
+  height: number
+): Partial<SceneNode> {
+  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+  const bounds =
+    network && (from.width <= 0 || from.height <= 0) ? computeAccurateBounds(network) : null
+  const fromWidth = from.width > 0 ? from.width : (bounds?.width ?? 0)
+  const fromHeight = from.height > 0 ? from.height : (bounds?.height ?? 0)
+  return scaledGeometryChanges(
+    node,
+    fromWidth,
+    fromHeight,
+    width || fromWidth,
+    height || fromHeight
+  )
 }
 
 /** Copies of the geometry a resize may change, as the snapshot held it before the resize. */

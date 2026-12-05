@@ -12,7 +12,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import {
   constrainedChildRect,
   flipChanges,
-  scaledGeometryChanges
+  resizedGeometryChanges
 } from '@open-pencil/scene-graph/resize'
 import type { Box, LayoutNode } from '@open-pencil/taffy'
 
@@ -70,9 +70,10 @@ export function layoutGeometryChanges(node: SceneNode, geometry: LayoutGeometry)
 
 /**
  * Writes only the geometry layout changed. Laying out a large page leaves most layers where they
- * were, and each write would notify every graph listener for nothing. A frame it resizes from
- * `before`, by default the size it has, places the layers its constraints govern; `constrained`
- * marks a write those constraints made, which places its own children in turn.
+ * were, and each write would notify every graph listener for nothing. A layer it resizes scales
+ * its paths and outlines with its box, as a resize does. A frame it resizes from `before`, by
+ * default the size it has, places the layers its constraints govern; `constrained` marks a write
+ * those constraints made, which places its own children in turn.
  */
 function writeLayoutGeometry(
   graph: SceneGraph,
@@ -85,16 +86,35 @@ function writeLayoutGeometry(
   const node = graph.getNode(id)
   if (!node) return
   const from = before ?? { width: node.width, height: node.height }
+  const size = { width: node.width, height: node.height }
   const changes = layoutGeometryChanges(node, geometry)
   if (Object.keys(changes).length > 0) graph.updateNode(id, changes)
-  if (!CONSTRAINT_PARENT_TYPES.has(node.type)) return
-  // Laying out what a file holds, as a page opens or its fonts arrive, resizes a frame only where
-  // our layout differs from the one the file saved; its children keep the places it saved.
+  // Laying out what a file holds, as a page opens or its fonts arrive, resizes a layer only where
+  // our layout differs from the one the file saved; it keeps the outlines the file saved, and a
+  // frame's children keep the places it saved.
   if (graph.isApplyingDerivedLayout && !constrained) return
+  // Text in a flow lays out its own lines for the width layout gives it.
+  if (constrained || node.type !== 'TEXT') scaleGeometry(graph, node, size)
+  if (!CONSTRAINT_PARENT_TYPES.has(node.type)) return
   if (from.width !== node.width || from.height !== node.height) {
     constrainChildren(graph, node, from, computeLayout)
     rememberPlacedSize(node)
   }
+}
+
+/**
+ * Scales a layer's paths and outlines from `size` to the size layout gave it. A saved stroke
+ * outline goes where the stroke can be drawn again: an inside stroke clips that outline to the
+ * live shape, so the old border would otherwise stay inside the new box.
+ */
+function scaleGeometry(
+  graph: SceneGraph,
+  node: SceneNode,
+  size: { width: number; height: number }
+): void {
+  if (node.width === size.width && node.height === size.height) return
+  const geometry = resizedGeometryChanges(node, size, node.width, node.height)
+  if (!isEmptyObject(geometry)) graph.updateNode(node.id, geometry)
 }
 
 /**
@@ -124,9 +144,8 @@ function rememberPlacedSize(frame: SceneNode): void {
 /**
  * Places the children of a frame layout resized by their constraints: every child of a frame
  * without auto layout, and those that ignore an auto layout, as Figma keeps a badge pinned to the
- * right of a Hug button while its label grows. A child it resizes scales its paths and outlines
- * with its box, as a resize does, places its own children, and lays out again when it has auto
- * layout.
+ * right of a Hug button while its label grows. A child it resizes places its own children and
+ * lays out again when it has auto layout.
  */
 function constrainChildren(
   graph: SceneGraph,
@@ -157,16 +176,7 @@ function constrainChildren(
       true
     )
     const resized = child.width !== size.width || child.height !== size.height
-    if (!resized) continue
-    const geometry = scaledGeometryChanges(
-      child,
-      size.width,
-      size.height,
-      child.width,
-      child.height
-    )
-    if (!isEmptyObject(geometry)) graph.updateNode(child.id, geometry)
-    if (child.layoutMode !== 'NONE') computeLayout(graph, child.id)
+    if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
   }
 }
 
