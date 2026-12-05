@@ -24,7 +24,9 @@ export async function takeOverDesignAgent(
   const { design, vision } = aiModelSettings.value.assignments
   setModelRoleAssignment('design', profile.id)
   if (!(await runs())) {
-    setModelRoleAssignment('design', design)
+    // Put back only the assignment this made: the person may have chosen another meanwhile.
+    if (aiModelSettings.value.assignments.design === profile.id)
+      setModelRoleAssignment('design', design)
     return
   }
   // Images go to the new model too, as when it is first assigned in setup.

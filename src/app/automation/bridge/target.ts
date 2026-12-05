@@ -97,18 +97,19 @@ export function listAutomationDocuments(
   return documentTabs().map((tab) => {
     const pages = tab.store.graph.getPages().map((page) => ({ id: page.id, name: page.name }))
     const currentPage = tab.store.graph.getNode(tab.store.state.currentPageId)
-    const path = tab.store.getDocumentFilePath()
-    return {
+    const summary: AutomationDocumentSummary = {
       id: tab.id,
       name: tab.store.state.documentName,
       kind: tab.store.state.documentKind,
-      ...(path ? { path } : {}),
       active: tab.id === activeTab?.id,
-      ...(chatStore ? { chat: tab.store === chatStore } : {}),
       current_page_id: tab.store.state.currentPageId,
       current_page_name: currentPage?.name ?? '',
       pages
     }
+    const path = tab.store.getDocumentFilePath()
+    if (path) summary.path = path
+    if (chatStore) summary.chat = tab.store === chatStore
+    return summary
   })
 }
 
