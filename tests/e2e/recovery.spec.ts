@@ -1,6 +1,9 @@
 import { expect, test, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import type * as CompetingRenderer from '#tests/helpers/canvas/recovery/competing-renderer'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test('keeps recovery independent from cancelling an unsaved-document close', async ({
   browser,
@@ -135,8 +138,25 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
   await page.goto('/?recent-files')
   const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
   await expect(kept).toHaveCount(1, { timeout: 30_000 })
-  await kept.locator('[data-slot="trigger"]').click()
-  await expect.poll(() => spec.blockSizes(), { timeout: 30_000 }).toEqual(saved)
-
-  await context.close()
+  const competing = await pageModule<typeof CompetingRenderer>(
+    page,
+    '/tests/helpers/canvas/recovery/competing-renderer.ts'
+  )
+  const detach = await competing.evaluateHandle((module) => module.attachCompetingRenderer())
+  try {
+    await kept.locator('[data-slot="trigger"]').click()
+    await expect.poll(() => spec.fontsReady(), { timeout: 30_000 }).toBe(true)
+    await expect.poll(() => spec.blockSizes()).toEqual(saved)
+    await spec.showOrigin()
+    await waitForSettledScene(page)
+    test.info().snapshotSuffix = ''
+    expect(await new CanvasHelper(page).screenshotCanvasRegion(540, 600)).toMatchSnapshot(
+      'recovered-spec-after-fonts.png'
+    )
+  } finally {
+    await detach.evaluate((release) => release())
+    await detach.dispose()
+    await competing.dispose()
+    await context.close()
+  }
 })

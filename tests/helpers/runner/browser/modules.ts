@@ -61,6 +61,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/pixel-grid/scene.ts',
   '/tests/helpers/canvas/preview-layout/scene.ts',
   '/tests/helpers/canvas/range-fills/scene.ts',
+  '/tests/helpers/canvas/recovery/competing-renderer.ts',
   '/tests/helpers/canvas/saved-glyph-layer/scene.ts',
   '/tests/helpers/canvas/section-clicks/scene.ts',
   '/tests/helpers/canvas/shader-effects/scene.ts',
