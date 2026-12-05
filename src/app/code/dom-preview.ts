@@ -91,6 +91,9 @@ export function commitDOMCodeSession(store: EditorStore, session: DOMCodeSession
   restoreOriginal(store, session)
   const graph = store.graph
   store.recordEdit({ label: 'Edit HTML/CSS' }, () => {
+    // The copied colours are in the preview's profile, so the document takes it, as it did when
+    // the preview replaced it; the step records the profile with the rest.
+    graph.documentColorSpace = preview.documentColorSpace
     for (const [hash, bytes] of preview.images) graph.images.set(hash, bytes)
     adoptRecords(preview.variableCollections, graph.variableCollections, (id) =>
       graph.willChangeCollection(id)

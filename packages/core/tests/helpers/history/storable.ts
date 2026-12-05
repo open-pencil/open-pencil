@@ -96,16 +96,20 @@ export function expectStoredHistoryReplays(
 ): void {
   const stacks: Stacks = structuredClone(editor.undo.stacks)
   const twin = restoredTwin(editor, stacks)
-  if (twin.undo.canUndo) {
-    twin.undoAction()
-    expect(documentState(twin.graph)).toEqual(before)
-    twin.redoAction()
-    expect(documentState(twin.graph)).toEqual(after)
-  } else {
-    twin.redoAction()
-    expect(documentState(twin.graph)).toEqual(after)
-    twin.undoAction()
-    expect(documentState(twin.graph)).toEqual(before)
+  try {
+    if (twin.undo.canUndo) {
+      twin.undoAction()
+      expect(documentState(twin.graph)).toEqual(before)
+      twin.redoAction()
+      expect(documentState(twin.graph)).toEqual(after)
+    } else {
+      twin.redoAction()
+      expect(documentState(twin.graph)).toEqual(after)
+      twin.undoAction()
+      expect(documentState(twin.graph)).toEqual(before)
+    }
+  } finally {
+    twin.dispose()
   }
 }
 
