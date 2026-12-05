@@ -5,7 +5,11 @@ import type { DesignStyleDeclaration } from '#dom-css/types'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { behaviourOwner, findLayerByPath } from '@open-pencil/scene-graph/behaviours'
+import {
+  behaviourOwner,
+  behaviourProperties,
+  findLayerByPath
+} from '@open-pencil/scene-graph/behaviours'
 import { findComponentPropertyTargets } from '@open-pencil/scene-graph/components'
 import { isIconModified, isNamedIcon, readIcon } from '@open-pencil/scene-graph/icons'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
@@ -193,30 +197,41 @@ function elementOf(
   return undefined
 }
 
+/** Where `instance` shows another component than its main does for a swap property. */
+function swapTarget(graph: SceneGraph, instance: SceneNode, propertyId: string) {
+  return findComponentPropertyTargets(graph, instance, propertyId).find(
+    (item) =>
+      item.field === 'INSTANCE_SWAP' &&
+      item.node.type === 'INSTANCE' &&
+      instanceMainComponent(graph, item.node)?.id !== instanceMainComponent(graph, item.source)?.id
+  )
+}
+
 /**
- * The content `instance` passes for each instance-swap property of `component` it swaps to
- * another component: what the swapped-in instance draws, which fills the component's slot
- * in place of the layers of the component it shows by default.
+ * The content `instance` passes for each instance-swap property of `owner` it swaps to another
+ * component: what the swapped-in instance draws, which fills the component's slot in place of
+ * the layers of the component it shows by default. Null when a swap has no slot to pass it
+ * through, such as one bound to a behaviour's part, so the instance draws its own layers.
  */
 function swappedContent(
   graph: SceneGraph,
   instance: SceneNode,
-  variantId: string,
-  element: StateElement,
+  owner: SceneNode,
+  drawnIn: { variantId: string; element: StateElement },
   component: ComponentModel
-): SwapContent<StateNode>[] {
-  return component.slots.flatMap((slot) => {
-    if (slot.type !== 'INSTANCE_SWAP') return []
-    const target = findComponentPropertyTargets(graph, instance, slot.id).find(
-      (item) =>
-        item.field === 'INSTANCE_SWAP' &&
-        item.node.type === 'INSTANCE' &&
-        instanceMainComponent(graph, item.node)?.id !==
-          instanceMainComponent(graph, item.source)?.id
-    )
-    const drawn = target && elementOf(graph, variantId, element, target.node.id)
-    return drawn ? [{ name: slot.name, content: drawn.children }] : []
-  })
+): SwapContent<StateNode>[] | null {
+  const slots = new Map(component.slots.map((slot) => [slot.id, slot.name]))
+  const passed: SwapContent<StateNode>[] = []
+  for (const definition of behaviourProperties(graph, owner)) {
+    if (definition.type !== 'INSTANCE_SWAP') continue
+    const target = swapTarget(graph, instance, definition.id)
+    if (!target) continue
+    const name = slots.get(definition.id)
+    const drawn = name && elementOf(graph, drawnIn.variantId, drawnIn.element, target.node.id)
+    if (!name || !drawn) return null
+    passed.push({ name, content: drawn.children })
+  }
+  return passed
 }
 
 /**
@@ -239,15 +254,19 @@ function usedLayer(
   const main = node.type === 'INSTANCE' ? instanceMainComponent(graph, node) : undefined
   // An instance changed beyond its properties draws its own layers, which the component's
   // props could not reproduce.
+  const owner = main && graph.getNode(ownerId(graph, main))
   const component =
-    main && drawsAsMain(graph, node, main) ? references.get(ownerId(graph, main)) : undefined
-  if (component) {
+    main && owner && drawsAsMain(graph, node, main) ? references.get(owner.id) : undefined
+  const swaps =
+    owner && component
+      ? swappedContent(graph, node, owner, { variantId: drawnIn.variantId, element }, component)
+      : null
+  if (component && swaps) {
     const reference: UsedLayer = {
       type: 'reference',
       component: component.name,
       ...referenceValues(graph, node, component)
     }
-    const swaps = swappedContent(graph, node, drawnIn.variantId, element, component)
     if (swaps.length > 0) reference.swaps = swaps
     return reference
   }
