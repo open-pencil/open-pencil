@@ -23,6 +23,8 @@ export function useProfileSignIn(keyInput: Ref<string>) {
 
   /** The account signed in to during this edit; a saved sign-in is not read back. */
   const email = computed(() => parseChatGPTCredential(keyInput.value)?.email)
+  /** The plan signed in to, which decides whether the account may generate images. */
+  const plan = computed(() => parseChatGPTCredential(keyInput.value)?.plan)
   const signedIn = computed(() => parseChatGPTCredential(keyInput.value) !== null)
 
   function cancel(): void {
@@ -55,5 +57,5 @@ export function useProfileSignIn(keyInput: Ref<string>) {
 
   tryOnScopeDispose(cancel)
 
-  return { status, email, signedIn, signIn, reopen, cancel }
+  return { status, email, plan, signedIn, signIn, reopen, cancel }
 }
