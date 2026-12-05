@@ -73,8 +73,11 @@ export async function openFileInNewTab(
     const pending = await fileOpenCoordinator.findPending(identity)
     if (pending) {
       const tab = getTabForStore(pending.store)
-      if (tab) switchTab(tab.id)
-      return { kind: 'pending' as const, completion: pending.completion, store: pending.store }
+      if (tab && switchTab(tab.id)) {
+        return { kind: 'pending' as const, completion: pending.completion, store: pending.store }
+      }
+      // A closed tab's read can still be ending while the next open is ready to start.
+      fileOpenCoordinator.remove(pending)
     }
 
     const existing = await findTabByFileIdentity(getTabsSnapshot(), identity)
