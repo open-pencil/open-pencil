@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'bun:test'
 import type { Editor } from '@open-pencil/core'
 import * as fig from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import * as importedDocument from '@/app/document/io/imported-document'
@@ -27,16 +28,33 @@ function reloadHarness(
   }
   const begin = vi.fn(() => load)
   const getFilePath = vi.fn(() => source.path)
+  let revision = 0
+  let lastWriteTime = 0
+  let dirty = unsaved
   const actions = createReloadActions({
     editor: asDouble<Editor>({ graph: {}, requestRender: vi.fn() }),
     state: asDouble({ documentName: 'Design', panX: 0, panY: 0, zoom: 1, currentPageId: '0:1' }),
     getFilePath,
     getFileHandle: () => null,
-    hasUnsavedChanges: () => unsaved,
+    hasUnsavedChanges: () => dirty,
+    getDocumentRevision: () => revision,
+    getLastWriteTime: () => lastWriteTime,
     markDocumentSaved,
     preparationController: asDouble<EditorPreparationController>({ begin })
   })
-  return { actions, begin, getFilePath, load }
+  return {
+    actions,
+    begin,
+    getFilePath,
+    load,
+    edit() {
+      revision++
+      dirty = true
+    },
+    wrote() {
+      lastWriteTime++
+    }
+  }
 }
 
 afterEach(() => {
@@ -59,7 +77,7 @@ describe('reloading a document that changed on disk', () => {
   test('marks the file saved before the page it showed loads, so an edit meanwhile stays unsaved', async () => {
     vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
-    vi.spyOn(importedDocument, 'applyImportedDocument').mockResolvedValue(undefined)
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockResolvedValue(true)
     const calls: string[] = []
     vi.spyOn(reloadState, 'restoreReloadState').mockImplementation(async () => {
       calls.push('restore')
@@ -93,6 +111,68 @@ describe('reloading a document that changed on disk', () => {
     await Bun.sleep(0)
     expect(begin).toHaveBeenCalledTimes(1)
     expect(stop).toHaveBeenCalledTimes(1)
+    expect(toast.toasts.value).toHaveLength(0)
+  })
+
+  test('offers again if an edit arrives before a confirmed reload replaces the graph', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
+    const preparing = createDeferred<undefined>()
+    const prepared = createDeferred<undefined>()
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _graph, _load, options) => {
+        preparing.resolve(undefined)
+        await prepared.promise
+        return options?.canReplace?.() ?? true
+      }
+    )
+    const saved = vi.fn()
+    const { actions, edit, load } = reloadHarness(true, { path: '/designs/design.fig' }, saved)
+    await actions.reloadFromDisk()
+    const [offer] = toast.toasts.value
+    if (!offer?.action) throw new Error('Missing reload offer')
+    offer.action.run(offer.id)
+    await preparing.promise
+    edit()
+    prepared.resolve(undefined)
+    await Bun.sleep(0)
+    expect(saved).not.toHaveBeenCalled()
+    expect(load.complete).toHaveBeenCalledTimes(1)
+    expect(toast.toasts.value).toHaveLength(1)
+  })
+
+  test('does not apply a pending reload after Save As changes the source', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    const read = createDeferred<SceneGraph>()
+    vi.spyOn(reloadSource, 'readReloadSource').mockReturnValue(read.promise)
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _graph, _load, options) => options?.canReplace?.() ?? true
+    )
+    const saved = vi.fn()
+    const source = { path: '/designs/original.fig' }
+    const { actions } = reloadHarness(false, source, saved)
+    const reloaded = actions.reloadFromDisk()
+    source.path = '/designs/copy.fig'
+    read.resolve(new SceneGraph())
+    await reloaded
+    expect(saved).not.toHaveBeenCalled()
+    expect(toast.toasts.value).toHaveLength(0)
+  })
+
+  test('does not apply an earlier disk read after a save completes in place', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    const read = createDeferred<SceneGraph>()
+    vi.spyOn(reloadSource, 'readReloadSource').mockReturnValue(read.promise)
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _graph, _load, options) => options?.canReplace?.() ?? true
+    )
+    const saved = vi.fn()
+    const { actions, wrote } = reloadHarness(false, { path: '/designs/original.fig' }, saved)
+    const reloaded = actions.reloadFromDisk()
+    wrote()
+    read.resolve(new SceneGraph())
+    await reloaded
+    expect(saved).not.toHaveBeenCalled()
     expect(toast.toasts.value).toHaveLength(0)
   })
 

@@ -22,6 +22,8 @@ type ReloadActionsOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   hasUnsavedChanges: () => boolean
+  getDocumentRevision: () => number
+  getLastWriteTime: () => number
   markDocumentSaved: () => void
   preparationController: EditorPreparationController
 }
@@ -96,6 +98,8 @@ export function createReloadActions({
   getFilePath,
   getFileHandle,
   hasUnsavedChanges,
+  getDocumentRevision,
+  getLastWriteTime,
   markDocumentSaved,
   preparationController
 }: ReloadActionsOptions) {
@@ -137,25 +141,40 @@ export function createReloadActions({
     let succeeded = false
     try {
       const snapshot = captureReloadState(state)
+      const revision = getDocumentRevision()
+      const lastWriteTime = getLastWriteTime()
       // A large document does not fit in a page twice: the open one's reader worker stops first,
       // and it keeps loading pages and writing its archive from the copy this thread holds.
       stopFigReaderWorker(editor.graph)
       load.update({ phase: 'reading', detail: state.documentName })
+      const filePath = getFilePath()
+      const fileHandle = getFileHandle()
       const imported = await readReloadSource({
-        filePath: getFilePath(),
-        fileHandle: getFileHandle(),
+        filePath,
+        fileHandle,
         signal: load.signal
       })
       if (!imported) {
         succeeded = true
         return
       }
-      await applyImportedDocument(editor, imported, load)
-      // Saved as read, before the page it showed loads: an edit made while it loads, such as a
-      // page rename, is not in the file.
-      markDocumentSaved()
-      await restoreReloadState(editor, state, snapshot)
-      editor.requestRender()
+      const applied = await applyImportedDocument(editor, imported, load, {
+        canReplace() {
+          if (getFilePath() !== filePath || getFileHandle() !== fileHandle) return false
+          if (getLastWriteTime() !== lastWriteTime) return false
+          if (getDocumentRevision() === revision) return true
+          // Even a confirmed reload only covers work present when that reload began.
+          if (hasUnsavedChanges()) offerReload()
+          return false
+        }
+      })
+      if (applied) {
+        // Saved as read, before the page it showed loads: an edit made while it loads, such as a
+        // page rename, is not in the file.
+        markDocumentSaved()
+        await restoreReloadState(editor, state, snapshot)
+        editor.requestRender()
+      }
       succeeded = true
     } catch (error) {
       if (load.signal.aborted) return
