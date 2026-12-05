@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import type { Page } from '@playwright/test'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { expect, test } from '#tests/e2e/fixtures'
@@ -160,48 +161,49 @@ test('configured storage lists previews through ranges before opening the docume
   expect(fullDocumentGets).toBe(1)
 })
 
-test('closing a loading storage tab does not show an open error on Home', async ({ page }) => {
+const CANCELLED_ID = 'cancelled-open'
+
+/** Stores the document `CANCELLED_ID` in an in-memory bucket. Its full read waits for `release`. */
+async function heldStoredDocument(page: Page) {
   const fixture = readFileSync(repoPath('tests/fixtures/gold-preview.fig'))
-  const documentId = 'cancelled-open'
   const objects = await memoryBucket(page)
-  objects.set(`open_pencil_storage/canvases/${documentId}.fig`, fixture)
+  objects.set(`open_pencil_storage/canvases/${CANCELLED_ID}.fig`, fixture)
   objects.set(
-    `open_pencil_storage/canvases/${documentId}.meta.json`,
+    `open_pencil_storage/canvases/${CANCELLED_ID}.meta.json`,
     Buffer.from(JSON.stringify({ name: 'Cancelled design', updatedAt: '2026-01-02T03:04:05.000Z' }))
   )
 
-  let notifyOpenStarted!: () => void
-  const openStarted = new Promise<void>((resolve) => {
-    notifyOpenStarted = resolve
-  })
-  let releaseBody!: () => void
-  const bodyGate = new Promise<void>((resolve) => {
-    releaseBody = resolve
-  })
-  let notifyBodySettled!: () => void
-  const bodySettled = new Promise<void>((resolve) => {
-    notifyBodySettled = resolve
-  })
+  const started = createDeferred<undefined>()
+  const gate = createDeferred<undefined>()
+  const settled = createDeferred<undefined>()
   await page.route('https://s3.example.com/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     if (
-      request.method() === 'GET' &&
-      url.pathname.endsWith(`/${documentId}.fig`) &&
-      !request.headers().range
+      request.method() !== 'GET' ||
+      !url.pathname.endsWith(`/${CANCELLED_ID}.fig`) ||
+      request.headers().range
     ) {
-      notifyOpenStarted()
-      await bodyGate
-      try {
-        await route.fulfill({ status: 200, body: fixture })
-      } finally {
-        notifyBodySettled()
-      }
+      await route.fallback()
       return
     }
-    await route.fallback()
+    started.resolve(undefined)
+    await gate.promise
+    try {
+      await route.fulfill({ status: 200, body: fixture })
+    } finally {
+      settled.resolve(undefined)
+    }
   })
+  return {
+    started: started.promise,
+    release: () => gate.resolve(undefined),
+    settled: settled.promise
+  }
+}
 
+/** Sets up the in-memory bucket in Settings and shows its workspace on a new Home tab. */
+async function connectBucket(page: Page) {
   await page.goto('/storage?test')
   await new CanvasHelper(page).waitForInit()
   await page.keyboard.press('ControlOrMeta+KeyN')
@@ -216,28 +218,94 @@ test('closing a loading storage tab does not show an open error on Home', async 
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByTestId('settings-storage-open-workspace').click()
   await page.getByTestId('tabbar-new').click()
+  await expect(page.getByTestId('recent-files-home')).toBeVisible()
+}
 
-  const home = page.getByTestId('recent-files-home')
-  await expect(home).toBeVisible()
-  await page.getByRole('button', { name: /^Cancelled design/ }).click()
-  await openStarted
-
+/**
+ * Closes the loading tab once its read has started, and lets the read finish only after the tab
+ * is gone, so the open is cancelled rather than completed.
+ */
+async function closeLoadingTab(page: Page, held: Awaited<ReturnType<typeof heldStoredDocument>>) {
+  await held.started
+  const tabs = page.getByTestId('tabbar-tab')
+  const count = await tabs.count()
   try {
     const closeButton = page.getByTestId('tabbar-close').last()
     await closeButton.hover()
     await closeButton.click()
+    await expect(tabs).toHaveCount(count - 1)
   } finally {
-    releaseBody()
+    held.release()
   }
-  await bodySettled
+  await held.settled
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         requestAnimationFrame(() => resolve())
       })
   )
+}
 
-  await expect(home.getByRole('alert')).toHaveCount(0)
+test('closing a loading storage tab does not show an open error on Home', async ({ page }) => {
+  const held = await heldStoredDocument(page)
+  await connectBucket(page)
+
+  await page.getByRole('button', { name: /^Cancelled design/ }).click()
+  await closeLoadingTab(page, held)
+
+  await expect(page.getByTestId('recent-files-home').getByRole('alert')).toHaveCount(0)
+})
+
+test.describe('a stored document in Recents', () => {
+  // The entry Recents keeps after an earlier open, with no copy on this device, so reopening it
+  // reads it from the bucket.
+  test.use({
+    storageState: async ({ baseURL }, use) => {
+      if (!baseURL) throw new Error('Browser test baseURL is required')
+      await use({
+        cookies: [],
+        origins: [
+          {
+            origin: new URL(baseURL).origin,
+            localStorage: [
+              {
+                name: 'open-pencil:preferences:v1',
+                value: JSON.stringify({ version: 1, onboarding: { aiSetup: 'done' } })
+              },
+              {
+                name: 'open-pencil:recent-documents',
+                value: JSON.stringify([
+                  {
+                    id: `storage:s3-compatible:${CANCELLED_ID}`,
+                    kind: 'storage',
+                    providerId: 's3-compatible',
+                    documentId: CANCELLED_ID,
+                    name: 'Cancelled design',
+                    updatedAt: '2026-01-02T03:04:05.000Z'
+                  }
+                ])
+              }
+            ]
+          }
+        ]
+      })
+    }
+  })
+
+  test('stays in Recents when its loading tab is closed', async ({ page }) => {
+    const held = await heldStoredDocument(page)
+    await connectBucket(page)
+    const home = page.getByTestId('recent-files-home')
+    await home.getByRole('navigation').getByRole('button', { name: 'Recent', exact: true }).click()
+    const entry = home.getByRole('button', { name: /^Design, Cancelled design/ })
+    await expect(entry).toHaveCount(1)
+
+    await entry.click()
+    await closeLoadingTab(page, held)
+
+    await expect(home.getByRole('alert')).toHaveCount(0)
+    await expect(entry).toHaveCount(1)
+  })
 })
 
 test('storage workspace directs unconfigured users to Settings', async ({ page }) => {
