@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
+import {
+  glyphRatingSet,
+  iconButton,
+  iconToolbar,
+  ratingSet,
+  twinIconToolbar
+} from '#dom-css-tests/behaviours/fixtures/swaps'
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
@@ -272,5 +279,79 @@ describe('layers that use components', () => {
     })
 
     expect(fileText(react?.files ?? [], 'Panel.tsx')).toMatch(/root: "[^"]*\bbg-primary\b/)
+  })
+})
+
+describe('instance-swap properties', () => {
+  test('are content props that show the design’s instance by default', async () => {
+    const graph = new SceneGraph()
+    const { button } = iconButton(graph)
+
+    const [react] = await layerComponents(graph, [button.id], 'react')
+    const [vue] = await layerComponents(graph, [button.id], 'vue')
+
+    const tsx = fileText(react?.files ?? [], 'IconButton.tsx')
+    expect(tsx).toContain('icon?: ReactNode')
+    expect(tsx).toContain('{showIcon && (icon ?? ')
+    const sfc = fileText(vue?.files ?? [], 'IconButton.vue')
+    expect(sfc).toContain('<slot v-if="showIcon" name="icon">')
+    // The default is what the design draws, not a component generated for it.
+    expect(react?.files.map((file) => file.path)).not.toContain('Star.tsx')
+  })
+
+  test('an instance that swaps the icon passes what it swaps in', async () => {
+    const { graph, toolbar } = iconToolbar()
+
+    const react = await layerComponents(graph, [toolbar.id], 'react')
+    const vue = await layerComponents(graph, [toolbar.id], 'vue')
+
+    expect(react.map((component) => component.name)).toEqual(['Toolbar', 'IconButton'])
+    const tsx = fileText(react[0]?.files ?? [], 'Toolbar.tsx')
+    expect(tsx.match(/<IconButton/g)).toHaveLength(2)
+    expect(tsx.match(/icon=\{<>/g)).toHaveLength(1)
+    const sfc = fileText(vue[0]?.files ?? [], 'Toolbar.vue')
+    expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
+    expect(sfc).toMatch(/background-color: #FF0000/i)
+    // The swapped-in component comes whole, with the background its own root draws.
+    expect(sfc).toMatch(/\.toolbar__heart \{[^}]*background-color: #FFCCE6/i)
+  })
+
+  test('variants that swap differently pass each variant its own icon', async () => {
+    const { graph, set } = ratingSet()
+
+    const [rating] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(rating?.files ?? [], 'Rating.vue')
+    expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
+    expect(sfc).toContain('<div class="rating__star">')
+    expect(sfc).toContain('<div class="rating__heart">')
+    expect(sfc).toMatch(/\.rating__heart \{[^}]*display: none/)
+    expect(sfc).toContain('.rating[data-state="On"] .rating__star { display: none; }')
+    expect(sfc).toContain('.rating[data-state="On"] .rating__heart { display: revert; }')
+  })
+
+  test('variants that swap to components of one name each keep their own', async () => {
+    const { graph, set } = glyphRatingSet()
+
+    const [rating] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(rating?.files ?? [], 'Rating.vue')
+    expect(sfc).toContain('<div class="rating__glyph">')
+    expect(sfc).toContain('<div class="rating__glyph-2">')
+    // Each glyph's shape keeps its own color under a class of its own.
+    expect(sfc).toMatch(/\.rating__shape \{[^}]*background-color: #0000FF/i)
+    expect(sfc).toMatch(/\.rating__shape-2 \{[^}]*background-color: #00FF00/i)
+  })
+
+  test('an instance swapping a property bound to two layers draws its own layers', async () => {
+    const { graph, toolbar } = twinIconToolbar()
+
+    const [toolbarComponent] = await layerComponents(graph, [toolbar.id], 'react')
+
+    // The component's markup, its styles being a module of their own.
+    const tsx = fileText(toolbarComponent?.files ?? [], 'Toolbar.tsx')
+    expect(tsx).not.toContain('<IconButton')
+    expect(tsx).toContain('<div className={styles.toolbar__heart}>')
+    expect(tsx).toContain('<div className={styles["toolbar__heart-2"]}>')
   })
 })

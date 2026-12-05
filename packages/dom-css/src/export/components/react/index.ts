@@ -152,6 +152,18 @@ function reference(node: ComponentReference, uses: MarkupUses, depth: number): e
       [
         jsx.attribute('className', classValue(uses.classOf(node.className))),
         ...node.props.map((prop) => jsx.attribute(prop.name, referenceValue(prop.value))),
+        // What it swaps in is the content of the component's prop for that property.
+        ...(node.swaps ?? []).map((swap) =>
+          jsx.attribute(
+            swap.name,
+            jsx.container(
+              jsx.fragment(
+                swap.content.map((child) => element(child, uses, at + 1)),
+                at
+              )
+            )
+          )
+        ),
         ...(node.model ? [jsx.attribute(defaultOf(node.model), null)] : [])
       ],
       [],
@@ -379,7 +391,10 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     uses
   )
   const wrapped = inOverlayParts(node, uses.component, drawn, depth)
-  return node.shownBy ? whenShown(node.shownBy, wrapped) : wrapped
+  // A swapped instance is the caller's content when there is some, else the design's layer.
+  const shown = node.swap ? LOGICAL('??', es.identifier(node.swap), wrapped) : wrapped
+  if (node.shownBy) return whenShown(node.shownBy, shown)
+  return node.swap ? jsx.container(shown) : wrapped
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({
