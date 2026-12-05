@@ -54,7 +54,7 @@ test('a change that cannot be put back is reported with the error that stopped t
   const undo = new UndoManager<Write>({
     apply: (change, side) => {
       if (change.key === 'broken') throw new Error('cannot apply')
-      if (change.key === 'a' && side === 'before') throw new Error('cannot put back')
+      if (change.key === 'b' && side === 'before') throw new Error('cannot put back')
       state[change.key] = side === 'after' ? change.to : change.from
     }
   })
@@ -80,7 +80,7 @@ test('a change that cannot be put back is reported with the error that stopped t
   expect(thrown).toBeInstanceOf(AggregateError)
   const messages = thrown instanceof AggregateError ? thrown.errors.map(String) : []
   expect(messages).toEqual(['Error: cannot apply', 'Error: cannot put back'])
-  // What could be put back was, past the change that could not.
-  expect(state.b).toBe(0)
+  // Rollback takes b back first, which fails, and goes on to put a back.
+  expect(state).toEqual({ a: 0, b: 1 })
   expect(undo.redoLabel).toBe('Edit')
 })
