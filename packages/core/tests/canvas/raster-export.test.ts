@@ -58,6 +58,7 @@ describe('raster export', () => {
       nodePaths: new NodePathCaches(),
       images: { memoryGraph: null } as SkiaRenderer['images'],
       nodePictures: new Map(),
+      nodePictureGraph: null as SceneGraph | null,
       renderNode() {
         expect(this.viewportImageRendering).toBe(false)
         throw new Error('drawing failed')
@@ -90,6 +91,7 @@ describe('raster export', () => {
       nodePaths: new NodePathCaches(),
       images: { memoryGraph: graph } as SkiaRenderer['images'],
       nodePictures: new Map(),
+      nodePictureGraph: graph as SceneGraph | null,
       renderNode() {
         seen.push(this.editingTextId)
       }

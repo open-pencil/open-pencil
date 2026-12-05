@@ -225,6 +225,7 @@ export class SkiaRenderer {
   nodePaths = new NodePathCaches()
   /** Each node's picture of itself with its effects, good for the font generation it was recorded at. */
   readonly nodePictures = new Map<string, SamplingSlots<NodePictureEntry>>()
+  nodePictureGraph: SceneGraph | null = null
   /** What each node and its subtree put on screen, which the layers it opens are bounded by. */
   readonly renderedBounds = new RenderedBoundsCache()
   /** The one picture of the whole page a single-canvas consumer draws from. */
@@ -696,7 +697,7 @@ export class SkiaRenderer {
 
   /** Runs `fn`, an export's bounds and drawing, with the text being edited taken as it is saved. */
   withoutTextEdit<T>(fn: () => T): T {
-    return RenderPipeline.withoutTextEdit(this, fn)
+    return RendererState.withoutTextEdit(this, fn)
   }
 
   renderFromEditorState(

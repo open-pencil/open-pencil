@@ -1,5 +1,5 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
 import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
@@ -63,12 +63,63 @@ export function clearNodePictures(r: Pick<SkiaRenderer, 'nodePictures'>): void {
   r.nodePictures.clear()
 }
 
+type NodePictureCache = Pick<SkiaRenderer, 'nodePictures' | 'nodePictureGraph'>
+
+/** A cached picture can only be reused for a layer in the graph that recorded it. */
+export function useNodePictureGraph(r: NodePictureCache, graph: SceneGraph): void {
+  if (r.nodePictureGraph === graph) return
+  clearNodePictures(r)
+  r.nodePictureGraph = graph
+}
+
+/** Draw an export of another graph without replacing pictures belonging to the open document. */
+export function withGraphNodePictures<T>(
+  r: NodePictureCache & Pick<SkiaRenderer, 'images'>,
+  graph: SceneGraph,
+  draw: () => T
+): T {
+  if (!r.images.memoryGraph || r.images.memoryGraph === graph) {
+    useNodePictureGraph(r, graph)
+    return draw()
+  }
+  const viewportPictures = new Map(r.nodePictures)
+  r.nodePictures.clear()
+  try {
+    return draw()
+  } finally {
+    clearNodePictures(r)
+    for (const [id, slots] of viewportPictures) r.nodePictures.set(id, slots)
+  }
+}
+
+/**
+ * Runs `fn` as an export or thumbnail sees the document: saved glyphs included, whatever is being
+ * edited. Its bounds and its drawing both take the text as it is saved, so neither crops the other;
+ * the edited text's picture is of its live layout, so it is dropped on the way in and out.
+ */
+export function withoutTextEdit<T>(
+  r: Pick<SkiaRenderer, 'editingTextId' | 'invalidateNodePicture'>,
+  fn: () => T
+): T {
+  const editing = r.editingTextId
+  if (!editing) return fn()
+  r.editingTextId = null
+  r.invalidateNodePicture(editing)
+  try {
+    return fn()
+  } finally {
+    r.editingTextId = editing
+    r.invalidateNodePicture(editing)
+  }
+}
+
 export function invalidateAllPictures(r: SkiaRenderer): void {
   r.textPreparationCache.clear()
   r.textFonts.readiness.clear()
   invalidateScenePicture(r)
   r.tiledScene.invalidateStructure()
   clearNodePictures(r)
+  r.nodePictureGraph = null
   r.renderedBounds.clear()
   clearPatternTiles(r)
 }
