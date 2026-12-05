@@ -1,0 +1,1 @@
+- Guided setup can give the Vision role to a coding agent that reads images, such as Claude Code or Codex, including the agent already chosen as the Design agent, instead of offering only API models (#2677).
