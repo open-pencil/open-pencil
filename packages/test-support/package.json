@@ -30,6 +30,7 @@
     "./paths": "./src/paths.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
+    "./undo": "./src/undo.ts",
     "./vue/renderer": "./src/vue/renderer.ts",
     "./vue/sfc": "./src/vue/sfc.ts"
   },

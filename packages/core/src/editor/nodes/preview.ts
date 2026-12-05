@@ -3,6 +3,7 @@ import { isEqual, pick, uniq } from 'es-toolkit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { restoredHuggedSize } from '#core/layout/apply'
 
@@ -130,9 +131,11 @@ export function createNodePreviewActions(
         // Back to what the layers held, so the commit reports each to graph observers before it
         // changes them, as the other previews do; otherwise a saved .fig sees no change.
         for (const edit of edits) graph.updateNodePreview(edit.id, structuredClone(edit.before))
-        function apply(direction: 'before' | 'after') {
+        // Published as one recorded edit, the complete preview delta, including layout children
+        // and implicit edits.
+        recordEdit(ctx, { label, selection: 'keep' }, () => {
           for (const edit of edits) {
-            const update = () => graph.updateNode(edit.id, structuredClone(edit[direction]))
+            const update = () => graph.updateNode(edit.id, structuredClone(edit.after))
             if (!layoutOnly.has(edit.id)) {
               update()
               continue
@@ -142,11 +145,8 @@ export function createNodePreviewActions(
             const node = graph.getNode(edit.id)
             if (node) restoredHuggedSize(node)
           }
-          ctx.requestRender()
-        }
-        ctx.undo.push({ label, forward: () => apply('after'), inverse: () => apply('before') })
-        // Publish the complete preview delta, including layout children and implicit edits.
-        apply('after')
+        })
+        ctx.requestRender()
       },
       reset() {
         if (closed) {

@@ -11,6 +11,7 @@ import {
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { reorderPropertyDefinitions } from '#core/editor/components/variants/definitions'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import {
@@ -31,19 +32,6 @@ const AUTHORED_TYPES = new Set<ComponentPropertyDefinition['type']>([
   'INSTANCE_SWAP'
 ])
 
-type PropertyMetadata = Pick<
-  SceneNode,
-  'componentPropertyDefinitions' | 'componentPropertyReferences' | 'componentPropertyAssignments'
->
-
-function metadata(node: SceneNode): PropertyMetadata {
-  return structuredClone({
-    componentPropertyDefinitions: node.componentPropertyDefinitions,
-    componentPropertyReferences: node.componentPropertyReferences,
-    componentPropertyAssignments: node.componentPropertyAssignments
-  })
-}
-
 /** Move one item within the subset `movable` selects, leaving the others where they are. */
 function moveWithin(ids: string[], movable: Set<string>, sourceId: string, index: number) {
   const subset = ids.filter((id) => movable.has(id))
@@ -60,19 +48,11 @@ export function createComponentAuthoringActions(ctx: EditorContext) {
   function patch(id: string, changes: Partial<SceneNode>, label: string) {
     const node = ctx.graph.getNode(id)
     if (!node) return
-    const before = Object.fromEntries(
-      Object.keys(changes).map((key) => [key, structuredClone(node[key as keyof SceneNode])])
-    )
-    const apply = (values: Partial<SceneNode>) => {
-      ctx.graph.updateNode(id, structuredClone(values))
-      if ('text' in values || 'visible' in values) ctx.runLayoutForNode(id)
-      ctx.requestRender()
-    }
-    ctx.undo.execute({
-      label,
-      forward: () => apply(changes),
-      inverse: () => apply(before)
+    recordEdit(ctx, { label, selection: 'keep' }, () => {
+      ctx.graph.updateNode(id, structuredClone(changes))
+      if ('text' in changes || 'visible' in changes) ctx.runLayoutForNode(id)
     })
+    ctx.requestRender()
   }
 
   const sourceValues = createAuthoringValueActions(ctx, patch)
@@ -221,24 +201,9 @@ export function createComponentAuthoringActions(ctx: EditorContext) {
 
   function deleteComponentProperty(ownerId: string, propertyId: string): boolean {
     if (!editableProperty(ownerId, propertyId)) return false
-    const affected = [...ctx.graph.getAllNodes()].filter(
-      (node) =>
-        node.id === ownerId ||
-        node.componentPropertyReferences.some((reference) => reference.propertyId === propertyId) ||
-        Object.hasOwn(node.componentPropertyAssignments, propertyId)
+    recordEdit(ctx, { label: 'Delete component property', selection: 'keep' }, () =>
+      removeComponentProperty(ctx.graph, ownerId, propertyId)
     )
-    const before = new Map(affected.map((node) => [node.id, metadata(node)]))
-    removeComponentProperty(ctx.graph, ownerId, propertyId)
-    const after = new Map(affected.map((node) => [node.id, metadata(node)]))
-    const apply = (values: Map<string, PropertyMetadata>) => {
-      for (const [id, value] of values) ctx.graph.updateNode(id, structuredClone(value))
-      ctx.requestRender()
-    }
-    ctx.undo.push({
-      label: 'Delete component property',
-      forward: () => apply(after),
-      inverse: () => apply(before)
-    })
     ctx.requestRender()
     return true
   }

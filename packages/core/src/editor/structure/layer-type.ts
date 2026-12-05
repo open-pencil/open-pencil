@@ -1,48 +1,12 @@
-import { pick } from 'es-toolkit/object'
-
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  fitEnclosingGroups,
-  redoGroupFit,
-  undoGroupFit
-} from '@open-pencil/scene-graph/group-bounds'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 
 import { groupFitOptions } from '#core/canvas/boolean'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 /** The types Figma's layer type menu switches between. */
 export type LayerType = 'FRAME' | 'GROUP' | 'SECTION'
-
-/** What a frame has and a group does not, restored when the change to a group is undone. */
-const FRAME_ONLY_FIELDS = [
-  'type',
-  'fills',
-  'strokes',
-  'cornerRadius',
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomRightRadius',
-  'bottomLeftRadius',
-  'independentCorners',
-  'layoutMode',
-  'clipsContent',
-  'layoutGrids',
-  'fillStyleId',
-  'strokeStyleId',
-  'gridStyleId'
-] as const
-
-/** What a frame or group has and a section does not, restored when the change is undone. */
-const NON_SECTION_FIELDS = [
-  'type',
-  'opacity',
-  'effects',
-  'effectStyleId',
-  'clipsContent',
-  'layoutMode',
-  'strokeWeight',
-  'strokes'
-] as const
 
 /**
  * The types a layer can switch to from Figma's layer type menu (Figma desktop 126): a section
@@ -62,18 +26,11 @@ export function layerTypeOptions(graph: SceneGraph, node: SceneNode): Record<Lay
 }
 
 export function createLayerTypeActions(ctx: EditorContext) {
-  function pushChange(
-    label: string,
-    nodeId: string,
-    before: Partial<SceneNode>,
-    after: Partial<SceneNode>
-  ) {
-    const apply = (changes: Partial<SceneNode>) => {
-      ctx.graph.updateNode(nodeId, structuredClone(changes))
+  function pushChange(label: string, nodeId: string, after: Partial<SceneNode>) {
+    recordEdit(ctx, { label, selection: 'keep' }, () => {
+      ctx.graph.updateNode(nodeId, structuredClone(after))
       ctx.runLayoutForNode(nodeId)
-    }
-    apply(after)
-    ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
+    })
   }
 
   /**
@@ -85,8 +42,7 @@ export function createLayerTypeActions(ctx: EditorContext) {
     const node = ctx.graph.getNode(nodeId)
     if (node?.type !== 'GROUP' && node?.type !== 'SECTION') return
     if (!layerTypeOptions(ctx.graph, node).FRAME) return
-    const before = { type: node.type, clipsContent: node.clipsContent }
-    pushChange('Convert to frame', nodeId, before, { type: 'FRAME', clipsContent: true })
+    pushChange('Convert to frame', nodeId, { type: 'FRAME', clipsContent: true })
   }
 
   /**
@@ -97,7 +53,6 @@ export function createLayerTypeActions(ctx: EditorContext) {
   function convertFrameToGroup(nodeId: string) {
     const frame = ctx.graph.getNode(nodeId)
     if (frame?.type !== 'FRAME' || frame.childIds.length === 0) return
-    const before = structuredClone(pick(frame, FRAME_ONLY_FIELDS))
     const after: Partial<SceneNode> = {
       type: 'GROUP',
       fills: [],
@@ -115,25 +70,10 @@ export function createLayerTypeActions(ctx: EditorContext) {
       strokeStyleId: null,
       gridStyleId: null
     }
-    ctx.graph.updateNode(nodeId, after)
-    const fit = fitEnclosingGroups(
-      ctx.graph,
-      [nodeId],
-      groupFitOptions(ctx.getRenderer(), ctx.graph)
-    )
-    ctx.runLayoutForNode(nodeId)
-    ctx.undo.push({
-      label: 'Convert to group',
-      forward: () => {
-        ctx.graph.updateNode(nodeId, after)
-        if (fit) redoGroupFit(ctx.graph, fit)
-        ctx.runLayoutForNode(nodeId)
-      },
-      inverse: () => {
-        if (fit) undoGroupFit(ctx.graph, fit)
-        ctx.graph.updateNode(nodeId, structuredClone(before))
-        ctx.runLayoutForNode(nodeId)
-      }
+    recordEdit(ctx, { label: 'Convert to group', selection: 'keep' }, () => {
+      ctx.graph.updateNode(nodeId, after)
+      fitEnclosingGroups(ctx.graph, [nodeId], groupFitOptions(ctx.getRenderer(), ctx.graph))
+      ctx.runLayoutForNode(nodeId)
     })
   }
 
@@ -147,8 +87,7 @@ export function createLayerTypeActions(ctx: EditorContext) {
     const node = ctx.graph.getNode(nodeId)
     if (node?.type !== 'FRAME' && node?.type !== 'GROUP') return
     if (!layerTypeOptions(ctx.graph, node).SECTION) return
-    const before = structuredClone(pick(node, NON_SECTION_FIELDS))
-    pushChange('Convert to section', nodeId, before, {
+    pushChange('Convert to section', nodeId, {
       type: 'SECTION',
       opacity: 1,
       effects: [],

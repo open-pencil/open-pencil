@@ -105,7 +105,7 @@ describe('variable-bindings undo resilience', () => {
     expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBeUndefined()
   })
 
-  test('unbindVariable undo gracefully degrades when variable was deleted', () => {
+  test('unbindVariable undo after the variable was deleted puts the binding back as it was', () => {
     const editor = createEditor()
     setupColorVar(editor, 'v1')
     const page = pageId(editor)
@@ -121,9 +121,9 @@ describe('variable-bindings undo resilience', () => {
     // Delete the variable after unbinding — the undo inverse will try to rebind it
     editor.graph.removeVariable('v1')
 
+    // Undo puts back the binding the layer had, as one to a variable the file lacks can be.
     editor.undo.undo()
-    // Undo should not throw — graceful degradation: binding is simply not restored
-    expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBeUndefined()
+    expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBe('v1')
   })
 
   test('bindVariable undo with prev binding restore when variable still exists', () => {
@@ -152,7 +152,7 @@ describe('variable-bindings undo resilience', () => {
     expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/1/color']).toBe('v1')
   })
 
-  test('bindVariable redo gracefully degrades when variable was deleted', () => {
+  test('bindVariable redo after the variable was deleted puts the binding back as it was', () => {
     const editor = createEditor()
     setupColorVar(editor, 'v1')
     const page = pageId(editor)
@@ -168,7 +168,7 @@ describe('variable-bindings undo resilience', () => {
 
     editor.undo.redo()
 
-    expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBeUndefined()
+    expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBe('v1')
   })
 
   test('unbindVariable redo gracefully degrades when variable was deleted', () => {

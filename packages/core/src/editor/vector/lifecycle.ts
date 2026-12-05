@@ -112,14 +112,22 @@ export function createVectorEditLifecycle(ctx: EditorContext, actions: VectorEdi
    */
   function recordSession(label: string, nodeId: string, opens: boolean, options: NodeEditOptions) {
     if (options.keepOpen || ctx.undo.isReplaying) return
-    const open = () => {
-      if (ctx.state.nodeEditState?.nodeId !== nodeId) openSession(nodeId, options)
-    }
-    const leave = () => {
-      if (ctx.state.nodeEditState?.nodeId === nodeId) close()
-    }
-    ctx.undo.push({ label, forward: opens ? open : leave, inverse: opens ? leave : open })
+    const { showHandles } = options
+    ctx.undo.push({
+      label,
+      changes: [{ kind: 'path-session', nodeId, opens, ...(showHandles ? { showHandles } : {}) }]
+    })
   }
+
+  ctx.handleUndoChange('path-session', ({ nodeId, opens, showHandles }, side) => {
+    // The step that opened the session opens it again on redo; the one that left it, on undo.
+    if ((side === 'after') === opens) {
+      if (ctx.state.nodeEditState?.nodeId !== nodeId) openSession(nodeId, { showHandles })
+    } else if (ctx.state.nodeEditState?.nodeId === nodeId && !ctx.state.nodeEditState.keepOpen) {
+      // A path the host keeps open is the host's to end, so undo and redo leave it open.
+      close()
+    }
+  })
 
   function enterNodeEditMode(nodeId: string, options: NodeEditOptions = {}) {
     if (openSession(nodeId, options)) recordSession('Enter path', nodeId, true, options)

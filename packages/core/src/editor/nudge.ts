@@ -4,7 +4,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { collectNodePositions, pushPositionUndo } from './history/position'
+import { recordFieldEdits, recordLayerStates } from './history/edit'
 import { fitEnclosingGroupsWithUndo } from './structure/group/bounds'
 import type { EditorContext } from './types'
 
@@ -71,7 +71,11 @@ function steppedFlow(
 }
 
 export function createNudgeActions(ctx: EditorContext) {
-  let nudgeOriginals: Map<string, Vector> | null = null
+  /**
+   * What the nudged layers held before the run: their places, and a connector's ends, which
+   * routing carries along with it, so the run's step puts both back.
+   */
+  let nudgeOriginals: Map<string, Partial<SceneNode>> | null = null
   let reorderOriginals: Map<string, string[]> | null = null
   let nudgeCommitTimer: ReturnType<typeof setTimeout> | null = null
   /** Open from the first key press until the nudge records its step, which waits for a pause. */
@@ -90,15 +94,17 @@ export function createNudgeActions(ctx: EditorContext) {
       [...originals.keys()].map((id) => [id, [...(ctx.graph.getNode(id)?.childIds ?? [])]])
     )
     if ([...originals].every(([id, order]) => isEqual(order, finals.get(id)))) return
-    ctx.undo.push({
-      label: 'Reorder',
-      forward: () => {
-        for (const [id, order] of finals) applyOrder(id, order)
-      },
-      inverse: () => {
-        for (const [id, order] of originals) applyOrder(id, order)
-      }
-    })
+    recordLayerStates(ctx, { label: 'Reorder' }, parentsWithOrders(originals))
+  }
+
+  /** The parents as they were, holding the orders `orders` gives them. */
+  function parentsWithOrders(orders: ReadonlyMap<string, readonly string[]>) {
+    const parents = new Map<string, SceneNode>()
+    for (const [id, childIds] of orders) {
+      const parent = ctx.graph.getNode(id)
+      if (parent) parents.set(id, { ...parent, childIds: [...childIds] })
+    }
+    return parents
   }
 
   function commitNudge() {
@@ -119,11 +125,14 @@ export function createNudgeActions(ctx: EditorContext) {
     const originals = nudgeOriginals
     nudgeOriginals = null
 
-    const finals = collectNodePositions(ctx, originals.keys())
     const parentIds = [...originals.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
     // Groups and booleans fit their nudged children, in the same undo step.
     ctx.undo.runBatch('Nudge', () => {
-      pushPositionUndo(ctx, 'Nudge', originals, finals)
+      recordFieldEdits(
+        ctx,
+        { label: 'Nudge' },
+        [...originals].map(([id, before]) => ({ id, before }))
+      )
       fitEnclosingGroupsWithUndo(ctx, parentIds)
     })
     ctx.requestRender()
@@ -184,7 +193,12 @@ export function createNudgeActions(ctx: EditorContext) {
       nudgeOriginals = new Map()
       for (const id of nudged) {
         const node = ctx.graph.getNode(id)
-        if (node) nudgeOriginals.set(id, { x: node.x, y: node.y })
+        if (!node) continue
+        const { x, y, connectorStart, connectorEnd } = structuredClone(node)
+        nudgeOriginals.set(
+          id,
+          node.type === 'CONNECTOR' ? { x, y, connectorStart, connectorEnd } : { x, y }
+        )
       }
     }
 

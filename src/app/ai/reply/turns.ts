@@ -45,8 +45,8 @@ function historyVersion(store: EditorStore): number {
 function undoneNow({ store, calls, undone }: TurnRecord): Set<string> {
   return new Set(
     calls
-      .filter(({ entry, toolCallId }) => {
-        const state = store.undo.stateOf(entry)
+      .filter(({ stepId, toolCallId }) => {
+        const state = store.undo.stateOf(stepId)
         return state === 'undone' || (state === null && undone.has(toolCallId))
       })
       .map(({ toolCallId }) => toolCallId)
@@ -139,9 +139,11 @@ export function turnEdits(messageId: string): TurnEdits | null {
     undone: undone.length,
     revertable:
       applied.length > 0 &&
-      applied.every(({ entry }, index) => undo.peekUndo(applied.length - 1 - index) === entry),
+      applied.every(
+        ({ stepId }, index) => undo.peekUndo(applied.length - 1 - index)?.id === stepId
+      ),
     restorable:
-      undone.length > 0 && undone.every(({ entry }, index) => undo.peekRedo(index) === entry)
+      undone.length > 0 && undone.every(({ stepId }, index) => undo.peekRedo(index)?.id === stepId)
   }
 }
 

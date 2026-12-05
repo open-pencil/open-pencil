@@ -161,14 +161,16 @@ describe('manual component property authoring', () => {
     const nested = defined(editor.graph.createInstance(icon.id, component.id))
     await Promise.resolve()
     const id = defined(editor.exposeComponentProperty(nested.id, 'INSTANCE_SWAP', 'Icon'))
+    const copy = () =>
+      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')
+    const original = copy()?.componentId
     editor.setInstanceComponentProperty(instance.id, id, otherIcon.id)
     expect(
       editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')?.componentId
     ).toBe(otherIcon.id)
+    // Undo puts the copy back as the instance had it.
     editor.undo.undo()
-    expect(
-      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')?.componentId
-    ).toBe(icon.id)
+    expect(copy()?.componentId).toBe(original)
     const inherited = defined(
       editor.graph.getChildren(instance.id).find((node) => node.name === label.name)
     )
