@@ -25,8 +25,13 @@ const INTL_CONSTRUCTORS = new Set([
   'Segmenter'
 ])
 
-/** An argument that is missing or `undefined`, which leaves the locale to the machine. */
-function isMissing(node: ESTree.Argument | undefined): boolean {
+/**
+ * Whether the argument at `index` is missing or `undefined`, which leaves the locale to the
+ * machine. A spread at or before it may supply the locale, so it counts as given.
+ */
+function isMissing(args: readonly ESTree.Argument[], index: number): boolean {
+  if (args.slice(0, index + 1).some((arg) => arg.type === 'SpreadElement')) return false
+  const node = args[index]
   return node === undefined || (node.type === 'Identifier' && node.name === 'undefined')
 }
 
@@ -63,17 +68,17 @@ export const noImplicitLocaleRule = defineRule({
       CallExpression(node) {
         const { callee } = node
         if (isIntlConstructor(callee)) {
-          if (isMissing(node.arguments[0])) context.report({ node, messageId: 'implicitLocale' })
+          if (isMissing(node.arguments, 0)) context.report({ node, messageId: 'implicitLocale' })
           return
         }
         if (callee.type !== 'MemberExpression') return
         const name = staticMemberName(callee)
         const index = name === null ? undefined : LOCALE_METHODS.get(name)
-        if (index !== undefined && isMissing(node.arguments[index]))
+        if (index !== undefined && isMissing(node.arguments, index))
           context.report({ node, messageId: 'implicitLocale' })
       },
       NewExpression(node) {
-        if (isIntlConstructor(node.callee) && isMissing(node.arguments[0]))
+        if (isIntlConstructor(node.callee) && isMissing(node.arguments, 0))
           context.report({ node, messageId: 'implicitLocale' })
       }
     }

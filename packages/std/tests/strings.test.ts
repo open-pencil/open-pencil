@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { compareCodeUnits } from '#std/strings'
+import { compareCodeUnits, searchFold } from '#std/strings'
 
 describe('compareCodeUnits', () => {
   test('orders by code unit, whatever the locale would say', () => {
@@ -18,5 +18,17 @@ describe('compareCodeUnits', () => {
     expect(compareCodeUnits('a', 'a')).toBe(0)
     expect(compareCodeUnits('a', 'A')).toBe(1)
     expect(compareCodeUnits('', 'a')).toBe(-1)
+  })
+})
+
+describe('searchFold', () => {
+  test.each([
+    ['İSTANBUL', 'istanbul'],
+    ['Istanbul', 'istanbul'],
+    ['IĞDIR', 'ığdır'],
+    ['IŞIK', 'ışık'],
+    ['Straße', 'straße']
+  ])('%s matches %s', (text, query) => {
+    expect(searchFold(text)).toBe(searchFold(query))
   })
 })

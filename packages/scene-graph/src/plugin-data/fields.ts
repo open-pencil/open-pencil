@@ -1,7 +1,5 @@
 import * as v from 'valibot'
 
-import { compareCodeUnits } from '@open-pencil/std/strings'
-
 import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
 import type { OkHCLPayload } from '../color/okhcl'
@@ -289,10 +287,11 @@ const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(
 /**
  * A node's plugin data that is part of its content, in a stable order: OpenPencil's content
  * fields and every other plugin's entries, which the node carries wherever it goes. Format
- * copies of node fields and bookkeeping are left out.
+ * copies of node fields and bookkeeping are left out. English collation, never code units: library
+ * content hashes were published in this order.
  */
 export function contentPluginData(entries: readonly PluginDataEntry[]): PluginDataEntry[] {
   return withoutPluginData(entries, NOT_CONTENT).sort(
-    (a, b) => compareCodeUnits(a.pluginId, b.pluginId) || compareCodeUnits(a.key, b.key)
+    (a, b) => a.pluginId.localeCompare(b.pluginId, 'en') || a.key.localeCompare(b.key, 'en')
   )
 }

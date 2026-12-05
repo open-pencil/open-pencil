@@ -12,6 +12,7 @@ import {
 import { tv } from 'tailwind-variants'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import { searchFold } from '@open-pencil/std/strings'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -63,7 +64,7 @@ const results = computed(() =>
   conversations.filter(
     (chat) =>
       (all.value || chat.available) &&
-      `${chat.title} ${chat.documentName}`.toLowerCase().includes(query.value.trim().toLowerCase())
+      searchFold(`${chat.title} ${chat.documentName}`).includes(searchFold(query.value.trim()))
   )
 )
 watch(

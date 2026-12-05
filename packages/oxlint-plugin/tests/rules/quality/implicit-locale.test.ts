@@ -31,7 +31,9 @@ describe('@open-pencil/runtime/no-implicit-locale', () => {
     "new Intl.NumberFormat('en-US')",
     "new Intl.Segmenter('und', { granularity: 'grapheme' })",
     'new Intl.Locale()',
-    'value.toString()'
+    'value.toString()',
+    'a.localeCompare(...args)',
+    'new Intl.Collator(...locales)'
   ])('accepts %s', async (source) => {
     expect(ruleDiagnostics(await lint(source, rules), rule)).toHaveLength(0)
   })

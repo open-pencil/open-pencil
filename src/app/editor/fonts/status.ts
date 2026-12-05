@@ -4,6 +4,7 @@ import { computeAllLayouts } from '@open-pencil/core/layout'
 import { DocumentFontUses, fontManager, fontResolver } from '@open-pencil/core/text'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
+import { useLocale } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { loadFont, onInstalledFontsChanged, requestLocalFontAccess } from '@/app/editor/fonts'
@@ -45,9 +46,10 @@ export function useDocumentFontStatus() {
     refresh()
   })
 
+  const { locale } = useLocale()
   const status = computed(() => {
     void revision.value
-    return uses.status()
+    return uses.status(fontManager, locale.value)
   })
 
   async function retry() {
