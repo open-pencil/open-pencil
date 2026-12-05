@@ -61,6 +61,19 @@ const test = base.extend<TestFixtures, WorkerFixtures>({
  * A browser context of a spec's own, for one that drives several at once, such as collaborators.
  * Every context and page a spec opens itself starts here, so all of them share one setup.
  */
+/**
+ * How long the editor may take to start in a page: CanvasKit, fonts, and the editor, which several
+ * workers starting pages at once on a busy machine slow down. Startup has a budget of its own, on
+ * top of the test's, so a slow start cannot use up the time the test itself has.
+ */
+export const APP_BOOT_TIMEOUT_MS = 60_000
+
+/** Adds the editor's startup budget to the running test or hook, once a page starts it. */
+export function allowAppBoot(): void {
+  const info = test.info()
+  info.setTimeout(info.timeout + APP_BOOT_TIMEOUT_MS)
+}
+
 export async function openContext(
   browser: Browser,
   options?: BrowserContextOptions
@@ -81,7 +94,15 @@ export async function openPage(browser: Browser, options?: BrowserContextOptions
   return page
 }
 
-export function useEditorSetup(url = '/?test') {
+export interface EditorSetupOptions {
+  /**
+   * Lets the spec move the page's clock (`page.clock.runFor`) past the editor's delays, debounces,
+   * and animations instead of sleeping through them. Time still passes on its own as usual.
+   */
+  clock?: boolean
+}
+
+export function useEditorSetup(url = '/?test', options: EditorSetupOptions = {}) {
   let page: Page
   let canvas: CanvasHelper
 
@@ -89,6 +110,7 @@ export function useEditorSetup(url = '/?test') {
 
   test.beforeAll(async ({ browser }) => {
     page = await openPage(browser)
+    if (options.clock) await page.clock.install()
     await page.goto(url)
     canvas = new CanvasHelper(page)
     await canvas.waitForInit()
@@ -108,8 +130,31 @@ export function useEditorSetup(url = '/?test') {
   }
 }
 
-export function useEditorSetupWithClear(url = '/?test') {
-  const ctx = useEditorSetup(url)
+/** How far ahead of the page's time the clock stops, past the time it takes to ask the page. */
+const HOLD_CLOCK_AHEAD_MS = 1_000
+
+/**
+ * Runs `steps` with the page's clock held still, so time moves only by the test's
+ * `page.clock.runFor`, and lets it run on afterwards. The page needs `clock: true`.
+ */
+export async function withHeldClock(page: Page, steps: () => Promise<void>): Promise<void> {
+  const pageNow = () => page.evaluate(() => Date.now())
+  try {
+    try {
+      await page.clock.pauseAt((await pageNow()) + HOLD_CLOCK_AHEAD_MS)
+    } catch {
+      // The page passed the target before the clock got there, and Playwright held it anyway;
+      // held, its time stands still, so a target just ahead of it is reached.
+      await page.clock.pauseAt((await pageNow()) + 1)
+    }
+    await steps()
+  } finally {
+    await page.clock.resume()
+  }
+}
+
+export function useEditorSetupWithClear(url = '/?test', options: EditorSetupOptions = {}) {
+  const ctx = useEditorSetup(url, options)
 
   test.beforeEach(async () => {
     await ctx.canvas.clearCanvas()

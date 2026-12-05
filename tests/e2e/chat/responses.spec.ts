@@ -52,7 +52,7 @@ test('opening a tool call at the bottom keeps it in place instead of following',
   // Sample through the expansion: following would scroll the header up as the card grows.
   for (let frame = 0; frame < 10; frame++) {
     expect(Math.abs((await top()) - before)).toBeLessThan(2)
-    await page.waitForTimeout(30)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
   }
 })
 

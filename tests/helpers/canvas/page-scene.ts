@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
+import { expect } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 /** A scene builder: draws on a graph's page, may take more arguments, and may return what it made. */
@@ -33,18 +34,49 @@ type SceneResult<Builder> = Builder extends (...args: never[]) => infer Result
  * stages have still to redraw. A live preview never settles, so wait only for a scene at rest.
  */
 export async function waitForSettledScene(page: Page) {
-  await page.waitForFunction(() => {
-    const store = window.openPencil?.getStore?.()
-    const renderer = store?.canvasRenderers.find((r) => r.tracksSceneSettlement)
-    return (
-      store?.state.navigation.phase === 'idle' &&
-      renderer &&
-      renderer.tiledSceneCovered &&
-      !renderer.tiledScenePending &&
-      !renderer.tiledSceneBackgroundPending &&
-      !renderer.tiledScene.hasPendingWork()
-    )
-  })
+  // The renderer's flags describe the last frame drawn, which may predate a requested render:
+  // ask for one more frame and wait until a canvas shows it, then until its tiles are done.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        store.requestRepaint()
+        const requested = store.state.renderVersion
+        const stop = store.onEditorEvent('render:presented', ({ renderVersion }) => {
+          if (renderVersion < requested) return
+          stop()
+          resolve()
+        })
+      })
+  )
+  await page.waitForFunction(sceneSettledInPage)
+}
+
+function sceneSettledInPage(): boolean {
+  const store = window.openPencil?.getStore?.()
+  const renderer = store?.canvasRenderers.find((r) => r.tracksSceneSettlement)
+  return Boolean(
+    store?.state.navigation.phase === 'idle' &&
+    renderer &&
+    renderer.tiledSceneCovered &&
+    !renderer.tiledScenePending &&
+    !renderer.tiledSceneBackgroundPending &&
+    !renderer.tiledScene.hasPendingWork()
+  )
+}
+
+/**
+ * `waitForSettledScene` for a page whose clock the test holds still (`withHeldClock`), where the
+ * canvas draws only as the test moves the clock: moves it a frame at a time until the scene settles.
+ */
+export async function settleSceneOnHeldClock(page: Page) {
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100)
+      return page.evaluate(sceneSettledInPage)
+    })
+    .toBe(true)
 }
 
 /** Loads the fonts of the texts `ids` names, then waits for the scene drawn with them to settle. */

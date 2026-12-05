@@ -335,7 +335,10 @@ const SPEC_FIXTURE_VALUES = new Set(['test', 'expect'])
  * Browser specs share one setup, `tests/e2e/fixtures.ts`: `test` and `expect` come from it, a
  * page or context a spec keeps of its own opens through its `openPage` or `openContext`, and a
  * module loads in the page through the browser test registry, which the bundled build serves;
- * the development server's paths, such as `/src/…`, exist only on that server.
+ * the development server's paths, such as `/src/…`, exist only on that server. A spec waits for
+ * what it checks, or moves the page's clock, instead of sleeping: a fixed pause guesses how long
+ * the editor takes, which a busy machine outlasts. The live Figma helper is exempt, since the
+ * test cannot observe Figma's canvas.
  */
 export const browserSpecsUseFixtures: RuleDefinition = {
   meta: {
@@ -354,6 +357,7 @@ export const browserSpecsUseFixtures: RuleDefinition = {
     ) {
       return {}
     }
+    const mayPause = file.endsWith('/tests/helpers/figma.ts')
     return {
       ImportDeclaration(node) {
         if (node.source.value !== '@playwright/test' || node.importKind === 'type') return
@@ -372,6 +376,19 @@ export const browserSpecsUseFixtures: RuleDefinition = {
       },
       CallExpression(node) {
         const { callee } = node
+        if (
+          !mayPause &&
+          callee.type === 'MemberExpression' &&
+          callee.property.type === 'Identifier' &&
+          callee.property.name === 'waitForTimeout'
+        ) {
+          context.report({
+            node,
+            message:
+              "Wait for the state the test checks, or move the page's clock (`page.clock.runFor`), instead of sleeping."
+          })
+          return
+        }
         if (
           callee.type !== 'MemberExpression' ||
           callee.object.type !== 'Identifier' ||

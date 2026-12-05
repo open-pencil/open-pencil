@@ -104,6 +104,8 @@ A unit group's quick files share one Bun process, and they run in directory-list
 
 A spec works with an app or helper module in the page through `pageModule(page, '/src/…')` (`tests/helpers/runner/browser/handle.ts`), a handle to the module from the list in `tests/helpers/runner/browser/modules.ts`, which the browser tests' build bundles with the editor, so the spec gets the editor's own instances. A module missing from that list fails by name; add it there.
 
+A browser spec never sleeps. It waits for the state it checks, with `expect.poll`, a locator assertion, or `waitForSettledScene` before a canvas screenshot; for the editor's own delays, debounces, and animations, the spec's page takes `useEditorSetup(url, { clock: true })` and the test moves past them with `page.clock.runFor`, or holds time still with `withHeldClock` to read a timeline at an exact moment. The editor's startup has its own budget (`APP_BOOT_TIMEOUT_MS` in `tests/e2e/fixtures.ts`) on top of the test's, because many workers starting pages at once slow it down. `@open-pencil/structure/browser-specs-use-fixtures` rejects `waitForTimeout`.
+
 A few local results need a second look before they count:
 
 - `bun run format:check` compares `git status` before and after formatting, so any uncommitted or untracked file fails it. Run it on a clean tree.

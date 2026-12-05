@@ -2,6 +2,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 test.describe('SkPicture scene caching', () => {
   let helper: CanvasHelper
@@ -52,9 +53,7 @@ test.describe('SkPicture scene caching', () => {
       })
       store.requestRender()
     })
-    await helper.waitForRender()
-    await page.waitForTimeout(500)
-    await helper.waitForRender()
+    await waitForSettledScene(page)
   })
 
   test.afterAll(async () => helper.page.close())
