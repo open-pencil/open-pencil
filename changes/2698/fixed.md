@@ -1,0 +1,1 @@
+- Opened and recovered pages use their own text measurements and frame sizes when multiple documents are open.
