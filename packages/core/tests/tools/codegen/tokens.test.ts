@@ -3,17 +3,19 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import { designToTokens, type TokenExport } from '#core/tools/codegen/tokens'
+import { designToTokens, type DesignTokensResult } from '#core/tools/codegen/tokens'
 
-/** `defineTool` erases a tool's result to `unknown`; this tool returns its stylesheet as `output`. */
-interface TokensToolResult extends Omit<TokenExport, 'css'> {
-  output: string
+type Args = Parameters<typeof designToTokens.execute>[1]
+
+/** `defineTool` erases a tool's result to `unknown`; the tool exports `DesignTokensResult`. */
+const exportTokens = async (figma: FigmaAPI, args: Args): Promise<DesignTokensResult> =>
+  (await designToTokens.execute(figma, args)) as DesignTokensResult
+
+async function run(figma: FigmaAPI, args: Args) {
+  const result = await exportTokens(figma, args)
+  if ('files' in result) throw new Error('Expected a stylesheet')
+  return result
 }
-
-const run = async (
-  figma: FigmaAPI,
-  args: Parameters<typeof designToTokens.execute>[1]
-): Promise<TokensToolResult> => (await designToTokens.execute(figma, args)) as TokensToolResult
 
 function themeTokens() {
   const graph = new SceneGraph()
@@ -57,6 +59,32 @@ describe('export_design_tokens', () => {
     expect(result.output).toContain(':root {\n  --gap: 8px;\n}')
     expect(result.output).toContain(
       '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));'
+    )
+  })
+
+  test('writes W3C design token files for the dtcg format', async () => {
+    const result = await exportTokens(themeTokens(), { format: 'dtcg' })
+    if (!('files' in result)) throw new Error('Expected token files')
+    expect(result.files.map((file) => file.path)).toContain('tokens.resolver.json')
+  })
+
+  test('filters timings and easings by their type', async () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const collection = graph.createCollection('Motion')
+    graph.createVariable('Fast', 'TIMING', collection.id, 0.15)
+    graph.createVariable('Out', 'EASING', collection.id, { easing: 'OUT_CUBIC' })
+    expect((await run(figma, { format: 'css', type: 'TIMING' })).output).toBe(
+      ':root {\n  --fast: 150ms;\n}\n'
+    )
+    expect((await run(figma, { format: 'css', type: 'EASING' })).output).toBe(
+      ':root {\n  --ease-out: ease-out;\n}\n'
+    )
+  })
+
+  test('rejects an unknown format', () => {
+    expect(() => designToTokens.execute(themeTokens(), { format: 'scss' })).toThrow(
+      'Invalid arguments for export_design_tokens'
     )
   })
 })

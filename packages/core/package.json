@@ -99,11 +99,6 @@
       "import": "./dist/profiler/index.js",
       "default": "./dist/profiler/index.js"
     },
-    "./rpc": {
-      "types": "./dist/rpc/index.d.ts",
-      "import": "./dist/rpc/index.js",
-      "default": "./dist/rpc/index.js"
-    },
     "./library": {
       "bun": "./src/library/index.ts",
       "types": "./dist/library/index.d.ts",

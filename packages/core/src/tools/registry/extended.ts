@@ -48,6 +48,7 @@ import {
   diffJSX,
   getComponents,
   getCurrentPage,
+  getDocumentInfo,
   getFontStatus,
   getPageTree,
   insertLibraryComponent,
@@ -133,6 +134,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   moveSlides,
   setSlides,
   setAnimations,
+  getDocumentInfo,
   getFontStatus,
   listAvailableFonts,
   // Create (advanced)
