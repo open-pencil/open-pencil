@@ -4,7 +4,7 @@ import { openDeepLink } from '@/app/document/io/deep-link'
 // The queue the desktop shell fills before the editor exists: a double-clicked
 // document, an `Open With`, an argv path, or an `openpencil://` link. Rust tags each
 // entry with its producer because the frontend cannot tell them apart from the path
-// alone — a link's path is repo-relative, but a canonicalized Windows path is verbatim
+// alone — a link's path is repo-relative, but a Windows association path can be verbatim
 // (`\\?\C:\…`) and an association path can be anything the filesystem allows.
 //
 // This lives outside `WorkspaceView.vue` so the routing — which entry goes to the
