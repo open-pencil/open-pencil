@@ -15,14 +15,11 @@ import { camelCase } from 'es-toolkit/string'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  behaviourContract,
   behaviourProperties,
   booleanBinding,
-  layerPath,
   readBehaviour,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
-import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SceneGraphToDesignOptions } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
@@ -37,6 +34,7 @@ import {
   type ItemKind
 } from './groups'
 import { bindContent, overlayModel, placeTrigger, type OverlayModel } from './overlays'
+import { behaviourParts, primitiveParts } from './parts'
 import {
   booleanProps,
   slotProps,
@@ -268,20 +266,6 @@ function generatedKind(kind: Behaviour['kind'], itemOf?: GroupKind): GeneratedKi
   return isGenerated(kind) ? kind : null
 }
 
-/** Layer paths of the slot frames that draw each part, the same in every variant. */
-function partPaths(graph: SceneGraph, set: SceneNode, behaviour: Behaviour): Map<string, string> {
-  const partOfSlot = new Map(Object.entries(behaviour.parts).map(([part, slot]) => [slot, part]))
-  const paths = new Map<string, string>()
-  const visit = (variant: SceneNode, node: SceneNode) => {
-    const part = partOfSlot.get(slotPropertyId(node) ?? '')
-    if (part) paths.set(layerPath(graph, variant.id, node.id), part)
-    for (const child of graph.getChildren(node.id)) visit(variant, child)
-  }
-  for (const variant of ownerVariants(graph, set))
-    for (const child of graph.getChildren(variant.id)) visit(variant, child)
-  return paths
-}
-
 /**
  * The component a set with a behaviour generates, or `null` when its kind is not generated
  * yet or its variants have no rest state to start from.
@@ -298,23 +282,6 @@ export interface ComponentModelOptions extends Pick<SceneGraphToDesignOptions, '
   itemName?: string
   /** Generate the owner as the item of a group of this kind, which only lives in the group. */
   itemOf?: GroupKind
-}
-
-/** Each layer's behaviour part: the root, and the slot frames that draw the others. */
-function behaviourParts(
-  graph: SceneGraph,
-  set: SceneNode,
-  behaviour: Behaviour,
-  root: StateElement
-): Map<StateElement, string> {
-  const paths = partPaths(graph, set, behaviour)
-  const contract = behaviourContract(behaviour.kind).parts
-  const parts = new Map<StateElement, string>([[root, 'root']])
-  for (const element of allElements(root)) {
-    const part = paths.get(element.key)
-    if (part && contract.some((item) => item.id === part)) parts.set(element, part)
-  }
-  return parts
 }
 
 /** The variant properties that are not values or states, as props set as `data-*`. */
@@ -429,11 +396,20 @@ function usedLayers(
   items: ReadonlyMap<StateElement, UsedLayer> | undefined,
   references: ComponentReferences = new Map(),
   /** Instances a swap property shows, which hold the caller's content rather than a component. */
-  swapped: ReadonlyMap<StateElement, unknown> = new Map()
+  swapped: ReadonlyMap<StateElement, unknown> = new Map(),
+  /** A behaviour's parts, which its primitive renders, whatever they show. */
+  parts: ReadonlySet<StateElement> = new Set()
 ): Map<StateElement, UsedLayer> {
   const used = new Map(items)
   const taken = new Map<StateElement, unknown>([...used, ...swapped])
-  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, taken))
+  for (const [element, layer] of referencedLayers(
+    graph,
+    root,
+    variantIds,
+    references,
+    taken,
+    parts
+  ))
     used.set(element, layer)
   return used
 }
@@ -544,7 +520,8 @@ export function componentModel(
     variantIds,
     items?.used,
     options.references,
-    swappedLayers(graph, set, allElements(styles.root))
+    swappedLayers(graph, set, allElements(styles.root)),
+    primitiveParts(parts, overlay)
   )
   const focusable = placeTrigger(overlay, kind, { parts, used }, options.references)
   const elements = allElements(styles.root)

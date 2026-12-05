@@ -7,7 +7,9 @@ import type { DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 import { zip } from 'es-toolkit/array'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { isOverlayKind, readBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { extractImageAssets, type ExportHTMLFile } from '../bundle'
@@ -37,31 +39,43 @@ export interface LayerComponent {
 }
 
 /**
+ * The slots a component's behaviour draws its parts in, which stay layers of its own whatever
+ * they show; an overlay's trigger may be another component, so an overlay has none.
+ */
+function partSlots(layer: SceneNode | undefined): ReadonlySet<string> {
+  const behaviour = layer && readBehaviour(layer)
+  if (!behaviour || isOverlayKind(behaviour.kind)) return new Set()
+  return new Set(Object.values(behaviour.parts))
+}
+
+/**
  * The components the instances below `layerIds` are drawn as, each a set or a component that
  * stands alone, found once, with the components their own instances use after them. An instance
- * changed beyond its properties draws its own layers, and so does one an instance-swap property
- * swaps, which holds the caller's content, so what those use is found instead.
+ * changed beyond its properties draws its own layers, and so do one an instance-swap property
+ * swaps, which holds the caller's content, and one a behaviour draws a part in, so what those
+ * use is found instead.
  */
 function usedComponents(graph: SceneGraph, layerIds: readonly string[]): SceneNode[] {
   const found = new Map<string, SceneNode>()
-  const visit = (id: string) => {
+  const visit = (id: string, parts: ReadonlySet<string>) => {
     for (const child of graph.getChildren(id)) {
-      const swapped = child.componentPropertyReferences.some(
-        (reference) => reference.field === 'INSTANCE_SWAP'
-      )
+      const drawn =
+        child.componentPropertyReferences.some(
+          (reference) => reference.field === 'INSTANCE_SWAP'
+        ) || parts.has(slotPropertyId(child) ?? '')
       const main =
-        child.type === 'INSTANCE' && !swapped ? instanceMainComponent(graph, child) : undefined
+        child.type === 'INSTANCE' && !drawn ? instanceMainComponent(graph, child) : undefined
       const owner = main && drawsAsMain(graph, child, main) && graph.getNode(ownerId(graph, main))
       if (!owner) {
-        visit(child.id)
+        visit(child.id, parts)
         continue
       }
       if (found.has(owner.id)) continue
       found.set(owner.id, owner)
-      visit(owner.id)
+      visit(owner.id, partSlots(owner))
     }
   }
-  for (const id of layerIds) visit(id)
+  for (const id of layerIds) visit(id, partSlots(graph.getNode(id)))
   return [...found.values()]
 }
 

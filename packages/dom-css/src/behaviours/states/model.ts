@@ -9,6 +9,7 @@ import { behaviourTransitionCSS, transitionDeclarations } from '../transition'
 import { variantConditions } from './conditions'
 import {
   allElements,
+  elementPath,
   layersByKey,
   mergeVariant,
   projectVariant,
@@ -200,5 +201,5 @@ export function restLayerOf(
   styles: StateStyles,
   element: StateElement
 ): string | undefined {
-  return findLayerByPath(graph, styles.restId, element.key.split('\0')[0] ?? '')?.id
+  return findLayerByPath(graph, styles.restId, elementPath(element))?.id
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
+import { knobSwitchSet, switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
 import {
   glyphRatingSet,
   iconButton,
@@ -84,6 +84,19 @@ describe('layers as components', () => {
     const [vue] = await layerComponents(graph, [set.id], 'vue')
 
     expect(fileText(vue?.files ?? [], `${vue?.name}.vue`)).toContain('SwitchRoot')
+  })
+
+  test('a component instance can be a behaviour part', async () => {
+    const { graph, set } = knobSwitchSet()
+
+    const [vue] = await layerComponents(graph, [set.id], 'vue')
+    const [react] = await layerComponents(graph, [set.id], 'react')
+
+    expect(fileText(vue?.files ?? [], 'Switch.vue')).toContain('<SwitchThumb')
+    expect(fileText(react?.files ?? [], 'Switch.tsx')).toContain('<SwitchPrimitive.Thumb')
+    // The primitive renders the part, so the knob is drawn there rather than generated.
+    const components = await layerComponents(graph, [set.id], 'react')
+    expect(components.map((component) => component.name)).toEqual(['Switch'])
   })
 
   test('a component lists the layer each element draws, in the order they open', async () => {

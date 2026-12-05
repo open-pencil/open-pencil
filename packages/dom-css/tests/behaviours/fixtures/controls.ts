@@ -34,6 +34,42 @@ export function switchSet(graph?: SceneGraph) {
   )
 }
 
+/** A switch whose thumb is an instance of a knob component, in the thumb's slot. */
+export function knobSwitchSet() {
+  const graph = new SceneGraph()
+  const knob = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Knob',
+    width: 18,
+    height: 18,
+    fills: COLORS.white
+  })
+  return componentSet(
+    'Switch',
+    { State: ['Off', 'On'] },
+    {
+      ...emptyBehaviour('switch'),
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } },
+      parts: { thumb: 'thumb-slot' }
+    },
+    (graph, variant, { State }) => {
+      graph.updateNode(variant, {
+        width: 40,
+        height: 22,
+        fills: State === 'On' ? COLORS.on : COLORS.off
+      })
+      const thumb = graph.createInstance(knob.id, variant)
+      if (!thumb) throw new Error('No knob instance')
+      graph.updateNode(thumb.id, {
+        x: State === 'On' ? 20 : 2,
+        y: 2,
+        componentPropertyReferences: [{ propertyId: 'thumb-slot', field: 'SLOT_CONTENT' }]
+      })
+    },
+    undefined,
+    graph
+  )
+}
+
 /** A checkbox whose indicator exists only when checked. */
 export function checkboxSet() {
   return componentSet(

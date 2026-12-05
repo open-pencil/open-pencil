@@ -1,5 +1,5 @@
 import { FLAGS, isFlag } from '#dom-css/behaviours/args'
-import { layerKind } from '#dom-css/behaviours/states/layers'
+import { elementPath, layerKind } from '#dom-css/behaviours/states/layers'
 import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 import { compact, uniq } from 'es-toolkit/array'
@@ -180,7 +180,7 @@ export type UsedLayer =
 
 /** The layer of `variantId` an element draws, found by the path every variant shares. */
 const layerAt = (graph: SceneGraph, variantId: string, element: StateElement) =>
-  findLayerByPath(graph, variantId, element.key.split('\0')[0] ?? '')
+  findLayerByPath(graph, variantId, elementPath(element))
 
 /**
  * The element below `element` that draws the target layer in `variantId`, if any: the one at
@@ -308,13 +308,15 @@ export function referencedLayers(
   variantIds: readonly string[],
   references: ComponentReferences,
   /** Layers already used otherwise, such as a group's items. */
-  taken: ReadonlyMap<StateElement, unknown> = new Map()
+  taken: ReadonlyMap<StateElement, unknown> = new Map(),
+  /** Layers drawn as themselves, such as a behaviour's parts, whose own layers may still be used. */
+  own: ReadonlySet<StateElement> = new Set()
 ): Map<StateElement, UsedLayer> {
   const used = new Map<StateElement, UsedLayer>()
   const visit = (element: StateElement) => {
     for (const child of element.children) {
       if (child.type !== 'element' || taken.has(child)) continue
-      const layer = usedLayer(graph, variantIds, child, references)
+      const layer = own.has(child) ? null : usedLayer(graph, variantIds, child, references)
       if (!layer) {
         visit(child)
         continue
