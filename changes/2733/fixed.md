@@ -1,0 +1,1 @@
+- Keep recent documents available to retry after a temporary storage failure.
