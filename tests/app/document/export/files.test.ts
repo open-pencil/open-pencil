@@ -1,14 +1,66 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
+
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { saveExportedFile } from '@/app/document/export/files'
+import * as capability from '@/app/document/io/capability'
 import { watchTauriFile } from '@/app/document/io/watch/targets'
 import { chooseTauriOpenPaths, readTauriDesignFile } from '@/app/shell/menu/files'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await clearTauriMocks()
   Reflect.deleteProperty(globalThis, 'window')
+})
+
+describe('browser export delivery', () => {
+  const bytes = new Uint8Array([1, 2, 3])
+  const save = (download: Parameters<typeof saveExportedFile>[5]) =>
+    saveExportedFile(bytes, 'Export.png', 'PNG', '.png', 'image/png', download)
+
+  test('dismissing the picker cancels without downloading', async () => {
+    vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+    vi.spyOn(capability, 'pickBrowserSaveFile').mockRejectedValue(
+      new DOMException('Picker dismissed', 'AbortError')
+    )
+    const download = vi.fn()
+
+    await expect(save(download)).resolves.toBe(false)
+    expect(download).not.toHaveBeenCalled()
+  })
+
+  test('reports an aborted commit after the picker returned a destination', async () => {
+    vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+    const aborted = new DOMException('The browser could not finish writing', 'AbortError')
+    const writable = asDouble<FileSystemWritableFileStream>({
+      write: vi.fn(async () => undefined),
+      close: vi.fn(async () => {
+        throw aborted
+      })
+    })
+    const handle = asDouble<FileSystemFileHandle>({ createWritable: async () => writable })
+    vi.spyOn(capability, 'pickBrowserSaveFile').mockResolvedValue(handle)
+    const download = vi.fn()
+
+    await expect(save(download)).rejects.toBe(aborted)
+    expect(download).not.toHaveBeenCalled()
+  })
+
+  test('downloads when a browser cannot write a picked file', async () => {
+    vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+    const handle = asDouble<FileSystemFileHandle>({
+      createWritable: async () => {
+        throw new DOMException('File writes unavailable here', 'NotAllowedError')
+      }
+    })
+    vi.spyOn(capability, 'pickBrowserSaveFile').mockResolvedValue(handle)
+    const download = vi.fn()
+
+    await expect(save(download)).resolves.toBe(true)
+    expect(download).toHaveBeenCalledWith(bytes, 'Export.png', 'image/png')
+  })
 })
 
 describe('Tauri file actions', () => {

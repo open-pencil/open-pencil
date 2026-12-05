@@ -134,6 +134,7 @@ export async function saveExportedFile(
   }
 
   if (supportsFileSystemAccess()) {
+    let destinationPicked = false
     try {
       const handle = await pickBrowserSaveFile({
         suggestedName: fileName,
@@ -145,12 +146,16 @@ export async function saveExportedFile(
         ]
       })
       if (!handle) return false
+      destinationPicked = true
       const writable = await handle.createWritable()
       await writable.write(new Uint8Array(data))
       await writable.close()
       return true
     } catch (e) {
-      if (isAbortError(e)) return false
+      if (isAbortError(e)) {
+        if (destinationPicked) throw e
+        return false
+      }
     }
   }
 
