@@ -328,6 +328,7 @@ function nodesRasterTarget(
 
   return {
     graph: extracted.graph,
+    pathSource: graph,
     pageId: extracted.pageId,
     width: pixelW,
     height: pixelH,
