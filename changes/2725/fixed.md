@@ -1,1 +1,1 @@
-- Keep placed images and SVGs on their original page while they load.
+- Keep placed files on their original page while they load.

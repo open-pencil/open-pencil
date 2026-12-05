@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "L’emplacement où les fichiers ont été placés n’existe plus.",
   "chatInitializationFailed": "Impossible d’initialiser le chat : {error}",
   "linkCopied": "Lien copié dans le presse-papiers.",
   "clipboardMissingDesignData": "Le presse-papiers ne contient aucune donnée de design.",

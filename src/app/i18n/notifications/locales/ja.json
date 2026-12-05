@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "ファイルの配置先が見つかりません。",
   "chatInitializationFailed": "チャットを初期化できませんでした: {error}",
   "linkCopied": "リンクをクリップボードにコピーしました。",
   "clipboardMissingDesignData": "クリップボードにデザインデータがありません。",

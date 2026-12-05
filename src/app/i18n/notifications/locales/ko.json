@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "파일을 배치한 위치가 더 이상 존재하지 않습니다.",
   "chatInitializationFailed": "채팅을 초기화할 수 없습니다: {error}",
   "linkCopied": "링크를 클립보드에 복사했습니다.",
   "clipboardMissingDesignData": "클립보드에 디자인 데이터가 없습니다.",

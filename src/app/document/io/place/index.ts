@@ -31,6 +31,11 @@ export async function placeFiles(
   files: readonly File[],
   point: Vector
 ): Promise<void> {
+  const pages = files.filter((file) => isDOMDocumentFile(file.name))
+  const specs = files.filter((file) => isMarkdownFile(file.name))
+  const htmlDestination = pages.length > 0 ? editor.capturePlacementDestination() : undefined
+  const specDestination =
+    specs.length > 0 ? editor.capturePlacementDestination(editor.state.currentPageId) : undefined
   const shown = filterCanvasFiles(files)
   if (shown.length > 0) {
     await editor.placeFiles(shown, point.x, point.y).catch((error: unknown) => {
@@ -38,9 +43,9 @@ export async function placeFiles(
     })
   }
   // Each page on its own, so one that cannot be read is reported and the rest still land.
-  for (const page of files.filter((file) => isDOMDocumentFile(file.name))) {
+  for (const page of pages) {
     try {
-      await pasteHTMLAsLayers(editor, await page.text(), point)
+      await pasteHTMLAsLayers(editor, await page.text(), point, { destination: htmlDestination })
     } catch (error) {
       reportPlacementFailure(page.name, error)
     }
@@ -48,16 +53,12 @@ export async function placeFiles(
   // Markdown becomes a spec named after its file, the first with its top-left at the point and
   // each next one to the right of the last, so they don't cover each other.
   let x = point.x
-  for (const file of files.filter((candidate) => isMarkdownFile(candidate.name))) {
+  if (!specDestination) return
+  for (const file of specs) {
     try {
       const name = file.name.replace(/\.(md|markdown)$/i, '')
       const at = { x, y: point.y }
-      const spec = await editor.placeSpecMarkdown(
-        editor.state.currentPageId,
-        at,
-        await file.text(),
-        name
-      )
+      const spec = await editor.placeSpecMarkdown(specDestination, at, await file.text(), name)
       x += spec.width + PLACED_SPEC_GAP
     } catch (error) {
       reportPlacementFailure(file.name, error)

@@ -14,16 +14,20 @@ export interface ClipboardDependencyImport {
 /** Imports a snapshot's styles and variables as an undo step of the running batch. */
 export function importClipboardDependenciesWithUndo(
   ctx: EditorContext,
-  snapshot: ClipboardSnapshot
+  snapshot: ClipboardSnapshot,
+  pageId = ctx.state.currentPageId
 ): ClipboardDependencyImport {
-  return recordEdit(ctx, { label: 'Import clipboard dependencies', selection: 'keep' }, () =>
-    importClipboardDependencies(ctx, snapshot)
+  return recordEdit(
+    ctx,
+    { label: 'Import clipboard dependencies', pageId, selection: 'keep' },
+    () => importClipboardDependencies(ctx, snapshot, pageId)
   )
 }
 
 export function importClipboardDependencies(
   ctx: EditorContext,
-  snapshot: ClipboardSnapshot
+  snapshot: ClipboardSnapshot,
+  pageId = ctx.state.currentPageId
 ): ClipboardDependencyImport {
   const nodes = structuredClone(snapshot.nodes)
   const componentDependencies = structuredClone(snapshot.componentDependencies)
@@ -44,10 +48,10 @@ export function importClipboardDependencies(
     if (!sourceStyleId || styleIds.has(sourceStyleId)) continue
     const pastedStyleId = crypto.randomUUID()
     ctx.graph.preserveSourceMetadataDuring(() => {
-      ctx.graph.createNode(definition.type, ctx.state.currentPageId, {
+      ctx.graph.createNode(definition.type, pageId, {
         ...structuredClone(definition),
         id: undefined,
-        parentId: ctx.state.currentPageId,
+        parentId: pageId,
         childIds: [],
         source: { ...definition.source, id: pastedStyleId }
       })

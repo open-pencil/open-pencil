@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "La posizione in cui sono stati inseriti i file non esiste più.",
   "chatInitializationFailed": "Impossibile inizializzare la chat: {error}",
   "linkCopied": "Link copiato negli appunti.",
   "clipboardMissingDesignData": "Gli appunti non contengono dati di design.",

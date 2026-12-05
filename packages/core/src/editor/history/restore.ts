@@ -457,6 +457,12 @@ export function restoreDocumentChange(
       )
     )
     ctx.state.hoveredNodeId = null
+  } else if (selectionRoot) {
+    // A different view keeps its own selection, except for layers this replay removed.
+    const remaining = [...ctx.state.selectedIds].filter((id) => ctx.graph.getNode(id))
+    if (remaining.length !== ctx.state.selectedIds.size) {
+      ctx.setSelectedIds(new Set(remaining))
+    }
   }
   ctx.requestRender()
 }

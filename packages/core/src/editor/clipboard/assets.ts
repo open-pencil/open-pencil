@@ -10,10 +10,14 @@ import {
 import { maxOf } from '@open-pencil/std/arrays'
 
 import { TRANSPARENT } from '#core/constants'
+import {
+  assertPlacementDestination,
+  capturePlacementDestination,
+  showsPlacementDestination,
+  type PlacementDestination
+} from '#core/editor/clipboard/paste/destination'
 import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
-import { acceptsChildren } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
-import { canvasRootId } from '#core/editor/views/stage'
 import {
   createSVGNodesFromImport,
   isSVGMarkup,
@@ -125,28 +129,18 @@ export function createClipboardAssetActions(
     }).id
   }
 
-  function assetDestination() {
-    return {
-      parentId: resolvePasteTarget(ctx),
-      pageId: ctx.state.currentPageId,
-      rootId: canvasRootId(ctx.graph, ctx.state),
-      selection: new Set(ctx.state.selectedIds)
-    }
-  }
-
   function placeAssets(
     prepared: PreparedAsset[],
     cx: number,
     cy: number,
     label: string,
-    { parentId, pageId, rootId, selection } = assetDestination()
+    destination: PlacementDestination = capturePlacementDestination(ctx)
   ): boolean {
     if (prepared.length === 0) return false
 
-    const selectCreated =
-      canvasRootId(ctx.graph, ctx.state) === rootId &&
-      (parentId === rootId || ctx.graph.isDescendant(parentId, rootId))
-    const previousSelection = selectCreated ? new Set(ctx.state.selectedIds) : selection
+    const { parentId, pageId, rootId, selection } = destination
+    const selectCreated = showsPlacementDestination(ctx, destination)
+    const previousSelection = new Set(selectCreated ? ctx.state.selectedIds : selection)
     const center = parentLocalPoint(ctx, parentId, cx, cy)
     const totalWidth = sumBy(prepared, (asset) => asset.width) + ASSET_GAP * (prepared.length - 1)
     const maxHeight = maxOf(prepared.map((asset) => asset.height))
@@ -192,21 +186,14 @@ export function createClipboardAssetActions(
 
   /** Places pictures and SVG files around a point; false when none of them could be read. */
   async function placeFiles(files: File[], cx: number, cy: number): Promise<boolean> {
-    const graph = ctx.graph
-    const destination = assetDestination()
+    const destination = capturePlacementDestination(ctx)
     const prepared = (await Promise.all(files.map(prepareAsset))).filter(
       (asset): asset is PreparedAsset => asset !== null
     )
     if (prepared.length === 0) return false
     await loadSVGFonts(prepared)
     // The coordinates belong to the page where the files were picked or dropped.
-    if (
-      graph !== ctx.graph ||
-      graph.pageOf(destination.parentId) !== destination.pageId ||
-      !acceptsChildren(ctx, destination.parentId)
-    ) {
-      throw new Error('The location where the files were placed is gone')
-    }
+    assertPlacementDestination(ctx, destination)
     return placeAssets(prepared, cx, cy, 'Place files', destination)
   }
 

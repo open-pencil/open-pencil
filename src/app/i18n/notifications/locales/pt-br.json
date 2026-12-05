@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "O local onde os arquivos foram inseridos não existe mais.",
   "chatInitializationFailed": "Não foi possível iniciar o chat: {error}",
   "linkCopied": "Link copiado para a área de transferência.",
   "clipboardMissingDesignData": "A área de transferência não contém dados de design.",

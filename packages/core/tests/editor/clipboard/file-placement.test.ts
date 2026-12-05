@@ -151,6 +151,23 @@ describe('dropped file placement', () => {
     expect([...editor.state.selectedIds]).toEqual([artwork.id])
   })
 
+  test('clears a deleted placed layer from the selection when undo runs in Grid view', async () => {
+    const editor = createEditor()
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const slide = expectDefined(editor.state.focusedSlideId)
+
+    await editor.placeFiles([svgFile()], 200, 100)
+    const artwork = expectDefined(
+      editor.graph.getChildren(slide).find((node) => node.name === 'mark')
+    )
+    editor.focusSlide(null)
+    expect([...editor.state.selectedIds]).toEqual([artwork.id])
+
+    editor.undoAction()
+    expect(editor.graph.getNode(artwork.id)).toBeUndefined()
+    expect([...editor.state.selectedIds]).toEqual([])
+  })
+
   test('reports a deleted destination without moving the artwork to another parent', async () => {
     const editor = createEditor()
     const page = editor.state.currentPageId
