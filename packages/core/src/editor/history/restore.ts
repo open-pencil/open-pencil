@@ -9,7 +9,7 @@ import type {
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
 
 import type { EditorContext } from '#core/editor/types'
-import { canvasRootId } from '#core/editor/views'
+import { canvasRootId } from '#core/editor/views/stage'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'

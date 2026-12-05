@@ -13,7 +13,7 @@ import { TRANSPARENT } from '#core/constants'
 import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import { acceptsChildren } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
-import { canvasRootId } from '#core/editor/views'
+import { canvasRootId } from '#core/editor/views/stage'
 import {
   createSVGNodesFromImport,
   isSVGMarkup,

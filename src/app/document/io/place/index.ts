@@ -5,7 +5,6 @@ import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
-import { reportPlacementFailure } from '@/app/document/io/place-error'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
@@ -16,6 +15,8 @@ import {
   MARKDOWN_EXTENSIONS
 } from '@/app/shell/menu/files'
 import { showsDocument } from '@/app/tabs'
+
+import { reportPlacementFailure } from './notify'
 
 /** The space between specs placed together from several Markdown files. */
 const PLACED_SPEC_GAP = 40
