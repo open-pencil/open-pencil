@@ -33,7 +33,15 @@ export async function restoreDiscardedSession(): Promise<void> {
   frozenSession.value = null
   if (!session || Reflect.get(document, 'wasDiscarded') !== true) return
   const snapshots = await listRecoverySnapshots()
+  // One copy that cannot be opened leaves the others to open; it stays on Home to recover.
+  const failed: unknown[] = []
   for (const snapshot of snapshots) {
-    if (snapshot.sessionId === session) await restoreRecoverySnapshot(snapshot.id)
+    if (snapshot.sessionId !== session) continue
+    try {
+      await restoreRecoverySnapshot(snapshot.id)
+    } catch (error) {
+      failed.push(error)
+    }
   }
+  if (failed.length) throw new AggregateError(failed, 'Some unsaved work could not be reopened')
 }

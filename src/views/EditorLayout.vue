@@ -73,12 +73,16 @@ watch(() => activeTab.value?.id, leaveTab, { flush: 'sync' })
 // Memory the system runs short of goes back from what the open documents can rebuild.
 followMemoryPressure()
 onScopeDispose(whenMemoryShort(() => releaseRebuildableMemory(documentStores())))
-// Before the browser freezes the page in the back, which it may then discard without telling it:
-// what can be rebuilt goes, so the page weighs less, and unsaved edits are copied for recovery.
+// A page in the back may be frozen and then discarded without being told. Unsaved edits are
+// copied for recovery as it is hidden, while the copy can still finish; a frozen page's storage
+// callbacks may never run. At the freeze itself only what runs at once is left: what can be
+// rebuilt goes, so the page weighs less, and the tab remembers this session to reopen.
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void prepareForReload()
+})
 useEventListener(document, 'freeze', () => {
   releaseRebuildableMemory(documentStores())
   rememberFrozenSession()
-  void prepareForReload()
 })
 useEventListener(document, 'resume', forgetFrozenSession)
 // A page the browser discarded comes back with the unsaved work it froze with.
