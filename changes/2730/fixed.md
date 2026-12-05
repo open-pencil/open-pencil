@@ -1,1 +1,1 @@
-- Keep all files in a batch export on the document version that started the export.
+- Keep batch exports on their original document when a reload replaces it.
