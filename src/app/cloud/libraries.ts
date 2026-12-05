@@ -5,6 +5,7 @@ import type { EditorStore } from '@/app/editor/session'
 import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
 import { CommunityLibraryCatalog } from '@/app/libraries/catalog/community'
+import type { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { readLibraryCatalogSource } from '@/app/libraries/preferences'
 import type { LibraryService } from '@/app/libraries/service'
 import { OFFICIAL_CLOUD_URL } from '@/constants'
@@ -30,6 +31,18 @@ export function workspaceLibraryCatalog(editor: EditorStore): LibraryCatalog | n
       nameVersion: (input) => saveVersion(editor, input)
     }
   })
+}
+
+/**
+ * The catalog `editor`'s own reads go to while Workspace is the chosen source: its workspace's,
+ * whichever document the libraries panel follows meanwhile; the chosen source's otherwise.
+ */
+export function documentWorkspaceCatalog(
+  editor: EditorStore,
+  catalog: RoutedLibraryCatalog
+): LibraryCatalog | null {
+  if (readLibraryCatalogSource() !== 'cloud') return null
+  return catalog.forWorkspace(workspaceLibraryCatalog(editor))
 }
 
 /**
