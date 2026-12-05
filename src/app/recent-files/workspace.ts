@@ -68,24 +68,17 @@ export function matchingRecentFiles(
 /**
  * Opens a recent file. A stored one opens with the revision its storage lists, so a stale copy on
  * this device is not taken for current: `listed` is the active storage's listing when the caller
- * has it, and other places are listed here; offline, the copy opens as it is. A failed open is
- * forgotten, except when closing its tab cancels the open.
+ * has it, and other places are listed here; offline, the copy opens as it is. A file that cannot
+ * open is forgotten, and its error thrown; one whose open is cancelled, as by closing its tab, is
+ * kept.
  */
-type OpenRecentDocumentDependencies = {
-  openLocalFile?: typeof openFileFromPath
-  forgetRecentDocument?: typeof forgetRecentDocument
-}
-
 export async function openRecentDocument(
   document: RecentDocument,
-  listed?: readonly StorageDocument[],
-  dependencies: OpenRecentDocumentDependencies = {}
+  listed?: readonly StorageDocument[]
 ): Promise<void> {
-  const openLocalFile = dependencies.openLocalFile ?? openFileFromPath
-  const forget = dependencies.forgetRecentDocument ?? forgetRecentDocument
   try {
     if (document.kind === 'local') {
-      await openLocalFile(document.path, { askAgain: true })
+      await openFileFromPath(document.path, { askAgain: true })
       return
     }
     const location = storageLocationOf(document)
@@ -101,7 +94,7 @@ export async function openRecentDocument(
       location
     )
   } catch (error) {
-    if (!isAbortError(error)) forget(document.id)
+    if (!isAbortError(error)) forgetRecentDocument(document.id)
     throw error
   }
 }
