@@ -63,6 +63,43 @@ test('a background link selects a layer on another page without waiting for a ca
   }
 })
 
+test('a background link covers the page when its editor becomes visible', async () => {
+  const store = createEditorStore()
+  const page = store.graph.addPage('Linked')
+  const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+  const shown = ref(false)
+  // The prior surface presented this page just before its tab gave up the renderer.
+  store.onPreparationEvent('preparation:updated', (preparation) => {
+    if (!shown.value && preparation.phase === 'preparing-render') {
+      store.preparationController.acknowledgePresentation(store.state)
+    }
+  })
+
+  try {
+    expect(await focusNodesByName(store, layer.name, () => shown.value)).toBe('found')
+    expect(store.state.preparation).toBeNull()
+    shown.value = true
+    const first = store.resumeDeferredPagePresentation()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(store.state.preparation?.phase).toBe('preparing-render')
+
+    shown.value = false
+    await first
+    expect(store.state.preparation).toBeNull()
+
+    shown.value = true
+    const next = store.resumeDeferredPagePresentation()
+    expect(store.state.preparation?.phase).toBe('preparing-render')
+    store.preparationController.acknowledgePresentation(store.state)
+    await next
+    expect(store.state.preparation).toBeNull()
+    expect([...store.state.selectedIds]).toEqual([layer.id])
+  } finally {
+    store.dispose()
+  }
+})
+
 test.each(['the canvas presents', 'the tab moves to the background'])(
   'a foreground link waits until %s',
   async (step) => {
@@ -70,16 +107,34 @@ test.each(['the canvas presents', 'the tab moves to the background'])(
     const page = store.graph.addPage('Linked')
     const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
     const shown = ref(true)
-    const ready = Promise.withResolvers<undefined>()
-    store.onPreparationEvent('preparation:updated', (preparation) => {
-      if (preparation.phase === 'preparing-render') ready.resolve(undefined)
+    const registered = Promise.withResolvers<undefined>()
+    const wait = store.preparationController.waitForPresentation
+    const presentation = spyOn(
+      store.preparationController,
+      'waitForPresentation'
+    ).mockImplementation((...args) => {
+      const waiting = wait(...args)
+      registered.resolve(undefined)
+      return waiting
     })
+    let finished = false
 
     try {
-      const focusing = focusNodesByName(store, layer.name, () => shown.value)
+      const focusing = focusNodesByName(store, layer.name, () => shown.value).then((result) => {
+        finished = true
+        return result
+      })
       expect(
-        await Promise.race([ready.promise.then(() => 'preparing'), focusing.then(() => 'finished')])
-      ).toBe('preparing')
+        await Promise.race([
+          registered.promise.then(() => 'registered'),
+          focusing.then(() => 'finished')
+        ])
+      ).toBe('registered')
+      // Drain the focus promise's continuations if the waiter returned without a frame.
+      await new Promise((resolve) => {
+        setImmediate(resolve)
+      })
+      expect(finished).toBe(false)
       expect(store.state.selectedIds.size).toBe(0)
       if (step === 'the canvas presents') {
         store.preparationController.acknowledgePresentation(store.state)
@@ -89,6 +144,7 @@ test.each(['the canvas presents', 'the tab moves to the background'])(
       expect(await focusing).toBe('found')
       expect([...store.state.selectedIds]).toEqual([layer.id])
     } finally {
+      presentation.mockRestore()
       store.dispose()
     }
   }

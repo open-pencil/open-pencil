@@ -90,7 +90,9 @@ const { workspaceFor, include: warmWorkspaces } = useWarmWorkspaces(() =>
 watch(
   () => shown.value?.tab.store,
   (store) => {
-    if (store) setActiveEditorStore(store)
+    if (!store) return
+    setActiveEditorStore(store)
+    void store.resumeDeferredPagePresentation()
   }
 )
 const router = useRouter()
