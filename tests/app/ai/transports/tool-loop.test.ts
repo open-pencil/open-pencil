@@ -12,6 +12,12 @@ import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { compactionMessage } from '@/app/ai/chat/compaction/marker'
 import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
+import {
+  imageGenerationAvailability,
+  setImageGenerationEnabled
+} from '@/app/ai/image-generation/availability'
+import { imageGenerationOffNote } from '@/app/ai/image-generation/prompt'
+import { aiModelSettings } from '@/app/ai/models'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
 import { currentRun } from '@/app/ai/reply/run'
@@ -22,6 +28,7 @@ import * as figmaFactory from '@/app/automation/bridge/figma-factory'
 import { createEditorStore } from '@/app/editor/session/create'
 import { createDeferred } from '@/app/runtime/deferred'
 
+import { chatGPTDesignModelSettings } from '#tests/helpers/ai/settings'
 import { skillFixture } from '#tests/helpers/chat/skills'
 import { memoryTraceStore } from '#tests/helpers/chat/trace-store'
 import { MOCK_USAGE } from '#tests/helpers/chat/usage'
@@ -235,6 +242,43 @@ test('enabled skills reach the model as a listing and the tools that load them',
     expect(without?.system.join('\n')).not.toContain('<name>grid</name>')
     expect(without?.tools).not.toContain('load_skill')
   } finally {
+    store.dispose()
+  }
+})
+
+test('the instructions say image generation is off while a paid sign-in could generate', async () => {
+  const store = createEditorStore()
+  const model = replyModel()
+  const system = () =>
+    (model.doStreamCalls.at(-1)?.prompt ?? [])
+      .flatMap((message) => (message.role === 'system' ? [message.content] : []))
+      .join('\n')
+  const originalSettings = aiModelSettings.value
+  const originalState = imageGenerationAvailability.value
+  const originalOverrides = aiToolOverrides.value
+  try {
+    aiModelSettings.value = chatGPTDesignModelSettings()
+    imageGenerationAvailability.value = new Map([['connection-default', 'available']])
+    aiToolOverrides.value = {}
+    const transport = createToolLoopTransport({
+      store,
+      providerID: 'anthropic',
+      model,
+      effectiveModelID: 'claude-test',
+      maxOutputTokens: 100,
+      thinkingLevel: () => 'default'
+    })
+    await send(transport)
+    const note = expectDefined(imageGenerationOffNote())
+    expect(system()).toContain(note)
+
+    setImageGenerationEnabled(true)
+    await send(transport)
+    expect(system()).not.toContain(note)
+  } finally {
+    aiModelSettings.value = originalSettings
+    imageGenerationAvailability.value = originalState
+    aiToolOverrides.value = originalOverrides
     store.dispose()
   }
 })
