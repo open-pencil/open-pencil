@@ -124,9 +124,9 @@ export function booleanProps(
 }
 
 /**
- * The set's slot and instance-swap properties as props, and the frame each fills: a slot frame,
- * or an instance a swap shows, except frames a behaviour draws its parts in, such as a switch's
- * thumb, which stay its parts.
+ * The set's slot and instance-swap properties as props: the slot frame each fills with its
+ * content (`slotOf`), and the instance each replaces with it (`swapOf`), except layers a behaviour
+ * draws its parts in, such as a switch's thumb, which stay its parts.
  */
 export function slotProps(
   graph: SceneGraph,
@@ -134,15 +134,22 @@ export function slotProps(
   elements: readonly StateElement[],
   taken: Set<string>,
   parts: ReadonlyMap<StateElement, string>
-): { slots: SlotProp[]; slotOf: Map<StateElement, string> } {
+): {
+  slots: SlotProp[]
+  slotOf: Map<StateElement, string>
+  swapOf: Map<StateElement, string>
+} {
   const frames = elements.filter((element) => !parts.has(element))
   const slots: SlotProp[] = []
   const slotOf = new Map<StateElement, string>()
+  const swapOf = new Map<StateElement, string>()
   for (const definition of behaviourProperties(graph, set)) {
     if (definition.type !== 'SLOT' && definition.type !== 'INSTANCE_SWAP') continue
     const name = propName(definition.name, taken, 'Content')
     slots.push({ name, id: definition.id, property: definition.name, type: definition.type })
     const field = SLOT_FIELDS[definition.type]
+    // A slot frame holds the content; a swapped instance is replaced by it.
+    const into = definition.type === 'SLOT' ? slotOf : swapOf
     for (const [element, prop] of boundLayers(
       graph,
       set,
@@ -150,11 +157,11 @@ export function slotProps(
       field,
       new Map([[definition.id, name]])
     ))
-      slotOf.set(element, prop)
+      into.set(element, prop)
   }
   // A slot no layer draws has nowhere to show its content, so it is no prop.
-  const drawn = new Set(slotOf.values())
-  return { slots: slots.filter((slot) => drawn.has(slot.name)), slotOf }
+  const drawn = new Set([...slotOf.values(), ...swapOf.values()])
+  return { slots: slots.filter((slot) => drawn.has(slot.name)), slotOf, swapOf }
 }
 
 /**

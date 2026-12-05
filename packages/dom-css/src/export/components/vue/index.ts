@@ -358,7 +358,11 @@ function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
     ])
     return drawing(icon, node.layerId, uses)
   }
-  return designElement(node, uses)
+  if (!node.swap) return designElement(node, uses)
+  // A swapped instance gives way to the caller's content; what shows it shows the slot.
+  const { swap, shownBy, ...layer } = node
+  const shown = shownBy ? [vue.renderIf(identifier(shownBy))] : []
+  return vue.element('slot', [...shown, vue.attribute('name', swap)], [designElement(layer, uses)])
 }
 
 function propsType(component: ComponentModel): es.SyntaxNode {

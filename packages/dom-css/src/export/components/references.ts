@@ -2,6 +2,7 @@ import { FLAGS, isFlag } from '#dom-css/behaviours/args'
 import { layerKind } from '#dom-css/behaviours/states/layers'
 import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
 import type { DesignStyleDeclaration } from '#dom-css/types'
+import { compact, uniq } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -197,39 +198,50 @@ function elementOf(
   return undefined
 }
 
-/** Where `instance` shows another component than its main does for a swap property. */
-function swapTarget(graph: SceneGraph, instance: SceneNode, propertyId: string) {
-  return findComponentPropertyTargets(graph, instance, propertyId).find(
-    (item) =>
-      item.field === 'INSTANCE_SWAP' &&
-      item.node.type === 'INSTANCE' &&
-      instanceMainComponent(graph, item.node)?.id !== instanceMainComponent(graph, item.source)?.id
-  )
+/** The layers `instance` shows for a swap property, each with whether it swaps the component. */
+function swapTargets(graph: SceneGraph, instance: SceneNode, propertyId: string) {
+  return findComponentPropertyTargets(graph, instance, propertyId)
+    .filter((item) => item.field === 'INSTANCE_SWAP' && item.node.type === 'INSTANCE')
+    .map((item) => ({
+      layerId: item.node.id,
+      swapped:
+        instanceMainComponent(graph, item.node)?.id !==
+        instanceMainComponent(graph, item.source)?.id
+    }))
 }
 
 /**
- * The content `instance` passes for each instance-swap property of `owner` it swaps to another
- * component: what the swapped-in instance draws, which fills the component's slot in place of
- * the layers of the component it shows by default. Null when a swap has no slot to pass it
- * through, such as one bound to a behaviour's part, so the instance draws its own layers.
+ * The content an instance passes for each instance-swap property of `owner` that some variant
+ * drawing it swaps to another component: the layer each such variant shows for the property,
+ * whole, swapped or not, each already shown only in the variants that draw it. Null when a swap
+ * has no slot to pass it through, such as one bound to a behaviour's part, so the instance
+ * draws its own layers.
  */
 function swappedContent(
   graph: SceneGraph,
-  instance: SceneNode,
   owner: SceneNode,
-  drawnIn: { variantId: string; element: StateElement },
+  drawn: { variantIds: readonly string[]; element: StateElement },
   component: ComponentModel
 ): SwapContent<StateNode>[] | null {
   const slots = new Map(component.slots.map((slot) => [slot.id, slot.name]))
+  const instances = drawn.variantIds.flatMap((variantId) => {
+    const node = layerAt(graph, variantId, drawn.element)
+    return node?.type === 'INSTANCE' ? [{ variantId, node }] : []
+  })
   const passed: SwapContent<StateNode>[] = []
   for (const definition of behaviourProperties(graph, owner)) {
     if (definition.type !== 'INSTANCE_SWAP') continue
-    const target = swapTarget(graph, instance, definition.id)
-    if (!target) continue
+    const shown = instances.flatMap(({ variantId, node }) =>
+      swapTargets(graph, node, definition.id).map((target) => ({
+        ...target,
+        element: elementOf(graph, variantId, drawn.element, target.layerId)
+      }))
+    )
+    if (!shown.some((target) => target.swapped)) continue
     const name = slots.get(definition.id)
-    const drawn = name && elementOf(graph, drawnIn.variantId, drawnIn.element, target.node.id)
-    if (!name || !drawn) return null
-    passed.push({ name, content: drawn.children })
+    const content = uniq(compact(shown.map((target) => target.element)))
+    if (!name || content.length === 0) return null
+    passed.push({ name, content })
   }
   return passed
 }
@@ -246,11 +258,10 @@ function usedLayer(
   references: ComponentReferences
 ): UsedLayer | null {
   // The variant's layer at that path drawn as this element is: a frame, or that instance or icon.
-  const drawnIn = variantIds
-    .map((variantId) => ({ variantId, node: layerAt(graph, variantId, element) }))
-    .find(({ node }) => node !== undefined && layerKind(graph, node) === element.kind)
-  const node = drawnIn?.node
-  if (!drawnIn || !node) return null
+  const node = variantIds
+    .map((variantId) => layerAt(graph, variantId, element))
+    .find((found) => found !== undefined && layerKind(graph, found) === element.kind)
+  if (!node) return null
   const main = node.type === 'INSTANCE' ? instanceMainComponent(graph, node) : undefined
   // An instance changed beyond its properties draws its own layers, which the component's
   // props could not reproduce.
@@ -258,9 +269,7 @@ function usedLayer(
   const component =
     main && owner && drawsAsMain(graph, node, main) ? references.get(owner.id) : undefined
   const swaps =
-    owner && component
-      ? swappedContent(graph, node, owner, { variantId: drawnIn.variantId, element }, component)
-      : null
+    owner && component ? swappedContent(graph, owner, { variantIds, element }, component) : null
   if (component && swaps) {
     const reference: UsedLayer = {
       type: 'reference',

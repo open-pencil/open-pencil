@@ -391,7 +391,10 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     uses
   )
   const wrapped = inOverlayParts(node, uses.component, drawn, depth)
-  return node.shownBy ? whenShown(node.shownBy, wrapped) : wrapped
+  // A swapped instance is the caller's content when there is some, else the design's layer.
+  const shown = node.swap ? LOGICAL('??', es.identifier(node.swap), wrapped) : wrapped
+  if (node.shownBy) return whenShown(node.shownBy, shown)
+  return node.swap ? jsx.container(shown) : wrapped
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({

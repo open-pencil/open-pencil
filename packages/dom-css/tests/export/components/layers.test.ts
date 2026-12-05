@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
-import { iconButton, iconToolbar } from '#dom-css-tests/behaviours/fixtures/swaps'
+import { iconButton, iconToolbar, ratingSet } from '#dom-css-tests/behaviours/fixtures/swaps'
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
@@ -286,9 +286,9 @@ describe('instance-swap properties', () => {
 
     const tsx = fileText(react?.files ?? [], 'IconButton.tsx')
     expect(tsx).toContain('icon?: ReactNode')
-    expect(tsx).toContain('{icon ?? ')
+    expect(tsx).toContain('{showIcon && (icon ?? ')
     const sfc = fileText(vue?.files ?? [], 'IconButton.vue')
-    expect(sfc).toContain('<slot name="icon">')
+    expect(sfc).toContain('<slot v-if="showIcon" name="icon">')
     // The default is what the design draws, not a component generated for it.
     expect(react?.files.map((file) => file.path)).not.toContain('Star.tsx')
   })
@@ -306,5 +306,21 @@ describe('instance-swap properties', () => {
     const sfc = fileText(vue[0]?.files ?? [], 'Toolbar.vue')
     expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
     expect(sfc).toMatch(/background-color: #FF0000/i)
+    // The swapped-in component comes whole, with the background its own root draws.
+    expect(sfc).toMatch(/\.toolbar__heart \{[^}]*background-color: #FFCCE6/i)
+  })
+
+  test('variants that swap differently pass each variant its own icon', async () => {
+    const { graph, set } = ratingSet()
+
+    const [rating] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(rating?.files ?? [], 'Rating.vue')
+    expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
+    expect(sfc).toContain('<div class="rating__star">')
+    expect(sfc).toContain('<div class="rating__heart">')
+    expect(sfc).toMatch(/\.rating__heart \{[^}]*display: none/)
+    expect(sfc).toContain('.rating[data-state="On"] .rating__star { display: none; }')
+    expect(sfc).toContain('.rating[data-state="On"] .rating__heart { display: revert; }')
   })
 })

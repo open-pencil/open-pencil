@@ -24,6 +24,8 @@ export interface TreeLabels {
   shownBy: Map<StateElement, string>
   /** The slot prop each slot frame shows. */
   slotOf: Map<StateElement, string>
+  /** The slot prop drawn in place of each instance an instance-swap property shows. */
+  swapOf: Map<StateElement, string>
   /** The shader each layer fills with. */
   shaders: Map<StateElement, ShaderPreset>
   /** The layer of the rest variant each element draws. */
@@ -63,6 +65,7 @@ export function componentTree(
     bindings: part === 'root' ? bindings : [],
     shownBy: labels.shownBy.get(node),
     slot: labels.slotOf.get(node),
+    swap: labels.swapOf.get(node),
     shader: shaderLayer(node, className, labels.shaders.get(node)),
     ...(labels.focusable === node ? { focusable: true } : {}),
     ...(node.motion && { motion: node.motion }),

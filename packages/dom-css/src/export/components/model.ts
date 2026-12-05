@@ -129,6 +129,11 @@ export interface ComponentElement {
   shownBy?: string
   /** The slot prop whose content the layer shows in place of its own. */
   slot?: string
+  /**
+   * The slot prop whose content is drawn in place of the whole layer, an instance an
+   * instance-swap property shows, the layer itself being what it shows by default.
+   */
+  swap?: string
   /** The layer of the rest variant it draws, which code links back to. */
   layerId?: string
   /** The value a repeated part stands for, such as a tab trigger's tab. */
@@ -553,7 +558,7 @@ export function componentModel(
     taken,
     opensBy(overlay, behaviour)
   )
-  const { slots, slotOf } = slotProps(graph, set, elements, taken, parts)
+  const { slots, slotOf, swapOf } = slotProps(graph, set, elements, taken, parts)
   const tree = componentTree(
     styles.root,
     {
@@ -565,6 +570,7 @@ export function componentModel(
       input,
       shownBy,
       slotOf,
+      swapOf,
       shaders: shaderLayers(graph, styles.restId, elements),
       layerOf: (element) => restLayerOf(graph, styles, element),
       focusable
