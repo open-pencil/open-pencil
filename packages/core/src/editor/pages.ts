@@ -98,12 +98,17 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     if (id === ctx.state.currentPageId && changes.source) syncPageColor()
   })
   // Undo or redo can take away the page on screen, as one that brings back pages an edit replaced
-  // does: the first page opens instead.
-  ctx.onEditorEvent('history:changed', (change) => {
+  // does: the page the edit was made from opens, where it exists, else the first page.
+  ctx.onEditorEvent('history:changed', (change, step) => {
     if (change !== 'undo' && change !== 'redo') return
     if (ctx.graph.getNode(ctx.state.currentPageId)) return
-    const first = ctx.graph.getPages().at(0)
-    if (first) void switchPage(first.id)
+    const madeFrom = step?.changes.flatMap((item) =>
+      item.kind === 'document' ? [item.change.pageId] : []
+    )
+    const target =
+      madeFrom?.find((pageId) => ctx.graph.getNode(pageId)?.type === 'CANVAS') ??
+      ctx.graph.getPages().at(0)?.id
+    if (target) void switchPage(target)
   })
   let populationWorkerInstance: ReturnType<typeof createFigPopulationWorker> | undefined
   let populationWorkerGeneration = 0

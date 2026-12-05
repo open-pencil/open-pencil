@@ -132,6 +132,28 @@ async function withSavedRectangle(
   }
 }
 
+test('an edit joining the saved step by its coalesce key leaves the document unsaved', async () => {
+  const editor = createEditor()
+  const id = editor.graph.createNode('RECTANGLE', editor.state.currentPageId).id
+  const changes = createDocumentChanges(editor)
+  const drag = (x: number) =>
+    editor.recordEdit({ label: 'Drag', coalesceKey: 'drag' }, () =>
+      editor.graph.updateNode(id, { x })
+    )
+  try {
+    drag(1)
+    await settle()
+    changes.markSaved()
+    // A drag going on after the save joins the step the save was at.
+    drag(2)
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
 test('a history stored and loaded back still knows the step the document was saved at', async () => {
   await withSavedRectangle(async (editor, _id, changes) => {
     // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.

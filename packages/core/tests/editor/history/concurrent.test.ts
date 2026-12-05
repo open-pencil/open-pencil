@@ -134,9 +134,10 @@ describe('the history stays consistent', () => {
     const editor = open()
     editor.replaceGraph(createDocumentGraph('slides', 'light'))
     const first = expectDefined(slideRows(editor.graph, editor.state.currentPageId)[0]?.[0]?.id)
-    expect(editor.addSlide(first)).toBeDefined()
+    const second = expectDefined(editor.addSlide(first))
     editor.undo.clear()
-    editor.moveSlides([first], { type: 'beside', slideId: first, side: 'before' })
+    // Right after the slide it already follows: the move reaches the deck edit and changes nothing.
+    editor.moveSlides([second], { type: 'beside', slideId: first, side: 'after' })
     expect(editor.undo.canUndo).toBe(false)
   })
 

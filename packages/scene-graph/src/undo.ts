@@ -38,8 +38,8 @@ export interface UndoManagerOptions<C> {
   merge?: (previous: C, next: C) => C | null
   limit?: number
   /**
-   * Called after recording, joining, undoing, redoing, clearing, or loading committed history, with which,
-   * and with the step recorded or joined for `'record'` and `'join'`.
+   * Called after recording, joining, undoing, redoing, clearing, or loading committed history, with
+   * which, and with the step recorded, joined, undone, or redone.
    */
   onChange?: (change: HistoryChange, step?: UndoStep<C>) => void
   /**
@@ -121,7 +121,7 @@ export class UndoManager<C = unknown> {
     this.replay(() => this.applyAll(entry.changes, 'before'))
     this.undoStack.pop()
     this.redoStack.push(entry)
-    this.onChange?.('undo')
+    this.onChange?.('undo', entry)
     return entry.label
   }
 
@@ -132,7 +132,7 @@ export class UndoManager<C = unknown> {
     this.replay(() => this.applyAll(entry.changes, 'after'))
     this.redoStack.pop()
     this.undoStack.push(entry)
-    this.onChange?.('redo')
+    this.onChange?.('redo', entry)
     return entry.label
   }
 
@@ -344,10 +344,11 @@ export class UndoManager<C = unknown> {
     if (entry.coalesceKey && previous?.coalesceKey === entry.coalesceKey) {
       // The run is one step: each change in it may touch something the others do not, so redo
       // makes them all in order and undo takes them all back in reverse, as a batch does.
-      // The run keeps the id its first step was given.
+      // The run is a new state of the document, so it takes a new id: one saved at its earlier
+      // state is not this one.
       const changes = [...previous.changes]
       this.append(changes, entry.changes)
-      this.undoStack[this.undoStack.length - 1] = { ...entry, id: previous.id, changes }
+      this.undoStack[this.undoStack.length - 1] = withId({ ...entry, id: undefined, changes })
     } else {
       this.undoStack.push(withId(entry))
     }
