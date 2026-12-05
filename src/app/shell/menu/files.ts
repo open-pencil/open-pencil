@@ -8,7 +8,7 @@ import { decode } from 'ufo'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { MAX_REMOTE_FILE_BYTES, readBoundedBody } from '@open-pencil/core/io/remote'
 import { errorMessage, isAbortError } from '@open-pencil/std/errors'
-import { anySignal } from '@open-pencil/std/timing'
+import { anySignal, untilAborted } from '@open-pencil/std/timing'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
@@ -78,19 +78,21 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   // rather than replaced: dropping it would leave the caller unable to cancel.
   const controller = new AbortController()
   const signal = anySignal([init?.signal, controller.signal])
+  signal.throwIfAborted()
   const response = await fetch(url, { ...init, signal })
   if (!response.ok)
     throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`)
   const bytes = await readBoundedBody(response, MAX_REMOTE_FILE_BYTES, {
     onExceeded: () => controller.abort()
   })
+  signal.throwIfAborted()
   if (bytes.byteLength === 0) {
     throw new Error('Failed to fetch file: the response carried no body')
   }
   const name = fileNameFromURL(url)
   assertSupportedDesignFile(name)
   const file = new File([bytes], name, { type: 'application/octet-stream' })
-  return openFileInNewTab(file, { path: url.href })
+  return openFileInNewTab(file, { path: url.href, signal: init?.signal ?? undefined })
 }
 
 function isSupportedDesignFile(fileName: string): boolean {
@@ -180,14 +182,17 @@ async function readOrPickDesignFile(path: string): Promise<{ file: File; path: s
  */
 export async function openFileFromPath(
   path: string,
-  { askAgain = false }: { askAgain?: boolean } = {}
+  { askAgain = false, signal }: { askAgain?: boolean; signal?: AbortSignal } = {}
 ): Promise<EditorStore | undefined> {
   if (!isTauri()) return undefined
-  const read = askAgain
-    ? await readOrPickDesignFile(path)
-    : { file: await readTauriDesignFile(path), path }
+  signal?.throwIfAborted()
+  const reading = askAgain
+    ? readOrPickDesignFile(path)
+    : readTauriDesignFile(path).then((file) => ({ file, path }))
+  const read = await (signal ? untilAborted(reading, signal) : reading)
+  signal?.throwIfAborted()
   if (!read) return undefined
-  const store = await openFileInNewTab(read.file, { path: read.path })
+  const store = await openFileInNewTab(read.file, { path: read.path, signal })
   rememberRecentFile(read.path, store.state.documentKind)
   return store
 }

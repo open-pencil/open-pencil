@@ -41,10 +41,14 @@ class FakeSocket {
   }
 
   /** Delivers a tool call from the agent's MCP session. */
-  async request(id: string) {
+  async request(id: string, command = 'unknown', args: object = { agent: claude }) {
     await this.onmessage?.({
-      data: JSON.stringify({ type: 'request', id, command: 'unknown', args: { agent: claude } })
+      data: JSON.stringify({ type: 'request', id, command, args })
     })
+  }
+
+  async cancel(id: string) {
+    await this.onmessage?.({ data: JSON.stringify({ type: 'cancel', id }) })
   }
 }
 
@@ -109,6 +113,41 @@ function pending(): Promise<unknown> {
 }
 
 describe('automation bridge calls', () => {
+  test('cancelling an open request stops its file download', async () => {
+    const response = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<AbortSignal>()
+    const waitForFile = (_url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const signal = expectDefined(init?.signal, 'file request signal')
+      signal.addEventListener('abort', () => response.reject(signal.reason), { once: true })
+      started.resolve(signal)
+      return response.promise
+    }
+    const download = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(waitForFile, { preconnect: fetch.preconnect })
+    )
+    const { bridge, socket } = openBridge()
+    const opening = socket.request('open', 'open_document', { path: '/root/the-plan.fig' })
+    try {
+      const downloadSignal = await started.promise
+      await socket.cancel('open')
+
+      expect(downloadSignal.aborted).toBe(true)
+      await opening
+      expect(socket.sent.map((message) => JSON.parse(message))).toContainEqual({
+        type: 'response',
+        id: 'open',
+        ok: false,
+        error: 'The MCP call timed out and was cancelled'
+      })
+    } finally {
+      response.reject(new Error('Download fixture released'))
+      await opening
+      bridge.disconnect()
+      socket.closed()
+      download.mockRestore()
+    }
+  })
+
   test('closing a connection cancels the calls that came over it', async () => {
     const signals: AbortSignal[] = []
     const handlers = spyOn(handlersModule, 'createAutomationCommandHandlers').mockReturnValue({

@@ -35,6 +35,7 @@ export function createDocumentChanges(editor: Editor) {
   /** The last content change, and the last one no history change accounted for. */
   let contentRevision = 0
   let outsideRevision = 0
+  let graphReplacementRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
   /** The id of the newest step when the document was saved, by which a copy finds it too. */
@@ -47,14 +48,15 @@ export function createDocumentChanges(editor: Editor) {
   /** How many changes the document already had elsewhere are being applied. */
   let adopting = 0
 
-  const dirty = computed(() => {
-    if (revision.value === savedRevision.value) return false
-    const saved = savedRevision.value
+  function changedSince(saved: number, stepId: string | undefined): boolean {
+    if (revision.value === saved) return false
     if (outsideRevision > saved) return true
     if (typingRevision > Math.max(historyRevision, saved)) return true
     if (contentRevision > Math.max(historyRevision, discardRevision, saved)) return true
-    return editor.undo.peekUndo()?.id !== savedHistory
-  })
+    return editor.undo.peekUndo()?.id !== stepId
+  }
+
+  const dirty = computed(() => changedSince(savedRevision.value, savedHistory))
 
   const changed = () => {
     revision.value++
@@ -105,7 +107,10 @@ export function createDocumentChanges(editor: Editor) {
     editor.onEditorEvent('node:deleted', contentChanged),
     editor.onEditorEvent('node:reparented', contentChanged),
     editor.onEditorEvent('node:reordered', contentChanged),
-    editor.onEditorEvent('graph:replaced', changed),
+    editor.onEditorEvent('graph:replaced', () => {
+      changed()
+      graphReplacementRevision = revision.value
+    }),
     editor.onEditorEvent('history:changed', historyChanged),
     editor.onEditorEvent('edit:discarded', editDiscarded)
   ]
@@ -123,6 +128,11 @@ export function createDocumentChanges(editor: Editor) {
 
   return {
     hasUnsavedChanges: () => dirty.value,
+    // A pending import has no saved source yet. Its installed graph is the baseline for edits.
+    hasUnsavedDocumentEdits: () =>
+      savedRevision.value < graphReplacementRevision
+        ? changedSince(graphReplacementRevision, undefined)
+        : dirty.value,
     revision: () => revision.value,
     capture,
     markSaved: (version = capture()) => {

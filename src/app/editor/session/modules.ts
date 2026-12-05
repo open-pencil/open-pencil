@@ -77,6 +77,8 @@ export function createEditorStoreModules(
     importDOMText: documentIO.importDOMText,
     fitCurrentPageToViewport: documentIO.fitCurrentPageToViewport,
     hasUnsavedChanges: documentIO.hasUnsavedChanges,
+    /** Unsaved edits to the visible graph, excluding the installation of imported layers. */
+    hasUnsavedDocumentEdits: documentIO.hasUnsavedDocumentEdits,
     renameDocument: documentIO.renameDocument,
     /** Calls back with each name the person gives the document. */
     onDocumentRenamed: documentIO.onDocumentRenamed,

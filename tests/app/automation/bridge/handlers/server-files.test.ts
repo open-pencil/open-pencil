@@ -28,8 +28,11 @@ describe('file paths in a browser go through the MCP server', () => {
     makeFigmaFromStore,
     automationFiles('ws://mcp.test', 'token')
   )
-  const requestThroughServer = (command: string, args: Record<string, unknown>) =>
-    handleThroughServer(getActiveStore(), command, args) as Promise<AutomationResponse>
+  const requestThroughServer = (
+    command: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal
+  ) => handleThroughServer(getActiveStore(), command, args, signal) as Promise<AutomationResponse>
 
   function dirtyTab() {
     const tab = createTab()
@@ -191,6 +194,37 @@ describe('file paths in a browser go through the MCP server', () => {
     expect(String(url)).toBe('http://mcp.test/files//root/my%20%231%20slots.fig')
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer token')
     expect(getActiveStore().state.documentName).toBe('my #1 slots')
+  })
+
+  test('cancels a native open waiting for the file system without creating another tab', async () => {
+    const tab = dirtyTab()
+    const original = getTabsSnapshot().map(({ id }) => id)
+    const read = Promise.withResolvers<Uint8Array>()
+    const started = Promise.withResolvers<undefined>()
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command !== 'plugin:fs|read_file') throw new Error(`Unexpected command ${command}`)
+          started.resolve(undefined)
+          return read.promise
+        }
+      }
+    })
+    const controller = new AbortController()
+    const opening = requestThroughServer(
+      'open_document',
+      { path: 'C:/fixture/delayed.fig' },
+      controller.signal
+    )
+    try {
+      await started.promise
+      controller.abort(new Error('Native open cancelled'))
+      await expect(opening).rejects.toThrow('Native open cancelled')
+      expect(getTabsSnapshot().map(({ id }) => id)).toEqual(original)
+      expect(getActiveStore()).toBe(tab.store)
+    } finally {
+      read.resolve(new Uint8Array())
+    }
   })
 
   test('opening answers with the opened document even if another tab comes to the front meanwhile', async () => {
