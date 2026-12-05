@@ -108,6 +108,96 @@ describe('a document a keeper keeps', () => {
   })
 })
 
+test('a failed Save As leaves the edited document saving to its original file', async () => {
+  const originalWrite = vi.fn()
+  const original = asDouble<FileSystemFileHandle>({
+    kind: 'file',
+    name: 'original.fig',
+    getFile: async () => asDouble<File>({ lastModified: 0 }),
+    createWritable: async () => new WritableStream<Uint8Array>({ close: originalWrite })
+  })
+  const refused = asDouble<FileSystemFileHandle>({
+    kind: 'file',
+    name: 'copy.fig',
+    createWritable: async () =>
+      new WritableStream<Uint8Array>({
+        close() {
+          throw new Error('Disk full')
+        }
+      })
+  })
+  store = createEditorStore(new SceneGraph())
+  store.setDocumentSource('original.fig', 'fig', original)
+  store.renameDocument('original')
+  store.markDocumentChanged()
+  const pick = vi.spyOn(saveTargets, 'chooseBrowserFigSaveHandle').mockResolvedValue(refused)
+  try {
+    await expect(store.saveFigFileAs()).rejects.toThrow('Disk full')
+    expect(store.state.documentName).toBe('original')
+    expect(store.getDocumentFileHandle()).toBe(original)
+    expect(store.hasUnsavedChanges()).toBe(true)
+
+    expect(await store.saveFigFile()).toBe(true)
+    expect(originalWrite).toHaveBeenCalledTimes(1)
+  } finally {
+    pick.mockRestore()
+  }
+})
+
+test('overlapping failed Save As requests restore the original document', async () => {
+  const original = asDouble<FileSystemFileHandle>({
+    name: 'Draft.fig',
+    getFile: async () => asDouble<File>({ lastModified: 0 })
+  })
+  store = createEditorStore(new SceneGraph())
+  store.setDocumentSource('Draft.fig', 'fig', original)
+  store.renameDocument('Draft')
+  store.markDocumentChanged()
+
+  const firstStarted = createDeferred<undefined>()
+  const firstWrite = createDeferred<undefined>()
+  const secondPicked = createDeferred<undefined>()
+  const first = asDouble<FileSystemFileHandle>({
+    name: 'first.fig',
+    createWritable: async () =>
+      new WritableStream<Uint8Array>({
+        close() {
+          firstStarted.resolve(undefined)
+          return firstWrite.promise
+        }
+      })
+  })
+  const second = asDouble<FileSystemFileHandle>({
+    name: 'second.fig',
+    createWritable: async () => {
+      throw new Error('Second destination is full')
+    }
+  })
+  const pick = vi
+    .spyOn(saveTargets, 'chooseBrowserFigSaveHandle')
+    .mockResolvedValueOnce(first)
+    .mockImplementationOnce(async () => {
+      secondPicked.resolve(undefined)
+      return second
+    })
+  try {
+    const firstResult = store.saveFigFileAs().catch((error: unknown) => error)
+    await firstStarted.promise
+    const secondResult = store.saveFigFileAs().catch((error: unknown) => error)
+    await secondPicked.promise
+    firstWrite.reject(new Error('First destination is full'))
+    expect(await firstResult).toMatchObject({ message: 'First destination is full' })
+    expect(await secondResult).toMatchObject({ message: 'Second destination is full' })
+
+    expect(store.state.documentName).toBe('Draft')
+    expect(store.getDocumentFileHandle()).toBe(original)
+    expect(store.hasUnsavedChanges()).toBe(true)
+  } finally {
+    firstWrite.resolve(undefined)
+    pick.mockRestore()
+  }
+})
+
 describe('a save to storage that fails', () => {
   test('leaves the file a Save As chose meanwhile as the document’s target', async () => {
     const kept: File[] = []

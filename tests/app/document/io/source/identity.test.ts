@@ -34,6 +34,10 @@ function createSaveHarness(
     state,
     version: () => 1,
     buildFigStream,
+    withSaveTarget: (plan, save) => {
+      plan()
+      return save()
+    },
     getFilePath: () => null,
     setFilePath: vi.fn(),
     getFileHandle: () => handle,
