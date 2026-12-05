@@ -1,14 +1,13 @@
-import { test, expect } from '@playwright/test'
-
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 test.describe('SkPicture scene caching', () => {
   let helper: CanvasHelper
 
   test.beforeAll(async ({ browser, baseURL }) => {
-    const page = await browser.newPage({ baseURL })
+    const page = await openPage(browser, { baseURL })
     helper = new CanvasHelper(page)
     await page.goto('/?test&no-chrome&no-rulers')
     await helper.waitForInit()

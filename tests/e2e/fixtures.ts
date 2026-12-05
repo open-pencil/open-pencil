@@ -1,7 +1,16 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import {
+  test as base,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page
+} from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { fetchTour } from '#tests/helpers/demo'
+import { blockedRequests, keepOffline } from '#tests/helpers/network/offline'
 
 /** Downloading the tour has its own budget: it runs once per worker, not inside one test. */
 const TOUR_DOWNLOAD_TIMEOUT_MS = 60_000
@@ -11,10 +20,34 @@ type WorkerFixtures = {
   tour: number[]
 }
 
-const test = base.extend<object, WorkerFixtures>({
+type TestFixtures = {
+  /** Fails a test whose request to a service outside the tests could not be answered (`keepOffline`). */
+  noOutsideRequests: undefined
+}
+
+/** How many refused requests earlier tests already reported, in this worker. */
+let reportedRequests = 0
+
+const test = base.extend<TestFixtures, WorkerFixtures>({
+  context: async ({ context }, use, testInfo) => {
+    // A real-LLM spec checks the provider itself, so it must reach it rather than a cached answer.
+    if (!testInfo.tags.includes('@real-llm')) await keepOffline(context)
+    await use(context)
+  },
+  noOutsideRequests: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright reads a fixture's dependencies from this pattern, and this one has none.
+    async ({}, use) => {
+      await use(undefined)
+      // A shared page's own setup runs before its first test; whatever it asked for counts here.
+      const refused = blockedRequests.slice(reportedRequests)
+      reportedRequests = blockedRequests.length
+      expect(refused, 'Requests to services outside the tests that failed').toEqual([])
+    },
+    { auto: true }
+  ],
   tour: [
     async ({ browser }, use) => {
-      const page = await browser.newPage()
+      const page = await openPage(browser)
       await page.goto('/?test')
       const tour = await fetchTour(page)
       await page.close()
@@ -24,6 +57,30 @@ const test = base.extend<object, WorkerFixtures>({
   ]
 })
 
+/**
+ * A browser context of a spec's own, for one that drives several at once, such as collaborators.
+ * Every context and page a spec opens itself starts here, so all of them share one setup.
+ */
+export async function openContext(
+  browser: Browser,
+  options?: BrowserContextOptions
+): Promise<BrowserContext> {
+  const context = await browser.newContext(options)
+  await keepOffline(context)
+  return context
+}
+
+/** A page of a spec's own, for one that keeps a page across its tests (`useEditorSetup`). */
+export async function openPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
+  const context = await openContext(browser, options)
+  const page = await context.newPage()
+  // Playwright may have disposed the context already, as a run ends.
+  page.once('close', () => {
+    void context.close().catch(() => undefined)
+  })
+  return page
+}
+
 export function useEditorSetup(url = '/?test') {
   let page: Page
   let canvas: CanvasHelper
@@ -31,7 +88,7 @@ export function useEditorSetup(url = '/?test') {
   test.describe.configure({ mode: 'serial' })
 
   test.beforeAll(async ({ browser }) => {
-    page = await browser.newPage()
+    page = await openPage(browser)
     await page.goto(url)
     canvas = new CanvasHelper(page)
     await canvas.waitForInit()

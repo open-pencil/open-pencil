@@ -1,4 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
 
@@ -6,7 +6,7 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
   browser,
   baseURL
 }) => {
-  const context = await browser.newContext({ baseURL })
+  const context = await openContext(browser, { baseURL })
   const page = await context.newPage()
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
@@ -60,7 +60,7 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
 })
 
 test('lists the unsaved work of a window that crashed on Home', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL })
+  const context = await openContext(browser, { baseURL })
   const crashing = await context.newPage()
   await crashing.goto('/?test')
   await new CanvasHelper(crashing).waitForInit()
@@ -102,7 +102,7 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
   browser,
   baseURL
 }) => {
-  const context = await browser.newContext({ baseURL })
+  const context = await openContext(browser, { baseURL })
   const page = await context.newPage()
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()

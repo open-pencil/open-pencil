@@ -3,6 +3,8 @@ import type { Page } from '@playwright/test'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
+import { pageModule } from '#tests/helpers/runner/browser/handle'
+
 /** A scene builder: draws on a graph's page, may take more arguments, and may return what it made. */
 type SceneBuilder = (graph: SceneGraph, pageId: string, ...args: never[]) => unknown
 
@@ -69,8 +71,8 @@ export function showView(page: Page, view: ViewportTransform) {
 
 /**
  * The builders of a scene module, run in the page on the open page's graph. `moduleURL` is the
- * module's path on the dev server, such as `/tests/helpers/canvas/blend/scene.ts`; the module is
- * imported there, so a scene draws with the page's own SceneGraph. Building clears the selection,
+ * module's path from the repository root, such as `/tests/helpers/canvas/blend/scene.ts`, which the
+ * page loads from the browser test registry, so a scene draws with the page's own SceneGraph. Building clears the selection,
  * waits for the redrawn scene to settle, and returns what the builder returned.
  */
 export function pageScene<Module>(page: () => Page, moduleURL: string) {
@@ -79,11 +81,14 @@ export function pageScene<Module>(page: () => Page, moduleURL: string) {
       name: Name,
       ...args: SceneArgs<Module[Name]>
     ): Promise<SceneResult<Module[Name]>> {
-      const built = await page().evaluate(
-        async ({ url, builder, builderArgs }) => {
+      const scenes = await pageModule<Record<string, (...args: unknown[]) => unknown>>(
+        page(),
+        moduleURL
+      )
+      const built = await scenes.evaluate(
+        async (scenes, { url, builder, builderArgs }) => {
           const store = window.openPencil?.getStore?.()
           if (!store) throw new Error('OpenPencil store not initialized')
-          const scenes: Record<string, (...args: unknown[]) => unknown> = await import(url)
           const scene = scenes[builder]
           if (!scene) throw new Error(`${url} has no scene ${builder}`)
           const built = await scene(store.graph, store.state.currentPageId, ...builderArgs)

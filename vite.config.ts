@@ -20,6 +20,7 @@ import {
   openPencilAutomationPlugin
 } from './vite/automation'
 import { bootSplashPlugin } from './vite/boot-splash'
+import { browserTestPlugin } from './vite/e2e'
 import { donationDefine } from './vite/funding'
 import { aiIconCollection } from './vite/icons'
 import { inlineScriptPlugin } from './vite/inline-script'
@@ -40,6 +41,8 @@ export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, __dirname, 'VITE_')
   // `VITE_OPENPENCIL_CLOUD=off` builds the editor without OpenPencil Cloud.
   const cloud = env.VITE_OPENPENCIL_CLOUD !== 'off'
+  // The development server the browser tests start for `*.dev-server.spec.ts`.
+  const browserTests = command === 'serve' && process.env.OPENPENCIL_BROWSER_TESTS === '1'
   await ensureBrandAssets(['web'])
   return {
     resolve: {
@@ -54,7 +57,7 @@ export default defineConfig(async ({ command, mode }) => {
         env.VITE_OPENPENCIL_OFFICIAL_CLOUD_URL ?? null
       ),
       __OPENPENCIL_LOCAL_AUTOMATION_TOKEN__: JSON.stringify(
-        automation ? localAutomationToken(command) : null
+        automation ? localAutomationToken(command, mode) : null
       ),
       __OPENPENCIL_LOCAL_AUTOMATION_URL__: JSON.stringify(automationRoute.browserURL),
       __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__: JSON.stringify(
@@ -77,7 +80,9 @@ export default defineConfig(async ({ command, mode }) => {
       openPencil({ inject: false }),
       Icons({ compiler: 'vue3', customCollections: { ai: aiIconCollection() } }),
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
-      automation ? openPencilAutomationPlugin(command, host) : undefined,
+      automation ? openPencilAutomationPlugin(command, mode, host) : undefined,
+      // The browser tests' module registry; the e2e build adds it itself (`vite/modes.ts`).
+      browserTests ? browserTestPlugin() : undefined,
       vue(),
       ...build.plugins(),
       thirdPartyNoticesPlugin(__dirname, resolve(__dirname, outDir))

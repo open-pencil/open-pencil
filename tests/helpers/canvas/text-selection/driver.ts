@@ -1,7 +1,8 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { StyleRun } from '@open-pencil/scene-graph'
 
+import { expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { loadSceneFonts, pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import type * as TextSelectionScenes from '#tests/helpers/canvas/text-selection/scene'

@@ -1,6 +1,6 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test, useEditorSetup, openContext } from '#tests/e2e/fixtures'
 const editor = useEditorSetup('/?test')
 
 test('layers panel resize increases width', async () => {
@@ -107,7 +107,7 @@ test('the properties panel reopens at one width on a narrow and a wide window', 
   browser,
   baseURL
 }) => {
-  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
+  const context = await openContext(browser, { baseURL, viewport: { width: 1280, height: 900 } })
   try {
     const page = await context.newPage()
     const panel = page.getByTestId('properties-panel')

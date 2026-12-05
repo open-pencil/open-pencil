@@ -1,13 +1,13 @@
 import type * as AppTabs from '@/app/tabs'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetup('/?test')
 
 test('shows preparation status in an inactive tab without covering the active canvas', async () => {
-  await editor.page.evaluate(async () => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+  const tabsModule = await pageModule<typeof AppTabs>(editor.page, '/src/app/tabs/index.ts')
+  await tabsModule.evaluate(async (tabs) => {
     const first = tabs.getActiveStore()
     first.state.documentName = 'Preparing file'
     tabs.createTab()
