@@ -153,7 +153,8 @@ function mergeSelections(previous: SelectionChange, next: SelectionChange): Sele
   if (typeof previous === 'string' || typeof next === 'string') {
     return previous === next ? previous : null
   }
-  return { before: previous.before, after: next.after }
+  if (previous.canvasRootId !== next.canvasRootId) return null
+  return { ...previous, after: next.after }
 }
 
 /** A step of one document change. */

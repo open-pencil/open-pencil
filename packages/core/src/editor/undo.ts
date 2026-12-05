@@ -15,6 +15,7 @@ import {
   recordLayerStates,
   recordEditAsync as recordEditAsyncIn,
   type AsyncRecordEditOptions,
+  type RecordMadeEditOptions,
   type RecordEditOptions
 } from './history/edit'
 import { pushPositionUndo } from './history/position'
@@ -59,7 +60,9 @@ export function pushCreatedSubtreesUndo(
   ctx: EditorContext,
   label: string,
   rootIds: string[],
-  previousSelection: Set<string>
+  previousSelection: Set<string>,
+  canvasRootId?: string,
+  options?: Pick<RecordMadeEditOptions, 'ownStep' | 'pageId'>
 ) {
   const created: string[] = []
   const parents = new Map<string, SceneNode>()
@@ -73,7 +76,15 @@ export function pushCreatedSubtreesUndo(
   }
   recordLayerStates(
     ctx,
-    { label, selection: { before: [...previousSelection], after: [...rootIds] } },
+    {
+      ...options,
+      label,
+      selection: {
+        before: [...previousSelection],
+        after: [...rootIds],
+        ...(canvasRootId ? { canvasRootId } : {})
+      }
+    },
     parents,
     created
   )

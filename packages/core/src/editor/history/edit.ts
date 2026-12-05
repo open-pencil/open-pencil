@@ -32,7 +32,11 @@ export interface RecordEditOptions {
    * the edit and what it left selected (`restore`), as Figma does after Group or Ungroup; `before`
    * names what undo selects instead, as a layer the edit removes, and redo selects what it left.
    */
-  selection?: 'clear' | 'keep' | 'restore' | { before: readonly string[] }
+  selection?:
+    | 'clear'
+    | 'keep'
+    | 'restore'
+    | { before: readonly string[]; after?: readonly string[]; canvasRootId?: string }
   /**
    * Records the step on its own, settling any batch first, rather than as part of an open batch.
    * An edit that finishes after an await needs this: a batch open by then belongs to another
@@ -73,8 +77,15 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
     typeof requested === 'string' ? [...ctx.state.selectedIds] : [...requested.before]
   const graph = ctx.graph
   const finish = captureDocumentChange(graph, pageId)
-  const selection = (): SelectionChange =>
-    policy === 'restore' ? { before: selectedBefore, after: [...ctx.state.selectedIds] } : policy
+  const selection = (): SelectionChange => {
+    if (policy !== 'restore') return policy
+    const explicit = typeof requested === 'object' ? requested : undefined
+    return {
+      before: selectedBefore,
+      after: [...(explicit?.after ?? ctx.state.selectedIds)],
+      ...(explicit?.canvasRootId ? { canvasRootId: explicit.canvasRootId } : {})
+    }
+  }
   /** Ends the edit; true when it left no step, rolled back or changing nothing. */
   return (failed: boolean): boolean => {
     const change = finish()
@@ -190,6 +201,8 @@ export async function recordEditAsync<T>(
 
 export interface RecordMadeEditOptions {
   label: string
+  /** The page the edit was made from, if it finished while a different page was shown. */
+  pageId?: string
   /** What undo and redo select; `keep` by default, as an edit made by dragging leaves it. */
   selection?: SelectionChange
   coalesceKey?: string
@@ -198,6 +211,8 @@ export interface RecordMadeEditOptions {
    * editor makes in response to a step do (`UndoManager.extendLastStep`).
    */
   joinLastStep?: boolean
+  /** An asynchronous edit records separately from a batch that opened while it was waiting. */
+  ownStep?: boolean
 }
 
 /**
@@ -218,7 +233,8 @@ export function recordMadeChange(
     options.coalesceKey
   )
   if (options.joinLastStep) return ctx.undo.extendLastStep(entry)
-  ctx.undo.push(entry)
+  if (options.ownStep) ctx.undo.pushStep(entry)
+  else ctx.undo.push(entry)
   return true
 }
 
@@ -242,6 +258,7 @@ export function recordLayerStates(
   previous: ReadonlyMap<string, SceneNode>,
   createdIds: Iterable<string> = []
 ): boolean {
-  const change = documentChangeFromStates(ctx.graph, ctx.state.currentPageId, previous, createdIds)
+  const pageId = options.pageId ?? ctx.state.currentPageId
+  const change = documentChangeFromStates(ctx.graph, pageId, previous, createdIds)
   return recordMadeChange(ctx, options, change)
 }
