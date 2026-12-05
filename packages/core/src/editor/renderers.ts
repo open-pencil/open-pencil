@@ -2,7 +2,12 @@ import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import { installTextBaselineMeasurer, installTextMeasurer, type TextMeasurer } from '#core/layout'
+import {
+  installTextBaselineMeasurer,
+  installTextMeasurer,
+  type TextMeasurer,
+  withTextMeasurer
+} from '#core/layout/text-measurement'
 import { TextEditor } from '#core/text/editor'
 import { installTextInkMeasurer } from '#core/text/ink'
 
@@ -28,7 +33,7 @@ export function createCanvasRenderers(
   let current: SkiaRenderer | null = null
   const renderers = new Set<SkiaRenderer>()
   let textEditor: TextEditor | null = null
-  let uninstallTextMeasurer: (() => void) | null = null
+  let textMeasurer: { measure: TextMeasurer; release: () => void } | null = null
   let uninstallTextInkMeasurer: (() => void) | null = null
   let uninstallTextBaselineMeasurer: (() => void) | null = null
 
@@ -38,14 +43,14 @@ export function createCanvasRenderers(
     const first = renderers.size === 0
     renderers.add(renderer)
     textEditor ??= new TextEditor(canvasKit)
-    uninstallTextMeasurer?.()
+    textMeasurer?.release()
+    textMeasurer = null
     // Measures with the editor's current renderer, which removing this one falls back from.
-    uninstallTextMeasurer =
-      typeof renderer.measureTextNode === 'function'
-        ? installTextMeasurer((node, maxWidth) =>
-            current ? measureText(current, node, maxWidth) : null
-          )
-        : null
+    if (typeof renderer.measureTextNode === 'function') {
+      const measure: TextMeasurer = (node, maxWidth) =>
+        current ? measureText(current, node, maxWidth) : null
+      textMeasurer = { measure, release: installTextMeasurer(measure) }
+    }
     uninstallTextInkMeasurer?.()
     uninstallTextInkMeasurer =
       typeof renderer.measureTextInk === 'function'
@@ -60,8 +65,8 @@ export function createCanvasRenderers(
   }
 
   function releaseTextMeasurer() {
-    uninstallTextMeasurer?.()
-    uninstallTextMeasurer = null
+    textMeasurer?.release()
+    textMeasurer = null
     uninstallTextInkMeasurer?.()
     uninstallTextInkMeasurer = null
     uninstallTextBaselineMeasurer?.()
@@ -76,12 +81,18 @@ export function createCanvasRenderers(
     if (renderers.size === 0) releaseTextMeasurer()
   }
 
+  /** Use this editor's renderer for a synchronous layout, even if another canvas attached later. */
+  function withTextMeasurement<T>(layout: () => T): T {
+    return textMeasurer ? withTextMeasurer(textMeasurer.measure, layout) : layout()
+  }
+
   return {
     /** Every attached renderer, live: the set itself, not a copy. */
     renderers,
     getCk: () => ck,
     getRenderer: () => current,
     getTextEditor: () => textEditor,
+    withTextMeasurement,
     setCanvasKit,
     removeCanvasRenderer,
     releaseTextMeasurer
