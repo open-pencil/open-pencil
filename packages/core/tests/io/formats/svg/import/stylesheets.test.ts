@@ -86,6 +86,25 @@ describe('SVG import applies the SVG’s own stylesheets', async () => {
     expect(imported.heavy).toMatchObject({ weight: 700 })
   })
 
+  test('places a text anchor using the direction a rule sets over its attribute', () => {
+    const graph = new SceneGraph()
+    const root = createSVGNodes(
+      graph,
+      graph.getPages()[0].id,
+      `<svg width="200" height="80">
+      <style>.rtl { direction: rtl } :where(.centered) { text-anchor: middle }</style>
+      <text class="rtl" direction="ltr" text-anchor="end" x="150" y="25">Label</text>
+      <text class="rtl centered" text-anchor="end" x="150" y="65">Centered</text>
+    </svg>`
+    )
+    if (!root) throw new Error('Nothing imported')
+    const [text, centered] = graph.getChildren(root.id)
+
+    expect(text).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'LEFT', x: 150 })
+    expect(centered).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'CENTER' })
+    expect(centered && centered.x + centered.width / 2).toBeCloseTo(150)
+  })
+
   test('replaces an attribute with a rule equal to what the element inherits or starts from', () => {
     const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10">
       <style>.red { fill: #FF0000 } .solid { opacity: 1 } .shown { display: inline }</style>

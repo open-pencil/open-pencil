@@ -10,6 +10,12 @@ import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { artworkColor, SVG_STYLE_PROPERTIES, withComputedPaint } from './computed'
 
+// The engine computes CSS text-anchor but misses its SVG presentation attribute. Give the
+// attribute zero specificity and put its rules before the SVG's own stylesheets.
+const TEXT_ANCHOR_HINTS = ['start', 'middle', 'end', 'initial']
+  .map((value) => `:where([text-anchor~="${value}" i]) { text-anchor: ${value} }`)
+  .join('\n')
+
 function isStylesheet(element: Element): boolean {
   return element.localName === 'style'
 }
@@ -85,7 +91,11 @@ export function withStylesheetStyles(markup: string, engine: HTMLEngine): string
     ),
     children: [designElement(root)]
   }
-  const page = computeStylesSync(engine, { type: 'document', children: [wrapper] })
+  const page = computeStylesSync(
+    engine,
+    { type: 'document', children: [wrapper] },
+    TEXT_ANCHOR_HINTS
+  )
   const around = page.children.at(0)
   const svg =
     around?.type === 'element'

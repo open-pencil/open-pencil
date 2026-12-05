@@ -108,6 +108,7 @@ export interface SVGTextPiece {
   /** The baseline origin, in the text element's own coordinates. */
   x: number
   y: number
+  direction?: 'ltr' | 'rtl'
   anchor: 'start' | 'middle' | 'end'
   runs: SVGTextRun[]
 }
