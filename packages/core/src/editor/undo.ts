@@ -59,7 +59,8 @@ export function pushCreatedSubtreesUndo(
   ctx: EditorContext,
   label: string,
   rootIds: string[],
-  previousSelection: Set<string>
+  previousSelection: Set<string>,
+  canvasRootId?: string
 ) {
   const created: string[] = []
   const parents = new Map<string, SceneNode>()
@@ -73,7 +74,14 @@ export function pushCreatedSubtreesUndo(
   }
   recordLayerStates(
     ctx,
-    { label, selection: { before: [...previousSelection], after: [...rootIds] } },
+    {
+      label,
+      selection: {
+        before: [...previousSelection],
+        after: [...rootIds],
+        ...(canvasRootId ? { canvasRootId } : {})
+      }
+    },
     parents,
     created
   )

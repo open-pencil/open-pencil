@@ -123,8 +123,13 @@ export function createClipboardActions(ctx: EditorContext) {
   }
 
   /** Records layers already created as a paste of its own, selecting them. */
-  function pushCreatedNodesUndo(created: string[], prevSelection: Set<string>, label = 'Paste') {
-    pushCreatedSubtreesUndo(ctx, label, created, prevSelection)
+  function pushCreatedNodesUndo(
+    created: string[],
+    prevSelection: Set<string>,
+    label = 'Paste',
+    canvasRootId?: string
+  ) {
+    pushCreatedSubtreesUndo(ctx, label, created, prevSelection, canvasRootId)
   }
 
   async function pasteSnapshot(

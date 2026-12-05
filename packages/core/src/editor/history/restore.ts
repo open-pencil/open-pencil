@@ -9,6 +9,7 @@ import type {
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
 
 import type { EditorContext } from '#core/editor/types'
+import { canvasRootId } from '#core/editor/views'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -440,9 +441,21 @@ export function restoreDocumentChange(
   // A binding brought back resolves against its variable as it is now, not as it was.
   const subtrees = rebound(change)
   if (subtrees.length > 0) reconcileVariableLayouts(ctx.graph, { subtrees })
-  if (pageIds.has(ctx.state.currentPageId)) {
+  const selectionRoot = typeof selection === 'object' ? selection.canvasRootId : undefined
+  if (
+    pageIds.has(ctx.state.currentPageId) &&
+    (!selectionRoot || selectionRoot === canvasRootId(ctx.graph, ctx.state))
+  ) {
     const selected = selectedAfterReplay(ctx, selection, side)
-    ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
+    ctx.setSelectedIds(
+      new Set(
+        [...selected].filter(
+          (id) =>
+            ctx.graph.getNode(id) &&
+            (!selectionRoot || id === selectionRoot || ctx.graph.isDescendant(id, selectionRoot))
+        )
+      )
+    )
     ctx.state.hoveredNodeId = null
   }
   ctx.requestRender()

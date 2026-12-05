@@ -49,7 +49,8 @@ type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset
 type PushCreatedNodesUndo = (
   created: string[],
   previousSelection: Set<string>,
-  label?: string
+  label?: string,
+  canvasRootId?: string
 ) => void
 
 export function createClipboardAssetActions(
@@ -125,7 +126,12 @@ export function createClipboardAssetActions(
   }
 
   function assetDestination() {
-    return { parentId: resolvePasteTarget(ctx), pageId: ctx.state.currentPageId }
+    return {
+      parentId: resolvePasteTarget(ctx),
+      pageId: ctx.state.currentPageId,
+      rootId: canvasRootId(ctx.graph, ctx.state),
+      selection: new Set(ctx.state.selectedIds)
+    }
   }
 
   function placeAssets(
@@ -133,13 +139,14 @@ export function createClipboardAssetActions(
     cx: number,
     cy: number,
     label: string,
-    { parentId, pageId } = assetDestination()
+    { parentId, pageId, rootId, selection } = assetDestination()
   ): boolean {
     if (prepared.length === 0) return false
 
-    const root = canvasRootId(ctx.graph, ctx.state)
-    const selectCreated = parentId === root || ctx.graph.isDescendant(parentId, root)
-    const previousSelection = new Set(selectCreated ? ctx.state.selectedIds : [])
+    const selectCreated =
+      canvasRootId(ctx.graph, ctx.state) === rootId &&
+      (parentId === rootId || ctx.graph.isDescendant(parentId, rootId))
+    const previousSelection = selectCreated ? new Set(ctx.state.selectedIds) : selection
     const center = parentLocalPoint(ctx, parentId, cx, cy)
     const totalWidth = sumBy(prepared, (asset) => asset.width) + ASSET_GAP * (prepared.length - 1)
     const maxHeight = maxOf(prepared.map((asset) => asset.height))
@@ -168,7 +175,7 @@ export function createClipboardAssetActions(
     if (created.length === 0) return false
     computeAllLayouts(ctx.graph, pageId)
     if (selectCreated) ctx.setSelectedIds(new Set(created))
-    pushCreatedNodesUndo(created, previousSelection, label)
+    pushCreatedNodesUndo(created, previousSelection, label, rootId)
     ctx.requestRender()
     return true
   }

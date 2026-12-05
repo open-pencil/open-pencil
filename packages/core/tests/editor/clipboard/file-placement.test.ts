@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createDocumentGraph, createEditor } from '@open-pencil/core'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 function svgFile(name = 'mark.svg', width = 40, height = 20) {
   return new File(
@@ -107,6 +108,46 @@ describe('dropped file placement', () => {
     editor.redoAction()
     const [artwork] = editor.graph.getChildren(original)
     expect(artwork.name).toBe('mark')
+    expect([...editor.state.selectedIds]).toEqual([artwork.id])
+  })
+
+  test('replays delayed slide placement without changing another slide selection', async () => {
+    const editor = createEditor()
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const original = expectDefined(editor.state.focusedSlideId)
+    const other = expectDefined(editor.addSlide(original))
+    const originalLayer = editor.graph.createNode('RECTANGLE', original, { name: 'On original' })
+    const otherLayer = editor.graph.createNode('RECTANGLE', other, { name: 'On other' })
+    editor.focusSlide(original)
+    editor.select([originalLayer.id])
+    editor.undo.clear()
+    const { file, finishRead } = deferredSVG()
+
+    const placement = editor.placeFiles([file], 200, 100)
+    editor.focusSlide(other)
+    editor.select([otherLayer.id])
+    finishRead()
+
+    expect(await placement).toBe(true)
+    expect(editor.graph.getChildren(original).map((node) => node.name)).toEqual([
+      'On original',
+      'mark'
+    ])
+    expect([...editor.state.selectedIds]).toEqual([otherLayer.id])
+
+    editor.undoAction()
+    expect(editor.graph.getChildren(original).map((node) => node.name)).toEqual(['On original'])
+    expect([...editor.state.selectedIds]).toEqual([otherLayer.id])
+    editor.redoAction()
+    expect([...editor.state.selectedIds]).toEqual([otherLayer.id])
+
+    editor.focusSlide(original)
+    editor.undoAction()
+    expect([...editor.state.selectedIds]).toEqual([originalLayer.id])
+    editor.redoAction()
+    const artwork = expectDefined(
+      editor.graph.getChildren(original).find((node) => node.name === 'mark')
+    )
     expect([...editor.state.selectedIds]).toEqual([artwork.id])
   })
 

@@ -3,20 +3,18 @@ import { useFileDialog } from '@vueuse/core'
 import type { Editor } from '@open-pencil/core'
 import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { errorMessage } from '@open-pencil/std/errors'
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
+import { reportPlacementFailure } from '@/app/document/io/place-error'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
-import { notificationMessages } from '@/app/i18n/notifications'
 import {
   DOM_DOCUMENT_EXTENSIONS,
   isDOMDocumentFile,
   isMarkdownFile,
   MARKDOWN_EXTENSIONS
 } from '@/app/shell/menu/files'
-import { toast } from '@/app/shell/ui'
 import { showsDocument } from '@/app/tabs'
 
 /** The space between specs placed together from several Markdown files. */
@@ -35,7 +33,7 @@ export async function placeFiles(
   const shown = filterCanvasFiles(files)
   if (shown.length > 0) {
     await editor.placeFiles(shown, point.x, point.y).catch((error: unknown) => {
-      reportFailure(shown.map((file) => file.name).join(', '), error)
+      reportPlacementFailure(shown.map((file) => file.name).join(', '), error)
     })
   }
   // Each page on its own, so one that cannot be read is reported and the rest still land.
@@ -43,7 +41,7 @@ export async function placeFiles(
     try {
       await pasteHTMLAsLayers(editor, await page.text(), point)
     } catch (error) {
-      reportFailure(page.name, error)
+      reportPlacementFailure(page.name, error)
     }
   }
   // Markdown becomes a spec named after its file, the first with its top-left at the point and
@@ -61,15 +59,9 @@ export async function placeFiles(
       )
       x += spec.width + PLACED_SPEC_GAP
     } catch (error) {
-      reportFailure(file.name, error)
+      reportPlacementFailure(file.name, error)
     }
   }
-}
-
-function reportFailure(name: string, error: unknown): void {
-  console.error(`Failed to place ${name}:`, error)
-  const detail = errorMessage(error)
-  toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
 }
 
 /** What File → Place… offers: the images and SVG the canvas places, HTML pages, and Markdown. */

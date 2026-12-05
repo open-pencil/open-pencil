@@ -32,6 +32,7 @@ import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { autoLayoutValueAnchor, type AutoLayoutValueField } from '@open-pencil/vue/shared/input'
 
 import { useAIChat } from '@/app/ai/chat/use'
+import { reportPlacementFailure } from '@/app/document/io/place-error'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
@@ -222,7 +223,7 @@ useTextEdit(canvasRef, store, {
   isEnabled: () => isActivePane.value,
   addLink: requestTextLink
 })
-const { isDraggingOver } = useCanvasDrop(canvasRef, store, activatePane)
+const { isDraggingOver } = useCanvasDrop(canvasRef, store, activatePane, reportPlacementFailure)
 
 const valueFieldIcons = {
   paddingTop: IconLucidePanelTop,
