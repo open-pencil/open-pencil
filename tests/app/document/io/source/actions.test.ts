@@ -276,6 +276,68 @@ function refusedBrowserFile() {
   })
 }
 
+test('closing a document stops destination writes queued behind Save As', async () => {
+  const started = createDeferred<undefined>()
+  const blocked = createDeferred<undefined>()
+  const originalWrite = vi.fn(async () => new WritableStream<Uint8Array>())
+  const original = asDouble<FileSystemFileHandle>({
+    name: 'Original.fig',
+    getFile: async () => new File([], 'Original.fig'),
+    createWritable: originalWrite
+  })
+  const copy = asDouble<FileSystemFileHandle>({
+    name: 'Copy.fig',
+    getFile: async () => new File([], 'Copy.fig'),
+    createWritable: async () => {
+      started.resolve(undefined)
+      await blocked.promise
+      throw new Error('Disk full')
+    }
+  })
+  const secondPick = asDouble<FileSystemFileHandle>({
+    name: 'Second.fig',
+    getFile: async () => new File([], 'Second.fig'),
+    createWritable: async () => new WritableStream<Uint8Array>()
+  })
+  store = createEditorStore(new SceneGraph())
+  store.setDocumentSource('Original.fig', 'fig', original)
+  const picker = vi
+    .spyOn(saveTargets, 'chooseBrowserFigSaveHandle')
+    .mockResolvedValueOnce(copy)
+    .mockResolvedValueOnce(secondPick)
+  const build = vi
+    .spyOn(fig, 'exportFigFileStream')
+    .mockImplementation(
+      async () => new ReadableStream({ start: (controller) => controller.close() })
+    )
+  const upload = vi
+    .spyOn(storageSync, 'persistStorageCanvasLocally')
+    .mockResolvedValue({ revision: 1 })
+
+  try {
+    const first = store.saveFigFileAs().catch((error: unknown) => error)
+    await started.promise
+    const waiting = Promise.all([
+      store.saveFigFile(),
+      store.saveFigFileAs(),
+      store.saveFigFileToStorage(CLOUD)
+    ])
+    await Bun.sleep(0)
+    store.dispose()
+    blocked.resolve(undefined)
+    expect(await first).toMatchObject({ message: 'Disk full' })
+    expect(await waiting).toEqual([false, false, false])
+    expect(build).toHaveBeenCalledTimes(1)
+    expect(originalWrite).not.toHaveBeenCalled()
+    expect(upload).not.toHaveBeenCalled()
+  } finally {
+    blocked.resolve(undefined)
+    build.mockRestore()
+    picker.mockRestore()
+    upload.mockRestore()
+  }
+})
+
 test('keeps a successful first download when recovery cleanup fails', async () => {
   store = createEditorStore(new SceneGraph())
   store.markDocumentChanged()

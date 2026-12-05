@@ -74,6 +74,10 @@ export function createDocumentSourceActions({
   const saveTargets = createMutex()
   let disposed = false
 
+  function runSave<T>(save: () => Promise<T> | T): Promise<T | false> {
+    return saveTargets.run(() => (disposed ? false : save()))
+  }
+
   /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
   async function saveAndTrack(save: () => Promise<boolean>) {
     const revision = changes.capture()
@@ -140,11 +144,15 @@ export function createDocumentSourceActions({
     autosaves: () => hasWritableSource() && state.autosaveEnabled
   })
 
-  const { saveFigFileInPlace, saveFigFileAs, writeFile } = createSaveActions({
+  const {
+    saveFigFileInPlace,
+    saveFigFileAs: pickAndSaveFigFile,
+    writeFile
+  } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
-    runSave: (save) => saveTargets.run(save),
+    runSave,
     withSaveTarget,
     getFilePath,
     setFilePath,
@@ -165,7 +173,7 @@ export function createDocumentSourceActions({
       return renderer ? draw(editor.graph, renderer, state.currentPageId) : null
     },
     startWatchingFile: () => {
-      void startWatchingFile()
+      if (!disposed) void startWatchingFile()
     },
     onWriteSuccess: (version) => {
       recacheRecentCover(version)
@@ -313,6 +321,7 @@ export function createDocumentSourceActions({
     const planned = currentTarget()
     const plannedName = state.documentName
     const restore = (error?: unknown) => {
+      if (disposed) return
       // A first picked file remains available for retry if the browser can write to it.
       if (!restorePrevious && !isFileWriteRefused(error)) return
       const now = currentTarget()
@@ -353,19 +362,23 @@ export function createDocumentSourceActions({
   }
 
   async function saveFigFile(): Promise<boolean> {
-    const saved = await saveTargets.run(() =>
+    const saved = await runSave(() =>
       hasWritableSource() || getDownloadName() ? saveAndTrack(saveFigFileInPlace) : null
     )
     return saved ?? saveFigFileAs()
+  }
+
+  async function saveFigFileAs(): Promise<boolean> {
+    return disposed ? false : pickAndSaveFigFile()
   }
 
   async function saveToNewTarget(planTarget: () => void, onSaved: () => void): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
     try {
-      return await saveTargets.run(async () => {
+      return await runSave(async () => {
         const saved = await withSaveTarget(planTarget, saveFigFileInPlace)
-        if (saved) onSaved()
+        if (saved && !disposed) onSaved()
         return saved
       })
     } finally {
