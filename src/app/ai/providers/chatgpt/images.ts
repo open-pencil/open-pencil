@@ -44,8 +44,8 @@ export interface ChatGPTImageGenerationOptions {
   fetch?: FetchFunction
 }
 
-/** The plan that cannot generate; it is refused here, before the backend counts a request. */
-const FREE_PLAN = 'free'
+/** The plan that cannot generate; it is refused before the backend counts a request. */
+export const FREE_PLAN = 'free'
 const SIGN_IN_EXPIRED = new ChatGPTSignInExpiredError().message
 
 const imageResponseSchema = v.looseObject({

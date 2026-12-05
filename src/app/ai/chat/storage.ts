@@ -4,7 +4,9 @@ import { computed, ref, watch } from 'vue'
 import { providerKind } from '@open-pencil/core/constants'
 
 import { refreshImageGenerationProvider } from '@/app/ai/image-generation'
+import { refreshImageGenerationAvailability } from '@/app/ai/image-generation/availability'
 import {
+  aiModelSettings,
   designCustomAPIType,
   designCustomBaseURL,
   designCustomModelID,
@@ -170,6 +172,19 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
         modelCredentialRevision.value
       ] as const,
     () => void refreshImageGenerationProvider(designModelConnection.value ?? null),
+    { immediate: true }
+  )
+  // The views of the capability read every ChatGPT connection's sign-in, whichever role it has.
+  watch(
+    () =>
+      [
+        aiModelSettings.value.connections
+          .filter((connection) => connection.providerID === 'chatgpt')
+          .map((connection) => connection.id)
+          .join('\0'),
+        modelCredentialRevision.value
+      ] as const,
+    () => void refreshImageGenerationAvailability(aiModelSettings.value.connections),
     { immediate: true }
   )
 }

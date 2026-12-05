@@ -31,3 +31,10 @@ export function freshInstallModelSettings(): AIModelSettings {
     assignments: { design: 'model-default', review: 'design', fast: 'design', vision: null }
   }
 }
+
+/** A fresh install's settings with its one Design model on a ChatGPT sign-in. */
+export function chatGPTDesignModelSettings(): AIModelSettings {
+  const settings = freshInstallModelSettings()
+  settings.connections[0].providerID = 'chatgpt'
+  return settings
+}

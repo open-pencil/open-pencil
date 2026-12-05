@@ -5,22 +5,35 @@ import {
   resolveModelConnectionAPIKey
 } from '@/app/ai/models/runtime'
 import type { AIModelConnection } from '@/app/ai/models/types'
-import { parseChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
+import {
+  parseChatGPTCredential,
+  type ChatGPTCredential
+} from '@/app/ai/providers/chatgpt/credential'
 import { chatGPTImageGeneration, imageGenerationFetch } from '@/app/ai/providers/chatgpt/images'
+
+/** Reads a model connection's stored credential. */
+export type ReadCredential = (connectionId: string) => Promise<string | null>
+
+/** The stored sign-in of a ChatGPT connection; null for any other provider or without one. */
+export async function chatGPTSignIn(
+  connection: Pick<AIModelConnection, 'id' | 'providerID'>,
+  readCredential: ReadCredential = resolveModelConnectionAPIKey
+): Promise<ChatGPTCredential | null> {
+  if (connection.providerID !== 'chatgpt') return null
+  const stored = await readCredential(connection.id)
+  return stored ? parseChatGPTCredential(stored) : null
+}
 
 /**
  * Where `generate_image` goes: the Design model's ChatGPT sign-in, when the Design model is a
  * ChatGPT model and its sign-in is still there; otherwise nowhere.
  */
-type ReadCredential = (connectionId: string) => Promise<string | null>
-
 export async function imageGenerationProvider(
   connection: Pick<AIModelConnection, 'id' | 'providerID'> | null,
-  readCredential: ReadCredential = resolveModelConnectionAPIKey
+  readCredential?: ReadCredential
 ): Promise<ImageGenerationProvider | null> {
-  if (connection?.providerID !== 'chatgpt') return null
-  const stored = await readCredential(connection.id)
-  const credential = stored ? parseChatGPTCredential(stored) : null
+  if (!connection) return null
+  const credential = await chatGPTSignIn(connection, readCredential)
   if (!credential) return null
   const store = modelConnectionCredentialStore(connection.id)
   return chatGPTImageGeneration(credential, { store, fetch: imageGenerationFetch() })
