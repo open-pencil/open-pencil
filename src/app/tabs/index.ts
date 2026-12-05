@@ -38,6 +38,7 @@ export {
   createDocumentTabWith,
   createHomeTab,
   createTab,
+  documentStores,
   ensureHomeTab,
   getActiveStore,
   getActiveTabId,

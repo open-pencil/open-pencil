@@ -18,6 +18,13 @@ import { useLibraryService } from '@/app/libraries'
 import { libraryManagerOpen, libraryManagerSection } from '@/app/libraries/manager'
 import { watchLibraryUpdatesOnOpen } from '@/app/libraries/notice'
 import { offerCrashReports } from '@/app/reports/crash'
+import {
+  forgetFrozenSession,
+  rememberFrozenSession,
+  restoreDiscardedSession
+} from '@/app/shell/memory/discard'
+import { followMemoryPressure, whenMemoryShort } from '@/app/shell/memory/pressure'
+import { releaseRebuildableMemory } from '@/app/shell/memory/release'
 import { commitFocusedField } from '@/app/shell/menu/save-actions'
 import { leaveTab } from '@/app/shell/tab-leave'
 import { useAppTheme } from '@/app/shell/theme'
@@ -27,7 +34,7 @@ import { scheduleStartupUpdateCheck } from '@/app/shell/updater/check'
 import { useWebUpdates } from '@/app/shell/updater/web'
 import { openSaveTo } from '@/app/storage/save-to/session'
 import { kickSyncEngine } from '@/app/storage/sync'
-import { activeTab, prepareForReload } from '@/app/tabs'
+import { activeTab, documentStores, prepareForReload } from '@/app/tabs'
 import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
@@ -63,6 +70,21 @@ startRecoverySession()
 // The tab left commits what is typed and closes what floats over the page, before another tab's
 // workspace replaces it.
 watch(() => activeTab.value?.id, leaveTab, { flush: 'sync' })
+// Memory the system runs short of goes back from what the open documents can rebuild.
+followMemoryPressure()
+onScopeDispose(whenMemoryShort(() => releaseRebuildableMemory(documentStores())))
+// Before the browser freezes the page in the back, which it may then discard without telling it:
+// what can be rebuilt goes, so the page weighs less, and unsaved edits are copied for recovery.
+useEventListener(document, 'freeze', () => {
+  releaseRebuildableMemory(documentStores())
+  rememberFrozenSession()
+  void prepareForReload()
+})
+useEventListener(document, 'resume', forgetFrozenSession)
+// A page the browser discarded comes back with the unsaved work it froze with.
+void restoreDiscardedSession().catch((error: unknown) => {
+  console.warn('[Memory] Could not reopen the work of a discarded page', error)
+})
 useEventListener(window, 'pagehide', () => {
   // A field still being typed in, such as a slide's notes, writes what it shows first.
   commitFocusedField()
