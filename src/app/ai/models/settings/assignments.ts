@@ -2,10 +2,31 @@ import type { Ref } from 'vue'
 
 import {
   aiModelSettings,
+  isDesignModelProfile,
   modelProfile,
   setModelRoleAssignment,
+  type AIModelProfile,
   type AIModelRole
 } from '@/app/ai/models'
+
+/**
+ * A model added while the Design agent's own cannot run, such as the placeholder that still needs
+ * a key, takes over the Design agent when it can run itself, so the chat works without a second
+ * trip to the assignments; one that cannot run either leaves the assignment as it was. `runs`
+ * says whether the Design agent's model, as assigned now, can run.
+ */
+export function takeOverDesignAgent(profile: AIModelProfile, runs: () => boolean): void {
+  if (runs() || !isDesignModelProfile(profile)) return
+  const { design, vision } = aiModelSettings.value.assignments
+  setModelRoleAssignment('design', profile.id)
+  if (!runs()) {
+    setModelRoleAssignment('design', design)
+    return
+  }
+  // Images go to the new model too, as when it is first assigned in setup.
+  if (vision === null && profile.capabilities.includes('vision'))
+    setModelRoleAssignment('vision', 'design')
+}
 
 export function useModelRoleAssignments(
   ai: Readonly<Ref<{ modelRoleUseDesign: string; noModel: string }>>

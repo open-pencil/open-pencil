@@ -5,7 +5,7 @@ import type { Ref } from 'vue'
 
 import type { AIProviderID } from '@open-pencil/core/constants'
 
-import { refreshAIProviderStatus } from '@/app/ai/chat/storage'
+import { isConfigured, refreshAIProviderStatus } from '@/app/ai/chat/storage'
 import {
   canRemoveModelProfile,
   createModelProfileDraft,
@@ -15,6 +15,7 @@ import {
   saveModelProfileDraft,
   setModelConnectionAPIKey
 } from '@/app/ai/models'
+import { takeOverDesignAgent } from '@/app/ai/models/settings/assignments'
 import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 
@@ -107,6 +108,7 @@ export function useModelProfileEditor({ profileId, keyInput, labels: ai }: Profi
     try {
       applyKnownModelMetadata()
       if (!draft.name.trim()) draft.name = modelDisplayName.value || providerDisplayName.value
+      const adding = !draft.profileId
       const profile = saveModelProfileDraft(draft)
       persisted = true
       // A credential failure must not create another profile on retry.
@@ -117,6 +119,7 @@ export function useModelProfileEditor({ profileId, keyInput, labels: ai }: Profi
         await refreshAIProviderStatus()
         keyInput.value = ''
       }
+      if (adding) takeOverDesignAgent(profile, () => isConfigured.value)
       saveResult.value = 'saved'
       return 'saved'
     } catch (reason) {
