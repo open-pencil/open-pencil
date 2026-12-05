@@ -104,7 +104,7 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     if (command === 'open_document' || command === 'create_document') {
       const response =
         command === 'open_document'
-          ? await handleOpenFile(rawArgs)
+          ? await handleOpenFile(rawArgs, signal)
           : await handleNewDocument(rawArgs)
       rememberSessionDocument(session, response.target)
       return response

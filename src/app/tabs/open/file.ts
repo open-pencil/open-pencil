@@ -4,6 +4,7 @@ import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
+import { abortReason, untilAborted } from '@open-pencil/std/timing'
 import { nextFrame } from '@open-pencil/vue/shared/frame'
 
 import { documentAssetReader } from '@/app/document/io/assets'
@@ -11,6 +12,7 @@ import { readFigDocument } from '@/app/document/io/fig'
 import { isFigArchiveName } from '@/app/document/io/names'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { appIcons } from '@/app/editor/icons/provider'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import { createFileOpenCoordinator } from '@/app/tabs/open/coordinator'
 import { refreshOpenedFigCover, watchOpenedFigCover } from '@/app/tabs/open/cover'
@@ -62,15 +64,36 @@ export interface OpenInTabOptions {
  */
 export async function openFileInNewTab(
   file: File,
-  { handle, path, webPage, signal }: OpenInTabOptions = {}
+  options: OpenInTabOptions = {}
 ): Promise<EditorStore> {
-  const domImport = webPage !== undefined || isDOMImportFile(file)
+  const { handle, path, signal, webPage } = options
+  signal?.throwIfAborted()
   const identity: DocumentSourceIdentity = {
     handle: handle ?? null,
     path: path ?? null
   }
-  const decision = await fileOpenCoordinator.decide(async () => {
+  const kind = webPage || isDOMImportFile(file) ? 'dom-import' : 'document-open'
+  const decision = await decideFileOpen(file, identity, kind, options)
+  if (decision.kind === 'existing') return decision.store
+  if (decision.kind === 'pending') {
+    // A cancelled caller sharing an open leaves the original caller's load running.
+    const { completion } = decision
+    await (signal ? untilAborted(completion, signal) : completion)
+    return decision.store
+  }
+  return finishFileOpen(file, kind, options, decision)
+}
+
+function decideFileOpen(
+  file: File,
+  identity: DocumentSourceIdentity,
+  kind: 'dom-import' | 'document-open',
+  { path, signal, webPage }: OpenInTabOptions
+) {
+  return fileOpenCoordinator.decide(async () => {
+    signal?.throwIfAborted()
     const pending = await fileOpenCoordinator.findPending(identity)
+    signal?.throwIfAborted()
     if (pending) {
       const tab = getTabForStore(pending.store)
       if (tab) switchTab(tab.id)
@@ -78,6 +101,7 @@ export async function openFileInNewTab(
     }
 
     const existing = await findTabByFileIdentity(getTabsSnapshot(), identity)
+    signal?.throwIfAborted()
     if (existing) {
       switchTab(existing.id)
       if (path && isFigArchiveName(path)) {
@@ -89,84 +113,96 @@ export async function openFileInNewTab(
 
     const opening = reusableTabStore()
     const { store } = opening
+    const reused = opening.created ? null : { graph: store.graph, name: store.state.documentName }
     store.state.documentName = webPage?.title ?? filename(file.name) ?? file.name
-    const load = store.preparationController.begin({
-      kind: domImport ? 'dom-import' : 'document-open',
-      subject: file.name
-    })
+    const load = store.preparationController.begin({ kind, subject: file.name })
 
     const completion = createDeferred<undefined>()
     void completion.promise.catch(() => undefined)
     const pendingOpen = { completion: completion.promise, identity, store }
     fileOpenCoordinator.add(pendingOpen)
-    return { kind: 'owner' as const, completion, pendingOpen, store, opening, load }
+    return { kind: 'owner' as const, completion, pendingOpen, store, opening, load, reused }
   })
+}
 
-  if (decision.kind === 'existing') return decision.store
-  if (decision.kind === 'pending') {
-    await decision.completion
-    return decision.store
-  }
+type OwnedFileOpen = Extract<Awaited<ReturnType<typeof decideFileOpen>>, { kind: 'owner' }>
 
-  const { completion, pendingOpen, store, opening, load } = decision
-  let succeeded = false
+async function finishFileOpen(
+  file: File,
+  kind: 'dom-import' | 'document-open',
+  { handle, path, signal, webPage }: OpenInTabOptions,
+  { completion, pendingOpen, store, opening, load, reused }: OwnedFileOpen
+) {
   const cancel = () => load.cancel('user')
   signal?.addEventListener('abort', cancel, { once: true })
   try {
     if (signal?.aborted) cancel()
     load.signal.throwIfAborted()
-    if (domImport) {
+    if (kind === 'dom-import') {
       await store.openDOMFile(file, { handle, path, webPage, preparation: load })
-      completion.resolve(undefined)
-      succeeded = true
-      return store
-    }
-
-    await nextFrame()
-    load.update({ phase: 'reading', detail: file.name })
-    const isFig = isFigArchiveName(file.name)
-    let imported: SceneGraph
-    let sourceFormat: string
-    if (isFig) {
-      load.update({ phase: 'decoding', detail: file.name })
-      imported = await readFigDocument(file, load.signal)
-      sourceFormat = 'fig'
     } else {
-      const result = await io.readDocument(
-        {
-          name: file.name,
-          mimeType: file.type || undefined,
-          data: new Uint8Array(await file.arrayBuffer()),
-          readAsset: documentAssetReader(path)
-        },
-        { icons: appIcons }
-      )
-      imported = result.graph
-      sourceFormat = result.sourceFormat
+      await showFileGraph(store, file, handle, path, load)
     }
-
-    await showImportedGraph(
-      store,
-      imported,
-      () => {
-        store.setDocumentSource(file.name, sourceFormat, handle, path)
-        if (isFig && path) watchOpenedFigCover(path, store)
-      },
-      load
-    )
-    if (isFig && path) refreshOpenedFigCover(path, store)
     signal?.throwIfAborted()
+    load.complete()
     completion.resolve(undefined)
-    succeeded = true
     return store
   } catch (error) {
     failPreparation(load, 'decode-failed', error)
-    completion.reject(error)
-    await releaseOpeningTab(opening)
-    throw error
+    const reason = signal?.aborted ? abortReason(signal) : error
+    try {
+      if (signal?.aborted && reused?.graph === store.graph && !store.state.preparation) {
+        store.state.documentName = reused.name
+      }
+      if (!signal?.aborted || !store.hasUnsavedChanges()) await releaseOpeningTab(opening)
+    } finally {
+      completion.reject(reason)
+    }
+    throw reason
   } finally {
     signal?.removeEventListener('abort', cancel)
-    if (succeeded) load.complete()
     fileOpenCoordinator.remove(pendingOpen)
   }
+}
+
+async function showFileGraph(
+  store: EditorStore,
+  file: File,
+  handle: FileSystemFileHandle | undefined,
+  path: string | undefined,
+  load: EditorPreparationHandle
+) {
+  await untilAborted(nextFrame(), load.signal)
+  load.update({ phase: 'reading', detail: file.name })
+  const isFig = isFigArchiveName(file.name)
+  let imported: SceneGraph
+  let sourceFormat: string
+  if (isFig) {
+    load.update({ phase: 'decoding', detail: file.name })
+    imported = await readFigDocument(file, load.signal)
+    sourceFormat = 'fig'
+  } else {
+    const result = await io.readDocument(
+      {
+        name: file.name,
+        mimeType: file.type || undefined,
+        data: new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal)),
+        readAsset: documentAssetReader(path)
+      },
+      { icons: appIcons }
+    )
+    imported = result.graph
+    sourceFormat = result.sourceFormat
+  }
+
+  await showImportedGraph(
+    store,
+    imported,
+    () => {
+      store.setDocumentSource(file.name, sourceFormat, handle, path)
+      if (isFig && path) watchOpenedFigCover(path, store)
+    },
+    load
+  )
+  if (isFig && path) refreshOpenedFigCover(path, store)
 }

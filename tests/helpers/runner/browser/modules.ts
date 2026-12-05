@@ -15,6 +15,7 @@ const SOURCES = import.meta.glob([
   '/src/app/ai/chat/metadata.ts',
   '/src/app/ai/models/index.ts',
   '/src/app/ai/transports/tool-loop.ts',
+  '/src/app/automation/bridge/server.ts',
   '/src/app/cloud/community/tour.ts',
   '/src/app/code/sandbox/evaluate.ts',
   '/src/app/demo/document.ts',

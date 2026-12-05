@@ -439,6 +439,9 @@ describe('openFileInNewTab deduplication', () => {
     async (switched) => {
       const home = createHomeTab()
       const count = tabCount()
+      const graph = new SceneGraph()
+      const second = graph.addPage('Next').id
+      ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(graph)
       const controller = new AbortController()
       const opening = openFileInNewTab(new File([], 'cancelled.fig'), {
         path: '/tmp/cancelled.fig',
@@ -451,7 +454,7 @@ describe('openFileInNewTab deduplication', () => {
             acknowledgePresentation(store)
             return
           }
-          if (switched) void store.switchPage(store.graph.addPage('Next').id)
+          if (switched) void store.switchPage(second)
           controller.abort()
         })
       ).rejects.toHaveProperty('name', 'AbortError')
@@ -459,6 +462,30 @@ describe('openFileInNewTab deduplication', () => {
       expect(getActiveStore()).toBe(home.store)
     }
   )
+
+  test('keeps edits made in the opening tab before cancellation reaches it', async () => {
+    createHomeTab()
+    const controller = new AbortController()
+    const opening = openFileInNewTab(new File([], 'edited-open.fig'), {
+      path: '/tmp/edited-open.fig',
+      signal: controller.signal
+    })
+    let shapeId: string | undefined
+
+    await expect(
+      settleFileOpen(opening, (store) => {
+        if (store.state.documentName !== 'edited-open' || controller.signal.aborted) {
+          acknowledgePresentation(store)
+          return
+        }
+        shapeId = store.createShape('RECTANGLE', 0, 0, 40, 40)
+        controller.abort()
+      })
+    ).rejects.toHaveProperty('name', 'AbortError')
+    const store = getActiveStore()
+    expect(store.graph.getNode(expectDefined(shapeId))).toBeDefined()
+    expect(store.hasUnsavedChanges()).toBe(true)
+  })
 
   test('activates the existing tab when the same path is opened again', async () => {
     const initialCount = tabCount()
