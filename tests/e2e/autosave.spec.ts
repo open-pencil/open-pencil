@@ -1,6 +1,6 @@
 import type { Browser } from '@playwright/test'
 
-import { expect, test, openContext } from '#tests/e2e/fixtures'
+import { expect, test, openContext, withHeldClock } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   recordNotifications,
@@ -73,9 +73,14 @@ test('autosave writes an edit to the open file once the editor stops waiting', a
   await expect.poll(file.writes).toBe(1)
   await file.enableAutosave()
 
-  await file.canvas.drawRect(400, 400, 60, 60)
-  await expect.poll(file.hasUnsavedChanges).toBe(true)
-  await file.passSaveDelay()
+  // Held, the clock cannot pass the wait before the test sees the edit unsaved.
+  await withHeldClock(file.page, async () => {
+    await file.canvas.pressKey('r')
+    await file.canvas.drag(400, 400, 460, 460)
+    expect(await file.hasUnsavedChanges()).toBe(true)
+    expect(await file.writes()).toBe(1)
+    await file.passSaveDelay()
+  })
 
   await expect.poll(file.writes).toBe(2)
   await expect.poll(file.hasUnsavedChanges).toBe(false)

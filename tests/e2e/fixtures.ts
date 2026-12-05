@@ -138,9 +138,15 @@ const HOLD_CLOCK_AHEAD_MS = 1_000
  * `page.clock.runFor`, and lets it run on afterwards. The page needs `clock: true`.
  */
 export async function withHeldClock(page: Page, steps: () => Promise<void>): Promise<void> {
-  const now = await page.evaluate(() => Date.now())
-  await page.clock.pauseAt(now + HOLD_CLOCK_AHEAD_MS)
+  const pageNow = () => page.evaluate(() => Date.now())
   try {
+    try {
+      await page.clock.pauseAt((await pageNow()) + HOLD_CLOCK_AHEAD_MS)
+    } catch {
+      // The page passed the target before the clock got there, and Playwright held it anyway;
+      // held, its time stands still, so a target just ahead of it is reached.
+      await page.clock.pauseAt((await pageNow()) + 1)
+    }
     await steps()
   } finally {
     await page.clock.resume()
