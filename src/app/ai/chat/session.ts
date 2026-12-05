@@ -12,6 +12,7 @@ import type { HarnessAuth } from '@/app/ai/agents/pi/process'
 import { readPiAccount } from '@/app/ai/agents/pi/settings'
 import { agentWorkspace } from '@/app/ai/agents/setup/native'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readiness'
+import { noteReplyEnded } from '@/app/ai/chat/attention'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
 import { notifyReplyEnded } from '@/app/ai/chat/notifications'
 import type { ChatQueue } from '@/app/ai/chat/queue'
@@ -434,6 +435,7 @@ export function createChatSessionManager({
           if (event.isAbort || event.isDisconnect || event.isError) {
             void settleEndedReply(created, store, event.message.id, event.isAbort)
           }
+          noteReplyEnded(store, event)
           // A reply stopped by the person, or cut off with its connection, ends unannounced.
           if (!event.isAbort && !event.isDisconnect)
             void notifyReplyEnded(

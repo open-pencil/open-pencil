@@ -5,6 +5,7 @@ import { computed, useTemplateRef, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { agentActivity } from '@/app/ai/chat/activity'
 import { animationsEnabled } from '@/app/shell/motion'
 import {
   menusInTabBar,
@@ -14,7 +15,8 @@ import {
   windowButtonsShown
 } from '@/app/shell/title-bar'
 import { windowButtonLayout } from '@/app/shell/title-bar/controls'
-import { openNewFileTab, useTabsStore } from '@/app/tabs'
+import { getTabsSnapshot, openNewFileTab, useTabsStore } from '@/app/tabs'
+import AgentTabIndicator from '@/components/chat/tab/AgentTabIndicator.vue'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import PreparationIndicator from '@/components/preparation/tab/PreparationIndicator.vue'
 import TitleBarMenu from '@/components/shell/TitleBarMenu.vue'
@@ -27,6 +29,15 @@ const files = useMessages('files')
 
 const { tabs, activeTabId, switchTab, closeTab } = useTabsStore()
 const tabBarStyles = tv(tabBarTheme)
+
+/** The tabs, each with what its document's agent has to show on it. */
+const tabRows = computed(() => {
+  const stores = new Map(getTabsSnapshot().map((tab) => [tab.id, tab.store]))
+  return tabs.value.map((tab) => {
+    const store = tab.isHome || tab.isNewFile ? undefined : stores.get(tab.id)
+    return { ...tab, agent: store ? agentActivity(store) : null }
+  })
+})
 const showWindowButtons = computed(
   () => titleBar.value === 'window-controls' && windowButtonsShown.value
 )
@@ -104,7 +115,7 @@ function onClose(e: MouseEvent, tabId: string) {
     >
       <TabsList :class="baseStyles.list()">
         <div
-          v-for="tab in tabs"
+          v-for="tab in tabRows"
           :key="tab.id"
           data-slot="tab-item"
           :data-active="tab.isActive || undefined"
@@ -123,6 +134,7 @@ function onClose(e: MouseEvent, tabId: string) {
             <icon-lucide-house v-if="tab.isHome" :class="baseStyles.icon()" />
             <icon-lucide-layout-grid v-else-if="tab.isNewFile" :class="baseStyles.icon()" />
             <PreparationIndicator v-else-if="tab.isPreparing" :progress="tab.preparationProgress" />
+            <AgentTabIndicator v-else-if="tab.agent" :activity="tab.agent" :kind="tab.fileKind" />
             <component
               :is="DOCUMENT_KIND_ICONS[tab.fileKind]"
               v-else-if="tab.fileKind"
