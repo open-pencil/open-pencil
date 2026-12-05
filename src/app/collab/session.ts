@@ -197,6 +197,10 @@ export function openRoomSession({
     const cursor = awareness.getLocalState()?.cursor as CursorState | undefined
     if (cursor) awareness.setLocalStateField('cursor', { ...cursor, zoom: viewport.zoom })
   })
+  // The tab's selection, as an agent's change made while the tab is in the back as much as yours.
+  const stopSelectionSync = store.onEditorEvent('selection:changed', (ids) =>
+    awareness.setLocalStateField('selection', ids)
+  )
   const stopAgentSync = publishLocalAgents(store, () => awareness, identity.color)
   const stopAgentPreviews = shareAgentPreviews(store, connection)
   const voice = attachRoomVoice({ awareness, peers, connection })
@@ -237,6 +241,7 @@ export function openRoomSession({
       connectionTimer.pause()
       stopNameWatch()
       stopZoomWatch()
+      stopSelectionSync()
       stopAgentSync()
       stopAgentPreviews()
       voice.dispose()

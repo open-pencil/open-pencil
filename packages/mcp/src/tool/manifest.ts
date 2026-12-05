@@ -1,7 +1,8 @@
-import type { ToolCapability, ToolDef } from '@open-pencil/core/tools'
 import { ALL_TOOLS, toolChangesDocument, isToolExposed } from '@open-pencil/core/tools'
+import type { ToolCapability, ToolDef } from '@open-pencil/core/tools'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { MCP_GUIDES } from '#mcp/guides'
 import type { ToolAvailability, ToolDescriptor, ToolEffect } from '#mcp/tool/metadata'
 
 export function coreToolEffect(def: ToolDef): ToolEffect {
@@ -138,15 +139,14 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
       capabilities: ['settings:write'],
       enabled: true
     },
-    {
-      name: 'get_codegen_prompt',
-      description:
-        'Get design-to-code generation guidelines. Call before generating frontend code.',
-      effect: 'read',
-      availability: 'default',
+    ...MCP_GUIDES.map(({ name, description }) => ({
+      name,
+      description,
+      effect: 'read' as const,
+      availability: 'default' as const,
       capabilities: [],
       enabled: true
-    }
+    }))
   ])
   return descriptors
 }

@@ -65,8 +65,24 @@ export {
 } from './thumbnails/layers'
 export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport/actions'
 export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
-export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
-export type { RecordEditOptions } from './history/edit'
+export {
+  isEmptyDocumentChange,
+  type DocumentChange,
+  type DocumentSettings,
+  type SelectionChange
+} from './history/document-change'
+export type { RecordEditOptions, RecordMadeEditOptions } from './history/edit'
+export type {
+  DocumentUndoChange,
+  EditorUndoEntry,
+  EditorUndoStep,
+  EditorUndoManager,
+  PathSessionUndoChange,
+  PenPathUndoChange,
+  SlideViewUndoChange,
+  TextReachUndoChange,
+  UndoChange
+} from './history/step'
 export type { PageSnapshot } from './history/snapshot/page'
 export { graphFromDocumentChange, graphFromPageSnapshot } from './history/snapshot/graph'
 export type { ClipboardPayload, ClipboardSnapshot, CopyOptions } from './clipboard/copy'

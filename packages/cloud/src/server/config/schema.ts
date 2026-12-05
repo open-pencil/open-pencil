@@ -185,6 +185,8 @@ const rawCloudServerConfigSchema = v.object({
   usageReportToken: v.optional(v.pipe(v.string(), v.minLength(32))),
   /** Whether people may connect apps through OAuth, with this server as their authorization server. */
   oauthEnabled: v.optional(v.boolean(), false),
+  /** The token that proves the server's domain to OpenAI when its app is submitted to ChatGPT. */
+  openAIAppsChallenge: v.optional(v.pipe(v.string(), v.regex(/^\S+$/))),
   /**
    * The operator's own terms, privacy policy, abuse contact, and minimum age; without it the
    * server shows none. With `requireAcceptance`, an account uses the server only once it accepted

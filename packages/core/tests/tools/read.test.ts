@@ -174,7 +174,7 @@ describe('query_nodes', () => {
 })
 
 describe('get_font_status', () => {
-  test('returns font fidelity diagnostics for agents', () => {
+  test('returns font fidelity diagnostics for agents', async () => {
     const { figma, graph } = setupToolTest()
     const text = figma.createText()
     text.name = 'Missing label'
@@ -182,7 +182,7 @@ describe('get_font_status', () => {
     graph.updateNode(text.id, { fontFamily: 'Unavailable Sans' })
 
     const tool = getTool('get_font_status')
-    const result = tool.execute(figma, {}) as {
+    const result = (await tool.execute(figma, {})) as {
       faithful: boolean
       issues: Array<{
         family: string
@@ -211,14 +211,14 @@ describe('get_font_status', () => {
 })
 
 describe('get_font_status family', () => {
-  test('keeps only the faces of matching families', () => {
+  test('keeps only the faces of matching families', async () => {
     const { figma, graph } = setupToolTest()
     const missing = figma.createText()
     graph.updateNode(missing.id, { fontFamily: 'Unavailable Sans' })
     const other = figma.createText()
     graph.updateNode(other.id, { fontFamily: 'Elsewhere Serif' })
 
-    const result = getTool('get_font_status').execute(figma, { family: 'serif' }) as {
+    const result = (await getTool('get_font_status').execute(figma, { family: 'serif' })) as {
       faithful: boolean
       faces: Array<{ family: string }>
       issues: Array<{ family: string }>
@@ -227,6 +227,20 @@ describe('get_font_status family', () => {
     expect(result.faces.map((face) => face.family)).toEqual(['Elsewhere Serif'])
     expect(result.issues.map((face) => face.family)).toEqual(['Elsewhere Serif'])
     expect(result.faithful).toBe(false)
+  })
+
+  test('reports every page with the document scope, and only the current one by default', async () => {
+    const { figma, graph } = setupToolTest()
+    const other = graph.addPage('Other')
+    graph.createNode('TEXT', other.id, { fontFamily: 'Elsewhere Serif' })
+    type Status = { faces: Array<{ family: string }> }
+    const families = async (args: Record<string, unknown>) =>
+      ((await getTool('get_font_status').execute(figma, args)) as Status).faces.map(
+        (face) => face.family
+      )
+
+    expect(await families({})).toEqual([])
+    expect(await families({ scope: 'document' })).toEqual(['Elsewhere Serif'])
   })
 })
 

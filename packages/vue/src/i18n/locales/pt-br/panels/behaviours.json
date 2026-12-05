@@ -103,5 +103,11 @@
   "addTransition": "Animar mudanças de estado",
   "removeTransition": "Mudar de estado na hora",
   "transitionDuration": "Duração",
-  "transitionEasing": "Suavização"
+  "transitionEasing": "Suavização",
+  "listingRole": "Função",
+  "listingItem": "Item",
+  "listingGroup": "Grupo",
+  "listingLabel": "Rótulo",
+  "listingSeparator": "Separador",
+  "listingRoleHint": "Só os itens podem ser escolhidos. Um grupo contém itens, rótulos e separadores."
 }

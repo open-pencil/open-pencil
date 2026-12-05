@@ -1,6 +1,5 @@
 import type { Canvas, EmbindEnumEntity, Paint, Path } from '@open-pencil/canvaskit'
 import type { BlendMode, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
-import type { ArrowEndpoint, ArrowWing } from '@open-pencil/scene-graph/arrow-caps'
 import {
   arrowLinesSegments,
   circleCapRadius,
@@ -8,6 +7,7 @@ import {
   equilateralArrowPoints,
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
+import type { ArrowEndpoint, ArrowWing } from '@open-pencil/scene-graph/arrow-caps'
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'

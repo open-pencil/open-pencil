@@ -305,10 +305,6 @@ export const panelMessageDefaults = {
   specBlocks: 'Blocks',
   specComponents: 'Components',
   specDivider: 'Divider',
-  specDocumentReplaced:
-    'The document was replaced while this was open, so this cannot be saved. Copy your text before closing.',
-  specMarkdownDescription:
-    'Blocks that stay the same keep their layers. Use ::instance{component="Name"} for a component instance.',
 
   sticky: 'Sticky note',
   stickyColor: 'Color',
@@ -450,6 +446,7 @@ export const panelMessageDefaults = {
   invalidShaderPreset: 'Not a shaders preset',
   shaderNeedsWebGPU: 'This browser has no WebGPU, so shaders show their saved frame.',
   figmaShaderEffect: 'A Figma shader. It is kept for Figma and draws nothing here.',
+  shaderEffects: 'Shader effects',
   stops: 'Stops',
   addStop: 'Add stop',
   addShaderStops: 'Use color stops',

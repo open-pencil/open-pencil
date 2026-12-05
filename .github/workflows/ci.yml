@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
   packages: read
+  # The merge queue downloads the WebAssembly modules its pull request's CI run built.
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -29,6 +31,8 @@ jobs:
       scope: ${{ steps.classify.outputs.scope }}
       # Whether the change reaches what the Rust crates and native app contracts are built from.
       rust: ${{ steps.classify.outputs.rust }}
+      # In the merge queue, the queued pull request's passing CI run, whose modules the setup reuses.
+      pr-run: ${{ steps.classify.outputs.pr-run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,6 +85,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
       - name: Validate the changelog and its fragments
         run: bun run check:changelog
@@ -102,6 +107,7 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
       - name: Verify formatting
@@ -168,6 +174,7 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
       - name: Cache npm consumer downloads
@@ -198,6 +205,11 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup/workspace
+        with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
+          # Cloud's MCP tool list and document widget build through vite.config.ts, which loads Core
+          # and the MCP server (the editor's automation plugin), and so their builds.
+          packages: '@open-pencil/core @open-pencil/mcp'
 
       - name: Validate generated brand assets
         run: bun run check:icons
@@ -219,7 +231,7 @@ jobs:
 
       # Cloud's dev tooling runs its source, which lists the tools its build generates from Core's.
       - name: Generate Cloud's MCP tool list
-        run: bun --filter @open-pencil/core build && bun run generate:mcp-catalog
+        run: bun run generate:mcp-catalog
 
       - name: Test repository tooling
         run: bun run test:tools
@@ -245,6 +257,7 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
       - name: Build static Storybook
@@ -406,13 +419,17 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           lfs: 'true'
           # Quick shards read only the small fixtures; ci-heavy.yml pulls the large .fig corpora.
           lfs-include: tests/fixtures/gold-preview.fig,tests/fixtures/circle-text.fig,tests/fixtures/slots.fig,tests/fixtures/variable-override-precedence.fig,tests/fixtures/fonts/*
+          # Core is a shared test dependency, and Cloud's MCP tool list and document widget build
+          # through vite.config.ts, which loads Core and the MCP server (the automation plugin).
+          packages: '@open-pencil/core @open-pencil/mcp'
 
       # Cloud's integration tests run its source, which lists the tools its build generates from Core's.
-      - name: Build shared Core test dependency and Cloud's MCP tool list
-        run: bun --filter @open-pencil/core build && bun run generate:mcp-catalog
+      - name: Generate Cloud's MCP tool list and document widget
+        run: bun run generate:mcp-catalog
 
       - name: Run ${{ matrix.group }} unit tests
         run: bun tools/dev/unit-tests/src/run.ts "${{ matrix.group }}"
@@ -450,6 +467,7 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
       - name: Typecheck and run Cloud unit and integration tests
@@ -481,6 +499,7 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
         with:
+          pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
       # The Worker serves the editor and the portal as static assets, and every official
@@ -494,6 +513,37 @@ jobs:
 
       - name: Run Cloud end-to-end tests against ${{ matrix.store }}
         run: bun --filter @open-pencil/cloud "$CLOUD_E2E_SCRIPT"
+
+  wasm-modules:
+    name: WebAssembly modules
+    needs: changes
+    # Built for the merge queue, which reads no pull request's caches (the setup's `pr-run`). Only a
+    # pull request from this repository can vouch for a run there (`verified-tree/status.ts`).
+    # Reuse is an optimization: without these modules the queue builds its own, so this never fails CI.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud')
+    continue-on-error: true
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup/workspace
+
+      # Each skips Cargo when the module its cache restored is current.
+      - name: Build the WebAssembly modules
+        run: bun packages/html-engine/scripts/wasm.ts && bun packages/fig/scripts/wasm.ts && bun packages/scene-graph/scripts/wasm.ts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-modules
+          path: |
+            packages/html-engine/wasm
+            packages/fig/wasm
+            packages/scene-graph/wasm
+          if-no-files-found: error
+          retention-days: 7
 
   result:
     name: CI result

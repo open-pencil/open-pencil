@@ -1,5 +1,3 @@
-import { noop } from 'es-toolkit'
-
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import {
@@ -8,6 +6,7 @@ import {
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 
+import { recordEdit } from '#core/editor/history/edit'
 import { scaleLayers } from '#core/editor/structure/scale'
 import type { EditorContext } from '#core/editor/types'
 
@@ -29,29 +28,20 @@ export function createSlideSizeActions(ctx: EditorContext, zoomToFit: () => void
     ctx.runLayoutForNode(id)
   }
 
-  /** Each layer of a resized slide where its constraints put it, as one undo entry. */
+  /** Each layer of a resized slide where its constraints put it. */
   function resizeByConstraints(slide: SceneNode, size: Size): void {
     const before = { width: slide.width, height: slide.height }
     const originals: ReadonlyMap<string, ResizeSnapshot> =
       collectResizeDescendants(ctx.graph, slide.id) ?? new Map()
-    const apply = () => {
-      write(slide.id, size, new Map())
-      write(
-        slide.id,
-        size,
-        computeConstrainedResizeChanges(ctx.graph, slide.id, before, size, originals)
-      )
-    }
-    apply()
-    ctx.undo.push({
-      label: 'Resize slide',
-      forward: apply,
-      // Constraint math rounds and clamps, so only the snapshot puts the layers back exactly.
-      inverse: () => write(slide.id, before, originals)
-    })
+    write(slide.id, size, new Map())
+    write(
+      slide.id,
+      size,
+      computeConstrainedResizeChanges(ctx.graph, slide.id, before, size, originals)
+    )
   }
 
-  /** The slide's layers scaled evenly to fit, centred in the new size, as one undo entry. */
+  /** The slide's layers scaled evenly to fit, centred in the new size. */
   function resizeByScale(slide: SceneNode, size: Size): void {
     const before = { width: slide.width, height: slide.height }
     const factor = Math.min(size.width / slide.width, size.height / slide.height)
@@ -61,20 +51,14 @@ export function createSlideSizeActions(ctx: EditorContext, zoomToFit: () => void
       x: (size.width - before.width * factor) / 2,
       y: (size.height - before.height * factor) / 2
     }
-    const moved = (sign: 1 | -1) =>
-      new Map(
-        layers.flatMap(({ id }) => {
-          const node = ctx.graph.getNode(id)
-          if (!node || node.locked) return []
-          return [[id, { x: node.x + sign * shift.x, y: node.y + sign * shift.y }]]
-        })
-      )
-    write(slide.id, size, moved(1))
-    ctx.undo.push({
-      label: 'Resize slide',
-      forward: () => write(slide.id, size, moved(1)),
-      inverse: () => write(slide.id, before, moved(-1))
-    })
+    const moved = new Map(
+      layers.flatMap(({ id }) => {
+        const node = ctx.graph.getNode(id)
+        if (!node || node.locked) return []
+        return [[id, { x: node.x + shift.x, y: node.y + shift.y }]]
+      })
+    )
+    write(slide.id, size, moved)
   }
 
   /**
@@ -91,28 +75,35 @@ export function createSlideSizeActions(ctx: EditorContext, zoomToFit: () => void
     })
     if (slides.length === 0) return
     const grid = slides[0].parentId ? ctx.graph.getNode(slides[0].parentId)?.parentId : undefined
-    const relayout = () => {
-      if (grid) ctx.runLayoutForNode(grid)
-      ctx.requestRender()
-    }
+    const pageId = grid ? ctx.graph.getNode(grid)?.parentId : undefined
     // The slide on the stage fills it again after the resize, and after its undo and redo, when
     // it is one of those resized then.
-    const resized = new Set(slides.map(({ id }) => id))
-    const settle = () => {
-      relayout()
-      const staged = ctx.state.focusedSlideId
-      if (staged !== null && resized.has(staged)) zoomToFit()
-    }
+    const refit = slides.map(({ id }) => id)
     ctx.undo.runBatch('Resize slides', () => {
-      // Undo replays the batch backwards, so this entry settles the deck once the sizes are back.
-      ctx.undo.push({ label: 'Fit slide', forward: noop, inverse: settle })
-      for (const slide of slides) {
-        if (fit === 'scale') resizeByScale(slide, size)
-        else resizeByConstraints(slide, size)
+      // Undo takes changes back in reverse, so this one refits the stage once the sizes are back.
+      if (pageId) {
+        ctx.undo.push({
+          label: 'Fit slide',
+          changes: [{ kind: 'slide-view', side: 'before', pageId, refit }]
+        })
       }
-      ctx.undo.push({ label: 'Fit slide', forward: settle, inverse: noop })
+      recordEdit(ctx, { label: 'Resize slides', selection: 'keep' }, () => {
+        for (const slide of slides) {
+          if (fit === 'scale') resizeByScale(slide, size)
+          else resizeByConstraints(slide, size)
+        }
+        if (grid) ctx.runLayoutForNode(grid)
+      })
+      if (pageId) {
+        ctx.undo.push({
+          label: 'Fit slide',
+          changes: [{ kind: 'slide-view', side: 'after', pageId, refit }]
+        })
+      }
     })
-    settle()
+    ctx.requestRender()
+    const staged = ctx.state.focusedSlideId
+    if (staged !== null && refit.includes(staged)) zoomToFit()
   }
 
   return { setSlideSize }

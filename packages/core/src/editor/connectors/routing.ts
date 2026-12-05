@@ -10,8 +10,9 @@ import {
 import { SIZE_FIELDS, TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
 
+import { recordFieldEdits } from '#core/editor/history/edit'
+import type { EditorUndoEntry } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
 import { routeUnroutedConnectors } from '#core/layout'
 
@@ -78,7 +79,7 @@ export function createConnectorRouting(ctx: EditorContext) {
    */
   let pending: { ids: Set<string>; committed: boolean; replayed: boolean } | null = null
   /** The step an edit just recorded, which the pass that follows the edit may join. */
-  let freshStep: UndoEntry | null = null
+  let freshStep: EditorUndoEntry | null = null
   let routing = false
   /**
    * The ends of connectors moved since the last undo step, as they were before the move. A move
@@ -87,7 +88,7 @@ export function createConnectorRouting(ctx: EditorContext) {
    */
   const unrecorded = new Map<string, Pick<SceneNode, 'connectorStart' | 'connectorEnd'>>()
   /** Steps already seen at the top of the history, to tell a new step from undo and redo. */
-  const seenSteps = new WeakSet<UndoEntry>()
+  const seenSteps = new WeakSet<EditorUndoEntry>()
 
   function schedule(id: string, committed: boolean) {
     if (routing || ctx.graph.isApplyingImportedState) return
@@ -182,14 +183,7 @@ export function createConnectorRouting(ctx: EditorContext) {
       : []
     unrecorded.clear()
     if (moves.length === 0) return
-    const apply = (ends: 'before' | 'after') => {
-      for (const move of moves) graph.updateNode(move.id, structuredClone(move[ends]))
-    }
-    ctx.undo.extendLastStep({
-      label: 'Move connector',
-      forward: () => apply('after'),
-      inverse: () => apply('before')
-    })
+    recordFieldEdits(ctx, { label: 'Move connector', joinLastStep: true }, moves)
   }
 
   /**
@@ -205,14 +199,7 @@ export function createConnectorRouting(ctx: EditorContext) {
   /** Records the control points edits gave dragged elbows into the step that made the edits. */
   function recordCaptured(captured: { id: string; before: Captured; after: Captured }[]) {
     if (captured.length === 0) return
-    const apply = (state: 'before' | 'after') => {
-      for (const change of captured) ctx.graph.updateNode(change.id, structuredClone(change[state]))
-    }
-    ctx.undo.extendLastStep({
-      label: 'Route connector',
-      forward: () => apply('after'),
-      inverse: () => apply('before')
-    })
+    recordFieldEdits(ctx, { label: 'Route connector', joinLastStep: true }, captured)
   }
 
   function flush() {

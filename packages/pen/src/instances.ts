@@ -21,6 +21,7 @@ import {
 } from './nodes'
 import type { PenNode, PenOverride } from './schema'
 import type { Theme } from './variables'
+import { referencedComponent } from './variants'
 
 /** Fills an instance read from `.pen`, after the instances inside its component. */
 type Populate = (id: string) => void
@@ -119,8 +120,7 @@ function swapLayer(
   populate: Populate
 ): boolean {
   const { graph, effective, instances } = build
-  const referenced =
-    typeof replacement.ref === 'string' ? build.components.get(replacement.ref) : undefined
+  const referenced = referencedComponent(replacement, build.components)
   const component = referenced && resolveComponent(referenced, build)
   if (target.type !== 'INSTANCE' || replacement.type !== 'ref' || component?.type !== 'frame')
     return false
@@ -256,7 +256,43 @@ function recordThemeResolvedFields(
   recordInstanceOverride(graph, copy.id, changed)
 }
 
-/** Gives an instance's copies their overrides; a key with a `type` replaces the layer. */
+/** The `ref` node read from the file that a copy of an instance copies, through copies of copies. */
+function sourceRef(build: Build, copy: SceneNode): PenNode | undefined {
+  const seen = new Set<string>()
+  for (
+    let id = copy.componentId;
+    id && !seen.has(id);
+    id = build.graph.getNode(id)?.componentId ?? null
+  ) {
+    seen.add(id)
+    const ref = build.instances.get(id)
+    if (ref) return ref
+  }
+  return undefined
+}
+
+/**
+ * The ref an override's `variant` makes of a nested instance of a `variants` node: the one it
+ * copies, switched to that variant, which replaces the one it picked. The swap keeps the
+ * overrides the copy has on layers the new variant names alike, as pen.dev carries them over;
+ * the override's own apply on top.
+ */
+function switchedVariant(
+  build: Build,
+  target: SceneNode,
+  override: PenOverride
+): PenOverride | undefined {
+  const ref = target.type === 'INSTANCE' ? sourceRef(build, target) : undefined
+  const set = typeof ref?.ref === 'string' ? build.components.get(ref.ref) : undefined
+  if (!ref || set?.type !== 'variants') return undefined
+  const { id: _id, descendants: _descendants, ...own } = ref
+  return { ...own, ...override, type: 'ref' }
+}
+
+/**
+ * Gives an instance's copies their overrides. A key with a `type` replaces the layer, and one
+ * with a `variant` switches the instance it names to that variant.
+ */
 function applyDescendants(
   build: Build,
   instance: SceneNode,
@@ -266,7 +302,9 @@ function applyDescendants(
   for (const [path, override] of Object.entries(descendants ?? {})) {
     const target = resolvePath(build.graph, instance, path)
     if (!target) continue
+    const switched = override.variant && !override.type && switchedVariant(build, target, override)
     if (override.type) replaceLayer(build, target, override, populate)
+    else if (switched) replaceLayer(build, target, switched, populate)
     else overrideLayer(build, target, override)
   }
 }

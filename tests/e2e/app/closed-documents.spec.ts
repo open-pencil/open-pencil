@@ -1,15 +1,16 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type * as AppTabs from '@/app/tabs'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { testPath } from '#tests/helpers/paths'
 const FIXTURE = 'gold-preview.fig'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openFixtureInNewTab(page: Page) {
-  await page.evaluate(async (fixture) => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+  const tabsModule = await pageModule<typeof AppTabs>(page, '/src/app/tabs/index.ts')
+  await tabsModule.evaluate(async (tabs, fixture) => {
     const response = await fetch(`/__fixtures/${fixture}`)
     await tabs.openFileInNewTab(new File([await response.arrayBuffer()], fixture))
   }, FIXTURE)
@@ -23,10 +24,9 @@ async function openFixtureInNewTab(page: Page) {
     .toBe(true)
 }
 
-function activeTabRenderers(page: Page) {
-  return page.evaluate(async () => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
+async function activeTabRenderers(page: Page) {
+  const tabsModule = await pageModule<typeof AppTabs>(page, '/src/app/tabs/index.ts')
+  return tabsModule.evaluate(async (tabs) => {
     return tabs.getActiveStore().canvasRenderers.length
   })
 }
@@ -53,9 +53,8 @@ test('documents closed in tabs are released', async ({ page }) => {
 
   for (let cycle = 0; cycle < 3; cycle++) {
     await openFixtureInNewTab(page)
-    await page.evaluate(async () => {
-      const tabsURL = '/src/app/tabs/index.ts'
-      const tabs: typeof AppTabs = await import(tabsURL)
+    const tabsModule = await pageModule<typeof AppTabs>(page, '/src/app/tabs/index.ts')
+    await tabsModule.evaluate(async (tabs) => {
       const store = tabs.getActiveStore()
       const graphs = Reflect.get(window, '__closedGraphs') as WeakRef<object>[]
       graphs.push(new WeakRef(store.graph))

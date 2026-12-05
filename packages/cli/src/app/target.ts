@@ -1,4 +1,4 @@
-import type { AutomationDocumentSummary } from '@open-pencil/core/rpc'
+import type { AutomationDocumentSummary } from '@open-pencil/core/tools'
 
 import { rpc } from '#cli/app/client'
 import { printError } from '#cli/format'
@@ -39,6 +39,17 @@ export const appTargetOptions = {
     description: 'Target page ID when connected to the running app',
     required: false
   }
+} as const
+
+/** The arguments of a command that reads a whole file or the running app's document. */
+export const documentArgs = {
+  file: {
+    type: 'positional',
+    description: 'Document file path (omit to connect to running app)',
+    required: false
+  },
+  ...appTargetOptions,
+  json: { type: 'boolean', description: 'Output as JSON' }
 } as const
 
 /**

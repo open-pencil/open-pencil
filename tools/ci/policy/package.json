@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@commitlint/format": "^21.2.3",
-    "@commitlint/types": "^21.2.3",
+    "@commitlint/types": "^21.3.0",
     "@open-pencil/package-artifacts-tools": "workspace:*"
   }
 }

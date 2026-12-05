@@ -10,15 +10,18 @@ import {
 } from '@open-pencil/core'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { worldRectToScreen } from '@open-pencil/core/geometry'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
-import {
-  readShaderPaints,
-  shaderOfPaint,
-  type ShaderPreset
-} from '@open-pencil/scene-graph/shaders'
+import type { Rect, Size } from '@open-pencil/scene-graph/primitives'
+import type { ShaderPreset } from '@open-pencil/scene-graph/shaders'
 import { maxOf } from '@open-pencil/std/arrays'
 
+import {
+  advanceShaderClock,
+  createShaderClock,
+  holdShaderClock,
+  type ShaderClock
+} from '#vue/canvas/surface/shader/clock'
 import { provideShaderFrames } from '#vue/canvas/surface/shader/frames'
+import { presetKey, shadersOnPage } from '#vue/canvas/surface/shader/page'
 import { canDrawShaders } from '#vue/canvas/surface/shader/rasterizer'
 
 /** The longest side a playing shader is drawn at, however large it is on screen. */
@@ -38,6 +41,7 @@ const RESIZE_FACTOR = 1.5
 
 /** A shader playing on its own WebGPU canvas, shown wherever its image is painted. */
 interface Player {
+  /** The preset it plays, as `presetKey` writes it. */
   preset: string
   nodeIds: Set<string>
   canvas: HTMLCanvasElement
@@ -47,56 +51,42 @@ interface Player {
   disposed: boolean
   /** The copy of its last frame shown, where frames are copied, closed when the next replaces it. */
   copied: ImageBitmap | null
-  /** When it last drew, so its clock advances by the time since then however often it draws. */
-  drawnAt: number
-  /** How far its animation has run, in seconds, so a player that replaces it goes on from there. */
-  elapsed: number
+  clock: ShaderClock
 }
 
-interface PageShader {
-  preset: ShaderPreset
-  nodeIds: Set<string>
-  /** Where the layers that paint it are, on the page. */
-  bounds: Rect[]
+function pixelRatio(): number {
+  return window.devicePixelRatio || 1
 }
 
-/** Each image a shader paint on `pageId` shows, with its preset and the layers painting it. */
-function shadersOnPage(editor: Editor, pageId: string) {
-  const found = new Map<string, PageShader>()
-  for (const node of editor.graph.getAllNodes()) {
-    if (readShaderPaints(node).length === 0 || !editor.graph.isDescendant(node.id, pageId)) continue
-    for (const paint of [...node.fills, ...node.strokes]) {
-      const shader = shaderOfPaint(node, paint)
-      if (!shader || !paint.visible) continue
-      const entry = found.get(shader.image) ?? {
-        preset: shader.preset,
-        nodeIds: new Set<string>(),
-        bounds: []
-      }
-      entry.nodeIds.add(node.id)
-      entry.bounds.push(editor.graph.getAbsoluteBounds(node.id))
-      found.set(shader.image, entry)
-    }
-  }
-  return found
+/** Whether `size` is far enough from `fromWidth`, in pixels, to draw at again. */
+function differs(fromWidth: number, size: Size): boolean {
+  const factor = size.width / Math.max(1, fromWidth)
+  return factor > RESIZE_FACTOR || factor < 1 / RESIZE_FACTOR
+}
+
+/** Whether a player drawing at `canvas`'s size should be drawn at `size` instead. */
+function resized(canvas: HTMLCanvasElement, size: Size): boolean {
+  return differs(canvas.width * pixelRatio(), size)
 }
 
 /**
  * Plays the shader paints on screen while the editor previews a page: each runs on a WebGPU
  * canvas at about its size on screen, and its frames replace the still frame wherever the canvas
  * paints that image, so the layers above, masks, and clipping draw as usual. A shader scrolled
- * out of view pauses; leaving preview shows the still frames again. Without WebGPU, or when the
- * system asks for reduced motion, the still frames stay.
+ * out of view, or on a canvas scrolled off the page, pauses; leaving preview shows the still
+ * frames again. Without WebGPU, or when the system asks for reduced motion, the still frames stay.
  */
 export function useShaderPlayback(options: {
   editor: Editor
   getRenderer: () => SkiaRenderer | null
   /** The view this canvas draws: its pan, zoom, page, and whether it previews. */
   getView: () => Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'currentPageId'> & EditorProfileInputs
-  getViewport: () => { width: number; height: number }
+  getViewport: () => Size
+  /** Whether the canvas is on the page's screen; a canvas scrolled off the page plays nothing. */
+  onPage: () => boolean
   markDirty: () => void
 }) {
-  const { editor, getRenderer, getView, getViewport, markDirty } = options
+  const { editor, getRenderer, getView, getViewport, onPage, markDirty } = options
   const frames = provideShaderFrames(editor)
   // Someone who asked their system for less motion sees each shader's still frame, as a browser
   // without WebGPU shows it.
@@ -109,12 +99,13 @@ export function useShaderPlayback(options: {
    * would have replaced plays on, and no replacement is tried again near that size until the
    * preset changes or the view moves well away from it.
    */
-  const failedSizes = new Map<string, { preset: string; size: { width: number; height: number } }>()
+  const failedSizes = new Map<string, { preset: string; size: Size }>()
   /** Shaders that failed to start, by the preset that failed, which are not tried again. */
   const failed = new Map<string, string>()
-  /** Renderers to let go of once the frame being drawn is done with them. */
+  /** Players to let go of once the frame being drawn is done with their renderers. */
   const retired: Player[] = []
-  let last = 0
+  /** When the last frame was drawn, to space copied frames; 0 once playback pauses. */
+  let lastFrameAt = 0
   let stepping = false
   /** Where the next frame starts drawing, when the last one ran out of time. */
   let turn = 0
@@ -128,6 +119,13 @@ export function useShaderPlayback(options: {
     }
   }
 
+  /** Disposes `player`, at once or, while a frame draws, once that frame is done. */
+  function retire(player: Player) {
+    player.disposed = true
+    retired.push(player)
+    if (!stepping) release()
+  }
+
   function stop(hash: string) {
     failedSizes.delete(hash)
     const replacement = replacing.get(hash)
@@ -137,20 +135,18 @@ export function useShaderPlayback(options: {
     }
     const player = players.get(hash)
     if (!player) return
-    player.disposed = true
     players.delete(hash)
     getRenderer()?.setLiveImage(hash, null, player.nodeIds)
     // Islands drawing its frames and the canvas show the still frame again, however playback
     // ended: leaving preview, the shader leaving the page, or the system asking for less motion.
     frames.publish(hash, null)
     markDirty()
-    retired.push(player)
-    if (!stepping) release()
+    retire(player)
   }
 
   /** How many pixels a shader painted over `bounds` covers on screen, at most. */
-  function screenSize(bounds: Rect[]): { width: number; height: number } {
-    const scale = getView().zoom * (window.devicePixelRatio || 1)
+  function screenSize(bounds: Rect[]): Size {
+    const scale = getView().zoom * pixelRatio()
     const width = maxOf(bounds.map((rect) => rect.width)) * scale
     const height = maxOf(bounds.map((rect) => rect.height)) * scale
     const fit = Math.min(1, MAX_PLAY_EDGE / Math.max(width, height, 1))
@@ -174,33 +170,42 @@ export function useShaderPlayback(options: {
     })
   }
 
+  /** Whether a replacement for `hash` failed at about `size`, for the preset it plays now. */
+  function failedNear(hash: string, preset: string, size: Size): boolean {
+    const failure = failedSizes.get(hash)
+    if (!failure) return false
+    if (failure.preset === preset && !differs(failure.size.width, size)) return true
+    failedSizes.delete(hash)
+    return false
+  }
+
+  /** Whether `player` should start again at `size`: its size on screen changed enough, untried. */
+  function wantsNewSize(hash: string, player: Player, size: Size): boolean {
+    return (
+      !replacing.has(hash) && resized(player.canvas, size) && !failedNear(hash, player.preset, size)
+    )
+  }
+
   /**
    * Starts playing `hash`'s shader at `size`. A player that `replaces` one already playing, at
    * another size, starts beside it: the old one keeps drawing until the new one is ready, and the
    * new one takes over at the same point in the animation, so a zoom neither flashes the still
    * frame nor starts the animation over.
    */
-  async function start(
-    hash: string,
-    preset: ShaderPreset,
-    size: { width: number; height: number },
-    replaces?: Player
-  ) {
+  async function start(hash: string, preset: ShaderPreset, size: Size, replaces?: Player) {
     const canvas = document.createElement('canvas')
     // The renderer sizes its buffer at the device pixel ratio itself.
-    const ratio = window.devicePixelRatio || 1
-    canvas.width = Math.max(1, Math.round(size.width / ratio))
-    canvas.height = Math.max(1, Math.round(size.height / ratio))
+    canvas.width = Math.max(1, Math.round(size.width / pixelRatio()))
+    canvas.height = Math.max(1, Math.round(size.height / pixelRatio()))
     const player: Player = {
-      preset: JSON.stringify(preset),
+      preset: presetKey(preset),
       nodeIds: new Set(),
       canvas,
       renderer: null,
       visible: true,
       disposed: false,
       copied: null,
-      drawnAt: 0,
-      elapsed: 0
+      clock: createShaderClock()
     }
     if (replaces) replacing.set(hash, player)
     else players.set(hash, player)
@@ -237,82 +242,64 @@ export function useShaderPlayback(options: {
     const previous = players.get(hash)
     // The one it replaces may have stopped meanwhile, as when preview ended; then so does this.
     if (!previous || previous !== replaces) {
-      player.disposed = true
-      retired.push(player)
-      if (!stepping) release()
+      retire(player)
       return
     }
     player.nodeIds = previous.nodeIds
     player.visible = previous.visible
     // The old player kept drawing while this one started, so it takes over from there.
-    player.elapsed = previous.elapsed
+    player.clock = createShaderClock(previous.clock.elapsed)
     players.set(hash, player)
     // Its frame replaces the old one's at the next draw, so the canvas never shows the still.
-    previous.disposed = true
-    retired.push(previous)
-    if (!stepping) release()
+    retire(previous)
   }
 
-  /** Whether a player drawing at `canvas`'s size should be redrawn at `size` instead. */
-  /** Whether `size` is far enough from `from`, in pixels, to draw at again. */
-  function differs(from: number, size: { width: number; height: number }) {
-    const factor = size.width / Math.max(1, from)
-    return factor > RESIZE_FACTOR || factor < 1 / RESIZE_FACTOR
+  /** Marks whether `player` is in view; one that leaves it holds its clock until it is back. */
+  function show(player: Player, visible: boolean) {
+    if (!visible) holdShaderClock(player.clock)
+    player.visible = visible
   }
 
-  function resized(canvas: HTMLCanvasElement, size: { width: number; height: number }) {
-    return differs(canvas.width * (window.devicePixelRatio || 1), size)
-  }
-
-  /** Whether a replacement for `hash` failed at about `size`, for the preset it plays now. */
-  function failedNear(hash: string, preset: string, size: { width: number; height: number }) {
-    const failure = failedSizes.get(hash)
-    if (!failure) return false
-    if (failure.preset === preset && !differs(failure.size.width, size)) return true
-    failedSizes.delete(hash)
-    return false
-  }
-
+  /** Starts, resizes, and stops players to match the shaders the view shows now. */
   function sync() {
     const view = getView()
     const playing =
       resolveEditorProfile(view).live !== null && canDrawShaders() && motion.value !== 'reduce'
     const wanted = playing ? shadersOnPage(editor, view.currentPageId) : new Map()
+    const shown = onPage()
     for (const [hash, player] of players) {
       const shader = wanted.get(hash)
-      if (!shader || JSON.stringify(shader.preset) !== player.preset) stop(hash)
+      if (!shader || presetKey(shader.preset) !== player.preset) stop(hash)
     }
     for (const [hash, shader] of wanted) {
-      if (failed.get(hash) !== JSON.stringify(shader.preset)) failed.delete(hash)
-      const visible = onScreen(shader.bounds)
+      if (failed.get(hash) !== presetKey(shader.preset)) failed.delete(hash)
+      const visible = shown && onScreen(shader.bounds)
       const size = screenSize(shader.bounds)
       const existing = players.get(hash)
-      if (
-        existing &&
-        visible &&
-        !replacing.has(hash) &&
-        resized(existing.canvas, size) &&
-        !failedNear(hash, existing.preset, size)
-      ) {
+      if (visible && existing && wantsNewSize(hash, existing, size)) {
         void start(hash, shader.preset, size, existing)
       }
-      if (!players.has(hash) && visible && !failed.has(hash)) void start(hash, shader.preset, size)
+      if (visible && !existing && !failed.has(hash)) void start(hash, shader.preset, size)
+      // A new player is registered as it starts, so it is found here at once.
       const player = players.get(hash)
       if (!player) continue
       player.nodeIds = shader.nodeIds
-      player.visible = visible
+      show(player, visible)
     }
-    if (players.size > 0) resume()
+    // A frame with no shader on screen draws nothing, so the loop waits for one to come back.
+    if ([...players.values()].some((player) => player.visible)) resume()
     else {
       pause()
-      last = 0
+      lastFrameAt = 0
     }
   }
 
   const { pause, resume } = useRafFn(
     ({ timestamp }) => {
-      if (stepping || (copyFrames && last !== 0 && timestamp - last < COPY_FRAME_MS)) return
-      last = timestamp
+      // Copied frames come at most every COPY_FRAME_MS, as each costs a readback.
+      const tooSoon = copyFrames && lastFrameAt !== 0 && timestamp - lastFrameAt < COPY_FRAME_MS
+      if (stepping || tooSoon) return
+      lastFrameAt = timestamp
       stepping = true
       void step(timestamp).finally(() => {
         stepping = false
@@ -337,11 +324,8 @@ export function useShaderPlayback(options: {
     const started = performance.now()
     for (let index = 0; index < drawing.length; index++) {
       const [hash, player] = drawing[(turn + index) % drawing.length]
-      // A player's first frame jumps to where the one it replaced had got to.
-      const delta = player.drawnAt === 0 ? player.elapsed : (now - player.drawnAt) / 1000
-      if (player.drawnAt !== 0) player.elapsed += delta
-      player.drawnAt = now
-      await player.renderer?.renderFrame({ deltaSeconds: delta, waitForGpu: false })
+      const deltaSeconds = advanceShaderClock(player.clock, now)
+      await player.renderer?.renderFrame({ deltaSeconds, waitForGpu: false })
       if (player.disposed) continue
       // Preview's islands draw their shader layers from this frame, in this same task.
       frames.publish(hash, player.canvas)
@@ -383,12 +367,11 @@ export function useShaderPlayback(options: {
       resolveEditorProfile(getView()).live !== null,
       getView().currentPageId,
       editor.state.sceneVersion,
-      motion.value
+      motion.value,
+      onPage()
     ],
     sync,
-    {
-      immediate: true
-    }
+    { immediate: true }
   )
   // The view moving or the canvas resizing, as it does when preview hides the panels, changes
   // what is on screen.

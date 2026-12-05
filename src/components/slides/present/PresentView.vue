@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize, useEventListener, useFullscreen } from '@vueuse/core'
 import { noop } from 'es-toolkit/function'
-import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
+import { computed, onDeactivated, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
 
 import { slideIslandRoots, type CanvasView, type EditorState } from '@open-pencil/core'
 import { placeSlide } from '@open-pencil/core/present'
@@ -94,9 +94,16 @@ watch(isFullscreen, (full) => {
   if (full) wasFullscreen = true
   else if (wasFullscreen) store.stopPresenting()
 })
-onUnmounted(() => {
+/**
+ * The deck ends when another tab comes to the front, as the presenter window is told, rather than
+ * coming back without the gesture full screen needs; leaving full screen first ends it too.
+ */
+function leave() {
   if (isFullscreen.value) exit().catch(noop)
-})
+  if (store.state.presentation) store.stopPresenting()
+}
+onUnmounted(leave)
+onDeactivated(leave)
 
 const NEXT_KEYS = new Set(['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'])
 const PREVIOUS_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'])

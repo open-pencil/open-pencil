@@ -1,10 +1,11 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { EditorState } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { expect } from '#tests/e2e/fixtures'
 import { showView } from '#tests/helpers/canvas/page-scene'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 

@@ -1,7 +1,5 @@
-import { afterAll } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import type { ComponentStyling } from '#dom-css/export'
 import { exportStorybook } from '#dom-css/index'
@@ -11,6 +9,8 @@ import ts from 'typescript'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import { linkedApp } from './app'
+
 /** The packages generated code imports, linked so it resolves them as an app would. */
 const APP_PACKAGES = [
   'react',
@@ -19,19 +19,14 @@ const APP_PACKAGES = [
   '@iconify/react',
   'shaders',
   'storybook',
-  '@types/react'
+  '@types/react',
+  'tailwind-variants'
 ]
 
-const output = await mkdtemp(join(tmpdir(), 'open-pencil-react-'))
-await mkdir(join(output, 'node_modules'))
-await mkdir(join(output, 'node_modules', '@iconify'))
-await mkdir(join(output, 'node_modules', '@types'))
-for (const name of APP_PACKAGES)
-  await symlink(
-    dirname(Bun.resolveSync(`${name}/package.json`, import.meta.dir)),
-    join(output, 'node_modules', name)
-  )
-afterAll(() => rm(output, { recursive: true, force: true }))
+const app = linkedApp('open-pencil-react-', APP_PACKAGES)
+
+/** Removes the app the generated components are written into; once a test file is done with it. */
+export const removeApp = () => app.remove()
 
 /** The props a generated component or story takes. */
 export type Props = Record<string, unknown>
@@ -43,9 +38,7 @@ export async function generate(
 ) {
   const files = await exportStorybook(fixture.graph, { framework: 'react', styling })
   const name = fixture.set.name
-  // Bun caches a folder's listing once it imports from it, so each export gets its own.
-  const folder = await mkdtemp(join(output, `${name}-`))
-  for (const file of files) await writeFile(join(folder, file.path), file.content)
+  const folder = await written(name, files)
   const module: Record<string, ComponentType<Props>> = await import(join(folder, `${name}.tsx`))
   const stories: Record<string, { args?: Props; play?: unknown }> = await import(
     join(folder, `${name}.stories.ts`)
@@ -53,6 +46,16 @@ export async function generate(
   const component = module[name]
   if (!component) throw new Error(`${name}.tsx exports no ${name}`)
   return { files, component, stories, folder }
+}
+
+/** Writes generated files into the app, in a folder named `name`, and returns that folder. */
+export async function written(
+  name: string,
+  files: readonly { path: string; content: string | Uint8Array }[]
+): Promise<string> {
+  const folder = await app.folder(name)
+  for (const file of files) await writeFile(join(folder, file.path), file.content)
+  return folder
 }
 
 const CSS_MODULES =

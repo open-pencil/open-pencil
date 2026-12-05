@@ -75,23 +75,23 @@ describe('draw creation previews', () => {
     }
   })
 
-  test('graph replacement discards pending draw batches without replaying or deleting history', () => {
+  test('graph replacement discards pending draw batches and the history of the document it replaced', () => {
     const editor = createEditor()
     try {
       editor.createShape('RECTANGLE', 0, 0, 20, 20)
-      const previousLabel = editor.undo.undoLabel
       const drag = start(editor)
       const graph = new SceneGraph()
       const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, { x: 10 })
       editor.replaceGraph(graph)
       expect(editor.undo.isBatching).toBe(false)
-      expect(editor.undo.undoLabel).toBe(previousLabel)
+      // Undo steps describe the document they were made in, so they go with it.
+      expect(editor.undo.undoLabel).toBeNull()
       drag.commit()
       editor.updateNodeWithUndo(node.id, { x: 50 }, 'New graph move')
       expect(editor.undo.undoLabel).toBe('New graph move')
       editor.undoAction()
       expect(node.x).toBe(10)
-      expect(editor.undo.undoLabel).toBe(previousLabel)
+      expect(editor.undo.undoLabel).toBeNull()
     } finally {
       editor.dispose()
     }

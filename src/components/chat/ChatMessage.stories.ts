@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import type { UIMessage } from 'ai'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 
 import ChatMessage from './ChatMessage.vue'
 
@@ -198,7 +198,7 @@ const narrowChat =
     template: `<div class="${width} rounded-xl bg-panel p-4 text-surface"><ChatMessage v-bind="args" /></div>`
   })
 
-/** In a narrow chat the usage still fits whole beside the copy button, over less of the line. */
+/** In a narrow chat the usage still fits whole before the copy button, over less of the line. */
 export const WithCachedUsageInNarrowChat: Story = {
   args: { message: cachedUsageMessage, canRegenerate: true },
   render: narrowChat('w-64'),
@@ -215,3 +215,87 @@ export const WithCachedUsageInNarrowerChat: Story = {
     await expect(await shownUsage(canvasElement)).toEqual(['88K in · 883 out'])
   }
 }
+
+/** A reply of two texts around an edit: one copy button, in the last text's corner, copies both. */
+export const TextsAroundAnEdit: Story = {
+  args: {
+    message: {
+      id: 'texts-message',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: 'I will widen the card so its title fits on one line.' },
+        {
+          type: 'tool-update_node',
+          toolCallId: 'widen',
+          state: 'output-available',
+          input: { id: '0:1', width: 320 },
+          output: { id: '0:1' }
+        },
+        { type: 'text', text: 'The card is 320px wide now, and the title fits on one line.' }
+      ]
+    }
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-markdown-mode]')).not.toBeNull())
+    const bubbles = canvasElement.querySelectorAll('[data-test-id="chat-text-bubble"]')
+    await expect(bubbles).toHaveLength(2)
+    const [first, last] = [...bubbles].map((bubble) => {
+      if (!(bubble instanceof HTMLElement)) throw new Error('A text bubble is not an element')
+      return within(bubble)
+    })
+    await expect(first.queryByRole('button', { name: 'Copy response' })).toBeNull()
+    await expect(last.getByRole('button', { name: 'Copy response' })).toBeInTheDocument()
+  }
+}
+
+/**
+ * Whether the copy button's box meets a line of the reply's text, which the button would cover
+ * on hover. The button is laid out at rest, only hidden.
+ */
+async function copyCoversText(canvas: HTMLElement): Promise<boolean> {
+  await waitFor(() => expect(canvas.querySelector('[data-markdown-mode]')).not.toBeNull())
+  const button = within(canvas).getByRole('button', { name: 'Copy response' })
+  const copy = button.getBoundingClientRect()
+  const bubble = button.closest('[data-test-id="chat-text-bubble"]')
+  if (!bubble) throw new Error('The copy button is in no text bubble')
+  const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (button.contains(node) || !node.textContent?.trim()) continue
+    range.selectNodeContents(node)
+    for (const line of range.getClientRects()) {
+      const apart =
+        line.right <= copy.left ||
+        line.left >= copy.right ||
+        line.bottom <= copy.top ||
+        line.top >= copy.bottom
+      if (!apart) return true
+    }
+  }
+  return false
+}
+
+/** A reply whose text ends as `text` does, in a chat as narrow as a side panel. */
+const endingStory = (id: string, text: string): Story => ({
+  args: { message: { id, role: 'assistant', parts: [{ type: 'text', text }] } },
+  render: narrowChat('w-72'),
+  play: async ({ canvasElement }) => {
+    await expect(await copyCoversText(canvasElement)).toBe(false)
+  }
+})
+
+/** The copy button keeps clear of a reply's last words, however the reply ends. */
+export const EndsInOneWord = endingStory('one-word', 'Done.')
+export const EndsInFullLine = endingStory(
+  'full-line',
+  'The card is 320px wide now, and its title fits on one line at last.'
+)
+export const EndsInList = endingStory(
+  'list',
+  'I changed three things:\n\n- Widened the card to 320px\n- Set the title to 20px\n- Raised the gap between the title and the body to 24px'
+)
+export const EndsInHeading = endingStory('heading', 'All set.\n\n## Next steps for the card')
+export const EndsInCode = endingStory(
+  'code',
+  'Here is the card:\n\n```ts\nconst card = { width: 320, gap: 24, title: 20, radius: 12, padding: 24 }\n```'
+)

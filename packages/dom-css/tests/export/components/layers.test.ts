@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import { switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
+import {
+  glyphRatingSet,
+  iconButton,
+  iconToolbar,
+  ratingSet,
+  twinIconToolbar
+} from '#dom-css-tests/behaviours/fixtures/swaps'
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
@@ -198,5 +205,153 @@ describe('layers as HTML and CSS', () => {
     expect(html).toContain('src="card.assets/images/image-1.png"')
     expect(html).not.toContain('data:image')
     expect(images.map((image) => image.content)).toEqual([bytes])
+  })
+})
+
+/** A button whose label is a text property. */
+function labelledButton(graph: SceneGraph) {
+  const button = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Button',
+    width: 80,
+    height: 32,
+    layoutMode: 'HORIZONTAL',
+    componentPropertyDefinitions: [{ id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Go' }]
+  })
+  graph.createNode('TEXT', button.id, {
+    name: 'Label',
+    text: 'Go',
+    componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' }]
+  })
+  return button
+}
+
+describe('layers that use components', () => {
+  test('use the components their instances are, generated after them', async () => {
+    const graph = new SceneGraph()
+    const button = labelledButton(graph)
+    const frame = card(graph, 'Checkout')
+    const instance = graph.createInstance(button.id, frame.id)
+    if (!instance) throw new Error('No instance')
+    graph.updateNode(instance.id, { componentPropertyAssignments: { label: 'Buy' } })
+
+    const components = await layerComponents(graph, [frame.id], 'react')
+
+    expect(components.map((component) => [component.name, component.layerId])).toEqual([
+      ['Checkout', frame.id],
+      ['Button', button.id]
+    ])
+    const checkout = fileText(components[0]?.files ?? [], 'Checkout.tsx')
+    expect(checkout).toContain('import { Button } from "./Button"')
+    expect(checkout).toContain('<Button')
+    expect(checkout).toContain('label="Buy"')
+    expect(fileText(components[1]?.files ?? [], 'Button.tsx')).toContain('label = "Go"')
+  })
+
+  test('with Tailwind, write a token from the theme as its utility', async () => {
+    const graph = new SceneGraph()
+    const theme = graph.createCollection('Theme')
+    const primary = graph.createVariable('Primary', 'COLOR', theme.id, { r: 0, g: 0, b: 1, a: 1 })
+    const frame = card(graph, 'Panel')
+    graph.updateNode(frame.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      boundVariables: { 'fills/0/color': primary.id }
+    })
+
+    const [vue] = await layerComponents(graph, [frame.id], 'vue', { styling: 'tailwind' })
+    const { html } = await layerMarkup(graph, [frame.id], { styling: 'tailwind' })
+
+    expect(fileText(vue?.files ?? [], 'Panel.vue')).toContain('bg-primary')
+    expect(html).toContain('bg-primary')
+  })
+
+  test('with Tailwind Variants, write a token from the theme as its utility in the slots', async () => {
+    const graph = new SceneGraph()
+    const theme = graph.createCollection('Theme')
+    const primary = graph.createVariable('Primary', 'COLOR', theme.id, { r: 0, g: 0, b: 1, a: 1 })
+    const frame = card(graph, 'Panel')
+    graph.updateNode(frame.id, {
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      boundVariables: { 'fills/0/color': primary.id }
+    })
+
+    const [react] = await layerComponents(graph, [frame.id], 'react', {
+      styling: 'tailwind-variants'
+    })
+
+    expect(fileText(react?.files ?? [], 'Panel.tsx')).toMatch(/root: "[^"]*\bbg-primary\b/)
+  })
+})
+
+describe('instance-swap properties', () => {
+  test('are content props that show the design’s instance by default', async () => {
+    const graph = new SceneGraph()
+    const { button } = iconButton(graph)
+
+    const [react] = await layerComponents(graph, [button.id], 'react')
+    const [vue] = await layerComponents(graph, [button.id], 'vue')
+
+    const tsx = fileText(react?.files ?? [], 'IconButton.tsx')
+    expect(tsx).toContain('icon?: ReactNode')
+    expect(tsx).toContain('{showIcon && (icon ?? ')
+    const sfc = fileText(vue?.files ?? [], 'IconButton.vue')
+    expect(sfc).toContain('<slot v-if="showIcon" name="icon">')
+    // The default is what the design draws, not a component generated for it.
+    expect(react?.files.map((file) => file.path)).not.toContain('Star.tsx')
+  })
+
+  test('an instance that swaps the icon passes what it swaps in', async () => {
+    const { graph, toolbar } = iconToolbar()
+
+    const react = await layerComponents(graph, [toolbar.id], 'react')
+    const vue = await layerComponents(graph, [toolbar.id], 'vue')
+
+    expect(react.map((component) => component.name)).toEqual(['Toolbar', 'IconButton'])
+    const tsx = fileText(react[0]?.files ?? [], 'Toolbar.tsx')
+    expect(tsx.match(/<IconButton/g)).toHaveLength(2)
+    expect(tsx.match(/icon=\{<>/g)).toHaveLength(1)
+    const sfc = fileText(vue[0]?.files ?? [], 'Toolbar.vue')
+    expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
+    expect(sfc).toMatch(/background-color: #FF0000/i)
+    // The swapped-in component comes whole, with the background its own root draws.
+    expect(sfc).toMatch(/\.toolbar__heart \{[^}]*background-color: #FFCCE6/i)
+  })
+
+  test('variants that swap differently pass each variant its own icon', async () => {
+    const { graph, set } = ratingSet()
+
+    const [rating] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(rating?.files ?? [], 'Rating.vue')
+    expect(sfc.match(/<template #icon>/g)).toHaveLength(1)
+    expect(sfc).toContain('<div class="rating__star">')
+    expect(sfc).toContain('<div class="rating__heart">')
+    expect(sfc).toMatch(/\.rating__heart \{[^}]*display: none/)
+    expect(sfc).toContain('.rating[data-state="On"] .rating__star { display: none; }')
+    expect(sfc).toContain('.rating[data-state="On"] .rating__heart { display: revert; }')
+  })
+
+  test('variants that swap to components of one name each keep their own', async () => {
+    const { graph, set } = glyphRatingSet()
+
+    const [rating] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(rating?.files ?? [], 'Rating.vue')
+    expect(sfc).toContain('<div class="rating__glyph">')
+    expect(sfc).toContain('<div class="rating__glyph-2">')
+    // Each glyph's shape keeps its own color under a class of its own.
+    expect(sfc).toMatch(/\.rating__shape \{[^}]*background-color: #0000FF/i)
+    expect(sfc).toMatch(/\.rating__shape-2 \{[^}]*background-color: #00FF00/i)
+  })
+
+  test('an instance swapping a property bound to two layers draws its own layers', async () => {
+    const { graph, toolbar } = twinIconToolbar()
+
+    const [toolbarComponent] = await layerComponents(graph, [toolbar.id], 'react')
+
+    // The component's markup, its styles being a module of their own.
+    const tsx = fileText(toolbarComponent?.files ?? [], 'Toolbar.tsx')
+    expect(tsx).not.toContain('<IconButton')
+    expect(tsx).toContain('<div className={styles.toolbar__heart}>')
+    expect(tsx).toContain('<div className={styles["toolbar__heart-2"]}>')
   })
 })

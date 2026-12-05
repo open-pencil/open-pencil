@@ -1,13 +1,15 @@
 import type { Canvas, CanvasKit, Paint } from '@open-pencil/canvaskit'
 import type {
-  VectorVertex,
-  VectorSegment,
+  SceneGraph,
+  SceneNode,
+  VectorNetwork,
   VectorRegion,
-  SceneGraph
+  VectorSegment,
+  VectorVertex
 } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { cubicPoint } from '@open-pencil/scene-graph/geometry'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
@@ -70,14 +72,15 @@ export function drawNodeEditOverlay(
   const selectedHandles = editState.selectedHandles ?? new Set<number>()
   const hovered = editState.hoveredHandleInfo ?? null
 
+  const shape = editedShape(graph, editState.nodeId, { vertices, segments, regions })
   // Draw the node shape with its original fills/strokes/effects using live vertices
-  drawLiveShape(r, canvas, graph, editState.nodeId, vertices, segments, regions)
+  if (shape) drawLiveShape(r, canvas, graph, shape)
 
   // Hatch the hovered and selected regions, as Figma does
   drawRegionHatch(r, canvas, graph, editState)
 
   // Draw technical stroke outline over the shape
-  drawTechStroke(r, canvas, graph, editState.nodeId, vertices, segments, regions)
+  if (shape) drawTechStroke(r, canvas, shape)
 
   drawSelectedSegments(
     r,
@@ -99,25 +102,38 @@ export function drawNodeEditOverlay(
 // Live shape rendering with full styles
 // ---------------------------------------------------------------------------
 
+/** The layer being edited, its world matrix, and its live network in its own frame. */
+interface EditedShape {
+  node: SceneNode
+  world: Mat3
+  localNetwork: VectorNetwork
+}
+
+/**
+ * The edit state is page-absolute; map it back into the node's local frame so static
+ * fillGeometry (multi-color vectors) stays aligned, and draw through the node's full world matrix
+ * (nesting, rotation, flips).
+ */
+function editedShape(
+  graph: SceneGraph,
+  nodeId: string,
+  network: VectorNetwork
+): EditedShape | undefined {
+  const node = graph.getNode(nodeId)
+  if (!node) return undefined
+  const world = getWorldMatrix(node, graph)
+  const inverse = Matrix.invert(world)
+  if (!inverse) return undefined
+  return { node, world, localNetwork: transformVectorNetwork(inverse, network) }
+}
+
 function drawLiveShape(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  nodeId: string,
-  vertices: VectorVertex[],
-  segments: VectorSegment[],
-  regions: VectorRegion[]
+  { node, world, localNetwork }: EditedShape
 ): void {
-  const node = graph.getNode(nodeId)
-  if (!node) return
-
-  // The edit state is page-absolute; map it back into the node's local frame
-  // so static fillGeometry (multi-color vectors) stays aligned, and render
-  // through the node's full world matrix (nesting, rotation, flips).
-  const world = getWorldMatrix(node, graph)
-  const inverse = Matrix.invert(world)
-  if (!inverse) return
-  const localNetwork = transformVectorNetwork(inverse, { vertices, segments, regions })
+  const nodeId = node.id
 
   // Temporarily patch the node so renderShapeUncached uses our live network;
   // fills draw from fillGeometry blobs, so rebuild those from the live network.
@@ -236,19 +252,9 @@ export function disposeNodeEditPaints(paints: NodeEditPaints): void {
 function drawTechStroke(
   r: SkiaRenderer,
   canvas: Canvas,
-  graph: SceneGraph,
-  nodeId: string,
-  vertices: VectorVertex[],
-  segments: VectorSegment[],
-  regions: VectorRegion[]
+  { world, localNetwork }: EditedShape
 ): void {
   const { techStrokePaint } = r.nodeEditPaints
-  const node = graph.getNode(nodeId)
-  if (!node) return
-  const world = getWorldMatrix(node, graph)
-  const inverse = Matrix.invert(world)
-  if (!inverse) return
-  const localNetwork = transformVectorNetwork(inverse, { vertices, segments, regions })
   const paths = vectorNetworkToPath(r.ck, localNetwork)
 
   // Keep the technical outline in the same coordinate space as the live shape.

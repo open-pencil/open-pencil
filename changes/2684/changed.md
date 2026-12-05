@@ -1,0 +1,1 @@
+- The tab that + opens is called New tab and has its own icon, and Home has a Settings button at the foot of its sidebar.

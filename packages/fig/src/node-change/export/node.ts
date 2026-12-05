@@ -2,7 +2,6 @@ import { variantSet } from '#fig/document/component/links'
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
 import { effectiveFigmaRawNodeFields, effectiveFigmaSourcePayload } from '#fig/source-metadata'
 /* eslint-disable max-lines */
-import { bytesToHex } from '@noble/hashes/utils.js'
 import { compact } from 'es-toolkit/array'
 
 import type { Effect as KiwiEffect, NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -32,6 +31,7 @@ import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-grap
 import type { GUID, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import type { FigBlobTable } from '../blobs'
 import { exportCanvasGuides } from '../canvas-guides'
 import {
   derivedOutlines,
@@ -183,7 +183,7 @@ function isPropRefVariableMapEntry(value: unknown): boolean {
 
 function materializeSafeVariableMap(
   value: unknown,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   options: MaterializeFigmaPayloadOptions,
   predicate: (value: unknown) => boolean
 ): unknown {
@@ -194,25 +194,16 @@ function materializeSafeVariableMap(
 }
 
 interface MaterializeFigmaPayloadOptions {
-  blobIndexByHex?: Map<string, number>
   includePaintVariables?: boolean
   includeVariableMaps?: boolean
 }
 
 function materializeFigmaBlob(
   value: { __openPencilFigmaBlob?: Uint8Array | Record<string, number> },
-  blobs: Uint8Array[],
-  options: MaterializeFigmaPayloadOptions
+  blobs: FigBlobTable
 ): number {
   const blob = value.__openPencilFigmaBlob
-  const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(Object.values(blob ?? {}))
-  const key = bytesToHex(bytes)
-  const existing = options.blobIndexByHex?.get(key)
-  if (existing !== undefined) return existing
-  const index = blobs.length
-  blobs.push(bytes)
-  options.blobIndexByHex?.set(key, index)
-  return index
+  return blobs.add(blob instanceof Uint8Array ? blob : new Uint8Array(Object.values(blob ?? {})))
 }
 
 function normalizeFigmaPayloadValue(key: string, value: unknown): unknown {
@@ -231,7 +222,7 @@ function normalizeFigmaPayloadValue(key: string, value: unknown): unknown {
 
 function materializeFigmaPayload(
   value: unknown,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   options: MaterializeFigmaPayloadOptions = {}
 ): unknown {
   if (value instanceof Uint8Array) return value
@@ -241,8 +232,7 @@ function materializeFigmaPayload(
   if ('__openPencilFigmaBlob' in value) {
     return materializeFigmaBlob(
       value as { __openPencilFigmaBlob?: Uint8Array | Record<string, number> },
-      blobs,
-      options
+      blobs
     )
   }
 
@@ -369,7 +359,6 @@ function applyRawFigmaNodeFields(
 ): void {
   const rawFields = writableRawFields(context, node)
   const materialized = materializeFigmaPayload(rawFields, context.blobs, {
-    blobIndexByHex: context.blobIndexByHex,
     includePaintVariables: true,
     includeVariableMaps: true
   }) as Partial<KiwiNodeChange>
@@ -451,7 +440,6 @@ function applyInstancePayload(
       appendAll(
         symbolOverrides,
         materializeFigmaPayload(node.source.fig.symbolOverrides, context.blobs, {
-          blobIndexByHex: context.blobIndexByHex,
           includePaintVariables: true,
           includeVariableMaps: true
         }) as KiwiSymbolOverridePayload[]
@@ -486,7 +474,6 @@ function applyInstancePayload(
       node.source.fig.componentPropAssignments,
       context.blobs,
       {
-        blobIndexByHex: context.blobIndexByHex,
         includePaintVariables: true,
         includeVariableMaps: true
       }
@@ -496,7 +483,6 @@ function applyInstancePayload(
     node.source.fig.derivedSymbolData,
     context.blobs,
     {
-      blobIndexByHex: context.blobIndexByHex,
       includePaintVariables: true,
       includeVariableMaps: true
     }
@@ -510,9 +496,7 @@ function applyInstancePayload(
       size: exportNodeSize(target),
       transform: exportNodeTransform(context, target),
       ...derivedOutlines(context.graph, target, (bytes) =>
-        materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs, {
-          blobIndexByHex: context.blobIndexByHex
-        })
+        materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs)
       )
     })
   )
@@ -878,7 +862,6 @@ function withUnmodeledRawEffects(
   if (!Array.isArray(raw)) return effects
   const recorded = (
     materializeFigmaPayload({ effects: raw }, context.blobs, {
-      blobIndexByHex: context.blobIndexByHex,
       includePaintVariables: true
     }) as Partial<KiwiNodeChange>
   ).effects

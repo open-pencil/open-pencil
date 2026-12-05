@@ -8,8 +8,13 @@ export function chunkFileNames({ moduleIds }: { moduleIds: string[] }) {
   return shikiData ? 'assets/shiki/[name]-[hash].js' : 'assets/[name]-[hash].js'
 }
 
-export function openPencilPwaPlugin() {
+/**
+ * The web app's manifest and service worker. `disable` builds neither but keeps the plugin's
+ * modules, which the app imports, as the development server does.
+ */
+export function openPencilPwaPlugin({ disable = false }: { disable?: boolean } = {}) {
   return VitePWA({
+    disable,
     // A new version waits until the person reloads (`src/app/shell/updater/web.ts`): the page
     // keeps its own version's files meanwhile, which a deploy may have removed from the server.
     registerType: 'prompt',

@@ -1,12 +1,9 @@
 import { compact } from 'es-toolkit/array'
 
-import {
-  fitEnclosingGroups,
-  redoGroupFit,
-  undoGroupFit
-} from '@open-pencil/scene-graph/group-bounds'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 
 import { groupFitOptions } from '#core/canvas/boolean'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 /**
@@ -16,28 +13,19 @@ import type { EditorContext } from '#core/editor/types'
  * `fitEnclosingGroups` in Scene Graph.
  */
 export function fitEnclosingGroupsWithUndo(ctx: EditorContext, parentIds: Iterable<string>) {
-  const fit = fitEnclosingGroups(
-    ctx.graph,
-    parentIds,
-    groupFitOptions(ctx.getRenderer(), ctx.graph)
-  )
-  if (!fit) return
-  const fittedParents = compact([
-    ...[...fit.before.keys()].map((id) => ctx.graph.getNode(id)?.parentId),
-    ...fit.removed.map(({ node }) => node.parentId)
-  ])
-  const layoutAround = () => ctx.runLayoutForParents(fittedParents)
-  layoutAround()
-  ctx.undo.push({
-    label: 'Fit groups',
-    forward: () => {
-      redoGroupFit(ctx.graph, fit)
-      layoutAround()
-    },
-    inverse: () => {
-      undoGroupFit(ctx.graph, fit)
-      layoutAround()
-    }
+  recordEdit(ctx, { label: 'Fit groups', selection: 'keep' }, () => {
+    const fit = fitEnclosingGroups(
+      ctx.graph,
+      parentIds,
+      groupFitOptions(ctx.getRenderer(), ctx.graph)
+    )
+    if (!fit) return
+    ctx.runLayoutForParents(
+      compact([
+        ...[...fit.before.keys()].map((id) => ctx.graph.getNode(id)?.parentId),
+        ...fit.removed.map(({ node }) => node.parentId)
+      ])
+    )
   })
 }
 

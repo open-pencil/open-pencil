@@ -122,6 +122,14 @@ describe('Shader effects in DOM exports', () => {
     expect(html).not.toContain('inset')
   })
 
+  test("the frame keeps the layer's rounded corners, as Figma clips its own shader effects", () => {
+    const { graph, id } = shaderEffectCard()
+    graph.updateNode(id, { cornerRadius: 24 })
+    const html = serializeHTML(sceneNodeToDesignDocument(graph, id))
+
+    expect(html).toMatch(/^<img [^>]*style="[^"]*border-radius: 24px/)
+  })
+
   test('Tailwind JSX shows the frame too, since the shaders library draws over no content', () => {
     const { graph, id } = shaderEffectCard()
     const { code, layerIds } = sceneNodesToTailwindJSXWithLayers(graph, [id])

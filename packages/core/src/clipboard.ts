@@ -4,6 +4,7 @@ import {
   type FigmaClipboardAssetType
 } from '@open-pencil/fig/clipboard'
 import {
+  FigBlobTable,
   figmaLineHeight,
   placeKeyframeTracks,
   placeSlotContent,
@@ -40,7 +41,7 @@ import { shaderDefinitionFinder } from '#core/shaders/figma'
 
 import { prepareClipboardImport } from './clipboard/fig-import'
 import { withFigExportRuntime } from './io/formats/fig/export/runtime'
-import { buildFontDigestMap } from './kiwi/fig/node-change/serialize'
+import { buildFontDigestMap } from './kiwi/fig/node-change/font/digests'
 import { cloneSceneGraphForFigExport } from './kiwi/fig/parse/transfer'
 
 export async function prefetchFigmaSchema(): Promise<void> {
@@ -174,7 +175,7 @@ async function writeFigmaClipboardHTML(
   // One for every layer written, so an instance names the copy its variant's record defines.
   const propertyCopyGuids = new Map<string, GUID>()
   const assignedGuidValues = new Set<string>()
-  const blobs: Uint8Array[] = []
+  const blobs = new FigBlobTable()
   const variableIds = new Map<string, GUID>()
   const modeIds = new Map<string, GUID>()
   assignVariableGuids(
@@ -315,5 +316,5 @@ async function writeFigmaClipboardHTML(
     change.lineHeight = figmaLineHeight(source.lineHeight)
   }
   embedClipboardImages(nodeChanges, blobs, graph.images)
-  return encodeFigmaClipboard(nodeChanges, blobs, randomInt(), assetType)
+  return encodeFigmaClipboard(nodeChanges, blobs.blobs, randomInt(), assetType)
 }

@@ -23,7 +23,7 @@ export function commitFocusedField(): void {
 }
 
 /**
- * Runs a save only while a document is in front: Home and a New file tab have none. A field still
+ * Runs a save only while a document is in front: Home and a New tab have none. A field still
  * being typed in commits first, whether the save came from a menu or a key.
  */
 function onDocument(run: (store: EditorStore) => void): () => void {

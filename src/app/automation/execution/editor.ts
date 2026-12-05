@@ -1,6 +1,6 @@
 import type { DocumentChange, RecordEditOptions } from '@open-pencil/core'
-import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import { graphOf } from '@open-pencil/core/figma-api'
+import type { FigmaAPI } from '@open-pencil/core/figma-api'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import { ensureGraphFonts } from '@/app/editor/fonts'

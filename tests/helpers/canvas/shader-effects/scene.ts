@@ -58,3 +58,40 @@ export async function createShaderEffectCardScene(graph: SceneGraph, pageId: str
     shadow: { x: CARD.x + CARD.size + 5, y: middle }
   }
 }
+
+const PAIR = { x: 120, y: 120, card: 70, gap: 40, radius: 16 }
+
+/**
+ * Two rounded red cards in a group drawn through a Shader effect, with no frame drawn yet: the
+ * editor draws it, within the cards. Returns points over each card, in the gap between them, inside
+ * the left card's top-left corner but outside its rounding, and on the canvas above the group.
+ */
+export function createShaderEffectGroupScene(graph: SceneGraph, pageId: string) {
+  const { effect, shader } = createShaderEffect({ components: [{ type: 'WaveDistortion' }] })
+  const width = PAIR.card * 2 + PAIR.gap
+  const group = graph.createNode('GROUP', pageId, {
+    name: 'Pair',
+    x: PAIR.x,
+    y: PAIR.y,
+    width,
+    height: PAIR.card,
+    effects: [effect],
+    pluginData: withShaderPaints({ pluginData: [] }, [], [shader], [effect])
+  })
+  for (const x of [0, PAIR.card + PAIR.gap])
+    graph.createNode('RECTANGLE', group.id, {
+      x,
+      width: PAIR.card,
+      height: PAIR.card,
+      cornerRadius: PAIR.radius,
+      fills: [solid(1, 0, 0)]
+    })
+  const middle = PAIR.y + PAIR.card / 2
+  return {
+    left: { x: PAIR.x + PAIR.card / 2, y: middle },
+    right: { x: PAIR.x + width - PAIR.card / 2, y: middle },
+    gap: { x: PAIR.x + width / 2, y: middle },
+    corner: { x: PAIR.x + 2, y: PAIR.y + 2 },
+    canvas: { x: PAIR.x + width / 2, y: PAIR.y - 20 }
+  }
+}

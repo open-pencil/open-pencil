@@ -5,7 +5,7 @@ import { computed, onMounted, onUnmounted, shallowRef, watchEffect } from 'vue'
 
 import { readEmbedderOrigin, serveEmbedder } from '@open-pencil/embed'
 import { provideEditor } from '@open-pencil/vue'
-import { CanvasRoot, CanvasSurface } from '@open-pencil/vue/canvas'
+import { CanvasRoot, CanvasSurface, createViewerEditor } from '@open-pencil/vue/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { PageListRoot } from '@open-pencil/vue/primitives/PageList'
 
@@ -15,7 +15,6 @@ import {
   readEmbedSource,
   type OpenedEmbed
 } from '@/app/embed/document'
-import { createEmbedEditor } from '@/app/embed/editor'
 
 /**
  * A Cloud document inside another site's page: the canvas, read-only, with its pages, a way to
@@ -24,7 +23,7 @@ import { createEmbedEditor } from '@/app/embed/editor'
  * self-hosted app speaks; an embed only shows, so it opens, exports, and saves nothing.
  */
 const t = useMessages('cloud/embed')
-const editor = createEmbedEditor()
+const editor = createViewerEditor()
 provideEditor(editor)
 
 const address = new URL(globalThis.location.href)
@@ -139,7 +138,7 @@ onUnmounted(() => {
           {{ t.zoomToFit }}
         </button>
         <a
-          v-if="opened"
+          v-if="opened?.editorURL"
           :href="opened.editorURL"
           target="_blank"
           rel="noopener"

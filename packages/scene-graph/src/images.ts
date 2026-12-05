@@ -53,6 +53,8 @@ export function isSVGFile(file: { name: string; type: string }): boolean {
 
 export interface ImageHeader extends Size {
   type: ImageMimeType
+  /** A JPEG's Exif orientation, 1–8, when it names one; the size is as stored, before it. */
+  orientation?: number
 }
 
 /**
@@ -67,7 +69,8 @@ export function imageHeader(data: Uint8Array): ImageHeader | null {
     return null
   }
   const type = header.type === undefined ? undefined : IMAGE_MIME_TYPES[header.type]
-  return type ? { type, width: header.width, height: header.height } : null
+  if (!type) return null
+  return { type, width: header.width, height: header.height, orientation: header.orientation }
 }
 
 /**

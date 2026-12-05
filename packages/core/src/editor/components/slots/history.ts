@@ -1,27 +1,18 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
-
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
-/** Put back a recorded subtree in place of the live one, at the same position. */
-function replaceSubtree(
-  ctx: Pick<EditorContext, 'graph'>,
-  rootId: string,
-  snapshot: Map<string, SceneNode>
-): void {
-  const root = snapshot.get(rootId)
-  const parentId = root?.parentId
-  if (!root || !parentId) return
-  const index = ctx.graph.getNode(parentId)?.childIds.indexOf(rootId) ?? -1
-  ctx.graph.deleteNode(rootId)
-  restoreSubtree(ctx.graph, root, parentId, snapshot)
-  if (index >= 0) ctx.graph.insertChildAt(rootId, parentId, index)
+/** Reports a layer and every layer under it as about to change, so an edit records each. */
+function reportSubtree(ctx: EditorContext, id: string): void {
+  const node = ctx.graph.getNode(id)
+  if (!node) return
+  ctx.graph.willChangeNode(node)
+  for (const childId of node.childIds) reportSubtree(ctx, childId)
 }
 
 /**
- * Run a slot edit as one undo step that restores whole subtrees: an instance whose slot
- * content changes, or a component and its instances when a slot is created or removed. Slot
- * edits unlink and recreate layers, which per-field undo cannot express.
+ * Run a slot edit as one undo step of whole subtrees: an instance whose slot content changes, or
+ * a component and its instances when a slot is created or removed. Slot edits unlink, recreate,
+ * and rewrite layers in place, so every layer under the roots is recorded before it runs.
  */
 export function recordSubtreeEdit(
   ctx: EditorContext,
@@ -30,15 +21,10 @@ export function recordSubtreeEdit(
   mutate: () => void
 ): void {
   const roots = typeof rootIds === 'string' ? [rootIds] : rootIds
-  const before = roots.map((id) => snapshotSubtree(ctx.graph, id))
-  mutate()
-  const after = roots.map((id) => snapshotSubtree(ctx.graph, id))
-  const apply = (snapshots: Map<string, SceneNode>[]) => {
-    for (const [index, id] of roots.entries()) replaceSubtree(ctx, id, snapshots[index])
+  recordEdit(ctx, { label, selection: 'keep' }, () => {
+    for (const id of roots) reportSubtree(ctx, id)
+    mutate()
     for (const id of roots) ctx.runLayoutForNode(id)
-    ctx.requestRender()
-  }
-  for (const id of roots) ctx.runLayoutForNode(id)
+  })
   ctx.requestRender()
-  ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
 }

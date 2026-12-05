@@ -1,0 +1,1 @@
+- The chat's message field no longer flashes disabled while an agent works, as it did after a page switch and when a conversation got its name (#2678).

@@ -38,11 +38,11 @@ function atlaskitSubpathResolver() {
       '@atlaskit/pragmatic-drag-and-drop-hitbox/dist/esm/tree-item.js'
     ],
     [
-      '@atlaskit/pragmatic-drag-and-drop/combine',
-      '@atlaskit/pragmatic-drag-and-drop/dist/esm/entry-point/combine.js'
+      '@atlaskit/pragmatic-drag-and-drop/utils/combine',
+      '@atlaskit/pragmatic-drag-and-drop/dist/esm/public-utils/combine.js'
     ],
     [
-      '@atlaskit/pragmatic-drag-and-drop/element/adapter',
+      '@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter',
       '@atlaskit/pragmatic-drag-and-drop/dist/esm/adapter/element-adapter.js'
     ]
   ])
@@ -113,6 +113,7 @@ export default defineConfig({
     'editor/viewport-kind/index': './src/editor/viewport-kind/index.ts',
     'i18n/index': './src/i18n/index.ts',
     'internal/scene-computed/index': './src/internal/scene-computed/index.ts',
+    'lifecycle/active-window/index': './src/lifecycle/active-window/index.ts',
     'lifecycle/retention/index': './src/lifecycle/retention/index.ts',
     'primitives/AppearanceControls/index': './src/primitives/AppearanceControls/index.ts',
     'primitives/BindableValue/index': './src/primitives/BindableValue/index.ts',
@@ -150,7 +151,7 @@ export default defineConfig({
   platform: 'browser',
   format: ['esm'],
   dts: {
-    vue: true,
+    tsc: { vue: true },
     sourcemap: true
   },
   sourcemap: true,

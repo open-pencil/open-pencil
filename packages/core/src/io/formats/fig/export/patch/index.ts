@@ -7,13 +7,13 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
+  FigBlobTable,
   nameImagesForFigma,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
 } from '@open-pencil/fig/node-change'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
@@ -52,27 +52,11 @@ import {
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
 
+import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
+import { recordOwner } from './owner'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
-
-/**
- * The layer whose record holds a layer: itself, or the outermost instance or generated frame it
- * sits in, since both write their contents as overrides and derived data on their own record.
- * An instance's slot content is records of its own, below the content frame the slot frame shows.
- */
-function recordOwner(graph: SceneGraph, id: string): string | null {
-  const start = graph.getNode(id)
-  if (!start) return null
-  let owner: SceneNode = start
-  for (let node: SceneNode | undefined = start; node;) {
-    if (ownsSlotContent(graph, node)) return node === start ? start.id : owner.id
-    if (node.type === 'INSTANCE' || isGeneratedFrame(node)) owner = node
-    if (node.type === 'CANVAS') return owner.id
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  }
-  return null
-}
 
 /** The component definition a record sits in, if any. */
 function enclosingComponent(graph: SceneGraph, id: string): SceneNode | undefined {
@@ -479,13 +463,20 @@ async function buildPatch(
   changes: ArchiveChangeSummary,
   archived: ArchiveRecords,
   withoutComments = false
-): Promise<{ patch: FigRecordPatch; graph: SceneGraph } | null> {
+): Promise<{
+  patch: FigRecordPatch
+  graph: SceneGraph
+  images: Map<string, Uint8Array>
+  imageNames: Map<string, string>
+} | null> {
   // Serializing reads the document and writes nothing to it, so the records come from it directly.
   const graph = source
   const plan = planRecords(graph, changes, archived)
+  // One table for this write and the archive copy's, so the same geometry has one index in both.
+  const blobs = new FigBlobTable(Array.from({ length: info.blobCount }, () => new Uint8Array(0)))
   const setup = await prepareFigExport(graph, runtime, {
     nextLocalId: info.nextLocalId,
-    blobs: Array.from({ length: info.blobCount }, () => new Uint8Array(0)),
+    blobs,
     recordOwners: archived.byGuid,
     archiveRecordIds: info.recordIds,
     archiveResourceIds: changes.resourceIds,
@@ -509,24 +500,23 @@ async function buildPatch(
     ))
       records.push(record)
   }
+  // Named before narrowing, so a field compares with the archive under the name Figma reads, and
+  // from a copy, so the file stores the bytes each name was taken from.
+  const images = new Map(graph.images)
+  const imageNames = nameImagesForFigma(records, images)
   const narrowed = await narrowToChangedFields(
     graph,
     runtime,
     info,
     archived.byGuid,
     records,
+    blobs,
     baselineWriter(info)
   )
-  return {
-    graph,
-    patch: {
-      records: narrowed.records,
-      fields: narrowed.fields,
-      blobs: setup.blobs.slice(info.blobCount),
-      removed: plan.removed,
-      replaceVariables: plan.replaceVariables
-    }
-  }
+  const content = keepCitedBlobs(narrowed, blobs.blobs.slice(info.blobCount), info.blobCount)
+  if (!content) return null
+  const { removed, replaceVariables } = plan
+  return { graph, images, imageNames, patch: { ...content, removed, replaceVariables } }
 }
 
 const archiveImagesChecked = new WeakMap<FigArchiveAccess, Promise<boolean>>()
@@ -587,8 +577,7 @@ export async function writePatchedFigFile(
   const info = await archive.info()
   const built = await buildPatch(source, runtime, info, changes, archived, options.withoutComments)
   if (!built) return null
-  const imageNames = nameImagesForFigma(built.patch.records, built.graph.images)
-  const extras = await figFileExtras(built.graph, imageNames, options)
+  const extras = await figFileExtras(built.graph, built.images, built.imageNames, options)
   const archivedImages = new Set(info.imageHashes.map((hash) => `images/${hash}`))
   return archive.patch(built.patch, {
     thumbnailPNG: extras.thumbnailPNG,

@@ -46,6 +46,9 @@ pub struct NativeMenuInputs {
     pub features: Vec<String>,
     pub disabled: HashSet<String>,
     pub checked: HashMap<String, bool>,
+    /// Whether the window's menu bar is hidden because the tab bar shows the menus
+    /// (`set_native_menu_bar_shown`); a rebuild attaches a shown bar again, so it hides it too.
+    pub bar_hidden: bool,
 }
 
 pub struct NativeMenuState(pub Mutex<NativeMenuInputs>);
@@ -510,6 +513,9 @@ pub fn install_app_menu<R: tauri::Runtime>(
     #[cfg(not(target_os = "macos"))]
     if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
         window.set_menu(menu)?;
+        if inputs.bar_hidden {
+            window.hide_menu()?;
+        }
     }
     Ok(())
 }
@@ -534,6 +540,28 @@ pub fn set_native_menu_features<R: tauri::Runtime>(
     features: Vec<String>,
 ) -> Result<(), MenuError> {
     update_app_menu(&app, |inputs| inputs.features = features)
+}
+
+/// Shows or hides the editor window's menu bar. The compact title bar on Linux shows the menus in
+/// the tab bar instead (`src/app/shell/title-bar`); a hidden bar's accelerators stop with it, so
+/// its keys reach the page's shortcuts. macOS keeps its menu in the system's menu bar.
+#[tauri::command]
+pub fn set_native_menu_bar_shown<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    shown: bool,
+) -> Result<(), MenuError> {
+    let state = tauri::Manager::state::<NativeMenuState>(&app);
+    let mut inputs = state.0.lock().map_err(|_| MenuError::NoState)?;
+    inputs.bar_hidden = !shown;
+    #[cfg(not(target_os = "macos"))]
+    if let Some(window) = tauri::Manager::get_webview_window(&app, "main") {
+        if shown {
+            window.show_menu()?;
+        } else {
+            window.hide_menu()?;
+        }
+    }
+    Ok(())
 }
 
 /// Sets the enabled state of the items among `changed`, wherever they sit in the menu.

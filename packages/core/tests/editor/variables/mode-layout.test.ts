@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { reconcileVariableLayouts } from '#core/layout/variables'
+
 function cardsWithBoundSpacing() {
   const graph = new SceneGraph()
   const tokens = graph.createCollection('Tokens')
@@ -21,6 +23,8 @@ function cardsWithBoundSpacing() {
   })
   graph.createNode('RECTANGLE', card.id, { width: 20, height: 10 })
   graph.createNode('RECTANGLE', card.id, { width: 20, height: 10 })
+  // Bound values resolved, as a document opened holds them.
+  reconcileVariableLayouts(graph, { variables: [gap.id] })
   const editor = createEditor({ graph })
   editor.runLayoutForNode(list.id)
   return { editor, tokens, compact, list, card }

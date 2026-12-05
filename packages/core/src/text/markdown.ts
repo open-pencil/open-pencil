@@ -1,5 +1,5 @@
-import type { MarkdownDocument } from 'comark/core'
 import { createMarkdownParser } from 'comark/core'
+import type { MarkdownDocument } from 'comark/core'
 import html from 'comark/plugins/html'
 import linkify from 'comark/plugins/linkify'
 import taskList from 'comark/plugins/task-list'

@@ -20,7 +20,7 @@ import {
 } from './store'
 import { loadRecentFileThumbnail } from './thumbnails'
 
-/** The recent files with their previews, as Home and a New file tab list them. */
+/** The recent files with their previews, as Home and a New tab list them. */
 export function useRecentFilesWorkspace() {
   const workspace = useDocumentWorkspace<RecentDocument>({
     source: {

@@ -13,8 +13,8 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
 
-import type { NodeProxyInternals, ProxyThis } from './accessors/utils'
 import { assertProxyEditable, raw } from './accessors/utils'
+import type { NodeProxyInternals, ProxyThis } from './accessors/utils'
 import { flushPendingLayout } from './pending-layout'
 
 /** One layer of an instance and the fields an edit changed on it, as Figma's `overrides`. */

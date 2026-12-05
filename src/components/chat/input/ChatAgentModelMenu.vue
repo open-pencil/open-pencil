@@ -20,12 +20,7 @@ import { computed } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
-import {
-  chatAgentChoices,
-  chatAgentDefaults,
-  chatAgentOptions,
-  chooseAgentOption
-} from '@/app/ai/chat/thinking'
+import { useChatChoices } from '@/app/ai/chat/document'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
@@ -33,6 +28,9 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 
 import { chatAgentTheme, chatProfileTheme } from '../ui'
 import { useDesignProfiles } from './useDesignProfiles'
+
+const { chatAgentChoices, chatAgentDefaults, chatAgentOptions, chooseAgentOption } =
+  useChatChoices()
 
 /**
  * The Design agent and how hard it thinks: one control by Send, as model pickers keep the

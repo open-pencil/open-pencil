@@ -6,6 +6,7 @@ import { readComments, writeComments } from '@open-pencil/scene-graph/comments'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { captureDocumentChange } from '#core/editor/history/document-change'
+import { reconcileVariableLayouts } from '#core/layout/variables'
 
 function setup() {
   const editor = createEditor()
@@ -238,6 +239,8 @@ describe('document changes', () => {
       editor.graph.willChangeVariable(brand.id)
       brand.name = 'Primary'
       editor.graph.bindVariable(title.id, 'opacity', faded.id)
+      // Bound to it, the layer takes its value, as the editor's binding does.
+      reconcileVariableLayouts(editor.graph, { variables: [faded.id] })
     })
     roundTrip(editor, () => editor.graph.removeVariable(brand.id))
     roundTrip(editor, () => editor.graph.removeCollection(collection.id))

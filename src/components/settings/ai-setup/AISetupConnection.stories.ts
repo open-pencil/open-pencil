@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 
 import { ACP_AGENTS, type ACPAgentID } from '@open-pencil/core/constants'
 
@@ -183,9 +183,9 @@ export const CodingAgentNeedsAdapter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Install adapter' })).toBeVisible()
-    await expect(
-      canvas.getByText('Installing runs npm i -g @agentclientprotocol/codex-acp.')
-    ).toBeVisible()
+    await expect(canvas.getByText('Installing runs:')).toBeVisible()
+    // The command reads as code after the translated label.
+    await expect(canvas.getByText('npm i -g @agentclientprotocol/codex-acp').tagName).toBe('CODE')
     await expect(canvas.getByRole('button', { name: 'Install MCP server' })).toBeVisible()
     await expect(canvas.getByRole('link', { name: 'Learn more' })).toHaveAttribute(
       'href',
@@ -248,7 +248,40 @@ export const CodingAgentToolsUnreachable: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(/OpenPencil tools · not reachable/)).toBeVisible()
     await expect(canvas.getByText(/Codex can’t reach OpenPencil’s tools/)).toBeVisible()
-    await expect(canvas.getByText(/already defines an MCP server/)).toBeVisible()
+    await expect(canvas.getByText(/running in Settings → MCP/)).toBeVisible()
+    // The agent's own English error stays under Details, in monospace.
+    await expect(canvas.queryByText(/already defines an MCP server/)).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
+    await expect(canvas.getByText(/already defines an MCP server/).tagName).toBe('PRE')
+  }
+}
+export const CodingAgentToolsUnreachableOutdatedMCP: Story = {
+  args: {
+    providerID: 'acp:claude-code',
+    recommended: false,
+    agentSetup: agentSetup({
+      detected: detected('claude-code', 'available'),
+      bridge: true,
+      bridgeOutdated: true,
+      account: account({
+        status: { kind: 'account', label: 'Claude Max', account: { email: 'ada@example.com' } },
+        tools: {
+          connected: false,
+          reason:
+            'OpenPencil desktop v0.18.0 requires @open-pencil/mcp v0.18.x (major.minor compatibility), but the running MCP server is v0.17.0. Run: npm i -g @open-pencil/mcp@0.18.0, then restart the MCP server.'
+        }
+      })
+    })
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/OpenPencil MCP server · update needed/)).toBeVisible()
+    // The server's row offers the fix, so the warning points at it instead of repeating the error.
+    await expect(
+      canvas.getByText('Update OpenPencil’s MCP server, then press Check again.')
+    ).toBeVisible()
+    await expect(canvas.queryByText(/major\.minor compatibility/)).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Details' })).toBeNull()
   }
 }
 export const CodingAgentSignedOut: Story = {

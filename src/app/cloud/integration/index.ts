@@ -8,7 +8,11 @@ import { watchCloudDocumentNotices } from '../documents/notifications'
  * stays out of that build; app code outside Cloud's folders imports Cloud only from here.
  */
 import type { SaveToCloud } from '../drafts/save'
-import { communityLibraryCatalog, followWorkspaceLibraries } from '../libraries'
+import {
+  communityLibraryCatalog,
+  documentWorkspaceCatalog,
+  followWorkspaceLibraries
+} from '../libraries'
 import type { HandleAutomationRequest } from '../pairing/run'
 import { watchCloudRooms } from '../rooms/live'
 import { watchCloudAccountSwitches } from '../sessions/forget'
@@ -65,6 +69,7 @@ export function startCloud(options: {
   const stopNotices = watchCloudDocumentNotices()
   const libraries = useLibraryService()
   libraries.followWorkspacesWith(followWorkspaceLibraries)
+  libraries.readDocumentsWith(documentWorkspaceCatalog)
   libraries.useCommunityCatalog(communityLibraryCatalog())
   void startCloudSessions(options)
   return () => {

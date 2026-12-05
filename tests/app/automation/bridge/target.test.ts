@@ -50,7 +50,7 @@ describe('automation while the selected tab is Home', () => {
   test('a call naming Home finds no document', async () => {
     const home = createHomeTab()
 
-    await expect(request('info', { document_id: home.id })).rejects.toThrow(home.id)
+    await expect(request('selection', { document_id: home.id })).rejects.toThrow(home.id)
   })
 
   test('a call naming a document works on it', async () => {
@@ -73,6 +73,20 @@ describe('automation while the selected tab is Home', () => {
 
     expect(response.result).toEqual({ created: true })
     expect(response.target?.documentId).toBe(getActiveTabId())
+  })
+
+  test('create_document names the document it opens', async () => {
+    createHomeTab()
+
+    await request('create_document', { name: 'Landing page' })
+
+    expect(getActiveStore().state.documentName).toBe('Landing page')
+  })
+
+  test('create_document refuses a blank name rather than leave the document unnamed', async () => {
+    createHomeTab()
+
+    await expect(request('create_document', { name: '   ' })).rejects.toThrow()
   })
 
   test('create_document sent without arguments still creates one', async () => {

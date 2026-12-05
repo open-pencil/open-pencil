@@ -93,8 +93,6 @@ function appendInternalResources(context: InternalResourceContext): void {
           nodeIdToGuid: context.nodeIdToGuid,
           fontDigestMap: context.fontDigestMap,
           varIdToGuid: context.varIdToGuid,
-          glyphBlobMap: context.glyphBlobMap,
-          blobIndexByHex: context.blobIndexByHex,
           assignedGuidValues: context.assignedGuidValues,
           componentPropertyDefinitionsById: context.componentPropertyDefinitionsById,
           modeIdToGuid: context.modeIdToGuid,
@@ -267,13 +265,14 @@ async function writeFigFile(
     nodeChanges
   }
 
-  if (blobs.length > 0) {
-    msg.blobs = blobs.map((bytes) => ({ bytes }))
+  if (blobs.blobs.length > 0) {
+    msg.blobs = blobs.blobs.map((bytes) => ({ bytes }))
   }
 
-  const imageNames = nameImagesForFigma(nodeChanges, graph.images)
+  const images = new Map(graph.images)
+  const imageNames = nameImagesForFigma(nodeChanges, images)
   const kiwiData = compiled.encodeMessage(msg)
-  const extras = await figFileExtras(graph, imageNames, options)
+  const extras = await figFileExtras(graph, images, imageNames, options)
 
   const canvasFig = await compressFigCanvas({
     schemaDeflated,

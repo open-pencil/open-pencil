@@ -220,7 +220,7 @@ describe('deployment admin user safety', () => {
           name: 'Laptop',
           publicKey: 'key',
           userId: SUSPENDED_ID,
-          credentialID: 'credential',
+          credentialId: 'credential',
           counter: 0,
           deviceType: 'singleDevice',
           backedUp: false,

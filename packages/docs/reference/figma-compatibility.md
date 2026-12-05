@@ -195,7 +195,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Save / Save As | ✅ | <kbd>⌘</kbd><kbd>S</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd>; native dialogs (Tauri), File System Access API (Chrome/Edge), download fallback (Safari) |
 | Figma clipboard (paste) | ✅ | Decode Kiwi binary from Figma clipboard |
 | Figma clipboard (copy) | ✅ | Encode Kiwi binary that Figma can read |
-| Sketch file import | 🔲 | .sketch file parsing |
+| Sketch file import | ✅ | `.sketch` files from file format 121: symbols and overrides, library symbols, shared styles, colour variables, Smart Layout and stacks as auto layout where it places the layers as Sketch does; layers pasted from Sketch in the macOS app |
 | Image/SVG/PDF export | ✅ | PNG, JPG, WEBP, SVG, PDF with embedded fonts where their files can be embedded, PPTX, and draw.io |
 | Version history | 🟡 | OpenPencil Cloud documents (in preview): save named versions, browse, preview, restore, and duplicate; not for local files |
 | Copy assets between tools | ✅ | Figma clipboard (Kiwi binary), Copy as text/SVG/PNG/JSX |

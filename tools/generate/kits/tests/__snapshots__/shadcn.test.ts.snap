@@ -81,7 +81,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "ButtonGroup": {
     "code": {
-      "fixedWidths": 0,
+      "fixedWidths": 1,
       "longFractions": 3,
     },
     "first": null,

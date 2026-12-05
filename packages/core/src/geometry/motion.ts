@@ -107,3 +107,21 @@ function timelineMotion(graph: SceneGraph, moment: PlayheadMoment): MotionView {
   memo.set(graph, { key, view })
   return view
 }
+
+/**
+ * The motion of several frames, each at its own moment on its own timeline, as preview plays
+ * them all at once: each frame's animated layers, laid out where their motion moves them.
+ */
+export function motionAtMoments(
+  graph: SceneGraph,
+  moments: readonly { frameId: string; time: number }[]
+): MotionView {
+  const layers = new Map<string, AnimatedLayer>()
+  for (const { frameId, time } of moments)
+    for (const [id, layer] of animatedLayersAt(graph, frameId, time)) layers.set(id, layer)
+  return withMotionLayout(
+    graph,
+    moments.map(({ frameId }) => frameId),
+    layers
+  )
+}

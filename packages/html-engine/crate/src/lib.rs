@@ -168,6 +168,8 @@ const PROPERTIES: &[&str] = &[
     "stroke-linejoin",
     "stroke-dasharray",
     "text-anchor",
+    "stop-color",
+    "stop-opacity",
 ];
 
 /// Properties reported as their computed values too, where the used values `style` reports lose
@@ -256,6 +258,7 @@ pub fn font_add(bytes: &[u8], alias: Option<&str>) -> usize {
                 style: None,
                 weight: None,
                 axes: None,
+                unicode_range: None,
             };
             ctx.collection.register_fonts(blob.clone(), Some(over));
         }
@@ -294,8 +297,9 @@ pub fn fonts_reset() {
 }
 
 pub fn open(html: &str, base_url: Option<&str>, width: u32, height: u32) {
-    // Stylo keeps `:has()` behind a preference.
+    // Stylo keeps `:has()` behind a preference, and SVG's `stop-color` and `stop-opacity` too.
     style_prefs::set_pref!("layout.css.has-selector.enabled", true);
+    style_prefs::set_pref!("layout.css.svg-properties.enabled", true);
     let net = Arc::new(QueueNet::default());
     let config = DocumentConfig {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
@@ -552,6 +556,8 @@ fn default_styles() -> &'static HashMap<&'static str, String> {
     DEFAULTS.get_or_init(|| {
         [
             ("opacity", "1"),
+            ("stop-color", "rgb(0, 0, 0)"),
+            ("stop-opacity", "1"),
             ("direction", "ltr"),
             ("z-index", "auto"),
             ("overflow-x", "visible"),

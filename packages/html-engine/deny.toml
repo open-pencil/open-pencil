@@ -30,6 +30,9 @@ allow-wildcard-paths = true
 skip = [
   { crate = "syn", reason = "proc-macro crates only, never compiled into the module" },
   { crate = "synstructure", reason = "proc-macro crates only, never compiled into the module" },
+  # png 0.18.1, the latest, takes miniz_oxide 0.8 itself and 0.9 through flate2. Drop it when png
+  # moves to 0.9.
+  { crate = "miniz_oxide@0.8.9", reason = "png 0.18.1 pins it beside flate2's 0.9" },
 ]
 
 # Crates come from crates.io, or from the forks and repositories named here.
@@ -39,4 +42,6 @@ unknown-git = "deny"
 allow-git = [
   "https://github.com/open-pencil/blitz",
   "https://github.com/open-pencil/taffy",
+  # usvg and svgtypes from resvg main until usvg 0.51 (root Cargo.toml `[patch.crates-io]`).
+  "https://github.com/linebender/resvg",
 ]

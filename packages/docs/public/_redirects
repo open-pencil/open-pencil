@@ -135,6 +135,119 @@
 /ru/user-guide/context-menu /ru/user-guide/selection-and-manipulation 301
 /user-guide/context-menu /user-guide/selection-and-manipulation 301
 
+# CLI guides moved into their own folder when Programmable became Developers
+/programmable/inspecting /developers/cli/inspecting 301
+/programmable/exporting /developers/cli/exporting 301
+/programmable/analyzing /developers/cli/analyzing 301
+/programmable/scripting /developers/cli/scripting 301
+/programmable/cli /developers/cli/inspecting 301
+/de/programmable/inspecting /de/developers/cli/inspecting 301
+/de/programmable/exporting /de/developers/cli/exporting 301
+/de/programmable/analyzing /de/developers/cli/analyzing 301
+/de/programmable/scripting /de/developers/cli/scripting 301
+/de/programmable/cli /de/developers/cli/inspecting 301
+/es/programmable/inspecting /es/developers/cli/inspecting 301
+/es/programmable/exporting /es/developers/cli/exporting 301
+/es/programmable/analyzing /es/developers/cli/analyzing 301
+/es/programmable/scripting /es/developers/cli/scripting 301
+/es/programmable/cli /es/developers/cli/inspecting 301
+/fr/programmable/inspecting /fr/developers/cli/inspecting 301
+/fr/programmable/exporting /fr/developers/cli/exporting 301
+/fr/programmable/analyzing /fr/developers/cli/analyzing 301
+/fr/programmable/scripting /fr/developers/cli/scripting 301
+/fr/programmable/cli /fr/developers/cli/inspecting 301
+/it/programmable/inspecting /it/developers/cli/inspecting 301
+/it/programmable/exporting /it/developers/cli/exporting 301
+/it/programmable/analyzing /it/developers/cli/analyzing 301
+/it/programmable/scripting /it/developers/cli/scripting 301
+/it/programmable/cli /it/developers/cli/inspecting 301
+/pl/programmable/inspecting /pl/developers/cli/inspecting 301
+/pl/programmable/exporting /pl/developers/cli/exporting 301
+/pl/programmable/analyzing /pl/developers/cli/analyzing 301
+/pl/programmable/scripting /pl/developers/cli/scripting 301
+/pl/programmable/cli /pl/developers/cli/inspecting 301
+/ru/programmable/inspecting /ru/developers/cli/inspecting 301
+/ru/programmable/exporting /ru/developers/cli/exporting 301
+/ru/programmable/analyzing /ru/developers/cli/analyzing 301
+/ru/programmable/scripting /ru/developers/cli/scripting 301
+/ru/programmable/cli /ru/developers/cli/inspecting 301
+
+# SDK APIs removed while the section was still Programmable, to what replaced them
+/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/programmable/sdk/api/advanced/use-fill-picker /developers/sdk/api/composables/use-fill-controls 301
+/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/de/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/de/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/de/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/de/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/de/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/de/programmable/sdk/api/advanced/use-fill-picker /de/developers/sdk/api/composables/use-fill-controls 301
+/de/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/de/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/es/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/es/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/es/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/es/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/es/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/es/programmable/sdk/api/advanced/use-fill-picker /es/developers/sdk/api/composables/use-fill-controls 301
+/es/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/es/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/fr/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/fr/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/fr/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/fr/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/fr/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/fr/programmable/sdk/api/advanced/use-fill-picker /fr/developers/sdk/api/composables/use-fill-controls 301
+/fr/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/fr/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/it/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/it/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/it/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/it/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/it/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/it/programmable/sdk/api/advanced/use-fill-picker /it/developers/sdk/api/composables/use-fill-controls 301
+/it/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/it/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/pl/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/pl/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/pl/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/pl/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/pl/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/pl/programmable/sdk/api/advanced/use-fill-picker /pl/developers/sdk/api/composables/use-fill-controls 301
+/pl/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/pl/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/ru/programmable/sdk/api/components/scrub-input-root /developers/sdk/api/components/number-field 301
+/ru/programmable/sdk/api/components/scrub-input-field /developers/sdk/api/components/number-field 301
+/ru/programmable/sdk/api/components/scrub-input-display /developers/sdk/api/components/number-field 301
+/ru/programmable/sdk/api/advanced/use-scrub-input /developers/sdk/api/advanced/use-number-field 301
+/ru/programmable/sdk/api/components/fill-picker-root /developers/sdk/api/components/fill-root 301
+/ru/programmable/sdk/api/advanced/use-fill-picker /ru/developers/sdk/api/composables/use-fill-controls 301
+/ru/programmable/sdk/api/advanced/use-fill-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/ru/programmable/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+
+# useI18n became useMessages
+/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/de/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/es/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/fr/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/it/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/pl/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+/ru/developers/sdk/api/composables/use-i18n /developers/sdk/api/composables/use-messages 301
+
+# The variables roadmap joined the main one
+/development/variables-ui-roadmap /development/roadmap 301
+/de/development/variables-ui-roadmap /development/roadmap 301
+/es/development/variables-ui-roadmap /development/roadmap 301
+/fr/development/variables-ui-roadmap /development/roadmap 301
+/it/development/variables-ui-roadmap /development/roadmap 301
+/pl/development/variables-ui-roadmap /development/roadmap 301
+/ru/development/variables-ui-roadmap /development/roadmap 301
+
 # Whole sections that moved. Wildcard rules stay last: Cloudflare counts every rule after the
 # first one as dynamic and reads only 100 of those.
 /programmable/* /developers/:splat 301

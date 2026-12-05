@@ -244,3 +244,14 @@ export function layerTracks(
     ...node.motionPresets.flatMap((preset) => Object.entries(presetTracks(preset)))
   ]
 }
+
+/**
+ * Whether a layer's timeline trims its strokes, by a track or a preset: the canvas then strokes
+ * the part of its path the trim keeps, centred on the path, rather than any outline saved for
+ * the whole stroke.
+ */
+export function trimsPath(node: Pick<SceneNode, 'keyframeTracks' | 'motionPresets'>): boolean {
+  return layerTracks(node).some(
+    ([address, track]) => address.startsWith('motion/trim') && track.keyframes.length > 0
+  )
+}

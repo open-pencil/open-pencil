@@ -1,1 +1,0 @@
-- Effects imported from Figma with a radius or offset bound to a multiple of a variable now follow variable mode changes and keep the binding when saved (#2459).

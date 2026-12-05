@@ -22,6 +22,8 @@ export {
   parseSpecBlock,
   parseSpecBlocks,
   SPEC_INSTANCE_COMPONENT,
+  specBlockLines,
+  type SpecBlockLines,
   type ParsedSpecBlock
 } from './parse'
 

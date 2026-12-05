@@ -28,6 +28,18 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     this.#local = local
   }
 
+  /**
+   * This catalog as one document reads it while the source is a Cloud workspace: that document's
+   * workspace, or this browser's libraries outside one, beside the same community gallery.
+   */
+  forWorkspace(remote: LibraryCatalog | null): RoutedLibraryCatalog {
+    const view = new RoutedLibraryCatalog(this.#local)
+    view.#community = this.#community
+    view.#communityIds = this.#communityIds
+    if (remote) view.useRemote('cloud', remote)
+    return view
+  }
+
   get source(): LibraryCatalogSource {
     return this.#source
   }

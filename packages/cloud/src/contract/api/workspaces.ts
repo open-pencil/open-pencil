@@ -83,11 +83,17 @@ export const sessionContract = {
       user: v.object({
         ...cloudIdentitySchema.entries,
         /** How the request proved who it is: a session, a personal access token, or an app's. */
-        credential: v.optional(v.picklist(['session', 'token', 'app'])),
+        credential: v.optional(v.picklist(['session', 'token', 'app', 'view'])),
         /** What a token may do; a session may do anything its account may. */
         scopes: v.optional(v.array(cloudTokenScopeSchema)),
         /** An app's grant, which reaches one workspace alone. */
-        grant: v.optional(v.object({ clientId: v.string(), workspaceId: v.string() }))
+        grant: v.optional(
+          v.object({
+            clientId: v.string(),
+            workspaceId: v.string(),
+            documentId: v.optional(v.string())
+          })
+        )
       })
     })
   ),

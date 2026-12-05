@@ -2,10 +2,17 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { platform } from '@tauri-apps/plugin-os'
+import * as v from 'valibot'
 import { shallowRef } from 'vue'
 
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import {
+  DEFAULT_WINDOW_BUTTON_LAYOUT,
+  parseWindowButtonLayout,
+  type WindowButtonLayout
+} from '@/app/shell/title-bar/layout'
+import { followDesktopValue } from '@/app/tauri/follow'
 import { IS_TAURI } from '@/constants'
 
 /**
@@ -46,4 +53,25 @@ export function setMaximizeButtonBounds(bounds: Rect | null): void {
   if (!SNAP_LAYOUTS) return
   if (bounds === null) maximizeHovered.value = false
   void invoke('set_maximize_button_bounds', { bounds })
+}
+
+/**
+ * Which window buttons the tab bar draws on each side. Windows' are fixed; on Linux they follow
+ * the system's layout, as GTK apps' title bars do (`desktop/src/system/frame.rs`).
+ */
+export const windowButtonLayout = shallowRef<WindowButtonLayout>(DEFAULT_WINDOW_BUTTON_LAYOUT)
+
+if (IS_TAURI && platform() === 'linux') {
+  // An empty layout shows no buttons, as GTK's own title bars do; `null` means there is none.
+  const follow = (layout: string | null) => {
+    if (layout !== null) windowButtonLayout.value = parseWindowButtonLayout(layout)
+  }
+  followDesktopValue(
+    'window_button_layout',
+    'window-button-layout',
+    v.nullable(v.string()),
+    follow
+  ).catch((error: unknown) => {
+    console.warn('[Window] Failed to read the window button layout', error)
+  })
 }

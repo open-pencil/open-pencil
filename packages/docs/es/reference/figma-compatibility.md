@@ -182,7 +182,7 @@ Conexiones, activadores, acciones, animaciones, transiciones, superposiciones, d
 | Guardar / Guardar como | ✅ | Diálogos nativos, File System Access API y descarga alternativa en Safari |
 | Pegar desde Figma | ✅ | Decodifica el binario Kiwi del portapapeles |
 | Copiar a Figma | ✅ | Genera binario Kiwi legible por Figma |
-| Importar Sketch | 🔲 | No hay analizador `.sketch` |
+| Importar Sketch | ✅ | Archivos `.sketch` a partir del formato de archivo 121: símbolos y anulaciones, símbolos de biblioteca, estilos compartidos, variables de color, Smart Layout y pilas como disposición automática donde coloca las capas como Sketch; capas pegadas desde Sketch en la app de macOS |
 | Exportar imagen/SVG/PDF | ✅ | PNG, JPG, WEBP, SVG, PDF con las fuentes incrustadas cuando sus archivos lo permiten, PPTX y draw.io |
 | Historial de versiones | 🟡 | Documentos de OpenPencil Cloud (en vista previa): guardar versiones con nombre, consultarlas, previsualizarlas, restaurarlas y duplicarlas; no disponible para archivos locales |
 | Recursos entre herramientas | ✅ | Portapapeles de Figma y copiar como texto/SVG/PNG/JSX |

@@ -28,6 +28,13 @@ describe('identifierName', () => {
     expect(identifierName('2xl', 'Variant')).toBe('Variant2Xl')
     expect(identifierName('🙂', 'Variant')).toBe('Variant')
   })
+
+  it('writes letters and digits in a mathematical style plain', () => {
+    expect(identifierName('𝐓  Label', 'Prop')).toBe('TLabel')
+    expect(identifierName('Big 𝐁𝐨𝐥𝐝𝐞𝐫', 'Prop')).toBe('BigBolder')
+    expect(identifierName('Size 𝟐', 'Prop')).toBe('Size2')
+    expect(identifierName('𝐱 axis', 'Prop')).not.toBe(identifierName('𝐲 axis', 'Prop'))
+  })
 })
 
 describe('claimName', () => {

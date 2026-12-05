@@ -40,6 +40,7 @@ import { bindContent, overlayModel, placeTrigger, type OverlayModel } from './ov
 import {
   booleanProps,
   slotProps,
+  swappedLayers,
   textProps,
   type BooleanProp,
   type SlotProp,
@@ -128,6 +129,11 @@ export interface ComponentElement {
   shownBy?: string
   /** The slot prop whose content the layer shows in place of its own. */
   slot?: string
+  /**
+   * The slot prop whose content is drawn in place of the whole layer, an instance an
+   * instance-swap property shows, the layer itself being what it shows by default.
+   */
+  swap?: string
   /** The layer of the rest variant it draws, which code links back to. */
   layerId?: string
   /** The value a repeated part stands for, such as a tab trigger's tab. */
@@ -241,6 +247,11 @@ export interface GeneratedComponent {
 export interface ComponentGeneratorOptions {
   /** A stylesheet beside the component, by default, or Tailwind utilities in its markup. */
   styling?: ComponentStyling
+  /**
+   * With Tailwind, the custom properties a `@theme` declares, whose `var()` becomes the theme's
+   * utility (`bg-primary`) rather than an arbitrary value (`bg-(--color-primary)`).
+   */
+  themeVariables?: readonly string[]
 }
 
 export type ComponentGenerator = (
@@ -416,10 +427,13 @@ function usedLayers(
   root: StateElement,
   variantIds: readonly string[],
   items: ReadonlyMap<StateElement, UsedLayer> | undefined,
-  references: ComponentReferences = new Map()
+  references: ComponentReferences = new Map(),
+  /** Instances a swap property shows, which hold the caller's content rather than a component. */
+  swapped: ReadonlyMap<StateElement, unknown> = new Map()
 ): Map<StateElement, UsedLayer> {
   const used = new Map(items)
-  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, used))
+  const taken = new Map<StateElement, unknown>([...used, ...swapped])
+  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, taken))
     used.set(element, layer)
   return used
 }
@@ -524,7 +538,14 @@ export function componentModel(
   const taken = new Set([...(model ? [model] : []), ...FLAGS, 'value'])
   const props = variantProps(graph, set, args, taken)
   const flags = drawnFlags(args)
-  const used = usedLayers(graph, styles.root, variantIds, items?.used, options.references)
+  const used = usedLayers(
+    graph,
+    styles.root,
+    variantIds,
+    items?.used,
+    options.references,
+    swappedLayers(graph, set, allElements(styles.root))
+  )
   const focusable = placeTrigger(overlay, kind, { parts, used }, options.references)
   const elements = allElements(styles.root)
   const texts = textProps(graph, set, elements, taken, inputProperty)
@@ -537,7 +558,7 @@ export function componentModel(
     taken,
     opensBy(overlay, behaviour)
   )
-  const { slots, slotOf } = slotProps(graph, set, elements, taken, parts)
+  const { slots, slotOf, swapOf } = slotProps(graph, set, elements, taken, parts)
   const tree = componentTree(
     styles.root,
     {
@@ -549,6 +570,7 @@ export function componentModel(
       input,
       shownBy,
       slotOf,
+      swapOf,
       shaders: shaderLayers(graph, styles.restId, elements),
       layerOf: (element) => restLayerOf(graph, styles, element),
       focusable

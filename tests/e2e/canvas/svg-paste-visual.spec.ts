@@ -1,7 +1,7 @@
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test, useEditorSetupWithClear, openContext } from '#tests/e2e/fixtures'
 import { getPageTexts } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -197,7 +197,7 @@ test('exported SVG with a background blur pastes its layers', async () => {
 
 // Pasting turns the SVG into layers; a browser drawing the SVG itself shows the backdrop-filter.
 test('exported SVG draws its background blur in the browser', async ({ browser }) => {
-  const context = await browser.newContext()
+  const context = await openContext(browser)
   const page = await context.newPage()
   try {
     await page.setContent(`<body style="margin:0">${exportedSVGWithBackdropBlur(0.3)}</body>`)

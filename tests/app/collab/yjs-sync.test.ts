@@ -6,8 +6,8 @@ import { TestConnector, type TestYInstance } from 'yjs/testHelper'
 
 import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '@open-pencil/collab'
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
-import type { Fill, GeometryPath, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Fill, GeometryPath, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 

@@ -1,5 +1,5 @@
 import { useEventListener } from '@vueuse/core'
-import { onScopeDispose, ref, watch, type Ref } from 'vue'
+import { getCurrentInstance, onDeactivated, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -20,14 +20,16 @@ import { createCanvasPointer } from '#vue/canvas/pointer/use'
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
 import { hoverCanvasTool, pressCanvasTool } from '#vue/canvas/tools/input'
 import type { CanvasToolContext, CanvasToolPointer } from '#vue/canvas/tools/registry'
-import { createCanvasTransformInput } from '#vue/canvas/transform/input'
+import { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { finishMarquee } from '#vue/canvas/transform/marquee'
 import { commitRotationDrag } from '#vue/canvas/transform/rotation'
 import { handleNodeEditPointerUp, updateNodeEditHover } from '#vue/canvas/vector-input/input'
+import { useActiveWindow } from '#vue/lifecycle/active-window'
 import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
+import { usePanDragNavigation } from '#vue/shared/input/pan/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
@@ -75,6 +77,7 @@ export function useCanvasInput(
   let metaHeld = false
   let controlHeld = false
   const spaceHeld = useSpaceHeld()
+  const panNavigation = usePanDragNavigation(editor)
   const { recordClick, getClickCount } = createClickCounter()
 
   const { getCoords, canvasToLocal, hitTestLayer, hitFns } = createCanvasPointer(
@@ -145,6 +148,17 @@ export function useCanvasInput(
     editor.setMeasurementMode('off')
   }
 
+  /** Set while the canvas was hidden: the next pointer move says which modifiers are held now. */
+  let modifiersUnknown = false
+  function reconcileModifiers(e: MouseEvent) {
+    if (!modifiersUnknown) return
+    modifiersUnknown = false
+    altHeld = e.altKey
+    metaHeld = e.metaKey
+    controlHeld = e.ctrlKey
+    refreshMeasurement()
+  }
+
   function setDrag(d: DragState) {
     editor.setMeasurementMode('off')
     drag.value = d
@@ -172,7 +186,7 @@ export function useCanvasInput(
     setDrag
   })
 
-  const transform = createCanvasTransformInput(editor, setDrag)
+  const transform = createTransformInputActions(editor, setDrag)
   const { tryStartRotation } = transform
   const dragMoveContext: CanvasDragMoveContext = {
     editor,
@@ -300,6 +314,8 @@ export function useCanvasInput(
     pointerInside.value = true
     const coords = getCoords(e)
     lastPointer.value = { cx: coords.cx, cy: coords.cy, sx: coords.sx, sy: coords.sy }
+    // After where the pointer is, which measuring reads.
+    reconcileModifiers(e)
     if (onCursorMove) {
       onCursorMove(coords.cx, coords.cy)
     }
@@ -313,12 +329,14 @@ export function useCanvasInput(
       hoverCanvasTool({ event: e, ...coords }, toolContext)
     }
 
+    if (drag.value?.type === 'pan') panNavigation.move()
     if (drag.value) moveCanvasDrag(drag.value, e, () => getCoords(e), dragMoveContext)
   }
 
   function onMouseUp() {
     if (!drag.value) return
     const d = drag.value
+    if (d.type === 'pan') panNavigation.end()
 
     if (handleNodeEditPointerUp(drag, editor)) return
 
@@ -361,6 +379,7 @@ export function useCanvasInput(
     const d = drag.value
     // Cleared first: ending a preview fires events whose listeners cancel again.
     drag.value = null
+    if (d?.type === 'pan') panNavigation.end()
     if (d) discardCanvasDrag(d, editor)
     cursorOverride.value = null
     clearTransientInteractionFeedback()
@@ -387,6 +406,8 @@ export function useCanvasInput(
     }
   }
 
+  // Keys reach this canvas only while its tab is in front.
+  const activeWindow = useActiveWindow()
   useEventListener(canvasRef, 'pointerdown', onPointerDown)
   useEventListener(canvasRef, 'pointerup', onPointerUp)
   useEventListener(canvasRef, 'pointercancel', onPointerCancel)
@@ -394,19 +415,19 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
   useEventListener(canvasRef, 'mouseup', onMouseUp)
-  useEventListener(window, 'keydown', (event) => {
+  useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
     if (guideInput.deleteSelected(event)) return
     updateModifier(event.code, true)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
-  useEventListener(window, 'keyup', (event) => {
+  useEventListener(activeWindow, 'keyup', (event: KeyboardEvent) => {
     updateModifier(event.code, false)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
   useEventListener(
-    window,
+    activeWindow,
     'keydown',
-    (event) => {
+    (event: KeyboardEvent) => {
       if (event.code !== 'Escape' || event.isComposing || !isEnabled()) return
       const type = drag.value?.type
       // A vector edit marquee carries on through Escape, as in Figma, and keeps the path open.
@@ -427,16 +448,35 @@ export function useCanvasInput(
     drag.value.keepParents = held || profile().layerEdits === 'move'
     if (held) editor.setDropTarget(null)
   }
-  useEventListener(window, 'keydown', (event) => holdParentsDuringMove(event, true), {
-    capture: true
-  })
-  useEventListener(window, 'keyup', (event) => holdParentsDuringMove(event, false), {
-    capture: true
-  })
-  useEventListener(window, 'blur', () => {
+  useEventListener(
+    activeWindow,
+    'keydown',
+    (event: KeyboardEvent) => holdParentsDuringMove(event, true),
+    {
+      capture: true
+    }
+  )
+  useEventListener(
+    activeWindow,
+    'keyup',
+    (event: KeyboardEvent) => holdParentsDuringMove(event, false),
+    {
+      capture: true
+    }
+  )
+  useEventListener(activeWindow, 'blur', () => {
     resetMeasurementModifiers()
     cancelPointerInteraction()
   })
+  // A canvas kept hidden hears no key going up, as Alt released in another tab, nor the blur;
+  // one held through the switch is read back from the first pointer move once it is shown.
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      resetMeasurementModifiers()
+      cancelPointerInteraction()
+      modifiersUnknown = true
+    })
+  }
   useEventListener(canvasRef, 'mouseleave', () => {
     pointerInside.value = false
     if (!isEnabled()) return
@@ -448,7 +488,7 @@ export function useCanvasInput(
     }
   })
   useEventListener(
-    window,
+    activeWindow,
     'mouseup',
     () => {
       if (drag.value) onMouseUp()

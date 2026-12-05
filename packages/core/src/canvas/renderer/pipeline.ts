@@ -9,11 +9,12 @@ import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
 import { playIslandRoots } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
+import { previewMotionAt, previewSeconds } from '#core/editor/views/preview'
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
 import { worldRectToScreen } from '#core/geometry'
-import { motionAtPlayhead } from '#core/geometry/motion'
+import { motionAtPlayhead, type MotionView } from '#core/geometry/motion'
 import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
@@ -152,9 +153,11 @@ export function renderFromEditorState(
   r.navigationGeneration = state.navigation.generation
   const profile = resolveEditorProfile(state)
   const { editChrome, live, edits } = profile
-  const motion = state.motionPlayhead
-    ? motionAtPlayhead(graph, { ...state.motionPlayhead, sceneVersion: state.sceneVersion })
-    : undefined
+  let motion: MotionView | undefined
+  if (state.motionPlayhead)
+    motion = motionAtPlayhead(graph, { ...state.motionPlayhead, sceneVersion: state.sceneVersion })
+  // Preview plays every frame's timeline at once, each at its own moment.
+  else if (live) motion = previewMotionAt(graph, state.currentPageId, live.motion, previewSeconds())
   // Chrome sits on layers where the open timeline draws them.
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid

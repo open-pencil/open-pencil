@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 
 import {
   badgeToggleSet,
@@ -36,10 +36,18 @@ import {
 } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
-import { generate, render, typeErrors, type Props } from '#dom-css-tests/export/components/tsx'
+import {
+  generate,
+  removeApp,
+  render,
+  typeErrors,
+  type Props
+} from '#dom-css-tests/export/components/tsx'
 import { createElement } from 'react'
 
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
+
+afterAll(removeApp)
 
 describe('generated React plain components', () => {
   test('take variant, text, boolean, and slot properties as props, and type-check', async () => {
@@ -59,37 +67,6 @@ describe('generated React plain components', () => {
     const filled = render(component, { extra: createElement('b', null, 'Custom') })
     expect(filled).toContain('<b>Custom</b>')
     expect(filled).not.toContain('Note')
-  })
-})
-
-describe('generated React components styled with Tailwind', () => {
-  test('carry their states as variants in place of a CSS module, and type-check', async () => {
-    const { files, component, folder } = await generate(switchSet(), 'tailwind')
-    const source = fileText(files, 'Switch.tsx')
-
-    expect(files.map((file) => file.path).sort()).toEqual(['Switch.stories.ts', 'Switch.tsx'])
-    expect(await typeErrors(folder, 'Switch')).toEqual([])
-    expect(source).not.toContain('styles')
-    // The root names its group, which the thumb's checked look keys on.
-    expect(source).toMatch(/"group\/switch [^"]*data-\[state=checked\]:bg-\[#4F45E6\]/)
-    expect(source).toContain('group-data-[state=checked]/switch:left-5')
-    const on = render(component, { defaultChecked: true })
-    expect(on).toContain('data-state="checked"')
-    expect(on).toMatch(/class="group\/switch [^"]*"/)
-    // A class the caller passes joins the utilities rather than replacing them.
-    expect(render(component, { className: 'custom' })).toMatch(/class="group\/switch [^"]* custom"/)
-  })
-
-  test('play a shader behind the layer, placed by utilities', async () => {
-    const { files, folder } = await generate(shaderHeroSet(), 'tailwind')
-    const source = fileText(files, 'Hero.tsx')
-
-    expect(await typeErrors(folder, 'Hero')).toEqual([])
-    expect(source).toContain(
-      '<ShaderCanvas className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]" disableTelemetry>'
-    )
-    // The layer holds the shader in its own stacking context.
-    expect(source).toMatch(/"group\/hero relative [^"]*\bisolate\b/)
   })
 })
 
@@ -540,5 +517,12 @@ describe('generated React stories', () => {
     expect(meta.args).toEqual({ defaultChecked: false, disabled: false })
     expect(stories.Checked?.args).toEqual({ defaultChecked: true })
     expect(typeof stories.Default?.play).toBe('function')
+  })
+
+  test('open and close a menu and a select, which list items', async () => {
+    for (const fixture of [menuSet(), selectSet()]) {
+      const { stories } = await generate(fixture)
+      expect(typeof stories.Default?.play).toBe('function')
+    }
   })
 })

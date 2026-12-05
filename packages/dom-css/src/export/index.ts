@@ -7,6 +7,7 @@ export {
   type VectorElementRenderer
 } from './projection'
 export { exportHTMLBundle } from './bundle'
+export { deckDocument, isWholeDeck } from './deck'
 export {
   designDocumentToTailwindJSX,
   sceneNodesToTailwindJSX,
@@ -33,4 +34,4 @@ export type {
   WebFontFaceRequest,
   WebFontFaceResolver
 } from './bundle'
-export type { DesignDocument, DesignElement, DesignNode } from '../types'
+export type { DesignDocument, DesignElement, DesignNode, LayerMotion, MotionEase } from '../types'

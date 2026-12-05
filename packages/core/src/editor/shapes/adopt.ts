@@ -2,6 +2,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 function covers(outer: Rect, inner: Rect) {
@@ -39,26 +40,7 @@ export function adoptCoveredLayers(ctx: EditorContext, containerId: string) {
     )
   if (adopted.length === 0) return
 
-  const before = adopted.map((node) => ({ id: node.id, x: node.x, y: node.y }))
-  for (const node of adopted) ctx.graph.reparentNode(node.id, containerId)
-  const after = adopted.map((node) => {
-    const moved = ctx.graph.getNode(node.id)
-    return { id: node.id, x: moved?.x ?? node.x, y: moved?.y ?? node.y }
-  })
-
-  ctx.undo.push({
-    label: 'Adopt covered layers',
-    forward: () => {
-      for (const op of after) {
-        ctx.graph.reparentNode(op.id, containerId)
-        ctx.graph.updateNode(op.id, { x: op.x, y: op.y })
-      }
-    },
-    inverse: () => {
-      for (const op of before) {
-        ctx.graph.reparentNode(op.id, parentId)
-        ctx.graph.updateNode(op.id, { x: op.x, y: op.y })
-      }
-    }
+  recordEdit(ctx, { label: 'Adopt covered layers', selection: 'keep' }, () => {
+    for (const node of adopted) ctx.graph.reparentNode(node.id, containerId)
   })
 }

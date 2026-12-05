@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { expect } from '#tests/e2e/fixtures'
 
 /** Setup: add pages by name without visiting them. */
 export function addPages(page: Page, names: string[]): Promise<void> {

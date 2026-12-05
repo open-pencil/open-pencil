@@ -5,6 +5,7 @@ import {
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { screenCenterInWorld } from '#core/geometry/viewport'
 
@@ -58,8 +59,7 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
   function createFrameFromPreset(preset: FramePresetDimensions): string {
     const { width: viewportWidth, height: viewportHeight } = ctx.getViewportSize()
     const { x: centerX, y: centerY } = screenCenterInWorld(ctx.state, viewportWidth, viewportHeight)
-    const previousSelection = new Set(ctx.state.selectedIds)
-    const id = ctx.undo.runBatch('Create frame', () => {
+    const id = recordEdit(ctx, { label: 'Create frame', selection: 'restore' }, () => {
       const createdId = createShape(
         'FRAME',
         centerX - preset.width / 2,
@@ -69,13 +69,7 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
         undefined,
         preset.name
       )
-      const createdSelection = new Set([createdId])
-      ctx.setSelectedIds(createdSelection)
-      ctx.undo.push({
-        label: 'Select created frame',
-        forward: () => ctx.setSelectedIds(new Set(createdSelection)),
-        inverse: () => ctx.setSelectedIds(new Set(previousSelection))
-      })
+      ctx.setSelectedIds(new Set([createdId]))
       return createdId
     })
 
@@ -137,17 +131,9 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
     }
 
     const originalDescendants = collectResizeDescendants(ctx.graph, id) ?? new Map()
-    applyLayoutAwareResize(id, previous, next, originalDescendants)
-    const resizedDescendants = collectResizeDescendants(ctx.graph, id) ?? new Map()
-    ctx.undo.push({
-      label: 'Resize frame to preset',
-      forward: () => applyLayoutAwareResize(id, previous, next, originalDescendants),
-      inverse: () => {
-        applyLayoutAwareResize(id, next, previous, resizedDescendants)
-        // Constraint math rounds and clamps, so only the captured snapshot can restore exactly.
-        applyResize(id, previous, originalDescendants)
-      }
-    })
+    recordEdit(ctx, { label: 'Resize frame to preset', selection: 'keep' }, () =>
+      applyLayoutAwareResize(id, previous, next, originalDescendants)
+    )
     ctx.requestRender()
   }
 

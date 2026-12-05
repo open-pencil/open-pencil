@@ -203,24 +203,10 @@ export async function populateNodePage(graph: SceneGraph, nodeId: string): Promi
   else if (!graph.getNode(nodeId)) populateWholeDocument(graph)
 }
 
-/** A string argument of an RPC command, such as its `format`. */
-function stringArg(args: unknown, key: string): string | undefined {
-  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined
-  const value: unknown = Reflect.get(args, key)
-  return typeof value === 'string' ? value : undefined
-}
-
 function findPage(graph: SceneGraph, page: RequestedPage) {
   return graph
     .getPages()
     .find((candidate) => ('id' in page ? candidate.id === page.id : candidate.name === page.name))
-}
-
-export function prepareDocumentForRPC(graph: SceneGraph, command: string, args?: unknown): void {
-  if (command === 'variables') return
-  // A stylesheet holds only variables, which load with the document; pages can take minutes.
-  if (command === 'tokens' && stringArg(args, 'format') !== 'dtcg') return
-  populateWholeDocument(graph)
 }
 
 /** The page `--page` or `--page-id` names, or the first page without either. */

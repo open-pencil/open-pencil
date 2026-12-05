@@ -48,6 +48,7 @@ export const menuMessageDefaults = {
   maximizeWindow: 'Maximize',
   restoreWindow: 'Restore down',
   closeWindow: 'Close',
+  mainMenu: 'Main menu',
   themeAuto: 'Auto',
   profiler: 'Performance profiler',
   language: 'Language',

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import { withOffscreenRenderer } from '@open-pencil/core/canvas'
@@ -10,6 +10,8 @@ import { fontManager } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
 import { repoPath } from '@open-pencil/test-support/paths'
+
+import { expect } from '#tests/e2e/fixtures'
 
 export type RGB = [number, number, number]
 

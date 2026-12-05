@@ -17,6 +17,8 @@ ja:ai.aiSetupAgentPromptHint
 ja:ai.aiSetupAgentTools
 ja:ai.aiSetupAgentToolsFailed
 ja:ai.aiSetupAgentToolsHint
+ja:ai.aiSetupAgentToolsInstallMCP
+ja:ai.aiSetupAgentToolsUpdateMCP
 ja:ai.aiSetupChatGPTCallbackCancelled
 ja:ai.aiSetupChatGPTCallbackSignedIn
 ja:ai.aiSetupChatGPTCallbackStale
@@ -263,6 +265,8 @@ zh-cn:ai.aiSetupAgentPromptHint
 zh-cn:ai.aiSetupAgentTools
 zh-cn:ai.aiSetupAgentToolsFailed
 zh-cn:ai.aiSetupAgentToolsHint
+zh-cn:ai.aiSetupAgentToolsInstallMCP
+zh-cn:ai.aiSetupAgentToolsUpdateMCP
 zh-cn:ai.aiSetupChatGPTCallbackCancelled
 zh-cn:ai.aiSetupChatGPTCallbackSignedIn
 zh-cn:ai.aiSetupChatGPTCallbackStale
@@ -813,12 +817,12 @@ zh-cn:files.openURLUnsupported
 zh-cn:menu.openURL
 ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
+ja:cloud/widget.openInEditor
+zh-cn:cloud/widget.openInEditor
 ja:panels.specEditMarkdown
 ja:panels.specCopyMarkdown
-ja:panels.specMarkdownDescription
 zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
-zh-cn:panels.specMarkdownDescription
 ja:menu.copyAsMarkdown
 zh-cn:menu.copyAsMarkdown
 ja:panels/motion.positionX
@@ -829,3 +833,5 @@ zh-cn:panels/motion.positionX
 zh-cn:panels/motion.positionY
 zh-cn:panels/motion.scaleX
 zh-cn:panels/motion.scaleY
+ja:ai/suggestions.writeCodePrompt
+zh-cn:ai/suggestions.writeCodePrompt

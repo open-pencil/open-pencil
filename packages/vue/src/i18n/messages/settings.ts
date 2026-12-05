@@ -25,6 +25,7 @@ export const settingsMessageDefaults = {
   accentGreen: 'Green',
   accentGraphite: 'Graphite',
   accentCustom: 'Custom color',
+  accentSystem: 'System accent color',
   toolbar: 'Toolbar',
   toolbarDescription:
     'Drag tools to reorder them, and drop one onto another to put both in a menu. Hidden tools keep their shortcuts.',
@@ -63,6 +64,12 @@ export const settingsMessageDefaults = {
   recentFilesLimit: 'Number of recent files',
   recentFilesLimitCustom: 'Custom…',
   recentFilesLimitRange: params('Enter a whole number from {min} to {max}.'),
+  tabs: 'Tabs',
+  tabsDescription:
+    'Tabs you used last stay ready, so switching back is instant and finds them as you left them. Fewer tabs use less memory.',
+  warmTabs: 'Tabs kept ready',
+  warmTabsCustom: 'Custom…',
+  warmTabsRange: params('Enter a whole number from {min} to {max}.'),
   languageDescription: 'Choose the language used by the app interface.',
   editing: 'Editing',
   snappingDescription: 'Control alignment while editing paths, moving, and resizing layers.',

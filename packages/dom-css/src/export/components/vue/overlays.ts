@@ -86,14 +86,14 @@ export function itemText(
 /** A select's value label: the chosen value, or the placeholder until one is chosen. */
 export function selectValue(
   component: ComponentModel,
-  className: string,
+  classAttribute: vue.VueAttribute,
   reka: Set<string>
 ): vue.VueElement {
   reka.add('SelectValue')
   const placeholder = component.overlay?.placeholder
   return vue.element('SelectValue', [
     ...(placeholder ? [vue.attribute('placeholder', placeholder)] : []),
-    vue.attribute('class', className)
+    classAttribute
   ])
 }
 

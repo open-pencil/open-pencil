@@ -1,6 +1,10 @@
 import { computed } from 'vue'
 
-import type { BehaviourKind, InteractionState } from '@open-pencil/scene-graph/behaviours'
+import type {
+  BehaviourKind,
+  InteractionState,
+  ListingPart
+} from '@open-pencil/scene-graph/behaviours'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 /** Translated names of behaviour kinds, values, parts, and interaction states. */
@@ -86,8 +90,15 @@ export function useBehaviourLabels() {
       textField: p.behaviourText,
       textarea: p.behaviourText
     }
+    const listingRoles: Record<ListingPart | 'item', string> = {
+      item: p.listingItem,
+      group: p.listingGroup,
+      label: p.listingLabel,
+      separator: p.listingSeparator
+    }
     return {
       state: (state: InteractionState) => states[state],
+      listingRole: (role: ListingPart | 'item') => listingRoles[role],
       /** A value's name for this kind of control. */
       valueOf: (kind: BehaviourKind, id: string) =>
         (id === 'value' ? mainValue[kind] : undefined) ??

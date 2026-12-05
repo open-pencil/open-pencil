@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/oxlint-plugin",
-  "version": "0.18.0-beta.1",
+  "version": "0.18.0-beta.2",
   "description": "OpenPencil's code conventions as Oxlint rules: validated JSON, Valibot schema placement, no broad casts, no silent catches, no secrets in logs or URLs, and more.",
   "keywords": [
     "lint",
@@ -83,7 +83,7 @@
   },
   "dependencies": {
     "@oxlint/plugins": "1.57.0",
-    "es-toolkit": "^1.52.0"
+    "es-toolkit": "^1.53.2"
   },
   "peerDependencies": {
     "oxlint": ">=1.90.0"

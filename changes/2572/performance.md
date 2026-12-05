@@ -1,1 +1,0 @@
-- XPath queries that walk between sibling layers run faster in frames with many children.

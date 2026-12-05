@@ -1,10 +1,12 @@
 import { computed, ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
 
-/** Stands for the history of a save whose state was not captured, which history never returns to. */
-const UNKNOWN_HISTORY: UndoEntry = { label: '', forward: () => undefined, inverse: () => undefined }
+/**
+ * Stands for the history of a save whose state was not captured, which history never returns
+ * to: no step has an empty id.
+ */
+const UNKNOWN_HISTORY = ''
 
 /**
  * Content-only revisions: viewport repainting, layout, loading a page's layers, and recovery
@@ -35,12 +37,13 @@ export function createDocumentChanges(editor: Editor) {
   let outsideRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
-  let savedHistory: UndoEntry | undefined = editor.undo.peekUndo()
+  /** The id of the newest step when the document was saved, by which a copy finds it too. */
+  let savedHistory: string | undefined = editor.undo.peekUndo()?.id
   /**
    * The history at each captured revision, for a save that finishes after later edits, with how
    * many saves in progress hold it.
    */
-  const capturedHistory = new Map<number, { history: UndoEntry | undefined; saves: number }>()
+  const capturedHistory = new Map<number, { history: string | undefined; saves: number }>()
   /** How many changes the document already had elsewhere are being applied. */
   let adopting = 0
 
@@ -50,7 +53,7 @@ export function createDocumentChanges(editor: Editor) {
     if (outsideRevision > saved) return true
     if (typingRevision > Math.max(historyRevision, saved)) return true
     if (contentRevision > Math.max(historyRevision, discardRevision, saved)) return true
-    return editor.undo.peekUndo() !== savedHistory
+    return editor.undo.peekUndo()?.id !== savedHistory
   })
 
   const changed = () => {
@@ -108,14 +111,13 @@ export function createDocumentChanges(editor: Editor) {
   ]
 
   /**
-   * The current revision with the history at it, for a save that marks it saved when it finishes.
-   * A check that only compares revisions uses `revision`: the step kept here stays alive until a
-   * save settles it, past the history limit.
+   * The current revision with the history at it, by the newest step's id, for a save that marks
+   * it saved when it finishes. A check that only compares revisions uses `revision`.
    */
   function capture() {
     const captured = capturedHistory.get(revision.value)
     if (captured) captured.saves++
-    else capturedHistory.set(revision.value, { history: editor.undo.peekUndo(), saves: 1 })
+    else capturedHistory.set(revision.value, { history: editor.undo.peekUndo()?.id, saves: 1 })
     return revision.value
   }
 
@@ -134,7 +136,7 @@ export function createDocumentChanges(editor: Editor) {
       if (captured && --captured.saves === 0) capturedHistory.delete(version)
       savedRevision.value = version
     },
-    /** Lets go of a save's capture when the save failed or was cancelled, so it keeps no step. */
+    /** Lets go of a save's capture when the save failed or was cancelled. */
     release: (version: number) => {
       const captured = capturedHistory.get(version)
       if (captured && --captured.saves === 0) capturedHistory.delete(version)

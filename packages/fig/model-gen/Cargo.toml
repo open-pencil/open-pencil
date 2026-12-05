@@ -8,10 +8,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-prettyplease = "0.2"
+prettyplease = "0.3"
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "2", default-features = false, features = ["full", "parsing", "printing"] }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"] }
 
 [lints]
 workspace = true

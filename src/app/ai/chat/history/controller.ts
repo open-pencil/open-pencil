@@ -29,7 +29,13 @@ export function createConversationHistory<TChat extends HistoryChat>(
   const readOnly = ref(false)
   /** The live chat's agent could not continue the saved session, so that chat takes no more. */
   const chatEnded = ref(false)
-  const busy = ref(false)
+  const holds = ref(0)
+  /**
+   * The history is changing what the chat shows: a person's action or a switch to another
+   * conversation. A check that finds the open conversation still current does not count, so a
+   * page switch mid-reply does not flash the message field disabled.
+   */
+  const busy = computed(() => holds.value > 0)
   let ownerRecoveryId: string | null = null
   // Weak, so the history does not keep a closed document's editor alive.
   let owner: WeakRef<ChatDocumentEditor> | null = null
@@ -49,15 +55,18 @@ export function createConversationHistory<TChat extends HistoryChat>(
     })
   })
 
+  async function holding<T>(run: () => Promise<T>): Promise<T> {
+    holds.value++
+    try {
+      return await run()
+    } finally {
+      holds.value--
+    }
+  }
+
+  /** Runs an action after the ones before it, holding the history busy meanwhile. */
   function serialize<T>(run: () => Promise<T>): Promise<T> {
-    return operations.run(async () => {
-      busy.value = true
-      try {
-        return await run()
-      } finally {
-        busy.value = false
-      }
-    })
+    return operations.run(() => holding(run))
   }
 
   async function refresh() {
@@ -128,12 +137,14 @@ export function createConversationHistory<TChat extends HistoryChat>(
       ownerRecoveryId = editor.getRecoveryId()
       return
     }
-    await detach()
-    const id = await store.getSelected(documentId)
-    const conversation = id ? await store.read(id) : null
-    if (conversation?.documentId === documentId) await activate(conversation)
-    else await createDraft()
-    await refresh()
+    await holding(async () => {
+      await detach()
+      const id = await store.getSelected(documentId)
+      const conversation = id ? await store.read(id) : null
+      if (conversation?.documentId === documentId) await activate(conversation)
+      else await createDraft()
+      await refresh()
+    })
   }
 
   /** The saved agent session the chat's agent continues, when it is that agent's. */
@@ -180,7 +191,8 @@ export function createConversationHistory<TChat extends HistoryChat>(
     named.add(conversation.id)
     const title = await runtime.title(chat.messages).catch(() => null)
     if (!title) return
-    await serialize(async () => {
+    // Naming changes nothing the field depends on, so it waits its turn without holding it.
+    await operations.run(async () => {
       const latest = current.value
       if (latest?.id !== conversation.id || latest.titleSource !== 'fallback') return
       current.value = { ...latest, title, titleSource: 'generated' }
@@ -223,8 +235,9 @@ export function createConversationHistory<TChat extends HistoryChat>(
     })
   }
 
+  /** Opens the document's conversation; holds the history only when that changes it. */
   function initialize() {
-    return serialize(loadDocument)
+    return operations.run(loadDocument)
   }
   /**
    * Saves the conversation and releases its agent before this runtime is replaced. No chat starts

@@ -113,6 +113,61 @@ describe('planOnboarding', () => {
     expect(plan.connections).toEqual(['acp:codex'])
   })
 
+  test('sends images to an agent designing that reads them', () => {
+    const reads = { ...desktop, agentImages: { 'acp:codex': true } }
+    const plan = planOnboarding(
+      answers({ goals: ['design', 'vision'], access: ['acp:codex'], spending: 'metered' }),
+      reads
+    )
+    expect(plan.design).toMatchObject({
+      providerID: 'acp:codex',
+      capabilities: ['tools', 'vision']
+    })
+    expect(plan.vision).toBe('design')
+    expect(plan.connections).toEqual(['acp:codex'])
+    // An agent that said it reads no images, and Pi, whose turns carry none, still take none.
+    const refuses = { ...desktop, agentImages: { 'acp:codex': false, 'harness:pi': true } }
+    for (const access of [['acp:codex'], ['harness:pi']] as const) {
+      expect(
+        planOnboarding(answers({ goals: ['design', 'vision'], access: [...access] }), refuses)
+          .vision
+      ).toBeNull()
+    }
+  })
+
+  test('takes visual review from an agent that reads images when nothing else does', () => {
+    const plan = planOnboarding(
+      answers({ goals: ['design', 'vision'], access: ['harness:pi', 'acp:claude-code'] }),
+      { ...desktop, agentImages: { 'acp:claude-code': true } }
+    )
+    expect(plan.design).toMatchObject({ providerID: 'acp:claude-code' })
+    expect(plan.vision).toBe('design')
+  })
+
+  test('turns on image input for a configured agent design model that reads images', () => {
+    const codex = {
+      providerID: 'acp:codex' as const,
+      modelID: '',
+      name: 'Codex',
+      capabilities: ['tools' as const],
+      profileId: 'model-codex' as const
+    }
+    const current = { configured: true, design: codex, vision: null, review: null, fast: null }
+    const options = { ...desktop, current, agentImages: { 'acp:codex': true } }
+    const plan = planOnboarding(
+      answers({ goals: ['design', 'vision'], access: ['acp:codex'] }),
+      options
+    )
+    expect(plan.design).toMatchObject({
+      profileId: 'model-codex',
+      capabilities: ['tools', 'vision']
+    })
+    expect(plan.vision).toBe('design')
+    expect(roleOptions('vision', plan, [codex])).toContain('design')
+    // Without visual review asked for, the profile is left as it is.
+    expect(planOnboarding(answers({ access: ['acp:codex'] }), options).design).toBe(codex)
+  })
+
   test('recommends OpenRouter when pay-as-you-go is allowed and nothing else covers a role', () => {
     const plan = planOnboarding(
       answers({ goals: ['design', 'vision'], access: ['acp:codex'], spending: 'metered' }),
@@ -335,6 +390,13 @@ describe('roleOptions', () => {
       expect(roleOptions(role, plan, []).map(roleChoiceKey)).toContain('acp:claude-code::')
     }
     expect(roleOptions('vision', plan, []).map(roleChoiceKey)).not.toContain('acp:claude-code::')
+  })
+
+  test('offers an agent for vision once it said it reads images', () => {
+    const images = { 'acp:claude-code': true }
+    expect(roleOptions('vision', plan, [], images).map(roleChoiceKey)).toContain(
+      'acp:claude-code::'
+    )
   })
 
   test('offers only image-capable models for vision and none instead of an agent design', () => {

@@ -23,6 +23,8 @@ import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
 } from '@/app/shell/updater/channel'
+import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
+import { warmTabsSchema } from '@/app/tabs/warm/schema'
 
 export const INTERFACE_SCALES = [100, 110, 125, 150] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
@@ -175,8 +177,14 @@ export interface AppPreferences {
     /** Whether a conversation is compacted when its context window fills up. */
     compactAutomatically: boolean
     tokenUsage: TokenUsageDisplay
+    /** Whether an empty chat offers example requests. */
+    promptSuggestions: boolean
   }
   files: { recentLimit: number }
+  tabs: {
+    /** How many document tabs other than the one in front keep their editor mounted. */
+    warmEditors: number
+  }
   import: {
     /** Inline SVG in imported HTML that draws an Iconify icon becomes that icon. */
     nameIcons: boolean
@@ -219,7 +227,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     accent: { ...DEFAULT_ACCENT },
     interfaceScale: 100,
     mirrorInterface: true,
-    windowFrame: 'system'
+    windowFrame: 'compact'
   },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -227,9 +235,11 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     changePreviewSize: 'medium',
     followAgents: true,
     compactAutomatically: true,
-    tokenUsage: 'hover'
+    tokenUsage: 'hover',
+    promptSuggestions: true
   },
   files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT },
+  tabs: { warmEditors: DEFAULT_WARM_TABS },
   import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
   version: 1,
   recovery: { enabled: true },
@@ -299,10 +309,14 @@ const appPreferencesSchema = section({
     ),
     followAgents: v.fallback(v.boolean(), defaults.chat.followAgents),
     compactAutomatically: v.fallback(v.boolean(), defaults.chat.compactAutomatically),
-    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage)
+    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage),
+    promptSuggestions: v.fallback(v.boolean(), defaults.chat.promptSuggestions)
   }),
   files: section({
     recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit)
+  }),
+  tabs: section({
+    warmEditors: v.fallback(warmTabsSchema, defaults.tabs.warmEditors)
   }),
   import: section({
     nameIcons: v.fallback(v.boolean(), defaults.import.nameIcons),

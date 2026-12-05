@@ -183,8 +183,15 @@ export function createSpecActions(ctx: EditorContext) {
     if (refused) throw refused
   }
 
-  /** Replaces the spec `id`'s Markdown and redraws its blocks, as one undo step. */
-  async function setSpecMarkdown(id: string, markdown: string): Promise<void> {
+  /**
+   * Replaces the spec `id`'s Markdown and redraws its blocks, as one undo step; calls that share a
+   * `coalesceKey`, as a source editor's while someone types, make one step together.
+   */
+  async function setSpecMarkdown(
+    id: string,
+    markdown: string,
+    { coalesceKey }: { coalesceKey?: string } = {}
+  ): Promise<void> {
     const graph = ctx.graph
     if (graph.getNode(id)?.type !== 'SPEC') return
     // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
@@ -192,7 +199,7 @@ export function createSpecActions(ctx: EditorContext) {
     assertSpecMarkdownLength(markdown)
     const blocks = await parseSpecBlocks(markdown)
     assertStillEditable(graph)
-    await recordEditAsync(ctx, { label: 'Edit spec' }, async () => {
+    await recordEditAsync(ctx, { label: 'Edit spec', coalesceKey }, async () => {
       await queueSpecBlocks(graph, id, blocks)
       assertStillEditable(graph)
       ctx.runLayoutForNode(id)
@@ -218,7 +225,7 @@ export function createSpecActions(ctx: EditorContext) {
     assertStillEditable(graph)
     const spec = await recordEditAsync(
       ctx,
-      { label: 'Place spec', restoresSelection: true },
+      { label: 'Place spec', selection: 'restore' },
       async () => {
         // The frame it was placed in may have been deleted while Comark read the Markdown.
         if (!graph.getNode(parentId)) throw new Error('The layer the spec was placed in is gone')

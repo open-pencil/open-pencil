@@ -3,12 +3,14 @@ import { computed } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { chatThinkingLevel } from '@/app/ai/chat/thinking'
+import { useChatChoices } from '@/app/ai/chat/document'
 import { thinkingLevelLabel, thinkingLevelOptions } from '@/app/ai/models/thinking'
 import ChatThinkingMeter from '@/components/chat/ChatThinkingMeter.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { chatProfileTheme, chatThinkingTheme } from './ui'
+
+const { chatThinkingLevel } = useChatChoices()
 
 const ai = useMessages('ai')
 const ui = chatProfileTheme()

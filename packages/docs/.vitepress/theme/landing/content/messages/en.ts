@@ -8,12 +8,17 @@ export const en: LandingMessages = {
     download: 'Download',
     github: 'GitHub'
   },
+  connect: {
+    title: 'Design from Claude, ChatGPT, or your coding agent',
+    detail: 'Add this address as a connector, then ask for a design. Free, with no account.',
+    guide: 'Setup guide'
+  },
   loading: 'Loading editor',
   features: {
     figma: {
       title: 'Open what you already have',
       detail:
-        'OpenPencil reads .fig files directly: pages, components, instances, variables, and auto layout arrive as editable layers, and you can save back to .fig. Paste SVG or open HTML and CSS, and they become layers too, laid out as a browser lays them out.',
+        'OpenPencil reads .fig files directly: pages, components, instances, variables, and auto layout arrive as editable layers, and you can save back to .fig. Sketch files open too, with their symbols and shared styles. Paste SVG or open HTML and CSS, and they become layers too, laid out as a browser lays them out.',
       hint: 'This is the app’s own tour, a real .fig file. Open a chapter in the layers and click around.'
     },
     design: {
@@ -31,20 +36,26 @@ export const en: LandingMessages = {
     interactive: {
       title: 'Components that work',
       detail:
-        'Give a component a behaviour, such as a switch, checkbox, slider, tabs, or text field, and preview runs it as a real Reka UI control. Variants become its states, and the same components export to Storybook with controls you can click.',
+        'Give a component a behaviour, such as a switch, slider, tabs, text field, select, popover, or dialog, and preview runs it as a real Reka UI control. Variants become its states, and the same components export to Storybook with controls you can click.',
       hint: 'This canvas is in preview: press play, drag the progress bar, toggle shuffle. Leave preview to edit.'
     },
     tokens: {
       title: 'Variables are design tokens',
       detail:
-        'Colours, spacing, and type live in collections with modes and are edited as tokens. Exported code writes bound values as CSS custom properties, so the code uses the same names as the design.',
+        'Colours, spacing, type, easings, and timings live in collections with modes and are edited as tokens. Exported code writes bound values as CSS custom properties, so the code uses the same names as the design.',
       hint: 'Each player reads the Theme collection in its own mode. Change a token’s value and both follow.'
     },
     shaders: {
       title: 'Fills that move',
       detail:
-        'A shader is a fill like any other: pick one in the fill picker, stack effects, tune their sliders, or paste a preset from shaders.com. Files keep a still of it, so they open anywhere, and preview plays it.',
+        'A shader is a fill like any other: pick one in the fill picker, stack effects, tune their sliders, or paste a preset from shaders.com. Add a shader as an effect and it filters the layer and everything inside it. Files keep a still of it, so they open anywhere, and preview plays it.',
       hint: 'This canvas is in preview, so the shaders move. Leave preview, select a square, and open its fill.'
+    },
+    slides: {
+      title: 'Present and animate',
+      detail:
+        'Decks are documents too: Figma Slides files open, edit, and save, with speaker notes, transitions, builds, and a presenter’s window. Any frame takes a Motion timeline with keyframes and Figma’s presets, and it exports as CSS keyframes or as Motion code for React and Vue.',
+      hint: 'Pick a slide in the filmstrip, then move or edit anything on it.'
     },
     linting: {
       title: 'Linting',
@@ -106,7 +117,8 @@ export const en: LandingMessages = {
       },
       {
         title: 'Open formats',
-        detail: 'Export to .fig, PDF, PPTX, SVG, HTML, and JSX. Leaving is always possible.'
+        detail:
+          'Opens .fig, Sketch, and .pen files. Export to .fig, PDF, PPTX, SVG, HTML, and JSX. Leaving is always possible.'
       },
       {
         title: 'MIT licensed',
@@ -133,75 +145,30 @@ export const en: LandingMessages = {
         { title: 'Comments and voice calls in shared rooms' },
         { title: 'Interactive components and preview' },
         { title: 'Linting with one-click fixes' },
-        { title: 'Slide decks with a presenter’s window' }
+        { title: 'Slide decks, compatible with Figma Slides' },
+        { title: 'Specs: Markdown documentation on the canvas' },
+        { title: 'Motion timelines, as in Figma' },
+        { title: 'Sketch files' },
+        { title: 'Display P3 color' },
+        { title: 'Mesh gradients and shader effects' },
+        { title: 'Libraries on Cloud and from the community' },
+        { title: 'ChatGPT, Claude, and Grok connected to Cloud' },
+        { title: 'The editor and shared documents, embedded in your site' },
+        { title: 'A canvas minimap' }
       ]
     },
     now: {
       label: 'Now',
       entries: [
         {
-          title: 'Display P3 color',
-          detail: 'Documents drawn and exported in their color profile, as in Figma.'
-        },
-        {
           title: 'Website import',
           detail: 'Pages from a URL drawn closer to the browser, at several window sizes.'
-        },
-        {
-          title: 'OpenPencil on Android',
-          detail: 'The editor on Android phones, tablets, and foldables.'
         }
       ]
     },
     next: {
       label: 'Next',
-      leads: [
-        {
-          title: 'OpenPencil on your phone',
-          detail:
-            'A companion app for iOS and Android, and the editor itself on phones and tablets.',
-          features: [
-            {
-              title: 'Companion app',
-              detail: 'Open Cloud files, follow a room live, and answer comments and agents.'
-            },
-            {
-              title: 'Device preview',
-              detail: 'Mirror a frame from your desktop onto your phone while you design.'
-            },
-            {
-              title: 'Design on tablets',
-              detail: 'Touch and pencil input, with panels laid out for small screens.'
-            },
-            {
-              title: 'Same documents',
-              detail: 'The editor and Cloud you already use, not a separate app.'
-            }
-          ]
-        },
-        {
-          title: 'Presentations',
-          detail: 'Templates, live presenting in a room, and decks drafted by AI.',
-          features: [
-            {
-              title: 'Templates and themes',
-              detail: 'Start a deck from a template and keep it in a theme.'
-            },
-            {
-              title: 'Present in a room',
-              detail: 'Present live in a Cloud room, with an audience that follows.'
-            },
-            {
-              title: 'Present from a link',
-              detail: 'Open a deck from a link and present it in the browser.'
-            },
-            {
-              title: 'Decks from AI',
-              detail: 'Draft a deck from an outline or a document, in the deck’s theme.'
-            }
-          ]
-        }
-      ],
+      leads: [],
       entries: [
         {
           title: 'Single sign-on',
@@ -216,12 +183,15 @@ export const en: LandingMessages = {
     later: {
       label: 'Later',
       entries: [
+        {
+          title: 'iOS and Android apps',
+          detail: 'A companion app, and the editor itself on phones and tablets.'
+        },
         { title: 'Governed design systems', detail: 'Propose, review, publish, and migrate.' },
         {
-          title: 'Embeddable editor',
-          detail: 'Put the editor on this page into your own product.'
-        },
-        { title: 'Prototyping', detail: 'Connections, transitions, and overlays between frames.' }
+          title: 'Advanced prototyping',
+          detail: 'Flows between screens, state, and logic, until the prototype is your app.'
+        }
       ]
     }
   },
@@ -253,6 +223,65 @@ export const en: LandingMessages = {
       {
         title: 'Self-host it',
         detail: 'Run the same server on your own infrastructure, under the Apache License 2.0.'
+      }
+    ]
+  },
+  faq: {
+    title: 'Questions',
+    items: [
+      {
+        question: 'Can it replace Figma?',
+        answer:
+          'For designing interfaces, yes: frames, auto layout, components, variables, boards, slides, and motion work as they do in Figma, and .fig files open and save both ways, so you can move one project at a time; Sketch files open too. Components run as working controls, overlays open, and timelines play in preview; fuller prototype flows are on the roadmap.',
+        more: 'Coming from Figma'
+      },
+      {
+        question: 'Is it free?',
+        answer:
+          'The app is free and open source under the MIT license, with no account and no trial. OpenPencil Cloud is optional: it starts free with 300 MB, and paid plans add storage and AI credits.',
+        more: 'See plans'
+      },
+      {
+        question: 'Do I need an API key or AI credits?',
+        answer:
+          'Not if you already pay for an agent. Claude Code, Codex, Cursor, and other MCP clients drive OpenPencil on the subscription you have, and OpenPencil meters nothing. The built-in chat takes your own key from any provider, or credits from a Cloud plan.',
+        more: 'Models and providers'
+      },
+      {
+        question: 'Can I use it with Claude or ChatGPT instead of their own design tools?',
+        answer:
+          'Yes. Add the Cloud address as a connector and the assistant designs on a real canvas: what it makes are editable layers you can change by hand, keep as a file, and export to .fig, code, or PDF.',
+        more: 'Connect an agent'
+      },
+      {
+        question: 'Where do my files go?',
+        answer:
+          'Nowhere, unless you choose. Documents are files on your disk. An agent paired without an account edits the document open in your browser, and the server keeps no design. Files reach Cloud only when you save them there, and you can host that server yourself.',
+        more: 'Privacy'
+      },
+      {
+        question: 'Which agents does it work with?',
+        answer:
+          'Claude Code, Cursor, Windsurf, Codex, Gemini CLI, and any other MCP client, plus ChatGPT, Claude, and Grok through a connector. They get the same tools as the built-in agent.',
+        more: 'Coding agents'
+      },
+      {
+        question: 'How does a design reach my code?',
+        answer:
+          'Select a layer and copy it as a Vue or React component, HTML, Tailwind, or design JSX, with variables written as CSS custom properties. Components export as Storybook stories, and the CLI exports the same code in CI.',
+        more: 'Exporting'
+      },
+      {
+        question: 'Where does it run?',
+        answer:
+          'As a desktop app on macOS, Windows, and Linux, and in any current browser with nothing to install.',
+        more: 'Download'
+      },
+      {
+        question: 'How does it compare with Penpot, Paper, or pen.dev?',
+        answer:
+          'Each has a page of its own, written from what the tools do today, including where they are ahead.',
+        more: 'Comparisons'
       }
     ]
   },

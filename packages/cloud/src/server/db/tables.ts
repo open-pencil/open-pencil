@@ -310,7 +310,7 @@ export interface PasskeyTable {
   name: string | null
   publicKey: string
   userId: string
-  credentialID: string
+  credentialId: string
   counter: number
   deviceType: string
   backedUp: boolean

@@ -3,6 +3,8 @@ import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
+import { keepsOwnAxes } from './turn/kind'
+
 type Axis = 'width' | 'height'
 
 /**
@@ -24,8 +26,9 @@ export function asLaidOutIn(graph: SceneGraph, child: SceneNode, parent: SceneNo
  */
 export function asFlatLeaf(child: SceneNode, parent: SceneNode): SceneNode {
   if (child.type !== 'LINE' && child.type !== 'VECTOR') return child
-  // A turned layer's own width and height do not run along the layout's axes.
-  if (child.rotation !== 0) return child
+  if (!keepsOwnAxes(child)) {
+    return child
+  }
   const isRow = parent.layoutMode === 'HORIZONTAL'
   const main = isRow ? child.width : child.height
   const cross = isRow ? child.height : child.width
@@ -103,8 +106,15 @@ export function fillKeepsSizeInHuggingParent(
 
 /** An auto-layout frame's own sizing along a screen axis, before any fill from its parent. */
 export function ownAxisSizing(child: SceneNode, axis: Axis): SceneNode['primaryAxisSizing'] {
+  return child[ownAxisSizingField(child, axis)]
+}
+
+export function ownAxisSizingField(
+  child: SceneNode,
+  axis: Axis
+): 'primaryAxisSizing' | 'counterAxisSizing' {
   const childPrimary = child.layoutMode === 'VERTICAL' ? 'height' : 'width'
-  return axis === childPrimary ? child.primaryAxisSizing : child.counterAxisSizing
+  return axis === childPrimary ? 'primaryAxisSizing' : 'counterAxisSizing'
 }
 
 export function setMainAxisSizing(

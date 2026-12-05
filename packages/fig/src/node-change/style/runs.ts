@@ -9,11 +9,13 @@ import type {
   StyleRun,
   TextCase
 } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 
 import { convertFontFeatures } from '../font/features'
 import { savedFace } from '../font/style'
 import { convertFontVariations } from '../font/variations'
 import { convertFills } from '../paint'
+import { readNodeChangePluginData } from '../plugin-data'
 import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../text/values'
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
@@ -53,7 +55,7 @@ function rangePaintBindings(override: NodeChange): Record<string, string> {
 function applyRangeReferences(
   style: CharacterStyleOverride,
   override: NodeChange,
-  text: Pick<NodeChange, 'styleIdForText' | 'styleIdForFill'>
+  text: Pick<NodeChange, 'styleIdForText' | 'styleIdForFill' | 'pluginData'>
 ): void {
   if (TEXT_CASES.has(override.textCase)) style.textCase = override.textCase as TextCase
   const hyperlink = importHyperlink(override.hyperlink)
@@ -66,7 +68,14 @@ function applyRangeReferences(
     const id = styleRefId(override[field])
     if (id !== styleRefId(text[field])) style[key] = id
   }
-  const boundVariables = { ...textRunVariableBindings(override), ...rangePaintBindings(override) }
+  const boundVariables = {
+    // Bindings Figma has no field for, which OpenPencil keeps on the text's own record.
+    ...readNodeChangePluginData(text, OPEN_PENCIL_PLUGIN_DATA.textRunBindings)?.[
+      String(override.styleID)
+    ],
+    ...textRunVariableBindings(override),
+    ...rangePaintBindings(override)
+  }
   if (!isEmptyObject(boundVariables)) style.boundVariables = boundVariables
 }
 

@@ -10,10 +10,11 @@ import type {
 } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
-import { CODEGEN_PROMPT, toolInputFor } from '@open-pencil/core/tools'
+import { toolInputFor } from '@open-pencil/core/tools'
 import { DOCUMENT_KINDS, type DocumentKind } from '@open-pencil/scene-graph'
 
 import { askPath, type PathConsent } from '#mcp/consent'
+import { MCP_GUIDES } from '#mcp/guides'
 import type { RPCJSONObject } from '#mcp/json'
 import { MAX_RESULT_BYTES, fail, ok, resultTooLargeMessage } from '#mcp/result'
 import { createDocumentKindTools } from '#mcp/tool/document-kinds'
@@ -528,15 +529,12 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     }
   )
 
-  register(
-    'get_codegen_prompt',
-    {
-      description:
-        'Get design-to-code generation guidelines. Call before generating frontend code.',
-      inputSchema: v.strictObject({})
-    },
-    async () => ok({ prompt: CODEGEN_PROMPT })
-  )
+  // They take their descriptions from the manifest.
+  for (const guide of MCP_GUIDES) {
+    register(guide.name, { inputSchema: v.strictObject({}) }, async () =>
+      ok({ [guide.field]: guide.text })
+    )
+  }
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)
   // A session starts with the tools for the kinds of document the app has open.

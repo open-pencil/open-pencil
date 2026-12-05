@@ -83,7 +83,7 @@ export const deploymentRole = (user: { id: string; role?: string | null }) =>
 export async function tokenActor(
   context: Parameters<typeof accessTokenAccount>[0],
   userId: string,
-  credential: 'token' | 'app',
+  credential: 'token' | 'app' | 'view',
   extra: Pick<CloudActor, 'scopes' | 'grant'>
 ): Promise<CloudActor | null> {
   const user = await accessTokenAccount(context, userId)

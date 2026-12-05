@@ -75,8 +75,8 @@
     {
       "node": "P Other types",
       "penNodeId": "c6sX3L",
-      "maximumDifferentPercent": 9.45,
-      "note": "Note, context, and prompt layers are pen.dev's own and are not read."
+      "maximumDifferentPercent": 72.5,
+      "note": "Notes are pen.dev's own and are not read. pen.dev 2.0.1 turned the probe's context and prompt layers into coloured notes and draws notes as filled cards, which cover most of the frame."
     },
     {
       "node": "M Gradients",
@@ -118,13 +118,37 @@
       "node": "P Ref components",
       "penNodeId": "n1T1w",
       "maximumDifferentPercent": 0.2,
-      "note": "A component that is a ref to another (Bar → Tabs), used plain, with overrides on Bar's own layers, with its own children, and with its own padding and fill. Only glyph edges differ, as in P Components."
+      "note": "A component that is a ref to another (Bar \u2192 Tabs), used plain, with overrides on Bar's own layers, with its own children, and with its own padding and fill. Only glyph edges differ, as in P Components."
     },
     {
       "node": "P Group components",
       "penNodeId": "d1Mfzt",
       "maximumDifferentPercent": 0.35,
       "note": "Uses of a reusable group, which are plain copies: a property override, a replacement, an override inside a nested instance, the use's own children, and overrides through a middle component. Only glyph edges differ, as in P Components."
+    },
+    {
+      "node": "P Variants set",
+      "penNodeId": "QhPkY",
+      "maximumDifferentPercent": 0.35,
+      "note": "A variants node (#2562): variants naming both axes, one axis, none (a catch-all), and one inside a plain frame of the set."
+    },
+    {
+      "node": "P Variants nested set",
+      "penNodeId": "E4538",
+      "maximumDifferentPercent": 0.05,
+      "note": "A variants node whose second variant sits inside a plain frame."
+    },
+    {
+      "node": "P Variant uses",
+      "penNodeId": "BJntV",
+      "maximumDifferentPercent": 0.35,
+      "note": "Refs to a variants node: the default, axes left out, an override on the picked variant, a value the set does not list, refs pen.dev rewrote from a variant to its set, a variant inside a frame, and a switch that carries an override over."
+    },
+    {
+      "node": "P Variant switches",
+      "penNodeId": "Lsid5",
+      "maximumDifferentPercent": 0.35,
+      "note": "A component holding an instance of a variant with its own override, used plain and with the nested instance switched to another variant through descendants."
     }
   ]
 }

@@ -9,7 +9,9 @@ import type { SkiaRenderer } from './renderer/skia'
 /**
  * Draws the frame of `node`'s Shader effect in place of what the layer and its children draw,
  * since the frame is that through the shader, with the effects drawn behind the layer still drawn
- * behind it. False, drawing nothing, until a frame is drawn, so the layer draws as it is.
+ * behind it. The frame is drawn within the layer's shape already (`clipShaderEffectFrame`), so it
+ * fills the layer's box. False, drawing nothing, until a frame is drawn, so the layer draws as it
+ * is.
  */
 export function drawShaderEffectFrame(
   r: SkiaRenderer,
@@ -22,7 +24,8 @@ export function drawShaderEffectFrame(
   if (!frame || !(r.images.live.has(image) || graph.images.has(image))) return false
   // A frame or group draws its shadows itself, around its children.
   if (!isLayerContainer(node)) r.renderEffects(canvas, node, graph, 'behind')
-  const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
-  paintFills(r, [frame], node, graph, () => canvas.drawRect(rect, r.fillPaint))
+  paintFills(r, [frame], node, graph, () =>
+    canvas.drawRect(r.ck.LTRBRect(0, 0, node.width, node.height), r.fillPaint)
+  )
   return true
 }
