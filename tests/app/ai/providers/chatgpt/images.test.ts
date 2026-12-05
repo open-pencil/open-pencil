@@ -113,6 +113,21 @@ describe('ChatGPT image generation', () => {
     })
   })
 
+  test('follows no redirect, so the sign-in reaches the backend only', async () => {
+    const { sent, fetchImpl } = answers(
+      () =>
+        new Response(null, { status: 302, headers: { location: 'https://example.org/elsewhere' } })
+    )
+
+    await expect(
+      chatGPTImageGeneration(credential(), { fetch: fetchImpl }).generate(REQUEST)
+    ).rejects.toThrow('HTTP 302')
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.url).toBe(GENERATIONS)
+    expect(sent[0]?.init?.redirect).toBe('manual')
+  })
+
   test('refuses the Free plan without a request', async () => {
     const { sent, fetchImpl } = answers(() => {
       throw new Error('The Free plan must not reach the backend')

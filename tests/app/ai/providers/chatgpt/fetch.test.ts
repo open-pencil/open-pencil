@@ -104,6 +104,25 @@ describe('Codex fetch', () => {
     expect(headers?.get('x-openai-internal-codex-responses-lite')).toBeNull()
   })
 
+  test('sends the sign-in to its own origin only', async () => {
+    const server = backend(() => new Response('{}'))
+    const fetch = createCodexFetch({ credential: credential(), fetch: server.fetchImpl })
+
+    // A host that merely starts with the name, another host, and the same host over plain HTTP.
+    for (const url of [
+      'https://chatgpt.com.example.org/backend-api/codex/responses',
+      'https://example.org/backend-api/codex/images/generations',
+      'http://chatgpt.com/backend-api/codex/models'
+    ]) {
+      await expect(fetch(url, { method: 'POST', body: '{}' })).rejects.toThrow(
+        'only sent to chatgpt.com'
+      )
+    }
+
+    expect(server.sent).toEqual([])
+    expect(server.refreshes).toEqual([])
+  })
+
   test('sends an image generation body untouched, without the Responses headers', async () => {
     const answer = { data: [{ b64_json: 'aGk=' }] }
     const server = backend(() => Response.json(answer))

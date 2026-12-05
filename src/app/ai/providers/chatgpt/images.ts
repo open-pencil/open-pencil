@@ -106,6 +106,8 @@ export function chatGPTImageGeneration(
           `${CHATGPT_CODEX_BASE_URL}/images/${editing ? 'edits' : 'generations'}`,
           {
             method: 'POST',
+            // A redirect would carry the sign-in on to somewhere it was not meant for.
+            redirect: 'manual',
             headers: { 'content-type': 'application/json' },
             // The backend reads the prompt, the background, and the references; it names the rest.
             body: JSON.stringify({

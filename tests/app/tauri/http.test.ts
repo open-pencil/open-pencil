@@ -158,6 +158,19 @@ describe('tauriFetch', () => {
     expect(captured.value?.request.read_timeout_ms).toBe(180_000)
   })
 
+  test('lets the desktop proxy follow redirects only where the request does', async () => {
+    const followed: Array<boolean | null> = []
+    await mockTauriIPC((_command, args) => {
+      followed.push((args as InvokeArgs).request.follow_redirects ?? null)
+      return respond(args, { status: 200 }, [bytes('OK')])
+    })
+
+    await tauriFetch('https://example.test/plain')
+    await tauriFetch('https://example.test/plain', { redirect: 'manual' })
+
+    expect(followed).toEqual([true, false])
+  })
+
   test('sends no read timeout when none is given', async () => {
     const captured: { value: InvokeArgs | null } = { value: null }
     await mockTauriIPC((_command, args) => {
