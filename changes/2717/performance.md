@@ -1,0 +1,1 @@
+- Large Figma pages load their remaining layers faster after some components have already been opened.
