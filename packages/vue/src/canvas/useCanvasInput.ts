@@ -551,7 +551,13 @@ export function useCanvasInput(
     canvasLabelEdit.commit()
   })
 
-  setupPanZoom(canvasRef, editor, drag, onMouseDown, onMouseMove, onMouseUp, zoomSpeed)
+  setupPanZoom(
+    canvasRef,
+    editor,
+    drag,
+    { down: onMouseDown, move: onMouseMove, up: onMouseUp, cancel: cancelPointerInteraction },
+    zoomSpeed
+  )
   return {
     drag,
     cursorOverride,

@@ -13,9 +13,12 @@ export function setupPanZoom(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
   drag: Ref<DragState | null>,
-  onMouseDown: (e: MouseEvent) => void,
-  onMouseMove: (e: MouseEvent) => void,
-  onMouseUp: () => void,
+  pointer: {
+    down: (event: MouseEvent) => void
+    move: (event: MouseEvent) => void
+    up: () => void
+    cancel: () => void
+  },
   zoomSpeed: () => number = () => 1
 ) {
   let activeTouches: Touch[] = []
@@ -78,7 +81,7 @@ export function setupPanZoom(
       // A pan the second finger interrupts settles, in case the pinch never moves.
       settlePan()
       if (touchAsMouse) {
-        onMouseUp()
+        pointer.up()
         touchAsMouse = false
       }
       drag.value = null
@@ -103,7 +106,7 @@ export function setupPanZoom(
         momentum.track(t.clientX, t.clientY, e.timeStamp)
       } else {
         touchAsMouse = true
-        onMouseDown(syntheticMouse('mousedown', t))
+        pointer.down(syntheticMouse('mousedown', t))
       }
     }
   }
@@ -140,7 +143,7 @@ export function setupPanZoom(
     } else if (activeTouches.length === 1) {
       const t = activeTouches[0]
       if (touchAsMouse) {
-        onMouseMove(syntheticMouse('mousemove', t))
+        pointer.move(syntheticMouse('mousemove', t))
       } else if (drag.value?.type === 'pan') {
         const d = drag.value
         editor.state.panX = d.startPanX + (t.clientX - d.startScreenX)
@@ -158,7 +161,7 @@ export function setupPanZoom(
 
     if (activeTouches.length === 0) {
       if (touchAsMouse) {
-        onMouseUp()
+        pointer.up()
         touchAsMouse = false
       } else {
         const lifted = e.changedTouches[0]
@@ -194,11 +197,19 @@ export function setupPanZoom(
     }
   }
 
+  function onTouchCancel(event: TouchEvent) {
+    if (touchAsMouse) {
+      touchAsMouse = false
+      pointer.cancel()
+    }
+    onTouchEnd(event)
+  }
+
   setupWheelPanZoom(canvasRef, editor, zoomSpeed)
   useEventListener(canvasRef, 'touchstart', onTouchStart, { passive: false })
   useEventListener(canvasRef, 'touchmove', onTouchMove, { passive: false })
   useEventListener(canvasRef, 'touchend', onTouchEnd, { passive: false })
-  useEventListener(canvasRef, 'touchcancel', onTouchEnd, { passive: false })
+  useEventListener(canvasRef, 'touchcancel', onTouchCancel, { passive: false })
 
   // WebKit on iOS reports a two-finger pinch as gesture events as well as touches; the touch pinch
   // above already zooms and pans, so a second zoom from the gesture would fight it.

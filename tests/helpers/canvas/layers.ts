@@ -58,6 +58,14 @@ export function layerDriver(page: () => Page) {
   )
 
   return {
+    /** Probe: the kinds of layers at the root of the active page. */
+    rootLayerTypes() {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.graph.getChildren(store.state.currentPageId).map((node) => node.type)
+      })
+    },
     /** Setup: a layer named `name` with modes in four collections, and one with a single mode. */
     layersWithModes(name: string) {
       return modeScenes.build('createLayersWithModes', name)
