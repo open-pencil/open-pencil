@@ -98,9 +98,6 @@ test('lists the unsaved work of a window that crashed on Home', async ({ browser
   await context.close()
 })
 
-/** How late every font arrives while a recovered spec opens, as on a slow connection. */
-const SLOW_FONT_MS = 1_500
-
 test('a recovered spec draws its blocks at the sizes they had, though its fonts load slowly', async ({
   browser,
   baseURL
@@ -127,11 +124,12 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
     .toBe(true)
   await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
 
-  // Every font arrives late, as on a slow connection, while the copy opens again.
-  await context.route(/\.(ttf|woff2?|otf)(\?|$)/, async (route) => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, SLOW_FONT_MS)
-    })
+  // Keep the on-demand italic face pending while the recovered canvas attaches.
+  const requested = Promise.withResolvers<true>()
+  const fonts = Promise.withResolvers<true>()
+  await context.route(/InterVariable-Italic[^/]*\.ttf(?:\?|$)/, async (route) => {
+    requested.resolve(true)
+    await fonts.promise
     await route.continue()
   })
   page.once('dialog', (dialog) => dialog.accept())
@@ -142,9 +140,13 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
     page,
     '/tests/helpers/canvas/recovery/competing-renderer.ts'
   )
+  await kept.locator('[data-slot="trigger"]').click()
+  await expect(page.getByTestId('canvas-element')).toHaveAttribute('data-ready', '1')
   const detach = await competing.evaluateHandle((module) => module.attachCompetingRenderer())
   try {
-    await kept.locator('[data-slot="trigger"]').click()
+    await requested.promise
+    expect(await spec.fontsReady()).toBe(false)
+    fonts.resolve(true)
     await expect.poll(() => spec.fontsReady(), { timeout: 30_000 }).toBe(true)
     await expect.poll(() => spec.blockSizes()).toEqual(saved)
     await spec.showOrigin()
@@ -154,6 +156,7 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
       'recovered-spec-after-fonts.png'
     )
   } finally {
+    fonts.resolve(true)
     await detach.evaluate((release) => release())
     await detach.dispose()
     await competing.dispose()
