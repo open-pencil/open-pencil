@@ -1,0 +1,1 @@
+- Reopening a browser document still opens a tab if its previous tab closes while the browser checks the file handles.
