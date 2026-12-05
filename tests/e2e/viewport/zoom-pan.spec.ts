@@ -8,6 +8,13 @@ const NODE_COUNT = 200
 test.describe('Zoom and pan', () => {
   let helper: CanvasHelper
 
+  const viewport = () =>
+    helper.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      return { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
+    })
+
   test.beforeAll(async ({ browser }) => {
     const page = await openPage(browser)
     helper = new CanvasHelper(page)
@@ -51,16 +58,8 @@ test.describe('Zoom and pan', () => {
     await helper.page.keyboard.down('Control')
     await helper.page.mouse.wheel(0, -100)
     await helper.page.keyboard.up('Control')
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
 
-    const after = await helper.page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      return { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
-    })
-
-    expect(after.zoom).not.toBe(before.zoom)
+    await expect.poll(async () => (await viewport()).zoom).not.toBe(before.zoom)
     helper.assertNoErrors()
   })
 
@@ -76,39 +75,33 @@ test.describe('Zoom and pan', () => {
 
     // Playwright wheel without ctrl → pan
     await helper.page.mouse.wheel(100, 50)
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
 
-    const after = await helper.page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      return { panX: store.state.panX, panY: store.state.panY }
-    })
-
-    expect(after.panX).toBeLessThan(before.panX)
-    expect(after.panY).toBeLessThan(before.panY)
+    await expect.poll(async () => (await viewport()).panX).toBeLessThan(before.panX)
+    await expect.poll(async () => (await viewport()).panY).toBeLessThan(before.panY)
     helper.assertNoErrors()
   })
 
   test('rapid wheel events are coalesced without errors', async () => {
-    const box = expectDefined(await helper.canvas.boundingBox(), 'canvas bounds')
-    await helper.page.mouse.move(box.x + 400, box.y + 300)
-    await helper.page.keyboard.down('Control')
-    for (let i = 0; i < 50; i++) {
-      await helper.page.mouse.wheel(0, -5)
-    }
-    await helper.page.keyboard.up('Control')
-    await helper.waitForRender()
-    await helper.page.waitForTimeout(50)
-
-    const state = await helper.page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      return { zoom: store.state.zoom }
+    const before = (await viewport()).zoom
+    // Fifty pinch steps in one burst, as a trackpad delivers them between two frames.
+    await helper.page.getByTestId('canvas-element').evaluate((canvas) => {
+      const rect = canvas.getBoundingClientRect()
+      for (let i = 0; i < 50; i++) {
+        canvas.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: -5,
+            ctrlKey: true,
+            clientX: rect.left + 400,
+            clientY: rect.top + 300,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }
     })
 
-    expect(state.zoom).toBeGreaterThan(0)
-    expect(state.zoom).toBeLessThan(256)
+    await expect.poll(async () => (await viewport()).zoom).toBeGreaterThan(before)
+    expect((await viewport()).zoom).toBeLessThan(256)
     helper.assertNoErrors()
   })
 
