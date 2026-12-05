@@ -1,0 +1,1 @@
+- Opening a document from Windows Explorer reuses the tab already opened through File → Open.
