@@ -1,0 +1,3 @@
+- An AI reply goes on while another document tab is in front, instead of stopping when you switch tabs, and messages waiting for it go out when you return.
+- Switching tabs keeps unsent comments and code that has not reached the canvas yet, and commits a number typed into a field.
+- Library components an agent inserts, and a Pi agent's edits, go to the agent's own document rather than the tab in front.
