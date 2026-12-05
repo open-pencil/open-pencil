@@ -183,7 +183,7 @@ test('retrying a file while its cancelled tab closes does not block a different 
       started.resolve(undefined)
       return options?.signal ? untilAborted(reading.promise, options.signal) : reading.promise
     })
-  createHomeTab()
+  const home = createHomeTab()
   const controller = new AbortController()
   const file = new File([], 'closing-first.fig')
   const path = '/tmp/closing-first.fig'
@@ -192,7 +192,8 @@ test('retrying a file while its cancelled tab closes does not block a different 
   await started.promise
   const releasing = Promise.withResolvers<undefined>()
   const releaseStarted = Promise.withResolvers<undefined>()
-  spyOn(getActiveStore(), 'discardRecovery').mockImplementationOnce(() => {
+  const closing = getActiveStore()
+  spyOn(closing, 'discardRecovery').mockImplementationOnce(() => {
     releaseStarted.resolve(undefined)
     return releasing.promise
   })
@@ -206,6 +207,8 @@ test('retrying a file while its cancelled tab closes does not block a different 
   const other = openFileInNewTab(new File([], 'other-open-while-closing.fig'), { path: otherPath })
   void other.catch(() => undefined)
   try {
+    expect(activeTabId.value).toBe(home.id)
+    expect(getTabsSnapshot().some((tab) => tab.store === closing)).toBe(false)
     const store = await withDeadline(1_500, () => settle(other))
     expect(store.getSourceIdentity().path).toBe(otherPath)
   } finally {
