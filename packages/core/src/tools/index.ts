@@ -69,6 +69,7 @@ export type { AutomationDocumentSummary } from './documents'
 export type { ListedVariable, ListVariablesResult } from './variables'
 export type {
   DocumentInfoResult,
+  DocumentPageInfo,
   FindNodesResult,
   GetNodeResult,
   ListPagesResult,

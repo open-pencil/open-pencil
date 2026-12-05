@@ -2,7 +2,7 @@ import { defineCommand } from 'citty'
 
 import { fontManager, prepareGraphFonts, type DocumentFontStatus } from '@open-pencil/core/text'
 
-import { appTargetOptions } from '#cli/app/target'
+import { documentArgs } from '#cli/app/target'
 import { bold, entity, fmtList, kv, printError } from '#cli/format'
 import { loadDocument } from '#cli/headless'
 import { loadToolResult } from '#cli/tool-data'
@@ -29,15 +29,7 @@ async function prepareFontStatus(
 
 export default defineCommand({
   meta: { description: 'Report fonts used by a document' },
-  args: {
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
+  args: documentArgs,
   async run({ args }) {
     let data: DocumentFontStatus
     try {

@@ -5,12 +5,18 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { graphOf } from '#core/figma-api/graph'
 import { defineTool } from '#core/tools/schema'
 
+export interface DocumentPageInfo {
+  id: string
+  name: string
+  /** Layers on the page, the page itself not counted. */
+  nodes: number
+}
+
 export interface DocumentInfoResult {
-  pages: number
+  pages: DocumentPageInfo[]
   totalNodes: number
   types: Record<string, number>
   fonts: string[]
-  pageCounts: Record<string, number>
 }
 
 /** Calls `fn` on a layer and its descendants. */
@@ -30,11 +36,9 @@ export const getDocumentInfo = defineTool({
   input: v.strictObject({}),
   execute: (figma): DocumentInfoResult => {
     const graph = graphOf(figma)
-    const pages = graph.getPages()
     let totalNodes = 0
     const types: Record<string, number> = {}
     const fonts = new Set<string>()
-    const pageCounts: Record<string, number> = {}
 
     const countNode = (node: SceneNode) => {
       totalNodes++
@@ -42,12 +46,12 @@ export const getDocumentInfo = defineTool({
       if (node.fontFamily) fonts.add(node.fontFamily)
     }
 
-    for (const page of pages) {
+    const pages = graph.getPages().map((page) => {
       const beforePage = totalNodes
       for (const childId of page.childIds) walkNodes(graph, childId, countNode)
-      pageCounts[page.name] = totalNodes - beforePage
-    }
+      return { id: page.id, name: page.name, nodes: totalNodes - beforePage }
+    })
 
-    return { pages: pages.length, totalNodes, types, fonts: [...fonts].sort(), pageCounts }
+    return { pages, totalNodes, types, fonts: [...fonts].sort() }
   }
 })

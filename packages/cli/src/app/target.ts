@@ -41,6 +41,17 @@ export const appTargetOptions = {
   }
 } as const
 
+/** The arguments of a command that reads a whole file or the running app's document. */
+export const documentArgs = {
+  file: {
+    type: 'positional',
+    description: 'Document file path (omit to connect to running app)',
+    required: false
+  },
+  ...appTargetOptions,
+  json: { type: 'boolean', description: 'Output as JSON' }
+} as const
+
 /**
  * The app target options plus `--page`, for a command that runs on one page of a file or of the
  * running app alike; `fallback` is what the command reads without either page option.
