@@ -176,6 +176,8 @@ export const aiMessageDefaults = {
   modelCapabilityVision: 'Image input',
   modelCapabilityToolsShort: 'Tools',
   modelCapabilityVisionShort: 'Vision',
+  modelCapabilityImageGeneration: 'Image generation',
+  modelCapabilityImageGenerationShort: 'Images',
   selectDesignModel: 'Select design model',
   modelNeedsCredential: 'Needs key',
   modelAgentConnection: 'Agent',
@@ -441,7 +443,8 @@ export const aiMessageDefaults = {
   aiSetupSignInChange: 'Use a different account',
   aiSetupSignOut: 'Sign out',
   aiSetupAccessSubscriptions: 'Subscriptions',
-  aiSetupAccessChatGPT: 'Use your ChatGPT plan’s models in OpenPencil’s own agent.',
+  aiSetupAccessChatGPT:
+    'Use your ChatGPT plan’s models in OpenPencil’s own agent. Paid plans can also generate images.',
   aiSetupChatGPTSignIn: 'Sign in with ChatGPT',
   aiSetupChatGPTWaiting: 'Finish signing in to ChatGPT in your browser.',
   aiSetupChatGPTSignedInTitle: 'Signed in to ChatGPT',
@@ -454,6 +457,13 @@ export const aiMessageDefaults = {
   aiSetupChatGPTCallbackStale:
     'This sign-in link belongs to an earlier attempt. Start again from OpenPencil.',
   aiSetupChatGPTUsage: 'Replies count toward your ChatGPT plan’s usage limits.',
+  imageGenerationOn: 'On — through your ChatGPT plan',
+  imageGenerationOff: 'Off — uses your ChatGPT plan’s image limits',
+  imageGenerationPaidPlan: 'Needs a paid ChatGPT plan (Plus, Pro, or Business)',
+  imageGenerationSignedOut: 'Sign in to ChatGPT to generate images',
+  imageGenerationUnavailable: 'Needs a ChatGPT model',
+  imageGenerationTurnOn: 'Turn on',
+  imageGenerationTurnOff: 'Turn off',
   aiSetupSavedSignInHint: 'Your saved sign-in will be used.',
   aiSetupUseRecommended: 'Use recommended setup',
   aiSetupRolesDescription:
