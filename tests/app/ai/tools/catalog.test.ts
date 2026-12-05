@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { ref } from 'vue'
+
 import { CORE_TOOLS } from '@open-pencil/core/tools'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -22,7 +24,7 @@ test('generate_image stays off until the person turns it on', () => {
 })
 
 test('changing another tool in Tool access keeps the generate_image choice', () => {
-  const page = useToolAccess(configurableAITools, disabledAITools)
+  const page = useToolAccess(ref(configurableAITools), disabledAITools)
 
   aiToolOverrides.value = { generate_image: true }
   page.setToolEnabled('find_nodes', false)
