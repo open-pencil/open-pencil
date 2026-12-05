@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { knobSwitchSet, switchSet } from '#dom-css-tests/behaviours/fixtures/controls'
+import {
+  glowSwitchSet,
+  knobSwitchSet,
+  switchSet
+} from '#dom-css-tests/behaviours/fixtures/controls'
 import {
   glyphRatingSet,
   iconButton,
@@ -110,6 +114,16 @@ describe('layers as components', () => {
     // The lit knob is drawn as the design draws it, in the variant that shows it.
     expect(sfc).toContain('<div class="switch__lit-knob"')
     expect(sfc).not.toContain('<LitKnob')
+  })
+
+  test('the part is the rest variant’s own frame for its slot', async () => {
+    const { graph, set } = glowSwitchSet()
+
+    const [vue] = await layerComponents(graph, [set.id], 'vue')
+
+    const sfc = fileText(vue?.files ?? [], 'Switch.vue')
+    expect(sfc.match(/<SwitchThumb/g)).toHaveLength(1)
+    expect(sfc).toContain('<SwitchThumb class="switch__thumb"')
   })
 
   test('a component lists the layer each element draws, in the order they open', async () => {

@@ -26,10 +26,21 @@ function partPaths(graph: SceneGraph, set: SceneNode, behaviour: Behaviour): Map
   return paths
 }
 
-/** Whether the rest variant draws `element`: a layer at its path, drawn as it is. */
-function drawnAtRest(graph: SceneGraph, restId: string, element: StateElement): boolean {
+/**
+ * Whether `element` is the rest variant's own frame for the part slot `slot`: the rest
+ * variant's layer at its path, drawn as it is and bound to that slot.
+ */
+function restFrame(
+  graph: SceneGraph,
+  { restId, slot }: { restId: string; slot: string | undefined },
+  element: StateElement
+): boolean {
   const layer = findLayerByPath(graph, restId, elementPath(element))
-  return layer !== undefined && layerKind(graph, layer) === element.kind
+  return (
+    layer !== undefined &&
+    layerKind(graph, layer) === element.kind &&
+    slotPropertyId(layer) === slot
+  )
 }
 
 /** A behaviour's parts and the layers its variants draw in their place. */
@@ -67,7 +78,8 @@ export function behaviourParts(
     (element) => paths.get(elementPath(element)) ?? ''
   )
   for (const [part, elements] of Object.entries(byPart)) {
-    const element = elements.find((item) => drawnAtRest(graph, restId, item)) ?? elements.at(0)
+    const rest = { restId, slot: behaviour.parts[part] }
+    const element = elements.find((item) => restFrame(graph, rest, item)) ?? elements.at(0)
     if (!element) continue
     parts.set(element, part)
     for (const other of elements) if (other !== element) alternates.add(other)

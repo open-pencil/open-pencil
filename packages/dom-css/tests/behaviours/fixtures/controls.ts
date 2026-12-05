@@ -79,6 +79,34 @@ export function knobSwitchSet({ lit = false }: { lit?: boolean } = {}) {
   )
 }
 
+/**
+ * A switch whose variants both draw a Glow and a Thumb, the Glow first; Off binds the Thumb to
+ * the thumb's slot and On binds the Glow.
+ */
+export function glowSwitchSet() {
+  return componentSet(
+    'Switch',
+    { State: ['Off', 'On'] },
+    {
+      ...emptyBehaviour('switch'),
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } },
+      parts: { thumb: 'thumb-slot' }
+    },
+    (graph, variant, { State }) => {
+      graph.updateNode(variant, { width: 40, height: 22, fills: COLORS.off })
+      const bound = [{ propertyId: 'thumb-slot', field: 'SLOT_CONTENT' as const }]
+      for (const name of ['Glow', 'Thumb'])
+        graph.createNode('FRAME', variant, {
+          name,
+          width: 18,
+          height: 18,
+          fills: COLORS.white,
+          componentPropertyReferences: (State === 'On') === (name === 'Glow') ? bound : []
+        })
+    }
+  )
+}
+
 /** A checkbox whose indicator exists only when checked. */
 export function checkboxSet() {
   return componentSet(
