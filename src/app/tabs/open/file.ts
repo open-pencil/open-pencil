@@ -3,8 +3,7 @@ import { filename } from 'pathe/utils'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { createDeferred } from '@open-pencil/std/async'
-import { abortReason, untilAborted } from '@open-pencil/std/timing'
+import { untilAborted } from '@open-pencil/std/timing'
 import { nextFrame } from '@open-pencil/vue/shared/frame'
 
 import { documentAssetReader } from '@/app/document/io/assets'
@@ -14,7 +13,7 @@ import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { appIcons } from '@/app/editor/icons/provider'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
-import { createFileOpenCoordinator } from '@/app/tabs/open/coordinator'
+import { createFileOpenCoordinator, createPendingFileOpen } from '@/app/tabs/open/coordinator'
 import { refreshOpenedFigCover, watchOpenedFigCover } from '@/app/tabs/open/cover'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
 import {
@@ -54,7 +53,7 @@ export interface OpenInTabOptions {
    * read from where it lives, and its document called by the page's title.
    */
   webPage?: OpenedWebPage
-  /** Cancels the open, as the user cancelling it does: the tab it was opening closes. */
+  /** Cancels this caller's wait, and the open itself when no other caller is waiting. */
   signal?: AbortSignal
 }
 
@@ -75,13 +74,13 @@ export async function openFileInNewTab(
   const kind = webPage || isDOMImportFile(file) ? 'dom-import' : 'document-open'
   const decision = await decideFileOpen(file, identity, kind, options)
   if (decision.kind === 'existing') return decision.store
-  if (decision.kind === 'pending') {
-    // A cancelled caller sharing an open leaves the original caller's load running.
-    const { completion } = decision
-    await (signal ? untilAborted(completion, signal) : completion)
-    return decision.store
+  const waiting = decision.waitForOpen()
+  if (decision.kind === 'owner') {
+    void finishFileOpen(file, kind, options, decision).catch((error) => {
+      decision.pendingOpen.reject(error)
+    })
   }
-  return finishFileOpen(file, kind, options, decision)
+  return waiting
 }
 
 function decideFileOpen(
@@ -94,10 +93,14 @@ function decideFileOpen(
     signal?.throwIfAborted()
     const pending = await fileOpenCoordinator.findPending(identity)
     signal?.throwIfAborted()
-    if (pending) {
+    if (pending?.cancelledByCallers) {
+      const closing = pending.completion.catch(() => undefined)
+      await (signal ? untilAborted(closing, signal) : closing)
+      signal?.throwIfAborted()
+    } else if (pending) {
       const tab = getTabForStore(pending.store)
       if (tab) switchTab(tab.id)
-      return { kind: 'pending' as const, completion: pending.completion, store: pending.store }
+      return { kind: 'pending' as const, waitForOpen: pending.join(signal) }
     }
 
     const existing = await findTabByFileIdentity(getTabsSnapshot(), identity)
@@ -113,15 +116,22 @@ function decideFileOpen(
 
     const opening = reusableTabStore()
     const { store } = opening
-    const reused = opening.created ? null : { graph: store.graph, name: store.state.documentName }
+    const reused = opening.created
+      ? null
+      : { graph: store.graph, name: store.state.documentName, showUI: store.state.showUI }
     store.state.documentName = webPage?.title ?? filename(file.name) ?? file.name
     const load = store.preparationController.begin({ kind, subject: file.name })
 
-    const completion = createDeferred<undefined>()
-    void completion.promise.catch(() => undefined)
-    const pendingOpen = { completion: completion.promise, identity, store }
+    const pendingOpen = createPendingFileOpen(identity, store, load)
     fileOpenCoordinator.add(pendingOpen)
-    return { kind: 'owner' as const, completion, pendingOpen, store, opening, load, reused }
+    return {
+      kind: 'owner' as const,
+      pendingOpen,
+      opening,
+      load,
+      reused,
+      waitForOpen: pendingOpen.join(signal)
+    }
   })
 }
 
@@ -130,37 +140,43 @@ type OwnedFileOpen = Extract<Awaited<ReturnType<typeof decideFileOpen>>, { kind:
 async function finishFileOpen(
   file: File,
   kind: 'dom-import' | 'document-open',
-  { handle, path, signal, webPage }: OpenInTabOptions,
-  { completion, pendingOpen, store, opening, load, reused }: OwnedFileOpen
+  { handle, path, webPage }: OpenInTabOptions,
+  { pendingOpen, opening, load, reused }: OwnedFileOpen
 ) {
-  const cancel = () => load.cancel('user')
-  signal?.addEventListener('abort', cancel, { once: true })
+  const { store } = pendingOpen
   try {
-    if (signal?.aborted) cancel()
     load.signal.throwIfAborted()
     if (kind === 'dom-import') {
       await store.openDOMFile(file, { handle, path, webPage, preparation: load })
     } else {
       await showFileGraph(store, file, handle, path, load)
     }
-    signal?.throwIfAborted()
+    if (pendingOpen.cancelledByCallers) load.signal.throwIfAborted()
     load.complete()
-    completion.resolve(undefined)
-    return store
+    pendingOpen.resolve()
   } catch (error) {
     failPreparation(load, 'decode-failed', error)
-    const reason = signal?.aborted ? abortReason(signal) : error
     try {
-      if (signal?.aborted && reused?.graph === store.graph && !store.state.preparation) {
-        store.state.documentName = reused.name
+      const callerCancelled = pendingOpen.cancelledByCallers
+      const hasEdits = callerCancelled && store.hasUnsavedDocumentEdits()
+      if (callerCancelled && reused && !store.state.preparation) {
+        // HTML can be visible before the import sets its source. Restore the empty tab when its
+        // imported layers are the only change and no different preparation took over.
+        const { handle: sourceHandle, path: sourcePath } = store.getSourceIdentity()
+        if (reused.graph !== store.graph && !hasEdits && !sourceHandle && !sourcePath) {
+          const interrupted = store.graph
+          store.replaceGraph(reused.graph)
+          store.releaseGraphResources(interrupted)
+          store.markDocumentSaved()
+          store.state.showUI = reused.showUI
+        }
+        if (reused.graph === store.graph) store.state.documentName = reused.name
       }
-      if (!signal?.aborted || !store.hasUnsavedChanges()) await releaseOpeningTab(opening)
+      if (!hasEdits) await releaseOpeningTab(opening)
     } finally {
-      completion.reject(reason)
+      pendingOpen.reject(error)
     }
-    throw reason
   } finally {
-    signal?.removeEventListener('abort', cancel)
     fileOpenCoordinator.remove(pendingOpen)
   }
 }
@@ -182,15 +198,17 @@ async function showFileGraph(
     imported = await readFigDocument(file, load.signal)
     sourceFormat = 'fig'
   } else {
-    const result = await io.readDocument(
+    const data = new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
+    const reading = io.readDocument(
       {
         name: file.name,
         mimeType: file.type || undefined,
-        data: new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal)),
+        data,
         readAsset: documentAssetReader(path)
       },
       { icons: appIcons }
     )
+    const result = await untilAborted(reading, load.signal)
     imported = result.graph
     sourceFormat = result.sourceFormat
   }

@@ -1,12 +1,61 @@
+import { createDeferred } from '@open-pencil/std/async'
+import { untilAborted } from '@open-pencil/std/timing'
+
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import { fileIdentitiesMatch, hasFileIdentity } from '@/app/tabs/open/identity'
 
-type PendingOpen = {
-  completion: Promise<undefined>
-  identity: DocumentSourceIdentity
-  store: EditorStore
+export function createPendingFileOpen(
+  identity: DocumentSourceIdentity,
+  store: EditorStore,
+  load: EditorPreparationHandle
+) {
+  const completion = createDeferred<undefined>()
+  void completion.promise.catch(() => undefined)
+  let callers = 0
+  let cancelledByCallers = false
+  let settled = false
+
+  function join(signal?: AbortSignal) {
+    // Reserve the caller while the decision is still serialized.
+    callers++
+    return async () => {
+      try {
+        await (signal ? untilAborted(completion.promise, signal) : completion.promise)
+        return store
+      } finally {
+        callers--
+        if (callers === 0 && signal?.aborted && !settled) {
+          cancelledByCallers = true
+          load.cancel('user')
+          // The last caller can retry as soon as its aborted request finishes.
+          await completion.promise.catch(() => undefined)
+        }
+      }
+    }
+  }
+
+  return {
+    identity,
+    store,
+    join,
+    completion: completion.promise,
+    get cancelledByCallers() {
+      return cancelledByCallers
+    },
+    resolve() {
+      settled = true
+      completion.resolve(undefined)
+    },
+    reject(error: unknown) {
+      settled = true
+      completion.reject(error)
+    }
+  }
 }
+
+type PendingOpen = ReturnType<typeof createPendingFileOpen>
 
 export function createFileOpenCoordinator() {
   const pending: PendingOpen[] = []

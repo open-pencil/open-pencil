@@ -5,6 +5,7 @@ import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
 import { remoteFileTitle } from '@open-pencil/core/io/remote'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import { errorMessage } from '@open-pencil/std/errors'
+import { untilAborted } from '@open-pencil/std/timing'
 import { messageStores } from '@open-pencil/vue/i18n'
 import { nextFrame } from '@open-pencil/vue/shared/frame'
 
@@ -75,7 +76,7 @@ async function pageSource(
   }
   if (webPage?.rendersOnly) throw new Error(messageStores.files.get().openURLRenderRefused)
   return {
-    html: await file.text(),
+    html: await untilAborted(file.text(), load.signal),
     title: webPage?.title ?? documentNameFor(file),
     url: webPage?.url
   }
