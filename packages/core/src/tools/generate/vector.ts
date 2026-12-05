@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 
+import { getNodeEditCapability, ReadOnlyLibraryDefinitionError } from '#core/editor/capabilities'
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { slotInsertionRefusal } from '#core/figma-api/slots'
@@ -20,10 +21,18 @@ const DEFAULT_VECTOR_SIZE = 256
 const MAX_NAME_LENGTH = 40
 
 /** Why new layers cannot go under `parentId`, checked before a drawing is paid for. */
-function parentRefusal(figma: FigmaAPI, parentId: string | undefined): string | null {
-  if (!parentId) return null
-  if (!figma.getNodeById(parentId)) return `Parent ${parentId} not found`
-  return slotInsertionRefusal(graphOf(figma), parentId, 'generate_vector')
+function parentRefusal(figma: FigmaAPI, parentId: string): string | null {
+  const graph = graphOf(figma)
+  const parent = graph.getNode(parentId)
+  if (!parent) return `Parent ${parentId} not found`
+  if (!graph.isContainer(parentId) && parent.type !== 'SLOT') {
+    return `Parent ${parentId} (${parent.type}) cannot hold layers; use a frame, group, or page`
+  }
+  const capability = getNodeEditCapability(graph, parentId)
+  if (!capability.editable) {
+    return new ReadOnlyLibraryDefinitionError(capability.libraryId, capability.assetKey).message
+  }
+  return slotInsertionRefusal(graph, parentId, 'generate_vector')
 }
 
 function nameFrom(prompt: string): string {
@@ -72,7 +81,9 @@ export const generateVector = defineTool({
   execute: async (figma, args) => {
     const generator = currentVectorGenerator()
     if (!generator) return generationUnavailable('vectors')
-    const refusal = parentRefusal(figma, args.parent_id)
+    // Taken now, so a drawing asked for on one page lands there even if the person moves on.
+    const parentId = args.parent_id ?? figma.currentPage.id
+    const refusal = parentRefusal(figma, parentId)
     if (refusal) return { error: refusal }
     const width = args.width ?? args.height ?? DEFAULT_VECTOR_SIZE
     const height = args.height ?? args.width ?? DEFAULT_VECTOR_SIZE
@@ -88,11 +99,11 @@ export const generateVector = defineTool({
       return generationFailure(error, 'drawing')
     }
     // The parent may have been removed or changed while the drawing was made.
-    const late = parentRefusal(figma, args.parent_id)
+    const late = parentRefusal(figma, parentId)
     if (late) return { error: late }
     const created = await importSVGLayers(figma, svg, {
       name: args.name ?? nameFrom(args.prompt.trim()),
-      parentId: args.parent_id,
+      parentId,
       x: args.x,
       y: args.y,
       fit: { width, height },

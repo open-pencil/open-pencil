@@ -1,4 +1,6 @@
+import { getNodeEditCapability, ReadOnlyLibraryDefinitionError } from '#core/editor/capabilities'
 import type { FigmaAPI } from '#core/figma-api'
+import { graphOf } from '#core/figma-api/graph'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 
 const IMAGE_TARGET_TYPES: ReadonlySet<FigmaNodeProxy['type']> = new Set([
@@ -40,5 +42,12 @@ export function imageTarget(
   const node = figma.getNodeById(id)
   if (!node) return { failed: { id, error: 'Not found' } }
   const problem = targetProblem(node)
-  return problem ? { failed: { id, error: problem } } : { node }
+  if (problem) return { failed: { id, error: problem } }
+  // A library's own layer refuses the fill, so it is refused before anything is fetched for it.
+  const capability = getNodeEditCapability(graphOf(figma), id)
+  if (!capability.editable) {
+    const refusal = new ReadOnlyLibraryDefinitionError(capability.libraryId, capability.assetKey)
+    return { failed: { id, error: refusal.message } }
+  }
+  return { node }
 }

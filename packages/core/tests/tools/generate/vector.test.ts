@@ -85,6 +85,38 @@ describe('generate_vector tool', () => {
     expect(drawn).toBe(0)
   })
 
+  test('refuses a parent that cannot hold layers before drawing', async () => {
+    const { figma, draw } = setup()
+    let drawn = 0
+    setVectorGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        drawn += 1
+        return drawing(1024, 1024)
+      }
+    })
+    const rectangle = figma.createRectangle()
+    expect(await draw({ prompt: 'a crane', parent_id: rectangle.id })).toEqual({
+      error: expect.stringContaining('cannot hold layers')
+    })
+    expect(drawn).toBe(0)
+  })
+
+  test('puts the drawing on the page it was asked for, even if the person moves on', async () => {
+    const { figma, draw } = setup()
+    const first = figma.currentPage
+    const second = figma.createPage()
+    setVectorGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        figma.currentPage = second
+        return drawing(1024, 1024)
+      }
+    })
+    const result = await draw({ prompt: 'a crane' })
+    expect(figma.getNodeById((result as { id: string }).id)?.parent?.id).toBe(first.id)
+  })
+
   test("passes a provider's refusal on, and reports a drawing with nothing to import", async () => {
     const { figma, draw } = setup()
     setVectorGenerator({

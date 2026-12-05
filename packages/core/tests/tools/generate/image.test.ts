@@ -5,6 +5,8 @@ import { toUint8Array } from 'js-base64'
 
 import { GenerationRefusedError, setImageGenerator } from '@open-pencil/core/tools'
 
+import { graphOf } from '#core/figma-api/graph'
+
 /** A 1×1 PNG. */
 const PNG = toUint8Array(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -59,6 +61,29 @@ describe('generate_image tool', () => {
       error: expect.stringContaining('is not a suitable image target')
     })
     expect(await generate({ id: '0:404', prompt: 'a crane' })).toEqual({ error: 'Not found' })
+    expect(generated).toBe(0)
+  })
+
+  test("refuses a library's own layer before generating", async () => {
+    const { figma, placeholder, generate } = setup()
+    let generated = 0
+    setImageGenerator({
+      aspectRatios: ['1:1'],
+      async generate() {
+        generated += 1
+        return PNG
+      }
+    })
+    graphOf(figma).updateNode(placeholder.id, {
+      librarySource: {
+        identity: { libraryId: 'design-system', assetKey: 'hero', revisionId: 'r1' },
+        sourceNodeId: 'source',
+        readOnly: true
+      }
+    })
+    expect(await generate({ id: placeholder.id, prompt: 'a crane' })).toEqual({
+      error: expect.stringContaining('belongs to library design-system')
+    })
     expect(generated).toBe(0)
   })
 

@@ -14,6 +14,9 @@ export async function refreshGenerators(
   connection: Pick<AIModelConnection, 'providerID' | 'cloudWorkspaceId'> | null
 ): Promise<void> {
   const current = ++refresh
+  // Until the new catalog is read, nothing generates, so no call is charged to the old workspace.
+  setImageGenerator(null)
+  setVectorGenerator(null)
   const generators = connection ? await cloudGenerators(connection) : null
   // A later change may have finished first; its generators stand.
   if (current !== refresh) return
