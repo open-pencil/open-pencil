@@ -23,7 +23,10 @@ test('AI catalog includes exposed extended tools while preserving compact defaul
   )
   const defaults = enabledAIToolDefinitions({}).map((tool) => tool.name)
   for (const tool of CORE_TOOLS) {
-    if (isToolExposed(tool, 'ai')) expect(defaults).toContain(tool.name)
+    // Image generation spends the plan's image limits, so it waits to be turned on.
+    if (isToolExposed(tool, 'ai') && tool.name !== 'generate_image') {
+      expect(defaults).toContain(tool.name)
+    }
   }
   expect(defaults).toContain('list_components')
   expect(defaults).toContain('list_libraries')
