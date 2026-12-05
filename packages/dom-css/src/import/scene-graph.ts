@@ -79,7 +79,7 @@ import {
 } from './text'
 import { decoratedStyle } from './text/decoration'
 import { isTextLikeElement, textBoxStyle, textContent } from './text/elements'
-import { cssTransform, type CSSTransforms } from './transform'
+import { recordCSSTransform, type CSSTransforms } from './transform'
 import type { LayerSources } from './variables/bindings'
 
 export interface DesignDocumentToSceneGraphOptions {
@@ -281,10 +281,10 @@ function recordElement(
   element: DesignElement,
   style: DesignStyleDeclaration
 ) {
-  record(graph, recorded, node, capturedLayerBox(element, node.type === 'TEXT'))
+  const captured = capturedLayerBox(element, node.type === 'TEXT')
+  record(graph, recorded, node, captured)
   recorded.sources.set(node.id, element)
-  const transform = cssTransform(style)
-  if (transform) recorded.transforms.set(node.id, transform)
+  recordCSSTransform(recorded.transforms, node.id, style, captured)
 }
 
 /**
