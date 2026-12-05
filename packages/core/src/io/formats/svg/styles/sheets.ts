@@ -10,11 +10,13 @@ import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { artworkColor, SVG_STYLE_PROPERTIES, withComputedPaint } from './computed'
 
-// The engine computes CSS text-anchor but misses its SVG presentation attribute. Give the
-// attribute zero specificity and put its rules before the SVG's own stylesheets.
-const TEXT_ANCHOR_HINTS = ['start', 'middle', 'end', 'initial']
-  .map((value) => `:where([text-anchor~="${value}" i]) { text-anchor: ${value} }`)
-  .join('\n')
+// The engine computes CSS text-anchor but misses its SVG presentation attribute. Put these
+// hints in the first layer so even the SVG's lowest-priority author layer can override them.
+const TEXT_ANCHOR_HINTS = `@layer {
+${['start', 'middle', 'end', 'initial']
+  .map((value) => `  :where([text-anchor~="${value}" i]) { text-anchor: ${value} }`)
+  .join('\n')}
+}`
 
 function isStylesheet(element: Element): boolean {
   return element.localName === 'style'
