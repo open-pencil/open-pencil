@@ -473,6 +473,49 @@ describe('openFileInNewTab deduplication', () => {
     expect(figModule.readFigFile).toHaveBeenCalledTimes(1)
   })
 
+  test('reopens a browser file if the matching tab closes during the handle comparison', async () => {
+    const comparisonStarted = Promise.withResolvers<undefined>()
+    const match = Promise.withResolvers<boolean>()
+    const file = new File([], 'closed-while-matching.fig')
+    const getFile = async () => file
+    const incomingHandle = { ...makeHandle(file.name, async () => false), getFile }
+    const existingHandle = {
+      ...makeHandle(file.name, async (other) => {
+        if (other !== incomingHandle) return false
+        comparisonStarted.resolve(undefined)
+        return match.promise
+      }),
+      getFile
+    }
+    const opening = openFileInNewTab(file, { handle: existingHandle })
+    await settleFileOpen(opening)
+    const original = await opening
+    const previousTab = expectDefined(
+      getTabsSnapshot().find((tab) => tab.store === original),
+      'the initially opened file tab'
+    )
+
+    const reopening = openFileInNewTab(file, { handle: incomingHandle })
+    await comparisonStarted.promise
+    try {
+      await closeTab(previousTab.id)
+    } finally {
+      match.resolve(true)
+    }
+    await settleFileOpen(reopening)
+
+    const reopened = await reopening
+    expect(reopened).not.toBe(original)
+    expect(getActiveStore()).toBe(reopened)
+    expect(reopened.getSourceIdentity().handle).toBe(incomingHandle)
+    expect(figModule.readFigFile).toHaveBeenCalledTimes(2)
+    const reopenedTab = expectDefined(
+      getTabsSnapshot().find((tab) => tab.store === reopened),
+      'the reopened file tab'
+    )
+    await closeTab(reopenedTab.id)
+  })
+
   test('shares one load between concurrent opens of the same path', async () => {
     const started = Promise.withResolvers<undefined>()
     const read = Promise.withResolvers<SceneGraph>()
