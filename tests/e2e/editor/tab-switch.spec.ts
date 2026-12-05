@@ -53,11 +53,29 @@ test('a comment being written keeps its pin and text', async () => {
   await expect(composer).toBeFocused()
   await composer.fill('Check this spacing')
 
-  // A click elsewhere, the tab bar included, closes the card on purpose; a shortcut leaves it.
   await editor.page.keyboard.press('Control+Tab')
   await expect(tabs().last()).toHaveAttribute('aria-selected', 'true')
   await editor.page.keyboard.press('Control+Tab')
   await expect(tabs().first()).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.page.getByRole('textbox', { name: 'Add a comment' })).toHaveValue(
+    'Check this spacing'
+  )
+})
+
+test('a click on another tab keeps the comment being written, as a shortcut does', async () => {
+  await visitAnotherTab()
+  await editor.page.getByTestId(toolbarToolTestId('COMMENT')).click()
+  const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
+  await editor.page.mouse.click(box.x + 300, box.y + 200)
+  const composer = editor.page.getByRole('textbox', { name: 'Add a comment' })
+  await expect(composer).toBeFocused()
+  await composer.fill('Check this spacing')
+
+  await tabs().last().click()
+  await expect(tabs().last()).toHaveAttribute('aria-selected', 'true')
+  // The other document shows no card, nor this one's draft.
+  await expect(editor.page.getByRole('textbox', { name: 'Add a comment' })).toHaveCount(0)
+  await tabs().first().click()
   await expect(editor.page.getByRole('textbox', { name: 'Add a comment' })).toHaveValue(
     'Check this spacing'
   )

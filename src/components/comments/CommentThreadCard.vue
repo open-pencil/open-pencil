@@ -144,8 +144,10 @@ defineExpose({ focus: () => composer.value?.focus() })
     </div>
 
     <div v-if="!readOnly" :class="ui.composerSlot()">
+      <!-- One composer per thread, so another thread's picks never move into this one's reply. -->
       <CommentComposer
         ref="composer"
+        :key="thread.id"
         :model-value="reply.text"
         :picked="reply.picked"
         @update:model-value="(text: string) => changeReply({ text })"

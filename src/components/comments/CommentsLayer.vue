@@ -10,7 +10,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { commentPreview } from '@/app/comments/format'
 import { useComments } from '@/app/comments/use'
-import { useEditorStore } from '@/app/editor/active-store'
+import { useActiveEditorStoreRef, useEditorStore } from '@/app/editor/active-store'
 import { isTabLeave } from '@/app/shell/tab-leave'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
@@ -169,9 +169,19 @@ function clusterLabel(count: number) {
   return messages.value.clusterCount({ count })
 }
 
-const activePin = computed(() => pins.value.find((pin) => pin.thread.id === activeThreadId.value))
+/**
+ * Whether the open card and draft are this document's: the comments follow the tab in front, so an
+ * editor kept for a tab in the back never shows them, even on a page with the same ID.
+ */
+const activeStore = useActiveEditorStoreRef()
+const ownsComments = computed(() => activeStore.value === store)
+const activePin = computed(() =>
+  ownsComments.value ? pins.value.find((pin) => pin.thread.id === activeThreadId.value) : undefined
+)
 const draftAt = computed(() =>
-  draft.value && draft.value.pageId === store.state.currentPageId ? draft.value : null
+  ownsComments.value && draft.value && draft.value.pageId === store.state.currentPageId
+    ? draft.value
+    : null
 )
 const draftPlace = computed(() => draftAt.value && toLayer(draftAt.value))
 
@@ -237,11 +247,15 @@ const cardKey = computed(() => (draftAt.value ? 'draft' : (activePin.value?.thre
 watch(cardKey, (key) => key && focusCard(), { flush: 'post' })
 
 /**
- * Leaving the tab does not close the card: the comments follow the tab in front, which parks this
- * tab's open card and its unsent text until it is back.
+ * Leaving the tab does not close the card, by a shortcut or a click on the tab bar: the comments
+ * follow the tab in front, which parks this tab's open card and its unsent text until it is back.
  */
-function keepThroughTabLeave(event: CustomEvent<{ originalEvent: PointerEvent }>) {
-  if (isTabLeave(event.detail.originalEvent)) event.preventDefault()
+function keepThroughTabLeave(event: CustomEvent<{ originalEvent: Event }>) {
+  const outside = event.detail.originalEvent
+  // A press on a tab moves focus there too, which would close the card just the same.
+  const onTabBar =
+    outside.target instanceof Element && outside.target.closest('[data-slot="tab-bar"]')
+  if (isTabLeave(outside) || onTabBar) event.preventDefault()
 }
 
 function closeCard() {
@@ -330,11 +344,13 @@ function closeCard() {
           :class="draftAt ? draftCls.content : threadCls.content"
           data-canvas-obstacle
           @open-auto-focus="onCardOpen"
-          @pointer-down-outside="keepThroughTabLeave"
+          @interact-outside="keepThroughTabLeave"
         >
+          <!-- One composer per draft, so the picks it holds are always its own draft's. -->
           <CommentComposer
             v-if="draftAt"
             ref="draftComposer"
+            :key="`${draftAt.pageId}:${draftAt.x}:${draftAt.y}`"
             v-model="draftText"
             v-model:picked="draftPicked"
             bare

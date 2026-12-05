@@ -33,16 +33,27 @@ export function workspaceLibraryCatalog(editor: EditorStore): LibraryCatalog | n
   })
 }
 
+/** Each document's own view of the libraries, kept while it stays in the same workspace. */
+const documentViews = new WeakMap<EditorStore, { workspace: string | null; view: LibraryCatalog }>()
+
 /**
  * The catalog `editor`'s own reads go to while Workspace is the chosen source: its workspace's,
- * whichever document the libraries panel follows meanwhile; the chosen source's otherwise.
+ * whichever document the libraries panel follows meanwhile; the chosen source's otherwise. One
+ * view serves the document's reads in turn, so a gallery library its listing found is read from
+ * the gallery when it is inserted next.
  */
 export function documentWorkspaceCatalog(
   editor: EditorStore,
   catalog: RoutedLibraryCatalog
 ): LibraryCatalog | null {
   if (readLibraryCatalogSource() !== 'cloud') return null
-  return catalog.forWorkspace(workspaceLibraryCatalog(editor))
+  const binding = editor.getStorageBinding()
+  const workspace = (binding && cloudShareTarget(binding)?.workspaceId) ?? null
+  const kept = documentViews.get(editor)
+  if (kept?.workspace === workspace) return kept.view
+  const view = catalog.forWorkspace(workspaceLibraryCatalog(editor))
+  documentViews.set(editor, { workspace, view })
+  return view
 }
 
 /**

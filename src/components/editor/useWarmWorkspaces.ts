@@ -12,30 +12,34 @@ interface WarmWorkspace {
 }
 
 /**
- * The document tabs whose editor `KeepAlive` keeps while another tab is in front: the one shown
- * and the ones shown most recently before it, as many as `warmTabs` asks. Each workspace is a component named after its key, so
- * one leaves the cache as soon as its tab closes or its key changes, never later.
+ * The document tabs whose editor `KeepAlive` keeps: the one in front, and as many shown before it
+ * as `warmTabs` asks, Home or a New file tab in front included. Each workspace is a component named
+ * after its key, so one leaves the cache as soon as its tab closes or its key changes, never later.
  */
 export function useWarmWorkspaces(shown: () => { tab: Tab; key: string } | null) {
   const warm = shallowRef<readonly WarmWorkspace[]>([])
   const components = new Map<string, Component>()
 
+  /** Keeps the editors shown last: the one in front, if a document is, and `warmTabs` more. */
+  function trim(entries: readonly WarmWorkspace[]): readonly WarmWorkspace[] {
+    const kept = warmTabs.value + (shown() ? 1 : 0)
+    return entries.length > kept ? entries.slice(entries.length - kept) : entries
+  }
+
   watch(
     () => shown()?.key,
     () => {
       const current = shown()
-      if (!current) return
-      const others = warm.value.filter((entry) => entry.tabId !== current.tab.id)
-      warm.value = [...others, { tabId: current.tab.id, key: current.key }].slice(
-        -warmTabs.value - 1
-      )
+      const others = warm.value.filter((entry) => entry.tabId !== current?.tab.id)
+      warm.value = trim(current ? [...others, { tabId: current.tab.id, key: current.key }] : others)
     },
     { immediate: true }
   )
 
   // Fewer tabs asked for in Settings unmount the editors left longest ago at once.
-  watch(warmTabs, (limit) => {
-    if (warm.value.length > limit + 1) warm.value = warm.value.slice(-limit - 1)
+  watch(warmTabs, () => {
+    const kept = trim(warm.value)
+    if (kept !== warm.value) warm.value = kept
   })
 
   // A closed tab's editor goes with it.

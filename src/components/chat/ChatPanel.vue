@@ -127,6 +127,9 @@ async function submitMessage(message: ChatSubmission) {
     await sendMessage(message)
   } finally {
     documentChatState.pending.sends--
+    // A reply that ended while the send was still finishing, with no panel shown to see it end,
+    // leaves what waits for now.
+    sendWaitingOnShow()
   }
 }
 
@@ -386,8 +389,8 @@ function sendNextQueued() {
   if (next) void submitMessage(next)
 }
 watch(status, (now, before) => {
-  if (now !== 'ready' || before === 'ready' || documentChatState.pending.switching) return
-  sendNextQueued()
+  if (now !== 'ready' || before === 'ready') return
+  sendWaitingOnShow()
 })
 const showContinue = computed(() => {
   if (history.readOnly.value || agentHistoryReadOnly.value) return false
@@ -470,7 +473,10 @@ watch(
   }
 )
 
-// A reply that ended while the tab was in the back leaves its waiting messages to send now.
+/**
+ * Sends what waits once nothing holds it: a reply that ended while the tab was in the back, or
+ * while a send was still finishing. A message still being sent keeps its place ahead of them.
+ */
 function sendWaitingOnShow() {
   const { switching, sends } = documentChatState.pending
   if (status.value === 'ready' && !switching && sends === 0) sendNextQueued()

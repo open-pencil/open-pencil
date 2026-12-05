@@ -1,5 +1,5 @@
 import { useEventListener } from '@vueuse/core'
-import { onScopeDispose, ref, watch, type Ref } from 'vue'
+import { getCurrentInstance, onDeactivated, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -455,6 +455,12 @@ export function useCanvasInput(
     resetMeasurementModifiers()
     cancelPointerInteraction()
   })
+  // A canvas kept hidden hears no key going up, as Alt released in another tab, nor the blur.
+  if (getCurrentInstance())
+    onDeactivated(() => {
+      resetMeasurementModifiers()
+      cancelPointerInteraction()
+    })
   useEventListener(canvasRef, 'mouseleave', () => {
     pointerInside.value = false
     if (!isEnabled()) return
