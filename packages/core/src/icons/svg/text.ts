@@ -95,6 +95,7 @@ export function collectTextPieces(element: Element, scope: Scope): SVGTextPiece[
   let current: SVGTextPiece = {
     x: num(element, 'x'),
     y: num(element, 'y'),
+    direction: scope.presentation.direction,
     anchor: anchor(scope.presentation),
     runs: []
   }
@@ -111,6 +112,7 @@ export function collectTextPieces(element: Element, scope: Scope): SVGTextPiece[
         current = {
           x: child.hasAttribute('x') ? num(child, 'x') : current.x + num(child, 'dx'),
           y: child.hasAttribute('y') ? num(child, 'y') : current.y + num(child, 'dy'),
+          direction: style.direction,
           anchor: anchor(style),
           runs: []
         }

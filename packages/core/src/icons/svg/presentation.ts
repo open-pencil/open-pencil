@@ -16,6 +16,7 @@ export interface PresentationAttributes {
   fontSize: string
   fontWeight: string
   fontStyle: string
+  direction?: 'ltr' | 'rtl'
   textAnchor: string
   letterSpacing: string
   textDecoration: string
@@ -93,6 +94,12 @@ export function presentationFor(
   const attribute = (name: string, value: string) =>
     inheritedAttribute(element, styles, name, value)
   const color = attribute('color', inherited.color).trim()
+  const writtenDirection = attribute('direction', inherited.direction ?? '')
+    .trim()
+    .toLowerCase()
+  let direction = inherited.direction
+  if (writtenDirection === 'ltr' || writtenDirection === 'rtl') direction = writtenDirection
+  else if (writtenDirection === 'initial') direction = 'ltr'
   return {
     // `inherit` and `currentColor` as a color both mean the parent's.
     color: isCurrentColor(color) || color.toLowerCase() === 'inherit' ? inherited.color : color,
@@ -108,6 +115,7 @@ export function presentationFor(
     fontSize: attribute('font-size', inherited.fontSize),
     fontWeight: attribute('font-weight', inherited.fontWeight),
     fontStyle: attribute('font-style', inherited.fontStyle),
+    direction,
     textAnchor: attribute('text-anchor', inherited.textAnchor),
     letterSpacing: attribute('letter-spacing', inherited.letterSpacing),
     textDecoration: attribute('text-decoration', inherited.textDecoration),

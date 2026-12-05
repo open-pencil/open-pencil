@@ -24,6 +24,7 @@ const TEXT_PROPERTIES = [
   'font-size',
   'font-weight',
   'font-style',
+  'direction',
   'text-anchor',
   'letter-spacing'
 ]
