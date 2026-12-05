@@ -166,17 +166,15 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       preparation.signal.throwIfAborted()
       if (prepared) {
         editor.commitPageSwitch(prepared)
-        if (options.waitForPresentation !== false) {
-          preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
-        }
+        preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()
-        if (options.waitForPresentation === false) {
-          succeeded = true
-          return
-        }
         try {
-          await preparationController.waitForPresentation(preparation.id, editor.state)
+          await preparationController.waitForPresentation(
+            preparation.id,
+            editor.state,
+            options.presentationWhile
+          )
         } catch (error) {
           preparation.signal.throwIfAborted()
           // The page is in by now: a canvas that cannot show it fails the render, not the

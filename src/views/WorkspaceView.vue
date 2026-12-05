@@ -236,7 +236,10 @@ function stripWebLinkParams(): void {
 /** The action both link handlers take; see `focusNodesByName`. */
 async function selectNodeByName(document: FocusStore, name: string): Promise<boolean> {
   // A search the user overtook by switching pages is not a missing layer.
-  return (await focusNodesByName(document, name)) !== 'missing'
+  return (
+    (await focusNodesByName(document, name, () => shown.value?.tab.store === document)) !==
+    'missing'
+  )
 }
 
 async function openPendingAssociatedFiles(): Promise<void> {

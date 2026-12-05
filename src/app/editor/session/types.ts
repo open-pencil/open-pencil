@@ -81,7 +81,7 @@ export interface AppSwitchPageOptions {
    * fitting the viewport, so what appears is drawn where it will stay.
    */
   beforePresentation?: () => void | Promise<void>
-  /** Set to false for a link that may switch pages in a background tab without a canvas. */
-  waitForPresentation?: boolean
+  /** When provided, a link waits only while its document is shown. */
+  presentationWhile?: () => boolean
   onProgress?: SwitchPageOptions['onProgress']
 }

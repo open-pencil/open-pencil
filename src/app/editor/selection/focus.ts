@@ -12,7 +12,7 @@ export interface FocusStore {
   loadPageNodes: (pageId: string) => Promise<void>
   switchPage: (
     pageId: string,
-    options?: Pick<AppSwitchPageOptions, 'waitForPresentation'>
+    options?: Pick<AppSwitchPageOptions, 'presentationWhile'>
   ) => Promise<void>
   pageSwitchCount: () => number
 }
@@ -92,7 +92,8 @@ export type FocusByNameResult = 'found' | 'missing' | 'superseded'
  */
 export async function focusNodesByName(
   store: FocusStore,
-  name: string
+  name: string,
+  presentationWhile?: () => boolean
 ): Promise<FocusByNameResult> {
   const startPageId = store.state.currentPageId
   const here = findNodesByName(store.graph, startPageId, name)
@@ -104,7 +105,7 @@ export async function focusNodesByName(
     if (store.pageSwitchCount() !== switches) return 'superseded'
     const ids = findNodesByName(store.graph, page.id, name)
     if (ids.length === 0) continue
-    await store.switchPage(page.id, { waitForPresentation: false })
+    await store.switchPage(page.id, { presentationWhile })
     // A switch the user started meanwhile can keep this one from committing.
     if (store.pageSwitchCount() !== switches + 1 || store.state.currentPageId !== page.id)
       return 'superseded'

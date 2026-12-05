@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
+import { ref } from 'vue'
+
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { focusNodesByName } from '@/app/editor/selection/focus'
@@ -47,26 +49,50 @@ test('a page that cannot be shown stays in and fails its preparation as a render
   expect(toast.toasts.value.map((entry) => entry.variant)).toEqual(['error'])
 })
 
-test('a link selects a layer on another page without waiting for a canvas', async () => {
+test('a background link selects a layer on another page without waiting for a canvas', async () => {
   const store = createEditorStore()
   const page = store.graph.addPage('Linked')
   const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
-  const waitForPresentation = spyOn(
-    store.preparationController,
-    'waitForPresentation'
-  ).mockRejectedValue(new Error('No canvas attached'))
-
   try {
-    expect(await focusNodesByName(store, layer.name)).toBe('found')
+    expect(await focusNodesByName(store, layer.name, () => false)).toBe('found')
     expect(store.state.currentPageId).toBe(page.id)
     expect([...store.state.selectedIds]).toEqual([layer.id])
     expect(store.state.preparation).toBeNull()
-    expect(waitForPresentation).not.toHaveBeenCalled()
   } finally {
-    waitForPresentation.mockRestore()
     store.dispose()
   }
 })
+
+test.each(['the canvas presents', 'the tab moves to the background'])(
+  'a foreground link waits until %s',
+  async (step) => {
+    const store = createEditorStore()
+    const page = store.graph.addPage('Linked')
+    const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+    const shown = ref(true)
+    const ready = Promise.withResolvers<undefined>()
+    store.onPreparationEvent('preparation:updated', (preparation) => {
+      if (preparation.phase === 'preparing-render') ready.resolve(undefined)
+    })
+
+    try {
+      const focusing = focusNodesByName(store, layer.name, () => shown.value)
+      expect(
+        await Promise.race([ready.promise.then(() => 'preparing'), focusing.then(() => 'finished')])
+      ).toBe('preparing')
+      expect(store.state.selectedIds.size).toBe(0)
+      if (step === 'the canvas presents') {
+        store.preparationController.acknowledgePresentation(store.state)
+      } else {
+        shown.value = false
+      }
+      expect(await focusing).toBe('found')
+      expect([...store.state.selectedIds]).toEqual([layer.id])
+    } finally {
+      store.dispose()
+    }
+  }
+)
 
 test.each([
   ['keeps a display failure', false],
