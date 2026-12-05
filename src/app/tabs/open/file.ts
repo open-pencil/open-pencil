@@ -78,8 +78,7 @@ export async function openFileInNewTab(
     }
 
     const existing = await findTabByFileIdentity(getTabsSnapshot(), identity)
-    if (existing) {
-      switchTab(existing.id)
+    if (existing && switchTab(existing.id)) {
       if (path && isFigArchiveName(path)) {
         watchOpenedFigCover(path, existing.store)
         refreshOpenedFigCover(path, existing.store)
