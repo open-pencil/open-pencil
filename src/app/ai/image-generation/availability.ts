@@ -72,7 +72,7 @@ export async function refreshImageGenerationAvailability(
 export function imageGenerationState(
   connection: Pick<AIModelConnection, 'id' | 'providerID'> | null | undefined
 ): ImageGenerationAvailability | null {
-  if (!connection || connection.providerID !== 'chatgpt') return 'unavailable'
+  if (connection?.providerID !== 'chatgpt') return 'unavailable'
   // A connection chosen for a model that is not saved yet has nothing to read.
   if (connection.id === '') return 'signed-out'
   return imageGenerationAvailability.value.get(connection.id) ?? null
