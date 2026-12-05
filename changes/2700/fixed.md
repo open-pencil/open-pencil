@@ -1,0 +1,1 @@
+- FIG exports and Figma clipboard data preserve automatic and explicit text direction.
