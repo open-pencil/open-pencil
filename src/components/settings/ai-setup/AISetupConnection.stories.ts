@@ -183,8 +183,14 @@ export const CodingAgentNeedsAdapter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Install adapter' })).toBeVisible()
+    // getByText reads an element's own text, so the sentence around its code is read whole.
     await expect(
-      canvas.getByText('Installing runs npm i -g @agentclientprotocol/codex-acp.')
+      canvas.getByText(
+        (_, element) =>
+          element?.tagName === 'P' &&
+          element.textContent.replaceAll(/\s+/g, ' ').trim() ===
+            'Installing runs npm i -g @agentclientprotocol/codex-acp.'
+      )
     ).toBeVisible()
     // The command reads as code inside the translated sentence.
     await expect(canvas.getByText('npm i -g @agentclientprotocol/codex-acp').tagName).toBe('CODE')
