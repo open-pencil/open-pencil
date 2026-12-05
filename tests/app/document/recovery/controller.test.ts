@@ -301,6 +301,58 @@ describe('document recovery controller', () => {
     recovery.disposeRecovery()
   })
 
+  test('an older save leaves newer edits scheduled for a recovery copy', async () => {
+    jest.useFakeTimers()
+    const version = ref(0)
+    const store = createMemoryRecoveryStore()
+    const waiting = Promise.withResolvers<Uint8Array>()
+    let now = 0
+    let interrupted = false
+    const advance = async (ms: number) => {
+      now += ms
+      jest.advanceTimersByTime(ms)
+      await settle()
+    }
+    const recovery = createDocumentRecovery({
+      state: { documentName: 'Edited during save' },
+      version: () => version.value,
+      recoveryId: 'save-overlap',
+      store,
+      autosaves: () => false,
+      timing: { quietMs: 3_000, maxWaitMs: 10_000, costSpacing: 0 },
+      now: () => now,
+      buildFigFile() {
+        if (version.value === 2 && !interrupted) {
+          interrupted = true
+          return waiting.promise
+        }
+        return Uint8Array.of(version.value)
+      }
+    })
+
+    try {
+      version.value = 1
+      await recovery.persistNow()
+      expect((await store.read('save-overlap'))?.figBytes[0]).toBe(1)
+
+      version.value = 2
+      await settle()
+      await advance(3_000)
+      expect(interrupted).toBe(true)
+
+      const save = recovery.markProtectedVersion(1)
+      waiting.resolve(Uint8Array.of(2))
+      await save
+      await advance(10_000)
+
+      expect((await store.read('save-overlap'))?.figBytes[0]).toBe(2)
+    } finally {
+      waiting.resolve(Uint8Array.of(2))
+      recovery.disposeRecovery()
+      jest.useRealTimers()
+    }
+  })
+
   test('preserves a snapshot newer than the saved version', async () => {
     const { version, store, recovery } = setup()
     version.value = 2
