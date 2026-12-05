@@ -108,7 +108,7 @@ export function startRun(store: EditorStore, maxSteps: number, model?: string): 
   return state.run
 }
 
-/** Each ACP chat's document, by the chat id its agent's MCP session carries. */
+/** Each app chat's document, by the chat id its agent's MCP session carries. */
 const agentChats = new Map<string, EditorStore>()
 
 /** The document of the ACP chat `chat` names, where its agent's calls go unless they say. */
@@ -125,6 +125,14 @@ export function startAgentRun(store: EditorStore, chat: string): Run {
   state.run = new Run(DEFAULT_AGENT_STEPS, store.state.currentPageId, false)
   agentChats.set(chat, store)
   return state.run
+}
+
+/**
+ * Ties a chat's agent to its document before any reply runs, for an agent whose replies start no
+ * run of their own, as Pi's: its calls that name no document go there, not to the tab in front.
+ */
+export function linkAgentChat(store: EditorStore, chat: string): void {
+  agentChats.set(chat, store)
 }
 
 /** The ACP chat is gone, so a late call from its agent belongs to no reply. */

@@ -5,17 +5,15 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { agentModeKind } from '@/app/ai/agents/acp/modes'
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
-import {
-  chatAgentChoices,
-  chatAgentDefaults,
-  chatAgentID,
-  chatAgentOptions,
-  chooseAgentOption
-} from '@/app/ai/chat/thinking'
+import { useChatChoices } from '@/app/ai/chat/document'
+import { chatAgentID } from '@/app/ai/chat/thinking'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { chatAgentTheme, chatProfileTheme } from '../ui'
 import ChatAgentModeIcon from './ChatAgentModeIcon.vue'
+
+const { chatAgentChoices, chatAgentDefaults, chatAgentOptions, chooseAgentOption } =
+  useChatChoices()
 
 /**
  * What the Design agent may do without asking, shown on the row only when the chat widened or

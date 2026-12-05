@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import type { ToolExecutionOptions, UIMessage } from 'ai'
-import { ref, shallowRef, toRaw } from 'vue'
+import { effectScope, ref, shallowRef, toRaw, type EffectScope } from 'vue'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 
@@ -13,6 +13,7 @@ import { changePreviewSize } from '@/app/ai/chat/preferences'
 import type { ChatInstance } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import { clearTurns, revertTurn, turnEdits, undoToReport } from '@/app/ai/reply/turns'
+import { followTurnUndo } from '@/app/ai/reply/undo'
 import { createAITools, endRun, startRun } from '@/app/ai/tools'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -23,8 +24,11 @@ type EditorStore = ReturnType<typeof createEditorStore>
 let store: EditorStore
 let previousPreferences: typeof appPreferences.value
 let factory: ReturnType<typeof spyOn>
+/** Where each test's chat follows undo, as the document's chat does; stopped after the test. */
+let scope: EffectScope
 
 beforeEach(() => {
+  scope = effectScope()
   previousPreferences = structuredClone(toRaw(appPreferences.value))
   changePreviewSize.value = 'off'
   store = createEditorStore()
@@ -39,6 +43,7 @@ afterEach(() => {
   appPreferences.value = previousPreferences
   factory.mockRestore()
   clearTurns()
+  scope.stop()
   store.dispose()
 })
 
@@ -114,6 +119,8 @@ function submission(
   ensureChat: () => Promise<ChatInstance | null> = async () => chat,
   current = shallowRef<ChatInstance | null>(chat)
 ) {
+  // The document's chat keeps the marks, which the panel's submission does not.
+  scope.run(() => followTurnUndo({ chat: current }))
   return useChatSubmission({
     chat: current,
     ensureChat,

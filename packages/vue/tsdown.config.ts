@@ -113,6 +113,7 @@ export default defineConfig({
     'editor/viewport-kind/index': './src/editor/viewport-kind/index.ts',
     'i18n/index': './src/i18n/index.ts',
     'internal/scene-computed/index': './src/internal/scene-computed/index.ts',
+    'lifecycle/active-window/index': './src/lifecycle/active-window/index.ts',
     'lifecycle/retention/index': './src/lifecycle/retention/index.ts',
     'primitives/AppearanceControls/index': './src/primitives/AppearanceControls/index.ts',
     'primitives/BindableValue/index': './src/primitives/BindableValue/index.ts',
