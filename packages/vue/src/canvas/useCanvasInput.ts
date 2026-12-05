@@ -148,6 +148,17 @@ export function useCanvasInput(
     editor.setMeasurementMode('off')
   }
 
+  /** Set while the canvas was hidden: the next pointer move says which modifiers are held now. */
+  let modifiersUnknown = false
+  function reconcileModifiers(e: MouseEvent) {
+    if (!modifiersUnknown) return
+    modifiersUnknown = false
+    altHeld = e.altKey
+    metaHeld = e.metaKey
+    controlHeld = e.ctrlKey
+    refreshMeasurement()
+  }
+
   function setDrag(d: DragState) {
     editor.setMeasurementMode('off')
     drag.value = d
@@ -300,6 +311,7 @@ export function useCanvasInput(
 
   function onMouseMove(e: MouseEvent) {
     if (!isEnabled()) return
+    reconcileModifiers(e)
     pointerInside.value = true
     const coords = getCoords(e)
     lastPointer.value = { cx: coords.cx, cy: coords.cy, sx: coords.sx, sy: coords.sy }
@@ -455,12 +467,15 @@ export function useCanvasInput(
     resetMeasurementModifiers()
     cancelPointerInteraction()
   })
-  // A canvas kept hidden hears no key going up, as Alt released in another tab, nor the blur.
-  if (getCurrentInstance())
+  // A canvas kept hidden hears no key going up, as Alt released in another tab, nor the blur;
+  // one held through the switch is read back from the first pointer move once it is shown.
+  if (getCurrentInstance()) {
     onDeactivated(() => {
       resetMeasurementModifiers()
       cancelPointerInteraction()
+      modifiersUnknown = true
     })
+  }
   useEventListener(canvasRef, 'mouseleave', () => {
     pointerInside.value = false
     if (!isEnabled()) return

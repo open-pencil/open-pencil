@@ -123,25 +123,27 @@ let viewGeneration = 0
 async function submitMessage(message: ChatSubmission) {
   // Counted on the document, so a panel shown again meanwhile sends nothing ahead of it.
   documentChatState.pending.sends++
+  let completed = false
   try {
-    await sendMessage(message)
+    completed = await sendMessage(message)
   } finally {
     documentChatState.pending.sends--
-    // A reply that ended while the send was still finishing, with no panel shown to see it end,
-    // leaves what waits for now.
-    sendWaitingOnShow()
+    // What waits goes next once this went through, as after a reply that ended while the send was
+    // still finishing with no panel shown to see it end; a failed one, such as a review the next
+    // message builds on, keeps it waiting.
+    if (completed) sendWaitingOnShow()
   }
 }
 
-async function sendMessage(message: ChatSubmission) {
+/** Whether the message went through: sent, or its review or compaction done. */
+async function sendMessage(message: ChatSubmission): Promise<boolean> {
   const generation = viewGeneration
   const reviewAsk = reviewCommand(message)
   if (reviewAsk) {
     const reviewed = await review.review({ focus: reviewAsk.rest, references: message.images })
     if (!reviewed && generation === viewGeneration) chatInput.value?.restoreDraft(message)
     else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
-    if (reviewed && status.value === 'ready') sendNextQueued()
-    return
+    return reviewed
   }
   const command = compactCommand(message)
   if (command) {
@@ -150,12 +152,12 @@ async function sendMessage(message: ChatSubmission) {
       instructions: command.rest || undefined
     })
     if (!compacted && generation === viewGeneration) chatInput.value?.restoreDraft(message)
-    if (compacted && status.value === 'ready') sendNextQueued()
-    return
+    return compacted
   }
-  if (await submission.submit(message)) return
+  if (await submission.submit(message)) return true
   if (generation === viewGeneration) chatInput.value?.restoreDraft(message)
   else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
+  return false
 }
 // Restoring local history must not open a provider connection or read credentials.
 void history.initialize().catch(() => {
