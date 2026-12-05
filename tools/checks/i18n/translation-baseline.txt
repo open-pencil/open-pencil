@@ -71,6 +71,7 @@ de:panels/behaviours.behaviourValueField
 de:panels.shader
 de:settings.mcp
 de:settings.navigation
+de:settings.tabs
 de:settings.accentOrange
 de:settings.accentPink
 de:storage.bucket

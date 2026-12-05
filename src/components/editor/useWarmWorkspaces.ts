@@ -1,7 +1,7 @@
 import { computed, defineComponent, h, shallowRef, watch, type Component, type PropType } from 'vue'
 
 import { allTabs, type Tab } from '@/app/tabs'
-import { WARM_DOCUMENT_TABS } from '@/constants'
+import { warmTabs } from '@/app/tabs/warm/preference'
 
 import EditorWorkspace from './EditorWorkspace.vue'
 
@@ -12,8 +12,8 @@ interface WarmWorkspace {
 }
 
 /**
- * The document tabs whose editor `KeepAlive` keeps while another tab is in front: the ones shown
- * most recently, up to `WARM_DOCUMENT_TABS`. Each workspace is a component named after its key, so
+ * The document tabs whose editor `KeepAlive` keeps while another tab is in front: the one shown
+ * and the ones shown most recently before it, as many as `warmTabs` asks. Each workspace is a component named after its key, so
  * one leaves the cache as soon as its tab closes or its key changes, never later.
  */
 export function useWarmWorkspaces(shown: () => { tab: Tab; key: string } | null) {
@@ -27,11 +27,16 @@ export function useWarmWorkspaces(shown: () => { tab: Tab; key: string } | null)
       if (!current) return
       const others = warm.value.filter((entry) => entry.tabId !== current.tab.id)
       warm.value = [...others, { tabId: current.tab.id, key: current.key }].slice(
-        -WARM_DOCUMENT_TABS
+        -warmTabs.value - 1
       )
     },
     { immediate: true }
   )
+
+  // Fewer tabs asked for in Settings unmount the editors left longest ago at once.
+  watch(warmTabs, (limit) => {
+    if (warm.value.length > limit + 1) warm.value = warm.value.slice(-limit - 1)
+  })
 
   // A closed tab's editor goes with it.
   watch(
