@@ -9,6 +9,9 @@ import {
   reusableTabStore,
   showImportedGraph
 } from '@/app/tabs/open/show'
+import { getTabsSnapshot, switchTab } from '@/app/tabs/state'
+
+const restoring = new Map<string, Promise<EditorStore>>()
 
 export async function listRecoverySnapshots(): Promise<RecoverySnapshotMeta[]> {
   return getRecoveryStore().list()
@@ -19,11 +22,28 @@ export async function discardRecoverySnapshot(id: string): Promise<void> {
 }
 
 /**
- * Opens a recovery copy in a tab, which takes it over: it becomes that tab's recovery copy, and
- * this window's, so no other window offers it while it is open here.
+ * Opens a recovery copy or returns the tab already opening or holding it in this window.
  */
-/** Opens the recovery copy `id` in a tab; resolves to that tab's store. */
-export async function restoreRecoverySnapshot(id: string): Promise<EditorStore> {
+export function restoreRecoverySnapshot(id: string): Promise<EditorStore> {
+  const pending = restoring.get(id)
+  if (pending) return pending
+
+  const existing = getTabsSnapshot().find(
+    (tab) => tab.kind === 'document' && tab.store.getRecoveryId() === id
+  )
+  if (existing) {
+    switchTab(existing.id)
+    return Promise.resolve(existing.store)
+  }
+
+  const opening = openRecoverySnapshot(id).finally(() => {
+    restoring.delete(id)
+  })
+  restoring.set(id, opening)
+  return opening
+}
+
+async function openRecoverySnapshot(id: string): Promise<EditorStore> {
   const snapshot = await getRecoveryStore().read(id)
   if (!snapshot) throw new Error('Recovery snapshot is no longer available')
 
