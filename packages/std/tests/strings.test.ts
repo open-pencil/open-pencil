@@ -31,4 +31,9 @@ describe('searchFold', () => {
   ])('%s matches %s', (text, query) => {
     expect(searchFold(text)).toBe(searchFold(query))
   })
+
+  test('keeps combining dots above other letters', () => {
+    expect(searchFold('A\u0307')).toBe('a\u0307')
+    expect(searchFold('cat').includes(searchFold('a\u0307'))).toBe(false)
+  })
 })

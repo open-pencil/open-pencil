@@ -1,5 +1,6 @@
 import { watch } from 'vue'
 
+import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
 
 import {
@@ -50,17 +51,16 @@ export function useRecentFilesWorkspace() {
 
 export type RecentFilesWorkspace = ReturnType<typeof useRecentFilesWorkspace>
 
-/** The recent files whose name, path, or stored id holds `query`, already lowercased in `locale`. */
+/** The recent files whose name, path, or stored id holds `query`, already folded with `searchFold`. */
 export function matchingRecentFiles(
   documents: readonly RecentDocument[],
-  query: string,
-  locale: string
+  query: string
 ): readonly RecentDocument[] {
   if (!query) return documents
   return documents.filter((document) =>
-    `${document.name}\n${document.kind === 'local' ? document.path : document.documentId}`
-      .toLocaleLowerCase(locale)
-      .includes(query)
+    searchFold(
+      `${document.name}\n${document.kind === 'local' ? document.path : document.documentId}`
+    ).includes(query)
   )
 }
 

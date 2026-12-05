@@ -9,8 +9,8 @@ export function compareCodeUnits(a: string, b: string): number {
   return a < b ? -1 : 1
 }
 
-/** The combining dot above, which lower-casing Turkish `İ` by Unicode's default mapping leaves. */
-const COMBINING_DOT_ABOVE = /̇/g
+/** `i` with the combining dot above that lower-casing Turkish `İ` by Unicode's default mapping leaves. */
+const DOTTED_I = /i\u0307/g
 
 /**
  * `text` folded for a case-insensitive search that matches the same on every machine: lower case
@@ -18,5 +18,5 @@ const COMBINING_DOT_ABOVE = /̇/g
  * finds `İSTANBUL` and `ığdır` finds `IĞDIR` whatever the machine's locale.
  */
 export function searchFold(text: string): string {
-  return text.toLowerCase().replace(COMBINING_DOT_ABOVE, '').replaceAll('ı', 'i')
+  return text.toLowerCase().replace(DOTTED_I, 'i').replaceAll('ı', 'i')
 }
