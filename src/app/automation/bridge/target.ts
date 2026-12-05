@@ -85,7 +85,14 @@ function selectedTabNotDocumentError(selected: Tab | undefined): Error {
   return new Error(`${reason}. ${next}`)
 }
 
-export function listAutomationDocuments(activeStore: EditorStore): AutomationDocumentSummary[] {
+/**
+ * The open documents, with the tab in front marked `active` and, for an app chat's agent, its
+ * chat's document marked `chat`: the one it works on whichever tab the person brings to the front.
+ */
+export function listAutomationDocuments(
+  activeStore: EditorStore,
+  chatStore?: EditorStore
+): AutomationDocumentSummary[] {
   const activeTab = getTabForStore(activeStore)
   return documentTabs().map((tab) => {
     const pages = tab.store.graph.getPages().map((page) => ({ id: page.id, name: page.name }))
@@ -97,6 +104,7 @@ export function listAutomationDocuments(activeStore: EditorStore): AutomationDoc
       kind: tab.store.state.documentKind,
       ...(path ? { path } : {}),
       active: tab.id === activeTab?.id,
+      ...(chatStore ? { chat: tab.store === chatStore } : {}),
       current_page_id: tab.store.state.currentPageId,
       current_page_name: currentPage?.name ?? '',
       pages

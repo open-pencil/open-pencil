@@ -7,7 +7,10 @@ export type AutomationDocumentSummary = {
   /** What the document is: a design, a FigJam board, or a slides deck. */
   kind: DocumentKind
   path?: string
+  /** Whether it is the tab in front. */
   active: boolean
+  /** Whether it is the document of the app chat whose agent asks; absent for other callers. */
+  chat?: boolean
   current_page_id: string
   current_page_name: string
   pages: Array<{ id: string; name: string }>
