@@ -1,0 +1,1 @@
+- Fix opening the same Unsaved work copy twice and allow different recovery copies to open in separate tabs.
