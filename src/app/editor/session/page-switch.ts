@@ -40,11 +40,13 @@ export function createAppPageSwitching(
     } catch (error) {
       preparation.signal.throwIfAborted()
       // A failed frame does not roll back the page already committed.
+      if (deferredPage === page) deferredPage = null
       preparation.fail({ code: 'render-failed', message: errorMessage(error), retryable: true })
       toast.error(notificationMessages.get().operationFailed({ error: errorMessage(error) }))
       return false
     }
     if (outcome.deferred && page) deferredPage = page
+    else if (deferredPage === page) deferredPage = null
     return true
   }
 
@@ -52,13 +54,11 @@ export function createAppPageSwitching(
   async function resumeDeferredPagePresentation(): Promise<void> {
     const pending = deferredPage
     if (!pending || !pending.visible()) return
-    deferredPage = null
-    if (
-      state.preparation ||
-      pending.graph !== editor.graph ||
-      pending.pageId !== state.currentPageId
-    )
+    if (pending.graph !== editor.graph || pending.pageId !== state.currentPageId) {
+      deferredPage = null
       return
+    }
+    if (state.preparation) return
     const preparation = preparationController.begin({
       kind: 'page-switch',
       phase: 'preparing-render',
@@ -73,7 +73,6 @@ export function createAppPageSwitching(
   }
 
   async function switchPage(pageId: string, options: AppSwitchPageOptions = {}) {
-    deferredPage = null
     const document = editor.graph
     const page = editor.graph.getNode(pageId)
     const preparation =
@@ -97,8 +96,8 @@ export function createAppPageSwitching(
         }
       })
       preparation.signal.throwIfAborted()
-      if (prepared) {
-        editor.commitPageSwitch(prepared)
+      if (prepared && editor.commitPageSwitch(prepared)) {
+        deferredPage = null
         preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()

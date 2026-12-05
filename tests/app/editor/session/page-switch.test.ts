@@ -100,6 +100,42 @@ test('a background link covers the page when its editor becomes visible', async 
   }
 })
 
+test.each(['a busy reveal', 'a cancelled replacement'] as const)(
+  'a background link still presents after %s',
+  async (event) => {
+    const store = createEditorStore()
+    const linked = store.graph.addPage('Linked')
+    const replacement = store.graph.addPage('Replacement')
+    const layer = store.graph.createNode('RECTANGLE', linked.id, { name: 'Target' })
+    const shown = ref(false)
+    try {
+      expect(await focusNodesByName(store, layer.name, () => shown.value)).toBe('found')
+      if (event === 'a busy reveal') {
+        const retry = store.preparationController.begin({ kind: 'font-retry' })
+        shown.value = true
+        await store.resumeDeferredPagePresentation()
+        expect(store.state.preparation?.kind).toBe('font-retry')
+        retry.complete()
+      } else {
+        const preparation = store.preparationController.begin({ kind: 'page-switch' })
+        const switching = store.switchPage(replacement.id, { preparation })
+        preparation.cancel()
+        await expect(switching).rejects.toMatchObject({ name: 'AbortError' })
+        shown.value = true
+      }
+
+      expect(store.state.currentPageId).toBe(linked.id)
+      const presenting = store.resumeDeferredPagePresentation()
+      expect(store.state.preparation?.phase).toBe('preparing-render')
+      store.preparationController.acknowledgePresentation(store.state)
+      await presenting
+      expect(store.state.preparation).toBeNull()
+    } finally {
+      store.dispose()
+    }
+  }
+)
+
 test.each(['the canvas presents', 'the tab moves to the background'])(
   'a foreground link waits until %s',
   async (step) => {

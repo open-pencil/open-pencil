@@ -95,6 +95,13 @@ watch(
     void store.resumeDeferredPagePresentation()
   }
 )
+// Another preparation can finish after the tab comes forward.
+watch(
+  () => Boolean(shown.value?.tab.store?.state.preparation),
+  (busy) => {
+    if (!busy) void shown.value?.tab.store.resumeDeferredPagePresentation()
+  }
+)
 const router = useRouter()
 const createdInitialTab = tabCount() === 0
 // Home is pinned first everywhere but tests and the demo, and opens in front, as Figma's does:
