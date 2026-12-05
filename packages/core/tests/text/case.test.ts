@@ -96,6 +96,22 @@ describe('text case in the text language', () => {
     expect(shownTextSlice(dotted, 0, 2)).toBe('i')
   })
 
+  test('map each shown character to its source when a stretch both drops and adds characters', () => {
+    const node = inLanguage('I\u0307SS straße', 'LOWER', 'tr')
+    const characters = shownCharacters(node)
+    expect(characters.map(({ character }) => character).join('')).toBe(shownText(node))
+    expect(characters.slice(0, 3)).toEqual([
+      { character: 'i', sourceIndex: 0 },
+      { character: 's', sourceIndex: 2 },
+      { character: 's', sourceIndex: 3 }
+    ])
+    const upper = inLanguage('I\u0307 straße', 'UPPER', 'tr')
+    expect(shownCharacters(upper).filter(({ sourceIndex }) => sourceIndex === 7)).toEqual([
+      { character: 'S', sourceIndex: 7 },
+      { character: 'S', sourceIndex: 7 }
+    ])
+  })
+
   test('case a text whose language tag is not valid as one without a language', () => {
     expect(shownText(inLanguage('file', 'UPPER', 'en_US'))).toBe('FILE')
     expect(shownText(inLanguage('file', 'UPPER', 'not a tag'))).toBe('FILE')

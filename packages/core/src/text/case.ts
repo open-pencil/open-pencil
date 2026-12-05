@@ -6,6 +6,7 @@ type CasedText = Pick<SceneNode, 'text' | 'textCase' | 'textLanguage' | 'styleRu
 const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu
 const WORD_END = /[\p{L}\p{M}\p{N}]$/u
 const WORD_REST = /^[\p{L}\p{M}\p{N}]+/u
+const MARK = /^\p{M}$/u
 
 /** The undetermined language: Unicode's default case mappings, whatever the machine's locale. */
 const DEFAULT_CASING = 'und'
@@ -101,48 +102,74 @@ function segmentCharacters(node: CasedText, segment: TextCaseSegment): ShownChar
   const slice = node.text.slice(segment.start, segment.end)
   const startsInWord = continuesWord(node.text, segment.start)
   const whole = Array.from(transformTextCase(slice, segment.textCase, startsInWord, segment.locale))
-  const sources: Array<{ count: number; sourceIndex: number }> = []
+  const sources: Array<{ character: string; count: number; sourceIndex: number }> = []
   let sourceIndex = segment.start
-  for (const sourceCharacter of slice) {
+  for (const character of slice) {
     const shown = transformTextCase(
-      sourceCharacter,
+      character,
       segment.textCase,
       continuesWord(node.text, sourceIndex),
       segment.locale
     )
-    sources.push({ count: Array.from(shown).length, sourceIndex })
-    sourceIndex += sourceCharacter.length
+    sources.push({ character, count: Array.from(shown).length, sourceIndex })
+    sourceIndex += character.length
   }
-  const result: ShownCharacter[] = []
-  // Where casing each character on its own shows as many characters as casing the stretch whole,
-  // each source character takes its own share of the whole.
-  if (sources.reduce((count, source) => count + source.count, 0) === whole.length) {
-    for (const source of sources) {
-      for (let i = 0; i < source.count; i++) {
-        result.push({ character: whole[result.length], sourceIndex: source.sourceIndex })
-      }
+  // Casing each character on its own usually shows as many characters as casing the stretch
+  // whole. Where it does not, the context that changed the count lies inside a letter and the
+  // marks after it (a Turkish `I` with a combining dot lower-cases to `i`), so each such cluster
+  // is counted cased on its own, and its characters go to its first source character unless
+  // its own characters account for them.
+  if (sources.reduce((count, source) => count + source.count, 0) !== whole.length) {
+    for (const cluster of markClusters(sources)) {
+      const first = cluster[0]
+      const text = cluster.map(({ character }) => character).join('')
+      const count = Array.from(
+        transformTextCase(
+          text,
+          segment.textCase,
+          continuesWord(node.text, first.sourceIndex),
+          segment.locale
+        )
+      ).length
+      if (cluster.reduce((sum, source) => sum + source.count, 0) === count) continue
+      for (const source of cluster) source.count = 0
+      first.count = count
     }
-    return result
   }
-  // Otherwise the context changed the count: each shown character comes from the source
-  // character whose prefix, cased, first reaches it.
+  // Each source character takes its share of the whole, which holds every character's value in
+  // its context (a final `ς`).
+  const result: ShownCharacter[] = []
   for (const [i, source] of sources.entries()) {
-    const reached =
-      i + 1 < sources.length
-        ? Array.from(
-            transformTextCase(
-              slice.slice(0, sources[i + 1].sourceIndex - segment.start),
-              segment.textCase,
-              startsInWord,
-              segment.locale
-            )
-          ).length
-        : whole.length
-    while (result.length < Math.min(reached, whole.length)) {
+    const last = i === sources.length - 1
+    const until = last ? whole.length : Math.min(whole.length, result.length + source.count)
+    while (result.length < until) {
       result.push({ character: whole[result.length], sourceIndex: source.sourceIndex })
     }
   }
   return result
+}
+
+/** Characters grouped as a letter and the combining marks after it. */
+function markClusters<T extends { character: string }>(characters: T[]): T[][] {
+  const clusters: T[][] = []
+  for (const item of characters) {
+    const current = clusters.at(-1)
+    if (current && MARK.test(item.character)) current.push(item)
+    else clusters.push([item])
+  }
+  return clusters
+}
+
+/** The index of the first of `characters` that comes from `from` or later. */
+function firstFrom(characters: ShownCharacter[], from: number): number {
+  let low = 0
+  let high = characters.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (characters[middle].sourceIndex < from) low = middle + 1
+    else high = middle
+  }
+  return low
 }
 
 /** The shown part of `segment` that comes from `text[start, end)`. */
@@ -157,11 +184,12 @@ function segmentSlice(
   const to = Math.min(end, segment.end)
   if (to <= from) return ''
   if (segment.textCase === 'ORIGINAL') return node.text.slice(from, to)
-  let shown = ''
-  for (const { character, sourceIndex } of characters()) {
-    if (sourceIndex >= from && sourceIndex < to) shown += character
+  const shown = characters()
+  let text = ''
+  for (let i = firstFrom(shown, from); i < shown.length && shown[i].sourceIndex < to; i++) {
+    text += shown[i].character
   }
-  return shown
+  return text
 }
 
 /**
