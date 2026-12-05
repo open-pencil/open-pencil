@@ -193,17 +193,16 @@ export async function openFileFromPath(
 }
 
 /**
- * Focuses the tab already showing `path` without touching the disk. False when no tab
- * holds it, which lets a caller fall back to opening the file. `openFileFromPath` would
+ * Focuses the tab already showing `path` without touching the disk and returns its store.
+ * When no tab holds it, the caller can fall back to opening the file. `openFileFromPath` would
  * also land on the existing tab, but only after re-reading the file, so a document that
  * moved or lost its permissions since it opened would reject instead of being focused.
  */
-export async function activateTabForPath(path: string): Promise<boolean> {
+export async function activateTabForPath(path: string): Promise<EditorStore | undefined> {
   const tab = await findTabByFileIdentity(getTabsSnapshot(), { handle: null, path })
-  if (!tab) return false
   // The tab can close while the identity lookup awaits, and `switchTab` then does nothing:
   // reporting success here would make the caller skip opening the file.
-  return switchTab(tab.id)
+  if (tab && switchTab(tab.id)) return tab.store
 }
 
 export async function openFileDialog() {
