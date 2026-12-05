@@ -85,6 +85,37 @@ describe('document recovery controller', () => {
     recovery.disposeRecovery()
   })
 
+  test('makes the copy again once layout changes it, and not for a document saved elsewhere', async () => {
+    const version = ref(0)
+    const layout = ref(0)
+    const store = createMemoryRecoveryStore()
+    const recovery = createDocumentRecovery({
+      state: reactive({ documentName: 'Spec' }),
+      version: () => version.value,
+      layoutVersion: () => layout.value,
+      store,
+      recoveryId: 'recovery-1',
+      autosaves: () => false,
+      // Each copy holds the layout it was made with.
+      buildFigFile: async () => new Uint8Array([layout.value])
+    })
+    version.value = 1
+    await recovery.persistNow()
+    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(0)
+
+    // Text measured again once its fonts arrive is no edit, but the copy should show it.
+    layout.value = 1
+    await recovery.persistNow()
+    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+
+    // Saved to its source, the document needs no copy, whatever layout does next.
+    await recovery.markProtectedVersion(1)
+    layout.value = 2
+    await recovery.persistNow()
+    expect(await store.list()).toEqual([])
+    recovery.disposeRecovery()
+  })
+
   test('does not serialize or persist while disabled', async () => {
     let builds = 0
     const { version, store, recovery } = setup(async () => {
