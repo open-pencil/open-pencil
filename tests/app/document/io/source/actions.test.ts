@@ -145,7 +145,12 @@ test('a failed Save As leaves the edited document saving to its original file', 
 })
 
 test('overlapping failed Save As requests restore the original document', async () => {
+  const original = asDouble<FileSystemFileHandle>({
+    name: 'Draft.fig',
+    getFile: async () => asDouble<File>({ lastModified: 0 })
+  })
   store = createEditorStore(new SceneGraph())
+  store.setDocumentSource('Draft.fig', 'fig', original)
   store.renameDocument('Draft')
   store.markDocumentChanged()
 
@@ -185,7 +190,7 @@ test('overlapping failed Save As requests restore the original document', async 
     expect(await secondResult).toMatchObject({ message: 'Second destination is full' })
 
     expect(store.state.documentName).toBe('Draft')
-    expect(store.getDocumentFileHandle()).toBeNull()
+    expect(store.getDocumentFileHandle()).toBe(original)
     expect(store.hasUnsavedChanges()).toBe(true)
   } finally {
     firstWrite.resolve(undefined)

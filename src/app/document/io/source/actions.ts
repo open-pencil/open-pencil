@@ -286,13 +286,20 @@ export function createDocumentSourceActions({
   }
 
   /** Serializes target changes and restores the original source if a write fails. */
-  function withSaveTarget(planTarget: () => void, save: () => Promise<boolean>): Promise<boolean> {
+  function withSaveTarget(
+    planTarget: () => void,
+    save: () => Promise<boolean>,
+    rollback: 'always' | 'existing-source' = 'always'
+  ): Promise<boolean> {
     return saveTargets.run(async () => {
       const previous = { ...currentTarget(), documentName: state.documentName }
+      const restorePrevious = rollback === 'always' || hasWritableSource()
       planTarget()
       const planned = currentTarget()
       const plannedName = state.documentName
       const restore = () => {
+        // Keep a first picked file available for retry when there was no writable source.
+        if (!restorePrevious) return
         const now = currentTarget()
         const moved =
           now.filePath !== planned.filePath ||

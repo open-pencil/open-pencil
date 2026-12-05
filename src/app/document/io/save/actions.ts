@@ -18,7 +18,11 @@ type SaveActionsOptions = Omit<DocumentSourceAccess, 'getSavedVersion'> & {
   version: () => number
   /** The `.fig`, encoded and compressed, streaming as its target writes it. */
   buildFigStream: () => Promise<ReadableStream<Uint8Array>>
-  withSaveTarget: (plan: () => void, save: () => Promise<boolean>) => Promise<boolean>
+  withSaveTarget: (
+    plan: () => void,
+    save: () => Promise<boolean>,
+    rollback?: 'always' | 'existing-source'
+  ) => Promise<boolean>
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
@@ -124,7 +128,8 @@ export function createSaveActions({
           startWatchingFile()
         }
         return wrote
-      }
+      },
+      'existing-source'
     )
   }
 
