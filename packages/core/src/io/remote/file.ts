@@ -62,8 +62,12 @@ function remoteFileName(url: URL): string {
 
 /** An attachment's suggested filename, without any directory it names (RFC 6266). */
 function attachmentFileName(header: string): string {
-  // Content-Disposition uses the same token and quoted-string parameter syntax as a MIME type.
-  const disposition = MIMEType.parse(`application/${header}`)
+  // HTTP permits whitespace around filename separators. Leave quoted values intact for MIME parsing.
+  const normalized = header.replace(
+    /"(?:[^"\\]|\\.)*(?:"|$)|(;[ \t]*filename\*?)[ \t]*=[ \t]*/gi,
+    (part, parameter: string | undefined) => (parameter ? `${parameter}=` : part)
+  )
+  const disposition = MIMEType.parse(`application/${normalized}`)
   if (disposition?.subtype !== 'attachment') return ''
   const name = basename(disposition.parameters.get('filename')?.trim() ?? '')
   const extended = /^UTF-8'[^']*'(.+)$/i.exec(disposition.parameters.get('filename*') ?? '')?.[1]

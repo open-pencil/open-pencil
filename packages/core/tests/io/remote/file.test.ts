@@ -86,6 +86,13 @@ describe('fetchRemoteFile', () => {
     const url = new URL('https://files.example.test/download/123')
     for (const [disposition, name, title] of [
       ['Attachment; FILENAME="Draft; review.fig"', 'Draft; review.fig', 'Draft; review'],
+      ['attachment; filename = "Plan.pen"', 'Plan.pen', 'Plan'],
+      [
+        'attachment; filename = "Draft; filename = review.fig"',
+        'Draft; filename = review.fig',
+        'Draft; filename = review'
+      ],
+      ["attachment; filename=Plan.pen; filename*\t=\tUTF-8'en'Caf%C3%A9.pen", 'Café.pen', 'Café'],
       ["attachment; filename=Plan.pen; filename*=UTF-8'en'Caf%C3%A9.pen", 'Café.pen', 'Café'],
       ["attachment; filename=Plan.pen; filename*=UTF-8''%C3", 'Plan.pen', 'Plan']
     ]) {

@@ -277,7 +277,7 @@ test('an extensionless download link opens the named design', async ({ page }) =
         ...OPEN,
         'access-control-expose-headers': 'Content-Disposition',
         'content-type': 'application/octet-stream',
-        'content-disposition': "attachment; filename=Design.pen; filename*=UTF-8''Caf%C3%A9.pen"
+        'content-disposition': "attachment; filename=Design.pen; filename* = UTF-8''Caf%C3%A9.pen"
       },
       body: JSON.stringify({
         version: '2.21',
