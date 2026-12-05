@@ -122,7 +122,6 @@ es:storage.providerR2
 es:variableTypes.color
 fr:ai.completions
 fr:ai.modelAgentConnection
-fr:ai.modelCapabilityImageGenerationShort
 fr:ai.modelCapabilityVisionShort
 fr:ai.modelRoleVision
 fr:ai.responses

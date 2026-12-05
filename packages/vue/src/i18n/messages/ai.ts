@@ -177,7 +177,7 @@ export const aiMessageDefaults = {
   modelCapabilityToolsShort: 'Tools',
   modelCapabilityVisionShort: 'Vision',
   modelCapabilityImageGeneration: 'Image generation',
-  modelCapabilityImageGenerationShort: 'Images',
+  modelCapabilityImageGenerationShort: 'Image gen',
   selectDesignModel: 'Select design model',
   modelNeedsCredential: 'Needs key',
   modelAgentConnection: 'Agent',

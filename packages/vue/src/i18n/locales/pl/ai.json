@@ -162,7 +162,7 @@
   "modelCapabilityVision": "Obrazy wejściowe",
   "modelCapabilityToolsShort": "Narzędzia",
   "modelCapabilityImageGeneration": "Generowanie obrazów",
-  "modelCapabilityImageGenerationShort": "Obrazy",
+  "modelCapabilityImageGenerationShort": "Generowanie obrazów",
   "modelCapabilityVisionShort": "Wizja",
   "selectDesignModel": "Wybierz model projektowy",
   "modelNeedsCredential": "Brak klucza",

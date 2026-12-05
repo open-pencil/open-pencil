@@ -162,7 +162,7 @@
   "modelCapabilityVision": "画像入力",
   "modelCapabilityToolsShort": "ツール",
   "modelCapabilityImageGeneration": "画像生成",
-  "modelCapabilityImageGenerationShort": "画像",
+  "modelCapabilityImageGenerationShort": "画像生成",
   "modelCapabilityVisionShort": "ビジョン",
   "selectDesignModel": "デザインモデルを選択",
   "modelNeedsCredential": "キーが必要",

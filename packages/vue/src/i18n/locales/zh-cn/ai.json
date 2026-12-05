@@ -162,7 +162,7 @@
   "modelCapabilityVision": "图像输入",
   "modelCapabilityToolsShort": "工具",
   "modelCapabilityImageGeneration": "图像生成",
-  "modelCapabilityImageGenerationShort": "图像",
+  "modelCapabilityImageGenerationShort": "图像生成",
   "modelCapabilityVisionShort": "视觉",
   "selectDesignModel": "选择设计模型",
   "modelNeedsCredential": "需要密钥",

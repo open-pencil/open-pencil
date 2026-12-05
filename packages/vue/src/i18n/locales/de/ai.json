@@ -162,7 +162,7 @@
   "modelCapabilityVision": "Bildeingabe",
   "modelCapabilityToolsShort": "Werkzeuge",
   "modelCapabilityImageGeneration": "Bildgenerierung",
-  "modelCapabilityImageGenerationShort": "Bilder",
+  "modelCapabilityImageGenerationShort": "Bilder erstellen",
   "modelCapabilityVisionShort": "Vision",
   "selectDesignModel": "Designmodell auswählen",
   "modelNeedsCredential": "Schlüssel fehlt",

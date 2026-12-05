@@ -162,7 +162,7 @@
   "modelCapabilityVision": "إدخال الصور",
   "modelCapabilityToolsShort": "الأدوات",
   "modelCapabilityImageGeneration": "إنشاء الصور",
-  "modelCapabilityImageGenerationShort": "الصور",
+  "modelCapabilityImageGenerationShort": "إنشاء الصور",
   "modelCapabilityVisionShort": "الرؤية",
   "selectDesignModel": "تحديد نموذج التصميم",
   "modelNeedsCredential": "يحتاج إلى مفتاح",

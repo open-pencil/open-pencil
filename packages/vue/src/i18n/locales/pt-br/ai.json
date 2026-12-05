@@ -162,7 +162,7 @@
   "modelCapabilityVision": "Entrada de imagem",
   "modelCapabilityToolsShort": "Ferramentas",
   "modelCapabilityImageGeneration": "Geração de imagens",
-  "modelCapabilityImageGenerationShort": "Imagens",
+  "modelCapabilityImageGenerationShort": "Gerar imagens",
   "modelCapabilityVisionShort": "Visão",
   "selectDesignModel": "Selecionar modelo de design",
   "modelNeedsCredential": "Requer chave",

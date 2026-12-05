@@ -162,7 +162,7 @@
   "modelCapabilityVision": "Ввод изображений",
   "modelCapabilityToolsShort": "Инструменты",
   "modelCapabilityImageGeneration": "Генерация изображений",
-  "modelCapabilityImageGenerationShort": "Изображения",
+  "modelCapabilityImageGenerationShort": "Генерация изображений",
   "modelCapabilityVisionShort": "Зрение",
   "selectDesignModel": "Выбрать модель для дизайна",
   "modelNeedsCredential": "Нужен ключ",
