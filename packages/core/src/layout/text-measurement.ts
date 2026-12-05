@@ -11,6 +11,7 @@ export type TextMeasurer = (
 ) => { width: number; height: number } | null
 
 let globalTextMeasurer: TextMeasurer | null = null
+let scopedTextMeasurer: TextMeasurer | null = null
 
 /** How far down a text's box its first baseline is drawn, or `undefined` where unknown. */
 export type TextBaselineMeasurer = (node: SceneNode) => number | undefined
@@ -98,7 +99,7 @@ export function autoWidthWrapWidth(
 }
 
 export function getTextMeasurer(): TextMeasurer | null {
-  return globalTextMeasurer
+  return scopedTextMeasurer ?? globalTextMeasurer
 }
 
 export function setTextMeasurer(measurer: TextMeasurer | null): void {
@@ -123,8 +124,9 @@ function measuredTextSize(
   node: SceneNode,
   maxWidth?: number
 ): { width: number; height: number } | null {
-  if (!globalTextMeasurer) return estimateTextSize(node, maxWidth)
-  const measured = globalTextMeasurer(node, maxWidth)
+  const measure = getTextMeasurer()
+  if (!measure) return estimateTextSize(node, maxWidth)
+  const measured = measure(node, maxWidth)
   if (measured) return measured
   // Empty text measures nothing but its line, which needs no fonts beyond the default.
   if (node.type !== 'TEXT' || !node.text) return estimateTextSize(node, maxWidth)
@@ -172,12 +174,13 @@ export function installTextMeasurer(measurer: TextMeasurer): () => void {
  * be synchronous: an override held across an await would leak into other layouts.
  */
 export function withTextMeasurer<T>(measurer: TextMeasurer, fn: () => T): T {
-  const previous = globalTextMeasurer
-  globalTextMeasurer = measurer
+  // A renderer may attach or release its registration inside the layout callback.
+  const previous = scopedTextMeasurer
+  scopedTextMeasurer = measurer
   try {
     return fn()
   } finally {
-    globalTextMeasurer = previous
+    scopedTextMeasurer = previous
   }
 }
 
@@ -195,7 +198,7 @@ export function autoLineHeight(node: SceneNode): number | undefined {
     textParagraphs: [],
     paragraphSpacing: 0
   }
-  return globalTextMeasurer?.(line)?.height
+  return getTextMeasurer()?.(line)?.height
 }
 
 /**

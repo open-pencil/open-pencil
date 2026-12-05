@@ -8,7 +8,11 @@ import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { createPageLayouts } from '#core/editor/pages/layouts'
-import { getTextMeasurer, setTextMeasurer } from '#core/layout/text-measurement'
+import {
+  getTextMeasurer,
+  measureTextForLayout,
+  setTextMeasurer
+} from '#core/layout/text-measurement'
 
 const initialMeasurer = getTextMeasurer()
 afterEach(() => setTextMeasurer(initialMeasurer))
@@ -73,9 +77,10 @@ describe('a page laid out before', () => {
   })
 })
 
-for (const [scenario, fontsPending] of [
-  ['when its fonts are ready', false],
-  ['after its fonts finish loading', true]
+for (const [scenario, fontsPending, releaseOther] of [
+  ['when its fonts are ready', false, false],
+  ['after its fonts finish loading', true, false],
+  ['when another canvas is removed during layout', false, true]
 ] as const) {
   test(`a replaced page uses its own renderer ${scenario}`, async () => {
     const editor = createEditor({ loadFont: async () => null })
@@ -121,11 +126,16 @@ for (const [scenario, fontsPending] of [
       if (id === text.id && changes.height === 22) textResized.resolve(undefined)
     })
     try {
+      const otherRenderer = renderer(100, 100)
       editor.setCanvasKit(ck, renderer(54, 22, true))
-      other.setCanvasKit(ck, renderer(100, 100))
+      other.setCanvasKit(ck, otherRenderer)
       editor.replaceGraph(graph)
 
-      const prepared = await editor.preparePage(page.id)
+      const prepared = await editor.preparePage(page.id, {
+        onProgress: ({ phase }) => {
+          if (releaseOther && phase === 'layout') other.removeCanvasRenderer(otherRenderer)
+        }
+      })
 
       expect(prepared?.pageId).toBe(page.id)
       if (fontsPending) {
@@ -136,6 +146,10 @@ for (const [scenario, fontsPending] of [
       }
       expect(graph.getNode(text.id)?.height).toBe(22)
       expect(graph.getNode(row.id)?.height).toBe(22)
+      const otherText = { ...text, width: 17, height: 18 }
+      expect(measureTextForLayout(otherText)).toEqual(
+        releaseOther ? { width: 54, height: 22 } : { width: 100, height: 100 }
+      )
     } finally {
       stop()
       fontGate.resolve(undefined)
