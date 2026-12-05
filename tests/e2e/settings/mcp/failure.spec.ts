@@ -47,13 +47,13 @@ test('technical details stay collapsed inside the alert and can be copied', asyn
   const details = page.getByRole('button', { name: 'Details', exact: true })
   await expect(details).toHaveAttribute('aria-expanded', 'false')
   await expect(
-    page.getByTestId('settings-mcp-failure-details').getByTestId('alert-detail')
+    page.getByTestId('settings-mcp-failure-details').locator('[data-slot="alert-detail"]')
   ).toHaveCount(0)
 
   await details.click()
   await expect(details).toHaveAttribute('aria-expanded', 'true')
   await expect(
-    page.getByTestId('settings-mcp-failure-details').getByTestId('alert-detail')
+    page.getByTestId('settings-mcp-failure-details').locator('[data-slot="alert-detail"]')
   ).toBeVisible()
 
   await page.getByRole('button', { name: 'Copy details' }).click()

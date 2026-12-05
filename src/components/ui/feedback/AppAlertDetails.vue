@@ -19,7 +19,7 @@ const open = ref(false)
   >
     <pre
       class="max-h-40 overflow-auto rounded border border-border bg-input p-2 font-mono text-2xs whitespace-pre-wrap text-muted"
-      data-test-id="alert-detail"
+      data-slot="alert-detail"
       >{{ detail }}</pre>
   </AppCollapsible>
 </template>

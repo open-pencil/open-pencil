@@ -67,7 +67,7 @@ function mcpFailureDetail(): Promise<string | null> {
       done(
         document
           .querySelector<HTMLElement>(
-            '[data-test-id="settings-mcp-failure-details"] [data-test-id="alert-detail"]'
+            '[data-test-id="settings-mcp-failure-details"] [data-slot="alert-detail"]'
           )
           ?.textContent?.trim() ?? null
       )
