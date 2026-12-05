@@ -1,0 +1,1 @@
+- Adding a model while the Design agent's model can't run, such as Claude Code next to the placeholder that needs a key, now assigns the new model, so chat works right away.
