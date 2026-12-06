@@ -89,7 +89,8 @@ for (const side of ['left', 'right'] as const) {
       await expect.poll(() => sidebarWidth(page, side)).toBeGreaterThan(before + 20)
       const resized = await sidebarWidth(page, side)
       const saved = await savedLayout(page)
-      expect(saved).not.toBeUndefined()
+      // Three numbers, the layout the stable release reads.
+      expect(saved).toMatch(/^\[[\d.e-]+,[\d.e-]+,[\d.e-]+\]$/)
       await page.setViewportSize({ width: 900, height: 800 })
       await expect.poll(() => sidebarWidth(page, opposite)).toBeGreaterThan(299)
       await page.setViewportSize({ width: 1280, height: 800 })

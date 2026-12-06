@@ -5,7 +5,13 @@ import { IS_BROWSER } from '@open-pencil/core/constants'
 
 import { remToPx } from './root-font-size'
 
+/**
+ * Left panel, canvas, and right panel, in percent, as every release has kept them; the stable
+ * release reads it, so it stays as it was (`src/AGENTS.md`).
+ */
 const EDITOR_LAYOUT_KEY = 'open-pencil:editor-layout'
+/** Which sidebars a person resized and to what, each null while it follows the default. */
+const SIDEBAR_WIDTHS_KEY = 'open-pencil:editor-sidebar-widths'
 /**
  * The left panel's share of the window, in percent, when the editor first opens at the default
  * interface size; a larger interface widens it by the same factor.
@@ -39,24 +45,40 @@ export function defaultEditorLayout(): number[] {
  */
 export type SavedEditorLayout = [left: number | null, right: number | null]
 
-const savedLayoutSchema = v.pipe(
+const sidebarWidthsSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.strictTuple([v.nullable(v.number()), v.nullable(v.number())])
 )
 
-/** The sidebar widths a person set by resizing; both null while they have resized neither. */
+const editorLayoutSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.strictTuple([v.number(), v.number(), v.number()])
+)
+
+/**
+ * The sidebar widths a person set by resizing; both null while they have resized neither. A
+ * layout only a release before this saved kept both sidebars as they were, so both count as set.
+ */
 export function loadEditorLayout(): SavedEditorLayout {
   if (!IS_BROWSER) return [null, null]
   try {
-    const parsed = v.safeParse(savedLayoutSchema, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
-    return parsed.success ? parsed.output : [null, null]
+    const widths = v.safeParse(sidebarWidthsSchema, window.localStorage.getItem(SIDEBAR_WIDTHS_KEY))
+    if (widths.success) return widths.output
+    const layout = v.safeParse(editorLayoutSchema, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
+    return layout.success ? [layout.output[0], layout.output[2]] : [null, null]
   } catch {
     return [null, null]
   }
 }
 
-export function saveEditorLayout(layout: SavedEditorLayout): void {
+/** Saves the sidebar widths a person set, and the whole layout as the stable release reads it. */
+export function saveEditorLayout(widths: SavedEditorLayout): void {
   if (!IS_BROWSER) return
-  window.localStorage.setItem(EDITOR_LAYOUT_KEY, JSON.stringify(layout))
+  const fallback = defaultEditorLayout()
+  const left = widths[0] ?? fallback[0]
+  const right = widths[1] ?? fallback[2]
+  window.localStorage.setItem(SIDEBAR_WIDTHS_KEY, JSON.stringify(widths))
+  window.localStorage.setItem(EDITOR_LAYOUT_KEY, JSON.stringify([left, 100 - left - right, right]))
 }
