@@ -165,7 +165,11 @@ export function routeConnectorBySides(
     // A curve to a free point arrives facing the way it left, where an elbow arrives along the
     // longer axis.
     const curveEndSide = end.box || !start.box ? endSide : opposite(startSide)
-    return usual(curvedRoute(start, end, [startSide, curveEndSide], gaps))
+    return {
+      pieces: curvedRoute(start, end, [startSide, curveEndSide], gaps),
+      sides: [startSide, curveEndSide],
+      around: false
+    }
   }
   if (controls.points.length > 0) {
     return usual(controlledElbowRoute(start, end, sides, gaps, controls.points))

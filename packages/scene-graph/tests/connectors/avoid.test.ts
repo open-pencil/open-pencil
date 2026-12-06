@@ -301,6 +301,18 @@ function routeOf(graph: SceneGraph, id: string) {
 }
 
 describe('connector layout around sibling layers', () => {
+  test('a curve to a free end reports the side it arrives by', () => {
+    const { graph, page, start } = diagram()
+    const curve = createConnector(graph, page, {
+      start: boundEndpoint(start.id),
+      end: freeEndpoint(400, 400),
+      lineType: 'CURVED'
+    })
+    const route = connectorRoute(graph, curve)
+    const opposite = { TOP: 'BOTTOM', BOTTOM: 'TOP', LEFT: 'RIGHT', RIGHT: 'LEFT' } as const
+    expect(route?.sides[1]).toBe(opposite[route?.sides[0] ?? 'TOP'])
+  })
+
   test('an elbow goes around a sibling layer between its ends', () => {
     const { graph, connect } = diagram()
     expectClear(routeOf(graph, connect().id), [OBSTACLE])

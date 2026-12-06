@@ -80,13 +80,19 @@ function routePins(connector: SceneNode, { sides, start, end }: ConnectorRoute):
   ]
 }
 
-/** The ends as pinned, of those still on the layer they followed when the drag began. */
+/**
+ * The ends as pinned, of those still on the layer they followed when the drag began and still
+ * choosing their side, or on the side the drag pinned them to; another edit's end is kept.
+ */
 function pinnedEnds(
   connector: SceneNode,
   [start, end]: LineDrag['pins']
 ): Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>> {
+  const keeps = (endpoint: ConnectorEndpoint, at: SidePin) =>
+    endpoint.nodeId === at.nodeId &&
+    (SIDE_CHOOSING.has(endpoint.magnet) || endpoint.magnet === at.side)
   const pin = (endpoint: ConnectorEndpoint | null, at: SidePin | null) =>
-    endpoint && at && endpoint.nodeId === at.nodeId ? { ...endpoint, magnet: at.side } : null
+    endpoint && at && keeps(endpoint, at) ? { ...endpoint, magnet: at.side } : null
   const connectorStart = pin(connector.connectorStart, start)
   const connectorEnd = pin(connector.connectorEnd, end)
   return { ...(connectorStart && { connectorStart }), ...(connectorEnd && { connectorEnd }) }

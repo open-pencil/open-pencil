@@ -257,6 +257,24 @@ describe('dragging a segment of a connector round another layer', () => {
       editor.dispose()
     }
   })
+
+  test('keeps an end another edit joins at the centre of the same layer during the drag', async () => {
+    const { editor, connector, ends } = aroundSetup()
+    try {
+      editor.connectorLineBegin(connector.id, { kind: 'segment', index: 1 }, 320, 208)
+      editor.connectorLineDrag(320, 198)
+      await settle()
+      const start = expectDefined(ends()[0])
+      editor.graph.updateNode(connector.id, { connectorStart: { ...start, magnet: 'CENTER' } })
+      editor.connectorLineDrag(320, 188)
+      await settle()
+      editor.connectorLineCommit()
+      await settle()
+      expect(ends()[0]?.magnet).toBe('CENTER')
+    } finally {
+      editor.dispose()
+    }
+  })
 })
 
 describe('dragging a curved connector', () => {
