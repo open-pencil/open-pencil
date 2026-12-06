@@ -1,1 +1,0 @@
-- Upper, lower and title case follow the text's language, so Turkish `i` upper-cases to `İ`, and text without a language is cased the same on every machine; PPTX export cases each range as the canvas shows it (#2693).

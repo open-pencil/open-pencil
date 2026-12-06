@@ -1,1 +1,0 @@
-- Elbow connectors route around layers between their ends, through the gaps between them or round them, and keep their usual route when nothing is in the way (#2544).
