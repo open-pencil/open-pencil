@@ -142,12 +142,13 @@ describe('recording a tile over several frames', () => {
     expect(allRecorded(scene, pictures)).toBe(true)
   })
 
-  test('starts over when the chunks of the tile change between frames', () => {
+  test('records a chunk added between frames, and every other chunk only once', () => {
     const scene = crowdedTile()
     const pictures = countingPictureCache()
     const bounds = tileWorldBounds(scene.key)
+    let addedId = ''
 
-    recordUntilComplete(scene, pictures, new WeakMap(), (frame) => {
+    const { recorded, frames } = recordUntilComplete(scene, pictures, new WeakMap(), (frame) => {
       if (frame !== 2) {
         return
       }
@@ -157,10 +158,16 @@ describe('recording a tile over several frames', () => {
         width: 1,
         height: 1
       })
+      addedId = added.id
       scene.index.rebuildTop(scene.graph, scene.pageId, added.id)
     })
 
-    expect(tileChunks(scene.index, scene.key)).toHaveLength(LAYER_COUNT + 1)
-    expect(allRecorded(scene, pictures)).toBe(true)
+    const chunkCount = tileChunks(scene.index, scene.key).length
+    expect(chunkCount).toBe(LAYER_COUNT + 1)
+    expect(recorded.filter((chunk) => chunk.nodeId === addedId)).toHaveLength(1)
+    expect(uniq(recorded.map((chunk) => chunk.id))).toHaveLength(chunkCount)
+    expect(recorded).toHaveLength(chunkCount)
+    // Starting over costs one more pass over the tile, not one per frame.
+    expect(pictures.counts.checks).toBeLessThanOrEqual(3 * chunkCount + frames)
   })
 })
