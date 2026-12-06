@@ -82,8 +82,8 @@ const de: SiteMessages = {
   githubStars: 'OpenPencil auf GitHub, {stars} Sterne',
   shortcuts: 'Tastenkürzel',
   automatic: 'Automatisch',
-  supportBanner: 'OpenPencil ist unabhängig und wird von seinen Nutzern finanziert.',
-  supportLink: 'Hilf, die Entwicklung am Laufen zu halten',
+  supportBanner: 'OpenPencil ist unabhängig und lebt von Spenden.',
+  supportLink: 'Jetzt unterstützen',
   dismiss: 'Schließen',
   donate: 'Spenden'
 }
@@ -109,8 +109,8 @@ const es: SiteMessages = {
   githubStars: 'OpenPencil en GitHub, {stars} estrellas',
   shortcuts: 'Atajos',
   automatic: 'Automático',
-  supportBanner: 'OpenPencil es independiente y lo financian sus usuarios.',
-  supportLink: 'Ayuda a mantener el desarrollo',
+  supportBanner: 'OpenPencil es independiente y vive de donaciones.',
+  supportLink: 'Apoya el proyecto',
   dismiss: 'Cerrar',
   donate: 'Donar'
 }
@@ -136,8 +136,8 @@ const fr: SiteMessages = {
   githubStars: 'OpenPencil sur GitHub, {stars} étoiles',
   shortcuts: 'Raccourcis',
   automatic: 'Automatique',
-  supportBanner: 'OpenPencil est indépendant et financé par ses utilisateurs.',
-  supportLink: 'Aidez à poursuivre le développement',
+  supportBanner: 'OpenPencil est indépendant et vit de vos dons.',
+  supportLink: 'Soutenir le projet',
   dismiss: 'Fermer',
   donate: 'Faire un don'
 }
@@ -163,8 +163,8 @@ const it: SiteMessages = {
   githubStars: 'OpenPencil su GitHub, {stars} stelle',
   shortcuts: 'Scorciatoie',
   automatic: 'Automatico',
-  supportBanner: 'OpenPencil è indipendente e finanziato dai suoi utenti.',
-  supportLink: 'Aiuta a portare avanti lo sviluppo',
+  supportBanner: 'OpenPencil è indipendente e vive di donazioni.',
+  supportLink: 'Sostieni il progetto',
   dismiss: 'Chiudi',
   donate: 'Dona'
 }
@@ -190,8 +190,8 @@ const pl: SiteMessages = {
   githubStars: 'OpenPencil na GitHubie, gwiazdki: {stars}',
   shortcuts: 'Skróty',
   automatic: 'Automatycznie',
-  supportBanner: 'OpenPencil jest niezależny i finansowany przez użytkowników.',
-  supportLink: 'Pomóż w dalszym rozwoju',
+  supportBanner: 'OpenPencil jest niezależny i utrzymuje się z darowizn.',
+  supportLink: 'Wesprzyj projekt',
   dismiss: 'Zamknij',
   donate: 'Wesprzyj'
 }
@@ -217,8 +217,8 @@ const ru: SiteMessages = {
   githubStars: 'OpenPencil на GitHub, звёзд: {stars}',
   shortcuts: 'Сочетания клавиш',
   automatic: 'Автоматически',
-  supportBanner: 'OpenPencil независим и существует на средства пользователей.',
-  supportLink: 'Помогите продолжить разработку',
+  supportBanner: 'OpenPencil независим и живёт на пожертвования.',
+  supportLink: 'Поддержать проект',
   dismiss: 'Закрыть',
   donate: 'Поддержать'
 }
