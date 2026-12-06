@@ -175,6 +175,51 @@ describe('dragging a connector segment', () => {
   })
 })
 
+describe('dragging a segment of a connector round another layer', () => {
+  test('keeps the sides it goes round by, and undo lets it route itself again', async () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const graph = editor.graph
+    const from = graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 160, height: 160 })
+    graph.createNode('RECTANGLE', page, { x: 240, y: 0, width: 160, height: 160 })
+    const to = graph.createNode('RECTANGLE', page, { x: 480, y: 0, width: 160, height: 160 })
+    const connector = graph.createNode('CONNECTOR', page, {
+      connectorStart: boundEndpoint(from.id),
+      connectorEnd: boundEndpoint(to.id),
+      connectorLineType: 'ELBOWED'
+    })
+    buildConnectorSublayers(graph, connector)
+    layoutConnector(graph, connector)
+    const magnets = () => {
+      const node = expectDefined(graph.getNode(connector.id))
+      return [node.connectorStart?.magnet, node.connectorEnd?.magnet]
+    }
+    try {
+      const before = route(editor, connector)
+      expect(before).toEqual([
+        [80, 166],
+        [80, 208],
+        [560, 208],
+        [560, 166.5]
+      ])
+      await drag(editor, connector, { kind: 'segment', index: 1 }, [320, 208], [320, 188])
+      expect(route(editor, connector)).toEqual([
+        [80, 166],
+        [80, 188],
+        [560, 188],
+        [560, 166.5]
+      ])
+      expect(magnets()).toEqual(['BOTTOM', 'BOTTOM'])
+      editor.undoAction()
+      await settle()
+      expect(magnets()).toEqual(['AUTO', 'AUTO'])
+      expect(route(editor, connector)).toEqual(before)
+    } finally {
+      editor.dispose()
+    }
+  })
+})
+
 describe('dragging a curved connector', () => {
   test('moves both control points by 4/3 of the drag, and undo straightens it back', async () => {
     const { editor, connector } = setup('CURVED')

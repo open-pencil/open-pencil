@@ -1,7 +1,8 @@
 import type { Rect, Vector } from '../primitives'
 import type { ConnectorControlPoint, ConnectorLineType } from '../types'
+import { avoidingElbowRoute } from './avoid'
 import { controlledCurveRoute, controlledElbowRoute } from './controls'
-import { elbowRoute } from './elbow'
+import { elbowRoute, type ElbowWalk } from './elbow'
 import { connectorEndGap } from './gaps'
 import { along, EPSILON, exitPoint, straightPieces, ZERO, type ConnectorPiece } from './pieces'
 import {
@@ -113,36 +114,57 @@ export interface ConnectorRouteControls {
  * attached by a magnet stop short by their caps' gaps; free ends sit on their points. Layers that
  * touch or overlap leave an elbow or a curve nothing to route but the start, as in Figma. An elbow
  * runs along the segments it was dragged to and a curve bends to its dragged control points,
- * leaving their ends by the sides they would take anyway.
+ * leaving their ends by the sides they would take anyway. An elbow left to route itself goes
+ * around `obstacles`, other layers its usual route would pass through.
  */
 export function routeConnector(
   lineType: ConnectorLineType,
   start: ConnectorRouteEnd,
   end: ConnectorRouteEnd,
   strokeWeight: number,
-  controls: ConnectorRouteControls = { points: [], curve: null }
+  controls: ConnectorRouteControls = { points: [], curve: null },
+  obstacles: Rect[] = []
 ): ConnectorPiece[] {
+  return routeConnectorBySides(lineType, start, end, strokeWeight, controls, obstacles).pieces
+}
+
+/**
+ * A connector's route as `routeConnector` gives it, with the sides it leaves and arrives by: the
+ * usual ones, or others an elbow takes to go around `obstacles`.
+ */
+export function routeConnectorBySides(
+  lineType: ConnectorLineType,
+  start: ConnectorRouteEnd,
+  end: ConnectorRouteEnd,
+  strokeWeight: number,
+  controls: ConnectorRouteControls,
+  obstacles: Rect[]
+): ElbowWalk {
+  const sides = connectorSides(start, end)
+  const usual = (pieces: ConnectorPiece[]): ElbowWalk => ({ pieces, sides })
   const gaps: [number, number] = [
     gapped(start) ? connectorEndGap(start, strokeWeight, 'start') : 0,
     gapped(end) ? connectorEndGap(end, strokeWeight, 'end') : 0
   ]
-  if (lineType === 'STRAIGHT') return straightRoute(start, end, gaps)
-  const [startSide, endSide] = connectorSides(start, end)
+  if (lineType === 'STRAIGHT') return usual(straightRoute(start, end, gaps))
+  const [startSide, endSide] = sides
   if (start.box && end.box && touches(start.box, end.box)) {
     const at = sideMidpoint(start.box, startSide)
-    return [{ from: at, to: at, handleFrom: ZERO, handleTo: ZERO }]
+    return usual([{ from: at, to: at, handleFrom: ZERO, handleTo: ZERO }])
   }
   if (lineType === 'CURVED' && controls.curve) {
-    return controlledCurveRoute(start, end, [startSide, endSide], gaps, controls.curve)
+    return usual(controlledCurveRoute(start, end, sides, gaps, controls.curve))
   }
   if (lineType === 'CURVED') {
     // A curve to a free point arrives facing the way it left, where an elbow arrives along the
     // longer axis.
     const curveEndSide = end.box || !start.box ? endSide : opposite(startSide)
-    return curvedRoute(start, end, [startSide, curveEndSide], gaps)
+    return usual(curvedRoute(start, end, [startSide, curveEndSide], gaps))
   }
   if (controls.points.length > 0) {
-    return controlledElbowRoute(start, end, [startSide, endSide], gaps, controls.points)
+    return usual(controlledElbowRoute(start, end, sides, gaps, controls.points))
   }
-  return elbowRoute(start, end, [startSide, endSide], gaps) ?? []
+  const plain = elbowRoute(start, end, sides, gaps) ?? []
+  if (obstacles.length === 0) return usual(plain)
+  return avoidingElbowRoute(start, end, sides, gaps, plain, obstacles) ?? usual(plain)
 }

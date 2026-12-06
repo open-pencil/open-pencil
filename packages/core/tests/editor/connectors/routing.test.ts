@@ -96,8 +96,10 @@ describe('connector routing', () => {
   })
 
   test('a route follows a layer inside a moved frame', async () => {
-    const { editor, page, connector } = setup()
+    const { editor, page, to, connector } = setup()
     try {
+      // The layer the end leaves would be in the way.
+      editor.graph.updateNode(to.id, { y: 300 })
       const frame = editor.graph.createNode('FRAME', page, {
         x: 400,
         y: 0,
@@ -122,8 +124,10 @@ describe('connector routing', () => {
   })
 
   test('an end pinned to a point of a section follows it as it moves, not as it resizes', async () => {
-    const { editor, page, connector } = setup()
+    const { editor, page, to, connector } = setup()
     try {
+      // The layer the end leaves would be in the way.
+      editor.graph.updateNode(to.id, { y: 300 })
       const section = editor.graph.createNode('SECTION', page, {
         x: 400,
         y: -200,

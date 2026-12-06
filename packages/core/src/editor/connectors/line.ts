@@ -1,13 +1,16 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { ConnectorEndpoint, SceneNode } from '@open-pencil/scene-graph'
 import {
   connectorLabelPositionAt,
   connectorRoute,
+  connectorSides,
   connectorSublayers,
   curveControlPoints,
   dragCurve,
   dragElbowSegment,
   elbowJoints,
-  type ConnectorPiece
+  type ConnectorPiece,
+  type ConnectorRoute,
+  type ConnectorSide
 } from '@open-pencil/scene-graph/connectors'
 import { getParentWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -38,10 +41,32 @@ interface LineDrag {
   /** The route as the drag found it, in the connector's parent's axes. */
   pieces: ConnectorPiece[]
   joints: [Vector, Vector]
+  /** Ends pinned to the sides an elbow round other layers takes, so a dragged one keeps them. */
+  pins: Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>>
   handles: [Vector, Vector] | null
   /** The label's plate as the drag found it, in the connector's parent's axes. */
   plate: Rect | null
   preview: NodePreview
+}
+
+/** An end attached to a layer, pinned to `side` when the route leaves or arrives by another. */
+function pinned(
+  endpoint: ConnectorEndpoint | null,
+  side: ConnectorSide,
+  usual: ConnectorSide
+): ConnectorEndpoint | null {
+  return endpoint?.nodeId && side !== usual ? { ...endpoint, magnet: side } : null
+}
+
+/**
+ * The ends to pin when a route's segment is dragged: an elbow round other layers may leave or
+ * arrive by other sides than the usual ones, which only a magnet keeps once it has control points.
+ */
+function routePins(connector: SceneNode, { sides, start, end }: ConnectorRoute): LineDrag['pins'] {
+  const usual = connectorSides(start, end)
+  const connectorStart = pinned(connector.connectorStart, sides[0], usual[0])
+  const connectorEnd = pinned(connector.connectorEnd, sides[1], usual[1])
+  return { ...(connectorStart && { connectorStart }), ...(connectorEnd && { connectorEnd }) }
 }
 
 function shifted(point: Vector, by: Vector): Vector {
@@ -77,6 +102,7 @@ export function createConnectorLineActions(ctx: EditorContext, beginNodePreview:
       press: inParent(connector, x, y),
       pieces: route.pieces,
       joints: elbowJoints(route.start, route.end, route.sides),
+      pins: routePins(connector, route),
       handles: route.controls.curve ?? (curve ? curveControlPoints(curve) : null),
       plate: plate
         ? {
@@ -121,6 +147,7 @@ export function createConnectorLineActions(ctx: EditorContext, beginNodePreview:
     const offset = Math.round(vertical ? piece.from.x + delta.x : piece.from.y + delta.y)
     const points = dragElbowSegment(current.pieces, current.joints, current.part.index, offset)
     current.preview.update(connector.id, {
+      ...current.pins,
       connectorControlPoints: points.map((control) => ({
         ...control,
         position: shifted(control.position, local)
