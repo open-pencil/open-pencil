@@ -70,16 +70,41 @@ function mergeSavedOrder(
   const rank = new Map(saved.map((id, index) => [id, index]))
   const present = new Set(current)
   const earlier = new Set(previous)
-  const kept = previous.filter((id) => present.has(id))
-  for (const id of current) {
-    if (earlier.has(id)) {
-      continue
+  const added = new Set(current.filter((id) => !earlier.has(id)))
+  const merged: string[] = []
+  let savedIndex = 0
+
+  function appendSavedBefore(end: number): void {
+    while (savedIndex < end) {
+      const id = saved[savedIndex]
+      if (rank.get(id) === savedIndex && added.delete(id)) merged.push(id)
+      savedIndex++
     }
-    const own = rank.get(id) ?? Number.POSITIVE_INFINITY
-    const next = kept.findIndex((existing) => (rank.get(existing) ?? -1) > own)
-    kept.splice(next === -1 ? kept.length : next, 0, id)
   }
-  return kept
+
+  // An edited sibling order can visit ranks out of order. Each saved child is emitted once,
+  // before the first retained sibling whose rank is greater.
+  for (const id of previous) {
+    if (!present.has(id)) continue
+    appendSavedBefore(rank.get(id) ?? -1)
+    merged.push(id)
+  }
+
+  // An addition without a saved rank originally appended after everything inserted so far.
+  // Its position in the tail is after the greatest saved rank reached when it arrived.
+  const unsaved: { id: string; after: number }[] = []
+  let lastRank = savedIndex - 1
+  for (const id of added) {
+    const index = rank.get(id)
+    if (index === undefined) unsaved.push({ id, after: lastRank })
+    else lastRank = Math.max(lastRank, index)
+  }
+  for (const { id, after } of unsaved) {
+    appendSavedBefore(after + 1)
+    merged.push(id)
+  }
+  appendSavedBefore(saved.length)
+  return merged
 }
 
 /**
