@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 
 import { discoverTypeShapeFiles, isTypeShapeSourcePath } from '../src/files'
 
@@ -38,7 +38,9 @@ describe('type shape source discovery', () => {
         writeFile(join(root, 'src', 'ambient.d.ts'), 'interface Ambient { a: string; b: string }')
       ])
 
-      expect(await discoverTypeShapeFiles([root])).toEqual([`${root}/src/local.ts`])
+      expect((await discoverTypeShapeFiles([root])).map((file) => normalize(file))).toEqual([
+        join(root, 'src', 'local.ts')
+      ])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
