@@ -5,6 +5,7 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   installTextBaselineMeasurer,
   installTextMeasurer,
+  textMeasuredGraph,
   type TextMeasurer
 } from '#core/layout/text-measurement'
 import { TextEditor } from '#core/text/editor'
@@ -42,16 +43,22 @@ function* openEditors(): Generator<MeasuringEditor> {
 }
 
 /**
- * The editor whose document holds `node`: the one holding the layer itself, or, for a copy of it
- * as layout measures, the one document holding a layer with its id. A copy whose id several open
- * documents hold, as a recovered copy beside its original, has none: it does not say which it came
- * from, and holding it in the wrong document's queue would lose it there.
+ * The editor whose document holds `node`: the one whose layout or text sizing is measuring it,
+ * which knows the document a copy of a layer came from. Outside them, the one holding the layer
+ * itself or, for a copy, the one document holding a layer with its id; a copy whose id several
+ * documents hold, as a recovered copy beside its original, has none.
  */
 function ownerOf(node: SceneNode): MeasuringEditor | undefined {
+  const measured = textMeasuredGraph()
   let byId: MeasuringEditor | undefined
   let shared = false
   for (const editor of openEditors()) {
-    const own = editor.graph().getNode(node.id)
+    const graph = editor.graph()
+    if (measured) {
+      if (graph === measured) return editor
+      continue
+    }
+    const own = graph.getNode(node.id)
     if (own === node) return editor
     if (!own) continue
     shared ||= byId !== undefined

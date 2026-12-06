@@ -27,7 +27,7 @@ function resizeAutoResizingText(
   updates: ReadonlyMap<string, Partial<SceneNode>>
 ): void {
   for (const [id, changes] of updates) {
-    const resized = textAutoResizeChanges(graph.getNode(id), changes)
+    const resized = textAutoResizeChanges(graph, graph.getNode(id), changes)
     if (Object.keys(resized).length > 0) {
       graph.updateNode(id, resized)
     }

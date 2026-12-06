@@ -58,7 +58,7 @@ export function createNodeActions(ctx: EditorContext) {
       ...changes,
       ...strokeLineChanges(node, changes),
       ...regionFillChanges(node, changes),
-      ...textAutoResizeChanges(node, changes),
+      ...textAutoResizeChanges(ctx.graph, node, changes),
       ...pathTextEditChanges(node, changes)
     })
   }

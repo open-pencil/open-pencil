@@ -75,7 +75,7 @@ export abstract class FigmaCreateMethods extends FigmaStyleMethods {
     const graph = graphOf(this)
     const node = graph.getNode(text.id)
     const defaults = { fontSize: 12, textAutoResize: 'WIDTH_AND_HEIGHT' as const, width: 0 }
-    graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(node, defaults) })
+    graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(graph, node, defaults) })
     return text
   }
 

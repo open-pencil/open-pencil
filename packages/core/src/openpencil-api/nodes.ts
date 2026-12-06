@@ -119,5 +119,5 @@ export function writeTextMarkdown(
   const node = nodeOf(graph, ref)
   const changes = textMarkdownChanges(node, markdown, read)
   assertTextFontsLoaded('setTextMarkdown', { ...node, ...changes })
-  editNode(graph, node, { ...changes, ...textAutoResizeChanges(node, changes) })
+  editNode(graph, node, { ...changes, ...textAutoResizeChanges(graph, node, changes) })
 }

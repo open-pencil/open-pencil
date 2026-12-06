@@ -28,11 +28,15 @@ export function acceptsComponentPropertyValue(
   )
 }
 
-export function componentPropertyTextChanges(node: SceneNode, value: string): Partial<SceneNode> {
+export function componentPropertyTextChanges(
+  graph: SceneGraph,
+  node: SceneNode,
+  value: string
+): Partial<SceneNode> {
   const changes = { text: value }
   return {
     ...changes,
-    ...textAutoResizeChanges(node, changes),
+    ...textAutoResizeChanges(graph, node, changes),
     ...pathTextEditChanges(node, changes)
   }
 }
@@ -53,7 +57,7 @@ export function createAuthoringValueActions(ctx: EditorContext, patch: Patch) {
       })
       ctx.requestRender()
     } else if (field === 'TEXT') {
-      patch(node.id, componentPropertyTextChanges(node, value), 'Change property source')
+      patch(node.id, componentPropertyTextChanges(ctx.graph, node, value), 'Change property source')
     } else {
       patch(node.id, { visible: value === 'true' }, 'Change property source')
     }

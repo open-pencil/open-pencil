@@ -101,7 +101,7 @@ export function createTextActions(ctx: EditorContext) {
     const { width, height } = node
     measuringEditedText(nodeId, () => {
       ctx.graph.updateNode(nodeId, {
-        ...textAutoResizeChanges(node, changes),
+        ...textAutoResizeChanges(ctx.graph, node, changes),
         ...changes,
         ...pathTextEditChanges(node, changes)
       })
@@ -147,7 +147,7 @@ export function createTextActions(ctx: EditorContext) {
     if (!current) return
     if (te?.isActive && te.nodeId === nodeId) te.rebuildParagraph(current)
     measuringEditedText(nodeId, () => {
-      const sized = textAutoResizeChanges(current, { text: current.text })
+      const sized = textAutoResizeChanges(ctx.graph, current, { text: current.text })
       const { width, height } = current
       ctx.graph.updateNode(nodeId, sized)
       if (current.width !== width || current.height !== height) ctx.runLayoutForNode(nodeId)

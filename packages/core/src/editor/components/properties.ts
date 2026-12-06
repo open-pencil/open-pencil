@@ -33,7 +33,7 @@ export function measurePropertyText(
   if (definition.type !== 'TEXT' || !instance) return
   for (const target of findComponentPropertyTargets(ctx.graph, instance, definition.id)) {
     if (target.field !== 'TEXT') continue
-    const changes = textAutoResizeChanges(target.node, { text: target.node.text })
+    const changes = textAutoResizeChanges(ctx.graph, target.node, { text: target.node.text })
     if (Object.keys(changes).length > 0) ctx.graph.updateNode(target.node.id, changes)
   }
 }

@@ -43,7 +43,8 @@ function placeReach(
   const current = node.derivedTextHeight
   const rescaled = current === null ? null : current * ratio
   const next =
-    measuredFixedTextReach(node) ?? (current === reach[opposite] ? reach[side] : rescaled)
+    measuredFixedTextReach(ctx.graph, node) ??
+    (current === reach[opposite] ? reach[side] : rescaled)
   if (next !== current) ctx.graph.updateNode(id, { derivedTextHeight: next })
 }
 
