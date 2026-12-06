@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import Search from '~icons/lucide/search'
 import X from '~icons/lucide/x'
 
+import { isCanvasTextInput } from '@open-pencil/vue/canvas/text-edit'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { CommandPaletteRoot } from '@open-pencil/vue/primitives/CommandPalette'
 
@@ -41,12 +42,19 @@ function close() {
 }
 
 if (IS_BROWSER) {
-  useEventListener(window, 'keydown', (event) => {
-    // Text being edited takes Mod+K to add a link, as in Figma.
-    if (event.defaultPrevented || !matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT)) return
-    event.preventDefault()
-    open.value = true
-  })
+  // Before the editor's keyboard, which stops the browser's own action for Mod+K and so marks
+  // every press handled. Text being edited takes Mod+K to add a link, as in Figma.
+  useEventListener(
+    window,
+    'keydown',
+    (event) => {
+      if (!matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT)) return
+      if (isCanvasTextInput(document.activeElement)) return
+      event.preventDefault()
+      open.value = true
+    },
+    { capture: true }
+  )
 }
 </script>
 
