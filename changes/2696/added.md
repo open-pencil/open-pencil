@@ -1,1 +1,0 @@
-- `@open-pencil/oxlint-plugin` has `@open-pencil/runtime/no-implicit-locale`, on in the recommended configuration, which rejects `localeCompare`, `toLocale*Case`, `toLocale*String`, and `Intl` constructors called without a locale; `@open-pencil/std/strings` has `compareCodeUnits` and `searchFold` (#2696).

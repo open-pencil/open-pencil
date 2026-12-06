@@ -1,3 +1,0 @@
-- An AI reply goes on while another document tab is in front, instead of stopping when you switch tabs, and the message waiting for it goes next.
-- Switching back to a recent tab finds its panels as you left them: unsent comments, code that has not reached the canvas yet, open sections, and scroll positions. Settings › General › Tabs sets how many tabs stay ready this way. A number typed into a field is committed when you switch.
-- Library components an agent inserts, and a Pi agent's edits, go to the agent's own document rather than the tab in front, and an agent lists the libraries of its own document's Cloud workspace.

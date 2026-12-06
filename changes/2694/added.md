@@ -1,2 +1,0 @@
-- When the system runs short of memory, the desktop app gives back what it can rebuild, such as thumbnails and the tabs kept ready besides the one in front; on Windows the app’s webview also uses less memory while its window is minimized.
-- In Chrome and Edge, unsaved work in a page the browser discarded in the background reopens when you return to it, instead of waiting on Home as after a crash.
