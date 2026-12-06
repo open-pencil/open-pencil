@@ -301,3 +301,14 @@ describe('toolCallState', () => {
     ).toBe('error')
   })
 })
+
+describe('approval states', () => {
+  test('a call waiting for the person, and one they denied, show as such', () => {
+    expect(
+      classifyToolState({ toolName: 'mcp__linear__search', state: 'approval-requested' })
+    ).toBe('approval')
+    expect(classifyToolState({ toolName: 'mcp__linear__search', state: 'output-denied' })).toBe(
+      'denied'
+    )
+  })
+})

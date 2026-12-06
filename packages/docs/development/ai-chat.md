@@ -6,7 +6,7 @@ How the built-in AI chat turns a message into edits, how a reply ends, and how w
 
 `src/app/ai/chat/submission/use.ts` sends a message through the AI SDK's `Chat`. Before sending, it appends notes for the model to the text: the layers you referenced, and the edits you undid or redid since the model last heard (`context.ts`). The transcript shows only what you wrote; `stripModelNotes` removes the notes. Notes go on the newest message only. Earlier messages never change, so the provider can keep caching the conversation up to the new message.
 
-`chat/history/continuation.ts` (`requestMessages`) leaves tool calls without a result out of the request. They stay in the saved transcript.
+`chat/history/continuation.ts` (`requestMessages`) leaves tool calls without a result out of the request, except one the person answered, which the tool loop runs or reports as denied. They stay in the saved transcript.
 
 The model comes from `createAIModelRuntime` (`src/app/ai/models/runtime.ts`), with the connection's saved key. An `openpencil` connection has no key: it names a workspace on the Home Cloud server, and its model talks to the AI service that server's discovery advertises, through `@/app/cloud/integration` (`src/app/cloud/ai/`). Each request carries a short-lived token Cloud signs for that workspace, replaced shortly before it expires and once more when the service refuses it (`cloudAIFetch` in `packages/cloud/src/client/ai.ts`), so the service never sees the person's Cloud session.
 
@@ -47,6 +47,12 @@ Every call of an OpenPencil tool, from the chat, a coding agent through MCP, or 
 - The change is recorded for the chat's change review, and the agent points at it.
 - A call's result reaches the model as JSON. `eval` converts what a script returns, as MCP and the CLI print it.
 - If you undid or redid the run's own edits since the model last heard, the result carries an `undoNote` saying so.
+
+## Outside MCP tools
+
+The built-in chat also offers the tools of the enabled connections in **Settings → MCP** (`integrations/mcp/tools.ts`). `createMCPToolSource` keeps a Streamable HTTP session per connection while its settings stay the same, lists its tools again for each message, and leaves out a server it cannot reach until the next one; the desktop app sends the requests itself (`tauriFetch`), so only the browser is subject to CORS. Each tool is named `mcp__<server>__<tool>`, as coding agents name them, and its result reaches the model as text and images. ACP agents and Pi get the same connections in their session's MCP servers instead.
+
+Every outside call needs the person's approval (`needsApproval`). The step ends with the call waiting, and the card offers Allow and Deny while the call is in the last reply and no reply runs (`CHAT_TOOL_APPROVAL`). The answer goes on the call, and `Chat` sends the conversation again once every waiting call in the step has one (`sendAutomaticallyWhen`), so the run that follows executes or denies it before its first model request. A reply that ends waiting notifies as a permission question does. A message sent instead passes the calls over: the model no longer sees them.
 
 ## Images a tool returns
 

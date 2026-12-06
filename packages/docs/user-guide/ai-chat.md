@@ -118,7 +118,9 @@ The **Local MCP** tab sets the tools for [coding agents and other MCP clients](.
 
 ## Connect Other Tools {#external-mcp-connections}
 
-In the desktop app, coding agents can use other [MCP](https://modelcontextprotocol.io/) servers too, such as your issue tracker. In **Settings → MCP**, under **MCP connections**, add the server's address and, if it needs one, its token, and turn the connection on: agents don't get connections that are off. Only add servers you trust: their tools act with the access you give them.
+The AI can use other [MCP](https://modelcontextprotocol.io/) servers too, such as your issue tracker. In **Settings → MCP**, under **MCP connections**, add the server's address and, if it needs one, its token, and turn the connection on: the AI doesn't get connections that are off. Only add servers you trust: their tools act with the access you give them.
+
+With an API model, the chat asks before each call to another server's tools: check what it would send, then click **Allow** or **Deny**, and the reply goes on. Coding agents ask through their own permission prompts. In the browser, a server must allow requests from the page; the desktop app has no such limit.
 
 ## Get Notified
 

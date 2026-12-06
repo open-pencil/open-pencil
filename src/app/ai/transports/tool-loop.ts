@@ -1,6 +1,6 @@
 import { useEventListener } from '@vueuse/core'
 import { createUIMessageStream, DirectChatTransport, stepCountIs, ToolLoopAgent } from 'ai'
-import type { ChatTransport, LanguageModel, ToolExecutionOptions, UIMessage } from 'ai'
+import type { ChatTransport, LanguageModel, ToolExecutionOptions, ToolSet, UIMessage } from 'ai'
 import { toMerged } from 'es-toolkit'
 
 import type { AIProviderID, ReasoningEffort } from '@open-pencil/core/constants'
@@ -59,6 +59,11 @@ export type ToolLoopTransportOptions = {
   yieldWhen?: () => boolean
   /** The model's context limits, for compacting between steps; the Design model's by default. */
   contextLimits?: () => Promise<ContextLimits | null>
+  /**
+   * Tools from outside MCP connections, read for each message. Each call waits for the person to
+   * allow it, and the chat sends the reply on once every call in the step is answered.
+   */
+  externalTools?: () => Promise<ToolSet>
 }
 
 function callSettings(
@@ -93,7 +98,8 @@ export function createToolLoopTransport({
   recorder,
   skills = appSkillLibrary,
   yieldWhen = () => false,
-  contextLimits
+  contextLimits,
+  externalTools
 }: ToolLoopTransportOptions) {
   const tools: AITools = {
     ...createAITools(
@@ -107,6 +113,16 @@ export function createToolLoopTransport({
   // Only skills the model may load: one the user runs by name stays out of the listing and tools.
   const modelSkills = () => skills.enabled().filter((skill) => skill.modelInvocable)
   let offeredSkills = modelSkills()
+  // The outside tools this message offers. They join the catalog, which the agent reads them from
+  // and which keeps those offered before for validating history; OpenPencil's keep their names.
+  const ownNames = new Set(Object.keys(tools))
+  let externalNames: string[] = []
+  async function loadExternalTools(): Promise<void> {
+    if (!externalTools) return
+    const loaded = await externalTools()
+    externalNames = Object.keys(loaded).filter((name) => !ownNames.has(name))
+    for (const name of externalNames) tools[name] = loaded[name]
+  }
   // The Design prompt as it was when the chat started, as an agent's session keeps it; a change in
   // Settings applies to the next chat. The skill catalog is read again for each message.
   const designPrompt = systemPrompt()
@@ -143,6 +159,7 @@ export function createToolLoopTransport({
         )
       )
       if (offeredSkills.length > 0) for (const name of SKILL_TOOL_NAMES) enabledNames.add(name)
+      for (const name of externalNames) enabledNames.add(name)
       preview.clear()
       // Keep the full catalog for validating history; offer only enabled tools to this request.
       const offered = Object.fromEntries(
@@ -223,7 +240,7 @@ export function createToolLoopTransport({
       lastStep = null
       firstRequestTokens = undefined
       await stepCompaction.begin(options.messages, options.abortSignal)
-      await skills.refresh()
+      await Promise.all([skills.refresh(), loadExternalTools()])
       offeredSkills = modelSkills()
       const catalog = skillCatalog(offeredSkills)
       instructions = catalog ? `${designPrompt}\n\n${catalog}` : designPrompt

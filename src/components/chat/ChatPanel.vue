@@ -15,6 +15,7 @@ import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import { useChatSuggestions } from '@/app/ai/chat/suggestions/use'
+import { waitsInLastReply } from '@/app/ai/chat/tool-calls/approval'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
 import { ModelQuestionUnsupportedError } from '@/app/ai/models/ask'
@@ -44,7 +45,7 @@ import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ChatSubagentHeader from '@/components/chat/subagent/ChatSubagentHeader.vue'
 import ChatSubagentThread from '@/components/chat/subagent/ChatSubagentThread.vue'
 import { useSubagentThread } from '@/components/chat/subagent/useSubagentThread'
-import { CHAT_CHANGE_REVIEW } from '@/components/chat/tool/context'
+import { CHAT_CHANGE_REVIEW, CHAT_TOOL_APPROVAL } from '@/components/chat/tool/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { useImageDrop } from '@/components/ui/drop/useImageDrop'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
@@ -238,6 +239,16 @@ const reviewReady = computed(
 provide(CHAT_CHANGE_REVIEW, {
   review: (toolCallId) => void review.reviewToolChange(toolCallId),
   ready: reviewReady
+})
+// A tool call that waits for the person is answered in the live chat, which then sends the reply on.
+provide(CHAT_TOOL_APPROVAL, {
+  answerable: (approvalId) =>
+    chat.value !== null &&
+    status.value === 'ready' &&
+    !history.readOnly.value &&
+    waitsInLastReply(messages.value, approvalId),
+  answer: (approvalId, approved) =>
+    void chat.value?.addToolApprovalResponse({ id: approvalId, approved })
 })
 
 watch(
