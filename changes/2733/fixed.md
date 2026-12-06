@@ -1,0 +1,1 @@
+- Keep stored documents in Recents when opening one fails offline, signed out, or during a storage outage; only a document its storage no longer holds is removed.

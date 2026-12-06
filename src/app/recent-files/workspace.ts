@@ -6,6 +6,7 @@ import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
 import {
   createStorageAdapter,
   sameStorageLocation,
+  StorageDocumentNotFoundError,
   storageLocationOf,
   type StorageDocument
 } from '@/app/integrations/storage'
@@ -65,12 +66,18 @@ export function matchingRecentFiles(
   )
 }
 
+function isGone(document: RecentDocument, error: unknown): boolean {
+  if (isAbortError(error)) return false
+  return document.kind === 'local' || error instanceof StorageDocumentNotFoundError
+}
+
 /**
  * Opens a recent file. A stored one opens with the revision its storage lists, so a stale copy on
  * this device is not taken for current: `listed` is the active storage's listing when the caller
- * has it, and other places are listed here; offline, the copy opens as it is. A file that cannot
- * open is forgotten, and its error thrown; one whose open is cancelled, as by closing its tab, is
- * kept.
+ * has it, and other places are listed here; offline, the copy opens as it is. A local file that
+ * cannot open is forgotten, and its error thrown; a stored one only when its storage holds it no
+ * more, so one that failed offline, signed out, or during an outage can be tried again. One whose
+ * open is cancelled, as by closing its tab, is kept.
  */
 export async function openRecentDocument(
   document: RecentDocument,
@@ -94,7 +101,7 @@ export async function openRecentDocument(
       location
     )
   } catch (error) {
-    if (!isAbortError(error)) forgetRecentDocument(document.id)
+    if (isGone(document, error)) forgetRecentDocument(document.id)
     throw error
   }
 }
