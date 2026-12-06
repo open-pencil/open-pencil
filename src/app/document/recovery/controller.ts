@@ -134,9 +134,11 @@ export function createDocumentRecovery({
   }
 
   async function persistNow(): Promise<void> {
+    const generation = lifecycleGeneration
     await writeCopy()
-    // A copy asked for now holds the layout as it is once the copy under way ends.
-    if (copyBehindLayout()) await writeCopy()
+    // A copy asked for now holds the layout as it is once the copy under way ends, unless a save
+    // or a discard has begun since, which a new copy would outlive.
+    if (generation === lifecycleGeneration && copyBehindLayout()) await writeCopy()
   }
 
   /** Writes a copy of the edits once they are due, by `recoveryCopyDelay`. */

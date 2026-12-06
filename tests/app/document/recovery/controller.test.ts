@@ -252,6 +252,30 @@ describe('document recovery controller', () => {
     }
   })
 
+  test("does not write a saved document's copy back after a copy asked for during the save", async () => {
+    const writes = deferredWriteStore()
+    const { version, layout, store, recovery } = setupLayout(writes.store)
+    version.value = 1
+    const first = recovery.persistNow()
+    await settle()
+    writes.release()
+    await first
+
+    // A copy asked for now is written while fonts arrive and the document is saved.
+    version.value = 2
+    const copy = recovery.persistNow()
+    await settle()
+    layout.value = 1
+    const saved = recovery.markProtectedVersion(2)
+    await settle()
+    writes.release()
+    await settle()
+    writes.release()
+    await Promise.all([copy, saved])
+    expect(await store.list()).toEqual([])
+    recovery.disposeRecovery()
+  })
+
   test('does not serialize or persist while disabled', async () => {
     let builds = 0
     const { version, store, recovery } = setup(async () => {
