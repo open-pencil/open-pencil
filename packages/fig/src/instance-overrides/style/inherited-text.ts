@@ -4,7 +4,10 @@ import {
   type TextStyleField,
   type TextStyleLookup
 } from '#fig/node-change/style/lookup'
-import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
+import {
+  VARIABLE_CONSUMPTION_MAPS,
+  variableConsumptionEntries
+} from '#fig/node-change/variable/bindings'
 
 import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 
@@ -34,9 +37,7 @@ const STYLE_DEFAULTS: Partial<Pick<NodeChange, TextStyleField>> = {
   leadingTrim: 'NONE'
 }
 
-const CONSUMPTION_MAPS = ['variableConsumptionMap', 'parameterConsumptionMap'] as const
-
-type ConsumptionHolder = Pick<NodeChange, (typeof CONSUMPTION_MAPS)[number]>
+type ConsumptionHolder = Pick<NodeChange, (typeof VARIABLE_CONSUMPTION_MAPS)[number]>
 
 function boundVariableFields(holder: ConsumptionHolder): Set<string> {
   return new Set(
@@ -60,7 +61,7 @@ function withoutBindings(
 }
 
 function dropBindings(holder: ConsumptionHolder, variableFields: ReadonlySet<string>): void {
-  for (const map of CONSUMPTION_MAPS) {
+  for (const map of VARIABLE_CONSUMPTION_MAPS) {
     const current = holder[map]
     if (!current) {
       continue
