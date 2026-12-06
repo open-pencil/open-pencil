@@ -6,6 +6,36 @@ import { effectBindingScales } from '#fig/node-change/variable/effects'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges
+} from '@open-pencil/scene-graph/resize'
+
+const SIZE_FIELDS = new Set(['width', 'height'])
+const FLOAT32_SIZE_NOISE = 1e-3
+
+function sameSize(before: number, after: number | undefined): boolean {
+  return after === undefined || Math.abs(after - before) < FLOAT32_SIZE_NOISE
+}
+
+function resizeWithConstraints(graph: SceneGraph, node: SceneNode, updates: Partial<SceneNode>) {
+  const before = { width: node.width, height: node.height }
+  const unchanged = sameSize(before.width, updates.width) && sameSize(before.height, updates.height)
+  if (unchanged || before.width <= 0 || before.height <= 0) {
+    graph.updateNode(node.id, updates)
+    return
+  }
+  const originals = collectResizeDescendants(graph, node.id)
+  graph.updateNode(node.id, updates)
+  const after = graph.getNode(node.id)
+  if (!originals || !after) {
+    return
+  }
+  const placed = computeConstrainedResizeChanges(graph, node.id, before, after, originals)
+  for (const [id, change] of placed) {
+    graph.updateNode(id, change)
+  }
+}
 
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
@@ -48,7 +78,11 @@ export function applyDocumentLayoutBindings(
       if (typeof value !== 'number') continue
       const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
-      if (updates) graph.updateNode(node.id, updates)
+      if (updates && SIZE_FIELDS.has(field)) {
+        resizeWithConstraints(graph, node, updates)
+      } else if (updates) {
+        graph.updateNode(node.id, updates)
+      }
     }
   }
 }
