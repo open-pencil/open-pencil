@@ -38,17 +38,23 @@ export function recordCSSTransform(
   captured?: CapturedBox
 ): void {
   const element = captured?.element
+  // A single line sits where its words start, which is where placement puts it.
+  const at =
+    captured?.lines === 1 && captured.extent
+      ? { x: captured.extent.x, y: captured.box.y }
+      : captured?.box
   const transform: CSSTransform = {
     transform: pickStyle(style, 'transform'),
     translate: pickStyle(style, 'translate'),
     rotate: pickStyle(style, 'rotate'),
     scale: pickStyle(style, 'scale'),
     origin: pickStyle(style, 'transform-origin'),
-    element: element && {
-      ...element,
-      x: element.x - captured.box.x,
-      y: element.y - captured.box.y
-    }
+    element: element &&
+      at && {
+        ...element,
+        x: element.x - at.x,
+        y: element.y - at.y
+      }
   }
   const declared = [transform.transform, transform.translate, transform.rotate, transform.scale]
   if (declared.some((value) => value !== undefined && value.trim() !== 'none')) {

@@ -79,6 +79,26 @@ describe('captured layout in the projection', () => {
     expect(text.x).toBe(150 - 200)
   })
 
+  it('turns a single right-aligned line about its element’s center, from where its words start', () => {
+    // Words 400 to 500 at the right of a 400px element at x 100: a half turn takes them to 100 to 200.
+    const label = element(
+      'p',
+      { 'text-align': 'right', rotate: '180deg' },
+      { box: rect(100, 0, 400, 20), lines: [rect(400, 0, 100, 20)] },
+      [{ type: 'text', text: 'Total' }]
+    )
+    const { graph, boxes, transforms } = designDocumentToLayers({
+      type: 'document',
+      children: [label]
+    })
+    const text = graph.getChildren(graph.getPages()[0].id)[0]
+    placeLayersFromLayout(graph, boxes)
+    applyCSSTransforms(graph, transforms)
+
+    // The line's width follows the editor's font, so its right edge is where the words end.
+    expect(text.x + text.width).toBeCloseTo(200)
+  })
+
   it('gives text that is a flex item of its own the box of its container’s lines', () => {
     // An icon and a run of text in a flex row: the text is an anonymous item, wrapped beside it.
     const lines = [rect(24, 0, 189, 21), rect(24, 21, 170, 21), rect(24, 42, 60, 21)]
