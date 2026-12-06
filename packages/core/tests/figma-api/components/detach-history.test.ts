@@ -5,6 +5,15 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+function withEditor(run: (editor: Editor) => void): void {
+  const editor = createEditor()
+  try {
+    run(editor)
+  } finally {
+    editor.dispose()
+  }
+}
+
 function detachThroughScript(editor: Editor, nodeId: string): void {
   editor.recordEdit({ label: 'Script' }, () => {
     expectDefined(new FigmaAPI(editor.graph).getNodeById(nodeId)).detachInstance()
@@ -54,34 +63,37 @@ function expectRoundTrip(editor: Editor, ids: string[], detach: () => void): voi
 
 describe('detachInstance through the plugin API', () => {
   test('records one undo step that turns the frame back into the instance', () => {
-    const editor = createEditor()
-    const page = editor.state.currentPageId
-    const component = editor.graph.createNode('COMPONENT', page, { width: 10, height: 10 })
-    editor.graph.createNode('RECTANGLE', component.id, { width: 4, height: 4 })
-    const instance = expectDefined(editor.graph.createInstance(component.id, page, { x: 100 }))
-    editor.undo.clear()
+    withEditor((editor) => {
+      const page = editor.state.currentPageId
+      const component = editor.graph.createNode('COMPONENT', page, { width: 10, height: 10 })
+      editor.graph.createNode('RECTANGLE', component.id, { width: 4, height: 4 })
+      const instance = expectDefined(editor.graph.createInstance(component.id, page, { x: 100 }))
+      editor.undo.clear()
 
-    expectRoundTrip(editor, [instance.id], () => {
-      detachThroughScript(editor, instance.id)
-      expect(editor.undo.stacks.undo).toHaveLength(1)
+      expectRoundTrip(editor, [instance.id], () => {
+        detachThroughScript(editor, instance.id)
+        expect(editor.undo.stacks.undo).toHaveLength(1)
+      })
     })
   })
 
   test('undoes the detach of an instance holding one, with the overrides the held one had', () => {
-    const editor = createEditor()
-    const { instance, tagCopy } = cardWithOverriddenTag(editor)
+    withEditor((editor) => {
+      const { instance, tagCopy } = cardWithOverriddenTag(editor)
 
-    expectRoundTrip(editor, [instance.id, tagCopy.id], () =>
-      detachThroughScript(editor, instance.id)
-    )
+      expectRoundTrip(editor, [instance.id, tagCopy.id], () =>
+        detachThroughScript(editor, instance.id)
+      )
+    })
   })
 
   test('undoes the detach of an instance held by another', () => {
-    const editor = createEditor()
-    const { instance, tagCopy } = cardWithOverriddenTag(editor)
+    withEditor((editor) => {
+      const { instance, tagCopy } = cardWithOverriddenTag(editor)
 
-    expectRoundTrip(editor, [instance.id, tagCopy.id], () =>
-      detachThroughScript(editor, tagCopy.id)
-    )
+      expectRoundTrip(editor, [instance.id, tagCopy.id], () =>
+        detachThroughScript(editor, tagCopy.id)
+      )
+    })
   })
 })

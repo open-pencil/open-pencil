@@ -39,20 +39,24 @@ test('undoing a detach gives the instances it held back the overrides they had',
 
 test('an instance an undone detach brings back still follows its component', () => {
   const editor = createEditor()
-  const page = editor.state.currentPageId
-  const component = editor.graph.createNode('COMPONENT', page, { width: 10, height: 10 })
-  const shape = editor.graph.createNode('RECTANGLE', component.id, { width: 4, height: 4 })
-  const instance = expectDefined(
-    editor.graph.createInstance(component.id, page, { x: 100 }),
-    'instance'
-  )
+  try {
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, { width: 10, height: 10 })
+    const shape = editor.graph.createNode('RECTANGLE', component.id, { width: 4, height: 4 })
+    const instance = expectDefined(
+      editor.graph.createInstance(component.id, page, { x: 100 }),
+      'instance'
+    )
 
-  editor.select([instance.id])
-  editor.detachInstance()
-  editor.undoAction()
-  editor.graph.updateNode(shape.id, { opacity: 0.3 })
-  editor.graph.syncInstancesTogether([component.id])
+    editor.select([instance.id])
+    editor.detachInstance()
+    editor.undoAction()
+    editor.graph.updateNode(shape.id, { opacity: 0.3 })
+    editor.graph.syncInstancesTogether([component.id])
 
-  const [copy] = editor.graph.getChildren(instance.id)
-  expect(copy.opacity).toBe(0.3)
+    const [copy] = editor.graph.getChildren(instance.id)
+    expect(copy.opacity).toBe(0.3)
+  } finally {
+    editor.dispose()
+  }
 })
