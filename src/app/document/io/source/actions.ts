@@ -110,11 +110,18 @@ export function createDocumentSourceActions({
   function recacheRecentCover(version: number) {
     const path = getFilePath()
     const renderer = getRenderer()
-    if (!path || !renderer || !isFigArchiveName(path)) return
+    if (!isTauri() || !path || !renderer || !isFigArchiveName(path)) return
     if (changes.revision() !== version) return
-    void cacheRecentFileCover(path, editor.graph, renderer).catch((error: unknown) => {
+    void cacheSavedFileCover(path, renderer).catch((error: unknown) => {
       console.warn('[Recent files] Could not cache the preview after saving', error)
     })
+  }
+
+  async function cacheSavedFileCover(path: string, renderer: NonNullable<Editor['renderer']>) {
+    const cover = drawHomeCardCover(editor, renderer)
+    if (cover) {
+      await cacheRecentFileCover(path, cover)
+    }
   }
 
   function buildRecoveryFigFile() {
@@ -131,7 +138,7 @@ export function createDocumentSourceActions({
     buildFigFile: buildRecoveryFigFile,
     buildCover: createRecoveryCover(editor, () => {
       const renderer = getRenderer()
-      return renderer ? drawHomeCardCover(editor.graph, renderer) : null
+      return renderer ? drawHomeCardCover(editor, renderer) : null
     }),
     autosaves: () => hasWritableSource() && state.autosaveEnabled
   })
