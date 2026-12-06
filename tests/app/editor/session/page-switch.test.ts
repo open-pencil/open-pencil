@@ -1,8 +1,11 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
+import { ref } from 'vue'
+
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { focusNodesByName } from '@/app/editor/selection/focus'
 import { createEditorStore } from '@/app/editor/session/create'
 import { toast } from '@/app/shell/ui'
 import { onTabDocumentShown, showImportedGraph } from '@/app/tabs/open/show'
@@ -45,6 +48,143 @@ test('a page that cannot be shown stays in and fails its preparation as a render
   expect(store.state.preparation).toBeNull()
   expect(toast.toasts.value.map((entry) => entry.variant)).toEqual(['error'])
 })
+
+test('a background link selects a layer on another page without waiting for a canvas', async () => {
+  const store = createEditorStore()
+  const page = store.graph.addPage('Linked')
+  const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+  try {
+    expect(await focusNodesByName(store, layer.name, () => false)).toBe('found')
+    expect(store.state.currentPageId).toBe(page.id)
+    expect([...store.state.selectedIds]).toEqual([layer.id])
+    expect(store.state.preparation).toBeNull()
+  } finally {
+    store.dispose()
+  }
+})
+
+test('a background link covers the page when its editor becomes visible', async () => {
+  const store = createEditorStore()
+  const page = store.graph.addPage('Linked')
+  const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+  const shown = ref(false)
+  // The prior surface presented this page just before its tab gave up the renderer.
+  store.onPreparationEvent('preparation:updated', (preparation) => {
+    if (!shown.value && preparation.phase === 'preparing-render') {
+      store.preparationController.acknowledgePresentation(store.state)
+    }
+  })
+
+  try {
+    expect(await focusNodesByName(store, layer.name, () => shown.value)).toBe('found')
+    expect(store.state.preparation).toBeNull()
+    shown.value = true
+    const first = store.resumeDeferredPagePresentation()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(store.state.preparation?.phase).toBe('preparing-render')
+
+    shown.value = false
+    await first
+    expect(store.state.preparation).toBeNull()
+
+    shown.value = true
+    const next = store.resumeDeferredPagePresentation()
+    expect(store.state.preparation?.phase).toBe('preparing-render')
+    store.preparationController.acknowledgePresentation(store.state)
+    await next
+    expect(store.state.preparation).toBeNull()
+    expect([...store.state.selectedIds]).toEqual([layer.id])
+  } finally {
+    store.dispose()
+  }
+})
+
+test.each(['a busy reveal', 'a cancelled replacement'] as const)(
+  'a background link still presents after %s',
+  async (event) => {
+    const store = createEditorStore()
+    const linked = store.graph.addPage('Linked')
+    const replacement = store.graph.addPage('Replacement')
+    const layer = store.graph.createNode('RECTANGLE', linked.id, { name: 'Target' })
+    const shown = ref(false)
+    try {
+      expect(await focusNodesByName(store, layer.name, () => shown.value)).toBe('found')
+      if (event === 'a busy reveal') {
+        const retry = store.preparationController.begin({ kind: 'font-retry' })
+        shown.value = true
+        await store.resumeDeferredPagePresentation()
+        expect(store.state.preparation?.kind).toBe('font-retry')
+        retry.complete()
+      } else {
+        const preparation = store.preparationController.begin({ kind: 'page-switch' })
+        const switching = store.switchPage(replacement.id, { preparation })
+        preparation.cancel()
+        await expect(switching).rejects.toMatchObject({ name: 'AbortError' })
+        shown.value = true
+      }
+
+      expect(store.state.currentPageId).toBe(linked.id)
+      const presenting = store.resumeDeferredPagePresentation()
+      expect(store.state.preparation?.phase).toBe('preparing-render')
+      store.preparationController.acknowledgePresentation(store.state)
+      await presenting
+      expect(store.state.preparation).toBeNull()
+    } finally {
+      store.dispose()
+    }
+  }
+)
+
+test.each(['the canvas presents', 'the tab moves to the background'])(
+  'a foreground link waits until %s',
+  async (step) => {
+    const store = createEditorStore()
+    const page = store.graph.addPage('Linked')
+    const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+    const shown = ref(true)
+    const registered = Promise.withResolvers<undefined>()
+    const wait = store.preparationController.waitForPresentation
+    const presentation = spyOn(
+      store.preparationController,
+      'waitForPresentation'
+    ).mockImplementation((...args) => {
+      const waiting = wait(...args)
+      registered.resolve(undefined)
+      return waiting
+    })
+    let finished = false
+
+    try {
+      const focusing = focusNodesByName(store, layer.name, () => shown.value).then((result) => {
+        finished = true
+        return result
+      })
+      expect(
+        await Promise.race([
+          registered.promise.then(() => 'registered'),
+          focusing.then(() => 'finished')
+        ])
+      ).toBe('registered')
+      // Drain the focus promise's continuations if the waiter returned without a frame.
+      await new Promise((resolve) => {
+        setImmediate(resolve)
+      })
+      expect(finished).toBe(false)
+      expect(store.state.selectedIds.size).toBe(0)
+      if (step === 'the canvas presents') {
+        store.preparationController.acknowledgePresentation(store.state)
+      } else {
+        shown.value = false
+      }
+      expect(await focusing).toBe('found')
+      expect([...store.state.selectedIds]).toEqual([layer.id])
+    } finally {
+      presentation.mockRestore()
+      store.dispose()
+    }
+  }
+)
 
 test.each([
   ['keeps a display failure', false],
