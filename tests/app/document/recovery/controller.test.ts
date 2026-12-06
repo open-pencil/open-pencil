@@ -276,6 +276,36 @@ describe('document recovery controller', () => {
     recovery.disposeRecovery()
   })
 
+  test('brings a copy an older save keeps up to date with layout that changed while it was written', async () => {
+    jest.useFakeTimers()
+    const writes = deferredWriteStore()
+    const { version, layout, store, recovery } = setupLayout(writes.store)
+    try {
+      // The edits' own copy starts once they pause.
+      version.value = 2
+      await settle()
+      jest.advanceTimersByTime(RECOVERY_COPY_TIMING.quietMs)
+      await settle()
+      // Fonts arrive while it is written, and a slow save of version 1 ends meanwhile.
+      layout.value = 1
+      await settle()
+      const saved = recovery.markProtectedVersion(1)
+      await settle()
+      writes.release()
+      await saved
+      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(0)
+
+      jest.advanceTimersByTime(RECOVERY_COPY_TIMING.maxWaitMs)
+      await settle()
+      writes.release()
+      await settle()
+      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    } finally {
+      recovery.disposeRecovery()
+      jest.useRealTimers()
+    }
+  })
+
   test('does not serialize or persist while disabled', async () => {
     let builds = 0
     const { version, store, recovery } = setup(async () => {
