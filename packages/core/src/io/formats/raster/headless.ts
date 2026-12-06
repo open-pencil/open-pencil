@@ -67,6 +67,7 @@ export async function headlessRenderNodes(
   nodeIds: string[],
   options: {
     scale?: number
+    maxDimension?: number
     format?: ExportFormat
     quality?: number
     trimTransparent?: boolean
@@ -83,6 +84,7 @@ export async function headlessRenderNodes(
       () =>
         renderNodesToImage(ck, renderer, graph, pageId, nodeIds, {
           scale: options.scale ?? 1,
+          maxDimension: options.maxDimension,
           format: options.format ?? 'PNG',
           quality: options.quality,
           trimTransparent: options.trimTransparent,

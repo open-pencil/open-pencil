@@ -2,7 +2,11 @@ import { expect, test } from 'bun:test'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import {
+  createCanvasKitRasterCodec,
+  headlessRenderNodes,
+  renderNodesToImage
+} from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -112,6 +116,32 @@ test('selection export leaves out page neighbours when the node blurs its backgr
 
   expect(pixelAt(5, 5)[3]).toBe(0)
   expect(pixelAt(30, 30)).toEqual([255, 255, 255, 255])
+})
+
+test('a maximum dimension fits the complete selection while normal exports keep their scale', async () => {
+  const graph = new SceneGraph()
+  const { id: pageId } = graph.getPages()[0]
+  const ids = [0, 620].map(
+    (offset) =>
+      graph.createNode('RECTANGLE', pageId, {
+        x: offset,
+        y: offset / 2,
+        width: 80,
+        height: 30,
+        fills: solidFill(1, 0, 0)
+      }).id
+  )
+  const codec = createCanvasKitRasterCodec(ck)
+  for (const [maxDimension, width, height] of [
+    [240, 240, 117],
+    [undefined, 1_400, 680]
+  ] as const) {
+    const png = expectDefined(
+      await headlessRenderNodes(graph, pageId, ids, { scale: 2, maxDimension }),
+      'selection PNG'
+    )
+    expect(codec.decode(png)).toMatchObject({ width, height })
+  }
 })
 
 /** A blue square under a white one that overlaps its right half, both on the page. */
