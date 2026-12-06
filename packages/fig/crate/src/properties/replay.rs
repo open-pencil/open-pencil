@@ -113,6 +113,15 @@ impl Replay {
         }
         let mut gone = styles::Cleared::new();
         let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
+        if let (true, Source::Record(record)) =
+            (layer.only.contains(FieldFilter::SWAPPED_PAINT), source)
+            && let Some(replaced) = properties
+                .index
+                .find(properties.index.records[record].component)
+            && let Some(replaced) = properties.prepared(replaced)?
+        {
+            maps::drop_replaced_consumption(&mut patch, &replaced);
+        }
         // An outer owner's assignment supersedes an inner owner's explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
             let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);

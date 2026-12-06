@@ -9,11 +9,12 @@ use std::collections::hash_map::Entry;
 use serde::Deserialize;
 use typed_index_collections::{TiSlice, TiVec};
 
-use super::{Properties, keeps};
+use super::{Properties, keeps, maps};
 use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
+use crate::index::RecordId;
 use crate::model::{
     ConstraintType, Matrix, NodeField, NodeType, OptionalVector, StackMode, StackPositioning,
-    TextAutoResize, Vector,
+    TextAutoResize, VariableField, Vector,
 };
 
 /// A layer's size and position, from its `size` and `transform`.
@@ -200,6 +201,12 @@ fn placed_transform(transform: [f64; 6], x: Axis, y: Axis) -> [f64; 6] {
 
 const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
+type BoundReplacementSize = [Option<f64>; 2];
+
+fn sized(replacement: BoundReplacementSize, scale: f64, size: [f64; 2]) -> [f64; 2] {
+    [0, 1].map(|axis| replacement[axis].map_or(size[axis], |own| own * scale))
+}
+
 fn matrix(m: &Matrix) -> [f64; 6] {
     [m.m00, m.m01, m.m02, m.m10, m.m11, m.m12]
 }
@@ -217,6 +224,8 @@ impl Properties<'_> {
             vec![None; occurrences.len()].into();
         // Each entry's placement, read once: a component's records place every instance of it.
         let mut read: HashMap<Source, Placed> = HashMap::new();
+        let mut replacement_sizes: TiVec<OccurrenceId, BoundReplacementSize> =
+            vec![[None; 2]; occurrences.len()].into();
         for step in &self.expansion.steps {
             match *step {
                 Step::Layer(layer) => {
@@ -232,6 +241,24 @@ impl Properties<'_> {
                     {
                         before[at] = geometry[at].size;
                     }
+                    if layer.only.contains(FieldFilter::SWAPPED_PAINT) {
+                        let replacement = self.index.find(occurrences[at].expands);
+                        replacement_sizes[at] = self.bound_replacement_size(replacement)?;
+                    }
+                    let record = occurrences[at].record;
+                    let replacement_size = if layer.source == Source::Record(record) {
+                        replacement_sizes[at]
+                    } else {
+                        [None; 2]
+                    };
+                    let scaled = layer
+                        .only
+                        .intersects(FieldFilter::SCALED | FieldFilter::SIZE);
+                    let scale = if scaled {
+                        self.record_scale(record)
+                    } else {
+                        1.0
+                    };
                     let placed = match read.entry(layer.source) {
                         Entry::Occupied(found) => found.into_mut(),
                         Entry::Vacant(slot) => slot.insert(self.decode(span)?),
@@ -240,7 +267,7 @@ impl Properties<'_> {
                     let (shape, place) = (&mut geometry[at], &mut placement[at]);
                     let kept = |field| keeps(&layer, field);
                     if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {
-                        shape.size = Some([size.x, size.y]);
+                        shape.size = Some(sized(replacement_size, scale, [size.x, size.y]));
                     }
                     if let Some(transform) = placed.transform.filter(|_| kept(NodeField::Transform))
                     {
@@ -311,19 +338,50 @@ impl Properties<'_> {
                     let Some(after) = placed.size else {
                         continue;
                     };
-                    // An invalid scale is none, as expansion treats it.
-                    let scale = f64::from(self.index.records[record].scale);
-                    let scale = if scale.is_finite() && scale > 0.0 {
-                        scale
-                    } else {
-                        1.0
-                    };
+                    let scale = self.record_scale(record);
                     let base = [base[0] * scale, base[1] * scale];
-                    self.resize(&mut geometry, &placement, owner, base, [after.x, after.y]);
+                    let after = sized(replacement_sizes[owner], scale, [after.x, after.y]);
+                    self.resize(&mut geometry, &placement, owner, base, after);
                 }
             }
         }
         Ok(geometry)
+    }
+
+    /// An invalid scale is none, as expansion treats it.
+    fn record_scale(&self, record: RecordId) -> f64 {
+        let scale = f64::from(self.index.records[record].scale);
+        if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        }
+    }
+
+    fn bound_replacement_size(
+        &self,
+        replacement: Option<RecordId>,
+    ) -> crate::Result<BoundReplacementSize> {
+        let Some(record) = replacement
+            .map(|record| self.prepared(record))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok([None; 2]);
+        };
+        let Some(size) = record.size() else {
+            return Ok([None; 2]);
+        };
+        let bindings = maps::consumption(&record);
+        let binds = |field: VariableField| {
+            bindings.iter().any(|entry| {
+                maps::field_of(entry) == Some(&field) && maps::references_variable(entry)
+            })
+        };
+        Ok([
+            binds(VariableField::Width).then_some(size.x),
+            binds(VariableField::Height).then_some(size.y),
+        ])
     }
 
     /// Freeform resize: an instance's layers follow their constraints, each layer's own layers

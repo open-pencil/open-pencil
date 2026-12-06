@@ -26,9 +26,10 @@ import {
 import { loopReferences } from './loops/references'
 import { applyDerivedBounds, applyPropertyClaims, createClaimContext } from './occurrence/claims'
 import { createOccurrence, type Subtree } from './occurrence/create'
-import { createModeScopes, type ModeScope } from './occurrence/modes'
+import { createModeScopes, type ModeScope, type SavedSizeUse } from './occurrence/modes'
 import { isRootGuid, pathError, SegmentError } from './occurrence/path'
 import { resolveRoot, type RootResolution } from './occurrence/root'
+import { expandedComponentOf, laidOutAround, placedRootRecord } from './occurrence/swapped'
 import type { InstanceOccurrence, InterpretInstanceOptions } from './occurrence/types'
 import { applyPlacedConstraints } from './resize'
 import { applyInstanceLayoutScale } from './scale/layout'
@@ -344,17 +345,22 @@ function interpretRoot(
       } else {
         subtree = expandChildren(id, source, bindings, root.groups, root.descendant, rank, modes)
       }
-      const occurrence = createOccurrence(sources, id, raw, source, root, subtree, record.claims)
+      const expanded = expandedComponentOf(subtree.base, root.effective)
+      const placed = placedRootRecord(sources, raw, source, expanded)
+      const occurrence = createOccurrence(sources, id, raw, placed, root, subtree, record.claims)
       if (record.slotContent) occurrence.slotContentId = record.slotContent
       claimContext.assignedFields.set(occurrence, record.bound)
       if (subtree.base && root.replaced.length) {
         claimContext.replacedComponents.set(occurrence, root.replaced)
       }
-      declareSourceVariableBindingUnits(occurrence, source)
+      declareSourceVariableBindingUnits(occurrence, placed)
       const claims = subtree.dangling
         ? own.claims.filter(({ path }) => path.length === 1 && isRootGuid(occurrence, path[0]))
         : own.claims
-      finishOccurrence(occurrence, subtree.base, source, claims, rank, !subtree.dangling, modes)
+      const pinsSize = laidOutAround(raw, expanded)
+      finishOccurrence(occurrence, subtree.base, placed, claims, rank, !subtree.dangling, modes, {
+        pinsSize
+      })
       for (const diagnostic of owner.unresolved)
         options.onUnresolvedAssignment?.({
           ...diagnostic,
@@ -463,12 +469,13 @@ function interpretRoot(
     claims: readonly PropertyLayer[],
     rank: number,
     derived: boolean,
-    modes: ModeScope
+    modes: ModeScope,
+    savedSize: SavedSizeUse
   ): void => {
     applyPropertyClaims(claimContext, occurrence, rank, claims)
     applyInstanceLayoutScale(occurrence, source)
     applyPlacedConstraints(occurrence, base, source)
-    modeScopes.applySavedSize(occurrence, source, modes)
+    modeScopes.applySavedSize(occurrence, source, modes, savedSize)
     if (derived) {
       applyDerivedBounds(claimContext, occurrence, source)
     }
