@@ -328,10 +328,12 @@ test('demo exposes component set assets', async ({ page }) => {
   await page.getByRole('button', { name: 'List view' }).click()
   const assetsPanel = page.getByTestId('assets-panel')
 
-  await expect(assetsPanel).toContainText('Button')
-  await expect(assetsPanel).toContainText('2 variants · Variant')
-  await expect(assetsPanel).toContainText('Avatar')
-  await expect(assetsPanel).not.toContainText('Button/Primary')
+  // The tour's component sets list once each, with their variant count, not one row per variant.
+  await expect(assetsPanel).toContainText('TourOption')
+  await expect(assetsPanel).toContainText('4 variants · Pressed')
+  await expect(assetsPanel).toContainText('IconPlay')
+  await expect(assetsPanel).toContainText('2 variants · Playing')
+  await expect(assetsPanel).not.toContainText('Pressed=')
 
   canvas.assertNoErrors()
 })
