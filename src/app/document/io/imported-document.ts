@@ -8,7 +8,7 @@ export async function applyImportedDocument(
   editor: Editor,
   imported: SceneGraph,
   load?: DocumentLoadSession,
-  { prepare = true }: { prepare?: boolean } = {}
+  { prepare = true, canReplace }: { prepare?: boolean; canReplace?: () => boolean } = {}
 ) {
   const firstPage = imported.getPages()[0] as SceneNode | undefined
   const pageId = firstPage?.id ?? imported.rootId
@@ -31,6 +31,10 @@ export async function applyImportedDocument(
     }
   } else {
     load?.signal.throwIfAborted()
+  }
+  if (canReplace && !canReplace()) {
+    editor.releaseGraphResources(imported)
+    return false
   }
 
   // The outgoing document's reader worker and archive copies go with it once it is replaced: the
@@ -57,4 +61,5 @@ export async function applyImportedDocument(
       .catch((error: unknown) => {
         if (!load?.signal.aborted || editor.graph !== imported) throw error
       })
+  return true
 }

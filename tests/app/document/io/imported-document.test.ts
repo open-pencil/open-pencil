@@ -44,6 +44,23 @@ test('prepared imported documents replace the live graph only after staging', as
   liveEditor.dispose()
 })
 
+test('a prepared document that can no longer replace the live graph is released', async () => {
+  const liveGraph = new SceneGraph()
+  const liveEditor = createEditor({ graph: liveGraph, skipInitialGraphSetup: true })
+  const imported = new SceneGraph()
+  const release = spyOn(liveEditor, 'releaseGraphResources')
+  try {
+    expect(
+      await applyImportedDocument(liveEditor, imported, undefined, { canReplace: () => false })
+    ).toBe(false)
+    expect(liveEditor.graph).toBe(liveGraph)
+    expect(release).toHaveBeenCalledWith(imported)
+  } finally {
+    release.mockRestore()
+    liveEditor.dispose()
+  }
+})
+
 test('deferred imported documents replace the graph without staging the first page', async () => {
   const liveGraph = new SceneGraph()
   const liveEditor = createEditor({ graph: liveGraph, skipInitialGraphSetup: true })
