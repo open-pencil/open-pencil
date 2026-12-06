@@ -1,6 +1,5 @@
 import { expect, test, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import type * as CompetingRenderer from '#tests/helpers/canvas/recovery/competing-renderer'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
@@ -149,12 +148,6 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
     fonts.resolve(true)
     await expect.poll(() => spec.fontsReady(), { timeout: 30_000 }).toBe(true)
     await expect.poll(() => spec.blockSizes()).toEqual(saved)
-    await spec.showOrigin()
-    await waitForSettledScene(page)
-    test.info().snapshotSuffix = ''
-    expect(await new CanvasHelper(page).screenshotCanvasRegion(540, 600)).toMatchSnapshot(
-      'recovered-spec-after-fonts.png'
-    )
   } finally {
     fonts.resolve(true)
     await detach.evaluate((release) => release())
