@@ -30,7 +30,8 @@ test('centered and bottom-aligned text selection follows the rendered text', asy
     )
     const selection = expectDefined(geometry.rects[0], `${textAlignVertical} selection rectangle`)
     expect(selection.y).toBeGreaterThan(textAlignVertical === 'BOTTOM' ? 80 : 35)
-    expect(selection.y + selection.height).toBeLessThanOrEqual(120)
+    // Within the box, to the half pixel: a line's metrics are fractional, the box's height whole.
+    expect(selection.y + selection.height).toBeLessThan(120.5)
     if (textAlignHorizontal === 'CENTER') expect(selection.x).toBeGreaterThan(20)
     if (textAlignHorizontal === 'RIGHT') expect(selection.x).toBeGreaterThan(40)
 

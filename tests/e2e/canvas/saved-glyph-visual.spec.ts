@@ -3,6 +3,7 @@ import type { Fill, StyleRun } from '@open-pencil/scene-graph'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import styledGlyphs from '#tests/fixtures/styled-saved-glyphs.json' with { type: 'json' }
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { fontNotice } from '#tests/helpers/fonts/notice'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -10,13 +11,11 @@ const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const SAVED_ONLY_FONT = 'Unavailable Visual Test Face'
 
 /**
- * The canvas with the scene's origin at its top left. A missing face's notice moves the canvas,
- * and the view pans to keep the drawing in place on screen, so the shot waits for the notice to
- * show or go as the scene's fonts say, then puts the view back.
+ * The canvas with the scene's origin at its top left, once the missing-face notice shows or goes
+ * as the scene's fonts say (`fontNotice`).
  */
 async function canvasAtOrigin(missingFace: boolean) {
-  const notice = editor.page.getByRole('button', { name: /unavailable or substituted/ })
-  await expect(notice).toHaveCount(missingFace ? 1 : 0)
+  await expect(fontNotice(editor.page)).toHaveCount(missingFace ? 1 : 0)
   await editor.canvas.setView({ panX: 0, panY: 0, zoom: 1 })
   await waitForSettledScene(editor.page)
   return editor.canvas.screenshotCanvasRegion()

@@ -89,6 +89,33 @@ export async function loadSceneFonts(page: Page, ids: string[]) {
   await waitForSettledScene(page)
 }
 
+/**
+ * Waits until the canvas has followed its area's size. It follows through a resize observer a
+ * frame after the area changes, as when the window resizes or a notice above it goes, and moves
+ * the view to keep the drawing in place, measures the editor's viewport, and sizes its pixels in
+ * that same step, rounding the area's edges to whole pixels as `sizeCanvas` does.
+ */
+export async function waitForCanvasToFitArea(page: Page) {
+  await page.waitForFunction(() => {
+    const area = document.querySelector<HTMLElement>('[data-test-id="canvas-area"]')
+    const canvas = document.querySelector<HTMLCanvasElement>(
+      '[data-test-id="scene-canvas-element"]'
+    )
+    const viewport = window.openPencil?.getStore?.().getViewportSize()
+    if (!area || !canvas || !viewport) return false
+    const box = area.getBoundingClientRect()
+    const width = Math.round(box.right) - Math.round(box.left)
+    const height = Math.round(box.bottom) - Math.round(box.top)
+    const dpr = window.devicePixelRatio || 1
+    return (
+      viewport.width === width &&
+      viewport.height === height &&
+      canvas.width === Math.round(width * dpr) &&
+      canvas.height === Math.round(height * dpr)
+    )
+  })
+}
+
 /** Shows the open page at `view`: its zoom, and where the canvas origin sits in the canvas. */
 export function showView(page: Page, view: ViewportTransform) {
   return page.evaluate((next) => {
