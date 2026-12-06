@@ -117,23 +117,31 @@ function segmentCharacters(node: CasedText, segment: TextCaseSegment): ShownChar
   // Casing each character on its own usually shows as many characters as casing the stretch
   // whole. Where it does not, the context that changed the count lies inside a letter and the
   // marks after it (a Turkish `I` with a combining dot lower-cases to `i`), so each such cluster
-  // is counted cased on its own, and its characters go to its first source character unless
-  // its own characters account for them.
+  // is cased on its own: the marks it ends with that casing leaves as they were keep their own
+  // source, and the rest of its characters go to its first source character.
   if (sources.reduce((count, source) => count + source.count, 0) !== whole.length) {
     for (const cluster of markClusters(sources)) {
       const first = cluster[0]
       const text = cluster.map(({ character }) => character).join('')
-      const count = Array.from(
+      const shown = Array.from(
         transformTextCase(
           text,
           segment.textCase,
           continuesWord(node.text, first.sourceIndex),
           segment.locale
         )
-      ).length
-      if (cluster.reduce((sum, source) => sum + source.count, 0) === count) continue
-      for (const source of cluster) source.count = 0
-      first.count = count
+      )
+      if (cluster.reduce((sum, source) => sum + source.count, 0) === shown.length) continue
+      let kept = 0
+      while (
+        kept < cluster.length - 1 &&
+        kept < shown.length - 1 &&
+        cluster[cluster.length - 1 - kept].character === shown[shown.length - 1 - kept]
+      ) {
+        kept++
+      }
+      for (const [i, source] of cluster.entries()) source.count = i < cluster.length - kept ? 0 : 1
+      first.count = shown.length - kept
     }
   }
   // Each source character takes its share of the whole, which holds every character's value in

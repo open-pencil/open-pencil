@@ -112,6 +112,18 @@ describe('text case in the text language', () => {
     ])
   })
 
+  test('keep the source of a mark that stays when casing drops another mark of its letter', () => {
+    const node = inLanguage('İ́x', 'LOWER', 'tr')
+    expect(shownText(node)).toBe('íx')
+    expect(shownCharacters(node)).toEqual([
+      { character: 'i', sourceIndex: 0 },
+      { character: '́', sourceIndex: 2 },
+      { character: 'x', sourceIndex: 3 }
+    ])
+    expect(shownTextSlice(node, 2, 3)).toBe('́')
+    expect(shownTextSlice(node, 0, 2)).toBe('i')
+  })
+
   test('case a text whose language tag is not valid as one without a language', () => {
     expect(shownText(inLanguage('file', 'UPPER', 'en_US'))).toBe('FILE')
     expect(shownText(inLanguage('file', 'UPPER', 'not a tag'))).toBe('FILE')
