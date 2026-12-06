@@ -49,7 +49,7 @@ export interface GeneratedImage {
   data: Uint8Array
 }
 
-/** Where `generate_image` sends a request, such as the person's ChatGPT plan. */
+/** Where `generate_image_with_chatgpt` sends a request, such as the person's ChatGPT plan. */
 export interface ImageGenerationProvider {
   generate(request: ImageGenerationRequest): Promise<GeneratedImage>
 }
@@ -61,7 +61,7 @@ export class ImageGenerationRefusedError extends Error {
 
 let provider: ImageGenerationProvider | null = null
 
-/** Sets where `generate_image` sends requests; `null` when there is nowhere to generate. */
+/** Sets where `generate_image_with_chatgpt` sends requests; `null` when there is nowhere to generate. */
 export function setImageGenerationProvider(next: ImageGenerationProvider | null): void {
   provider = next
 }
@@ -189,7 +189,7 @@ async function requestPicture(
 }
 
 export const imageGeneration = defineTool({
-  name: 'generate_image',
+  name: 'generate_image_with_chatgpt',
 
   description:
     'Generate an image with AI from a text prompt and place it: fill the layer named by id, ' +

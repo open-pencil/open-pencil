@@ -163,7 +163,7 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
     () => void refreshWebSearchProvider(designModelConnection.value ?? null),
     { immediate: true }
   )
-  // `generate_image` follows the Design model's ChatGPT sign-in, which Settings may change.
+  // `generate_image_with_chatgpt` follows the Design model's ChatGPT sign-in, which Settings may change.
   watch(
     () =>
       [

@@ -61,7 +61,7 @@ function rectangle(figma: FigmaAPI, width = 400, height = 200) {
 }
 
 function generate(figma: FigmaAPI, args: Record<string, unknown>) {
-  return getTool('generate_image').execute(figma, args)
+  return getTool('generate_image_with_chatgpt').execute(figma, args)
 }
 
 /** The layer the call created, which `createRectangle` appends last. */
@@ -69,7 +69,7 @@ function created(figma: FigmaAPI) {
   return expectDefined(figma.currentPage.children.at(-1), 'the created layer')
 }
 
-describe('generate_image tool', () => {
+describe('generate_image_with_chatgpt tool', () => {
   test('fills the target with the picture and returns it for the model', async () => {
     const { figma, requests } = setup()
     const target = rectangle(figma)

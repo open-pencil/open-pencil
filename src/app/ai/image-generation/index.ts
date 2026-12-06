@@ -25,7 +25,7 @@ export async function chatGPTSignIn(
 }
 
 /**
- * Where `generate_image` goes: the Design model's ChatGPT sign-in, when the Design model is a
+ * Where `generate_image_with_chatgpt` goes: the Design model's ChatGPT sign-in, when the Design model is a
  * ChatGPT model and its sign-in is still there; otherwise nowhere.
  */
 export async function imageGenerationProvider(
@@ -41,7 +41,7 @@ export async function imageGenerationProvider(
 
 let refresh = 0
 
-/** Points `generate_image` at the provider for the Design model's connection. */
+/** Points `generate_image_with_chatgpt` at the provider for the Design model's connection. */
 export async function refreshImageGenerationProvider(
   connection: Pick<AIModelConnection, 'id' | 'providerID'> | null,
   readCredential?: ReadCredential

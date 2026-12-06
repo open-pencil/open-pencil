@@ -18,11 +18,11 @@ const NOT_SET_UP = expect.stringContaining('not set up')
 
 afterEach(() => setImageGenerationProvider(null))
 
-/** What `generate_image` answers for a new layer, which no refusal of the arguments stops. */
+/** What `generate_image_with_chatgpt` answers for a new layer, which no refusal of the arguments stops. */
 async function answer(): Promise<unknown> {
   const tool = expectDefined(
-    ALL_TOOLS.find((def) => def.name === 'generate_image'),
-    'generate_image'
+    ALL_TOOLS.find((def) => def.name === 'generate_image_with_chatgpt'),
+    'generate_image_with_chatgpt'
   )
   return tool.execute(new FigmaAPI(new SceneGraph()), { prompt: 'A lighthouse' })
 }
@@ -60,7 +60,7 @@ describe('image generation provider', () => {
     expect(typeof provider?.generate).toBe('function')
   })
 
-  test("refresh points generate_image at the Design model's sign-in", async () => {
+  test("refresh points generate_image_with_chatgpt at the Design model's sign-in", async () => {
     await refreshImageGenerationProvider(null)
     expect(await answer()).toEqual({ error: NOT_SET_UP })
 

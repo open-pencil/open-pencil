@@ -78,13 +78,13 @@ export function imageGenerationState(
   return imageGenerationAvailability.value.get(connection.id) ?? null
 }
 
-/** Whether `generate_image` is turned on, wherever the person turned it on. */
+/** Whether `generate_image_with_chatgpt` is turned on, wherever the person turned it on. */
 export const imageGenerationEnabled: ComputedRef<boolean> = computed(() =>
-  isAIToolEnabled('generate_image', aiToolOverrides.value)
+  isAIToolEnabled('generate_image_with_chatgpt', aiToolOverrides.value)
 )
 
 export function setImageGenerationEnabled(enabled: boolean): void {
-  aiToolOverrides.value = { ...aiToolOverrides.value, generate_image: enabled }
+  aiToolOverrides.value = { ...aiToolOverrides.value, generate_image_with_chatgpt: enabled }
 }
 
 /** A profile generates with a paid sign-in and the tool turned on. */

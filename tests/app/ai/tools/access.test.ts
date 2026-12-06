@@ -67,15 +67,15 @@ test('a reused AI transport refreshes actual request tools for each message', as
     const first = await send()
     expect(first).not.toContain('convert_to_components')
     // Off until the person turns it on, since each picture spends the plan's image limits.
-    expect(first).not.toContain('generate_image')
+    expect(first).not.toContain('generate_image_with_chatgpt')
     aiToolOverrides.value = {
       convert_to_components: true,
       list_components: false,
-      generate_image: true
+      generate_image_with_chatgpt: true
     }
     const updated = await send()
     expect(updated).toContain('convert_to_components')
-    expect(updated).toContain('generate_image')
+    expect(updated).toContain('generate_image_with_chatgpt')
     expect(updated).not.toContain('list_components')
     expect(model.doStreamCalls).toHaveLength(2)
     // History remains valid even if an extended tool is now disabled.

@@ -142,10 +142,10 @@ export function createImageLayer(
   const parent = placement.parentId ? figma.getNodeById(placement.parentId) : null
   if (parent) {
     try {
-      prepareSlotInsertion(graphOf(figma), parent.id, 'generate_image')
+      prepareSlotInsertion(graphOf(figma), parent.id, 'generate_image_with_chatgpt')
       parent.appendChild(node)
     } catch (error) {
-      console.warn('generate_image: could not add the layer to its parent', error)
+      console.warn('generate_image_with_chatgpt: could not add the layer to its parent', error)
     }
   }
   node.x = placement.x ?? 0

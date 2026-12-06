@@ -61,18 +61,26 @@ describe('tool call display', () => {
     )
     // The prompt says more about a generation than the layer it fills.
     expect(
-      toolSummary(call({ type: 'tool-generate_image', input: { prompt: 'A lighthouse at dusk' } }))
+      toolSummary(
+        call({
+          type: 'tool-generate_image_with_chatgpt',
+          input: { prompt: 'A lighthouse at dusk' }
+        })
+      )
     ).toBe('A lighthouse at dusk')
     expect(
       toolSummary(
-        call({ type: 'tool-generate_image', input: { prompt: 'A lighthouse at dusk', id: '1:2' } })
+        call({
+          type: 'tool-generate_image_with_chatgpt',
+          input: { prompt: 'A lighthouse at dusk', id: '1:2' }
+        })
       )
     ).toBe('A lighthouse at dusk')
     // Nor does the name the model gives the new layer.
     expect(
       toolSummary(
         call({
-          type: 'tool-generate_image',
+          type: 'tool-generate_image_with_chatgpt',
           input: { prompt: 'A lighthouse at dusk', name: 'Hero' }
         })
       )
