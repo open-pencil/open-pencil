@@ -24,10 +24,10 @@ import { derivedMainAxisFitsParent } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
-import { sizeAutoResizingText } from './layout/text-auto-resize'
-import { measuringTextOf } from './layout/text-measurement'
+import { sizeAutoResizingText } from './layout/text/auto-resize'
+import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
-export { sizeAutoResizingText } from './layout/text-auto-resize'
+export { sizeAutoResizingText } from './layout/text/auto-resize'
 export {
   flowGaps,
   gapTick,
@@ -48,7 +48,7 @@ export {
   withTextBaselineMeasurer,
   type TextBaselineMeasurer,
   type TextMeasurer
-} from './layout/text-measurement'
+} from './layout/text/measurement'
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   connectorRoute,

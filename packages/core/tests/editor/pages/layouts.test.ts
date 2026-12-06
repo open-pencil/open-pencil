@@ -12,7 +12,7 @@ import {
   getTextMeasurer,
   measureTextForLayout,
   setTextMeasurer
-} from '#core/layout/text-measurement'
+} from '#core/layout/text/measurement'
 
 const initialMeasurer = getTextMeasurer()
 afterEach(() => setTextMeasurer(initialMeasurer))

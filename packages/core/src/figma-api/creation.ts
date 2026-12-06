@@ -7,7 +7,7 @@ import { slideRows } from '@open-pencil/scene-graph/slides'
 import type { InterfaceTheme } from '#core/constants'
 import { layerTheme, newLayerDefaults } from '#core/editor/shapes/defaults'
 import { createSVGNodes } from '#core/io/formats/svg'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { graphOf } from './graph'
 import type {

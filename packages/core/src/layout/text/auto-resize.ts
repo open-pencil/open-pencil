@@ -7,7 +7,7 @@ import {
   measureAutoWidthText,
   measureTextForLayout,
   measuringTextOf
-} from './text-measurement'
+} from './measurement'
 
 const WRAP_WIDTH_KEYS = ['minWidth', 'maxWidth'] as const satisfies readonly (keyof SceneNode)[]
 

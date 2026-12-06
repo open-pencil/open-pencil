@@ -14,7 +14,7 @@ import { isEmptyDocumentChange, type DocumentChange } from '#core/editor/history
 import { recordEdit } from '#core/editor/history/edit'
 import type { UndoChange } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
-import { isFixedSizeText, measuredFixedTextReach } from '#core/layout/text-auto-resize'
+import { isFixedSizeText, measuredFixedTextReach } from '#core/layout/text/auto-resize'
 
 /** One layer's fields a Scale edit changes, as it leaves them. */
 interface ScaledFields {

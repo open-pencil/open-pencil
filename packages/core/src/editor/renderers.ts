@@ -7,7 +7,7 @@ import {
   installTextMeasurer,
   textMeasuredGraph,
   type TextMeasurer
-} from '#core/layout/text-measurement'
+} from '#core/layout/text/measurement'
 import { TextEditor } from '#core/text/editor'
 import { installTextInkMeasurer } from '#core/text/ink'
 
