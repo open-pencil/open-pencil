@@ -9,6 +9,7 @@ import { repoPath } from '@open-pencil/test-support/paths'
 
 import {
   StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
   StorageRevisionConflictError
 } from '@/app/integrations/storage'
 import { createCloudStorageAdapter } from '@/app/integrations/storage/cloud/adapter'
@@ -451,6 +452,13 @@ describe('Cloud storage adapter', () => {
     server.moveToTrash(id)
     const save = storage.putDocument(id, new Uint8Array([1]), { name: 'Doc', updatedAt: '' })
     await expect(save).rejects.toBeInstanceOf(StorageDocumentInTrashError)
+  })
+
+  test('says when a document it opens is no longer stored', async () => {
+    const storage = adapter(cloudServer())
+    await expect(storage.getDocument(crypto.randomUUID())).rejects.toBeInstanceOf(
+      StorageDocumentNotFoundError
+    )
   })
 
   test('rejects bytes that do not match what the server stored', async () => {

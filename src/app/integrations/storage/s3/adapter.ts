@@ -8,6 +8,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import { isTauri } from '@/app/tauri/env'
 
+import { StorageDocumentNotFoundError } from '../errors'
 import {
   NAMESPACE_MARKER_BODY,
   STORAGE_DOCUMENTS_PREFIX,
@@ -204,7 +205,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           : undefined,
         signal
       )
-      if (!bytes) throw new Error(`Document not found: ${id}`)
+      if (!bytes) throw new StorageDocumentNotFoundError(`Document not found: ${id}`)
       // Buckets do not record which version a copy came from, so S3 documents are last-writer-wins.
       return { bytes, revision: null }
     },

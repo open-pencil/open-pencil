@@ -345,6 +345,26 @@ test.describe('a stored document in Recents', () => {
     )
   })
 
+  test('stays in Recents when the network drops while it opens', async ({ page }) => {
+    const objects = await memoryBucket(page)
+    objects.set(
+      `open_pencil_storage/canvases/${CANCELLED_ID}.fig`,
+      readFileSync(repoPath('tests/fixtures/gold-preview.fig'))
+    )
+    await page.route(
+      (url) => url.host === 's3.example.com' && url.pathname.endsWith(`/${CANCELLED_ID}.fig`),
+      (route) => route.abort('internetdisconnected')
+    )
+    await connectBucket(page)
+    const home = page.getByTestId('recent-files-home')
+    await home.getByRole('navigation').getByRole('button', { name: 'Recent', exact: true }).click()
+    const entry = home.getByRole('button', { name: /^Design, Cancelled design/ })
+
+    await entry.click()
+    await expect(home.getByRole('alert')).toBeVisible()
+    await expect(entry).toHaveCount(1)
+  })
+
   test('removes a recent entry when storage says its document is missing', async ({ page }) => {
     await memoryBucket(page)
     await connectBucket(page)
