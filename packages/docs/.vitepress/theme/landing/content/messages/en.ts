@@ -161,6 +161,18 @@ export const en: LandingMessages = {
       label: 'Now',
       entries: [
         {
+          title: 'Image and SVG generation',
+          detail: 'Pictures and icons, generated with Cloud credits.'
+        },
+        {
+          title: 'Figma fidelity',
+          detail: '.fig files that open, render, and save as they do in Figma.'
+        },
+        {
+          title: 'Presentation templates',
+          detail: 'Templates and themes for decks, and presenting live in a Cloud room.'
+        },
+        {
           title: 'Website import',
           detail: 'Pages from a URL drawn closer to the browser, at several window sizes.'
         }
@@ -170,6 +182,10 @@ export const en: LandingMessages = {
       label: 'Next',
       leads: [],
       entries: [
+        {
+          title: 'Agents that work like designers',
+          detail: 'Collect references, draft alternatives side by side, compare, and refine.'
+        },
         {
           title: 'Single sign-on',
           detail: 'OIDC and SSO for teams, with service accounts and webhooks.'

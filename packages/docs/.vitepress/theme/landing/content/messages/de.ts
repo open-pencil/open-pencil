@@ -163,6 +163,19 @@ export const de: LandingMessages = {
       label: 'Jetzt',
       entries: [
         {
+          title: 'Bilder und SVGs generieren',
+          detail: 'Bilder und Icons, erzeugt mit Cloud-Guthaben.'
+        },
+        {
+          title: 'Figma-Treue',
+          detail: '.fig-Dateien öffnen, rendern und speichern wie in Figma.'
+        },
+        {
+          title: 'Vorlagen für Präsentationen',
+          detail:
+            'Vorlagen und Themes für Präsentationen, und live in einem Cloud-Raum präsentieren.'
+        },
+        {
           title: 'Websites importieren',
           detail: 'Seiten aus einer URL näher am Browser, in mehreren Fenstergrößen.'
         }
@@ -172,6 +185,11 @@ export const de: LandingMessages = {
       label: 'Als Nächstes',
       leads: [],
       entries: [
+        {
+          title: 'Agenten, die wie Designer arbeiten',
+          detail:
+            'Referenzen sammeln, Varianten nebeneinander entwerfen, vergleichen und verfeinern.'
+        },
         {
           title: 'Single Sign-on',
           detail: 'OIDC und SSO für Teams, mit Dienstkonten und Webhooks.'

@@ -163,6 +163,19 @@ export const fr: LandingMessages = {
       label: 'En cours',
       entries: [
         {
+          title: 'Génération d’images et de SVG',
+          detail: 'Images et icônes générées avec les crédits Cloud.'
+        },
+        {
+          title: 'Fidélité à Figma',
+          detail: 'Des fichiers .fig qui s’ouvrent, s’affichent et s’enregistrent comme dans Figma.'
+        },
+        {
+          title: 'Modèles de présentation',
+          detail:
+            'Modèles et thèmes pour les présentations, et présentation en direct dans un salon Cloud.'
+        },
+        {
           title: 'Importer des sites web',
           detail:
             'Des pages ouvertes depuis une URL plus fidèles au navigateur, en plusieurs tailles de fenêtre.'
@@ -173,6 +186,10 @@ export const fr: LandingMessages = {
       label: 'Ensuite',
       leads: [],
       entries: [
+        {
+          title: 'Des agents qui travaillent comme des designers',
+          detail: 'Rassemblez des références, comparez des variantes côte à côte et affinez.'
+        },
         {
           title: 'Authentification unique',
           detail: 'OIDC et SSO pour les équipes, avec comptes de service et webhooks.'
