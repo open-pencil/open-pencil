@@ -6,6 +6,7 @@ pub mod announced;
 pub mod crash;
 pub mod env;
 pub mod frame;
+pub mod memory;
 pub mod opener;
 #[cfg(windows)]
 pub mod snap_layouts;

@@ -211,6 +211,11 @@ export class LayerThumbnails {
     for (const key of this.due) this.drawKey(key, findSource)
   }
 
+  /** Lets go of thumbnails drawn for layers nothing shows now; they are drawn again when asked. */
+  releaseIdle(): void {
+    this.idle.clear()
+  }
+
   dispose(): void {
     this.cancelScheduled()
     for (const stop of this.stops) stop()

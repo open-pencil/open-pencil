@@ -1,0 +1,2 @@
+- Adding a model while the Design agent's model can't run, such as Claude Code next to the placeholder that needs a key, now assigns the new model, so chat works right away.
+- An AI agent keeps working in its own chat's document when you switch tabs, instead of drawing in the document in front.
