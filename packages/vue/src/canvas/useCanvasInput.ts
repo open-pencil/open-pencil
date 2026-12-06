@@ -386,7 +386,7 @@ export function useCanvasInput(
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    if (e.pointerType !== 'mouse' || (e.button !== 0 && e.button !== 1)) return
     canvasRef.value?.setPointerCapture(e.pointerId)
   }
 
