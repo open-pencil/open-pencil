@@ -345,7 +345,11 @@ test('demo exposes component set assets', async ({ page }) => {
         id,
         type: node?.type,
         inSet: parent?.type === 'COMPONENT_SET',
-        variants: node?.type === 'COMPONENT_SET' ? node.childIds.length : 0
+        variants: node?.type === 'COMPONENT_SET' ? node.childIds.length : 0,
+        // The summary names the set's variant properties, so a set without any has none.
+        summarized:
+          node?.type === 'COMPONENT_SET' &&
+          node.componentPropertyDefinitions.some((definition) => definition.type === 'VARIANT')
       }
     })
   }, ids)
@@ -353,10 +357,13 @@ test('demo exposes component set assets', async ({ page }) => {
   expect(sets.length).toBeGreaterThan(0)
   expect(listed.filter((asset) => asset.inSet)).toEqual([])
   for (const set of sets) {
-    await expect(
-      rows.and(page.locator(`[data-asset-id="${set.id}"]`)).getByTestId('asset-variant-summary')
-    ).toContainText(`${set.variants} variants`)
+    const summary = rows
+      .and(page.locator(`[data-asset-id="${set.id}"]`))
+      .getByTestId('asset-variant-summary')
+    if (set.summarized) await expect(summary).toContainText(`${set.variants} variants`)
+    else await expect(summary).toHaveCount(0)
   }
+  expect(sets.some((set) => set.summarized)).toBe(true)
 
   canvas.assertNoErrors()
 })
