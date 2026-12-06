@@ -57,7 +57,7 @@ describe('variable mode undo', () => {
   test('undoing a collection removal puts it back in its place among the others', () => {
     const editor = createEditor()
     const ids = ['Theme', 'Density', 'Theme'].map((name) => editor.graph.createCollection(name).id)
-    const order = () => [...editor.graph.variableCollections.keys()]
+    const order = () => editor.getCollections().map((collection) => collection.id)
 
     editor.removeCollection(ids[0])
     expect(order()).toEqual(ids.slice(1))

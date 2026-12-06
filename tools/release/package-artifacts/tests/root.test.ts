@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 
 import { resolveWorkspaceRoot } from '#package-artifacts/workspace/root'
 
@@ -16,7 +16,7 @@ test('nearest workspace lockfile isolates nested worktrees from the parent check
       await writeFile(join(root, 'package.json'), JSON.stringify({ workspaces: ['tools/release'] }))
     }
     await writeFile(join(worktree, '.git'), 'gitdir: /not-needed-for-discovery')
-    expect(await resolveWorkspaceRoot(nested)).toBe(worktree)
+    expect(normalize(await resolveWorkspaceRoot(nested))).toBe(worktree)
     expect(await resolveWorkspaceRoot(nested, parent)).toBe(parent)
     await writeFile(join(nested, 'package.json'), JSON.stringify({ private: true }))
     await expect(resolveWorkspaceRoot(nested, '.')).rejects.toThrow('expected a workspace manifest')
