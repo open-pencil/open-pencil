@@ -56,9 +56,14 @@ export function useDocumentFontStatus() {
     fontResolver.state(fontFaceDemand(family, style)).state === 'loading'
 
   const { locale } = useLocale()
-  const status = computed(() => {
+  /** Every face the page lacks, loading or not: what a retry, or a font installed, works on. */
+  const fullStatus = computed(() => {
     void revision.value
-    const all = uses.status(fontManager, locale.value)
+    return uses.status(fontManager, locale.value)
+  })
+  /** What the notice shows: the faces still missing once their loads have settled. */
+  const status = computed(() => {
+    const all = fullStatus.value
     const issues = all.issues.flatMap((issue) => {
       if (fetching(issue)) return []
       const nodeIds = issue.nodeIds.filter((nodeId) => !held(nodeId))
@@ -79,7 +84,7 @@ export function useDocumentFontStatus() {
       if (fontManager.localAccessState() === 'prompt') {
         await requestLocalFontAccess().catch(() => [])
       }
-      const issues = status.value.issues
+      const issues = fullStatus.value.issues
       await Promise.all(
         issues.map(async ({ family, style }) => {
           fontManager.resetWebFontFailures(family, style)
@@ -112,13 +117,13 @@ export function useDocumentFontStatus() {
     }
     if (retryAgain) {
       retryAgain = false
-      if (status.value.issues.length > 0) await retry()
+      if (fullStatus.value.issues.length > 0) await retry()
     }
   }
 
   // A missing font installed while the document is open is loaded then, as a retry would.
   onInstalledFontsChanged(() => {
-    if (status.value.issues.length > 0) void retry()
+    if (fullStatus.value.issues.length > 0) void retry()
   })
 
   function selectAffectedNodes() {
