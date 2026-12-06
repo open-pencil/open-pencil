@@ -92,4 +92,37 @@ describe('createDefaultNode', () => {
     }
     expect(imported).toEqual(before)
   })
+
+  test('motion fields are owned per layer and later layers keep the defaults', () => {
+    const first = createDefaultNode(() => 'first', 'FRAME', { name: 'Named', x: 12 })
+    Reflect.set(first.keyframeTracks, 'opacity', 'track')
+    Reflect.set(first.motionPresets, 0, 'preset')
+
+    const later = createDefaultNode(() => 'later', 'FRAME')
+    expect(later.keyframeTracks).not.toBe(first.keyframeTracks)
+    expect(later.motionPresets).not.toBe(first.motionPresets)
+    expect(later.keyframeTracks).toEqual({})
+    expect(later.motionPresets).toEqual([])
+    expect(later.name).toBe('Frame')
+    expect(later.x).toBe(0)
+  })
+
+  test('a layer copied to another thread and back comes back as the same layer', () => {
+    const original = createDefaultNode(() => 'sent', 'TEXT', {
+      name: 'Label',
+      childIds: ['child'],
+      boundVariables: { width: 'variable' }
+    })
+    const received = structuredClone([original, createDefaultNode(() => 'other', 'FRAME')])[0]
+
+    const node = createDefaultNode(() => received.id, received.type, received)
+    expect(Object.keys(node)).toEqual(Object.keys(original))
+    expect(node).toEqual(original)
+    for (const key of ['strokes', 'effects', 'componentPropertyValues'] as const) {
+      expect(node[key], key).toBe(original[key])
+      expect(node[key], key).not.toBe(received[key])
+    }
+    expect(node.source.editedFields).toBe(original.source.editedFields)
+    expect(node.childIds).toBe(received.childIds)
+  })
 })
