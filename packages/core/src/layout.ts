@@ -24,9 +24,10 @@ import { derivedMainAxisFitsParent } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
-import { sizeAutoResizingText } from './layout/text-auto-resize'
+import { sizeAutoResizingText } from './layout/text/auto-resize'
+import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
-export { sizeAutoResizingText } from './layout/text-auto-resize'
+export { sizeAutoResizingText } from './layout/text/auto-resize'
 export {
   flowGaps,
   gapTick,
@@ -47,7 +48,7 @@ export {
   withTextBaselineMeasurer,
   type TextBaselineMeasurer,
   type TextMeasurer
-} from './layout/text-measurement'
+} from './layout/text/measurement'
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   connectorRoute,
@@ -72,7 +73,9 @@ import {
 import { fitShapeWithTextFrame } from './layout/shape-with-text'
 
 export function computeLayout(graph: SceneGraph, frameId: string): void {
-  graph.withLayoutMutations(() => computeLayoutInternal(graph, frameId))
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () => computeLayoutInternal(graph, frameId))
+  )
 }
 
 type SizeAlone = (child: SceneNode) => SceneNode
@@ -227,13 +230,15 @@ export function computeSubtreeLayouts(
   rootId: string,
   relaidInstances: ReadonlySet<string>
 ): void {
-  graph.withLayoutMutations(() => {
-    computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
-    if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () => {
       computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
-    }
-    routeShownConnectors(graph, rootId)
-  })
+      if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
+        computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
+      }
+      routeShownConnectors(graph, rootId)
+    })
+  )
 }
 
 /**

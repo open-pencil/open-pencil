@@ -5,8 +5,9 @@ import {
   autoWidthWrapWidth,
   getTextMeasurer,
   measureAutoWidthText,
-  measureTextForLayout
-} from './text-measurement'
+  measureTextForLayout,
+  measuringTextOf
+} from './measurement'
 
 const WRAP_WIDTH_KEYS = ['minWidth', 'maxWidth'] as const satisfies readonly (keyof SceneNode)[]
 
@@ -56,15 +57,26 @@ export function isFixedSizeText(node: SceneNode): boolean {
 }
 
 /** How far a fixed-size text's lines reach in its fonts; undefined while they cannot be measured. */
-export function measuredFixedTextReach(node: SceneNode): number | null | undefined {
-  const measured = isFixedSizeText(node) ? getTextMeasurer()?.(node, node.width) : null
+export function measuredFixedTextReach(
+  graph: SceneGraph,
+  node: SceneNode
+): number | null | undefined {
+  const measured = isFixedSizeText(node)
+    ? measuringTextOf(graph, () => getTextMeasurer()?.(node, node.width))
+    : null
   return measured ? measured.height || null : undefined
 }
 
+/** The size `changes` give `graph`'s text `node`, measured as that document's text. */
 export function textAutoResizeChanges(
+  graph: SceneGraph,
   node: SceneNode | undefined,
   changes: Partial<SceneNode>
 ): TextSizeChanges {
+  return measuringTextOf(graph, () => sizeChanges(node, changes))
+}
+
+function sizeChanges(node: SceneNode | undefined, changes: Partial<SceneNode>): TextSizeChanges {
   if (node?.type !== 'TEXT' || !hasTextAutoResizeChange(changes)) return {}
   // Path text is laid out along its path (derivedTextGlyphs on textPathBox),
   // not by paragraph auto-resize. Running the measurement here would null the
@@ -118,7 +130,7 @@ export function sizeAutoResizingText(
     if (node.type !== 'TEXT' || (wrappingOnly && node.textAutoResize !== 'HEIGHT')) continue
     // Wrapping text the source gave no width wraps at the width its content takes.
     const unsized = node.textAutoResize === 'HEIGHT' && node.width <= 0
-    const changes = textAutoResizeChanges(node, {
+    const changes = textAutoResizeChanges(graph, node, {
       textAutoResize: unsized ? 'WIDTH_AND_HEIGHT' : node.textAutoResize
     })
     const resized =

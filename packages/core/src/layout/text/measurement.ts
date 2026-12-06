@@ -1,4 +1,4 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
 import { lineStepPixels, paragraphSpacingAt } from '@open-pencil/scene-graph/text'
 
@@ -12,6 +12,27 @@ export type TextMeasurer = (
 
 let globalTextMeasurer: TextMeasurer | null = null
 let scopedTextMeasurer: TextMeasurer | null = null
+let measuredGraph: SceneGraph | null = null
+
+/**
+ * Runs `fn` measuring the text of `graph`, so a host measuring several documents measures a copy
+ * of a layer, as layout and text sizing make, in the document it came from. The scope is shared,
+ * so `fn` must be synchronous.
+ */
+export function measuringTextOf<T>(graph: SceneGraph, fn: () => T): T {
+  const previous = measuredGraph
+  measuredGraph = graph
+  try {
+    return fn()
+  } finally {
+    measuredGraph = previous
+  }
+}
+
+/** The document whose text is being measured, or null outside `measuringTextOf`. */
+export function textMeasuredGraph(): SceneGraph | null {
+  return measuredGraph
+}
 
 /** How far down a text's box its first baseline is drawn, or `undefined` where unknown. */
 export type TextBaselineMeasurer = (node: SceneNode) => number | undefined
