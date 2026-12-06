@@ -226,5 +226,6 @@ export function discardCanvasDrag(d: DragState, editor: Editor): void {
   discardDrawnPreview(d, editor)
   if (d.type === 'move') cancelMove(d, editor)
   else if (d.type === 'rotate' || d.type === 'rotate-selection') cancelRotationDrag(editor, d)
+  else if (d.type === 'marquee') editor.setMarquee(null)
   else cancelNodeEditDrag(d, editor)
 }
