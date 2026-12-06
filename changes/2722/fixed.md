@@ -1,1 +1,0 @@
-- Show a notification when the browser cannot finish an export to a file you picked.

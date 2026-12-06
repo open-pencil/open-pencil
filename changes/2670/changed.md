@@ -1,1 +1,0 @@
-- Generated Vue and React code uses the components a design's instances are, with their values as props, instead of copying their layers; with Tailwind, tokens from the theme are written as their utilities, such as `bg-primary` (#2670).
