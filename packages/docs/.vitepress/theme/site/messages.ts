@@ -217,7 +217,7 @@ const ru: SiteMessages = {
   githubStars: 'OpenPencil на GitHub, звёзд: {stars}',
   shortcuts: 'Сочетания клавиш',
   automatic: 'Автоматически',
-  supportBanner: 'OpenPencil независим и живёт на пожертвования.',
+  supportBanner: 'OpenPencil независим и существует на пожертвования.',
   supportLink: 'Поддержать проект',
   dismiss: 'Закрыть',
   donate: 'Поддержать'
