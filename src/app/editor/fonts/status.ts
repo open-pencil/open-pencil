@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { DocumentFontUses, fontFaceDemand, fontManager, fontResolver } from '@open-pencil/core/text'
@@ -87,8 +87,12 @@ export function useDocumentFontStatus() {
       const issues = fullStatus.value.issues
       await Promise.all(
         issues.map(async ({ family, style }) => {
+          const demand = fontFaceDemand(family, style)
+          // A face still loading settles first: resetting it now would show it missing while
+          // its load runs on.
+          if (fetching({ family, style })) await fontResolver.demand(demand)
           fontManager.resetWebFontFailures(family, style)
-          fontResolver.reset(`face:${family.trim().toLowerCase()}:${style.toLowerCase()}`)
+          fontResolver.reset(demand)
           await loadFont(family, style, '', preparation.signal)
         })
       )
@@ -121,10 +125,25 @@ export function useDocumentFontStatus() {
     }
   }
 
-  // A missing font installed while the document is open is loaded then, as a retry would.
-  onInstalledFontsChanged(() => {
+  // A missing font installed while the document is open is loaded then, as a retry would. A
+  // retry's own preparation would cut short another under way, such as a page switch, so a font
+  // installed meanwhile waits for that to finish.
+  let installedDuringPreparation = false
+  const retryInstalled = () => {
     if (fullStatus.value.issues.length > 0) void retry()
+  }
+  onInstalledFontsChanged(() => {
+    if (editor.state.preparation && !retrying.value) installedDuringPreparation = true
+    else retryInstalled()
   })
+  watch(
+    () => editor.state.preparation,
+    (preparation) => {
+      if (preparation || !installedDuringPreparation) return
+      installedDuringPreparation = false
+      retryInstalled()
+    }
+  )
 
   function selectAffectedNodes() {
     editor.select(status.value.issues.flatMap((issue) => issue.nodeIds))
