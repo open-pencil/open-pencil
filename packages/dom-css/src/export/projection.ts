@@ -2,10 +2,8 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readIcon } from '@open-pencil/scene-graph/icons'
-import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import { trimsPath } from '@open-pencil/scene-graph/motion'
-import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
@@ -18,6 +16,7 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
+import { attrsForNode, tagNameForNode } from './layer-element'
 import {
   animatableDrawing,
   animateElement,
@@ -45,9 +44,6 @@ import {
   textElementContent,
   uniformLetterSpacing
 } from './text'
-
-const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
-const IMAGE_SOURCE_URL_KEY = 'image-source-url'
 
 /**
  * Draws a vector-shaped layer as an inline `<svg>` element sized to the layer, from the
@@ -344,37 +340,6 @@ function styleFromTextNode(
   addTextCase(style, node)
   addTextLines(style, node)
   return style
-}
-
-function imageSourceURL(node: SceneNode): string | undefined {
-  return node.pluginData.find(
-    (entry) => entry.pluginId === DOM_CSS_PLUGIN_ID && entry.key === IMAGE_SOURCE_URL_KEY
-  )?.value
-}
-
-function attrsForNode(
-  graph: SceneGraph,
-  node: SceneNode,
-  includeSourceIds: boolean
-): Record<string, string> {
-  const attrs: Record<string, string> = includeSourceIds
-    ? { 'data-open-pencil-node-id': node.id }
-    : {}
-  const sourceURL = imageSourceURL(node)
-  if (sourceURL) attrs.src = sourceURL
-  const fill = node.fills.at(0)
-  if (fill?.type !== 'IMAGE' || !fill.imageHash || shaderOfPaint(node, fill)) return attrs
-  const bytes = graph.images.get(fill.imageHash)
-  if (!bytes) return attrs
-  return { ...attrs, src: imageDataURL(bytes) }
-}
-
-function tagNameForNode(node: SceneNode): string {
-  if (node.type === 'SECTION') return 'section'
-  const fill = node.fills.at(0)
-  const image = fill?.type === 'IMAGE' && !shaderOfPaint(node, fill)
-  if ((image || imageSourceURL(node)) && node.childIds.length === 0) return 'img'
-  return 'div'
 }
 
 interface ProjectionContext {
