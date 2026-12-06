@@ -1,0 +1,1 @@
+- Right-to-left text lands on its intended anchor when importing or pasting an SVG, including SVGs with stylesheets.
