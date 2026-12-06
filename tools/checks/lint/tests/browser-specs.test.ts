@@ -31,6 +31,8 @@ describe('@open-pencil/structure/browser-specs-use-fixtures', () => {
             'export const watch = (abort: () => void) => setTimeout(abort, 1000)',
           'tests/e2e/timer-shadowed.spec.ts':
             'export const run = (abort: () => void) => new Promise<void>((done) => { const watch = (done: () => void) => globalThis.setTimeout(done, 1000); watch(abort); done() })',
+          'tests/e2e/timer-local-watchdog.spec.ts':
+            'export const ready = (start: Promise<void>, abort: () => void) => new Promise<void>((resolve) => { setTimeout(abort, 1000); void start.then(resolve) })',
           'tests/e2e/timer-alias.spec.ts':
             'export const settle = () => new Promise((resolve) => { const complete = resolve; setTimeout(complete, 100) })',
           'tests/e2e/timer-named.spec.ts':

@@ -346,25 +346,75 @@ function isSetTimeout(callee: TSESTree.Expression): boolean {
   )
 }
 
+type FunctionNode =
+  | TSESTree.ArrowFunctionExpression
+  | TSESTree.FunctionExpression
+  | TSESTree.FunctionDeclaration
+
+function isFunction(node: TSESTree.Node | null | undefined): node is FunctionNode {
+  return (
+    node?.type === 'ArrowFunctionExpression' ||
+    node?.type === 'FunctionExpression' ||
+    node?.type === 'FunctionDeclaration'
+  )
+}
+
 /** The function `node` runs in directly, past blocks and expressions but not nested functions. */
-function enclosingFunction(node: TSESTree.Node): TSESTree.Node | undefined {
+function enclosingFunction(node: TSESTree.Node): FunctionNode | undefined {
   for (let current = node.parent; current; current = current.parent) {
-    if (
-      current.type === 'ArrowFunctionExpression' ||
-      current.type === 'FunctionExpression' ||
-      current.type === 'FunctionDeclaration'
-    ) {
-      return current
-    }
+    if (isFunction(current)) return current
   }
   return undefined
 }
 
+/** Whether `node` calls one of `names`, anywhere inside it. */
+function callsAny(node: TSESTree.Node, names: ReadonlySet<string>): boolean {
+  if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+    if (names.has(node.callee.name)) return true
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'parent') continue
+    const children: unknown[] = Array.isArray(value) ? value : [value]
+    for (const child of children) {
+      if (isNode(child) && callsAny(child, names)) return true
+    }
+  }
+  return false
+}
+
+function isNode(value: unknown): value is TSESTree.Node {
+  return typeof value === 'object' && value !== null && 'type' in value
+}
+
 /**
- * A delayed timer a `new Promise` executor starts itself, which settles the promise after the
- * delay however the executor passes it its resolver: `setTimeout(resolve, ms)`, an arrow, an
- * alias, or a named function. A zero-delay yield is allowed, and so is a timer started in any
- * other function, such as a watchdog.
+ * The names that settle the promise a `new Promise` executor makes: its parameters, the constants
+ * it names them by, and the functions it declares that call them.
+ */
+function promiseSettlers(executor: FunctionNode): Set<string> {
+  const settlers = new Set<string>()
+  for (const param of executor.params) if (param.type === 'Identifier') settlers.add(param.name)
+  if (executor.body.type !== 'BlockStatement') return settlers
+  for (const statement of executor.body.body) {
+    if (statement.type === 'FunctionDeclaration' && statement.id) {
+      if (callsAny(statement.body, settlers)) settlers.add(statement.id.name)
+    } else if (statement.type === 'VariableDeclaration') {
+      for (const { id, init } of statement.declarations) {
+        if (id.type !== 'Identifier' || !init) continue
+        const settles =
+          (init.type === 'Identifier' && settlers.has(init.name)) ||
+          (isFunction(init) && callsAny(init.body, settlers))
+        if (settles) settlers.add(id.name)
+      }
+    }
+  }
+  return settlers
+}
+
+/**
+ * A delayed timer a `new Promise` executor starts itself to settle its promise, however it
+ * reaches the resolver: `setTimeout(resolve, ms)`, an arrow, an alias, or a function the executor
+ * declares. A zero-delay yield is allowed, and so is a timer that settles nothing, such as a
+ * watchdog, or that another function starts.
  */
 function isPromiseSleep(node: TSESTree.CallExpression): boolean {
   if (!isSetTimeout(node.callee)) return false
@@ -372,12 +422,19 @@ function isPromiseSleep(node: TSESTree.CallExpression): boolean {
   if (!callback || !delay || (delay.type === 'Literal' && delay.value === 0)) return false
   const executor = enclosingFunction(node)
   const created = executor?.parent
-  return (
-    created?.type === 'NewExpression' &&
-    created.callee.type === 'Identifier' &&
-    created.callee.name === 'Promise' &&
-    created.arguments[0] === executor
-  )
+  if (
+    !executor ||
+    created?.type !== 'NewExpression' ||
+    created.callee.type !== 'Identifier' ||
+    created.callee.name !== 'Promise' ||
+    created.arguments[0] !== executor
+  ) {
+    return false
+  }
+  const settlers = promiseSettlers(executor)
+  return callback.type === 'Identifier'
+    ? settlers.has(callback.name)
+    : isFunction(callback) && callsAny(callback.body, settlers)
 }
 
 /**
