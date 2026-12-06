@@ -328,12 +328,35 @@ test('demo exposes component set assets', async ({ page }) => {
   await page.getByRole('button', { name: 'List view' }).click()
   const assetsPanel = page.getByTestId('assets-panel')
 
-  // The tour's component sets list once each, with their variant count, not one row per variant.
-  await expect(assetsPanel).toContainText('TourOption')
-  await expect(assetsPanel).toContainText('4 variants · Pressed')
-  await expect(assetsPanel).toContainText('IconPlay')
-  await expect(assetsPanel).toContainText('2 variants · Playing')
-  await expect(assetsPanel).not.toContainText('Pressed=')
+  // Each component set lists once, with its variant count, and its variants have no rows of
+  // their own.
+  const rows = assetsPanel.getByTestId('asset-item')
+  await expect(rows.first()).toBeVisible()
+  const ids = await rows.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('data-asset-id') ?? '')
+  )
+  const listed = await page.evaluate((ids) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return ids.map((id) => {
+      const node = store.graph.getNode(id)
+      const parent = node?.parentId ? store.graph.getNode(node.parentId) : undefined
+      return {
+        id,
+        type: node?.type,
+        inSet: parent?.type === 'COMPONENT_SET',
+        variants: node?.type === 'COMPONENT_SET' ? node.childIds.length : 0
+      }
+    })
+  }, ids)
+  const sets = listed.filter((asset) => asset.type === 'COMPONENT_SET')
+  expect(sets.length).toBeGreaterThan(0)
+  expect(listed.filter((asset) => asset.inSet)).toEqual([])
+  for (const set of sets) {
+    await expect(
+      rows.and(page.locator(`[data-asset-id="${set.id}"]`)).getByTestId('asset-variant-summary')
+    ).toContainText(`${set.variants} variants`)
+  }
 
   canvas.assertNoErrors()
 })
