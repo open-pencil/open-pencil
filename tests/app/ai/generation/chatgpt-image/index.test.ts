@@ -6,7 +6,10 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { imageGenerationProvider, refreshImageGenerationProvider } from '@/app/ai/image-generation'
+import {
+  imageGenerationProvider,
+  refreshImageGenerationProvider
+} from '@/app/ai/generation/chatgpt-image'
 import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { CHATGPT_CODEX_BASE_URL } from '@/app/ai/providers/chatgpt/fetch'
 

@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { providerKind } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { profileGeneratesImages } from '@/app/ai/image-generation/availability'
+import { profileGeneratesImages } from '@/app/ai/generation/chatgpt-image/availability'
 import {
   aiModelSettings,
   designModelProfiles,

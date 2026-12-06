@@ -11,7 +11,7 @@ import {
   profileGeneratesImages,
   refreshImageGenerationAvailability,
   setImageGenerationEnabled
-} from '@/app/ai/image-generation/availability'
+} from '@/app/ai/generation/chatgpt-image/availability'
 import { aiModelSettings, setModelConnectionAPIKey } from '@/app/ai/models'
 import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'

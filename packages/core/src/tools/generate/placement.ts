@@ -1,5 +1,3 @@
-import { slotScope } from '@open-pencil/scene-graph/slots'
-
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
@@ -8,44 +6,12 @@ import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { imageTarget } from '#core/tools/image-target'
 import { boundedRasterScale } from '#core/tools/vector/export'
 
-/** The proportions a new layer can take; the backend draws each as a recognisable shape. */
-export const IMAGE_ASPECT_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16'] as const
-export type ImageAspectRatio = (typeof IMAGE_ASPECT_RATIOS)[number]
-
-const RATIO: Record<ImageAspectRatio, number> = {
-  '1:1': 1,
-  '3:2': 3 / 2,
-  '2:3': 2 / 3,
-  '4:3': 4 / 3,
-  '3:4': 3 / 4,
-  '16:9': 16 / 9,
-  '9:16': 9 / 16
-}
+import { ratioOf, type ImageAspectRatio } from './aspect'
 
 /** A reference's longest edge, which keeps five of them small enough to send. */
 const REFERENCE_EDGE = 768
 /** The longest edge of the copy the model sees. */
 const PREVIEW_EDGE = 1280
-
-/**
- * The ratio nearest to a layer's proportions. Distances are compared as logarithms, so a
- * layer twice as wide as tall is as far from 1:1 as one twice as tall as wide.
- */
-export function nearestAspectRatio(width: number, height: number): ImageAspectRatio {
-  const log = Math.log(width / height)
-  return IMAGE_ASPECT_RATIOS.reduce((best, ratio) =>
-    Math.abs(Math.log(RATIO[ratio]) - log) < Math.abs(Math.log(RATIO[best]) - log) ? ratio : best
-  )
-}
-
-/** The line that ends a prompt; the backend reads the picture's proportions from it. */
-export function aspectRatioLine(ratio: ImageAspectRatio): string {
-  const value = RATIO[ratio]
-  let shape = 'portrait (vertical)'
-  if (value === 1) shape = 'square'
-  else if (value > 1) shape = 'landscape (horizontal)'
-  return `Aspect ratio: ${ratio}, ${shape} canvas.`
-}
 
 /**
  * The layer as the PNG the backend takes as a reference. Throws for a layer that is missing
@@ -98,18 +64,6 @@ export function targetPosition(node: FigmaNodeProxy): TargetPosition {
   let page = node
   while (page.parent && page.parent.type !== 'DOCUMENT') page = page.parent
   return { x, y, width: node.width, height: node.height, pageId: page.id }
-}
-
-const LOCKED_PARENT = 'New parent is an instance or is inside of an instance'
-
-/**
- * Why a new layer cannot go under `parentId`, or null when it can. Read alone, so a refused
- * parent costs no request and changes nothing.
- */
-export function parentProblem(figma: FigmaAPI, parentId: string): string | null {
-  const parent = figma.getNodeById(parentId)
-  if (!parent) return `Parent "${parentId}" not found`
-  return slotScope(graphOf(figma), parent.id).kind === 'locked' ? LOCKED_PARENT : null
 }
 
 function imageFill(figma: FigmaAPI, data: Uint8Array) {
@@ -187,8 +141,9 @@ export function layerSize(
   width?: number,
   height?: number
 ): { width: number; height: number } {
+  const value = ratioOf(ratio)
   if (width !== undefined && height !== undefined) return { width, height }
-  if (width !== undefined) return { width, height: Math.round(width / RATIO[ratio]) }
-  if (height !== undefined) return { width: Math.round(height * RATIO[ratio]), height }
+  if (width !== undefined) return { width, height: Math.round(width / value) }
+  if (height !== undefined) return { width: Math.round(height * value), height }
   return picture
 }

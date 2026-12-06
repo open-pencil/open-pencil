@@ -87,25 +87,15 @@ export {
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export {
-  IMAGE_ASPECT_RATIOS,
-  ImageGenerationRefusedError,
-  MAX_IMAGE_PROMPT_LENGTH,
-  MAX_IMAGE_REFERENCES,
-  MAX_REFERENCE_BYTES,
-  setImageGenerationProvider,
-  type GeneratedImage,
-  type ImageAspectRatio,
-  type ImageGenerationProvider,
-  type ImageGenerationReference,
-  type ImageGenerationRequest,
-  type ImageGenerationResult
-} from './image-generation'
-export {
   GenerationRefusedError,
   MAX_GENERATION_PROMPT_LENGTH,
   setImageGenerator,
+  setImageGenerationProvider,
   setVectorGenerator,
   type AspectRatio,
+  type ImageGenerationProvider,
+  type ImageGenerationReference,
+  type ImageGenerationRequest,
   type ImageGenerator,
   type VectorGenerator
 } from './generate'

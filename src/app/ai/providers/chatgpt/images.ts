@@ -3,7 +3,7 @@ import * as v from 'valibot'
 
 import { MAX_IMAGE_FETCH_BYTES } from '@open-pencil/core/figma-api'
 import {
-  ImageGenerationRefusedError,
+  GenerationRefusedError,
   type ImageGenerationProvider,
   type ImageGenerationRequest
 } from '@open-pencil/core/tools'
@@ -95,7 +95,7 @@ export function chatGPTImageGeneration(
         ? parseChatGPTCredential((await options.store.load()) ?? '')
         : null
       if ((stored?.plan ?? credential.plan) === FREE_PLAN) {
-        throw new ImageGenerationRefusedError(
+        throw new GenerationRefusedError(
           'ChatGPT image generation needs a paid ChatGPT plan (Plus, Pro, or Business).'
         )
       }
@@ -128,15 +128,15 @@ export function chatGPTImageGeneration(
       } catch (error) {
         // The signed fetch throws this when the sign-in can no longer be refreshed.
         if (error instanceof ChatGPTSignInExpiredError)
-          throw new ImageGenerationRefusedError(SIGN_IN_EXPIRED)
+          throw new GenerationRefusedError(SIGN_IN_EXPIRED)
         throw error
       }
-      if (response.status === 401) throw new ImageGenerationRefusedError(SIGN_IN_EXPIRED)
+      if (response.status === 401) throw new GenerationRefusedError(SIGN_IN_EXPIRED)
       if (response.status >= 400 && response.status < 500) {
-        throw new ImageGenerationRefusedError(await refusalMessage(response))
+        throw new GenerationRefusedError(await refusalMessage(response))
       }
       if (!response.ok) throw new Error(`Image generation failed (HTTP ${response.status})`)
-      return { data: await pictureIn(response) }
+      return pictureIn(response)
     }
   }
 }

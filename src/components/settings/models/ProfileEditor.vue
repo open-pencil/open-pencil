@@ -5,7 +5,7 @@ import type { AIProviderID } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useCodingAgentSetup, usePiSetup } from '@/app/ai/agents/setup/use'
-import { imageGenerationState } from '@/app/ai/image-generation/availability'
+import { imageGenerationState } from '@/app/ai/generation/chatgpt-image/availability'
 import { modelConnection } from '@/app/ai/models'
 import { useModelProfileFeedback } from '@/app/ai/models/settings/profile-editor/feedback'
 import { useProfileSignIn } from '@/app/ai/models/settings/profile-editor/sign-in'

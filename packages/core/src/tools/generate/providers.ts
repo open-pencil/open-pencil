@@ -47,6 +47,40 @@ export function currentVectorGenerator(): VectorGenerator | null {
   return vectorGenerator
 }
 
+/** One reference picture the backend edits with: a layer, as a PNG. */
+export interface ImageGenerationReference {
+  data: Uint8Array
+  mediaType: 'image/png'
+}
+
+export interface ImageGenerationRequest {
+  /** Ends with the aspect line; the backend reads the picture's proportions from it. */
+  prompt: string
+  background: 'auto' | 'opaque' | 'transparent'
+  /** Empty generates from the prompt alone; any edits with them. */
+  references: ImageGenerationReference[]
+}
+
+/**
+ * Where `generate_image_with_chatgpt` sends a request, such as the person's ChatGPT plan. A
+ * provider that will not answer throws `GenerationRefusedError` with the reason to pass on.
+ */
+export interface ImageGenerationProvider {
+  /** The picture as the service returned it: a PNG. */
+  generate(request: ImageGenerationRequest): Promise<Uint8Array>
+}
+
+let imageGenerationProvider: ImageGenerationProvider | null = null
+
+/** Sets where `generate_image_with_chatgpt` sends requests; `null` when there is nowhere to generate. */
+export function setImageGenerationProvider(next: ImageGenerationProvider | null): void {
+  imageGenerationProvider = next
+}
+
+export function currentImageGenerationProvider(): ImageGenerationProvider | null {
+  return imageGenerationProvider
+}
+
 /** What the model is told when a generation fails: a refusal's reason, or that it failed. */
 export function generationFailure(error: unknown, what: string): { error: string } {
   if (error instanceof GenerationRefusedError) return { error: error.message }

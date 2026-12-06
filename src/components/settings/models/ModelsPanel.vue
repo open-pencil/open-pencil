@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, onUnmounted, useTemplateRef } from 'vue'
 
-import { vTestId } from '@open-pencil/vue/testing'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { vTestId } from '@open-pencil/vue/testing'
 
-import { profileGeneratesImages } from '@/app/ai/image-generation/availability'
+import { profileGeneratesImages } from '@/app/ai/generation/chatgpt-image/availability'
 import type { AIModelCapability, AIModelProfile } from '@/app/ai/models'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import {

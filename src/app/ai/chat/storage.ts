@@ -3,9 +3,9 @@ import { computed, ref, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 
-import { refreshImageGenerationProvider } from '@/app/ai/image-generation'
-import { refreshImageGenerationAvailability } from '@/app/ai/image-generation/availability'
 import { refreshGenerators } from '@/app/ai/generation'
+import { refreshImageGenerationProvider } from '@/app/ai/generation/chatgpt-image'
+import { refreshImageGenerationAvailability } from '@/app/ai/generation/chatgpt-image/availability'
 import {
   aiModelSettings,
   designCustomAPIType,

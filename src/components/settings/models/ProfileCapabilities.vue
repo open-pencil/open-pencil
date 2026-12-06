@@ -8,7 +8,7 @@ import {
   imageGenerationEnabled,
   setImageGenerationEnabled,
   type ImageGenerationAvailability
-} from '@/app/ai/image-generation/availability'
+} from '@/app/ai/generation/chatgpt-image/availability'
 import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models'
 import type { AgentOptionControl } from '@/app/ai/models/settings/profile-editor/selection'
 import { thinkingLevelOptions as buildThinkingLevelOptions } from '@/app/ai/models/thinking'

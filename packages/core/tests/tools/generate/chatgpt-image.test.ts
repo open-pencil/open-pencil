@@ -5,9 +5,8 @@ import { fromUint8Array, toUint8Array } from 'js-base64'
 
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
-  ImageGenerationRefusedError,
+  GenerationRefusedError,
   setImageGenerationProvider,
-  type GeneratedImage,
   type ImageGenerationRequest
 } from '@open-pencil/core/tools'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -42,7 +41,7 @@ function result(value: unknown): Result {
 afterEach(() => setImageGenerationProvider(null))
 
 /** A graph, its API, and a provider that records requests and answers `generate`. */
-function setup(generate: () => Promise<GeneratedImage> = async () => ({ data: PNG })) {
+function setup(generate: () => Promise<Uint8Array> = async () => PNG) {
   const { graph, figma } = setupToolTest()
   const requests: ImageGenerationRequest[] = []
   setImageGenerationProvider({
@@ -182,9 +181,7 @@ describe('generate_image_with_chatgpt tool', () => {
     const target = rectangle(figma)
 
     const problem = result(await generate(figma, { prompt: 'A lighthouse', id: text.id }))
-    expect(problem.error).toEqual(
-      expect.stringContaining('is not a suitable image target')
-    )
+    expect(problem.error).toEqual(expect.stringContaining('is not a suitable image target'))
 
     const missing = result(
       await generate(figma, { prompt: 'A lighthouse', id: target.id, reference_ids: ['0:404'] })
@@ -208,7 +205,12 @@ describe('generate_image_with_chatgpt tool', () => {
     ).toThrow()
 
     const parent = result(await generate(figma, { prompt: 'A lighthouse', parent_id: '0:404' }))
-    expect(parent.error).toBe('Parent "0:404" not found')
+    expect(parent.error).toBe('Parent 0:404 not found')
+
+    const textParent = result(await generate(figma, { prompt: 'A lighthouse', parent_id: text.id }))
+    expect(textParent.error).toBe(
+      `Parent ${text.id} (TEXT) cannot hold layers; use a frame, group, or page`
+    )
 
     expect(requests).toEqual([])
     expect(figma.currentPage.children.map((node) => node.id)).toEqual([
@@ -245,7 +247,7 @@ describe('generate_image_with_chatgpt tool', () => {
 
   test("passes a provider's refusal on, and hides any other failure's details", async () => {
     const refusal = setup(async () => {
-      throw new ImageGenerationRefusedError('Your plan does not include image generation.')
+      throw new GenerationRefusedError('Your plan does not include image generation.')
     })
     expect(await generate(refusal.figma, { prompt: 'A lighthouse' })).toEqual({
       error: 'Your plan does not include image generation.'
@@ -268,7 +270,7 @@ describe('generate_image_with_chatgpt tool', () => {
     setImageGenerationProvider({
       async generate() {
         target.remove()
-        return { data: PNG }
+        return PNG
       }
     })
 
@@ -292,7 +294,7 @@ describe('generate_image_with_chatgpt tool', () => {
     setImageGenerationProvider({
       async generate() {
         parent.remove()
-        return { data: PNG }
+        return PNG
       }
     })
 
@@ -316,7 +318,7 @@ describe('generate_image_with_chatgpt tool', () => {
   })
 
   test('refuses a picture that is not a PNG, storing nothing', async () => {
-    const { graph, figma } = setup(async () => ({ data: GIF }))
+    const { graph, figma } = setup(async () => GIF)
     const before = graph.nodes.size
 
     const refused = result(await generate(figma, { prompt: 'A lighthouse' }))

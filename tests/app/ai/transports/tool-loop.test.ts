@@ -16,8 +16,8 @@ import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
 import {
   imageGenerationAvailability,
   setImageGenerationEnabled
-} from '@/app/ai/image-generation/availability'
-import { imageGenerationOffNote } from '@/app/ai/image-generation/prompt'
+} from '@/app/ai/generation/chatgpt-image/availability'
+import { imageGenerationOffNote } from '@/app/ai/generation/chatgpt-image/prompt'
 import { aiModelSettings } from '@/app/ai/models'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'

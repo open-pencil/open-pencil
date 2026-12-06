@@ -1,29 +1,31 @@
 import { fromUint8Array } from 'js-base64'
-import { errorMessage } from '@open-pencil/std/errors'
 import * as v from 'valibot'
 
 import { imageMimeType, imageSize } from '@open-pencil/scene-graph/images'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
-import { defineTool, layoutLength, nodeIdInputSchema, positionInputs } from '#core/tools/schema'
 import { imageTarget } from '#core/tools/image-target'
+import { parentRefusal } from '#core/tools/parent-refusal'
+import { defineTool, layoutLength, nodeIdInputSchema, positionInputs } from '#core/tools/schema'
 
+import { aspectRatioLine, closestAspectRatio, IMAGE_ASPECT_RATIOS } from './aspect'
 import {
-  aspectRatioLine,
   createImageLayer,
   exportReference,
-  IMAGE_ASPECT_RATIOS,
   layerSize,
   modelPreview,
-  nearestAspectRatio,
-  parentProblem,
   placeGeneratedImage,
   type PlacedLayer,
   targetPosition
-} from './place'
-
-export { IMAGE_ASPECT_RATIOS, type ImageAspectRatio } from './place'
+} from './placement'
+import {
+  currentImageGenerationProvider,
+  generationFailure,
+  type ImageGenerationReference,
+  type ImageGenerationRequest
+} from './providers'
 
 /** The references the backend takes in one request. */
 export const MAX_IMAGE_REFERENCES = 5
@@ -31,41 +33,6 @@ export const MAX_IMAGE_REFERENCES = 5
 export const MAX_REFERENCE_BYTES = 8 * 1024 * 1024
 /** The longest prompt the model may write. */
 export const MAX_IMAGE_PROMPT_LENGTH = 4_000
-
-export interface ImageGenerationReference {
-  data: Uint8Array
-  mediaType: 'image/png'
-}
-
-export interface ImageGenerationRequest {
-  /** Ends with the aspect line; the backend reads the picture's proportions from it. */
-  prompt: string
-  background: 'auto' | 'opaque' | 'transparent'
-  /** Empty generates from the prompt alone; any edits with them. */
-  references: ImageGenerationReference[]
-}
-
-/** The picture a provider made, as the service returned it. */
-export interface GeneratedImage {
-  data: Uint8Array
-}
-
-/** Where `generate_image_with_chatgpt` sends a request, such as the person's ChatGPT plan. */
-export interface ImageGenerationProvider {
-  generate(request: ImageGenerationRequest): Promise<GeneratedImage>
-}
-
-/** A generation the provider refused for a reason the model should pass on to the person. */
-export class ImageGenerationRefusedError extends Error {
-  override readonly name = 'ImageGenerationRefusedError'
-}
-
-let provider: ImageGenerationProvider | null = null
-
-/** Sets where `generate_image_with_chatgpt` sends requests; `null` when there is nowhere to generate. */
-export function setImageGenerationProvider(next: ImageGenerationProvider | null): void {
-  provider = next
-}
 
 export interface ImageGenerationResult {
   id: string
@@ -85,7 +52,6 @@ export interface ImageGenerationResult {
 const NOT_SET_UP =
   'Image generation is not set up. Ask the user to sign in to ChatGPT with a paid plan ' +
   'and to use a ChatGPT model as the Design model.'
-const COULD_NOT_GENERATE = 'The image could not be generated.'
 
 const imageGenerationInputSchema = v.strictObject({
   prompt: v.pipe(
@@ -134,12 +100,15 @@ type ImageGenerationArgs = v.InferOutput<typeof imageGenerationInputSchema>
 type Refusal = { error: string }
 
 /** Why the call cannot start, or null; a refused call requests nothing. */
-function startingProblem(figma: FigmaAPI, { id, parent_id: parentId }: ImageGenerationArgs) {
+function startingProblem(
+  figma: FigmaAPI,
+  { id, parent_id: parentId }: ImageGenerationArgs
+): string | null {
   if (id) {
     const target = imageTarget(figma, id)
-    if ('failed' in target) return target.failed.error
+    return 'failed' in target ? target.failed.error : null
   }
-  return parentId ? parentProblem(figma, parentId) : null
+  return parentRefusal(figma, parentId ?? figma.currentPage.id, 'generate_image_with_chatgpt')
 }
 
 /** The references as PNGs, within the byte limit, or the error that stops the call. */
@@ -168,26 +137,30 @@ async function exportReferences(
   return { references }
 }
 
-/** The provider's picture, or the error the model gets; a failure keeps its details out of the chat. */
+/**
+ * The provider's picture and its size, or the error the model gets. A failure keeps its
+ * details out of the chat.
+ */
 async function requestPicture(
   figma: FigmaAPI,
   request: ImageGenerationRequest
-): Promise<{ picture: GeneratedImage; size: { width: number; height: number } } | Refusal> {
+): Promise<{ data: Uint8Array; size: { width: number; height: number } } | Refusal> {
+  const provider = currentImageGenerationProvider()
   if (!provider) return { error: NOT_SET_UP }
+  let data: Uint8Array
   try {
-    const picture = await graphOf(figma).waitOutsideEdit(provider.generate(request))
-    const size = imageSize(picture.data)
-    if (size && imageMimeType(picture.data) === 'image/png') return { picture, size }
+    data = await graphOf(figma).waitOutsideEdit(provider.generate(request))
   } catch (error) {
-    if (error instanceof ImageGenerationRefusedError) return { error: error.message }
-    console.warn('Image generation failed', error)
-    return { error: COULD_NOT_GENERATE }
+    return generationFailure(error, 'image')
   }
-  console.warn('Image generation returned no PNG')
-  return { error: COULD_NOT_GENERATE }
+  const size = imageSize(data)
+  if (!size || imageMimeType(data) !== 'image/png') {
+    return generationFailure(new Error('The service returned no PNG'), 'image')
+  }
+  return { data, size }
 }
 
-export const imageGeneration = defineTool({
+export const chatGPTImageGeneration = defineTool({
   name: 'generate_image_with_chatgpt',
 
   description:
@@ -224,7 +197,9 @@ export const imageGeneration = defineTool({
     // Read before the request, so the picture can land where the target was if it goes.
     const target = id ? figma.getNodeById(id) : null
     const position = target ? targetPosition(target) : null
-    const ratio = position ? nearestAspectRatio(position.width, position.height) : aspectRatio
+    const ratio = position
+      ? (closestAspectRatio(position.width, position.height, IMAGE_ASPECT_RATIOS) ?? '1:1')
+      : aspectRatio
 
     const exported = await exportReferences(figma, referenceIds)
     if ('error' in exported) return exported
@@ -234,12 +209,12 @@ export const imageGeneration = defineTool({
       references: exported.references
     })
     if ('error' in generated) return generated
-    const { picture, size } = generated
+    const { data, size } = generated
 
     const sizeAsked = layerSize(size, ratio, width, height)
     const placed: PlacedLayer = position
-      ? placeGeneratedImage(figma, picture.data, { id: target?.id ?? '', ...position })
-      : createImageLayer(figma, picture.data, sizeAsked, { parentId, x, y, name })
+      ? placeGeneratedImage(figma, data, { id: target?.id ?? '', ...position })
+      : createImageLayer(figma, data, sizeAsked, { parentId, x, y, name })
     const preview = await modelPreview(figma, placed.id, position ?? sizeAsked)
 
     const result: ImageGenerationResult = {
@@ -248,8 +223,8 @@ export const imageGeneration = defineTool({
       width: size.width,
       height: size.height,
       mimeType: 'image/png',
-      base64: fromUint8Array(preview ?? picture.data),
-      byteLength: picture.data.byteLength,
+      base64: fromUint8Array(preview ?? data),
+      byteLength: data.byteLength,
       placement: placed.placement
     }
     return result

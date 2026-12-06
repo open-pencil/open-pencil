@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { encode, fromUint8Array, toUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
-import { ImageGenerationRefusedError } from '@open-pencil/core/tools'
+import { GenerationRefusedError } from '@open-pencil/core/tools'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 
 import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
@@ -50,7 +50,7 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
   try {
     await promise
   } catch (error) {
-    if (error instanceof ImageGenerationRefusedError) return error.message
+    if (error instanceof GenerationRefusedError) return error.message
     throw error
   }
   throw new Error('Expected the provider to refuse')
@@ -62,7 +62,7 @@ async function failure(promise: Promise<unknown>): Promise<Error> {
     await promise
   } catch (error) {
     expect(error).toBeInstanceOf(Error)
-    expect(error).not.toBeInstanceOf(ImageGenerationRefusedError)
+    expect(error).not.toBeInstanceOf(GenerationRefusedError)
     return error as Error
   }
   throw new Error('Expected the provider to fail')
@@ -80,7 +80,7 @@ describe('ChatGPT image generation', () => {
       REQUEST
     )
 
-    expect(picture).toEqual({ data: PNG })
+    expect(picture).toEqual(PNG)
     expect(sent).toHaveLength(1)
     expect(sent[0]?.url).toBe(GENERATIONS)
     expect(bodyOf(sent[0])).toEqual({
@@ -171,7 +171,7 @@ describe('ChatGPT image generation', () => {
     }).generate(REQUEST)
 
     expect(upgraded.sent.map((sent) => sent.url)).toEqual([GENERATIONS])
-    expect(picture.data).toEqual(PNG)
+    expect(picture).toEqual(PNG)
   })
 
   test("passes the backend's reason on, and names the status when it says nothing", async () => {
