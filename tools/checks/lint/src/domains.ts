@@ -1,6 +1,7 @@
 import { noHandRolledColor, noHardcodedColorConstants } from '#lint/rules/data/color.ts'
 import { noHandRolledDataURLRule } from '#lint/rules/data/data-url.ts'
 import { noProviderIdChecks } from '#lint/rules/data/provider-kind.ts'
+import { noHandRolledStdHelpers } from '#lint/rules/data/std-helpers.ts'
 import {
   noDirectGraphEmitterSubscriptions,
   noDirectOpenPencilBrowserStore,
@@ -29,6 +30,7 @@ import {
   noViteHotOutsideReload
 } from '#lint/rules/runtime.ts'
 import {
+  browserSpecsUseFixtures,
   componentNamespaceCasing,
   noComponentRootSiblingFolder,
   noFlatKiwiModules,
@@ -80,6 +82,7 @@ export const domains = {
   data: {
     'no-hand-rolled-color': noHandRolledColor,
     'no-hand-rolled-data-url': noHandRolledDataURLRule,
+    'no-hand-rolled-std-helpers': noHandRolledStdHelpers,
     'no-hardcoded-color-constants': noHardcodedColorConstants,
     'no-provider-id-checks': noProviderIdChecks
   },
@@ -105,6 +108,7 @@ export const domains = {
     'no-vue-self-package': noVueSelfPackageImports
   },
   structure: {
+    'browser-specs-use-fixtures': browserSpecsUseFixtures,
     'component-namespace-casing': componentNamespaceCasing,
     'no-component-root-sibling-folder': noComponentRootSiblingFolder,
     'no-flat-kiwi-modules': noFlatKiwiModules,

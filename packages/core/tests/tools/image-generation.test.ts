@@ -159,6 +159,23 @@ describe('generate_image_with_chatgpt tool', () => {
     expect(placed.byteLength).toBe(PNG.length)
   })
 
+  test("refuses a library's own layer before generating", async () => {
+    const { graph, figma, requests } = setup()
+    const target = rectangle(figma)
+    graph.updateNode(target.id, {
+      librarySource: {
+        identity: { libraryId: 'design-system', assetKey: 'hero', revisionId: 'r1' },
+        sourceNodeId: 'source',
+        readOnly: true
+      }
+    })
+
+    const refused = result(await generate(figma, { prompt: 'A lighthouse', id: target.id }))
+
+    expect(refused.error).toEqual(expect.stringContaining('belongs to library design-system'))
+    expect(requests).toEqual([])
+  })
+
   test('refuses an unsuitable target, a missing reference, an empty export, and a sixth reference before generating', async () => {
     const { figma, requests } = setup()
     const text = figma.createText()
@@ -166,7 +183,7 @@ describe('generate_image_with_chatgpt tool', () => {
 
     const problem = result(await generate(figma, { prompt: 'A lighthouse', id: text.id }))
     expect(problem.error).toEqual(
-      expect.stringContaining('is not a suitable generated image target')
+      expect.stringContaining('is not a suitable image target')
     )
 
     const missing = result(

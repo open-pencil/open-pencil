@@ -1,6 +1,7 @@
 import { isUndefined, mapValues, omitBy } from 'es-toolkit'
 
 import { es, jsx, type SyntaxNode } from '@open-pencil/emit'
+import { isRecord } from '@open-pencil/std/records'
 
 /** A paint, effect, or variable helper call inside a prop value, such as `solid("#FF0000")`. */
 export class HelperCall {
@@ -44,10 +45,6 @@ export function helperCall(helper: string, ...args: (JSXValue | undefined)[]): H
   )
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /**
  * Plain scene data, such as a paint with no helper, as a prop value. Throws on values JSX
  * cannot write back, such as binary data.
@@ -61,6 +58,35 @@ export function plainValue(value: unknown): JSXValue {
     return mapValues(omitBy(value, isUndefined), (item) => plainValue(item))
   }
   throw new TypeError(`Cannot write a ${typeof value} value as JSX`)
+}
+
+/**
+ * The value a prop's expression evaluates to, its helper calls run through `helpers`: what an
+ * element takes at render. Undefined for a value that names a declaration, such as a variable
+ * `defineVars` declared, which only the JSX it is written in has.
+ */
+export function evaluatedValue(
+  value: JSXValue,
+  helpers: Readonly<Partial<Record<string, (...args: never[]) => unknown>>>
+): unknown {
+  if (value instanceof Reference) return undefined
+  if (value instanceof HelperCall) {
+    const args = value.args.map((arg) => evaluatedValue(arg, helpers))
+    if (args.includes(undefined)) return undefined
+    const helper = helpers[value.helper]
+    return helper ? (helper as (...args: unknown[]) => unknown)(...args) : undefined
+  }
+  if (Array.isArray(value)) {
+    const items = value.map((item) => evaluatedValue(item, helpers))
+    return items.includes(undefined) ? undefined : items
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value).flatMap(([key, item]) =>
+      item === undefined ? [] : [[key, evaluatedValue(item, helpers)] as const]
+    )
+    return entries.some(([, item]) => item === undefined) ? undefined : Object.fromEntries(entries)
+  }
+  return value
 }
 
 /** The expression for a value, printed through the emit builders. */

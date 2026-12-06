@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { layerRotates } from '@open-pencil/scene-graph/generated'
+import { DECK_TYPES, layerRotates } from '@open-pencil/scene-graph/generated'
 import Matrix from '@open-pencil/scene-graph/matrix'
 
 import { drawSelectionLabels } from '#core/canvas/labels/selection'
@@ -106,6 +106,9 @@ function drawSingleSelection(
   } else if (isPathText) {
     drawTextPathSelection(r, canvas, node, rotation, graph, editing, preview)
     if (!editing) drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
+  } else if (DECK_TYPES.has(node.type)) {
+    // The deck sizes and places its slides, so they have no handles to drag.
+    drawNodeOutline(r, canvas, node, rotation, graph, preview)
   } else {
     drawNodeSelection(r, canvas, node, rotation, graph, preview, !overlays.scaleTool)
     drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
@@ -150,7 +153,8 @@ export function drawSelection(
     .filter((id) => id !== nodeEditId)
     .map((id) => graph.getNode(id))
     .filter((n): n is SceneNode => n !== undefined)
-  if (nodes.length === 0) return
+  // An empty selection draws nothing, and the deck places its slides, so they have no bounds box.
+  if (nodes.every((node) => DECK_TYPES.has(node.type))) return
   drawGroupBounds(r, canvas, nodes, graph, preview, !overlays.scaleTool)
 
   drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
@@ -165,16 +169,19 @@ function withNodeBounds(
   draw: (x1: number, y1: number, x2: number, y2: number) => void,
   preview?: RotationPreview | null
 ): void {
-  const worldMatrix = createSceneGeometry(
+  const geometry = createSceneGeometry(
     graph,
-    preview ?? { nodeId: node.id, angle: rotation }
-  ).worldMatrix(node)
+    preview ?? { nodeId: node.id, angle: rotation },
+    r.chromeMotion
+  )
+  // The box the layer is drawn as, an open timeline's size included.
+  const drawn = geometry.node(node)
 
   canvas.save()
   canvas.translate(r.panX, r.panY)
   canvas.scale(r.zoom, r.zoom)
-  canvas.concat(worldMatrix)
-  draw(0, 0, node.width, node.height)
+  canvas.concat(geometry.worldMatrix(node))
+  draw(0, 0, drawn.width, drawn.height)
 
   canvas.restore()
 }

@@ -3,6 +3,7 @@ import type { FontFaceData, RemoteFontSource, ResolveFontResult } from 'unifont'
 
 import { parseFontStyle } from '@open-pencil/scene-graph/font-style'
 import { minOf } from '@open-pencil/std/arrays'
+import { toError } from '@open-pencil/std/errors'
 
 import { IS_BROWSER } from '#core/constants'
 import {
@@ -111,6 +112,37 @@ function faceWeights(weight: FontFaceData['weight']): number[] {
   return STANDARD_WEIGHTS.filter((value) => value >= min && value <= max)
 }
 
+/**
+ * Where a font file lives, as far as telling one provider's files from a page's own: its origin
+ * and first path segment, as `https://cdn.jsdelivr.net/fontsource` tells Fontsource's files from
+ * other packages on the same CDN.
+ */
+function fontFileHome(url: string): string | null {
+  if (!URL.canParse(url)) return null
+  const { origin, pathname } = new URL(url)
+  return `${origin}/${pathname.split('/')[1] ?? ''}`
+}
+
+/** Where a provider's answer for a family serves its files. */
+function fileHomesOf(result: ResolveFontResult): Set<string> {
+  const homes = new Set<string>()
+  for (const font of result.fonts) {
+    for (const source of font.src) {
+      const home = isRemoteFontSource(source) ? fontFileHome(source.url) : null
+      if (home) homes.add(home)
+    }
+  }
+  return homes
+}
+
+/** A family as the first enabled provider that serves it answers: its faces and file homes. */
+interface ProviderFamily {
+  faces: FamilyFace[]
+  fileHomes: Set<string>
+}
+
+const NO_PROVIDER_FAMILY: ProviderFamily = { faces: [], fileHomes: new Set() }
+
 function familyFacesOf(result: ResolveFontResult): FamilyFace[] {
   const faces = new Map<string, FamilyFace>()
   for (const font of result.fonts) {
@@ -148,6 +180,33 @@ function facesForCharacters(result: ResolveFontResult, characters: string): Font
   return covering.length > 0 ? covering : result.fonts.slice(0, 1)
 }
 
+/** The subsets Google serves as one file each, which a text in their script downloads whole. */
+const LANGUAGE_FILE_SUBSETS: ReadonlySet<string> = new Set([...DEFAULT_WEB_FONT_SUBSETS, 'arabic'])
+
+/**
+ * The faces of `result` that are such a file: a named subset with its `unicode-range`. CJK comes
+ * in numbered shards instead, a hundred or more, and a whole static file has no range at all.
+ */
+function languageFiles(result: ResolveFontResult): ResolveFontResult {
+  return {
+    ...result,
+    fonts: result.fonts.filter(
+      (face) =>
+        face.unicodeRange !== undefined && LANGUAGE_FILE_SUBSETS.has(String(face.meta?.subset))
+    )
+  }
+}
+
+/** The characters among `characters` that none of `files` holds. */
+function charactersOutside(files: ResolveFontResult, characters: string): string {
+  return Array.from(characters)
+    .filter((character) => {
+      const codePoint = character.codePointAt(0) ?? 0
+      return !files.fonts.some((face) => inUnicodeRange(face.unicodeRange ?? [], codePoint))
+    })
+    .join('')
+}
+
 function resolvedRemoteFaces(
   result: ResolveFontResult,
   characters: string
@@ -182,7 +241,7 @@ function waitForFontOperation<T>(operation: Promise<T>, signal?: AbortSignal): P
       try {
         signal.throwIfAborted()
       } catch (error) {
-        reject(error instanceof Error ? error : new Error(String(error)))
+        reject(toError(error))
       }
     }
     signal.addEventListener('abort', abort, { once: true })
@@ -194,7 +253,7 @@ function waitForFontOperation<T>(operation: Promise<T>, signal?: AbortSignal): P
       },
       (error: unknown) => {
         signal.removeEventListener('abort', abort)
-        reject(error instanceof Error ? error : new Error(String(error)))
+        reject(toError(error))
         return undefined
       }
     )
@@ -212,7 +271,7 @@ export class WebFontResolver {
   )
   private unifontPromises = new Map<WebFontProviderId, Promise<WebUnifont>>()
   private familiesCache = new Map<WebFontProviderId, string[]>()
-  private facesCache = new Map<string, Promise<FamilyFace[]>>()
+  private familyCache = new Map<string, Promise<ProviderFamily>>()
   private familiesPromises = new Map<WebFontProviderId, Promise<string[]>>()
   private failedFonts = new Set<string>()
   private fontPromises = new Map<string, Promise<ArrayBuffer[]>>()
@@ -222,7 +281,7 @@ export class WebFontResolver {
   setEnabled(settings: Partial<Record<WebFontProviderId, boolean>>): void {
     this.enabled = new Set(WEB_FONT_PROVIDER_IDS.filter((provider) => settings[provider] === true))
     this.failedFonts.clear()
-    this.facesCache.clear()
+    this.familyCache.clear()
   }
 
   setRemoteFetch(fetcher: WebFontFetch | null): void {
@@ -230,7 +289,7 @@ export class WebFontResolver {
     this.unifontPromises.clear()
     this.familiesPromises.clear()
     this.familiesCache.clear()
-    this.facesCache.clear()
+    this.familyCache.clear()
     this.failedFonts.clear()
   }
 
@@ -257,17 +316,31 @@ export class WebFontResolver {
    * provider does. Asking a provider for every weight in both slants returns only the faces it
    * has, without downloading them.
    */
-  familyFaces(family: string): Promise<FamilyFace[]> {
-    let faces = this.facesCache.get(family)
-    if (!faces) {
-      faces = this.loadFamilyFaces(family)
-      this.facesCache.set(family, faces)
-    }
-    return faces
+  async familyFaces(family: string): Promise<FamilyFace[]> {
+    return (await this.providerFamily(family)).faces
   }
 
-  private async loadFamilyFaces(family: string): Promise<FamilyFace[]> {
-    if (typeof fetch === 'undefined' || (IS_BROWSER && !this.remoteFetch)) return []
+  /**
+   * Whether `url` is one of a family's files as an enabled provider serves it: a page that loads a
+   * font from Google Fonts loads the same family the editor fetches from there, while a file the
+   * page serves itself may be another design under the same name.
+   */
+  async servesFontFile(family: string, url: string): Promise<boolean> {
+    const home = fontFileHome(url)
+    return home !== null && (await this.providerFamily(family)).fileHomes.has(home)
+  }
+
+  private providerFamily(family: string): Promise<ProviderFamily> {
+    let answer = this.familyCache.get(family)
+    if (!answer) {
+      answer = this.loadProviderFamily(family)
+      this.familyCache.set(family, answer)
+    }
+    return answer
+  }
+
+  private async loadProviderFamily(family: string): Promise<ProviderFamily> {
+    if (typeof fetch === 'undefined' || (IS_BROWSER && !this.remoteFetch)) return NO_PROVIDER_FAMILY
     for (const provider of this.enabledProviders()) {
       try {
         const unifont = await this.unifont(provider)
@@ -279,13 +352,13 @@ export class WebFontResolver {
           })
         )
         const faces = familyFacesOf(result)
-        if (faces.length > 0) return faces
+        if (faces.length > 0) return { faces, fileHomes: fileHomesOf(result) }
       } catch (error) {
         // The next provider may serve the family.
         console.warn(`[fonts] ${provider} could not list the faces of ${family}:`, error)
       }
     }
-    return []
+    return NO_PROVIDER_FAMILY
   }
 
   async listFamilies(provider: WebFontProviderId): Promise<string[]> {
@@ -409,7 +482,9 @@ export class WebFontResolver {
     try {
       const unifont = await this.unifont(provider)
       const listedFamilies = await this.withFetchProxy(() => unifont.listFonts())
-      const families = listedFamilies ? uniq(listedFamilies).sort((a, b) => a.localeCompare(b)) : []
+      const families = listedFamilies
+        ? uniq(listedFamilies).sort((a, b) => a.localeCompare(b, 'en'))
+        : []
       this.familiesCache.set(provider, families)
       return families
     } catch {
@@ -474,15 +549,31 @@ export class WebFontResolver {
         subsets: webFontSubsetsForText(characters),
         variableAxis
       }
-      if (provider === 'google' && characters) {
-        options.options = { google: { experimental: { glyphs: [characters] } } }
-      }
-      const result = await this.withFetchProxy<ResolveFontResult>(
-        () => unifont.resolveFont(family, options),
-        signal
-      )
+      const resolve = (request: WebFontResolveOptions) =>
+        this.withFetchProxy<ResolveFontResult>(() => unifont.resolveFont(family, request), signal)
+      const result = await resolve(options)
       signal?.throwIfAborted()
-      const faces = resolvedRemoteFaces(result, characters)
+      let faces = resolvedRemoteFaces(result, characters)
+      if (provider === 'google' && characters) {
+        // A language file keeps the font's features, which a file Google cuts to some characters
+        // drops, so Google cuts one only for the characters no language file holds.
+        const files = languageFiles(result)
+        const cutCharacters = charactersOutside(files, characters)
+        const held = Array.from(characters)
+          .filter((character) => !cutCharacters.includes(character))
+          .join('')
+        const cut = cutCharacters
+          ? await resolve({
+              ...options,
+              options: { google: { experimental: { glyphs: [cutCharacters] } } }
+            })
+          : null
+        signal?.throwIfAborted()
+        faces = [
+          ...(held ? resolvedRemoteFaces(files, held) : []),
+          ...(cut ? resolvedRemoteFaces(cut, cutCharacters) : [])
+        ]
+      }
       const buffers = await Promise.all(
         faces.map(async ({ source, init }) => {
           const response = await this.fetchRemote(source.url, { ...init, signal })

@@ -6,14 +6,14 @@ import { emptyBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviou
 
 import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
 
-const STATES = ['Default', 'Focus', 'Disabled', 'Invalid']
+const STATES = ['Default', 'Hover', 'Focus', 'Disabled', 'Invalid']
 
 /**
  * A checkbox as the shadcn/ui kit draws one, and a form holding one drawn `shown`. Without
  * `drawsDisabled`, its State property has no Disabled value, as when a set draws disabled on a
  * property of its own.
  */
-function form(shown: string, { drawsDisabled = true } = {}) {
+function form(shown: string, { drawsDisabled = true, drawsFocus = true } = {}) {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   const set = graph.createNode('COMPONENT_SET', pageId, {
@@ -40,7 +40,8 @@ function form(shown: string, { drawsDisabled = true } = {}) {
       states: {
         propertyId: 'state',
         rest: 'Default',
-        focus: 'Focus',
+        hover: 'Hover',
+        focus: drawsFocus ? 'Focus' : undefined,
         disabled: drawsDisabled ? 'Disabled' : undefined,
         invalid: 'Invalid'
       }
@@ -75,6 +76,21 @@ describe('preview island states', () => {
     const { current, shows } = form('Default')
     current.focused = true
     expect(shows()).toBe('Focus')
+  })
+
+  test('a focused control keeps showing focus under the pointer', () => {
+    const { current, shows } = form('Default')
+    current.hovered = true
+    expect(shows()).toBe('Hover')
+    current.focused = true
+    expect(shows()).toBe('Focus')
+  })
+
+  test('a focused control without a focus value still shows hover', () => {
+    const { current, shows } = form('Default', { drawsFocus: false })
+    current.focused = true
+    current.hovered = true
+    expect(shows()).toBe('Hover')
   })
 
   test('disabled elsewhere, the states property still shows invalid, and never focus', () => {

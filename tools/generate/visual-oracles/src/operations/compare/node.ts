@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util'
 
 import { $ } from 'bun'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { withOffscreenRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { importClipboardNodes } from '@open-pencil/core/clipboard'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
@@ -133,19 +133,11 @@ async function renderOurs(html: string) {
   }
 
   const ck = await getCanvasKit()
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) throw new Error('Failed to create CanvasKit surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  renderer.viewportWidth = 1
-  renderer.viewportHeight = 1
-  renderer.dpr = 1
-
-  const data = renderNodesToImage(ck, renderer, graph, pageId, createdIds, {
-    scale,
-    format: 'PNG'
+  const data = await withOffscreenRenderer(ck, async (renderer) => {
+    renderer.viewportWidth = 1
+    renderer.viewportHeight = 1
+    return renderNodesToImage(ck, renderer, graph, pageId, createdIds, { scale, format: 'PNG' })
   })
-
-  surface.delete()
   if (!data) throw new Error('Render produced no image')
   await Bun.write(oursPath, data)
   console.log(`   → ${oursPath}`)
@@ -237,15 +229,15 @@ async function diff() {
 
   console.log(`   → ${diffPath}`)
   console.log(
-    `   ${diffPixels.toLocaleString()} different pixels (${pct.toFixed(2)}% of ${total.toLocaleString()})`
+    `   ${diffPixels.toLocaleString('en-US')} different pixels (${pct.toFixed(2)}% of ${total.toLocaleString('en-US')})`
   )
   console.log(
-    `   ${fuzzPixels.toLocaleString()} different pixels with ${opts.fuzz} fuzz (${fuzzPct.toFixed(2)}%)`
+    `   ${fuzzPixels.toLocaleString('en-US')} different pixels with ${opts.fuzz} fuzz (${fuzzPct.toFixed(2)}%)`
   )
   console.log(`   RMSE ${rmse}`)
   if (alphaMetrics) {
     console.log(
-      `   Alpha AE ${alphaMetrics.differentPixels.toLocaleString()} pixels (${alphaMetrics.differentPercent.toFixed(2)}%)`
+      `   Alpha AE ${alphaMetrics.differentPixels.toLocaleString('en-US')} pixels (${alphaMetrics.differentPercent.toFixed(2)}%)`
     )
   }
   console.log(`   Metrics → ${metricsPath}`)

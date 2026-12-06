@@ -4,8 +4,9 @@ import { detectPlatform } from '@tanstack/hotkeys'
 import { Window } from 'happy-dom'
 import { defineComponent, h } from 'vue'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import { createDocumentGraph, createEditor, type Editor } from '@open-pencil/core'
 import type { VectorNetwork } from '@open-pencil/scene-graph'
+import { slideRows } from '@open-pencil/scene-graph/slides'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
 import { provideEditor } from '#vue/editor/context'
@@ -123,6 +124,18 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('RECTANGLE')
     editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
     press('KeyP')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('Shift+S adds a slide in a deck and picks the Section tool in a design', () => {
+    const editor = mountKeyboard()
+    press('KeyS', { key: 'S', shiftKey: true })
+    expect(editor.state.activeTool).toBe('SECTION')
+    editor.setTool('SELECT')
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const before = slideRows(editor.graph, editor.state.currentPageId).flat().length
+    expect(press('KeyS', { key: 'S', shiftKey: true })).toBe(true)
+    expect(slideRows(editor.graph, editor.state.currentPageId).flat()).toHaveLength(before + 1)
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
@@ -379,6 +392,28 @@ describe('useEditorKeyboard', () => {
     press('KeyP')
     press('Space', { key: ' ' }, 'keyup')
     expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('leaves keys pressed in a focused scroll area to it', () => {
+    const editor = mountKeyboard()
+    const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)
+    editor.select([rect])
+    const code = dom.document.createElement('pre')
+    code.setAttribute('data-scroll-region', '')
+    code.tabIndex = 0
+    dom.document.body.appendChild(code)
+    code.focus()
+    for (const [codeName, key] of [
+      ['ArrowRight', 'ArrowRight'],
+      ['Delete', 'Delete']
+    ]) {
+      code.dispatchEvent(
+        new dom.KeyboardEvent('keydown', { code: codeName, key, bubbles: true, cancelable: true })
+      )
+    }
+    expect(editor.graph.getNode(rect)?.x).toBe(0)
+    expect(editor.graph.getNode(rect)).toBeDefined()
+    code.remove()
   })
 
   test('arrow keys move nothing in a preview', () => {

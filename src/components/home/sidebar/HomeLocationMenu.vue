@@ -11,7 +11,7 @@ import {
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { useCloudMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import AppSkeleton from '@/components/ui/feedback/AppSkeleton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
@@ -54,7 +54,7 @@ const emit = defineEmits<{
 
 const ui = homeLocationMenu()
 const menuUI = menu()
-const t = useCloudMessages()
+const t = useMessages('cloud/editor')
 const current = computed(() => {
   if (active.kind === 'recent') return t.value.homeRecent
   if (active.kind === 'shared') return t.value.homeSharedWithYou
@@ -75,7 +75,7 @@ const isActive = (location: HomeLocation) =>
       <icon-lucide-database v-else-if="active.kind === 'storage'" :class="ui.icon()" />
       <icon-lucide-layers v-else :class="ui.icon()" />
       <span :class="ui.label()">{{ current }}</span>
-      <icon-lucide-chevrons-up-down :class="ui.chevron()" />
+      <icon-lucide-chevron-down :class="ui.chevron()" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent

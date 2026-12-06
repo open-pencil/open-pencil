@@ -8,14 +8,17 @@ import {
   scaleRoots,
   snapshotScale
 } from '@open-pencil/scene-graph/scaling'
+import type { UndoSide } from '@open-pencil/scene-graph/undo'
 
+import { isEmptyDocumentChange, type DocumentChange } from '#core/editor/history/document-change'
+import { recordEdit } from '#core/editor/history/edit'
+import type { UndoChange } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
-import { isFixedSizeText, measuredFixedTextReach } from '#core/layout/text-auto-resize'
+import { isFixedSizeText, measuredFixedTextReach } from '#core/layout/text/auto-resize'
 
-/** One layer's fields a Scale edit changed: as they were, and as it left them. */
+/** One layer's fields a Scale edit changes, as it leaves them. */
 interface ScaledFields {
   id: string
-  before: Partial<SceneNode>
   after: Partial<SceneNode>
 }
 
@@ -40,7 +43,8 @@ function placeReach(
   const current = node.derivedTextHeight
   const rescaled = current === null ? null : current * ratio
   const next =
-    measuredFixedTextReach(node) ?? (current === reach[opposite] ? reach[side] : rescaled)
+    measuredFixedTextReach(ctx.graph, node) ??
+    (current === reach[opposite] ? reach[side] : rescaled)
   if (next !== current) ctx.graph.updateNode(id, { derivedTextHeight: next })
 }
 
@@ -77,21 +81,50 @@ export function scaleLayers(
       (key) => !(key === 'derivedTextHeight' && reaches.has(id)) && !isEqual(node[key], after[key])
     )
     if (keys.length === 0) return []
-    return [{ id, before: structuredClone(pick(node, keys)), after: pick(after, keys) }]
+    return [{ id, after: pick(after, keys) }]
   })
-  const apply = (side: keyof Reach) => {
-    for (const field of fields) {
-      if (ctx.graph.getNode(field.id)) ctx.graph.updateNode(field.id, structuredClone(field[side]))
+  const recorded: { change?: DocumentChange } = {}
+  recordEdit(
+    ctx,
+    { label: 'Scale', push: false, onRecorded: (change) => (recorded.change = change) },
+    () => {
+      for (const field of fields) {
+        if (ctx.graph.getNode(field.id))
+          ctx.graph.updateNode(field.id, structuredClone(field.after))
+      }
     }
-    for (const root of roots) {
-      if (ctx.graph.getNode(root.id)) ctx.runLayoutForNode(root.id)
-    }
-    const ratio = side === 'after' ? scale : 1 / scale
-    for (const [id, reach] of reaches) placeReach(ctx, id, reach, side, ratio)
-    ctx.requestRender()
+  )
+  // Laid out after the fields are recorded: undo and redo lay the pages out again themselves.
+  for (const root of roots) {
+    if (ctx.graph.getNode(root.id)) ctx.runLayoutForNode(root.id)
   }
-  apply('after')
+  for (const [id, reach] of reaches) placeReach(ctx, id, reach, 'after', scale)
   // Undo and redo without fonts put back the reach the scale left, measured or not.
-  for (const [id, reach] of reaches) reach.after = ctx.graph.getNode(id)?.derivedTextHeight ?? null
-  ctx.undo.push({ label: 'Scale', forward: () => apply('after'), inverse: () => apply('before') })
+  const placed = [...reaches].map(([id, reach]) => ({
+    id,
+    before: reach.before,
+    after: ctx.graph.getNode(id)?.derivedTextHeight ?? null
+  }))
+  const reach = (side: UndoSide) => ({ kind: 'text-reach', side, scale, reaches: placed }) as const
+  const steps: UndoChange[] = []
+  // Each side's reach is placed once that side's fields are back and laid out: undo takes the
+  // changes back in reverse, so the reach of the side before comes first.
+  if (placed.length > 0) steps.push(reach('before'))
+  const { change } = recorded
+  if (change && !isEmptyDocumentChange(change)) {
+    steps.push({ kind: 'document', change, selection: 'keep' })
+  }
+  if (placed.length > 0) steps.push(reach('after'))
+  if (steps.length > 0) ctx.undo.push({ label: 'Scale', changes: steps })
+  ctx.requestRender()
+}
+
+/** Replays a Scale step's text reach for the editor `ctx`. */
+export function handleScaleReplay(ctx: EditorContext): void {
+  ctx.handleUndoChange('text-reach', (change, side) => {
+    if (change.side !== side) return
+    const ratio = side === 'after' ? change.scale : 1 / change.scale
+    for (const reach of change.reaches) placeReach(ctx, reach.id, reach, side, ratio)
+    ctx.requestRender()
+  })
 }

@@ -63,6 +63,21 @@ describe('ResourceCache', () => {
     expect(cache.weight).toBe(0)
   })
 
+  test('peekNewest reads the most recently used entry without touching recency', () => {
+    const cache = new ResourceCache<string, number>({ maxEntries: 2 })
+    expect(cache.peekNewest()).toBeUndefined()
+    cache.set('a', 1)
+    cache.set('b', 2)
+    expect(cache.peekNewest()).toBe(2)
+    cache.get('a')
+    expect(cache.peekNewest()).toBe(1)
+    cache.peekNewest()
+    cache.set('c', 3)
+    expect(cache.has('b')).toBe(false)
+    cache.delete('c')
+    expect(cache.peekNewest()).toBe(1)
+  })
+
   test('rejects oversized entries without taking ownership or disturbing the old entry', () => {
     const removed: number[] = []
     const cache = new ResourceCache<string, Resource>({

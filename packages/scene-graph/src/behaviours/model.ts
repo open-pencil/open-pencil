@@ -74,13 +74,13 @@ export function behaviourOwner(graph: SceneGraph, node: SceneNode): SceneNode | 
 }
 
 /** The behaviour a component or component set keeps, or null when it has none or it is unreadable. */
-export function readBehaviour(owner: SceneNode): Behaviour | null {
+export function readBehaviour(owner: Pick<SceneNode, 'pluginData'>): Behaviour | null {
   return readPluginData(owner.pluginData, OPEN_PENCIL_PLUGIN_DATA.behaviour) ?? null
 }
 
 /** The owner's plugin data with the behaviour set, or removed when null. */
 export function withBehaviour(
-  owner: SceneNode,
+  owner: Pick<SceneNode, 'pluginData'>,
   behaviour: Behaviour | null
 ): SceneNode['pluginData'] {
   return withPluginData(owner.pluginData, OPEN_PENCIL_PLUGIN_DATA.behaviour, behaviour ?? undefined)
@@ -143,6 +143,27 @@ export function missingBindings(
   const states =
     behaviour.states && !bound(behaviour.states.propertyId, ['VARIANT']) ? ['states'] : []
   return [...values, ...parts, ...states]
+}
+
+/**
+ * Optional parts the contract recommends that are unbound, or bound to a slot the component no
+ * longer has, by part id: a dialog without a title. Unlike `missingBindings`, the behaviour
+ * works without them.
+ */
+export function recommendedBindings(
+  graph: SceneGraph,
+  owner: SceneNode,
+  behaviour: Behaviour
+): string[] {
+  const slots = new Set(
+    behaviourProperties(graph, owner)
+      .filter((definition) => definition.type === 'SLOT')
+      .map((definition) => definition.id)
+  )
+  return behaviourContract(behaviour.kind)
+    .parts.filter((part) => part.recommended)
+    .filter((part) => !slots.has(partBinding(behaviour, part.id) ?? ''))
+    .map((part) => part.id)
 }
 
 /** Variant value names that usually mean each interaction state, compared case-insensitively. */

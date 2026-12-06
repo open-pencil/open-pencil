@@ -177,7 +177,8 @@ These are the main APIs most SDK consumers should start with.
 #### Variables, navigation, and localization
 
 - `usePageList()`
-- `useI18n()`
+- `useMessages()`
+- `useLocale()`
 
 #### Headless primitives
 
@@ -212,7 +213,6 @@ These exports are intentionally public, but they are lower-level or more special
 - `useEditorPropertyList()`
 - `useSceneComputed()`
 - `useColorBindingProvider()`
-- `useColorVariableBinding()`
 - `provideBindingProvider()`
 - `useBindingProvider()`
 - `useNumberBindingProvider()`

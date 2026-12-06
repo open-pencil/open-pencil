@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { bytesToHex, hexToBytes } from '#fig/node-change/bytes'
 import { figImageEntries, nameImagesForFigma } from '#fig/node-change/images'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
@@ -62,6 +62,27 @@ describe('nameImagesForFigma', () => {
       image: FIGMA_NAME,
       preset: PRESET
     })
+  })
+
+  test('renames the image in mesh plugin data too', () => {
+    const changes = records()
+    const mesh = OPEN_PENCIL_PLUGIN_DATA.mesh
+    const gradient = {
+      columns: 2,
+      rows: 2,
+      points: [0, 1, 2, 3].map((index) => ({ position: { x: index % 2, y: index >> 1 } })),
+      colors: [0, 1, 2, 3].map(() => ({ r: 1, g: 0, b: 0, a: 1 }))
+    }
+    changes[0].pluginData = [
+      {
+        pluginID: OPEN_PENCIL_PLUGIN_ID,
+        key: mesh.key,
+        value: mesh.encode({ image: STILL_NAME, mesh: gradient })
+      }
+    ]
+    nameImagesForFigma(changes, new Map([[STILL_NAME, STILL]]))
+
+    expect(mesh.decode(changes[0].pluginData[0]?.value)?.image).toBe(FIGMA_NAME)
   })
 
   test('leaves references to images it does not have as they are', () => {

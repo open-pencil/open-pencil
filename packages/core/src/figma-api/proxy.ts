@@ -1,7 +1,12 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { createsComponentCycle, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  createsComponentCycle,
+  keepUsedMainComponents,
+  usedMainComponents,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SkiaRenderer } from '#core/canvas'
@@ -30,6 +35,8 @@ import type { ExportHost } from './export/render'
 import { installGeometryAccessors } from './geometry/accessors'
 import { bindGraph } from './graph'
 import { FigmaNodeMembers } from './members'
+import { installMotionStyleProxyAccessors } from './motion/styles'
+import { installMotionNodeProxyAccessors } from './motion/tracks'
 import type { FigmaFrameNode, FigmaInstanceNode } from './node-types'
 import { installInstanceOverrideAccessors } from './overrides'
 import { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
@@ -38,6 +45,7 @@ import { flushPendingComponentSync } from './pending-sync'
 import { installPluginDataMethods } from './plugin-data'
 import { nodeProxyToJSON } from './serialization'
 import { installShapeWithTextAccessors } from './shape-with-text'
+import { installSlideNodeProxyAccessors } from './slides'
 import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
 import * as TextProxy from './text'
 import { containerTransform, setContainerTransform } from './transform'
@@ -125,6 +133,11 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (type && id !== graph.rootId) installExportAccessors(this, internals)
     installCSSAccessors(this, internals)
     if (type) installGeometryAccessors(this, internals, type)
+    // Layers take Figma Motion's members; the document and its pages do not, as in Figma.
+    if (type && type !== 'CANVAS' && id !== graph.rootId) {
+      installMotionNodeProxyAccessors(this, internals)
+      installMotionStyleProxyAccessors(this, internals)
+    }
     // Figma loads a page's layers on demand in dynamic-page mode and has `loadAsync` on pages
     // alone, as the editor loads a page's layers when it is first visited.
     if (type === 'CANVAS')
@@ -325,9 +338,16 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
     prepareSlotRemoval(this.#graph, this[INTERNAL_ID])
     const parentId = this.#raw().parentId
-    // Connectors go with a layer they attach to, as Figma removes them.
-    const attached = attachedConnectors(this.#graph, [this[INTERNAL_ID]])
-    this.#graph.deleteNode(this[INTERNAL_ID])
+    // As in Figma, a main component that instances elsewhere still use moves to the internal
+    // page, and connectors go with a layer they attach to unless it is kept.
+    const used = usedMainComponents(this.#graph, [this[INTERNAL_ID]])
+    const attached = attachedConnectors(
+      this.#graph,
+      [this[INTERNAL_ID]],
+      new Set(used.map((node) => node.id))
+    )
+    const kept = keepUsedMainComponents(this.#graph, [this[INTERNAL_ID]])
+    if (!kept.has(this[INTERNAL_ID])) this.#graph.deleteNode(this[INTERNAL_ID])
     for (const connector of attached) this.#graph.deleteNode(connector.id)
     fitGroupsAround(this.#graph, parentId, this[INTERNAL_API].groupFitOptions)
   }
@@ -397,6 +417,7 @@ const proxyInternals = {
 
 installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
+installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installTextRangeMethods(FigmaNodeProxy.prototype, proxyInternals, MIXED)

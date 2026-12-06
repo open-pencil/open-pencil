@@ -1,11 +1,15 @@
 import { sumBy } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { LibraryRevisionConflictError } from '@open-pencil/core/library'
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 import { appendAll } from '@open-pencil/std/arrays'
+import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { isTauri } from '@/app/tauri/env'
 
+import { StorageDocumentNotFoundError } from '../errors'
 import {
   NAMESPACE_MARKER_BODY,
   STORAGE_DOCUMENTS_PREFIX,
@@ -98,7 +102,7 @@ function parseMetadata(
 
 function connectionErrorMessage(error: unknown, isCORS: boolean): string {
   if (isCORS) return formatBrowserCORSHelpMessage()
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 async function ensureNamespace(config: S3CompatibleConfig): Promise<void> {
@@ -183,7 +187,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           )
         )
       }
-      return documents.sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
+      return documents.sort((first, second) => compareCodeUnits(second.updatedAt, first.updatedAt))
     },
 
     async getDocument(id, onProgress, signal) {
@@ -202,7 +206,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           : undefined,
         signal
       )
-      if (!bytes) throw new Error(`Document not found: ${id}`)
+      if (!bytes) throw new StorageDocumentNotFoundError(`Document not found: ${id}`)
       // Buckets do not record which version a copy came from, so S3 documents are last-writer-wins.
       return { bytes, revision: null }
     },
@@ -292,7 +296,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           await putObject(await resolveConfig(runtime), key, bytes, contentType, undefined, options)
         } catch (error) {
           if (error instanceof S3HttpError && (error.status === 409 || error.status === 412)) {
-            throw new Error('Library revision conflict: latest revision has changed')
+            throw new LibraryRevisionConflictError()
           }
           throw error
         }

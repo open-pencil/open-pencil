@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { compact } from 'es-toolkit/array'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
-import { useAutomationMessages, useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { mcpServerSetupView, type MCPServerSetupState } from '@/app/ai/agents/setup/view'
 import {
@@ -16,8 +16,8 @@ import { useSetupProblemMessage } from '@/components/settings/agents/problem'
 import SettingsLink from '@/components/settings/layout/SettingsLink.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
-import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import AppAlertDetails from '@/components/ui/feedback/AppAlertDetails.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import { NODE_DOWNLOAD_URL } from '@/constants'
 
@@ -50,10 +50,10 @@ const {
 const emit = defineEmits<{ install: []; restart: []; check: [] }>()
 const restartFixes = computed(() => restartFixesMCPFailure(failure))
 
-const automation = useAutomationMessages()
-const { ai, common } = useI18n()
+const automation = useMessages('automation')
+const ai = useMessages('ai')
+const common = useMessages('common')
 const setupProblemMessage = useSetupProblemMessage()
-const detailsOpen = ref(false)
 
 /** One-click install or update first; a command and an agent prompt only where it cannot help. */
 const installView = computed(() =>
@@ -94,6 +94,10 @@ const copy$ = computed(() => {
       description: messages.mcpFailurePermissionHint
     },
     exited: { heading: messages.mcpFailureExited, description: messages.mcpFailureExitedHint },
+    'port-in-use': {
+      heading: messages.mcpFailurePortInUse({ port: failure.detail ?? '' }),
+      description: messages.mcpFailurePortInUseHint
+    },
     timeout: { heading: messages.mcpFailureTimeout, description: messages.mcpFailureTimeoutHint },
     rejected: {
       heading: messages.mcpFailureRejected,
@@ -120,6 +124,7 @@ const copy$ = computed(() => {
  */
 const EXPLAINED_REASONS: ReadonlySet<MCPFailureCode> = new Set([
   'outdated',
+  'port-in-use',
   'rejected',
   'unreachable'
 ])
@@ -159,18 +164,12 @@ const details = computed(() =>
             data-test-id="settings-mcp-install-command"
           />
         </template>
-        <AppCollapsible
+        <AppAlertDetails
           v-if="detail"
-          v-model:open="detailsOpen"
           :label="automation.mcpFailureDetails"
-          :ui="{ trigger: 'text-muted hover:text-surface', content: 'mt-1' }"
+          :detail="detail"
           data-test-id="settings-mcp-failure-details"
-        >
-          <pre
-            class="max-h-40 overflow-auto rounded border border-border bg-input p-2 font-mono text-2xs whitespace-pre-wrap text-muted"
-            data-test-id="settings-mcp-failure-detail"
-            >{{ detail }}</pre>
-        </AppCollapsible>
+        />
       </div>
     </template>
     <template #actions>

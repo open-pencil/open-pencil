@@ -1,0 +1,9 @@
+{
+  "on": "オン — ChatGPT プラン経由",
+  "off": "オフ — ChatGPT プランの画像利用上限を消費します",
+  "paidPlan": "有料の ChatGPT プラン（Plus、Pro、Business）が必要です",
+  "signedOut": "画像を生成するには ChatGPT にログインしてください",
+  "unavailable": "ChatGPT モデルが必要です",
+  "turnOn": "オンにする",
+  "turnOff": "オフにする"
+}

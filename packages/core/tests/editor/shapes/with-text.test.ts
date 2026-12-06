@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { computeAllLayouts, setTextMeasurer } from '@open-pencil/core/layout'
 import { colorToHex } from '@open-pencil/scene-graph/color'
 import { shapeWithTextLabel } from '@open-pencil/scene-graph/generated'
 import { lineHeightPixels } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { applyGeneratedTextNameEdit } from '#core/editor/text/name'
+import { generatedTextRename } from '#core/editor/text/name'
 
 function setup() {
   const editor = createEditor({ loadFont: () => Promise.resolve(null) })
@@ -23,6 +23,12 @@ beforeEach(() => {
   }))
 })
 afterEach(() => setTextMeasurer(null))
+
+/** Renames the frame `nodeId` names, as committing `text` typed into it does. */
+function typeInto(editor: { graph: Editor['graph'] }, nodeId: string, text: string): void {
+  const rename = generatedTextRename(editor.graph, nodeId, text)
+  if (rename) editor.graph.updateNode(rename.frameId, { name: rename.name })
+}
 
 describe('shapes with text in the editor', () => {
   test('the tool places the kind picked last, painted as FigJam paints a new shape', () => {
@@ -67,9 +73,9 @@ describe('shapes with text in the editor', () => {
     const id = editor.createShape('SHAPE_WITH_TEXT', 0, 0, 176, 176, pageId)
     const shape = expectDefined(editor.graph.getNode(id))
     const label = expectDefined(shapeWithTextLabel(editor.graph, shape))
-    applyGeneratedTextNameEdit(editor, label.id, 'Valid?')
+    typeInto(editor, label.id, 'Valid?')
     expect(editor.graph.getNode(id)?.name).toBe('Valid?')
-    applyGeneratedTextNameEdit(editor, label.id, '')
+    typeInto(editor, label.id, '')
     expect(editor.graph.getNode(id)?.name).toBe('Shape with text')
   })
 

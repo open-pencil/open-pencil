@@ -4,7 +4,7 @@ import { AlertDialogAction, AlertDialogCancel } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
-import { useAIMessages, useCommonMessages, useSettingsMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { skillPreferenceKey } from '@/app/ai/skills/preferences'
 import { useSkillsSettings, type SkillSourceGroup } from '@/app/ai/skills/settings/use'
@@ -29,9 +29,9 @@ import { useSkillMessages } from './messages'
 import SkillDetails from './SkillDetails.vue'
 
 /** Skills as Tool access lists tools: a group per source with its switch, a switch per skill. */
-const ai = useAIMessages()
-const common = useCommonMessages()
-const settings = useSettingsMessages()
+const ai = useMessages('ai')
+const common = useMessages('common')
+const settings = useMessages('settings')
 const messages = useSkillMessages()
 const skills = useSkillsSettings()
 const { groups, loading, uploading, uploadFailure, selected, detailOpen } = skills
@@ -68,7 +68,8 @@ const SOURCE_TITLES: Record<SkillSourceID, () => string> = {
   openpencil: () => ai.value.skillsUploadedSource,
   project: () => ai.value.skillsProjectSource,
   agents: () => ai.value.skillsAgentsSource,
-  claude: () => ai.value.skillsClaudeSource
+  claude: () => ai.value.skillsClaudeSource,
+  builtin: () => ai.value.skillsBuiltInSource
 }
 
 function matches(skill: Skill, query: string): boolean {
@@ -100,7 +101,10 @@ const listGroups = computed<CapabilityGroup[]>(() => {
         ...(entry.untrusted && { note: ai.value.skillsNotTrusted }),
         ...(entry.shadowed && { note: ai.value.skillsNotUsed })
       })),
-    ...(!query && { empty: group.folder ? ai.value.skillsNoneInFolder : ai.value.skillsNoUploads })
+    ...(!query &&
+      group.source !== 'builtin' && {
+        empty: group.folder ? ai.value.skillsNoneInFolder : ai.value.skillsNoUploads
+      })
   }))
   return filterCapabilities(all, show.value)
 })
@@ -215,8 +219,7 @@ async function remove() {
           <AppAlert v-if="group.problems.length" tone="warning" :heading="ai.skillsProblems">
             <ul class="flex flex-col gap-0.5">
               <li v-for="problem in group.problems" :key="problem.location">
-                <code>{{ problem.location }}</code
-                >: {{ messages.error(problem.error) }}
+                <code>{{ problem.location }}</code>: {{ messages.error(problem.error) }}
               </li>
             </ul>
           </AppAlert>

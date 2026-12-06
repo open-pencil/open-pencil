@@ -34,6 +34,79 @@ export function switchSet(graph?: SceneGraph) {
   )
 }
 
+/**
+ * A switch whose thumb is an instance of a knob component, in the thumb's slot; with `lit`, the
+ * On variant draws it with another knob, a lit one.
+ */
+export function knobSwitchSet({ lit = false }: { lit?: boolean } = {}) {
+  const graph = new SceneGraph()
+  const knob = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Knob',
+    width: 18,
+    height: 18,
+    fills: COLORS.white
+  })
+  const litKnob = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Lit knob',
+    width: 18,
+    height: 18,
+    fills: COLORS.on
+  })
+  return componentSet(
+    'Switch',
+    { State: ['Off', 'On'] },
+    {
+      ...emptyBehaviour('switch'),
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } },
+      parts: { thumb: 'thumb-slot' }
+    },
+    (graph, variant, { State }) => {
+      graph.updateNode(variant, {
+        width: 40,
+        height: 22,
+        fills: State === 'On' ? COLORS.on : COLORS.off
+      })
+      const thumb = graph.createInstance(lit && State === 'On' ? litKnob.id : knob.id, variant)
+      if (!thumb) throw new Error('No knob instance')
+      graph.updateNode(thumb.id, {
+        x: State === 'On' ? 20 : 2,
+        y: 2,
+        componentPropertyReferences: [{ propertyId: 'thumb-slot', field: 'SLOT_CONTENT' }]
+      })
+    },
+    undefined,
+    graph
+  )
+}
+
+/**
+ * A switch whose variants both draw a Glow and a Thumb, the Glow first; Off binds the Thumb to
+ * the thumb's slot and On binds the Glow.
+ */
+export function glowSwitchSet() {
+  return componentSet(
+    'Switch',
+    { State: ['Off', 'On'] },
+    {
+      ...emptyBehaviour('switch'),
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } },
+      parts: { thumb: 'thumb-slot' }
+    },
+    (graph, variant, { State }) => {
+      graph.updateNode(variant, { width: 40, height: 22, fills: COLORS.off })
+      const bound = [{ propertyId: 'thumb-slot', field: 'SLOT_CONTENT' as const }]
+      for (const name of ['Glow', 'Thumb'])
+        graph.createNode('FRAME', variant, {
+          name,
+          width: 18,
+          height: 18,
+          fills: COLORS.white,
+          componentPropertyReferences: (State === 'On') === (name === 'Glow') ? bound : []
+        })
+    }
+  )
+}
+
 /** A checkbox whose indicator exists only when checked. */
 export function checkboxSet() {
   return componentSet(
@@ -235,17 +308,29 @@ export function badgeToggleSet() {
 }
 
 /** A collapsible whose content shows only when open. */
-export function collapsibleSet(graph?: SceneGraph) {
+export function collapsibleSet(graph?: SceneGraph, { header }: { header?: 'part' | 'row' } = {}) {
   return componentSet(
     'Disclosure',
     { Open: ['No', 'Yes'] },
     {
       ...emptyBehaviour('collapsible'),
       booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
-      parts: { trigger: 'trigger-slot', content: 'content-slot' }
+      parts: {
+        trigger: 'trigger-slot',
+        content: 'content-slot',
+        ...(header === 'part' ? { header: 'header-slot' } : {})
+      }
     },
     (graph, variant, { Open }) => {
-      const trigger = graph.createNode('FRAME', variant, {
+      // A row around the trigger, which is the item's header where it is bound as that part.
+      const row = header
+        ? graph.createNode('FRAME', variant, {
+            name: 'Header',
+            layoutMode: 'HORIZONTAL',
+            componentPropertyReferences: header === 'part' ? slot('header-slot') : []
+          }).id
+        : variant
+      const trigger = graph.createNode('FRAME', row, {
         name: 'Trigger',
         componentPropertyReferences: slot('trigger-slot'),
         width: 40,

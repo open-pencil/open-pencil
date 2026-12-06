@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { normalizedFilename } from '#lint/support/context.ts'
+import { inlineImportSource, normalizedFilename } from '#lint/support/context.ts'
 import { createProgramFilenameRule } from '#lint/support/factories.ts'
 import type { RuleDefinition } from '#lint/support/types.ts'
 import type {
@@ -326,4 +326,207 @@ export {
   noTopLevelPrefixedTestFiles,
   noFlatKiwiModules,
   storyTitles
+}
+
+const SPEC_PAGE_OPENERS = new Set(['newPage', 'newContext'])
+const SPEC_FIXTURE_VALUES = new Set(['test', 'expect'])
+
+const TIMER_GLOBALS = new Set(['globalThis', 'window', 'self'])
+
+/** Whether `callee` is the global `setTimeout`, called bare or on the global object. */
+function isSetTimeout(callee: TSESTree.Expression): boolean {
+  if (callee.type === 'Identifier') return callee.name === 'setTimeout'
+  return (
+    callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    TIMER_GLOBALS.has(callee.object.name) &&
+    callee.property.type === 'Identifier' &&
+    callee.property.name === 'setTimeout'
+  )
+}
+
+type FunctionNode =
+  | TSESTree.ArrowFunctionExpression
+  | TSESTree.FunctionExpression
+  | TSESTree.FunctionDeclaration
+
+function isFunction(node: TSESTree.Node | null | undefined): node is FunctionNode {
+  return (
+    node?.type === 'ArrowFunctionExpression' ||
+    node?.type === 'FunctionExpression' ||
+    node?.type === 'FunctionDeclaration'
+  )
+}
+
+/** The function `node` runs in directly, past blocks and expressions but not nested functions. */
+function enclosingFunction(node: TSESTree.Node): FunctionNode | undefined {
+  for (let current = node.parent; current; current = current.parent) {
+    if (isFunction(current)) return current
+  }
+  return undefined
+}
+
+/** Whether `node` calls one of `names`, anywhere inside it. */
+function callsAny(node: TSESTree.Node, names: ReadonlySet<string>): boolean {
+  if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+    if (names.has(node.callee.name)) return true
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'parent') continue
+    const children: unknown[] = Array.isArray(value) ? value : [value]
+    for (const child of children) {
+      if (isNode(child) && callsAny(child, names)) return true
+    }
+  }
+  return false
+}
+
+function isNode(value: unknown): value is TSESTree.Node {
+  return typeof value === 'object' && value !== null && 'type' in value
+}
+
+/**
+ * The names that settle the promise a `new Promise` executor makes: its parameters, the constants
+ * it names them by, and the functions it declares that call them.
+ */
+function promiseSettlers(executor: FunctionNode): Set<string> {
+  const settlers = new Set<string>()
+  for (const param of executor.params) if (param.type === 'Identifier') settlers.add(param.name)
+  if (executor.body.type !== 'BlockStatement') return settlers
+  for (const statement of executor.body.body) {
+    if (statement.type === 'FunctionDeclaration' && statement.id) {
+      if (callsAny(statement.body, settlers)) settlers.add(statement.id.name)
+    } else if (statement.type === 'VariableDeclaration') {
+      for (const { id, init } of statement.declarations) {
+        if (id.type !== 'Identifier' || !init) continue
+        const settles =
+          (init.type === 'Identifier' && settlers.has(init.name)) ||
+          (isFunction(init) && callsAny(init.body, settlers))
+        if (settles) settlers.add(id.name)
+      }
+    }
+  }
+  return settlers
+}
+
+/**
+ * A delayed timer a `new Promise` executor starts itself to settle its promise, however it
+ * reaches the resolver: `setTimeout(resolve, ms)`, an arrow, an alias, or a function the executor
+ * declares. A zero-delay yield is allowed, and so is a timer that settles nothing, such as a
+ * watchdog, or that another function starts.
+ */
+function isPromiseSleep(node: TSESTree.CallExpression): boolean {
+  if (!isSetTimeout(node.callee)) return false
+  const [callback, delay] = node.arguments
+  if (!callback || !delay || (delay.type === 'Literal' && delay.value === 0)) return false
+  const executor = enclosingFunction(node)
+  const created = executor?.parent
+  if (
+    !executor ||
+    created?.type !== 'NewExpression' ||
+    created.callee.type !== 'Identifier' ||
+    created.callee.name !== 'Promise' ||
+    created.arguments[0] !== executor
+  ) {
+    return false
+  }
+  const settlers = promiseSettlers(executor)
+  return callback.type === 'Identifier'
+    ? settlers.has(callback.name)
+    : isFunction(callback) && callsAny(callback.body, settlers)
+}
+
+/**
+ * Browser specs share one setup, `tests/e2e/fixtures.ts`: `test` and `expect` come from it, a
+ * page or context a spec keeps of its own opens through its `openPage` or `openContext`, and a
+ * module loads in the page through the browser test registry, which the bundled build serves;
+ * the development server's paths, such as `/src/…`, exist only on that server. A spec waits for
+ * what it checks, or moves the page's clock, instead of sleeping: a fixed pause guesses how long
+ * the editor takes, which a busy machine outlasts. The live Figma helper is exempt, since the
+ * test cannot observe Figma's canvas.
+ */
+export const browserSpecsUseFixtures: RuleDefinition = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'Keep browser specs on the shared fixtures and the in-page module registry'
+    },
+    schema: []
+  },
+  create(context) {
+    const file = normalizedFilename(context)
+    if (!/\/tests\/(e2e|helpers)\//.test(file)) return {}
+    if (
+      /\/tests\/e2e\/(native|storybook)\//.test(file) ||
+      file.endsWith('/tests/e2e/fixtures.ts')
+    ) {
+      return {}
+    }
+    const mayPause = file.endsWith('/tests/helpers/figma.ts')
+    const isSpec = /\/tests\/e2e\//.test(file)
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== '@playwright/test' || node.importKind === 'type') return
+        for (const specifier of node.specifiers) {
+          if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') continue
+          const name =
+            specifier.imported.type === 'Identifier'
+              ? specifier.imported.name
+              : specifier.imported.value
+          if (!SPEC_FIXTURE_VALUES.has(name)) continue
+          context.report({
+            node: specifier,
+            message: `Import \`${name}\` from '#tests/e2e/fixtures', which every browser spec shares.`
+          })
+        }
+      },
+      CallExpression(node) {
+        const { callee } = node
+        if (isSpec && isPromiseSleep(node)) {
+          context.report({
+            node,
+            message:
+              "Wait for the state the test checks, or move the page's clock (`page.clock.runFor`), instead of sleeping."
+          })
+          return
+        }
+        if (
+          !mayPause &&
+          callee.type === 'MemberExpression' &&
+          callee.property.type === 'Identifier' &&
+          callee.property.name === 'waitForTimeout'
+        ) {
+          context.report({
+            node,
+            message:
+              "Wait for the state the test checks, or move the page's clock (`page.clock.runFor`), instead of sleeping."
+          })
+          return
+        }
+        if (
+          callee.type !== 'MemberExpression' ||
+          callee.object.type !== 'Identifier' ||
+          callee.object.name !== 'browser' ||
+          callee.property.type !== 'Identifier' ||
+          !SPEC_PAGE_OPENERS.has(callee.property.name)
+        ) {
+          return
+        }
+        context.report({
+          node,
+          message:
+            "Open the spec's own page or context with `openPage` or `openContext` from '#tests/e2e/fixtures'."
+        })
+      },
+      ImportExpression(node) {
+        const source = inlineImportSource(node)
+        if (!source?.startsWith('/')) return
+        context.report({
+          node,
+          message: `Load '${source}' with \`pageModule\` (tests/helpers/runner/browser/handle.ts); development server paths are not served to the browser tests.`
+        })
+      }
+    }
+  }
 }

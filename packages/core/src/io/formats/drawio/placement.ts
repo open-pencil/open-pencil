@@ -1,3 +1,5 @@
+import { round as roundTo } from 'es-toolkit'
+
 import type { DrawIOGeometry } from '@open-pencil/drawio'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -18,7 +20,7 @@ export const EMPTY_GEOMETRY: DrawIOGeometry = {
 
 /** A length to the hundredth, as draw.io writes them. */
 export function round(value: number): number {
-  return Math.round(value * 100) / 100
+  return roundTo(value, 2)
 }
 
 function box(node: SceneNode): DrawIOGeometry {

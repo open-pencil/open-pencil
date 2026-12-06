@@ -60,8 +60,7 @@ export function reorderPropertyDefinitions(
   })
   for (const variant of getComponentSetVariants(ctx.graph, componentSetId))
     updateVariantName(ctx.graph, componentSetId, variant)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Reorder properties', before, after)
+  recordSnapshotChange(ctx, componentSetId, 'Reorder properties', before)
   return true
 }
 
@@ -100,8 +99,7 @@ export function reorderVariantValues(
         : item
     )
   })
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Reorder variant values', before, after)
+  recordSnapshotChange(ctx, componentSetId, 'Reorder variant values', before)
   return true
 }
 
@@ -159,8 +157,7 @@ export function addPropertyDefinition(
   const before = captureVariantSnapshot(ctx, componentSetId)
   if (!before) return undefined
   const id = appendPropertyDefinition(ctx.graph, componentSetId, normalizedName, type, defaultValue)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Add property', before, after)
+  recordSnapshotChange(ctx, componentSetId, 'Add property', before)
   return id
 }
 
@@ -191,8 +188,7 @@ export function removePropertyDefinition(
     }
     refreshVariantOptions(ctx.graph, componentSetId)
   }
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Remove property', before, after)
+  recordSnapshotChange(ctx, componentSetId, 'Remove property', before)
   return true
 }
 
@@ -247,8 +243,7 @@ export function renamePropertyDefinition(
   if (!before) return false
 
   renameProperty(ctx.graph, componentSetId, propertyId, normalizedName)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Rename property', before, after)
+  recordSnapshotChange(ctx, componentSetId, 'Rename property', before)
   return true
 }
 
@@ -294,8 +289,7 @@ export function renameVariantValue(
     })
   }
   refreshVariantOptions(ctx.graph, componentSetId)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Rename variant value', before, after)
+  recordSnapshotChange(ctx, componentSetId, 'Rename variant value', before)
   return true
 }
 
@@ -337,7 +331,6 @@ export function setVariantPropertyValue(
     [definition.name]: normalizedValue
   })
   refreshVariantOptions(ctx.graph, componentSetId)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, `Change ${definition.name}`, before, after)
+  recordSnapshotChange(ctx, componentSetId, `Change ${definition.name}`, before)
   return { kind: 'changed' }
 }

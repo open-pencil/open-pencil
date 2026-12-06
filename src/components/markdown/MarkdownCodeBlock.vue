@@ -3,7 +3,7 @@ import type { ElementNode } from 'comark'
 import { textContent } from 'comark/utils'
 import { computed } from 'vue'
 
-import { useCommonMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 
@@ -20,7 +20,7 @@ const { __node: node, language } = defineProps<{
   language?: string
 }>()
 
-const common = useCommonMessages()
+const common = useMessages('common')
 const code = computed(() => (node ? textContent(node) : ''))
 </script>
 
@@ -30,6 +30,8 @@ const code = computed(() => (node ? textContent(node) : ''))
       <span data-markdown="code-language">{{ language }}</span>
       <AppCopyButton :value="code" :label="common.copyCode" :copied-label="common.copied" icon />
     </div>
-    <pre v-bind="$attrs" dir="ltr"><slot /></pre>
+    <!-- Focusable, so a line too long for the chat scrolls with the keyboard too, and its keys
+         stay its own rather than moving the canvas's layers. -->
+    <pre v-bind="$attrs" dir="ltr" tabindex="0" data-scroll-region><slot /></pre>
   </div>
 </template>

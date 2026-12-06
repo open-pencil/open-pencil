@@ -5,7 +5,7 @@ import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
-import { stockPhotoTargetProblem } from '#core/tools/stock-photo/apply'
+import { imageTarget } from '#core/tools/image-target'
 import { boundedRasterScale } from '#core/tools/vector/export'
 
 /** The proportions a new layer can take; the backend draws each as a recognisable shape. */
@@ -163,9 +163,10 @@ export function placeGeneratedImage(
   target: TargetPosition & { id: string }
 ): PlacedLayer {
   const node = figma.getNodeById(target.id)
-  if (node && stockPhotoTargetProblem(node, 'generated image') === null) {
-    node.fills = [imageFill(figma, data)]
-    return { id: node.id, name: node.name, placement: 'fill' }
+  const current = imageTarget(figma, target.id)
+  if (!('failed' in current)) {
+    current.node.fills = [imageFill(figma, data)]
+    return { id: current.node.id, name: current.node.name, placement: 'fill' }
   }
   const created = createImageLayer(figma, data, target, {
     parentId: figma.getNodeById(target.pageId) ? target.pageId : undefined,

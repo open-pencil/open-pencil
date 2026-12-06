@@ -2,6 +2,7 @@ import { diffChanges, diffCreate, diffVisual, evalCode } from '#core/tools/analy
 import { calc } from '#core/tools/calc'
 import { render } from '#core/tools/create'
 import { describe } from '#core/tools/describe'
+import { generateImage, generateVector } from '#core/tools/generate'
 import { imageGeneration } from '#core/tools/image-generation'
 import {
   setFill,
@@ -21,7 +22,7 @@ import { viewportZoomToFit } from '#core/tools/vector'
 import { webSearch } from '#core/tools/web-search'
 
 /**
- * Core tools registered by default in AI chat (27 tools, ~5K schema tokens).
+ * Core tools registered by default in AI chat (29 tools, ~6K schema tokens).
  * Covers 90%+ of design sessions: render, describe, modify, structure, and diff checks.
  */
 export const CORE_TOOLS: ToolDef[] = [
@@ -45,8 +46,10 @@ export const CORE_TOOLS: ToolDef[] = [
   deleteNodes,
   reparentNode,
   batchUpdate,
-  // Images and the web
+  // Stock photos, generated images and drawings, and the web
   stockPhoto,
+  generateImage,
+  generateVector,
   imageGeneration,
   webSearch,
   // Inspect & utility

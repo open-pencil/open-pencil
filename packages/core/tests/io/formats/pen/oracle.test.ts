@@ -20,7 +20,7 @@ import {
 } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { fontManager, prepareGraphFonts, WEB_FONT_PROVIDER_IDS } from '@open-pencil/core/text'
-import { parsePenDocument } from '@open-pencil/pen'
+import { parsePenDocument, penPages } from '@open-pencil/pen'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
@@ -125,8 +125,10 @@ afterAll(() => {
 })
 
 describe('.pen frames against pen.dev', () => {
-  test('every target is a frame of the probe document, exported by pen.dev', () => {
-    const frames = new Set(parsePenDocument(source).children.map((node) => node.id))
+  test('every target is a top-level layer of the probe document, exported by pen.dev', () => {
+    const frames = new Set(
+      penPages(parsePenDocument(source)).flatMap((page) => page.children.map((node) => node.id))
+    )
     for (const { penNodeId } of manifest.targets) {
       expect(frames.has(penNodeId)).toBe(true)
       expect(existsSync(join(ORACLES, `${penNodeId}.png`))).toBe(true)
@@ -138,7 +140,9 @@ describe('.pen frames against pen.dev', () => {
       const graph = await readProbes()
       const codec = createCanvasKitRasterCodec(await getCanvasKit())
       const pen = await Bun.file(join(ORACLES, `${target.penNodeId}.png`)).bytes()
-      const ours = await headlessRenderNodes(graph, graph.getPages()[0].id, [target.penNodeId])
+      const pageId = graph.pageOf(target.penNodeId)
+      expect(pageId).not.toBeNull()
+      const ours = pageId ? await headlessRenderNodes(graph, pageId, [target.penNodeId]) : null
       expect(ours).not.toBeNull()
       const comparison = ours ? comparePNGs(codec, pen, ours) : null
       expect(comparison).not.toBeNull()

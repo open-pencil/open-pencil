@@ -2,11 +2,15 @@ export * from './editor'
 export * from './style-runs'
 export * from './case'
 export * from './coverage'
+export * from './font/features'
 export * from './font/manager'
 export * from './font/sources'
 export * from './font/style'
 export * from './font/variation'
 export * from './font/woff2'
+export * from './font/installed/faces'
+export * from './font/installed/load'
+export * from './font/installed/sfnt'
 export * from './font/status'
 export * from './fallbacks'
 export * from './resolver'
@@ -25,5 +29,15 @@ export {
   type OutlineCommand
 } from './font/glyphs'
 export { layerTextStyleChanges, shownTextStyle } from './character/style'
-export { markdownText, type MarkdownBase, type MarkdownText } from './markdown'
+export { automaticUnderline } from './decorations'
+export { linkFromInput } from './links'
+export {
+  markdownText,
+  readMarkdown,
+  type MarkdownBase,
+  type MarkdownReader,
+  type MarkdownText
+} from './markdown'
+export { isMarkdownBlock } from './markdown/read'
+export { isMarkdownElement, markdownAttribute, markdownChildren } from './markdown/tree'
 export { installTextInkMeasurer, withTextInkMeasurer, type TextInkMeasurer } from './ink'

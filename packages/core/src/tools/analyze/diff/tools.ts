@@ -2,23 +2,21 @@ import * as v from 'valibot'
 
 import { parseJSXAttributes, sceneNodeAttributes, sceneNodeToJSX } from '@open-pencil/design-jsx'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { graphOf } from '#core/figma-api/graph'
 import {
   toolNumber,
   nodeIdInputSchema,
   nodeComparisonInputSchema,
-  defineTool
+  defineTool,
+  nodeNotFound
 } from '#core/tools/schema'
 
 import { applyOperations, planOperations, type ApplyStatus } from './apply'
 import { formatOperations, parseOperations } from './format'
 import { deltaOperations, type DiffOperation } from './operations'
 import { DEFAULT_DIFF_DEPTH, diffProjections, projectTree, type ProjectOptions } from './projection'
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /** Operations that turn the `from` tree into the `to` tree, matching children by name path. */
 function treeOperations(
@@ -62,8 +60,8 @@ export const diffCreate = defineTool({
     )
   }),
   execute: (figma, args) => {
-    if (!graphOf(figma).getNode(args.from)) return { error: `Node "${args.from}" not found` }
-    if (!graphOf(figma).getNode(args.to)) return { error: `Node "${args.to}" not found` }
+    if (!graphOf(figma).getNode(args.from)) return nodeNotFound(args.from)
+    if (!graphOf(figma).getNode(args.to)) return nodeNotFound(args.to)
     const operations = treeOperations(graphOf(figma), args.from, args.to, {
       match: 'path',
       depth: args.depth ?? DEFAULT_DIFF_DEPTH
@@ -90,7 +88,7 @@ export const diffShow = defineTool({
   }),
   execute: (figma, args) => {
     const node = graphOf(figma).getNode(args.id)
-    if (!node) return { error: `Node "${args.id}" not found` }
+    if (!node) return nodeNotFound(args.id)
     const current = sceneNodeAttributes(node.id, graphOf(figma))
     if (!current) return { error: `${node.type} nodes have no JSX attributes` }
     let proposed

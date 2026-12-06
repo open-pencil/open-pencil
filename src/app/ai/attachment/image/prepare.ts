@@ -2,11 +2,11 @@ import { filename } from 'pathe/utils'
 
 import { isSVGFile } from '@open-pencil/scene-graph/images'
 
+import { IMAGE_ATTACHMENT_MEDIA_TYPES } from '@/app/ai/attachment/image/types'
 import type {
   ImageAttachmentMediaType,
   PreparedImageAttachment
 } from '@/app/ai/attachment/image/types'
-import { IMAGE_ATTACHMENT_MEDIA_TYPES } from '@/app/ai/attachment/image/types'
 import { boundedImageScale } from '@/app/ai/tools/vision/render'
 
 const MAX_IMAGE_FILE_BYTES = 20 * 1024 * 1024

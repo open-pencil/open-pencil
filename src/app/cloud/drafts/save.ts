@@ -3,14 +3,14 @@ import * as v from 'valibot'
 import { markRaw, ref, shallowRef, watch, type Raw } from 'vue'
 
 import { DAY_MS } from '@open-pencil/std/timing'
-import { cloudMessages } from '@open-pencil/vue/i18n'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { recoverySessionId } from '@/app/document/recovery/session'
 import { getRecoveryStore, isRecoveryStoreMemoryFallback } from '@/app/document/recovery/store'
 import type { EditorStore } from '@/app/editor/session'
 import { toast } from '@/app/shell/ui'
 import { createCanvasId } from '@/app/storage/id'
-import { getActiveStore, restoreRecoverySnapshot } from '@/app/tabs'
+import { restoreRecoverySnapshot } from '@/app/tabs'
 import { IS_BROWSER, IS_CLOUD_SITE } from '@/constants'
 
 import { cloudConnectOpen, openCloudConnect } from '../connect/flow'
@@ -126,7 +126,7 @@ export async function keepDraftInCloud(page: 'sign-up' | 'sign-in'): Promise<voi
   const draft = cloudDraftSave.value
   if (!draft) return
   const failed = () => {
-    toast.error(cloudMessages.get().draftKeepFailed)
+    toast.error(messageStores['cloud/editor'].get().draftKeepFailed)
   }
   const server = cloudServers.value.find((candidate) => candidate.id === draft.serverId)
   const discovery = server ? await discoverCloudServer(server.url).catch(() => null) : null
@@ -178,8 +178,9 @@ async function resumePendingDraft(returnedFrom: string | null): Promise<void> {
   const action = pendingDraftAction(draft, { now: Date.now(), signedIn, returnedFrom })
   if (action === 'wait') return
   pendingDraft.value = null
+  let store: EditorStore
   try {
-    await restoreRecoverySnapshot(draft.recoveryId)
+    store = await restoreRecoverySnapshot(draft.recoveryId)
   } catch {
     const kept = await getRecoveryStore()
       .read(draft.recoveryId)
@@ -188,7 +189,8 @@ async function resumePendingDraft(returnedFrom: string | null): Promise<void> {
     return
   }
   // Startup and other links go on while the draft uploads; Save to reports its own failures.
-  if (action === 'save') void saveToCloud?.(getActiveStore(), draft.serverId).catch(() => undefined)
+  // The draft's own document, even when another link or tab came to the front while it opened.
+  if (action === 'save') void saveToCloud?.(store, draft.serverId).catch(() => undefined)
 }
 
 /**

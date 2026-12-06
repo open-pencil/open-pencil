@@ -26,11 +26,7 @@ test('repainting and selection do not dirty a document; content mutations do', (
     expect(changes.hasUnsavedChanges()).toBe(true)
     changes.markSaved()
     expect(changes.hasUnsavedChanges()).toBe(false)
-    editor.undo.record({
-      label: 'Variable edit',
-      forward: () => undefined,
-      inverse: () => undefined
-    })
+    editor.undo.push({ label: 'Variable edit', changes: [] })
     expect(changes.hasUnsavedChanges()).toBe(true)
   } finally {
     changes.dispose()
@@ -136,6 +132,43 @@ async function withSavedRectangle(
   }
 }
 
+test('an edit joining the saved step by its coalesce key leaves the document unsaved', async () => {
+  const editor = createEditor()
+  const id = editor.graph.createNode('RECTANGLE', editor.state.currentPageId).id
+  const changes = createDocumentChanges(editor)
+  const drag = (x: number) =>
+    editor.recordEdit({ label: 'Drag', coalesceKey: 'drag' }, () =>
+      editor.graph.updateNode(id, { x })
+    )
+  try {
+    drag(1)
+    await settle()
+    changes.markSaved()
+    // A drag going on after the save joins the step the save was at.
+    drag(2)
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
+test('a history stored and loaded back still knows the step the document was saved at', async () => {
+  await withSavedRectangle(async (editor, _id, changes) => {
+    // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
+    editor.undo.load(structuredClone(editor.undo.stacks))
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+    editor.undoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    editor.redoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  })
+})
+
 test('undoing or redoing back to the saved state saves the document again', async () => {
   await withSavedRectangle(async (editor, id, changes) => {
     const states: boolean[] = []
@@ -226,11 +259,7 @@ test('changes typed while editing text belong to the step the edit records when 
     expect(changes.hasUnsavedChanges()).toBe(true)
 
     editor.state.editingTextId = null
-    editor.undo.push({
-      label: 'Edit text',
-      forward: () => editor.graph.updateNode(id, { name: 'Typing more', width: 47 }),
-      inverse: () => editor.graph.updateNode(id, { name: 'Rectangle', width: 20 })
-    })
+    editor.commitNodeUpdate(id, { name: 'Rectangle', width: 20 }, 'Edit text')
     await settle()
     expect(changes.hasUnsavedChanges()).toBe(true)
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, onUnmounted, useTemplateRef } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
 import { vTestId } from '@open-pencil/vue/testing'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { profileGeneratesImages } from '@/app/ai/image-generation/availability'
 import type { AIModelCapability, AIModelProfile } from '@/app/ai/models'
@@ -20,7 +20,9 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 
-const { ai, collaboration, common } = useI18n()
+const ai = useMessages('ai')
+const collaboration = useMessages('collaboration')
+const common = useMessages('common')
 const editing = defineModel<boolean>('editing', { default: false })
 const editingProfileId = ref<string>()
 const editor = useTemplateRef('editor')

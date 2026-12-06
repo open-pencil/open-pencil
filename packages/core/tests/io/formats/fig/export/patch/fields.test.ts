@@ -10,6 +10,7 @@ import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { compareOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 
@@ -68,7 +69,7 @@ test('renaming an instance adds its name to the overrides Figma saved, and chang
       .filter(([, record]) => record.type === 'INSTANCE' && record.parentIndex?.guid)
       .filter(([, record]) => guidToString(expectDefined(record.parentIndex?.guid)) === listGuid)
       .toSorted(([, a], [, b]) =>
-        (a.parentIndex?.position ?? '').localeCompare(b.parentIndex?.position ?? '')
+        compareOrderKeys(a.parentIndex?.position ?? '', b.parentIndex?.position ?? '')
       )
       .at(0)
   )

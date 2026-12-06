@@ -15,7 +15,7 @@ import { bindGraph, graphOf } from '#core/figma-api/graph'
 import { flushPendingComponentSync } from '#core/figma-api/pending-sync'
 import type { NodeProxyHost } from '#core/figma-api/proxy'
 import { parseFigma } from '#core/figma-api/validation'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 export interface NodeProxyInternals {
   id: symbol
@@ -62,7 +62,8 @@ export function assertProxyEditable(target: ProxyThis, internals: NodeProxyInter
  * refuses it there, naming the setter and the property it would have overridden (Figma desktop
  * 126); an async method's rejection names no setter, so it passes none. Slot content is the
  * instance's own and keeps the edit: a slot still showing the component's default content is
- * claimed first, as Figma does on the first edit, so a later sync leaves it alone.
+ * claimed first, as Figma does on the first edit, so a later sync leaves it alone. A layer of a
+ * read-only library definition is refused before anything is claimed.
  */
 export function prepareFollowedFieldEdit(
   scene: SceneGraph,
@@ -77,7 +78,11 @@ export function prepareFollowedFieldEdit(
     | 'handle-mirroring'
     | 'stack-counter-align-content'
     | 'shape-type'
+    | 'keyframe-track'
+    | 'animation-style'
+    | 'timeline'
 ): void {
+  assertNodeEditable(scene, node.id)
   if (!node.parentId) return
   const scope = slotScope(scene, node.parentId)
   if (scope.kind === 'locked') {
@@ -172,7 +177,7 @@ export function applyLayerChanges(
   ) as Partial<SceneNode>
   if (Object.keys(applied).length === 0) return
   const before = g.getNode(id)
-  Object.assign(applied, textAutoResizeChanges(before, applied))
+  Object.assign(applied, textAutoResizeChanges(g, before, applied))
   if (before) Object.assign(applied, regionFillChanges(before, applied))
   const edit = before ? styleDetachmentChanges(before, applied) : applied
   // Figma overrides only what an edit changes, so setting a layer's own value claims nothing.

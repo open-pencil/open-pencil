@@ -2,11 +2,13 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useHead } from '@unhead/vue'
-import { useEventListener, whenever } from '@vueuse/core'
+import { whenever } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { readEmbedderOrigin } from '@open-pencil/embed'
+import { errorMessage } from '@open-pencil/std/errors'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import {
   aiSetupDialogOpen,
@@ -22,8 +24,9 @@ import { useJoinRoom } from '@/app/collab/join'
 import { bindDesktopRoomLinks } from '@/app/collab/room/links'
 import { COLLAB_KEY, useCollab } from '@/app/collab/use'
 import { openDemoDocument } from '@/app/demo/document'
-import type { PendingOpenFile } from '@/app/document/io/pending-open'
+import { startEmbedderBridge } from '@/app/document/io/embedder'
 import { openPendingFiles } from '@/app/document/io/pending-open'
+import type { PendingOpenFile } from '@/app/document/io/pending-open'
 import { openWebLinkFromLocation, withoutWebLinkParams } from '@/app/document/io/web-link'
 import { setActiveEditorStore } from '@/app/editor/active-store'
 import { focusNodesByName } from '@/app/editor/selection/focus'
@@ -33,6 +36,7 @@ import { useDocumentDrop } from '@/app/shell/document-drop'
 import { useKeyboard } from '@/app/shell/keyboard/use'
 import { useEditorMenu } from '@/app/shell/menu/use'
 import { toast } from '@/app/shell/ui'
+import { useEditorWheelGuard } from '@/app/shell/wheel/use'
 import {
   activeTab,
   createHomeTab,
@@ -40,7 +44,9 @@ import {
   createDocumentTab,
   createTab,
   getActiveStore,
+  getTabForStore,
   getTabsSnapshot,
+  openFileInNewTab,
   tabCount,
   type Tab
 } from '@/app/tabs'
@@ -49,16 +55,15 @@ import { isTauri } from '@/app/tauri/env'
 import { offerUsageStatsPrompt, startSharing, usageStatsPrompt } from '@/app/telemetry'
 import ColorSpaceBanner from '@/components/canvas/ColorSpaceBanner.vue'
 import {
-  CloudBetaBanner,
   CloudCreditsBanner,
   CloudCommunityBanner,
   CloudEditorUpdateBanner,
+  CloudMovingBanner,
   CloudVersionDialog
 } from '@/components/cloud/integration'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
-import EditorWorkspace from '@/components/editor/EditorWorkspace.vue'
+import { useWarmWorkspaces } from '@/components/editor/useWarmWorkspaces'
 import FileApiBanner from '@/components/FileApiBanner.vue'
-import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
 import LoadingScreen from '@/components/shell/LoadingScreen.vue'
@@ -78,6 +83,9 @@ const shown = computed(() => {
     key: tab.id + versionPreviewKey(tab.store)
   }
 })
+const { workspaceFor, include: warmWorkspaces } = useWarmWorkspaces(() =>
+  shown.value?.tab.kind === 'document' ? shown.value : null
+)
 // Shortcuts, menus, and the clipboard act on what the tab shows.
 watch(
   () => shown.value?.tab.store,
@@ -105,7 +113,7 @@ watch(
 const opensCloudLink = ['documentId', 'shareId', 'invitationId'].some(
   (param) => typeof route.params[param] === 'string'
 )
-const { collaboration } = useI18n()
+const collaboration = useMessages('collaboration')
 const joinRoomFromInput = useJoinRoom()
 
 /**
@@ -133,7 +141,7 @@ function openFirstTab(): Tab {
       toast.error(
         notificationMessages.get().openFileFailed({
           name: 'Demo',
-          error: error instanceof Error ? error.message : String(error)
+          error: errorMessage(error)
         })
       )
     })
@@ -185,14 +193,7 @@ exposeCollaborationActions(collab, joinRoomFromInput)
 exposeAutomationTestRequests()
 syncTabAddress(router, route)
 
-useEventListener(
-  document,
-  'wheel',
-  (event: WheelEvent) => {
-    if (event.ctrlKey || event.metaKey) event.preventDefault()
-  },
-  { passive: false }
-)
+useEditorWheelGuard()
 
 const fileAssociationCleanup = ref<(() => void) | null>(null)
 const roomLinksCleanup = ref<(() => void) | null>(null)
@@ -207,7 +208,7 @@ function reportOpenFailure(error: unknown): void {
   console.error('[Open With]', error)
   toast.error(
     notificationMessages.get().openQueuedFilesFailed({
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
   )
 }
@@ -265,6 +266,8 @@ async function bindAssociatedFileOpen(): Promise<void> {
 }
 
 let stopWebMCP: (() => void) | undefined
+let stopEmbedderBridge: (() => void) | undefined
+let unmounted = false
 
 onMounted(async () => {
   stopWebMCP = startWebMCP(getActiveStore)
@@ -295,10 +298,19 @@ onMounted(async () => {
     } catch (error) {
       console.error('[Web link]', error)
     }
+    const embedder = readEmbedderOrigin(window.location.search)
+    if (embedder && window.parent !== window && !unmounted) {
+      stopEmbedderBridge = startEmbedderBridge(embedder, window, {
+        open: openFileInNewTab,
+        isOpen: (store) => getTabForStore(store) !== undefined
+      })
+    }
   }
 })
 
 onUnmounted(() => {
+  unmounted = true
+  stopEmbedderBridge?.()
   stopWebMCP?.()
   void stopMCPRuntime()
   fileAssociationCleanup.value?.()
@@ -308,26 +320,30 @@ onUnmounted(() => {
 
 <template>
   <div data-test-id="editor-root" class="flex h-screen w-screen flex-col">
+    <!-- First, because on the desktop it can be the window's title bar (`src/app/shell/title-bar`). -->
+    <TabBar />
+    <CloudMovingBanner />
     <FileApiBanner />
     <ColorSpaceBanner />
-    <FontStatusBanner />
-    <CloudBetaBanner />
     <CloudCreditsBanner />
     <CloudEditorUpdateBanner />
     <CloudCommunityBanner />
     <RenameSelectionDialog />
     <CommandPalette />
-    <TabBar />
     <HomeWorkspace
       v-show="activeTab && activeTab.kind !== 'document'"
       @new-document="createDocumentTab"
     />
     <CloudVersionDialog />
-    <EditorWorkspace
-      v-if="shown && shown.tab.kind === 'document'"
-      :key="shown.key"
-      :tab="shown.tab"
-    />
+    <!-- Tabs shown lately keep their editor, so coming back finds it as it was left. -->
+    <KeepAlive :include="warmWorkspaces">
+      <component
+        :is="workspaceFor(shown.key)"
+        v-if="shown && shown.tab.kind === 'document'"
+        :key="shown.key"
+        :tab="shown.tab"
+      />
+    </KeepAlive>
     <LoadingScreen v-if="openingCloudLink" />
   </div>
 </template>

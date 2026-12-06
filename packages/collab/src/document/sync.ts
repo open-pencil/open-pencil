@@ -5,11 +5,12 @@ import type * as Y from 'yjs'
 import type {
   CommentReply,
   CommentThread,
-  DocumentColorSpace,
+  ColorProfile,
   DocumentKind,
   EnabledLibraryBinding,
   PluginDataEntry
 } from '@open-pencil/scene-graph'
+import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 import { commentThreadsSchema } from '@open-pencil/scene-graph/comments'
 import {
   isPluginDataEntry,
@@ -17,6 +18,7 @@ import {
   readPluginData,
   withPluginData
 } from '@open-pencil/scene-graph/plugin-data'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import type { CollabEditor } from '../editor'
 import { changedIds, writeChanges, type YRecords } from '../records'
@@ -42,8 +44,7 @@ const bindingSchema = v.object({
   revisionId: v.string(),
   enabled: v.boolean()
 })
-const colorSpaceSchema = v.picklist(['srgb', 'display-p3'] satisfies DocumentColorSpace[])
-const kindSchema = v.picklist(['design', 'board'] satisfies DocumentKind[])
+const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKind[])
 
 /**
  * The room's maps for what the document holds outside its layers: the document node's plugin
@@ -68,7 +69,7 @@ export function roomDocumentData(ydoc: Y.Doc): YDocumentData {
 
 type DocumentData = DocumentNodeData & {
   libraries: Map<string, EnabledLibraryBinding>
-  colorSpace: DocumentColorSpace | undefined
+  colorSpace: ColorProfile | undefined
   kind: DocumentKind | undefined
 }
 
@@ -94,7 +95,7 @@ function readThread(value: unknown): CommentThread | undefined {
 }
 
 function byCreatedAt(first: CommentReply, second: CommentReply): number {
-  return first.createdAt.localeCompare(second.createdAt)
+  return compareCodeUnits(first.createdAt, second.createdAt)
 }
 
 /** The document node's plugin data split as the room keeps it. */
@@ -125,7 +126,7 @@ function readDocumentData(editor: CollabEditor): DocumentData {
 function pluginDataOf(data: DocumentData): PluginDataEntry[] {
   const entries = [...data.entries.values()]
     .toSorted((first, second) =>
-      entryId(first.pluginId, first.key).localeCompare(entryId(second.pluginId, second.key))
+      compareCodeUnits(entryId(first.pluginId, first.key), entryId(second.pluginId, second.key))
     )
     .flatMap(({ pluginId, key, values }) => values.map((value) => ({ pluginId, key, value })))
   const threads = [...data.threads.values()].flatMap((record) => readThread(record) ?? [])
@@ -233,7 +234,7 @@ export function bindDocumentSync({
       takeRecords(data.libraries, next.libraries, readBinding, ids?.libraries)
     }
     if (!ids || ids.settings) {
-      const colorSpace = v.safeParse(colorSpaceSchema, data.settings.get(COLOR_SPACE_KEY))
+      const colorSpace = v.safeParse(colorProfileSchema, data.settings.get(COLOR_SPACE_KEY))
       if (colorSpace.success) next.colorSpace = colorSpace.output
       const kind = v.safeParse(kindSchema, data.settings.get(KIND_KEY))
       if (kind.success) next.kind = kind.output

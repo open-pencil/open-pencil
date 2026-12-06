@@ -3,6 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { paintPageBackground } from '#core/canvas/page/background'
 import {
+  byPainterOrder,
   type RenderChunk,
   type RenderChunkIndex,
   type RenderChunkPictureCache,
@@ -33,9 +34,16 @@ export interface TileRegion {
  * a tile they draw into also renders the chunks within their reach of it, and keeps the middle.
  */
 export function tileRegion(index: RenderChunkIndex, key: TileKey): TileRegion {
+  const region = unorderedTileRegion(index, key)
+  return { ...region, chunks: [...region.chunks].sort(byPainterOrder) }
+}
+
+function unorderedTileRegion(
+  index: RenderChunkIndex,
+  key: TileKey
+): { bounds: TileWorldBounds; margin: number; chunks: readonly RenderChunk[] } {
   const bounds = tileWorldBounds(key)
-  const chunks = index.search(bounds)
-  const reach = chunks.reduce((farthest, chunk) => Math.max(farthest, chunk.backdropReach), 0)
+  const { chunks, backdropReach: reach } = index.searchUnordered(bounds)
   if (reach === 0) return { bounds, margin: 0, chunks }
   const margin = Math.min(MAX_BACKDROP_MARGIN, Math.ceil(reach * key.level))
   const extra = margin / key.level
@@ -45,7 +53,7 @@ export function tileRegion(index: RenderChunkIndex, key: TileKey): TileRegion {
     maxX: bounds.maxX + extra,
     maxY: bounds.maxY + extra
   }
-  return { bounds: region, margin, chunks: index.search(region) }
+  return { bounds: region, margin, chunks: index.searchUnordered(region).chunks }
 }
 
 export interface RenderedTile {
@@ -151,7 +159,7 @@ export function renderTile(
   } finally {
     canvas.restore()
     renderer.images.detailScale = previousDetail
-    if (margin > 0) surface.delete()
+    if (margin > 0) surface.dispose()
     else surfacePool.release(surface)
   }
 }
@@ -203,14 +211,8 @@ export function downsampleTile(
   const paint = renderer.opacityPaint
   canvas.save()
   try {
-    canvas.clear(
-      renderer.ck.Color4f(
-        renderer.pageColor.r,
-        renderer.pageColor.g,
-        renderer.pageColor.b,
-        renderer.pageColor.a
-      )
-    )
+    const background = renderer.renderColor(renderer.pageColor)
+    canvas.clear(renderer.ck.Color4f(background.r, background.g, background.b, background.a))
     paint.setAlphaf(1)
     paint.setBlendMode(renderer.ck.BlendMode.Src)
     const drawStartedAt = rendererNow()
@@ -286,7 +288,7 @@ export function estimateTileCost(
   key: TileKey,
   moving: boolean
 ): number {
-  const chunks = tileChunks(index, key)
+  const { chunks } = unorderedTileRegion(index, key)
   if (chunks.length === 0) return 0
   if (
     moving &&
@@ -312,7 +314,8 @@ export function recordTilePictures(
   index: RenderChunkIndex,
   pictureCache: RenderChunkPictureCache,
   key: TileKey,
-  budget: { now: () => number; remainingMs: number }
+  budget: { now: () => number; remainingMs: number },
+  onRecorded: (chunk: RenderChunk) => void
 ): boolean {
   const deadline = budget.now() + budget.remainingMs
   let recorded = 0
@@ -325,6 +328,7 @@ export function recordTilePictures(
       if (pictureCache.has(renderer, chunk)) continue
       if (recorded > 0 && budget.now() >= deadline) return false
       pictureCache.get(renderer, graph, chunk)
+      onRecorded(chunk)
       recorded++
     }
   } finally {

@@ -5,10 +5,15 @@ import * as layoutModule from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
+import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
+import { listAutomationDocuments } from '@/app/automation/bridge/target'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
+import { appPreferences } from '@/app/settings/preferences/store'
+import { toast } from '@/app/shell/ui'
 import {
   closeTab,
   createHomeTab,
@@ -53,23 +58,31 @@ function setupGlobals() {
   globalThis.cancelAnimationFrame = window.cancelAnimationFrame
 }
 
-function acknowledgePendingPresentation(): void {
+/** Stands in for each tab's canvas once its page waits to be shown. */
+function presentPendingPages(present: (store: Tab['store']) => void): void {
   for (const tab of getTabsSnapshot()) {
     if (tab.store.state.preparation?.phase !== 'preparing-render') continue
-    tab.store.preparationController.acknowledgePresentation(tab.store.state)
+    present(tab.store)
   }
+}
+
+function acknowledgePresentation(store: Tab['store']): void {
+  store.preparationController.acknowledgePresentation(store.state)
 }
 
 type FileOpenOutcome = { status: 'fulfilled' } | { status: 'rejected'; reason: unknown }
 
-async function settleFileOpen(opening: Promise<unknown>): Promise<void> {
+async function settleFileOpen(
+  opening: Promise<unknown>,
+  present: (store: Tab['store']) => void = acknowledgePresentation
+): Promise<void> {
   const outcome: Promise<FileOpenOutcome> = opening.then(
     () => ({ status: 'fulfilled' }),
     (reason: unknown) => ({ status: 'rejected', reason })
   )
 
   const awaitOutcome = async (): Promise<FileOpenOutcome> => {
-    acknowledgePendingPresentation()
+    presentPendingPages(present)
     const result = await Promise.race([
       outcome,
       new Promise<null>((resolve) => {
@@ -158,6 +171,7 @@ describe('openFileInNewTab deduplication', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    toast.toasts.value = []
     Reflect.deleteProperty(globalThis, 'window')
     Reflect.deleteProperty(globalThis, 'document')
     Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
@@ -250,7 +264,7 @@ describe('openFileInNewTab deduplication', () => {
     const count = tabCount()
 
     await settleFileOpen(
-      openFileInNewTab(new File([], 'design.fig'), undefined, '/tmp/after-draft.fig')
+      openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/after-draft.fig' })
     )
 
     expect(tabCount()).toBe(count + 1)
@@ -263,7 +277,7 @@ describe('openFileInNewTab deduplication', () => {
     const untouched = getActiveStore()
     const replaced: unknown[] = []
     const { off } = onTabDocumentReplaced((store) => replaced.push(store))
-    await settleFileOpen(openFileInNewTab(new File([], 'design.fig'), undefined, '/tmp/reused.fig'))
+    await settleFileOpen(openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/reused.fig' }))
     off()
     expect(getActiveStore() === untouched).toBe(true)
     expect(replaced.includes(untouched)).toBe(true)
@@ -274,7 +288,7 @@ describe('openFileInNewTab deduplication', () => {
     const count = tabCount()
 
     await settleFileOpen(
-      openFileInNewTab(new File([], 'design.fig'), undefined, '/tmp/from-home.fig')
+      openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/from-home.fig' })
     )
 
     expect(tabCount()).toBe(count + 1)
@@ -293,7 +307,7 @@ describe('openFileInNewTab deduplication', () => {
     ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(graph)
     const populate = vi.spyOn(figModule, 'populateFigPage')
 
-    await settleFileOpen(openFileInNewTab(new File([], 'cover.fig'), undefined, '/tmp/cover.fig'))
+    await settleFileOpen(openFileInNewTab(new File([], 'cover.fig'), { path: '/tmp/cover.fig' }))
 
     expect(populate).not.toHaveBeenCalled()
   })
@@ -307,7 +321,7 @@ describe('openFileInNewTab deduplication', () => {
     const count = tabCount()
 
     await expect(
-      settleFileOpen(openFileInNewTab(new File([], 'broken.fig'), undefined, '/tmp/broken.fig'))
+      settleFileOpen(openFileInNewTab(new File([], 'broken.fig'), { path: '/tmp/broken.fig' }))
     ).rejects.toThrow('read failed')
 
     expect(tabCount()).toBe(count)
@@ -320,13 +334,139 @@ describe('openFileInNewTab deduplication', () => {
     expect(getActiveStore()).toBe(home.store)
   })
 
+  test('keeps a document open in its tab when its first frame cannot be shown', async () => {
+    createHomeTab()
+    const count = tabCount()
+    const failures: string[] = []
+    const opening = openFileInNewTab(new File([], 'slow.fig'), { path: '/tmp/slow.fig' })
+
+    // A canvas that stops drawing before the page is on screen, as a timed-out wait does.
+    const stalled = new Set<Tab['store']>()
+    await settleFileOpen(opening, (store) => {
+      if (stalled.has(store)) return
+      stalled.add(store)
+      store.onPreparationEvent('preparation:failed', (failure) => failures.push(failure.code))
+      store.preparationController.failCanvas(new Error('canvas stalled'))
+    })
+    const store = await opening
+
+    expect(failures).toEqual(['render-failed'])
+    expect(tabCount()).toBe(count + 1)
+    expect(getActiveStore()).toBe(store)
+    expect(store.state.documentName).toBe('slow')
+  })
+
+  test('keeps cross-page edits when following an agent takes over an opening tab', async () => {
+    createHomeTab()
+    const { handleRequest } = createAutomationCommandHandlers(makeFigmaFromStore)
+    const agent = { session: 'opening-page-move', kind: 'mcp', client: 'codex' }
+    const following = appPreferences.value.chat.followAgents
+    const animations = appPreferences.value.appearance.animations
+    appPreferences.value.chat.followAgents = true
+    appPreferences.value.appearance.animations = 'off'
+
+    const file = new File(
+      [JSON.stringify({ children: [{ type: 'frame', id: 'card', width: 80, height: 60 }] })],
+      'follow-during-open.pen'
+    )
+    const cancel = new AbortController()
+    const firstFrameHeld = Promise.withResolvers<Tab['store']>()
+    const opening = openFileInNewTab(file, {
+      path: '/tmp/follow-during-open.pen',
+      signal: cancel.signal
+    })
+    const opened = settleFileOpen(opening, (store) => {
+      if (store.state.documentName === 'follow-during-open') firstFrameHeld.resolve(store)
+    }).then(
+      () => 'opened',
+      (error: unknown) => (error instanceof Error ? error.name : String(error))
+    )
+
+    let stopWatching: (() => void) | undefined
+    try {
+      const store = await Promise.race([firstFrameHeld.promise, opening])
+      expect(store.state.preparation?.kind).toBe('document-open')
+      const document = expectDefined(
+        listAutomationDocuments(store).find((entry) => entry.name === 'follow-during-open'),
+        'published document'
+      )
+      const card = expectDefined(store.graph.getChildren(document.current_page_id)[0], 'card')
+      const target = { document_id: document.id }
+      const followedPageShown = Promise.withResolvers<undefined>()
+      stopWatching = store.onPreparationEvent('preparation:finished', (result) => {
+        if (result.kind === 'page-switch' && result.status === 'completed') {
+          followedPageShown.resolve(undefined)
+        }
+      })
+      await handleRequest(store, 'tool', {
+        ...target,
+        name: 'create_page',
+        args: { name: 'Next' }
+      })
+      const page = expectDefined(
+        store.graph.getPages().find((entry) => entry.name === 'Next'),
+        'page'
+      )
+      expect(
+        await handleRequest(store, 'tool', {
+          ...target,
+          agent,
+          name: 'reparent_node',
+          args: { id: card.id, parent_id: page.id }
+        })
+      ).toMatchObject({ ok: true, result: { id: card.id, parent_id: page.id } })
+
+      expect({
+        status: await opened,
+        listed: listAutomationDocuments(store).some((entry) => entry.id === document.id)
+      }).toEqual({ status: 'opened', listed: true })
+      expect(store.state.preparation?.kind).toBe('page-switch')
+      await settleFileOpen(followedPageShown.promise)
+      expect(store.state.currentPageId).toBe(page.id)
+      expect(store.graph.getNode(card.id)?.parentId).toBe(page.id)
+      expect(store.hasUnsavedChanges()).toBe(true)
+    } finally {
+      stopWatching?.()
+      cancel.abort()
+      appPreferences.value.chat.followAgents = following
+      appPreferences.value.appearance.animations = animations
+      await handleRequest(getActiveStore(), 'agent_session_closed', { session: agent.session })
+    }
+  })
+
+  test.each([false, true])(
+    'closes the opening tab on user cancellation (page switch started: %s)',
+    async (switched) => {
+      const home = createHomeTab()
+      const count = tabCount()
+      const controller = new AbortController()
+      const opening = openFileInNewTab(new File([], 'cancelled.fig'), {
+        path: '/tmp/cancelled.fig',
+        signal: controller.signal
+      })
+
+      await expect(
+        settleFileOpen(opening, (store) => {
+          if (store.state.documentName !== 'cancelled' || controller.signal.aborted) {
+            acknowledgePresentation(store)
+            return
+          }
+          if (switched) void store.switchPage(store.graph.addPage('Next').id)
+          controller.abort()
+        })
+      ).rejects.toHaveProperty('name', 'AbortError')
+      expect(tabCount()).toBe(count)
+      expect(getActiveStore()).toBe(home.store)
+    }
+  )
+
   test('activates the existing tab when the same path is opened again', async () => {
     const initialCount = tabCount()
     const file = new File([], 'design.fig')
 
-    await settleFileOpen(openFileInNewTab(file, undefined, '/tmp/design.fig'))
+    await settleFileOpen(openFileInNewTab(file, { path: '/tmp/design.fig' }))
     const openedStore = getActiveStore()
-    await settleFileOpen(openFileInNewTab(file, undefined, '/tmp/design.fig'))
+    await settleFileOpen(openFileInNewTab(file, { path: '/tmp/design.fig' }))
 
     expect(tabCount()).toBe(initialCount)
     expect(getActiveStore()).toBe(openedStore)
@@ -343,9 +483,9 @@ describe('openFileInNewTab deduplication', () => {
     const initialCount = tabCount()
     const file = new File([], 'concurrent.fig')
 
-    const first = openFileInNewTab(file, undefined, '/tmp/concurrent.fig')
+    const first = openFileInNewTab(file, { path: '/tmp/concurrent.fig' })
     await started.promise
-    const second = openFileInNewTab(file, undefined, '/tmp/concurrent.fig')
+    const second = openFileInNewTab(file, { path: '/tmp/concurrent.fig' })
     await Promise.resolve()
 
     expect(figModule.readFigFile).toHaveBeenCalledTimes(1)
@@ -365,8 +505,8 @@ describe('openFileInNewTab deduplication', () => {
     })
     const initialCount = tabCount()
 
-    const first = openFileInNewTab(new File([], 'first.fig'), undefined, '/tmp/first.fig')
-    const second = openFileInNewTab(new File([], 'second.fig'), undefined, '/tmp/second.fig')
+    const first = openFileInNewTab(new File([], 'first.fig'), { path: '/tmp/first.fig' })
+    const second = openFileInNewTab(new File([], 'second.fig'), { path: '/tmp/second.fig' })
     await bothStarted.promise
 
     expect(figModule.readFigFile).toHaveBeenCalledTimes(2)
@@ -382,10 +522,10 @@ describe('openFileInNewTab deduplication', () => {
       .mockResolvedValueOnce(new SceneGraph())
 
     await expect(
-      settleFileOpen(openFileInNewTab(new File([], 'retry.fig'), undefined, '/tmp/retry.fig'))
+      settleFileOpen(openFileInNewTab(new File([], 'retry.fig'), { path: '/tmp/retry.fig' }))
     ).rejects.toThrow('read failed')
     await expect(
-      settleFileOpen(openFileInNewTab(new File([], 'retry.fig'), undefined, '/tmp/retry.fig'))
+      settleFileOpen(openFileInNewTab(new File([], 'retry.fig'), { path: '/tmp/retry.fig' }))
     ).resolves.toBeUndefined()
 
     expect(figModule.readFigFile).toHaveBeenCalledTimes(2)

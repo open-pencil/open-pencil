@@ -1,6 +1,7 @@
 import type { DefaultTheme } from 'vitepress'
 
 import { EN, EN_PROG } from './labels.ts'
+import { localeLink } from './locales/fallbacks.ts'
 import { sdkSidebar } from './sdk/sidebar.ts'
 import {
   cloudSidebar,
@@ -15,6 +16,7 @@ const DEVELOPERS_NAV = { reference: 'Reference', development: 'Contributing' }
 export const rootThemeConfig = (): DefaultTheme.Config => ({
   logo: { light: '/brand/mark.svg', dark: '/brand/mark-dark.svg', alt: 'OpenPencil' },
   search: { provider: 'local' },
+  i18nRouting: localeLink,
 
   nav: [
     { text: 'Docs', link: '/getting-started', activeMatch: sectionMatch('').docs },
@@ -37,8 +39,10 @@ export const rootThemeConfig = (): DefaultTheme.Config => ({
     '/': docsSidebar('', 'Reference', EN, EN_PROG)
   },
 
+  // From 1320px wide GitHub is a button of its own beside the editor's instead
+  // (`theme/site/GitHubButton.vue`); narrower, the menus list it here.
   socialLinks: [
-    { icon: 'github', link: 'https://github.com/open-pencil/open-pencil' },
+    { icon: 'github', link: 'https://github.com/open-pencil/open-pencil', ariaLabel: 'GitHub' },
     { icon: 'discord', link: 'https://discord.gg/4wXc9fuZfm', ariaLabel: 'Discord' }
   ],
 

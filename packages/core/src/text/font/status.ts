@@ -98,7 +98,8 @@ export class DocumentFontUses {
     this.byNode.delete(nodeId)
   }
 
-  status(manager: FontManager = fontManager): DocumentFontStatus {
+  /** Every face the document uses and those it lacks, sorted for `locale`, the language shown. */
+  status(manager: FontManager = fontManager, locale = 'en'): DocumentFontStatus {
     const uses = new Map<string, MutableFontFaceUse>()
     for (const [nodeId, { name, faces }] of this.byNode) {
       // A layer deleted under a deleted ancestor reported nothing itself; it is skipped here.
@@ -120,7 +121,9 @@ export class DocumentFontUses {
     }
     const faces = [...uses.values()]
       .map((use) => faceStatus(use, manager))
-      .sort((a, b) => a.family.localeCompare(b.family) || a.name.localeCompare(b.name))
+      .sort(
+        (a, b) => a.family.localeCompare(b.family, locale) || a.name.localeCompare(b.name, locale)
+      )
     const issues = faces.filter((face) => face.status !== 'available')
     return { faithful: issues.length === 0, faces, issues }
   }

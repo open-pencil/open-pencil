@@ -1,3 +1,5 @@
+import type { BehaviourSpec } from '@open-pencil/scene-graph/behaviours'
+
 import { node, type BaseProps, type TreeNode } from '../tree'
 import { REKA_ELEMENTS, type BindingProp, type RekaNamespaces } from './index'
 
@@ -14,6 +16,11 @@ export interface RekaProps extends BaseProps {
    * form control, invalid.
    */
   states?: string
+  /**
+   * How state changes ease, in preview and code: the duration in seconds or `{ variable }`
+   * naming a TIMING variable, and a CSS easing, an easing name, or `{ variable }`.
+   */
+  transition?: BehaviourSpec['transition']
   min?: number
   max?: number
   step?: number
@@ -50,3 +57,9 @@ export const Accordion = namespace('Accordion')
 export const NumberField = namespace('NumberField')
 export const TextField = namespace('TextField')
 export const Textarea = namespace('Textarea')
+export const Popover = namespace('Popover')
+export const Tooltip = namespace('Tooltip')
+export const HoverCard = namespace('HoverCard')
+export const DropdownMenu = namespace('DropdownMenu')
+export const Select = namespace('Select')
+export const Dialog = namespace('Dialog')

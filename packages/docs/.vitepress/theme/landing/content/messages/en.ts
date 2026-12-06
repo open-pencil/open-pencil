@@ -8,12 +8,17 @@ export const en: LandingMessages = {
     download: 'Download',
     github: 'GitHub'
   },
+  connect: {
+    title: 'Design from Claude, ChatGPT, or your coding agent',
+    detail: 'Add this address as a connector, then ask for a design. Free, with no account.',
+    guide: 'Setup guide'
+  },
   loading: 'Loading editor',
   features: {
     figma: {
       title: 'Open what you already have',
       detail:
-        'OpenPencil reads .fig files directly: pages, components, instances, variables, and auto layout arrive as editable layers, and you can save back to .fig. Paste SVG or open HTML and CSS, and they become layers too, laid out as a browser lays them out.',
+        'OpenPencil reads .fig files directly: pages, components, instances, variables, and auto layout arrive as editable layers, and you can save back to .fig. Sketch files open too, with their symbols and shared styles. Paste SVG or open HTML and CSS, and they become layers too, laid out as a browser lays them out.',
       hint: 'This is the app’s own tour, a real .fig file. Open a chapter in the layers and click around.'
     },
     design: {
@@ -22,23 +27,35 @@ export const en: LandingMessages = {
         'Auto layout, constraints, fills, strokes, effects, and typography, with the controls where you expect them. Components take slots, so an instance keeps the design and brings its own content. Everything is undoable, and nothing waits on a server.',
       hint: 'Hover the selected cover and drag a corner to round it. The other players bring their own covers through the Artwork slot.'
     },
+    board: {
+      title: 'Plan on boards',
+      detail:
+        'Boards bring FigJam’s sticky notes, shapes, connectors, and sections, and open and save the .jam files Figma reads. Paste a Mermaid flowchart or open a draw.io diagram and it becomes shapes you can move, and agents sketch boards with the same tools.',
+      hint: 'Drag a sticky note or a shape: its connectors follow. Pick a tool from the toolbar to add your own.'
+    },
     interactive: {
       title: 'Components that work',
       detail:
-        'Give a component a behaviour, such as a switch, checkbox, slider, tabs, or text field, and preview runs it as a real Reka UI control. Variants become its states, and the same components export to Storybook with controls you can click.',
+        'Give a component a behaviour, such as a switch, slider, tabs, text field, select, popover, or dialog, and preview runs it as a real Reka UI control. Variants become its states, and the same components export to Storybook with controls you can click.',
       hint: 'This canvas is in preview: press play, drag the progress bar, toggle shuffle. Leave preview to edit.'
     },
     tokens: {
       title: 'Variables are design tokens',
       detail:
-        'Colours, spacing, and type live in collections with modes and are edited as tokens. Exported code writes bound values as CSS custom properties, so the code uses the same names as the design.',
+        'Colours, spacing, type, easings, and timings live in collections with modes and are edited as tokens. Exported code writes bound values as CSS custom properties, so the code uses the same names as the design.',
       hint: 'Each player reads the Theme collection in its own mode. Change a token’s value and both follow.'
     },
     shaders: {
       title: 'Fills that move',
       detail:
-        'A shader is a fill like any other: pick one in the fill picker, stack effects, tune their sliders, or paste a preset from shaders.com. Files keep a still of it, so they open anywhere, and preview plays it.',
+        'A shader is a fill like any other: pick one in the fill picker, stack effects, tune their sliders, or paste a preset from shaders.com. Add a shader as an effect and it filters the layer and everything inside it. Files keep a still of it, so they open anywhere, and preview plays it.',
       hint: 'This canvas is in preview, so the shaders move. Leave preview, select a square, and open its fill.'
+    },
+    slides: {
+      title: 'Present and animate',
+      detail:
+        'Decks are documents too: Figma Slides files open, edit, and save, with speaker notes, transitions, builds, and a presenter’s window. Any frame takes a Motion timeline with keyframes and Figma’s presets, and it exports as CSS keyframes or as Motion code for React and Vue.',
+      hint: 'Pick a slide in the filmstrip, then move or edit anything on it.'
     },
     linting: {
       title: 'Linting',
@@ -100,7 +117,8 @@ export const en: LandingMessages = {
       },
       {
         title: 'Open formats',
-        detail: 'Export to .fig, PDF, PPTX, SVG, HTML, and JSX. Leaving is always possible.'
+        detail:
+          'Opens .fig, Sketch, and .pen files. Export to .fig, PDF, PPTX, SVG, HTML, and JSX. Leaving is always possible.'
       },
       {
         title: 'MIT licensed',
@@ -114,84 +132,92 @@ export const en: LandingMessages = {
     shipped: {
       label: 'Shipped',
       entries: [
-        { title: 'Interactive components and preview' },
-        { title: 'Variables as design tokens' },
-        { title: 'Linting with one-click fixes' },
-        { title: 'AI agents as collaborators, with follow mode' },
-        { title: 'Revert, regenerate, and edit AI turns' },
-        { title: 'Code linked to canvas layers' },
-        { title: 'Visual diff and patch' },
+        { title: 'OpenPencil Cloud, also self-hosted' },
+        { title: 'FigJam-style boards' },
+        { title: 'Web pages from a URL as layers' },
+        { title: 'Agent Skills and subagents' },
+        { title: 'Variable formulas' },
+        { title: 'Variable fonts, Material Symbols, and SF Symbols' },
+        { title: 'Glass, progressive blur, noise, and texture' },
+        { title: 'Image adjustments' },
+        { title: 'The Scale tool' },
+        { title: 'A faster canvas' },
         { title: 'Comments and voice calls in shared rooms' },
-        { title: 'Vue and React components in the Code tab' },
-        { title: 'SVG and HTML import as editable layers' },
-        { title: 'Shader fills' },
-        { title: 'W3C design tokens' },
-        { title: 'A guided tour of the editor' },
-        { title: 'Lists and styles for any range of text' }
+        { title: 'Interactive components and preview' },
+        { title: 'Linting with one-click fixes' },
+        { title: 'Slide decks, compatible with Figma Slides' },
+        { title: 'Specs: Markdown documentation on the canvas' },
+        { title: 'Motion timelines, as in Figma' },
+        { title: 'Sketch files' },
+        { title: 'Display P3 color' },
+        { title: 'Mesh gradients and shader effects' },
+        { title: 'Libraries on Cloud and from the community' },
+        { title: 'ChatGPT, Claude, and Grok connected to Cloud' },
+        { title: 'The editor and shared documents, embedded in your site' },
+        { title: 'A canvas minimap' }
       ]
     },
     now: {
       label: 'Now',
       entries: [
         {
-          title: 'Storybook from real components',
-          detail: 'Stories that render Reka UI for Vue and Radix UI for React.'
+          title: 'Image and SVG generation',
+          detail: 'Pictures and icons, generated with Cloud credits.'
         },
         {
-          title: 'Component authoring',
-          detail: 'Faster variant editing and canvas selection inside components.'
+          title: 'Figma fidelity',
+          detail: '.fig files that open, render, and save as they do in Figma.'
+        },
+        {
+          title: 'Presentation templates',
+          detail: 'Templates and themes for decks, and presenting live in a Cloud room.'
+        },
+        {
+          title: 'Website import',
+          detail: 'Pages from a URL drawn closer to the browser, at several window sizes.'
         }
       ]
     },
     next: {
       label: 'Next',
-      lead: {
-        title: 'Self-hosted OpenPencil',
-        detail:
-          'The whole workspace inside your own network: sync, sharing, comments, and team libraries without sending a file to anyone else.',
-        features: [
-          { title: 'Your storage', detail: 'Documents stay in your bucket, in your region.' },
-          {
-            title: 'Your identity',
-            detail: 'Sign-in through your OIDC or SSO provider, with roles.'
-          },
-          {
-            title: 'Your network',
-            detail: 'A collaboration relay that works behind your firewall.'
-          },
-          {
-            title: 'Your operations',
-            detail: 'Guided deployment, upgrades, backups, and retention.'
-          }
-        ]
-      },
+      leads: [],
       entries: [
         {
-          title: 'Version history',
-          detail: 'Automatic snapshots, named checkpoints, and restore.'
+          title: 'Agents that work like designers',
+          detail: 'Collect references, draft alternatives side by side, compare, and refine.'
+        },
+        {
+          title: 'Single sign-on',
+          detail: 'OIDC and SSO for teams, with service accounts and webhooks.'
+        },
+        {
+          title: 'Projects and folders',
+          detail: 'Organize Cloud workspaces, with templates and search.'
         }
-      ],
-      cloud: {
-        title: 'OpenPencil Cloud',
-        detail:
-          'The hosted workspace for teams: live sync, sharing, libraries, and AI, with nothing to run.'
-      }
+      ]
     },
     later: {
       label: 'Later',
       entries: [
+        {
+          title: 'iOS and Android apps',
+          detail: 'A companion app, and the editor itself on phones and tablets.'
+        },
         { title: 'Governed design systems', detail: 'Propose, review, publish, and migrate.' },
         {
-          title: 'Embeddable editor',
-          detail: 'Put the editor on this page into your own product.'
+          title: 'Advanced prototyping',
+          detail: 'Flows between screens, state, and logic, until the prototype is your app.'
         }
       ]
     }
   },
   cloud: {
-    badge: 'Early access',
+    badge: 'Now open',
     title: 'OpenPencil Cloud',
-    lede: "Your team's design workspace, hosted for you. Everyone edits the same files live, shares them with a link, and designs with AI, with nothing to install or run. Your files stay open: export them as .fig whenever you like.",
+    lede: 'Your team’s design workspace, hosted for you. Everyone edits the same files live, shares them with a link, and designs with AI paid from the plan’s credits, with nothing to install or run. Start free with 300 MB, and export your files as .fig whenever you like.',
+    signUp: 'Try OpenPencil Cloud',
+    plans: 'See plans',
+    community: 'Browse community files',
     features: [
       {
         title: 'Real-time team sync',
@@ -202,35 +228,84 @@ export const en: LandingMessages = {
         detail: 'Send a link to review a design and discuss it right on the canvas.'
       },
       {
-        title: 'Team libraries',
-        detail: 'Publish components, styles, and tokens once and use them in every file.'
+        title: 'Version history',
+        detail: 'Named versions and autosaves to look at, restore, or copy.'
       },
-      { title: 'Hosted AI', detail: 'Agents that design with you, with no API keys to manage.' },
       {
-        title: 'SSO and admin controls',
-        detail: 'Single sign-on, roles, and control over who sees what.'
+        title: 'AI from your plan',
+        detail:
+          'Agents that design with you, paid from your plan’s credits, with no API keys to manage.'
+      },
+      {
+        title: 'Self-host it',
+        detail: 'Run the same server on your own infrastructure, under the Apache License 2.0.'
       }
     ]
   },
-  waitlist: {
-    label: 'Email address',
-    placeholder: 'you@example.com',
-    submit: 'Join the waitlist',
-    confirmHuman: 'Confirm you’re human',
-    invalid: 'Enter a valid email address.',
-    joined: 'Check your inbox',
-    joinedDetail: 'Open the link we sent to confirm your address.',
-    failed: 'Couldn’t reach the waitlist. Check your connection and try again.',
-    privacy: 'We only email you about OpenPencil Cloud.',
-    refused: 'We couldn’t confirm you’re not a bot. Try again.',
-    limited: 'Too many attempts. Try again in a minute.',
-    unavailable: 'You can’t join from here. Join on openpencil.dev instead.'
+  faq: {
+    title: 'Questions',
+    items: [
+      {
+        question: 'Can it replace Figma?',
+        answer:
+          'For designing interfaces, yes: frames, auto layout, components, variables, boards, slides, and motion work as they do in Figma, and .fig files open and save both ways, so you can move one project at a time; Sketch files open too. Components run as working controls, overlays open, and timelines play in preview; fuller prototype flows are on the roadmap.',
+        more: 'Coming from Figma'
+      },
+      {
+        question: 'Is it free?',
+        answer:
+          'The app is free and open source under the MIT license, with no account and no trial. OpenPencil Cloud is optional: it starts free with 300 MB, and paid plans add storage and AI credits.',
+        more: 'See plans'
+      },
+      {
+        question: 'Do I need an API key or AI credits?',
+        answer:
+          'Not if you already pay for an agent. Claude Code, Codex, Cursor, and other MCP clients drive OpenPencil on the subscription you have, and OpenPencil meters nothing. The built-in chat takes your own key from any provider, or credits from a Cloud plan.',
+        more: 'Models and providers'
+      },
+      {
+        question: 'Can I use it with Claude or ChatGPT instead of their own design tools?',
+        answer:
+          'Yes. Add the Cloud address as a connector and the assistant designs on a real canvas: what it makes are editable layers you can change by hand, keep as a file, and export to .fig, code, or PDF.',
+        more: 'Connect an agent'
+      },
+      {
+        question: 'Where do my files go?',
+        answer:
+          'Nowhere, unless you choose. Documents are files on your disk. An agent paired without an account edits the document open in your browser, and the server keeps no design. Files reach Cloud only when you save them there, and you can host that server yourself.',
+        more: 'Privacy'
+      },
+      {
+        question: 'Which agents does it work with?',
+        answer:
+          'Claude Code, Cursor, Windsurf, Codex, Gemini CLI, and any other MCP client, plus ChatGPT, Claude, and Grok through a connector. They get the same tools as the built-in agent.',
+        more: 'Coding agents'
+      },
+      {
+        question: 'How does a design reach my code?',
+        answer:
+          'Select a layer and copy it as a Vue or React component, HTML, Tailwind, or design JSX, with variables written as CSS custom properties. Components export as Storybook stories, and the CLI exports the same code in CI.',
+        more: 'Exporting'
+      },
+      {
+        question: 'Where does it run?',
+        answer:
+          'As a desktop app on macOS, Windows, and Linux, and in any current browser with nothing to install.',
+        more: 'Download'
+      },
+      {
+        question: 'How does it compare with Penpot, Paper, or pen.dev?',
+        answer:
+          'Each has a page of its own, written from what the tools do today, including where they are ahead.',
+        more: 'Comparisons'
+      }
+    ]
   },
   closing: {
     title: 'Take your designs with you.',
     download: 'Download OpenPencil',
     docs: 'Read the docs',
-    cloud: 'Join the Cloud waitlist'
+    cloud: 'Try OpenPencil Cloud'
   },
   clipboard: {
     copy: 'Copy',
@@ -302,7 +377,7 @@ export const en: LandingMessages = {
       },
       web: {
         title: 'In the browser',
-        detail: 'The same editor at app.openpencil.dev, with nothing to install.',
+        detail: 'The same editor at cloud.openpencil.dev, with nothing to install.',
         action: 'Open the web app'
       },
       cli: {
@@ -315,16 +390,16 @@ export const en: LandingMessages = {
         action: 'Build instructions'
       }
     },
-    beta: {
-      badge: 'Beta',
+    nightly: {
+      badge: 'Nightly',
       title: 'Try what’s next',
-      lede: 'Betas bring the next version’s features early, before they reach everyone.',
+      lede: 'Nightlies are built every night from the newest code, so new features arrive as soon as they land.',
       caveats: [
-        'An app on the stable release does not update to a beta; install the beta to try it.',
-        'On Linux, remove a beta installed with .deb or .rpm before installing the final release.',
-        'The CLI and SDK betas are on npm under the next tag.'
+        'A nightly has not been through release testing and can break; keep your work backed up.',
+        'Already have the app? Choose Nightly under Settings → Updates → Update channel instead of downloading.',
+        'A nightly updates to the next night’s build. To go back, choose Stable there.'
       ],
-      notes: 'What’s new'
+      onGitHub: 'Latest nightly on GitHub'
     }
   }
 }

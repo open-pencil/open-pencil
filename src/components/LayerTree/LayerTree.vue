@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { useScroll } from '@vueuse/core'
+import { useElementSize, useScroll } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
 import { TreeItem, TreeVirtualizer, ContextMenuPortal } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, useAttrs, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
 import {
@@ -17,8 +18,9 @@ import {
 } from '@open-pencil/vue/primitives/LayerTree'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { layerIssueMarks } from '@/app/editor/design-check/layers'
+import { layerIssueMarks, showsLayerIssueMark } from '@/app/editor/design-check/layers'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import layerTreeTheme from '@/theme/layer-tree'
@@ -28,8 +30,10 @@ import { useLayerTreeGeometry } from './geometry'
 import LayerTreeNodeRow from './LayerTreeNodeRow.vue'
 import LayerTreeRenameRow from './LayerTreeRenameRow.vue'
 import LayerTreeStickyRow from './LayerTreeStickyRow.vue'
+import { type CollectionModeIds, collectionModeIds, layerAppliedModeCount } from './modes/names'
 import { provideLayerTreeUI } from './ui'
 import type { LayerTreeUI } from './ui'
+import { createTextMeasure, rowsOverflow } from './width'
 
 interface LayerTreeRootActions {
   select: (id: string, selection: boolean | LayerSelectionMode) => void
@@ -50,14 +54,29 @@ defineOptions({ inheritAttrs: false })
 
 const { ui } = defineProps<{ ui?: LayerTreeUI }>()
 
-const { rowHeight, indent } = useLayerTreeGeometry()
-const attrs = useAttrs()
+const {
+  rowHeight,
+  indent,
+  nameStart,
+  rowEnd,
+  trailingGap,
+  issueMark,
+  buttons,
+  badge,
+  nameFadeWidth,
+  badgeTextSize
+} = useLayerTreeGeometry()
 const styles = tv(layerTreeTheme)()
 provideLayerTreeUI(() => ui)
 const store = useEditorStore()
 const viewport = useTemplateRef<HTMLElement>('viewport')
 /** How far the rows are scrolled, for the pinned top-level row. */
 const { y: scrollTop } = useScroll(viewport)
+const { width: viewportWidth } = useElementSize(viewport)
+// Rows fade out at the panel's edge while they run past it.
+const { overflowEnd } = useScrollOverflow(viewport)
+const measureText = createTextMeasure()
+const root = useTemplateRef<InstanceType<typeof LayerTreeRoot>>('root')
 let pendingScrollPosition: number | undefined
 watch(
   [rowHeight, () => store.state.currentPageId],
@@ -174,14 +193,68 @@ function chrome(scope: Omit<LayerTreeSlotScope, 'actions'>) {
   }
 }
 
+const modeIds = computed<CollectionModeIds>((previous) => {
+  void store.state.sceneVersion
+  const next = collectionModeIds(store.graph)
+  return previous && isEqual(previous, next) ? previous : next
+})
+
+/**
+ * The rows' width, wider than the list for the widest row's whole name. It goes on the
+ * virtualizer's own element, over its `width: 100%`; its rows fill it, and a wider block runs
+ * past the list's end in either reading direction, so the list scrolls sideways.
+ */
+const rowsWidth = computed(() => {
+  const el = viewport.value
+  // The list sets the rows' text size, so its font is the names' font.
+  const style = el ? getComputedStyle(el) : null
+  const marks = issueMarks.value
+  const collections = modeIds.value
+  const overflow = rowsOverflow(
+    root.value?.visibleRows ?? [],
+    {
+      font: style?.font ?? '',
+      badgeFont: style ? `${style.fontWeight} ${badgeTextSize.value}px ${style.fontFamily}` : '',
+      indent: indent.value,
+      nameStart: nameStart.value,
+      badge: badge.value,
+      nameFadeWidth: nameFadeWidth.value,
+      rowEnd: rowEnd.value,
+      trailingGap: trailingGap.value,
+      issueMark: issueMark.value,
+      buttons: buttons.value,
+      viewportWidth: viewportWidth.value
+    },
+    {
+      modeCount: (row) => layerAppliedModeCount(row.node.variableModes, collections),
+      showsIssue: (row, expanded) => showsLayerIssueMark(marks?.get(row.node.id), expanded),
+      buttonsAlwaysShown: (row) => row.node.locked || !row.node.visible
+    },
+    measureText
+  )
+  return `calc(100% + ${overflow}px)`
+})
+
+/**
+ * The sideways scroll that shows a row with one level of its parent's indent before it, as
+ * Figma's layers panel does when a layer is selected; top two levels need none.
+ */
+function inlineScroll(level: number): number {
+  return Math.max(0, level - 2) * indent.value
+}
+
 /**
  * Bring a row into view. A nested row stops below the top-level row pinned over the top of the
- * list, so the pin never covers it; rows are one height, so their place is exact.
+ * list, so the pin never covers it; rows are one height, so their place is exact. Sideways, the
+ * list scrolls to the row's depth, so a deep layer's name shows instead of shrinking away.
  */
 function revealRow(rows: readonly LayerRow[], index: number) {
   const el = viewport.value
   const row = rows.at(index)
   if (!el || !row) return
+  // Mirrored, the start edge is on the right and sideways scroll runs negative from it.
+  const inline = inlineScroll(row.level)
+  el.scrollLeft = getComputedStyle(el).direction === 'rtl' ? -inline : inline
   // A layer showing as the pinned row is in view already, so selecting it keeps the list still.
   if (stickyTopLevelRow(rows, el.scrollTop, rowHeight.value)?.index === index) return
   const top = index * rowHeight.value
@@ -221,13 +294,14 @@ function onFocusOut(event: FocusEvent, actions: LayerTreeRootActions) {
 </script>
 
 <template>
-  <LayerTreeRoot v-slot="scope" :indent-per-level="indent">
+  <LayerTreeRoot ref="root" v-slot="scope" :indent-per-level="indent">
     <AppContextMenuRoot :modal="false">
       <!-- The trigger covers the pinned row too, so right-clicking it opens the layer menu. -->
       <AppContextMenuTrigger as-child @contextmenu="onLayerRightClick">
         <div
-          v-bind="attrs"
-          class="relative min-h-0 flex-1 overflow-hidden"
+          v-bind="$attrs"
+          class="relative min-h-0 flex-1 overflow-hidden px-1"
+          :data-overflow-end="overflowEnd || undefined"
           @focusin="scope.actions.setFocused(true)"
           @focusout="onFocusOut($event, scope.actions)"
         >
@@ -240,6 +314,7 @@ function onFocusOut(event: FocusEvent, actions: LayerTreeRootActions) {
             <TreeVirtualizer
               v-slot="{ item, virtualizer }"
               :key="rowHeight"
+              :style="{ minWidth: rowsWidth }"
               :estimate-size="rowHeight"
               :text-content="layerTextContent"
             >

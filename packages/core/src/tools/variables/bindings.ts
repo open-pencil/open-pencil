@@ -1,13 +1,15 @@
 import * as v from 'valibot'
 
+import { errorMessage } from '@open-pencil/std/errors'
+
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
-import { nodeIdInputSchema, defineTool } from '#core/tools/schema'
+import { nodeIdInputSchema, defineTool, nodeNotFound } from '#core/tools/schema'
 
 function unbind(figma: FigmaAPI, nodeId: string, field: string) {
   const node = graphOf(figma).getNode(nodeId)
-  if (!node) return { error: `Node "${nodeId}" not found` }
+  if (!node) return nodeNotFound(nodeId)
   if (!node.boundVariables[field])
     return { error: `No binding found for field "${field}" on node "${nodeId}"` }
   new OpenPencilAPI(figma).unbindVariable(nodeId, field)
@@ -36,14 +38,14 @@ export const bindVariable = defineTool({
   }),
   execute: (figma, args) => {
     const node = figma.getNodeById(args.node_id)
-    if (!node) return { error: `Node "${args.node_id}" not found` }
+    if (!node) return nodeNotFound(args.node_id)
     if (args.variable_id === null) return unbind(figma, args.node_id, args.field)
     const variable = figma.variables.getVariableById(args.variable_id)
     if (!variable) return { error: `Variable "${args.variable_id}" not found` }
     try {
       new OpenPencilAPI(figma).bindVariable(args.node_id, args.field, variable)
     } catch (err) {
-      return { error: err instanceof Error ? err.message : String(err) }
+      return { error: errorMessage(err) }
     }
     return { node_id: args.node_id, field: args.field, variable_id: args.variable_id }
   }

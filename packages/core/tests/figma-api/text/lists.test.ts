@@ -131,3 +131,17 @@ describe('text lists', () => {
     )
   })
 })
+
+test('a checklist reads as the bulleted list it is drawn like, as Figma’s API has no checklist', () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const text = api.createText()
+  text.characters = 'Pay\nShip'
+  graph.updateNode(text.id, {
+    textParagraphs: [
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ]
+  })
+  expect(text.getRangeListOptions(0, 8)).toEqual({ type: 'UNORDERED' })
+})

@@ -1,3 +1,5 @@
+import { errorMessage } from '@open-pencil/std/errors'
+
 import { APP_VERSION } from '@/app/runtime/version'
 
 /**
@@ -26,6 +28,7 @@ export type MCPFailureCode =
   | 'outdated'
   | 'permission-denied'
   | 'exited'
+  | 'port-in-use'
   | 'timeout'
   | 'rejected'
   | 'malformed'
@@ -35,8 +38,8 @@ export type MCPFailureCode =
 export interface MCPFailure {
   code: MCPFailureCode
   /**
-   * Technical detail such as captured stderr or an HTTP status, or the running server's version
-   * for `outdated`. Never translated.
+   * Technical detail such as captured stderr or an HTTP status, the running server's version for
+   * `outdated`, or the taken port for `port-in-use`. Never translated.
    */
   detail?: string
 }
@@ -50,6 +53,7 @@ export const MCP_FAILURE_DETAIL_LIMIT = 400
  */
 const RESTART_FIXES: ReadonlySet<MCPFailureCode> = new Set([
   'exited',
+  'port-in-use',
   'timeout',
   'rejected',
   'malformed',
@@ -81,7 +85,7 @@ const PERMISSION_PATTERN = /not allowed|permission denied|forbidden|acl/i
 
 /** Spawn failures only expose text, so the reason is derived once, in one place. */
 export function classifySpawnFailure(error: unknown): MCPFailure {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (error instanceof MCPStartupError) return error.failure
   if (PERMISSION_PATTERN.test(message)) return mcpFailure('permission-denied', message)
   return mcpFailure('unknown', message)

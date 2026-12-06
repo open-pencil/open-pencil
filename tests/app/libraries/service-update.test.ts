@@ -5,11 +5,11 @@ import { until } from '@vueuse/core'
 import { materializeLibraryAsset, MemoryLibraryCatalog } from '@open-pencil/core/library'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { setActiveEditorStore } from '@/app/editor/active-store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { LibraryService } from '@/app/libraries/service'
-import { createDeferred } from '@/app/runtime/deferred'
 
 function source(width: number, label: string) {
   const graph = new SceneGraph()
@@ -333,4 +333,39 @@ test('a read of the libraries that finishes after a newer one leaves the newer o
 
   expect(service.enabledAssets.value).toEqual([])
   expect(service.updates.value).toEqual([])
+})
+
+test('updates a library whose new revision changes only a variable the file brought in', async () => {
+  const library = new SceneGraph()
+  const sizes = library.createCollection('Sizes')
+  const radius = library.createVariable('radius', 'FLOAT', sizes.id, 4)
+  const catalog = new MemoryLibraryCatalog()
+  const first = await catalog.publishRevision({
+    libraryId: 'library',
+    name: 'Library',
+    graph: library
+  })
+  const editor = createEditorStore(new SceneGraph())
+  setActiveEditorStore(editor)
+  const service = new LibraryService(catalog)
+  await service.enable(editor, 'library', first.manifest.revisionId)
+  const option = service.assetSource.variables(['FLOAT'])[0]
+  const id = service.assetSource.importVariable(option?.id ?? '') ?? ''
+  library.variables.set(radius.id, { ...radius, valuesByMode: { [sizes.defaultModeId]: 8 } })
+  await catalog.publishRevision({
+    libraryId: 'library',
+    name: 'Library',
+    graph: library,
+    previousRevisionId: first.manifest.revisionId
+  })
+  await service.refresh(editor)
+  expect(await service.getUpdateGroups(editor)).toEqual([])
+
+  await service.applyUpdateGroups(editor, [], 'Update Library', ['library'])
+
+  const value = () => Object.values(editor.graph.variables.get(id)?.valuesByMode ?? {})
+  expect(value()).toEqual([8])
+  expect(service.updates.value).toEqual([])
+  editor.undo.undo()
+  expect(value()).toEqual([4])
 })

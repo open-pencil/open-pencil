@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
 import {
@@ -12,6 +12,7 @@ import {
 import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models'
 import type { AgentOptionControl } from '@/app/ai/models/settings/profile-editor/selection'
 import { thinkingLevelOptions as buildThinkingLevelOptions } from '@/app/ai/models/thinking'
+import { formatNumber } from '@/app/i18n/number'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
@@ -62,7 +63,9 @@ const permissionMode = defineModel<HarnessPermissionMode>('permissionMode', { re
 
 const emit = defineEmits<{ agentOption: [category: AgentChoiceCategory, value: string] }>()
 
-const { ai, common } = useI18n()
+const ai = useMessages('ai')
+const generation = useMessages('ai/image-generation')
+const common = useMessages('common')
 const thinkingLevelOptions = computed(() => buildThinkingLevelOptions(ai.value))
 const permissionOptions = computed(() => [
   { value: 'allow-reads', label: ai.value.harnessPermissionReads },
@@ -75,13 +78,13 @@ const support = (capability: AIModelCapability) =>
 const imageGenerationNote = computed(() => {
   switch (imageGeneration) {
     case 'available':
-      return imageGenerationEnabled.value ? ai.value.imageGenerationOn : ai.value.imageGenerationOff
+      return imageGenerationEnabled.value ? generation.value.on : generation.value.off
     case 'paid-plan':
-      return ai.value.imageGenerationPaidPlan
+      return generation.value.paidPlan
     case 'signed-out':
-      return ai.value.imageGenerationSignedOut
+      return generation.value.signedOut
     case 'unavailable':
-      return ai.value.imageGenerationUnavailable
+      return generation.value.unavailable
     default:
       return null
   }
@@ -127,12 +130,12 @@ const imageGenerationNote = computed(() => {
           variant="outline"
           @click="setImageGenerationEnabled(!imageGenerationEnabled)"
         >
-          {{ imageGenerationEnabled ? ai.imageGenerationTurnOff : ai.imageGenerationTurnOn }}
+          {{ imageGenerationEnabled ? generation.turnOff : generation.turnOn }}
         </AppButton>
       </SettingsRow>
       <SettingsRow v-if="!acp" :label="ai.outputLimit" :description="ai.outputLimitAutomatic">
         <span class="text-xs text-surface tabular-nums"
-          >{{ outputTokens.toLocaleString() }} {{ common.tokens }}</span
+          >{{ formatNumber(outputTokens) }} {{ common.tokens }}</span
         >
       </SettingsRow>
     </SettingsGroup>

@@ -1,0 +1,1 @@
+- A tab focused from the keyboard shows its focus outline on all four sides and around its close button, instead of only its side edges (#2728).

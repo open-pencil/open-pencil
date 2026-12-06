@@ -104,6 +104,28 @@ describe('import_svg', () => {
     expect(exported.match(/fill="url\(#/g)).toHaveLength(2)
   })
 
+  test('a paint server the import does not read falls back as SVG does, not to black', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg viewBox="0 0 30 10"><defs><pattern id="p" width="2" height="2" patternUnits="userSpaceOnUse"><path d="M0 0h1v1H0z"/></pattern></defs><rect width="10" height="10" fill="url(#p)"/><rect x="10" width="10" height="10" fill="url(#p) #f00"/><rect x="20" width="10" height="10" fill="#00f" stroke="url(#p)"/></svg>`
+    })) as { id: string }
+    const [plain, fallback, stroked] = graph.getChildren(result.id)
+
+    // With no fallback it paints nothing; with one, the fallback; a stroke likewise.
+    expect(plain?.fills ?? []).toEqual([])
+    expect(expectDefined(fallback?.fills[0]).color).toMatchObject({ r: 1, g: 0, b: 0 })
+    expect(stroked?.strokes ?? []).toEqual([])
+  })
+
+  test('a paint server falling back to none paints nothing', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#missing) none" stroke="url(#missing) none"/></svg>`
+    })) as { id: string }
+    const [shape] = graph.getChildren(result.id)
+
+    expect(shape?.fills ?? []).toEqual([])
+    expect(shape?.strokes ?? []).toEqual([])
+  })
+
   // Gradients export in Figma's convention with an exact gradientTransform, so a turned gradient on
   // a stretched layer comes back with the transform it left with.
   test('a turned linear gradient survives an SVG round trip', async () => {
@@ -302,6 +324,30 @@ describe('import_svg', () => {
 
     const path = graph.getChildren(result.id)[0]
     expect(path.strokes[0]).toMatchObject({ type: 'GRADIENT_LINEAR', weight: 2 })
+  })
+
+  test('reads gradient stop colors from their inline style over their attributes', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="10" height="10"><defs><linearGradient id="a"><stop offset="0" stop-color="#000" style="stop-color:#ff0000;stop-opacity:0.5"/><stop offset="1" style="stop-color:#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="url(#a)"/></svg>`
+    })) as { id: string }
+
+    const stops = graph.getChildren(result.id)[0]?.fills[0]?.gradientStops
+    expect(stops?.map(({ color }) => color)).toEqual([
+      { r: 1, g: 0, b: 0, a: 0.5 },
+      { r: 0, g: 0, b: 1, a: 1 }
+    ])
+  })
+
+  test('reads a stop’s important inline color, and its opacity as a percentage', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="10" height="10"><defs><linearGradient id="a"><stop offset="0" stop-color="#000" style="stop-color:#ff0000 !important;stop-color:#0000ff;stop-opacity:50%"/><stop offset="1" stop-color="#0000ff" stop-opacity="25%"/></linearGradient></defs><rect width="10" height="10" fill="url(#a)"/></svg>`
+    })) as { id: string }
+
+    const stops = graph.getChildren(result.id)[0]?.fills[0]?.gradientStops
+    expect(stops?.map(({ color }) => color)).toEqual([
+      { r: 1, g: 0, b: 0, a: 0.5 },
+      { r: 0, g: 0, b: 1, a: 0.25 }
+    ])
   })
 
   test('paints currentColor in the color the SVG sets', async () => {

@@ -19,6 +19,7 @@ import {
   svgImportFonts,
   type SVGImportData
 } from '#core/io/formats/svg'
+import { prepareSVGStyles } from '#core/io/formats/svg/styles/engine'
 import { computeAllLayouts } from '#core/layout'
 
 const IMAGE_MAX_DIMENSION = 4096
@@ -77,7 +78,9 @@ export function createClipboardAssetActions(
 
   async function prepareAsset(file: File): Promise<PreparedAsset | null> {
     if (isSVGFile(file)) {
-      const data = prepareSVGImport(await file.text())
+      const markup = await file.text()
+      await prepareSVGStyles(markup)
+      const data = prepareSVGImport(markup)
       return data
         ? {
             kind: 'svg',
@@ -167,17 +170,20 @@ export function createClipboardAssetActions(
     )
   }
 
-  async function placeFiles(files: File[], cx: number, cy: number) {
+  /** Places pictures and SVG files around a point; false when none of them could be read. */
+  async function placeFiles(files: File[], cx: number, cy: number): Promise<boolean> {
     const prepared = (await Promise.all(files.map(prepareAsset))).filter(
       (asset): asset is PreparedAsset => asset !== null
     )
     await loadSVGFonts(prepared)
-    placeAssets(prepared, cx, cy, 'Place files')
+    return placeAssets(prepared, cx, cy, 'Place files')
   }
 
   /** Paste SVG markup as layers, as Figma does; false when the text is not SVG. */
   async function pasteSVG(markup: string, cx: number, cy: number): Promise<boolean> {
-    const data = isSVGMarkup(markup) ? prepareSVGImport(markup) : null
+    if (!isSVGMarkup(markup)) return false
+    await prepareSVGStyles(markup)
+    const data = prepareSVGImport(markup)
     if (!data) return false
     const asset: PreparedAsset = { kind: 'svg', data, width: data.width, height: data.height }
     await loadSVGFonts([asset])

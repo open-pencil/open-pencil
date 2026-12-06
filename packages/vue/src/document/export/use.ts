@@ -1,6 +1,5 @@
 import {
   EXPORT_FORMATS,
-  EXPORT_FORMAT_OPTIONS,
   EXPORT_SCALES,
   MAX_EXPORT_SCALE,
   MIN_EXPORT_SCALE,
@@ -30,7 +29,6 @@ export function useExport() {
     minScale: MIN_EXPORT_SCALE,
     clampExportScale,
     formats: EXPORT_FORMATS,
-    formatOptions: EXPORT_FORMAT_OPTIONS,
     formatSupportsScale,
     ...targetState,
     ...settingActions

@@ -2,18 +2,29 @@ import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
 import { stateStylesToTailwind } from '#dom-css/behaviours/states/tailwind'
 import type { StateElement, StateNode, StateStyles } from '#dom-css/behaviours/states/types'
+import { DesignTokens } from '#dom-css/tokens/references'
 import type { DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 import { zip } from 'es-toolkit/array'
 
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { isOverlayKind, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { extractImageAssets, type ExportHTMLFile } from '../bundle'
 import { serializedElements, serializeHTML } from '../html'
 import type { SceneGraphToDesignOptions } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
-import { componentModel, type ComponentGeneratorOptions, type GeneratedComponent } from './model'
+import { drawsAsMain } from './drawn'
+import {
+  componentModel,
+  type ComponentGeneratorOptions,
+  type ComponentModel,
+  type GeneratedComponent
+} from './model'
 import { reactComponent } from './react'
+import { ownerId } from './references'
 import { vueComponent } from './vue'
 
 /** The frameworks a layer can be generated as a component for. */
@@ -28,9 +39,55 @@ export interface LayerComponent {
 }
 
 /**
+ * The slots a component's behaviour draws its parts in, which stay layers of its own whatever
+ * they show; an overlay's trigger may be another component, so an overlay has none.
+ */
+function partSlots(layer: SceneNode | undefined): ReadonlySet<string> {
+  const behaviour = layer && readBehaviour(layer)
+  if (!behaviour || isOverlayKind(behaviour.kind)) return new Set()
+  return new Set(Object.values(behaviour.parts))
+}
+
+/**
+ * The components the instances below `layerIds` are drawn as, each a set or a component that
+ * stands alone, found once, with the components their own instances use after them. An instance
+ * changed beyond its properties draws its own layers, and so do one an instance-swap property
+ * swaps, which holds the caller's content, and one a behaviour draws a part in, so what those
+ * use is found instead.
+ */
+function usedComponents(graph: SceneGraph, layerIds: readonly string[]): SceneNode[] {
+  const found = new Map<string, SceneNode>()
+  const visit = (id: string, parts: ReadonlySet<string>) => {
+    for (const child of graph.getChildren(id)) {
+      const drawn =
+        child.componentPropertyReferences.some(
+          (reference) => reference.field === 'INSTANCE_SWAP'
+        ) || parts.has(slotPropertyId(child) ?? '')
+      const main =
+        child.type === 'INSTANCE' && !drawn ? instanceMainComponent(graph, child) : undefined
+      const owner = main && drawsAsMain(graph, child, main) && graph.getNode(ownerId(graph, main))
+      if (!owner) {
+        visit(child.id, parts)
+        continue
+      }
+      if (found.has(owner.id)) continue
+      found.set(owner.id, owner)
+      visit(owner.id, partSlots(owner))
+    }
+  }
+  for (const id of layerIds) visit(id, partSlots(graph.getNode(id)))
+  return [...found.values()]
+}
+
+/** The custom properties a Tailwind token stylesheet declares in `@theme`, for its utilities. */
+const themeVariables = (graph: SceneGraph) => new DesignTokens(graph).themeVariables()
+
+/**
  * Each layer as a Vue or React component, as the Storybook export generates a component set's:
  * a component set with its variants as props and its behaviour's parts, and any other layer as
- * a plain component of the elements it draws. Names stay distinct across the layers.
+ * a plain component of the elements it draws. The components their instances use come after
+ * them, and an instance is that component with the values it shows as props rather than its
+ * layers. Names stay distinct across the components.
  */
 export async function layerComponents(
   graph: SceneGraph,
@@ -39,16 +96,40 @@ export async function layerComponents(
   options: Pick<SceneGraphToDesignOptions, 'vectorElement'> & ComponentGeneratorOptions = {}
 ): Promise<LayerComponent[]> {
   const generate = framework === 'vue' ? vueComponent : reactComponent
+  const requested = layerIds.flatMap((id) => graph.getNode(id) ?? [])
+  const requestedIds = new Set(requested.map((layer) => layer.id))
+  const layers = [
+    ...requested,
+    ...usedComponents(graph, layerIds).filter((owner) => !requestedIds.has(owner.id))
+  ]
   const taken = new Set<string>()
+  const names = new Map(
+    layers.map((layer) => [layer.id, claimName(identifierName(layer.name, 'Component'), taken)])
+  )
+  const model = (layer: SceneNode, references?: ReadonlyMap<string, ComponentModel>) =>
+    componentModel(graph, layer, {
+      vectorElement: options.vectorElement,
+      name: names.get(layer.id),
+      references
+    })
+  // Built alone first, so each knows its props, then knowing the others, so an instance of one
+  // uses it, as the Storybook export does.
+  const alone = new Map<string, ComponentModel>()
+  for (const layer of layers) {
+    if (layer.type !== 'COMPONENT' && layer.type !== 'COMPONENT_SET') continue
+    const built = model(layer)
+    if (built) alone.set(layer.id, built)
+  }
+  const generatorOptions = {
+    styling: options.styling,
+    themeVariables: options.themeVariables ?? themeVariables(graph)
+  }
   const components: LayerComponent[] = []
-  for (const layerId of layerIds) {
-    const layer = graph.getNode(layerId)
-    if (!layer) continue
-    const name = claimName(identifierName(layer.name, 'Component'), taken)
-    const model = componentModel(graph, layer, { ...options, name })
-    if (!model) continue
-    const { files } = await generate(model, { styling: options.styling })
-    components.push({ name, layerId, files })
+  for (const layer of layers) {
+    const built = model(layer, alone)
+    if (!built) continue
+    const { files } = await generate(built, generatorOptions)
+    components.push({ name: built.name, layerId: layer.id, files })
   }
   return components
 }
@@ -94,6 +175,7 @@ export async function layerMarkup(
   options: Pick<SceneGraphToDesignOptions, 'vectorElement'> &
     ComponentGeneratorOptions & { assetBasePath?: string } = {}
 ): Promise<LayerMarkup> {
+  const theme = options.themeVariables ?? themeVariables(graph)
   const taken = new Set<string>()
   const html: string[] = []
   const layers: (string | null)[] = []
@@ -106,8 +188,11 @@ export async function layerMarkup(
     const name = claimName(styles.name, taken, { separator: ' ' })
     const named = { ...styles, name }
     const sheet =
-      options.styling === 'tailwind'
-        ? { document: stateStylesToTailwind(named), css: '' }
+      options.styling && options.styling !== 'css'
+        ? {
+            document: stateStylesToTailwind(named, { themeVariables: theme }),
+            css: ''
+          }
         : await stateStylesToCSS(named)
     html.push(serializeHTML(sheet.document, { indent: true }))
     appendAll(layers, markupLayers(graph, named, sheet.document))

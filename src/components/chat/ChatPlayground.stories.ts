@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { TooltipProvider } from 'reka-ui'
 import { expect, userEvent, within } from 'storybook/test'
 
+import { provideChatChoices } from '@/app/ai/chat/document'
+import { createChatChoices } from '@/app/ai/chat/thinking'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
@@ -37,6 +39,7 @@ const meta = {
       AppButton
     },
     setup() {
+      provideChatChoices(createChatChoices())
       return { args, ...useConversations(args.initialChat) }
     },
     template: `

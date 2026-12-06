@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCloudMessages, useCommonMessages, useFileMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { formatStorageBytes } from '@/app/storage/format-bytes'
 import DocumentEntry from '@/components/home/document/DocumentEntry.vue'
@@ -54,9 +54,9 @@ const emit = defineEmits<{
   reviewConflicts: []
 }>()
 
-const t = useCloudMessages()
-const common = useCommonMessages()
-const files = useFileMessages()
+const t = useMessages('cloud/editor')
+const common = useMessages('common')
+const files = useMessages('files')
 const menu = (document: CloudDocumentRow) =>
   canDelete
     ? {
@@ -211,6 +211,16 @@ const metadata = (document: CloudDocumentRow) =>
         <template #status>
           <Tip v-if="document.permission === 'view'" :label="t.homeViewOnlyTip">
             <icon-lucide-eye class="size-3" role="img" :aria-label="t.viewOnly" />
+          </Tip>
+          <Tip
+            v-if="document.libraryName"
+            :label="t.homeLibraryTip({ name: document.libraryName })"
+          >
+            <icon-lucide-library
+              class="size-3 text-component"
+              role="img"
+              :aria-label="t.homeLibraryTip({ name: document.libraryName })"
+            />
           </Tip>
           <Tip v-if="document.shared" :label="t.homeSharedTip">
             <icon-lucide-users class="size-3" role="img" :aria-label="t.homeShared" />

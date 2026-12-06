@@ -5,9 +5,11 @@ import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { findLayerByPath } from '@open-pencil/scene-graph/behaviours'
 
+import { behaviourTransitionCSS, transitionDeclarations } from '../transition'
 import { variantConditions } from './conditions'
 import {
   allElements,
+  elementPath,
   layersByKey,
   mergeVariant,
   projectVariant,
@@ -118,6 +120,27 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
   return graph.getChildren(owner.id).filter((child) => child.type === 'COMPONENT')
 }
 
+export interface StateStylesOptions extends Pick<SceneGraphToDesignOptions, 'vectorElement'> {
+  /**
+   * Draws only the variants shown while this condition holds, as though it always did: an
+   * overlay's content, which shows only while open.
+   */
+  holding?: StateCondition
+}
+
+/** The conditions of the variants shown while `holding` holds, without it; null for the others. */
+function holdingConditions(
+  conditionsOf: (variant: SceneNode) => StateCondition[] | null,
+  holding: StateCondition | undefined
+): (variant: SceneNode) => StateCondition[] | null {
+  if (!holding) return conditionsOf
+  return (variant) => {
+    const conditions = conditionsOf(variant)
+    if (!conditions?.some((condition) => isEqual(condition, holding))) return null
+    return conditions.filter((condition) => !isEqual(condition, holding))
+  }
+}
+
 /**
  * A component set's variants as one markup tree with a rest style per layer and a rule per
  * variant holding only what that variant changes, under the conditions that show it. Layers
@@ -128,9 +151,9 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
 export function stateStyles(
   graph: SceneGraph,
   set: SceneNode,
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
+  options: StateStylesOptions = {}
 ): StateStyles | null {
-  const conditionsOf = variantConditions(graph, set)
+  const conditionsOf = holdingConditions(variantConditions(graph, set), options.holding)
   const variants = ownerVariants(graph, set)
     .filter((variant) => variant.visible)
     .flatMap((variant) => {
@@ -162,6 +185,13 @@ export function stateStyles(
     settleCombined(element, drawn, hiddenAtRest.has(element))
     element.rules = pruneCombined(element.rules)
   }
+  // The component's transition eases every layer a state changes into its new look.
+  const transition = behaviourTransitionCSS(graph, set)
+  if (transition) {
+    const declarations = transitionDeclarations(transition)
+    for (const element of elements)
+      if (element.rules.length > 0) element.base = { ...element.base, ...declarations }
+  }
   return { name: set.name, restId: rest.id, root }
 }
 
@@ -171,5 +201,5 @@ export function restLayerOf(
   styles: StateStyles,
   element: StateElement
 ): string | undefined {
-  return findLayerByPath(graph, styles.restId, element.key.split('\0')[0] ?? '')?.id
+  return findLayerByPath(graph, styles.restId, elementPath(element))?.id
 }

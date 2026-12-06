@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import type { ToolExecutionOptions, UIMessage } from 'ai'
-import { ref, shallowRef, toRaw } from 'vue'
+import { effectScope, ref, shallowRef, toRaw, type EffectScope } from 'vue'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 
@@ -13,6 +13,7 @@ import { changePreviewSize } from '@/app/ai/chat/preferences'
 import type { ChatInstance } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import { clearTurns, revertTurn, turnEdits, undoToReport } from '@/app/ai/reply/turns'
+import { followTurnUndo } from '@/app/ai/reply/undo'
 import { createAITools, endRun, startRun } from '@/app/ai/tools'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -23,8 +24,11 @@ type EditorStore = ReturnType<typeof createEditorStore>
 let store: EditorStore
 let previousPreferences: typeof appPreferences.value
 let factory: ReturnType<typeof spyOn>
+/** Where each test's chat follows undo, as the document's chat does; stopped after the test. */
+let scope: EffectScope
 
 beforeEach(() => {
+  scope = effectScope()
   previousPreferences = structuredClone(toRaw(appPreferences.value))
   changePreviewSize.value = 'off'
   store = createEditorStore()
@@ -39,6 +43,7 @@ afterEach(() => {
   appPreferences.value = previousPreferences
   factory.mockRestore()
   clearTurns()
+  scope.stop()
   store.dispose()
 })
 
@@ -114,6 +119,8 @@ function submission(
   ensureChat: () => Promise<ChatInstance | null> = async () => chat,
   current = shallowRef<ChatInstance | null>(chat)
 ) {
+  // The document's chat keeps the marks, which the panel's submission does not.
+  scope.run(() => followTurnUndo({ chat: current }))
   return useChatSubmission({
     chat: current,
     ensureChat,
@@ -168,6 +175,19 @@ test('reverts a turn while its edits are the newest on the undo stack', async ()
   expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
 })
 
+test('a turn stays revertable and restorable once its history is stored and loaded back', async () => {
+  const { card, actions } = setup()
+  await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
+  // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
+  store.undo.load(structuredClone(store.undo.stacks))
+
+  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 0, revertable: true, restorable: false })
+  expect(revertTurn('reply-1')).toBe(true)
+  expect(width(card.id)).toBe(100)
+  store.undo.load(structuredClone(store.undo.stacks))
+  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
+})
+
 test('a turn that ends with a view change, such as zoom to fit, stays revertable', async () => {
   // The agent often ends a run by framing its work; that edit belongs to the turn too.
   const { card, actions } = setup(async (tools) => tools.zoom_to_fit.execute?.({}, call('zoom')))
@@ -181,7 +201,7 @@ test('a turn that ends with a view change, such as zoom to fit, stays revertable
 test('an edit made after the turn closes the revert, so it never undoes other work', async () => {
   const { card, actions } = setup()
   await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
-  store.pushUndoEntry({ label: 'User edit', forward: () => undefined, inverse: () => undefined })
+  store.pushUndoEntry({ label: 'User edit', changes: [] })
 
   expect(turnEdits('reply-1')).toEqual({
     count: 1,
@@ -405,7 +425,7 @@ test('an edit made after an undo closes the restore, and the edit stays marked u
   const { card, chat, actions } = setup()
   await actions.submit(send('Wider'))
   store.undoAction()
-  store.pushUndoEntry({ label: 'User edit', forward: () => undefined, inverse: () => undefined })
+  store.pushUndoEntry({ label: 'User edit', changes: [] })
 
   expect(turnEdits('reply-1')?.restorable).toBe(false)
   await actions.restore('reply-1')

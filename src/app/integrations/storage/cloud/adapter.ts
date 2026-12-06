@@ -1,25 +1,30 @@
-import { CloudAPIError, type CloudAPIClient } from '@open-pencil/cloud/client'
+import {
+  CloudAPIError,
+  prepareCloudDocument,
+  saveCloudDocument,
+  type CloudAPIClient,
+  downloadCloudDocument,
+  readCloudRevisionRange
+} from '@open-pencil/cloud/client'
 import { CLOUD_DOCUMENT_NAME_MAX_LENGTH } from '@open-pencil/cloud/contract'
 import { extractFigThumbnailFromReader, figArchiveKind } from '@open-pencil/fig'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { cloudServerHost } from '@/app/cloud/servers/address'
 import { findCloudServer } from '@/app/cloud/servers/store'
 import { cloudAPIClient, recheckedCloudConnection } from '@/app/cloud/sessions/connection'
 
-import { StorageRevisionConflictError, StorageUnavailableError } from '../errors'
+import {
+  StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
+  StorageRevisionConflictError,
+  StorageUnavailableError
+} from '../errors'
 import { storageFetch } from '../s3/fetch'
 import type { StorageAdapter, StorageProviderRuntime } from '../types'
-import { cloudChecksum, downloadCloudDocument, readCloudRevisionRange } from './download'
-import { splitCloudDocument, uploadCloudImages } from './images'
-import { uploadCloudObject } from './upload'
 
 function revisionConflict(error: unknown): boolean {
   return error instanceof CloudAPIError && error.code === 'revision_conflict'
-}
-
-/** The server refused the save as declared, as when an image it named was released meanwhile. */
-function invalidUpload(error: unknown): boolean {
-  return error instanceof CloudAPIError && error.code === 'invalid_upload'
 }
 
 /**
@@ -92,7 +97,7 @@ export function createCloudStorageAdapter(
           ? { ok: true, message: 'Connected to OpenPencil Cloud.' }
           : { ok: false, message: 'This workspace is no longer available.' }
       } catch (error) {
-        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+        return { ok: false, message: errorMessage(error) }
       }
     },
 
@@ -104,12 +109,18 @@ export function createCloudStorageAdapter(
         kind: document.kind,
         updatedAt: document.updatedAt,
         metadataAuthoritative: true,
-        revision: document.currentRevisionId
+        revision: document.currentRevisionId,
+        library: document.library ? { name: document.library.name } : null
       }))
     },
 
     async getDocument(id, onProgress, signal) {
-      const download = await (await client()).getDocument(id)
+      const download = await (await client()).getDocument(id).catch((error: unknown) => {
+        if (error instanceof CloudAPIError && error.code === 'not_found') {
+          throw new StorageDocumentNotFoundError(error.message)
+        }
+        throw error
+      })
       const bytes = await downloadCloudDocument(
         download,
         (input, init) => dependencies.objectFetch(input, init),
@@ -126,42 +137,29 @@ export function createCloudStorageAdapter(
       const kind = figArchiveKind(bytes) ?? 'design'
       // Without a revision this is the first save; the document may not exist on the server yet.
       if (!baseRevision && !(await listed(id))) {
-        await cloud.createDocument(workspaceId(), { id, name, kind })
-      }
-      // The workspace keeps images once; the stored file names them and uploads only those it lacks.
-      const { lean, images } = await splitCloudDocument(bytes)
-      const named = await Promise.all(
-        images.map(async (image) => ({ ...image, checksum: await cloudChecksum(image.bytes) }))
-      )
-      const checksum = await cloudChecksum(lean)
-      const objectFetch = (input: string, init: RequestInit) =>
-        dependencies.objectFetch(input, init)
-      const save = async () => {
-        await uploadCloudImages({ cloud, documentId: id, images: named, objectFetch })
-        const upload = await uploadCloudObject({
-          cloud,
-          documentId: id,
-          bytes: lean,
-          checksum,
-          baseRevision,
-          objectFetch,
-          onProgress
-        })
-        const committed = await cloud.commitUpload(upload.uploadId, {
-          checksum,
-          name,
-          kind,
-          multipart: upload.multipart,
-          images: named.map((image) => ({ name: image.name, checksum: image.checksum }))
-        })
-        return { revision: committed.currentRevisionId }
-      }
-      try {
-        // An image released between asking and committing is uploaded again by a second try.
-        return await save().catch((error: unknown) => {
-          if (invalidUpload(error)) return save()
+        await cloud.createDocument(workspaceId(), { id, name, kind }).catch((error: unknown) => {
+          // Someone moved the file to Trash before its first save landed; saves wait for a restore.
+          if (error instanceof CloudAPIError && error.code === 'document_in_trash') {
+            throw new StorageDocumentInTrashError('This file is in Cloud Trash')
+          }
           throw error
         })
+      }
+      // The workspace keeps images once; the stored file names them and uploads only those it lacks.
+      const document = await prepareCloudDocument(bytes)
+      try {
+        const committed = await saveCloudDocument({
+          cloud,
+          documentId: id,
+          document,
+          name,
+          kind,
+          baseRevision,
+          cover: options?.cover,
+          objectFetch: (input, init) => dependencies.objectFetch(input, init),
+          onProgress
+        })
+        return { revision: committed.currentRevisionId }
       } catch (error) {
         if (revisionConflict(error)) {
           throw new StorageRevisionConflictError((await listed(id))?.currentRevisionId ?? null)

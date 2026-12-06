@@ -1,6 +1,5 @@
 import type { CanvasKit } from '@open-pencil/canvaskit'
-import type { SceneGraph } from '@open-pencil/scene-graph'
-import type { RenderColorSpace } from '@open-pencil/scene-graph/color'
+import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
 import type { IconProvider } from '#core/icons'
@@ -88,13 +87,13 @@ export interface FigWriteOptions {
 export interface RasterExportOptions {
   scale?: number
   quality?: number
-  colorSpace?: RenderColorSpace
+  colorSpace?: ColorProfile
   format: RasterExportFormat
 }
 
 export interface SVGExportOptions {
   xmlDeclaration?: boolean
-  colorSpace?: RenderColorSpace
+  colorSpace?: ColorProfile
   /** Receives each effect the export leaves out because SVG cannot draw it. */
   onWarning?: (warning: ExportEffectWarning) => void
 }
@@ -156,6 +155,11 @@ export interface IOFormatAdapter<Id extends string = string> {
   laysOutOnRead?: boolean
 
   matchesFile?(fileName: string, mimeType?: string): boolean
+  /**
+   * Whether the format exports `node`, for a format that exports only some kinds of layer, such
+   * as Markdown, which exports a spec. Left out, it exports any layer.
+   */
+  exportsNode?(node: SceneNode): boolean
 
   readDocument?(input: ReadDocumentInput, context?: IOContext): Promise<ReadDocumentResult>
   writeDocument?(graph: SceneGraph, options?: unknown, context?: IOContext): Promise<ExportResult>

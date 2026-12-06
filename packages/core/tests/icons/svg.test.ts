@@ -87,6 +87,43 @@ describe('SVG XML parsing', () => {
     expect(paths.every((path) => path.d.length > 0)).toBe(true)
   })
 
+  test("reads JSX's camelCase props as the SVG attributes they name", () => {
+    const { paths } = extractSVGContentFromElements([
+      {
+        type: 'path',
+        props: {
+          d: 'M0 0L10 10',
+          stroke: '#000000',
+          strokeLinecap: 'round',
+          strokeLinejoin: 'bevel',
+          strokeOpacity: 0.5,
+          fillRule: 'evenodd',
+          fillOpacity: 0.25
+        },
+        children: []
+      }
+    ])
+    expect(paths[0]).toMatchObject({
+      strokeCap: 'round',
+      strokeJoin: 'bevel',
+      strokeOpacity: 0.5,
+      fillRule: 'EVENODD',
+      fillOpacity: 0.25
+    })
+  })
+
+  test("keeps a prop named like an object's own as it is written", () => {
+    expect(() =>
+      extractSVGContentFromElements([
+        {
+          type: 'path',
+          props: { d: 'M0 0L1 1', constructor: 'x', ['__proto__']: 'y' },
+          children: []
+        }
+      ])
+    ).not.toThrow()
+  })
+
   test('scales transformed strokes with the conservative non-uniform axis', () => {
     const [uniform] = vectorized(
       '<line x1="0" y1="0" x2="4" y2="0" stroke="black" stroke-width="3" transform="scale(2)" />',

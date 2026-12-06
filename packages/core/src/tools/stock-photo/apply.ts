@@ -1,23 +1,11 @@
+import { errorMessage } from '@open-pencil/std/errors'
+
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
-import type { FigmaNodeProxy } from '#core/figma-api/proxy'
+import { imageTarget } from '#core/tools/image-target'
 
 import type { StockPhotoProvider, StockPhotoResult } from './providers'
-
-const STOCK_PHOTO_TARGET_TYPES: ReadonlySet<FigmaNodeProxy['type']> = new Set([
-  'FRAME',
-  'SLOT',
-  'RECTANGLE',
-  'ROUNDED_RECTANGLE',
-  'ELLIPSE',
-  'STAR',
-  'POLYGON',
-  'VECTOR',
-  'BOOLEAN_OPERATION',
-  'COMPONENT',
-  'INSTANCE'
-])
 
 export interface PhotoRequest {
   id: string
@@ -40,35 +28,15 @@ export interface PhotoResult {
 
 type Download = { request: PhotoRequest; photo: StockPhotoResult; bytes: Uint8Array }
 
-/**
- * Why `node` cannot take an image, or `null` when it can. `use` names the image in the
- * message, as the image generation tool does.
- */
-export function stockPhotoTargetProblem(
-  node: FigmaNodeProxy,
-  use?: 'stock photo' | 'generated image'
-): string | null {
-  if (!STOCK_PHOTO_TARGET_TYPES.has(node.type)) {
-    return `"${node.name}" (${node.type}) is not a suitable ${use ?? 'stock photo'} target`
-  }
-  if (node.type === 'VECTOR' && (node.vectorNetwork.regions?.length ?? 0) === 0) {
-    return `"${node.name}" has no closed vector regions — use closed area geometry`
-  }
-  if (node.type !== 'BOOLEAN_OPERATION' && node.children.length > 0) {
-    return `"${node.name}" has children — use a leaf image placeholder`
-  }
-  return null
-}
-
+/** Finds and downloads the photo `request` asks for, writing nothing. */
 async function downloadPhoto(
   figma: FigmaAPI,
   provider: StockPhotoProvider,
   request: PhotoRequest
 ): Promise<Download | PhotoResult> {
-  const node = figma.getNodeById(request.id)
-  if (!node) return { id: request.id, error: 'Not found' }
-  const problem = stockPhotoTargetProblem(node)
-  if (problem) return { id: request.id, error: problem }
+  const target = imageTarget(figma, request.id)
+  if ('failed' in target) return target.failed
+  const { node } = target
 
   const perPage = Math.min((request.index ?? 0) + 3, 15)
   const orientation = request.orientation ?? 'landscape'
@@ -78,7 +46,7 @@ async function downloadPhoto(
   try {
     results = await provider.search(request.query, { perPage, orientation, targetDim })
   } catch (err) {
-    return { id: request.id, error: err instanceof Error ? err.message : String(err) }
+    return { id: request.id, error: errorMessage(err) }
   }
 
   if (results.length === 0) return { id: request.id, error: `No photos for "${request.query}"` }
@@ -91,7 +59,7 @@ async function downloadPhoto(
   } catch (err) {
     return {
       id: request.id,
-      error: `Download: ${err instanceof Error ? err.message : String(err)}`
+      error: `Download: ${errorMessage(err)}`
     }
   }
 }
@@ -113,17 +81,16 @@ export async function applyPhotos(
     if (!('bytes' in download)) return download
     const { request, photo, bytes } = download
     // Someone else may have removed or changed the target while the photo downloaded.
-    const node = figma.getNodeById(request.id)
-    if (!node) return { id: request.id, error: 'Not found' }
-    const problem = stockPhotoTargetProblem(node)
-    if (problem) return { id: request.id, error: problem }
+    const target = imageTarget(figma, request.id)
+    if ('failed' in target) return target.failed
+    const { node } = target
     try {
       node.fills = [
         { type: 'IMAGE', imageHash: storeImage(graphOf(figma), bytes), scaleMode: 'FILL' }
       ]
     } catch (error) {
       // One target that refuses its photo, such as a library's, leaves the others theirs.
-      return { id: request.id, error: error instanceof Error ? error.message : String(error) }
+      return { id: request.id, error: errorMessage(error) }
     }
     applied.push(photo)
     return {

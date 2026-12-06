@@ -1,0 +1,9 @@
+{
+  "on": "Ativada — pelo seu plano do ChatGPT",
+  "off": "Desativada — usa os limites de imagens do seu plano do ChatGPT",
+  "paidPlan": "Requer um plano pago do ChatGPT (Plus, Pro ou Business)",
+  "signedOut": "Entre no ChatGPT para gerar imagens",
+  "unavailable": "Requer um modelo do ChatGPT",
+  "turnOn": "Ativar",
+  "turnOff": "Desativar"
+}

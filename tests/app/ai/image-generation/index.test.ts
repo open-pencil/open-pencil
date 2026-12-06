@@ -3,12 +3,12 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS, setImageGenerationProvider } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { imageGenerationProvider, refreshImageGenerationProvider } from '@/app/ai/image-generation'
 import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { CHATGPT_CODEX_BASE_URL } from '@/app/ai/providers/chatgpt/fetch'
-import { createDeferred } from '@/app/runtime/deferred'
 
 import { credential } from '#tests/helpers/ai/chatgpt'
 

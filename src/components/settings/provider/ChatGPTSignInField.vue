@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { ProfileSignInStatus } from '@/app/ai/models/settings/profile-editor/sign-in'
 import { FREE_PLAN } from '@/app/ai/providers/chatgpt/images'
@@ -26,7 +26,9 @@ const {
   disabled?: boolean
 }>()
 const emit = defineEmits<{ signIn: []; reopen: []; cancel: []; signOut: [] }>()
-const { ai, common } = useI18n()
+const ai = useMessages('ai')
+const common = useMessages('common')
+const generation = useMessages('ai/image-generation')
 
 const failure = computed(() => {
   if (status === 'cancelled') return ai.value.aiSetupSignInCancelled
@@ -41,7 +43,7 @@ const failure = computed(() => {
   <div class="flex flex-col gap-2" data-test-id="settings-chatgpt-sign-in">
     <p class="text-2xs text-muted">{{ ai.aiSetupChatGPTUsage }}</p>
     <p v-if="plan === FREE_PLAN && (signedIn || saved)" class="text-2xs text-muted">
-      {{ ai.imageGenerationPaidPlan }}
+      {{ generation.paidPlan }}
     </p>
     <div v-if="status === 'waiting'" class="flex flex-wrap items-center gap-2">
       <p role="status" class="flex items-center gap-1.5 text-2xs text-muted">

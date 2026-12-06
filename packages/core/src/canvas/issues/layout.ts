@@ -1,7 +1,7 @@
 import { sumBy } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import { transformedRectBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -91,27 +91,8 @@ function intersect(a: Rect, b: Rect): Rect | null {
 
 /** The axis-aligned world box of a layer's rotated rectangle. */
 function worldBounds(node: SceneNode, geometry: SceneGeometry): Rect {
-  const points = Matrix.mapPoints(geometry.worldMatrix(node), [
-    0,
-    0,
-    node.width,
-    0,
-    node.width,
-    node.height,
-    0,
-    node.height
-  ])
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let index = 0; index < points.length; index += 2) {
-    minX = Math.min(minX, points[index])
-    maxX = Math.max(maxX, points[index])
-    minY = Math.min(minY, points[index + 1])
-    maxY = Math.max(maxY, points[index + 1])
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  const local = { x: 0, y: 0, width: node.width, height: node.height }
+  return visualBoundsToRect(transformedRectBounds(geometry.worldMatrix(node), local))
 }
 
 /** A world box on the screen; the viewport pans and scales, so boxes stay axis-aligned. */
@@ -204,6 +185,26 @@ function markerTarget(targets: readonly Rect[], view: ViewportTransform): Rect {
 interface Candidate {
   marker: DesignIssueMarker
   anchor: Vector
+}
+
+/**
+ * The marker for issues merged into one, led by the first: its layers in order, its severity, and
+ * the issues they all count.
+ */
+function mergedMarker(
+  items: readonly { marker: DesignIssueMarker }[],
+  key: string,
+  rect: Rect,
+  anchor: Vector
+): PlacedIssueMarker {
+  return {
+    key,
+    nodeIds: items.map((item) => item.marker.nodeId),
+    severity: items[0].marker.severity,
+    count: sumBy(items, (item) => item.marker.count),
+    rect,
+    anchor
+  }
 }
 
 interface EdgeCandidate {
@@ -304,12 +305,7 @@ function layoutEdgePins(
   )
   // Candidates arrive most severe first, then nearest, so each pin lists its layers that way.
   return groups.map(({ items, rect }) => ({
-    key: `edge:${items[0].marker.nodeId}`,
-    nodeIds: items.map((item) => item.marker.nodeId),
-    severity: items[0].marker.severity,
-    count: sumBy(items, (item) => item.marker.count),
-    rect,
-    anchor: items[0].point,
+    ...mergedMarker(items, `edge:${items[0].marker.nodeId}`, rect, items[0].point),
     direction: items[0].direction
   }))
 }
@@ -384,14 +380,7 @@ export function placeIssueMarkers(
         items[0].anchor,
         sumBy(items, (item) => item.marker.count)
       )
-  ).map(({ items, rect }): PlacedIssueMarker => ({
-    key: items[0].marker.nodeId,
-    nodeIds: items.map((item) => item.marker.nodeId),
-    severity: items[0].marker.severity,
-    count: sumBy(items, (item) => item.marker.count),
-    rect,
-    anchor: items[0].anchor
-  }))
+  ).map(({ items, rect }) => mergedMarker(items, items[0].marker.nodeId, rect, items[0].anchor))
   const edgePins = layoutEdgePins(edgeCandidates, edgeArea, options.obstacles ?? [], measureText)
   return [...placed, ...edgePins]
 }

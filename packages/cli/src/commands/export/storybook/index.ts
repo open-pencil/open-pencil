@@ -14,7 +14,7 @@ import {
 
 import { uniq } from 'es-toolkit'
 
-import { BUILTIN_IO_FORMATS, IORegistry, vectorElement } from '@open-pencil/core/io'
+import { vectorElement } from '@open-pencil/core/io'
 import {
   exportStorybook,
   STORYBOOK_FRAMEWORKS,
@@ -22,12 +22,14 @@ import {
   type StorybookFramework
 } from '@open-pencil/dom-css'
 import { appendAll } from '@open-pencil/std/arrays'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { requireFile } from '#cli/app/client'
 import { requestedPage } from '#cli/app/target'
+import { COMPONENT_CSS } from '#cli/commands/export/components'
 import { applyExportFontPolicy } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
-import { loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
+import { cliIO as io, loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
 
 import { documentFolder, storyFonts } from './fonts'
 import { readManifest, writeManifest, type StoryManifest, type StoryOwner } from './manifest'
@@ -43,7 +45,10 @@ interface StorybookArgs {
   'page-id'?: string
   node?: string
   framework: string
-  /** `tailwind` styles Vue and React components with utilities rather than a stylesheet. */
+  /**
+   * `tailwind` styles Vue and React components with utilities rather than a stylesheet, and
+   * `tailwind-variants` chooses them by the variant props with Tailwind Variants.
+   */
   css: string
   'design-images': boolean
   'font-policy': string
@@ -53,8 +58,6 @@ interface StorybookArgs {
   /** `none` ships no font files with the stories. */
   fonts?: string
 }
-
-const io = new IORegistry(BUILTIN_IO_FORMATS)
 
 function isStorybookFramework(value: string): value is StorybookFramework {
   return STORYBOOK_FRAMEWORKS.some((framework) => framework === value)
@@ -171,7 +174,7 @@ async function writeStories(
   const source = toPosix(relative(outputDir, resolve(file)))
   const files = await exportStorybook(graph, {
     framework,
-    styling: args.css === 'tailwind' ? 'tailwind' : 'css',
+    styling: COMPONENT_CSS[args.css] ?? 'css',
     pageId,
     plan: rules ? storyPlan(rules) : undefined,
     fonts: args.fonts === 'none' ? undefined : storyFonts,
@@ -278,10 +281,6 @@ function outputFor(args: StorybookArgs, file: string): string {
   return resolve(args.output ?? `${basename(file, extname(file))}-stories`)
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** An editor saves a file in a few writes; it is exported once they stop for this long. */
 const SAVE_SETTLE_MS = 200
 
@@ -303,15 +302,17 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     )
     process.exit(1)
   }
-  if (args.css !== 'inline' && args.css !== 'tailwind') {
-    printError(`Invalid Storybook CSS output "${args.css}". Use inline or tailwind.`)
+  if (!Object.hasOwn(COMPONENT_CSS, args.css)) {
+    printError(
+      `Invalid Storybook CSS output "${args.css}". Use ${Object.keys(COMPONENT_CSS).join(', ')}.`
+    )
     process.exit(1)
   }
   let documents: string[]
   try {
     documents = await resolveDocuments(args)
   } catch (error) {
-    printError(message(error))
+    printError(errorMessage(error))
     process.exit(1)
   }
   if (documents.length > 1 && !args.beside && !args.output) {
@@ -338,7 +339,7 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     try {
       await run(file)
     } catch (error) {
-      printError(`${file}: ${message(error)}`)
+      printError(`${file}: ${errorMessage(error)}`)
       failed.push(file)
     }
   }
@@ -349,7 +350,7 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
 
   // A save can land mid-write or break the document; report it and keep watching.
   watchDocuments(documents, (file) =>
-    run(file).catch((error: unknown) => printError(`${file}: ${message(error)}`))
+    run(file).catch((error: unknown) => printError(`${file}: ${errorMessage(error)}`))
   )
   console.log(
     ok(

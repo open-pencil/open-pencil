@@ -1,14 +1,27 @@
+import { compact, isEmptyObject } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
-import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
+import {
+  enforcedAspectRatio,
+  inLayoutFlow,
+  layoutSizingInParent
+} from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { constrainedChildRect, flipChanges } from '@open-pencil/scene-graph/resize'
-import type { LayoutNode } from '@open-pencil/taffy'
+import {
+  constrainedChildRect,
+  flipChanges,
+  resizedGeometryChanges
+} from '@open-pencil/scene-graph/resize'
+import type { Box, LayoutNode } from '@open-pencil/taffy'
 
+import { ownAxisSizingField } from './axis-sizing'
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
 import { laidOutFlowBox } from './flow-edges'
 import { layoutPadding, ratioRoomShift } from './node'
+import { asTurnedInCell, placedInTurnedBox } from './turn/child'
+import { isTurned, keepsOwnAxes, ownAxisAlong } from './turn/kind'
 
 export type ComputeLayoutFn = (graph: SceneGraph, frameId: string) => void
 
@@ -57,9 +70,10 @@ export function layoutGeometryChanges(node: SceneNode, geometry: LayoutGeometry)
 
 /**
  * Writes only the geometry layout changed. Laying out a large page leaves most layers where they
- * were, and each write would notify every graph listener for nothing. A frame it resizes from
- * `before`, by default the size it has, places the layers its constraints govern; `constrained`
- * marks a write those constraints made, which places its own children in turn.
+ * were, and each write would notify every graph listener for nothing. A layer it resizes scales
+ * its paths and outlines with its box, as a resize does. A frame it resizes from `before`, by
+ * default the size it has, places the layers its constraints govern; `constrained` marks a write
+ * those constraints made, which places its own children in turn.
  */
 function writeLayoutGeometry(
   graph: SceneGraph,
@@ -72,16 +86,35 @@ function writeLayoutGeometry(
   const node = graph.getNode(id)
   if (!node) return
   const from = before ?? { width: node.width, height: node.height }
+  const size = { width: node.width, height: node.height }
   const changes = layoutGeometryChanges(node, geometry)
   if (Object.keys(changes).length > 0) graph.updateNode(id, changes)
-  if (!CONSTRAINT_PARENT_TYPES.has(node.type)) return
-  // Laying out what a file holds, as a page opens or its fonts arrive, resizes a frame only where
-  // our layout differs from the one the file saved; its children keep the places it saved.
+  // Laying out what a file holds, as a page opens or its fonts arrive, resizes a layer only where
+  // our layout differs from the one the file saved; it keeps the outlines the file saved, and a
+  // frame's children keep the places it saved.
   if (graph.isApplyingDerivedLayout && !constrained) return
+  // Text in a flow lays out its own lines for the width layout gives it.
+  if (constrained || node.type !== 'TEXT') scaleGeometry(graph, node, size)
+  if (!CONSTRAINT_PARENT_TYPES.has(node.type)) return
   if (from.width !== node.width || from.height !== node.height) {
     constrainChildren(graph, node, from, computeLayout)
     rememberPlacedSize(node)
   }
+}
+
+/**
+ * Scales a layer's paths and outlines from `size` to the size layout gave it. A saved stroke
+ * outline goes where the stroke can be drawn again: an inside stroke clips that outline to the
+ * live shape, so the old border would otherwise stay inside the new box.
+ */
+function scaleGeometry(
+  graph: SceneGraph,
+  node: SceneNode,
+  size: { width: number; height: number }
+): void {
+  if (node.width === size.width && node.height === size.height) return
+  const geometry = resizedGeometryChanges(node, size, node.width, node.height)
+  if (!isEmptyObject(geometry)) graph.updateNode(node.id, geometry)
 }
 
 /**
@@ -111,7 +144,7 @@ function rememberPlacedSize(frame: SceneNode): void {
 /**
  * Places the children of a frame layout resized by their constraints: every child of a frame
  * without auto layout, and those that ignore an auto layout, as Figma keeps a badge pinned to the
- * right of a Hug button while its label grows. A child it resizes places its own children, and
+ * right of a Hug button while its label grows. A child it resizes places its own children and
  * lays out again when it has auto layout.
  */
 function constrainChildren(
@@ -205,15 +238,17 @@ function applyFrameSize(
 
 function computedChildPosition(
   child: SceneNode,
-  item: LayoutNode,
+  placed: Box,
   axis: 'x' | 'y',
   origin: number,
   preservesImportedGeometry: boolean,
   keepsSaved: boolean
 ): number {
   if (preservesImportedGeometry) return child[axis]
-  const computed = origin + (axis === 'x' ? item.layout.left : item.layout.top)
-  if (child.type === 'INSTANCE' || !keepsSaved) return computed
+  const computed = origin + (axis === 'x' ? placed.left : placed.top)
+  if (child.type === 'INSTANCE' || !keepsSaved || isTurned(child)) {
+    return computed
+  }
   return child.derivedLayout?.[axis] ?? computed
 }
 
@@ -229,7 +264,7 @@ function preservesStaleImportedTextSize(child: SceneNode, axis: 'width' | 'heigh
 
 function computedChildSize(
   child: SceneNode,
-  item: LayoutNode,
+  placed: Box,
   axis: 'width' | 'height',
   preservesImportedFrameGeometry: boolean,
   keepsSaved: boolean
@@ -240,7 +275,7 @@ function computedChildSize(
   ) {
     return child[axis]
   }
-  const computed = axis === 'width' ? item.layout.width : item.layout.height
+  const computed = placed[axis]
   if (child.type === 'TEXT' && child.source.format === 'fig') {
     return computed > 0 ? computed : child[axis]
   }
@@ -257,28 +292,71 @@ function updateChildFromLayout(
   keepsSaved: boolean,
   computeLayout: ComputeLayoutFn
 ): void {
-  if (!child.visible || child.layoutPositioning === 'ABSOLUTE') return
+  if (!inLayoutFlow(child)) return
 
   const savedFig = keepsSaved && child.source.format === 'fig'
   const preservesImportedFrameGeometry =
     savedFig && frame.source.format === 'fig' && (child.type === 'FRAME' || child.type === 'LINE')
-  const preservesImportedPosition =
-    preservesImportedFrameGeometry || (savedFig && Math.abs(child.rotation) > 0.001)
+  const preservesImportedPosition = preservesImportedFrameGeometry || (savedFig && isTurned(child))
+  const placed = placedInTurnedBox(child, item.layout)
   writeLayoutGeometry(
     graph,
     child.id,
     {
-      x: computedChildPosition(child, item, 'x', origin.x, preservesImportedPosition, keepsSaved),
-      y: computedChildPosition(child, item, 'y', origin.y, preservesImportedPosition, keepsSaved),
-      width: computedChildSize(child, item, 'width', preservesImportedFrameGeometry, keepsSaved),
-      height: computedChildSize(child, item, 'height', preservesImportedFrameGeometry, keepsSaved)
+      x: computedChildPosition(child, placed, 'x', origin.x, preservesImportedPosition, keepsSaved),
+      y: computedChildPosition(child, placed, 'y', origin.y, preservesImportedPosition, keepsSaved),
+      width: computedChildSize(child, placed, 'width', preservesImportedFrameGeometry, keepsSaved),
+      height: computedChildSize(child, placed, 'height', preservesImportedFrameGeometry, keepsSaved)
     },
     computeLayout
   )
 }
 
+export function laysOutOwnChildrenAlone(child: SceneNode): boolean {
+  return (
+    child.visible &&
+    child.layoutPositioning !== 'ABSOLUTE' &&
+    child.layoutMode !== 'NONE' &&
+    !preservesImportedInstanceInternals(child) &&
+    !keepsOwnAxes(child)
+  )
+}
+
+export function resizedSince(
+  graph: SceneGraph,
+  id: string,
+  before: { width: number; height: number }
+): boolean {
+  const node = graph.getNode(id)
+  return node !== undefined && (node.width !== before.width || node.height !== before.height)
+}
+
 function preservesImportedInstanceInternals(child: SceneNode): boolean {
   return child.type === 'INSTANCE' && child.source.format === 'fig'
+}
+
+type HugField = 'primaryAxisSizing' | 'counterAxisSizing'
+
+function layOutHoldingHug(
+  graph: SceneGraph,
+  child: SceneNode,
+  fields: HugField[],
+  layOut: ComputeLayoutFn
+): void {
+  const updated = graph.getNode(child.id)
+  if (!updated || updated.layoutMode === 'NONE') {
+    return
+  }
+  const held = fields.filter((field) => updated[field] === 'HUG')
+  const sizingOfHeld = (sizing: 'FIXED' | 'HUG') =>
+    Object.fromEntries(held.map((field) => [field, sizing]))
+  if (held.length > 0) {
+    graph.updateNode(child.id, sizingOfHeld('FIXED'))
+  }
+  layOut(graph, child.id)
+  if (held.length > 0) {
+    graph.updateNode(child.id, sizingOfHeld('HUG'))
+  }
 }
 
 function recomputeGridChild(
@@ -286,30 +364,33 @@ function recomputeGridChild(
   child: SceneNode,
   computeLayout: ComputeLayoutFn
 ): void {
-  const updated = graph.getNode(child.id)
-  if (!updated || updated.layoutMode === 'NONE') return
+  layOutHoldingHug(graph, child, ['primaryAxisSizing', 'counterAxisSizing'], computeLayout)
+}
 
-  const savedPrimary = updated.primaryAxisSizing
-  const savedCounter = updated.counterAxisSizing
-  const updates: Partial<SceneNode> = {}
+function hugFieldsTheCellFills(grid: SceneNode, child: SceneNode): HugField[] {
+  const cell = asTurnedInCell(child)
+  const filledAxes = compact([
+    layoutSizingInParent(grid, cell, 'HORIZONTAL') === 'FILL' && ownAxisAlong(child, 'width'),
+    layoutSizingInParent(grid, cell, 'VERTICAL') === 'FILL' && ownAxisAlong(child, 'height')
+  ])
+  return filledAxes.map((axis) => ownAxisSizingField(child, axis))
+}
 
-  if (savedPrimary === 'HUG') updates.primaryAxisSizing = 'FIXED'
-  if (savedCounter === 'HUG') updates.counterAxisSizing = 'FIXED'
-  if (Object.keys(updates).length > 0) graph.updateNode(child.id, updates)
-
-  computeLayout(graph, child.id)
-
-  const restore: Partial<SceneNode> = {}
-  if (updates.primaryAxisSizing) restore.primaryAxisSizing = savedPrimary
-  if (updates.counterAxisSizing) restore.counterAxisSizing = savedCounter
-  if (Object.keys(restore).length > 0) graph.updateNode(child.id, restore)
+function relayOutInCell(
+  graph: SceneGraph,
+  grid: SceneNode,
+  child: SceneNode,
+  relayOutSizedAlone: ComputeLayoutFn
+): void {
+  layOutHoldingHug(graph, child, hugFieldsTheCellFills(grid, child), relayOutSizedAlone)
 }
 
 export function applyComputedLayout(
   graph: SceneGraph,
   frame: SceneNode,
   layoutNode: LayoutNode,
-  computeLayout: ComputeLayoutFn
+  computeLayout: ComputeLayoutFn,
+  relayOutSizedAlone: ComputeLayoutFn = computeLayout
 ): void {
   const keepsSaved = keepsSavedLayout(graph, frame)
   applyFrameSize(graph, frame, layoutNode, keepsSaved, computeLayout)
@@ -333,6 +414,7 @@ export function applyComputedLayout(
       across === 'width'
         ? { x: box.origin.x + shift, y: box.origin.y }
         : { x: box.origin.x, y: box.origin.y + shift }
+    const sizedAlone = { width: child.width, height: child.height }
     updateChildFromLayout(graph, frame, child, item, origin, keepsSaved, computeLayout)
 
     if (!child.visible) continue
@@ -343,13 +425,25 @@ export function applyComputedLayout(
       continue
     }
 
+    if (laysOutOwnChildrenAlone(child)) {
+      if (!resizedSince(graph, child.id, sizedAlone)) {
+        continue
+      }
+      if (frame.layoutMode === 'GRID') {
+        relayOutInCell(graph, frame, child, relayOutSizedAlone)
+      } else {
+        relayOutSizedAlone(graph, child.id)
+      }
+      continue
+    }
+
     if (child.layoutMode !== 'NONE') {
       if (child.layoutMode === 'GRID' && child.layoutPositioning !== 'ABSOLUTE') {
         computeLayout(graph, child.id)
       } else if (frame.layoutMode === 'GRID' && child.layoutPositioning !== 'ABSOLUTE') {
         recomputeGridChild(graph, child, computeLayout)
       } else {
-        applyComputedLayout(graph, child, item, computeLayout)
+        applyComputedLayout(graph, child, item, computeLayout, relayOutSizedAlone)
       }
     }
   }

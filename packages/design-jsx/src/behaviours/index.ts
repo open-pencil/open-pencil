@@ -1,14 +1,18 @@
 import { isNumber } from 'es-toolkit'
+import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourFromSpec,
+  behaviourSpecSchema,
+  isOverlayKind,
   withBehaviour,
   type BehaviourKind,
-  type BehaviourSpec
+  type BehaviourSpec,
+  type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
-import { createSlotProperty } from '@open-pencil/scene-graph/slots'
+import { createSlotProperty, slotOwner, slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { node, type TreeNode } from '../tree'
 
@@ -21,13 +25,23 @@ export type RekaRole =
   | { role: 'repeat'; container: string }
   /** The text layer a text value shows, which becomes the field's text property. */
   | { role: 'input'; valueId: string }
-  /** A Reka wrapper with no state of its own, drawn as a plain frame. */
-  | { role: 'frame' }
+  /**
+   * A group, label, or separator among a menu's or a select's items, in the same container: a
+   * layer marked as that part, which may repeat.
+   */
+  | { role: 'listing'; container: string; part: ListingPart }
 
 const root = (kind: BehaviourKind): RekaRole => ({ role: 'root', kind })
 const part = (id: string): RekaRole => ({ role: 'part', part: id })
 const repeat = (container: string): RekaRole => ({ role: 'repeat', container })
 const input = (valueId: string): RekaRole => ({ role: 'input', valueId })
+/** A listing's group, label, and separator, which go where its items go. */
+const listing = (container: string) =>
+  ({
+    Group: { role: 'listing', container, part: 'group' },
+    Label: { role: 'listing', container, part: 'label' },
+    Separator: { role: 'listing', container, part: 'separator' }
+  }) satisfies Record<string, RekaRole>
 
 /**
  * Design JSX's Reka UI elements, by namespace and part, after Reka's own anatomy: `Switch.Root`
@@ -58,11 +72,17 @@ const REKA_PARTS = {
     Tab: root('tab'),
     Content: repeat('panels')
   },
-  Collapsible: { Root: root('collapsible'), Trigger: part('trigger'), Content: part('content') },
+  // A header is the heading around the trigger, which an accordion's item renders as one.
+  Collapsible: {
+    Root: root('collapsible'),
+    Header: part('header'),
+    Trigger: part('trigger'),
+    Content: part('content')
+  },
   Accordion: {
     Root: root('accordion'),
     Item: root('collapsible'),
-    Header: { role: 'frame' },
+    Header: part('header'),
     Trigger: part('trigger'),
     Content: part('content')
   },
@@ -73,7 +93,35 @@ const REKA_PARTS = {
     Decrement: part('decrement')
   },
   TextField: { Root: root('textField'), Input: input('value') },
-  Textarea: { Root: root('textarea'), Input: input('value') }
+  Textarea: { Root: root('textarea'), Input: input('value') },
+  // Overlays: a trigger and the content it opens, drawn where it shows in the Open variant.
+  Popover: { Root: root('popover'), Trigger: part('trigger'), Content: part('content') },
+  Tooltip: { Root: root('tooltip'), Trigger: part('trigger'), Content: part('content') },
+  HoverCard: { Root: root('hoverCard'), Trigger: part('trigger'), Content: part('content') },
+  // A menu's content lists its items, and a select's its viewport, as in Reka's anatomy, with
+  // groups, labels, and separators among them; a group holds items again.
+  DropdownMenu: {
+    Root: root('dropdownMenu'),
+    Trigger: part('trigger'),
+    Content: part('content'),
+    Item: repeat('content'),
+    ...listing('content')
+  },
+  Select: {
+    Root: root('select'),
+    Trigger: part('trigger'),
+    Content: part('content'),
+    Viewport: part('viewport'),
+    Item: repeat('viewport'),
+    ...listing('viewport')
+  },
+  Dialog: {
+    Root: root('dialog'),
+    Trigger: part('trigger'),
+    Content: part('content'),
+    Title: part('title'),
+    Description: part('description')
+  }
 } as const satisfies Readonly<Record<string, Readonly<Record<string, RekaRole>>>>
 
 /** Each Reka namespace and its parts, as typed elements are built from them. */
@@ -84,7 +132,13 @@ export const REKA_ELEMENTS: Readonly<Record<string, Readonly<Record<string, Reka
   REKA_PARTS
 
 /** The container a repeated part goes in when written directly under its root. */
-const CONTAINER_NAMES: Record<string, string> = { list: 'List', panels: 'Panels', items: 'Items' }
+const CONTAINER_NAMES: Record<string, string> = {
+  list: 'List',
+  panels: 'Panels',
+  items: 'Items',
+  content: 'Content',
+  viewport: 'Viewport'
+}
 
 /** The role of a Reka element type such as `Switch.Thumb`, or undefined for other elements. */
 export function rekaRole(type: string): RekaRole | undefined {
@@ -111,7 +165,7 @@ const GROUPS = new Set<BehaviourKind>(['radioGroup', 'toggleGroup', 'accordion']
 /** The container slot a child written directly under a root belongs in, if any. */
 function containerOf(child: TreeNode, kind: BehaviourKind): string | undefined {
   const role = rekaRole(child.type)
-  if (role?.role === 'repeat') return role.container
+  if (role?.role === 'repeat' || role?.role === 'listing') return role.container
   if (role?.role !== 'root' || !namesComponent(child.props)) return undefined
   if (GROUPS.has(kind)) return 'items'
   // A tab written directly under its Tabs.Root goes in the list, as a plain trigger does.
@@ -162,7 +216,21 @@ export function createScope(kind: BehaviourKind, ownerId: string): RekaScope {
 
 /** Make a rendered part frame its part's slot, with the id the part has in this component. */
 export function bindPart(graph: SceneGraph, scope: RekaScope, frame: SceneNode, partId: string) {
-  const id = scope.slots.get(partId) ?? createComponentPropertyId()
+  // A frame draws one slot, so a part cannot be a frame that is a slot already.
+  if (slotPropertyId(frame)) throw new Error(`<${partId}> is a slot already`)
+  const known = scope.slots.get(partId)
+  // Each variant of a set draws the part in the one slot property the set defines.
+  const owner = slotOwner(graph, frame)
+  if (known && owner?.componentPropertyDefinitions.some(({ id }) => id === known)) {
+    graph.updateNode(frame.id, {
+      componentPropertyReferences: [
+        ...frame.componentPropertyReferences,
+        { propertyId: known, field: 'SLOT_CONTENT' }
+      ]
+    })
+    return
+  }
+  const id = known ?? createComponentPropertyId()
   if (!createSlotProperty(graph, frame.id, id))
     throw new Error(`<${partId}> must be inside a main component`)
   scope.slots.set(partId, id)
@@ -204,6 +272,7 @@ export const BEHAVIOUR_PROPS = [
   'invalid',
   'filled',
   'states',
+  'transition',
   'min',
   'max',
   'step',
@@ -226,8 +295,10 @@ function isBinding(value: unknown): value is BindingProp {
 /** The spec a root's props give: values by property name, a range, and states. */
 function rootSpec(kind: BehaviourKind, props: Record<string, unknown>): BehaviourSpec {
   const values: NonNullable<BehaviourSpec['values']> = {}
-  const main = kind === 'collapsible' ? props.open : props.modelValue
-  if (isBinding(main)) values[kind === 'collapsible' ? 'open' : 'value'] = main
+  // A collapsible or an overlay is open or closed; a select also holds the value chosen in it.
+  const opens = kind === 'collapsible' || isOverlayKind(kind)
+  if (opens && isBinding(props.open)) values.open = props.open
+  if ((!opens || kind === 'select') && isBinding(props.modelValue)) values.value = props.modelValue
   for (const flag of ['disabled', 'invalid', 'filled'] as const) {
     const binding = props[flag]
     if (isBinding(binding)) values[flag] = binding
@@ -251,9 +322,21 @@ export function finishRoot(
   scope: RekaScope,
   props: Record<string, unknown>
 ): void {
+  const spec = rootSpec(scope.kind, props)
+  // `transition={{ duration: 0.2, easing: 'ease-out' }}`, either one a `{ variable }` by name.
+  if (props.transition !== undefined)
+    spec.transition = v.parse(behaviourSpecSchema.entries.transition, props.transition)
+  finishBehaviour(graph, scope, spec)
+}
+
+/**
+ * Store the behaviour `spec` describes on the scope's owner, with the slots and texts its parts
+ * made, as a root's props or a page's marks give it.
+ */
+export function finishBehaviour(graph: SceneGraph, scope: RekaScope, spec: BehaviourSpec): void {
   const owner = graph.getNode(scope.ownerId)
   if (!owner) return
-  const behaviour = behaviourFromSpec(graph, owner, rootSpec(scope.kind, props))
+  const behaviour = behaviourFromSpec(graph, owner, spec)
   behaviour.parts = { ...behaviour.parts, ...Object.fromEntries(scope.slots) }
   behaviour.texts = {
     ...behaviour.texts,

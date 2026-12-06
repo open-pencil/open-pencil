@@ -68,6 +68,39 @@ export function switchGraph(graph?: SceneGraph): SceneGraph {
   )
 }
 
+/**
+ * A switch whose variants draw a glow that fades out and back over a looping 1 s timeline, on
+ * the switch's own timeline, which the component plays with the Motion library.
+ */
+export function pulsingSwitchGraph(): SceneGraph {
+  const graph = switchGraph()
+  const linear = { easing: 'LINEAR' as const }
+  for (const variant of [...graph.getAllNodes()].filter((node) => node.type === 'COMPONENT')) {
+    graph.updateNode(variant.id, {
+      timeline: { duration: 1, autoplay: true, loop: true, muted: false }
+    })
+    graph.createNode('FRAME', variant.id, {
+      name: 'Glow',
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 4,
+      fills: fill(1, 1, 1),
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'FLOAT', value: 1 }, easing: linear },
+            { time: 0.5, value: { type: 'FLOAT', value: 0 }, easing: linear },
+            { time: 1, value: { type: 'FLOAT', value: 1 }, easing: linear }
+          ]
+        }
+      }
+    })
+  }
+  return graph
+}
+
 /** A radio group of two radios, each labelled through the radio's text property, the first chosen. */
 export function radioGroupGraph(): SceneGraph {
   const graph = controlSet(
@@ -351,6 +384,139 @@ export function textFieldGraph(): SceneGraph {
       componentPropertyDefinitions: [
         ...set.componentPropertyDefinitions,
         { id: 'email', name: 'Email', type: 'TEXT', defaultValue: 'Email' }
+      ]
+    })
+  return graph
+}
+
+/**
+ * A 2 s looping frame whose star turns from red to blue, whose line draws itself on by a trim,
+ * and whose title comes in word by word by a text stagger: what a layer's component plays with
+ * the Motion library beyond moves and fades.
+ */
+export function drawnMotionGraph(): { graph: SceneGraph; frameId: string } {
+  const graph = new SceneGraph()
+  const linear = { easing: 'LINEAR' as const }
+  const color = (r: number, g: number, b: number) => ({
+    type: 'COLOR' as const,
+    value: { r, g, b, a: 1 }
+  })
+  const float = (value: number) => ({ type: 'FLOAT' as const, value })
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Hero',
+    width: 400,
+    height: 200
+  })
+  graph.createNode('STAR', frame.id, {
+    name: 'Star',
+    width: 80,
+    height: 80,
+    fills: fill(1, 0, 0),
+    keyframeTracks: {
+      'fills/0/color': {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: color(1, 0, 0), easing: linear },
+          { time: 2, value: color(0, 0, 1), easing: linear }
+        ]
+      }
+    }
+  })
+  graph.createNode('LINE', frame.id, {
+    name: 'Rule',
+    x: 100,
+    y: 40,
+    width: 120,
+    height: 0,
+    strokes: [{ ...fill(0, 0, 0)[0], weight: 3, align: 'CENTER' }],
+    keyframeTracks: {
+      'motion/trimEnd': {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: float(0), easing: linear },
+          { time: 2, value: float(1), easing: linear }
+        ]
+      }
+    }
+  })
+  graph.createNode('TEXT', frame.id, {
+    name: 'Title',
+    y: 100,
+    text: 'Hi there',
+    width: 200,
+    height: 30,
+    motionPresets: [
+      {
+        kind: 'text_stagger',
+        offset: 0,
+        settings: {
+          textDelayGrouping: 'WORD',
+          opacityEnabled: true,
+          duration: 1,
+          easing: linear
+        }
+      }
+    ]
+  })
+  return { graph, frameId: frame.id }
+}
+
+/** The overlays a generated component opens content for. */
+export type OverlayKind = 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog'
+
+/**
+ * An overlay of `kind` whose trigger draws its words alone, and whose content, drawn only in its
+ * Open variant, lists two fruits. The trigger reads the first fruit too, so its content is not
+ * told apart by its words; a select's trigger shows its value's text property instead.
+ */
+export function overlayGraph(kind: OverlayKind): SceneGraph {
+  const graph = controlSet(
+    'Overlay',
+    { name: 'Open', values: ['No', 'Yes'] },
+    {
+      ...emptyBehaviour(kind),
+      booleans: { open: { propertyId: 'value', on: 'Yes', off: 'No' } },
+      texts: kind === 'select' ? { value: { propertyId: 'label' } } : {},
+      parts: { trigger: 'trigger', content: 'content' }
+    },
+    (graph, variantId, value) => {
+      graph.updateNode(variantId, { width: 80, height: 24 })
+      const trigger = graph.createNode('FRAME', variantId, {
+        name: 'Trigger',
+        componentPropertyReferences: slot('trigger'),
+        width: 80,
+        height: 24
+      })
+      graph.createNode('TEXT', trigger.id, {
+        name: 'Words',
+        text: kind === 'select' ? 'Fruit' : 'Apple',
+        ...(kind === 'select'
+          ? { componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' as const }] }
+          : {})
+      })
+      if (value !== 'Yes') return
+      const content = graph.createNode('FRAME', variantId, {
+        name: 'Content',
+        componentPropertyReferences: slot('content'),
+        y: 28,
+        width: 120,
+        height: 48,
+        layoutMode: 'VERTICAL',
+        fills: fill(1, 1, 1)
+      })
+      for (const fruit of ['Apple', 'Banana']) {
+        const item = graph.createNode('FRAME', content.id, { name: fruit, width: 120, height: 24 })
+        graph.createNode('TEXT', item.id, { name: 'Words', text: fruit })
+      }
+    }
+  )
+  if (kind !== 'select') return graph
+  const set = [...graph.getAllNodes()].find((node) => node.type === 'COMPONENT_SET')
+  if (set)
+    graph.updateNode(set.id, {
+      componentPropertyDefinitions: [
+        ...set.componentPropertyDefinitions,
+        { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Fruit' }
       ]
     })
   return graph

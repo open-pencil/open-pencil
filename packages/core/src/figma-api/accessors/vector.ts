@@ -8,6 +8,7 @@ import type {
   VectorVertex,
   WindingRule
 } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { parsePluginVectorPath } from '@open-pencil/scene-graph/parse-path'
 import {
   mergeVectorNetworks,
@@ -17,6 +18,7 @@ import {
   validateVectorNetwork,
   vectorNetworkPaths
 } from '@open-pencil/scene-graph/vector-network'
+import { toError } from '@open-pencil/std/errors'
 
 import {
   prepareFollowedFieldEdit,
@@ -33,7 +35,6 @@ import {
   type FigmaPaint
 } from '#core/figma-api/paints'
 import { geometryBlobToSVGPath } from '#core/io/formats/svg/paths'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 export interface FigmaVectorPath {
   readonly windingRule: WindingRule | 'NONE'
@@ -287,7 +288,7 @@ export function installVectorNodeProxyAccessors(
           assignVectorNetwork(this, internals, value, null)
           return Promise.resolve()
         } catch (error) {
-          return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+          return Promise.reject(toError(error))
         }
       },
       enumerable: true,

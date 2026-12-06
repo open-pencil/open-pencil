@@ -1,6 +1,9 @@
+import type * as ManagerModule from '#core/text/font/manager'
+import type * as ResolverModule from '#core/text/resolver/index'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const FAMILY = 'Late Arriving Test Face'
 
@@ -13,21 +16,18 @@ interface Sizes {
 test('text measured in a substitute takes its own face’s size once that face arrives', async ({
   page
 }) => {
-  await trackFontModuleResources(page)
   await page.goto('/?test&no-chrome&no-rulers')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   await canvas.clearCanvas()
 
-  const ids = await page.evaluate(async (family) => {
+  const resolverModule = await pageModule<typeof ResolverModule>(
+    page,
+    '/packages/core/src/text/resolver/index.ts'
+  )
+  const ids = await resolverModule.evaluate(async ({ fontFaceDemand, fontResolver }, family) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const resolverURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/resolver/index.ts'))
-    if (!resolverURL) throw new Error('Active font resolver module not found')
-    const { fontFaceDemand, fontResolver } = await import(/* @vite-ignore */ resolverURL)
     const text = 'Arriving label'
     // The face is found nowhere, so the text measures in the substitute it draws in.
     fontResolver.exhaust(fontFaceDemand(family, 'Regular', text))
@@ -71,13 +71,11 @@ test('text measured in a substitute takes its own face’s size once that face a
   expect(substituted?.text).toBeGreaterThan(0)
   expect(substituted?.frame).toBe((substituted?.text ?? 0) + 32)
 
-  await page.evaluate(async (family) => {
-    const managerURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!managerURL) throw new Error('Active font manager module not found')
-    const { fontManager } = await import(/* @vite-ignore */ managerURL)
+  const managerModule = await pageModule<typeof ManagerModule>(
+    page,
+    '/packages/core/src/text/font/manager.ts'
+  )
+  await managerModule.evaluate(async ({ fontManager }, family) => {
     // A wider face than the substitute, registered as the family's own, as installing it would.
     const data = await fontManager.fetchBundledFont('/Inter-SemiBold.ttf')
     if (!data) throw new Error('Bundled Inter SemiBold not served')

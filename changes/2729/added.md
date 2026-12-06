@@ -1,0 +1,2 @@
+- A document's tab shows its AI agent: a pulsing sparkle while it works, and a badge when it finishes or fails in the background or waits on a permission question.
+- Agents working in a background tab frame their result, so switching back shows it.

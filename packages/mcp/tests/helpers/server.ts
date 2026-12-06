@@ -5,7 +5,6 @@ import { WebSocket } from 'ws'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { executeRPCCommand } from '@open-pencil/core/rpc'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import type { ToolDescriptor } from '@open-pencil/mcp/tools'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -246,6 +245,7 @@ async function handleMockCommand(
         {
           id: 'doc-1',
           name: 'Mock document',
+          kind: graph.documentKind,
           active: true,
           current_page_id: currentPage?.id ?? '',
           current_page_name: currentPage?.name ?? '',
@@ -263,7 +263,7 @@ async function handleMockCommand(
     return { settings: settings ?? { appearance: { theme: 'dark' } } }
   }
 
-  return executeRPCCommand(graph, command, args ?? {})
+  throw new Error(`Unknown command: ${command}`)
 }
 
 export function connectMockBrowser(

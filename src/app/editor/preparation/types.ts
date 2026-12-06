@@ -14,6 +14,8 @@ export type EditorPreparationKind = (typeof EDITOR_PREPARATION_KINDS)[number]
 
 export const EDITOR_PREPARATION_PHASES = [
   'reading',
+  'rendering-page',
+  'loading-files',
   'decoding',
   'styling',
   'naming-icons',
@@ -31,7 +33,7 @@ export type EditorPreparationPhase = (typeof EDITOR_PREPARATION_PHASES)[number]
 export interface EditorPreparationProgress {
   completed: number
   total: number
-  unit: 'bytes' | 'nodes' | 'fonts' | 'pages' | 'shaders'
+  unit: 'bytes' | 'nodes' | 'fonts' | 'pages' | 'shaders' | 'files'
 }
 
 export interface EditorPreparation {
@@ -90,6 +92,8 @@ export type EditorPreparationResult =
 export interface EditorPreparationHandle {
   readonly id: number
   readonly signal: AbortSignal
+  /** The kind of the next preparation, when it cancelled this one. */
+  readonly supersededBy: EditorPreparationKind | undefined
   update(update: EditorPreparationUpdate): void
   complete(): void
   fail(failure: Omit<EditorPreparationFailure, 'id' | 'kind'>): void

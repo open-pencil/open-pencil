@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { readBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { variableModeOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import { prepareNodeTransfer, type NodeTransferReferences } from '@open-pencil/scene-graph/transfer'
 
@@ -65,4 +66,56 @@ test('node preparation remaps the collection a mode override is keyed by', () =>
   expect(result.instanceOverrides?.self).toEqual(
     new Map<string, unknown>([[variableModeOverrideField('new-set'), true]])
   )
+})
+
+test('node preparation remaps the variables a behaviour’s transition follows', () => {
+  const graph = new SceneGraph()
+  const behaviour = {
+    kind: 'button' as const,
+    booleans: {},
+    texts: {},
+    numbers: {},
+    parts: {},
+    transition: {
+      duration: 0.15,
+      easing: { easing: 'OUT_CUBIC' as const },
+      durationVariableId: 'token',
+      easingVariableId: 'left-behind'
+    }
+  }
+  const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, {
+    pluginData: withBehaviour({ pluginData: [] }, behaviour)
+  })
+  const result = prepareNodeTransfer(set, references())
+  // A variable the copy leaves behind is let go; the transition keeps its own value.
+  expect(readBehaviour({ pluginData: result.pluginData ?? [] })?.transition).toEqual({
+    duration: 0.15,
+    easing: { easing: 'OUT_CUBIC' },
+    durationVariableId: 'new-token'
+  })
+  expect(readBehaviour(set)?.transition?.durationVariableId).toBe('token')
+})
+
+test('node preparation remaps the EASING variables a layer’s keyframes follow', () => {
+  const graph = new SceneGraph()
+  const easing = { easing: 'OUT_CUBIC' as const }
+  const value = (number: number) => ({ type: 'FLOAT' as const, value: number })
+  const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    keyframeTracks: {
+      opacity: {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: value(0), easing, easingVariableId: 'left-behind' },
+          { time: 1, value: value(1), easing, easingVariableId: 'token' }
+        ]
+      }
+    }
+  })
+  const result = prepareNodeTransfer(layer, references())
+  // A variable the copy leaves behind is let go; the keyframe keeps its own easing.
+  expect(result.keyframeTracks?.opacity.keyframes).toEqual([
+    { time: 0, value: value(0), easing },
+    { time: 1, value: value(1), easing, easingVariableId: 'new-token' }
+  ])
+  expect(layer.keyframeTracks.opacity.keyframes[1].easingVariableId).toBe('token')
 })

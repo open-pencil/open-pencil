@@ -6,27 +6,28 @@ import {
   ACP_AGENTS,
   acpAgentFor,
   AI_PROVIDERS,
-  AUTOMATION_HTTP_PORT,
   IS_TAURI,
   type AIProviderID,
   providerKind
 } from '@open-pencil/core/constants'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
-import { useAIMessages } from '@open-pencil/vue/i18n'
+import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
+import { automationHTTPURL } from '@/app/automation/mcp/health'
 import { cloudAIAvailable } from '@/app/cloud/integration'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import type { AppSelectGroup } from '@/components/ui/select/select'
 
-const ai = useAIMessages()
+const { locale } = useLocale()
+const ai = useMessages('ai')
 const mcpAvailable = ref(false)
 
 async function checkMCPHealth(retries = 3, delayMs = 1000) {
   for (let i = 0; i < retries; i++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${AUTOMATION_HTTP_PORT}/health`, {
+      const res = await fetch(`${automationHTTPURL()}/health`, {
         signal: AbortSignal.timeout(DEADLINE_MS.probe)
       })
       if (res.ok) {
@@ -107,7 +108,7 @@ const groups = computed(() => {
           cloudAIAvailable.value ||
           providerID.value === OPENPENCIL_AI_PROVIDER)
     )
-      .sort((left, right) => left.name.localeCompare(right.name))
+      .sort((left, right) => left.name.localeCompare(right.name, locale.value))
       .map((provider) => ({
         value: provider.id,
         label: provider.name

@@ -1,10 +1,16 @@
 import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
 import type { SceneNode } from '../types'
 
-/** The layout results a format keeps apart from what it saved once an edit moves or sizes. */
+/**
+ * The layout results a format keeps apart from what it saved once an edit moves or sizes. A path
+ * and outlines layout scaled with a new size are among them, so the saved ones are not kept.
+ */
 const EDITED_GEOMETRY_FIELDS: ReadonlySet<keyof SceneNode> = new Set([
   ...TRANSFORM_FIELDS,
-  ...SIZE_FIELDS
+  ...SIZE_FIELDS,
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry'
 ])
 
 interface LayerWrites {

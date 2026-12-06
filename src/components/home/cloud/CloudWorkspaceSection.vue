@@ -2,10 +2,12 @@
 import { computedAsync, useLocalStorage, useOnline } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 
+import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
-import { useCloudMessages, useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { cloudSyncState } from '@/app/cloud/documents/status'
+import { refreshHomeCloud } from '@/app/cloud/home'
 import { findCloudServer } from '@/app/cloud/servers/store'
 import { cloudAPIClient, cloudConnection } from '@/app/cloud/sessions/connection'
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
@@ -35,12 +37,11 @@ const {
 } = defineProps<{
   serverId: string
   workspace: { id: string; name: string; role: 'viewer' | 'editor' | 'admin' }
-  /** Home's search, already lowercased in the app's locale. */
+  /** Home's search, already folded with `searchFold`. */
   query?: string
 }>()
 
-const { locale } = useI18n()
-const t = useCloudMessages()
+const t = useMessages('cloud/editor')
 const dates = useDateFormat()
 const online = useOnline()
 const view = useLocalStorage<'grid' | 'list'>('open-pencil:home-files-view', 'grid')
@@ -116,7 +117,8 @@ const rows = computed<CloudDocumentRow[]>(() =>
       uploadProgressByCanvas.value.has(document.id),
       online.value
     ),
-    permission: workspace.role === 'viewer' ? 'view' : 'edit'
+    permission: workspace.role === 'viewer' ? 'view' : 'edit',
+    libraryName: document.library?.name
   }))
 )
 const state = computed(() => {
@@ -130,9 +132,7 @@ const roles = computed(() => ({
 }))
 
 const matching = computed(() =>
-  query
-    ? rows.value.filter((row) => row.name.toLocaleLowerCase(locale.value).includes(query))
-    : rows.value
+  query ? rows.value.filter((row) => searchFold(row.name).includes(query)) : rows.value
 )
 
 /** Conflicts are resolved in the document, so Review opens the first one. */
@@ -142,6 +142,17 @@ function reviewConflicts() {
 }
 
 const deleting = shallowRef<StorageDocument | null>(null)
+/**
+ * What deleting the asked-about document does, said again for a library, which leaves the
+ * workspace with it; kept while the dialog animates closed.
+ */
+const deletingDescription = shallowRef<string>(t.value.homeTrashMoveDescription)
+watch(deleting, (document) => {
+  if (!document) return
+  deletingDescription.value = document.library
+    ? t.value.homeTrashLibraryDescription({ name: document.library.name })
+    : t.value.homeTrashMoveDescription
+})
 function requestDelete(row: CloudDocumentRow) {
   deleting.value = listed.value.find((candidate) => candidate.id === row.id) ?? null
 }
@@ -151,6 +162,12 @@ function open(row: CloudDocumentRow) {
   if (!document) return
   // Opening reports its own failure.
   void openStorageDocumentInNewTab(document, location.value).catch(() => undefined)
+}
+
+/** The workspace's files, and the server's workspaces, which may have changed elsewhere too. */
+function refresh() {
+  void refreshHomeCloud({ fresh: true })
+  void files.refresh()
 }
 </script>
 
@@ -167,13 +184,13 @@ function open(row: CloudDocumentRow) {
     @open="open"
     @delete="requestDelete"
     @members="openWorkspaceMembers(serverId, workspace.id)"
-    @refresh="files.refresh"
+    @refresh="refresh"
     @new-design="createStoredDocument(location)"
     @review-conflicts="reviewConflicts"
   />
   <DocumentDeleteDialog
     v-model:document="deleting"
     :location="location"
-    :description="t.homeTrashMoveDescription"
+    :description="deletingDescription"
   />
 </template>

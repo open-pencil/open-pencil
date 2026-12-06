@@ -1,0 +1,22 @@
+{
+  "name": "@open-pencil/guide-images-tools",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#guide-images/*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/vue": "workspace:*",
+    "@playwright/test": "^1.65.2",
+    "sharp": "0.35.6",
+    "valibot": "^1.5.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^25.9.12",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}

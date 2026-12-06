@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { registerAIChatEffects } from '@/app/ai/chat/storage'
@@ -14,7 +15,6 @@ import {
 import { aiModelSettings, setModelConnectionAPIKey } from '@/app/ai/models'
 import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
-import { createDeferred } from '@/app/runtime/deferred'
 
 import { credential } from '#tests/helpers/ai/chatgpt'
 import { chatGPTDesignModelSettings } from '#tests/helpers/ai/settings'
@@ -106,7 +106,7 @@ describe('image generation availability', () => {
 
   test("the chat's effects follow a saved sign-in", async () => {
     aiModelSettings.value = chatGPTDesignModelSettings()
-    registerAIChatEffects(() => undefined)
+    registerAIChatEffects({ transport: () => undefined, harness: () => undefined })
     await effectsSettle()
     expect(imageGenerationState(CHATGPT)).toBe('signed-out')
 

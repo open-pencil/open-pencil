@@ -1,0 +1,9 @@
+{
+  "on": "Включена — через ваш план ChatGPT",
+  "off": "Выключена — расходует лимит изображений вашего плана ChatGPT",
+  "paidPlan": "Нужен платный план ChatGPT (Plus, Pro или Business)",
+  "signedOut": "Войдите в ChatGPT, чтобы генерировать изображения",
+  "unavailable": "Нужна модель ChatGPT",
+  "turnOn": "Включить",
+  "turnOff": "Выключить"
+}

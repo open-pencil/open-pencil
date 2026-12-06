@@ -1,10 +1,12 @@
 import { describe, test, expect } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { resolveSafePath } from '#mcp/tool/output'
+import { MAX_REMOTE_FILE_BYTES } from '@open-pencil/core/io/remote'
+
+import { readInsideRoot, resolveSafePath, writeInsideRoot } from '#mcp/tool/output'
 
 const isUnix = process.platform !== 'win32'
 const TEST_ID = randomUUID().slice(0, 8)
@@ -325,3 +327,93 @@ describe('MCP path scoping', () => {
     }
   })
 })
+
+describe('readInsideRoot size cap', () => {
+  const MIB = 1024 * 1024
+
+  async function sparseFile(root: string, name: string, size: number): Promise<string> {
+    const path = join(root, name)
+    const handle = await open(path, 'w')
+    try {
+      await handle.truncate(size)
+    } finally {
+      await handle.close()
+    }
+    return path
+  }
+
+  test('reads a file over the old 64 MiB cap', async () => {
+    const root = resolve(tmpdir(), 'mcp-' + TEST_ID + '-read-cap-test')
+    try {
+      await mkdir(root, { recursive: true })
+      await sparseFile(root, 'large.fig', 65 * MIB)
+
+      const bytes = await readInsideRoot('large.fig', root)
+
+      expect(bytes.byteLength).toBe(65 * MIB)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test('still refuses a file over the cap without reading it', async () => {
+    const root = resolve(tmpdir(), 'mcp-' + TEST_ID + '-read-cap-over-test')
+    try {
+      await mkdir(root, { recursive: true })
+      await sparseFile(root, 'huge.fig', MAX_REMOTE_FILE_BYTES + 1)
+
+      await expect(readInsideRoot('huge.fig', root)).rejects.toThrow(
+        `"huge.fig" is larger than ${MAX_REMOTE_FILE_BYTES} bytes`
+      )
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('writeInsideRoot', () => {
+  test.skipIf(!isUnix)('refuses a link put in place of the file it was given', async () => {
+    const root = await realpath(await mkdtempRoot())
+    try {
+      const approved = join(root, 'out.svg')
+      const other = join(root, 'other.txt')
+      await writeFile(other, 'kept')
+      // The approved file is replaced by a link to another file inside the root.
+      await symlink(other, approved)
+      await expect(writeInsideRoot(approved, root, '<svg/>')).rejects.toThrow()
+      expect(await readFile(other, 'utf8')).toBe('kept')
+      await writeInsideRoot(join(root, 'new.svg'), root, '<svg/>')
+      expect(await readFile(join(root, 'new.svg'), 'utf8')).toBe('<svg/>')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test.skipIf(!isUnix)('refuses an approved file whose folder now leads elsewhere', async () => {
+    const root = await realpath(await mkdtempRoot())
+    try {
+      await mkdir(join(root, 'a'))
+      await mkdir(join(root, 'b'))
+      await writeFile(join(root, 'b', 'out.svg'), 'kept')
+      // The approved file's folder is replaced by a link to another folder inside the root.
+      await rm(join(root, 'a'), { recursive: true })
+      await symlink(join(root, 'b'), join(root, 'a'))
+      const approved = join(root, 'a', 'out.svg')
+      await expect(writeInsideRoot(approved, root, '<svg/>', { approved: true })).rejects.toThrow(
+        'changed after it was approved'
+      )
+      expect(await readFile(join(root, 'b', 'out.svg'), 'utf8')).toBe('kept')
+      // Without a question, a link inside the root is followed as before.
+      await writeInsideRoot(approved, root, '<svg/>')
+      expect(await readFile(join(root, 'b', 'out.svg'), 'utf8')).toBe('<svg/>')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+async function mkdtempRoot(): Promise<string> {
+  const dir = resolve(tmpdir(), `mcp-${TEST_ID}-write-${randomUUID().slice(0, 8)}`)
+  await mkdir(dir, { recursive: true })
+  return dir
+}

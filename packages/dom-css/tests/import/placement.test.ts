@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 
-import { designDocumentToLayers, placeLayersFromLayout } from '#dom-css/import/scene-graph'
+import {
+  applyCSSTransforms,
+  designDocumentToLayers,
+  placeLayersFromLayout
+} from '#dom-css/import/scene-graph'
 import type {
   DesignElement,
   DesignLayout,
@@ -52,6 +56,94 @@ describe('captured layout in the projection', () => {
       lines: 2,
       extent: rect(16, 16, 200, 40)
     })
+  })
+
+  it('moves a balanced heading’s narrower text layer by its element’s width', () => {
+    // A 400px heading at x 100, centered on x 100 by `translate: -50%`, with lines 300px wide.
+    const lines = [rect(150, 0, 300, 40), rect(170, 40, 260, 40)]
+    const heading = element(
+      'h1',
+      { 'text-wrap-style': 'balance', 'text-align': 'center', translate: '-50%' },
+      { box: rect(100, 0, 400, 80), lines },
+      [{ type: 'text', text: 'A heading the browser balances' }]
+    )
+    const { graph, boxes, transforms } = designDocumentToLayers({
+      type: 'document',
+      children: [heading]
+    })
+    const text = graph.getChildren(graph.getPages()[0].id)[0]
+    placeLayersFromLayout(graph, boxes)
+    applyCSSTransforms(graph, transforms)
+
+    expect(text).toMatchObject({ type: 'TEXT', width: 300 })
+    expect(text.x).toBe(150 - 200)
+  })
+
+  it('turns a single right-aligned line about its element’s center, from where its words start', () => {
+    // Words 400 to 500 at the right of a 400px element at x 100: a half turn takes them to 100 to 200.
+    const label = element(
+      'p',
+      { 'text-align': 'right', rotate: '180deg' },
+      { box: rect(100, 0, 400, 20), lines: [rect(400, 0, 100, 20)] },
+      [{ type: 'text', text: 'Total' }]
+    )
+    const { graph, boxes, transforms } = designDocumentToLayers({
+      type: 'document',
+      children: [label]
+    })
+    const text = graph.getChildren(graph.getPages()[0].id)[0]
+    placeLayersFromLayout(graph, boxes)
+    applyCSSTransforms(graph, transforms)
+
+    // The line's width follows the editor's font, so its right edge is where the words end.
+    expect(text.x + text.width).toBeCloseTo(200)
+  })
+
+  it('gives text that is a flex item of its own the box of its container’s lines', () => {
+    // An icon and a run of text in a flex row: the text is an anonymous item, wrapped beside it.
+    const lines = [rect(24, 0, 189, 21), rect(24, 21, 170, 21), rect(24, 42, 60, 21)]
+    const hint = element(
+      'p',
+      { display: 'flex', 'column-gap': '8px', gap: '8px' },
+      { box: rect(0, 0, 220, 63), lines },
+      [
+        element('svg', { width: '16px', height: '16px' }, { box: rect(0, 0, 16, 16) }),
+        { type: 'text', text: 'This is the app’s own tour, a real .fig file. Open a chapter.' }
+      ]
+    )
+    const { graph, boxes } = designDocumentToLayers({ type: 'document', children: [hint] })
+    const row = graph.getChildren(graph.getPages()[0].id)[0]
+    const text = graph.getChildren(row.id).find((layer) => layer.type === 'TEXT')
+
+    expect(text && boxes.get(text.id)).toEqual({
+      box: rect(24, 0, 189, 63),
+      lines: 3,
+      extent: rect(24, 0, 189, 63)
+    })
+  })
+
+  it('gives text beside a box out of the flow the box of its lines', () => {
+    // A product name in a link whose overlay stretches over the whole card it is in.
+    const link = element(
+      'a',
+      { display: 'block', width: '64.3px', 'white-space': 'normal' },
+      { box: rect(178, 622, 64.3, 24), lines: [rect(178, 622, 64.29, 24)] },
+      [
+        element(
+          'span',
+          { display: 'block', position: 'absolute', top: '0px', left: '0px' },
+          { box: rect(98, 606, 932, 110) }
+        ),
+        { type: 'text', text: '4. Bifura' }
+      ]
+    )
+    const { graph, boxes } = designDocumentToLayers({ type: 'document', children: [link] })
+    const linkLayer = graph.getChildren(graph.getPages()[0].id)[0]
+    const text = graph.getChildren(linkLayer.id).find((layer) => layer.type === 'TEXT')
+
+    expect(text && boxes.get(text.id)?.lines).toBe(1)
+    // One line sizes to its words, so a font a little wider than the page's does not wrap it.
+    expect(text?.textAutoResize).toBe('WIDTH_AND_HEIGHT')
   })
 
   it('records nothing when the layout was not captured', () => {

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,17 +10,18 @@ import { defineConfig } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
 
 import { ensureBrandAssets } from '@open-pencil/brand-tools'
-import { ensureDemoDocument } from '@open-pencil/demo-tools'
 import { landingPosterFingerprint } from '@open-pencil/landing-posters-tools/fingerprint'
 import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { landingPreloads } from './landing-head.ts'
 import { docsLocales } from './locales/docs.ts'
+import { untranslatedPageRedirects, withRedirectRules } from './locales/fallbacks.ts'
 import { rootThemeConfig } from './root-theme.ts'
 import { securityTxt } from './security-txt.ts'
 import { BASE, LOCALE_PREFIXES, applyPageSeo, siteHead, withAlternateSitemapLinks } from './seo.ts'
+import { supportBannerHead } from './support-banner.ts'
 
-await Promise.all([ensureBrandAssets(['docs']), ensureDemoDocument()])
+await ensureBrandAssets(['docs'])
 
 const configDir = dirname(fileURLToPath(import.meta.url))
 const docsRoot = dirname(configDir)
@@ -55,6 +56,8 @@ export default defineConfig({
   description:
     'Open-source, AI-native design editor. Figma alternative built from scratch with full .fig file compatibility.',
   cleanUrls: true,
+  // The contributor guide for this folder is not a page of the site.
+  srcExclude: ['AGENTS.md'],
   lastUpdated: true,
   appearance: 'dark',
 
@@ -63,7 +66,7 @@ export default defineConfig({
     transformItems: withAlternateSitemapLinks
   },
 
-  head: siteHead,
+  head: [...siteHead, supportBannerHead],
 
   transformPageData(pageData) {
     applyPageSeo(pageData)
@@ -74,9 +77,18 @@ export default defineConfig({
   transformHead: landingPreloads,
 
   // Security reports go to GitHub Security Advisories; the file's expiry moves with each build.
-  async buildEnd({ outDir }) {
+  async buildEnd({ outDir, pages }) {
     await mkdir(resolve(outDir, '.well-known'), { recursive: true })
     await writeFile(resolve(outDir, '.well-known/security.txt'), securityTxt(BASE, new Date()))
+    // A translated address with no page goes on to the English page instead of a 404.
+    const redirects = resolve(outDir, '_redirects')
+    await writeFile(
+      redirects,
+      withRedirectRules(
+        await readFile(redirects, 'utf8'),
+        untranslatedPageRedirects(pages, LOCALE_PREFIXES)
+      )
+    )
   },
 
   markdown: {
@@ -96,6 +108,8 @@ export default defineConfig({
               '@open-pencil/vue/*': ['packages/vue/src/*'],
               '#vue/*': ['packages/vue/src/*'],
               '@open-pencil/std/*': ['packages/std/src/*'],
+              '@open-pencil/theme': ['packages/theme/src/index.ts'],
+              '@open-pencil/theme/*': ['packages/theme/src/*'],
               '@open-pencil/scene-graph': ['packages/scene-graph/src/index.ts'],
               '@open-pencil/scene-graph/*': ['packages/scene-graph/src/*'],
               '#scene-graph/*': ['packages/scene-graph/src/*']

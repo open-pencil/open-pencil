@@ -4,8 +4,7 @@ import { exportHTMLBundle, sceneNodeToDesignDocument } from '#dom-css/export/ind
 
 import { BLUE_500, card, designSystem } from '../token-fixtures'
 
-async function standalone(style: 'inline' | 'tailwind') {
-  const graph = designSystem()
+async function standalone(style: 'inline' | 'tailwind', graph = designSystem()) {
   const frame = card(graph, graph.getPages()[0].id, BLUE_500)
   const bundle = await exportHTMLBundle(sceneNodeToDesignDocument(graph, frame.id), {
     html: 'standalone',
@@ -26,6 +25,15 @@ describe('token stylesheet in standalone HTML', () => {
     expect(html).toContain('--color-blue-300: #94C4FC;')
     expect(html).toContain('[data-theme="dark"]')
     expect(html).not.toContain('--count')
+  })
+
+  test('keeps the literal color where an alias reaches a deleted variable', async () => {
+    const graph = designSystem()
+    graph.deleteVariable('blue-500')
+    const html = await standalone('inline', graph)
+
+    expect(html).not.toContain('var(--color-primary)')
+    expect(html).toMatch(/background-color: #[0-9A-F]{6}/i)
   })
 
   test('compiles token utilities into Tailwind pages', async () => {

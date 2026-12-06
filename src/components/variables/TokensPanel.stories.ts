@@ -23,8 +23,9 @@ type Story = StoryObj<{ width?: number; library?: boolean }>
 export const DesignSystemTokens: Story = {}
 
 /**
- * A collection copied from a library carries a Library badge and stays editable. Surface/Ink was
- * added in the file, which Figma does not show in a library's collection, and its row says so.
+ * A collection copied from a library carries a Library badge and only shows its variables.
+ * Surface/Ink was added in the file, which Figma does not show in a library's collection, and its
+ * row says so.
  */
 export const FromLibrary: Story = { args: { library: true } }
 

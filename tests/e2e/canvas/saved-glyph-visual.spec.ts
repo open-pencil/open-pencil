@@ -9,6 +9,19 @@ const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 /** A family no font provider has, so its text draws only from saved glyphs. */
 const SAVED_ONLY_FONT = 'Unavailable Visual Test Face'
 
+/**
+ * The canvas with the scene's origin at its top left. A missing face's notice moves the canvas,
+ * and the view pans to keep the drawing in place on screen, so the shot waits for the notice to
+ * show or go as the scene's fonts say, then puts the view back.
+ */
+async function canvasAtOrigin(missingFace: boolean) {
+  const notice = editor.page.getByRole('button', { name: /unavailable or substituted/ })
+  await expect(notice).toHaveCount(missingFace ? 1 : 0)
+  await editor.canvas.setView({ panX: 0, panY: 0, zoom: 1 })
+  await waitForSettledScene(editor.page)
+  return editor.canvas.screenshotCanvasRegion()
+}
+
 test('saved glyphs remain authoritative with an available font and invalidate on edit', async () => {
   await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -104,6 +117,84 @@ test('saved glyphs remain authoritative with an available font and invalidate on
       })
   )
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('saved-glyph-authority.png')
+})
+
+/**
+ * A text whose font is missing lays out live in a substitute face when a fill cannot paint its
+ * saved glyphs: a blended style run, or a noise fill over a solid one that still paints them. Its
+ * descenders run past a half-height line box, and the layer at half opacity keeps them whole.
+ */
+test('half-transparent text drawn live in a substitute face keeps its descenders', async () => {
+  await editor.page.evaluate((fontFamily) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('Missing editor')
+    const bytes = new Uint8Array(37)
+    const view = new DataView(bytes.buffer)
+    for (const [index, [command, x, y]] of [
+      [1, 0.1, 0],
+      [2, 0.6, 0],
+      [2, 0.6, 0.7],
+      [2, 0.1, 0.7]
+    ].entries()) {
+      bytes[index * 9] = command
+      view.setFloat32(index * 9 + 1, x, true)
+      view.setFloat32(index * 9 + 5, y, true)
+    }
+    const black: Fill = {
+      type: 'SOLID',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const multiplied: Fill = {
+      type: 'SOLID',
+      color: { r: 0.49, g: 0.23, b: 0.93, a: 1 },
+      opacity: 1,
+      visible: true,
+      blendMode: 'MULTIPLY'
+    }
+    const noise: Fill = {
+      type: 'NOISE',
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 1,
+      visible: true,
+      noiseType: 'MONOTONE',
+      density: 0.5
+    }
+    const shared = {
+      y: 100,
+      width: 160,
+      height: 32,
+      text: 'gyp',
+      fontFamily,
+      fontSize: 64,
+      lineHeight: { value: 50, unit: 'PERCENT' as const },
+      opacity: 0.5,
+      derivedTextGlyphs: [0, 1, 2].map((index) => ({
+        commandsBlob: bytes.slice(),
+        x: index * 40,
+        y: 32,
+        fontSize: 64,
+        firstCharacter: index
+      }))
+    }
+    store.graph.createNode('TEXT', store.state.currentPageId, {
+      ...shared,
+      x: 40,
+      fills: [black],
+      styleRuns: [{ start: 0, length: 3, style: { fills: [multiplied] } }]
+    })
+    store.graph.createNode('TEXT', store.state.currentPageId, {
+      ...shared,
+      x: 260,
+      fills: [black, noise]
+    })
+    store.requestRender()
+  }, SAVED_ONLY_FONT)
+  await waitForSettledScene(editor.page)
+  expect(await editor.canvas.screenshotCanvasRegion(440, 140)).toMatchSnapshot(
+    'substitute-face-descenders.png'
+  )
 })
 
 /**
@@ -225,7 +316,7 @@ test('saved emoji glyphs draw the emoji, not their placeholder, in their own col
   }, SAVED_ONLY_FONT)
   await waitForSettledScene(editor.page)
   // A missing emoji covers less than the default 1% of the region, so allow only edge noise.
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('saved-emoji-glyphs.png', {
+  expect(await canvasAtOrigin(true)).toMatchSnapshot('saved-emoji-glyphs.png', {
     maxDiffPixels: 500
   })
 })
@@ -251,16 +342,9 @@ test('typed emoji take a 1 em square and draw their image', async () => {
     })
     store.requestRender()
   })
-  await editor.page.evaluate(() => window.openPencil?.test?.navigation?.waitForSettlement())
-  // Without the settlement hook the wait above returns at once: give the render its frames.
-  await editor.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      })
-  )
+  await waitForSettledScene(editor.page)
   // A missing emoji covers less than the default 1% of the region, so allow only edge noise.
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('typed-emoji.png', {
+  expect(await canvasAtOrigin(false)).toMatchSnapshot('typed-emoji.png', {
     maxDiffPixels: 500
   })
 })
@@ -324,14 +408,9 @@ test('typed keycaps draw their character in a keycap frame', async () => {
     })
     store.requestRender()
   })
-  await editor.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      })
-  )
+  await waitForSettledScene(editor.page)
   // Letters a few hundred pixels wide stand out from edge noise; the default 1% would not.
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('typed-keycap.png', {
+  expect(await canvasAtOrigin(false)).toMatchSnapshot('typed-keycap.png', {
     maxDiffPixels: 500
   })
 })

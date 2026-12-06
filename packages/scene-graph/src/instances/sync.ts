@@ -16,15 +16,25 @@ import {
   withStrokeLines
 } from '../strokes'
 import type { SceneNode } from '../types'
-import { resolvedNumericBindings } from '../variables/bindings'
-import { isNumericVariableBindingField } from '../variables/fields'
+import {
+  resolvedNumericBindings,
+  resolvedRunBindings,
+  resolvesToNumber,
+  resolvedValueBindings
+} from '../variables/bindings'
 import {
   applyBoundPaintColorsIn,
   copyAppliedBoundPaints,
   keepCopyBoundPaints
 } from '../variables/paints'
+import {
+  createStyleBindingLookup,
+  effectiveBoundVariables,
+  type TextStyleLookup
+} from '../variables/style-bindings'
 import { scaleVariableBindingUnits } from '../variables/units'
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
 import {
   createInstanceSyncContext,
@@ -157,6 +167,7 @@ export function updateSyncedProps(
   kept: (field: string) => boolean = () => false
 ): void {
   resolveBoundNumbersInPlace(graph, target, updates, kept)
+  resolveBoundValuesInPlace(graph, target, updates, kept)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -225,19 +236,91 @@ function resolveBoundNumbersInPlace(
   updates: Partial<SceneNode>,
   kept: (field: string) => boolean
 ): void {
+  const own = updates.boundVariables ?? target.boundVariables
+  // The fields the sync writes, and the ones whose binding it changes, which keep an equal value
+  // only in the component's mode.
+  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, own) : []
+  const styles = styleBindingsOf(graph)
+  const textStyleId = updates.textStyleId === undefined ? target.textStyleId : updates.textStyleId
+  const bound = effectiveBoundVariables(
+    { type: target.type, textStyleId, boundVariables: own },
+    styles
+  )
+  const restyled = textStyleId !== target.textStyleId ? Object.keys(bound) : []
+  const synced = uniq([...Object.keys(updates), ...rebound, ...restyled]).filter(
+    (field) => resolvesToNumber(field) && bound[field] && !kept(field)
+  )
+  resolveSyncedRunsInPlace(graph, target, updates, styles)
+  if (synced.length === 0) return
+  applySyncedModes(graph, target, updates)
+  const resolved = resolvedNumericBindings(graph, { ...target, ...updates }, styles)
+  Object.assign(updates, pick(resolved, synced as (keyof SceneNode)[]))
+}
+
+/**
+ * Bound text and visibility the sync writes, or whose binding it changes, take the value they
+ * resolve to where the copy sits, as bound numbers do, rather than the one the component holds
+ * in its own mode.
+ */
+function resolveBoundValuesInPlace(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>,
+  kept: (field: string) => boolean
+): void {
   const bound = updates.boundVariables ?? target.boundVariables
-  // The fields the sync writes, and the ones it binds anew, which keep an equal value only in
-  // the component's mode.
-  const rebound = updates.boundVariables
-    ? Object.keys(bound).filter((field) => bound[field] !== target.boundVariables[field])
-    : []
-  const synced = uniq([...Object.keys(updates), ...rebound]).filter(
-    (field) => isNumericVariableBindingField(field) && bound[field] && !kept(field)
+  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
+  const synced = (['text', 'visible'] as const).filter(
+    (field) =>
+      (updates[field] !== undefined || rebound.includes(field)) && bound[field] && !kept(field)
   )
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
-  const resolved = resolvedNumericBindings(graph, { ...target, ...updates })
-  Object.assign(updates, pick(resolved, synced as (keyof SceneNode)[]))
+  const resolved = resolvedValueBindings(graph, { ...target, ...updates })
+  Object.assign(updates, pick(resolved, synced))
+}
+
+function changedBindings(before: Record<string, string>, after: Record<string, string>): string[] {
+  return uniq([...Object.keys(before), ...Object.keys(after)]).filter(
+    (field) => before[field] !== after[field]
+  )
+}
+
+function resolveSyncedRunsInPlace(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>,
+  styles: TextStyleLookup
+): void {
+  if (!updates.styleRuns) {
+    return
+  }
+  applySyncedModes(graph, target, updates)
+  const copy = {
+    id: target.id,
+    styleRuns: updates.styleRuns,
+    componentScale: updates.componentScale ?? target.componentScale
+  }
+  Object.assign(updates, resolvedRunBindings(graph, copy, styles))
+}
+
+const styleBindingsDuringSync = new WeakMap<SceneGraph, TextStyleLookup>()
+
+export function withSyncedStyleBindings(graph: SceneGraph, sync: () => void): void {
+  if (styleBindingsDuringSync.has(graph)) {
+    sync()
+    return
+  }
+  styleBindingsDuringSync.set(graph, createStyleBindingLookup(graph))
+  try {
+    sync()
+  } finally {
+    styleBindingsDuringSync.delete(graph)
+  }
+}
+
+function styleBindingsOf(graph: SceneGraph): TextStyleLookup {
+  return styleBindingsDuringSync.get(graph) ?? createStyleBindingLookup(graph)
 }
 
 /** The modes the copy takes in this sync decide what its bindings resolve to. */
@@ -356,6 +439,20 @@ export function syncCopy(
     factor: componentScale / compChild.componentScale,
     skip: kept
   })
+  // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
+  // paints they belong to follow. A swapped copy shows another component, so keeps its own.
+  const pluginData = syncedContentMarks({
+    copy: instChild,
+    layer: compChild,
+    synced: {
+      fills: updates.fills ?? instChild.fills,
+      strokes: updates.strokes ?? instChild.strokes,
+      effects: updates.effects ?? instChild.effects
+    },
+    kept,
+    swapped: effectiveSource !== compChild
+  })
+  if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
   keepOwnContentSize(graph, updates, instChild, source, placement)
   updateSyncedProps(graph, instChild, updates, kept)

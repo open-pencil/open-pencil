@@ -1,8 +1,9 @@
-import { jsx, type SyntaxNode } from '@open-pencil/emit'
+import { es, jsx, type SyntaxNode } from '@open-pencil/emit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { ShaderComponent, ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
+import { reactAttribute } from './attributes'
 import { shaderEffectAttributes } from './components/shaders'
 import { SHADER_UTILITIES } from './components/styling'
 import { mergeClassNames, serializeTailwindClasses } from './html'
@@ -10,21 +11,6 @@ import { sceneNodeToDesignDocument, type SceneGraphToDesignOptions } from './pro
 
 /** Engine services the projection takes, such as drawing vector layers as SVG. */
 type ProjectionServices = Pick<SceneGraphToDesignOptions, 'vectorElement'>
-
-/** HTML attribute names that JSX spells differently. */
-const JSX_ATTRIBUTE_NAMES: Record<string, string> = {
-  class: 'className',
-  for: 'htmlFor',
-  'xlink:href': 'xlinkHref'
-}
-
-/** React spells SVG's dashed attributes in camel case, such as `fillRule`; data and ARIA stay. */
-function jsxAttributeName(name: string): string {
-  const named = JSX_ATTRIBUTE_NAMES[name]
-  if (named) return named
-  if (name.startsWith('data-') || name.startsWith('aria-')) return name
-  return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
-}
 
 /**
  * Scene text layers become paragraphs, whose margins Tailwind's preflight removes; text laid
@@ -43,7 +29,7 @@ function attributes(node: DesignElement, themeVariables: readonly string[]): Syn
     ['className', mergeClassNames(className, serializeTailwindClasses(node, themeVariables))]
   ]
   return entries.flatMap(([key, value]) =>
-    value === undefined ? [] : [jsx.attribute(jsxAttributeName(key), jsx.stringValue(value))]
+    value === undefined ? [] : [jsx.attribute(reactAttribute(key), jsx.stringValue(value))]
   )
 }
 
@@ -98,12 +84,20 @@ function jsxNode(node: DesignNode, depth: number, themeVariables: readonly strin
   return node.type === 'text' ? jsx.text(node.text) : element(node, depth, themeVariables)
 }
 
+/**
+ * The `@keyframes` the elements' `animate-[…]` utilities name, as a `<style>` element: Tailwind
+ * has no utility for a keyframes rule of the design's own.
+ */
+function keyframesElement(keyframes: readonly string[]): SyntaxNode {
+  return jsx.element('style', [], [jsx.container(es.string(keyframes.join('\n')))], 0, true)
+}
+
 /** Print a design document as Tailwind JSX, one top-level element per block. */
 export function designDocumentToTailwindJSX(document: DesignDocument): string {
   const themeVariables = document.tokens?.themeVariables() ?? []
-  return document.children
-    .map((node) => jsx.printJSX(jsxNode(node, 0, themeVariables)))
-    .join('\n\n')
+  const blocks = document.children.map((node) => jsx.printJSX(jsxNode(node, 0, themeVariables)))
+  if (document.keyframes) blocks.unshift(jsx.printJSX(keyframesElement(document.keyframes)))
+  return blocks.join('\n\n')
 }
 
 /** Tailwind JSX for scene nodes, separated by blank lines. */
@@ -147,6 +141,8 @@ export function sceneNodesToTailwindJSXWithLayers(
     const code = designDocumentToTailwindJSX(document)
     if (!code) continue
     blocks.push(code)
+    // The `<style>` holding the block's keyframes is no layer's.
+    if (document.keyframes) layerIds.push(null)
     for (const node of document.children) collectLayerIds(node, layerIds)
   }
   return { code: blocks.join('\n\n'), layerIds }

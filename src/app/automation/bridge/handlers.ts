@@ -1,6 +1,7 @@
 import { omit } from 'es-toolkit'
 
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
+import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import { agentChatStore } from '@/app/ai/reply/run'
 import { agentSessionOpened, endAgentSession, readAgentSession } from '@/app/automation/agents'
@@ -15,18 +16,16 @@ import {
 import { createAutomationEvalHandler } from '@/app/automation/bridge/eval-handler'
 import { handleExport, handleExportJSX } from '@/app/automation/bridge/export-handlers'
 import { createFileHandlers, type AutomationFiles } from '@/app/automation/bridge/file-handlers'
-import { handleRPCFallback } from '@/app/automation/bridge/rpc-handler'
 import { handleSelection } from '@/app/automation/bridge/selection-handler'
 import {
   forgetSessionDocument,
-  isUnknownRecord,
   listAutomationDocuments,
+  prepareAutomationTarget,
   rememberSessionDocument,
   resolveAutomationTarget,
   responseWithTarget,
   stripAutomationTargetArgs,
   type AutomationTarget,
-  type UnknownRecord,
   withSessionDocument
 } from '@/app/automation/bridge/target'
 import { createAutomationToolHandler } from '@/app/automation/bridge/tool-handlers'
@@ -67,15 +66,10 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     args: UnknownRecord,
     signal?: AbortSignal
   ): Promise<unknown> {
-    if (!(await target.store.preparePageNodes(target.pageId))) {
-      throw new Error(`Page "${target.pageId}" was closed before it finished loading`)
-    }
-    signal?.throwIfAborted()
     const handler = commandHandlers[command]
-    const result = handler
-      ? await handler(target, args, signal)
-      : await handleRPCFallback(target, command, args)
-    return responseWithTarget(result, target)
+    if (!handler) throw new Error(`Unknown command: ${command}`)
+    await prepareAutomationTarget(target, signal)
+    return responseWithTarget(await handler(target, args, signal), target)
   }
 
   async function handleRequest(
@@ -85,7 +79,11 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     signal?: AbortSignal
   ): Promise<unknown> {
     if (command === 'list_documents') {
-      return { ok: true, result: { documents: listAutomationDocuments(store) } }
+      const chat = isRecord(args) ? readAgentSession(args.agent)?.chat : undefined
+      return {
+        ok: true,
+        result: { documents: listAutomationDocuments(store, agentChatStore(chat)) }
+      }
     }
     if (command === 'list_recent_documents') return handleListRecentFiles()
     if (command === 'agent_session_opened') {
@@ -93,7 +91,7 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
       return { ok: true, result: null }
     }
     if (command === 'agent_session_closed') {
-      const session = isUnknownRecord(args) ? args.session : undefined
+      const session = isRecord(args) ? args.session : undefined
       if (typeof session === 'string') {
         // Only the server's word ends the session's document: a dropped connection may come
         // back with the same session, which must keep working where it did.
@@ -105,7 +103,7 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     if (command === 'get_settings') return handleGetSettings()
     if (command === 'update_settings') return handleUpdateSettings(args)
 
-    const rawArgs = isUnknownRecord(args) ? args : {}
+    const rawArgs = isRecord(args) ? args : {}
     const session = sessionOf(rawArgs)
     if (command === 'open_document' || command === 'create_document') {
       const response =

@@ -1,8 +1,8 @@
 import { params } from '@nanostores/i18n'
 
 /**
- * Messages of the `panels` namespace for the behaviour section, which turns a component into a
- * control previewed as a real one.
+ * Messages for the behaviour section, which turns a component into a control previewed as a real
+ * one.
  */
 export const behaviourPanelMessageDefaults = {
   behaviour: 'Behaviour',
@@ -45,6 +45,18 @@ export const behaviourPanelMessageDefaults = {
   behaviourCollapsibleDescription: 'Shows and hides its content',
   behaviourAccordion: 'Accordion',
   behaviourAccordionDescription: 'Opens one of its collapsibles at a time',
+  behaviourPopover: 'Popover',
+  behaviourPopoverDescription: 'Opens its content beside its trigger on a click',
+  behaviourTooltip: 'Tooltip',
+  behaviourTooltipDescription: 'Shows a hint while its trigger is hovered or focused',
+  behaviourHoverCard: 'Hover card',
+  behaviourHoverCardDescription: 'Shows a card while its trigger is hovered',
+  behaviourDropdownMenu: 'Dropdown menu',
+  behaviourDropdownMenuDescription: 'Opens a menu that closes when an item is chosen',
+  behaviourSelect: 'Select',
+  behaviourSelectDescription: 'Opens a list, and shows the item chosen in it',
+  behaviourDialog: 'Dialog',
+  behaviourDialogDescription: 'Opens over its frame, which a backdrop dims',
   behaviourOpen: 'Open',
   behaviourItems: 'Items',
   behaviourChecked: 'Checked',
@@ -68,6 +80,9 @@ export const behaviourPanelMessageDefaults = {
   behaviourTrigger: 'Trigger',
   behaviourContent: 'Content',
   behaviourPanels: 'Panels',
+  behaviourTitle: 'Title',
+  behaviourDescription: 'Description',
+  behaviourViewport: 'Viewport',
   behaviourChooseProperty: 'Choose property',
   behaviourChooseSlot: 'Choose slot',
   behaviourNoSlots: 'No slots yet; make one with Create slot',
@@ -77,11 +92,17 @@ export const behaviourPanelMessageDefaults = {
   behaviourStep: 'Step',
   behaviourStart: 'Start',
   behaviourNextStep: params('Still needed: {names}.'),
+  behaviourRecommended: params('Recommended: {names}.'),
   behaviourStatesHint: 'Hover, pressed, focus, and disabled looks are drawn as variants.',
   behaviourAddStates: 'Add state variants',
   behaviourButton: 'Button',
   behaviourButtonDescription: 'Shows hover, pressed, focus, and disabled states',
   behaviourStates: 'States',
+  transition: 'Transition',
+  addTransition: 'Animate state changes',
+  removeTransition: 'Change state at once',
+  transitionDuration: 'Duration',
+  transitionEasing: 'Easing',
   behaviourStateRest: 'Default',
   behaviourStateHover: 'Hover',
   behaviourStatePressed: 'Pressed',
@@ -89,5 +110,12 @@ export const behaviourPanelMessageDefaults = {
   behaviourStateDisabled: 'Disabled',
   behaviourStateInvalid: 'Invalid',
   behaviourStateUnset: 'None',
-  behaviourStateField: params('{state} state')
+  behaviourStateField: params('{state} state'),
+  /** What a layer of a menu's or a select's listing is: an item, group, label, or separator. */
+  listingRole: 'Role',
+  listingItem: 'Item',
+  listingGroup: 'Group',
+  listingLabel: 'Label',
+  listingSeparator: 'Separator',
+  listingRoleHint: 'Only items can be chosen. A group holds items, labels, and separators.'
 } as const

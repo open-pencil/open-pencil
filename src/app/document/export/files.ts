@@ -13,10 +13,15 @@ import {
   type RasterExportFormat,
   renderNodesToImage
 } from '@open-pencil/core/io/formats/raster'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
+import { isAbortError } from '@open-pencil/std/errors'
 
 import type { ExportOptions } from '@/app/document/export/types'
-import { pickBrowserSaveFile, supportsFileSystemAccess } from '@/app/document/io/capability'
+import {
+  isFileWriteRefused,
+  pickBrowserSaveFile,
+  supportsFileSystemAccess
+} from '@/app/document/io/capability'
 import { isTauri } from '@/app/tauri/env'
 
 type ExportData = string | ArrayBuffer | Uint8Array
@@ -74,12 +79,16 @@ export function createExportTargetActions(editor: Editor, state: EditorState, io
     scale: number,
     format: RasterExportFormat,
     pageId = state.currentPageId,
-    { useAbsoluteBounds = false }: { useAbsoluteBounds?: boolean } = {}
+    {
+      useAbsoluteBounds = false,
+      colorSpace,
+      quality
+    }: { useAbsoluteBounds?: boolean; colorSpace?: ColorProfile; quality?: number } = {}
   ): Promise<Uint8Array<ArrayBuffer> | null> {
     const ids = nodeIds.length > 0 ? nodeIds : editor.graph.getChildren(pageId).map((n) => n.id)
     if (ids.length === 0) return null
     const ownerPageId = findPageId(editor.graph, ids[0]) ?? pageId
-    const options = { scale, format, useAbsoluteBounds }
+    const options = { scale, format, useAbsoluteBounds, colorSpace, quality }
     // A canvas just put on screen draws no text until its fonts load, so its export waits for
     // them; one gone meanwhile leaves the export to the headless renderer.
     await editor.renderer?.whenFontsLoaded()
@@ -129,8 +138,9 @@ export async function saveExportedFile(
   }
 
   if (supportsFileSystemAccess()) {
+    let handle: FileSystemFileHandle | null = null
     try {
-      const handle = await pickBrowserSaveFile({
+      handle = await pickBrowserSaveFile({
         suggestedName: fileName,
         types: [
           {
@@ -140,15 +150,30 @@ export async function saveExportedFile(
         ]
       })
       if (!handle) return false
-      const writable = await handle.createWritable()
-      await writable.write(new Uint8Array(data))
-      await writable.close()
-      return true
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return false
+      // Dismissing the picker cancels; a picker that fails otherwise falls back to a download.
+      if (isAbortError(e)) return false
     }
+    if (handle && (await writePickedFile(handle, data))) return true
   }
 
   downloadBlob(data, fileName, mime)
   return true
+}
+
+/**
+ * Writes into the file the person picked, or returns false when the browser refuses to write to
+ * it, as embedded browsers do, so the caller downloads instead. Any other failure, such as an
+ * aborted commit, throws: the person chose this file and must learn it was not saved.
+ */
+async function writePickedFile(handle: FileSystemFileHandle, data: Uint8Array): Promise<boolean> {
+  try {
+    const writable = await handle.createWritable()
+    await writable.write(new Uint8Array(data))
+    await writable.close()
+    return true
+  } catch (error) {
+    if (isFileWriteRefused(error)) return false
+    throw error
+  }
 }

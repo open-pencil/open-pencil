@@ -8,8 +8,10 @@ import { getRequestListener } from '@hono/node-server'
 import type { Hono } from 'hono'
 import type { WebSocketServer } from 'ws'
 
+import { errorMessage } from '@open-pencil/std/errors'
 import { SECOND_MS } from '@open-pencil/std/timing'
 
+import { mcpClientToken } from '#mcp/tool/client-token'
 import type { MCPToolScope } from '#mcp/tool/scope'
 import {
   parseDiscoveryInfo,
@@ -65,13 +67,15 @@ function wireUpgrade(server: HttpServer, wss: WebSocketServer) {
 export async function startSocketListener(
   app: Hono,
   wss: WebSocketServer,
-  socketPathOverride: string | null
+  socketPathOverride: string | null,
+  /** The port whose files the server keeps (`getSocketPath`). */
+  filesPort: number
 ): Promise<{ server: HttpServer; resolvedPath: string } | null> {
   // Unix domain sockets are not available on Windows — always use TCP there,
   // even when a socketPath override is provided.
   if (!platformHasUnixSockets()) return null
 
-  const resolvedPath = socketPathOverride ?? (await getSocketPath())
+  const resolvedPath = socketPathOverride ?? (await getSocketPath(filesPort))
   if (socketPathOverride) {
     // Create the parent directory for the caller-provided socket path.
     // For newly-created parent directories, request mode 0o700 to restrict
@@ -84,7 +88,7 @@ export async function startSocketListener(
     // Ensure the default platform socket directory exists.
     await getSocketDir()
   }
-  await removeStaleSocket(resolvedPath)
+  await removeStaleSocket(resolvedPath, filesPort)
 
   // Bun on Linux silently replaces existing Unix socket files on listen().
   // If removeStaleSocket left the file in place (live server detected),
@@ -135,7 +139,7 @@ export async function startSocketListener(
     await closeServer(server).catch(() => undefined)
     await cleanupSocket(resolvedPath).catch(() => undefined)
     throw new Error(
-      `Socket chmod failed — refusing to serve with insecure permissions: ${e instanceof Error ? e.message : String(e)}`
+      `Socket chmod failed — refusing to serve with insecure permissions: ${errorMessage(e)}`
     )
   }
 
@@ -179,20 +183,25 @@ export async function writeDiscovery(
   authToken: string | null,
   version: string,
   disabledTools: string[],
-  scope: MCPToolScope
+  scope: MCPToolScope,
+  filesPort: number
 ): Promise<string> {
   const startedAt = new Date().toISOString()
-  await writeDiscoveryFile({
-    pid: process.pid,
-    socketPath: resolvedSocketPath,
-    httpPort: actualHttpPort,
-    authRequired: authToken !== null,
-    authToken,
-    version,
-    startedAt,
-    disabledTools,
-    scope
-  })
+  await writeDiscoveryFile(
+    {
+      pid: process.pid,
+      socketPath: resolvedSocketPath,
+      httpPort: actualHttpPort,
+      authRequired: authToken !== null,
+      authToken,
+      clientToken: authToken === null ? null : await mcpClientToken(authToken),
+      version,
+      startedAt,
+      disabledTools,
+      scope
+    },
+    filesPort
+  )
   return startedAt
 }
 
@@ -270,7 +279,8 @@ export async function cleanupDiscovery(
   ownAuthToken: string | null,
   ownSocketPath: string | null,
   ownHttpPort: number,
-  ownStartedAt: string
+  ownStartedAt: string,
+  filesPort: number
 ): Promise<void> {
   // Only remove the discovery file if it was written by this server instance.
   // Without this guard, closing one of two concurrent servers can delete the
@@ -280,7 +290,7 @@ export async function cleanupDiscovery(
   // two servers share the same null token. The startedAt timestamp uniquely
   // identifies the instance since two servers starting at the exact same
   // millisecond is extremely unlikely.
-  const discoveryPath = await getDiscoveryPath()
+  const discoveryPath = await getDiscoveryPath(filesPort)
   try {
     const info = parseDiscoveryInfo(await readFile(discoveryPath, 'utf-8'))
     if (!info) return
@@ -291,7 +301,7 @@ export async function cleanupDiscovery(
   } catch {
     return
   }
-  await removeDiscoveryFile().catch((e) => {
+  await removeDiscoveryFile(filesPort).catch((e) => {
     process.stderr.write(`  Discovery: cleanup warning (${e instanceof Error ? e.message : e})\n`)
   })
 }
@@ -377,6 +387,7 @@ export async function tryWriteDiscovery(
   version: string,
   disabledTools: string[],
   scope: MCPToolScope,
+  filesPort: number,
   state: ListenerState
 ): Promise<string> {
   try {
@@ -386,7 +397,8 @@ export async function tryWriteDiscovery(
       authToken,
       version,
       disabledTools,
-      scope
+      scope,
+      filesPort
     )
   } catch (err) {
     // If discovery file write fails after both listeners are up, tear down

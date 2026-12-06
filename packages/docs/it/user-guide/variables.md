@@ -1,97 +1,134 @@
 ---
+pageClass: guide
 title: Variabili
-description: Creare variabili, raccolte e modalità e collegarle alle proprietà di design.
+description: Tieni colori, dimensioni e altri valori in un unico posto, cambiali con le modalità e portali nel codice come CSS o design token.
 ---
 
 # Variabili
 
-Le variabili memorizzano token di design riutilizzabili, come colori, spaziature e altre proprietà, che possono essere collegati agli oggetti. Quando cambia il valore di una variabile, si aggiornano tutti gli oggetti che la usano.
+Una variabile è un valore con un nome, come un colore del marchio o un raggio degli angoli, che i livelli usano al posto di un numero proprio. Modifica la variabile, e ogni livello che la usa cambia. Le modalità danno alle stesse variabili altri valori, come un tema scuro.
 
-## Aprire la finestra delle variabili
+## Aprire le variabili
 
-Aprila da **Visualizza → Variabili…**, cercando «Variabili» nella palette dei comandi oppure, quando non è selezionato alcun oggetto, dalla sezione Variabili della scheda **Design**. **Espandi**, nell’angolo della finestra, le dà gran parte dello spazio disponibile.
+Scegli **Visualizza → Variabili…**, oppure fai clic su una parte vuota della tela e apri **Variabili** nel pannello Design.
 
-La finestra elenca a sinistra le variabili della raccolta attiva, modifica a destra la variabile selezionata o la raccolta e mostra sotto il foglio di stile che producono. In una finestra stretta o su telefono mostra una modalità alla volta, e una variabile, le impostazioni della raccolta o il foglio di stile si aprono sopra l’elenco con un pulsante per tornare indietro.
+<GuideImage name="variables/dialog" alt="La finestra Variabili con la raccolta Theme, quattro variabili in Light e Dark, le impostazioni della raccolta e il foglio di stile" />
 
-## Raccolte
+1. Le **raccolte** raggruppano le variabili, come i colori o le spaziature.
+2. Ogni **variabile** ha un valore per ogni modalità, in colonne.
+3. Le **impostazioni** della variabile selezionata, o della raccolta quando non ne è selezionata nessuna.
+4. Il **foglio di stile** mostra la raccolta come CSS.
 
-Le variabili sono organizzate in raccolte. In una finestra larga sono elencate in una barra laterale con il numero di variabili di ciascuna; più stretta, diventano schede, oppure un menu su telefono.
+**Espandi**, nell’angolo della finestra, le fa occupare quasi tutto lo schermo. In una finestra stretta o su un telefono, mostra una modalità alla volta.
 
-- **Cambiare raccolta:** fai clic su di essa nella barra laterale o sulla sua scheda
-- **Creare una raccolta:** fai clic su **+** accanto a **Raccolte**, oppure sul pulsante a forma di cartella nella barra degli strumenti (**Crea raccolta**)
-- **Rinominare o eliminare:** senza alcuna variabile selezionata, la parte destra modifica la raccolta: cambia il nome, oppure eliminala dal menu **⋯** accanto al nome (**Elimina raccolta**)
-- **Attributo di attivazione:** l’attributo che attiva le modalità attivate manualmente, `data-theme` per impostazione predefinita per una raccolta chiamata Theme; scrivi un altro nome, come `data-color-scheme`, per adattarlo a un codice esistente
+## Creare una variabile
 
-## Modalità
+1. Fai clic su **Crea variabile** e scegli un tipo: colore, numero, testo, vero/falso, easing o tempo.
+2. Scrivi un nome. Le barre la inseriscono in un gruppo: `Brand/Primary` compare come **Primary** sotto **Brand**.
+3. Imposta il suo valore in ogni modalità.
 
-Ogni raccolta può avere più modalità (per esempio Chiaro e Scuro). Le modalità compaiono come colonne di valori nell’elenco, e una variabile ha un valore per ciascuna modalità. Si gestiscono nelle **Impostazioni della raccolta**:
+A destra puoi anche impostare:
 
-- **Aggiungere una modalità:** fai clic su **+** accanto a **Modalità**
-- **Rinominare:** modifica il nome della modalità
-- **Duplicare, impostare come predefinita, eliminare:** usa il menu **⋯** accanto alla modalità (**Duplica modalità**, **Imposta come predefinita**, **Elimina modalità**)
+- **Nome CSS**, usato dal foglio di stile. Se lo lasci vuoto, viene ricavato dal nome, come `--color-brand-primary`.
+- **Unità** per i numeri: `px`, `rem`, `%`, `ms`, `s`, `deg` o nessuna.
+- **Ambiti**, le impostazioni che propongono la variabile.
+- **Descrizione**, e **Nascondi dalla pubblicazione** per tenerla fuori dalle [librerie](./component-libraries).
 
-La modalità predefinita è **Sempre attivo** e va in `:root`. Ogni altra modalità ha **Si applica quando**, che indica quando la modalità subentra nel foglio di stile esportato; il CSS che scrive è mostrato sotto:
+Per far seguire a una variabile un’altra variabile, fai clic sul pulsante della variabile accanto al suo valore e sceglila. **Scollega variabile** la riporta a un valore semplice.
+
+## Usare una variabile
+
+<GuideLegend>
+
+<GuideImage name="variables/apply" alt="La riga Riempimento di un livello selezionato con il pulsante Applica variabile aperto, che elenca i colori di Theme" />
+
+1. Seleziona un livello.
+2. Fai clic su **Applica variabile** accanto a un’impostazione, come un colore di riempimento, un raggio degli angoli o uno spazio.
+3. Scegli una variabile.
+
+</GuideLegend>
+
+L’impostazione mostra allora il nome della variabile. Per usare di nuovo un valore semplice, fai clic su **Applica variabile** e scegli **Scollega variabile**.
+
+## Usare le modalità
+
+Una raccolta può avere più modalità, come **Light** e **Dark**. Ogni variabile della raccolta ha un valore in ciascuna.
+
+- Per aggiungere una modalità, fai clic su **+** accanto a **Modalità** nelle impostazioni della raccolta.
+- Per rinominarne una, modificane il nome. Il menu **⋯** accanto la duplica, la rende predefinita o la elimina.
+
+<GuideLegend>
+
+<GuideImage name="variables/mode" alt="L’impostazione Theme in Aspetto aperta, con Auto, Light e Dark" />
+
+Per mostrare una cornice in un’altra modalità, selezionala e scegli la modalità in **Aspetto**. I livelli al suo interno la seguono, a meno che non abbiano una modalità propria. **Auto** prende la modalità dal livello che lo contiene.
+
+</GuideLegend>
+
+Nel codice, **Si applica quando** indica quando subentra una modalità. Il CSS che scrive compare sotto:
 
 | Si applica quando | CSS |
 | --- | --- |
-| **viene attivata manualmente** | l’attributo di attivazione della raccolta con la modalità come valore, come `[data-theme="dark"]` per la modalità Scuro di una raccolta Theme |
-| **il sistema è in modalità scura** / **il sistema è in modalità chiara** | `@media (prefers-color-scheme: dark)` / `light` |
+| **viene attivata manualmente** | un attributo su un elemento, come `[data-theme="dark"]` |
+| **il sistema è in modalità scura** | `@media (prefers-color-scheme: dark)` |
+| **il sistema è in modalità chiara** | `@media (prefers-color-scheme: light)` |
 | **il contrasto elevato è attivo** | `@media (prefers-contrast: more)` |
 | **la riduzione del movimento è attiva** | `@media (prefers-reduced-motion: reduce)` |
-| **lo schermo è più stretto di** / **lo schermo è più largo di** una larghezza | `@media (max-width: 640px)` / `min-width` |
-| **il contenitore è più stretto di** / **il contenitore è più largo di** una larghezza | `@container (max-width: 640px)` / `min-width` |
-| **CSS personalizzato** | qualsiasi selettore, oppure una query `@media`, `@supports` o `@container` |
+| **lo schermo è più stretto di** una larghezza | `@media (max-width: 640px)` |
+| **lo schermo è più largo di** una larghezza | `@media (min-width: 640px)` |
+| **il contenitore è più stretto di** una larghezza | `@container (max-width: 640px)` |
+| **il contenitore è più largo di** una larghezza | `@container (min-width: 640px)` |
+| **CSS personalizzato** | qualsiasi selettore, o una query `@media`, `@supports` o `@container` |
 
-Sulla tela, un livello mostra una modalità quando lo imposti su di essa, qualunque sia la condizione. Nel codice esportato, una modalità attivata manualmente si attiva aggiungendo il suo attributo a un elemento, quindi i livelli impostati su di essa vengono esportati con quell’attributo. I livelli impostati su una modalità con qualsiasi altra condizione, selettori personalizzati compresi, vengono esportati con valori letterali invece dei token, perché è il foglio di stile, non il livello, a decidere quando quella modalità si applica.
+La modalità predefinita è sempre attiva e va in `:root`. L’**Attributo di attivazione** di una raccolta, `data-theme` per impostazione predefinita, è l’attributo che attiva le sue modalità manuali. Cambialo per adattarlo al tuo codice, per esempio `data-color-scheme`.
 
-## Gestire le variabili
+I livelli impostati su una modalità manuale vengono esportati con il suo attributo. I livelli impostati su una modalità con qualsiasi altra condizione vengono esportati con valori semplici, perché è il foglio di stile a decidere quando si applica quella modalità.
 
-Le variabili sono raggruppate in base alle cartelle nei loro nomi (`Brand/Primary` compare come *Primary* sotto *Brand*), con il nome CSS e un valore per modalità.
+## Organizzare le variabili
 
-- **Creare una variabile:** fai clic su **Crea variabile** (o su **+**) e scegli un tipo; la nuova variabile si apre per la modifica
-- **Selezionare:** fai clic su una riga, oppure spostati con le frecce e premi Invio. Maiusc-clic seleziona un intervallo, e Cmd-clic (Ctrl-clic su Windows e Linux) aggiunge o rimuove una riga
-- **Filtrare:** digita nella barra di ricerca per filtrare per nome, nome CSS, descrizione o valore, come `--color-brand`, un colore esadecimale o la variabile a cui punta un alias, tollerando gli errori di battitura come la tavolozza dei comandi; fai clic su un gruppo nella barra laterale per mostrare solo quel gruppo e quelli al suo interno, oppure usa il pulsante del filtro (**Filtra per tipo**) per mostrare solo alcuni tipi
-- **Rinominare o modificare sul posto:** fai doppio clic su un nome, o su un valore numerico o di testo, nell’elenco
-- **Clic destro:** rinomina, duplica (**Duplica**), sposta in un gruppo o in uno nuovo (**Sposta nel gruppo**, **Nuovo gruppo…**) oppure elimina (**Elimina variabili**) le variabili selezionate; anche Delete o Backspace le elimina
-- **Riordinare:** trascina una riga; l’ordine viene conservato nel file
-- **Più selezionate:** la parte destra le sposta in un gruppo, le duplica o le elimina
-- **Annulla e ripeti:** Cmd+Z e Cmd+Maiusc+Z o Cmd+Y (Ctrl su Windows e Linux) funzionano nella finestra come sulla tela, un passaggio per modifica. Invio conferma un campo e torna all’elenco; finché un campo contiene testo non confermato, Cmd+Z annulla la digitazione
+- **Raccolte:** fai clic su **+** accanto a **Raccolte** per aggiungerne una. Senza variabili selezionate, il lato destro rinomina la raccolta, e il suo menu **⋯** la elimina.
+- **Cercare:** scrivi nel campo di ricerca per filtrare per nome, nome CSS, descrizione o valore. Fai clic su un gruppo per mostrare solo quel gruppo, o usa il pulsante del filtro per mostrare solo alcuni tipi.
+- **Selezionare:** fai clic su una riga, o usa i tasti freccia. <Keys mac="⇧" other="Shift" />-clic seleziona un intervallo, e <Keys mac="⌘" other="Ctrl" />-clic ne aggiunge una.
+- **Modificare sul posto:** fai doppio clic su un nome, un numero o un testo nell’elenco.
+- **Spostare ed eliminare:** fai clic destro per rinominare, duplicare, spostare in un gruppo o eliminare. Trascina le righe per riordinarle.
+- **Annullare:** <Keys mac="⌘ Z" other="Ctrl Z" /> funziona qui come sulla tela.
 
-La selezione di una variabile permette di modificare:
+## Scrivere una formula
 
-- **Nome** e **Nome CSS:** lascia vuoto il nome CSS per ricavarlo da nome e ambiti, ad esempio `--color-brand-primary`. Digita il nome senza `--`; un nome che CSS non può usare viene segnalato e non viene salvato
-- **Unità:** per i numeri, `px`, `rem`, `%`, `ms`, `s`, `deg` o nessuna; i valori si inseriscono in quell’unità
-- **Valore** o **Valori:** uno per modalità; un colore apre il selettore colore. Il pulsante della variabile (**Usa una variabile**) accanto a un valore lo fa puntare a un’altra variabile dello stesso tipo, un alias che segue quella variabile; **Scollega variabile** lo riporta al valore che mostrava
-- **Espressione CSS:** per i numeri, un valore come `clamp(1rem, 4vw, 1.5rem)` scritto in CSS al posto del numero, mentre il canvas continua a disegnare il numero
-- **Ambiti:** per quali proprietà viene proposta la variabile
-- **Descrizione**
-- **Nascondi dalla pubblicazione:** i file che usano questo come libreria non vedono la variabile
+Il valore di un numero può essere una formula basata su altre variabili, come `space/base * 4`. Inizia a scrivere il nome di una variabile e sceglila, oppure scegli **Usa una variabile**. Il campo mostra il risultato, come `= 16px`. Per gli altri tipi, scegli **Usa una formula** accanto al valore.
 
-## Foglio di stile
+- I numeri usano `+`, `-`, `*`, `/` e le parentesi.
+- I valori vero/falso usano `and`, `or` e `not`, e si confrontano con `==`, `!=`, `<`, `<=`, `>` e `>=`: `viewport > 1024 and not loading`.
+- Il testo va tra virgolette doppie, e `+` lo concatena: `"Hello, " + name`. `text(count)` scrive un numero come fa Figma.
+- `if(condition, then, otherwise)` sceglie tra due valori: `if(dark, gray/900, #FFFFFF)`.
+- `truthy(value)` è falso per `0`, il testo vuoto, `false`, `no` e `off`.
 
-La parte inferiore della finestra mostra la raccolta attiva come proprietà personalizzate CSS. Il pulsante di copia (**Copia tutte le variabili come CSS**) copia le variabili dell’intero documento come CSS o come tema Tailwind v4 (**Copia tutte le variabili come tema Tailwind**), così gli alias verso altre raccolte vengono risolti.
+Gli errori, come un nome sconosciuto o un ciclo, compaiono quando esci dal campo, e il vecchio valore resta. Rinominare una variabile mantiene funzionanti le formule che la usano.
+
+Nel foglio di stile, una formula numerica diventa `calc()`. Le formule con `if()`, testo o valori vero/falso non si possono scrivere in CSS e vengono omesse.
+
+Un numero può anche avere un’**Espressione CSS** che lo sostituisce solo nel codice, come `clamp(1rem, 4vw, var(--spacing-md))`. Aggiungila dal menu **⋯** del valore.
+
+## Variabili di easing e di tempo
+
+Le variabili di easing e di tempo contengono il movimento: quanto dura un cambiamento e come accelera e rallenta. Le [transizioni dei componenti](./components#far-funzionare-un-componente-come-un-controllo) possono seguirle, così una modalità **Reduced motion** può accorciare tutte le transizioni in un colpo solo.
+
+- **Tempo** è una durata, scritta in millisecondi, come `250ms`, o in secondi, come `0.25s`.
+- **Easing** è una curva o una molla. Fai clic per aprire l’editor:
+  - **Curva:** scegli un easing o **Bézier personalizzata**, poi trascina le due maniglie o scrivi i numeri. **Rifletti curva** la riproduce al contrario.
+  - **Molla:** scegli Delicata, Rapida, Elastica, Lenta o **Molla personalizzata**. Trascina il primo superamento sotto **Tempo**, o imposta rigidità, smorzamento e massa sotto **Fisica**.
+
+In CSS, un tempo viene scritto in millisecondi e una curva come funzione di temporizzazione, come `cubic-bezier(0.45, 1.45, 0.8, 1)`. Le molle lì non hanno una forma CSS e vengono omesse.
+
+## Copiare le variabili come codice
+
+Il pulsante di copia sopra il foglio di stile copia tutte le raccolte come CSS, o come tema Tailwind v4.
 
 ## Importare ed esportare design token
 
-Variabili e stili passano tra OpenPencil, Figma e il codice come [design token W3C](https://www.designtokens.org/):
+Variabili e stili passano tra OpenPencil, Figma e il codice come [design token](https://www.designtokens.org/).
 
-- **Esportare:** nel menu di copia del foglio di stile scegli **Esporta come design token**. Lo zip contiene un file per ogni modalità di raccolta, che Figma importa come modalità; gli stili di testo ed effetto come token di tipografia e ombra; e un resolver che li combina per strumenti come Style Dictionary
-- **Importare:** fai clic su **Importa design token** nella barra degli strumenti e scegli file di token o uno zip. Funzionano i file di Figma, un resolver con i file che nomina e i temi di Tokens Studio
-- **Scegliere la destinazione:** prima che cambi qualcosa, la finestra mostra ogni raccolta e modalità trovata e dove va: in una nuova raccolta o modalità, in una esistente o da nessuna parte. Variabili e stili con lo stesso nome vengono aggiornati e il resto viene aggiunto; nulla viene eliminato. Conta cosa verrà aggiunto, aggiornato e saltato, e spiega perché ogni token saltato è stato escluso
-- L’importazione è un solo passaggio: **Annulla** la ritira tutta
+- **Esportare:** nel menu di copia del foglio di stile, scegli **Esporta come design token**. Ottieni un file zip con un file per ogni modalità, che Figma importa come modalità, e gli stili di testo e di effetto.
+- **Importare:** fai clic su **Importa design token** in cima alla finestra e scegli file di token o uno zip. Funzionano i file di Figma e di Tokens Studio.
 
-## Collegare le variabili ai riempimenti
-
-Nella sezione Riempimento del pannello delle proprietà, usa il selettore delle variabili per collegare una variabile colore al riempimento di un oggetto.
-
-- **Collegare:** scegli una variabile colore dal selettore. Il riempimento mostra un’etichetta viola con il nome della variabile.
-- **Scollegare:** fai clic sul pulsante di scollegamento sull’etichetta per rimuovere il collegamento. Il riempimento torna al valore di colore risolto.
-
-Quando il valore della variabile cambia (o si cambia modalità), tutti i riempimenti collegati si aggiornano automaticamente.
-
-## Suggerimenti
-
-- Usa le raccolte per raggruppare token correlati (per esempio `Primitives` per i colori di base, `Semantic` per gli alias basati sul ruolo e `Spacing` per i valori di layout).
-- Le modalità sono utili per cambiare tema: definisci i valori Chiaro e Scuro nella stessa raccolta.
-- Le variabili supportano gli alias: una raccolta `Semantic` può fare riferimento a valori di una raccolta `Primitives`.
-- Consulta [Disegnare forme](./drawing-shapes) per capire come funzionano i riempimenti e il selettore colore.
+Prima dell’importazione, la finestra mostra dove va ogni raccolta e ogni modalità: in una nuova, in una esistente o da nessuna parte. Le variabili con lo stesso nome vengono aggiornate, le altre vengono aggiunte, e nulla viene eliminato. **Annulla** annulla l’intera importazione.

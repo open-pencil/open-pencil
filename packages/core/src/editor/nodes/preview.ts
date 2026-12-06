@@ -3,12 +3,15 @@ import { isEqual, pick, uniq } from 'es-toolkit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { restoredHuggedSize } from '#core/layout/apply'
 
 export interface NodePreview {
   readonly closed: boolean
   update: (id: string, changes: Partial<SceneNode>) => void
+  updateWith: (ids: readonly string[], write: () => void) => void
+  reset: () => void
   commit: () => void
   cancel: () => void
 }
@@ -57,6 +60,19 @@ export function createNodePreviewActions(
       node.source.editedFields = uniq([...node.source.editedFields, ...Object.keys(changes)])
     }
 
+    function restoreOriginals() {
+      for (const [id, previous] of originals) {
+        graph.updateNodePreview(id, structuredClone(previous))
+      }
+      for (const [id, fields] of editedBefore) {
+        const node = graph.getNode(id)
+        if (node) {
+          node.source.editedFields = fields
+        }
+      }
+      editedBefore.clear()
+    }
+
     function close() {
       closed = true
       for (const stop of subscriptions) stop()
@@ -69,12 +85,22 @@ export function createNodePreviewActions(
         return closed
       },
       update(id, changes) {
-        if (closed || graph !== ctx.graph || !graph.getNode(id)) return
-        targets.add(id)
+        preview.updateWith([id], () => updateNode(id, changes))
+      },
+      updateWith(ids, write) {
+        const present = ids.filter((id) => graph.getNode(id))
+        if (closed || graph !== ctx.graph || present.length === 0) {
+          return
+        }
+        for (const id of present) {
+          targets.add(id)
+        }
         endInteraction ??= ctx.beginInteractiveEdit()
         try {
-          assertNodeEditable(graph, id)
-          graph.runPreviewUpdates(() => updateNode(id, changes), capture)
+          for (const id of present) {
+            assertNodeEditable(graph, id)
+          }
+          graph.runPreviewUpdates(write, capture)
           ctx.requestRepaint()
         } catch (error) {
           preview.cancel()
@@ -105,9 +131,11 @@ export function createNodePreviewActions(
         // Back to what the layers held, so the commit reports each to graph observers before it
         // changes them, as the other previews do; otherwise a saved .fig sees no change.
         for (const edit of edits) graph.updateNodePreview(edit.id, structuredClone(edit.before))
-        function apply(direction: 'before' | 'after') {
+        // Published as one recorded edit, the complete preview delta, including layout children
+        // and implicit edits.
+        recordEdit(ctx, { label, selection: 'keep' }, () => {
           for (const edit of edits) {
-            const update = () => graph.updateNode(edit.id, structuredClone(edit[direction]))
+            const update = () => graph.updateNode(edit.id, structuredClone(edit.after))
             if (!layoutOnly.has(edit.id)) {
               update()
               continue
@@ -117,21 +145,22 @@ export function createNodePreviewActions(
             const node = graph.getNode(edit.id)
             if (node) restoredHuggedSize(node)
           }
-          ctx.requestRender()
+        })
+        ctx.requestRender()
+      },
+      reset() {
+        if (closed) {
+          return
         }
-        ctx.undo.push({ label, forward: () => apply('after'), inverse: () => apply('before') })
-        // Publish the complete preview delta, including layout children and implicit edits.
-        apply('after')
+        restoreOriginals()
+        if (originals.size) {
+          ctx.requestRepaint()
+        }
       },
       cancel() {
         if (closed) return
         close()
-        for (const [id, previous] of originals)
-          graph.updateNodePreview(id, structuredClone(previous))
-        for (const [id, fields] of editedBefore) {
-          const node = graph.getNode(id)
-          if (node) node.source.editedFields = fields
-        }
+        restoreOriginals()
         // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
         if (originals.size) ctx.requestRender()
       }

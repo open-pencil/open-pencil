@@ -74,6 +74,9 @@ function restoreAssemblyState(
   const { graph, checkpoint } = resume
   const components = new Map<string, MaterializedComponentOccurrence>()
   for (const [id, entry] of checkpoint.components) {
+    // A main component deleted since the checkpoint has no layers left to restore. A page whose
+    // instances still use it builds it again on the internal page, as a live session does.
+    if (!graph.getNode(entry.rootId)) continue
     components.set(id, restoreComponentCheckpoint(graph, reader.readComponent(id, options), entry))
   }
   return {
@@ -84,7 +87,9 @@ function restoreAssemblyState(
     sources: new Map(checkpoint.sources),
     componentIds: new Map(checkpoint.componentIds),
     savedSizeNodes: new Set(checkpoint.savedSizeNodeIds),
-    propertyCopies: (sourceId) => reader.propertyCopies(sourceId)
+    propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId),
+    motionPreset: (instanceId) => reader.motionPreset(instanceId)
   }
 }
 
@@ -141,7 +146,8 @@ export function createFigDocumentSession(
       keepContainerOrder(state, reader, reader.dependencyClosure.ancestorIds, () =>
         materializeReader(reader, archive.blobs, sessionOptions, state, {
           edited: edits.edited,
-          onProgress
+          onProgress,
+          loadedPageIds: loaded
         })
       )
       accept()
@@ -192,7 +198,9 @@ export function createFigDocumentSession(
     archiveRecordInfo(): FigArchiveRecordInfo {
       recordInfo ??= figArchiveRecordInfo({
         records: archive.records,
-        blobCount: archive.blobs.length,
+        resources: archive.reader.resources,
+        slotContent: archive.reader.slotContent,
+        blobs: archive.blobs,
         imageHashes: archive.images.map(([hash]) => hash)
       })
       return recordInfo
@@ -212,7 +220,8 @@ export function createFigDocumentSession(
         keepContainerOrder(state, reader, keptContainers, () => {
           materializeReader(reader, archive.blobs, sessionOptions, state, {
             edited: edits.edited,
-            onProgress
+            onProgress,
+            loadedPageIds: loaded
           })
           loaded.add(id)
         })

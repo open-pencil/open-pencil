@@ -1,5 +1,3 @@
-import { i18n } from '#vue/i18n/create'
-
 export const menuMessageDefaults = {
   file: 'File',
   edit: 'Edit',
@@ -13,6 +11,7 @@ export const menuMessageDefaults = {
   newBoard: 'New board',
   newTab: 'New tab',
   open: 'Open…',
+  openURL: 'Open from URL…',
   place: 'Place…',
   openTour: 'Open the Tour',
   diagnostics: 'Diagnostics…',
@@ -45,6 +44,11 @@ export const menuMessageDefaults = {
   theme: 'Theme',
   themeLight: 'Light',
   themeDark: 'Dark',
+  minimizeWindow: 'Minimize',
+  maximizeWindow: 'Maximize',
+  restoreWindow: 'Restore down',
+  closeWindow: 'Close',
+  mainMenu: 'Main menu',
   themeAuto: 'Auto',
   profiler: 'Performance profiler',
   language: 'Language',
@@ -52,6 +56,8 @@ export const menuMessageDefaults = {
   variables: 'Variables…',
   insertIcon: 'Insert Icon…',
   rulers: 'Rulers',
+  minimap: 'Minimap',
+  hideMinimap: 'Hide minimap',
   pixelGrid: 'Pixel grid',
   multiplayerCursors: 'Multiplayer cursors',
   designIssues: 'Design issues',
@@ -79,6 +85,7 @@ export const menuMessageDefaults = {
   bold: 'Bold',
   italic: 'Italic',
   underline: 'Underline',
+  addLink: 'Add link',
   strikethrough: 'Strikethrough',
 
   pasteHere: 'Paste here',
@@ -92,6 +99,7 @@ export const menuMessageDefaults = {
   copyAsSVG: 'Copy as SVG',
   copyAsPNG: 'Copy as PNG',
   copyAsJSX: 'Copy as JSX',
+  copyAsMarkdown: 'Copy as Markdown',
   copyNodeId: 'Copy node ID',
   copyXPath: 'Copy XPath',
   convertToVector: 'Convert to vector',
@@ -109,5 +117,3 @@ export const menuMessageDefaults = {
   closeView: 'Close view',
   removeGuide: 'Remove guide'
 } as const
-
-export const menuMessages = i18n('menu', menuMessageDefaults)

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import { createHomeTab, createTab, getActiveStore, getActiveTabId } from '@/app/tabs'
@@ -50,7 +51,7 @@ describe('automation while the selected tab is Home', () => {
   test('a call naming Home finds no document', async () => {
     const home = createHomeTab()
 
-    await expect(request('tree', { document_id: home.id })).rejects.toThrow(home.id)
+    await expect(request('selection', { document_id: home.id })).rejects.toThrow(home.id)
   })
 
   test('a call naming a document works on it', async () => {
@@ -75,6 +76,20 @@ describe('automation while the selected tab is Home', () => {
     expect(response.target?.documentId).toBe(getActiveTabId())
   })
 
+  test('create_document names the document it opens', async () => {
+    createHomeTab()
+
+    await request('create_document', { name: 'Landing page' })
+
+    expect(getActiveStore().state.documentName).toBe('Landing page')
+  })
+
+  test('create_document refuses a blank name rather than leave the document unnamed', async () => {
+    createHomeTab()
+
+    await expect(request('create_document', { name: '   ' })).rejects.toThrow()
+  })
+
   test('create_document sent without arguments still creates one', async () => {
     createHomeTab()
 
@@ -83,5 +98,44 @@ describe('automation while the selected tab is Home', () => {
     }
 
     expect(response.target?.documentId).toBe(getActiveTabId())
+  })
+})
+
+// An agent in a board's chat drew its flowchart in the design document the person had switched
+// to: list_documents marked that one active and said nothing of the chat's own.
+describe("list_documents for an app chat's agent", () => {
+  test("marks the chat's document, not only the tab in front", async () => {
+    const chatDocument = createTab()
+    const front = createTab()
+    const chat = 'a1b2c3d4e5f60718'
+    startAgentRun(chatDocument.store, chat)
+    try {
+      const response = await request('list_documents', {
+        agent: { session: 'session-1', kind: 'acp', chat }
+      })
+
+      const { documents } = response.result as {
+        documents: { id: string; active: boolean; chat?: boolean }[]
+      }
+      expect(documents.find((entry) => entry.id === chatDocument.id)).toMatchObject({
+        active: false,
+        chat: true
+      })
+      expect(documents.find((entry) => entry.id === front.id)).toMatchObject({
+        active: true,
+        chat: false
+      })
+    } finally {
+      forgetAgentChat(chat)
+    }
+  })
+
+  test('marks nothing for a client outside the app', async () => {
+    createTab()
+
+    const response = await request('list_documents')
+
+    const { documents } = response.result as { documents: Record<string, unknown>[] }
+    expect(documents.every((entry) => !('chat' in entry))).toBe(true)
   })
 })

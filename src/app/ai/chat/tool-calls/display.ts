@@ -5,6 +5,7 @@ import { isValid } from 'js-base64'
 import * as v from 'valibot'
 
 import { searchResponseSchema, type SearchResult } from '@open-pencil/cloud/contract'
+import { isRecord } from '@open-pencil/std/records'
 
 export type ChatMessagePart = UIMessagePart<UIDataTypes, UITools>
 export type ToolCallPart = Extract<ChatMessagePart, { toolCallId: string }>
@@ -15,10 +16,6 @@ const MCP_PREFIX = /^mcp__.+?__/
 const SUMMARY_LENGTH = 60
 const IMAGE_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function truncate(text: string): string {
   const line = text.trim().split('\n')[0]?.trim() ?? ''
   return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 1)}…` : line
@@ -28,10 +25,17 @@ export function toolName(part: ToolCallPart): string {
   return getToolName(part).replace(MCP_PREFIX, '')
 }
 
+/** A tool's own identifier, such as `set_image_fill`, as opposed to a title an agent wrote. */
+const TOOL_IDENTIFIER = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/
+
+/**
+ * The name a call's card shows: an identifier as words (`set_image_fill` → Set Image Fill), and
+ * anything else, such as the command an agent runs, exactly as it came.
+ */
 export function toolDisplayName(part: ToolCallPart): string {
-  return toolName(part)
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
+  const name = toolName(part)
+  if (!TOOL_IDENTIFIER.test(name)) return name
+  return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 /** The root element's opening tag, which may still be streaming in. */

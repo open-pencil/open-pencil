@@ -1,9 +1,14 @@
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { readBehaviour } from '../behaviours/model'
+import { transitionVariableIds } from '../behaviours/transition'
 import type { SceneGraph } from '../graph'
 import { imagePaintHashes } from '../images'
 import { overriddenBindingField } from '../instances/overrides'
+import { keyframeVariableIds } from '../motion/variables'
+import { shaderEffectImages } from '../shaders/model'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
+import { slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 import { isUnsupportedVariableValue, variableValueReferences } from '../variables/value'
@@ -24,12 +29,19 @@ export interface LayerDependencies {
   images: Set<string>
 }
 
-/** The variables a layer names: its own bindings, its characters', and its overrides'. */
+/**
+ * The variables a layer names: its own bindings, its characters', its overrides', and those its
+ * behaviour's transition, slide transition and animation follow.
+ */
 export function layerVariableIds(node: SceneNode): string[] {
   const { self, descendants } = node.instanceOverrides
   const overridden = [...self, ...[...descendants.values()].flatMap((fields) => [...fields])]
+  const behaviour = readBehaviour(node)
   return [
     ...Object.values(node.boundVariables),
+    ...(behaviour ? transitionVariableIds(behaviour) : []),
+    ...slideVariableIds(node),
+    ...keyframeVariableIds(node),
     ...styleRunReferences(node.styleRuns).variables,
     ...overridden.flatMap(([field, value]) =>
       typeof value === 'string' && overriddenBindingField(field) !== null ? [value] : []
@@ -39,19 +51,22 @@ export function layerVariableIds(node: SceneNode): string[] {
 
 /**
  * The images a layer paints with: its fills, strokes, vector regions, text decorations, and
- * characters.
+ * characters, and the frames its Shader effects draw.
  */
 export function layerImageHashes(node: SceneNode): string[] {
-  return imagePaintHashes([
-    ...node.fills,
-    ...node.strokes,
-    ...regionFills(node.vectorNetwork),
-    ...node.textDecorationFills,
-    ...node.styleRuns.flatMap((run) => [
-      ...(run.style.fills ?? []),
-      ...(run.style.textDecorationFills ?? [])
-    ])
-  ])
+  return [
+    ...imagePaintHashes([
+      ...node.fills,
+      ...node.strokes,
+      ...regionFills(node.vectorNetwork),
+      ...node.textDecorationFills,
+      ...node.styleRuns.flatMap((run) => [
+        ...(run.style.fills ?? []),
+        ...(run.style.textDecorationFills ?? [])
+      ])
+    ]),
+    ...shaderEffectImages(node.effects)
+  ]
 }
 
 /**

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
-import { chatThinkingLevel } from '@/app/ai/chat/thinking'
+import { useChatChoices } from '@/app/ai/chat/document'
 import { thinkingLevelLabel, thinkingLevelOptions } from '@/app/ai/models/thinking'
 import ChatThinkingMeter from '@/components/chat/ChatThinkingMeter.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { chatProfileTheme, chatThinkingTheme } from './ui'
 
-const { ai } = useI18n()
+const { chatThinkingLevel } = useChatChoices()
+
+const ai = useMessages('ai')
 const ui = chatProfileTheme()
 const thinking = chatThinkingTheme()
 const options = computed(() => thinkingLevelOptions(ai.value))

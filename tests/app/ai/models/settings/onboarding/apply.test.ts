@@ -125,6 +125,39 @@ describe('applyOnboardingPlan', () => {
     expect(parseAIModelSettings(settings)?.assignments).toEqual(settings.assignments)
   })
 
+  test('turns on image input for the profile of an agent that reads images', () => {
+    const before = freshInstall()
+    const first = applyOnboardingPlan({
+      settings: before,
+      plan: planOnboarding(
+        { goals: ['design'], access: ['acp:codex'], spending: 'existing' },
+        { agentsAvailable: true, current: currentOnboardingModels(before) }
+      ),
+      details: {},
+      createId: sequentialIds()
+    }).settings
+    expect(first.models).toEqual([expect.objectContaining({ capabilities: ['tools'] })])
+
+    const { settings } = applyOnboardingPlan({
+      settings: first,
+      plan: planOnboarding(
+        { goals: ['design', 'vision'], access: ['acp:codex'], spending: 'existing' },
+        {
+          agentsAvailable: true,
+          current: currentOnboardingModels(first),
+          agentImages: { 'acp:codex': true }
+        }
+      ),
+      details: {},
+      createId: sequentialIds()
+    })
+    expect(settings.models).toEqual([
+      expect.objectContaining({ id: first.models[0]?.id, capabilities: ['tools', 'vision'] })
+    ])
+    expect(settings.assignments).toMatchObject({ design: first.models[0]?.id, vision: 'design' })
+    expect(parseAIModelSettings(settings)).toEqual(settings)
+  })
+
   test('reuses a matching connection and profile and keeps advanced settings', () => {
     const before = configured()
     before.models.push({

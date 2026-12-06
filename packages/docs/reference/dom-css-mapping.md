@@ -49,8 +49,10 @@ OpenPencil maps browser-computed DOM/CSS styles into SceneGraph fields through `
 | `text-align` | horizontal text alignment | Supports center, right, justified, and the `-webkit-center` family `<center>` computes to; defaults left. A block holding only lines aligns them across it. |
 | `text-decoration-line` | underline / strikethrough | Decoration style/thickness are not mapped yet. |
 | `text-transform` | `textCase` | Uppercase, lowercase, and capitalize map to SceneGraph text case. |
+| `font-variant-caps` | `textCase` | `small-caps` and `all-small-caps` map to small caps and forced small caps; `small-caps` gives way to a case `text-transform` sets. |
 | `white-space: nowrap` | `maxLines = 1` | Other white-space values are not mapped yet. |
 | `text-shadow` | drop shadow effect | Simple shadows only. |
+| an absolute or fixed position, `width`, `height`, or `align-self` on a `span`, `p`, `label`, `a`, `button`, emphasis, or heading element holding only text | the text layer's own placement and size | An element that draws no box otherwise, such as a background, border, or padding, becomes one text layer rather than a box around one; a relative position keeps the box. |
 
 ## Export
 
@@ -62,6 +64,9 @@ HTML export, Tailwind HTML, and Tailwind JSX (`sceneNodesToTailwindJSX`) share o
 | grid layout | `display: grid`, `grid-template-*`, gaps | Equal `1fr` tracks use `repeat(N, minmax(0, 1fr))`. |
 | grid child position | `grid-column`, `grid-row`, `*-start` | Spans are written before starts. |
 | `layoutGrow` in auto layout | `flex-grow: 1` | |
+| fill across auto layout up to a maximum size | `width: 100%` or `height: 100%` with its `max-*` | Keeps the parent's alignment, where `align-self: stretch` would put the layer at the start once it reaches its maximum. |
+| frame that places its children | `position: relative` | A frame without auto layout, or one with an absolutely positioned child, is the containing block of what it places. |
+| solid stroke | `border` inside the edge, `box-shadow` outside it or centered on it | A border draws only inside the box and takes room in the layout; an outer or centered stroke takes none, as on the canvas. |
 | rotation | `transform: rotate()` | Rotates around the element center. |
 | drop and inner shadows | `box-shadow` | Every visible shadow, in order; inner shadows use `inset`. A field bound to a variable is written as its `var()` where it draws the variable's value. |
 | layer / background blur | `filter` / `backdrop-filter: blur()` | A radius bound to a variable is written as its `var()` where it draws the variable's value; a negative radius keeps the literal, since CSS has no negative blur. |

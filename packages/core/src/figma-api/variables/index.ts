@@ -3,7 +3,12 @@ import type {
   VariableBindableEffectField
 } from '@figma/plugin-typings/plugin-api-standalone'
 
-import type { Effect, SceneGraph, VariableType } from '@open-pencil/scene-graph'
+import {
+  isLibraryCollection,
+  isLibraryVariable,
+  type Effect,
+  type SceneGraph
+} from '@open-pencil/scene-graph'
 import {
   EFFECT_BINDING_PROPERTIES,
   effectBindableProperties,
@@ -18,7 +23,7 @@ import type { FigmaRectangleNode } from '#core/figma-api/node-types'
 type FigmaNodeEffect = FigmaRectangleNode['effects'][number]
 
 import { FIGMA_DEFAULT_VALUES, variableAlias, type FigmaVariableAlias } from './values'
-import { FigmaVariable, FigmaVariableCollection, assertVariableName } from './variable'
+import { FigmaVariable, FigmaVariableCollection, assertLocal, assertVariableName } from './variable'
 
 export { FigmaVariable, FigmaVariableCollection, writeVariableValue } from './variable'
 export type { FigmaComposedColor, FigmaVariableAlias, FigmaVariableValue } from './values'
@@ -32,7 +37,7 @@ export {
   type FigmaBindableField
 } from './bindings'
 
-/** Figma's variable types, including the motion types OpenPencil does not model. */
+/** Figma's variable types. */
 const FIGMA_TYPES = ['BOOLEAN', 'COLOR', 'FLOAT', 'STRING', 'EASING', 'TIMING'] as const
 export type FigmaVariableResolvedType = (typeof FIGMA_TYPES)[number]
 
@@ -44,10 +49,6 @@ function assertType(method: string, type: unknown): FigmaVariableResolvedType {
     )
   }
   return type as FigmaVariableResolvedType
-}
-
-function isModelledType(type: FigmaVariableResolvedType): type is VariableType {
-  return Object.hasOwn(FIGMA_DEFAULT_VALUES, type)
 }
 
 /** A solid paint as `setBoundVariableForPaint` takes and returns it. */
@@ -84,7 +85,9 @@ export class FigmaVariablesAPI {
 
   getLocalVariables(type?: FigmaVariableResolvedType): FigmaVariable[] {
     const wanted = type === undefined ? undefined : assertType('getLocalVariables', type)
-    return [...this.#graph.variables.values()]
+    return this.#graph
+      .getLiveVariables()
+      .filter((variable) => !isLibraryVariable(variable))
       .filter((variable) => wanted === undefined || variable.type === wanted)
       .map((variable) => new FigmaVariable(this.#graph, variable.id))
   }
@@ -94,9 +97,10 @@ export class FigmaVariablesAPI {
   }
 
   getLocalVariableCollections(): FigmaVariableCollection[] {
-    return [...this.#graph.variableCollections.keys()].map(
-      (id) => new FigmaVariableCollection(this.#graph, id)
-    )
+    return this.#graph
+      .getLiveCollections()
+      .filter((collection) => !isLibraryCollection(collection))
+      .map((collection) => new FigmaVariableCollection(this.#graph, collection.id))
   }
 
   async getLocalVariableCollectionsAsync(): Promise<FigmaVariableCollection[]> {
@@ -110,12 +114,12 @@ export class FigmaVariablesAPI {
     resolvedType: FigmaVariableResolvedType
   ): FigmaVariable {
     const type = assertType('createVariable', resolvedType)
-    if (!isModelledType(type))
-      throw new Error(`in createVariable: OpenPencil does not support ${type} variables`)
     const collectionId = typeof collection === 'string' ? collection : collection.id
-    if (!this.#graph.variableCollections.has(collectionId)) {
+    const record = this.#graph.variableCollections.get(collectionId)
+    if (!record) {
       throw new Error('in createVariable: Could not find variable collection')
     }
+    assertLocal('createVariable', 'variable collection', isLibraryCollection(record))
     assertVariableName(this.#graph, 'createVariable', name, collectionId)
     const variable = this.#graph.createVariable(
       name,

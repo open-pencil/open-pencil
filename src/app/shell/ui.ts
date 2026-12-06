@@ -3,6 +3,7 @@ import { useEventListener } from '@vueuse/core'
 import { ref, toRaw } from 'vue'
 
 import { RefusedEditError } from '@open-pencil/core'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { recordRuntimeError } from '@/app/diagnostics'
 import { reportErrorAction } from '@/app/reports/state'
@@ -167,6 +168,9 @@ function removeOffer(id: number, action: ToastAction) {
   toasts.value = toasts.value.filter((t) => t.id !== id || toRaw(t.action) !== action)
 }
 
+/** The message the Resize Observer specification gives its loop notice. */
+const RESIZE_OBSERVER_LOOP = 'ResizeObserver loop completed with undelivered notifications.'
+
 function setupGlobalErrorHandler() {
   if (errorHandlersInitialized) return
   errorHandlersInitialized = true
@@ -177,6 +181,9 @@ function setupGlobalErrorHandler() {
       e.preventDefault()
       return
     }
+    // The browser's notice that resize observers deferred a change to the next frame, as a
+    // window's size jumping does; it carries no error and nothing failed.
+    if (e.error === null && e.message === RESIZE_OBSERVER_LOOP) return
     recordRuntimeError(e.error ?? e.message, 'window')
     error(
       e.message || 'An unexpected error occurred',
@@ -189,7 +196,7 @@ function setupGlobalErrorHandler() {
       return
     }
     recordRuntimeError(e.reason, 'rejection')
-    const msg = e.reason instanceof Error ? e.reason.message : String(e.reason)
+    const msg = errorMessage(e.reason)
     error(msg || 'An unexpected error occurred', reportErrorAction(e.reason, 'rejection'))
   })
 }
@@ -215,8 +222,4 @@ export async function openExternalLink(url: string) {
     // Without an opener, the page cannot navigate the editor's tab.
     window.open(url, '_blank', 'noopener,noreferrer')
   }
-}
-export function decodeTauriStderr(raw: Uint8Array | number[] | string): string {
-  if (typeof raw === 'string') return raw
-  return new TextDecoder().decode(raw instanceof Uint8Array ? raw : new Uint8Array(raw))
 }

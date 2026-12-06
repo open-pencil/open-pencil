@@ -7,8 +7,8 @@
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 import { defaultDocument, unrefElement, useEventListener, useTimeoutFn } from '@vueuse/core'
 import { Primitive } from 'reka-ui'
-import type { ComponentPublicInstance } from 'vue'
 import { computed, onDeactivated, ref, shallowRef, watch } from 'vue'
+import type { ComponentPublicInstance } from 'vue'
 
 import {
   TOOLTIP_SKIP_DELAY_MS,
@@ -36,7 +36,10 @@ const {
   label?: string
   side?: 'top' | 'bottom' | 'left' | 'right'
   disabled?: boolean
-  /** Show only while the text it repeats is cut off, as a hover on a truncated label does. */
+  /**
+   * Show only while the text it repeats is cut off, in the control or inside it, as a hover on a
+   * truncated label does.
+   */
   truncated?: boolean
 }>()
 
@@ -78,9 +81,13 @@ const {
   { immediate: false }
 )
 
+/** The control or text inside it is cut off, such as a button's truncated label. */
 function isCutOff() {
   const element = anchor.value
-  return Boolean(element && element.scrollWidth > element.clientWidth)
+  if (!element) return false
+  return [element, ...element.querySelectorAll('*')].some(
+    (part) => part.scrollWidth > part.clientWidth
+  )
 }
 
 function show() {

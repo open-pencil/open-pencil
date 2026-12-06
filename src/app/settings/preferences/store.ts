@@ -8,6 +8,7 @@ import { COMMENT_SORTS, type CommentSort } from '@open-pencil/scene-graph/commen
 import { TOOLBAR_ALIGNS, TOOLBAR_SIDES } from '@open-pencil/vue/primitives/Toolbar'
 
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
+import { WEB_PAGE_SIZES, type WebPageSize } from '@/app/document/io/url/viewport'
 import { DEFAULT_TOOLBAR_DOCK, type ToolbarDock } from '@/app/editor/toolbar/dock'
 import {
   DEFAULT_TOOLBAR_LAYOUT,
@@ -22,12 +23,20 @@ import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
 } from '@/app/shell/updater/channel'
+import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
+import { warmTabsSchema } from '@/app/tabs/warm/schema'
 
 export const INTERFACE_SCALES = [100, 110, 125, 150] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 
 export const ANIMATION_PREFERENCES = ['system', 'off'] as const
 export type AnimationPreference = (typeof ANIMATION_PREFERENCES)[number]
+/**
+ * How a Linux desktop window is framed: `compact` makes the tab bar its title bar, with the app's
+ * own window buttons; `system` leaves the window manager's title bar above it.
+ */
+export const WINDOW_FRAMES = ['system', 'compact'] as const
+export type WindowFrame = (typeof WINDOW_FRAMES)[number]
 
 export const REASONING_DISPLAYS = ['collapsed', 'while-thinking', 'expanded'] as const
 export type ReasoningDisplay = (typeof REASONING_DISPLAYS)[number]
@@ -156,6 +165,8 @@ export interface AppPreferences {
     interfaceScale: InterfaceScale
     /** Whether a right-to-left language mirrors the interface; left-to-right languages ignore it. */
     mirrorInterface: boolean
+    /** Read only on Linux: macOS and Windows always use the tab bar as the title bar. */
+    windowFrame: WindowFrame
   }
   chat: {
     reasoningDisplay: ReasoningDisplay
@@ -166,11 +177,21 @@ export interface AppPreferences {
     /** Whether a conversation is compacted when its context window fills up. */
     compactAutomatically: boolean
     tokenUsage: TokenUsageDisplay
+    /** Whether an empty chat offers example requests. */
+    promptSuggestions: boolean
   }
   files: { recentLimit: number }
+  tabs: {
+    /** How many document tabs other than the one in front keep their editor mounted. */
+    warmEditors: number
+  }
   import: {
     /** Inline SVG in imported HTML that draws an Iconify icon becomes that icon. */
     nameIcons: boolean
+    /** The window size File → Open from URL… last laid a web page out in. */
+    webPageSize: WebPageSize
+    /** Whether the desktop app runs a web page's scripts before importing it. */
+    runPageScripts: boolean
   }
   version: 1
   recovery: {
@@ -181,6 +202,8 @@ export interface AppPreferences {
   }
   navigation: {
     zoomSpeed: ZoomSpeed
+    /** An overview of the page in the canvas's corner; View → Minimap. */
+    showMinimap: boolean
   }
   designCheck: DesignCheckPreferences
   comments: CommentPreferences
@@ -203,7 +226,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     animations: 'system',
     accent: { ...DEFAULT_ACCENT },
     interfaceScale: 100,
-    mirrorInterface: true
+    mirrorInterface: true,
+    windowFrame: 'compact'
   },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -211,16 +235,18 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     changePreviewSize: 'medium',
     followAgents: true,
     compactAutomatically: true,
-    tokenUsage: 'hover'
+    tokenUsage: 'hover',
+    promptSuggestions: true
   },
   files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT },
-  import: { nameIcons: true },
+  tabs: { warmEditors: DEFAULT_WARM_TABS },
+  import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
   version: 1,
   recovery: { enabled: true },
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1 },
+  navigation: { zoomSpeed: 1, showMinimap: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -268,6 +294,7 @@ const appPreferencesSchema = section({
     interfaceScale: v.fallback(v.picklist(INTERFACE_SCALES), defaults.appearance.interfaceScale),
     mirrorInterface: v.fallback(v.boolean(), defaults.appearance.mirrorInterface),
     animations: v.fallback(v.picklist(ANIMATION_PREFERENCES), defaults.appearance.animations),
+    windowFrame: v.fallback(v.picklist(WINDOW_FRAMES), defaults.appearance.windowFrame),
     accent: v.fallback(accentPreferenceSchema, () => ({ ...DEFAULT_ACCENT }))
   }),
   chat: section({
@@ -282,12 +309,20 @@ const appPreferencesSchema = section({
     ),
     followAgents: v.fallback(v.boolean(), defaults.chat.followAgents),
     compactAutomatically: v.fallback(v.boolean(), defaults.chat.compactAutomatically),
-    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage)
+    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage),
+    promptSuggestions: v.fallback(v.boolean(), defaults.chat.promptSuggestions)
   }),
   files: section({
     recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit)
   }),
-  import: section({ nameIcons: v.fallback(v.boolean(), defaults.import.nameIcons) }),
+  tabs: section({
+    warmEditors: v.fallback(warmTabsSchema, defaults.tabs.warmEditors)
+  }),
+  import: section({
+    nameIcons: v.fallback(v.boolean(), defaults.import.nameIcons),
+    webPageSize: v.fallback(v.picklist(WEB_PAGE_SIZES), defaults.import.webPageSize),
+    runPageScripts: v.fallback(v.boolean(), defaults.import.runPageScripts)
+  }),
   version: v.fallback(v.literal(1), 1),
   recovery: section({ enabled: v.fallback(v.boolean(), defaults.recovery.enabled) }),
   editing: section({
@@ -298,7 +333,8 @@ const appPreferencesSchema = section({
     })
   }),
   navigation: section({
-    zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed)
+    zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
+    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
   }),
   designCheck: section({
     showOnCanvas: v.fallback(v.boolean(), defaults.designCheck.showOnCanvas),
@@ -455,12 +491,19 @@ export function updateNotificationPreferences(changes: Partial<NotificationPrefe
   }
 }
 
-export function updateZoomSpeed(zoomSpeed: ZoomSpeed): void {
-  appPreferences.value = { ...stored(), navigation: { zoomSpeed } }
+export function updateNavigationPreferences(changes: Partial<AppPreferences['navigation']>): void {
+  appPreferences.value = {
+    ...stored(),
+    navigation: { ...stored().navigation, ...changes }
+  }
+}
+
+export function updateImportPreferences(changes: Partial<AppPreferences['import']>): void {
+  appPreferences.value = { ...stored(), import: { ...stored().import, ...changes } }
 }
 
 export function updateNameImportedIcons(nameIcons: boolean): void {
-  appPreferences.value = { ...stored(), import: { nameIcons } }
+  updateImportPreferences({ nameIcons })
 }
 
 export function updateSnappingPreferences(changes: Partial<SnappingPreferences>): void {
@@ -512,6 +555,13 @@ export function updateMirrorInterface(mirrorInterface: boolean): void {
   appPreferences.value = {
     ...stored(),
     appearance: { ...stored().appearance, mirrorInterface }
+  }
+}
+
+export function updateWindowFrame(windowFrame: WindowFrame): void {
+  appPreferences.value = {
+    ...stored(),
+    appearance: { ...stored().appearance, windowFrame }
   }
 }
 

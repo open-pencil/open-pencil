@@ -11,12 +11,14 @@
 import { readGeometryBlob } from './geometry'
 import { cloneInstanceOverrideState } from './instances/overrides'
 import { createDefaultSourceMetadata } from './node-defaults'
+import type { Color } from './primitives'
 import type {
   ArcData,
   ComponentPropertyDefinition,
   ConnectorEndpoint,
   Effect,
   DerivedTextGlyph,
+  FigmaShaderFields,
   Fill,
   GeometryPath,
   GradientStop,
@@ -36,9 +38,17 @@ export function copyFill<T extends Fill>(f: T): T {
   if (f.gradientStops) copy.gradientStops = f.gradientStops.map(copyGradientStop)
   if (f.gradientTransform) copy.gradientTransform = { ...f.gradientTransform }
   if (f.imageTransform) copy.imageTransform = { ...f.imageTransform }
+  if (f.filters) copy.filters = { ...f.filters }
   if (f.patternSpacing) copy.patternSpacing = { ...f.patternSpacing }
   if (f.noiseSize) copy.noiseSize = { ...f.noiseSize }
+  copyFigmaShaderFields(f, copy)
   return copy
+}
+
+function copyFigmaShaderFields(source: FigmaShaderFields, copy: FigmaShaderFields): void {
+  if (source.customEffectAssetRef) copy.customEffectAssetRef = { ...source.customEffectAssetRef }
+  if (source.componentPropAssignments)
+    copy.componentPropAssignments = structuredClone(source.componentPropAssignments)
 }
 
 export function copyStroke(s: Stroke): Stroke {
@@ -54,6 +64,8 @@ export function copyEffect(e: Effect): Effect {
   if (e.glass) copy.glass = { ...e.glass }
   if (e.noise) copy.noise = structuredClone(e.noise)
   if (e.texture) copy.texture = structuredClone(e.texture)
+  if (e.shader) copy.shader = { ...e.shader }
+  copyFigmaShaderFields(e, copy)
   if (e.progressive) {
     copy.progressive = {
       startRadius: e.progressive.startRadius,
@@ -112,6 +124,26 @@ export function copyStrokes(strokes: Stroke[]): Stroke[] {
 
 export function copyEffects(effects: Effect[]): Effect[] {
   return effects.map(copyEffect)
+}
+
+/**
+ * Copies of `effects` with every color they hold passed through `map`: each effect's own and a
+ * duotone noise's second color. `map` is told where each sits, `0` or `0.noise` for the first.
+ */
+export function mapEffectColors(
+  effects: Effect[],
+  map: (color: Color, slot: string) => Color
+): Effect[] {
+  return copyEffects(effects).map((effect, index) => {
+    const next = { ...effect, color: map(effect.color, `${index}`) }
+    if (effect.noise?.secondaryColor) {
+      next.noise = {
+        ...effect.noise,
+        secondaryColor: map(effect.noise.secondaryColor, `${index}.noise`)
+      }
+    }
+    return next
+  })
 }
 
 export function copyLayoutGrids(grids: LayoutGrid[]): LayoutGrid[] {
@@ -329,6 +361,8 @@ export function cloneNodeProps(
     pluginData: copySpread(src.pluginData),
     pluginRelaunchData: copySpread(src.pluginRelaunchData),
     exportSettings: copySpread(src.exportSettings),
+    // A copy is a live layer, even of a main component kept for its instances.
+    deletedFrom: [],
     // Generated instance descendants have no status of their own.
     status: componentId === null ? src.status : null,
     componentPropertyValues: { ...src.componentPropertyValues },
@@ -343,6 +377,11 @@ export function cloneNodeProps(
     textPathBox: src.textPathBox ? { ...src.textPathBox } : null,
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,
     targetAspectRatio: src.targetAspectRatio ? { ...src.targetAspectRatio } : null,
+    slide: structuredClone(src.slide),
+    animation: structuredClone(src.animation),
+    keyframeTracks: structuredClone(src.keyframeTracks),
+    timeline: structuredClone(src.timeline),
+    motionPresets: structuredClone(src.motionPresets),
     connectorStart: src.connectorStart ? copyConnectorEndpoint(src.connectorStart) : null,
     connectorEnd: src.connectorEnd ? copyConnectorEndpoint(src.connectorEnd) : null,
     connectorControlPoints: structuredClone(src.connectorControlPoints),

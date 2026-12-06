@@ -9,7 +9,7 @@ import { getTextOutlineSupport } from '#core/text/outlines'
 import { isOpenVectorNetwork } from '#core/vector/connectivity'
 
 import { renderLeafWithEffects } from './effects'
-import { clearFillShader } from './fills/paint'
+import { paintFills } from './fills/paint'
 import { sharedPath } from './paths/shared'
 import { curvePathData } from './paths/svg-data'
 import { unitedPath } from './paths/union'
@@ -33,17 +33,14 @@ const BOOLEAN_PATH_OP: Record<
   EXCLUDE: 'XOR'
 }
 
-function hasVisibleImageFill(node: SceneNode): boolean {
-  return node.fills.some((fill) => fill.visible && fill.type === 'IMAGE')
-}
-
 function canMakeTextSourcePath(node: SceneNode): boolean {
   return getTextOutlineSupport(node).supported
 }
 
+/** Whether a layer gives a boolean or flatten a shape; its fills never decide it, as in Figma. */
 export function canMakeBooleanSourcePath(node: SceneNode): boolean {
-  if (node.type === 'TEXT') return canMakeTextSourcePath(node) && !hasVisibleImageFill(node)
-  return node.type !== 'SECTION' && node.type !== 'COMPONENT_SET' && !hasVisibleImageFill(node)
+  if (node.type === 'TEXT') return canMakeTextSourcePath(node)
+  return node.type !== 'SECTION' && node.type !== 'COMPONENT_SET'
 }
 
 export function canMakeBooleanSourceNode(node: SceneNode, graph: SceneGraph): boolean {
@@ -502,16 +499,7 @@ export function paintBooleanOperation(
   if (!path) return
 
   try {
-    for (let fillIndex = 0; fillIndex < node.fills.length; fillIndex++) {
-      const fill = node.fills[fillIndex]
-      if (!fill.visible || !r.applyFill(fill, node, graph, fillIndex)) continue
-      r.fillPaint.setAlphaf(fill.opacity)
-      try {
-        canvas.drawPath(path, r.fillPaint)
-      } finally {
-        clearFillShader(r)
-      }
-    }
+    paintFills(r, node.fills, node, graph, () => canvas.drawPath(path, r.fillPaint))
     between?.()
 
     // Each stroke resolves its own binding and shader, with its cap, join, and dash, as a shape's.

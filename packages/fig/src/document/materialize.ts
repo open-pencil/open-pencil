@@ -2,6 +2,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { generateId, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
+import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
 
 import {
@@ -13,6 +14,7 @@ import type {
   InstanceOccurrence,
   InterpretInstanceOptions
 } from '../instance-overrides/occurrence/types'
+import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
   linkInstanceSourceChildren,
@@ -22,11 +24,20 @@ import {
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
 import { generatedFrameCodec } from '../node-change/generated/codecs'
+import {
+  keyframeTracksOf,
+  MOTION_RECORD_TYPES,
+  motionPresetsOf,
+  type KeyframeTrackLookup,
+  type MotionPresetLookup
+} from '../node-change/motion'
 import { readNodeChangePluginData } from '../node-change/plugin-data'
+import { linkSlideAnimations } from '../node-change/slides'
 import { applyDocumentEffectBindings } from './bindings/effects'
 import { applyDocumentLayoutBindings } from './bindings/layout'
 import { applyDocumentPaintBindings } from './bindings/paint'
 import type { BindingReferenceDiagnostic } from './bindings/references'
+import { applyDocumentTextStyleBindings } from './bindings/style'
 import { applyDocumentValueBindings } from './bindings/values'
 import { foldVariantPropertyCopies, type PropertyCopies } from './component/links'
 import { linkComponentPropertyValues, resolveVariantPropertyValues } from './component/values'
@@ -34,6 +45,7 @@ import type { ComponentConstruction } from './components'
 import { applyDocumentMetadata } from './metadata'
 import { createArchiveDocumentReader, createDocumentReader } from './read'
 import { mergeSavedOrder } from './saved-order'
+import { restoreBakedShaderEffects } from './shaders/effects'
 import {
   materializeVariableResources,
   type UnsupportedVariableExpressionDiagnostic
@@ -47,6 +59,11 @@ export interface DocumentAssemblyOptions extends InterpretInstanceOptions {
   onUnsupportedResource?: (resource: NodeChange) => void
   /** Explicitly preserve expression-valued variables without evaluating them. */
   onUnsupportedVariableExpression?: (diagnostic: UnsupportedVariableExpressionDiagnostic) => void
+  /**
+   * A variable of a type OpenPencil does not model, such as PAINT: left out, and kept in the file
+   * by a save that has the archive. Without it, such a variable refuses the file.
+   */
+  onUnsupportedVariableType?: (resource: NodeChange) => void
   onUnresolvedBinding?: (diagnostic: BindingReferenceDiagnostic) => void
 }
 
@@ -92,6 +109,31 @@ export interface AssemblyState {
   definitionTypes?: Map<string, string>
   /** A variant's copies of its set's properties, read from its record by GUID. */
   propertyCopies: (sourceId: string) => PropertyCopies
+  /** A keyframe track's records by the track's GUID, which animated layers name. */
+  keyframeTrack: KeyframeTrackLookup
+  /** A motion preset instance's records by its GUID, which layers applying it name. */
+  motionPreset: MotionPresetLookup
+}
+
+/**
+ * Forgets components the user deleted since a load built them, as a resumed session never
+ * restores them, so a page whose instances need one builds it again.
+ */
+function forgetDeletedComponents({ graph, components }: AssemblyState): void {
+  for (const [sourceId, component] of components) {
+    if (!graph.getNode(component.materialized.root.id)) components.delete(sourceId)
+  }
+}
+
+/** The page and layers above a layer and the layer itself, outermost first. */
+function layerPath(graph: SceneGraph, layerId: string): string[] {
+  const path = [layerId]
+  let parent = graph.getNode(layerId)?.parentId
+  while (parent && parent !== graph.rootId) {
+    path.unshift(parent)
+    parent = graph.getNode(parent)?.parentId
+  }
+  return path
 }
 
 /** Definition types already in the graph; only needed once, or after a resume. */
@@ -167,7 +209,9 @@ function createAssemblyState(
     components: new Map(),
     componentIds: new Map(),
     savedSizeNodes: new Set(),
-    propertyCopies: (sourceId) => reader.propertyCopies(sourceId)
+    propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId),
+    motionPreset: (instanceId) => reader.motionPreset(instanceId)
   }
   applyDocumentMetadata(graph, document)
   for (const [hash, bytes] of options.images ?? []) graph.images.set(hash, bytes.slice())
@@ -176,12 +220,11 @@ function createAssemblyState(
   }
   graph.applyImportedStateDuring(
     () =>
-      materializeVariableResources(
-        graph,
-        reader.resources,
-        options.onUnsupportedResource,
-        options.onUnsupportedVariableExpression
-      ),
+      materializeVariableResources(graph, reader.resources, {
+        onUnsupported: options.onUnsupportedResource,
+        onUnsupportedExpression: options.onUnsupportedVariableExpression,
+        onUnsupportedType: options.onUnsupportedVariableType
+      }),
     () => mintImportedId(state)
   )
   for (const page of graph.getPages()) graph.deleteNode(page.id)
@@ -218,6 +261,8 @@ export interface PageLoad {
   /** The graph may hold edits made since the file loaded, which new instances must take. */
   edited: boolean
   onProgress?: () => void
+  /** Pages earlier loads read, where a main component deleted since is not built again. */
+  loadedPageIds?: ReadonlySet<string>
 }
 
 /** Materialize what a reader selected into a new graph, or into `previous` for a page load. */
@@ -237,6 +282,7 @@ export function materializeReader(
   const readOptions = load.onProgress ? { ...options, onProgress: load.onProgress } : options
   const pages = reader.pages.map((page) => reader.readPage(page.id, readOptions))
   const state = previous ?? createAssemblyState(reader, options)
+  forgetDeletedComponents(state)
   const plan = reader.planComponents(pages, readOptions, (id) => state.components.has(id))
   return state.graph.applyImportedStateDuring(
     () => materializeReaderInto(pages, plan, blobs, state, load),
@@ -265,7 +311,7 @@ function materializeReaderInto(
   plan: ComponentConstruction[],
   blobs: Uint8Array[],
   state: AssemblyState,
-  { edited, onProgress }: PageLoad
+  { edited, onProgress, loadedPageIds }: PageLoad
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
   const existingNodeIds = new Set(graph.nodes.keys())
@@ -286,14 +332,31 @@ function materializeReaderInto(
     graph.isEntityIdTaken(sourceId) ? undefined : sourceId
   /** Generated frames whose records name other layers, linked once the pass has made them. */
   const linked: Array<{ node: SceneNode; record: NodeChange }> = []
+  /** Slides, whose records name the layers they animate. */
+  const slides: NodeChange[] = []
+  /**
+   * The keyframe tracks and presets a layer's record names, read from the records apart from it
+   * that hold them.
+   */
+  const motion = (record: NodeChange): Partial<SceneNode> => {
+    const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
+    const motionPresets = motionPresetsOf(record, state.motionPreset)
+    return {
+      ...(Object.keys(keyframeTracks).length > 0 && { keyframeTracks }),
+      ...(motionPresets.length > 0 && { motionPresets })
+    }
+  }
   const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
     if (occurrence.mainComponentId !== null) return
+    // Keyframes and presets are read into the layers they animate, never as layers.
+    if (MOTION_RECORD_TYPES.has(occurrence.properties.type ?? '')) return
     const existingId = sources.get(occurrence.sourceId)
     if (existingId) {
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    Object.assign(props, motion(occurrence.properties))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -305,6 +368,7 @@ function materializeReaderInto(
     const codec = generatedFrameCodec(node.type)
     codec?.read(graph, node, occurrence.properties, blobs)
     if (codec?.link) linked.push({ node, record: occurrence.properties })
+    if (node.type === 'SLIDE') slides.push(occurrence.properties)
     for (const child of occurrence.children) createShells(child, node.id)
   }
   for (const page of pages) createShells(page, graph.rootId)
@@ -314,9 +378,33 @@ function materializeReaderInto(
    * component would copy its sizes over the sizes Figma derived for instances placed earlier.
    */
   const resync = new Set<string>()
+  /**
+   * Slot content keeps the records it came from: the first layer built for one keeps it, and
+   * copies get their own. An instance keeps the slot assignments none of its layers shows.
+   */
+  const keepSlotContentRecords = (
+    occurrence: InstanceOccurrence,
+    nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
+  ): void => {
+    const { records, hidden } = slotContentLayers(occurrence, nodes)
+    for (const [record, layer] of records) if (!sources.has(record)) sources.set(record, layer)
+    for (const [layer, assignments] of hidden) {
+      const node = graph.getNode(layer)
+      if (node) node.source.fig.hiddenSlotAssignments = structuredClone(assignments)
+    }
+  }
   const buildComponent = (item: ComponentConstruction): void => {
     if (edited) reconcileOccurrenceStructure(item.occurrence, graph, components)
-    const parentId = sources.get(item.parentSourceId)
+    // A main component deleted from a loaded page, which instances this load places still use,
+    // is built on the internal page, where Figma keeps one for its instances. One whose page has
+    // not loaded yet goes back in its place, as any missing layer does.
+    const deletedLayer = componentIds.get(item.sourceId)
+    const deleted =
+      deletedLayer !== undefined &&
+      !graph.getNode(deletedLayer) &&
+      loadedPageIds?.has(item.pageSourceId) === true
+    const formerParentId = sources.get(item.parentSourceId)
+    const parentId = deleted ? internalCanvas(graph).id : formerParentId
     if (!parentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
@@ -334,11 +422,13 @@ function materializeReaderInto(
     collectExisting(item.occurrence)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
+      motion,
       sourceChildren: mapInstanceSourceChildren(item.occurrence, components),
       existingNodes,
       recordId
     })
     rememberDerivedSizes(built.nodes)
+    if (deleted && formerParentId) built.root.deletedFrom = layerPath(graph, formerParentId)
     if (edited) {
       reconcileLiveComponentEdits(graph, built)
       for (const id of definitionInstances(item.occurrence, built.nodes)) resync.add(id)
@@ -351,6 +441,7 @@ function materializeReaderInto(
       }
     }
     const materialized = { root: built.root, nodes }
+    keepSlotContentRecords(item.occurrence, built.nodes)
     linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
@@ -366,15 +457,18 @@ function materializeReaderInto(
     if (!parentId) throw new Error(`Missing source container ${occurrence.sourceId}`)
     const ordered: string[] = []
     for (const child of occurrence.children) {
+      if (MOTION_RECORD_TYPES.has(child.properties.type ?? '')) continue
       if (edited) reconcileOccurrenceStructure(child, graph, components)
       if (child.mainComponentId !== null && !sources.has(child.sourceId)) {
         onProgress?.()
         const materialized = materializeInstance(graph, parentId, child, componentIds, {
           blobs,
+          motion,
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })
         rememberDerivedSizes(materialized.nodes)
+        keepSlotContentRecords(child, materialized.nodes)
         linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
@@ -408,6 +502,7 @@ function materializeReaderInto(
   for (const { node, record } of linked) {
     generatedFrameCodec(node.type)?.link?.(graph, node, record, layerOf)
   }
+  for (const record of slides) linkSlideAnimations(graph, record, layerOf)
   // Layers and ranges name their styles by the styles' own IDs, which the records' GUIDs are,
   // so only links to other layers are renamed to the layers this page added.
   for (const node of graph.getAllNodes()) {
@@ -425,9 +520,11 @@ function materializeReaderInto(
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
     applyDocumentLayoutBindings(graph, savedSizeNodes, materialized, layoutScales)
+    applyDocumentTextStyleBindings(graph, materialized)
     applyDocumentPaintBindings(graph, materialized)
     applyDocumentEffectBindings(graph, materialized)
     applyDocumentValueBindings(graph, materialized)
+    restoreBakedShaderEffects(graph, materialized)
   })
   return state
 }

@@ -8,12 +8,17 @@ export const pl: LandingMessages = {
     download: 'Pobierz',
     github: 'GitHub'
   },
+  connect: {
+    title: 'Projektuj z Claude, ChatGPT lub swoim agentem programistycznym',
+    detail: 'Dodaj ten adres jako konektor, a potem poproś o projekt. Za darmo, bez konta.',
+    guide: 'Instrukcja konfiguracji'
+  },
   loading: 'Ładowanie edytora',
   features: {
     figma: {
       title: 'Otwórz to, co już masz',
       detail:
-        'OpenPencil czyta pliki .fig bezpośrednio: strony, komponenty, instancje, zmienne i auto layout trafiają jako edytowalne warstwy, a zapisać możesz znowu do .fig. Wklej SVG albo otwórz HTML i CSS, a one też stają się warstwami, ułożonymi tak, jak układa je przeglądarka.',
+        'OpenPencil czyta pliki .fig bezpośrednio: strony, komponenty, instancje, zmienne i auto layout trafiają jako edytowalne warstwy, a zapisać możesz znowu do .fig. Otwierają się też pliki Sketch, z symbolami i wspólnymi stylami. Wklej SVG albo otwórz HTML i CSS, a one też stają się warstwami, ułożonymi tak, jak układa je przeglądarka.',
       hint: 'To przewodnik samej aplikacji, prawdziwy plik .fig. Otwórz rozdział w warstwach i poklikaj.'
     },
     design: {
@@ -22,23 +27,35 @@ export const pl: LandingMessages = {
         'Auto layout, ograniczenia, wypełnienia, obrysy, efekty i typografia, z kontrolkami tam, gdzie ich szukasz. Komponenty mają sloty: instancja zachowuje projekt i wnosi własną treść. Wszystko da się cofnąć i nic nie czeka na serwer.',
       hint: 'Najedź na zaznaczoną okładkę i przeciągnij róg, aby go zaokrąglić. Pozostałe odtwarzacze wnoszą własne okładki przez slot Artwork.'
     },
+    board: {
+      title: 'Planuj na tablicach',
+      detail:
+        'Tablice dają notatki samoprzylepne, kształty, łączniki i sekcje z FigJam oraz otwierają i zapisują pliki .jam, które czyta Figma. Wklej schemat blokowy Mermaid albo otwórz diagram draw.io, a stanie się kształtami do przesuwania; agenci szkicują tablice tymi samymi narzędziami.',
+      hint: 'Przeciągnij notatkę lub kształt: jej łączniki podążają za nią. Wybierz narzędzie z paska, aby dodać własne.'
+    },
     interactive: {
       title: 'Komponenty, które działają',
       detail:
-        'Nadaj komponentowi zachowanie, na przykład przełącznika, pola wyboru, suwaka, kart lub pola tekstowego, a podgląd uruchomi go jako prawdziwą kontrolkę Reka UI. Warianty stają się jego stanami, a te same komponenty eksportują się do Storybooka z klikalnymi kontrolkami.',
+        'Nadaj komponentowi zachowanie, na przykład przełącznika, suwaka, kart, pola tekstowego, listy wyboru, popovera lub okna dialogowego, a podgląd uruchomi go jako prawdziwą kontrolkę Reka UI. Warianty stają się jego stanami, a te same komponenty eksportują się do Storybooka z klikalnymi kontrolkami.',
       hint: 'To płótno jest w podglądzie: naciśnij play, przeciągnij pasek postępu, włącz losowanie. Wyjdź z podglądu, by edytować.'
     },
     tokens: {
       title: 'Zmienne to tokeny projektowe',
       detail:
-        'Kolory, odstępy i typografia żyją w kolekcjach z trybami i edytuje się je jako tokeny. Wyeksportowany kod zapisuje powiązane wartości jako niestandardowe właściwości CSS, więc kod używa tych samych nazw co projekt.',
+        'Kolory, odstępy, typografia, krzywe przejść i czasy trwania żyją w kolekcjach z trybami i edytuje się je jako tokeny. Wyeksportowany kod zapisuje powiązane wartości jako niestandardowe właściwości CSS, więc kod używa tych samych nazw co projekt.',
       hint: 'Każdy odtwarzacz czyta kolekcję Theme we własnym trybie. Zmień wartość tokena, a oba podążą.'
     },
     shaders: {
       title: 'Wypełnienia, które się ruszają',
       detail:
-        'Shader to wypełnienie jak każde inne: wybierz go w selektorze wypełnień, nakładaj efekty, ustawiaj ich suwaki albo wklej preset z shaders.com. Pliki zachowują jego nieruchomą klatkę, więc otwierają się wszędzie, a podgląd go odtwarza.',
+        'Shader to wypełnienie jak każde inne: wybierz go w selektorze wypełnień, nakładaj efekty, ustawiaj ich suwaki albo wklej preset z shaders.com. Dodany jako efekt, shader filtruje warstwę i wszystko, co w niej jest. Pliki zachowują jego nieruchomą klatkę, więc otwierają się wszędzie, a podgląd go odtwarza.',
       hint: 'To płótno jest w podglądzie, dlatego shadery się ruszają. Wyjdź z podglądu, zaznacz kwadrat i otwórz jego wypełnienie.'
+    },
+    slides: {
+      title: 'Prezentuj i animuj',
+      detail:
+        'Prezentacje to też dokumenty: pliki Figma Slides otwierają się, edytują i zapisują, z notatkami prelegenta, przejściami, animacjami wejścia i oknem prezentera. Każda ramka może mieć oś czasu animacji z klatkami kluczowymi i presetami Figmy, eksportowaną jako klatki kluczowe CSS albo kod Motion dla Reacta i Vue.',
+      hint: 'Wybierz slajd na pasku, a potem przesuń lub edytuj cokolwiek na nim.'
     },
     linting: {
       title: 'Linting',
@@ -101,7 +118,8 @@ export const pl: LandingMessages = {
       },
       {
         title: 'Otwarte formaty',
-        detail: 'Eksport do .fig, PDF, PPTX, SVG, HTML i JSX. Zawsze możesz odejść.'
+        detail:
+          'Otwiera pliki .fig, Sketch i .pen. Eksport do .fig, PDF, PPTX, SVG, HTML i JSX. Zawsze możesz odejść.'
       },
       {
         title: 'Licencja MIT',
@@ -115,132 +133,184 @@ export const pl: LandingMessages = {
     shipped: {
       label: 'Wydane',
       entries: [
-        { title: 'Interaktywne komponenty i podgląd' },
-        { title: 'Zmienne jako tokeny projektowe' },
-        { title: 'Linting z poprawkami jednym kliknięciem' },
-        { title: 'Agenci AI jako współpracownicy, z trybem śledzenia' },
-        { title: 'Cofanie, ponowne generowanie i edycja tur AI' },
-        { title: 'Kod powiązany z warstwami' },
-        { title: 'Wizualny diff i łatki' },
+        { title: 'OpenPencil Cloud, także na własnym serwerze' },
+        { title: 'Tablice w stylu FigJam' },
+        { title: 'Strony WWW z adresu URL jako warstwy' },
+        { title: 'Agent Skills i subagenci' },
+        { title: 'Formuły w zmiennych' },
+        { title: 'Fonty zmienne, Material Symbols i SF Symbols' },
+        { title: 'Szkło, rozmycie progresywne, szum i tekstura' },
+        { title: 'Korekty obrazów' },
+        { title: 'Narzędzie Skalowanie' },
+        { title: 'Szybsze płótno' },
         { title: 'Komentarze i rozmowy głosowe we wspólnych pokojach' },
-        { title: 'Komponenty Vue i React w karcie Kod' },
-        { title: 'Import SVG i HTML jako edytowalnych warstw' },
-        { title: 'Wypełnienia shaderami' },
-        { title: 'Design tokeny W3C' },
-        { title: 'Przewodnik po edytorze' },
-        { title: 'Listy i style dla dowolnego fragmentu tekstu' }
+        { title: 'Interaktywne komponenty i podgląd' },
+        { title: 'Linting z poprawkami jednym kliknięciem' },
+        { title: 'Prezentacje zgodne z Figma Slides' },
+        { title: 'Specyfikacje w Markdown na płótnie' },
+        { title: 'Osie czasu animacji, jak w Figmie' },
+        { title: 'Pliki Sketch' },
+        { title: 'Kolory Display P3' },
+        { title: 'Gradienty siatkowe i efekty shaderów' },
+        { title: 'Biblioteki w Cloud i od społeczności' },
+        { title: 'ChatGPT, Claude i Grok połączone z Cloud' },
+        { title: 'Edytor i udostępnione dokumenty osadzone na Twojej stronie' },
+        { title: 'Minimapa płótna' }
       ]
     },
     now: {
       label: 'Teraz',
       entries: [
         {
-          title: 'Storybook z prawdziwych komponentów',
-          detail: 'Historie korzystające z Reka UI dla Vue i Radix UI dla React.'
+          title: 'Generowanie obrazów i SVG',
+          detail: 'Obrazy i ikony generowane za kredyty Cloud.'
         },
         {
-          title: 'Tworzenie komponentów',
-          detail: 'Szybsza edycja wariantów i zaznaczanie wewnątrz komponentów.'
+          title: 'Zgodność z Figmą',
+          detail: 'Pliki .fig, które otwierają się, wyglądają i zapisują jak w Figmie.'
+        },
+        {
+          title: 'Szablony prezentacji',
+          detail: 'Szablony i motywy prezentacji oraz prezentowanie na żywo w pokoju Cloud.'
+        },
+        {
+          title: 'Import stron internetowych',
+          detail: 'Strony z adresu URL bliższe przeglądarce, w kilku rozmiarach okna.'
         }
       ]
     },
     next: {
       label: 'Następnie',
-      lead: {
-        title: 'OpenPencil na własnym serwerze',
-        detail:
-          'Cała przestrzeń robocza we własnej sieci: synchronizacja, udostępnianie, komentarze i biblioteki zespołu bez wysyłania pliku komukolwiek innemu.',
-        features: [
-          {
-            title: 'Twoja pamięć masowa',
-            detail: 'Dokumenty pozostają w Twoim zasobniku, w Twoim regionie.'
-          },
-          {
-            title: 'Twoja tożsamość',
-            detail: 'Logowanie przez Twojego dostawcę OIDC lub SSO, z rolami.'
-          },
-          {
-            title: 'Twoja sieć',
-            detail: 'Przekaźnik współpracy, który działa za Twoją zaporą.'
-          },
-          {
-            title: 'Twoje utrzymanie',
-            detail: 'Wdrożenie z przewodnikiem, aktualizacje, kopie zapasowe i retencja.'
-          }
-        ]
-      },
+      leads: [],
       entries: [
         {
-          title: 'Historia wersji',
-          detail: 'Automatyczne migawki, nazwane punkty kontrolne i przywracanie.'
+          title: 'Agenci, którzy pracują jak projektanci',
+          detail: 'Zbieraj inspiracje, porównuj warianty obok siebie i dopracowuj.'
+        },
+        {
+          title: 'Logowanie jednokrotne',
+          detail: 'OIDC i SSO dla zespołów, z kontami usług i webhookami.'
+        },
+        {
+          title: 'Projekty i foldery',
+          detail: 'Porządkuj przestrzenie Cloud, z szablonami i wyszukiwaniem.'
         }
-      ],
-      cloud: {
-        title: 'OpenPencil Cloud',
-        detail:
-          'Hostowana przestrzeń dla zespołów: synchronizacja na żywo, udostępnianie, biblioteki i AI, bez utrzymywania czegokolwiek.'
-      }
+      ]
     },
     later: {
       label: 'Później',
       entries: [
         {
+          title: 'Aplikacje na iOS i Androida',
+          detail: 'Aplikacja towarzysząca oraz sam edytor na telefonach i tabletach.'
+        },
+        {
           title: 'Zarządzane systemy projektowe',
           detail: 'Proponowanie, przegląd, publikacja i migracja.'
         },
         {
-          title: 'Edytor do osadzenia',
-          detail: 'Przenieś edytor z tej strony do własnego produktu.'
+          title: 'Zaawansowane prototypowanie',
+          detail:
+            'Przepływy między ekranami, stan i logika, aż prototyp stanie się Twoją aplikacją.'
         }
       ]
     }
   },
   cloud: {
-    badge: 'Wczesny dostęp',
+    badge: 'Już dostępne',
     title: 'OpenPencil Cloud',
-    lede: 'Przestrzeń projektowa Twojego zespołu, hostowana za Ciebie. Wszyscy edytują te same pliki na żywo, udostępniają je linkiem i projektują z AI, bez instalowania i utrzymywania czegokolwiek. Pliki pozostają otwarte: eksportuj je do .fig, kiedy chcesz.',
+    lede: 'Przestrzeń projektowa twojego zespołu, hostowana za ciebie. Wszyscy edytują te same pliki na żywo, udostępniają je linkiem i projektują z AI opłacaną kredytami planu, bez instalowania i utrzymywania czegokolwiek. Zacznij za darmo z 300 MB i eksportuj pliki jako .fig, kiedy chcesz.',
+    signUp: 'Wypróbuj OpenPencil Cloud',
+    plans: 'Zobacz plany',
+    community: 'Pliki społeczności',
     features: [
       {
-        title: 'Synchronizacja zespołu w czasie rzeczywistym',
-        detail: 'Każda zmiana od razu trafia do całego zespołu, na każdym urządzeniu.'
+        title: 'Synchronizacja na żywo',
+        detail: 'Każda zmiana trafia do całego zespołu od razu, na każdym urządzeniu.'
       },
       {
         title: 'Linki i komentarze',
-        detail: 'Wyślij link do przeglądu projektu i omawiajcie go bezpośrednio na płótnie.'
+        detail: 'Wyślij link do przeglądu projektu i omawiaj go bezpośrednio na płótnie.'
       },
       {
-        title: 'Biblioteki zespołu',
-        detail: 'Opublikuj komponenty, style i tokeny raz i używaj ich w każdym pliku.'
+        title: 'Historia wersji',
+        detail: 'Nazwane wersje i autozapisy do podglądu, przywrócenia lub skopiowania.'
       },
       {
-        title: 'Hostowane AI',
-        detail: 'Agenci, którzy projektują z Tobą, bez zarządzania kluczami API.'
+        title: 'AI w twoim planie',
+        detail: 'Agenci projektujący z tobą, opłacani kredytami planu, bez kluczy API.'
       },
       {
-        title: 'SSO i kontrola administracyjna',
-        detail: 'Logowanie jednokrotne, role i kontrola nad tym, kto co widzi.'
+        title: 'Własny serwer',
+        detail: 'Uruchom ten sam serwer na własnej infrastrukturze, na licencji Apache 2.0.'
       }
     ]
   },
-  waitlist: {
-    label: 'Adres e-mail',
-    placeholder: 'ty@przyklad.pl',
-    submit: 'Zapisz się na listę',
-    confirmHuman: 'Potwierdź, że jesteś człowiekiem',
-    invalid: 'Wpisz poprawny adres e-mail.',
-    joined: 'Sprawdź skrzynkę',
-    joinedDetail: 'Otwórz link, który wysłaliśmy, aby potwierdzić adres.',
-    failed: 'Nie udało się połączyć z listą oczekujących. Sprawdź połączenie i spróbuj ponownie.',
-    privacy: 'Piszemy tylko w sprawie OpenPencil Cloud.',
-    refused: 'Nie udało się potwierdzić, że nie jesteś botem. Spróbuj ponownie.',
-    limited: 'Zbyt wiele prób. Spróbuj ponownie za minutę.',
-    unavailable: 'Stąd nie można się zapisać. Zapisz się na openpencil.dev.'
+  faq: {
+    title: 'Pytania',
+    items: [
+      {
+        question: 'Czy może zastąpić Figmę?',
+        answer:
+          'Do projektowania interfejsów tak: ramki, auto layout, komponenty, zmienne, tablice, prezentacje i animacje działają jak w Figmie, a pliki .fig otwierają się i zapisują w obie strony, więc możesz przenosić projekty po jednym; otwierają się też pliki Sketch. Komponenty działają jak prawdziwe kontrolki, nakładki się otwierają, a osie czasu grają w podglądzie; pełniejsze przepływy prototypów są w planach.',
+        more: 'Przejście z Figmy'
+      },
+      {
+        question: 'Czy to jest darmowe?',
+        answer:
+          'Aplikacja jest darmowa i otwartoźródłowa na licencji MIT, bez konta i bez okresu próbnego. OpenPencil Cloud jest opcjonalny: zaczyna się za darmo od 300 MB, a płatne plany dodają miejsce i kredyty AI.',
+        more: 'Zobacz plany'
+      },
+      {
+        question: 'Czy potrzebuję klucza API albo kredytów AI?',
+        answer:
+          'Nie, jeśli już płacisz za agenta. Claude Code, Codex, Cursor i inne klienty MCP sterują OpenPencil w ramach Twojej subskrypcji, a OpenPencil nic nie nalicza. Wbudowany czat korzysta z Twojego klucza od dowolnego dostawcy albo z kredytów planu Cloud.',
+        more: 'Modele i dostawcy'
+      },
+      {
+        question:
+          'Czy mogę używać go z Claude lub ChatGPT zamiast ich własnych narzędzi do projektowania?',
+        answer:
+          'Tak. Dodaj adres Cloud jako konektor, a asystent projektuje na prawdziwym płótnie: tworzy edytowalne warstwy, które możesz zmieniać ręcznie, zachować jako plik i wyeksportować do .fig, kodu lub PDF.',
+        more: 'Podłącz agenta'
+      },
+      {
+        question: 'Gdzie trafiają moje pliki?',
+        answer:
+          'Nigdzie, chyba że tak zdecydujesz. Dokumenty to pliki na Twoim dysku. Agent sparowany bez konta edytuje dokument otwarty w Twojej przeglądarce, a serwer nie przechowuje żadnego projektu. Pliki trafiają do Cloud tylko wtedy, gdy je tam zapiszesz, a ten serwer możesz hostować sam.',
+        more: 'Prywatność'
+      },
+      {
+        question: 'Z jakimi agentami działa?',
+        answer:
+          'Z Claude Code, Cursorem, Windsurfem, Codexem, Gemini CLI i każdym innym klientem MCP, a także z ChatGPT, Claude i Grokiem przez konektor. Dostają te same narzędzia co wbudowany agent.',
+        more: 'Agenci programistyczni'
+      },
+      {
+        question: 'Jak projekt trafia do mojego kodu?',
+        answer:
+          'Zaznacz warstwę i skopiuj ją jako komponent Vue lub React, HTML, Tailwind albo design JSX, ze zmiennymi zapisanymi jako niestandardowe właściwości CSS. Komponenty eksportują się jako historie Storybooka, a CLI eksportuje ten sam kod w CI.',
+        more: 'Eksport'
+      },
+      {
+        question: 'Gdzie działa?',
+        answer:
+          'Jako aplikacja desktopowa na macOS, Windowsie i Linuksie oraz w każdej aktualnej przeglądarce, bez instalacji.',
+        more: 'Pobierz'
+      },
+      {
+        question: 'Jak wypada na tle Penpota, Papera czy pen.dev?',
+        answer:
+          'Każde z nich ma osobną stronę, napisaną na podstawie tego, co te narzędzia potrafią dziś, także tam, gdzie są lepsze.',
+        more: 'Porównania'
+      }
+    ]
   },
   closing: {
     title: 'Zabierz swoje projekty ze sobą.',
     download: 'Pobierz OpenPencil',
     docs: 'Czytaj dokumentację',
-    cloud: 'Zapisz się na listę Cloud'
+    cloud: 'Wypróbuj OpenPencil Cloud'
   },
   clipboard: {
     copy: 'Kopiuj',
@@ -312,7 +382,7 @@ export const pl: LandingMessages = {
       },
       web: {
         title: 'W przeglądarce',
-        detail: 'Ten sam edytor na app.openpencil.dev, bez instalacji.',
+        detail: 'Ten sam edytor na cloud.openpencil.dev, bez instalacji.',
         action: 'Otwórz aplikację webową'
       },
       cli: {
@@ -325,16 +395,16 @@ export const pl: LandingMessages = {
         action: 'Instrukcja budowania'
       }
     },
-    beta: {
-      badge: 'Beta',
+    nightly: {
+      badge: 'Nightly',
       title: 'Wypróbuj to, co nadchodzi',
-      lede: 'Bety dają wcześniej funkcje następnej wersji, zanim trafią do wszystkich.',
+      lede: 'Wersje nightly powstają każdej nocy z najnowszego kodu, więc nowe funkcje trafiają do nich od razu.',
       caveats: [
-        'Aplikacja w wersji stabilnej nie aktualizuje się do bety; zainstaluj betę, aby ją wypróbować.',
-        'Na Linuksie usuń betę zainstalowaną z .deb lub .rpm przed instalacją wersji finalnej.',
-        'Bety CLI i SDK są w npm pod tagiem next.'
+        'Wersja nightly nie przechodzi testów wydania i może nie działać; rób kopie swojej pracy.',
+        'Masz już aplikację? Zamiast pobierać, wybierz Nightly w Ustawienia → Aktualizacje → Kanał aktualizacji.',
+        'Wersja nightly aktualizuje się do kompilacji z następnej nocy. Aby wrócić, wybierz tam Stabilna.'
       ],
-      notes: 'Co nowego'
+      onGitHub: 'Najnowsza wersja nightly na GitHubie'
     }
   }
 }

@@ -5,6 +5,7 @@ import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { ZOOM_DIVISOR, ZOOM_MAX, ZOOM_MIN, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN } from '#core/constants'
 import type { EditorContext } from '#core/editor/types'
+import { stagedSlide } from '#core/editor/views/stage'
 import type { ViewportTransform } from '#core/geometry/types'
 import { screenToWorld, worldRectToScreen } from '#core/geometry/viewport'
 import { emitNavigationTrace } from '#core/profiler'
@@ -54,7 +55,18 @@ export function pageContentBounds(
   graph: Pick<SceneGraph, 'getChildren' | 'getNode'>,
   pageId: string
 ): Rect | null {
-  const nodes = graph.getChildren(pageId).filter((node) => node.visible)
+  // A deck's rows are as wide as twenty slides, so its grid counts by the slides it holds.
+  const nodes = graph
+    .getChildren(pageId)
+    .flatMap((node) =>
+      node.type === 'SLIDE_GRID'
+        ? graph
+            .getChildren(node.id)
+            .filter((row) => node.visible && row.visible)
+            .flatMap((row) => graph.getChildren(row.id))
+        : [node]
+    )
+    .filter((node) => node.visible)
   if (nodes.length === 0) return null
   return computeBounds(nodes.map((node) => getAxisAlignedWorldBounds(node, graph)))
 }
@@ -74,17 +86,54 @@ export function fitViewport(
   insets: ViewportInsets,
   maxZoom = ZOOM_MAX
 ): ViewportTransform {
-  // A canvas too small for the insets fits into all of itself rather than a negative area.
-  const fitted = size.width > insets.left + insets.right && size.height > insets.top + insets.bottom
-  const { left, top } = fitted ? insets : { left: 0, top: 0 }
-  const areaWidth = fitted ? size.width - insets.left - insets.right : size.width
-  const areaHeight = fitted ? size.height - insets.top - insets.bottom : size.height
+  const { left, top, areaWidth, areaHeight } = viewportArea(size, insets)
   const fit = Math.min(areaWidth / bounds.width, areaHeight / bounds.height)
   const zoom = clampZoom(Math.min(Number.isNaN(fit) ? 1 : fit, maxZoom))
   return {
     zoom,
     panX: left + areaWidth / 2 - (bounds.x + bounds.width / 2) * zoom,
     panY: top + areaHeight / 2 - (bounds.y + bounds.height / 2) * zoom
+  }
+}
+
+/**
+ * Where layers go in the `size` canvas less `insets`. A canvas too small for the insets uses all of
+ * itself rather than a negative area.
+ */
+function viewportArea(
+  size: { width: number; height: number },
+  insets: ViewportInsets
+): { left: number; top: number; areaWidth: number; areaHeight: number } {
+  const fitted = size.width > insets.left + insets.right && size.height > insets.top + insets.bottom
+  if (!fitted) return { left: 0, top: 0, areaWidth: size.width, areaHeight: size.height }
+  return {
+    left: insets.left,
+    top: insets.top,
+    areaWidth: size.width - insets.left - insets.right,
+    areaHeight: size.height - insets.top - insets.bottom
+  }
+}
+
+/**
+ * The viewport for watching work on `bounds` in the `size` canvas less `insets`: at 100% when it
+ * fits across, else fitted to its width, centred across. It is centred down when it fits whole,
+ * else its top edge sits at the top inset, so a tall frame reads from its header.
+ */
+export function followViewport(
+  bounds: Rect,
+  size: { width: number; height: number },
+  insets: ViewportInsets
+): ViewportTransform {
+  const { left, top, areaWidth, areaHeight } = viewportArea(size, insets)
+  const across = areaWidth / bounds.width
+  const zoom = clampZoom(Math.min(Number.isFinite(across) ? across : 1, 1))
+  const tall = bounds.height * zoom > areaHeight
+  return {
+    zoom,
+    panX: left + areaWidth / 2 - (bounds.x + bounds.width / 2) * zoom,
+    panY: tall
+      ? top - bounds.y * zoom
+      : top + areaHeight / 2 - (bounds.y + bounds.height / 2) * zoom
   }
 }
 
@@ -167,6 +216,15 @@ export function createViewportActions(ctx: EditorContext) {
     emitViewportChanged(previous)
   }
 
+  /** Where `followViewport` puts the view to watch work on `bounds`, without moving it there. */
+  function viewportFollowing(bounds: Rect): ViewportTransform {
+    return followViewport(
+      bounds,
+      ctx.getViewportSize(),
+      withChrome(SELECTION_INSETS, ctx.getViewportChrome())
+    )
+  }
+
   /** Put the world point (x, y) at the center of the viewport, at `zoom` (the current one by default). */
   function centerOn(x: number, y: number, zoom = ctx.state.zoom) {
     const previous = currentViewport()
@@ -183,9 +241,12 @@ export function createViewportActions(ctx: EditorContext) {
     emitViewportChanged(previous)
   }
 
-  /** Figma's Shift+1: every layer of the page fitted; an empty page shows its origin at 100%. */
+  /** Figma's Shift+1: every layer of the page fitted, or the slide on the stage; an empty page shows its origin at 100%. */
   function zoomToFit() {
-    const b = pageContentBounds(ctx.graph, ctx.state.currentPageId)
+    const slide = stagedSlide(ctx.graph, ctx.state)
+    const b = slide
+      ? getAxisAlignedWorldBounds(slide, ctx.graph)
+      : pageContentBounds(ctx.graph, ctx.state.currentPageId)
     if (!b) {
       centerOn(0, 0, 1)
       return
@@ -258,6 +319,7 @@ export function createViewportActions(ctx: EditorContext) {
     pan,
     zoomToBounds,
     centerOn,
+    viewportFollowing,
     zoomToFit,
     zoomTo100,
     zoomToLevel,

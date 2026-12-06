@@ -7,6 +7,7 @@ import type { Client } from '@modelcontextprotocol/client'
 import type { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import * as v from 'valibot'
 
+import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -204,6 +205,7 @@ describe('MCP stdio transport', () => {
     expect(names).toContain('save_document')
     expect(names).toContain('list_documents')
     expect(names).toContain('get_codegen_prompt')
+    expect(names).toContain('get_authoring_reference')
     expect(names).not.toContain('clone_nodes')
     const createShape = expectDefined(
       tools.find((tool) => tool.name === 'create_shape'),
@@ -293,6 +295,17 @@ describe('MCP stdio transport', () => {
     expect(result.isError).not.toBe(true)
     const data = parseTextContent(result.content, v.object({ prompt: v.string() }))
     expect(data.prompt.length).toBeGreaterThan(100)
+    expect(data.prompt).not.toContain(JSX_REFERENCE)
+  }, 10000)
+
+  test('get_authoring_reference via stdio returns the design JSX reference', async () => {
+    const result = await requireClient().callTool({
+      name: 'get_authoring_reference',
+      arguments: {}
+    })
+    expect(result.isError).not.toBe(true)
+    const data = parseTextContent(result.content, v.object({ reference: v.string() }))
+    expect(data.reference).toBe(JSX_REFERENCE)
   }, 10000)
 
   test('sequential tool calls work (create then delete)', async () => {

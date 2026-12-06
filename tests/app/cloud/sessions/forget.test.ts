@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
+import { cloudConnection } from '@/app/cloud/sessions/connection'
 import { forgetCloudAccountCopies } from '@/app/cloud/sessions/forget'
 import { signOutOfCloud } from '@/app/cloud/sessions/sign-out'
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
@@ -83,6 +84,8 @@ describe('forgetting a Cloud account on this device', () => {
 
       expect(recentFiles.value).toEqual([])
       expect(cloudServers.value[0]?.account).toBeNull()
+      // Shown signed out at once, never left checking for a refresh that may not come.
+      expect(cloudConnection(server.id).state).toBe('signed-out')
     } finally {
       warn.mockRestore()
     }

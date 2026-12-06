@@ -1,4 +1,4 @@
-import { panelFieldBase } from '../panel/field/base'
+import { panelFieldBase } from '@open-pencil/theme'
 
 /** A paint row: swatch, value, opacity, and variable button in one field. */
 export default {
@@ -17,7 +17,8 @@ export default {
      */
     tone: {
       panel: {
-        root: [panelFieldBase, 'text-2xs'],
+        // A column's flex-1 would otherwise shrink it to its content; number fields hold the same.
+        root: [panelFieldBase, 'min-h-6 text-2xs'],
         preview: 'ps-1',
         value: 'ps-1',
         binding: 'pe-0.5'

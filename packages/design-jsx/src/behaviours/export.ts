@@ -5,8 +5,10 @@ import {
   behaviourOwner,
   behaviourToSpec,
   readBehaviour,
+  listingEntries,
   textBinding,
-  type BehaviourKind
+  type BehaviourKind,
+  type BehaviourSpec
 } from '@open-pencil/scene-graph/behaviours'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -33,7 +35,13 @@ const ROOTS: Record<BehaviourKind, [namespace: string, element: string]> = {
   accordion: ['Accordion', 'Root'],
   numberField: ['NumberField', 'Root'],
   textField: ['TextField', 'Root'],
-  textarea: ['Textarea', 'Root']
+  textarea: ['Textarea', 'Root'],
+  popover: ['Popover', 'Root'],
+  tooltip: ['Tooltip', 'Root'],
+  hoverCard: ['HoverCard', 'Root'],
+  dropdownMenu: ['DropdownMenu', 'Root'],
+  select: ['Select', 'Root'],
+  dialog: ['Dialog', 'Root']
 }
 
 /** How the layers of a component with a behaviour are written as Reka elements. */
@@ -84,7 +92,41 @@ function rootProps(graph: SceneGraph, owner: SceneNode): JSXProp[] {
   }
   if (spec.states)
     props.push(['states', typeof spec.states === 'string' ? spec.states : spec.states.property])
+  if (spec.transition) props.push(['transition', transitionProp(spec.transition)])
   return props
+}
+
+type TransitionSpec = NonNullable<BehaviourSpec['transition']>
+
+/**
+ * A transition as the `transition` prop writes it: variables by name, a preset easing by its
+ * name, a custom curve as CSS, and a custom spring as its physics.
+ */
+function transitionProp(transition: TransitionSpec): JSXValue {
+  const { duration, easing } = transition
+  return {
+    duration: typeof duration === 'object' ? { variable: duration.variable } : duration,
+    easing: easingProp(easing)
+  }
+}
+
+function easingProp(easing: TransitionSpec['easing']): JSXValue | undefined {
+  if (easing === undefined || typeof easing === 'string') return easing
+  if ('variable' in easing) return { variable: easing.variable }
+  const { bezier, spring } = easing
+  if (easing.easing === 'CUSTOM_CUBIC' && bezier)
+    return `cubic-bezier(${bezier.x1}, ${bezier.y1}, ${bezier.x2}, ${bezier.y2})`
+  if (!spring || easing.easing !== 'CUSTOM_SPRING') return easing.easing
+  return {
+    easing: easing.easing,
+    spring: {
+      stiffness: spring.stiffness,
+      damping: spring.damping,
+      mass: spring.mass,
+      type: spring.type,
+      platform: spring.platform
+    }
+  }
 }
 
 /** A part's slot frame as its element, and its children as the repeated parts or items. */
@@ -103,14 +145,27 @@ function exportPart(
   )
   if (tag) result.tags.set(layer.id, tag)
   else result.flatten.add(layer.id)
-  for (const child of graph.getChildren(layer.id)) {
+  // A menu's group, label, or separator is written as one, and a group's children are its items
+  // again, but only in a group written as one.
+  const written = new Set<string>()
+  for (const { node: child, part, group } of listingEntries(graph, layer.id)) {
+    if (group && !written.has(group.id)) continue
+    const listingTag =
+      part !== 'item' &&
+      elementFor(namespace, (role) => role?.role === 'listing' && role.part === part)
+    if (listingTag) {
+      result.tags.set(child.id, listingTag)
+      written.add(child.id)
+      continue
+    }
     if (repeated) result.tags.set(child.id, repeated)
     const item = child.type === 'INSTANCE' ? instanceMainComponent(graph, child) : undefined
     const tag = item && itemElement(graph, namespace, item)
     if (!item || !tag) continue
     // A group's items and a tab list's tabs are written as the namespace's element of their
-    // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant, and
-    // what the item changes in it; an item whose changes cannot be written is written as a layer.
+    // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant,
+    // and what the item changes in it; an item whose changes cannot be written is written as
+    // a layer.
     const props = itemProps(graph, child, item, componentRef)
     if (!props) continue
     result.tags.set(child.id, tag)

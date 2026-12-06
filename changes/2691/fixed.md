@@ -1,0 +1,1 @@
+- A component instance drawn as a behaviour's part, such as a switch's thumb, generates the part, Radix's `Switch.Thumb` or Reka's `SwitchThumb`, instead of a plain element (#2691).

@@ -1,4 +1,5 @@
 import { fromUint8Array } from 'js-base64'
+import { errorMessage } from '@open-pencil/std/errors'
 import * as v from 'valibot'
 
 import { imageMimeType, imageSize } from '@open-pencil/scene-graph/images'
@@ -6,7 +7,7 @@ import { imageMimeType, imageSize } from '@open-pencil/scene-graph/images'
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { defineTool, layoutLength, nodeIdInputSchema, positionInputs } from '#core/tools/schema'
-import { stockPhotoTargetProblem } from '#core/tools/stock-photo/apply'
+import { imageTarget } from '#core/tools/image-target'
 
 import {
   aspectRatioLine,
@@ -135,10 +136,8 @@ type Refusal = { error: string }
 /** Why the call cannot start, or null; a refused call requests nothing. */
 function startingProblem(figma: FigmaAPI, { id, parent_id: parentId }: ImageGenerationArgs) {
   if (id) {
-    const target = figma.getNodeById(id)
-    if (!target) return `Node "${id}" not found`
-    const problem = stockPhotoTargetProblem(target, 'generated image')
-    if (problem) return problem
+    const target = imageTarget(figma, id)
+    if ('failed' in target) return target.failed.error
   }
   return parentId ? parentProblem(figma, parentId) : null
 }
@@ -154,7 +153,7 @@ async function exportReferences(
       Promise.all(ids.map((id) => exportReference(figma, id)))
     )
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: errorMessage(error) }
   }
   const references = exported.map((data): ImageGenerationReference => ({
     data,

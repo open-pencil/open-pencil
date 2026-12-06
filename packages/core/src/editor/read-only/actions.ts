@@ -15,10 +15,13 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'findVariantByValues',
   // Applies component edits already made to their instances; it makes none of its own.
   'flushComponentSync',
+  'getBoundVariable',
+  'getBoundVariableIds',
   'getChildren',
   'getCollection',
   'getCollectionCount',
   'getCollections',
+  'getDocumentThumbnail',
   'getComponentPropertyAuthoring',
   'getComponentPropertyBindings',
   'getComponentSetPropertyDefs',
@@ -36,6 +39,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'getSelectedNode',
   'getSelectedNodes',
   'getShownStatus',
+  'getTextLink',
   'getTextSelectionStyle',
   'getVariable',
   'getVariableCount',
@@ -126,6 +130,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'switchPage',
   'switchToNextPage',
   'switchToPreviousPage',
+  'viewportFollowing',
   'zoomTo100',
   'zoomToBounds',
   'zoomToFit',
@@ -134,12 +139,38 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'zoomToPreviousFrame',
   'zoomToSelection',
 
+  // Slide view
+  'focusSlide',
+  'focusAdjacentSlide',
+
   // Preview
   'leaveCanvasView',
   'resetPlay',
   'startPlay',
+  'playMotionState',
+  'playTimelineTime',
   'stopPlay',
   'togglePlay',
+  'togglePlayMotion',
+
+  // Motion: watching and scrubbing a timeline; keying it changes the document
+  'clearMotionPlayhead',
+  'motionView',
+  'pauseMotion',
+  'playMotion',
+  'setMotionPlayhead',
+
+  // Presenting
+  'present',
+  'presentFrames',
+  'presentationScene',
+  'presentationTime',
+  'presentNext',
+  'presentPrevious',
+  'presentSlide',
+  'stopPresenting',
+  'previewBuild',
+  'stopBuildPreview',
 
   // Copying out
   'copySelectionAsJSX',
@@ -178,6 +209,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setHostRestrictions',
   'setReadOnly',
   'setShaderRasterizer',
+  'settleMeshFrames',
   'settleShaderFrames',
   'subscribeToGraph',
   'textSelectionChanged'
@@ -193,6 +225,7 @@ export const PATH_EDIT_ACTIONS: ReadonlySet<string> = new Set([
   'enterNodeEditMode',
   'nodeEditAddVertex',
   'nodeEditAlignVertices',
+  'nodeEditBendClick',
   'nodeEditBendHandle',
   'nodeEditBreakAtVertex',
   'nodeEditConnectEndpoints',
@@ -201,7 +234,6 @@ export const PATH_EDIT_ACTIONS: ReadonlySet<string> = new Set([
   'nodeEditRemoveVertex',
   'nodeEditSelectVertex',
   'nodeEditSetHandle',
-  'nodeEditZeroVertexHandles',
   'redoAction',
   'setNodeEditNetwork',
   'undoAction'

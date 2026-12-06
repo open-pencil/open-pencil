@@ -31,4 +31,34 @@ describe('applying CSS transforms', () => {
     expect(grid.layoutMode).toBe('GRID')
     expect(turned.rotation).toBeCloseTo(45)
   })
+
+  test('a turn reads in whole degrees, not as the float its matrix rounds to', () => {
+    const graph = new SceneGraph()
+    const turned = graph.createNode('FRAME', graph.getPages()[0].id, { width: 10, height: 10 })
+
+    applyCSSTransforms(graph, new Map([[turned.id, { rotate: '45deg' }]]))
+
+    expect(turned.rotation).toBe(45)
+  })
+
+  test("a layer narrower than its element moves and turns by the element's box", () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    // A balanced heading's 300px of lines, centered in its 400px element.
+    const centered = graph.createNode('TEXT', page, { x: 50, width: 300, height: 40 })
+    // The same lines at the element's left, which a half turn takes to its right.
+    const left = graph.createNode('TEXT', page, { x: 0, width: 300, height: 40 })
+    const element = { y: 0, width: 400, height: 40 }
+
+    applyCSSTransforms(
+      graph,
+      new Map([
+        [centered.id, { translate: '-50% 0', element: { ...element, x: -50 } }],
+        [left.id, { rotate: '180deg', element: { ...element, x: 0 } }]
+      ])
+    )
+
+    expect(centered.x).toBe(-150)
+    expect(left.x).toBeCloseTo(100)
+  })
 })

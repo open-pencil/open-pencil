@@ -15,7 +15,11 @@ import { minOf } from '@open-pencil/std/arrays'
 
 import type { AccentPreference, AccentPreset } from './schema'
 
-export const DEFAULT_ACCENT: Readonly<AccentPreference> = { kind: 'preset', preset: 'blue' }
+export const DEFAULT_ACCENT_PRESET: AccentPreset = 'blue'
+export const DEFAULT_ACCENT: Readonly<AccentPreference> = {
+  kind: 'preset',
+  preset: DEFAULT_ACCENT_PRESET
+}
 
 /** Base colors dark enough that white text reads on every accent surface in both themes. */
 export const ACCENT_PRESET_COLORS: Readonly<Record<AccentPreset, string>> = {
@@ -82,7 +86,7 @@ const LIGHTNESS_SHIFTS = Array.from({ length: 121 }, (_, index) =>
 const INK = parseColor('#1F2328')
 
 /**
- * The surfaces primary text such as a link sits on in each theme, from `packages/vue/src/theme/tokens.css`:
+ * The surfaces primary text such as a link sits on in each theme, from `packages/theme/src/tokens.css`:
  * the panel, the secondary panel, a hovered row or table header, and a field.
  */
 const TEXT_SURFACES: Readonly<Record<AccentTheme, readonly Color[]>> = {
@@ -97,8 +101,14 @@ export interface AccentPalette {
   selection: SelectionTheme
 }
 
-export function accentBaseColor(preference: AccentPreference): Color {
+/**
+ * The color an accent family derives from; the system accent is `system`, the desktop's accent,
+ * or the default where the desktop has none.
+ */
+export function accentBaseColor(preference: AccentPreference, system: Color | null = null): Color {
   if (preference.kind === 'preset') return parseColor(ACCENT_PRESET_COLORS[preference.preset])
+  if (preference.kind === 'system')
+    return system ?? parseColor(ACCENT_PRESET_COLORS[DEFAULT_ACCENT_PRESET])
   return parseColor(preference.color)
 }
 

@@ -1,24 +1,22 @@
 import { defineCommand } from 'citty'
 
-import type { InfoResult } from '@open-pencil/core/rpc'
+import type { DocumentInfoResult } from '@open-pencil/core/tools'
 
-import { appTargetOptions } from '#cli/app/target'
+import { documentArgs } from '#cli/app/target'
 import { bold, fmtHistogram, fmtSummary, kv } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: { description: 'Show document info (pages, node counts, fonts)' },
-  args: {
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
+  args: documentArgs,
   async run({ args }) {
-    const data = await loadRPCData<InfoResult>(args.file, 'info', undefined, args)
+    const data = await loadToolResult<DocumentInfoResult>(
+      args.file,
+      'get_document_info',
+      {},
+      args,
+      'all'
+    )
 
     if (args.json) {
       console.log(JSON.stringify(data, null, 2))
@@ -26,11 +24,11 @@ export default defineCommand({
     }
 
     console.log('')
-    console.log(bold(`  ${data.pages} pages, ${data.totalNodes} nodes`))
+    console.log(bold(`  ${data.pages.length} pages, ${data.totalNodes} nodes`))
     console.log('')
 
-    const pageItems = Object.entries(data.pageCounts).map(([label, value]) => ({ label, value }))
-    console.log(fmtHistogram(pageItems, { unit: 'nodes' }))
+    const pageItems = data.pages.map((page) => ({ label: page.name, value: page.nodes }))
+    console.log(fmtHistogram(pageItems, { unit: ' nodes' }))
 
     console.log('')
     console.log(fmtSummary(data.types))

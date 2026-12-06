@@ -59,13 +59,12 @@ const SDK_COMPOSABLE_PAGES = [
   { text: 'useVariableModes', slug: 'use-variable-modes', canonical: true },
   { text: 'useDocumentWorkspace', slug: 'use-document-workspace', canonical: true },
   { text: 'usePageList', slug: 'use-page-list' },
-  { text: 'useI18n', slug: 'use-i18n' }
+  { text: 'useMessages', slug: 'use-messages', canonical: true }
 ] as const
 
 const SDK_ADVANCED_PAGES = [
   { text: 'useNodeProps', slug: 'use-node-props' },
   { text: 'useSceneComputed', slug: 'use-scene-computed' },
-  { text: 'useColorVariableBinding', slug: 'use-color-variable-binding' },
   { text: 'useColorBindingProvider', slug: 'use-color-binding-provider', canonical: true },
   { text: 'useGradientStops', slug: 'use-gradient-stops' },
   { text: 'useFontPicker', slug: 'use-font-picker' },

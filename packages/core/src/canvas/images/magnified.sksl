@@ -1,0 +1,19 @@
+uniform shader image;
+
+uniform float3 imageFromLocalX;
+uniform float3 imageFromLocalY;
+uniform float3 localFromImageX;
+uniform float3 localFromImageY;
+// The image pixels one device pixel spans along each image axis, under 1 while magnified.
+uniform float2 imagePixelsPerDevicePixel;
+
+// A device pixel covers at most two image pixels on each axis, so a linear sample between the
+// two, at the share of the pixel the second covers, is the average of the image under the pixel.
+half4 main(float2 local) {
+  float3 point = float3(local, 1.0);
+  float2 texel = float2(dot(imageFromLocalX, point), dot(imageFromLocalY, point));
+  float2 edge = floor(texel + 0.5);
+  float2 share = clamp((texel - edge) / imagePixelsPerDevicePixel + 0.5, 0.0, 1.0);
+  float3 sample = float3(edge - 0.5 + share, 1.0);
+  return image.eval(float2(dot(localFromImageX, sample), dot(localFromImageY, sample)));
+}

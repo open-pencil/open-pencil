@@ -1,10 +1,14 @@
 import type { DocumentSummary } from '#cloud/contract'
 import type { DocumentDatabase, DocumentSummaryRow } from '#cloud/server/documents/repository'
 
-const SUMMARY_COLUMNS = [
+/** The columns a document summary reads. */
+export const SUMMARY_COLUMNS = [
   'id',
   'workspaceId',
   'name',
+  'description',
+  'license',
+  'credits',
   'kind',
   'currentRevisionId',
   'version',
@@ -19,6 +23,7 @@ function toISOString(value: Date | string): string {
 export function documentSummary(row: DocumentSummaryRow): DocumentSummary {
   return {
     ...row,
+    credits: row.credits ?? [],
     createdAt: toISOString(row.createdAt),
     updatedAt: toISOString(row.updatedAt)
   }

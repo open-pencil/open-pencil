@@ -1,8 +1,10 @@
 import { shallowReactive } from 'vue'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, LayerThumbnails } from '@open-pencil/core'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
+import { errorMessage } from '@open-pencil/std/errors'
 import { createShaderRasterizer } from '@open-pencil/vue/canvas/surface'
 
 import { useCollabIdentity } from '@/app/collab/identity'
@@ -37,7 +39,6 @@ import {
   type AppSwitchPageOptions
 } from '@/app/editor/session/types'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { createDeferred } from '@/app/runtime/deferred'
 import { toast } from '@/app/shell/ui'
 import { IS_TAURI } from '@/constants'
 
@@ -82,6 +83,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
   )
   editor.onEditorEvent('graph:replaced', syncDocumentColorSpace)
   const recentPages = createRecentPages(editor)
+  const layerThumbnails = new LayerThumbnails(editor)
 
   const preparationEvents = createEditorPreparationEvents()
   const preparationLifecycle = new Map<
@@ -167,7 +169,16 @@ function buildEditorStore(initialGraph?: SceneGraph) {
         preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()
-        await preparationController.waitForPresentation(preparation.id, editor.state)
+        try {
+          await preparationController.waitForPresentation(preparation.id, editor.state)
+        } catch (error) {
+          preparation.signal.throwIfAborted()
+          // The page is in by now: a canvas that cannot show it fails the render, not the
+          // switch, so an open that waits on it keeps its document.
+          preparation.fail({ code: 'render-failed', message: errorMessage(error), retryable: true })
+          toast.error(notificationMessages.get().operationFailed({ error: errorMessage(error) }))
+          return
+        }
         preparation.signal.throwIfAborted()
       }
       succeeded = true
@@ -179,20 +190,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
         throw error
       }
       if (ownsPreparation) {
-        const presentationTimedOut =
-          error instanceof Error && error.message === 'The operation was timed out'
-        preparation.fail({
-          code: presentationTimedOut ? 'render-failed' : 'layout-failed',
-          message: error instanceof Error ? error.message : String(error),
-          retryable: true
-        })
-        if (presentationTimedOut) {
-          toast.error(
-            notificationMessages.get().operationFailed({
-              error: error instanceof Error ? error.message : String(error)
-            })
-          )
-        }
+        preparation.fail({ code: 'layout-failed', message: errorMessage(error), retryable: true })
       }
       throw error
     } finally {
@@ -224,9 +222,11 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     setActivePane: panes.setActivePane,
     switchPage,
     recentPages: recentPages.ids,
+    layerThumbnails,
     splitPane: panes.splitPane,
     closePane: panes.closePane,
     resizePane: panes.resizePane,
+    shiftPane: panes.shiftPane,
     setSplitSizes: panes.setSplitSizes,
 
     // App-specific overrides and additions
@@ -234,6 +234,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     dispose() {
       stopColorSpaceSync()
       recentPages.dispose()
+      layerThumbnails.dispose()
       disposeSelection()
       modules.dispose()
     }

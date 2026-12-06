@@ -29,7 +29,7 @@ type SchemaCoverageBucket =
   | 'internalBookkeeping'
 
 const SCHEMA_PATH = 'packages/kiwi/src/fig/schema/fig.kiwi'
-const CODEC_PATH = 'packages/kiwi/src/fig/codec.ts'
+const NODE_CHANGE_RECORDS_PATH = 'packages/kiwi/src/fig/records.ts'
 
 function nodeChangeSchemaFields(): SchemaField[] {
   const schema = parseSchema(readFileSync(SCHEMA_PATH, 'utf8'))
@@ -40,8 +40,8 @@ function nodeChangeSchemaFields(): SchemaField[] {
 
 function modeledNodeChangeFields(): Set<string> {
   const source = ts.createSourceFile(
-    CODEC_PATH,
-    readFileSync(CODEC_PATH, 'utf8'),
+    NODE_CHANGE_RECORDS_PATH,
+    readFileSync(NODE_CHANGE_RECORDS_PATH, 'utf8'),
     ts.ScriptTarget.Latest,
     true
   )
@@ -74,6 +74,7 @@ function classifySchemaOnlyField(
   const type = field.type ?? ''
 
   if (name.endsWith('Tag')) return 'schemaTag'
+  if (name === 'width' || name === 'height') return 'visualGeometryMetadata'
 
   if (
     includesAny(lower, [
@@ -161,7 +162,11 @@ function classifySchemaOnlyField(
       'locked',
       'lockmode',
       'rotation',
-      'absolutebounds'
+      'absolutebounds',
+      'geobundle',
+      'webcompatiblerendering',
+      'cmyk',
+      'forprint'
     ])
   ) {
     return 'visualGeometryMetadata'
@@ -180,7 +185,8 @@ function classifySchemaOnlyField(
       'breakpoint',
       'contracted',
       'readingdirection',
-      'readingindex'
+      'readingindex',
+      'frameunits'
     ])
   ) {
     return 'layoutMetadata'
@@ -269,7 +275,8 @@ function classifySchemaOnlyField(
       'backingnode',
       'mime',
       'blobref',
-      'artifact'
+      'artifact',
+      'previewraster'
     ])
   ) {
     return 'codeCmsAiMetadata'
@@ -291,7 +298,11 @@ function classifySchemaOnlyField(
       'animation',
       'tools',
       'customeffects',
-      'smartanimate'
+      'smartanimate',
+      'audio',
+      'track',
+      'weave',
+      'behaviorattachments'
     ])
   ) {
     return 'mediaMotionMetadata'
@@ -318,7 +329,6 @@ function classifySchemaOnlyField(
       'colorprofile',
       'stability',
       'migration',
-      'ancestorpathbeforedeletion',
       'root',
       'belongs',
       'isprimary',
@@ -373,21 +383,21 @@ describe('Figma Kiwi schema coverage', () => {
     expect(
       Object.fromEntries([...buckets].map(([bucket, items]) => [bucket, items.length]))
     ).toEqual({
-      modeled: 128,
+      modeled: 129,
       schemaTag: 60,
-      internalBookkeeping: 16,
-      rawPreserved: 46,
-      styleLibraryMetadata: 38,
-      componentInstanceMetadata: 32,
-      textMetadata: 18,
-      slideFigjamMetadata: 39,
-      visualGeometryMetadata: 37,
-      layoutMetadata: 29,
-      prototypeConnectorMetadata: 32,
+      internalBookkeeping: 15,
+      rawPreserved: 51,
+      styleLibraryMetadata: 39,
+      componentInstanceMetadata: 33,
+      textMetadata: 20,
+      slideFigjamMetadata: 40,
+      visualGeometryMetadata: 46,
+      layoutMetadata: 36,
+      prototypeConnectorMetadata: 34,
       variableDevMetadata: 14,
       widgetMetadata: 11,
-      codeCmsAiMetadata: 67,
-      mediaMotionMetadata: 23
+      codeCmsAiMetadata: 71,
+      mediaMotionMetadata: 32
     })
   })
 
