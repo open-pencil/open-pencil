@@ -227,7 +227,7 @@ async function deck(store: EditorStore, bytes: Uint8Array): Promise<void> {
   // By its place in the deck, since slides are named by their numbers, as Figma names them.
   const place = DECK_SECTIONS.flat().indexOf(DECK_STAGE_SLIDE)
   const node =
-    place < 0 ? undefined : slideRows(store.graph, store.state.currentPageId).flat()[place]
+    place === -1 ? undefined : slideRows(store.graph, store.state.currentPageId).flat()[place]
   if (!node) throw new Error(`"${DECK_NAME}" has no "${DECK_STAGE_SLIDE}" slide`)
   store.focusSlide(node.id)
   store.select([node.id])
