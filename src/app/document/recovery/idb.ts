@@ -1,5 +1,7 @@
 import type { DBSchema } from 'idb'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type {
   RecoverySnapshot,
   RecoverySnapshotInput,
@@ -49,7 +51,7 @@ export function createIdbRecoveryStore(): RecoveryStore {
   return {
     async list() {
       const rows = await (await database.open()).getAll('meta')
-      return rows.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      return rows.toSorted((left, right) => compareCodeUnits(right.updatedAt, left.updatedAt))
     },
 
     async read(id: string) {

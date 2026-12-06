@@ -121,7 +121,7 @@ export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): Share
     if (node.sharedStyleType !== type || !node.source.id) continue
     styles.push({ id: node.source.id, nodeId: node.id, name: node.name, type })
   }
-  return styles.sort((left, right) => left.name.localeCompare(right.name))
+  return styles.sort((left, right) => left.name.localeCompare(right.name, 'en'))
 }
 
 /**

@@ -1,0 +1,1 @@
+- Collaboration data, exported JSX, and searches no longer depend on the computer's locale, so they come out the same everywhere, and searches match Turkish dotted and dotless `i` on any system (#2696).

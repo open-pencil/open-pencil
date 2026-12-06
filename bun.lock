@@ -1196,6 +1196,7 @@
         "@open-pencil/html-engine": "workspace:*",
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/scene-graph": "workspace:*",
+        "@open-pencil/std": "workspace:*",
         "@tailwindcss/node": "^4.3.5",
         "@tailwindcss/oxide": "4.3.5",
         "css-tree": "^3.2.1",
@@ -1248,6 +1249,7 @@
     "tools/generate/mermaid-sources": {
       "name": "@open-pencil/mermaid-sources-tools",
       "dependencies": {
+        "@open-pencil/std": "workspace:*",
         "jison": "0.4.18",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
