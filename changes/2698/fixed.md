@@ -1,1 +1,1 @@
-- Opened and recovered pages use their own text measurements and frame sizes when multiple documents are open.
+- Text is measured and laid out in its own document when several are open, so recovered pages and documents an agent edits in a background tab get their right sizes once their fonts load.

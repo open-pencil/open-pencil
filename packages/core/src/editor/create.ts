@@ -115,8 +115,8 @@ export function createEditor(options?: EditorOptions) {
   )
   const canvas = createCanvasRenderers(
     (renderer, node, maxWidth) => pendingTextLayout.measure(renderer, node, maxWidth),
-    // A page shown before this editor had a canvas to measure its text, as one a tab opens while
-    // its canvas loads, is laid out now that one can.
+    () => _graph,
+    // A page shown before this editor's canvas could measure its text is laid out once it can.
     () => pages.layOutStaleCurrentPage()
   )
   const _renderers = canvas.renderers
@@ -141,7 +141,7 @@ export function createEditor(options?: EditorOptions) {
   )
   const pendingTextLayout = createPendingTextLayout({
     getGraph: () => _graph,
-    getRenderer: canvas.getRenderer,
+    getRenderer: canvas.getMeasuringRenderer,
     prepareFonts: (texts) => prepareTextFonts(texts, { loadFont: _loadFont }),
     runLayoutForNode,
     requestRender,
@@ -211,7 +211,7 @@ export function createEditor(options?: EditorOptions) {
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
   const meshFrames = createMeshFrames(ctx)
-  const pages = createPageActions(ctx, canvas.withTextMeasurement, shaderFrames)
+  const pages = createPageActions(ctx, shaderFrames)
   const guides = createGuideActions(ctx)
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)

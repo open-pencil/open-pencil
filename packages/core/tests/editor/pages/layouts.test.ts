@@ -146,10 +146,9 @@ for (const [scenario, fontsPending, releaseOther] of [
       }
       expect(graph.getNode(text.id)?.height).toBe(22)
       expect(graph.getNode(row.id)?.height).toBe(22)
+      // The document's text measures with its own canvas, whichever attached last.
       const otherText = { ...text, width: 17, height: 18 }
-      expect(measureTextForLayout(otherText)).toEqual(
-        releaseOther ? { width: 54, height: 22 } : { width: 100, height: 100 }
-      )
+      expect(measureTextForLayout(otherText)).toEqual({ width: 54, height: 22 })
     } finally {
       stop()
       fontGate.resolve(undefined)

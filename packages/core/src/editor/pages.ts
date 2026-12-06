@@ -86,11 +86,7 @@ export function componentSetsUsed(graph: SceneGraph, pageId: string): string[] {
   return [...sets]
 }
 
-export function createPageActions(
-  ctx: EditorContext,
-  withTextMeasurement: <T>(layout: () => T) => T,
-  drawing?: PageDrawing
-) {
+export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   const pageViewportStore = createPageViewportStore(ctx)
   const pageLayouts = createPageLayouts(ctx)
   function syncPageColor() {
@@ -195,18 +191,16 @@ export function createPageActions(
     await resolveFonts([pageId, ...sets], page.name, options)
     throwIfAborted(options.signal)
     if (generation !== pageSwitchGeneration) return null
-    withTextMeasurement(() => {
-      if (sets.length > 0)
-        ctx.graph.applyDerivedLayoutDuring(() => {
-          for (const setId of sets) computeAllLayouts(ctx.graph, setId)
-        })
-      // A page visited before keeps its layout, unless something it depends on changed.
-      if ((ctx.getRenderer() || populated) && !pageLayouts.isCurrent(pageId)) {
-        options.onProgress?.({ phase: 'layout', detail: page.name })
-        ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
-        pageLayouts.record(pageId)
-      }
-    })
+    if (sets.length > 0)
+      ctx.graph.applyDerivedLayoutDuring(() => {
+        for (const setId of sets) computeAllLayouts(ctx.graph, setId)
+      })
+    // A page visited before keeps the layout it got then, unless something it depends on changed.
+    if ((ctx.getRenderer() || populated) && !pageLayouts.isCurrent(pageId)) {
+      options.onProgress?.({ phase: 'layout', detail: page.name })
+      ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
+      pageLayouts.record(pageId)
+    }
     throwIfAborted(options.signal)
     if (generation !== pageSwitchGeneration) return null
     // Frames are drawn at the size layout gives each layer.
@@ -254,9 +248,7 @@ export function createPageActions(
     if (populated === null || graph !== ctx.graph) return false
     await resolveFonts([page.id], page.name, {})
     if (graph !== ctx.graph) return false
-    withTextMeasurement(() =>
-      graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
-    )
+    graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
     return true
   }
 
@@ -298,13 +290,11 @@ export function createPageActions(
    * shown before any canvas could measure text, which preparing it leaves to the canvas.
    */
   function layOutStaleCurrentPage(): void {
-    withTextMeasurement(() => {
-      const pageId = ctx.state.currentPageId
-      if (ctx.graph.getNode(pageId)?.type !== 'CANVAS' || pageLayouts.isCurrent(pageId)) return
-      ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
-      pageLayouts.record(pageId)
-      ctx.requestRender()
-    })
+    const pageId = ctx.state.currentPageId
+    if (ctx.graph.getNode(pageId)?.type !== 'CANVAS' || pageLayouts.isCurrent(pageId)) return
+    ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
+    pageLayouts.record(pageId)
+    ctx.requestRender()
   }
 
   async function switchPage(pageId: string, options: SwitchPageOptions = {}): Promise<void> {

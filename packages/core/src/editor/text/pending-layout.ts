@@ -5,7 +5,6 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { EditorContext } from '#core/editor/types'
 import { layOutPreparedText } from '#core/layout'
-import { withTextMeasurer } from '#core/layout/text-measurement'
 import { fontManager } from '#core/text/font/manager'
 import { collectNodeFontFaces } from '#core/text/requirements/collect'
 
@@ -104,23 +103,17 @@ export function createPendingTextLayout(ctx: PendingTextLayoutContext) {
   }
 
   function layOut(graph: SceneGraph, batch: ReadonlyMap<string, boolean>) {
-    const renderer = ctx.getRenderer()
-    renderer?.syncFontGeneration()
+    ctx.getRenderer()?.syncFontGeneration()
     const edited: string[] = []
     const derived: string[] = []
     for (const [id, isDerived] of batch) {
       if (graph.getNode(id)) (isDerived ? derived : edited).push(id)
     }
     const relayout = (id: string) => layOutPreparedText(graph, [id], ctx.runLayoutForNode)
-    const layoutText = () => {
-      if (derived.length > 0) graph.applyDerivedLayoutDuring(() => derived.forEach(relayout))
-      edited.forEach(relayout)
-    }
     layingOut = new Set(batch.keys())
     try {
-      if (renderer)
-        withTextMeasurer((node, maxWidth) => measure(renderer, node, maxWidth), layoutText)
-      else layoutText()
+      if (derived.length > 0) graph.applyDerivedLayoutDuring(() => derived.forEach(relayout))
+      edited.forEach(relayout)
     } finally {
       layingOut = new Set()
     }
