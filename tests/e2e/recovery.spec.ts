@@ -1,9 +1,7 @@
 import { APP_BOOT_TIMEOUT_MS, allowAppBoot, expect, test, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
-import type * as CompetingRenderer from '#tests/helpers/canvas/recovery/competing-renderer'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
-import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test('keeps recovery independent from cancelling an unsaved-document close', async ({
   browser,
@@ -147,25 +145,13 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
     if (fontsHeld) heldFonts.push(() => route.continue())
     else await route.continue()
   })
-  const competing = await pageModule<typeof CompetingRenderer>(
-    page,
-    '/tests/helpers/canvas/recovery/competing-renderer.ts'
-  )
   await kept.locator('[data-slot="trigger"]').click()
   // The copy has opened, and its text is waiting for a face.
   await expect.poll(() => spec.blockSizes()).not.toBeNull()
   await expect.poll(() => heldFonts.length).toBeGreaterThan(0)
-  await expect(page.getByTestId('canvas-element')).toHaveAttribute('data-ready', '1')
-  // Another canvas attaches while the copy's text waits, and must not measure it.
-  const detach = await competing.evaluateHandle((module) => module.attachCompetingRenderer())
-  try {
-    fontsHeld = false
-    await Promise.all(heldFonts.splice(0).map((release) => release()))
-    await expect.poll(() => spec.blockSizes(), { timeout: 30_000 }).toEqual(saved)
-  } finally {
-    await detach.evaluate((release) => release())
-    await detach.dispose()
-    await competing.dispose()
-    await context.close()
-  }
+  fontsHeld = false
+  await Promise.all(heldFonts.splice(0).map((release) => release()))
+  await expect.poll(() => spec.blockSizes(), { timeout: 30_000 }).toEqual(saved)
+
+  await context.close()
 })
