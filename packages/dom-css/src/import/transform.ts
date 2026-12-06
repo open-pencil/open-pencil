@@ -5,13 +5,20 @@ import {
   type CSSTransformStyle
 } from '@open-pencil/scene-graph/css'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { DesignStyleDeclaration } from '../types'
 import { pickStyle } from './css-values'
+import type { CapturedBox } from './placement'
 
 /** An element's transform properties and the origin they transform about. */
 export interface CSSTransform extends CSSTransformStyle {
   origin?: string
+  /**
+   * The element's box, from the layer's top left, when the layer is not its element's box, as a
+   * text layer that takes its lines' box: percentages and the origin refer to the element's box.
+   */
+  element?: Rect
 }
 
 /** Transforms by the id of the layer built for their element. */
@@ -20,19 +27,39 @@ export type CSSTransforms = Map<string, CSSTransform>
 /** Differences smaller than this, in pixels or degrees, are rounding. */
 const EPSILON = 1e-6
 
-/** The transform an element's style declares, or undefined when it declares none. */
-export function cssTransform(style: DesignStyleDeclaration): CSSTransform | undefined {
+/**
+ * Records the transform an element's style declares, if any, for the layer `id` captured at
+ * `captured`.
+ */
+export function recordCSSTransform(
+  transforms: CSSTransforms,
+  id: string,
+  style: DesignStyleDeclaration,
+  captured?: CapturedBox
+): void {
+  const element = captured?.element
+  // A single line sits where its words start, which is where placement puts it.
+  const at =
+    captured?.lines === 1 && captured.extent
+      ? { x: captured.extent.x, y: captured.box.y }
+      : captured?.box
   const transform: CSSTransform = {
     transform: pickStyle(style, 'transform'),
     translate: pickStyle(style, 'translate'),
     rotate: pickStyle(style, 'rotate'),
     scale: pickStyle(style, 'scale'),
-    origin: pickStyle(style, 'transform-origin')
+    origin: pickStyle(style, 'transform-origin'),
+    element: element &&
+      at && {
+        ...element,
+        x: element.x - at.x,
+        y: element.y - at.y
+      }
   }
   const declared = [transform.transform, transform.translate, transform.rotate, transform.scale]
-  return declared.some((value) => value !== undefined && value.trim() !== 'none')
-    ? transform
-    : undefined
+  if (declared.some((value) => value !== undefined && value.trim() !== 'none')) {
+    transforms.set(id, transform)
+  }
 }
 
 const DEGREE_PRECISION = 1e6
@@ -45,7 +72,8 @@ const DEGREE_PRECISION = 1e6
  * layout or a grid takes its parent's layout off, which keeps its siblings where they were laid out.
  */
 function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransform): void {
-  const box = { width: node.width, height: node.height }
+  const element = transform.element ?? { x: 0, y: 0, width: node.width, height: node.height }
+  const box = { width: element.width, height: element.height }
   const matrix = parseCSSTransforms(transform, box)
   if (!matrix) return
   const [a, c, , b, d] = matrix
@@ -59,7 +87,8 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
       DEGREE_PRECISION
     : 0
   const origin = parseCSSTransformOrigin(transform.origin, box)
-  const center = { x: box.width / 2, y: box.height / 2 }
+  // The layer's center, from the element's top left, about which the layer turns.
+  const center = { x: node.width / 2 - element.x, y: node.height / 2 - element.y }
   const aboutOrigin = Matrix.multiply(
     Matrix.translated(origin.x, origin.y),
     matrix,

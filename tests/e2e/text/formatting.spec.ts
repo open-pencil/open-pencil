@@ -12,7 +12,8 @@ let canvas: CanvasHelper
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await openPage(browser)
+  // Tall enough for the whole Typography section, which its screenshot shows.
+  page = await openPage(browser, { viewport: { width: 1280, height: 1100 } })
   await page.goto('/?test')
   canvas = new CanvasHelper(page)
   await canvas.waitForInit()
@@ -76,6 +77,10 @@ test('typography controls use compact labeled anatomy', async () => {
 })
 
 test('advanced typography controls update case, alignment, truncation, and features', async () => {
+  await canvas.pressKey('Escape')
+  await canvas.waitForRender()
+  await canvas.click(275, 215)
+  await canvas.waitForRender()
   const typography = page.getByRole('region', { name: 'Typography' })
   const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
 
