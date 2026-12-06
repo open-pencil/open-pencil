@@ -93,6 +93,11 @@ const rawCloudServerConfigSchema = v.object({
   ),
   emailPasswordEnabled: v.optional(v.boolean(), false),
   emailPasswordSignUpEnabled: v.optional(v.boolean(), true),
+  /**
+   * Whether sign-in pages offer the password form. Unlisted, only a sign-in address that asks for
+   * it shows the form, for the few accounts given a password, such as app reviewers'.
+   */
+  emailPasswordListed: v.optional(v.boolean(), true),
   emailPasswordMinimumLength: v.optional(
     v.pipe(v.number(), v.integer(), v.minValue(8), v.maxValue(128)),
     8
@@ -261,6 +266,13 @@ function validateAuthenticationConfig(config: CloudServerConfig): void {
     throw new CloudConfigError(
       'Email and password authentication requires transactional email delivery'
     )
+  }
+  if (
+    config.emailPasswordEnabled &&
+    config.emailPasswordSignUpEnabled &&
+    !config.emailPasswordListed
+  ) {
+    throw new CloudConfigError('Email and password sign-up cannot be unlisted')
   }
   if (config.deploymentAdminMFARequired && !config.totpEnabled && !config.passkeysEnabled) {
     throw new CloudConfigError('Deployment administrator MFA requires TOTP or passkeys')

@@ -26,6 +26,11 @@ export const cloudAuthenticationSchema = v.object({
     v.object({
       signIn: v.boolean(),
       signUp: v.boolean(),
+      /**
+       * Whether sign-in offers the form. Unlisted, only the server's sign-in page shows it, and only
+       * when its address asks (`?method=password`); servers from before this leave it out.
+       */
+      listed: v.optional(v.boolean(), true),
       minimumPasswordLength: v.pipe(v.number(), v.integer(), v.minValue(8)),
       captcha: v.optional(
         v.object({
