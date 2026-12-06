@@ -8,8 +8,14 @@ import {
   shaderOfPaint
 } from '@open-pencil/scene-graph/shaders'
 
-import type { DesignElement, DesignNode } from '../types'
-import { boxPlacement } from './position'
+import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { becomeContainingBlock, boxPlacement } from './position'
+
+/** A shader layer contains what plays behind its content, beneath everything it holds. */
+export function addShaderLayerStyle(style: DesignStyleDeclaration): void {
+  becomeContainingBlock(style)
+  style.isolation = 'isolate'
+}
 
 /**
  * The shader a layer's fill draws, which the projection keeps as the shader rather than the

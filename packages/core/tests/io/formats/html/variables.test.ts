@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bound, KIT, kit, named, THEME, values, VARIABLES } from '#core-tests/helpers/html/kit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
-import { variableUnit } from '@open-pencil/dom-css/export'
+import { SHADOW_CARRIER_ATTRIBUTE, variableUnit } from '@open-pencil/dom-css/export'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 describe('variables from custom properties', () => {
@@ -251,6 +251,36 @@ describe('variables from custom properties', () => {
       { cssText: ':root { --ring: #112233 } .dark { --ring: white }', variables: VARIABLES }
     )
     expect(bound(graph, named(graph, 'ring'), 'strokes/0/color')).toBe('ring')
+  })
+
+  test('bind a blended shadow its carrier draws, after the shadow of its own', async () => {
+    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE}="drop" style="position:absolute;inset:0;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
+    const { graph } = await readHTMLDocument(
+      `<div id="card" style="position:relative;width:9px;height:9px;box-shadow:0 1px 2px var(--edge)">${carrier}</div>`,
+      {
+        cssText: ':root { --edge: #112233; --shade: red } .dark { --edge: white; --shade: blue }',
+        variables: VARIABLES
+      }
+    )
+    const card = named(graph, 'card')
+    expect(card.effects.map((effect) => effect.blendMode)).toEqual([undefined, 'MULTIPLY'])
+    expect(bound(graph, card, 'effects/0/color')).toBe('edge')
+    expect(bound(graph, card, 'effects/1/color')).toBe('shade')
+  })
+
+  test('leave unbound a shadow a translucent carrier fades, as its variable holds the unfaded color', async () => {
+    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE}="drop" style="position:absolute;inset:0;opacity:0.5;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
+    const { graph } = await readHTMLDocument(
+      `<div id="card" style="position:relative;width:9px;height:9px;box-shadow:0 1px 2px var(--edge)">${carrier}</div>`,
+      {
+        cssText: ':root { --edge: #112233; --shade: red } .dark { --edge: white; --shade: blue }',
+        variables: VARIABLES
+      }
+    )
+    const card = named(graph, 'card')
+    expect(card.effects.map((effect) => effect.color.a)).toEqual([1, 0.5])
+    expect(bound(graph, card, 'effects/0/color')).toBe('edge')
+    expect(bound(graph, card, 'effects/1/color')).toBeUndefined()
   })
 
   test('bind one radius for four equal corners, and each corner when they differ', async () => {

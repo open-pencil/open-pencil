@@ -1,8 +1,9 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { claimName } from '#dom-css/export/storybook/names'
+import { isShadowCarrier } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
-import { compact } from 'es-toolkit/array'
+import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import { camelCase, kebabCase, upperFirst } from 'es-toolkit/string'
 
@@ -295,16 +296,15 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
   const native = node.part === 'root' && !reka
   // A trigger frame that holds no button is one, so Enter and Space open its overlay.
   const button = (native && uses.kind === 'button') || !!node.focusable
+  const [carriers, layers] = partition(node.children, isShadowCarrier)
+  const drawnCarriers = carriers.map((child) => templateNode(child, uses))
   // Where the design draws no header around the trigger, one of Reka's goes around it.
-  const content = node.children.map((child) =>
+  const content = layers.map((child) =>
     needsOwnHeader(child, uses.kind, uses.component.tree)
       ? accordionHeader([templateNode(child, uses)], uses)
       : templateNode(child, uses)
   )
-  const children = [
-    ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
-    ...itemText(node, uses.component, content, uses.reka)
-  ]
+  const shader = node.shader ? [shaderCanvas(node.shader, uses)] : []
   const tag = reka ?? (button ? 'button' : node.tag)
   // A layer with motion is a Motion element of its tag; one Reka draws keeps its part.
   const played =
@@ -320,12 +320,13 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
         ...(played ? [vue.spread(identifier(played.name))] : [])
       ],
       // A slot frame shows what the caller passes, or the design's content.
-      node.slot
-        ? [
-            ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
-            vue.element('slot', [vue.attribute('name', node.slot)], content)
-          ]
-        : children
+      [
+        ...shader,
+        ...drawnCarriers,
+        ...(node.slot
+          ? [vue.element('slot', [vue.attribute('name', node.slot)], content)]
+          : itemText(node, uses.component, content, uses.reka))
+      ]
     ),
     node.layerId,
     uses
