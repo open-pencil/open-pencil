@@ -42,18 +42,22 @@ function* openEditors(): Generator<MeasuringEditor> {
 }
 
 /**
- * The editors whose documents hold `node`: the one holding the layer itself, or, for a copy of it
- * as layout measures, every one holding a layer with its id, as a recovered copy beside its
- * original does, since the copy does not say which it came from.
+ * The editor whose document holds `node`: the one holding the layer itself, or, for a copy of it
+ * as layout measures, the one document holding a layer with its id. A copy whose id several open
+ * documents hold, as a recovered copy beside its original, has none: it does not say which it came
+ * from, and holding it in the wrong document's queue would lose it there.
  */
-function ownersOf(node: SceneNode): MeasuringEditor[] {
-  const byId: MeasuringEditor[] = []
+function ownerOf(node: SceneNode): MeasuringEditor | undefined {
+  let byId: MeasuringEditor | undefined
+  let shared = false
   for (const editor of openEditors()) {
     const own = editor.graph().getNode(node.id)
-    if (own === node) return [editor]
-    if (own) byId.push(editor)
+    if (own === node) return editor
+    if (!own) continue
+    shared ||= byId !== undefined
+    byId ??= editor
   }
-  return byId
+  return shared ? undefined : byId
 }
 
 /** A renderer that can measure text, from any open editor's canvas. */
@@ -67,24 +71,18 @@ function anyRenderer(): SkiaRenderer | null {
 
 /** The renderer measuring `node`: its own document's canvas, or another while it has none. */
 function rendererFor(node: SceneNode): SkiaRenderer | null {
-  return ownersOf(node)[0]?.renderer() ?? anyRenderer()
+  return ownerOf(node)?.renderer() ?? anyRenderer()
 }
 
 /**
- * Measures `node` in each document holding it, so whichever one a copy came from holds the text
- * until its fonts are ready and lays it out again; the others lay out a layer they hold anyway.
+ * Measures `node` in its document, which holds it until its fonts are ready; text no one open
+ * document holds is measured with any canvas and waits nowhere.
  */
-function measureInOwners(node: SceneNode, maxWidth?: number): ReturnType<TextMeasurer> {
-  const owners = ownersOf(node)
-  if (owners.length === 0) return anyRenderer()?.measureTextNode(node, maxWidth) ?? null
-  let size: ReturnType<TextMeasurer> | undefined
-  for (const owner of owners) {
-    const renderer = owner.renderer() ?? anyRenderer()
-    if (!renderer) continue
-    const measured = owner.measure(renderer, node, maxWidth)
-    size ??= measured
-  }
-  return size ?? null
+function measureInOwner(node: SceneNode, maxWidth?: number): ReturnType<TextMeasurer> {
+  const owner = ownerOf(node)
+  const renderer = owner?.renderer() ?? anyRenderer()
+  if (!renderer) return null
+  return owner ? owner.measure(renderer, node, maxWidth) : renderer.measureTextNode(node, maxWidth)
 }
 
 /** Layout measures text while any canvas can, and estimates it while none is open. */
@@ -92,7 +90,7 @@ function installMeasurersWhileACanvasCanMeasure() {
   const canMeasure = anyRenderer() !== null
   if (canMeasure && !uninstallMeasurers) {
     const uninstall = [
-      installTextMeasurer(measureInOwners),
+      installTextMeasurer(measureInOwner),
       installTextInkMeasurer((node) => {
         const renderer = rendererFor(node)
         return typeof renderer?.measureTextInk === 'function'
