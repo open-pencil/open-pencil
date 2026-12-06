@@ -1,0 +1,1 @@
+- Saving a `.fig` file from an older Figma no longer fails when an auto layout frame is set to space between, or uses another value the file's schema lacks (#2644).
