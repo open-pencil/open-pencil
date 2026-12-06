@@ -22,29 +22,9 @@ import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
 import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
+import { useNodePictureGraph, withGraphNodePictures, withoutTextEdit } from './state'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
-
-/**
- * Runs `fn` as an export or thumbnail sees the document: saved glyphs included, whatever is being
- * edited. Its bounds and its drawing both take the text as it is saved, so neither crops the other;
- * the edited text's picture is of its live layout, so it is dropped on the way in and out.
- */
-export function withoutTextEdit<T>(
-  r: Pick<SkiaRenderer, 'editingTextId' | 'invalidateNodePicture'>,
-  fn: () => T
-): T {
-  const editing = r.editingTextId
-  if (!editing) return fn()
-  r.editingTextId = null
-  r.invalidateNodePicture(editing)
-  try {
-    return fn()
-  } finally {
-    r.editingTextId = editing
-    r.invalidateNodePicture(editing)
-  }
-}
 
 export function renderSceneToCanvas(
   r: Pick<
@@ -55,6 +35,9 @@ export function renderSceneToCanvas(
     | 'nodePaths'
     | 'editingTextId'
     | 'invalidateNodePicture'
+    | 'images'
+    | 'nodePictures'
+    | 'nodePictureGraph'
     | 'documentColorSpace'
     | 'useDocumentColorSpace'
   >,
@@ -63,6 +46,7 @@ export function renderSceneToCanvas(
   pageId: string,
   overlays: RenderOverlays = {}
 ): void {
+  r.nodePaths.useGraph(graph)
   r.nodePaths.releaseUncached()
   const prevViewport = r.worldViewport
   const previewMode = r.viewportImageRendering
@@ -71,12 +55,14 @@ export function renderSceneToCanvas(
   r.viewportImageRendering = false
   r.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
   try {
-    withoutTextEdit(r, () => {
-      const pageNode = graph.getNode(pageId)
-      if (pageNode) {
-        for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
-      }
-    })
+    withGraphNodePictures(r, graph, () =>
+      withoutTextEdit(r, () => {
+        const pageNode = graph.getNode(pageId)
+        if (pageNode) {
+          for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
+        }
+      })
+    )
   } finally {
     r.worldViewport = prevViewport
     r.viewportImageRendering = previewMode
@@ -374,6 +360,8 @@ export function render(
     panY: r.panY,
     zoom: r.zoom
   })
+  r.nodePaths.useGraph(graph)
+  useNodePictureGraph(r, graph)
   r.syncFontGeneration()
   r.flushDecodedPreviews(graph)
   r.nodePaths.releaseUncached()
