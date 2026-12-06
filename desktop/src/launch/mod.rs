@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::{Emitter, Manager};
-use tauri_plugin_fs::FsExt;
+use tauri_plugin_fs::{FilePath, FsExt};
 
 #[derive(Clone, serde::Serialize)]
 pub struct PendingOpenFile {
@@ -20,9 +20,20 @@ pub struct PendingOpenFile {
     node: Option<String>,
     /// Which producer queued this entry: a `openpencil://` link (true) or a file
     /// association / argv path (false). The frontend cannot tell them apart from
-    /// the path alone — a canonicalized Windows path is verbatim (`\\?\C:\…`).
+    /// the path alone — a Windows association path can be verbatim (`\\?\C:\…`).
     #[serde(rename = "deepLink")]
     deep_link: bool,
+}
+
+impl PendingOpenFile {
+    fn associated_file(path: PathBuf) -> Self {
+        Self {
+            // Use the same path spelling as Tauri's Open dialog so the editor reuses its tab.
+            path: FilePath::Path(path).simplified().to_string(),
+            node: None,
+            deep_link: false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -92,11 +103,7 @@ pub fn queue_open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec
         .into_iter()
         .map(|path| {
             let _ = app.fs_scope().allow_file(&path);
-            PendingOpenFile {
-                path: path.to_string_lossy().into_owned(),
-                node: None,
-                deep_link: false,
-            }
+            PendingOpenFile::associated_file(path)
         })
         .collect::<Vec<_>>();
 
@@ -170,5 +177,71 @@ fn queue_rooms<R: tauri::Runtime>(app: &tauri::AppHandle<R>, rooms: Vec<String>)
     let _ = app.emit("open-room-links", ());
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn queues_associated_document_and_grants_the_file_to_the_webview() {
+        let tree = temp_tree::TempTree::new();
+        let design = tree.file("designs/design.fig");
+        let path = args::file_association_path(&design).expect("a design file");
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .manage(PendingOpen::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("build the mock desktop app");
+
+        queue_open_paths(app.handle(), vec![path.clone()]);
+
+        let pending = app.state::<PendingOpen>();
+        let files = pending.0.lock().expect("read the open queue");
+        assert_eq!(files.len(), 1);
+        assert!(!files[0].deep_link);
+        assert!(files[0].node.is_none());
+        assert_eq!(
+            std::path::Path::new(&files[0].path)
+                .canonicalize()
+                .expect("resolve the queued document"),
+            path
+        );
+        assert!(app.fs_scope().is_allowed(&design));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn associated_file_uses_the_picker_path_for_a_regular_windows_file() {
+        let tree = temp_tree::TempTree::new();
+        let picked = tree.file("designs/Same Design.fig");
+        let resolved = args::file_association_path(&picked).expect("a design file");
+        let verbatim = resolved.to_str().expect("a Unicode fixture path");
+        let ordinary = verbatim
+            .strip_prefix(r"\\?\")
+            .expect("a verbatim disk path");
+
+        let file = PendingOpenFile::associated_file(resolved.clone());
+
+        assert!(!file.deep_link);
+        assert!(file.node.is_none());
+        assert_eq!(file.path, ordinary);
+        assert_eq!(
+            std::fs::read(&file.path).expect("open the queued design"),
+            std::fs::read(resolved).expect("open the canonical design")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn associated_file_retains_the_prefix_when_the_path_needs_it() {
+        let folder = "a".repeat(240);
+        let path = format!(r"\\?\C:\{folder}\mockups\Long Design.fig");
+
+        let file = PendingOpenFile::associated_file(PathBuf::from(&path));
+
+        assert_eq!(file.path, path);
     }
 }
