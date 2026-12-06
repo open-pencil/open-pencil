@@ -48,6 +48,10 @@ import type {
 import * as Variables from './variables'
 import { normalizeVectorNetwork } from './vector-network'
 
+function indexedComponentId(node: SceneNode): string | null {
+  return node.type === 'INSTANCE' ? node.componentId : null
+}
+
 /** Scopes that graph methods check while a caller's callback runs; scopes nest. */
 type GraphScope =
   | 'preview'
@@ -495,6 +499,18 @@ export class SceneGraph {
   private unindexInstance(componentId: string, instanceId: string): void {
     this.instanceIndex.get(componentId)?.delete(instanceId)
   }
+  private reindexInstance(node: SceneNode, indexedBefore: string | null): void {
+    const indexedAfter = indexedComponentId(node)
+    if (indexedAfter === indexedBefore) {
+      return
+    }
+    if (indexedBefore) {
+      this.unindexInstance(indexedBefore, node.id)
+    }
+    if (indexedAfter) {
+      this.indexInstance(indexedAfter, node.id)
+    }
+  }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     this.nodes.set(node.id, node)
@@ -724,14 +740,7 @@ export class SceneGraph {
     // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
     const affectsLayout = Object.keys(changes).some((k) => LAYOUT_AFFECTING_KEYS.has(k))
     if (affectsLayout) this.absPosCache.clear()
-    if (
-      node.type === 'INSTANCE' &&
-      'componentId' in changes &&
-      changes.componentId !== node.componentId
-    ) {
-      if (node.componentId) this.unindexInstance(node.componentId, id)
-      if (changes.componentId) this.indexInstance(changes.componentId, id)
-    }
+    const indexedBefore = indexedComponentId(node)
     this.markEdited(node, Object.keys(changes))
     // Cache resets that change the node travel with the change, under the caller's own values,
     // so a layout put-back cannot drop their event.
@@ -753,6 +762,7 @@ export class SceneGraph {
     Object.assign(node, changes)
     this.followListBindings(node, changes)
     for (const key of absent) Reflect.deleteProperty(node, key)
+    this.reindexInstance(node, indexedBefore)
     this.sharedStyleIndex.didChange(node, restyled)
     this.publishNodeUpdate(id, changes)
   }
