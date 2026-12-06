@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SUPPORT_BANNER_DISMISSED_CLASS, SUPPORT_BANNER_STORAGE_KEY } from '#docs/support-banner.ts'
-import { useLocalStorage } from '@vueuse/core'
+import { useStorage } from '@vueuse/core'
 import { useData } from 'vitepress'
 import { computed } from 'vue'
 
@@ -15,7 +15,11 @@ const { localeIndex } = useData()
 const messages = computed(
   () => SITE_MESSAGES[localeIndex.value as keyof typeof SITE_MESSAGES] ?? SITE_MESSAGES.root
 )
-const dismissed = useLocalStorage(SUPPORT_BANNER_STORAGE_KEY, false, { initOnMounted: true })
+// Not `useLocalStorage`: it reads `window.localStorage` unguarded, which throws where the browser
+// blocks site storage. Without storage, closing still works for the page that is open.
+const dismissed = useStorage(SUPPORT_BANNER_STORAGE_KEY, false, undefined, {
+  initOnMounted: true
+})
 
 function dismiss() {
   dismissed.value = true
