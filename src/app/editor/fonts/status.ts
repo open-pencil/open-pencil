@@ -1,7 +1,7 @@
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { DocumentFontUses, fontManager, fontResolver } from '@open-pencil/core/text'
+import { DocumentFontUses, fontFaceDemand, fontManager, fontResolver } from '@open-pencil/core/text'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useLocale } from '@open-pencil/vue/i18n'
@@ -46,10 +46,25 @@ export function useDocumentFontStatus() {
     refresh()
   })
 
+  // A face on its way is not missing one: text the editor holds back until its fonts resolve,
+  // and faces the canvas is fetching, count once they settle, so loading a face flashes no
+  // warning that moves the canvas. The canvas's fetches report through `font:resolution-changed`.
+  onScopeDispose(fontManager.onNodesBlocked(refresh))
+  onScopeDispose(fontManager.onNodesUnblocked(refresh))
+  const held = (nodeId: string) => fontManager.isNodeBlocked(editor.graph, nodeId)
+  const fetching = ({ family, style }: { family: string; style: string }) =>
+    fontResolver.state(fontFaceDemand(family, style)).state === 'loading'
+
   const { locale } = useLocale()
   const status = computed(() => {
     void revision.value
-    return uses.status(fontManager, locale.value)
+    const all = uses.status(fontManager, locale.value)
+    const issues = all.issues.flatMap((issue) => {
+      if (fetching(issue)) return []
+      const nodeIds = issue.nodeIds.filter((nodeId) => !held(nodeId))
+      return nodeIds.length > 0 ? [{ ...issue, nodeIds }] : []
+    })
+    return { ...all, faithful: issues.length === 0, issues }
   })
 
   async function retry() {
