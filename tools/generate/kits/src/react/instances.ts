@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import type { Plugin } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 
 import type { InstanceAttributes } from './instance'
 
@@ -20,14 +20,16 @@ export function kitInstancesPlugin(options: {
   instances: string
   attributes: InstanceAttributes
 }): Plugin {
-  const byPath = new Map(Object.entries(options.modules).map(([name, path]) => [path, name]))
+  const byPath = new Map(
+    Object.entries(options.modules).map(([name, path]) => [normalizePath(path), name])
+  )
   return {
     name: 'open-pencil:kit-instances',
     enforce: 'pre',
     async resolveId(id, importer, resolveOptions) {
       if (!importer || importer.startsWith(PREFIX)) return undefined
       const resolved = await this.resolve(id, importer, { ...resolveOptions, skipSelf: true })
-      const name = resolved ? byPath.get(resolved.id) : undefined
+      const name = resolved ? byPath.get(normalizePath(resolved.id)) : undefined
       return name && options.exports[name]?.length ? `${PREFIX}${name}` : undefined
     },
     load(id) {
