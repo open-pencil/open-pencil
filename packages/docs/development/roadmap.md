@@ -9,6 +9,10 @@ OpenPencil is moving toward production-grade Figma compatibility while keeping d
 
 It is also the first building block of a larger open-source platform for building products with agents, from the first design through code and deployment to the data that decides what to change next. [What I’ve been building this year](https://dannote.net/writing/what-ive-been-building-this-year/) explains how the pieces fit together.
 
+::: info
+OpenPencil moves fast, so parts of this page may be out of date. The [changelog](https://github.com/open-pencil/open-pencil/blob/master/CHANGELOG.md) and [releases](https://github.com/open-pencil/open-pencil/releases) show what has shipped.
+:::
+
 ## Current focus
 
 - Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering.
