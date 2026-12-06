@@ -1,6 +1,9 @@
 import type { ChatTransport, UIMessage } from 'ai'
 
-/** The history a new request sends: partial tool activity stays in history, unpaired calls do not. */
+/**
+ * The history a new request sends: partial tool activity stays in history, unpaired calls do not.
+ * A call the person answered is paired by the answer, as the agent runs it or reports the denial.
+ */
 export function requestMessages(messages: UIMessage[]): UIMessage[] {
   return messages
     .map((message) => ({
@@ -10,7 +13,8 @@ export function requestMessages(messages: UIMessage[]): UIMessage[] {
           !('toolCallId' in part) ||
           part.state === 'output-available' ||
           part.state === 'output-error' ||
-          part.state === 'output-denied'
+          part.state === 'output-denied' ||
+          part.state === 'approval-responded'
       )
     }))
     .filter((message) => message.parts.length > 0)

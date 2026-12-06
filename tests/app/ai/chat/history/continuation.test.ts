@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import type { UIMessage } from 'ai'
 
-import { resumableTransport } from '@/app/ai/chat/history/continuation'
+import { requestMessages, resumableTransport } from '@/app/ai/chat/history/continuation'
 
 test('continuation omits unfinished tool calls without altering the saved transcript', async () => {
   const messages: UIMessage[] = [
@@ -46,4 +46,34 @@ test('continuation omits unfinished tool calls without altering the saved transc
   expect(
     sent[0]?.parts.some((part) => 'toolCallId' in part && part.toolCallId === 'finished')
   ).toBe(true)
+})
+
+test('an answered tool call goes with the request, and one still waiting does not', () => {
+  const sent = requestMessages([
+    {
+      id: 'reply',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'dynamic-tool',
+          toolName: 'mcp__linear__search',
+          toolCallId: 'answered',
+          state: 'approval-responded',
+          input: {},
+          approval: { id: 'a', approved: true }
+        },
+        {
+          type: 'dynamic-tool',
+          toolName: 'mcp__linear__search',
+          toolCallId: 'waiting',
+          state: 'approval-requested',
+          input: {},
+          approval: { id: 'b' }
+        }
+      ]
+    }
+  ])
+  expect(sent[0]?.parts.map((part) => ('toolCallId' in part ? part.toolCallId : null))).toEqual([
+    'answered'
+  ])
 })

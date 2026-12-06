@@ -11,7 +11,15 @@ export async function injectMockChatTransport(page: Page): Promise<void> {
       async sendMessages({
         messages
       }: {
-        messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }>
+        messages: Array<{
+          role: string
+          parts: Array<{
+            type: string
+            text?: string
+            state?: string
+            approval?: { approved?: boolean }
+          }>
+        }>
       }) {
         const lastUser = [...messages].reverse().find((message) => message.role === 'user')
         const text = lastUser?.parts?.find((part) => part.type === 'text')?.text ?? ''
@@ -24,6 +32,51 @@ export async function injectMockChatTransport(page: Page): Promise<void> {
         const table = normalized.includes('markdown table')
         const multipleParts = normalized.includes('multiple parts')
         const reasoning = normalized.includes('reasoning')
+
+        // Asks to call an outside MCP tool, as the built-in agent does, and once the person
+        // answered, reports the call's result or its denial.
+        if (normalized.includes('outside tool')) {
+          const last = messages.at(-1)
+          const answered =
+            last?.role === 'assistant'
+              ? last.parts.find((part) => part.state === 'approval-responded')
+              : undefined
+          return new ReadableStream({
+            start(controller) {
+              const toolCallId = 'call-outside'
+              controller.enqueue({ type: 'start', messageId })
+              if (!answered) {
+                controller.enqueue({
+                  type: 'tool-input-available',
+                  toolCallId,
+                  toolName: 'mcp__linear__create_issue',
+                  input: { title: 'Pricing page overflows on mobile' },
+                  dynamic: true
+                })
+                controller.enqueue({
+                  type: 'tool-approval-request',
+                  approvalId: 'approval-outside',
+                  toolCallId
+                })
+                controller.enqueue({ type: 'finish', finishReason: 'tool-calls' })
+                controller.close()
+                return
+              }
+              if (answered.approval?.approved) {
+                controller.enqueue({
+                  type: 'tool-output-available',
+                  toolCallId,
+                  output: { content: [{ type: 'text', text: 'Created DES-12' }] },
+                  dynamic: true
+                })
+                enqueueText(controller, 'Filed DES-12.')
+              } else {
+                controller.enqueue({ type: 'tool-output-denied', toolCallId })
+                enqueueText(controller, 'I did not file it.')
+              }
+            }
+          })
+        }
 
         if (normalized.includes('expired key')) {
           return new ReadableStream({

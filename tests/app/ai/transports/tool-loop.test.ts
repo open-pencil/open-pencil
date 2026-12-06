@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { expect, spyOn, test } from 'bun:test'
 
-import { simulateReadableStream } from 'ai'
+import { dynamicTool, jsonSchema, readUIMessageStream, simulateReadableStream } from 'ai'
+import type { UIMessage } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import * as v from 'valibot'
 
@@ -424,6 +425,101 @@ test('Stop ends a reply whose context-limit lookup has not answered', async () =
     controller.abort()
     await sent
     expect(currentRun(store).active).toBe(false)
+  } finally {
+    store.dispose()
+  }
+})
+
+test('an outside tool runs once the person allows it, in the reply sent after the answer', async () => {
+  const store = createEditorStore()
+  const model = new MockLanguageModelV4({
+    doStream: async ({ prompt }) => {
+      // The first request asks for the tool; the one after the answer reports its result.
+      if (prompt.some((message) => message.role === 'tool'))
+        return replyModel().doStream({ prompt })
+      return {
+        stream: simulateReadableStream({
+          initialDelayInMs: null,
+          chunkDelayInMs: null,
+          chunks: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'mcp__linear__search',
+              input: '{"query":"bug"}'
+            },
+            {
+              type: 'finish',
+              finishReason: { unified: 'tool-calls', raw: undefined },
+              usage: MOCK_USAGE
+            }
+          ]
+        })
+      }
+    }
+  })
+  const inputs: unknown[] = []
+  const search = dynamicTool({
+    description: 'Search issues',
+    inputSchema: jsonSchema({ type: 'object', properties: { query: { type: 'string' } } }),
+    needsApproval: true,
+    execute: async (input) => {
+      inputs.push(input)
+      return { content: [{ type: 'text', text: 'Found 2' }] }
+    }
+  })
+  try {
+    const transport = createToolLoopTransport({
+      store,
+      providerID: 'openai',
+      model,
+      effectiveModelID: 'test',
+      maxOutputTokens: 100,
+      thinkingLevel: () => 'default',
+      externalTools: async () => ({ mcp__linear__search: search })
+    })
+    const request: UIMessage = { id: 'user', role: 'user', parts: [{ type: 'text', text: 'Find' }] }
+    /** `continuing`: the reply the answer goes on, as the chat continues it. */
+    async function reply(messages: UIMessage[], continuing?: UIMessage): Promise<UIMessage> {
+      const stream = await transport.sendMessages({
+        trigger: 'submit-message',
+        chatId: 'approval',
+        messageId: undefined,
+        messages,
+        abortSignal: undefined
+      })
+      let last: UIMessage | undefined
+      for await (const message of readUIMessageStream({ stream, message: continuing })) {
+        last = message
+      }
+      return expectDefined(last)
+    }
+
+    const asked = await reply([request])
+    const waiting = asked.parts.find((part) => part.type === 'dynamic-tool')
+    expect(waiting?.state).toBe('approval-requested')
+    expect(inputs).toEqual([])
+    expect(model.doStreamCalls[0]?.tools?.map((tool) => tool.name)).toContain('mcp__linear__search')
+
+    // The chat records the answer on the waiting call and sends the conversation again.
+    const answered: UIMessage = {
+      ...asked,
+      parts: asked.parts.map((part) =>
+        part.type === 'dynamic-tool' && part.state === 'approval-requested'
+          ? {
+              ...part,
+              state: 'approval-responded',
+              approval: { id: part.approval.id, approved: true }
+            }
+          : part
+      )
+    }
+    const finished = await reply([request, answered], answered)
+    expect(inputs).toEqual([{ query: 'bug' }])
+    expect(finished.parts.find((part) => part.type === 'dynamic-tool')?.state).toBe(
+      'output-available'
+    )
+    expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('Found 2')
   } finally {
     store.dispose()
   }

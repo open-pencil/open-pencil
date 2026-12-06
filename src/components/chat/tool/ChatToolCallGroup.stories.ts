@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { ref } from 'vue'
+import { provide, ref } from 'vue'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 
 import ChatToolCallGroup from './ChatToolCallGroup.vue'
+import { CHAT_TOOL_APPROVAL } from './context'
 
 const PREVIEW_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAYAAAACRf2iAAAAgElEQVR42u3boQ0AIAxE0e5Kwv4VCBRMQCqbkCf+Avf0Ra591FcYAQAAAQAgAAAEAIAAAKgaM/UIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAActIDIAAABACAAAAQgH+7S7Yd8vOtmqgAAAAASUVORK5CYII='
@@ -158,3 +159,63 @@ export const RunningCalls: Story = {
     }
   }
 }
+
+const waiting = part({
+  type: 'dynamic-tool',
+  toolName: 'mcp__linear__create_issue',
+  toolCallId: 'approval',
+  state: 'approval-requested',
+  input: { title: 'Pricing page overflows on mobile', team: 'Design' },
+  approval: { id: 'approval-1' }
+})
+
+const denied = part({
+  type: 'dynamic-tool',
+  toolName: 'mcp__linear__create_issue',
+  toolCallId: 'denied',
+  state: 'output-denied',
+  input: { title: 'Pricing page overflows on mobile', team: 'Design' },
+  approval: { id: 'approval-2', approved: false }
+})
+
+/** A call to an outside MCP tool waits for the person, with what it would send open. */
+export const WaitingForApproval: Story = {
+  render: () => ({
+    components: { ChatToolCallGroup },
+    setup() {
+      provide(CHAT_TOOL_APPROVAL, { answerable: () => true, answer: () => undefined })
+      return { parts: [described, waiting] }
+    },
+    template: '<div class="w-80"><ChatToolCallGroup :parts="parts" /></div>'
+  })
+}
+
+/** Answering a waiting call records the answer, and the call no longer asks. */
+export const AnsweringApproval: Story = {
+  render: () => ({
+    components: { ChatToolCallGroup },
+    setup() {
+      const answered = ref<string | null>(null)
+      provide(CHAT_TOOL_APPROVAL, {
+        answerable: () => answered.value === null,
+        answer: (id, approved) => {
+          answered.value = `${id}: ${approved ? 'allowed' : 'denied'}`
+        }
+      })
+      return { parts: [described, waiting], answered }
+    },
+    template: `<div class="w-80 space-y-2">
+      <ChatToolCallGroup :parts="parts" />
+      <p v-if="answered">{{ answered }}</p>
+    </div>`
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Allow this tool call?')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Allow' }))
+    await expect(canvas.getByText('approval-1: allowed')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Allow' })).toBeNull()
+  }
+}
+
+export const Denied: Story = { args: { parts: [denied] } }
