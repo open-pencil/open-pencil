@@ -1,0 +1,1 @@
+- HTML import keeps a heading with balanced text (`text-wrap: balance`) as wide as its longest line, not its whole box (#2695).

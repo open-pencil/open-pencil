@@ -5,16 +5,19 @@ import type { Ref } from 'vue'
 
 import type { AIProviderID } from '@open-pencil/core/constants'
 
-import { refreshAIProviderStatus } from '@/app/ai/chat/storage'
+import { apiKeyStatus, refreshAIProviderStatus } from '@/app/ai/chat/storage'
 import {
   canRemoveModelProfile,
   createModelProfileDraft,
+  designModelConnection,
   modelConnectionUsageCount,
   modelProfile,
   removeModelProfile,
   saveModelProfileDraft,
   setModelConnectionAPIKey
 } from '@/app/ai/models'
+import { takeOverDesignAgent } from '@/app/ai/models/settings/assignments'
+import { useModelConnectionStates } from '@/app/ai/models/settings/status'
 import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 
@@ -29,6 +32,23 @@ interface ProfileEditorOptions {
 
 export function useModelProfileEditor({ profileId, keyInput, labels: ai }: ProfileEditorOptions) {
   const draft = reactive(createModelProfileDraft(profileId))
+  // The Design agent's connection as the model list reads it: an agent must be installed and
+  // signed in, a key-based model must have its key.
+  const designCredential = computed(() => {
+    const connection = designModelConnection.value
+    return connection ? { [connection.id]: apiKeyStatus.value } : {}
+  })
+  const connectionStates = useModelConnectionStates(designCredential)
+  /** Whether the Design agent's model, as assigned now, can run. */
+  async function designRuns(): Promise<boolean> {
+    // The key status describes the Design agent's connection, which a takeover changes.
+    await refreshAIProviderStatus()
+    await connectionStates.refresh()
+    const connection = designModelConnection.value
+    if (!connection) return false
+    const state = connectionStates.connectionState(connection.id, connection.providerID)
+    return state === 'connected' || state === 'installed'
+  }
 
   const selection = useProfileModelSelection(draft, ai)
   const {
@@ -117,6 +137,8 @@ export function useModelProfileEditor({ profileId, keyInput, labels: ai }: Profi
         await refreshAIProviderStatus()
         keyInput.value = ''
       }
+      // An editor opened to add a model stays one through a retried save, which already has an id.
+      if (!profileId) await takeOverDesignAgent(profile, designRuns)
       saveResult.value = 'saved'
       return 'saved'
     } catch (reason) {
