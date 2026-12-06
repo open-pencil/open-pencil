@@ -12,7 +12,7 @@ function sanitizeZipEntryName(name: string): string {
     })
     .join('')
   const flat = withoutControl
-    .replace(/[/\\]+/g, '_') // path separators
+    .replace(/[/\\<>:"|?*]+/g, '_') // separators and punctuation Windows filenames exclude
     .replace(/\.{2,}/g, '_') // parent-dir refs / repeated dots
     .replace(/^[.\s]+/, '') // leading dots / whitespace
     .trim()
@@ -24,17 +24,19 @@ function sanitizeZipEntryName(name: string): string {
  * and on added to names already taken, such as two layers both producing "Frame@1x.png".
  */
 export function createZipEntryNamer(): (fileName: string) => string {
+  // Reserve names without regard to case so archives extract on case-insensitive filesystems.
   const used = new Set<string>()
+  const isUsed = (name: string) => used.has(name.toLowerCase())
   return (fileName) => {
     let name = sanitizeZipEntryName(fileName)
-    if (used.has(name)) {
+    if (isUsed(name)) {
       const tail = extname(name)
       const stem = name.slice(0, name.length - tail.length)
       let i = 2
-      while (used.has(`${stem} (${i})${tail}`)) i++
+      while (isUsed(`${stem} (${i})${tail}`)) i++
       name = `${stem} (${i})${tail}`
     }
-    used.add(name)
+    used.add(name.toLowerCase())
     return name
   }
 }
