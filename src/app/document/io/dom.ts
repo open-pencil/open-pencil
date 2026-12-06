@@ -5,6 +5,7 @@ import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
 import { remoteFileTitle } from '@open-pencil/core/io/remote'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import { errorMessage } from '@open-pencil/std/errors'
+import { untilAborted } from '@open-pencil/std/timing'
 import { messageStores } from '@open-pencil/vue/i18n'
 import { nextFrame } from '@open-pencil/vue/shared/frame'
 
@@ -28,6 +29,8 @@ type DOMImportOptions = {
   /** The web page the file is, whose address its links resolve against and whose title it takes. */
   webPage?: OpenedWebPage
   preparation?: EditorPreparationHandle
+  beforeReplace?: () => void
+  setName?: (name: string) => void
 }
 
 type DOMTextImportOptions = {
@@ -37,6 +40,8 @@ type DOMTextImportOptions = {
   baseURL?: string
   /** The window a web page is laid out in. */
   viewport?: DesignViewport
+  beforeReplace?: () => void
+  setName?: (name: string) => void
 }
 
 /**
@@ -50,8 +55,12 @@ async function renderedPage(
 ): Promise<RenderedWebPage | null> {
   load.update({ phase: 'rendering-page', detail: webPage.title })
   try {
-    const { renderWebPage } = await import('@/app/document/io/url/render/page')
-    const viewport = webPage.viewport ?? (await loadHTMLImporter()).HTML_IMPORT_VIEWPORT
+    const { renderWebPage } = await untilAborted(
+      import('@/app/document/io/url/render/page'),
+      load.signal
+    )
+    const viewport =
+      webPage.viewport ?? (await untilAborted(loadHTMLImporter(), load.signal)).HTML_IMPORT_VIEWPORT
     return await renderWebPage(webPage.url, viewport, load.signal)
   } catch {
     load.signal.throwIfAborted()
@@ -75,7 +84,7 @@ async function pageSource(
   }
   if (webPage?.rendersOnly) throw new Error(messageStores.files.get().openURLRenderRefused)
   return {
-    html: await file.text(),
+    html: await untilAborted(file.text(), load.signal),
     title: webPage?.title ?? documentNameFor(file),
     url: webPage?.url
   }
@@ -98,14 +107,14 @@ export function createDOMOpenActions({
     options: DOMTextImportOptions,
     load: ReturnType<EditorPreparationController['begin']>
   ) {
-    await nextFrame()
+    await untilAborted(nextFrame(), load.signal)
     const pageName = htmlImportPageName(options.documentName)
     const {
       HTML_IMPORT_VIEWPORT,
       loadPageFontFaces,
       sceneGraphFromStyledHTML,
       browserHTMLToDesignDocument
-    } = await loadHTMLImporter()
+    } = await untilAborted(loadHTMLImporter(), load.signal)
     const { baseURL, viewport = HTML_IMPORT_VIEWPORT } = options
     const webPage = baseURL !== undefined
     // A web page counts the files it loads as it lays out: its stylesheets, pictures, and fonts.
@@ -133,25 +142,29 @@ export function createDOMOpenActions({
     counting = false
     load.update({ phase: 'layout', detail: pageName })
     const matcher = importIconMatcher(editor, load.signal)
-    const graph = await sceneGraphFromStyledHTML(styled, {
-      pageName,
-      pageFamilies,
-      // A web page sits in a frame the size of the window it was laid out in; a file's HTML,
-      // often a snippet, stays loose layers.
-      pageWindow: webPage ? viewport : undefined,
-      // Asked only when the page draws SVG it does not name, which the index may be loading for.
-      matchIcon:
-        matcher &&
-        ((svgs) => {
-          load.update({ phase: 'naming-icons', detail: pageName })
-          return matcher(svgs)
-        })
-    })
-    await nextFrame()
-    await applyImportedDocument(editor, graph, load)
+    const graph = await untilAborted(
+      sceneGraphFromStyledHTML(styled, {
+        pageName,
+        pageFamilies,
+        // A web page sits in a frame the size of the window it was laid out in; a file's HTML,
+        // often a snippet, stays loose layers.
+        pageWindow: webPage ? viewport : undefined,
+        // Asked only when the page draws SVG it does not name, which the index may be loading for.
+        matchIcon:
+          matcher &&
+          ((svgs) => {
+            load.update({ phase: 'naming-icons', detail: pageName })
+            return matcher(svgs)
+          })
+      }),
+      load.signal
+    )
+    await untilAborted(nextFrame(), load.signal)
+    await applyImportedDocument(editor, graph, load, { beforeReplace: options.beforeReplace })
     // Into a reused tab too, the document opens with the panels its kind starts with.
     state.showUI = resolveEditorProfile(editor.state).panelsOpen
-    state.documentName = pageName
+    if (options.setName) options.setName(pageName)
+    else state.documentName = pageName
     // A later open supersedes this one while it waits for a hidden tab to be shown.
     await fitCurrentPageToViewport(load.signal)
     load.signal.throwIfAborted()
@@ -205,7 +218,9 @@ export function createDOMOpenActions({
           cssText: options.cssText,
           documentName: page.title,
           baseURL: page.url,
-          viewport: options.webPage?.viewport
+          viewport: options.webPage?.viewport,
+          beforeReplace: options.beforeReplace,
+          setName: options.setName
         },
         load
       )

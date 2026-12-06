@@ -34,6 +34,25 @@ test('repainting and selection do not dirty a document; content mutations do', (
   }
 })
 
+test('opening a graph is not an edit, but a variable collection added after it is', () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    editor.replaceGraph(new SceneGraph())
+    editor.undo.clear()
+    expect(changes.hasUnsavedDocumentEdits()).toBe(false)
+
+    editor.recordEdit({ label: 'Add collection' }, () => editor.graph.createCollection('Tokens'))
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    expect(changes.hasUnsavedDocumentEdits()).toBe(true)
+    editor.undo.undo()
+    expect(changes.hasUnsavedDocumentEdits()).toBe(false)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
 test('saving an earlier revision cannot clear edits made while exporting or picking a file', () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)

@@ -96,6 +96,7 @@ export function createDocumentIOActions(
     openDOMFile,
     importDOMText,
     hasUnsavedChanges: sourceActions.hasUnsavedChanges,
+    hasUnsavedDocumentEdits: sourceActions.hasUnsavedDocumentEdits,
     markDocumentSaved: () => sourceActions.markDocumentSaved(),
     markDocumentChanged: sourceActions.markDocumentChanged,
     adoptChanges: sourceActions.adoptChanges,

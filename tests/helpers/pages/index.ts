@@ -20,6 +20,11 @@ export function currentPageName(page: Page): Promise<string | undefined> {
   })
 }
 
+/** Probe: the identity of the page being shown. */
+export function currentPageId(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => window.openPencil?.getStore?.().state.currentPageId)
+}
+
 /** Driver: open a page from the Pages panel, as a user would. */
 export async function visitPage(page: Page, name: string): Promise<void> {
   // Exact text, so "Chapter 1" does not also match "Chapter 10".
