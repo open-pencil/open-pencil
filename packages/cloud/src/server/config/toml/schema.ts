@@ -149,6 +149,7 @@ export const cloudDeploymentConfigSchema = v.strictObject({
       v.strictObject({
         enabled: v.optional(v.boolean(), false),
         sign_up: v.optional(v.boolean(), true),
+        listed: v.optional(v.boolean(), true),
         minimum_password_length: v.optional(
           v.pipe(v.number(), v.integer(), v.minValue(8), v.maxValue(128)),
           8
@@ -164,6 +165,7 @@ export const cloudDeploymentConfigSchema = v.strictObject({
       {
         enabled: false,
         sign_up: true,
+        listed: true,
         minimum_password_length: 8,
         maximum_password_length: 128,
         verification_link_lifetime_minutes: 60,
