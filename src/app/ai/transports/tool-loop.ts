@@ -63,7 +63,7 @@ export type ToolLoopTransportOptions = {
    * Tools from outside MCP connections, read for each message. Each call waits for the person to
    * allow it, and the chat sends the reply on once every call in the step is answered.
    */
-  externalTools?: () => Promise<ToolSet>
+  externalTools?: (signal?: AbortSignal) => Promise<ToolSet>
 }
 
 function callSettings(
@@ -117,9 +117,9 @@ export function createToolLoopTransport({
   // and which keeps those offered before for validating history; OpenPencil's keep their names.
   const ownNames = new Set(Object.keys(tools))
   let externalNames: string[] = []
-  async function loadExternalTools(): Promise<void> {
+  async function loadExternalTools(signal?: AbortSignal): Promise<void> {
     if (!externalTools) return
-    const loaded = await externalTools()
+    const loaded = await externalTools(signal)
     externalNames = Object.keys(loaded).filter((name) => !ownNames.has(name))
     for (const name of externalNames) tools[name] = loaded[name]
   }
@@ -240,7 +240,7 @@ export function createToolLoopTransport({
       lastStep = null
       firstRequestTokens = undefined
       await stepCompaction.begin(options.messages, options.abortSignal)
-      await Promise.all([skills.refresh(), loadExternalTools()])
+      await Promise.all([skills.refresh(), loadExternalTools(options.abortSignal)])
       offeredSkills = modelSkills()
       const catalog = skillCatalog(offeredSkills)
       instructions = catalog ? `${designPrompt}\n\n${catalog}` : designPrompt

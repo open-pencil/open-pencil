@@ -77,3 +77,26 @@ test('an answered tool call goes with the request, and one still waiting does no
     'answered'
   ])
 })
+
+test('a call answered in an earlier reply stays out, as the message after it passed it over', () => {
+  const answered = {
+    id: 'reply',
+    role: 'assistant' as const,
+    parts: [
+      { type: 'text' as const, text: 'Searching' },
+      {
+        type: 'dynamic-tool' as const,
+        toolName: 'mcp__linear__search',
+        toolCallId: 'answered',
+        state: 'approval-responded' as const,
+        input: {},
+        approval: { id: 'a', approved: true }
+      }
+    ]
+  }
+  const sent = requestMessages([
+    answered,
+    { id: 'next', role: 'user', parts: [{ type: 'text', text: 'Never mind' }] }
+  ])
+  expect(sent[0]?.parts.map((part) => part.type)).toEqual(['text'])
+})

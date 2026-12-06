@@ -93,15 +93,18 @@ export function recordTurn(
 /**
  * Records a reply's turn from its run once the run's last edit landed, so an edit a stopped
  * reply's tool finishes afterwards still belongs to it. Returns what the reply's message
- * keeps: its edits, those undone already, and those the run told the model about.
+ * keeps: its edits, those undone already, and those the run told the model about. A reply that
+ * went on after the person answered its tool calls `continues` the edits its earlier runs made.
  */
 export async function recordReplyTurn(
   messageId: string,
-  store: EditorStore
+  store: EditorStore,
+  { continues = false }: { continues?: boolean } = {}
 ): Promise<ReplyUndo | null> {
   const run = currentRun(store)
   await run.settled()
-  recordTurn(messageId, store, run.undoCalls)
+  const earlier = continues ? (turns.get(messageId)?.calls ?? []) : []
+  recordTurn(messageId, store, [...earlier, ...run.undoCalls])
   const turn = turns.get(messageId)
   if (!turn) return null
   return {

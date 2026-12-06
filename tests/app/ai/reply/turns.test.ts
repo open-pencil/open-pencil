@@ -5,6 +5,7 @@ import type { ToolExecutionOptions, UIMessage } from 'ai'
 import { effectScope, ref, shallowRef, toRaw, type EffectScope } from 'vue'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { UNDONE_CALLS_CONTEXT_MARKER } from '@/app/ai/chat/context'
 import { snapshotMessages } from '@/app/ai/chat/history/messages'
@@ -109,13 +110,14 @@ function fakeChat(nodeId: string, finish?: (tools: Tools) => Promise<unknown>) {
       chat.messages = chat.messages.slice(0, target.role === 'assistant' ? index : index + 1)
       await chat.reply()
     },
+    addToolApprovalResponse: async () => undefined,
     stop: async () => undefined
   }
   return chat
 }
 
 function submission(
-  chat: ReturnType<typeof fakeChat>,
+  chat: ChatInstance,
   ensureChat: () => Promise<ChatInstance | null> = async () => chat,
   current = shallowRef<ChatInstance | null>(chat)
 ) {
@@ -462,4 +464,133 @@ test('an undo the agent heard about while it worked is not reported again', asyn
 
   await actions.submit(send('Next'))
   expect(lastRequest(chat)).not.toContain(UNDONE_CALLS_CONTEXT_MARKER)
+})
+
+/**
+ * A chat whose reply resizes `nodeId`, then waits for the person to allow an outside tool call.
+ * Answering marks the call; sending with no message goes on with the same reply, as Chat does
+ * after approvals, in a run of its own that resizes the node again.
+ */
+function approvalChat(nodeId: string) {
+  const tools = createAITools(store)
+  // Shallow, so the fake's copies hold plain parts.
+  const messages = shallowRef<UIMessage[]>([])
+  const resize = async (width: number, id: string) => {
+    startRun(store, 10)
+    await tools.update_node.execute?.({ id: nodeId, width, height: 60 }, call(id))
+  }
+  const chat = {
+    status: 'ready' as const,
+    get messages(): UIMessage[] {
+      return messages.value
+    },
+    set messages(value: UIMessage[]) {
+      messages.value = value
+    },
+    async sendMessage(message?: { messageId?: string; text?: string }) {
+      if (!message) {
+        await resize(300, 'after')
+        const [reply, ...rest] = chat.messages.toReversed()
+        if (!reply) return
+        chat.messages = [
+          ...rest.toReversed(),
+          { ...reply, parts: [...reply.parts, { type: 'text', text: 'Done' }] }
+        ]
+        return
+      }
+      chat.messages = [
+        ...chat.messages,
+        { id: 'request', role: 'user', parts: [{ type: 'text', text: message.text ?? '' }] }
+      ]
+      await resize(200, 'before')
+      chat.messages = [
+        ...chat.messages,
+        {
+          id: 'reply',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'dynamic-tool',
+              toolName: 'mcp__linear__search',
+              toolCallId: 'search',
+              state: 'approval-requested',
+              input: {},
+              approval: { id: 'approval' }
+            }
+          ]
+        }
+      ]
+    },
+    async addToolApprovalResponse({ id, approved }: { id: string; approved: boolean }) {
+      chat.messages = chat.messages.map((message) => ({
+        ...message,
+        parts: message.parts.map((part) =>
+          'approval' in part && part.approval?.id === id && part.state === 'approval-requested'
+            ? { ...part, state: 'approval-responded' as const, approval: { id, approved } }
+            : part
+        )
+      }))
+    },
+    regenerate: async () => undefined,
+    stop: async () => undefined
+  }
+  return chat
+}
+
+test('edits made after the person allows a tool call belong to the same reply', async () => {
+  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
+    name: 'Card',
+    width: 100,
+    height: 60
+  })
+  const chat = approvalChat(card.id)
+  const actions = submission(chat)
+  await actions.submit({ modelText: 'Find it', displayText: 'Find it', images: [], nodes: [] })
+  expect(turnEdits('reply')?.count).toBe(1)
+
+  await actions.answer('approval', true)
+  expect(width(card.id)).toBe(300)
+  expect(turnEdits('reply')?.count).toBe(2)
+  const reply = expectDefined(chat.messages.at(-1))
+  expect(undoOf(reply)?.edits.map((edit) => edit.toolCallId)).toEqual(['before', 'after'])
+
+  expect(revertTurn('reply')).toBe(true)
+  expect(width(card.id)).toBe(100)
+})
+
+test('answering a reopened conversation’s waiting call makes its chat and goes on', async () => {
+  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
+    name: 'Card',
+    width: 100,
+    height: 60
+  })
+  const chat = approvalChat(card.id)
+  await chat.sendMessage({ text: 'Find it' })
+  endRun(store)
+  // Restored history has no live chat until something needs one.
+  const current = shallowRef<ChatInstance | null>(null)
+  const actions = submission(chat, async () => chat, current)
+
+  await actions.answer('approval', true)
+  expect(current.value).toBe(chat)
+  expect(width(card.id)).toBe(300)
+})
+
+test('an answer for a call the conversation has moved past is not sent', async () => {
+  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
+    name: 'Card',
+    width: 100,
+    height: 60
+  })
+  const chat = approvalChat(card.id)
+  await chat.sendMessage({ text: 'Find it' })
+  endRun(store)
+  chat.messages = [
+    ...chat.messages,
+    { id: 'later', role: 'user', parts: [{ type: 'text', text: 'Never mind' }] }
+  ]
+  const actions = submission(chat)
+
+  await actions.answer('approval', true)
+  expect(width(card.id)).toBe(200)
 })

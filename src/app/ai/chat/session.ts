@@ -1,5 +1,4 @@
 import { Chat } from '@ai-sdk/vue'
-import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
 import type { ChatTransport, FinishReason, UIMessage } from 'ai'
 import { ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
@@ -366,7 +365,7 @@ export function createChatSessionManager({
       diagnosticContext,
       recorder: runRecorder,
       yieldWhen: queue.hasSteeringMessage,
-      externalTools: () => mcpTools.tools()
+      externalTools: (signal) => mcpTools.tools(signal)
     })
   }
 
@@ -418,8 +417,6 @@ export function createChatSessionManager({
           reconnectToStream: (options) => transport.reconnectToStream(options)
         },
         messages,
-        // A reply that stopped for the person to allow a tool call goes on once they answer.
-        sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
         onError: (error) => {
           const reportedError = activeProviderError ?? error
           const diagnosedError = activeAgentError ?? reportedError
@@ -449,11 +446,12 @@ export function createChatSessionManager({
             void settleEndedReply(created, store, event.message.id, event.isAbort)
           }
           noteReplyEnded(store, event)
-          const waiting = event.isError ? undefined : pendingApprovals(event.message)[0]
           // A reply stopped by the person, or cut off with its connection, ends unannounced.
+          if (event.isAbort || event.isDisconnect) return
+          const waiting = event.isError ? undefined : pendingApprovals(event.message)[0]
           if (waiting)
             notifyPermissionWaiting(store, providerName(chatProviderID), toolDisplayName(waiting))
-          else if (!event.isAbort && !event.isDisconnect)
+          else
             void notifyReplyEnded(
               store,
               providerName(chatProviderID),

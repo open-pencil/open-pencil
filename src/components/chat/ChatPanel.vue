@@ -240,15 +240,15 @@ provide(CHAT_CHANGE_REVIEW, {
   review: (toolCallId) => void review.reviewToolChange(toolCallId),
   ready: reviewReady
 })
-// A tool call that waits for the person is answered in the live chat, which then sends the reply on.
+// A tool call that waits for the person is answered in the chat, which then sends the reply on.
 provide(CHAT_TOOL_APPROVAL, {
   answerable: (approvalId) =>
-    chat.value !== null &&
+    isConfigured.value &&
     status.value === 'ready' &&
+    !submission.busy.value &&
     !history.readOnly.value &&
     waitsInLastReply(messages.value, approvalId),
-  answer: (approvalId, approved) =>
-    void chat.value?.addToolApprovalResponse({ id: approvalId, approved })
+  answer: (approvalId, approved) => void submission.answer(approvalId, approved)
 })
 
 watch(
