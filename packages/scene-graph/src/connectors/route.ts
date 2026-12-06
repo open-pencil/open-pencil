@@ -128,6 +128,12 @@ export function routeConnector(
   return routeConnectorBySides(lineType, start, end, strokeWeight, controls, obstacles).pieces
 }
 
+/** A connector's route with the sides it leaves and arrives by. */
+export interface RoutedConnector extends ElbowWalk {
+  /** Whether it is an elbow going around other layers, off the route FigJam would draw. */
+  around: boolean
+}
+
 /**
  * A connector's route as `routeConnector` gives it, with the sides it leaves and arrives by: the
  * usual ones, or others an elbow takes to go around `obstacles`.
@@ -139,9 +145,9 @@ export function routeConnectorBySides(
   strokeWeight: number,
   controls: ConnectorRouteControls,
   obstacles: Rect[]
-): ElbowWalk {
+): RoutedConnector {
   const sides = connectorSides(start, end)
-  const usual = (pieces: ConnectorPiece[]): ElbowWalk => ({ pieces, sides })
+  const usual = (pieces: ConnectorPiece[]): RoutedConnector => ({ pieces, sides, around: false })
   const gaps: [number, number] = [
     gapped(start) ? connectorEndGap(start, strokeWeight, 'start') : 0,
     gapped(end) ? connectorEndGap(end, strokeWeight, 'end') : 0
@@ -166,5 +172,6 @@ export function routeConnectorBySides(
   }
   const plain = elbowRoute(start, end, sides, gaps) ?? []
   if (obstacles.length === 0) return usual(plain)
-  return avoidingElbowRoute(start, end, sides, gaps, plain, obstacles) ?? usual(plain)
+  const around = avoidingElbowRoute(start, end, sides, gaps, plain, obstacles)
+  return around ? { ...around, around: true } : usual(plain)
 }

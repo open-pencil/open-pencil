@@ -41,21 +41,31 @@ interface LineDrag {
   /** The route as the drag found it, in the connector's parent's axes. */
   pieces: ConnectorPiece[]
   joints: [Vector, Vector]
-  /** Ends pinned to the sides an elbow round other layers takes, so a dragged one keeps them. */
-  pins: Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>>
+  /** Sides an elbow round other layers takes, which its dragged ends are pinned to. */
+  pins: [SidePin | null, SidePin | null]
   handles: [Vector, Vector] | null
   /** The label's plate as the drag found it, in the connector's parent's axes. */
   plate: Rect | null
   preview: NodePreview
 }
 
-/** An end attached to a layer, pinned to `side` when the route leaves or arrives by another. */
-function pinned(
+/** An end's side pinned for a drag: the layer it follows when the drag began, and the side. */
+interface SidePin {
+  nodeId: string
+  side: ConnectorSide
+}
+
+/** Magnets that leave the side to the route; any other end keeps its own side or point. */
+const SIDE_CHOOSING: ReadonlySet<ConnectorEndpoint['magnet']> = new Set(['AUTO', 'AUTO_HORIZONTAL'])
+
+/** An end that chooses its side, pinned to `side` when the route leaves or arrives by another. */
+function sidePin(
   endpoint: ConnectorEndpoint | null,
   side: ConnectorSide,
   usual: ConnectorSide
-): ConnectorEndpoint | null {
-  return endpoint?.nodeId && side !== usual ? { ...endpoint, magnet: side } : null
+): SidePin | null {
+  if (!endpoint?.nodeId || !SIDE_CHOOSING.has(endpoint.magnet) || side === usual) return null
+  return { nodeId: endpoint.nodeId, side }
 }
 
 /**
@@ -64,8 +74,21 @@ function pinned(
  */
 function routePins(connector: SceneNode, { sides, start, end }: ConnectorRoute): LineDrag['pins'] {
   const usual = connectorSides(start, end)
-  const connectorStart = pinned(connector.connectorStart, sides[0], usual[0])
-  const connectorEnd = pinned(connector.connectorEnd, sides[1], usual[1])
+  return [
+    sidePin(connector.connectorStart, sides[0], usual[0]),
+    sidePin(connector.connectorEnd, sides[1], usual[1])
+  ]
+}
+
+/** The ends as pinned, of those still on the layer they followed when the drag began. */
+function pinnedEnds(
+  connector: SceneNode,
+  [start, end]: LineDrag['pins']
+): Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>> {
+  const pin = (endpoint: ConnectorEndpoint | null, at: SidePin | null) =>
+    endpoint && at && endpoint.nodeId === at.nodeId ? { ...endpoint, magnet: at.side } : null
+  const connectorStart = pin(connector.connectorStart, start)
+  const connectorEnd = pin(connector.connectorEnd, end)
   return { ...(connectorStart && { connectorStart }), ...(connectorEnd && { connectorEnd }) }
 }
 
@@ -147,7 +170,7 @@ export function createConnectorLineActions(ctx: EditorContext, beginNodePreview:
     const offset = Math.round(vertical ? piece.from.x + delta.x : piece.from.y + delta.y)
     const points = dragElbowSegment(current.pieces, current.joints, current.part.index, offset)
     current.preview.update(connector.id, {
-      ...current.pins,
+      ...pinnedEnds(connector, current.pins),
       connectorControlPoints: points.map((control) => ({
         ...control,
         position: shifted(control.position, local)

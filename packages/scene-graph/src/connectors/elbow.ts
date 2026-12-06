@@ -82,12 +82,17 @@ const NO_AVOIDANCE: ElbowAvoidance = {
   sides: [[], []]
 }
 
+/**
+ * The most grid cells a route around other layers searches, about 16 MB of step penalties; past
+ * it the elbow keeps its usual route.
+ */
+const MAX_AVOID_CELLS = 1_000_000
 /** What leaving or arriving by another side than the usual one costs, so the usual one wins a tie. */
 const OTHER_SIDE_COST = 0.001
 
 /**
- * How far a run out of `at` by `side` goes before it meets one of `obstacles`: Infinity when
- * nothing lies ahead.
+ * How far an elbow can run from `at` by `side` before it meets an obstacle: negative when `at`
+ * is inside one, Infinity when nothing is ahead.
  */
 function freeAhead(at: Vector, side: ConnectorSide, obstacles: Rect[]): number {
   let free = Infinity
@@ -98,6 +103,10 @@ function freeAhead(at: Vector, side: ConnectorSide, obstacles: Rect[]): number {
       ? at.x > box.x && at.x < box.x + box.width
       : at.y > box.y && at.y < box.y + box.height
     if (!covers) continue
+    const inside = across
+      ? at.y > box.y && at.y < box.y + box.height
+      : at.x > box.x && at.x < box.x + box.width
+    if (inside) return -1
     const gap = gapTowards(point, box, side)
     if (gap >= 0) free = Math.min(free, gap)
   }
@@ -139,36 +148,40 @@ function stubsOf(
   other: ConnectorRouteEnd,
   usual: ConnectorSide,
   others: readonly ConnectorSide[],
+  gap: number,
   avoidance: ElbowAvoidance
 ): Stub[] {
   const sides = [usual, ...others.filter((side) => side !== usual)]
-  return sides.map((side, index) => {
+  const stubs = sides.map((side, index) => {
     const at = attachment(end, side)
-    // A stub stops halfway to a layer in its way.
-    const length = end.box
-      ? Math.min(
-          stubLength(end.box, asBox(other), side),
-          freeAhead(at, side, avoidance.obstacles) / 2
-        )
-      : 0
+    const free = freeAhead(at, side, avoidance.obstacles)
+    const usualLength = end.box ? stubLength(end.box, asBox(other), side) : 0
+    // A stub stops halfway to a layer in its way, though not short of where the line is drawn.
+    const length =
+      end.box && free !== Infinity ? Math.min(usualLength, Math.max(gap, free / 2)) : usualLength
     return {
       side,
       point: along(at, OUTWARD[side], length),
-      cost: index === 0 ? 0 : length + OTHER_SIDE_COST
+      cost: index === 0 ? 0 : length + OTHER_SIDE_COST,
+      // Where the line starts or ends would be within an obstacle's margin.
+      blocked: free < gap
     }
   })
+  const open = stubs.filter((stub) => !stub.blocked)
+  return (open.length > 0 ? open : stubs).map(({ side, point, cost }) => ({ side, point, cost }))
 }
 
 function elbowGrid(
   start: ConnectorRouteEnd,
   end: ConnectorRouteEnd,
   [startSide, endSide]: [ConnectorSide, ConnectorSide],
+  [startGap, endGap]: [number, number],
   avoidance: ElbowAvoidance
 ): Grid {
   const a = asBox(start)
   const b = asBox(end)
-  const starts = stubsOf(start, end, startSide, avoidance.sides[0], avoidance)
-  const ends = stubsOf(end, start, endSide, avoidance.sides[1], avoidance)
+  const starts = stubsOf(start, end, startSide, avoidance.sides[0], startGap, avoidance)
+  const ends = stubsOf(end, start, endSide, avoidance.sides[1], endGap, avoidance)
   // Every stub's length counts when the sides compete; the usual sides' stubs alone need not.
   if (starts.length > 1 || ends.length > 1) {
     for (const [stubs, routeEnd] of [
@@ -231,11 +244,18 @@ interface GridState {
 /** Pops the cheapest state first, or on a guided search the one with the lowest bound, as A* does. */
 function sooner(a: GridState, b: GridState): boolean {
   if (a.bound === undefined || b.bound === undefined) return cheaper(a, b)
-  if (Math.abs(a.bound - b.bound) > EPSILON) return a.bound < b.bound
+  // Compared in whole steps of EPSILON, so values within it of each other order consistently.
+  const bounds = step(a.bound) - step(b.bound)
+  if (bounds !== 0) return bounds < 0
   // Of states as promising, the one further along goes first, so a guided search runs to the end
   // rather than widening across routes that cost the same.
-  if (Math.abs(a.cost - b.cost) > EPSILON) return a.cost > b.cost
+  const costs = step(a.cost) - step(b.cost)
+  if (costs !== 0) return costs > 0
   return a.tie < b.tie
+}
+
+function step(value: number): number {
+  return Math.round(value / EPSILON)
 }
 
 function cheaper(a: Pick<GridState, 'cost' | 'tie'>, b: Pick<GridState, 'cost' | 'tie'>): boolean {
@@ -489,7 +509,8 @@ export function elbowWalk(
   gaps: [number, number],
   avoidance: ElbowAvoidance
 ): ElbowWalk | null {
-  const grid = elbowGrid(start, end, sides, avoidance)
+  const grid = elbowGrid(start, end, sides, gaps, avoidance)
+  if (grid.guided && grid.xs.length * grid.ys.length > MAX_AVOID_CELLS) return null
   const walk = cheapestWalk(grid)
   if (!walk?.end) return null
   const turns: Vector[] = []

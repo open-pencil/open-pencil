@@ -139,6 +139,8 @@ export interface ConnectorRoute {
   sides: [ConnectorSide, ConnectorSide]
   /** The line before its label cuts it. */
   pieces: ConnectorPiece[]
+  /** Whether it is an elbow going around other layers, off the route FigJam would draw. */
+  around: boolean
   /** Its control points in its parent's axes. */
   controls: ConnectorRouteControls
 }
@@ -168,7 +170,7 @@ export function connectorRoute(graph: SceneGraph, connector: SceneNode): Connect
     connector.connectorCurveHandles,
     connector
   )
-  const { pieces, sides } = routeConnectorBySides(
+  const { pieces, sides, around } = routeConnectorBySides(
     connector.connectorLineType,
     start,
     end,
@@ -176,7 +178,7 @@ export function connectorRoute(graph: SceneGraph, connector: SceneNode): Connect
     controls,
     routeObstacles(graph, connector, start, end)
   )
-  return { start, end, sides, pieces, controls }
+  return { start, end, sides, pieces, around, controls }
 }
 
 /**
@@ -322,11 +324,20 @@ export function attachedConnectors(
 /**
  * The connectors an edit to `ids` moves: those with an end on one of them or on a layer inside
  * them, those inside them, those whose line or label is among them, and elbows that route
- * themselves beside one of them, which may have to go around it.
+ * themselves beside one of them, which may have to go around it. `parents` are layers that
+ * gained or lost a child, whose elbows that route themselves may have to go round it or no
+ * longer.
  */
-export function connectorsAffectedBy(graph: SceneGraph, ids: ReadonlySet<string>): SceneNode[] {
-  if (ids.size === 0) return []
-  const siblingParents = new Set(compact([...ids].map((id) => graph.getNode(id)?.parentId)))
+export function connectorsAffectedBy(
+  graph: SceneGraph,
+  ids: ReadonlySet<string>,
+  parents: ReadonlySet<string> = new Set()
+): SceneNode[] {
+  if (ids.size === 0 && parents.size === 0) return []
+  const siblingParents = new Set([
+    ...parents,
+    ...compact([...ids].map((id) => graph.getNode(id)?.parentId))
+  ])
   const affected: SceneNode[] = []
   for (const node of connectorsIn(graph)) {
     const watched = [node.id, node.connectorStart?.nodeId, node.connectorEnd?.nodeId]

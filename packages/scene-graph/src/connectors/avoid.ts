@@ -1,5 +1,6 @@
 import { uniq } from 'es-toolkit'
 
+import { computeBounds } from '../geometry'
 import type { Rect } from '../primitives'
 import { crossesBox, elbowWalk, type ElbowAvoidance, type ElbowWalk } from './elbow'
 import type { ConnectorPiece } from './pieces'
@@ -22,17 +23,6 @@ function grow(box: Rect, by: number): Rect {
 
 function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-}
-
-function union(a: Rect, b: Rect): Rect {
-  const x = Math.min(a.x, b.x)
-  const y = Math.min(a.y, b.y)
-  return {
-    x,
-    y,
-    width: Math.max(a.x + a.width, b.x + b.width) - x,
-    height: Math.max(a.y + a.height, b.y + b.height) - y
-  }
 }
 
 function endBox(end: ConnectorRouteEnd): Rect {
@@ -58,7 +48,7 @@ function obstaclesAround(
   crossed: Rect[],
   obstacles: Rect[]
 ): Rect[] {
-  let area = [...crossed].reduce(union, union(endBox(start), endBox(end)))
+  let area = computeBounds([...crossed, endBox(start), endBox(end)])
   const taken = new Set(crossed)
   for (let grew = true; grew;) {
     grew = false
@@ -66,7 +56,7 @@ function obstaclesAround(
     for (const box of obstacles) {
       if (taken.has(box) || !overlaps(box, reach)) continue
       taken.add(box)
-      area = union(area, box)
+      area = computeBounds([area, box])
       grew = true
     }
   }
@@ -75,14 +65,21 @@ function obstaclesAround(
 
 /**
  * Lines along one axis a route around layers may run on: a clearance outside each layer, and
- * midway between neighbouring edges, through the gaps between layers.
+ * midway through the gaps between layers, between neighbouring edges and from each layer's far
+ * edge to the nearest edge beyond it, so an edge inside a gap leaves the gap's own midline.
  */
 function aroundLines(spans: [number, number][]): number[] {
   const lines: number[] = []
+  const passes = (from: number, to: number) => to - from >= 2 * AVOID_MARGIN
   for (const [from, to] of spans) lines.push(from - AVOID_CLEARANCE, to + AVOID_CLEARANCE)
   const edges = uniq(spans.flat()).sort((a, b) => a - b)
   for (let n = 1; n < edges.length; n++) {
-    if (edges[n] - edges[n - 1] > 2 * AVOID_MARGIN) lines.push((edges[n - 1] + edges[n]) / 2)
+    if (passes(edges[n - 1], edges[n])) lines.push((edges[n - 1] + edges[n]) / 2)
+  }
+  const starts = uniq(spans.map(([from]) => from)).sort((a, b) => a - b)
+  for (const [, to] of spans) {
+    const next = starts.find((from) => from > to)
+    if (next !== undefined && passes(to, next)) lines.push((to + next) / 2)
   }
   return lines
 }

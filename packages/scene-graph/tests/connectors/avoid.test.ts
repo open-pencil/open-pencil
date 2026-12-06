@@ -214,6 +214,64 @@ describe('elbows around other layers', () => {
     expectClear(pieces, [...others, from, to])
     expect(turns(pieces)).toBeLessThanOrEqual(4)
   })
+
+  test('passes a gap with an end edge inside it, and one just wide enough', () => {
+    // The start's bottom edge, at 160, falls inside the 20px gap between the wall's halves.
+    for (const [top, bottom] of [
+      [150, 170],
+      [150, 166]
+    ]) {
+      const a: Box = [0, 100, 100, 60]
+      const b: Box = [500, 100, 100, 60]
+      const wall: Box[] = [
+        [250, -200, 40, top + 200],
+        [250, bottom, 40, 300]
+      ]
+      const pieces = elbow(boxEnd(a), boxEnd(b), wall)
+      expectClear(pieces, [...wall, a, b])
+      const through = pieces.find((piece) => piece.from.x <= 250 && piece.to.x >= 290)
+      expect(through?.from.y).toBeGreaterThanOrEqual(top + 8)
+      expect(through?.from.y).toBeLessThanOrEqual(bottom - 8)
+    }
+  })
+
+  test('leaves by another side when a layer sits right against the usual one', () => {
+    const a: Box = [0, 0, 100, 60]
+    const b: Box = [400, 0, 100, 60]
+    const close: Box = [105, 10, 25, 40]
+    const pieces = elbow(boxEnd(a), boxEnd(b), [close])
+    expectClear(pieces, [close, a, b])
+    expect(pieces[0].from.x).toBe(50)
+  })
+
+  test('a thick line with an arrow starts clear of a layer close ahead', () => {
+    const arrow = (box: Box): ConnectorRouteEnd => ({
+      ...boxEnd(box, 'AUTO_HORIZONTAL'),
+      cap: 'ARROW_LINES'
+    })
+    const a: Box = [0, 0, 100, 60]
+    const b: Box = [400, 0, 100, 60]
+    const close: Box = [110, 10, 30, 40]
+    const pieces = routeConnector('ELBOWED', arrow(a), arrow(b), 8, undefined, [rect(close)])
+    expectClear(pieces, [close, a, b])
+    // No run doubles back on the one before it.
+    for (const [n, piece] of pieces.entries()) {
+      const before = pieces.at(n - 1)
+      if (n === 0 || !before) continue
+      const turn =
+        (piece.to.x - piece.from.x) * (before.to.x - before.from.x) +
+        (piece.to.y - piece.from.y) * (before.to.y - before.from.y)
+      expect(turn).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  test('keeps its usual route past a grid too large to search', () => {
+    const stairs: Box[] = []
+    for (let n = 0; n < 1200; n++) stairs.push([120 + n * 7, -400 + n * 3, 5, 900])
+    const a: Box = [0, 0, 100, 60]
+    const b: Box = [9000, 0, 100, 60]
+    expect(elbow(boxEnd(a), boxEnd(b), stairs)).toEqual(elbow(boxEnd(a), boxEnd(b)))
+  })
 })
 
 function diagram() {
