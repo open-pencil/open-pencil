@@ -1,4 +1,4 @@
-# OpenPencil
+ # OpenPencil
 
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![npm](https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli)](https://www.npmjs.com/package/@open-pencil/cli)
@@ -7,6 +7,8 @@
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/dannote)
 
 Open-source design editor. Opens `.fig`, `.pen`, and `.sketch` design files, includes built-in AI, and ships as a programmable toolkit with a headless Vue SDK for building custom editors.
+
+> **OpenPencil is independent and funded by its users.** Donations keep development going and make it faster. [**Support OpenPencil on Ko-fi →**](https://ko-fi.com/dannote)
 
 **[Try it online →](https://cloud.openpencil.dev/demo)** · [Download](https://github.com/open-pencil/open-pencil/releases/latest) · [Documentation](https://openpencil.dev) · [Roadmap](https://openpencil.dev/development/roadmap) · [llms.txt](https://openpencil.dev/llms.txt)
 
@@ -214,7 +216,9 @@ See the [roadmap](https://openpencil.dev/development/roadmap) for product direct
 
 ## Support
 
-OpenPencil is free and open source. Donations help speed up its development and cover the servers and services it runs on. You can [donate on Ko-fi](https://ko-fi.com/dannote).
+OpenPencil is free and open source, built full-time without investors. Donations decide how long that can continue and how fast it moves: they pay for the AI models, API tokens, and servers it is built and run with. Monthly support helps most, because it makes the work plannable.
+
+**[Support OpenPencil on Ko-fi →](https://ko-fi.com/dannote)**
 
 ## Contributing
 
