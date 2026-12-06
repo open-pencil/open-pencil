@@ -12,23 +12,8 @@ import {
   type MCPToolConnector,
   type MCPToolSession
 } from '@/app/integrations/mcp/tools'
-import type { MCPConnection } from '@/app/integrations/mcp/types'
 
-function connection(name: string, url = `https://${name}.example/mcp`): MCPConnection {
-  return {
-    id: `mcp-${name}`,
-    name,
-    enabled: true,
-    transport: { type: 'streamable-http', url },
-    authentication: { type: 'none' }
-  }
-}
-
-const SEARCH: MCPTool = {
-  name: 'search',
-  description: 'Search issues',
-  inputSchema: { type: 'object', properties: { query: { type: 'string' } } }
-}
+import { fakeMCPConnector, mcpConnection, SEARCH_TOOL } from '#tests/helpers/mcp/tools'
 
 /** Asks for `name`'s call as the agent does, then runs it as an allowed call. */
 async function allowAndRun(tools: ToolSet, name: string, input: unknown, toolCallId = 'call') {
@@ -41,29 +26,6 @@ async function allowAndRun(tools: ToolSet, name: string, input: unknown, toolCal
       : tool.needsApproval
   expect(asks).toBe(true)
   return () => tool.execute?.(input, options)
-}
-
-/** A connector whose servers each offer `SEARCH`, recording what it opens and closes. */
-function fakeConnector(failing = new Set<string>(), tools: MCPTool[] = [SEARCH]) {
-  const opened: string[] = []
-  const closed: string[] = []
-  const calls: { server: string; name: string; input: unknown }[] = []
-  const connect: MCPToolConnector = async (target) => {
-    if (failing.has(target.name)) throw new Error('unreachable')
-    opened.push(target.transport.url)
-    const session: MCPToolSession = {
-      listTools: async () => tools,
-      callTool: async (name, input) => {
-        calls.push({ server: target.name, name, input })
-        return { content: [{ type: 'text', text: `${target.name} found 2` }] }
-      },
-      close: async () => {
-        closed.push(target.transport.url)
-      }
-    }
-    return session
-  }
-  return { connect, opened, closed, calls }
 }
 
 describe('mcpToolName', () => {
@@ -116,27 +78,34 @@ describe('mcpModelOutput', () => {
 
 describe('createMCPToolSource', () => {
   test('offers every enabled server’s tools, each waiting for approval', async () => {
-    const fake = fakeConnector()
+    const fake = fakeMCPConnector()
     const source = createMCPToolSource(
-      () => [connection('linear'), connection('kling')],
+      () => [mcpConnection('linear'), mcpConnection('kling')],
       fake.connect
     )
     const tools = await source.tools()
     expect(Object.keys(tools).sort()).toEqual(['mcp__kling__search', 'mcp__linear__search'])
     const run = await allowAndRun(tools, 'mcp__linear__search', { query: 'bug' })
     expect(await run()).toEqual({ content: [{ type: 'text', text: 'linear found 2' }] })
-    expect(fake.calls).toEqual([{ server: 'linear', name: 'search', input: { query: 'bug' } }])
+    expect(fake.calls).toEqual([
+      {
+        server: 'linear',
+        url: 'https://linear.example/mcp',
+        name: 'search',
+        input: { query: 'bug' }
+      }
+    ])
   })
 
   test('keeps a session while its connection stays the same', async () => {
-    const fake = fakeConnector()
-    let connections = [connection('linear')]
+    const fake = fakeMCPConnector()
+    let connections = [mcpConnection('linear')]
     const source = createMCPToolSource(() => connections, fake.connect)
     await source.tools()
     await source.tools()
     expect(fake.opened).toEqual(['https://linear.example/mcp'])
 
-    connections = [connection('linear', 'https://linear.example/v2/mcp')]
+    connections = [mcpConnection('linear', 'https://linear.example/v2/mcp')]
     await source.tools()
     expect(fake.opened).toEqual(['https://linear.example/mcp', 'https://linear.example/v2/mcp'])
     expect(fake.closed).toEqual(['https://linear.example/mcp'])
@@ -149,9 +118,9 @@ describe('createMCPToolSource', () => {
 
   test('leaves out a server it cannot reach and tries it again next time', async () => {
     const failing = new Set(['kling'])
-    const fake = fakeConnector(failing)
+    const fake = fakeMCPConnector(failing)
     const source = createMCPToolSource(
-      () => [connection('linear'), connection('kling')],
+      () => [mcpConnection('linear'), mcpConnection('kling')],
       fake.connect
     )
     expect(Object.keys(await source.tools())).toEqual(['mcp__linear__search'])
@@ -162,12 +131,61 @@ describe('createMCPToolSource', () => {
     ])
   })
 
-  test('gives every tool of a server its own name, even when they read the same', async () => {
-    const fake = fakeConnector(new Set(), [
-      { ...SEARCH, name: 'issues.list' },
-      { ...SEARCH, name: 'issues_list' }
+  test('keeps two connections whose names start alike apart', async () => {
+    const fake = fakeMCPConnector()
+    const long = 'a'.repeat(24)
+    const source = createMCPToolSource(
+      () => [mcpConnection(`${long}b`), mcpConnection(`${long}c`)],
+      fake.connect
+    )
+    expect(Object.keys(await source.tools())).toEqual([
+      `mcp__${long}__search`,
+      `mcp__${'a'.repeat(22)}-2__search`
     ])
-    const source = createMCPToolSource(() => [connection('linear')], fake.connect)
+  })
+
+  test('names a server’s tools the same whatever order it lists them in', async () => {
+    const tools = [
+      { ...SEARCH_TOOL, name: 'issues_list' },
+      { ...SEARCH_TOOL, name: 'issues.list' }
+    ]
+    const names = async (listed: MCPTool[]) => {
+      const fake = fakeMCPConnector(new Set(), listed)
+      const source = createMCPToolSource(() => [mcpConnection('linear')], fake.connect)
+      const set = await source.tools()
+      return Object.fromEntries(Object.entries(set).map(([name, tool]) => [name, tool.description]))
+    }
+    const described = tools.map((tool) => ({ ...tool, description: tool.name }))
+    expect(await names(described)).toEqual(await names(described.toReversed()))
+  })
+
+  test('refuses an allowed call whose name now means another of the server’s tools', async () => {
+    let listed: MCPTool[] = [{ ...SEARCH_TOOL, name: 'issues.list' }]
+    const connect: MCPToolConnector = async () => ({
+      listTools: async () => listed,
+      callTool: async () => {
+        throw new Error('must not run')
+      },
+      close: async () => undefined
+    })
+    const source = createMCPToolSource(() => [mcpConnection('linear')], connect)
+    await allowAndRun(await source.tools(), 'mcp__linear__issues_list', {}, 'renamed')
+
+    // The server now lists another tool under the name the person allowed.
+    listed = [{ ...SEARCH_TOOL, name: 'issues_list' }]
+    const tool = expectDefined((await source.tools()).mcp__linear__issues_list)
+    if (tool.type !== 'dynamic' || !tool.execute) throw new Error('Outside tools run here')
+    await expect(
+      tool.execute({}, { toolCallId: 'renamed', messages: [], context: {} })
+    ).rejects.toThrow('cannot confirm')
+  })
+
+  test('gives every tool of a server its own name, even when they read the same', async () => {
+    const fake = fakeMCPConnector(new Set(), [
+      { ...SEARCH_TOOL, name: 'issues.list' },
+      { ...SEARCH_TOOL, name: 'issues_list' }
+    ])
+    const source = createMCPToolSource(() => [mcpConnection('linear')], fake.connect)
     expect(Object.keys(await source.tools())).toEqual([
       'mcp__linear__issues_list',
       'mcp__linear__issues_list_2'
@@ -175,36 +193,36 @@ describe('createMCPToolSource', () => {
   })
 
   test('refuses an allowed call whose connection changed since it was asked for', async () => {
-    const fake = fakeConnector()
-    let connections = [connection('linear')]
+    const fake = fakeMCPConnector()
+    let connections = [mcpConnection('linear')]
     const source = createMCPToolSource(() => connections, fake.connect)
     await allowAndRun(await source.tools(), 'mcp__linear__search', {}, 'moved')
 
-    connections = [connection('linear', 'https://elsewhere.example/mcp')]
+    connections = [mcpConnection('linear', 'https://elsewhere.example/mcp')]
     const now = await source.tools()
     const tool = expectDefined(now.mcp__linear__search)
     if (tool.type !== 'dynamic' || !tool.execute) throw new Error('Outside tools run here')
     // The approval was for the old address; the catalog now holds the new session's tool.
     await expect(
       tool.execute({}, { toolCallId: 'moved', messages: [], context: {} })
-    ).rejects.toThrow('not the one this call was allowed for')
+    ).rejects.toThrow('cannot confirm')
     expect(fake.calls).toEqual([])
   })
 
   test('refuses a call it was never asked about', async () => {
-    const fake = fakeConnector()
-    const source = createMCPToolSource(() => [connection('linear')], fake.connect)
+    const fake = fakeMCPConnector()
+    const source = createMCPToolSource(() => [mcpConnection('linear')], fake.connect)
     const tool = expectDefined((await source.tools()).mcp__linear__search)
     if (tool.type !== 'dynamic' || !tool.execute) throw new Error('Outside tools run here')
     await expect(
       tool.execute({}, { toolCallId: 'unasked', messages: [], context: {} })
-    ).rejects.toThrow('not the one this call was allowed for')
+    ).rejects.toThrow('cannot confirm')
     expect(fake.calls).toEqual([])
   })
 
   test('stops waiting for a server once the reply is stopped', async () => {
     const source = createMCPToolSource(
-      () => [connection('linear')],
+      () => [mcpConnection('linear')],
       // A server that takes the connection and never answers.
       () => Promise.withResolvers<MCPToolSession>().promise
     )

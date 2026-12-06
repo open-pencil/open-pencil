@@ -466,6 +466,13 @@ test('an undo the agent heard about while it worked is not reported again', asyn
   expect(lastRequest(chat)).not.toContain(UNDONE_CALLS_CONTEXT_MARKER)
 })
 
+const newCard = () =>
+  store.graph.createNode('FRAME', store.state.currentPageId, {
+    name: 'Card',
+    width: 100,
+    height: 60
+  })
+
 /**
  * A chat whose reply resizes `nodeId`, then waits for the person to allow an outside tool call.
  * Answering marks the call; sending with no message goes on with the same reply, as Chat does
@@ -473,20 +480,14 @@ test('an undo the agent heard about while it worked is not reported again', asyn
  */
 function approvalChat(nodeId: string) {
   const tools = createAITools(store)
-  // Shallow, so the fake's copies hold plain parts.
-  const messages = shallowRef<UIMessage[]>([])
   const resize = async (width: number, id: string) => {
     startRun(store, 10)
     await tools.update_node.execute?.({ id: nodeId, width, height: 60 }, call(id))
   }
   const chat = {
     status: 'ready' as const,
-    get messages(): UIMessage[] {
-      return messages.value
-    },
-    set messages(value: UIMessage[]) {
-      messages.value = value
-    },
+    // Plain, so the fake's copies hold plain parts.
+    messages: [] as UIMessage[],
     async sendMessage(message?: { messageId?: string; text?: string }) {
       if (!message) {
         await resize(300, 'after')
@@ -538,11 +539,7 @@ function approvalChat(nodeId: string) {
 }
 
 test('edits made after the person allows a tool call belong to the same reply', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
-    name: 'Card',
-    width: 100,
-    height: 60
-  })
+  const card = newCard()
   const chat = approvalChat(card.id)
   const actions = submission(chat)
   await actions.submit({ modelText: 'Find it', displayText: 'Find it', images: [], nodes: [] })
@@ -559,11 +556,7 @@ test('edits made after the person allows a tool call belong to the same reply', 
 })
 
 test('answering a reopened conversation’s waiting call makes its chat and goes on', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
-    name: 'Card',
-    width: 100,
-    height: 60
-  })
+  const card = newCard()
   const chat = approvalChat(card.id)
   await chat.sendMessage({ text: 'Find it' })
   endRun(store)
@@ -577,11 +570,7 @@ test('answering a reopened conversation’s waiting call makes its chat and goes
 })
 
 test('an answer for a call the conversation has moved past is not sent', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
-    name: 'Card',
-    width: 100,
-    height: 60
-  })
+  const card = newCard()
   const chat = approvalChat(card.id)
   await chat.sendMessage({ text: 'Find it' })
   endRun(store)
@@ -593,4 +582,19 @@ test('an answer for a call the conversation has moved past is not sent', async (
 
   await actions.answer('approval', true)
   expect(width(card.id)).toBe(200)
+})
+
+test('an edit undone while a call waits stays undone once the reply goes on', async () => {
+  const card = newCard()
+  const chat = approvalChat(card.id)
+  const actions = submission(chat)
+  await actions.submit({ modelText: 'Find it', displayText: 'Find it', images: [], nodes: [] })
+  store.undoAction()
+
+  // The reply's next edit drops the undone one from the history.
+  await actions.answer('approval', true)
+  expect(turnEdits('reply')).toMatchObject({ count: 2, undone: 1, revertable: true })
+  expect(undoOf(expectDefined(chat.messages.at(-1)))?.undone).toEqual(['before'])
+  expect(revertTurn('reply')).toBe(true)
+  expect(width(card.id)).toBe(100)
 })

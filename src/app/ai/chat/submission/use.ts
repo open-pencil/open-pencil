@@ -231,10 +231,11 @@ export function useChatSubmission(options: SubmissionOptions) {
 
   /** Answers a tool call the last reply waits on, unless a newer operation takes over meanwhile. */
   async function answer(approvalId: string, approved: boolean): Promise<void> {
-    if (isPreparingAttachments.value) return
-    const version = ++operationVersion
-    const current = () => version === operationVersion
-    await answerToolCall(options, continueTurn, { approvalId, approved }, current)
+    if (isPreparingAttachments.value || sending.value) return
+    await answerToolCall(options, continueTurn, { approvalId, approved }, () => {
+      const version = ++operationVersion
+      return () => version === operationVersion
+    })
   }
 
   function cancel(): void {
@@ -243,10 +244,8 @@ export function useChatSubmission(options: SubmissionOptions) {
     sending.value = null
   }
 
-  const busy = computed(() => isPreparingAttachments.value)
-
   return {
-    busy,
+    busy: computed(() => isPreparingAttachments.value),
     sending: shallowReadonly(sending),
     cancel,
     stop: () => options.chat.value?.stop(),

@@ -72,10 +72,15 @@ export function onTurnUndoChanged(
   return () => undoListeners.delete(listener)
 }
 
+/**
+ * Records a reply's edits. `undone` holds those already undone, which stay so once a later edit
+ * drops them from the history.
+ */
 export function recordTurn(
   messageId: string,
   store: EditorStore,
-  calls: readonly RunUndoCall[]
+  calls: readonly RunUndoCall[],
+  undone: ReadonlySet<string> = new Set()
 ): void {
   if (calls.length === 0) {
     turns.delete(messageId)
@@ -85,7 +90,7 @@ export function recordTurn(
   const record: TurnRecord = {
     store,
     calls: [...calls],
-    undone: new Set()
+    undone
   }
   turns.set(messageId, { ...record, undone: undoneNow(record) })
 }
@@ -103,8 +108,8 @@ export async function recordReplyTurn(
 ): Promise<ReplyUndo | null> {
   const run = currentRun(store)
   await run.settled()
-  const earlier = continues ? (turns.get(messageId)?.calls ?? []) : []
-  recordTurn(messageId, store, [...earlier, ...run.undoCalls])
+  const earlier = continues ? turns.get(messageId) : undefined
+  recordTurn(messageId, store, [...(earlier?.calls ?? []), ...run.undoCalls], earlier?.undone)
   const turn = turns.get(messageId)
   if (!turn) return null
   return {

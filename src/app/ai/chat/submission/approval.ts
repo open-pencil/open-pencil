@@ -17,16 +17,17 @@ type ContinueTurn = (chat: ChatInstance, send: () => Promise<void>) => Promise<v
 /**
  * Allows or denies a tool call the last reply waits on, and once every call it waits on is
  * answered, sends the reply on. A reopened conversation has no live chat yet; answering makes it.
- * `current` says whether a newer operation took over while the chat was made.
+ * `begin` starts the operation once the chat is idle, and says whether a newer one took over.
  */
 export async function answerToolCall(
   options: ApprovalOptions,
   continueTurn: ContinueTurn,
   { approvalId, approved }: { approvalId: string; approved: boolean },
-  current: () => boolean
+  begin: () => () => boolean
 ): Promise<void> {
   const status = options.chat.value?.status ?? 'ready'
   if (status === 'streaming' || status === 'submitted') return
+  const current = begin()
   options.clearFailure()
   try {
     const chat = await options.ensureChat()

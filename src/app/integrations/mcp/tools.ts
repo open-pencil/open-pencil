@@ -1,10 +1,11 @@
 import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
 import { dynamicTool, jsonSchema } from 'ai'
-import type { JSONSchema7, JSONValue, ToolResultPart, ToolSet } from 'ai'
+import type { JSONSchema7, JSONValue, ModelMessage, ToolResultPart, ToolSet } from 'ai'
 import { compact, isEqual } from 'es-toolkit'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
 import { isRecord } from '@open-pencil/std/records'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
@@ -52,9 +53,41 @@ function serverSlug(name: string): string {
   )
 }
 
+/** `name`, or with a number at its end when `taken` already has it. */
+function uniqueName(
+  name: string,
+  taken: { has(name: string): boolean },
+  limit: number,
+  separator: string
+): string {
+  let unique = name
+  for (let count = 2; taken.has(unique); count++) {
+    const suffix = `${separator}${count}`
+    unique = `${name.slice(0, limit - suffix.length)}${suffix}`
+  }
+  return unique
+}
+
 /**
- * The name the model calls a server's tool by, as coding agents name them: `mcp__<server>__<tool>`.
- * The server part holds no `_`, so the chat finds where the tool's own name starts.
+ * Each connection's part of its tools' names, kept apart when two names start alike: the later in
+ * the settings gets a number. Holds no `_`, so the chat finds where the tool's own name starts.
+ */
+export function mcpServerParts(
+  connections: readonly MCPConnection[]
+): Map<MCPConnectionID, string> {
+  const parts = new Map<MCPConnectionID, string>()
+  const taken = new Set<string>()
+  for (const connection of connections) {
+    const part = uniqueName(serverSlug(connection.name), taken, SERVER_PART_LIMIT, '-')
+    taken.add(part)
+    parts.set(connection.id, part)
+  }
+  return parts
+}
+
+/**
+ * The name the model calls a server's tool by, as coding agents name them: `mcp__<server>__<tool>`,
+ * with `server` from `mcpServerParts`.
  */
 export function mcpToolName(server: string, tool: string): string {
   const name = tool.replace(/[^A-Za-z0-9_-]/g, '_')
@@ -101,44 +134,59 @@ export function mcpModelOutput(result: CallToolResult): ToolResultPart['output']
   return { type: 'content', value }
 }
 
-/** `name`, or with a number at its end when a tool of the same server already has it. */
-function uniqueName(name: string, taken: ToolSet): string {
-  let unique = name
-  for (let count = 2; unique in taken; count++) {
-    const suffix = `_${count}`
-    unique = `${name.slice(0, TOOL_NAME_LIMIT - suffix.length)}${suffix}`
-  }
-  return unique
+/** What a waiting call was asked for: the connection and that server's own name for the tool. */
+type AskedCall = { connection: MCPConnection; tool: string }
+
+/**
+ * What each waiting call was asked for, by call; `null` for a call asked before OpenPencil last
+ * started, which nothing ties to what the person was shown. An allowed call runs only when its
+ * name still means the same tool on the same connection, and is refused otherwise.
+ */
+const askedFor = new Map<string, AskedCall | null>()
+
+/** Whether `messages` already hold the call, as when the agent checks an answered one again. */
+function holdsCall(messages: readonly ModelMessage[], toolCallId: string): boolean {
+  return messages.some(
+    (message) =>
+      Array.isArray(message.content) &&
+      message.content.some((part) => part.type === 'tool-call' && part.toolCallId === toolCallId)
+  )
 }
 
 /**
- * The connection each waiting call was asked for, by call: an approval is for the server the
- * person was asked about, and a call whose connection changed since is refused, not sent on.
+ * A server's tools as the model's: each call waits for the person to allow it. `server` is the
+ * connection's part of the names (`mcpServerParts`); tools are named in the order of their own
+ * names, so the server listing them in another order names them the same.
  */
-const askedFor = new Map<string, MCPConnection>()
-
-/** A server's tools as the model's: each call waits for the person to allow it. */
 export function mcpTools(
   connection: MCPConnection,
-  tools: MCPTool[],
-  session: MCPToolSession
+  tools: readonly MCPTool[],
+  session: MCPToolSession,
+  server = serverSlug(connection.name)
 ): ToolSet {
   const result: ToolSet = {}
-  for (const tool of tools) {
-    const name = uniqueName(mcpToolName(connection.name, tool.name), result)
+  const taken = { has: (name: string) => name in result }
+  const ordered = tools.toSorted((a, b) => compareCodeUnits(a.name, b.name))
+  for (const tool of ordered) {
+    const name = uniqueName(mcpToolName(server, tool.name), taken, TOOL_NAME_LIMIT, '_')
+    const asked: AskedCall = { connection, tool: tool.name }
     result[name] = dynamicTool({
       description: tool.description ?? tool.title ?? tool.name,
       inputSchema: jsonSchema(tool.inputSchema as JSONSchema7),
-      needsApproval: (_input, { toolCallId }) => {
-        askedFor.set(toolCallId, connection)
+      // Asked when the model calls the tool, and again once the person answered: the first ask
+      // is what they were shown, so a later one never replaces it.
+      needsApproval: (_input, { toolCallId, messages }) => {
+        if (!askedFor.has(toolCallId)) {
+          askedFor.set(toolCallId, holdsCall(messages, toolCallId) ? null : asked)
+        }
         return true
       },
       execute: async (input, { toolCallId, abortSignal }) => {
-        const asked = askedFor.get(toolCallId)
+        const shown = askedFor.get(toolCallId)
         askedFor.delete(toolCallId)
-        if (!asked || !isEqual(asked, connection)) {
+        if (!shown || !isEqual(shown, asked)) {
           throw new Error(
-            `The ${connection.name} connection is not the one this call was allowed for, as it changed since, so the call was not sent. Call the tool again to ask the person.`
+            `OpenPencil cannot confirm that ${name} on the ${connection.name} connection is what this call was allowed for, as the connection or its tools changed since or OpenPencil restarted, so the call was not sent. Call the tool again to ask the person.`
           )
         }
         return session.callTool(tool.name, input, abortSignal)
@@ -199,14 +247,18 @@ export function createMCPToolSource(
     return session
   }
 
-  async function toolsOf(connection: MCPConnection, signal?: AbortSignal): Promise<ToolSet> {
+  async function toolsOf(
+    connection: MCPConnection,
+    server: string,
+    signal?: AbortSignal
+  ): Promise<ToolSet> {
     try {
       // A server that does not answer must not hold the reply, nor keep Stop from ending it.
       return await withDeadline(
         DEADLINE_MS.request,
         async (bounded) => {
           const session = await sessionFor(connection, bounded)
-          return mcpTools(connection, await session.listTools(bounded), session)
+          return mcpTools(connection, await session.listTools(bounded), session, server)
         },
         signal
       )
@@ -231,9 +283,13 @@ export function createMCPToolSource(
         closeSession(open)
         sessions.delete(id)
       }
-      const sets = await Promise.all(enabled.map((connection) => toolsOf(connection, signal)))
-      // A name two connections share goes to the first, as the settings list them.
-      return sets.reduce<ToolSet>((all, set) => ({ ...set, ...all }), {})
+      const servers = mcpServerParts(enabled)
+      const sets = await Promise.all(
+        enabled.map((connection) =>
+          toolsOf(connection, servers.get(connection.id) ?? serverSlug(connection.name), signal)
+        )
+      )
+      return sets.reduce<ToolSet>((all, set) => ({ ...all, ...set }), {})
     },
     async close() {
       const open = [...sessions.values()]
