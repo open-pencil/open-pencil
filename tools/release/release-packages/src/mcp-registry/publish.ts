@@ -51,12 +51,14 @@ export async function waitUntilServed(url: string, options: Waiting = {}): Promi
       () => null
     )
     if (response?.ok) return
-    if (now() >= deadline) {
+    const left = deadline - now()
+    if (left <= 0) {
       throw new Error(
         `${url} still answers ${response?.status ?? 'nothing'}; npm is not serving it`
       )
     }
-    await wait(backoffDelay(attempt, BACKOFF.retry))
+    // The last wait ends at the deadline, so the budget holds and npm gets one more ask there.
+    await wait(Math.min(backoffDelay(attempt, BACKOFF.retry), left))
   }
 }
 
@@ -72,7 +74,7 @@ export async function withRetries<T>(
     } catch (error) {
       if (attempt + 1 >= attempts) throw error
       console.log(`Attempt ${attempt + 1} failed; trying again`)
-      await wait(backoffDelay(attempt, BACKOFF.retry))
+      await wait(Math.min(backoffDelay(attempt, BACKOFF.retry), left))
     }
   }
 }

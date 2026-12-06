@@ -33,6 +33,15 @@ describe('waitUntilServed', () => {
       waitUntilServed('https://npm.test/p/1', { fetch: npm.get, ...time, timeoutMs: 60_000 })
     ).rejects.toThrow('still answers 404')
   })
+
+  test('never waits past the deadline', async () => {
+    const time = clock()
+    const npm = answers(404)
+    await expect(
+      waitUntilServed('https://npm.test/p/1', { fetch: npm.get, ...time, timeoutMs: 45_000 })
+    ).rejects.toThrow('still answers 404')
+    expect(time.now()).toBe(45_000)
+  })
 })
 
 describe('withRetries', () => {
