@@ -7,6 +7,8 @@ description: OpenPencil product roadmap and Figma compatibility tracking.
 
 OpenPencil is moving toward production-grade Figma compatibility while keeping design documents programmable, local-first, and fast on large files.
 
+It is also the first building block of a larger open-source platform for building products with agents, from the first design through code and deployment to the data that decides what to change next. [What I’ve been building this year](https://dannote.net/writing/what-ive-been-building-this-year/) explains how the pieces fit together.
+
 ## Current focus
 
 - Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering.
