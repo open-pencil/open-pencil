@@ -1,0 +1,1 @@
+- The minimap and layer previews show text that waited for its fonts, not a layer without it.
