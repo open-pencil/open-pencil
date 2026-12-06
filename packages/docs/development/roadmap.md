@@ -13,6 +13,7 @@ OpenPencil is moving toward production-grade Figma compatibility while keeping d
 - Make OpenPencil Cloud dependable for teams: sync, rooms, sharing, version history, billing, and self-hosted operation that recover from interrupted writes, expired credentials, and provider failures.
 - Keep large design systems responsive in the browser and desktop app.
 - Take presentations further: templates and themes, and presenting live in a Cloud room.
+- Add design services to OpenPencil Cloud, paid from a plan's credits: image and SVG generation first, then design references and other context for agents.
 - Treat the scene graph as a programmable design document: every important read, write, export, diff, and validation operation should be reachable through UI, CLI, MCP, and SDK surfaces.
 - Keep local files and local-first workflows first-class beside OpenPencil Cloud and self-hosted servers.
 
@@ -83,6 +84,7 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Agent workflows
 
+- Work with agents the way you would with a designer: collect references, draft alternatives side by side, compare them, and keep refining the one you choose.
 - Polish the official `SKILL.md` guidance for OpenPencil so agents use the full inspect → act → render/measure → compare → iterate loop instead of relying on one-shot prompting.
 - Publish tested AI workflow recipes for common tasks: create from prompt, edit a selected design, compare against a screenshot or Figma reference, fix visual regressions, extract tokens, and batch-migrate files.
 - Make structured node-tree diffs a first-class, Git-friendly review artifact for UI, CLI, MCP, SDK, and CI edits instead of relying only on screenshot comparisons.

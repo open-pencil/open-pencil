@@ -162,6 +162,18 @@ export const pl: LandingMessages = {
       label: 'Teraz',
       entries: [
         {
+          title: 'Generowanie obrazów i SVG',
+          detail: 'Obrazy i ikony generowane za kredyty Cloud.'
+        },
+        {
+          title: 'Zgodność z Figmą',
+          detail: 'Pliki .fig, które otwierają się, wyglądają i zapisują jak w Figmie.'
+        },
+        {
+          title: 'Szablony prezentacji',
+          detail: 'Szablony i motywy prezentacji oraz prezentowanie na żywo w pokoju Cloud.'
+        },
+        {
           title: 'Import stron internetowych',
           detail: 'Strony z adresu URL bliższe przeglądarce, w kilku rozmiarach okna.'
         }
@@ -171,6 +183,10 @@ export const pl: LandingMessages = {
       label: 'Następnie',
       leads: [],
       entries: [
+        {
+          title: 'Agenci, którzy pracują jak projektanci',
+          detail: 'Zbieraj inspiracje, porównuj warianty obok siebie i dopracowuj.'
+        },
         {
           title: 'Logowanie jednokrotne',
           detail: 'OIDC i SSO dla zespołów, z kontami usług i webhookami.'
