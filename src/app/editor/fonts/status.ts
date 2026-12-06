@@ -3,6 +3,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { DocumentFontUses, fontFaceDemand, fontManager, fontResolver } from '@open-pencil/core/text'
 import { errorMessage } from '@open-pencil/std/errors'
+import { untilAborted } from '@open-pencil/std/timing'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useLocale } from '@open-pencil/vue/i18n'
 
@@ -90,7 +91,9 @@ export function useDocumentFontStatus() {
           const demand = fontFaceDemand(family, style)
           // A face still loading settles first: resetting it now would show it missing while
           // its load runs on.
-          if (fetching({ family, style })) await fontResolver.demand(demand)
+          if (fetching({ family, style })) {
+            await untilAborted(fontResolver.demand(demand), preparation.signal)
+          }
           fontManager.resetWebFontFailures(family, style)
           fontResolver.reset(demand)
           await loadFont(family, style, '', preparation.signal)
