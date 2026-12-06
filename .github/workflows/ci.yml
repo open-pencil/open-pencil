@@ -177,10 +177,9 @@ jobs:
           pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
-      # Only master saves it: each pull request saved its own copy, about 250 MB, which pushed the
-      # nightly desktop builds' Rust caches out of the repository's 10 GB and left releases cold.
+      # Saved only by warm-caches.yml on master: each pull request saved its own copy, about 250 MB,
+      # which pushed the nightly desktop builds' Rust caches out of the repository's 10 GB.
       - name: Restore npm consumer downloads
-        id: npm-consumers
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
@@ -189,13 +188,6 @@ jobs:
 
       - name: Validate installed package artifacts with Node and Bun
         run: bun run test:packages
-
-      - name: Save npm consumer downloads
-        if: github.ref == 'refs/heads/master' && steps.npm-consumers.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm-consumers.outputs.cache-primary-key }}
 
       - name: Detect unused dependencies and files
         run: bun run check:deps
