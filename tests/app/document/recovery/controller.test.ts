@@ -197,6 +197,61 @@ describe('document recovery controller', () => {
     recovery.disposeRecovery()
   })
 
+  test('waits as long as a copy costs before the copy layout changed during it', async () => {
+    jest.useFakeTimers()
+    const version = ref(0)
+    const layout = ref(0)
+    const store = createMemoryRecoveryStore()
+    let now = 0
+    const advance = async (ms: number) => {
+      now += ms
+      jest.advanceTimersByTime(ms)
+      await settle()
+    }
+    let building: () => void = () => undefined
+    let builds = 0
+    const recovery = createDocumentRecovery({
+      state: reactive({ documentName: 'Spec' }),
+      version: () => version.value,
+      layoutVersion: () => layout.value,
+      store,
+      recoveryId: 'recovery-1',
+      autosaves: () => false,
+      timing: RECOVERY_COPY_TIMING,
+      now: () => now,
+      async buildFigFile() {
+        builds++
+        const copied = layout.value
+        await new Promise<undefined>((resolve) => {
+          building = () => resolve(undefined)
+        })
+        now += 4000
+        return new Uint8Array([copied])
+      }
+    })
+    try {
+      version.value = 1
+      await settle()
+      await advance(RECOVERY_COPY_TIMING.quietMs)
+      // Fonts arrive while the copy, which takes 4 s, is written.
+      layout.value = 1
+      await settle()
+      building()
+      await settle()
+      expect(builds).toBe(1)
+      await advance(30_000)
+      expect(builds).toBe(1)
+      await advance(10_000)
+      expect(builds).toBe(2)
+      building()
+      await settle()
+      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    } finally {
+      recovery.disposeRecovery()
+      jest.useRealTimers()
+    }
+  })
+
   test('does not serialize or persist while disabled', async () => {
     let builds = 0
     const { version, store, recovery } = setup(async () => {

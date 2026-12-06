@@ -114,11 +114,12 @@ export function createDocumentRecovery({
     copiedLayout = layout
     if (generation !== lifecycleGeneration) return
     protectedVersion = version
-    // Edits or layout that changed while this copy was written get the next one.
-    if (requestedVersion !== version || copyBehindLayout()) await runWrites(generation)
+    if (requestedVersion !== version) await runWrites(generation)
+    // Layout that changed while this copy was written gets the next one, when it is due.
+    else if (copyBehindLayout()) scheduleCopy()
   }
 
-  async function persistNow(): Promise<void> {
+  async function writeCopy(): Promise<void> {
     await cleanup
     if (disposed || autosaves() || !isEnabled()) return
     requestedVersion = currentVersion()
@@ -130,6 +131,12 @@ export function createDocumentRecovery({
       })
     }
     await writing
+  }
+
+  async function persistNow(): Promise<void> {
+    await writeCopy()
+    // A copy asked for now holds the layout as it is once the copy under way ends.
+    if (copyBehindLayout()) await writeCopy()
   }
 
   /** Writes a copy of the edits once they are due, by `recoveryCopyDelay`. */
@@ -155,7 +162,7 @@ export function createDocumentRecovery({
       return
     }
     pendingSince = null
-    void persistNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
+    void writeCopy().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
   }
 
   const stopVersionWatch: WatchHandle = watch(currentVersion, scheduleCopy)
