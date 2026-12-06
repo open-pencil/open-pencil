@@ -21,8 +21,11 @@ const DEFAULT_RIGHT_PANEL_REM = 16
 /** The window width a layout is made for before there is a window, as in tests. */
 const NOMINAL_WINDOW_WIDTH = 1280
 
-/** Left panel, canvas, and right panel, in percent of the window, as the splitter takes them. */
-function defaultEditorLayout(): number[] {
+/**
+ * Left panel, canvas, and right panel, in percent of the window, as the splitter takes them. It
+ * reads the root font size reactively, so a computed default follows the interface size.
+ */
+export function defaultEditorLayout(): number[] {
   const width = IS_BROWSER && window.innerWidth > 0 ? window.innerWidth : NOMINAL_WINDOW_WIDTH
   // Within the panels' own limits in EditorWorkspace.vue.
   const left = clamp((DEFAULT_LEFT_PANEL * remToPx(1)) / DEFAULT_REM_PX, 10, 30)
@@ -30,23 +33,30 @@ function defaultEditorLayout(): number[] {
   return [left, 100 - left - right, right]
 }
 
-const editorLayoutSchema = v.pipe(
+/**
+ * The sidebar widths a person set, in percent of the window: the left and the right, each null
+ * until that sidebar is resized, as it follows the default for the interface size until then.
+ */
+export type SavedEditorLayout = [left: number | null, right: number | null]
+
+const savedLayoutSchema = v.pipe(
   v.string(),
   v.parseJson(),
-  v.strictTuple([v.number(), v.number(), v.number()])
+  v.strictTuple([v.nullable(v.number()), v.nullable(v.number())])
 )
 
-export function loadEditorLayout(): number[] {
-  if (!IS_BROWSER) return defaultEditorLayout()
+/** The sidebar widths a person set by resizing; both null while they have resized neither. */
+export function loadEditorLayout(): SavedEditorLayout {
+  if (!IS_BROWSER) return [null, null]
   try {
-    const parsed = v.safeParse(editorLayoutSchema, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
-    return parsed.success ? parsed.output : defaultEditorLayout()
+    const parsed = v.safeParse(savedLayoutSchema, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
+    return parsed.success ? parsed.output : [null, null]
   } catch {
-    return defaultEditorLayout()
+    return [null, null]
   }
 }
 
-export function saveEditorLayout(layout: number[]): void {
+export function saveEditorLayout(layout: SavedEditorLayout): void {
   if (!IS_BROWSER) return
   window.localStorage.setItem(EDITOR_LAYOUT_KEY, JSON.stringify(layout))
 }

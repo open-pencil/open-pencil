@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test'
 
+import { expectDefined } from '@open-pencil/test-support/assert'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { layerDriver } from '#tests/helpers/canvas/layers'
+import { waitForCanvasToFitArea } from '#tests/helpers/canvas/page-scene'
 import { getSelectedNode } from '#tests/helpers/store'
 
 async function chooseScale(page: Page, scale: string) {
@@ -146,18 +149,24 @@ for (const scale of ['110%', '125%', '150%']) {
     await canvas.waitForInit()
     await canvas.drawRect(100, 100, 160, 100)
     const before = await getSelectedNode(page)
+    const shown = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
     await chooseScale(page, scale)
     expect(await getSelectedNode(page)).toEqual(before)
     await expect(
       page.getByTestId('properties-panel').getByRole('button', { name: '100%', exact: true })
     ).toBeVisible()
+    // The larger panels move the canvas, which keeps the drawing where it was on screen: the drag
+    // starts there, once the canvas has taken its new size.
+    await waitForCanvasToFitArea(page)
+    const moved = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
+    const [dx, dy] = [shown.x - moved.x, shown.y - moved.y]
     await canvas.pressKey('v')
-    await canvas.drag(180, 150, 220, 180)
-    const moved = await getSelectedNode(page)
-    expect(moved?.x).toBe((before?.x ?? 0) + 40)
-    expect(moved?.y).toBe((before?.y ?? 0) + 30)
-    expect(moved?.width).toBe(160)
-    expect(moved?.height).toBe(100)
+    await canvas.drag(180 + dx, 150 + dy, 220 + dx, 180 + dy)
+    const after = await getSelectedNode(page)
+    expect(after?.x).toBe((before?.x ?? 0) + 40)
+    expect(after?.y).toBe((before?.y ?? 0) + 30)
+    expect(after?.width).toBe(160)
+    expect(after?.height).toBe(100)
     await canvas.undo()
     expect(await getSelectedNode(page)).toEqual(before)
     canvas.assertNoErrors()
