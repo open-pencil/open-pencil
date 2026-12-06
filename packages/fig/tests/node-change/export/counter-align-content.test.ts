@@ -26,27 +26,24 @@ function created(overrides: Partial<SceneNode>) {
   return { graph, id: node.id }
 }
 
-/** A wrapping frame read from a file that stored how its lines spread. */
+/** A wrapping frame read from a file that stored how its lines spread, as the reader builds it. */
 function imported(stackCounterAlignContent: string) {
-  const change = {
-    type: 'FRAME',
-    stackMode: 'HORIZONTAL',
-    stackWrap: 'WRAP',
-    stackCounterAlignContent
-  } as NodeChange
+  const { source, counterAxisAlignContent } = nodeChangeToProps(
+    {
+      type: 'FRAME',
+      guid: { sessionID: 1, localID: 2 },
+      stackMode: 'HORIZONTAL',
+      stackWrap: 'WRAP',
+      stackSpacing: 8,
+      stackCounterAlignContent
+    } as NodeChange,
+    []
+  )
   const graph = new SceneGraph()
-  const node = graph.createNode('FRAME', graph.getPages()[0].id, wrapping)
-  graph.updateNode(node.id, {
-    counterAxisAlignContent: nodeChangeToProps(change, []).counterAxisAlignContent,
-    source: {
-      ...node.source,
-      id: '1:2',
-      editedFields: [],
-      fig: {
-        ...node.source.fig,
-        layout: { stackMode: 'HORIZONTAL', stackWrap: 'WRAP', stackCounterAlignContent }
-      }
-    }
+  const node = graph.createNode('FRAME', graph.getPages()[0].id, {
+    ...wrapping,
+    counterAxisAlignContent,
+    source
   })
   return { graph, id: node.id }
 }
