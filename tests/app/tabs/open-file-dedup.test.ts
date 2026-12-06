@@ -251,6 +251,61 @@ describe('openFileInNewTab deduplication', () => {
     resetRecoveryStoreForTests()
   })
 
+  test('simultaneous restores of one recovery copy share a tab', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'draft-to-restore',
+      sessionId: 'old-session',
+      documentName: 'Draft',
+      figBytes: new Uint8Array([1])
+    })
+    createHomeTab()
+    const count = tabCount()
+    const first = restoreRecoverySnapshot('draft-to-restore')
+    const second = restoreRecoverySnapshot('draft-to-restore')
+    const both = Promise.all([first, second])
+
+    try {
+      await settleFileOpen(both)
+      const [opened, joined] = await both
+      expect(opened === joined).toBe(true)
+      expect(tabCount()).toBe(count + 1)
+      expect(figModule.readFigFile).toHaveBeenCalledTimes(1)
+      expect(opened.getRecoveryId()).toBe('draft-to-restore')
+      expect((await restoreRecoverySnapshot('draft-to-restore')) === opened).toBe(true)
+      expect(tabCount()).toBe(count + 1)
+    } finally {
+      resetRecoveryStoreForTests()
+    }
+  })
+
+  test('simultaneous restores of different recovery copies keep both documents', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    for (const name of ['Sketch', 'Spec']) {
+      await getRecoveryStore().write({
+        id: name,
+        sessionId: 'old-session',
+        documentName: name,
+        figBytes: new Uint8Array([1])
+      })
+    }
+    ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockImplementation(
+      async () => new SceneGraph()
+    )
+    createHomeTab()
+    const count = tabCount()
+    const opening = Promise.all(['Sketch', 'Spec'].map((name) => restoreRecoverySnapshot(name)))
+
+    try {
+      await settleFileOpen(opening)
+      const stores = await opening
+      expect(stores.map((store) => store.getRecoveryId())).toEqual(['Sketch', 'Spec'])
+      expect(tabCount()).toBe(count + 2)
+    } finally {
+      resetRecoveryStoreForTests()
+    }
+  })
+
   test('opens a file beside a restored Untitled copy, never over it', async () => {
     resetRecoveryStoreForTests(createMemoryRecoveryStore())
     await getRecoveryStore().write({

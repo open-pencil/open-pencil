@@ -1,4 +1,6 @@
-import { expect, test, openContext } from '#tests/e2e/fixtures'
+import type { Page } from '@playwright/test'
+
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS, expect, test, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
 
@@ -52,7 +54,11 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
   const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
   await expect(kept).toHaveCount(1)
   await expect(kept).not.toContainText('Kept after a crash')
-  await kept.locator('[data-slot="trigger"]').click()
+  // Both clicks arrive before the first copy is read.
+  await kept.locator('[data-slot="trigger"]').evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
   await expect(page.getByText('Retained recovery rectangle')).toBeVisible()
   await expect(page.getByTestId('home-recovery')).toHaveCount(0)
 
@@ -140,3 +146,124 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
 
   await context.close()
 })
+
+async function seedRecoveryCopy(page: Page, rectangle: string) {
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  await page.evaluate(async (name) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('Editor missing')
+    store.renameDocument('Held draft')
+    const node = store.createShape('RECTANGLE', 110, 120, 130, 140)
+    store.updateNode(node, { name })
+    await store.persistRecoveryNow()
+  }, rectangle)
+}
+
+function recoveryTrigger(page: Page) {
+  return page
+    .getByTestId('home-recovery')
+    .locator('[data-slot="document-entry"] [data-slot="trigger"]')
+}
+
+/** Hold the next read of the recovery file without delaying the rest of the editor. */
+function holdRecoveryRead(page: Page) {
+  return page.evaluateHandle(() => {
+    const original = File.prototype.arrayBuffer
+    const started = Promise.withResolvers<true>()
+    const ready = Promise.withResolvers<true>()
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== 'Held draft.fig') return original.call(this)
+      File.prototype.arrayBuffer = original
+      started.resolve(true)
+      return ready.promise.then(() => original.call(this))
+    }
+    return {
+      started: started.promise,
+      release() {
+        File.prototype.arrayBuffer = original
+        ready.resolve(true)
+      }
+    }
+  })
+}
+
+test('brings the loading recovery tab back from Home on the second click', async ({
+  browser,
+  baseURL
+}) => {
+  allowAppBoot()
+  const context = await openContext(browser, { baseURL })
+  try {
+    const page = await context.newPage()
+    const rectangle = 'Reactivated recovery rectangle'
+    await seedRecoveryCopy(page, rectangle)
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.goto('/?recent-files')
+    const trigger = recoveryTrigger(page)
+    await expect(trigger).toBeVisible({ timeout: APP_BOOT_TIMEOUT_MS })
+    const read = await holdRecoveryRead(page)
+    try {
+      await trigger.click()
+      await read.evaluate((control) => control.started)
+      const home = page.getByRole('tab', { name: 'Home', exact: true })
+      await home.click()
+      await expect(home).toHaveAttribute('aria-selected', 'true')
+      await trigger.click()
+      await expect(page.getByTestId('tabbar-tab').last()).toHaveAttribute('aria-selected', 'true')
+    } finally {
+      await read.evaluate((control) => control.release())
+      await read.dispose()
+    }
+    await expect(page.getByText(rectangle)).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+for (const timing of ['during', 'after'] as const) {
+  test(`a stale recovery card cannot take over a copy ${timing} another browser tab's restore`, async ({
+    browser,
+    baseURL
+  }) => {
+    allowAppBoot()
+    const context = await openContext(browser, { baseURL })
+    try {
+      const seed = await context.newPage()
+      const rectangle = 'Cross-window recovery rectangle'
+      await seedRecoveryCopy(seed, rectangle)
+      await seed.close()
+
+      const first = await context.newPage()
+      await first.goto('/?recent-files')
+      const second = await context.newPage()
+      await second.goto('/?recent-files')
+      const firstTrigger = recoveryTrigger(first)
+      const secondTrigger = recoveryTrigger(second)
+      await expect(firstTrigger).toBeVisible({ timeout: APP_BOOT_TIMEOUT_MS })
+      await expect(secondTrigger).toBeVisible({ timeout: APP_BOOT_TIMEOUT_MS })
+
+      const read = timing === 'during' ? await holdRecoveryRead(first) : null
+      try {
+        await firstTrigger.click()
+        if (read) await read.evaluate((control) => control.started)
+        else await expect(first.getByText(rectangle)).toBeVisible()
+
+        // Click the stale card before the second window's focus refresh can remove it.
+        await secondTrigger.evaluate((button: HTMLButtonElement) => button.click())
+        await expect(
+          second.getByRole('alert').filter({ hasText: 'Recovery snapshot is no longer available' })
+        ).toBeVisible()
+        await expect(second.getByTestId('recent-files-home')).toBeVisible()
+      } finally {
+        if (read) {
+          await read.evaluate((control) => control.release())
+          await read.dispose()
+        }
+      }
+      await expect(first.getByText(rectangle)).toBeVisible()
+    } finally {
+      await context.close()
+    }
+  })
+}
