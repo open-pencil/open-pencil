@@ -93,9 +93,14 @@ export function createDocumentRecovery({
     return persistedVersion !== null && copiedLayout !== currentLayout()
   }
 
+  /** Whether the edits asked for are kept, by a save or a copy, and the copy has the layout. */
+  function upToDate(): boolean {
+    return requestedVersion === protectedVersion && !copyBehindLayout()
+  }
+
   async function runWrites(generation: number): Promise<void> {
     if (disposed || generation !== lifecycleGeneration || !isEnabled()) return
-    if (autosaves() || (requestedVersion === protectedVersion && !copyBehindLayout())) return
+    if (autosaves() || upToDate()) return
     const version = requestedVersion
     const layout = currentLayout()
     const started = clock()
@@ -115,15 +120,13 @@ export function createDocumentRecovery({
     if (generation !== lifecycleGeneration) return
     protectedVersion = version
     if (requestedVersion !== version) await runWrites(generation)
-    // Layout that changed while this copy was written gets the next one, when it is due.
-    else if (copyBehindLayout()) scheduleCopy()
   }
 
   async function writeCopy(): Promise<void> {
     await cleanup
     if (disposed || autosaves() || !isEnabled()) return
     requestedVersion = currentVersion()
-    if (requestedVersion === protectedVersion && !copyBehindLayout()) return
+    if (upToDate()) return
     if (!writing) {
       const generation = lifecycleGeneration
       writing = runWrites(generation).finally(() => {
@@ -168,8 +171,9 @@ export function createDocumentRecovery({
   }
 
   const stopVersionWatch: WatchHandle = watch(currentVersion, scheduleCopy)
+  // Layout that changes once a copy is made, or while it is written, gets a copy when one is due.
   const stopLayoutWatch: WatchHandle = watch(currentLayout, () => {
-    if (copyBehindLayout()) scheduleCopy()
+    if (persistedVersion !== null || writing) scheduleCopy()
   })
 
   // Edits autosave had not written yet stay unsaved once it stops, so they get a copy now rather
