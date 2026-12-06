@@ -59,6 +59,39 @@ for (const scale of ['110%', '150%']) {
   })
 }
 
+test('a layout the stable release saved over this one wins over its record of resized sidebars', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  const store = (layout: number[]) =>
+    page.evaluate((layout) => {
+      // eslint-disable-next-line @open-pencil/runtime/no-direct-storage-access -- seeds what a release saved.
+      localStorage.setItem(
+        'open-pencil:editor-sidebar-widths',
+        JSON.stringify({ widths: [22, null], layout: [22, 58, 20] })
+      )
+      // eslint-disable-next-line @open-pencil/runtime/no-direct-storage-access -- seeds what a release saved.
+      localStorage.setItem('open-pencil:editor-layout', JSON.stringify(layout))
+    }, layout)
+  const width = (percent: number) => (1280 * percent) / 100
+
+  // As this release left it: the left as resized, the right following the default (16 rem).
+  await store([22, 58, 20])
+  await page.reload()
+  await canvas.waitForInit()
+  await expect.poll(() => sidebarWidth(page, 'left')).toBeCloseTo(width(22), 0)
+  await expect.poll(() => sidebarWidth(page, 'right')).toBeCloseTo(256, 0)
+
+  // The stable release resized the right sidebar since; it keeps only the whole layout.
+  await store([22, 53, 25])
+  await page.reload()
+  await canvas.waitForInit()
+  await expect.poll(() => sidebarWidth(page, 'right')).toBeCloseTo(width(25), 0)
+})
+
 for (const side of ['left', 'right'] as const) {
   for (const input of ['pointer', 'keyboard'] as const) {
     test(`${input} resizing the ${side} sidebar preserves the opposite preference`, async ({

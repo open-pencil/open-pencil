@@ -10,7 +10,10 @@ import { remToPx } from './root-font-size'
  * release reads it, so it stays as it was (`src/AGENTS.md`).
  */
 const EDITOR_LAYOUT_KEY = 'open-pencil:editor-layout'
-/** Which sidebars a person resized and to what, each null while it follows the default. */
+/**
+ * Which sidebars a person resized and to what, each null while it follows the default, with the
+ * layout last written beside them under `EDITOR_LAYOUT_KEY`.
+ */
 const SIDEBAR_WIDTHS_KEY = 'open-pencil:editor-sidebar-widths'
 /**
  * The left panel's share of the window, in percent, when the editor first opens at the default
@@ -45,29 +48,37 @@ export function defaultEditorLayout(): number[] {
  */
 export type SavedEditorLayout = [left: number | null, right: number | null]
 
+const editorLayoutTupleSchema = v.strictTuple([v.number(), v.number(), v.number()])
+
 const sidebarWidthsSchema = v.pipe(
   v.string(),
   v.parseJson(),
-  v.strictTuple([v.nullable(v.number()), v.nullable(v.number())])
+  v.strictObject({
+    widths: v.strictTuple([v.nullable(v.number()), v.nullable(v.number())]),
+    layout: editorLayoutTupleSchema
+  })
 )
 
-const editorLayoutSchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.strictTuple([v.number(), v.number(), v.number()])
-)
+const editorLayoutSchema = v.pipe(v.string(), v.parseJson(), editorLayoutTupleSchema)
+
+function sameLayout(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
 
 /**
- * The sidebar widths a person set by resizing; both null while they have resized neither. A
- * layout only a release before this saved kept both sidebars as they were, so both count as set.
+ * The sidebar widths a person set by resizing; both null while they have resized neither. The
+ * stable release keeps only the whole layout, and a nightly runs on the same data: a layout it
+ * no longer finds as it wrote it was saved by a release that keeps both sidebars as they were,
+ * so both count as set.
  */
 export function loadEditorLayout(): SavedEditorLayout {
   if (!IS_BROWSER) return [null, null]
   try {
-    const widths = v.safeParse(sidebarWidthsSchema, window.localStorage.getItem(SIDEBAR_WIDTHS_KEY))
-    if (widths.success) return widths.output
     const layout = v.safeParse(editorLayoutSchema, window.localStorage.getItem(EDITOR_LAYOUT_KEY))
-    return layout.success ? [layout.output[0], layout.output[2]] : [null, null]
+    const own = v.safeParse(sidebarWidthsSchema, window.localStorage.getItem(SIDEBAR_WIDTHS_KEY))
+    if (!layout.success) return own.success ? own.output.widths : [null, null]
+    if (own.success && sameLayout(own.output.layout, layout.output)) return own.output.widths
+    return [layout.output[0], layout.output[2]]
   } catch {
     return [null, null]
   }
@@ -79,6 +90,7 @@ export function saveEditorLayout(widths: SavedEditorLayout): void {
   const fallback = defaultEditorLayout()
   const left = widths[0] ?? fallback[0]
   const right = widths[1] ?? fallback[2]
-  window.localStorage.setItem(SIDEBAR_WIDTHS_KEY, JSON.stringify(widths))
-  window.localStorage.setItem(EDITOR_LAYOUT_KEY, JSON.stringify([left, 100 - left - right, right]))
+  const layout = [left, 100 - left - right, right]
+  window.localStorage.setItem(EDITOR_LAYOUT_KEY, JSON.stringify(layout))
+  window.localStorage.setItem(SIDEBAR_WIDTHS_KEY, JSON.stringify({ widths, layout }))
 }
