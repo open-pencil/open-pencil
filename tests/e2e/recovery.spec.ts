@@ -133,17 +133,18 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
     .toBe(true)
   await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
 
-  // Every font waits until the copy has opened again, as on a slow connection.
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.goto('/?recent-files')
+  const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  await expect(kept).toHaveCount(1, { timeout: 30_000 })
+  // Every font the copy asks for waits until it has opened again, as on a slow connection; Home's
+  // own fonts have loaded by now.
   let fontsHeld = true
   const heldFonts: (() => Promise<void>)[] = []
   await context.route(/\.(ttf|woff2?|otf)(\?|$)/, async (route) => {
     if (fontsHeld) heldFonts.push(() => route.continue())
     else await route.continue()
   })
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.goto('/?recent-files')
-  const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
-  await expect(kept).toHaveCount(1, { timeout: 30_000 })
   await kept.locator('[data-slot="trigger"]').click()
   // The copy has opened, and its text is waiting for a face.
   await expect.poll(() => spec.blockSizes()).not.toBeNull()
