@@ -1,0 +1,1 @@
+- Reduce FIG page-reader CPU work by skipping redundant comparisons on newly loaded layers.
