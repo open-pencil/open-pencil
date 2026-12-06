@@ -114,12 +114,70 @@ describe('variables in a room', () => {
     })
   })
 
-  test('a removed collection is removed for everyone, with its variables', async () => {
+  test('a removed collection is deleted for everyone, with its variables, bindings kept', async () => {
     await withRoom(async ({ host, guest, settle, ids }) => {
       host.removeCollection(ids.collection)
       await settle()
-      expect(guest.graph.variableCollections.has(ids.collection)).toBe(false)
-      expect(guest.graph.variables.has(ids.brand)).toBe(false)
+      expect(guest.graph.variableCollections.get(ids.collection)?.deleted).toBe(true)
+      expect(brandOf(guest, ids.brand).deleted).toBe(true)
+      expect(guest.graph.getLiveCollections()).toEqual([])
+      expect(getNodeOrThrow(guest.graph, ids.card).boundVariables['fills/0/color']).toBe(ids.brand)
+      expect(guest.graph.resolveColorVariableForNode(ids.card, ids.brand)).toEqual(RED)
+    })
+  })
+
+  test('undoing a removed variable brings it back for everyone in its place', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      await settle()
+      expect(brandOf(guest, ids.brand).deleted).toBe(true)
+      expect(guest.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([])
+      host.undoAction()
+      await settle()
+      expect(brandOf(guest, ids.brand).deleted).toBeUndefined()
+      expect(guest.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([ids.brand])
+    })
+  })
+
+  test('a layer bound to a deleted variable follows a change of mode on both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      await settle()
+      host.setDefaultMode(ids.collection, ids.dark)
+      await settle()
+      for (const store of [host, guest]) {
+        const fill = getNodeOrThrow(store.graph, ids.card).fills[0]
+        expect(fill?.color).toEqual(BLUE)
+      }
+    })
+  })
+
+  test('a variable deleted while a peer adds to its collection leaves the list on both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      const other = guest.graph.createVariable('Other', 'COLOR', ids.collection, RED)
+      guest.graph.removeVariable(other.id)
+      guest.addVariable(other)
+      await settle()
+      for (const store of [host, guest]) {
+        expect(store.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([other.id])
+        expect(store.getVariablesForCollection(ids.collection).map((v) => v.name)).toEqual([
+          'Other'
+        ])
+      }
+    })
+  })
+
+  test('a delete not yet sent stays out of the list when a peer changes the collection', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      guest.graph.deleteVariable(ids.brand)
+      host.renameCollection(ids.collection, 'Palette')
+      await settle()
+      expect(guest.getVariablesForCollection(ids.collection)).toEqual([])
+      guest.renameCollection(ids.collection, 'Colors')
+      await settle()
+      expect(host.getVariablesForCollection(ids.collection)).toEqual([])
+      expect(brandOf(host, ids.brand).deleted).toBe(true)
     })
   })
 

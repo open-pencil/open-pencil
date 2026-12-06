@@ -14,7 +14,9 @@ export function prepareModeEdit<V extends number | Color>(
 ): BindingValueEdit<V> | undefined {
   const variable = editor.getVariable(variableId)
   const value = resolve()
-  if (!variable || value === undefined) return undefined
+  if (!variable || variable.deleted || value === undefined) {
+    return undefined
+  }
   const modeId = editor.graph.getNodeVariableModeId(target.nodeId, variable.collectionId)
   if (!Object.hasOwn(variable.valuesByMode, modeId)) return undefined
   const original = structuredClone(variable.valuesByMode[modeId])

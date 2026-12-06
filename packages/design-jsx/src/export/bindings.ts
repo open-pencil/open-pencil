@@ -149,7 +149,9 @@ export function collectBindingProps(
   props: JSXProp[],
   variables: VariableExport
 ): void {
-  const remaining = new Map(writtenBindings(node))
+  const remaining = new Map(
+    writtenBindings(node).filter(([, variableId]) => variables.keepsBinding(variableId))
+  )
   // A variable only `bind` can name, by its ID, is not written in a prop, which reads a string.
   const named = (variableId: string) => typeof variables.variable(variableId) !== 'string'
   const laidOut = node.layoutMode !== 'NONE'

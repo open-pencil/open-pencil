@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { computed, watch } from 'vue'
 
+import { isAbortError } from '@open-pencil/std/errors'
 import {
   useEditorCommands,
   type EditorCommand,
@@ -111,6 +112,7 @@ export function useEditorMenu() {
       const path = Number.isInteger(index) ? recentLocalFileAt(index) : null
       if (path) {
         void openFileFromPath(path, { askAgain: true }).catch((error) => {
+          if (isAbortError(error)) return
           forgetRecentFile(path)
           console.warn('[Recent files] Failed to open file', error)
         })

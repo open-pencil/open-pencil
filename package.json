@@ -127,6 +127,7 @@
     "check:vue": "vue-tsc --noEmit -p tsconfig.json && vue-tsc --noEmit -p packages/vue/tsconfig.json && vue-tsc --noEmit -p packages/vue/example/tsconfig.json",
     "test": "OPENPENCIL_TEST_SERVER=app playwright test --project=openpencil --project=openpencil-dev-server --grep-invert @real-llm",
     "test:storybook": "OPENPENCIL_TEST_SERVER=storybook playwright test --project=storybook-chromium",
+    "test:perf": "OPENPENCIL_TEST_SERVER=app playwright test --project=openpencil-perf --workers=1",
     "test:real-llm": "OPENPENCIL_TEST_SERVER=app playwright test --project=openpencil --grep @real-llm",
     "test:update": "OPENPENCIL_TEST_SERVER=app playwright test --project=openpencil --project=openpencil-dev-server --update-snapshots",
     "test:figma": "OPENPENCIL_TEST_SERVER=app playwright test --project=figma",
@@ -363,6 +364,9 @@
   },
   "overrides": {
     "@codemirror/view": "6.43.9",
+    "@realfavicongenerator/image-adapter-node@0.9.0": {
+      "sharp": "0.35.6"
+    },
     "cross-spawn": "7.1.2",
     "protobufjs": "7.5.5",
     "websocket-driver": "0.7.5"

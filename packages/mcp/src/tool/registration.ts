@@ -228,12 +228,16 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     {
       description:
         'List open documents with their IDs, kinds (design, board, slides), paths, and pages; ' +
-        'tools for a kind, such as the slide tools for decks, are listed while one is open.',
+        'tools for a kind, such as the slide tools for decks, are listed while one is open. ' +
+        "An app chat's own document is marked chat: true; active marks the tab in front.",
       inputSchema: v.strictObject({})
     },
-    async () => {
+    async (_args, context) => {
       try {
-        const result = await sendRPC({ command: 'list_documents', args: {} })
+        const result = await sendRPC({
+          command: 'list_documents',
+          args: { agent: agent(context.mcpReq._meta) }
+        })
         const res = result as { ok?: boolean; result?: unknown; error?: string }
         if (res.ok === false) return fail(new Error(res.error))
         kindTools.follow(res.result)

@@ -10,7 +10,11 @@ import {
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
-import { tokenExpressionForValue, type BindingScope } from '@open-pencil/scene-graph/variables'
+import {
+  everyVariableIdOf,
+  tokenExpressionForValue,
+  type BindingScope
+} from '@open-pencil/scene-graph/variables'
 
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
@@ -76,7 +80,7 @@ export function createVariableActions(ctx: EditorContext) {
 
   /** Every variable in a collection, the ones a change to its modes can reach. */
   function collectionScope(collectionId: string): BindingScope {
-    return { variables: [...(ctx.graph.variableCollections.get(collectionId)?.variableIds ?? [])] }
+    return { variables: everyVariableIdOf(ctx.graph, collectionId) }
   }
 
   function getVariablesByType(type: VariableType) {
@@ -139,10 +143,10 @@ export function createVariableActions(ctx: EditorContext) {
 
   function removeCollection(id: string) {
     const collection = ctx.graph.variableCollections.get(id)
-    if (!collection) return
+    if (!collection || collection.deleted) return
     const scope: BindingScope = { variables: [...collection.variableIds] }
     record('Remove collection', () => {
-      ctx.graph.removeCollection(id)
+      ctx.graph.deleteCollection(id)
       refreshVariables(scope)
     })
   }
@@ -153,10 +157,11 @@ export function createVariableActions(ctx: EditorContext) {
   }
 
   function removeVariable(id: string) {
-    if (!ctx.graph.variables.has(id)) return
+    const variable = ctx.graph.variables.get(id)
+    if (!variable || variable.deleted) return
     // Undo puts the variable back where it was: its collection's order is recorded with it.
     record('Remove variable', () => {
-      ctx.graph.removeVariable(id)
+      ctx.graph.deleteVariable(id)
       refreshVariables({ variables: [id] })
     })
   }
@@ -182,7 +187,9 @@ export function createVariableActions(ctx: EditorContext) {
   function duplicateVariable(id: string, name: string): string | undefined {
     const source = ctx.graph.variables.get(id)
     const collection = source && ctx.graph.variableCollections.get(source.collectionId)
-    if (!source || !collection) return undefined
+    if (!source || source.deleted || !collection) {
+      return undefined
+    }
     const copy = record('Duplicate variable', () => {
       const created = ctx.graph.createVariable(name, source.type, source.collectionId)
       const duplicate: Variable = { ...structuredClone(source), id: created.id, name }
