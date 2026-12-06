@@ -125,9 +125,24 @@ export function fittedLayerRenderer(
  * without those a selected ancestor already paints.
  */
 function inPaintOrder(source: SceneGraph, pageId: string, nodeIds: readonly string[]): string[] {
+  if (source.getNode(pageId)?.childIds === nodeIds) return [...nodeIds]
+
   const selected = new Set(nodeIds)
+  // Walk the paths from the selected layers to the page. Their siblings can be skipped
+  // while visiting the branches in paint order, even if the siblings contain whole designs.
+  const needed = new Set(selected)
+  needed.add(pageId)
+  for (const id of selected) {
+    let parentId = source.getNode(id)?.parentId
+    while (parentId && !needed.has(parentId)) {
+      needed.add(parentId)
+      parentId = source.getNode(parentId)?.parentId
+    }
+  }
+
   const ordered: string[] = []
   const visit = (id: string): void => {
+    if (!needed.has(id)) return
     if (selected.has(id)) {
       ordered.push(id)
       return
