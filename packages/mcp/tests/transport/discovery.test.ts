@@ -33,14 +33,18 @@ test.skipIf(process.platform === 'win32')(
         JSON.stringify({ ...VALID, pid: 2147483647, socketPath, scope: 'selection' })
       )
       expect(await readDiscoveryFile()).toBeNull()
-      await new Promise<void>((resolve, reject) =>
+      await new Promise<void>((resolve, reject) => {
         server.once('error', reject).listen(socketPath, resolve)
-      )
+      })
       expect(await readDiscoveryFile()).toMatchObject({ socketPath, scope: 'selection' })
     } finally {
       if (previous === undefined) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
       else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
-      if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()))
+      if (server.listening) {
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve())
+        })
+      }
       await rm(dir, { recursive: true, force: true })
     }
   }
