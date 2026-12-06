@@ -2,13 +2,14 @@
 //! (`src/app/shell/memory/pressure.ts`): macOS's memory pressure level, the Linux kernel's memory
 //! pressure stall information, and Windows' low-memory resource notification with the share of
 //! memory in use. The level is read as the app starts and every few seconds after, and announced as
-//! `memory-pressure` when it changes; a system that tells none stays `normal`.
+//! `memory-pressure` when it changes: at once when it rises, and only once it has stayed lower for a
+//! while when it falls. A system that tells none stays `normal`.
 
 use super::announced::Announced;
 use std::time::Duration;
 
 /// How short of memory the system is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemoryPressure {
     Normal,
@@ -21,6 +22,39 @@ pub enum MemoryPressure {
 /// How often the level is read; the systems update theirs every few seconds too.
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
+/// How many lower readings in a row step the level down. Giving memory back eases the pressure that
+/// asked for it, so a level that fell at the first lower reading would rise again a moment later.
+const SETTLE_READS: u32 = 6;
+
+/// The level to announce: a rise at once, a fall once it has been read `SETTLE_READS` times in a row.
+#[derive(Default)]
+struct Settled {
+    level: Option<MemoryPressure>,
+    lower_reads: u32,
+}
+
+impl Settled {
+    /// The level to announce after reading `read`, or `None` while the announced one stands.
+    fn next(&mut self, read: MemoryPressure) -> Option<MemoryPressure> {
+        match self.level {
+            Some(level) if read == level => {
+                self.lower_reads = 0;
+                return None;
+            }
+            Some(level) if read < level => {
+                self.lower_reads += 1;
+                if self.lower_reads < SETTLE_READS {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+        self.lower_reads = 0;
+        self.level = Some(read);
+        Some(read)
+    }
+}
+
 /// Reads the level now and follows its changes on a thread of its own.
 pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
@@ -30,11 +64,10 @@ pub fn watch<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let spawned = std::thread::Builder::new()
         .name("memory-pressure".into())
         .spawn(move || {
-            let mut last = None;
+            let mut settled = Settled::default();
             loop {
-                let level = platform::read().unwrap_or(MemoryPressure::Normal);
-                if last != Some(level) {
-                    last = Some(level);
+                let read = platform::read().unwrap_or(MemoryPressure::Normal);
+                if let Some(level) = settled.next(read) {
                     app.state::<Announced<MemoryPressure>>()
                         .announce(&app, Some(level));
                 }
@@ -280,6 +313,25 @@ mod tests {
             Some(MemoryPressure::Critical)
         );
         assert_eq!(from_pressure_stall(""), None);
+    }
+
+    #[test]
+    fn a_rise_is_announced_at_once_and_a_fall_once_it_lasts() {
+        use MemoryPressure::{Critical, Normal, Warning};
+        let mut settled = Settled::default();
+        assert_eq!(settled.next(Normal), Some(Normal));
+        assert_eq!(settled.next(Warning), Some(Warning));
+        for _ in 1..SETTLE_READS {
+            assert_eq!(settled.next(Normal), None);
+        }
+        // A reading back at the level starts the count again.
+        assert_eq!(settled.next(Warning), None);
+        for _ in 1..SETTLE_READS {
+            assert_eq!(settled.next(Normal), None);
+        }
+        assert_eq!(settled.next(Normal), Some(Normal));
+        assert_eq!(settled.next(Critical), Some(Critical));
+        assert_eq!(settled.next(Warning), None);
     }
 
     #[test]
