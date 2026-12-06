@@ -42,9 +42,11 @@ const tabBarTheme = {
       }
     },
     active: {
+      // The item alone paints the selected background: the trigger fades its colours, so a
+      // background of its own lagged the item's and left the old tab half selected after a switch.
       true: {
         item: 'bg-panel text-surface',
-        trigger: 'bg-panel text-surface',
+        trigger: 'text-surface',
         close: 'opacity-100'
       },
       false: {

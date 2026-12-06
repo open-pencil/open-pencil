@@ -1,6 +1,6 @@
 import type { Chat } from '@ai-sdk/vue'
 import type { ChatTransport, UIMessage } from 'ai'
-import { inject, onScopeDispose, provide, ref, shallowRef } from 'vue'
+import { inject, onScopeDispose, provide, ref, shallowReactive, shallowRef } from 'vue'
 import type { InjectionKey, ShallowRef } from 'vue'
 
 import { resumingAgent } from '@/app/ai/agents/acp/session'
@@ -51,7 +51,13 @@ export interface DocumentChat {
   pending: { switching: boolean; sends: number }
 }
 
-const chats = new Map<EditorStore, DocumentChat>()
+// Reactive, so what reads a document's chat without opening one sees it when it opens.
+const chats = shallowReactive(new Map<EditorStore, DocumentChat>())
+
+/** The chat of `store`'s document if it has one; reading it never opens one. */
+export function openDocumentChat(store: EditorStore): DocumentChat | null {
+  return chats.get(store) ?? null
+}
 
 function createDocumentChat(store: EditorStore): DocumentChat {
   const choices = createChatChoices()

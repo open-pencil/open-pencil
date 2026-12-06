@@ -15,6 +15,10 @@ export const aiMessageDefaults = {
   notificationsUnsupported: 'This browser cannot show notifications.',
   notificationsSystemHint:
     'If none appear, allow OpenPencil in your system’s notification settings.',
+  tabAgentWorking: 'Agent working',
+  tabAgentFinished: 'Agent finished',
+  tabAgentFailed: 'Agent stopped with an error',
+  tabAgentNeedsYou: 'Agent needs you',
   notifyTitle: params('{agent} · {document}'),
   notifyPermission: 'Asks for permission.',
   notifyPermissionAction: params('Asks for permission: {action}'),
