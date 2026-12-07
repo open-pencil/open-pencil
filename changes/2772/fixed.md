@@ -1,0 +1,1 @@
+- Switching an instance to values two variants share lands on the set's default variant, as a new instance does (#2772).
