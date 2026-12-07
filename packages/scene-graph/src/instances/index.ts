@@ -38,6 +38,7 @@ import {
 } from './protection'
 import { walkInstanceSources } from './source-walk'
 import { followComponentLayers } from './swap'
+import { modesOfSwappedInstance } from './swapped-modes'
 import {
   applySyncedStrokeLines,
   cloneChildrenWithMapping,
@@ -290,11 +291,15 @@ export function swapInstanceComponent(
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
   const previousComponent = namedAfter(graph, instance, component)
+  const replaced = instanceMainComponent(graph, instance)
   adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
   const source = sourceInTargetCoordinates(component, instance.componentScale)
   const own = ownSyncedProps(graph, instance, source)
-  const updates: Partial<SceneNode> = { componentId, ...own.updates }
+  const modes = own.kept('variableModes')
+    ? modesOfSwappedInstance(graph, instance, replaced, source)
+    : {}
+  const updates: Partial<SceneNode> = { componentId, ...own.updates, ...modes }
 
   if (!keepName && (!previousComponent || instance.name === previousComponent.name))
     updates.name = component.name
