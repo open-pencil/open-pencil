@@ -12,15 +12,12 @@ import {
 } from './layout/apply'
 import {
   asLaidOutIn,
-  fillKeepsSizeInHuggingParent,
+  configureAutoLayoutChildSizing,
   holdFillMinimum,
-  ownAxisSizing,
-  setCrossAxisSizing,
-  setMainAxisSizing
+  ownAxisSizing
 } from './layout/axis-sizing'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
-import { derivedMainAxisFitsParent } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
@@ -49,7 +46,7 @@ export {
   type TextBaselineMeasurer,
   type TextMeasurer
 } from './layout/text/measurement'
-import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   connectorRoute,
   connectorSublayers,
@@ -532,33 +529,6 @@ function configureChildAsGrid(
       item.append(createGridChildNode(graph, sizeAlone(gc)))
     }
   }
-}
-
-function configureAutoLayoutChildSizing(
-  item: LayoutNode,
-  child: SceneNode,
-  parent: SceneNode,
-  graph: SceneGraph,
-  widthSizing: LayoutSizing,
-  heightSizing: LayoutSizing
-): void {
-  const isParentRow = parent.layoutMode === 'HORIZONTAL'
-  const fixedDerivedMainAxis = isParentRow
-    ? derivedMainAxisFitsParent(graph, parent, child, 'width')
-    : derivedMainAxisFitsParent(graph, parent, child, 'height')
-
-  if (isParentRow) {
-    if (fixedDerivedMainAxis) item.style.width = child.derivedLayout?.width ?? child.width
-    else setMainAxisSizing(item, 'width', widthSizing, child.width, child.layoutGrow)
-    const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'height')
-    setCrossAxisSizing(item, 'height', heightSizing, child.height, keepsSize)
-    return
-  }
-
-  const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'width')
-  setCrossAxisSizing(item, 'width', widthSizing, child.width, keepsSize)
-  if (fixedDerivedMainAxis) item.style.height = child.derivedLayout?.height ?? child.height
-  else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
 }
 
 function configureChildAsAutoLayout(
