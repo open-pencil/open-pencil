@@ -4,6 +4,7 @@ import { maskRuns } from '@open-pencil/scene-graph/masks'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { resetEffectLayerPaint } from './renderer/paints'
+import { precisionLayerFlags } from './renderer/precision'
 import type { SkiaRenderer } from './renderer/skia'
 
 function unionBounds(bounds: Array<Rect | null>): Rect | null {
@@ -84,26 +85,27 @@ function drawMaskRun(
   const layerBounds = bounds
     ? r.ck.LTRBRect(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height)
     : undefined
+  const flags = precisionLayerFlags(r)
   try {
     resetEffectLayerPaint(r)
     canvas.save()
-    canvas.saveLayer(r.effectLayerPaint, layerBounds)
+    canvas.saveLayer(r.effectLayerPaint, layerBounds, null, flags)
     for (const id of masked) renderChild(id)
 
     resetEffectLayerPaint(r)
     r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
-    canvas.saveLayer(r.effectLayerPaint, layerBounds)
+    canvas.saveLayer(r.effectLayerPaint, layerBounds, null, flags)
     for (const mask of masks) {
       if (mask.type === 'LUMINANCE' && lumaFilter) {
         resetEffectLayerPaint(r)
         r.effectLayerPaint.setColorFilter(lumaFilter)
-        canvas.saveLayer(r.effectLayerPaint, layerBounds)
+        canvas.saveLayer(r.effectLayerPaint, layerBounds, null, flags)
         renderMask(mask.id)
         // Skia's luma is that of the premultiplied color; Figma also scales it by the mask's
         // alpha, so a mask at half opacity shows a quarter of what it masks.
         resetEffectLayerPaint(r)
         r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
-        canvas.saveLayer(r.effectLayerPaint, layerBounds)
+        canvas.saveLayer(r.effectLayerPaint, layerBounds, null, flags)
         renderMask(mask.id)
         canvas.restore()
         canvas.restore()
