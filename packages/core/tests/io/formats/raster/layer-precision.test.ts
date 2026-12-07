@@ -3,12 +3,17 @@ import { expect, test } from 'bun:test'
 import { mean } from 'es-toolkit'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { headlessRenderer, renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import {
+  createCanvasKitRasterCodec,
+  headlessRenderer,
+  renderNodesToImage
+} from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
 const renderer = await headlessRenderer()
+const codec = createCanvasKitRasterCodec(ck)
 
 const SIZE = 128
 const BACKDROP = 64
@@ -101,19 +106,9 @@ function multipliedRamp(opacities: StripOpacities): Strip {
 }
 
 function middleColumn(png: Uint8Array, size: number): number[] {
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  const pixels = expectDefined(
-    image.readPixels(0, 0, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width: size,
-      height: size
-    }),
-    'pixels'
-  )
-  image.delete()
-  return Array.from({ length: size }, (_, row) => pixels[(row * size + size / 2) * 4])
+  const image = expectDefined(codec.decode(png), 'image')
+  expect([image.width, image.height]).toEqual([size, size])
+  return Array.from({ length: size }, (_, row) => image.data[(row * size + size / 2) * 4])
 }
 
 function exactLevel(strip: Strip, row: number, size: number): number {
