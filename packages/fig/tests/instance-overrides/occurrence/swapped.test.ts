@@ -10,10 +10,22 @@ import {
   swappedToInstanceRecords,
   variableBinding,
   WIDE_WIDTH,
+  swappedLayerModeRecords,
+  COPIED_AND_OWN_MODES,
+  COPIED_MODE_CLAIMED_BY_SWAP,
+  COPIED_MODES_REPEATED_ON_ROOT,
+  DARK_MODE,
+  LARGE_MODE,
+  ONLY_COPIED_MODES,
+  SIZE_SET,
+  SMALL_MODE,
+  THEME_SET,
   type SwappedLayerBindings,
+  type SwappedLayerModes,
   type Swap
 } from '#fig-tests/helpers/swapped-layer'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
+import { variableModeLayer } from '#fig/node-change/variable/maps'
 
 function swappedLayer(swap: Swap, bindings?: Partial<SwappedLayerBindings>) {
   return interpretInstance(swappedLayerRecords(swap, bindings), OUTER_INSTANCE_ID).children[0]
@@ -58,4 +70,42 @@ test('sizes a layer swapped for an instance from the bindings the instance inher
 test('keeps the size of an instance expanding another instance that swapped its own root', () => {
   const outer = interpretInstance(outerOfSwappedRecords(), OUTER_OF_SWAPPED_ID)
   expect(outer.properties.size).toEqual({ x: 100, y: 24 })
+})
+
+const swapsBy = [
+  ['an override', 'override'],
+  ['a property', 'property']
+] as const
+
+describe.each(swapsBy)('the modes of a layer swapped by %s', (_by, swap) => {
+  const modesOf = (modes: SwappedLayerModes) => {
+    const outer = interpretInstance(swappedLayerModeRecords(swap, modes), OUTER_INSTANCE_ID)
+    return variableModeLayer(outer.children[0]?.properties ?? {})
+  }
+  const key = (localID: number) => `1:${localID}`
+  const largeAndDark = new Map([
+    [key(SIZE_SET), key(LARGE_MODE)],
+    [key(THEME_SET), key(DARK_MODE)]
+  ])
+
+  test("are the replacement's under the ones the layer did not copy", () => {
+    expect(modesOf(COPIED_AND_OWN_MODES)).toEqual(largeAndDark)
+  })
+
+  test('keep a copied mode the outer instance claims', () => {
+    expect(modesOf(COPIED_MODE_CLAIMED_BY_SWAP)).toEqual(
+      new Map([
+        [key(SIZE_SET), key(SMALL_MODE)],
+        [key(THEME_SET), key(DARK_MODE)]
+      ])
+    )
+  })
+
+  test('drop a copied mode its root override repeats', () => {
+    expect(modesOf(COPIED_MODES_REPEATED_ON_ROOT)).toEqual(largeAndDark)
+  })
+
+  test('are none where the layer only copied them and the replacement pins none', () => {
+    expect(modesOf(ONLY_COPIED_MODES).size).toBe(0)
+  })
 })

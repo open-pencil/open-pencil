@@ -160,3 +160,27 @@ pub fn merge_modes(base: &NodeChange, patch: &NodeChange) -> Option<VariableMode
         entries: Some(merged),
     })
 }
+
+fn mode_entries(record: &NodeChange) -> &[VariableModeBySetMapEntry] {
+    record
+        .variable_mode_by_set_map()
+        .and_then(|map| map.entries.as_deref())
+        .unwrap_or_default()
+}
+
+pub fn keep_own_modes(record: &mut NodeChange, replaced: Option<&NodeChange>, below: &NodeChange) {
+    let copied = replaced.map(mode_entries).unwrap_or_default();
+    let own: Vec<VariableModeBySetMapEntry> = mode_entries(record)
+        .iter()
+        .filter(|entry| !copied.contains(entry))
+        .cloned()
+        .collect();
+    let kept = if own.is_empty() {
+        None
+    } else {
+        let mut claim = NodeChange::default();
+        claim.set_variable_mode_by_set_map(Some(VariableModeBySetMap { entries: Some(own) }));
+        merge_modes(below, &claim)
+    };
+    record.set_variable_mode_by_set_map(kept);
+}

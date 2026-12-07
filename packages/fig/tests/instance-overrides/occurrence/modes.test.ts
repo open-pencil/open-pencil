@@ -228,6 +228,65 @@ test('a swapped nested instance takes the mode of the component that replaced it
   expect(nestedWidth(fixture({ [OUTER]: outer }))).toBe(WIDTH_BY_MODE[WIDE])
 })
 
+function swappedToWide(nested: Partial<NodeChange>, outer: Partial<NodeChange> = {}): Patches {
+  const swap = at([NESTED], { overriddenSymbolID: guid(WIDE_LEAF) })
+  return {
+    [LEAF]: modes([SIZES, COMPACT]),
+    [NESTED]: nested,
+    [OUTER]: { ...outer, ...instanceOf(CARD, [swap]) }
+  }
+}
+
+test('a swapped nested instance drops the mode it copied from the component it replaced', () => {
+  const { nested } = nestedNode(fixture(swappedToWide(modes([SIZES, COMPACT]))))
+
+  expect(nested.width).toBe(WIDTH_BY_MODE[WIDE])
+  expect(nested.variableModes).toEqual({ [`1:${SIZES}`]: `1:${WIDE}` })
+})
+
+test('a swapped nested instance drops the copied mode its own root override repeats', () => {
+  const nested = {
+    ...modes([SIZES, COMPACT]),
+    ...instanceOf(LEAF, [at([LEAF], modes([SIZES, COMPACT]))])
+  }
+  const { nested: node } = nestedNode(fixture(swappedToWide(nested)))
+
+  expect(node.width).toBe(WIDTH_BY_MODE[WIDE])
+  expect(node.variableModes).toEqual({ [`1:${SIZES}`]: `1:${WIDE}` })
+})
+
+test('a swapped nested instance keeps a mode it set itself next to the replacement mode', () => {
+  const nestedModes = modes([SIZES, COMPACT], [THEME, DARK])
+  const { nested } = nestedNode(fixture(swappedToWide(nestedModes)))
+
+  expect(nested.width).toBe(WIDTH_BY_MODE[WIDE])
+  expect(nested.variableModes).toEqual({
+    [`1:${SIZES}`]: `1:${WIDE}`,
+    [`1:${THEME}`]: `1:${DARK}`
+  })
+})
+
+test('a swapped nested instance whose replacement pins no mode takes the outer mode', () => {
+  const patches = {
+    ...swappedToWide(modes([SIZES, COMPACT]), modes([SIZES, WIDE])),
+    [WIDE_LEAF]: { variableModeBySetMap: undefined }
+  }
+  const { graph, nested } = nestedNode(fixture(patches))
+
+  expect(nested.variableModes).toEqual({})
+  expect(graph.getNodeVariableModeId(nested.id, `1:${SIZES}`)).toBe(`1:${WIDE}`)
+})
+
+test('a mode the swap sets on the nested instance wins over the replacement mode', () => {
+  const swap = { overriddenSymbolID: guid(WIDE_LEAF), ...modes([SIZES, COMPACT]) }
+  const patches = {
+    [LEAF]: modes([SIZES, COMPACT]),
+    [NESTED]: modes([SIZES, COMPACT]),
+    [OUTER]: instanceOf(CARD, [at([NESTED], swap)])
+  }
+  expect(nestedWidth(fixture(patches))).toBe(WIDTH_BY_MODE[COMPACT])
+})
+
 test('a mode of a collection the nested instance does not bind keeps its saved size', () => {
   expect(nestedWidth(fixture({ [OUTER]: modes([THEME, DARK]) }))).toBe(SAVED_WIDTH)
 })

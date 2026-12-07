@@ -12,6 +12,7 @@ import {
 import { declareSourceVariableBindingUnits } from './bindings/variables'
 import {
   ownLayers,
+  ownModeClaims,
   type AssignmentGroup,
   type Owner,
   type PropertyLayer,
@@ -29,7 +30,12 @@ import { createOccurrence, type Subtree } from './occurrence/create'
 import { createModeScopes, type ModeScope, type SavedSizeUse } from './occurrence/modes'
 import { isRootGuid, pathError, SegmentError } from './occurrence/path'
 import { resolveRoot, type RootResolution } from './occurrence/root'
-import { expandedComponentOf, laidOutAround, placedRootRecord } from './occurrence/swapped'
+import {
+  expandedComponentOf,
+  laidOutAround,
+  placedRootRecord,
+  rootClaimsWhereExpanded
+} from './occurrence/swapped'
 import type { InstanceOccurrence, InterpretInstanceOptions } from './occurrence/types'
 import { applyPlacedConstraints } from './resize'
 import { applyInstanceLayoutScale } from './scale/layout'
@@ -354,9 +360,18 @@ function interpretRoot(
         claimContext.replacedComponents.set(occurrence, root.replaced)
       }
       declareSourceVariableBindingUnits(occurrence, placed)
-      const claims = subtree.dangling
-        ? own.claims.filter(({ path }) => path.length === 1 && isRootGuid(occurrence, path[0]))
+      const addressesRoot = (segment: GUID) => isRootGuid(occurrence, segment)
+      const kept = subtree.dangling
+        ? own.claims.filter(({ path }) => path.length === 1 && addressesRoot(path[0]))
         : own.claims
+      const overrideClaims = rootClaimsWhereExpanded(
+        sources,
+        raw,
+        root.effective,
+        kept,
+        addressesRoot
+      )
+      const claims = [...ownModeClaims(placed), ...overrideClaims]
       const pinsSize = laidOutAround(raw, expanded)
       finishOccurrence(occurrence, subtree.base, placed, claims, rank, !subtree.dangling, modes, {
         pinsSize

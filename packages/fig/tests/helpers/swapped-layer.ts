@@ -177,3 +177,95 @@ export function outerOfSwappedRecords(): NodeChange[] {
     }
   ] as NodeChange[]
 }
+
+type ModePin = [collection: number, mode: number]
+
+export interface SwappedLayerModes {
+  replaced: ModePin[]
+  replacement: ModePin[]
+  placed: ModePin[]
+  placedRootOverride?: ModePin[]
+  outerClaim?: ModePin[]
+}
+
+export const SIZE_SET = 70
+export const THEME_SET = 71
+export const SMALL_MODE = 72
+export const LARGE_MODE = 73
+export const DARK_MODE = 74
+
+export const COPIED_AND_OWN_MODES: SwappedLayerModes = {
+  replaced: [[SIZE_SET, SMALL_MODE]],
+  replacement: [[SIZE_SET, LARGE_MODE]],
+  placed: [
+    [SIZE_SET, SMALL_MODE],
+    [THEME_SET, DARK_MODE]
+  ]
+}
+
+export const ONLY_COPIED_MODES: SwappedLayerModes = {
+  replaced: [[SIZE_SET, SMALL_MODE]],
+  replacement: [],
+  placed: [[SIZE_SET, SMALL_MODE]]
+}
+
+export const COPIED_MODE_CLAIMED_BY_SWAP: SwappedLayerModes = {
+  ...COPIED_AND_OWN_MODES,
+  outerClaim: [[SIZE_SET, SMALL_MODE]]
+}
+
+export const COPIED_MODES_REPEATED_ON_ROOT: SwappedLayerModes = {
+  ...COPIED_AND_OWN_MODES,
+  placedRootOverride: [[SIZE_SET, SMALL_MODE]]
+}
+
+function modeMap(entries: ModePin[]): Partial<NodeChange> {
+  if (entries.length === 0) {
+    return {}
+  }
+  return {
+    variableModeBySetMap: {
+      entries: entries.map(([collection, mode]) => ({
+        variableSetID: { guid: guid(collection) },
+        variableModeID: guid(mode)
+      }))
+    }
+  }
+}
+
+const PLACED_LAYER = 4
+const REPLACED_COMPONENT = guid(1)
+
+function withRootModeOverride(record: NodeChange, pins: ModePin[] | undefined): NodeChange {
+  if (!pins || record.guid?.localID !== PLACED_LAYER || !record.symbolData) {
+    return record
+  }
+  const rootOverride = { guidPath: { guids: [REPLACED_COMPONENT] }, ...modeMap(pins) }
+  const symbolData = { ...record.symbolData, symbolOverrides: [rootOverride] }
+  return { ...record, symbolData }
+}
+
+const OUTER_INSTANCE = 5
+
+function withOuterModeClaim(record: NodeChange, swap: Swap, pins: ModePin[] | undefined) {
+  if (!pins || record.guid?.localID !== OUTER_INSTANCE || !record.symbolData) {
+    return record
+  }
+  const swapped = swap === 'override' ? { overriddenSymbolID: WIDE_COMPONENT } : {}
+  const claim = { guidPath: { guids: [guid(PLACED_LAYER)] }, ...swapped, ...modeMap(pins) }
+  const symbolData = { ...record.symbolData, symbolOverrides: [claim] }
+  return { ...record, symbolData }
+}
+
+export function swappedLayerModeRecords(swap: Swap, modes: SwappedLayerModes): NodeChange[] {
+  const pinned = new Map([
+    [REPLACED_COMPONENT.localID, modes.replaced],
+    [WIDE_COMPONENT.localID, modes.replacement],
+    [PLACED_LAYER, modes.placed]
+  ])
+  return swappedLayerRecords(swap).map((record) => {
+    const moded = { ...record, ...modeMap(pinned.get(record.guid?.localID ?? 0) ?? []) }
+    const rootOverridden = withRootModeOverride(moded, modes.placedRootOverride)
+    return withOuterModeClaim(rootOverridden, swap, modes.outerClaim)
+  })
+}

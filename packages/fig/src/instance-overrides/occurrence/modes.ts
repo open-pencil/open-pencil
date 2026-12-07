@@ -7,6 +7,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { PropertyLayer } from '../layers'
 import { parentIdOf, recordMatches, sameGuid, type InterpreterIndex } from '../source-index'
 import { createBoundCollections } from './bound-collections'
+import { modesWhereExpanded } from './swapped'
 import type { InstanceOccurrence } from './types'
 
 type ModesByCollection = ReadonlyMap<string, string>
@@ -206,7 +207,7 @@ export function createModeScopes(index: InterpreterIndex) {
       const routing = scope.descendantClaims.length
         ? routeClaims(scope.descendantClaims, record)
         : undefined
-      const own = modesSetBy(record)
+      const own = modesSetBy(modesWhereExpanded(sources, record, component))
       const claimed = routing?.ending
       if (!component) {
         if (!own && !routing) {
