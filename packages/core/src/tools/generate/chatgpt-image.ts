@@ -99,16 +99,20 @@ type ImageGenerationArgs = v.InferOutput<typeof imageGenerationInputSchema>
 
 type Refusal = { error: string }
 
-/** Why the call cannot start, or null; a refused call requests nothing. */
+/**
+ * Why the call cannot start, or null; a refused call requests nothing. Checked again once the
+ * references are exported, which takes a moment.
+ */
 function startingProblem(
   figma: FigmaAPI,
-  { id, parent_id: parentId }: ImageGenerationArgs
+  { id }: ImageGenerationArgs,
+  parentId: string
 ): string | null {
   if (id) {
     const target = imageTarget(figma, id)
     return 'failed' in target ? target.failed.error : null
   }
-  return parentRefusal(figma, parentId ?? figma.currentPage.id, 'generate_image_with_chatgpt')
+  return parentRefusal(figma, parentId, 'generate_image_with_chatgpt')
 }
 
 /** The references as PNGs, within the byte limit, or the error that stops the call. */
@@ -178,7 +182,9 @@ export const chatGPTImageGeneration = defineTool({
   input: imageGenerationInputSchema,
 
   execute: async (figma, args) => {
-    const problem = startingProblem(figma, args)
+    // Taken now, so a picture asked for on one page lands there even if the person moves on.
+    const parentId = args.parent_id ?? figma.currentPage.id
+    const problem = startingProblem(figma, args, parentId)
     if (problem) return { error: problem }
     const {
       prompt,
@@ -188,7 +194,6 @@ export const chatGPTImageGeneration = defineTool({
       aspect_ratio: aspectRatio = '1:1',
       width,
       height,
-      parent_id: parentId,
       x,
       y,
       name
@@ -203,6 +208,9 @@ export const chatGPTImageGeneration = defineTool({
 
     const exported = await exportReferences(figma, referenceIds)
     if ('error' in exported) return exported
+    // The target or the parent may have gone while the references were exported.
+    const late = startingProblem(figma, args, parentId)
+    if (late) return { error: late }
     const generated = await requestPicture(figma, {
       prompt: `${prompt}\n${aspectRatioLine(ratio)}`,
       background,
@@ -215,7 +223,9 @@ export const chatGPTImageGeneration = defineTool({
     const placed: PlacedLayer = position
       ? placeGeneratedImage(figma, data, { id: target?.id ?? '', ...position })
       : createImageLayer(figma, data, sizeAsked, { parentId, x, y, name })
-    const preview = await modelPreview(figma, placed.id, position ?? sizeAsked)
+    // Outside the edit: the export may wait for fonts, and what the person changes meanwhile is
+    // theirs to undo, not this call's.
+    const preview = await graphOf(figma).waitOutsideEdit(modelPreview(figma, placed.id))
 
     const result: ImageGenerationResult = {
       id: placed.id,

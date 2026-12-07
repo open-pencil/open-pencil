@@ -3,6 +3,7 @@ import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
+import { exportBounds } from '#core/io/formats/raster'
 import { imageTarget } from '#core/tools/image-target'
 import { boundedRasterScale } from '#core/tools/vector/export'
 
@@ -14,16 +15,31 @@ const REFERENCE_EDGE = 768
 const PREVIEW_EDGE = 1280
 
 /**
- * The layer as the PNG the backend takes as a reference. Throws for a layer that is missing
- * or that the host cannot export.
+ * The layer as a PNG whose longest edge stays within `maxEdge`: null where the host cannot
+ * export or the layer draws nothing. The scale follows what the export covers, the layer's
+ * render bounds, read as it is exported: what a layer draws can lie outside its box, as an
+ * unclipped frame's children, and a target may have been resized while its picture generated.
+ */
+async function exportWithin(
+  figma: FigmaAPI,
+  id: string,
+  maxEdge: number
+): Promise<Uint8Array | null> {
+  if (!figma.exportImage) return null
+  const bounds = exportBounds(graphOf(figma), [id])
+  if (!bounds) return null
+  const scale = boundedRasterScale(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, 1, maxEdge)
+  return scale > 0 ? figma.exportImage([id], { format: 'PNG', scale }) : null
+}
+
+/**
+ * The layer as the PNG the backend takes as a reference. Throws for a layer that is missing,
+ * that draws nothing, or that the host cannot export.
  */
 export async function exportReference(figma: FigmaAPI, id: string): Promise<Uint8Array> {
   const node = figma.getNodeById(id)
   if (!node) throw new Error(`Reference "${id}" not found`)
-  const scale = boundedRasterScale(node.width, node.height, 1, REFERENCE_EDGE)
-  const data = figma.exportImage
-    ? await figma.exportImage([id], { format: 'PNG', scale })
-    : undefined
+  const data = await exportWithin(figma, id, REFERENCE_EDGE)
   if (!data || data.length === 0) {
     throw new Error(`"${node.name}" could not be exported as a reference`)
   }
@@ -31,17 +47,9 @@ export async function exportReference(figma: FigmaAPI, id: string): Promise<Uint
 }
 
 /** The layer the model is shown afterwards: the placed layer, at the preview's edge. */
-export async function modelPreview(
-  figma: FigmaAPI,
-  id: string,
-  size: { width: number; height: number }
-): Promise<Uint8Array | null> {
-  if (!figma.exportImage) return null
+export async function modelPreview(figma: FigmaAPI, id: string): Promise<Uint8Array | null> {
   try {
-    const data = await figma.exportImage([id], {
-      format: 'PNG',
-      scale: boundedRasterScale(size.width, size.height, 1, PREVIEW_EDGE)
-    })
+    const data = await exportWithin(figma, id, PREVIEW_EDGE)
     return data && data.length > 0 ? data : null
   } catch {
     // A host that cannot export leaves the model the picture itself.
@@ -79,9 +87,19 @@ export interface PlacedLayer {
 }
 
 /**
+ * The page a new layer goes to when its parent cannot take it: the page the call started on
+ * while it still exists, else the document's first.
+ */
+function fallbackPage(figma: FigmaAPI): FigmaNodeProxy | null {
+  const started = figma.getNodeById(figma.currentPageId)
+  if (started) return started
+  return figma.root.children[0] ?? null
+}
+
+/**
  * A rectangle named `name`, sized and placed as asked, filled with the picture. A parent
- * that cannot take it, such as one removed while the picture generated, leaves it on the page:
- * the picture was paid for.
+ * that cannot take it, such as one removed while the picture generated, leaves it on a page
+ * that still exists: the picture was paid for.
  */
 export function createImageLayer(
   figma: FigmaAPI,
@@ -93,7 +111,9 @@ export function createImageLayer(
   node.resize(size.width, size.height)
   node.name = placement.name ?? 'Image'
   node.fills = [imageFill(figma, data)]
-  const parent = placement.parentId ? figma.getNodeById(placement.parentId) : null
+  // `createRectangle` names the page the call started on, which may have been removed meanwhile.
+  const parent =
+    (placement.parentId ? figma.getNodeById(placement.parentId) : null) ?? fallbackPage(figma)
   if (parent) {
     try {
       prepareSlotInsertion(graphOf(figma), parent.id, 'generate_image_with_chatgpt')
@@ -123,7 +143,7 @@ export function placeGeneratedImage(
     return { id: current.node.id, name: current.node.name, placement: 'fill' }
   }
   const created = createImageLayer(figma, data, target, {
-    parentId: figma.getNodeById(target.pageId) ? target.pageId : undefined,
+    parentId: target.pageId,
     x: target.x,
     y: target.y,
     name: node?.name ?? 'Image'

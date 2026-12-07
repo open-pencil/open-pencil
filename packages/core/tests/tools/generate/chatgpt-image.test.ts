@@ -277,7 +277,7 @@ describe('generate_image_with_chatgpt tool', () => {
     const placed = result(await generate(figma, { prompt: 'A lighthouse', id: target.id }))
 
     const node = created(figma)
-    expect(figma.currentPage.children).toEqual([node])
+    expect(figma.currentPage.children.map((child) => child.id)).toEqual([node.id])
     expect(node.type).toBe('RECTANGLE')
     expect([node.width, node.height, node.x, node.y]).toEqual([400, 200, 50, 80])
     expect(node.fills).toMatchObject([IMAGE_FILL])
@@ -310,11 +310,121 @@ describe('generate_image_with_chatgpt tool', () => {
     )
 
     const node = created(figma)
-    expect(figma.currentPage.children).toEqual([node])
+    expect(figma.currentPage.children.map((child) => child.id)).toEqual([node.id])
     expect([node.width, node.height, node.x, node.y]).toEqual([640, 360, 10, 20])
     expect(node.fills).toMatchObject([IMAGE_FILL])
     expect(placed.placement).toBe('new')
     expect(placed.id).toBe(node.id)
+  })
+
+  test('refuses before generating when the target goes while its references are exported', async () => {
+    const { figma, requests } = setup()
+    const target = rectangle(figma)
+    const reference = rectangle(figma)
+    figma.exportImage = async () => {
+      target.remove()
+      return PNG
+    }
+
+    const placed = result(
+      await generate(figma, {
+        prompt: 'A lighthouse',
+        id: target.id,
+        reference_ids: [reference.id]
+      })
+    )
+
+    expect(placed).toEqual({ error: 'Not found' })
+    expect(requests).toEqual([])
+    expect(figma.currentPage.children.map((child) => child.id)).toEqual([reference.id])
+  })
+
+  test('scales a reference by what it draws, which can exceed its box', async () => {
+    const { figma } = setup()
+    const frame = figma.createFrame()
+    frame.resize(100, 100)
+    frame.clipsContent = false
+    const child = rectangle(figma, 4000, 2000)
+    frame.appendChild(child)
+    const scales: number[] = []
+    figma.exportImage = async (_ids, options) => {
+      scales.push(expectDefined(options.scale))
+      return PNG
+    }
+
+    await generate(figma, { prompt: 'A lighthouse', reference_ids: [frame.id] })
+
+    expect(scales[0]).toBe(768 / 4000)
+  })
+
+  test("scales the model's preview by the layer as it is then, not as it was", async () => {
+    const { figma } = setup()
+    const target = rectangle(figma, 100, 100)
+    setImageGenerationProvider({
+      async generate() {
+        target.resize(4000, 2000)
+        return PNG
+      }
+    })
+    const scales: number[] = []
+    figma.exportImage = async (_ids, options) => {
+      scales.push(expectDefined(options.scale))
+      return PREVIEW
+    }
+
+    const placed = result(await generate(figma, { prompt: 'A lighthouse', id: target.id }))
+
+    expect(scales).toEqual([1280 / 4000])
+    expect(placed.base64).toBe(fromUint8Array(PREVIEW))
+  })
+
+  test('keeps to the page the call started on, though the person moves to another page', async () => {
+    const { figma } = setup()
+    const started = figma.currentPage
+    const other = figma.createPage()
+    setImageGenerationProvider({
+      async generate() {
+        await figma.setCurrentPageAsync(other)
+        return PNG
+      }
+    })
+
+    const placed = result(
+      await generate(figma, { prompt: 'A lighthouse', width: 100, height: 100 })
+    )
+
+    const node = expectDefined(figma.getNodeById(String(placed.id)))
+    expect(started.children.map((child) => child.id)).toEqual([node.id])
+    expect(other.children).toEqual([])
+  })
+
+  test("puts the picture on the document's first page when the page it was asked for goes", async () => {
+    const { figma } = setup()
+    const first = figma.currentPage
+    const other = figma.createPage()
+    figma.currentPage = figma.wrapNode(other.id)
+    const parent = figma.createFrame()
+    setImageGenerationProvider({
+      async generate() {
+        other.remove()
+        return PNG
+      }
+    })
+
+    const placed = result(
+      await generate(figma, {
+        prompt: 'A lighthouse',
+        parent_id: parent.id,
+        width: 640,
+        height: 360
+      })
+    )
+
+    const node = expectDefined(figma.getNodeById(String(placed.id)))
+    expect(first.children.map((child) => child.id)).toEqual([node.id])
+    expect([node.width, node.height]).toEqual([640, 360])
+    expect(node.fills).toMatchObject([IMAGE_FILL])
+    expect(placed.placement).toBe('new')
   })
 
   test('refuses a picture that is not a PNG, storing nothing', async () => {
