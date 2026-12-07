@@ -1,6 +1,7 @@
 import { cubicPoint } from './cubic'
+import { leavingDirection } from './paths/network'
 import type { Vector } from './primitives'
-import type { Stroke, StrokeCap, VectorNetwork } from './types'
+import type { Stroke, StrokeCap, VectorNetwork, VectorSegment } from './types'
 
 export type ArrowCapKind =
   | 'ARROW_LINES'
@@ -105,6 +106,21 @@ function openArrowEnds(network: VectorNetwork, fallbackCap: StrokeCap): OpenArro
   return ends
 }
 
+const HANDLE_NOISE = 0.001
+
+function collapsedIfNoise(handle: Vector): Vector {
+  const isNoise = Math.abs(handle.x) <= HANDLE_NOISE && Math.abs(handle.y) <= HANDLE_NOISE
+  return isNoise ? { x: 0, y: 0 } : handle
+}
+
+function withoutHandleNoise(segment: VectorSegment): VectorSegment {
+  return {
+    ...segment,
+    tangentStart: collapsedIfNoise(segment.tangentStart),
+    tangentEnd: collapsedIfNoise(segment.tangentEnd)
+  }
+}
+
 /**
  * Finds the open path ends that should carry an arrow head: vertices used by
  * exactly one segment, with a per-vertex cap override falling back to the
@@ -117,23 +133,17 @@ export function collectArrowEndpoints(
 ): ArrowEndpoint[] {
   const endpoints: ArrowEndpoint[] = []
   for (const { segment: index, side, cap } of openArrowEnds(network, fallbackCap)) {
-    const segment = network.segments[index]
+    const segment = withoutHandleNoise(network.segments[index])
     const vertex = network.vertices[segment[side]]
-    const tangent = side === 'start' ? segment.tangentStart : segment.tangentEnd
-    let controlX: number
-    let controlY: number
-    if (Math.abs(tangent.x) > 0.001 || Math.abs(tangent.y) > 0.001) {
-      controlX = vertex.x + tangent.x
-      controlY = vertex.y + tangent.y
-    } else {
-      const other = network.vertices[side === 'start' ? segment.end : segment.start]
-      controlX = other.x
-      controlY = other.y
+    const intoPath = leavingDirection(
+      { vertices: network.vertices, segments: [segment] },
+      0,
+      segment[side]
+    )
+    if (intoPath.x === 0 && intoPath.y === 0) {
+      continue
     }
-    const dx = vertex.x - controlX
-    const dy = vertex.y - controlY
-    if (dx === 0 && dy === 0) continue
-    endpoints.push({ x: vertex.x, y: vertex.y, angle: Math.atan2(dy, dx), cap })
+    endpoints.push({ x: vertex.x, y: vertex.y, angle: Math.atan2(-intoPath.y, -intoPath.x), cap })
   }
   return endpoints
 }
