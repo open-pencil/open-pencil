@@ -7,6 +7,12 @@ import {
 } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type StrokeCap, type VectorNetwork } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
+import {
+  splitTriangle,
+  straightSegment,
+  teardrop,
+  triangleAroundASplitEdge
+} from '@open-pencil/test-support/junction-networks'
 
 interface Extent {
   minX: number
@@ -15,31 +21,10 @@ interface Extent {
   maxY: number
 }
 
-const zero = { x: 0, y: 0 }
-const line = (start: number, end: number) => ({ start, end, tangentStart: zero, tangentEnd: zero })
 const VECTOR_AT = 250
 const CANVAS_SIZE = 600
 const INK_ALPHA = 8
 const ANTIALIAS_PIXEL = 1
-
-const splitTriangle: VectorNetwork = {
-  vertices: [
-    { x: 0, y: 30 },
-    { x: 100, y: 0 },
-    { x: 100, y: 60 },
-    { x: 100, y: 30 }
-  ],
-  segments: [line(0, 1), line(1, 3), line(3, 2), line(2, 0), line(0, 3)],
-  regions: [
-    { windingRule: 'NONZERO', loops: [[0, 1, 4]] },
-    { windingRule: 'NONZERO', loops: [[4, 2, 3]] }
-  ]
-}
-
-const triangleAroundASplitEdge: VectorNetwork = {
-  ...splitTriangle,
-  regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
-}
 
 const tipWithSpokeAndTail: VectorNetwork = {
   vertices: [
@@ -49,14 +34,14 @@ const tipWithSpokeAndTail: VectorNetwork = {
     { x: 105, y: 30 },
     { x: 0, y: 30 }
   ],
-  segments: [line(0, 1), line(1, 2), line(2, 0), line(0, 3), line(0, 4)],
+  segments: [
+    straightSegment(0, 1),
+    straightSegment(1, 2),
+    straightSegment(2, 0),
+    straightSegment(0, 3),
+    straightSegment(0, 4)
+  ],
   regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
-}
-
-const teardrop: VectorNetwork = {
-  vertices: [{ x: 0, y: 50 }],
-  segments: [{ start: 0, end: 0, tangentStart: { x: 100, y: -40 }, tangentEnd: { x: 100, y: 40 } }],
-  regions: [{ windingRule: 'NONZERO', loops: [[0]] }]
 }
 
 const needleWithArrow: VectorNetwork = {
@@ -68,7 +53,14 @@ const needleWithArrow: VectorNetwork = {
     { x: 60, y: 100 },
     { x: 100, y: 100 }
   ],
-  segments: [line(0, 1), line(1, 3), line(3, 2), line(2, 0), line(0, 3), line(4, 5)],
+  segments: [
+    straightSegment(0, 1),
+    straightSegment(1, 3),
+    straightSegment(3, 2),
+    straightSegment(2, 0),
+    straightSegment(0, 3),
+    straightSegment(4, 5)
+  ],
   regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
 }
 
@@ -79,7 +71,7 @@ const openY: VectorNetwork = {
     { x: 40 + 200 * Math.cos(Math.PI / 6), y: 40 + 200 * Math.sin(Math.PI / 6) },
     { x: 0, y: 0 }
   ],
-  segments: [line(0, 1), line(0, 2), line(0, 3)],
+  segments: [straightSegment(0, 1), straightSegment(0, 2), straightSegment(0, 3)],
   regions: []
 }
 

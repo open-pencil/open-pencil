@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
+import {
+  straightSegment,
+  triangleAroundASplitEdge
+} from '@open-pencil/test-support/junction-networks'
 
 describe('strokeOverflow at mitered corners', () => {
   const stroke = {
@@ -73,20 +77,6 @@ describe('strokeOverflow at mitered corners', () => {
 })
 
 describe('strokeOverflow at a junction of regions', () => {
-  const zero = { x: 0, y: 0 }
-  const line = (start: number, end: number) => ({
-    start,
-    end,
-    tangentStart: zero,
-    tangentEnd: zero
-  })
-  const vertices = [
-    { x: 0, y: 30 },
-    { x: 100, y: 0 },
-    { x: 100, y: 60 },
-    { x: 100, y: 30 }
-  ]
-  const segments = [line(0, 1), line(1, 3), line(3, 2), line(2, 0), line(0, 3)]
   const outside = {
     type: 'SOLID' as const,
     color: { r: 0, g: 0, b: 0, a: 1 },
@@ -98,31 +88,26 @@ describe('strokeOverflow at a junction of regions', () => {
   const miterAtTheTip = 20 / Math.sin(Math.atan(30 / 100))
 
   test('reaches the miter of a single region whose loop turns at the junction', () => {
-    const oneRegion = {
-      vertices,
-      segments,
-      regions: [{ windingRule: 'NONZERO' as const, loops: [[0, 1, 2, 3]] }]
-    }
     expect(
-      strokeOverflow([outside], 'NONE', oneRegion, { strokeJoin: 'MITER', strokeMiterLimit: 4 })
+      strokeOverflow([outside], 'NONE', triangleAroundASplitEdge, {
+        strokeJoin: 'MITER',
+        strokeMiterLimit: 4
+      })
     ).toBeCloseTo(miterAtTheTip, 6)
   })
 
   test('reaches only the corners inside the runs an unfilled centred vector strokes', () => {
-    const oneRegion = {
-      vertices,
-      segments,
-      regions: [{ windingRule: 'NONZERO' as const, loops: [[0, 1, 2, 3]] }]
-    }
     const centred = { ...outside, align: 'CENTER' as const }
     const shape = { type: 'VECTOR', strokeJoin: 'MITER' as const, strokeMiterLimit: 4 }
     const miterAtTheTopCorner = 10 / Math.sin(Math.atan(100 / 30) / 2)
-    expect(strokeOverflow([centred], 'NONE', oneRegion, { ...shape, fills: [] })).toBeCloseTo(
-      miterAtTheTopCorner,
-      6
-    )
     expect(
-      strokeOverflow([centred], 'NONE', oneRegion, { ...shape, fills: [{ visible: true }] })
+      strokeOverflow([centred], 'NONE', triangleAroundASplitEdge, { ...shape, fills: [] })
+    ).toBeCloseTo(miterAtTheTopCorner, 6)
+    expect(
+      strokeOverflow([centred], 'NONE', triangleAroundASplitEdge, {
+        ...shape,
+        fills: [{ visible: true }]
+      })
     ).toBeCloseTo(miterAtTheTip / 2, 6)
   })
 
@@ -134,7 +119,7 @@ describe('strokeOverflow at a junction of regions', () => {
         { x: 100, y: 20 },
         { x: -50, y: -50 }
       ],
-      segments: [line(0, 1), line(0, 2), line(0, 3)],
+      segments: [straightSegment(0, 1), straightSegment(0, 2), straightSegment(0, 3)],
       regions: []
     }
     const centred = { ...outside, align: 'CENTER' as const }
