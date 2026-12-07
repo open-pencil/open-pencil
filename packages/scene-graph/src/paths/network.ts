@@ -1,6 +1,6 @@
 import type { Vector } from '../primitives'
 import type { VectorNetwork, VectorRegion, VectorSegment, VectorVertex } from '../types'
-import { sideLeavingDirection, walkLoop } from './loop'
+import { forEachChainStep, sideLeavingDirection, walkLoop } from './loop'
 import type { PathSink } from './sink'
 
 export function addSegmentDirected(
@@ -24,6 +24,20 @@ export function addSegmentDirected(
   }
 }
 
+/** Draws a chain of segments from `start` as one subpath, each leaving where the last arrived. */
+function addChainFrom(
+  path: PathSink,
+  start: number,
+  chain: readonly number[],
+  segments: VectorSegment[],
+  vertices: VectorVertex[]
+): void {
+  path.moveTo(vertices[start].x, vertices[start].y)
+  forEachChainStep(start, chain, segments, (index, forward) =>
+    addSegmentDirected(path, segments[index], vertices, forward)
+  )
+}
+
 /**
  * Draws one region loop. It starts at the end of its first segment away from the second, as a
  * loop's stored order runs; a segment that does not continue from the last starts a new subpath,
@@ -37,10 +51,7 @@ export function addLoopToPath(
 ): void {
   const { runs, closed } = walkLoop(loop, segments)
   for (const run of runs) {
-    path.moveTo(vertices[run.start].x, vertices[run.start].y)
-    for (const { index, forward } of run.steps) {
-      addSegmentDirected(path, segments[index], vertices, forward)
-    }
+    addChainFrom(path, run.start, run.segments, segments, vertices)
   }
   if (closed) {
     path.close()
@@ -415,13 +426,6 @@ export function addStrokeRunToPath(
   segments: VectorSegment[],
   vertices: VectorVertex[]
 ): void {
-  let current = run.start
-  path.moveTo(vertices[current].x, vertices[current].y)
-  for (const index of run.segments) {
-    const segment = segments[index]
-    const forward = segment.start === current
-    addSegmentDirected(path, segment, vertices, forward)
-    current = forward ? segment.end : segment.start
-  }
+  addChainFrom(path, run.start, run.segments, segments, vertices)
   if (run.closed) path.close()
 }

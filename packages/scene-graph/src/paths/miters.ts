@@ -1,74 +1,104 @@
 import type { Vector } from '../primitives'
 import type { StrokeJoin, VectorNetwork } from '../types'
-import { sideLeavingDirection, walkLoop, type LoopStep } from './loop'
-import { joinedSegmentPairs, leavingDirection } from './network'
+import { forEachChainStep, sideLeavingDirection, walkLoop, type LoopRun } from './loop'
+import { joinedSegmentPairs, leavingDirection, strokeRuns } from './network'
 
-interface Corner {
-  vertex: number
-  a: Vector
-  b: Vector
-}
+type CornerVisitor = (vertex: number, a: Vector, b: Vector) => void
 
 /**
  * How far past half the stroke the sharpest mitered corner reaches, as a multiple: a corner of
  * angle θ mitres out to 1/sin(θ/2), unless that passes the miter limit and it bevels instead.
+ * A stroke drawn `alongRuns` joins only the corners inside its runs; otherwise it joins those
+ * {@link joinedSegmentPairs} names and each turn of a region's outline.
  */
 export function miterRatio(
   network: VectorNetwork,
+  alongRuns: boolean,
   join: StrokeJoin | undefined,
   limit = 4
 ): number {
   let ratio = 1
-  for (const { vertex, a, b } of strokeCorners(network)) {
+  const visit: CornerVisitor = (vertex, a, b) => {
     if ((network.vertices[vertex].strokeJoin ?? join ?? 'MITER') !== 'MITER') {
-      continue
+      return
     }
     const miter = miterOf(a, b)
     if (miter <= limit) {
       ratio = Math.max(ratio, miter)
     }
   }
+  if (alongRuns) {
+    visitRunCorners(network, visit)
+  } else {
+    visitOutlineCorners(network, visit)
+  }
   return ratio
 }
 
-/**
- * The corners a stroke joins: the pairs {@link joinedSegmentPairs} names, and each turn a region's
- * loop takes from one segment into the next. Open runs stop at a junction of three or more
- * segments and take caps there, so only a loop passing through one turns at it.
- */
-function* strokeCorners(network: VectorNetwork): Generator<Corner> {
+function visitRunCorners(network: VectorNetwork, visit: CornerVisitor): void {
+  for (const run of strokeRuns(network.segments)) {
+    visitChainCorners(network, run, run.closed, visit)
+  }
+}
+
+function visitOutlineCorners(network: VectorNetwork, visit: CornerVisitor): void {
   for (const [vertex, first, second] of joinedSegmentPairs(network)) {
-    const a = leavingDirection(network, first, vertex)
-    const b = leavingDirection(network, second, vertex)
-    yield { vertex, a, b }
+    visit(
+      vertex,
+      leavingDirection(network, first, vertex),
+      leavingDirection(network, second, vertex)
+    )
   }
   for (const region of network.regions) {
     for (const loop of region.loops) {
-      yield* loopCorners(network, loop)
+      const { runs, closed } = walkLoop(loop, network.segments)
+      for (const run of runs) {
+        visitChainCorners(network, run, closed, visit)
+      }
     }
   }
 }
 
-function* loopCorners(network: VectorNetwork, loop: number[]): Generator<Corner> {
-  const { runs, closed } = walkLoop(loop, network.segments)
-  for (const { steps } of runs) {
-    for (let position = 1; position < steps.length; position++) {
-      yield turnBetween(network, steps[position - 1], steps[position])
-    }
+function visitChainCorners(
+  network: VectorNetwork,
+  { start, segments: chain }: LoopRun,
+  closed: boolean,
+  visit: CornerVisitor
+): void {
+  if (chain.length < 2 && !closed) {
+    return
   }
-  if (closed) {
-    const { steps } = runs[0]
-    yield turnBetween(network, steps[steps.length - 1], steps[0])
+  let firstForward = true
+  let previous = -1
+  let previousForward = true
+  forEachChainStep(start, chain, network.segments, (index, forward) => {
+    if (previous === -1) {
+      firstForward = forward
+    } else {
+      visitTurn(network, previous, previousForward, index, forward, visit)
+    }
+    previous = index
+    previousForward = forward
+  })
+  if (closed && previous !== -1) {
+    visitTurn(network, previous, previousForward, chain[0], firstForward, visit)
   }
 }
 
-function turnBetween(network: VectorNetwork, arriving: LoopStep, leaving: LoopStep): Corner {
-  const segment = network.segments[leaving.index]
-  return {
-    vertex: leaving.forward ? segment.start : segment.end,
-    a: sideLeavingDirection(network, arriving.index, arriving.forward ? 'end' : 'start'),
-    b: sideLeavingDirection(network, leaving.index, leaving.forward ? 'start' : 'end')
-  }
+function visitTurn(
+  network: VectorNetwork,
+  arriving: number,
+  arrivingForward: boolean,
+  leaving: number,
+  leavingForward: boolean,
+  visit: CornerVisitor
+): void {
+  const segment = network.segments[leaving]
+  visit(
+    leavingForward ? segment.start : segment.end,
+    sideLeavingDirection(network, arriving, arrivingForward ? 'end' : 'start'),
+    sideLeavingDirection(network, leaving, leavingForward ? 'start' : 'end')
+  )
 }
 
 function miterOf(a: Vector, b: Vector): number {

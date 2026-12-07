@@ -5,7 +5,7 @@ import {
   renderNodesToPixels,
   withHeadlessExport
 } from '@open-pencil/core/io/formats/raster'
-import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
+import { SceneGraph, type StrokeCap, type VectorNetwork } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 
 interface Extent {
@@ -59,6 +59,19 @@ const teardrop: VectorNetwork = {
   regions: [{ windingRule: 'NONZERO', loops: [[0]] }]
 }
 
+const needleWithArrow: VectorNetwork = {
+  vertices: [
+    { x: 0, y: 30 },
+    { x: 100, y: 25 },
+    { x: 100, y: 35 },
+    { x: 100, y: 30 },
+    { x: 60, y: 100 },
+    { x: 100, y: 100 }
+  ],
+  segments: [line(0, 1), line(1, 3), line(3, 2), line(2, 0), line(0, 3), line(4, 5)],
+  regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
+}
+
 const openY: VectorNetwork = {
   vertices: [
     { x: 40, y: 40 },
@@ -70,13 +83,19 @@ const openY: VectorNetwork = {
   regions: []
 }
 
+interface StrokeStyle {
+  weight: number
+  align: 'OUTSIDE' | 'CENTER'
+  filled: boolean
+  cap?: StrokeCap
+  miterLimit?: number
+}
+
 /** Where a vector's pixels land against the bounds its export takes, both on the page. */
 async function drawnAgainstBounds(
   vectorNetwork: VectorNetwork,
-  weight: number,
-  align: 'OUTSIDE' | 'CENTER',
-  filled: boolean
-): Promise<{ ink: Extent; bounds: Extent }> {
+  { weight, align, filled, cap = 'NONE', miterLimit = 4 }: StrokeStyle
+): Promise<{ ink: Extent; bounds: Extent; placed: Extent }> {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const canvas = graph.createNode('FRAME', page, { width: CANVAS_SIZE, height: CANVAS_SIZE })
@@ -105,10 +124,11 @@ async function drawnAgainstBounds(
         opacity: 1,
         visible: true,
         align,
+        cap,
         join: 'MITER'
       }
     ],
-    strokeMiterLimit: 4,
+    strokeMiterLimit: miterLimit,
     vectorNetwork: { ...vectorNetwork, vertices }
   })
   const bounds = exportBounds(graph, [vector.id])
@@ -130,10 +150,29 @@ async function drawnAgainstBounds(
       }
     }
   }
-  return { ink, bounds }
+  const placed = {
+    minX: VECTOR_AT,
+    minY: VECTOR_AT,
+    maxX: VECTOR_AT + vector.width,
+    maxY: VECTOR_AT + vector.height
+  }
+  return { ink, bounds, placed }
+}
+
+/**
+ * How far `extent` reaches past the vector's box as one radius: the bounds add the same overflow
+ * on every side, while a corner's tip reaches out both sideways and up or down.
+ */
+function reachPast(placed: Extent, extent: Extent): number {
+  const sideways = Math.max(placed.minX - extent.minX, extent.maxX - placed.maxX)
+  const upOrDown = Math.max(placed.minY - extent.minY, extent.maxY - placed.maxY)
+  return Math.hypot(sideways, upOrDown)
 }
 
 function expectToCover(bounds: Extent, ink: Extent): void {
+  expect(Number.isFinite(ink.minX) && Number.isFinite(ink.minY)).toBe(true)
+  expect(ink.maxX).toBeGreaterThan(ink.minX)
+  expect(ink.maxY).toBeGreaterThan(ink.minY)
   expect(bounds.minX).toBeLessThanOrEqual(ink.minX + ANTIALIAS_PIXEL)
   expect(bounds.minY).toBeLessThanOrEqual(ink.minY + ANTIALIAS_PIXEL)
   expect(bounds.maxX).toBeGreaterThanOrEqual(ink.maxX - ANTIALIAS_PIXEL)
@@ -147,18 +186,59 @@ describe('render bounds of a vector that turns at a junction', () => {
     ['a region loop turning past open segments between its ends', tipWithSpokeAndTail],
     ['a teardrop loop closing on its own vertex', teardrop]
   ])('hold the miter of %s', async (_, network) => {
-    const { ink, bounds } = await drawnAgainstBounds(network, 20, 'OUTSIDE', true)
+    const { ink, bounds } = await drawnAgainstBounds(network, {
+      weight: 20,
+      align: 'OUTSIDE',
+      filled: true
+    })
     expectToCover(bounds, ink)
   })
 
   test('add no miter where open lines meet, since their runs take caps there', async () => {
     const weight = 10
-    const { ink, bounds } = await drawnAgainstBounds(openY, weight, 'CENTER', false)
+    const { ink, bounds } = await drawnAgainstBounds(openY, {
+      weight,
+      align: 'CENTER',
+      filled: false
+    })
     expectToCover(bounds, ink)
     const capReach = weight / 2 + ANTIALIAS_PIXEL
     expect(bounds.minX).toBeGreaterThanOrEqual(ink.minX - capReach)
     expect(bounds.minY).toBeGreaterThanOrEqual(ink.minY - capReach)
     expect(bounds.maxX).toBeLessThanOrEqual(ink.maxX + capReach)
     expect(bounds.maxY).toBeLessThanOrEqual(ink.maxY + capReach)
+  })
+
+  test('reach no further than the runs draw when an unfilled outline splits at junctions', async () => {
+    const { ink, bounds, placed } = await drawnAgainstBounds(triangleAroundASplitEdge, {
+      weight: 20,
+      align: 'CENTER',
+      filled: false
+    })
+    expectToCover(bounds, ink)
+    expect(placed.minX - bounds.minX).toBeLessThanOrEqual(reachPast(placed, ink) + ANTIALIAS_PIXEL)
+  })
+
+  test.each([
+    ['a run closing on a junction', tipWithSpokeAndTail],
+    ['a teardrop run closing on its own vertex', teardrop]
+  ])('hold the miter of %s with no fill', async (_, network) => {
+    const { ink, bounds } = await drawnAgainstBounds(network, {
+      weight: 20,
+      align: 'CENTER',
+      filled: false
+    })
+    expectToCover(bounds, ink)
+  })
+
+  test('hold the miter of a region loop stroked from a copy trimmed for an arrow head', async () => {
+    const { ink, bounds } = await drawnAgainstBounds(needleWithArrow, {
+      weight: 20,
+      align: 'CENTER',
+      filled: false,
+      cap: 'TRIANGLE_FILLED',
+      miterLimit: 100
+    })
+    expectToCover(bounds, ink)
   })
 })

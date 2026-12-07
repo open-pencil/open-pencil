@@ -108,6 +108,24 @@ describe('strokeOverflow at a junction of regions', () => {
     ).toBeCloseTo(miterAtTheTip, 6)
   })
 
+  test('reaches only the corners inside the runs an unfilled centred vector strokes', () => {
+    const oneRegion = {
+      vertices,
+      segments,
+      regions: [{ windingRule: 'NONZERO' as const, loops: [[0, 1, 2, 3]] }]
+    }
+    const centred = { ...outside, align: 'CENTER' as const }
+    const shape = { type: 'VECTOR', strokeJoin: 'MITER' as const, strokeMiterLimit: 4 }
+    const miterAtTheTopCorner = 10 / Math.sin(Math.atan(100 / 30) / 2)
+    expect(strokeOverflow([centred], 'NONE', oneRegion, { ...shape, fills: [] })).toBeCloseTo(
+      miterAtTheTopCorner,
+      6
+    )
+    expect(
+      strokeOverflow([centred], 'NONE', oneRegion, { ...shape, fills: [{ visible: true }] })
+    ).toBeCloseTo(miterAtTheTip / 2, 6)
+  })
+
   test('stays at half the weight where open lines meet, as their runs take caps there', () => {
     const openY = {
       vertices: [

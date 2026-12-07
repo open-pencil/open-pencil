@@ -1,4 +1,4 @@
-import { arrowCapOverflow } from './arrow-caps'
+import { arrowCapOverflow, hasTrimmedShaft } from './arrow-caps'
 import { drawnBlurRadius, widestBlurRadius } from './blur'
 import Matrix, { type Mat3 } from './matrix'
 import { miterRatio } from './paths/miters'
@@ -6,6 +6,7 @@ import type { Rect, Vector } from './primitives'
 import type {
   ArcData,
   Effect,
+  Fill,
   SceneNode,
   Stroke,
   StrokeCap,
@@ -345,6 +346,42 @@ export interface StrokeShape extends Partial<SideStrokeNode> {
   type?: string
   strokeJoin?: StrokeJoin
   strokeMiterLimit?: number
+  cornerRadius?: number
+  fills?: readonly Pick<Fill, 'visible'>[]
+  strokeGeometry?: readonly unknown[]
+}
+
+/**
+ * How the canvas strokes a vector's network: a dashed stroke along its centerline; a centred stroke
+ * whose open ends carry heads the line stops short of, with no saved stroke geometry, along a copy
+ * of its region outlines and open chains pulled back from those heads; an unfilled centred stroke
+ * on a layer without corner radius along its stroke runs, which stop at junctions of three or more
+ * segments and take caps there; and any other along its region outlines and open chains, or its
+ * saved stroke geometry.
+ */
+export type VectorStrokeMode = 'dashed' | 'trimmed' | 'runs' | 'outline'
+
+export function vectorStrokeMode(
+  shape: StrokeShape,
+  network: VectorNetwork,
+  stroke: Pick<Stroke, 'align' | 'dashPattern' | 'cap'>,
+  fallbackCap: StrokeCap | undefined
+): VectorStrokeMode {
+  if (shape.type !== 'VECTOR') {
+    return 'outline'
+  }
+  if ((stroke.dashPattern?.length ?? 0) > 0) {
+    return 'dashed'
+  }
+  if (stroke.align !== 'CENTER') {
+    return 'outline'
+  }
+  const savedGeometry = (shape.strokeGeometry?.length ?? 0) > 0
+  if (!savedGeometry && hasTrimmedShaft(network, stroke.cap ?? fallbackCap ?? 'NONE')) {
+    return 'trimmed'
+  }
+  const filled = (shape.fills ?? []).some((fill) => fill.visible)
+  return (shape.cornerRadius ?? 0) === 0 && !filled ? 'runs' : 'outline'
 }
 
 /** How far past a path a stroke of `weight` reaches, before mitered corners: a line's stroke lies wholly to one side. */
@@ -377,7 +414,12 @@ export function strokeOverflow(
     const weight = strokeWeightOf(shape ?? {}, stroke)
     const extra = strokeExtent(weight, sided ? stroke.align : 'CENTER', line, open)
     const miter = network
-      ? miterRatio(network, stroke.join ?? shape?.strokeJoin, shape?.strokeMiterLimit)
+      ? miterRatio(
+          network,
+          vectorStrokeMode(shape ?? {}, network, stroke, fallbackCap) === 'runs',
+          stroke.join ?? shape?.strokeJoin,
+          shape?.strokeMiterLimit
+        )
       : 1
     overflow = Math.max(overflow, extra * miter)
   }

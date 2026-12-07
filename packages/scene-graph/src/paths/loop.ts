@@ -1,15 +1,10 @@
 import type { Vector } from '../primitives'
 import type { VectorNetwork, VectorSegment } from '../types'
 
-export interface LoopStep {
-  index: number
-  forward: boolean
-}
-
 /** Segments of a walked loop drawn one after another from `start`, without lifting the pen. */
 export interface LoopRun {
   start: number
-  steps: LoopStep[]
+  segments: number[]
 }
 
 export interface LoopWalk {
@@ -32,20 +27,39 @@ export function walkLoop(loop: number[], segments: VectorSegment[]): LoopWalk {
   const secondMeetsEnd = second?.start === first.end || second?.end === first.end
   const start = !second || secondMeetsEnd || !secondMeetsStart ? first.start : first.end
   let current = start
-  let run: LoopRun = { start, steps: [] }
+  let run: LoopRun = { start, segments: [] }
   const runs = [run]
   for (const index of loop) {
     const segment = segments[index]
     const connected = segment.start === current || segment.end === current
     if (!connected) {
-      run = { start: segment.start, steps: [] }
+      run = { start: segment.start, segments: [] }
       runs.push(run)
+      current = segment.start
     }
-    const forward = segment.start === current || !connected
-    run.steps.push({ index, forward })
-    current = forward ? segment.end : segment.start
+    run.segments.push(index)
+    current = segment.start === current ? segment.end : segment.start
   }
   return { runs, closed: runs.length === 1 && current === start }
+}
+
+/**
+ * Calls `step` with each segment of a chain drawn from `start`, each one leaving where the last
+ * arrived, and whether it is drawn from its own start.
+ */
+export function forEachChainStep(
+  start: number,
+  chain: readonly number[],
+  segments: readonly VectorSegment[],
+  step: (index: number, forward: boolean) => void
+): void {
+  let current = start
+  for (const index of chain) {
+    const segment = segments[index]
+    const forward = segment.start === current
+    current = forward ? segment.end : segment.start
+    step(index, forward)
+  }
 }
 
 /**
