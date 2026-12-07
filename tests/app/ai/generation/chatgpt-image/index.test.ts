@@ -92,6 +92,30 @@ describe('image generation provider', () => {
     expect(await answer()).toEqual({ error: NOT_SET_UP })
   })
 
+  test("clears the previous connection's sign-in while another connection's is read", async () => {
+    const original = globalThis.fetch
+    const asked = failingBackend()
+    try {
+      await refreshImageGenerationProvider(CHATGPT, async () =>
+        serializeChatGPTCredential(credential())
+      )
+      // Set: a call reaches the backend.
+      expect(await answer()).toEqual({ error: 'The image could not be generated.' })
+
+      const slow = createDeferred<string | null>()
+      const next = refreshImageGenerationProvider({ ...CHATGPT, id: 'c-other' }, () => slow.promise)
+      // A call now must not spend the previous account's plan.
+      expect(await answer()).toEqual({ error: NOT_SET_UP })
+
+      slow.resolve(null)
+      await next
+      expect(await answer()).toEqual({ error: NOT_SET_UP })
+      expect(asked).toHaveLength(1)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
   test('leaves the tool without a provider when the sign-in cannot be read', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
     let warnings: number

@@ -5,8 +5,7 @@ import type { AIProviderID } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useCodingAgentSetup, usePiSetup } from '@/app/ai/agents/setup/use'
-import { imageGenerationState } from '@/app/ai/generation/chatgpt-image/availability'
-import { modelConnection } from '@/app/ai/models'
+import { imageGenerationDraftState } from '@/app/ai/generation/chatgpt-image/availability'
 import { useModelProfileFeedback } from '@/app/ai/models/settings/profile-editor/feedback'
 import { useProfileSignIn } from '@/app/ai/models/settings/profile-editor/sign-in'
 import { useModelProfileEditor } from '@/app/ai/models/settings/profile-editor/use'
@@ -83,14 +82,8 @@ const {
   clearKey,
   testConnection: runConnectionTest
 } = profile
-// The connection being edited, or the provider chosen for one not saved yet.
-const imageGeneration = computed(() =>
-  imageGenerationState(
-    draft.sourceConnectionId
-      ? modelConnection(draft.sourceConnectionId)
-      : { id: '', providerID: draft.providerID }
-  )
-)
+// The sign-in typed or made for the model, or the one of the connection it is saved on.
+const imageGeneration = computed(() => imageGenerationDraftState(draft, keyInput.value))
 const pi = usePiSetup(isHarness)
 const codingAgent = useCodingAgentSetup(() => draft.providerID)
 const signIn = useProfileSignIn(keyInput)

@@ -17,12 +17,14 @@ import {
   designProviderDefinition,
   designProviderID,
   modelConnectionCredentialRef,
+  modelCredentialRefreshedRevision,
   modelCredentialRevision
 } from '@/app/ai/models'
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
 import { refreshWebSearchProvider } from '@/app/ai/search'
 import { enabledSkills } from '@/app/ai/skills/library'
 import { cloudAIAvailable } from '@/app/cloud/integration'
+import { nativeCredentialAccessRecovered } from '@/app/settings/credentials/access-state'
 import { appCredentialServices, browserCredentialsRemembered } from '@/app/settings/credentials/app'
 import {
   credentialPersistenceRevision,
@@ -174,18 +176,21 @@ export function registerAIChatEffects(mark: { transport: () => void; harness: ()
     },
     { immediate: true }
   )
-  // `generate_image_with_chatgpt` follows the Design model's ChatGPT sign-in, which Settings may change.
+  // `generate_image_with_chatgpt` follows the Design model's ChatGPT sign-in, which Settings may
+  // change, and is read again once a native store that refused it gives access.
   watch(
     () =>
       [
         designModelConnection.value?.id,
         designModelConnection.value?.providerID,
-        modelCredentialRevision.value
+        modelCredentialRevision.value,
+        nativeCredentialAccessRecovered.value
       ] as const,
     () => void refreshImageGenerationProvider(designModelConnection.value ?? null),
     { immediate: true }
   )
-  // The views of the capability read every ChatGPT connection's sign-in, whichever role it has.
+  // The views of the capability read every ChatGPT connection's sign-in, whichever role it has,
+  // and again when a refresh of one changes its plan or a native store that refused gives access.
   watch(
     () =>
       [
@@ -193,7 +198,9 @@ export function registerAIChatEffects(mark: { transport: () => void; harness: ()
           .filter((connection) => connection.providerID === 'chatgpt')
           .map((connection) => connection.id)
           .join('\0'),
-        modelCredentialRevision.value
+        modelCredentialRevision.value,
+        modelCredentialRefreshedRevision.value,
+        nativeCredentialAccessRecovered.value
       ] as const,
     () => void refreshImageGenerationAvailability(aiModelSettings.value.connections),
     { immediate: true }

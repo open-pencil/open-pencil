@@ -62,6 +62,13 @@ export async function modelConnectionCredentialStatus(
 /** Changes whenever a model connection's key is saved or cleared, so status views can refresh. */
 export const modelCredentialRevision = ref(0)
 
+/**
+ * Changes whenever a refresh of a model connection's sign-in saves it again, for the views that
+ * read more of it than whether it is there. The open chat keeps its transport, so it is not
+ * `modelCredentialRevision`.
+ */
+export const modelCredentialRefreshedRevision = ref(0)
+
 export async function setModelConnectionAPIKey(connectionId: string, value: string): Promise<void> {
   const connection = modelConnection(connectionId)
   if (!connection || providerKind(connection.providerID) === 'acp') return
@@ -91,6 +98,7 @@ export function modelConnectionCredentialStore(connectionId: string): ModelCrede
       const connection = modelConnection(connectionId)
       if (!connection) return
       await appCredentialServices.manager.set(modelConnectionCredentialRef(connection), value)
+      modelCredentialRefreshedRevision.value++
     }
   }
 }

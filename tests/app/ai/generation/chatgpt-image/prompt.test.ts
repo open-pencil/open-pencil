@@ -28,6 +28,8 @@ test('the note stands in while a paid sign-in could generate and the tool is off
   setImageGenerationEnabled(true)
   expect(imageGenerationOffNote()).toBeNull()
 
+  // With the tool off again, so each case reaches what it is about.
+  setImageGenerationEnabled(false)
   imageGenerationAvailability.value = new Map([['connection-default', 'paid-plan']])
   expect(imageGenerationOffNote()).toBeNull()
 

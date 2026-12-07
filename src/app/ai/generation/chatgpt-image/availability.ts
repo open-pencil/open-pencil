@@ -1,8 +1,9 @@
 import { compact } from 'es-toolkit'
 import { computed, type ComputedRef, type ShallowRef, shallowRef } from 'vue'
 
-import { modelConnection } from '@/app/ai/models'
-import type { AIModelConnection, AIModelProfile } from '@/app/ai/models/types'
+import { findModelConnectionForDraft, modelConnection } from '@/app/ai/models'
+import type { AIModelConnection, AIModelProfile, AIModelProfileDraft } from '@/app/ai/models/types'
+import { parseChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { FREE_PLAN } from '@/app/ai/providers/chatgpt/images'
 import { isAIToolEnabled } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
@@ -76,6 +77,22 @@ export function imageGenerationState(
   // A connection chosen for a model that is not saved yet has nothing to read.
   if (connection.id === '') return 'signed-out'
   return imageGenerationAvailability.value.get(connection.id) ?? null
+}
+
+/**
+ * The state of a model being edited. The sign-in in its key field decides first, as it is the one
+ * Save stores; without one, the connection the model is saved on, which a new profile of the
+ * same provider reuses.
+ */
+export function imageGenerationDraftState(
+  draft: AIModelProfileDraft,
+  keyInput: string
+): ImageGenerationAvailability | null {
+  if (draft.providerID !== 'chatgpt') return 'unavailable'
+  const typed = parseChatGPTCredential(keyInput.trim())
+  if (typed) return typed.plan === FREE_PLAN ? 'paid-plan' : 'available'
+  const saved = findModelConnectionForDraft(draft)
+  return saved ? imageGenerationState(saved) : 'signed-out'
 }
 
 /** Whether `generate_image_with_chatgpt` is turned on, wherever the person turned it on. */

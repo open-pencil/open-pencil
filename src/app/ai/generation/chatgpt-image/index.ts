@@ -41,12 +41,17 @@ export async function imageGenerationProvider(
 
 let refresh = 0
 
-/** Points `generate_image_with_chatgpt` at the provider for the Design model's connection. */
+/**
+ * Points `generate_image_with_chatgpt` at the provider for the Design model's connection. The
+ * provider set before is cleared first, so no call spends the sign-in of a connection the person
+ * has left while this one is read.
+ */
 export async function refreshImageGenerationProvider(
   connection: Pick<AIModelConnection, 'id' | 'providerID'> | null,
   readCredential?: ReadCredential
 ): Promise<void> {
   const current = ++refresh
+  setImageGenerationProvider(null)
   const provider = await imageGenerationProvider(connection, readCredential).catch(
     (error: unknown) => {
       // A locked or unavailable credential store leaves the tool unset up, and the chat whole.
