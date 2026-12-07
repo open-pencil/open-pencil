@@ -1,7 +1,7 @@
 import { useEventListener } from '@vueuse/core'
 import { createUIMessageStream, DirectChatTransport, stepCountIs, ToolLoopAgent } from 'ai'
 import type { ChatTransport, LanguageModel, ToolExecutionOptions, UIMessage } from 'ai'
-import { compact, toMerged } from 'es-toolkit'
+import { toMerged } from 'es-toolkit'
 
 import type { AIProviderID, ReasoningEffort } from '@open-pencil/core/constants'
 
@@ -13,7 +13,6 @@ import type { ReplyUsage } from '@/app/ai/chat/metadata'
 import { maxAgentSteps } from '@/app/ai/chat/preferences'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
-import { imageGenerationOffNote } from '@/app/ai/generation/chatgpt-image/prompt'
 import { promptCachingOptions } from '@/app/ai/models/caching'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/reasoning/settings'
 import type { ThinkingLevel } from '@/app/ai/models/types'
@@ -227,7 +226,7 @@ export function createToolLoopTransport({
       await skills.refresh()
       offeredSkills = modelSkills()
       const catalog = skillCatalog(offeredSkills)
-      instructions = compact([designPrompt, catalog, imageGenerationOffNote()]).join('\n\n')
+      instructions = catalog ? `${designPrompt}\n\n${catalog}` : designPrompt
       const { sessionId, runId } = diagnosticContext
       const startedRecording =
         sessionId && runId

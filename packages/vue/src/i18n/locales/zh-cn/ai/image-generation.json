@@ -1,9 +1,0 @@
-{
-  "on": "开启 — 通过你的 ChatGPT 套餐",
-  "off": "关闭 — 会消耗你 ChatGPT 套餐的图像额度",
-  "paidPlan": "需要付费的 ChatGPT 套餐（Plus、Pro 或 Business）",
-  "signedOut": "登录 ChatGPT 以生成图像",
-  "unavailable": "需要 ChatGPT 模型",
-  "turnOn": "开启",
-  "turnOff": "关闭"
-}

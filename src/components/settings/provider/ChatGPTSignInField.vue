@@ -4,7 +4,6 @@ import { computed } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { ProfileSignInStatus } from '@/app/ai/models/settings/profile-editor/sign-in'
-import { FREE_PLAN } from '@/app/ai/providers/chatgpt/images'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
@@ -13,22 +12,18 @@ const {
   saved,
   signedIn,
   email,
-  plan,
   status = 'idle',
   disabled = false
 } = defineProps<{
   saved: boolean
   signedIn: boolean
   email?: string
-  /** The plan of a sign-in made now; a saved one is not read back. */
-  plan?: string
   status?: ProfileSignInStatus
   disabled?: boolean
 }>()
 const emit = defineEmits<{ signIn: []; reopen: []; cancel: []; signOut: [] }>()
 const ai = useMessages('ai')
 const common = useMessages('common')
-const generation = useMessages('ai/image-generation')
 
 const failure = computed(() => {
   if (status === 'cancelled') return ai.value.aiSetupSignInCancelled
@@ -42,9 +37,6 @@ const failure = computed(() => {
 <template>
   <div class="flex flex-col gap-2" data-test-id="settings-chatgpt-sign-in">
     <p class="text-2xs text-muted">{{ ai.aiSetupChatGPTUsage }}</p>
-    <p v-if="plan === FREE_PLAN && (signedIn || saved)" class="text-2xs text-muted">
-      {{ generation.paidPlan }}
-    </p>
     <div v-if="status === 'waiting'" class="flex flex-wrap items-center gap-2">
       <p role="status" class="flex items-center gap-1.5 text-2xs text-muted">
         <icon-lucide-loader-2 class="size-3.5 animate-spin" aria-hidden="true" />

@@ -4,11 +4,7 @@ import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
 
-import {
-  invalidateNativeCredentialAccess,
-  nativeCredentialAccessRevision,
-  notifyNativeCredentialAccessRecovered
-} from '../access-state'
+import { nativeCredentialAccessRevision, invalidateNativeCredentialAccess } from '../access-state'
 import { browserCredentialsRemembered } from '../app'
 import { setRememberCredentials } from '../media'
 import { createCredentialAccessCheck } from './access-check'
@@ -71,7 +67,6 @@ export function useCredentialSettings() {
       await invoke('credential_retry_access')
       paused.value = false
       invalidateNativeCredentialAccess()
-      notifyNativeCredentialAccessRecovered()
     } catch {
       failed.value = true
     } finally {

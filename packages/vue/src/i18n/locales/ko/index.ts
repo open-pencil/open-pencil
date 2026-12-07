@@ -1,7 +1,6 @@
 import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
-import aiImageGeneration from './ai/image-generation.json'
 import aiSuggestions from './ai/suggestions.json'
 import automation from './automation.json'
 import cloudEditor from './cloud/editor.json'
@@ -51,7 +50,6 @@ import variablesTypes from './variables/types.json'
 
 export default {
   ai,
-  'ai/image-generation': aiImageGeneration,
   'ai/suggestions': aiSuggestions,
   automation,
   'cloud/editor': cloudEditor,

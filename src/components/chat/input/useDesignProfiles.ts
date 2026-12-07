@@ -4,7 +4,6 @@ import { computed } from 'vue'
 import { providerKind } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { profileGeneratesImages } from '@/app/ai/generation/chatgpt-image/availability'
 import {
   aiModelSettings,
   designModelProfiles,
@@ -23,8 +22,6 @@ export interface DesignProfileOption {
   /** The profile's model and where it runs. */
   metadata: string
   takesImages: boolean
-  /** A paid ChatGPT sign-in and the tool turned on. */
-  generatesImages: boolean
 }
 
 /**
@@ -49,8 +46,7 @@ export function useDesignProfiles() {
       value: profile.id,
       label: profile.name,
       metadata: profileMetadata(profile),
-      takesImages: profile.capabilities.includes('vision'),
-      generatesImages: profileGeneratesImages(profile)
+      takesImages: profile.capabilities.includes('vision')
     }))
   )
 

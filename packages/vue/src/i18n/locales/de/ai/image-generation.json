@@ -1,9 +1,0 @@
-{
-  "on": "Aktiviert — über dein ChatGPT-Abo",
-  "off": "Deaktiviert — nutzt die Bild-Limits deines ChatGPT-Abos",
-  "paidPlan": "Erfordert ein kostenpflichtiges ChatGPT-Abo (Plus, Pro oder Business)",
-  "signedOut": "Melde dich bei ChatGPT an, um Bilder zu generieren",
-  "unavailable": "Erfordert ein ChatGPT-Modell",
-  "turnOn": "Einschalten",
-  "turnOff": "Ausschalten"
-}

@@ -1,9 +1,0 @@
-{
-  "on": "Włączone — z użyciem twojego planu ChatGPT",
-  "off": "Wyłączone — korzysta z limitu obrazów twojego planu ChatGPT",
-  "paidPlan": "Wymaga płatnego planu ChatGPT (Plus, Pro lub Business)",
-  "signedOut": "Zaloguj się do ChatGPT, aby generować obrazy",
-  "unavailable": "Wymaga modelu ChatGPT",
-  "turnOn": "Włącz",
-  "turnOff": "Wyłącz"
-}

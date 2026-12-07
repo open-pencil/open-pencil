@@ -5,7 +5,6 @@ import type { AIProviderID } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useCodingAgentSetup, usePiSetup } from '@/app/ai/agents/setup/use'
-import { imageGenerationDraftState } from '@/app/ai/generation/chatgpt-image/availability'
 import { useModelProfileFeedback } from '@/app/ai/models/settings/profile-editor/feedback'
 import { useProfileSignIn } from '@/app/ai/models/settings/profile-editor/sign-in'
 import { useModelProfileEditor } from '@/app/ai/models/settings/profile-editor/use'
@@ -82,8 +81,6 @@ const {
   clearKey,
   testConnection: runConnectionTest
 } = profile
-// The sign-in typed or made for the model, or the one of the connection it is saved on.
-const imageGeneration = computed(() => imageGenerationDraftState(draft, keyInput.value))
 const pi = usePiSetup(isHarness)
 const codingAgent = useCodingAgentSetup(() => draft.providerID)
 const signIn = useProfileSignIn(keyInput)
@@ -338,7 +335,6 @@ async function remove() {
               :saved="hasExistingKey"
               :signed-in="signIn.signedIn.value"
               :email="signIn.email.value"
-              :plan="signIn.plan.value"
               :status="signIn.status.value"
               :disabled="busy"
               @sign-in="signIn.signIn()"
@@ -386,7 +382,6 @@ async function remove() {
           :agent-option-value="agentOptionValue"
           :acp="isACP"
           :harness="isHarness"
-          :image-generation="imageGeneration"
           @agent-option="setAgentOption"
         />
 

@@ -21,7 +21,6 @@ import {
   isOnboardingSignInProvider,
   type OnboardingSignInStatus
 } from '@/app/ai/models/settings/onboarding/sign-in'
-import { FREE_PLAN } from '@/app/ai/providers/chatgpt/images'
 import AgentSetup from '@/components/settings/agents/AgentSetup.vue'
 import PiSetup from '@/components/settings/agents/PiSetup.vue'
 import ProviderConnectionTestButton from '@/components/settings/provider/ProviderConnectionTestButton.vue'
@@ -76,7 +75,6 @@ const emit = defineEmits<{
 }>()
 const ai = useMessages('ai')
 const credentials = useMessages('credentials')
-const generation = useMessages('ai/image-generation')
 const styles = tv(theme)()
 
 const name = computed(() =>
@@ -127,16 +125,6 @@ const keyHint = computed(() => {
     <template v-else>
       <p v-if="recommended" :class="styles.help()">{{ ai.aiSetupMeteredNote }}</p>
       <p v-if="providerID === 'chatgpt'" :class="styles.help()">{{ ai.aiSetupChatGPTUsage }}</p>
-      <p
-        v-if="
-          providerID === 'chatgpt' &&
-          state.account?.provider === 'chatgpt' &&
-          state.account.plan === FREE_PLAN
-        "
-        :class="styles.help()"
-      >
-        {{ generation.paidPlan }}
-      </p>
       <AISetupSignIn
         v-if="signInProvider"
         :provider="signInProvider"

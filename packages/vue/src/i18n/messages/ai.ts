@@ -176,8 +176,6 @@ export const aiMessageDefaults = {
   modelCapabilityVision: 'Image input',
   modelCapabilityToolsShort: 'Tools',
   modelCapabilityVisionShort: 'Vision',
-  modelCapabilityImageGeneration: 'Image generation',
-  modelCapabilityImageGenerationShort: 'Image gen',
   selectDesignModel: 'Select design model',
   modelNeedsCredential: 'Needs key',
   modelAgentConnection: 'Agent',
@@ -445,8 +443,7 @@ export const aiMessageDefaults = {
   aiSetupSignInChange: 'Use a different account',
   aiSetupSignOut: 'Sign out',
   aiSetupAccessSubscriptions: 'Subscriptions',
-  aiSetupAccessChatGPT:
-    'Use your ChatGPT plan’s models in OpenPencil’s own agent. Paid plans can also generate images.',
+  aiSetupAccessChatGPT: 'Use your ChatGPT plan’s models in OpenPencil’s own agent.',
   aiSetupChatGPTSignIn: 'Sign in with ChatGPT',
   aiSetupChatGPTWaiting: 'Finish signing in to ChatGPT in your browser.',
   aiSetupChatGPTSignedInTitle: 'Signed in to ChatGPT',

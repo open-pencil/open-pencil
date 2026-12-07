@@ -3,11 +3,6 @@ ja:ai.aiSetupAccessAgentsDesktop
 ja:ai.aiSetupAccessAgentsSandboxed
 ja:ai.aiSetupGetDownload
 ja:ai.aiSetupAccessChatGPT
-ja:ai/image-generation.on
-ja:ai/image-generation.off
-ja:ai/image-generation.paidPlan
-ja:ai/image-generation.signedOut
-ja:ai/image-generation.unavailable
 ja:ai.aiSetupAccessServerDescription
 ja:ai.aiSetupAgentAdapterMismatch
 ja:ai.aiSetupAgentDescription
@@ -256,11 +251,6 @@ zh-cn:ai.aiSetupAccessAgentsDesktop
 zh-cn:ai.aiSetupAccessAgentsSandboxed
 zh-cn:ai.aiSetupGetDownload
 zh-cn:ai.aiSetupAccessChatGPT
-zh-cn:ai/image-generation.on
-zh-cn:ai/image-generation.off
-zh-cn:ai/image-generation.paidPlan
-zh-cn:ai/image-generation.signedOut
-zh-cn:ai/image-generation.unavailable
 zh-cn:ai.aiSetupAccessServerDescription
 zh-cn:ai.aiSetupAgentAdapterMismatch
 zh-cn:ai.aiSetupAgentDescription

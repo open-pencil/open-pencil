@@ -89,12 +89,10 @@ export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export {
   GenerationRefusedError,
   MAX_GENERATION_PROMPT_LENGTH,
+  MAX_IMAGE_REFERENCES,
   setImageGenerator,
-  setImageGenerationProvider,
   setVectorGenerator,
   type AspectRatio,
-  type ImageGenerationProvider,
-  type ImageGenerationReference,
   type ImageGenerationRequest,
   type ImageGenerator,
   type VectorGenerator

@@ -1,9 +1,0 @@
-{
-  "on": "켜짐 — ChatGPT 플랜 사용",
-  "off": "꺼짐 — ChatGPT 플랜의 이미지 한도 사용",
-  "paidPlan": "유료 ChatGPT 플랜(Plus, Pro 또는 Business)이 필요합니다",
-  "signedOut": "이미지를 생성하려면 ChatGPT에 로그인하세요",
-  "unavailable": "ChatGPT 모델 필요",
-  "turnOn": "켜기",
-  "turnOff": "끄기"
-}

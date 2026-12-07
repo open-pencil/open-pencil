@@ -2,10 +2,7 @@
 import { ref, onUnmounted, useTemplateRef } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
-import { vTestId } from '@open-pencil/vue/testing'
 
-import { profileGeneratesImages } from '@/app/ai/generation/chatgpt-image/availability'
-import type { AIModelCapability, AIModelProfile } from '@/app/ai/models'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import {
   useModelConnectionStates,
@@ -67,27 +64,6 @@ function statusLabel(state: ModelConnectionState): string {
       return ai.value.modelToolsUnreachable
     case 'agent':
       return ai.value.modelAgentConnection
-  }
-}
-
-/** What a model's row shows it can do: the capabilities it declares, and image generation. */
-type ModelCapabilityChip = AIModelCapability | 'image-generation'
-
-function capabilityChips(profile: AIModelProfile): ModelCapabilityChip[] {
-  return [
-    ...profile.capabilities,
-    ...(profileGeneratesImages(profile) ? (['image-generation'] as const) : [])
-  ]
-}
-
-function chipLabel(chip: ModelCapabilityChip): string {
-  switch (chip) {
-    case 'tools':
-      return ai.value.modelCapabilityToolsShort
-    case 'vision':
-      return ai.value.modelCapabilityVisionShort
-    case 'image-generation':
-      return ai.value.modelCapabilityImageGenerationShort
   }
 }
 
@@ -180,12 +156,15 @@ const { connectionState, refresh: refreshAgents } = useModelConnectionStates(sta
                   {{ statusLabel(connectionState(profile.connectionId, profile.providerID)) }}
                 </span>
                 <span
-                  v-for="capability in capabilityChips(profile)"
+                  v-for="capability in profile.capabilities"
                   :key="capability"
                   class="rounded bg-panel px-1.5 py-0.5 text-2xs text-muted"
-                  v-test-id="`model-capability-${capability}`"
                 >
-                  {{ chipLabel(capability) }}
+                  {{
+                    capability === 'tools'
+                      ? ai.modelCapabilityToolsShort
+                      : ai.modelCapabilityVisionShort
+                  }}
                 </span>
                 <icon-lucide-chevron-right
                   data-direction="reading"

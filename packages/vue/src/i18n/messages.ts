@@ -3,7 +3,6 @@ import { mapValues } from 'es-toolkit'
 
 import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
-import { imageGenerationMessageDefaults } from '#vue/i18n/messages/ai/image-generation'
 import { suggestionMessageDefaults } from '#vue/i18n/messages/ai/suggestions'
 import { automationMessageDefaults } from '#vue/i18n/messages/automation'
 import { cloudMessageDefaults } from '#vue/i18n/messages/cloud/editor'
@@ -57,7 +56,6 @@ import { variableTypeMessageDefaults } from '#vue/i18n/messages/variables/types'
  */
 export const messageDefaults = {
   ai: aiMessageDefaults,
-  'ai/image-generation': imageGenerationMessageDefaults,
   'ai/suggestions': suggestionMessageDefaults,
   automation: automationMessageDefaults,
   'cloud/editor': cloudMessageDefaults,

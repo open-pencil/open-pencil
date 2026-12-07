@@ -12,8 +12,10 @@ import {
   currentImageGenerator,
   generationFailure,
   generationUnavailable,
-  MAX_GENERATION_PROMPT_LENGTH
+  MAX_GENERATION_PROMPT_LENGTH,
+  MAX_IMAGE_REFERENCES
 } from './providers'
+import { exportReference } from './references'
 
 export const generateImage = defineTool({
   name: 'generate_image',
@@ -22,8 +24,8 @@ export const generateImage = defineTool({
     "with it, cropped to cover. It is drawn in the aspect ratio closest to the layer's. Each " +
     'image costs money and takes several seconds, so generate only what stock photos cannot ' +
     'provide, such as an illustration or a specific scene. Describe the subject, style, ' +
-    'composition, and colors in English. Text, open lines, and containers with children are ' +
-    'rejected.',
+    'composition, and colors in English. Layers in reference_ids steer the look where the ' +
+    'provider takes references. Text, open lines, and containers with children are rejected.',
   execution: { kind: 'async', mutation: 'document' },
   // A page's WebMCP gets document tools only; a generation spends the person's money.
   exposure: { webmcp: false },
@@ -35,9 +37,19 @@ export const generateImage = defineTool({
       v.regex(/\S/, 'The prompt is empty'),
       v.maxLength(MAX_GENERATION_PROMPT_LENGTH),
       v.description(`What to draw, up to ${MAX_GENERATION_PROMPT_LENGTH} characters`)
+    ),
+    reference_ids: v.optional(
+      v.pipe(
+        v.array(v.string()),
+        v.maxLength(MAX_IMAGE_REFERENCES),
+        v.description(
+          `Up to ${MAX_IMAGE_REFERENCES} layers whose look the image should follow, where the ` +
+            'provider takes references'
+        )
+      )
     )
   }),
-  execute: async (figma, { id, prompt }) => {
+  execute: async (figma, { id, prompt, reference_ids: referenceIds = [] }) => {
     const generator = currentImageGenerator()
     if (!generator) return generationUnavailable('images')
     const target = imageTarget(figma, id)
@@ -48,11 +60,32 @@ export const generateImage = defineTool({
       generator.aspectRatios
     )
     if (!aspectRatio) return generationUnavailable('images')
+    const maxReferences = generator.maxReferences ?? 0
+    if (referenceIds.length > maxReferences) {
+      return {
+        error:
+          maxReferences === 0
+            ? "The Design model's image provider takes no references; describe the look instead."
+            : `The Design model's image provider takes at most ${maxReferences} reference layers.`
+      }
+    }
 
+    let references: Uint8Array[]
+    try {
+      references = await graphOf(figma).waitOutsideEdit(
+        Promise.all(referenceIds.map((reference) => exportReference(figma, reference)))
+      )
+    } catch (error) {
+      return { error: errorMessage(error) }
+    }
     let bytes: Uint8Array
     try {
       bytes = await graphOf(figma).waitOutsideEdit(
-        generator.generate({ prompt: prompt.trim(), aspectRatio })
+        generator.generate({
+          prompt: prompt.trim(),
+          aspectRatio,
+          ...(references.length > 0 && { references })
+        })
       )
     } catch (error) {
       return generationFailure(error, 'image')

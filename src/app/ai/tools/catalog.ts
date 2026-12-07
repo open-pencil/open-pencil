@@ -47,11 +47,8 @@ export const configurableAITools: ToolAccessEntry[] = aiToolDefinitions.map((too
   effect: toolChangesDocument(tool) ? 'write' : 'read'
 }))
 
-/** Tools that stay off until the person turns them on: each picture spends the plan's image limits. */
-const offByDefault = new Set(['generate_image_with_chatgpt'])
-
 export function isAIToolEnabled(name: string, overrides: Readonly<Record<string, boolean>>) {
-  return overrides[name] ?? (defaultNames.has(name) && !offByDefault.has(name))
+  return overrides[name] ?? defaultNames.has(name)
 }
 
 /** The tools a chat offers on a document of `kind`: those enabled, and for its kind. */

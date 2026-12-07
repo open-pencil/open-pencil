@@ -7,27 +7,13 @@ import * as v from 'valibot'
 
 import type { AIProviderID } from '@open-pencil/core/constants'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { setImageGenerationProvider } from '@open-pencil/core/tools'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { compactionMessage } from '@/app/ai/chat/compaction/marker'
 import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
-import {
-  imageGenerationAvailability,
-  refreshImageGenerationAvailability,
-  setImageGenerationEnabled
-} from '@/app/ai/generation/chatgpt-image/availability'
-import { imageGenerationOffNote } from '@/app/ai/generation/chatgpt-image/prompt'
-import {
-  aiModelSettings,
-  designModelConnection,
-  resolveModelConnectionAPIKey,
-  setModelConnectionAPIKey
-} from '@/app/ai/models'
 import type { ThinkingLevel } from '@/app/ai/models/types'
-import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
 import { currentRun } from '@/app/ai/reply/run'
 import type { Skill } from '@/app/ai/skills/types'
@@ -36,8 +22,6 @@ import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'
 import { createEditorStore } from '@/app/editor/session/create'
 
-import { credential } from '#tests/helpers/ai/chatgpt'
-import { chatGPTDesignModelSettings } from '#tests/helpers/ai/settings'
 import { skillFixture } from '#tests/helpers/chat/skills'
 import { memoryTraceStore } from '#tests/helpers/chat/trace-store'
 import { MOCK_USAGE } from '#tests/helpers/chat/usage'
@@ -251,55 +235,6 @@ test('enabled skills reach the model as a listing and the tools that load them',
     expect(without?.system.join('\n')).not.toContain('<name>grid</name>')
     expect(without?.tools).not.toContain('load_skill')
   } finally {
-    store.dispose()
-  }
-})
-
-test('the instructions say image generation is off while a paid sign-in could generate', async () => {
-  const store = createEditorStore()
-  const model = replyModel()
-  const system = () =>
-    (model.doStreamCalls.at(-1)?.prompt ?? [])
-      .flatMap((message) => (message.role === 'system' ? [message.content] : []))
-      .join('\n')
-  const originalSettings = aiModelSettings.value
-  const originalState = imageGenerationAvailability.value
-  const originalOverrides = aiToolOverrides.value
-  try {
-    aiModelSettings.value = chatGPTDesignModelSettings()
-    aiToolOverrides.value = {}
-    // The sign-in is saved as the app saves it, since the chat's effects, wherever an earlier
-    // test registered them, read it again when the Design model changes.
-    const connection = expectDefined(designModelConnection.value)
-    const stored = await resolveModelConnectionAPIKey(connection.id)
-    try {
-      await setModelConnectionAPIKey(connection.id, serializeChatGPTCredential(credential()))
-      await refreshImageGenerationAvailability(aiModelSettings.value.connections)
-
-      const transport = createToolLoopTransport({
-        store,
-        providerID: 'anthropic',
-        model,
-        effectiveModelID: 'claude-test',
-        maxOutputTokens: 100,
-        thinkingLevel: () => 'default'
-      })
-      await send(transport)
-      const note = expectDefined(imageGenerationOffNote())
-      expect(system()).toContain(note)
-
-      setImageGenerationEnabled(true)
-      await send(transport)
-      expect(system()).not.toContain(note)
-    } finally {
-      // While the connection is still there to find the sign-in by.
-      await setModelConnectionAPIKey(connection.id, stored ?? '')
-    }
-  } finally {
-    aiModelSettings.value = originalSettings
-    imageGenerationAvailability.value = originalState
-    aiToolOverrides.value = originalOverrides
-    setImageGenerationProvider(null)
     store.dispose()
   }
 })

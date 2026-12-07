@@ -3,9 +3,10 @@ import * as v from 'valibot'
 
 import { MAX_IMAGE_FETCH_BYTES } from '@open-pencil/core/figma-api'
 import {
+  type AspectRatio,
   GenerationRefusedError,
-  type ImageGenerationProvider,
-  type ImageGenerationRequest
+  type ImageGenerationRequest,
+  type ImageGenerator
 } from '@open-pencil/core/tools'
 import { imageDataURL, imageMimeType, imageSize } from '@open-pencil/scene-graph/images'
 import { MINUTE_MS, withDeadline } from '@open-pencil/std/timing'
@@ -16,7 +17,7 @@ import { isTauri } from '@/app/tauri/env'
 import { createTauriFetch } from '@/app/tauri/http'
 
 import { chatGPTFetch } from './adapter'
-import { type ChatGPTCredential, parseChatGPTCredential } from './credential'
+import { parseChatGPTCredential } from './credential'
 import { CHATGPT_CODEX_BASE_URL, ChatGPTSignInExpiredError } from './fetch'
 
 /**
@@ -39,16 +40,20 @@ export function imageGenerationFetch(): FetchFunction | undefined {
     : undefined
 }
 
-export interface ChatGPTImageGenerationOptions {
-  /** Reads and keeps the stored credential, as a refresh of the sign-in needs. */
-  store?: ModelCredentialStore
+export interface ChatGPTImageGeneratorOptions {
   fetch?: FetchFunction
   /** How long one generation may take; the default above, which no test waits for. */
   deadlineMs?: number
 }
 
 /** The plan that cannot generate; it is refused before the backend counts a request. */
-export const FREE_PLAN = 'free'
+const FREE_PLAN = 'free'
+/** The proportions the backend draws in, which it reads from the prompt's last line. */
+const ASPECT_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16'] as const
+/** The references one edit takes. */
+const MAX_REFERENCES = 5
+/** What the references may weigh together; the backend reads them as data URLs. */
+const MAX_REFERENCE_BYTES = 8 * 1024 * 1024
 const SIGN_IN_EXPIRED = new ChatGPTSignInExpiredError().message
 
 const imageResponseSchema = v.looseObject({
@@ -81,32 +86,48 @@ async function pictureIn(response: Response): Promise<Uint8Array> {
   return data
 }
 
+/** The line that ends a prompt; the backend reads the picture's proportions from it. */
+function aspectRatioLine(aspectRatio: AspectRatio): string {
+  const [width, height] = aspectRatio.split(':').map(Number)
+  let shape = 'portrait (vertical)'
+  if (width === height) shape = 'square'
+  else if (width > height) shape = 'landscape (horizontal)'
+  return `Aspect ratio: ${aspectRatio}, ${shape} canvas.`
+}
+
 /**
- * Generates through the person's ChatGPT plan, with the Codex backend Codex CLI draws with: a
- * generation without references, an edit with them, each answered by one PNG.
+ * Generates `generate_image`'s images through the person's ChatGPT plan, with the Codex backend
+ * Codex CLI draws with: a generation without references, an edit with them, each answered by one
+ * PNG. The sign-in is read from `store` for each image, so a refresh or a new plan counts at once.
  */
-export function chatGPTImageGeneration(
-  credential: ChatGPTCredential,
-  options: ChatGPTImageGenerationOptions = {}
-): ImageGenerationProvider {
-  const signed = chatGPTFetch(credential, options.store, options.fetch)
+export function chatGPTImageGenerator(
+  store: ModelCredentialStore,
+  options: ChatGPTImageGeneratorOptions = {}
+): ImageGenerator {
   return {
-    async generate(request: ImageGenerationRequest) {
+    aspectRatios: ASPECT_RATIOS,
+    maxReferences: MAX_REFERENCES,
+    async generate({ prompt, aspectRatio, references = [] }: ImageGenerationRequest) {
+      const bytes = references.reduce((sum, reference) => sum + reference.byteLength, 0)
+      if (bytes > MAX_REFERENCE_BYTES) {
+        throw new GenerationRefusedError(
+          `The references take ${Math.ceil(bytes / 1024 / 1024)} MB together; ChatGPT takes ` +
+            `at most ${MAX_REFERENCE_BYTES / 1024 / 1024} MB. Pass fewer or smaller layers.`
+        )
+      }
       // One deadline covers reading the sign-in, a refresh of it before the request, and the
       // request itself. A refresh that has started goes on and keeps its tokens, as its old
       // refresh token is spent either way: the call fails at the deadline without waiting for it.
       return withDeadline(options.deadlineMs ?? IMAGE_GENERATION_DEADLINE_MS, async (signal) => {
-        // The stored sign-in carries the plan in force: a refresh may have changed it since this
-        // provider was built, as when the person upgraded without signing in again.
-        const stored = options.store
-          ? parseChatGPTCredential((await options.store.load()) ?? '')
-          : null
-        if ((stored?.plan ?? credential.plan) === FREE_PLAN) {
+        const credential = parseChatGPTCredential((await store.load()) ?? '')
+        if (!credential) throw new GenerationRefusedError(SIGN_IN_EXPIRED)
+        if (credential.plan === FREE_PLAN) {
           throw new GenerationRefusedError(
             'ChatGPT image generation needs a paid ChatGPT plan (Plus, Pro, or Business).'
           )
         }
-        const editing = request.references.length > 0
+        const signed = chatGPTFetch(credential, store, options.fetch)
+        const editing = references.length > 0
         let response: Response
         try {
           response = await signed(
@@ -116,17 +137,13 @@ export function chatGPTImageGeneration(
               // A redirect would carry the sign-in on to somewhere it was not meant for.
               redirect: 'manual',
               headers: { 'content-type': 'application/json' },
-              // The backend reads the prompt, the background, and the references; it names the rest.
               body: JSON.stringify({
                 model: 'gpt-image-2',
-                prompt: request.prompt,
-                background: request.background,
+                prompt: `${prompt}\n${aspectRatioLine(aspectRatio)}`,
                 quality: 'auto',
                 size: 'auto',
                 ...(editing && {
-                  images: request.references.map((reference) => ({
-                    image_url: imageDataURL(reference.data)
-                  }))
+                  images: references.map((reference) => ({ image_url: imageDataURL(reference) }))
                 })
               }),
               signal
@@ -134,8 +151,9 @@ export function chatGPTImageGeneration(
           )
         } catch (error) {
           // The signed fetch throws this when the sign-in can no longer be refreshed.
-          if (error instanceof ChatGPTSignInExpiredError)
+          if (error instanceof ChatGPTSignInExpiredError) {
             throw new GenerationRefusedError(SIGN_IN_EXPIRED)
+          }
           throw error
         }
         if (response.status === 401) throw new GenerationRefusedError(SIGN_IN_EXPIRED)

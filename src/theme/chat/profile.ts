@@ -13,9 +13,7 @@ export default {
     name: 'block truncate font-medium',
     /** The model and where it runs, as the combobox sets an option's second line. */
     metadata: 'block truncate text-4xs text-muted',
-    /** The capabilities of a profile's row, at the row's end. */
-    capabilities: 'ms-auto flex shrink-0 items-center gap-1 text-muted',
-    capability: 'size-3 shrink-0',
+    capability: 'ms-auto size-3 shrink-0 text-muted',
     /** Laid out as a row of the list, with its icon where a row has its check. */
     footer:
       'relative flex h-6 w-full cursor-pointer items-center rounded-md pe-2 ps-6 text-start text-muted outline-none hover:bg-hover hover:text-surface focus-visible:bg-hover',

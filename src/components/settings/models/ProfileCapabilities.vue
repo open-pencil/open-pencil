@@ -4,11 +4,6 @@ import { computed } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
-import {
-  imageGenerationEnabled,
-  setImageGenerationEnabled,
-  type ImageGenerationAvailability
-} from '@/app/ai/generation/chatgpt-image/availability'
 import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models'
 import type { AgentOptionControl } from '@/app/ai/models/settings/profile-editor/selection'
 import { thinkingLevelOptions as buildThinkingLevelOptions } from '@/app/ai/models/thinking'
@@ -17,7 +12,6 @@ import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
@@ -33,8 +27,7 @@ const {
   agentOptions = [],
   agentOptionValue = () => '',
   acp = false,
-  harness = false,
-  imageGeneration = null
+  harness = false
 } = defineProps<{
   /** The catalog knows the model, so `capabilities` are its and not editable. */
   detected: boolean
@@ -53,8 +46,6 @@ const {
    * alone, so it has no image input to declare.
    */
   harness?: boolean
-  /** What the connection's ChatGPT sign-in allows; null until it is read. */
-  imageGeneration?: ImageGenerationAvailability | null
 }>()
 const tools = defineModel<boolean>('tools', { required: true })
 const vision = defineModel<boolean>('vision', { required: true })
@@ -64,7 +55,6 @@ const permissionMode = defineModel<HarnessPermissionMode>('permissionMode', { re
 const emit = defineEmits<{ agentOption: [category: AgentChoiceCategory, value: string] }>()
 
 const ai = useMessages('ai')
-const generation = useMessages('ai/image-generation')
 const common = useMessages('common')
 const thinkingLevelOptions = computed(() => buildThinkingLevelOptions(ai.value))
 const permissionOptions = computed(() => [
@@ -74,21 +64,6 @@ const permissionOptions = computed(() => [
 ])
 const support = (capability: AIModelCapability) =>
   capabilities.includes(capability) ? common.value.supported : common.value.unsupported
-/** What the row says about image generation; null until the sign-in is read. */
-const imageGenerationNote = computed(() => {
-  switch (imageGeneration) {
-    case 'available':
-      return imageGenerationEnabled.value ? generation.value.on : generation.value.off
-    case 'paid-plan':
-      return generation.value.paidPlan
-    case 'signed-out':
-      return generation.value.signedOut
-    case 'unavailable':
-      return generation.value.unavailable
-    default:
-      return null
-  }
-})
 </script>
 
 <template>
@@ -117,21 +92,6 @@ const imageGenerationNote = computed(() => {
       >
         <span v-if="detected" class="text-xs text-surface">{{ support('vision') }}</span>
         <AppSwitch v-else v-model="vision" :label="ai.modelCapabilityVision" />
-      </SettingsRow>
-      <!-- A tool-access setting: it applies at once, so Save does not keep it nor Cancel drop it. -->
-      <SettingsRow
-        v-if="!acp && !harness"
-        :label="ai.modelCapabilityImageGeneration"
-        :description="imageGenerationNote ?? undefined"
-      >
-        <AppButton
-          v-if="imageGeneration === 'available'"
-          size="xs"
-          variant="outline"
-          @click="setImageGenerationEnabled(!imageGenerationEnabled)"
-        >
-          {{ imageGenerationEnabled ? generation.turnOff : generation.turnOn }}
-        </AppButton>
       </SettingsRow>
       <SettingsRow v-if="!acp" :label="ai.outputLimit" :description="ai.outputLimitAutomatic">
         <span class="text-xs text-surface tabular-nums"
