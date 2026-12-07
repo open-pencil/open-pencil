@@ -5,6 +5,7 @@ import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/overrides'
 import type { Color } from '../primitives'
+import { resizedGeometryChanges } from '../resize'
 import { isTextStyleLength, scaledTextStyleLengths } from '../scaling/node'
 import { pixelLength } from '../text/lengths'
 import type { CharacterStyleOverride, Effect, SceneNode, StyleRun, TextLength } from '../types'
@@ -142,6 +143,12 @@ function resolvedNumbers(
       field === 'opacity' ? Math.max(0, Math.min(1, effective)) : effective
     )
     if (!isEqual(node[field as keyof SceneNode], next)) Object.assign(updates, { [field]: next })
+  }
+  if (updates.width !== undefined || updates.height !== undefined) {
+    Object.assign(
+      updates,
+      resizedGeometryChanges(node, node, updates.width ?? node.width, updates.height ?? node.height)
+    )
   }
   return updates
 }
