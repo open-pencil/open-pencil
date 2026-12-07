@@ -31,7 +31,7 @@ type ClientMetadataOptions = {
 
 /**
  * Counts fetches of one kind across every process and Worker isolate, per requester where the
- * policy caps one, per site, and overall.
+ * policy caps one and the requester's address is known, per site, and overall.
  */
 function createFetchBudget(
   { database, secret }: ClientMetadataOptions,
@@ -41,9 +41,11 @@ function createFetchBudget(
     windowMs: policy.windowMs
   })
   return async (url: string, requester?: string | null): Promise<boolean> => {
-    // The narrowest budget first, so one over its own leaves the wider ones alone.
-    if (policy.requesterLimit !== undefined) {
-      const own = await store.increment(`requester:${requester ?? 'unknown'}`)
+    // The narrowest budget first, so one over its own leaves the wider ones alone. Requests whose
+    // address no trusted header gives, as on a deployment that names none, are left to the wider
+    // ones rather than all sharing one requester's budget.
+    if (policy.requesterLimit !== undefined && requester) {
+      const own = await store.increment(`requester:${requester}`)
       if (own.totalHits > policy.requesterLimit) return false
     }
     const site = await store.increment(`site:${new URL(url).origin}`)
