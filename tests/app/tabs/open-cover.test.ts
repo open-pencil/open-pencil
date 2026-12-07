@@ -1,7 +1,5 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
-import { promiseTimeout } from '@vueuse/core'
-
 import { createEditor, EDIT_VIEW, NO_HOST_RESTRICTIONS } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -15,12 +13,10 @@ import { drawHomeCardCover, homeCardCoverFromTiles } from '@/app/recent-files/th
 import {
   coverFromShownTiles,
   type CoverDocument,
+  type CoverWait,
   forgetOpenedFigCover,
   refreshOpenedFigCover
 } from '@/app/tabs/open/cover'
-
-const SHORT_LIMIT_MS = 500
-const PROMPT_MS = 200
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 const cleanups: Array<() => void> = []
@@ -114,10 +110,25 @@ function chooseFrameAsThumbnail(graph: SceneGraph, pageId: string): string {
   return frame.id
 }
 
-async function timed<T>(run: () => Promise<T>): Promise<{ result: T; ms: number }> {
-  const started = performance.now()
-  const result = await run()
-  return { result, ms: performance.now() - started }
+/** A wait that takes no time, counts its steps, and runs `onStep` with each step's number. */
+function steppedWait(onStep: (step: number) => void = () => undefined) {
+  const counted = { steps: 0 }
+  const wait: CoverWait = () => {
+    counted.steps++
+    onStep(counted.steps)
+    return Promise.resolve()
+  }
+  return { wait, counted }
+}
+
+/** A wait that holds every job using it until `release`. */
+function heldWait() {
+  const gate: { release?: () => void } = {}
+  const held = new Promise<void>((resolve) => {
+    gate.release = resolve
+  })
+  const wait: CoverWait = () => held
+  return { wait, release: () => gate.release?.() }
 }
 
 describe('cover from the shown canvas', () => {
@@ -202,41 +213,39 @@ describe('cover from the shown canvas', () => {
 
   test('gives the cover once the tiles come to hold the page while it waits', async () => {
     const { document, renderer, pageId } = openedDocument({ drawn: false })
-    setTimeout(() => drawTiles(renderer, document.graph), 300)
+    const { wait, counted } = steppedWait((step) => {
+      if (step === 2) drawTiles(renderer, document.graph)
+    })
 
-    expect(await coverFromShownTiles(document, renderer, pageId)).toBeInstanceOf(Uint8Array)
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeInstanceOf(Uint8Array)
+    expect(counted.steps).toBe(2)
   })
 
   test('gives none when the tiles do not hold the page in time', async () => {
     const { document, renderer, pageId } = openedDocument({ drawn: false })
+    const { wait, counted } = steppedWait()
 
-    const { result, ms } = await timed(() =>
-      coverFromShownTiles(document, renderer, pageId, SHORT_LIMIT_MS)
-    )
-
-    expect(result).toBeNull()
-    expect(ms).toBeGreaterThanOrEqual(SHORT_LIMIT_MS - 50)
-    expect(ms).toBeLessThan(SHORT_LIMIT_MS * 2)
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeNull()
+    expect(counted.steps).toBe(20)
   })
 
   test('gives none at once while the document has unsaved changes', async () => {
     const { document, renderer, pageId, edit } = openedDocument({ drawn: true })
     edit()
+    const { wait, counted } = steppedWait()
 
-    const { result, ms } = await timed(() => coverFromShownTiles(document, renderer, pageId))
-
-    expect(result).toBeNull()
-    expect(ms).toBeLessThan(PROMPT_MS)
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeNull()
+    expect(counted.steps).toBe(0)
   })
 
   test('gives none once the document is edited while it waits', async () => {
     const { document, renderer, pageId, edit } = openedDocument({ drawn: false })
-    setTimeout(edit, 300)
+    const { wait, counted } = steppedWait((step) => {
+      if (step === 2) edit()
+    })
 
-    const { result, ms } = await timed(() => coverFromShownTiles(document, renderer, pageId))
-
-    expect(result).toBeNull()
-    expect(ms).toBeLessThan(1000)
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeNull()
+    expect(counted.steps).toBe(2)
   })
 
   test('composes the cover from tiles shown on a display-p3 screen', async () => {
@@ -249,12 +258,12 @@ describe('cover from the shown canvas', () => {
 
   test('ends when the tab closes while it waits', async () => {
     const { document, renderer, pageId } = openedDocument({ drawn: false })
-    setTimeout(() => forgetOpenedFigCover(document), 300)
+    const { wait, counted } = steppedWait((step) => {
+      if (step === 2) forgetOpenedFigCover(document)
+    })
 
-    const { result, ms } = await timed(() => coverFromShownTiles(document, renderer, pageId))
-
-    expect(result).toBeNull()
-    expect(ms).toBeLessThan(1000)
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeNull()
+    expect(counted.steps).toBe(2)
   })
 
   test('gives none when the canvas left the page', async () => {
@@ -287,11 +296,11 @@ describe('cover jobs', () => {
     const path = 'C:/Designs/reopened.fig'
     const closing = openedDocument({ drawn: false })
     closing.document.renderer = null
-    refreshOpenedFigCover(path, closing.document)
+    const held = heldWait()
+    const closingJob = refreshOpenedFigCover(path, closing.document, held.wait)
     forgetOpenedFigCover(closing.document)
 
     const reopened = openedDocument({ drawn: false })
-    reopened.document.renderer = null
     let read = false
     const { graph } = reopened.document
     Object.defineProperty(reopened.document, 'graph', {
@@ -300,9 +309,10 @@ describe('cover jobs', () => {
         return graph
       }
     })
-    refreshOpenedFigCover(path, reopened.document)
     cleanups.push(() => forgetOpenedFigCover(reopened.document))
-    await promiseTimeout(50)
+    await refreshOpenedFigCover(path, reopened.document, steppedWait().wait)
+    held.release()
+    await closingJob
 
     expect(read).toBe(true)
   })
@@ -311,21 +321,23 @@ describe('cover jobs', () => {
     const chosen = openedDocument({ drawn: false })
     chooseFrameAsThumbnail(chosen.document.graph, chosen.pageId)
     const sceneDraw = spyOn(chosen.renderer, 'withoutTextEdit')
-    refreshOpenedFigCover('C:/Designs/chosen.fig', chosen.document)
+    const { wait, counted } = steppedWait()
     cleanups.push(() => forgetOpenedFigCover(chosen.document))
-    await promiseTimeout(PROMPT_MS)
+    await refreshOpenedFigCover('C:/Designs/chosen.fig', chosen.document, wait)
 
     expect(sceneDraw).toHaveBeenCalled()
+    expect(counted.steps).toBe(0)
   })
 
   test('draws a board at once from the scene, without waiting for tiles', async () => {
     const board = openedDocument({ drawn: false, board: true })
     const sceneDraw = spyOn(board.renderer, 'withoutTextEdit')
-    refreshOpenedFigCover('C:/Designs/board.jam', board.document)
+    const { wait, counted } = steppedWait()
     cleanups.push(() => forgetOpenedFigCover(board.document))
-    await promiseTimeout(PROMPT_MS)
+    await refreshOpenedFigCover('C:/Designs/board.jam', board.document, wait)
 
     expect(sceneDraw).toHaveBeenCalled()
+    expect(counted.steps).toBe(0)
   })
 
   test('draws no cover of a document edited while it waited for its renderer', async () => {
@@ -333,11 +345,13 @@ describe('cover jobs', () => {
     chooseFrameAsThumbnail(chosen.document.graph, chosen.pageId)
     chosen.document.renderer = null
     const sceneDraw = spyOn(chosen.renderer, 'withoutTextEdit')
-    refreshOpenedFigCover('C:/Designs/edited.fig', chosen.document)
+    const { wait } = steppedWait((step) => {
+      if (step !== 2) return
+      chosen.edit()
+      chosen.document.renderer = chosen.renderer
+    })
     cleanups.push(() => forgetOpenedFigCover(chosen.document))
-    chosen.edit()
-    chosen.document.renderer = chosen.renderer
-    await promiseTimeout(500)
+    await refreshOpenedFigCover('C:/Designs/edited.fig', chosen.document, wait)
 
     expect(sceneDraw).not.toHaveBeenCalled()
   })
@@ -345,8 +359,8 @@ describe('cover jobs', () => {
   test('a second request for a file whose tab is still open is skipped', async () => {
     const running = openedDocument({ drawn: false })
     running.document.renderer = null
-    refreshOpenedFigCover('C:/Designs/shown.fig', running.document)
-    cleanups.push(() => forgetOpenedFigCover(running.document))
+    const held = heldWait()
+    const runningJob = refreshOpenedFigCover('C:/Designs/shown.fig', running.document, held.wait)
 
     const again = openedDocument({ drawn: false })
     let read = false
@@ -357,9 +371,11 @@ describe('cover jobs', () => {
         return graph
       }
     })
-    refreshOpenedFigCover('C:/Designs/shown.fig', again.document)
-    await promiseTimeout(50)
 
+    expect(refreshOpenedFigCover('C:/Designs/shown.fig', again.document)).toBeNull()
+    forgetOpenedFigCover(running.document)
+    held.release()
+    await runningJob
     expect(read).toBe(false)
   })
 })

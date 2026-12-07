@@ -16,9 +16,14 @@ import {
   homeCardCoverFromTiles
 } from '@/app/recent-files'
 
-const RENDERER_WAIT_ATTEMPTS = 240
-const SHOWN_TILES_WAIT_MS = 5_000
 const WAIT_STEP_MS = 250
+const RENDERER_WAIT_STEPS = 240
+const SHOWN_TILES_WAIT_STEPS = 20
+
+/** Waits between two checks for the renderer or the tiles; tests step through waits with theirs. */
+export type CoverWait = () => Promise<void>
+
+const waitStep: CoverWait = () => promiseTimeout(WAIT_STEP_MS)
 
 export interface CoverDocument
   extends
@@ -34,13 +39,13 @@ const coverThumbnailListeners = new WeakMap<CoverDocument, () => void>()
 const coverJobsByPath = new Map<string, { document: CoverDocument; job: Promise<void> }>()
 const closedDocuments = new WeakSet<CoverDocument>()
 
-async function waitForRenderer(document: CoverDocument): Promise<Renderer | null> {
+async function waitForRenderer(document: CoverDocument, wait: CoverWait): Promise<Renderer | null> {
   for (
-    let attempt = 0;
-    attempt < RENDERER_WAIT_ATTEMPTS && !document.renderer && !closedDocuments.has(document);
-    attempt++
+    let step = 0;
+    step < RENDERER_WAIT_STEPS && !document.renderer && !closedDocuments.has(document);
+    step++
   ) {
-    await promiseTimeout(WAIT_STEP_MS)
+    await wait()
   }
   return closedDocuments.has(document) ? null : document.renderer
 }
@@ -63,10 +68,9 @@ export async function coverFromShownTiles(
   document: CoverDocument,
   renderer: Renderer,
   pageId: string,
-  limitMs = SHOWN_TILES_WAIT_MS
+  wait: CoverWait = waitStep
 ): Promise<Uint8Array | null> {
-  const attempts = Math.ceil(limitMs / WAIT_STEP_MS)
-  for (let attempt = 0; attempt < attempts; attempt++) {
+  for (let step = 0; step < SHOWN_TILES_WAIT_STEPS; step++) {
     if (!shownPageMayCoverSavedFile(document, renderer, pageId)) {
       return null
     }
@@ -75,12 +79,16 @@ export async function coverFromShownTiles(
     if (cover) {
       return cover
     }
-    await promiseTimeout(WAIT_STEP_MS)
+    await wait()
   }
   return null
 }
 
-async function cacheOpenedFigCover(path: string, document: CoverDocument): Promise<void> {
+async function cacheOpenedFigCover(
+  path: string,
+  document: CoverDocument,
+  wait: CoverWait
+): Promise<void> {
   if (await loadCachedRecentFileThumbnail(path)) {
     return
   }
@@ -90,7 +98,7 @@ async function cacheOpenedFigCover(path: string, document: CoverDocument): Promi
   if (!subject || subject.pageId !== document.state.currentPageId) {
     return
   }
-  const renderer = await waitForRenderer(document)
+  const renderer = await waitForRenderer(document, wait)
   if (!renderer) {
     if (!closedDocuments.has(document)) {
       console.warn('[Recent files] Thumbnail skipped because the renderer was unavailable')
@@ -104,22 +112,29 @@ async function cacheOpenedFigCover(path: string, document: CoverDocument): Promi
     subject.nodeIds !== undefined || resolveEditorProfile(document.state).dotGrid !== null
   const cover = tilesShowMoreThanCover
     ? drawHomeCardCover(document, renderer)
-    : await coverFromShownTiles(document, renderer, subject.pageId)
+    : await coverFromShownTiles(document, renderer, subject.pageId, wait)
   if (cover) {
     await cacheRecentFileCover(path, cover)
   }
 }
 
-/** Caches the cover of a `.fig` file a tab shows, unless Recent files already has it. */
-export function refreshOpenedFigCover(path: string, document: CoverDocument): void {
+/**
+ * Caches the cover of a `.fig` file a tab shows, unless Recent files already has it. Gives the
+ * job, which never rejects, or null when a job for the same file still runs in an open tab.
+ */
+export function refreshOpenedFigCover(
+  path: string,
+  document: CoverDocument,
+  wait: CoverWait = waitStep
+): Promise<void> | null {
   const running = coverJobsByPath.get(path)
   const sameFileJobRunsInOpenTab = running !== undefined && !closedDocuments.has(running.document)
   if (sameFileJobRunsInOpenTab) {
-    return
+    return null
   }
   const entry = {
     document,
-    job: cacheOpenedFigCover(path, document)
+    job: cacheOpenedFigCover(path, document, wait)
       .catch((error: unknown) => {
         console.warn('[Recent files] Failed to cache the thumbnail', error)
       })
@@ -130,6 +145,7 @@ export function refreshOpenedFigCover(path: string, document: CoverDocument): vo
       })
   }
   coverJobsByPath.set(path, entry)
+  return entry.job
 }
 
 /** Caches a `.fig` file's cover again each time its tab shows the page its thumbnail is on. */
@@ -140,7 +156,7 @@ export function watchOpenedFigCover(path: string, store: EditorStore): void {
     // Read as each page shows, since Set as thumbnail can move the thumbnail to another page.
     store.onEditorEvent('page:changed', (pageId) => {
       if (pageId !== documentThumbnailSubject(store.graph)?.pageId) return
-      refreshOpenedFigCover(path, store)
+      void refreshOpenedFigCover(path, store)
     })
   )
 }
