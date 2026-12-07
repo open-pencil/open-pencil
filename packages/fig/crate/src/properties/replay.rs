@@ -113,13 +113,15 @@ impl Replay {
         }
         let mut gone = styles::Cleared::new();
         let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
-        // An outer owner's assignment supersedes an inner owner's explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
-            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
-            if superseded(bound.visible.map(|(_, rank)| rank)) {
+            let assignment_outranks_own_claim =
+                |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);
+            let assignment_outranks_inner_claim =
+                |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
+            if assignment_outranks_own_claim(bound.visible.map(|(_, rank)| rank)) {
                 patch.set_visible(None);
             }
-            if superseded(bound.text.map(|(_, rank)| rank)) {
+            if assignment_outranks_inner_claim(bound.text.map(|(_, rank)| rank)) {
                 patch.set_text_data(None);
             }
         }
