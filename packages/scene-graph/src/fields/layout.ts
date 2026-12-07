@@ -18,6 +18,7 @@ export const AUTO_LAYOUT_FIELDS = [
   'paddingBottom',
   'paddingLeft',
   'strokesIncludedInLayout',
+  'shrinksPastPadding',
   'gridTemplateColumns',
   'gridTemplateRows',
   'gridColumnGap',

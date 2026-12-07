@@ -275,6 +275,7 @@ function defaultFields(type: NodeType) {
     counterAxisAlignContent: 'AUTO',
     itemReverseZIndex: false,
     strokesIncludedInLayout: false,
+    shrinksPastPadding: false,
     expanded: true,
     textTruncation: 'DISABLED',
     autoRename: true,

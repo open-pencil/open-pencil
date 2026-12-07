@@ -67,11 +67,11 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
     // paddingLeft,paddingRight,paddingTop,paddingBottom = 4
     // primaryAxisAlign,counterAxisAlign,counterAxisAlignContent = 3
     // layoutWrap,primaryAxisSizing,counterAxisSizing = 3
-    // layoutPositioning,layoutGrow,layoutAlignSelf,strokesIncludedInLayout = 4
+    // layoutPositioning,layoutGrow,layoutAlignSelf,strokesIncludedInLayout,shrinksPastPadding = 5
     // horizontalConstraint,verticalConstraint = 2
     // gridTemplateColumns,gridTemplateRows,gridColumnGap,gridRowGap,gridPosition = 5
     // minWidth,maxWidth,minHeight,maxHeight,targetAspectRatio = 5
-    // Total: 37
-    expect(LAYOUT_AFFECTING_KEYS.size).toBe(37)
+    // Total: 38
+    expect(LAYOUT_AFFECTING_KEYS.size).toBe(38)
   })
 })

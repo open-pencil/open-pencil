@@ -994,6 +994,7 @@ export interface SceneNode {
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
   strokesIncludedInLayout: boolean
+  shrinksPastPadding: boolean
 
   expanded: boolean
   textTruncation: 'DISABLED' | 'ENDING'

@@ -40,16 +40,49 @@ export function setFlexFlow(layoutNode: LayoutNode, frame: SceneNode): void {
 // CSS clamps negative padding, while Figma lets it grow the box its children are laid out in past
 // the frame's edges: they align, stretch, grow, and wrap within it. Such a frame lays its children
 // out in an inner flow box that takes the negative padding as its margins.
-function laysOutInFlowBox(frame: SceneNode): boolean {
-  return (
-    frame.layoutMode !== 'GRID' && Object.values(layoutPadding(frame)).some((length) => length < 0)
-  )
+function hasNegativePadding(frame: SceneNode): boolean {
+  return Object.values(layoutPadding(frame)).some((length) => length < 0)
+}
+
+const boxesTakingPadding = new WeakSet<LayoutNode>()
+
+const flowBoxes = new WeakSet<LayoutNode>()
+
+const SAVED_SIZE_NOISE = 0.01
+
+export function mayShrinkPastPadding(
+  frameNode: LayoutNode,
+  frame: SceneNode,
+  fills: (axis: 'width' | 'height') => boolean
+): boolean {
+  if (!frame.shrinksPastPadding || frame.layoutMode === 'GRID') {
+    return false
+  }
+  const padding = layoutPadding(frame)
+  const along = { width: padding.left + padding.right, height: padding.top + padding.bottom }
+  return (['width', 'height'] as const).some((axis) => {
+    if (along[axis] <= 0) {
+      return false
+    }
+    const size = frameNode.style[axis]
+    return typeof size === 'number' ? size < along[axis] - SAVED_SIZE_NOISE : fills(axis)
+  })
 }
 
 /** The layout node a frame's children go into: the frame's own, or its flow box. */
-export function insertFlowBox(frameNode: LayoutNode, frame: SceneNode): LayoutNode {
-  if (!laysOutInFlowBox(frame)) return frameNode
+export function insertFlowBox(
+  frameNode: LayoutNode,
+  frame: SceneNode,
+  takesPadding: boolean
+): LayoutNode {
+  if (frame.layoutMode === 'GRID' || (!takesPadding && !hasNegativePadding(frame))) {
+    return frameNode
+  }
   const box = createLayoutNode()
+  flowBoxes.add(box)
+  if (takesPadding) {
+    boxesTakingPadding.add(box)
+  }
   // Direction is not inherited from the frame's node, as each node takes its own.
   box.style.direction = frameNode.style.direction
   setFlexFlow(box, frame)
@@ -66,15 +99,44 @@ export function insertFlowBox(frameNode: LayoutNode, frame: SceneNode): LayoutNo
 }
 
 /** The laid-out node holding a frame's children, and where it sits in the frame. */
-export function laidOutFlowBox(
-  frameNode: LayoutNode,
-  frame: SceneNode
-): { node: LayoutNode; origin: Vector } {
-  if (!laysOutInFlowBox(frame) || frameNode.children.length === 0) {
+export function laidOutFlowBox(frameNode: LayoutNode): { node: LayoutNode; origin: Vector } {
+  const box = frameNode.children.at(0)
+  if (!box || !flowBoxes.has(box)) {
     return { node: frameNode, origin: { x: 0, y: 0 } }
   }
-  const box = frameNode.children[0]
   return { node: box, origin: { x: box.layout.left, y: box.layout.top } }
+}
+
+const ALIGNED_SHARE: Partial<Record<string, number>> = { CENTER: 0.5, MAX: 1 }
+
+export function flowOriginOf(
+  frameNode: LayoutNode,
+  frame: SceneNode,
+  flowBox: { node: LayoutNode; origin: Vector },
+  child: SceneNode
+): Vector {
+  if (!boxesTakingPadding.has(flowBox.node)) {
+    return flowBox.origin
+  }
+  const padding = layoutPadding(frame)
+  const roomX = frameNode.layout.width - padding.left - padding.right
+  const roomY = frameNode.layout.height - padding.top - padding.bottom
+  const lacksX = roomX < -SAVED_SIZE_NOISE
+  const lacksY = roomY < -SAVED_SIZE_NOISE
+  if (!lacksX && !lacksY) {
+    return flowBox.origin
+  }
+  const row = frame.layoutMode === 'HORIZONTAL'
+  const justified = ALIGNED_SHARE[frame.primaryAxisAlign] ?? 0
+  const selfAlign =
+    child.layoutAlignSelf === 'AUTO' ? frame.counterAxisAlign : child.layoutAlignSelf
+  const aligned = ALIGNED_SHARE[selfAlign] ?? 0
+  const shareX = row ? justified : aligned
+  const fromLeft = frameNode.style.direction === 'rtl' ? 1 - shareX : shareX
+  return {
+    x: lacksX ? padding.left + fromLeft * roomX : flowBox.origin.x,
+    y: lacksY ? padding.top + (row ? aligned : justified) * roomY : flowBox.origin.y
+  }
 }
 
 /**
@@ -98,9 +160,10 @@ export function setFlowEdges(
   const sides: Side[] = ['top', 'right', 'bottom', 'left']
   const outer: Edges = {}
   const inner: Edges = {}
+  const takesPadding = boxesTakingPadding.has(box)
   for (const side of sides) {
-    outer[side] = Math.max(0, padding[side])
-    inner[side] = Math.min(0, padding[side])
+    outer[side] = takesPadding ? 0 : Math.max(0, padding[side])
+    inner[side] = takesPadding ? padding[side] : Math.min(0, padding[side])
   }
   frameNode.style.padding = outer
   if (box !== frameNode) box.style.margin = inner
