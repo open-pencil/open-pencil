@@ -327,51 +327,83 @@ export function joinedSegmentPairs(
 }
 
 /**
+ * Continues a run through each vertex exactly two segments meet at, counted as
+ * {@link segmentsByVertex} counts them.
+ */
+function throughPairs(segments: readonly VectorSegment[]): RunContinuation {
+  let vertexCount = 0
+  for (const { start, end } of segments) {
+    vertexCount = Math.max(vertexCount, start + 1, end + 1)
+  }
+  const meetings = new Int32Array(vertexCount)
+  const firstMet = new Int32Array(vertexCount)
+  const secondMet = new Int32Array(vertexCount)
+  const meet = (vertex: number, index: number) => {
+    const count = meetings[vertex]++
+    if (count === 0) {
+      firstMet[vertex] = index
+    } else if (count === 1) {
+      secondMet[vertex] = index
+    }
+  }
+  for (let index = 0; index < segments.length; index++) {
+    const { start, end } = segments[index]
+    meet(start, index)
+    if (end !== start) {
+      meet(end, index)
+    }
+  }
+  return (vertex, from) => {
+    if (meetings[vertex] !== 2) {
+      return undefined
+    }
+    return firstMet[vertex] === from ? secondMet[vertex] : firstMet[vertex]
+  }
+}
+
+/**
  * Segments chained into runs as Figma strokes a network: by default a run passes through every
  * vertex exactly two segments meet at, so its corners take the stroke's join and only its open
  * ends take caps. Runs stop at open ends and at junctions where three or more segments meet, unless
  * `continuation` names a segment to go on with there.
  */
 export function strokeRuns(segments: VectorSegment[], continuation?: RunContinuation): StrokeRun[] {
-  const incident = segmentsByVertex(segments)
-  const used = new Set<number>()
-  const across = (index: number, vertex: number) =>
-    segments[index].start === vertex ? segments[index].end : segments[index].start
-  const throughPairs: RunContinuation = (vertex, from) => {
-    const meeting = incident.get(vertex)
-    if (meeting?.length !== 2) {
-      return undefined
-    }
-    return meeting[0] === from ? meeting[1] : meeting[0]
-  }
-  const continueAt = continuation ?? throughPairs
-  const extend = (vertex: number, from: number, add: (index: number) => void) => {
+  const used = new Uint8Array(segments.length)
+  const continueAt = continuation ?? throughPairs(segments)
+  const extend = (vertex: number, from: number, chain: number[]) => {
     for (;;) {
       const next = continueAt(vertex, from)
-      if (next === undefined || used.has(next)) {
+      if (next === undefined || used[next] === 1) {
         return vertex
       }
-      used.add(next)
-      add(next)
-      vertex = across(next, vertex)
+      used[next] = 1
+      chain.push(next)
+      const segment = segments[next]
+      vertex = segment.start === vertex ? segment.end : segment.start
       from = next
     }
   }
 
   const runs: StrokeRun[] = []
-  for (const [first, segment] of segments.entries()) {
-    if (used.has(first)) continue
-    used.add(first)
+  const back: number[] = []
+  for (let first = 0; first < segments.length; first++) {
+    if (used[first] === 1) {
+      continue
+    }
+    used[first] = 1
+    const segment = segments[first]
     const run = [first]
-    const end = extend(segment.end, first, (index) => run.push(index))
+    const end = extend(segment.end, first, run)
     if (end === segment.start) {
       runs.push({ start: segment.start, segments: run, closed: true })
       continue
     }
-    const start = extend(segment.start, first, (index) => run.unshift(index))
+    back.length = 0
+    const start = extend(segment.start, first, back)
+    const chain = back.length === 0 ? run : back.reverse().concat(run)
     // A loop through a junction stops at it from both sides; it still closes there, whichever
     // of its segments is stored first.
-    runs.push({ start, segments: run, closed: start === end })
+    runs.push({ start, segments: chain, closed: start === end })
   }
   return runs
 }
