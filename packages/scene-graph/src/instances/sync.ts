@@ -17,6 +17,7 @@ import {
 } from '../strokes'
 import type { SceneNode } from '../types'
 import {
+  boundSizeGeometry,
   resolvedNumericBindings,
   resolvedRunBindings,
   resolvesToNumber,
@@ -253,8 +254,13 @@ function resolveBoundNumbersInPlace(
   resolveSyncedRunsInPlace(graph, target, updates, styles)
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
-  const resolved = resolvedNumericBindings(graph, { ...target, ...updates }, styles)
-  Object.assign(updates, pick(resolved, synced as (keyof SceneNode)[]))
+  const copied = { ...target, ...updates }
+  const resolved = pick(
+    resolvedNumericBindings(graph, copied, styles),
+    synced as (keyof SceneNode)[]
+  )
+  // The component's paths arrive at its size, so a bound size resolved here scales them.
+  Object.assign(updates, resolved, boundSizeGeometry(copied, resolved, bound))
 }
 
 /**
