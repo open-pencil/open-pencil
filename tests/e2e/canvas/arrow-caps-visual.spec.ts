@@ -1,3 +1,5 @@
+import { collectArrowEndpoints } from '@open-pencil/scene-graph/arrow-caps'
+
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -182,4 +184,49 @@ test('arrow stroke caps', async () => {
   })
   await editor.canvas.waitForRender()
   await expectCanvas('arrow-stroke-caps')
+})
+
+test('arrow head on a curve with a handle only at its far end', async () => {
+  const network = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const node = store.graph.createNode('VECTOR', store.state.currentPageId, {
+      name: 'Far-handle curve',
+      x: 80,
+      y: 140,
+      width: 200,
+      height: 80,
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0.08, g: 0.1, b: 0.18, a: 1 },
+          weight: 4,
+          visible: true,
+          opacity: 1,
+          align: 'CENTER'
+        }
+      ],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 80 },
+          { x: 200, y: 80, strokeCap: 'ARROW_EQUILATERAL' }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 40, y: -160 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: []
+      }
+    })
+    store.clearSelection()
+    store.requestRender()
+    return node.vectorNetwork
+  })
+  if (!network) throw new Error('Far-handle curve has no vector network')
+
+  const [head] = collectArrowEndpoints(network, 'NONE')
+  const alongFarHandle = Math.PI / 4
+  expect(head.angle).toBeCloseTo(alongFarHandle)
+
+  await editor.canvas.waitForRender()
+  await expectCanvas('arrow-head-far-handle')
 })
