@@ -34,7 +34,8 @@ export const ESCAPABLE_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
   'connector-end',
   'connector-line',
   'line-end',
-  'scale'
+  'scale',
+  'zoom'
 ])
 
 /** Drags that move, resize, or rotate layers, while which layout chrome steps aside. */
@@ -101,6 +102,11 @@ export function moveCanvasDrag(
 
   if (d.type === 'slides') {
     d.update(cx, cy, sx, sy)
+    return
+  }
+
+  if (d.type === 'zoom') {
+    d.update({ cx, cy, sx, sy }, e.altKey)
     return
   }
 

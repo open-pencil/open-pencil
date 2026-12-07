@@ -148,6 +148,37 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('PEN')
   })
 
+  test('holds the zoom while Z is down and gives the tool back on release', () => {
+    const editor = mountKeyboard()
+    press('KeyR')
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('holds the zoom by the letter Z, wherever the layout puts it', () => {
+    const editor = mountKeyboard()
+    press('KeyW', { key: 'z' })
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyW', { key: 'z' }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('holds the zoom in a read-only document, and not where the host leaves it out', () => {
+    const editor = mountKeyboard()
+    editor.setReadOnly(true)
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    editor.setReadOnly(false)
+    editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
+  })
+
   test("runs undo on the editor's history and stops the browser's own", () => {
     const editor = mountKeyboard()
     editor.createShape('RECTANGLE', 0, 0, 40, 40)

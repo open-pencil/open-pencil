@@ -18,7 +18,7 @@ import {
 } from '#vue/canvas/pointer/drag'
 import { createCanvasPointer } from '#vue/canvas/pointer/use'
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
-import { hoverCanvasTool, pressCanvasTool } from '#vue/canvas/tools/input'
+import { altCanvasTool, hoverCanvasTool, pressCanvasTool } from '#vue/canvas/tools/input'
 import type { CanvasToolContext, CanvasToolPointer } from '#vue/canvas/tools/registry'
 import { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { finishMarquee } from '#vue/canvas/transform/marquee'
@@ -133,7 +133,10 @@ export function useCanvasInput(
 
   function updateModifier(code: string, held: boolean) {
     if (!isEnabled()) return
-    if (code === 'AltLeft' || code === 'AltRight') altHeld = held
+    if (code === 'AltLeft' || code === 'AltRight') {
+      altHeld = held
+      if (!drag.value && pointerInside.value) altCanvasTool(held, toolContext)
+    }
     if (code === 'MetaLeft' || code === 'MetaRight') metaHeld = held
     if (code === 'ControlLeft' || code === 'ControlRight') controlHeld = held
     if (code.startsWith('Alt') || code.startsWith('Meta') || code.startsWith('Control')) {
@@ -506,6 +509,8 @@ export function useCanvasInput(
   const stopToolListener = editor.onEditorEvent('tool:changed', () => {
     if (!isEnabled()) return
     editor.setMeasurementMode('off')
+    // A zoom drag outlives the Z that started it, as in Figma: letting Z go finishes it on release.
+    if (drag.value?.type === 'zoom') return
     cancelPointerInteraction()
   })
   // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step

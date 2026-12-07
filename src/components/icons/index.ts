@@ -28,6 +28,7 @@ import IconStar from '~icons/lucide/star'
 import IconStickyNote from '~icons/lucide/sticky-note'
 import IconTriangle from '~icons/lucide/triangle'
 import IconType from '~icons/lucide/type'
+import IconZoomIn from '~icons/lucide/zoom-in'
 
 import type { Tool } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -58,7 +59,8 @@ export const toolIcons: Record<Tool, Component> = {
   HAND: IconHand,
   COMMENT: IconMessageCircle,
   EYEDROPPER: IconPipette,
-  SCALE: IconScaling
+  SCALE: IconScaling,
+  ZOOM: IconZoomIn
 }
 
 export const NODE_ICONS: Partial<Record<string, typeof IconSquare>> = {

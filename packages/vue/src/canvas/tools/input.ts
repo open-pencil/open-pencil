@@ -11,3 +11,8 @@ export function pressCanvasTool(pointer: CanvasToolPointer, context: CanvasToolC
 export function hoverCanvasTool(pointer: CanvasToolPointer, context: CanvasToolContext) {
   CANVAS_TOOLS[context.editor.state.activeTool].hover?.(pointer, context)
 }
+
+/** Lets the active tool show what Alt going down or up changes while no drag is held. */
+export function altCanvasTool(held: boolean, context: CanvasToolContext) {
+  CANVAS_TOOLS[context.editor.state.activeTool].alt?.(held, context)
+}
