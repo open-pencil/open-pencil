@@ -1,38 +1,61 @@
 import type { Page } from '@playwright/test'
 
+import type * as CatalogModule from '@/app/ai/models/catalog/index'
+import type * as ModelsModule from '@/app/ai/models/index'
+import type * as CredentialModule from '@/app/ai/providers/chatgpt/credential'
+
 import { expect, test } from '#tests/helpers/chat/fixture'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 /** A Design model on a ChatGPT sign-in, as Settings saves one. */
 async function seedChatGPTDesign(page: Page, plan: string): Promise<void> {
-  await page.evaluate(async (planType) => {
-    const modelsPath = '/src/app/ai/models/index.ts'
-    const catalogPath = '/src/app/ai/models/catalog/index.ts'
-    const credentialPath = '/src/app/ai/providers/chatgpt/credential.ts'
-    const models = await import(modelsPath)
-    const { listCatalogModels } = await import(catalogPath)
-    const { serializeChatGPTCredential } = await import(credentialPath)
-    const draft = models.createModelProfileDraft()
-    draft.name = 'ChatGPT design'
-    draft.providerID = 'chatgpt'
-    // The first model the picker offers for the provider.
-    const first = (await listCatalogModels('chatgpt'))[0]
-    if (!first) throw new Error('The catalog lists no ChatGPT model')
-    draft.modelID = first.id
-    draft.capabilities = ['tools', 'vision']
-    const profile = models.saveModelProfileDraft(draft)
-    await models.setModelConnectionAPIKey(
-      profile.connectionId,
-      serializeChatGPTCredential({
-        access: 'access-1',
-        refresh: 'refresh-1',
-        expires: Date.now() + 60 * 60 * 1000,
-        accountId: 'acct-1',
-        email: 'person@example.com',
-        plan: planType
-      })
+  const models = await pageModule<typeof ModelsModule>(page, '/src/app/ai/models/index.ts')
+  const catalog = await pageModule<typeof CatalogModule>(
+    page,
+    '/src/app/ai/models/catalog/index.ts'
+  )
+  const credential = await pageModule<typeof CredentialModule>(
+    page,
+    '/src/app/ai/providers/chatgpt/credential.ts'
+  )
+
+  // The first model the picker offers for the provider.
+  const firstModelID = await catalog
+    .evaluateHandle(async (catalog) => {
+      const first = (await catalog.listCatalogModels('chatgpt'))[0]
+      if (!first) throw new Error('The catalog lists no ChatGPT model')
+      return first.id
+    })
+    .then((id) => id.jsonValue())
+  // The stored sign-in, as Settings writes it.
+  const key = await credential
+    .evaluateHandle(
+      (credential, plan) =>
+        credential.serializeChatGPTCredential({
+          access: 'access-1',
+          refresh: 'refresh-1',
+          expires: Date.now() + 60 * 60 * 1000,
+          accountId: 'acct-1',
+          email: 'person@example.com',
+          plan
+        }),
+      plan
     )
-    models.setModelRoleAssignment('design', profile.id)
-  }, plan)
+    .then((stored) => stored.jsonValue())
+
+  await models.evaluateHandle(
+    async (models, { firstModelID, key }) => {
+      const draft = models.createModelProfileDraft()
+      draft.name = 'ChatGPT design'
+      draft.providerID = 'chatgpt'
+      draft.modelID = firstModelID
+      draft.capabilities = ['tools', 'vision']
+      const profile = models.saveModelProfileDraft(draft)
+      await models.setModelConnectionAPIKey(profile.connectionId, key)
+      models.setModelRoleAssignment('design', profile.id)
+    },
+    { firstModelID, key }
+  )
 }
 
 const modelRow = (page: Page) =>
