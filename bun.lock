@@ -280,6 +280,7 @@
         "@xmldom/xmldom": "^0.9.12",
         "better-auth": "1.7.27",
         "bowser": "^2.14.1",
+        "citty": "^0.2.2",
         "comark": "0.9.2",
         "dedent": "^1.7.2",
         "es-toolkit": "^1.53.2",
