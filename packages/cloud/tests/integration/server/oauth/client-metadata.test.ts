@@ -13,6 +13,7 @@ import { responseJSON } from '#cloud-tests/helpers/response'
 import { cloudMCPResource, cloudOAuthRequestResponseSchema } from '#cloud/contract'
 import { createBetterAuthAdapter, parseCloudServerConfig } from '#cloud/server'
 import { CLOUD_RATE_LIMITS, PostgresRateLimitStore } from '#cloud/server/rate-limit'
+import { joinURL, withQuery } from 'ufo'
 import * as v from 'valibot'
 
 import { HOUR_MS, MINUTE_MS } from '@open-pencil/std/timing'
@@ -38,7 +39,7 @@ const withdrawn = new Set<string>()
 const elsewhere = new Set<string>()
 
 /** Where an app's document sends people back: a page of the site that serves it. */
-const callbackOf = (id: string) => `${new URL(id).origin}/callback`
+const callbackOf = (id: string) => joinURL(new URL(id).origin, 'callback')
 
 async function fetchMetadata(input: RequestInfo | URL) {
   const url = input instanceof Request ? input.url : input.toString()
@@ -172,7 +173,7 @@ describe('apps named by a client metadata document', () => {
       const { challenge } = await pkce()
       const response = await fresh.handler(
         new Request(
-          `${config.publicURL}/api/auth/oauth2/authorize?${new URLSearchParams({
+          withQuery(joinURL(config.publicURL, '/api/auth/oauth2/authorize'), {
             client_id: id,
             redirect_uri: callbackOf(id),
             response_type: 'code',
@@ -180,7 +181,7 @@ describe('apps named by a client metadata document', () => {
             code_challenge: challenge,
             code_challenge_method: 'S256',
             resource
-          })}`,
+          }),
           { headers: { 'x-forwarded-for': requester } }
         )
       )
