@@ -74,7 +74,7 @@ const TEXT_STYLE_PARAGRAPH_FIELDS = [
 export const SHARED_STYLE_FIELDS = {
   fill: ['fills'],
   stroke: ['strokes'],
-  text: [...SHARED_TEXT_STYLE_FIELDS, ...TEXT_STYLE_PARAGRAPH_FIELDS],
+  text: [...SHARED_TEXT_STYLE_FIELDS, ...TEXT_STYLE_PARAGRAPH_FIELDS, 'leadingTrim'],
   effect: ['effects'],
   grid: ['layoutGrids']
 } as const satisfies Record<SharedStyleKind, readonly (keyof SceneNode)[]>
