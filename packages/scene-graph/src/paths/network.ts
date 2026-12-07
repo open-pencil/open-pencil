@@ -1,5 +1,6 @@
 import type { Vector } from '../primitives'
 import type { VectorNetwork, VectorRegion, VectorSegment, VectorVertex } from '../types'
+import { sideLeavingDirection, walkLoop } from './loop'
 import type { PathSink } from './sink'
 
 export function addSegmentDirected(
@@ -34,28 +35,16 @@ export function addLoopToPath(
   segments: VectorSegment[],
   vertices: VectorVertex[]
 ): void {
-  if (loop.length === 0) return
-  const first = segments[loop[0]]
-  const second = loop.length > 1 ? segments[loop[1]] : null
-  const secondMeetsStart = second?.start === first.start || second?.end === first.start
-  const secondMeetsEnd = second?.start === first.end || second?.end === first.end
-  const start = !second || secondMeetsEnd || !secondMeetsStart ? first.start : first.end
-  let current = start
-  let broken = false
-  path.moveTo(vertices[start].x, vertices[start].y)
-  for (const index of loop) {
-    const segment = segments[index]
-    const connected = segment.start === current || segment.end === current
-    const forward = segment.start === current || !connected
-    if (!connected) {
-      broken = true
-      const from = vertices[segment.start]
-      path.moveTo(from.x, from.y)
+  const { runs, closed } = walkLoop(loop, segments)
+  for (const run of runs) {
+    path.moveTo(vertices[run.start].x, vertices[run.start].y)
+    for (const { index, forward } of run.steps) {
+      addSegmentDirected(path, segments[index], vertices, forward)
     }
-    addSegmentDirected(path, segment, vertices, forward)
-    current = forward ? segment.end : segment.start
   }
-  if (!broken && current === start) path.close()
+  if (closed) {
+    path.close()
+  }
 }
 
 /** A region's loops, one after another: the outline its fill rule fills. */
@@ -298,16 +287,11 @@ export function leavingDirection(
   index: number,
   vertex: number
 ): Vector {
-  const segment = network.segments[index]
-  const atStart = segment.start === vertex
-  const handle = atStart ? segment.tangentStart : segment.tangentEnd
-  if (handle.x !== 0 || handle.y !== 0) return handle
-  const from = network.vertices[vertex]
-  const to = network.vertices[atStart ? segment.end : segment.start]
-  const farHandle = atStart ? segment.tangentEnd : segment.tangentStart
-  const control = { x: to.x + farHandle.x - from.x, y: to.y + farHandle.y - from.y }
-  if (control.x !== 0 || control.y !== 0) return control
-  return { x: to.x - from.x, y: to.y - from.y }
+  return sideLeavingDirection(
+    network,
+    index,
+    network.segments[index].start === vertex ? 'start' : 'end'
+  )
 }
 
 /**
