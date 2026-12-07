@@ -248,6 +248,31 @@ describe('lines of mixed sizes', () => {
     expect(larger.getLineMetrics()).toHaveLength(1)
     expect(larger.didExceedMaxLines()).toBe(true)
   })
+
+  test('fits as many wrapped lines as the box holds, the last cut with an ellipsis', () => {
+    // Three lines of 19.36 px at 200 px wide.
+    const wrapped = {
+      text: 'Sphinx of black quartz, judge my vow and pack five jugs',
+      fontSize: 16,
+      width: 200,
+      textAutoResize: 'NONE',
+      textTruncation: 'ENDING'
+    } as const
+    for (const [height, lines] of [
+      [20, 1],
+      [47, 2]
+    ] as const) {
+      const cut = layOut({ ...wrapped, height })
+      expect(cut.getLineMetrics()).toHaveLength(lines)
+      expect(cut.didExceedMaxLines()).toBe(true)
+      cut.delete()
+    }
+
+    const whole = layOut({ ...wrapped, height: 64 })
+    expect(whole.getLineMetrics()).toHaveLength(3)
+    expect(whole.didExceedMaxLines()).toBe(false)
+    whole.delete()
+  })
 })
 
 /** Each line's baseline below the first. */

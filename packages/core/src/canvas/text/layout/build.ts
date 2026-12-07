@@ -430,11 +430,18 @@ export function buildParagraph(
   color?: Float32Array,
   options: ParagraphBuildOptions = {}
 ): TextLayout {
-  const layout = createTextLayout(r, node, color, options)
   const heightTruncation =
     node.textTruncation === 'ENDING' &&
     node.height > 0 &&
     (node.maxLines == null || node.maxLines <= 0)
+  // Skia ends a paragraph with an ellipsis and no line limit at its first line, so the lines
+  // that fit the height are counted on the text without its ellipsis.
+  const layout = createTextLayout(
+    r,
+    heightTruncation ? { ...node, textTruncation: 'DISABLED' } : node,
+    color,
+    options
+  )
   let fittingLines: number | undefined
   try {
     layoutForNode(layout, node)
