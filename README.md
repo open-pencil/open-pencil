@@ -1,16 +1,38 @@
- # OpenPencil
+<p align="center">
+  <img src="https://openpencil.dev/brand/app-icon.svg" width="72" height="72" alt="">
+</p>
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![npm](https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli)](https://www.npmjs.com/package/@open-pencil/cli)
-[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wXc9fuZfm)
-[![GitHub Discussions](https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions)](https://github.com/open-pencil/open-pencil/discussions)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/dannote)
+<h1 align="center">OpenPencil</h1>
 
-Open-source design editor. Opens `.fig`, `.pen`, and `.sketch` design files, includes built-in AI, and ships as a programmable toolkit with a headless Vue SDK for building custom editors.
+<p align="center">
+  Open-source design editor. Opens <code>.fig</code>, <code>.pen</code>, and <code>.sketch</code> design files, includes built-in AI,<br>
+  and ships as a programmable toolkit with a headless Vue SDK for building custom editors.
+</p>
 
-> **OpenPencil is independent and funded by its users.** Donations keep development going and make it faster. [**Support OpenPencil on Ko-fi →**](https://ko-fi.com/dannote)
+<p align="center">
+  <a href="https://cloud.openpencil.dev/demo"><b>Try it online →</b></a> ·
+  <a href="https://github.com/open-pencil/open-pencil/releases/latest">Download</a> ·
+  <a href="https://openpencil.dev">Documentation</a> ·
+  <a href="https://openpencil.dev/development/roadmap">Roadmap</a> ·
+  <a href="https://openpencil.dev/llms.txt">llms.txt</a>
+</p>
 
-**[Try it online →](https://cloud.openpencil.dev/demo)** · [Download](https://github.com/open-pencil/open-pencil/releases/latest) · [Documentation](https://openpencil.dev) · [Roadmap](https://openpencil.dev/development/roadmap) · [llms.txt](https://openpencil.dev/llms.txt)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://www.npmjs.com/package/@open-pencil/cli"><img src="https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli" alt="npm"></a>
+  <a href="https://discord.gg/4wXc9fuZfm"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://github.com/open-pencil/open-pencil/discussions"><img src="https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions" alt="GitHub Discussions"></a>
+  <a href="https://ko-fi.com/dannote"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white" alt="Ko-fi"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.producthunt.com/posts/openpencil-2"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1335159&theme=dark" alt="OpenPencil on Product Hunt" width="200" height="43"></a>
+</p>
+
+<p align="center">
+  <b>OpenPencil is independent and funded by its users.</b> Donations keep development going and make it faster.<br>
+  <a href="https://ko-fi.com/dannote"><b>Support OpenPencil on Ko-fi →</b></a>
+</p>
 
 ![OpenPencil](packages/docs/public/screenshot.png)
 

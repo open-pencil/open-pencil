@@ -328,10 +328,42 @@ test('demo exposes component set assets', async ({ page }) => {
   await page.getByRole('button', { name: 'List view' }).click()
   const assetsPanel = page.getByTestId('assets-panel')
 
-  await expect(assetsPanel).toContainText('Button')
-  await expect(assetsPanel).toContainText('2 variants · Variant')
-  await expect(assetsPanel).toContainText('Avatar')
-  await expect(assetsPanel).not.toContainText('Button/Primary')
+  // Each component set lists once, with its variant count, and its variants have no rows of
+  // their own.
+  const rows = assetsPanel.getByTestId('asset-item')
+  await expect(rows.first()).toBeVisible()
+  const ids = await rows.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('data-asset-id') ?? '')
+  )
+  const listed = await page.evaluate((ids) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return ids.map((id) => {
+      const node = store.graph.getNode(id)
+      const parent = node?.parentId ? store.graph.getNode(node.parentId) : undefined
+      return {
+        id,
+        type: node?.type,
+        inSet: parent?.type === 'COMPONENT_SET',
+        variants: node?.type === 'COMPONENT_SET' ? node.childIds.length : 0,
+        // The summary names the set's variant properties, so a set without any has none.
+        summarized:
+          node?.type === 'COMPONENT_SET' &&
+          node.componentPropertyDefinitions.some((definition) => definition.type === 'VARIANT')
+      }
+    })
+  }, ids)
+  const sets = listed.filter((asset) => asset.type === 'COMPONENT_SET')
+  expect(sets.length).toBeGreaterThan(0)
+  expect(listed.filter((asset) => asset.inSet)).toEqual([])
+  for (const set of sets) {
+    const summary = rows
+      .and(page.locator(`[data-asset-id="${set.id}"]`))
+      .getByTestId('asset-variant-summary')
+    if (set.summarized) await expect(summary).toContainText(`${set.variants} variants`)
+    else await expect(summary).toHaveCount(0)
+  }
+  expect(sets.some((set) => set.summarized)).toBe(true)
 
   canvas.assertNoErrors()
 })

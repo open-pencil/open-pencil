@@ -195,7 +195,15 @@ function placeThumbnail(graph: SceneGraph, node: SceneNode): void {
   setDocumentThumbnail(graph, node.id)
 }
 
+/**
+ * `graph` as a `.fig` file with its thumbnail drawn, as the editor saves one: the app's file
+ * lists show the preview the file carries.
+ */
+export function exportKit(graph: SceneGraph): Promise<Uint8Array> {
+  return exportFigFile(graph, { renderHeadlessThumbnail: true })
+}
+
 /** The kit as a `.fig` file, as the gallery publishes it. */
 export async function buildKit(kit: KitDefinition): Promise<Uint8Array> {
-  return exportFigFile(await buildKitGraph(kit))
+  return exportKit(await buildKitGraph(kit))
 }
