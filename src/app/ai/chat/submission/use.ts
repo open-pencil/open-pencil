@@ -15,7 +15,7 @@ import { appendSkillContext } from '@/app/ai/chat/context'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { commandsAsText } from '@/app/ai/chat/references/command'
 import { mentionedNodes } from '@/app/ai/chat/references/nodes'
-import { answerToolCall } from '@/app/ai/chat/submission/approval'
+import { createToolCallAnswers } from '@/app/ai/chat/submission/approval'
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
 import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
 import { chatToResend } from '@/app/ai/chat/submission/resend'
@@ -229,13 +229,13 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
+  const answerToolCall = createToolCallAnswers(options, continueTurn, {
+    latest: () => operationVersion,
+    start: () => ++operationVersion
+  })
   /** Answers a tool call the last reply waits on, unless a newer operation takes over meanwhile. */
   async function answer(approvalId: string, approved: boolean): Promise<void> {
-    if (isPreparingAttachments.value || sending.value) return
-    await answerToolCall(options, continueTurn, { approvalId, approved }, () => {
-      const version = ++operationVersion
-      return () => version === operationVersion
-    })
+    if (!isPreparingAttachments.value && !sending.value) await answerToolCall(approvalId, approved)
   }
 
   function cancel(): void {

@@ -242,12 +242,14 @@ provide(CHAT_CHANGE_REVIEW, {
 })
 // A tool call that waits for the person is answered in the chat, which then sends the reply on.
 provide(CHAT_TOOL_APPROVAL, {
-  // Also after a failed reply, which keeps its waiting calls; never while a message is on its way.
+  // Also after a failed reply, which keeps its waiting calls; never while a message is on its way
+  // or the conversation is compacted, whose summary the reply going on would leave out of date.
   answerable: (approvalId) =>
     isConfigured.value &&
     (status.value === 'ready' || status.value === 'error') &&
     !submission.busy.value &&
     submission.sending.value === null &&
+    !compaction.compacting.value &&
     !history.readOnly.value &&
     waitsInLastReply(messages.value, approvalId),
   answer: (approvalId, approved) => void submission.answer(approvalId, approved)

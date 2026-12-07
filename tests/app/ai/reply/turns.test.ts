@@ -1,56 +1,18 @@
-import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import type { ToolExecutionOptions, UIMessage } from 'ai'
-import { effectScope, ref, shallowRef, toRaw, type EffectScope } from 'vue'
-
-import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import type { UIMessage } from 'ai'
+import { ref, shallowRef } from 'vue'
 
 import { UNDONE_CALLS_CONTEXT_MARKER } from '@/app/ai/chat/context'
-import { snapshotMessages } from '@/app/ai/chat/history/messages'
 import { undoOf } from '@/app/ai/chat/metadata'
-import { changePreviewSize } from '@/app/ai/chat/preferences'
 import type { ChatInstance } from '@/app/ai/chat/submission/types'
-import { useChatSubmission } from '@/app/ai/chat/submission/use'
-import { clearTurns, revertTurn, turnEdits, undoToReport } from '@/app/ai/reply/turns'
-import { followTurnUndo } from '@/app/ai/reply/undo'
+import { revertTurn, turnEdits, undoToReport } from '@/app/ai/reply/turns'
 import { createAITools, endRun, startRun } from '@/app/ai/tools'
-import * as figmaFactory from '@/app/automation/bridge/figma-factory'
-import { createEditorStore } from '@/app/editor/session/create'
-import { appPreferences } from '@/app/settings/preferences/store'
 
-type EditorStore = ReturnType<typeof createEditorStore>
+import { toolCall as call, useTurnTestEditor } from '#tests/helpers/ai/turns'
 
-let store: EditorStore
-let previousPreferences: typeof appPreferences.value
-let factory: ReturnType<typeof spyOn>
-/** Where each test's chat follows undo, as the document's chat does; stopped after the test. */
-let scope: EffectScope
-
-beforeEach(() => {
-  scope = effectScope()
-  previousPreferences = structuredClone(toRaw(appPreferences.value))
-  changePreviewSize.value = 'off'
-  store = createEditorStore()
-  factory = spyOn(figmaFactory, 'makeFigmaFromStore').mockImplementation((editor, pageId) => {
-    const api = new FigmaAPI(editor.graph)
-    api.currentPage = api.wrapNode(pageId ?? editor.state.currentPageId)
-    return api
-  })
-})
-
-afterEach(() => {
-  appPreferences.value = previousPreferences
-  factory.mockRestore()
-  clearTurns()
-  scope.stop()
-  store.dispose()
-})
-
-function call(toolCallId: string): ToolExecutionOptions<unknown> {
-  return { toolCallId, messages: [], context: undefined }
-}
+const editor = useTurnTestEditor()
+const { width } = editor
 
 type Tools = ReturnType<typeof createAITools>
 
@@ -60,7 +22,7 @@ type Tools = ReturnType<typeof createAITools>
  * its messages in a deep `ref`, so each message and part is a reactive proxy.
  */
 function fakeChat(nodeId: string, finish?: (tools: Tools) => Promise<unknown>) {
-  const tools = createAITools(store)
+  const tools = createAITools(editor.store)
   const widths = [200, 300, 400]
   let replies = 0
   const messages = ref<UIMessage[]>([])
@@ -79,7 +41,7 @@ function fakeChat(nodeId: string, finish?: (tools: Tools) => Promise<unknown>) {
         chat.failNext = false
         throw new Error('Request failed')
       }
-      startRun(store, 10)
+      startRun(editor.store, 10)
       const width = widths[replies] ?? 500
       replies++
       await tools.update_node.execute?.({ id: nodeId, width, height: 60 }, call(`call-${replies}`))
@@ -116,55 +78,11 @@ function fakeChat(nodeId: string, finish?: (tools: Tools) => Promise<unknown>) {
   return chat
 }
 
-function submission(
-  chat: ChatInstance,
-  ensureChat: () => Promise<ChatInstance | null> = async () => chat,
-  current = shallowRef<ChatInstance | null>(chat)
-) {
-  // The document's chat keeps the marks, which the panel's submission does not.
-  scope.run(() => followTurnUndo({ chat: current }))
-  return useChatSubmission({
-    chat: current,
-    ensureChat,
-    clearFailure: () => undefined,
-    getEditor: () => store,
-    messages: shallowRef({
-      openSettings: '',
-      requestFailed: '',
-      visionUnavailable: '',
-      cloudUnavailable: '',
-      runSetup: '',
-      agentSetup: {
-        'companion-missing': '',
-        'companion-outdated': '',
-        'mcp-outdated': '',
-        'pi-sign-in': '',
-        'pi-model': ''
-      }
-    }),
-    reportError: () => undefined,
-    openModelSettings: () => undefined,
-    openSetup: () => undefined,
-    // Like the history's flush, this snapshots the messages synchronously, so a message that
-    // cannot be cloned throws here instead of becoming a rejected promise.
-    flush: () => {
-      snapshotMessages(chat.messages)
-      return Promise.resolve()
-    }
-  })
-}
-
 function setup(finish?: (tools: Tools) => Promise<unknown>) {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, {
-    name: 'Card',
-    width: 100,
-    height: 60
-  })
+  const card = editor.newCard()
   const chat = fakeChat(card.id, finish)
-  return { card, chat, actions: submission(chat) }
+  return { card, chat, actions: editor.submission(chat) }
 }
-
-const width = (id: string) => store.graph.getNode(id)?.width
 
 test('reverts a turn while its edits are the newest on the undo stack', async () => {
   const { card, actions } = setup()
@@ -181,12 +99,12 @@ test('a turn stays revertable and restorable once its history is stored and load
   const { card, actions } = setup()
   await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
   // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
-  store.undo.load(structuredClone(store.undo.stacks))
+  editor.store.undo.load(structuredClone(editor.store.undo.stacks))
 
   expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 0, revertable: true, restorable: false })
   expect(revertTurn('reply-1')).toBe(true)
   expect(width(card.id)).toBe(100)
-  store.undo.load(structuredClone(store.undo.stacks))
+  editor.store.undo.load(structuredClone(editor.store.undo.stacks))
   expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
 })
 
@@ -203,7 +121,7 @@ test('a turn that ends with a view change, such as zoom to fit, stays revertable
 test('an edit made after the turn closes the revert, so it never undoes other work', async () => {
   const { card, actions } = setup()
   await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
-  store.pushUndoEntry({ label: 'User edit', changes: [] })
+  editor.store.pushUndoEntry({ label: 'User edit', changes: [] })
 
   expect(turnEdits('reply-1')).toEqual({
     count: 1,
@@ -222,7 +140,7 @@ test('regenerating undoes the last reply before asking again', async () => {
 
   // 300 is applied to the original 100-wide card, not on top of the first reply's 200.
   expect(width(card.id)).toBe(300)
-  store.undoAction()
+  editor.store.undoAction()
   expect(width(card.id)).toBe(100)
   expect(chat.messages.map((message) => message.id)).toEqual(['request-0', 'reply-2'])
 })
@@ -249,7 +167,7 @@ test('retrying a request that got no reply sends it again and keeps the earlier 
     'request-1',
     'reply-2'
   ])
-  store.undoAction()
+  editor.store.undoAction()
   expect(width(card.id)).toBe(200)
 })
 
@@ -259,7 +177,7 @@ test('retrying after the key changed asks through the rebuilt chat', async () =>
   const rebuilt = fakeChat(card.id)
   let active = chat
   const current = shallowRef<ChatInstance | null>(chat)
-  const actions = submission(chat, async () => active, current)
+  const actions = editor.submission(chat, async () => active, current)
   chat.failNext = true
   await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
   rebuilt.messages = chat.messages
@@ -277,7 +195,7 @@ test('a retry backs off when another chat takes over while it is being made', as
   const other = fakeChat(card.id)
   const current = shallowRef<ChatInstance | null>(chat)
   // Like switching tabs while the session rebuilds the chat with a new key.
-  const actions = submission(
+  const actions = editor.submission(
     chat,
     async () => {
       current.value = other
@@ -304,7 +222,7 @@ test('resending an edited request replaces it and undoes the old reply first', a
   await actions.resend(request, 'Much wider')
 
   expect(width(card.id)).toBe(300)
-  store.undoAction()
+  editor.store.undoAction()
   expect(width(card.id)).toBe(100)
   expect(chat.messages.map((message) => message.id)).toEqual([request, 'reply-2'])
 })
@@ -325,7 +243,7 @@ function lastRequest(chat: ReturnType<typeof fakeChat>): string {
 test("undoing a reply's edit in the editor marks it, and the next request tells the model once", async () => {
   const { card, chat, actions } = setup()
   await actions.submit(send('Wider'))
-  store.undoAction()
+  editor.store.undoAction()
 
   expect(width(card.id)).toBe(100)
   expect(undone(chat, 'reply-1')).toEqual(['call-1'])
@@ -344,7 +262,7 @@ test('a reply with some edits undone marks only those, and can be restored or re
     tools.update_node.execute?.({ id: card.id, opacity: 0.5 }, call('fade'))
   )
   await actions.submit(send('Wider and fainter'))
-  store.undoAction()
+  editor.store.undoAction()
 
   expect(undone(chat, 'reply-1')).toEqual(['fade'])
   expect(turnEdits('reply-1')).toEqual({ count: 2, undone: 1, revertable: true, restorable: true })
@@ -357,7 +275,7 @@ test('redoing an undone edit removes its mark, so nothing is reported', async ()
   const { card, chat, actions } = setup()
   await actions.submit(send('Wider'))
   await actions.revert('reply-1')
-  store.redoAction()
+  editor.store.redoAction()
 
   expect(width(card.id)).toBe(200)
   expect(undone(chat, 'reply-1')).toEqual([])
@@ -426,8 +344,8 @@ test('restoring a reverted reply redoes its edits and removes the marks', async 
 test('an edit made after an undo closes the restore, and the edit stays marked undone', async () => {
   const { card, chat, actions } = setup()
   await actions.submit(send('Wider'))
-  store.undoAction()
-  store.pushUndoEntry({ label: 'User edit', changes: [] })
+  editor.store.undoAction()
+  editor.store.pushUndoEntry({ label: 'User edit', changes: [] })
 
   expect(turnEdits('reply-1')?.restorable).toBe(false)
   await actions.restore('reply-1')
@@ -436,11 +354,13 @@ test('an edit made after an undo closes the restore, and the edit stays marked u
 })
 
 test('an edit undone while the agent works is noted on its next tool result', async () => {
-  const card = store.graph.createNode('FRAME', store.state.currentPageId, { name: 'Card' })
-  const tools = createAITools(store)
-  startRun(store, 10)
+  const card = editor.store.graph.createNode('FRAME', editor.store.state.currentPageId, {
+    name: 'Card'
+  })
+  const tools = createAITools(editor.store)
+  startRun(editor.store, 10)
   await tools.update_node.execute?.({ id: card.id, width: 200, height: 60 }, call('resize'))
-  store.undoAction()
+  editor.store.undoAction()
 
   const result = await tools.get_node.execute?.({ id: card.id }, call('read'))
   expect(result).toMatchObject({ undoNote: expect.stringContaining('- update_node (resize)') })
@@ -448,15 +368,15 @@ test('an edit undone while the agent works is noted on its next tool result', as
   const again = await tools.get_node.execute?.({ id: card.id }, call('read-again'))
   expect(again).not.toHaveProperty('undoNote')
 
-  store.redoAction()
+  editor.store.redoAction()
   const redone = await tools.get_node.execute?.({ id: card.id }, call('read-redone'))
   expect(redone).toMatchObject({ undoNote: expect.stringContaining('The user redid') })
-  endRun(store)
+  endRun(editor.store)
 })
 
 test('an undo the agent heard about while it worked is not reported again', async () => {
   const { card, chat, actions } = setup(async (tools) => {
-    store.undoAction()
+    editor.store.undoAction()
     return tools.get_node.execute?.({ id: card.id }, call('look'))
   })
   await actions.submit(send('Wider'))
@@ -464,137 +384,4 @@ test('an undo the agent heard about while it worked is not reported again', asyn
 
   await actions.submit(send('Next'))
   expect(lastRequest(chat)).not.toContain(UNDONE_CALLS_CONTEXT_MARKER)
-})
-
-const newCard = () =>
-  store.graph.createNode('FRAME', store.state.currentPageId, {
-    name: 'Card',
-    width: 100,
-    height: 60
-  })
-
-/**
- * A chat whose reply resizes `nodeId`, then waits for the person to allow an outside tool call.
- * Answering marks the call; sending with no message goes on with the same reply, as Chat does
- * after approvals, in a run of its own that resizes the node again.
- */
-function approvalChat(nodeId: string) {
-  const tools = createAITools(store)
-  const resize = async (width: number, id: string) => {
-    startRun(store, 10)
-    await tools.update_node.execute?.({ id: nodeId, width, height: 60 }, call(id))
-  }
-  const chat = {
-    status: 'ready' as const,
-    // Plain, so the fake's copies hold plain parts.
-    messages: [] as UIMessage[],
-    async sendMessage(message?: { messageId?: string; text?: string }) {
-      if (!message) {
-        await resize(300, 'after')
-        const [reply, ...rest] = chat.messages.toReversed()
-        if (!reply) return
-        chat.messages = [
-          ...rest.toReversed(),
-          { ...reply, parts: [...reply.parts, { type: 'text', text: 'Done' }] }
-        ]
-        return
-      }
-      chat.messages = [
-        ...chat.messages,
-        { id: 'request', role: 'user', parts: [{ type: 'text', text: message.text ?? '' }] }
-      ]
-      await resize(200, 'before')
-      chat.messages = [
-        ...chat.messages,
-        {
-          id: 'reply',
-          role: 'assistant',
-          parts: [
-            {
-              type: 'dynamic-tool',
-              toolName: 'mcp__linear__search',
-              toolCallId: 'search',
-              state: 'approval-requested',
-              input: {},
-              approval: { id: 'approval' }
-            }
-          ]
-        }
-      ]
-    },
-    async addToolApprovalResponse({ id, approved }: { id: string; approved: boolean }) {
-      chat.messages = chat.messages.map((message) => ({
-        ...message,
-        parts: message.parts.map((part) =>
-          'approval' in part && part.approval?.id === id && part.state === 'approval-requested'
-            ? { ...part, state: 'approval-responded' as const, approval: { id, approved } }
-            : part
-        )
-      }))
-    },
-    regenerate: async () => undefined,
-    stop: async () => undefined
-  }
-  return chat
-}
-
-test('edits made after the person allows a tool call belong to the same reply', async () => {
-  const card = newCard()
-  const chat = approvalChat(card.id)
-  const actions = submission(chat)
-  await actions.submit({ modelText: 'Find it', displayText: 'Find it', images: [], nodes: [] })
-  expect(turnEdits('reply')?.count).toBe(1)
-
-  await actions.answer('approval', true)
-  expect(width(card.id)).toBe(300)
-  expect(turnEdits('reply')?.count).toBe(2)
-  const reply = expectDefined(chat.messages.at(-1))
-  expect(undoOf(reply)?.edits.map((edit) => edit.toolCallId)).toEqual(['before', 'after'])
-
-  expect(revertTurn('reply')).toBe(true)
-  expect(width(card.id)).toBe(100)
-})
-
-test('answering a reopened conversation’s waiting call makes its chat and goes on', async () => {
-  const card = newCard()
-  const chat = approvalChat(card.id)
-  await chat.sendMessage({ text: 'Find it' })
-  endRun(store)
-  // Restored history has no live chat until something needs one.
-  const current = shallowRef<ChatInstance | null>(null)
-  const actions = submission(chat, async () => chat, current)
-
-  await actions.answer('approval', true)
-  expect(current.value).toBe(chat)
-  expect(width(card.id)).toBe(300)
-})
-
-test('an answer for a call the conversation has moved past is not sent', async () => {
-  const card = newCard()
-  const chat = approvalChat(card.id)
-  await chat.sendMessage({ text: 'Find it' })
-  endRun(store)
-  chat.messages = [
-    ...chat.messages,
-    { id: 'later', role: 'user', parts: [{ type: 'text', text: 'Never mind' }] }
-  ]
-  const actions = submission(chat)
-
-  await actions.answer('approval', true)
-  expect(width(card.id)).toBe(200)
-})
-
-test('an edit undone while a call waits stays undone once the reply goes on', async () => {
-  const card = newCard()
-  const chat = approvalChat(card.id)
-  const actions = submission(chat)
-  await actions.submit({ modelText: 'Find it', displayText: 'Find it', images: [], nodes: [] })
-  store.undoAction()
-
-  // The reply's next edit drops the undone one from the history.
-  await actions.answer('approval', true)
-  expect(turnEdits('reply')).toMatchObject({ count: 2, undone: 1, revertable: true })
-  expect(undoOf(expectDefined(chat.messages.at(-1)))?.undone).toEqual(['before'])
-  expect(revertTurn('reply')).toBe(true)
-  expect(width(card.id)).toBe(100)
 })
