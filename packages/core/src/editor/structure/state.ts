@@ -1,14 +1,12 @@
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import {
-  cloneInstanceOverrideState,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import {
   applyBoundVisibilityEdit,
   bindsVisibility
 } from '#core/editor/components/authoring/visibility-edit'
+import { recordEdit } from '#core/editor/history/edit'
 import { refitGroupsAroundLayers } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
 
@@ -21,31 +19,18 @@ export function createStructureStateActions(ctx: EditorContext) {
     // The property takes the value even where the layer already shows it, so the two agree.
     if (owner && bindsVisibility(node) && applyBoundVisibilityEdit(ctx, id, visible)) return
     if (node.visible === visible) return
-    const previousOverrides = owner && cloneInstanceOverrideState(owner.instanceOverrides)
-    const show = (shown: boolean) => {
-      ctx.graph.updateNode(id, { visible: shown })
+    recordEdit(ctx, { label: visible ? 'Show layer' : 'Hide layer', selection: 'keep' }, () => {
+      const instance = findInstanceAncestor(ctx.graph, id)
+      if (instance) {
+        // Written in place, so the edit records the instance as it was first.
+        ctx.graph.willChangeNode(instance)
+        setInstanceOverride(instance.instanceOverrides, instance.id, id, 'visible', true)
+      }
+      ctx.graph.updateNode(id, { visible })
       const parentId = ctx.graph.getNode(id)?.parentId
       if (!parentId) return
       ctx.runLayoutForParents([parentId])
       refitGroupsAroundLayers(ctx, [id])
-    }
-    const forward = () => {
-      const instance = findInstanceAncestor(ctx.graph, id)
-      if (instance)
-        setInstanceOverride(instance.instanceOverrides, instance.id, id, 'visible', true)
-      show(visible)
-    }
-    forward()
-    ctx.undo.push({
-      label: visible ? 'Show layer' : 'Hide layer',
-      forward,
-      inverse: () => {
-        if (owner && previousOverrides)
-          ctx.graph.updateNode(owner.id, {
-            instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-          })
-        show(!visible)
-      }
     })
   }
 
@@ -65,12 +50,9 @@ export function createStructureStateActions(ctx: EditorContext) {
     const node = ctx.graph.getNode(id)
     if (!node) return
     const locked = !node.locked
-    ctx.graph.updateNode(id, { locked })
-    ctx.undo.push({
-      label: locked ? 'Lock layer' : 'Unlock layer',
-      forward: () => ctx.graph.updateNode(id, { locked }),
-      inverse: () => ctx.graph.updateNode(id, { locked: !locked })
-    })
+    recordEdit(ctx, { label: locked ? 'Lock layer' : 'Unlock layer', selection: 'keep' }, () =>
+      ctx.graph.updateNode(id, { locked })
+    )
   }
 
   function toggleVisibility() {

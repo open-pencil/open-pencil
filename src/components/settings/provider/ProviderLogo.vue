@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
 import { computed } from 'vue'
+import type { Component } from 'vue'
 import IconAnthropic from '~icons/ai/anthropic'
 import IconAntigravity from '~icons/ai/antigravity'
 import IconClaudeCode from '~icons/ai/claudecode'

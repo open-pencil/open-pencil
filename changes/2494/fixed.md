@@ -1,1 +1,0 @@
-- Images scaled up past their own pixels stay sharp on the canvas and in exports, as in Figma (#2494).

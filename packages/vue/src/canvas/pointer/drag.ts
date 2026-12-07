@@ -1,10 +1,10 @@
 import type { Editor } from '@open-pencil/core'
 
-import type { createGuideInput } from '#vue/canvas/guides/input'
 import { selectedTopLevelGuideFrameId } from '#vue/canvas/guides/input'
+import type { createGuideInput } from '#vue/canvas/guides/input'
 import { handlePenDragMove } from '#vue/canvas/pen/input'
 import { handlePencilDragMove } from '#vue/canvas/pencil/input'
-import type { createCanvasTransformInput } from '#vue/canvas/transform/input'
+import type { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { cancelRotationDrag, handleSelectionRotateMove } from '#vue/canvas/transform/rotation'
 import { cancelNodeEditDrag, handleBendHandleMove } from '#vue/canvas/vector-input/input'
 import { attachModifiers, handleConnectorDrawMove } from '#vue/shared/input/connector/draw'
@@ -65,7 +65,7 @@ export const SELECTION_BOUND_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
 export interface CanvasDragMoveContext {
   editor: Editor
   guideInput: ReturnType<typeof createGuideInput>
-  transform: ReturnType<typeof createCanvasTransformInput>
+  transform: ReturnType<typeof createTransformInputActions>
   /** Whether Space is held, which moves the pen anchor whose handle is being dragged out. */
   spaceHeld: () => boolean
 }

@@ -1,6 +1,7 @@
 export * from './account'
 export * from './locale'
 export * from './agent-tools'
+export * from './widget'
 export * from './api'
 export * from './oauth'
 export {
@@ -23,6 +24,24 @@ export {
   searchResponseSchema,
   MAX_SEARCH_RESULTS,
   MAX_SEARCH_QUERY_LENGTH,
+  ASPECT_RATIOS,
+  IMAGE_MEDIA_TYPES,
+  IMAGE_QUALITIES,
+  IMAGE_RESOLUTIONS,
+  MAX_PROMPT_LENGTH,
+  imageCatalogSchema,
+  imageModelSchema,
+  imagePricingSchema,
+  imageRequestSchema,
+  imageHold,
+  parseImageRequest,
+  VECTOR_MEDIA_TYPE,
+  vectorCatalogSchema,
+  vectorModelSchema,
+  vectorPricingSchema,
+  vectorRequestSchema,
+  vectorHold,
+  parseVectorRequest,
   CLOUD_SERVICES_API_PATHS,
   CLOUD_SERVICES_CONTRACT_VERSION,
   CLOUD_SERVICES_JWKS_PATH,
@@ -49,6 +68,20 @@ export {
   type SearchRequestInput,
   type SearchResult,
   type SearchResponse,
+  type AspectRatio,
+  type ImageCatalog,
+  type ImageMediaType,
+  type ImageModel,
+  type ImagePricing,
+  type ImageQuality,
+  type ImageRequest,
+  type ImageRequestInput,
+  type ImageResolution,
+  type VectorCatalog,
+  type VectorModel,
+  type VectorPricing,
+  type VectorRequest,
+  type VectorRequestInput,
   type CloudServicesDiscovery,
   type CreateServicesTokenInput,
   sendsTokenSafely

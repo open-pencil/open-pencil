@@ -1,8 +1,3 @@
-/**
- * Design to code and back: exports a kit's components to React, draws every variant from the
- * generated code as a story would, imports what it draws, and compares each variant with the one
- * the kit drew from the kit's own source.
- */
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,6 +8,12 @@ import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { exportStorybook, variantStories, type VariantStory } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isOverlayKind, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+/**
+ * Design to code and back: exports a kit's components to React, draws every variant from the
+ * generated code as a story would, imports what it draws, and compares each variant with the one
+ * the kit drew from the kit's own source.
+ */
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { compileKitStylesheet, renderKitPage } from '../build'
 import type { KitDefinition, KitSources } from '../kit'
@@ -35,6 +36,9 @@ export interface ComponentTrip {
 }
 
 export type RoundTripReport = Record<string, ComponentTrip>
+
+/** How the generated components are styled: utilities, or utilities chosen by `tv()`. */
+export type RoundTripStyling = 'tailwind' | 'tailwind-variants'
 
 /** A story file's title, `document/Page/Set`, and the component it imports. */
 function storyOf(content: string): { title: string; name: string; path: string } | null {
@@ -75,7 +79,8 @@ function heldOpen(set: SceneNode, variants: VariantStory[] | null): VariantStory
  */
 async function exportComponents(
   graph: SceneGraph,
-  folder: string
+  folder: string,
+  styling: RoundTripStyling
 ): Promise<{
   plan: RoundTripPlan
   modules: Record<string, string>
@@ -83,7 +88,7 @@ async function exportComponents(
   tokens: string
 }> {
   await rm(folder, { recursive: true, force: true })
-  const files = await exportStorybook(graph, { framework: 'react', styling: 'tailwind' })
+  const files = await exportStorybook(graph, { framework: 'react', styling })
   for (const file of files) {
     const path = join(folder, file.path)
     await mkdir(dirname(path), { recursive: true })
@@ -117,11 +122,15 @@ async function exportComponents(
  * Round-trips the kit whose graph `graph` is: what each component it generates draws, compared
  * with the variants the kit drew.
  */
-export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<RoundTripReport> {
+export async function roundTrip(
+  kit: KitDefinition,
+  graph: SceneGraph,
+  styling: RoundTripStyling = 'tailwind'
+): Promise<RoundTripReport> {
   const sources = await kit.sources()
   // Under the stylesheet's folder, which Tailwind reads for the classes the components use.
   const folder = join(dirname(sources.stylesheet), 'round-trip')
-  const { plan, modules, sets, tokens } = await exportComponents(graph, folder)
+  const { plan, modules, sets, tokens } = await exportComponents(graph, folder, styling)
   const planPath = join(folder, 'plan.json')
   await Bun.write(planPath, JSON.stringify(plan))
   // The generated components are drawn as they are, not as instances of the kit's.
@@ -170,5 +179,5 @@ export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<
       first: diffs.find((diff) => diff.first)?.first ?? null
     }
   }
-  return Object.fromEntries(Object.entries(report).sort(([a], [b]) => a.localeCompare(b)))
+  return Object.fromEntries(Object.entries(report).sort(([a], [b]) => compareCodeUnits(a, b)))
 }

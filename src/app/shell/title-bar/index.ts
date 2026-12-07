@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { platform } from '@tauri-apps/plugin-os'
 import { computed, shallowRef, watch, type StyleValue } from 'vue'
@@ -9,8 +10,9 @@ const PLATFORM = IS_TAURI ? platform() : undefined
 
 /**
  * What frames the desktop window's tab bar. On macOS the native traffic lights are drawn over its
- * leading end (`desktop/src/lib.rs`); with `window-controls` the window has no decorations and the
- * tab bar ends in the app's own minimize, maximize, and close buttons; with `system` the window
+ * leading end (`desktop/src/lib.rs`); with `window-controls` the tab bar is the title bar and has
+ * the app's own minimize, maximize, and close buttons, in a window without decorations on Windows
+ * and in GTK's frame on Linux (`desktop/src/system/frame.rs`); with `system` the window
  * manager's title bar sits above it, and the browser has neither.
  */
 export type TitleBar = 'traffic-lights' | 'window-controls' | 'system'
@@ -36,6 +38,15 @@ export const titleBar = computed<TitleBar>(() => {
   }
 })
 
+/**
+ * Whether the tab bar starts with the main menu. Linux's compact title bar hides the window's menu
+ * bar, which would otherwise sit above the tab bar, as Chrome, Zed, and GNOME's own apps keep
+ * their menus behind one button; Windows and macOS keep their native menus.
+ */
+export const menusInTabBar = computed(
+  () => PLATFORM === 'linux' && titleBar.value === 'window-controls'
+)
+
 /** Whether the tab bar is the window's title bar: it drags the window and is as tall as Figma's. */
 export const tabBarIsTitleBar = computed(() => titleBar.value !== 'system')
 
@@ -60,14 +71,27 @@ if (PLATFORM === 'macos' || PLATFORM === 'windows' || PLATFORM === 'linux') {
   void sync()
   void window.onResized(() => void sync())
 
-  // Windows has no decorations from the start (`desktop/src/lib.rs`); Linux follows the setting,
-  // and a window that opens with the system's title bar is left as it is.
+  // Windows has no decorations from the start (`desktop/src/lib.rs`). On Linux GTK keeps drawing
+  // the window's frame, and the compact setting swaps only its title bar for the tab bar; the
+  // app keeps the choice and opens the window with it (`desktop/src/system/frame.rs`).
   if (PLATFORM === 'linux') {
     watch(
       titleBar,
-      (frame, previous) => {
-        if (previous !== undefined || frame !== 'system')
-          void window.setDecorations(frame === 'system')
+      (frame) => {
+        invoke('set_compact_window_frame', { compact: frame === 'window-controls' }).catch(
+          (error: unknown) => {
+            console.warn('[Window] Failed to change the window frame', error)
+          }
+        )
+      },
+      { immediate: true }
+    )
+    watch(
+      menusInTabBar,
+      (inTabBar) => {
+        invoke('set_native_menu_bar_shown', { shown: !inTabBar }).catch((error: unknown) => {
+          console.warn('[Menu] Failed to show or hide the menu bar', error)
+        })
       },
       { immediate: true }
     )

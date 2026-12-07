@@ -31,7 +31,7 @@ import { CANVAS_BG_COLOR } from '#core/constants'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { applyDocumentPluginData } from '#core/io/formats/fig/document-metadata'
 import { documentThumbnailSubject, figThumbnailPageId } from '#core/io/formats/fig/thumbnail-page'
-import { settleFontDigestMap } from '#core/kiwi/fig/node-change/serialize'
+import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 
 import { renderFigThumbnail, type FigThumbnailOptions } from './thumbnail'
 import { assignVariableGuid, assignVariableGuids } from './variables'
@@ -502,10 +502,14 @@ export interface FigFileExtrasOptions extends FigThumbnailOptions {
 
 /**
  * The thumbnail, metadata and images a written `.fig` carries besides its records, the images
- * under the names `nameImagesForFigma` gave them in those records.
+ * under the names `nameImagesForFigma` gave them in those records. `images` is the copy of the
+ * document's images those names were taken from: a still frame redrawn while the file is written
+ * replaces its bytes under the same name, so reading the document's images here could store new
+ * bytes under the SHA-1 of the old.
  */
 export async function figFileExtras(
   graph: SceneGraph,
+  images: ReadonlyMap<string, Uint8Array>,
   imageNames: ReadonlyMap<string, string>,
   options: FigFileExtrasOptions
 ): Promise<FigFileExtras> {
@@ -526,6 +530,6 @@ export async function figFileExtras(
   return {
     thumbnailPNG: thumbnail.png,
     metaJSON,
-    images: figImageEntries(graph.images, imageNames)
+    images: figImageEntries(images, imageNames)
   }
 }

@@ -25,7 +25,7 @@ function sameEdit(a: ShaderEdit | null | undefined, b: ShaderEdit | null | undef
  */
 export function useShaderEditing(
   target: () => ShaderTarget | null | undefined,
-  component: Ref<number | null>
+  component: Readonly<Ref<number | null>>
 ) {
   const store = useEditorStore()
   let shown: ShaderEdit | null = null

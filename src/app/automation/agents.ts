@@ -201,8 +201,8 @@ export function agentFinished(
  * The app's own ACP or Pi chat ended a reply, finished, stopped, or failed: that chat's agent
  * rests now rather than when its idle timer runs out, and its subagents leave. Only the app's
  * chats send these kinds (`src/app/integrations/mcp`), so no outside MCP client is touched.
- * An ACP chat names itself with `chat`, so a reply ending leaves other chats' agents at work;
- * a Pi chat carries no chat id, so without one every agent of the kind rests.
+ * Each chat names itself with `chat`, so a reply ending leaves other chats' agents at work;
+ * without one, every agent of the kind rests.
  */
 export function restAgents(kind: Exclude<AgentSession['kind'], 'mcp'>, chat?: string): void {
   for (const agent of sessionAgents) {

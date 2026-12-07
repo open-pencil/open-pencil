@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 const publicationSchema = v.pipe(v.string(), v.parseJson(), v.object({ revisionId: v.string() }))

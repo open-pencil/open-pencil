@@ -135,48 +135,21 @@ export function wrapSelectionInContainer(
   const parent = parentId ? ctx.graph.getNode(parentId) : undefined
   if (!parentId || !parent) return null
 
-  const prevSelection = new Set(ctx.state.selectedIds)
-  const indexOf = stackIndex(parent.childIds)
-  const origPositions = selectedNodes
-    .map((n) => ({ id: n.id, x: n.x, y: n.y, index: indexOf(n.id) }))
-    .toSorted((a, b) => a.index - b.index)
   const index = canvasWrapIndex(parent, selectedNodes)
 
   // Figma numbers a group, frame, or component the canvas wraps layers in, as "Group 1".
   const name = NUMBERED_WHEN_WRAPPED.has(containerType)
     ? nextNumberedName(ctx.graph, parentId, CONTAINER_NAMES[containerType])
     : undefined
-  const containerNode = wrapNodes(ctx.graph, containerType, selectedNodes, parentId, index, {
-    ...(name ? { name } : {}),
-    ...extraProps
+  const label = `Create ${containerType.toLowerCase().replace('_', ' ')}`
+  return recordEdit(ctx, { label, selection: 'restore' }, () => {
+    const containerId = wrapNodes(ctx.graph, containerType, selectedNodes, parentId, index, {
+      ...(name ? { name } : {}),
+      ...extraProps
+    }).id
+    ctx.setSelectedIds(new Set([containerId]))
+    return containerId
   })
-  const containerId = containerNode.id
-  ctx.setSelectedIds(new Set([containerId]))
-
-  ctx.undo.push({
-    label: `Create ${containerType.toLowerCase().replace('_', ' ')}`,
-    forward: () => {
-      const nodes = origPositions.flatMap((n) => ctx.graph.getNode(n.id) ?? [])
-      wrapNodes(ctx.graph, containerType, nodes, parentId, index, {
-        ...containerNode,
-        childIds: [],
-        id: containerId
-      })
-      ctx.setSelectedIds(new Set([containerId]))
-    },
-    inverse: () => {
-      for (const orig of origPositions) {
-        ctx.graph.reparentNode(orig.id, parentId)
-        ctx.graph.updateNode(orig.id, { x: orig.x, y: orig.y })
-      }
-      ctx.graph.deleteNode(containerId)
-      // Back to their own places in the stack, lowest first so each index is still free.
-      for (const orig of origPositions) ctx.graph.insertChildAt(orig.id, parentId, orig.index)
-      ctx.setSelectedIds(prevSelection)
-    }
-  })
-
-  return containerId
 }
 
 /**
@@ -206,7 +179,7 @@ export function wrapEachParent(
   // Claiming an instance slot's content is part of the same undo step.
   return ctx.undo.runBatch(label, () => {
     if (!prepareSlotEdits(ctx, parentIds)) return []
-    return recordEdit(ctx, { label, restoresSelection: true }, () => {
+    return recordEdit(ctx, { label, selection: 'restore' }, () => {
       const ids = parentIds.flatMap((parentId) => {
         const parent = ctx.graph.getNode(parentId)
         const nodes = byParent[parentId]

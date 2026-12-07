@@ -11,7 +11,7 @@ import {
 import { selectNode } from '#tests/helpers/components/properties'
 import { propertySection } from '#tests/helpers/properties'
 
-const editor = useEditorSetupWithClear('/?test&no-rulers')
+const editor = useEditorSetupWithClear('/?test&no-rulers', { clock: true })
 
 /** A previewed overlay of `kind` in its frame: the island, its trigger, and an item of its content. */
 async function previewed(
@@ -126,7 +126,7 @@ test('a hover card stays open while focus is in its content', async () => {
     layer.focus()
   })
   // Past the hover card's close delay.
-  await editor.page.waitForTimeout(400)
+  await editor.page.clock.runFor(400)
   await expect(apple).toBeVisible()
 })
 

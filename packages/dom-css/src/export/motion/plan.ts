@@ -4,11 +4,9 @@ import { isEqual, uniq } from 'es-toolkit'
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
 import {
   animatedLayer,
-  applyKeyframeOperation,
   layerTracks,
-  motionBaseValue,
   motionTarget,
-  trackValueAt,
+  tracksAt,
   type Keyframe,
   type KeyframeTrack,
   type KeyframeValue,
@@ -138,14 +136,12 @@ function valuesAt(
   time: number,
   easingOf: (keyframe: Keyframe) => Easing
 ): Map<string, KeyframeValue> {
-  const values = new Map<string, KeyframeValue>()
-  for (const { address, track } of tracks) {
-    const target = motionTarget(address)
-    const base = values.get(address) ?? (target && motionBaseValue(node, target))
-    const value = trackValueAt(track, time, easingOf)
-    if (base && value) values.set(address, applyKeyframeOperation(track, base, value))
-  }
-  return values
+  return tracksAt(
+    node,
+    tracks.map(({ address, track }) => [address, track] as const),
+    time,
+    easingOf
+  )
 }
 
 /** The values `properties` take on the layer as `tracks` draw it at `time`. */

@@ -6,12 +6,8 @@ import { join } from 'node:path'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import {
-  loadDocument,
-  populateNodePage,
-  populateWholeDocument,
-  prepareDocumentForRPC
-} from '#cli/headless'
+import { loadDocument, populateNodePage, populateWholeDocument } from '#cli/headless'
+import { openDocumentForReading } from '#cli/tool-data'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 
@@ -51,10 +47,6 @@ async function writeLazyFixture() {
   return path
 }
 
-async function createLazyFixture() {
-  return loadDocument(await writeLazyFixture())
-}
-
 /** The IDs of Page 3's instance and the layer inside it, as a load of every page names them. */
 async function page3LayerIds(path: string) {
   const graph = await loadDocument(path)
@@ -73,16 +65,13 @@ function pageInstance(graph: SceneGraph, pageName: string) {
 
 describe('headless CLI lazy .fig preparation', () => {
   test('populates all pages for document-wide counts', async () => {
-    const graph = await createLazyFixture()
-    expect(pageInstance(graph, 'Page 2')).toBeUndefined()
-    prepareDocumentForRPC(graph, 'info', {})
+    const { graph } = await openDocumentForReading(await writeLazyFixture(), {}, 'all')
     const page2Instance = pageInstance(graph, 'Page 2')
     expect(page2Instance ? graph.getChildren(page2Instance.id) : []).toHaveLength(1)
   })
 
   test('keeps variable listings lazy', async () => {
-    const graph = await createLazyFixture()
-    prepareDocumentForRPC(graph, 'variables')
+    const { graph } = await openDocumentForReading(await writeLazyFixture(), {}, 'none')
     expect(pageInstance(graph, 'Page 2')).toBeUndefined()
   })
 

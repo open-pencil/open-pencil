@@ -9,9 +9,8 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { createUpdateMapper } from '@/app/ai/agents/acp/events'
 import { formatConnectionError } from '@/app/ai/agents/acp/session'
-import { agentTurnUsage, buildCrashChunks } from '@/app/ai/transports/acp'
+import { agentTurnUsage } from '@/app/ai/transports/acp'
 import { classifyToolState } from '@/components/chat/tool/state'
-const TEXT_ID = 'text-1'
 
 /** The message the chat builds from one turn's updates, as the transport streams them. */
 async function transcript(updates: SessionUpdate[]): Promise<UIMessage['parts']> {
@@ -491,33 +490,5 @@ describe('formatConnectionError', () => {
   test('non-Error values converted to string', () => {
     const msg = formatConnectionError('raw string error')
     expect(msg).toBe('raw string error')
-  })
-})
-
-describe('buildCrashChunks', () => {
-  test('destroying=true returns empty chunks, no session null', () => {
-    const result = buildCrashChunks(true, TEXT_ID, false)
-    expect(result.chunks).toEqual([])
-    expect(result.shouldNullSession).toBe(false)
-  })
-
-  test('destroying=false with no text emits error + finish', () => {
-    const result = buildCrashChunks(false, TEXT_ID, false)
-    expect(result.shouldNullSession).toBe(true)
-    expect(result.chunks).toEqual([
-      { type: 'error', errorText: 'Agent process exited unexpectedly.' },
-      { type: 'finish-step' },
-      { type: 'finish', finishReason: 'error' }
-    ])
-  })
-
-  test('destroying=false with active text emits text-end before error', () => {
-    const result = buildCrashChunks(false, TEXT_ID, true)
-    expect(result.shouldNullSession).toBe(true)
-    expect(result.chunks[0]).toEqual({ type: 'text-end', id: TEXT_ID })
-    expect(result.chunks[1]).toEqual({
-      type: 'error',
-      errorText: 'Agent process exited unexpectedly.'
-    })
   })
 })

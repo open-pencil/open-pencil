@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-
+import { expect, test } from '#tests/e2e/fixtures'
 import { typeDetailsDriver } from '#tests/helpers/properties/type-details-driver'
 
 test.describe('typography details', () => {

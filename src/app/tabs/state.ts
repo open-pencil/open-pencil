@@ -16,7 +16,7 @@ import { resolvedAppTheme } from '@/app/shell/theme'
 import { forgetOpenedFigCover } from '@/app/tabs/open/cover'
 
 /**
- * Home, pinned first; a New file tab, which offers what to create and the recent files, as
+ * Home, pinned first; a New tab, which offers what to create and the recent files, as
  * Figma's ⌘T and + do, and becomes the document picked there; or a document.
  */
 export type TabKind = 'home' | 'new-file' | 'document'
@@ -39,7 +39,7 @@ export const activeTabId = shallowRef('')
 
 export const activeTab = computed(() => tabsRef.value.find((t) => t.id === activeTabId.value))
 
-/** Whether the tab in front holds a document: Home and a New file tab have none to save. */
+/** Whether the tab in front holds a document: Home and a New tab have none to save. */
 export function showsDocument(): boolean {
   return activeTab.value?.kind === 'document'
 }
@@ -95,7 +95,7 @@ export function emptyDocumentGraph(kind: DocumentKind): SceneGraph {
 }
 
 /**
- * Opens an empty document of this kind: a design, a board, or a deck. Picked in a New file tab, it
+ * Opens an empty document of this kind: a design, a board, or a deck. Picked in a New tab, it
  * takes that tab's place; otherwise it gets a tab of its own.
  */
 export function createDocumentTab(kind: DocumentKind): Tab {
@@ -107,9 +107,9 @@ export function createDocumentTab(kind: DocumentKind): Tab {
 
 /**
  * Opens an empty document as `createDocumentTab` does, and lets `prepare` finish it, as saving it
- * to a file. The New file tab in front gives way only once `prepare` succeeds: when it fails, the
+ * to a file. The New tab in front gives way only once `prepare` succeeds: when it fails, the
  * new tab closes and, if it was in front, that tab is shown again. A new tab closed meanwhile
- * fails the call and leaves the New file tab where it is.
+ * fails the call and leaves the New tab where it is.
  */
 export async function createDocumentTabWith(
   kind: DocumentKind,
@@ -145,7 +145,7 @@ function openEmptyDocumentTab(kind: DocumentKind): Tab {
   return tab
 }
 
-/** Puts a document where the New file tab it was picked in stood, unless that tab has closed. */
+/** Puts a document where the New tab it was picked in stood, unless that tab has closed. */
 function takeNewFileTabPlace(picker: Tab, tab: Tab): void {
   if (!tabsRef.value.includes(picker)) return
   if (activeTabId.value === picker.id) activateTab(tab)
@@ -154,7 +154,7 @@ function takeNewFileTabPlace(picker: Tab, tab: Tab): void {
   disposeTabStore(picker.store)
 }
 
-/** Opens a New file tab, as Figma's + and ⌘T do. */
+/** Opens a New tab, as Figma's + and ⌘T do. */
 export function openNewFileTab(): Tab {
   const tab: Tab = {
     id: generateTabId(),
@@ -253,7 +253,7 @@ export async function closeTab(tabId: string, unsaved?: 'save' | 'discard'): Pro
 
   const closingTab = tabsRef.value[idx]
   if (closingTab.kind === 'home') return
-  // A New file tab holds no document to save or recover.
+  // A New tab holds no document to save or recover.
   if (closingTab.kind === 'new-file') {
     removeTab(closingTab)
     return
@@ -299,7 +299,8 @@ export function openRecoveryIds(): Set<string> {
   )
 }
 
-function documentStores(): EditorStore[] {
+/** The stores of the documents open in tabs. */
+export function documentStores(): EditorStore[] {
   return tabsRef.value.filter((tab) => tab.kind === 'document').map((tab) => tab.store)
 }
 

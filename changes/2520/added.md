@@ -1,1 +1,0 @@
-- Presenting plays Figma's position, scale, rotation, size, and opacity motion presets as Figma plays them, and auto layouts lay their children out again as their size, padding, and spacing animate.

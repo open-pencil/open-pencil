@@ -1,2 +1,0 @@
-- React and Vue export ease springs between keyframes with an exact easing function, and HTML and Tailwind export animate a vector's fill and stroke, path trims, and text staggers piece by piece (#2610).
-- Live controls on a presented slide play the slide's Motion timeline with the canvas around them, staying operable (#2610).

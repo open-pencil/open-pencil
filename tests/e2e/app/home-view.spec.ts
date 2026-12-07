@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '#tests/e2e/fixtures'
 
 // The view switch shows once there is a file to arrange.
 test.use({

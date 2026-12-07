@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '#tests/e2e/fixtures'
 
 test.describe('browser support gate', () => {
   test('explains a missing baseline feature instead of booting into a blank window', async ({

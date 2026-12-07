@@ -1,6 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import type * as ModelsModule from '@/app/ai/models/index'
+import type * as AppModule from '@/app/settings/credentials/app'
+
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openSettings(page: Page) {
   await page.goto('/?test')
@@ -75,9 +80,8 @@ test('storage validates preferences and test credentials without saving', async 
 })
 
 async function failCredentialWrites(page: Page) {
-  return page.evaluateHandle(async () => {
-    const path = '/src/app/settings/credentials/app.ts'
-    const { appCredentialServices } = await import(path)
+  const appModule = await pageModule<typeof AppModule>(page, '/src/app/settings/credentials/app.ts')
+  return appModule.evaluateHandle(async ({ appCredentialServices }) => {
     const original = appCredentialServices.manager.set
     appCredentialServices.manager.set = async () => {
       throw new Error('Test credential write failure')
@@ -217,9 +221,8 @@ test('the sole design-capable profile cannot be deleted even with other profiles
   page
 }) => {
   await openSettings(page)
-  const designId = await page.evaluate(async () => {
-    const path = '/src/app/ai/models/index.ts'
-    const models = await import(path)
+  const modelsModule = await pageModule<typeof ModelsModule>(page, '/src/app/ai/models/index.ts')
+  const designId = await modelsModule.evaluate(async (models) => {
     const design = models.resolveAIModelRole('design')
     if (!design) throw new Error('Missing Design profile')
     const draft = models.createModelProfileDraft()

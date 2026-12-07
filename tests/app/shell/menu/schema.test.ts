@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
-import type { AppMenuEntry } from '@/app/shell/menu/schema'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
+import type { AppMenuEntry } from '@/app/shell/menu/schema'
 
 function actionItems(entries: readonly AppMenuEntry[]): AppMenuEntry[] {
   const result: AppMenuEntry[] = []
@@ -129,7 +129,7 @@ describe('APP_MENU_SCHEMA', () => {
     )
   })
 
-  // Home and a New file tab hold no document: the menus keep what starts, opens, and switches
+  // Home and a New tab hold no document: the menus keep what starts, opens, and switches
   // documents, and the app's own settings, and leave out what edits or shows one.
   test('shows only document-free menus and items while no document is in front', () => {
     const shownIds = (items: readonly AppMenuEntry[]) =>

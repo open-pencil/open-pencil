@@ -258,6 +258,7 @@ pub fn font_add(bytes: &[u8], alias: Option<&str>) -> usize {
                 style: None,
                 weight: None,
                 axes: None,
+                unicode_range: None,
             };
             ctx.collection.register_fonts(blob.clone(), Some(over));
         }

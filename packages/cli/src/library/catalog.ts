@@ -3,13 +3,6 @@ import { dirname, resolve, sep } from 'node:path'
 
 import * as v from 'valibot'
 
-import type {
-  ComponentLibraryRevision,
-  LibraryCatalog,
-  LibrarySummary,
-  PublishLibraryInput,
-  StoredLibraryLatestManifest
-} from '@open-pencil/core/library'
 import {
   assertPublishesOnLatest,
   COMPONENT_LIBRARY_SCHEMA_VERSION,
@@ -22,6 +15,13 @@ import {
   storedLibraryLatestManifestSchema,
   storedLibraryRevisionSchema,
   validateLibraryRevision
+} from '@open-pencil/core/library'
+import type {
+  ComponentLibraryRevision,
+  LibraryCatalog,
+  LibrarySummary,
+  PublishLibraryInput,
+  StoredLibraryLatestManifest
 } from '@open-pencil/core/library'
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import { createKeyedMutex } from '@open-pencil/std/async'
@@ -92,7 +92,7 @@ export class FileSystemLibraryCatalog implements LibraryCatalog {
       summaries.push(summary)
       await this.#writeJSON(
         'libraries.json',
-        summaries.sort((left, right) => left.name.localeCompare(right.name))
+        summaries.sort((left, right) => left.name.localeCompare(right.name, 'en'))
       )
       return revision
     })

@@ -1,1 +1,0 @@
-- Code blocks and tables in AI replies, comments, and other Markdown scroll with the keyboard when they are wider than their space.

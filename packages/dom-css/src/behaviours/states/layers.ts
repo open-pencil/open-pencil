@@ -40,6 +40,13 @@ function textContent(element: DesignElement): string | null {
 }
 
 /**
+ * The path of the layer an element draws, which every variant shares: its key without what tells
+ * layers drawn differently at that path apart, their kind and their words.
+ */
+export const elementPath = (element: Pick<StateElement, 'key'>): string =>
+  element.key.split('\0')[0] ?? ''
+
+/**
  * What a layer draws other than its own box: an instance of a component (of any of its set's
  * variants), or an icon. Undefined for any other layer.
  */
@@ -159,10 +166,9 @@ export function stateElement(layer: VariantLayer): StateElement {
     name: layer.name,
     tagName: layer.element.tagName,
     attrs: { ...layer.element.attrs },
-    // A layer the Motion library plays leaves its CSS animation, and its turn, to Motion.
-    base: motion
-      ? omit({ ...layer.element.inlineStyle }, MOTION_PLAYED)
-      : { ...layer.element.inlineStyle },
+    // A layer the Motion library plays leaves its turn to Motion. No layer keeps a CSS
+    // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
+    base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
     rules: [],
     shader: layer.element.shader,
     ...(motion && { motion }),

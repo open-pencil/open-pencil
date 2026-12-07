@@ -463,7 +463,12 @@ async function buildPatch(
   changes: ArchiveChangeSummary,
   archived: ArchiveRecords,
   withoutComments = false
-): Promise<{ patch: FigRecordPatch; graph: SceneGraph } | null> {
+): Promise<{
+  patch: FigRecordPatch
+  graph: SceneGraph
+  images: Map<string, Uint8Array>
+  imageNames: Map<string, string>
+} | null> {
   // Serializing reads the document and writes nothing to it, so the records come from it directly.
   const graph = source
   const plan = planRecords(graph, changes, archived)
@@ -495,6 +500,10 @@ async function buildPatch(
     ))
       records.push(record)
   }
+  // Named before narrowing, so a field compares with the archive under the name Figma reads, and
+  // from a copy, so the file stores the bytes each name was taken from.
+  const images = new Map(graph.images)
+  const imageNames = nameImagesForFigma(records, images)
   const narrowed = await narrowToChangedFields(
     graph,
     runtime,
@@ -507,7 +516,7 @@ async function buildPatch(
   const content = keepCitedBlobs(narrowed, blobs.blobs.slice(info.blobCount), info.blobCount)
   if (!content) return null
   const { removed, replaceVariables } = plan
-  return { graph, patch: { ...content, removed, replaceVariables } }
+  return { graph, images, imageNames, patch: { ...content, removed, replaceVariables } }
 }
 
 const archiveImagesChecked = new WeakMap<FigArchiveAccess, Promise<boolean>>()
@@ -568,8 +577,7 @@ export async function writePatchedFigFile(
   const info = await archive.info()
   const built = await buildPatch(source, runtime, info, changes, archived, options.withoutComments)
   if (!built) return null
-  const imageNames = nameImagesForFigma(built.patch.records, built.graph.images)
-  const extras = await figFileExtras(built.graph, imageNames, options)
+  const extras = await figFileExtras(built.graph, built.images, built.imageNames, options)
   const archivedImages = new Set(info.imageHashes.map((hash) => `images/${hash}`))
   return archive.patch(built.patch, {
     thumbnailPNG: extras.thumbnailPNG,

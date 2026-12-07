@@ -101,6 +101,8 @@ packages/cloud/src/server/mcp/document-widget.json
 packages/cloud/dist-standalone/
 dist-cloud/
 dist-metrics/
+dist-widget/
+dist-e2e/
 
 # SwiftPM output of desktop Swift packages built by hand
 desktop/swift/*/.build/

@@ -3,7 +3,7 @@ import { minOf } from '@open-pencil/std/arrays'
 
 import { canMakeBooleanSourceNode } from '#core/canvas/boolean'
 import { flattenNodesToVectorProps } from '#core/canvas/flatten'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { selectedNodesInSharedParent } from './selection'
@@ -23,38 +23,15 @@ export function flattenSelected(ctx: EditorContext, selectedNodes: SceneNode[]) 
   if (topLevel.some((node) => !canMakeBooleanSourceNode(node, ctx.graph))) return null
 
   const childIds = topLevel.map((node) => node.id)
-  const childSnapshots = childIds.map((id) => ({ id, subtree: snapshotSubtree(ctx.graph, id) }))
-  const prevSelection = new Set(ctx.state.selectedIds)
   const firstIndex = minOf(childIds.map((id) => parent.childIds.indexOf(id)))
   const vectorProps = flattenNodesToVectorProps(renderer, ctx.graph, topLevel)
   if (!vectorProps) return null
 
-  const vector = ctx.graph.createNode('VECTOR', parentId, vectorProps)
-  const vectorSnapshot = structuredClone(vector)
-  ctx.graph.insertChildAt(vector.id, parentId, firstIndex)
-  for (const id of childIds) ctx.graph.deleteNode(id)
-  ctx.setSelectedIds(new Set([vector.id]))
-
-  ctx.undo.push({
-    label,
-    forward: () => {
-      const restored = ctx.graph.createNode('VECTOR', parentId, vectorSnapshot)
-      ctx.graph.insertChildAt(restored.id, parentId, firstIndex)
-      for (const id of childIds) ctx.graph.deleteNode(id)
-      ctx.setSelectedIds(new Set([restored.id]))
-    },
-    inverse: () => {
-      ctx.graph.deleteNode(vector.id)
-      for (let i = 0; i < childSnapshots.length; i++) {
-        const { id, subtree } = childSnapshots[i]
-        const root = subtree.get(id)
-        if (!root) continue
-        restoreSubtree(ctx.graph, root, parentId, subtree)
-        ctx.graph.insertChildAt(id, parentId, firstIndex + i)
-      }
-      ctx.setSelectedIds(prevSelection)
-    }
+  return recordEdit(ctx, { label, selection: 'restore' }, () => {
+    const vector = ctx.graph.createNode('VECTOR', parentId, vectorProps)
+    ctx.graph.insertChildAt(vector.id, parentId, firstIndex)
+    for (const id of childIds) ctx.graph.deleteNode(id)
+    ctx.setSelectedIds(new Set([vector.id]))
+    return vector.id
   })
-
-  return vector.id
 }

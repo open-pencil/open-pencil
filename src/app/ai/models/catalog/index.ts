@@ -3,6 +3,7 @@ import * as v from 'valibot'
 
 import { AI_PROVIDERS } from '@open-pencil/core/constants'
 import type { AIProviderID, ModelOption } from '@open-pencil/core/constants'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DAY_MS } from '@open-pencil/std/timing'
 
 import { cachedRemoteJSON } from '@/app/cache/remote'
@@ -131,7 +132,7 @@ function mergeCuratedModels(curated: ModelOption[], catalog: ModelOption[]): Mod
   const curatedIds = new Set(curated.map((model) => model.id))
   const remaining = catalog
     .filter((model) => !curatedIds.has(model.id))
-    .sort((left, right) => (right.releaseDate ?? '').localeCompare(left.releaseDate ?? ''))
+    .sort((left, right) => compareCodeUnits(right.releaseDate ?? '', left.releaseDate ?? ''))
   return [...recommended, ...remaining]
 }
 

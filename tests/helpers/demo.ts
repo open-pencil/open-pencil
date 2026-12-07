@@ -3,6 +3,8 @@ import type { Page } from '@playwright/test'
 import type * as OfficialTour from '@/app/cloud/community/tour'
 import type * as DemoDocument from '@/app/demo/document'
 
+import { pageModule } from '#tests/helpers/runner/browser/handle'
+
 export async function waitForDemo(page: Page) {
   await page.waitForFunction(() => {
     const store = window.openPencil?.getStore?.()
@@ -15,9 +17,8 @@ export async function waitForDemo(page: Page) {
 
 /** The tour's bytes, as the app on `page` fetches it from the official Cloud gallery. */
 export async function fetchTour(page: Page): Promise<number[]> {
-  return page.evaluate(async () => {
-    const modulePath = '/src/app/cloud/community/tour.ts'
-    const { fetchOfficialTour }: typeof OfficialTour = await import(modulePath)
+  const tourModule = await pageModule<typeof OfficialTour>(page, '/src/app/cloud/community/tour.ts')
+  return tourModule.evaluate(async ({ fetchOfficialTour }) => {
     const bytes = await fetchOfficialTour()
     if (!bytes) throw new Error('The Cloud gallery names no tour')
     return Array.from(bytes)
@@ -29,11 +30,10 @@ export async function fetchTour(page: Page): Promise<number[]> {
  * Load the page with `?test`, so the app does not fetch the tour again itself.
  */
 export async function openTour(page: Page, tour: readonly number[]) {
-  await page.evaluate(async (bytes) => {
+  const documentModule = await pageModule<typeof DemoDocument>(page, '/src/app/demo/document.ts')
+  await documentModule.evaluate(async ({ openDemoDocument }, bytes) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
-    const modulePath = '/src/app/demo/document.ts'
-    const { openDemoDocument }: typeof DemoDocument = await import(modulePath)
     const opened = await openDemoDocument(store, () => Promise.resolve(Uint8Array.from(bytes)))
     if (!opened) throw new Error('The tour did not open')
   }, tour)

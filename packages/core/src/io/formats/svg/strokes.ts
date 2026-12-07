@@ -1,8 +1,8 @@
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 
 import { booleanOutlines } from './boolean/outline'
-import type { SVGExportContext } from './defs'
 import { nextDefId, strokeReach, svgStrokeAttrs } from './defs'
+import type { SVGExportContext } from './defs'
 import { svg, svgElement, type SVGNode } from './node'
 import {
   boxOutlinePath,

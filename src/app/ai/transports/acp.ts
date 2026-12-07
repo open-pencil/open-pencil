@@ -47,6 +47,7 @@ import { createSubagentTranscripts } from '@/app/ai/agents/acp/transcripts'
 import type { AgentChild } from '@/app/ai/agents/process'
 import { agentAccounts } from '@/app/ai/agents/setup/accounts'
 import { AgentNotInstalledError } from '@/app/ai/agents/setup/readiness'
+import { notePermission } from '@/app/ai/chat/attention'
 import { notifyPermissionWaiting } from '@/app/ai/chat/notifications'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { endRun, forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
@@ -140,20 +141,6 @@ function startupError(
   recordACPTransportFailure({ operation: 'start', ...describeDiagnosticError(original) })
   onAgentError?.(original)
   return new Error(formatConnectionError(error, agentDef), { cause: error })
-}
-
-export function buildCrashChunks(
-  destroying: boolean,
-  textId: string,
-  textStarted: boolean
-): { chunks: UIMessageChunk[]; shouldNullSession: boolean } {
-  if (destroying) return { chunks: [], shouldNullSession: false }
-  const chunks: UIMessageChunk[] = []
-  if (textStarted) chunks.push({ type: 'text-end', id: textId })
-  chunks.push({ type: 'error', errorText: 'Agent process exited unexpectedly.' })
-  chunks.push({ type: 'finish-step' })
-  chunks.push({ type: 'finish', finishReason: 'error' })
-  return { chunks, shouldNullSession: true }
 }
 
 export class ACPChatTransport implements ChatTransport<UIMessage> {
@@ -271,11 +258,19 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     const { connection, sessionId } = this.session
     const session = this.session
 
+    /** Ends the turn when the chat stops reading before it ends. */
+    let cancelTurn: (() => void) | null = null
     return new ReadableStream<UIMessageChunk>({
+      cancel: () => cancelTurn?.(),
       start: (controller) => {
         const mapper = createUpdateMapper(`turn-${Date.now()}`)
+        // Once the reader cancelled the stream, nothing more may go into it.
+        let cancelled = false
+        const push = (chunk: UIMessageChunk) => {
+          if (!cancelled) controller.enqueue(chunk)
+        }
         const subagents = createSubagentTranscripts(
-          (chunk) => controller.enqueue(chunk),
+          push,
           // The agent each subagent shows as in this chat's document.
           (subagent) => (this.store ? subagentAgent(this.store, subagent) : null)
         )
@@ -291,12 +286,25 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
           if (store && run) endRun(store, run)
           // The subagents' transcripts reach the chat in full before the reply closes.
           void subagents.end().finally(() => {
-            if (errorText) controller.enqueue({ type: 'error', errorText })
-            for (const chunk of mapper.end()) controller.enqueue(chunk)
-            controller.enqueue({ type: 'finish-step' })
-            controller.enqueue({ type: 'finish', finishReason: reason })
+            if (cancelled) return
+            if (errorText) push({ type: 'error', errorText })
+            for (const chunk of mapper.end()) push(chunk)
+            push({ type: 'finish-step' })
+            push({ type: 'finish', finishReason: reason })
             controller.close()
           })
+        }
+
+        /** Ends the agent's turn, as Stop does and the reader going away first does too. */
+        const stopTurn = () => {
+          if (closed) return
+          void connection.agent.notify(methods.agent.session.cancel, { sessionId })
+          finish('stop')
+        }
+        // Also after a Stop, whose last chunks wait for the subagents and would come too late.
+        cancelTurn = () => {
+          cancelled = true
+          stopTurn()
         }
 
         session.onUpdate = (params) => {
@@ -309,16 +317,13 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
             return
           }
           if (TURN_UPDATES.has(update.sessionUpdate)) this.recordSession(sessionId)
-          for (const chunk of mapper.map(update)) controller.enqueue(chunk)
+          for (const chunk of mapper.map(update)) push(chunk)
         }
 
-        abortSignal?.addEventListener('abort', () => {
-          void connection.agent.notify(methods.agent.session.cancel, { sessionId })
-          finish('stop')
-        })
+        abortSignal?.addEventListener('abort', stopTurn)
 
-        controller.enqueue({ type: 'start' })
-        controller.enqueue({ type: 'start-step' })
+        push({ type: 'start' })
+        push({ type: 'start-step' })
 
         // Stopped while the agent started and reached its tools: the abort event already fired.
         if (abortSignal?.aborted) {
@@ -464,7 +469,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         onProcess: (process) => {
           this.starting = process
         },
-        onPermission: permissionNotices,
+        onPermission: (notice) => {
+          // The document's tab shows that its agent waits; the notification follows if it waits on.
+          if (store) notePermission(store, notice)
+          permissionNotices(notice)
+        },
         onSessionUpdate: (params) => {
           const { update } = params
           // The agent's MCP calls name only their own id; its updates say which subagent made them.

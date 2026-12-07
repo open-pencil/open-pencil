@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   toolbarFlyoutItemTestId,
@@ -43,7 +44,7 @@ test('the toolbar hides, reorders and regroups tools from Settings and keeps the
     await expect(page.getByTestId(toolbarToolTestId('PEN'))).toHaveCount(0)
     await expect(page.getByTestId(toolbarToolTestId('PENCIL'))).toHaveCount(0)
     expect(await toolbarOrder(page)).toEqual(
-      (['SELECT', 'FRAME', 'RECTANGLE', 'TEXT', 'HAND'] as const).map((tool) =>
+      (['SELECT', 'FRAME', 'RECTANGLE', 'TEXT', 'SPEC', 'HAND'] as const).map((tool) =>
         toolbarToolTestId(tool)
       )
     )

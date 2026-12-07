@@ -1,20 +1,25 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { buildKitGraph } from '#kits/build'
-import { roundTrip } from '#kits/round-trip/index'
+import { buildKitGraph, exportKit } from '#kits/build'
+import { roundTrip, type RoundTripReport } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
+import { mapValues, omit } from 'es-toolkit'
 
 import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
 import { behaviourControls } from '@open-pencil/dom-css/export'
+import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   missingBindings,
   readBehaviour,
   type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
+import { imageSize } from '@open-pencil/scene-graph/images'
 import { documentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 let graph: SceneGraph
+/** The round trip of the components styled with Tailwind, which the Tailwind Variants one matches. */
+let tailwindTrip: RoundTripReport | undefined
 
 /** The first build installs shadcn/ui with its CLI, which downloads the registry and packages. */
 const INSTALL_TIMEOUT = 600_000
@@ -39,6 +44,16 @@ describe('the shadcn/ui kit', () => {
     expect(thumbnail.width / thumbnail.height).toBe(2)
     const instances = graph.flattenTree(thumbnail.id).filter(({ node }) => node.type === 'INSTANCE')
     expect(instances.length).toBeGreaterThan(0)
+  })
+
+  test('writes its thumbnail into the file, as the preview file lists show', async () => {
+    const file = await exportKit(graph)
+    const png = await extractFigThumbnailFromReader({
+      size: file.byteLength,
+      read: (start, end) => Promise.resolve(file.subarray(start, end))
+    })
+    if (!png) throw new Error('No thumbnail in the file')
+    expect(imageSize(png)).toEqual({ width: 512, height: 256 })
   })
 
   test('draws each component as a set of its variants', () => {
@@ -217,7 +232,22 @@ describe('the shadcn/ui kit', () => {
   test(
     'round-trips each component through React code',
     async () => {
-      expect(await roundTrip(SHADCN_KIT, graph)).toMatchSnapshot()
+      tailwindTrip = await roundTrip(SHADCN_KIT, graph)
+      expect(tailwindTrip).toMatchSnapshot()
+    },
+    INSTALL_TIMEOUT
+  )
+
+  // Tailwind Variants chooses the same utilities by props, so its code draws what Tailwind's
+  // does, whatever order Tailwind writes the utilities in and however the kit defines variants.
+  test(
+    'round-trips each component styled with Tailwind Variants as styled with Tailwind',
+    async () => {
+      const drawn = (report: RoundTripReport) => mapValues(report, (trip) => omit(trip, ['code']))
+      const tailwind = tailwindTrip ?? (await roundTrip(SHADCN_KIT, graph))
+      expect(drawn(await roundTrip(SHADCN_KIT, graph, 'tailwind-variants'))).toEqual(
+        drawn(tailwind)
+      )
     },
     INSTALL_TIMEOUT
   )

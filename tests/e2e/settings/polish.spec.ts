@@ -1,6 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import type * as ModelsModule from '@/app/ai/models/index'
+import type * as DialogModule from '@/app/settings/dialog'
+
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openSettings(page: Page) {
   await page.goto('/?test')
@@ -57,10 +62,9 @@ test('external Settings requests respect a dirty editor', async ({ page }) => {
   await page.locator('[data-provider="openrouter"]').click()
   const name = page.getByRole('textbox', { name: 'Name', exact: true })
   await name.fill('Keep this draft')
+  const dialogModule = await pageModule<typeof DialogModule>(page, '/src/app/settings/dialog.ts')
   const requestSection = () =>
-    page.evaluate(async () => {
-      const path = '/src/app/settings/dialog.ts'
-      const { openSettingsDialog } = await import(path)
+    dialogModule.evaluate(async ({ openSettingsDialog }) => {
       openSettingsDialog('services')
     })
   await requestSection()
@@ -76,9 +80,8 @@ test('model credential Clear is staged until Save and Cancel preserves the saved
   page
 }) => {
   await openSettings(page)
-  const credential = await page.evaluateHandle(async () => {
-    const path = '/src/app/ai/models/index.ts'
-    const models = await import(path)
+  const modelsModule = await pageModule<typeof ModelsModule>(page, '/src/app/ai/models/index.ts')
+  const credential = await modelsModule.evaluateHandle(async (models) => {
     const draft = models.createModelProfileDraft()
     draft.name = 'Credential retention test'
     draft.providerID = 'openai'

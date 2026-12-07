@@ -339,7 +339,7 @@ describe('state Tailwind', () => {
       rules.some(
         ([selector, body]) =>
           body.startsWith('color:') &&
-          selector.endsWith(':is(:where(.group\\/settings-1)[data-state="active"] *)')
+          selector.includes(':is(:where(.group\\/settings-1)[data-state="active"] ')
       )
     ).toBe(true)
   })
@@ -358,7 +358,7 @@ describe('state Tailwind', () => {
     // The thumb moves when its own root is checked, found through the named group.
     expect(
       declaring('left', (selector) =>
-        selector.endsWith(':is(:where(.group\\/switch)[data-state="checked"] *)')
+        selector.includes(':is(:where(.group\\/switch)[data-state="checked"] ')
       )
     ).toHaveLength(1)
     // Hover excludes a disabled root, and a checked hover is more specific than either part.

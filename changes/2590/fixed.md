@@ -1,1 +1,0 @@
-- A `.fig` file opened with shaders whose frames it was saved without draws them on opening, instead of leaving them blank until something redraws them.

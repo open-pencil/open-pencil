@@ -1,5 +1,5 @@
 import { useDocumentVisibility } from '@vueuse/core'
-import { onScopeDispose, watch } from 'vue'
+import { onActivated, onDeactivated, onScopeDispose, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
@@ -214,6 +214,7 @@ export function createCanvasSurfaceManager({
   })
 
   function resizeCanvas(canvas: HTMLCanvasElement) {
+    if (released) return
     const ck = getCanvasKit()
     if (!ck || !state.renderer) {
       createSurface(canvas)
@@ -263,6 +264,30 @@ export function createCanvasSurfaceManager({
     refreshPresentation
   )
 
+  /**
+   * Whether the canvas gave up its renderer while its editor is kept hidden, as a host keeps a
+   * tab's editor another tab replaced. A hidden canvas holds no WebGL context or tiles, and a
+   * resize, which a hidden canvas reports as it leaves the page, makes none.
+   */
+  let released = false
+
+  function release() {
+    if (released) return
+    released = true
+    if (state.renderer) editor.removeCanvasRenderer(state.renderer)
+    state.renderer?.destroy()
+    state.renderer = null
+    releaseGLContext()
+    if (canvasRef.value) delete canvasRef.value.dataset.ready
+  }
+
+  /** Draws again on `canvas` after `release`, its fonts loaded again with the new renderer. */
+  function restore(canvas: HTMLCanvasElement) {
+    if (!released) return
+    released = false
+    if (createSurface(canvas, { reloadFonts: true })) renderLoop.markDirty()
+  }
+
   function destroy() {
     stopPlaceholders()
     stopPresentationRefresh()
@@ -277,6 +302,8 @@ export function createCanvasSurfaceManager({
     createSurface,
     resizeCanvas,
     renderNow,
+    release,
+    restore,
     destroy,
     markDirty: () => renderLoop.markDirty(),
     applyTileMemory,
@@ -321,6 +348,15 @@ export function useCanvasSurfaceLifecycle({
 
   // A hidden page draws nothing, so its tiles shrink to what it showed last until it is back.
   watch(useDocumentVisibility(), () => surface.applyTileMemory())
+
+  // An editor kept hidden, as a tab another tab replaced, gives its GPU memory back until shown.
+  onDeactivated(() => {
+    if (!lifecycle.destroyed) surface.release()
+  })
+  onActivated(() => {
+    const canvas = canvasRef.value
+    if (canvas && !lifecycle.destroyed) surface.restore(canvas)
+  })
 
   onScopeDispose(() => {
     lifecycle.destroyed = true

@@ -22,7 +22,7 @@ The app then has three kinds of tools:
 - **Design**: the tools OpenPencil's own [MCP server](../developers/mcp-server) has, such as reading the page tree, building layers from JSX, and changing them. They run in OpenPencil, in an editor where you have the document open and are signed in as you, so open the document first. When it isn't open, the app gets its link to give you.
 - **Guides**: `get_authoring_reference`, the JSX that `render` accepts, and `get_codegen_prompt`, guidelines for turning a design into code. The server answers them itself, so they work with no document open and no skill installed.
 
-In apps that show widgets, such as ChatGPT and Claude, a reply that creates a document, or changes one with a design tool, shows it live and read-only under the answer, with **Open in OpenPencil**. Moving a document to Trash or back shows none. The widget sees that document alone, for a few minutes at a time, and stops when you disconnect the app.
+In apps that show widgets, such as ChatGPT and Claude, a reply that creates a document, or changes one with a design tool, shows it live and read-only under the answer, with **Open in OpenPencil**, **Copy link**, and, where the app allows it, **Full screen**. Moving a document to Trash or back shows none. The widget sees that document alone, for a few minutes at a time, and stops when you disconnect the app.
 
 You see the app at work on the canvas. Everyone in the document sees its edits as yours, and you undo them as your own. An app that may only read gets the reading tools alone.
 

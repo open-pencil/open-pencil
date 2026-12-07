@@ -174,7 +174,7 @@ export function createFileHandlers(files?: AutomationFiles) {
     return { ok: true, result: { closed: getTabById(target.documentId) === undefined } }
   }
 
-  // Creating and opening work while the selected tab is Home or a New file tab.
+  // Creating and opening work while the selected tab is Home or a New tab.
   async function handleNewDocument(args: unknown): Promise<TargetResponse> {
     const { path, kind, name } = parseToolArgs('create_document', createArgsSchema, args)
     const tab = await createDocumentTabWith(newDocumentKind(path, kind), async ({ store }) => {

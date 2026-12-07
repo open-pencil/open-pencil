@@ -11,8 +11,12 @@ test('the selection button mentions the selected layers, which history shows', a
   const nodeId = await chat.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Store not available')
+    // Drawn, so the message can preview it: a layer with nothing to draw goes without a preview.
     const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Pinned hero'
+      name: 'Pinned hero',
+      width: 120,
+      height: 80,
+      fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.4, b: 0.9, a: 1 }, opacity: 1, visible: true }]
     })
     store.select([node.id])
     return node.id

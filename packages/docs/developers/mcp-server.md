@@ -245,10 +245,11 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `find_nodes`           | Find nodes by name pattern and/or type                                                                                                                           |
 | `list_components`      | List all components in the document                                                                                                                              |
 | `list_pages`           | List all pages                                                                                                                                                   |
-| `list_variables`       | List design variables, optionally by name or type                                                                                                                |
+| `get_document_info` | Summarize the whole document: page count, layer counts by type and by page, and the font families it uses |
+| `list_variables` | List design variables with their default-mode values as text, optionally by name, collection, or type |
 | `list_collections`     | List variable collections                                                                                                                                        |
 | `list_available_fonts` | List font families the current host can render                                                                                                                   |
-| `get_font_status`      | Report the faces used on the page, optionally of one family: loaded sources, active substitutions, why an installed face could not be loaded, and affected nodes |
+| `get_font_status` | Report the faces used on the page, or with `scope: "document"` on every page, optionally of one family: loaded sources, active substitutions, why an installed face could not be loaded, and affected nodes |
 | `get_bounds`           | Get the bounding box of a node, or of everything on the current page                                                                                             |
 | `get_ancestors`        | Get ancestor chain of a node                                                                                                                                     |
 | `get_bindings`         | Get variable bindings on a node                                                                                                                                  |
@@ -319,6 +320,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | -------------- | -------------------------------------------------------------------- |
 | `export_image` | Export nodes as PNG, JPG, or WEBP. Returns base64-encoded image data |
 | `export_svg`   | Export nodes as SVG markup                                           |
+| `export_code`  | Generate layers as Vue or React components or HTML, styled with CSS or Tailwind, as the Code panel does |
 
 `export_svg` returns `warnings` for effects SVG cannot draw, such as glass; the SVG leaves them out.
 

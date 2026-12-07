@@ -1,6 +1,9 @@
 import { toUint8Array } from 'js-base64'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test } from '#tests/helpers/chat/fixture'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test('completed responses release streaming parser history', async ({ configuredChat: chat }) => {
   await chat.submit('Show a code block')
@@ -19,9 +22,8 @@ test('code blocks follow light and dark themes', async ({ configuredChat: chat }
     'rgb(240, 240, 240)'
   )
 
-  await chat.page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+  const themeModule = await pageModule<typeof ThemeModule>(chat.page, '/src/app/shell/theme.ts')
+  await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('light')
   })
   await chat.page.waitForFunction(() => document.documentElement.dataset.theme === 'light')

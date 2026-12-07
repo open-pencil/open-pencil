@@ -1,5 +1,7 @@
 import type { DBSchema } from 'idb'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type { RunTrace, TraceAsset, TraceStore } from '@/app/ai/chat/trace/types'
 import { APP_DATABASE_NAMES, defineAppDatabase, connectAppDatabase } from '@/app/storage/idb'
 
@@ -54,7 +56,7 @@ export function createConversationStore(): ConversationStore {
         documentId === undefined
           ? await db.getAll('conversations')
           : await db.getAllFromIndex('conversations', 'document', documentId)
-      return rows.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      return rows.toSorted((left, right) => compareCodeUnits(right.updatedAt, left.updatedAt))
     },
     async read(id) {
       const transaction = (await getDatabase()).transaction(['conversations', 'messages'])
@@ -193,7 +195,7 @@ export function createTraceStore(): TraceStore {
       const runs = await (
         await getDatabase()
       ).getAllFromIndex('runs', 'conversation', conversationId)
-      return runs.toSorted((left, right) => left.startedAt.localeCompare(right.startedAt))
+      return runs.toSorted((left, right) => compareCodeUnits(left.startedAt, right.startedAt))
     },
     async putAsset(hash, asset) {
       await (await getDatabase()).put('traceAssets', asset, hash)

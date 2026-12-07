@@ -1,8 +1,15 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import {
+  allowAppBoot,
+  APP_BOOT_TIMEOUT_MS,
+  expect,
+  test,
+  useEditorSetup,
+  withHeldClock
+} from '#tests/e2e/fixtures'
 import { deckDriver } from '#tests/helpers/canvas/deck-driver'
 import { createSwitch, island, setSwitchBehaviour } from '#tests/helpers/components/behaviours'
 
-const editor = useEditorSetup()
+const editor = useEditorSetup('/?test', { clock: true })
 const deck = deckDriver(() => editor.page)
 
 test.afterEach(async () => {
@@ -110,7 +117,9 @@ test("the presenter's window shows each slide's text", async () => {
     editor.page.getByTestId('slides-present-notes').click()
   ])
   const picture = presenter.getByTestId('presenter-current')
-  await expect(picture).toBeVisible()
+  // The presenter's window starts an editor of its own.
+  allowAppBoot()
+  await expect(picture).toBeVisible({ timeout: APP_BOOT_TIMEOUT_MS })
   // The slide is white but for its text: without the text, no pixel of its picture is dark.
   const darkPixels = await picture.evaluate(async (image: HTMLImageElement) => {
     await image.decode()
@@ -165,16 +174,19 @@ test("a live control's layers play the slide's timeline at the moment the deck d
   }
   let lowest = Infinity
   let highest = -Infinity
-  // Samples over more than a whole loop, so the fade is among them wherever they start.
-  for (let i = 0; i < 26; i++) {
-    const { time, opacity } = await deck.islandLayerAt(ids.islandId, 'Glow')
-    expect(time).not.toBeNull()
-    expect(opacity).not.toBeNull()
-    // Read within a frame of the timeline's time, which moves the glow two units a second.
-    expect.soft(Math.abs((opacity ?? 0) - drawn(time ?? 0))).toBeLessThan(0.08)
-    lowest = Math.min(lowest, opacity ?? 0)
-    highest = Math.max(highest, opacity ?? 0)
-    await editor.page.waitForTimeout(90)
-  }
+  await withHeldClock(editor.page, async () => {
+    // Samples over more than a whole loop, so the fade is among them wherever they start.
+    for (let i = 0; i < 26; i++) {
+      // One step to the next moment, drawn once, rather than every frame between.
+      await editor.page.clock.fastForward(90)
+      const { time, opacity } = await deck.islandLayerAt(ids.islandId, 'Glow')
+      expect(time).not.toBeNull()
+      expect(opacity).not.toBeNull()
+      // The clock stands still, so the layer shows the timeline's time; allow one frame of it.
+      expect.soft(Math.abs((opacity ?? 0) - drawn(time ?? 0))).toBeLessThan(0.04)
+      lowest = Math.min(lowest, opacity ?? 0)
+      highest = Math.max(highest, opacity ?? 0)
+    }
+  })
   expect(highest - lowest).toBeGreaterThan(0.3)
 })

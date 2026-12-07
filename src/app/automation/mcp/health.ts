@@ -170,7 +170,14 @@ function parseMajorMinor(version: string): string | null {
   return match ? `${match[1]}.${match[2]}` : null
 }
 
-export function assertCompatibleMCPVersion(health: AutomationHealth): void {
+/**
+ * Fails unless the server matches this app's major.minor version and takes client tokens. The
+ * error names `installCommand`, which should use the package manager that installed the server.
+ */
+export function assertCompatibleMCPVersion(
+  health: AutomationHealth,
+  installCommand: string = MCP_INSTALL_COMMAND
+): void {
   const runningMajorMinor = health.version ? parseMajorMinor(health.version) : null
   const oursMajorMinor = parseMajorMinor(APP_VERSION)
   if (!oursMajorMinor) return
@@ -180,7 +187,7 @@ export function assertCompatibleMCPVersion(health: AutomationHealth): void {
     throw new MCPStartupError(
       `The running MCP server (v${health.version ?? 'unknown'}) predates the client tokens ` +
         `OpenPencil desktop v${APP_VERSION} gives its agents. ` +
-        `Run: ${MCP_INSTALL_COMMAND}, then restart the MCP server.`,
+        `Run: ${installCommand}, then restart the MCP server.`,
       mcpFailure('outdated', health.version)
     )
   }
@@ -190,7 +197,7 @@ export function assertCompatibleMCPVersion(health: AutomationHealth): void {
   throw new MCPStartupError(
     `OpenPencil desktop v${APP_VERSION} requires ${MCP_PACKAGE_NAME} v${oursMajorMinor}.x ` +
       `(major.minor compatibility), but the running MCP server is ${runningVersion}. ` +
-      `Run: ${MCP_INSTALL_COMMAND}, then restart the MCP server.`,
+      `Run: ${installCommand}, then restart the MCP server.`,
     mcpFailure('outdated', health.version)
   )
 }

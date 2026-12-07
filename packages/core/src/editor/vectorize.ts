@@ -1,7 +1,7 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { copyEffects, copyStrokes } from '@open-pencil/scene-graph/copy'
 
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import {
   createVectorFrameChildren,
@@ -70,54 +70,29 @@ export function createVectorizeActions(ctx: EditorContext) {
     const insertIndex = parent.childIds.indexOf(node.id)
     if (insertIndex === -1) return null
     const placement = resolveVectorFramePlacement(node, vectorized.contentBounds)
-    const originalSubtree = snapshotSubtree(ctx.graph, node.id)
-    const previousSelection = new Set(ctx.state.selectedIds)
-
-    const frame = ctx.graph.createNode('FRAME', parentId, {
-      ...replacementFrameProps(node),
-      x: placement.x,
-      y: placement.y,
-      width: placement.width,
-      height: placement.height,
-      fills: []
-    })
-    ctx.graph.insertChildAt(frame.id, parentId, insertIndex)
-    createVectorFrameChildren(ctx.graph, frame.id, vectorized, placement)
-    if (frame.childIds.length === 0) {
-      ctx.graph.deleteNode(frame.id)
-      return null
-    }
-
-    const frameSubtree = snapshotSubtree(ctx.graph, frame.id)
-    ctx.graph.deleteNode(node.id)
-    ctx.setSelectedIds(new Set([frame.id]))
-
-    ctx.undo.push({
-      label: 'Vectorize image',
-      forward: () => {
-        if (ctx.graph.getNode(node.id)) ctx.graph.deleteNode(node.id)
-        const frameRoot = frameSubtree.get(frame.id)
-        if (frameRoot && !ctx.graph.getNode(frame.id)) {
-          restoreSubtree(ctx.graph, frameRoot, parentId, frameSubtree)
-          ctx.graph.insertChildAt(frame.id, parentId, insertIndex)
-        }
-        ctx.setSelectedIds(new Set([frame.id]))
-        ctx.requestRender()
-      },
-      inverse: () => {
-        if (ctx.graph.getNode(frame.id)) ctx.graph.deleteNode(frame.id)
-        const originalRoot = originalSubtree.get(node.id)
-        if (originalRoot && !ctx.graph.getNode(node.id)) {
-          restoreSubtree(ctx.graph, originalRoot, parentId, originalSubtree)
-          ctx.graph.insertChildAt(node.id, parentId, insertIndex)
-        }
-        ctx.setSelectedIds(previousSelection)
-        ctx.requestRender()
+    const frameId = recordEdit(ctx, { label: 'Vectorize image', selection: 'restore' }, () => {
+      const frame = ctx.graph.createNode('FRAME', parentId, {
+        ...replacementFrameProps(node),
+        x: placement.x,
+        y: placement.y,
+        width: placement.width,
+        height: placement.height,
+        fills: []
+      })
+      ctx.graph.insertChildAt(frame.id, parentId, insertIndex)
+      createVectorFrameChildren(ctx.graph, frame.id, vectorized, placement)
+      // A frame that took nothing goes, leaving no step.
+      if (frame.childIds.length === 0) {
+        ctx.graph.deleteNode(frame.id)
+        return null
       }
+      ctx.graph.deleteNode(node.id)
+      ctx.setSelectedIds(new Set([frame.id]))
+      return frame.id
     })
 
     ctx.requestRender()
-    return frame.id
+    return frameId
   }
 
   return { replaceNodeWithVectorFrame }

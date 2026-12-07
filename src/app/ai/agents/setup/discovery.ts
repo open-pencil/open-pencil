@@ -8,7 +8,8 @@ import {
   HARNESS_PACKAGE
 } from '@/app/ai/agents/pi/companion'
 import { MCP_EXECUTABLE, MCP_INSTALL_TARGET, MCP_PACKAGE_NAME } from '@/app/automation/mcp/failure'
-import { restartMCPRuntime } from '@/app/automation/mcp/runtime'
+import { mcpRuntime, restartMCPRuntime } from '@/app/automation/mcp/runtime'
+import { needsMCPInstall } from '@/app/automation/mcp/setup-prompt'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
 import { detectUserAgent } from '@/app/tauri/command'
 
@@ -101,6 +102,8 @@ export function createAgentDiscovery(options: {
   install: (agent: ACPAgentDef) => Promise<void>
   installBridge?: (manager: PackageManager) => Promise<void>
   restartBridge?: () => Promise<void>
+  /** The MCP server last failed to start for a reason installing it fixes: missing or outdated. */
+  bridgeNeedsInstall?: () => boolean
   installHarness?: (manager: PackageManager) => Promise<void>
 }) {
   const snapshot = shallowRef<AgentLookup | null>(null)
@@ -258,6 +261,21 @@ export function createAgentDiscovery(options: {
     }
   }
 
+  /**
+   * Restarts an MCP server that last failed to start as missing or outdated once a matching copy
+   * is installed, as one installed by hand or by an agent is; the running app would otherwise keep
+   * reporting the old failure until someone restarts it in Settings › MCP.
+   */
+  async function restartInstalledBridge(): Promise<void> {
+    if (!options.enabled || installing.value) return
+    if (!hasBridge() || bridgeOutdated() || !options.bridgeNeedsInstall?.()) return
+    try {
+      await options.restartBridge?.()
+    } catch {
+      error.value = 'canvas-start'
+    }
+  }
+
   async function setupHarness(): Promise<void> {
     if (!options.enabled || installing.value || !snapshot.value) return
     if (hasHarness() && !harnessOutdated()) return
@@ -305,6 +323,7 @@ export function createAgentDiscovery(options: {
     harnessInstallable,
     adapterNeedsAdmin,
     setupCanvasBridge,
+    restartInstalledBridge,
     setupHarness,
     refresh,
     install
@@ -320,5 +339,6 @@ export const agentDiscovery = createAgentDiscovery({
   async restartBridge() {
     const result = await restartMCPRuntime()
     if (!result.ok) throw result.error
-  }
+  },
+  bridgeNeedsInstall: () => mcpRuntime.failure !== null && needsMCPInstall(mcpRuntime.failure)
 })

@@ -26,7 +26,7 @@ const { destination = null, creatingDisabled = false } = defineProps<{
 }>()
 const emit = defineEmits<{ 'new-document': [kind: DocumentKind] }>()
 
-/** What Home offers to create, side by side, as Figma's Home and New file tab offer theirs. */
+/** What Home offers to create, side by side, as Figma's Home and New tab offer theirs. */
 const CREATE_CHOICES = [
   { kind: 'design', label: 'createDesign', icon: DOCUMENT_KIND_ICONS.design },
   { kind: 'board', label: 'createBoard', icon: DOCUMENT_KIND_ICONS.board },

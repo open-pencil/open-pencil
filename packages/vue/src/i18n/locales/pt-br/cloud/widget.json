@@ -1,0 +1,10 @@
+{
+  "opening": "Abrindo o documento…",
+  "unavailable": "Este documento não pode ser exibido aqui.",
+  "fullScreen": "Tela cheia",
+  "exitFullScreen": "Sair da tela cheia",
+  "copyLink": "Copiar link",
+  "copied": "Copiado",
+  "openInEditor": "Abrir no OpenPencil",
+  "linkFailed": "O link não abriu aqui. Copie-o em vez disso."
+}

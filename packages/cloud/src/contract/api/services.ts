@@ -20,9 +20,10 @@ import {
 import { at } from './route'
 
 /**
- * Every route a service answers besides chat completions, which OpenAI-compatible clients call
- * themselves, below the service's discovered `endpoint`. Errors come as the service's own
- * `{ "error": { "code", "message" } }`, which `CloudServiceError` reads.
+ * Every route a service answers below its discovered `endpoint`, besides chat completions, which
+ * OpenAI-compatible clients call themselves, and images and vectors, which answer with files.
+ * Errors come as the service's own `{ "error": { "code", "message" } }`, which
+ * `CloudServiceError` reads.
  */
 export const servicesContract = {
   catalog: oc.meta(at('GET', CLOUD_SERVICES_API_PATHS.catalog)).output(serviceCatalogSchema),

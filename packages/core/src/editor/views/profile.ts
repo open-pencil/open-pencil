@@ -18,7 +18,8 @@ import {
   type CanvasView,
   type EditorProfile,
   type EditorProfileInputs,
-  type EditorRestrictions
+  type EditorRestrictions,
+  type PreviewMotion
 } from './types'
 
 export const EDIT_VIEW: CanvasView = { id: 'edit' }
@@ -109,12 +110,12 @@ const EDIT_BEHAVIOUR: ViewBehaviour = {
 }
 
 /** A preview runs the design: the canvas only pans, and its controls take the pointer. */
-function playBehaviour(revision: number): ViewBehaviour {
+function playBehaviour(revision: number, motion: PreviewMotion): ViewBehaviour {
   return {
     pointer: 'pan',
     shortcuts: 'view',
     editChrome: false,
-    live: { revision },
+    live: { revision, motion },
     panels: false,
     leaveTo: EDIT_VIEW,
     presentation: null
@@ -135,7 +136,7 @@ function presentBehaviour(scene: () => PlayerScene): ViewBehaviour {
 }
 
 function viewBehaviour(view: CanvasView): ViewBehaviour {
-  if (view.id === 'play') return playBehaviour(view.revision)
+  if (view.id === 'play') return playBehaviour(view.revision, view.motion)
   return view.id === 'present' ? presentBehaviour(view.scene) : EDIT_BEHAVIOUR
 }
 

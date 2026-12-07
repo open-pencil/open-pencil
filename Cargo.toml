@@ -74,8 +74,15 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-# Taffy from open-pencil/taffy's `openpencil/taffy` branch: the commit Blitz pins plus the layout
-# fixes that wait on upstream (its OPENPENCIL.md), so HTML import and auto layout, which runs on
+# Taffy from open-pencil/taffy's `openpencil/taffy` branch: Taffy v0.16.1 with the table layout and
+# requested baselines Blitz needs, plus the layout fixes that wait on upstream (its OPENPENCIL.md), so HTML import and auto layout, which runs on
 # that branch's release in packages/taffy, share one Taffy. Move `rev` with packages/taffy's pin.
 [patch."https://github.com/DioxusLabs/taffy"]
-taffy = { git = "https://github.com/open-pencil/taffy", rev = "e20c1cf14fe0df3172f295784e623702084be030" }
+taffy = { git = "https://github.com/open-pencil/taffy", rev = "15f262bc037c8d91ec6b6cebdb1a736e65d68389" }
+
+# usvg from resvg main until 0.51 ships: main moved to harfrust 0.16 and skrifa 0.50 (resvg#1254), the
+# versions Parley 0.14 uses, so the engine stops carrying a second harfrust and read-fonts. svgtypes
+# comes from the same commit so Blitz and usvg share one. Drop this patch once usvg 0.51 is out.
+[patch.crates-io]
+usvg = { git = "https://github.com/linebender/resvg", rev = "e627252fd9378872e71ec69b0dd1511d2200e744" }
+svgtypes = { git = "https://github.com/linebender/resvg", rev = "e627252fd9378872e71ec69b0dd1511d2200e744" }

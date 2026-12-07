@@ -1,7 +1,11 @@
 import { APICallError } from 'ai'
 import * as v from 'valibot'
 
-import { serviceErrorSchema } from '@open-pencil/cloud/contract'
+import {
+  serviceErrorCodeSchema,
+  serviceErrorSchema,
+  type ServiceErrorCode
+} from '@open-pencil/cloud/contract'
 
 const errorBodySchema = v.pipe(v.string(), v.parseJson(), serviceErrorSchema)
 
@@ -15,4 +19,16 @@ export function cloudCreditRefusal(error: unknown): { resetsAt: string | null } 
   const parsed = v.safeParse(errorBodySchema, error.responseBody)
   if (!parsed.success || parsed.output.error.code !== 'insufficient_credits') return null
   return { resetsAt: parsed.output.error.resetsAt ?? null }
+}
+
+// Read by shape: the build without Cloud bundles none of the client, `CloudServiceError` included.
+const serviceRefusalSchema = v.object({
+  name: v.literal('CloudServiceError'),
+  code: serviceErrorCodeSchema
+})
+
+/** The code Cloud's services refused a request with, or `null` for any other failure. */
+export function cloudServiceErrorCode(error: unknown): ServiceErrorCode | null {
+  const refused = v.safeParse(serviceRefusalSchema, error)
+  return refused.success ? refused.output.code : null
 }

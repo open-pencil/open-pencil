@@ -1,4 +1,6 @@
 export { getComponents } from './read/components'
+export { getDocumentInfo } from './read/document'
+export type { DocumentInfoResult, DocumentPageInfo } from './read/document'
 export { insertLibraryComponent, listLibraries } from './read/libraries'
 export { getFontStatus, listAvailableFonts } from './read/fonts'
 export { diffJSX, getJSX } from './read/jsx'

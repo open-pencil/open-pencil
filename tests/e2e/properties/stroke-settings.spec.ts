@@ -1,14 +1,15 @@
-import { expect, test } from '@playwright/test'
+import type * as ThemeModule from '@/app/shell/theme'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`stroke settings editing and dismissal in ${theme}`, async ({ page }) => {
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
-    const ids = await page.evaluate(async (mode) => {
-      const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const ids = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)
       const editor = window.openPencil?.getStore?.()
       if (!editor) throw new Error('Editor unavailable')

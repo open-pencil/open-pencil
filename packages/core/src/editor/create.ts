@@ -40,6 +40,7 @@ import { createFigJamListActions } from './figjam/lists'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
+import { createUndoReplay, mergeUndoChanges, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
@@ -99,7 +100,10 @@ export function createEditor(options?: EditorOptions) {
     setSelectedIds,
     setActiveTool
   } = signals
-  const undo = new UndoManager({
+  const undoReplay = createUndoReplay(() => ctx)
+  const undo = new UndoManager<UndoChange>({
+    apply: undoReplay.apply,
+    merge: mergeUndoChanges,
     onChange: (change, step) => emitEditorEvent('history:changed', change, step),
     onDiscard: () => emitEditorEvent('edit:discarded'),
     runReplay: (replay) => _graph.runOutsideEdits(replay)
@@ -111,8 +115,8 @@ export function createEditor(options?: EditorOptions) {
   )
   const canvas = createCanvasRenderers(
     (renderer, node, maxWidth) => pendingTextLayout.measure(renderer, node, maxWidth),
-    // A page shown before this editor had a canvas to measure its text, as one a tab opens while
-    // its canvas loads, is laid out now that one can.
+    () => _graph,
+    // A page shown before this editor's canvas could measure its text is laid out once it can.
     () => pages.layOutStaleCurrentPage()
   )
   const _renderers = canvas.renderers
@@ -137,7 +141,7 @@ export function createEditor(options?: EditorOptions) {
   )
   const pendingTextLayout = createPendingTextLayout({
     getGraph: () => _graph,
-    getRenderer: canvas.getRenderer,
+    getRenderer: canvas.getMeasuringRenderer,
     prepareFonts: (texts) => prepareTextFonts(texts, { loadFont: _loadFont }),
     runLayoutForNode,
     requestRender,
@@ -198,7 +202,8 @@ export function createEditor(options?: EditorOptions) {
     runLayoutForNode,
     runLayoutForParents,
     runMutationWithLayout,
-    subscribeToGraph
+    subscribeToGraph,
+    handleUndoChange: undoReplay.handle
   }
 
   // Assemble domain modules
@@ -327,7 +332,8 @@ export function createEditor(options?: EditorOptions) {
     nodes.cancelNodePreviews()
     // A pen path belongs to the document it was drawn in.
     if (state.penState) shapes.penCancel()
-    undo.discardBatches()
+    // Undo steps describe the document they were made in, so they go with it.
+    undo.clear()
     pendingTextLayout.clear()
     _graph = newGraph
     state.documentKind = _graph.documentKind
@@ -363,10 +369,12 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, and a playing timeline's frames would go on drawing.
+    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
+    // on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()
+    canvasViews.stopPlay()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */

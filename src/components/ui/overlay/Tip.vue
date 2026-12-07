@@ -7,8 +7,8 @@
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 import { defaultDocument, unrefElement, useEventListener, useTimeoutFn } from '@vueuse/core'
 import { Primitive } from 'reka-ui'
-import type { ComponentPublicInstance } from 'vue'
 import { computed, onDeactivated, ref, shallowRef, watch } from 'vue'
+import type { ComponentPublicInstance } from 'vue'
 
 import {
   TOOLTIP_SKIP_DELAY_MS,

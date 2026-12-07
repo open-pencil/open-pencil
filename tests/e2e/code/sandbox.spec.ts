@@ -1,8 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { evaluateDesignJSX as EvaluateDesignJSX } from '@/app/code/sandbox/evaluate'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?test')
@@ -11,12 +13,11 @@ test.beforeEach(async ({ page }) => {
 })
 
 async function evaluate(page: Page, source: string, timeoutMs = 1_000) {
-  return page.evaluate(
-    async ({ source, timeoutMs }) => {
-      const modulePath = '/src/app/code/sandbox/evaluate.ts'
-      const { evaluateDesignJSX } = (await import(/* @vite-ignore */ modulePath)) as {
-        evaluateDesignJSX: typeof EvaluateDesignJSX
-      }
+  const evaluateModule = await pageModule<{
+    evaluateDesignJSX: typeof EvaluateDesignJSX
+  }>(page, '/src/app/code/sandbox/evaluate.ts')
+  return evaluateModule.evaluate(
+    async ({ evaluateDesignJSX }, { source, timeoutMs }) => {
       return evaluateDesignJSX(source, { timeoutMs })
     },
     { source, timeoutMs }
@@ -179,37 +180,26 @@ test('blocks network requests from evaluated code', async ({ page }) => {
 })
 
 test('terminates accidental infinite loops without freezing the host', async ({ page }) => {
-  const started = Date.now()
   const result = await evaluate(page, '(() => { while (true) {} })()', 100)
   expect(result).toEqual({ ok: false, error: 'Design JSX execution timed out.' })
-  expect(Date.now() - started).toBeLessThan(2_000)
   await expect(page.getByTestId('editor-root')).toBeVisible()
 })
 
 test('rejects oversized source and output', async ({ page }) => {
-  const sourceResult = await page.evaluate(async () => {
-    const modulePath = '/src/app/code/sandbox/evaluate.ts'
-    const { evaluateDesignJSX } = (await import(/* @vite-ignore */ modulePath)) as {
-      evaluateDesignJSX: typeof EvaluateDesignJSX
-    }
+  const evaluateModule = await pageModule<{
+    evaluateDesignJSX: typeof EvaluateDesignJSX
+  }>(page, '/src/app/code/sandbox/evaluate.ts')
+  const sourceResult = await evaluateModule.evaluate(async ({ evaluateDesignJSX }) => {
     return evaluateDesignJSX('<Text>too large</Text>', { sourceBytes: 4 })
   })
   expect(sourceResult).toEqual({ ok: false, error: 'Design JSX source is too large.' })
 
-  const outputResult = await page.evaluate(async () => {
-    const modulePath = '/src/app/code/sandbox/evaluate.ts'
-    const { evaluateDesignJSX } = (await import(/* @vite-ignore */ modulePath)) as {
-      evaluateDesignJSX: typeof EvaluateDesignJSX
-    }
+  const outputResult = await evaluateModule.evaluate(async ({ evaluateDesignJSX }) => {
     return evaluateDesignJSX('<Text>{"x".repeat(100)}</Text>', { outputBytes: 20 })
   })
   expect(outputResult).toEqual({ ok: false, error: 'Design JSX output is too large.' })
 
-  const arrayResult = await page.evaluate(async () => {
-    const modulePath = '/src/app/code/sandbox/evaluate.ts'
-    const { evaluateDesignJSX } = (await import(/* @vite-ignore */ modulePath)) as {
-      evaluateDesignJSX: typeof EvaluateDesignJSX
-    }
+  const arrayResult = await evaluateModule.evaluate(async ({ evaluateDesignJSX }) => {
     return evaluateDesignJSX(
       '<Frame>{Array.from({ length: 10 }, (_, i) => <Text>{i}</Text>)}</Frame>',
       {

@@ -5,6 +5,7 @@ import { Fragment } from '@open-pencil/design-jsx/jsx-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { convertDesignJSXRoots } from '@/app/code/sandbox/convert'
 import { evaluateDesignJSX } from '@/app/code/sandbox/evaluate'
@@ -50,7 +51,7 @@ export function createDesignJSXEditSession(
     .map((id) => store.graph.getNode(id))
     .filter((node) => node !== undefined)
     .sort((left, right) => {
-      if (left.parentId !== right.parentId) return left.id.localeCompare(right.id)
+      if (left.parentId !== right.parentId) return compareCodeUnits(left.id, right.id)
       const parent = left.parentId ? store.graph.getNode(left.parentId) : undefined
       return (parent?.childIds.indexOf(left.id) ?? 0) - (parent?.childIds.indexOf(right.id) ?? 0)
     })
@@ -98,7 +99,6 @@ export async function previewDesignJSX(
     return { ok: false, error: errorMessage(error) }
   }
 
-  const before = store.snapshotPage()
   const selectionBefore = [...store.state.selectedIds]
   try {
     const layers: DesignJSXLayerLine[] = []
@@ -116,37 +116,37 @@ export async function previewDesignJSX(
         y: 'y' in root.props ? undefined : origin.y
       }
     })
-    // One render, so roots reach each other: a connector joins a layer another root draws.
-    const results = await renderRoots(store.graph, Fragment({ children: roots }), {
-      parentId: session.targetParentId,
-      positions,
-      onNode
-    })
-    const renderedIds = results.map(({ id }) => id)
-    const { rootIds, ids } = reconcileRenderedLayers(
-      store.graph,
-      session.rootIds,
-      renderedIds,
-      results[0]?.keepChildrenIds
-    )
-    if (session.targetIndex >= 0) {
-      for (const [index, id] of rootIds.entries()) {
-        store.graph.insertChildAt(id, session.targetParentId, session.targetIndex + index)
+    // A preview that fails is rolled back with the selection it found.
+    const { rootIds, ids } = await store.recordEditAsync(previewEdit(session), async () => {
+      // One render, so roots reach each other: a connector joins a layer another root draws.
+      const results = await renderRoots(store.graph, Fragment({ children: roots }), {
+        parentId: session.targetParentId,
+        positions,
+        onNode
+      })
+      const reconciled = reconcileRenderedLayers(
+        store.graph,
+        session.rootIds,
+        results.map(({ id }) => id),
+        results[0]?.keepChildrenIds
+      )
+      if (session.targetIndex >= 0) {
+        for (const [index, id] of reconciled.rootIds.entries()) {
+          store.graph.insertChildAt(id, session.targetParentId, session.targetIndex + index)
+        }
       }
-    }
-    computeAllLayouts(store.graph, store.state.currentPageId)
+      computeAllLayouts(store.graph, store.state.currentPageId)
+      if (!sameIds(selectionBefore, reconciled.rootIds)) store.select(reconciled.rootIds)
+      return reconciled
+    })
     session.rootIds = rootIds
-    if (!sameIds(selectionBefore, rootIds)) store.select(rootIds)
     store.requestRender()
-    recordPreview(store, session, before, selectionBefore)
     return {
       ok: true,
       nodeIds: rootIds,
       layers: layers.map((layer) => ({ ...layer, nodeId: ids.get(layer.nodeId) ?? layer.nodeId }))
     }
   } catch (error) {
-    store.restorePageFromSnapshot(before)
-    store.select(selectionBefore)
     return { ok: false, error: errorMessage(error) }
   }
 }
@@ -163,58 +163,35 @@ export function reapplyCanvasEdits(
 ): void {
   const present = [...edits].filter(([id]) => store.graph.getNode(id))
   if (present.length === 0) return
-  const before = store.snapshotPage()
-  const selection = [...store.state.selectedIds]
-  for (const [id, changes] of present) store.graph.updateNode(id, changes)
-  computeAllLayouts(store.graph, store.state.currentPageId)
+  store.recordEdit(previewEdit(session), () => {
+    for (const [id, changes] of present) store.graph.updateNode(id, changes)
+    computeAllLayouts(store.graph, store.state.currentPageId)
+  })
   store.requestRender()
-  recordPreview(store, session, before, selection)
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
 
-/** One undo step per edit: consecutive previews of a session coalesce into the first one. */
-function recordPreview(
-  store: EditorStore,
-  session: DesignJSXEditSession,
-  before: ReturnType<EditorStore['snapshotPage']>,
-  selectionBefore: string[]
-): void {
-  const after = store.snapshotPage()
-  const rootIds = [...session.rootIds]
-  store.pushUndoEntry({
+/**
+ * One undo step per edit: consecutive previews of a session coalesce into the first one, and
+ * undo and redo select what each side had selected.
+ */
+function previewEdit(session: DesignJSXEditSession) {
+  return {
     label: session.originalSelectionIds.length > 0 ? 'Edit JSX' : 'Insert JSX',
     coalesceKey: session.undoKey,
-    forward: () => {
-      store.restorePageFromSnapshot(after)
-      store.select(rootIds)
-    },
-    inverse: () => {
-      store.restorePageFromSnapshot(before)
-      store.select(selectionBefore)
-    }
-  })
+    selection: 'restore'
+  } as const
 }
 
 /** Brings back the page from before the edit, as one undo step. */
 export function resetDesignJSXPreview(store: EditorStore, session: DesignJSXEditSession): void {
-  const before = store.snapshotPage()
-  const selectionBefore = [...store.state.selectedIds]
   const { originalSnapshot, originalSelectionIds } = session
-  store.restorePageFromSnapshot(originalSnapshot)
-  store.select(originalSelectionIds)
-  session.rootIds = [...originalSelectionIds]
-  store.pushUndoEntry({
-    label: 'Reset JSX',
-    forward: () => {
-      store.restorePageFromSnapshot(originalSnapshot)
-      store.select(originalSelectionIds)
-    },
-    inverse: () => {
-      store.restorePageFromSnapshot(before)
-      store.select(selectionBefore)
-    }
+  store.recordEdit({ label: 'Reset JSX', selection: 'restore' }, () => {
+    store.restorePageFromSnapshot(originalSnapshot)
+    store.select(originalSelectionIds)
   })
+  session.rootIds = [...originalSelectionIds]
 }

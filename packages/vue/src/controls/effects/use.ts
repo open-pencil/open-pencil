@@ -4,7 +4,6 @@ import {
   effectOptions,
   createDefaultEffect,
   effectOptionsFor,
-  shaderSlotFree,
   createEffectControlActions,
   createEffectEditActions,
   blurKindChange,
@@ -40,7 +39,6 @@ export function useEffectsControls() {
       return effectOptions()
     },
     effectOptionsFor,
-    shaderSlotFree,
     createDefaultEffect,
     isShadow,
     isBlur,

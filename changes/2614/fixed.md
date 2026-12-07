@@ -1,1 +1,0 @@
-- A design JSX `<Vector paths>` reads its path data in any SVG path syntax, as `d` does, so arcs, relative commands, `H`, and `V` no longer fail a render.

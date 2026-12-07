@@ -284,3 +284,50 @@ test('export CLI can write external standalone HTML assets', async () => {
   expect(css).toContain('.flex')
   expect(css).toContain('.op-stage')
 })
+
+test('export CLI writes each top-level layer of the page as a Vue component', async () => {
+  const { dir, figPath } = await createFigFixture()
+  const output = join(dir, 'components')
+
+  const { stderr, exitCode } = await runCLI(['export', figPath, '-f', 'vue', '-o', output])
+
+  expect(stderr).toBe('')
+  expect(exitCode).toBe(0)
+  const sfc = await Bun.file(join(output, 'FirstSlide.vue')).text()
+  expect(sfc).toContain('<template>')
+  expect(sfc).toContain('gap: 8px')
+  expect(await Bun.file(join(output, 'SecondSlide.vue')).exists()).toBe(false)
+})
+
+test('export CLI writes React components whose tv() call chooses their utilities', async () => {
+  const { dir, figPath } = await createFigFixture()
+  const output = join(dir, 'components')
+  const args = ['export', figPath, '-f', 'react', '-o', output, '--css', 'tailwind-variants']
+
+  const { stderr, exitCode } = await runCLI(args)
+
+  expect(stderr).toBe('')
+  expect(exitCode).toBe(0)
+  const source = await Bun.file(join(output, 'FirstSlide.tsx')).text()
+  expect(source).toContain('import { tv } from "tailwind-variants"')
+  expect(source).toContain('className={ui.root(')
+})
+
+test('export CLI refuses a component CSS output that is no styling, inherited names included', async () => {
+  const { dir, figPath } = await createFigFixture()
+  const output = join(dir, 'components')
+
+  const { stderr, exitCode } = await runCLI([
+    'export',
+    figPath,
+    '-f',
+    'vue',
+    '-o',
+    output,
+    '--css',
+    'constructor'
+  ])
+
+  expect(exitCode).toBe(1)
+  expect(stderr).toContain('Use inline, tailwind, tailwind-variants')
+})

@@ -23,11 +23,16 @@ import {
   requirePage
 } from '#cli/headless'
 
+import { COMPONENT_FORMATS, exportComponents, isComponentFormat } from './components'
 import { applyExportFontPolicy, exportFontRoots, FONT_POLICIES } from './font-policy'
 import { exportStorybookFromFile } from './storybook'
 
-// Storybook writes a folder of stories, so it stays a CLI command beside the IO formats.
-const FORMAT_IDS = [...io.listExportFormats('node').map((format) => format.id), 'storybook']
+// Components and Storybook write folders, so they stay CLI commands beside the IO formats.
+const FORMAT_IDS = [
+  ...io.listExportFormats('node').map((format) => format.id),
+  ...COMPONENT_FORMATS,
+  'storybook'
+]
 const ALL_FORMATS = new Set(FORMAT_IDS.map((id) => id.toUpperCase()))
 const FORMAT_LIST = `${FORMAT_IDS.slice(0, -1).join(', ')}, or ${FORMAT_IDS.at(-1)}`
 
@@ -265,7 +270,7 @@ export default defineCommand({
       type: 'string',
       alias: 'o',
       description:
-        'Output file path (default: <name>.<format>); for storybook, a directory (default: <name>-stories)',
+        'Output file path (default: <name>.<format>); for vue and react, a directory (default: <name>-<format>); for storybook, a directory (default: <name>-stories)',
       required: false
     },
     format: {
@@ -300,7 +305,7 @@ export default defineCommand({
     css: {
       type: 'string',
       description:
-        'CSS output: inline or tailwind; for Storybook, how Vue and React components are styled (default: inline)',
+        'CSS output: inline or tailwind; for vue, react, and Storybook, how components are styled, also tailwind-variants (default: inline)',
       default: 'inline'
     },
     assets: {
@@ -382,7 +387,10 @@ export default defineCommand({
       process.exit(1)
     }
 
-    if (isAppMode(args.file)) {
+    const lower = args.format.toLowerCase()
+    if (isComponentFormat(lower)) {
+      await exportComponents(lower, args, isAppMode(args.file))
+    } else if (isAppMode(args.file)) {
       await exportViaApp(format, args)
     } else if (format === 'STORYBOOK') {
       await exportStorybookFromFile(args)

@@ -1,4 +1,6 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import type { Browser } from '@playwright/test'
+
+import { expect, test, openContext, withHeldClock } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   recordNotifications,
@@ -6,103 +8,21 @@ import {
   shownNotifications
 } from '#tests/helpers/notifications'
 
-const editor = useEditorSetup()
+/** How long the editor waits after an edit before it saves (`src/app/document/autosave/create.ts`). */
+const EDIT_SAVE_DELAY_MS = 3_000
 
-test('autosave triggers after scene changes with a file handle', async () => {
-  const writeCount = await editor.page.evaluate(() => {
-    let writes = 0
-    const mockHandle = {
-      createWritable: async () =>
-        new WritableStream<Uint8Array>({
-          write: () => {
-            writes++
-          }
-        })
-    } as FileSystemFileHandle
-
-    window.openPencil ??= {}
-    window.openPencil.test = { writeCount: () => writes, mockHandle }
-
-    return writes
-  })
-
-  expect(writeCount).toBe(0)
-
-  // Inject the file handle into the store's internal state
-  // We do this by calling a save first to establish the handle
-  await editor.page.evaluate(() => {
-    // Directly set the fileHandle via a test hook
-    // Since fileHandle is a closure variable, we need to trigger the save path
-    // The cleanest way: mock showSaveFilePicker to return our handle
-    const mockHandle = {
-      createWritable: async () => new WritableStream<Uint8Array>()
-    } as FileSystemFileHandle
-    window.showSaveFilePicker = async () => mockHandle
-  })
-
-  // Trigger Save As to establish the file handle
-  await editor.page.keyboard.press('Meta+Shift+s')
-  await editor.page.waitForTimeout(500)
-
-  // Now draw a shape — this should trigger autosave after 3s
-  await editor.canvas.drawRect(400, 400, 60, 60)
-
-  // Check that the scene version changed
-  const versionAfterDraw = await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.sceneVersion
-  })
-  expect(versionAfterDraw).toBeGreaterThan(0)
-
-  // Wait for autosave debounce (3s) + buffer
-  await editor.page.waitForTimeout(4000)
-
-  // Verify a write happened by checking the mock was called
-  const writeHappened = await editor.page.evaluate(() => {
-    // The handle's createWritable should have been called
-    const handle = window.showSaveFilePicker
-    return handle !== undefined
-  })
-  expect(writeHappened).toBe(true)
-})
-
-test('no autosave without file handle', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({
-    baseURL,
-    viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 2
-  })
-  const freshPage = await context.newPage()
-  await freshPage.goto('/?test')
-  const freshCanvas = new CanvasHelper(freshPage)
-  await freshCanvas.waitForInit()
-
-  await freshPage.evaluate(() => {
-    Reflect.deleteProperty(window, 'showSaveFilePicker')
-  })
-
-  await freshCanvas.drawRect(100, 100, 50, 50)
-  await freshPage.waitForTimeout(4000)
-
-  freshCanvas.assertNoErrors()
-
-  await freshPage.close()
-  await context.close()
-})
-
-test('a failed autosave stays shown, notifies once while away, and saves on retry', async ({
-  browser,
-  baseURL
-}) => {
-  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+/**
+ * A page of the test's own whose clock the test moves, and a file whose writes it counts and,
+ * while `failWrites` is set, fails, as a full disk would.
+ */
+async function openAutosavePage(browser: Browser, baseURL: string | undefined) {
+  const context = await openContext(browser, { baseURL, viewport: { width: 1280, height: 800 } })
   const page = await context.newPage()
+  await page.clock.install()
   await recordNotifications(page)
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
-
-  // A file whose writes fail while `failWrites` is set, as a full disk would; each attempt counts.
   await page.evaluate(() => {
     const root = document.documentElement
     const handle = {
@@ -111,29 +31,100 @@ test('a failed autosave stays shown, notifies once while away, and saves on retr
         root.dataset.writes = String(Number(root.dataset.writes ?? 0) + 1)
         if (root.dataset.failWrites) throw new Error('disk full')
         return new WritableStream<Uint8Array>()
-      }
+      },
+      // The editor reads the saved file back to note when it last changed.
+      getFile: async () => new File([], 'Plan.fig')
     } as FileSystemFileHandle
-    window.showSaveFilePicker = async () => handle
+    window.showSaveFilePicker = async () => {
+      root.dataset.pickers = String(Number(root.dataset.pickers ?? 0) + 1)
+      return handle
+    }
   })
-  const writes = () => page.evaluate(() => Number(document.documentElement.dataset.writes ?? 0))
-  const hasUnsavedChanges = () =>
-    page.evaluate(() => window.openPencil?.getStore?.().hasUnsavedChanges())
+  const dataset = (key: 'writes' | 'pickers') =>
+    page.evaluate((key) => Number(document.documentElement.dataset[key] ?? 0), key)
+  return {
+    page,
+    canvas,
+    writes: () => dataset('writes'),
+    pickers: () => dataset('pickers'),
+    hasUnsavedChanges: () =>
+      page.evaluate(() => window.openPencil?.getStore?.().hasUnsavedChanges()),
+    /** Turns on saving automatically, as the File menu does. */
+    enableAutosave: () =>
+      page.evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (store) store.state.autosaveEnabled = true
+      }),
+    /** Moves the page's clock past the editor's wait after an edit. */
+    passSaveDelay: () => page.clock.runFor(EDIT_SAVE_DELAY_MS),
+    close: async () => {
+      await page.close()
+      await context.close()
+    }
+  }
+}
+
+test('autosave writes an edit to the open file once the editor stops waiting', async ({
+  browser,
+  baseURL
+}) => {
+  const file = await openAutosavePage(browser, baseURL)
+  await file.page.keyboard.press('ControlOrMeta+Shift+s')
+  await expect.poll(file.writes).toBe(1)
+  await file.enableAutosave()
+
+  // Held, the clock cannot pass the wait before the test sees the edit unsaved.
+  await withHeldClock(file.page, async () => {
+    await file.canvas.pressKey('r')
+    await file.canvas.drag(400, 400, 460, 460)
+    expect(await file.hasUnsavedChanges()).toBe(true)
+    expect(await file.writes()).toBe(1)
+    await file.passSaveDelay()
+  })
+
+  await expect.poll(file.writes).toBe(2)
+  await expect.poll(file.hasUnsavedChanges).toBe(false)
+  file.canvas.assertNoErrors()
+  await file.close()
+})
+
+test('no autosave without a file to write to', async ({ browser, baseURL }) => {
+  const file = await openAutosavePage(browser, baseURL)
+  await file.enableAutosave()
+
+  await file.canvas.drawRect(100, 100, 50, 50)
+  await expect.poll(file.hasUnsavedChanges).toBe(true)
+  await file.passSaveDelay()
+
+  // Nothing asks where to save or writes, and the edit stays unsaved.
+  expect(await file.pickers()).toBe(0)
+  expect(await file.writes()).toBe(0)
+  expect(await file.hasUnsavedChanges()).toBe(true)
+  file.canvas.assertNoErrors()
+  await file.close()
+})
+
+test('a failed autosave stays shown, notifies once while away, and saves on retry', async ({
+  browser,
+  baseURL
+}) => {
+  const file = await openAutosavePage(browser, baseURL)
+  const { page, canvas } = file
 
   await page.keyboard.press('ControlOrMeta+Shift+s')
-  await expect.poll(writes).toBe(1)
-  await expect.poll(hasUnsavedChanges).toBe(false)
+  await expect.poll(file.writes).toBe(1)
+  await expect.poll(file.hasUnsavedChanges).toBe(false)
 
-  // Files save automatically once the person turns it on in the File menu.
+  await file.enableAutosave()
   await page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (store) store.state.autosaveEnabled = true
     document.documentElement.dataset.failWrites = 'yes'
   })
   await setWindowFocus(page, false)
   await canvas.drawRect(400, 400, 60, 60)
+  await file.passSaveDelay()
   // The failure names the document and the write's error.
   const failure = page.locator('[data-slot="toast"][data-tone="error"]', { hasText: 'disk full' })
-  await expect(failure).toBeVisible({ timeout: 10_000 })
+  await expect(failure).toBeVisible()
   await expect(failure).toContainText('Plan')
   await expect
     .poll(() => shownNotifications(page))
@@ -147,7 +138,8 @@ test('a failed autosave stays shown, notifies once while away, and saves on retr
 
   // Failing again keeps one failure on screen and sends no second notification.
   await canvas.drawRect(200, 200, 40, 40)
-  await expect.poll(writes, { timeout: 10_000 }).toBe(3)
+  await file.passSaveDelay()
+  await expect.poll(file.writes).toBe(3)
   await expect(failure).toHaveCount(1)
   expect(await shownNotifications(page)).toHaveLength(1)
 
@@ -155,10 +147,8 @@ test('a failed autosave stays shown, notifies once while away, and saves on retr
     delete document.documentElement.dataset.failWrites
   })
   await failure.getByRole('button', { name: 'Retry save' }).click()
-  await expect.poll(hasUnsavedChanges).toBe(false)
+  await expect.poll(file.hasUnsavedChanges).toBe(false)
   await expect(failure).toHaveCount(0)
-  expect(await writes()).toBe(4)
-
-  await page.close()
-  await context.close()
+  expect(await file.writes()).toBe(4)
+  await file.close()
 })

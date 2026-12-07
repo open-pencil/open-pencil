@@ -10,7 +10,10 @@ import { contractClient } from '#cloud-tests/helpers/contract'
 import { oauthTestApp } from '#cloud-tests/helpers/oauth'
 import { responseJSON } from '#cloud-tests/helpers/response'
 import {
+  CLOUD_MCP_VIEW_TOOL,
+  CLOUD_MCP_WIDGET_URI as WIDGET,
   cloudAppConnectionsResponseSchema,
+  cloudDocumentViewSchema,
   cloudMCPResource,
   parseCloudEmbedPath
 } from '#cloud/contract'
@@ -20,12 +23,10 @@ import * as v from 'valibot'
 
 const config = parseCloudServerConfig({ ...accountAuthenticationConfig, oauthEnabled: true })
 const resource = cloudMCPResource(config.publicURL)
-const WIDGET = 'ui://openpencil/document/2'
 
 const textSchema = v.object({
   content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })])
 })
-const viewSchema = v.object({ name: v.string(), url: v.string(), embed_url: v.string() })
 
 let fixture: Awaited<ReturnType<typeof createAccountAuthenticationFixture>>
 let oauth: ReturnType<typeof oauthTestApp>
@@ -72,8 +73,8 @@ async function createDocument(client: Client, name: string) {
 /** The ticket the widget's embed address carries in its fragment. */
 async function viewTicket(client: Client, documentId: string) {
   const view = json(
-    await client.callTool({ name: 'view_document', arguments: { document_id: documentId } }),
-    viewSchema
+    await client.callTool({ name: CLOUD_MCP_VIEW_TOOL, arguments: { document_id: documentId } }),
+    cloudDocumentViewSchema
   )
   const embed = new URL(view.embed_url)
   expect(parseCloudEmbedPath(embed.pathname)).toEqual({ kind: 'view', id: documentId })
@@ -118,7 +119,11 @@ describe('MCP document widget', () => {
       const { contents } = await client.readResource({ uri: WIDGET })
       expect(contents[0]?.mimeType).toBe('text/html;profile=mcp-app')
       expect(contents[0]?._meta).toEqual({
-        ui: { csp: { frameDomains: [new URL(config.publicURL).origin] }, prefersBorder: false }
+        ui: {
+          csp: { frameDomains: [new URL(config.publicURL).origin] },
+          permissions: { clipboardWrite: {} },
+          prefersBorder: false
+        }
       })
     })
   })

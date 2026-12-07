@@ -18,6 +18,7 @@ de:code.sourceReact
 de:code.styling
 de:code.stylingCSS
 de:code.stylingTailwind
+de:code.stylingTailwindVariants
 de:comments.notifyTitle
 de:common.ok
 de:diagnostics.categoryMCP
@@ -70,6 +71,7 @@ de:panels/behaviours.behaviourValueField
 de:panels.shader
 de:settings.mcp
 de:settings.navigation
+de:settings.tabs
 de:settings.accentOrange
 de:settings.accentPink
 de:storage.bucket
@@ -97,6 +99,7 @@ es:code.sourceVue
 es:code.sourceReact
 es:code.stylingCSS
 es:code.stylingTailwind
+es:code.stylingTailwindVariants
 es:comments.notifyTitle
 es:common.tokens
 es:diagnostics.categoryMCP
@@ -142,6 +145,7 @@ fr:code.sourceVue
 fr:code.sourceReact
 fr:code.stylingCSS
 fr:code.stylingTailwind
+fr:code.stylingTailwindVariants
 fr:collaboration.microphone
 fr:comments.notifyTitle
 fr:common.ok
@@ -234,6 +238,7 @@ it:code.sourceVue
 it:code.sourceReact
 it:code.stylingCSS
 it:code.stylingTailwind
+it:code.stylingTailwindVariants
 it:comments.notifyTitle
 it:common.ok
 it:diagnostics.categoryMCP
@@ -280,6 +285,7 @@ ja:code.sourceVue
 ja:code.sourceReact
 ja:code.stylingCSS
 ja:code.stylingTailwind
+ja:code.stylingTailwindVariants
 ja:comments.notifyTitle
 ja:diagnostics.categoryAI
 ja:diagnostics.categoryMCP
@@ -309,6 +315,7 @@ pl:code.sourceVue
 pl:code.sourceReact
 pl:code.stylingCSS
 pl:code.stylingTailwind
+pl:code.stylingTailwindVariants
 pl:comments.notifyTitle
 pl:common.ok
 pl:diagnostics.categoryAI
@@ -347,6 +354,7 @@ ru:code.sourceVue
 ru:code.sourceReact
 ru:code.stylingCSS
 ru:code.stylingTailwind
+ru:code.stylingTailwindVariants
 ru:comments.notifyTitle
 ru:diagnostics.categoryMCP
 ru:panels.ai
@@ -370,6 +378,7 @@ zh-cn:code.sourceVue
 zh-cn:code.sourceReact
 zh-cn:code.stylingCSS
 zh-cn:code.stylingTailwind
+zh-cn:code.stylingTailwindVariants
 zh-cn:comments.notifyTitle
 zh-cn:diagnostics.categoryAI
 zh-cn:diagnostics.categoryMCP
@@ -583,6 +592,7 @@ pt-br:code.sourceReact
 pt-br:code.sourceVue
 pt-br:code.stylingCSS
 pt-br:code.stylingTailwind
+pt-br:code.stylingTailwindVariants
 pt-br:comments.notifyTitle
 pt-br:common.ok
 pt-br:common.tokens
@@ -631,6 +641,7 @@ ar:code.sourceVue
 ar:code.sourceReact
 ar:code.stylingCSS
 ar:code.stylingTailwind
+ar:code.stylingTailwindVariants
 ar:code.editorDesignLabel
 ar:comments.notifyTitle
 ar:diagnostics.categoryMCP
@@ -850,6 +861,7 @@ ko:code.sourceVue
 ko:code.sourceReact
 ko:code.stylingCSS
 ko:code.stylingTailwind
+ko:code.stylingTailwindVariants
 ko:code.editorDesignLabel
 ko:comments.notifyTitle
 ko:diagnostics.durationMs

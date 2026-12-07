@@ -60,7 +60,8 @@ const empty = computed(() => text.value.trim() === '')
 
 const listId = useId()
 const people = shallowRef<readonly MentionPerson[]>([])
-const picked = shallowRef<PickedMention[]>([])
+/** The people picked so far, which the owner keeps with the text while the composer is gone. */
+const picked = defineModel<PickedMention[]>('picked', { default: () => [] })
 const caret = ref(0)
 const highlighted = ref(0)
 /** Closed by Escape until the `@` it was offered for is left behind. */

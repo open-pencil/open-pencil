@@ -10,7 +10,7 @@ import { getRecoveryStore, isRecoveryStoreMemoryFallback } from '@/app/document/
 import type { EditorStore } from '@/app/editor/session'
 import { toast } from '@/app/shell/ui'
 import { createCanvasId } from '@/app/storage/id'
-import { getActiveStore, restoreRecoverySnapshot } from '@/app/tabs'
+import { restoreRecoverySnapshot } from '@/app/tabs'
 import { IS_BROWSER, IS_CLOUD_SITE } from '@/constants'
 
 import { cloudConnectOpen, openCloudConnect } from '../connect/flow'
@@ -178,8 +178,9 @@ async function resumePendingDraft(returnedFrom: string | null): Promise<void> {
   const action = pendingDraftAction(draft, { now: Date.now(), signedIn, returnedFrom })
   if (action === 'wait') return
   pendingDraft.value = null
+  let store: EditorStore
   try {
-    await restoreRecoverySnapshot(draft.recoveryId)
+    store = await restoreRecoverySnapshot(draft.recoveryId)
   } catch {
     const kept = await getRecoveryStore()
       .read(draft.recoveryId)
@@ -188,7 +189,8 @@ async function resumePendingDraft(returnedFrom: string | null): Promise<void> {
     return
   }
   // Startup and other links go on while the draft uploads; Save to reports its own failures.
-  if (action === 'save') void saveToCloud?.(getActiveStore(), draft.serverId).catch(() => undefined)
+  // The draft's own document, even when another link or tab came to the front while it opened.
+  if (action === 'save') void saveToCloud?.(store, draft.serverId).catch(() => undefined)
 }
 
 /**

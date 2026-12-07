@@ -1,10 +1,13 @@
 import { watch } from 'vue'
 
+import { isAbortError } from '@open-pencil/std/errors'
+import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
 
 import {
   createStorageAdapter,
   sameStorageLocation,
+  StorageDocumentNotFoundError,
   storageLocationOf,
   type StorageDocument
 } from '@/app/integrations/storage'
@@ -20,7 +23,7 @@ import {
 } from './store'
 import { loadRecentFileThumbnail } from './thumbnails'
 
-/** The recent files with their previews, as Home and a New file tab list them. */
+/** The recent files with their previews, as Home and a New tab list them. */
 export function useRecentFilesWorkspace() {
   const workspace = useDocumentWorkspace<RecentDocument>({
     source: {
@@ -50,25 +53,31 @@ export function useRecentFilesWorkspace() {
 
 export type RecentFilesWorkspace = ReturnType<typeof useRecentFilesWorkspace>
 
-/** The recent files whose name, path, or stored id holds `query`, already lowercased in `locale`. */
+/** The recent files whose name, path, or stored id holds `query`, already folded with `searchFold`. */
 export function matchingRecentFiles(
   documents: readonly RecentDocument[],
-  query: string,
-  locale: string
+  query: string
 ): readonly RecentDocument[] {
   if (!query) return documents
   return documents.filter((document) =>
-    `${document.name}\n${document.kind === 'local' ? document.path : document.documentId}`
-      .toLocaleLowerCase(locale)
-      .includes(query)
+    searchFold(
+      `${document.name}\n${document.kind === 'local' ? document.path : document.documentId}`
+    ).includes(query)
   )
+}
+
+function isGone(document: RecentDocument, error: unknown): boolean {
+  if (isAbortError(error)) return false
+  return document.kind === 'local' || error instanceof StorageDocumentNotFoundError
 }
 
 /**
  * Opens a recent file. A stored one opens with the revision its storage lists, so a stale copy on
  * this device is not taken for current: `listed` is the active storage's listing when the caller
- * has it, and other places are listed here; offline, the copy opens as it is. A file that cannot
- * open is forgotten, and its error thrown.
+ * has it, and other places are listed here; offline, the copy opens as it is. A local file that
+ * cannot open is forgotten, and its error thrown; a stored one only when its storage holds it no
+ * more, so one that failed offline, signed out, or during an outage can be tried again. One whose
+ * open is cancelled, as by closing its tab, is kept.
  */
 export async function openRecentDocument(
   document: RecentDocument,
@@ -92,7 +101,7 @@ export async function openRecentDocument(
       location
     )
   } catch (error) {
-    forgetRecentDocument(document.id)
+    if (isGone(document, error)) forgetRecentDocument(document.id)
     throw error
   }
 }

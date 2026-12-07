@@ -163,6 +163,7 @@
   "invalidShaderPreset": "No es un preset de shaders",
   "shaderNeedsWebGPU": "Este navegador no tiene WebGPU, así que los shaders muestran su fotograma guardado.",
   "figmaShaderEffect": "Un shader de Figma. Se conserva para Figma y aquí no dibuja nada.",
+  "shaderEffects": "Efectos de shader",
   "stops": "Paradas",
   "addStop": "Añadir parada",
   "addShaderStops": "Usar paradas de color",

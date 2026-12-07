@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto'
 
-import { CLOUD_SERVICES_CONTRACT_VERSION, CLOUD_SERVICES_TOKEN_AUDIENCE } from '#cloud/contract'
+import {
+  CLOUD_BILLING_CONTRACT_VERSION,
+  CLOUD_SERVICES_CONTRACT_VERSION,
+  CLOUD_SERVICES_TOKEN_AUDIENCE
+} from '#cloud/contract'
 import {
   createServicesApp,
   createServicesDatabase,
@@ -11,6 +15,7 @@ import { PGlite } from '@electric-sql/pglite'
 import type { Page, Route } from '@playwright/test'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { PGliteDialect } from 'kysely-pglite-dialect'
+import * as v from 'valibot'
 
 import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
 
@@ -26,12 +31,38 @@ export const CLOUD_AI_REPLY_CREDITS = 300
 interface CloudAIOptions {
   /** Credits the workspace's plan grants each month. */
   allowance: number
-  /** Where the server sells credits; a self-hosted server has none. */
-  billingURL?: string
+  /** Whether the server sells plans and credits, through a billing service; a self-hosted one does not. */
+  bills?: boolean
 }
 
-/** The fake upstream's answer: a short streamed reply that reports its usage. */
-function upstreamReply(): Response {
+const upstreamRequestSchema = v.object({ stream: v.optional(v.boolean()) })
+
+/**
+ * The fake upstream's answer, as an OpenAI-compatible API gives it: a streamed reply that reports
+ * its usage, or, for a request that does not stream, such as the chat's title, one free
+ * completion whose content is a JSON title.
+ */
+function upstreamReply(init: RequestInit): Response {
+  const request = v.safeParse(
+    v.pipe(v.string(), v.parseJson(), upstreamRequestSchema),
+    typeof init.body === 'string' ? init.body : ''
+  )
+  if (!request.success || !request.output.stream) {
+    return Response.json({
+      id: 'cloud-test',
+      object: 'chat.completion',
+      created: 0,
+      model: 'test',
+      choices: [
+        {
+          index: 0,
+          message: { role: 'assistant', content: JSON.stringify({ title: 'Cloud test' }) },
+          finish_reason: 'stop'
+        }
+      ],
+      usage: { prompt_tokens: 0, completion_tokens: 0 }
+    })
+  }
   const event = (data: object) => `data: ${JSON.stringify(data)}\n\n`
   const chunk = { id: 'cloud-test', object: 'chat.completion.chunk', created: 0, model: 'test' }
   return new Response(
@@ -76,7 +107,7 @@ async function startRelay(appOrigin: string) {
     ),
     database,
     keys: createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), kid: 'cloud' }] }),
-    fetch: async () => upstreamReply()
+    fetch: async (_url, init) => upstreamReply(init)
   })
   return { app, privateKey, close: () => database.destroy() }
 }
@@ -139,10 +170,19 @@ export async function routeCloudAI(page: Page, appOrigin: string, options: Cloud
   const discovery = {
     ...cloudDiscoveryFixture(CLOUD),
     services: { endpoint: AI, contractVersion: CLOUD_SERVICES_CONTRACT_VERSION },
-    ...(options.billingURL ? { billing: { portalURL: options.billingURL } } : {})
+    ...(options.bills
+      ? {
+          billing: {
+            endpoint: 'https://billing.example.com',
+            contractVersion: CLOUD_BILLING_CONTRACT_VERSION
+          }
+        }
+      : {})
   }
   const cloud: Record<string, () => unknown | Promise<unknown>> = {
     'GET /.well-known/openpencil': () => discovery,
+    // The editor saves the language its interface shows in on the account.
+    'PUT /api/account/locale': () => ({ ok: true }),
     'GET /api/account/status': () => ({
       user: { userId: ACCOUNT.id, email: ACCOUNT.email, name: ACCOUNT.name },
       state: 'active'
@@ -184,6 +224,8 @@ export async function routeCloudAI(page: Page, appOrigin: string, options: Cloud
       const expiresAt = new Date(Date.now() + 10 * 60_000)
       const token = await new SignJWT({
         workspaceId: WORKSPACE_ID,
+        // Ada owns the workspace, so its requests spend her credits.
+        accountId: ACCOUNT.id,
         monthlyCreditAllowance: options.allowance
       })
         .setProtectedHeader({ alg: 'ES256', kid: 'cloud' })

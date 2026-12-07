@@ -3,9 +3,10 @@ import { useLocalStorage } from '@vueuse/core'
 import { computed, ref, shallowRef } from 'vue'
 
 import type { DocumentKind } from '@open-pencil/scene-graph'
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, isAbortError } from '@open-pencil/std/errors'
+import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
-import { useMessages, useLocale } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { CLOUD_INCLUDED, CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/integration'
 import { useHomeLocations } from '@/app/home/locations'
@@ -53,7 +54,6 @@ const files = useMessages('files')
 const common = useMessages('common')
 const settings = useMessages('settings')
 const credentials = useMessages('credentials')
-const { locale } = useLocale()
 const view = useLocalStorage<'grid' | 'list'>('open-pencil:home-files-view', 'grid')
 /** Which kind of file Home lists, as Figma's file filter picks; a file of unknown kind shows in all. */
 const kindFilter = useLocalStorage<DocumentKindFilter>('open-pencil:home-files-kind', 'all')
@@ -163,9 +163,9 @@ const newDesignTarget = computed<{ location: StorageLocation; label: string } | 
 })
 const storagePreviewURL = storageWorkspace.previewURL
 const vStoragePreview = storageWorkspace.previewDirective
-const normalizedQuery = computed(() => query.value.trim().toLocaleLowerCase(locale.value))
+const normalizedQuery = computed(() => searchFold(query.value.trim()))
 const searchedRecentFiles = computed(() =>
-  matchingRecentFiles(documents.value, normalizedQuery.value, locale.value)
+  matchingRecentFiles(documents.value, normalizedQuery.value)
 )
 const filteredRecentFiles = computed(() =>
   searchedRecentFiles.value.filter((document) =>
@@ -176,13 +176,12 @@ const filteredRecentFiles = computed(() =>
 const filteredStorageDocuments = computed(() =>
   storageDocuments.value.filter(
     (document) =>
-      !normalizedQuery.value ||
-      document.name.toLocaleLowerCase(locale.value).includes(normalizedQuery.value)
+      !normalizedQuery.value || searchFold(document.name).includes(normalizedQuery.value)
   )
 )
 const filteredRecoverable = computed(() =>
   recoverable.value.filter((snapshot) =>
-    snapshot.documentName.toLocaleLowerCase(locale.value).includes(normalizedQuery.value)
+    searchFold(snapshot.documentName).includes(normalizedQuery.value)
   )
 )
 // Recent files counts matches before its kind filter, so its kind control stays to switch kinds;
@@ -203,6 +202,7 @@ async function openRecent(document: RecentDocument): Promise<void> {
     const listed = storageWorkspace.lastRefreshedAt.value ? storageDocuments.value : undefined
     await openRecentDocument(document, listed)
   } catch (error) {
+    if (isAbortError(error)) return
     openError.value = errorMessage(error)
   }
 }
@@ -212,6 +212,7 @@ async function openStorageDocument(document: StorageDocument): Promise<void> {
   try {
     await openStorageDocumentInNewTab(document)
   } catch (error) {
+    if (isAbortError(error)) return
     openError.value = errorMessage(error)
   }
 }
@@ -237,6 +238,7 @@ function formattedDate(updatedAt: string): string {
         @connect="places.connect"
         @open-account="places.openAccount"
         @storage-settings="places.storageSettings"
+        @settings="openSettingsDialog()"
         @switch-server="places.connect"
         @new-workspace="places.newWorkspace"
         @sign-out="places.signOut"

@@ -5,6 +5,7 @@ import type { EditorStore } from '@/app/editor/session'
 import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
 import { CommunityLibraryCatalog } from '@/app/libraries/catalog/community'
+import type { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { readLibraryCatalogSource } from '@/app/libraries/preferences'
 import type { LibraryService } from '@/app/libraries/service'
 import { OFFICIAL_CLOUD_URL } from '@/constants'
@@ -30,6 +31,29 @@ export function workspaceLibraryCatalog(editor: EditorStore): LibraryCatalog | n
       nameVersion: (input) => saveVersion(editor, input)
     }
   })
+}
+
+/** Each document's own view of the libraries, kept while it stays in the same workspace. */
+const documentViews = new WeakMap<EditorStore, { workspace: string | null; view: LibraryCatalog }>()
+
+/**
+ * The catalog `editor`'s own reads go to while Workspace is the chosen source: its workspace's,
+ * whichever document the libraries panel follows meanwhile; the chosen source's otherwise. One
+ * view serves the document's reads in turn, so a gallery library its listing found is read from
+ * the gallery when it is inserted next.
+ */
+export function documentWorkspaceCatalog(
+  editor: EditorStore,
+  catalog: RoutedLibraryCatalog
+): LibraryCatalog | null {
+  if (readLibraryCatalogSource() !== 'cloud') return null
+  const binding = editor.getStorageBinding()
+  const workspace = (binding && cloudShareTarget(binding)?.workspaceId) ?? null
+  const kept = documentViews.get(editor)
+  if (kept?.workspace === workspace) return kept.view
+  const view = catalog.forWorkspace(workspaceLibraryCatalog(editor))
+  documentViews.set(editor, { workspace, view })
+  return view
 }
 
 /**

@@ -15,7 +15,7 @@ import type { AppMenuFeature } from './schema'
 const store = useEditorStore()
 
 const available: Record<AppMenuFeature, () => boolean> = {
-  // Home and a New file tab hold no document, so they leave out what edits or shows one.
+  // Home and a New tab hold no document, so they leave out what edits or shows one.
   document: () => showsDocument(),
   // Cloud and storage documents always save; auto-save is a choice only for a file on disk.
   'local-file': () => store.hasWritableSource() && !store.getStorageBinding(),

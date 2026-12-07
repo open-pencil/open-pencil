@@ -16,5 +16,7 @@
   "previewing": "미리보기 중",
   "startPreview": "미리보기 ({shortcut})",
   "resetPreview": "초기화",
+  "pausePreview": "모션 일시 정지",
+  "playPreview": "모션 재생",
   "leavePreview": "미리보기 종료 ({shortcut})"
 }

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   componentPropertyDefinitions,
@@ -22,7 +23,7 @@ async function select(nodeId: string) {
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
+  page = await openPage(browser)
   canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()

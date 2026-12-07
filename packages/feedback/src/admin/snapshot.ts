@@ -6,6 +6,8 @@ import { type CalendarDate, minDate, parseDate, toZoned } from '@internationaliz
 import { countBy, groupBy, maxBy, omit, partition, sumBy } from 'es-toolkit'
 import type { Kysely } from 'kysely'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import { installs } from './installs'
 import { npmDownloads } from './npm'
 import { fetchUsage } from './posthog'
@@ -141,7 +143,7 @@ async function pings(
           stableParts(row.version) && row.firstDay >= range.start && row.firstDay <= range.end
       )
       .map((row) => ({ day: row.firstDay, version: row.version }))
-      .toSorted((a, b) => a.day.localeCompare(b.day))
+      .toSorted((a, b) => compareCodeUnits(a.day, b.day))
   }
 }
 
@@ -280,7 +282,7 @@ async function github(
   const lastDay = [...installerTotals.keys()].toSorted().at(-1)
   const latestTag = newestStable(installers.map((row) => row.tag.replace(/^v/, '')))
   const starTotals = new Map(stars.map((row) => [row.day, row.stars]))
-  const lastStars = stars.toSorted((a, b) => a.day.localeCompare(b.day)).at(-1)
+  const lastStars = stars.toSorted((a, b) => compareCodeUnits(a.day, b.day)).at(-1)
   return {
     stars: { total: lastStars?.stars ?? null, daily: dailyGrowth(days, starTotals) },
     downloads: {
@@ -390,7 +392,7 @@ function contributors(
     )
   ).flatMap((pulls) => {
     // ISO timestamps sort in time order.
-    const first = pulls.toSorted((a, b) => a.mergedAt.localeCompare(b.mergedAt)).at(0)
+    const first = pulls.toSorted((a, b) => compareCodeUnits(a.mergedAt, b.mergedAt)).at(0)
     return first
       ? [
           {
@@ -521,7 +523,7 @@ export async function buildSnapshot(
 ): Promise<MetricsSnapshot> {
   const now = services.now()
   const today = utcDayOf(now)
-  const end = minDate(parseDate(query.end), today) ?? today
+  const end = minDate(parseDate(query.end), today)
   const range = { start: query.start, end: end.toString() }
   const days = eachDay(parseDate(range.start), end).map(String)
   // Visits and the issue mirror are recorded once a day has ended, so today never has any.

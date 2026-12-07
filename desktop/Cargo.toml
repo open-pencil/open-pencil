@@ -1,6 +1,6 @@
 [package]
 name = "open_pencil"
-version = "0.18.0-beta.1"
+version = "0.18.0"
 description = "OpenPencil desktop app"
 authors = ["Danila Poyarkov"]
 edition = "2021"
@@ -36,25 +36,29 @@ serde_json = "1"
 # (`SerializeDisplay`; Tauri already builds serde_with).
 thiserror = "2"
 serde_with = { version = "3", default-features = false, features = ["macros"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# reqwest takes no crypto provider of its own: `network/http.rs` installs rustls's ring provider, as
+# tauri-plugin-updater does, so the app builds one TLS stack, and checks certificates against the
+# system trust store.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
 tauri-plugin-dialog = "2.6.0"
 tauri-plugin-fs = { version = "2.4.5", features = ["watch"] }
 tauri-plugin-shell = "2"
 tauri-plugin-notification = "2.8.0"
-zstd = "0.13"
-which = "7.0.3"
+zstd = "0.14"
+which = "8"
 semver = "1"
 # The MCP server's tokens (`host/mcp.rs`).
-getrandom = "0.3"
+getrandom = "0.4"
 hex = "0.4"
-hmac = "0.12"
-sha2 = "0.10"
+hmac = "0.13"
+sha2 = "0.11"
 # Locks without poisoning, for state the host commands share (`host/`).
-parking_lot = "0.12"
-fontique = "0.11"
+parking_lot = "0.13"
+fontique = "0.14"
 # Lists the system fonts again when a font folder changes (`fonts/watch.rs`).
-notify = "8"
+notify = "9"
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", branch = "dev" }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
@@ -76,18 +80,27 @@ security-framework = "3"
 swift-rs = "=1.0.9"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFDictionary", "CFNotificationCenter", "CFSet", "CFString", "CFURL"] }
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFontDescriptor", "CTFontManager"] }
+# The accent colour the user picked (`system/accent.rs`).
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSColor", "NSColorSpace", "objc2-core-foundation"] }
+# The memory pressure level, read with `sysctlbyname` (`system/memory.rs`).
+libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 # Tauri's own copy, to read the WebKitGTK version before the webview starts (`explicit_sync`).
 webkit2gtk-sys = "2"
+# The desktop portal's accent colour (`system/accent.rs`), in the version Tauri's dependencies use.
+zbus = "5"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
-# The `WM_FONTCHANGE` broadcast and DirectWrite's font check (`fonts/watch.rs`), in the version Tauri uses.
+# The `WM_FONTCHANGE` broadcast and DirectWrite's font check (`fonts/watch.rs`), and the accent
+# colour (`system/accent.rs`), in the version Tauri uses.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_DirectWrite", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# The webview's memory target while the window is out of view (`system/memory.rs`), in Tauri's version.
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_DirectWrite", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Foundation", "UI", "UI_ViewManagement"] }
 
 [lints]
 workspace = true

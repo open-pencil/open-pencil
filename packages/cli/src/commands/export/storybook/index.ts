@@ -26,6 +26,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import { requireFile } from '#cli/app/client'
 import { requestedPage } from '#cli/app/target'
+import { COMPONENT_CSS } from '#cli/commands/export/components'
 import { applyExportFontPolicy } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
 import { cliIO as io, loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
@@ -44,7 +45,10 @@ interface StorybookArgs {
   'page-id'?: string
   node?: string
   framework: string
-  /** `tailwind` styles Vue and React components with utilities rather than a stylesheet. */
+  /**
+   * `tailwind` styles Vue and React components with utilities rather than a stylesheet, and
+   * `tailwind-variants` chooses them by the variant props with Tailwind Variants.
+   */
   css: string
   'design-images': boolean
   'font-policy': string
@@ -170,7 +174,7 @@ async function writeStories(
   const source = toPosix(relative(outputDir, resolve(file)))
   const files = await exportStorybook(graph, {
     framework,
-    styling: args.css === 'tailwind' ? 'tailwind' : 'css',
+    styling: COMPONENT_CSS[args.css] ?? 'css',
     pageId,
     plan: rules ? storyPlan(rules) : undefined,
     fonts: args.fonts === 'none' ? undefined : storyFonts,
@@ -298,8 +302,10 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     )
     process.exit(1)
   }
-  if (args.css !== 'inline' && args.css !== 'tailwind') {
-    printError(`Invalid Storybook CSS output "${args.css}". Use inline or tailwind.`)
+  if (!Object.hasOwn(COMPONENT_CSS, args.css)) {
+    printError(
+      `Invalid Storybook CSS output "${args.css}". Use ${Object.keys(COMPONENT_CSS).join(', ')}.`
+    )
     process.exit(1)
   }
   let documents: string[]

@@ -12,6 +12,7 @@ import cloudPortalPerson from './cloud/portal/person.json'
 import cloudPortalPlan from './cloud/portal/plan.json'
 import cloudPortalRequests from './cloud/portal/requests.json'
 import cloudPortalTokens from './cloud/portal/tokens.json'
+import cloudWidget from './cloud/widget.json'
 import code from './code.json'
 import collaboration from './collaboration.json'
 import commands from './commands.json'
@@ -60,6 +61,7 @@ export default {
   'cloud/portal/plan': cloudPortalPlan,
   'cloud/portal/requests': cloudPortalRequests,
   'cloud/portal/tokens': cloudPortalTokens,
+  'cloud/widget': cloudWidget,
   code,
   collaboration,
   commands,

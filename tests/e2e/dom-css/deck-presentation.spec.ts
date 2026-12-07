@@ -188,6 +188,7 @@ async function mixedDeck(page: Page, address = '') {
   })
   const { html } = await renderNodesToHTML(graph, [grid.id], { html: 'standalone' })
   await page.setViewportSize({ width: 1280, height: 720 })
+  await page.clock.install()
   await page.setContent(
     address
       ? html.replace(
@@ -211,7 +212,7 @@ test('each slide fits the window at its own size, and a hidden slide is passed b
   expect(box?.width).toBeCloseTo(1280, 0)
   expect(box?.height).toBeCloseTo(720, 0)
   // Its layer's timeline waits to be started, as exported, after the slide arrived.
-  await page.waitForTimeout(400)
+  await page.clock.runFor(400)
   expect(await layerOpacity(page, still.id)).toBeCloseTo(0.2, 2)
 })
 

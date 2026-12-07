@@ -86,4 +86,34 @@ describe('vector layers', () => {
     expect(code).toContain('fillRule="evenodd"')
     expect(code).not.toContain('fill-rule')
   })
+
+  test('name attributes in Tailwind JSX as React does, leaving the ones it does not know', () => {
+    const { graph, frame } = starInFrame()
+    const drawing: DesignElement = {
+      type: 'element',
+      tagName: 'svg',
+      attrs: { tabindex: '0', 'aria-label': 'Star', 'data-icon': 'star', CONSTRUCTOR: 'x' },
+      children: [
+        {
+          type: 'element',
+          tagName: 'text',
+          attrs: { 'white-space': 'pre', 'stroke-dasharray': '4 2', 'xml:space': 'preserve' },
+          children: []
+        }
+      ]
+    }
+    const code = sceneNodesToTailwindJSX(graph, [frame.id], {
+      vectorElement: () => structuredClone(drawing)
+    })
+    for (const attribute of [
+      'tabIndex="0"',
+      'aria-label="Star"',
+      'data-icon="star"',
+      'white-space="pre"',
+      'strokeDasharray="4 2"',
+      'xmlSpace="preserve"',
+      'CONSTRUCTOR="x"'
+    ])
+      expect(code).toContain(attribute)
+  })
 })

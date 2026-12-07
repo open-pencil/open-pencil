@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 
-import { designDocumentToLayers, placeLayersFromLayout } from '#dom-css/import/scene-graph'
+import {
+  applyCSSTransforms,
+  designDocumentToLayers,
+  placeLayersFromLayout
+} from '#dom-css/import/scene-graph'
 import type {
   DesignElement,
   DesignLayout,
@@ -52,6 +56,47 @@ describe('captured layout in the projection', () => {
       lines: 2,
       extent: rect(16, 16, 200, 40)
     })
+  })
+
+  it('moves a balanced heading’s narrower text layer by its element’s width', () => {
+    // A 400px heading at x 100, centered on x 100 by `translate: -50%`, with lines 300px wide.
+    const lines = [rect(150, 0, 300, 40), rect(170, 40, 260, 40)]
+    const heading = element(
+      'h1',
+      { 'text-wrap-style': 'balance', 'text-align': 'center', translate: '-50%' },
+      { box: rect(100, 0, 400, 80), lines },
+      [{ type: 'text', text: 'A heading the browser balances' }]
+    )
+    const { graph, boxes, transforms } = designDocumentToLayers({
+      type: 'document',
+      children: [heading]
+    })
+    const text = graph.getChildren(graph.getPages()[0].id)[0]
+    placeLayersFromLayout(graph, boxes)
+    applyCSSTransforms(graph, transforms)
+
+    expect(text).toMatchObject({ type: 'TEXT', width: 300 })
+    expect(text.x).toBe(150 - 200)
+  })
+
+  it('turns a single right-aligned line about its element’s center, from where its words start', () => {
+    // Words 400 to 500 at the right of a 400px element at x 100: a half turn takes them to 100 to 200.
+    const label = element(
+      'p',
+      { 'text-align': 'right', rotate: '180deg' },
+      { box: rect(100, 0, 400, 20), lines: [rect(400, 0, 100, 20)] },
+      [{ type: 'text', text: 'Total' }]
+    )
+    const { graph, boxes, transforms } = designDocumentToLayers({
+      type: 'document',
+      children: [label]
+    })
+    const text = graph.getChildren(graph.getPages()[0].id)[0]
+    placeLayersFromLayout(graph, boxes)
+    applyCSSTransforms(graph, transforms)
+
+    // The line's width follows the editor's font, so its right edge is where the words end.
+    expect(text.x + text.width).toBeCloseTo(200)
   })
 
   it('gives text that is a flex item of its own the box of its container’s lines', () => {

@@ -8,16 +8,18 @@ import * as v from 'valibot'
 import type { Plugin, PluginOption } from 'vite'
 
 import { maxOf } from '@open-pencil/std/arrays'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 /**
  * The licenses a bundled npm package may carry. EPL-2.0 and MPL-2.0 are file-level copyleft, met
- * by notices that name each package's source.
+ * by notices that name each package's source; CC0-1.0 dedicates a work to the public domain.
  */
 const ALLOWED_LICENSES = [
   '0BSD',
   'Apache-2.0',
   'BSD-2-Clause',
   'BSD-3-Clause',
+  'CC0-1.0',
   'EPL-2.0',
   'ISC',
   'MIT',
@@ -152,7 +154,7 @@ function serviceWorkerPackages(outDir: string): NoticeEntry[] {
         noticeText: text(/^notice/i)
       }
     })
-    .toSorted((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`))
+    .toSorted((a, b) => compareCodeUnits(`${a.name}@${a.version}`, `${b.name}@${b.version}`))
 }
 
 /**
@@ -202,7 +204,9 @@ export function thirdPartyNoticesPlugin(root: string, outDir: string): PluginOpt
                 const noticeText = forkNotices(directory)
                 return noticeText === null ? [] : [{ ...dependency, noticeText }]
               })
-              .toSorted((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`))
+              .toSorted((a, b) =>
+                compareCodeUnits(`${a.name}@${a.version}`, `${b.name}@${b.version}`)
+              )
               .map(section)
           ].join('\n\n')
       }
