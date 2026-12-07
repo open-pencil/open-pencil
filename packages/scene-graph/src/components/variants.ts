@@ -24,13 +24,15 @@ function readsBefore(a: SceneNode, b: SceneNode): boolean {
  * those at the same place (measured in Figma desktop 126).
  */
 export function firstVariantRead(variants: Iterable<SceneNode>): SceneNode | undefined {
+  const inLayerOrder = [...variants]
   let first: SceneNode | undefined
-  for (const variant of variants) {
+  for (const variant of inLayerOrder) {
     if (!first || readsBefore(variant, first)) {
       first = variant
     }
   }
-  return first
+  const place = first
+  return place && inLayerOrder.find((variant) => variant.x === place.x && variant.y === place.y)
 }
 
 /** A component set's default variant, the one an instance starts as. */

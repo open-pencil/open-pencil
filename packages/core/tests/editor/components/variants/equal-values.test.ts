@@ -1,11 +1,19 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { createEditor } from '#core/editor'
+import { createEditor, type Editor } from '#core/editor'
+
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+})
 
 function sizeSet() {
   const editor = createEditor()
+  editors.push(editor)
   const { graph } = editor
   const set = graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
     name: 'Button',
@@ -54,4 +62,14 @@ test('in a diagonal of overlapping rows, the lookup still finds the default one'
   const defaultName = editor.getDefaultVariantForComponentSet(set.id)?.name
   expect(defaultName).toBe('A2')
   expect(editor.findVariantByValues(set.id, { Size: 'A' })?.name).toBe(defaultName)
+})
+
+test('of variants at the winning place, the first in layer order is the default one', () => {
+  const { editor, set, place } = sizeSet()
+  place('A', 'Small', 100, 0)
+  place('B', 'Small', 50, 40)
+  place('C', 'Small', 0, 80)
+  place('Z', 'Small', 100, 0)
+  expect(editor.getDefaultVariantForComponentSet(set.id)?.name).toBe('A')
+  expect(editor.findVariantByValues(set.id, { Size: 'Small' })?.name).toBe('A')
 })
