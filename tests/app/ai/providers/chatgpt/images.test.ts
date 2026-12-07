@@ -5,6 +5,8 @@ import * as v from 'valibot'
 
 import { GenerationRefusedError } from '@open-pencil/core/tools'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
+import { createDeferred } from '@open-pencil/std/async'
+import { isDeadline } from '@open-pencil/std/timing'
 
 import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { CHATGPT_CODEX_BASE_URL, ChatGPTSignInExpiredError } from '@/app/ai/providers/chatgpt/fetch'
@@ -12,7 +14,13 @@ import { chatGPTImageGeneration } from '@/app/ai/providers/chatgpt/images'
 import { CHATGPT_TOKEN_URL } from '@/app/ai/providers/chatgpt/oauth'
 import type { FetchFunction } from '@/app/http/types'
 
-import { chatGPTBackend as backend, credential, type ChatGPTSent } from '#tests/helpers/ai/chatgpt'
+import {
+  accessToken,
+  chatGPTBackend as backend,
+  credential,
+  tokenResponse,
+  type ChatGPTSent
+} from '#tests/helpers/ai/chatgpt'
 
 const PNG = toUint8Array(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -249,6 +257,43 @@ describe('ChatGPT image generation', () => {
     expect(
       await failure(chatGPTImageGeneration(credential(), { fetch: fetchImpl }).generate(REQUEST))
     ).toBe(timeout)
+  })
+
+  test('the deadline covers reading the sign-in and a refresh before the request', async () => {
+    // A credential store that never answers.
+    const unread = await failure(
+      chatGPTImageGeneration(credential(), {
+        deadlineMs: 20,
+        store: { load: () => createDeferred<string | null>().promise, save: async () => undefined }
+      }).generate(REQUEST)
+    )
+    expect(isDeadline(unread)).toBe(true)
+
+    // A refresh that outlasts the deadline is left to finish, and to keep the tokens it gets.
+    const token = createDeferred<Response>()
+    const saved = createDeferred<undefined>()
+    const late = await failure(
+      chatGPTImageGeneration(credential({ expires: Date.now() - 1_000 }), {
+        deadlineMs: 20,
+        fetch: () => token.promise,
+        store: {
+          load: async () => null,
+          save: async () => {
+            saved.resolve(undefined)
+          }
+        }
+      }).generate(REQUEST)
+    )
+    expect(isDeadline(late)).toBe(true)
+
+    token.resolve(
+      tokenResponse({
+        access_token: accessToken,
+        refresh_token: 'refresh-2',
+        expires_in: 3600
+      })
+    )
+    await saved.promise
   })
 
   test('saves a sign-in the request refreshed', async () => {
