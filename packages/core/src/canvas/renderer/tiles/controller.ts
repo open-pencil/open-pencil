@@ -15,6 +15,7 @@ import {
 } from './cache'
 import { TilePageContent } from './content'
 import { TileCostModel } from './cost'
+import type { TiledSceneFrameResult } from './frame'
 import { exactTileLevel, type TileKey, tileLevel, type TileWorldBounds } from './geometry'
 import { type TilePlan, planTiles, type TilePlanOptions, standInLookup } from './planner'
 import { drawPresentation, resolveVisible, type VisiblePresentation } from './presentation'
@@ -28,12 +29,7 @@ import {
   tileJobResult,
   type TileRecordingProgress
 } from './render'
-import {
-  emptyTileSchedulerMetrics,
-  TileScheduler,
-  type TileJob,
-  type TileSchedulerMetrics
-} from './scheduler'
+import { emptyTileSchedulerMetrics, TileScheduler, type TileJob } from './scheduler'
 import { awaitsRedraw, type ReadyPageTiles } from './snapshot'
 import {
   addBackgroundStages,
@@ -61,25 +57,6 @@ const BACKGROUND_QUIET_MS = 300
 
 function isVisibleJob(job: TileJob): boolean {
   return job.priority !== 'overscan'
-}
-
-export interface TiledSceneFrameResult {
-  /** Every visible tile exists at the current level. */
-  covered: boolean
-  /** Visible tiles are still outstanding: settlement waits for this. */
-  pending: boolean
-  /**
-   * Work beyond the visible tiles remains, the overscan ring, the page copy, the pyramid, or
-   * the backdrop ring, which only proceeds in frames, so the caller should keep scheduling them.
-   */
-  backgroundPending: boolean
-  metrics: TileSchedulerMetrics
-  /** Tiles of other levels drawn, scaled, where the current level has none yet. */
-  fallbackTileCount: number
-  /** Visible tile areas no level covers; they show the page colour until their tiles render. */
-  uncoveredAreaCount: number
-  /** Those of the uncovered areas that lie over the page's content rather than empty canvas. */
-  uncoveredContentAreaCount: number
 }
 
 export interface TiledSceneControllerOptions {
