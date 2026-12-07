@@ -6,6 +6,8 @@
 [![GitHub Discussions](https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions)](https://github.com/open-pencil/open-pencil/discussions)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/dannote)
 
+<a href="https://www.producthunt.com/posts/openpencil-2"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1335159&theme=light" alt="OpenPencil on Product Hunt" width="250" height="54"></a>
+
 Open-source design editor. Opens `.fig`, `.pen`, and `.sketch` design files, includes built-in AI, and ships as a programmable toolkit with a headless Vue SDK for building custom editors.
 
 > **OpenPencil is independent and funded by its users.** Donations keep development going and make it faster. [**Support OpenPencil on Ko-fi →**](https://ko-fi.com/dannote)
