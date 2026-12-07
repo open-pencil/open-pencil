@@ -4,6 +4,7 @@ import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { expect } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 /** A scene builder: draws on a graph's page, may take more arguments, and may return what it made. */
@@ -51,6 +52,19 @@ export async function waitForSettledScene(page: Page) {
       })
   )
   await page.waitForFunction(sceneSettledInPage)
+}
+
+/**
+ * The canvas's top-left region with the scene's origin at its top left. A missing face's notice
+ * moves the canvas, and the view pans to keep the drawing in place on screen, so the shot waits for
+ * the notice to show or go as the scene's fonts say, then puts the view back.
+ */
+export async function canvasAtOrigin(canvas: CanvasHelper, missingFace: boolean) {
+  const notice = canvas.page.getByRole('button', { name: /unavailable or substituted/ })
+  await expect(notice).toHaveCount(missingFace ? 1 : 0)
+  await canvas.setView({ panX: 0, panY: 0, zoom: 1 })
+  await waitForSettledScene(canvas.page)
+  return canvas.screenshotCanvasRegion()
 }
 
 function sceneSettledInPage(): boolean {

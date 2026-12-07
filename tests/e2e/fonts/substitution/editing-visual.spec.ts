@@ -2,12 +2,17 @@ import type * as ResolverModule from '#core/text/resolver/index'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { canvasAtOrigin } from '#tests/helpers/canvas/page-scene'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
+/**
+ * The canvas once the missing-face notice has shown or gone: the baked glyphs draw the text as
+ * saved, and live text in a substitute face brings the notice.
+ */
+async function expectCanvas(canvas: CanvasHelper, name: string, substituted: boolean) {
   await canvas.waitForRender()
   canvas.assertNoErrors()
-  expect(await canvas.screenshotCanvasRegion()).toMatchSnapshot(`${name}.png`)
+  expect(await canvasAtOrigin(canvas, substituted)).toMatchSnapshot(`${name}.png`)
 }
 
 test('first edit replaces baked missing-font glyphs with visible live substitution', async ({
@@ -21,7 +26,7 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
     page,
     '/packages/core/src/text/resolver/index.ts'
   )
-  const textId = await resolverModule.evaluate(({ fontFaceDemand, fontResolver }) => {
+  const textId = await resolverModule.evaluate(async ({ fontFaceDemand, fontResolver }) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
     const pageId = store.state.currentPageId
@@ -40,6 +45,7 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
         { type: 'SOLID', color: { r: 0.06, g: 0.08, b: 0.14, a: 1 }, visible: true, opacity: 1 }
       ]
     })
+    await store.loadFontsForNodes([node.id])
     const baked = store.renderer.buildTextPicture(node)
     if (!baked) throw new Error('Could not build baked text fixture')
     node.fontFamily = 'Unavailable Visual Test Face'
@@ -59,13 +65,13 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
     const node = store?.graph.getNode(id)
     return node ? store?.renderer?.nodeFontReadiness(node) === 'substituted' : false
   }, textId)
-  await expectCanvas(editor.canvas, 'missing-font-baked-before-edit')
+  await expectCanvas(editor.canvas, 'missing-font-baked-before-edit', false)
 
   await editor.page.keyboard.press('Enter')
   const textarea = editor.page.locator('textarea[aria-hidden="true"]')
   await textarea.fill('!')
   await textarea.dispatchEvent('input')
-  await expectCanvas(editor.canvas, 'missing-font-live-substitution-after-first-edit')
+  await expectCanvas(editor.canvas, 'missing-font-live-substitution-after-first-edit', true)
 
   const edited = await editor.page.evaluate((id) => {
     const store = window.openPencil?.getStore?.()
@@ -88,5 +94,5 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
 
   await editor.page.keyboard.press('Escape')
   await editor.canvas.undo()
-  await expectCanvas(editor.canvas, 'missing-font-substitution-after-undo')
+  await expectCanvas(editor.canvas, 'missing-font-substitution-after-undo', true)
 })
