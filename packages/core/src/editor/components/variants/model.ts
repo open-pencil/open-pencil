@@ -1,7 +1,7 @@
 import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  compareCanvasPosition,
   defaultVariant,
+  firstVariantRead,
   variantOptions
 } from '@open-pencil/scene-graph/components'
 
@@ -100,13 +100,16 @@ export function findVariantByValues(
   componentSetId: string,
   values: Record<string, string>
 ): SceneNode | undefined {
-  return getComponentSetVariants(graph, componentSetId)
-    .sort(compareCanvasPosition)
-    .find((variant) =>
-      Object.entries(values).every(
-        ([propertyName, value]) => variant.componentPropertyValues[propertyName] === value
-      )
+  const hasValues = (variant: SceneNode) =>
+    Object.entries(values).every(
+      ([propertyName, value]) => variant.componentPropertyValues[propertyName] === value
     )
+  const set = getComponentSet(graph, componentSetId)
+  const setDefault = set ? defaultVariant(graph, set) : undefined
+  if (setDefault && hasValues(setDefault)) {
+    return setDefault
+  }
+  return firstVariantRead(getComponentSetVariants(graph, componentSetId).filter(hasValues))
 }
 
 export function findExactVariant(
