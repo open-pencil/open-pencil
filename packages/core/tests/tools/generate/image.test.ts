@@ -188,6 +188,40 @@ describe('generate_image tool', () => {
     expect(generated).toBe(0)
   })
 
+  test('generates nothing when the image provider changes while the references are exported', async () => {
+    const { figma, placeholder, generate } = setup()
+    const reference = figma.createRectangle()
+    const fills = placeholder.fills
+    const generated: string[] = []
+    const generatorOf = (provider: string) => ({
+      aspectRatios: ['16:9' as const],
+      maxReferences: 1,
+      async generate() {
+        generated.push(provider)
+        return PNG
+      }
+    })
+    setImageGenerator(generatorOf('the provider the call started with'))
+    figma.exportImage = async () => {
+      // The Design model moves to another provider while the reference is exported.
+      setImageGenerator(generatorOf('the provider in place now'))
+      return PNG
+    }
+
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: [reference.id] })
+    ).toEqual({ error: expect.stringContaining('changed') })
+    expect(generated).toEqual([])
+    expect(placeholder.fills).toEqual(fills)
+
+    // The next call goes to the provider in place now.
+    figma.exportImage = async () => PNG
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: [reference.id] })
+    ).toEqual({ id: placeholder.id, aspectRatio: '16:9' })
+    expect(generated).toEqual(['the provider in place now'])
+  })
+
   test('refuses an empty prompt before generating', () => {
     const { placeholder, generate } = setup()
     expect(() => generate({ id: placeholder.id, prompt: '   ' })).toThrow()

@@ -78,6 +78,16 @@ export const generateImage = defineTool({
     } catch (error) {
       return { error: errorMessage(error) }
     }
+    // Exporting the references took time, and the Design model may have moved to another
+    // provider meanwhile: the call goes to the provider in place now, or not at all, as nothing is
+    // charged to the one it started with.
+    if (currentImageGenerator() !== generator) {
+      return {
+        error:
+          "The Design model's image provider changed while the references were exported, so no " +
+          'image was generated. Call again.'
+      }
+    }
     let bytes: Uint8Array
     try {
       bytes = await graphOf(figma).waitOutsideEdit(
