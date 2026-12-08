@@ -322,7 +322,25 @@ export function createStdioRPCBridge({
 
   // A stdio client owns one real HTTP MCP session. File handling, the registered tools and
   // consent therefore belong to the same process as for a direct HTTP client.
-  const session = createMCPSession({ httpRequest, requestOptions, onMessage, reconnectDelayMs })
+  const session = createMCPSession({
+    httpRequest,
+    requestOptions,
+    refreshAuth,
+    onMessage,
+    reconnectDelayMs
+  })
+
+  /**
+   * Reads the token again from the discovery file, which a restarted server rewrites. A token
+   * the caller set is theirs to correct, so it is never replaced.
+   */
+  async function refreshAuth(): Promise<boolean> {
+    if (hasExplicitAuth) return false
+    const token = (await readDiscoveryFile().catch(() => null))?.authToken
+    if (!token || token === resolvedAuthToken) return false
+    resolvedAuthToken = token
+    return true
+  }
 
   async function forwardMCP(message: JSONRPCMessage, restrictions: Record<string, string>) {
     await awaitReady()

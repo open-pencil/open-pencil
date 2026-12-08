@@ -1,0 +1,145 @@
+import { describe, expect, test } from 'bun:test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+import type { JSONRPCMessage } from '@modelcontextprotocol/server'
+
+import { createDeferred } from '@open-pencil/std/async'
+
+import { createMCPSession } from '#mcp/stdio/session'
+
+type Reply = { status: number; data?: unknown; sessionId?: string }
+type Call = { method: string; session: string | undefined; body: unknown }
+
+const INITIALIZE: JSONRPCMessage = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'initialize',
+  params: {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'session-test', version: '0.0.0' }
+  }
+}
+const LIST: JSONRPCMessage = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
+const RESULT: JSONRPCMessage = { jsonrpc: '2.0', id: 2, result: { tools: [] } }
+const opened = (sessionId: string): Reply => ({
+  status: 200,
+  sessionId,
+  data: { jsonrpc: '2.0', id: 1, result: {} }
+})
+
+/** A session whose server answers each request with the next reply the test queued. */
+function scripted(replies: (Reply | Promise<Reply>)[], refreshAuth = async () => false) {
+  const calls: Call[] = []
+  const session = createMCPSession({
+    httpRequest: async (method, _path, body, headers) => {
+      calls.push({ method, session: headers?.['mcp-session-id'], body })
+      const reply = await replies.shift()
+      if (!reply) throw new Error(`No reply queued for ${method}`)
+      return { data: null, ...reply }
+    },
+    requestOptions: () => null,
+    refreshAuth,
+    reconnectDelayMs: 1
+  })
+  return { session, calls }
+}
+
+describe('stdio MCP session', () => {
+  test('retries with the token a restarted server wrote', async () => {
+    let refreshed = 0
+    const { session, calls } = scripted(
+      [opened('one'), { status: 401 }, { status: 200, data: RESULT }],
+      async () => {
+        refreshed++
+        return true
+      }
+    )
+    await session.forward(INITIALIZE, {})
+    expect(await session.forward(LIST, {})).toEqual(RESULT)
+    expect(refreshed).toBe(1)
+    expect(calls.map((call) => call.session)).toEqual([undefined, 'one', 'one'])
+  })
+
+  test('reports a token that stays refused', async () => {
+    const { session } = scripted([opened('one'), { status: 401 }])
+    await session.forward(INITIALIZE, {})
+    expect(session.forward(LIST, {})).rejects.toThrow('HTTP 401')
+  })
+
+  test('opens a session again after an attempt the server refused', async () => {
+    const { session, calls } = scripted([
+      opened('one'),
+      { status: 404 },
+      { status: 503 },
+      // The next request finds no session and opens one itself.
+      opened('two'),
+      { status: 202 },
+      { status: 200, data: RESULT }
+    ])
+    await session.forward(INITIALIZE, {})
+    expect(session.forward(LIST, {})).rejects.toThrow('HTTP 503')
+    await Promise.resolve()
+    expect(await session.forward(LIST, {})).toEqual(RESULT)
+    expect(calls.at(-1)?.session).toBe('two')
+    expect(calls.at(-2)?.body).toMatchObject({ method: 'notifications/initialized' })
+  })
+
+  test('gives back a session that opens after the client left', async () => {
+    const answer = createDeferred<Reply>()
+    const { session, calls } = scripted([answer.promise, { status: 200 }])
+    const opening = session.forward(INITIALIZE, {})
+    await session.end()
+    answer.resolve(opened('late'))
+    expect(opening).rejects.toThrow('MCP session closed')
+    await opening.catch(() => undefined)
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', session: 'late' })
+  })
+
+  test('asks for the event stream again after the server refused it', async () => {
+    const message: JSONRPCMessage = {
+      jsonrpc: '2.0',
+      method: 'notifications/tools/list_changed'
+    }
+    let streams = 0
+    const server = createServer((_request, response) => {
+      streams++
+      if (streams === 1) {
+        response.writeHead(503).end()
+        return
+      }
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      response.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`)
+    })
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve)
+    })
+    const { port } = server.address() as AddressInfo
+    const received = createDeferred<JSONRPCMessage>()
+    const session = createMCPSession({
+      httpRequest: async () => ({ ...opened('one'), data: { jsonrpc: '2.0', id: 1, result: {} } }),
+      requestOptions: (method, path, headers) => ({
+        hostname: '127.0.0.1',
+        port,
+        method,
+        path,
+        headers
+      }),
+      refreshAuth: async () => false,
+      onMessage: received.resolve,
+      reconnectDelayMs: 1
+    })
+    try {
+      await session.forward(INITIALIZE, {})
+      expect(await received.promise).toEqual(message)
+      expect(streams).toBe(2)
+    } finally {
+      session.close()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve())
+      })
+    }
+  })
+})

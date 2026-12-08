@@ -12,6 +12,8 @@ import { errorMessage } from '@open-pencil/std/errors'
 const MCP_ACCEPT = 'application/json, text/event-stream'
 /** The server's answer for a session it gave up or never had. */
 const SESSION_NOT_FOUND = 404
+/** The server's answer for a token it does not know, as after it restarted with a new one. */
+const UNAUTHORIZED = 401
 const SSE_EVENT_END = /\r?\n\r?\n/
 const SSE_LINE_END = /\r?\n/
 
@@ -28,6 +30,8 @@ type MCPSessionOptions = {
     path: string,
     headers: Record<string, string>
   ) => RequestOptions | null
+  /** Reads the server's token again, and says whether it changed. */
+  refreshAuth: () => Promise<boolean>
   /** Takes what the server sends outside a response, such as a changed tool list. */
   onMessage?: (message: JSONRPCMessage) => void
   reconnectDelayMs: number
@@ -40,6 +44,7 @@ type MCPSessionOptions = {
 export function createMCPSession({
   httpRequest,
   requestOptions,
+  refreshAuth,
   onMessage,
   reconnectDelayMs
 }: MCPSessionOptions) {
@@ -51,8 +56,15 @@ export function createMCPSession({
   let mcpEvents: ClientRequest | undefined
   let mcpEventsTimer: ReturnType<typeof setTimeout> | undefined
 
-  function postMCP(message: JSONRPCMessage, headers: Record<string, string>) {
-    return httpRequest('POST', '/mcp', message, { Accept: MCP_ACCEPT, ...headers })
+  async function postMCP(message: JSONRPCMessage, headers: Record<string, string>) {
+    const send = () => httpRequest('POST', '/mcp', message, { Accept: MCP_ACCEPT, ...headers })
+    const response = await send()
+    // Once, with the token a restarted server wrote; a second refusal is the caller's to hear.
+    return response.status === UNAUTHORIZED && (await refreshAuth()) ? send() : response
+  }
+
+  function deleteMCP(session: string) {
+    return httpRequest('DELETE', '/mcp', undefined, { 'mcp-session-id': session })
   }
 
   function mcpFailure(status: number): Error {
@@ -62,6 +74,11 @@ export function createMCPSession({
   async function openMCP(message: JSONRPCMessage, restrictions: Record<string, string>) {
     const response = await postMCP(message, restrictions)
     if (response.status >= 400) throw mcpFailure(response.status)
+    if (closed) {
+      // The client left while the server answered: nothing else would give this session back.
+      if (response.sessionId) await deleteMCP(response.sessionId).catch(() => undefined)
+      throw new Error('MCP session closed')
+    }
     mcpSession = response.sessionId
     mcpOpening = { message, restrictions }
     listenMCP()
@@ -69,15 +86,16 @@ export function createMCPSession({
   }
 
   /**
-   * Opens a session in place of one the server no longer knows, as after it sat idle or the
-   * server restarted. Requests that find the same session gone wait for one replacement.
+   * Opens a session with what opened the first, for requests that have none: the server gave
+   * theirs up, as after it sat idle or the server restarted, or an earlier attempt failed.
+   * Requests waiting at once share one attempt, and a failed one leaves the next free to try.
    */
-  function recoverMCP(expired: string): Promise<void> {
-    if (mcpSession !== expired || !mcpOpening) return mcpRecovery ?? Promise.resolve()
-    const { message, restrictions } = mcpOpening
-    mcpSession = undefined
+  function reopenMCP(): Promise<void> {
+    if (mcpRecovery) return mcpRecovery
+    const opening = mcpOpening
+    if (!opening) return Promise.reject(new Error('MCP session not initialized'))
     mcpRecovery = (async () => {
-      const { sessionId } = await openMCP(message, restrictions)
+      const { sessionId } = await openMCP(opening.message, opening.restrictions)
       if (!sessionId) throw new Error('MCP session not initialized')
       await postMCP(
         { jsonrpc: '2.0', method: 'notifications/initialized' },
@@ -90,12 +108,13 @@ export function createMCPSession({
   }
 
   async function sendMCP(message: JSONRPCMessage, mayRecover: boolean): Promise<unknown> {
-    if (mcpRecovery) await mcpRecovery
+    if (!mcpSession) await reopenMCP()
     const session = mcpSession
     if (!session) throw new Error('MCP session not initialized')
     const response = await postMCP(message, { 'mcp-session-id': session })
     if (response.status === SESSION_NOT_FOUND && mayRecover) {
-      await recoverMCP(session)
+      // Another request may have replaced the session already.
+      if (mcpSession === session) mcpSession = undefined
       return sendMCP(message, false)
     }
     if (response.status >= 400) throw mcpFailure(response.status)
@@ -104,7 +123,8 @@ export function createMCPSession({
 
   /**
    * Reads the session's event stream, where the server sends what no request asked for. The
-   * stream is asked for again when it ends while the session lasts.
+   * stream is asked for again when it ends or fails while the session lasts; a session the
+   * server gave up has none, and its replacement starts its own.
    */
   function listenMCP() {
     clearTimeout(mcpEventsTimer)
@@ -117,9 +137,18 @@ export function createMCPSession({
       'mcp-session-id': session
     })
     if (!options) return
+    const again = () => {
+      if (closed || mcpSession !== session || mcpEvents !== req) return
+      clearTimeout(mcpEventsTimer)
+      mcpEventsTimer = setTimeout(listenMCP, reconnectDelayMs)
+      mcpEventsTimer.unref()
+    }
     const req = request(options, (res) => {
       if (res.statusCode !== 200) {
         res.resume()
+        if (res.statusCode === SESSION_NOT_FOUND) return
+        if (res.statusCode === UNAUTHORIZED) void refreshAuth().then(again, again)
+        else again()
         return
       }
       let buffer = ''
@@ -129,16 +158,12 @@ export function createMCPSession({
         buffer = events.pop() ?? ''
         for (const event of events) forwardEvent(event)
       })
-      res.on('end', () => {
-        if (closed || mcpSession !== session || mcpEvents !== req) return
-        mcpEventsTimer = setTimeout(listenMCP, reconnectDelayMs)
-        mcpEventsTimer.unref()
-      })
-      res.on('error', () => undefined)
+      res.on('end', again)
+      res.on('error', again)
     })
     // The stream alone must not keep the process running once its client is gone.
     req.on('socket', (socket) => socket.unref())
-    req.on('error', () => undefined)
+    req.on('error', again)
     req.end()
     mcpEvents = req
   }
@@ -171,7 +196,7 @@ export function createMCPSession({
     const session = mcpSession
     mcpSession = undefined
     close()
-    if (session) await httpRequest('DELETE', '/mcp', undefined, { 'mcp-session-id': session })
+    if (session) await deleteMCP(session)
   }
 
   function close(): void {
