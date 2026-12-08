@@ -11,6 +11,7 @@ import {
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 
 function documentWithLayers() {
@@ -114,6 +115,88 @@ describe('ignoring in the editor', () => {
     expect(readLintIgnores(graph)).toEqual([theirs])
     editor.undo.redo()
     expect(readLintIgnores(graph)).toEqual([theirs, mine])
+  })
+
+  type AgentEdit = {
+    outcome: 'finish' | 'fail'
+    write: (graph: SceneGraph, nodeId: string) => void
+  }
+
+  function agentEditMeetingAPeerIgnore({ outcome, write }: AgentEdit) {
+    editor = createEditor()
+    const current = editor
+    const { graph } = current
+    const frame = graph.createNode('FRAME', current.state.currentPageId, { name: 'Card' })
+    const theirs = { nodeId: frame.id, ruleId: 'no-default-names' }
+    const agentWrote = Promise.withResolvers<void>()
+    const peerIgnored = Promise.withResolvers<void>()
+
+    const edit = current.recordEditAsync({ label: 'Agent' }, async () => {
+      write(graph, frame.id)
+      agentWrote.resolve()
+      await peerIgnored.promise
+      if (outcome === 'fail') {
+        throw new Error('agent failed')
+      }
+    })
+    const settled = agentWrote.promise.then(async () => {
+      graph.runOutsideEdits(() => writeLintIgnores(graph, [...readLintIgnores(graph), theirs]))
+      peerIgnored.resolve()
+      await edit.catch(() => undefined)
+    })
+    return { editor: current, graph, theirs, settled }
+  }
+
+  const note = { pluginId: 'helper', key: 'note', value: 'draft' }
+
+  function writeNote(graph: SceneGraph) {
+    const root = expectDefined(graph.getNode(graph.rootId))
+    graph.updateNode(root.id, { pluginData: [...root.pluginData, note] })
+  }
+
+  test('undoing an agent edit that wrote document plugin data keeps an ignore made meanwhile', async () => {
+    const {
+      editor: current,
+      graph,
+      theirs,
+      settled
+    } = agentEditMeetingAPeerIgnore({
+      outcome: 'finish',
+      write: writeNote
+    })
+    await settled
+
+    current.undo.undo()
+    expect(readLintIgnores(graph)).toEqual([theirs])
+    expect(graph.getNode(graph.rootId)?.pluginData).not.toContainEqual(note)
+  })
+
+  test('rolling back an agent edit that wrote document plugin data keeps an ignore made meanwhile', async () => {
+    const { graph, theirs, settled } = agentEditMeetingAPeerIgnore({
+      outcome: 'fail',
+      write: writeNote
+    })
+    await settled
+
+    expect(readLintIgnores(graph)).toEqual([theirs])
+    expect(graph.getNode(graph.rootId)?.pluginData).not.toContainEqual(note)
+  })
+
+  test('undoing an agent ignore keeps an ignore another person made meanwhile', async () => {
+    const {
+      editor: current,
+      graph,
+      theirs,
+      settled
+    } = agentEditMeetingAPeerIgnore({
+      outcome: 'finish',
+      write: (target, nodeId) => writeLintIgnores(target, [{ nodeId, ruleId: 'no-empty-frames' }])
+    })
+    await settled
+    expect(readLintIgnores(graph)).toHaveLength(2)
+
+    current.undo.undo()
+    expect(readLintIgnores(graph)).toEqual([theirs])
   })
 })
 

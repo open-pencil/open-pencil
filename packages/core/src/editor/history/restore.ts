@@ -7,11 +7,7 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
-import {
-  OPEN_PENCIL_PLUGIN_DATA,
-  readPluginData,
-  withPluginData
-} from '@open-pencil/scene-graph/plugin-data'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
@@ -29,6 +25,7 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
+import { lintIgnoresIn } from './plugin-data'
 import { writeRecord, type RecordChange, type Side } from './records'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
@@ -233,10 +230,6 @@ function restoredPluginData(states: FieldStates, side: Side): unknown {
   const after = pluginDataEntries(states.after)
   if (!live || !before || !after) return side === 'before' ? states.before : states.after
   return [...restoredEntries(live, before, after, side, 1).values()]
-}
-
-function lintIgnoresIn(pluginData: readonly PluginDataEntry[] | undefined) {
-  return readPluginData(pluginData, OPEN_PENCIL_PLUGIN_DATA.lintIgnores) ?? []
 }
 
 function withPeersLintIgnores(
