@@ -1,1 +1,0 @@
-- Jittered retry backoffs with an odd delay now wait at least half the delay.
