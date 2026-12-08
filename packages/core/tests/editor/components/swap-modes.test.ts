@@ -7,12 +7,11 @@ import {
 } from '@open-pencil/scene-graph/instances/overrides'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { createEditor } from '#core/editor'
+import { createEditor, type Editor } from '#core/editor'
 
 const CHIP_PROPERTY = '10:1'
 
-function cardWithClaimedChipMode() {
-  const editor = createEditor()
+function cardWithClaimedChipMode(editor: Editor) {
   const { graph } = editor
   const pageId = editor.state.currentPageId
   const sizes = graph.createCollection('Sizes')
@@ -39,16 +38,21 @@ function cardWithClaimedChipMode() {
   setInstanceOverride(claimed, copy.id, copy.id, 'variableModes', { [sizes.id]: small })
   setInstanceOverride(claimed, copy.id, copy.id, variableModeOverrideField(sizes.id))
   graph.updateNode(copy.id, { variableModes: { [sizes.id]: small }, instanceOverrides: claimed })
-  return { editor, outer, copy, largeChip, sizes: sizes.id, small, large }
+  return { outer, copy, largeChip, sizes: sizes.id, small, large }
 }
 
 test('swapping a chip through its property takes the new mode, and undo brings back the old', () => {
-  const { editor, outer, copy, largeChip, sizes, small, large } = cardWithClaimedChipMode()
+  const editor = createEditor()
+  try {
+    const { outer, copy, largeChip, sizes, small, large } = cardWithClaimedChipMode(editor)
 
-  editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, largeChip.id)
-  expect(copy.variableModes).toEqual({ [sizes]: large })
+    editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, largeChip.id)
+    expect(copy.variableModes).toEqual({ [sizes]: large })
 
-  editor.undo.undo()
-  expect(copy.variableModes).toEqual({ [sizes]: small })
-  expect(copy.instanceOverrides.self.has(variableModeOverrideField(sizes))).toBe(true)
+    editor.undo.undo()
+    expect(copy.variableModes).toEqual({ [sizes]: small })
+    expect(copy.instanceOverrides.self.has(variableModeOverrideField(sizes))).toBe(true)
+  } finally {
+    editor.dispose()
+  }
 })
