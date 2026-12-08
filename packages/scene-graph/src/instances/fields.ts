@@ -30,6 +30,8 @@ export const INSTANCE_SYNC_FIELD_OWNERS: Readonly<Partial<Record<string, string>
   textParagraphs: 'text'
 }
 
+export const INSTANCE_ROOT_FOLLOWED_FIELDS = ['shrinksPastPadding'] as const
+
 /**
  * Where a component's layer sits and how it is shaped, which Figma refuses to override in an
  * instance ("This property cannot be overridden in an instance"), so its copies always follow.
@@ -41,7 +43,7 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'verticalConstraint',
   'layoutPositioning',
   'counterAxisAlignContent',
-  'shrinksPastPadding',
+  ...INSTANCE_ROOT_FOLLOWED_FIELDS,
   'isMask',
   'maskType',
   'maskIsOutline',
@@ -86,6 +88,11 @@ export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = difference(
   ],
   INSTANCE_FOLLOWED_FIELDS
 )
+
+export const INSTANCE_ROOT_SYNC_PROPS: (keyof SceneNode)[] = [
+  ...INSTANCE_SYNC_PROPS,
+  ...INSTANCE_ROOT_FOLLOWED_FIELDS
+]
 
 /** How a layer inside an instance sits in its parent and whether it is locked, which its overrides may change. */
 export const INSTANCE_SYNC_CHILD_PROPS = ['layoutGrow', 'layoutAlignSelf', 'locked'] as const

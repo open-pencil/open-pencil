@@ -19,7 +19,7 @@ import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paint
 import { keepOwnContentSize } from './content-size'
 import { createInstanceSyncContext, groupCopyRemovals, removeLeftoverCopies } from './copies'
 import { canCreateInstance } from './cycles'
-import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './fields'
+import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_ROOT_SYNC_PROPS } from './fields'
 import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
@@ -62,7 +62,7 @@ export {
 
 export function copyInstanceComponentProps(component: SceneNode): Partial<SceneNode> {
   const props: Partial<SceneNode> = {}
-  for (const key of INSTANCE_SYNC_PROPS) copyProp(props, component, key)
+  for (const key of INSTANCE_ROOT_SYNC_PROPS) copyProp(props, component, key)
   return props
 }
 
@@ -328,7 +328,7 @@ function ownSyncedProps(
   const updates: Partial<SceneNode> = {}
   syncBindingFields(instance, source, updates, protectedField)
   const kept = (key: string) => isProtectedSyncField(instance, key, protectedField)
-  for (const key of INSTANCE_SYNC_PROPS) {
+  for (const key of INSTANCE_ROOT_SYNC_PROPS) {
     if (key !== 'boundVariables' && !kept(key)) {
       copyProp(updates, source, key)
     }

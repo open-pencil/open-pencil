@@ -58,3 +58,18 @@ describe('detaching an instance', () => {
     expect(tagCopy.instanceOverrides.self.has('sourceComponentId')).toBe(false)
   })
 })
+
+test('a detached instance keeps the auto layout version of its component', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', pageId, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding: true
+  })
+  graph.createNode('FRAME', component.id, { layoutMode: 'VERTICAL', shrinksPastPadding: true })
+  const instance = graph.createInstance(component.id, pageId)
+  if (!instance) throw new Error('No instance')
+  graph.detachInstance(instance.id)
+  const [row] = graph.getChildren(instance.id)
+  expect([instance.shrinksPastPadding, row.shrinksPastPadding]).toEqual([true, true])
+})

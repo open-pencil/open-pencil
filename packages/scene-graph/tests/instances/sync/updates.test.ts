@@ -331,3 +331,26 @@ test('a frame in an instance follows the auto layout version of its component', 
 
   expect(copy().shrinksPastPadding).toBe(false)
 })
+
+function legacyRowComponent(shrinksPastPadding: boolean) {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding
+  })
+  return { graph, page, component }
+}
+
+test('an instance takes the auto layout version of its component', () => {
+  const { graph, page, component } = legacyRowComponent(true)
+  expect(must(graph.createInstance(component.id, page), 'instance').shrinksPastPadding).toBe(true)
+})
+
+test('syncing gives an instance the auto layout version its component changed to', () => {
+  const { graph, page, component } = legacyRowComponent(false)
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  graph.updateNode(component.id, { shrinksPastPadding: true })
+  graph.syncInstances(component.id)
+  expect(instance.shrinksPastPadding).toBe(true)
+})
