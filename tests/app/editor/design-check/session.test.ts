@@ -225,8 +225,6 @@ describe('an ignored finding', () => {
     expect(pageIssues()).not.toContain(firstText.id)
     expect(markedNodes()).toEqual([])
     expect(store.designCheck.ignores.value).toEqual(ignored)
-    const ignoredHere = store.designCheck.ignoredFindings.value.get(store.state.currentPageId)
-    expect(ignoredHere?.map(({ nodeId }) => nodeId)).toEqual([firstText.id])
     const secondPage = store.designCheck.pages.results.value.get(second.id) ?? []
     expect(secondPage.map(({ nodeId }) => nodeId)).not.toContain(secondText.id)
 

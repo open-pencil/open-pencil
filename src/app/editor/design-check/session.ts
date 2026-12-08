@@ -82,23 +82,10 @@ export function createDesignCheck(
     ignores.value = readLintIgnores(editor.graph)
   }
 
-  const ignoredFindings = shallowRef<ReadonlyMap<string, readonly DesignIssue[]>>(new Map())
-
   function checkPage(pageId: string): DesignIssue[] {
     const { messages } = linter.value.lintGraph(editor.graph, [pageId])
-    const [ignored, shown] = partitionIgnoredFindings(messages, ignores.value)
-    keepIgnoredFindings(pageId, toDesignIssues(ignored, pageId))
+    const [, shown] = partitionIgnoredFindings(messages, ignores.value)
     return toDesignIssues(shown, pageId)
-  }
-
-  function keepIgnoredFindings(pageId: string, findings: readonly DesignIssue[]) {
-    const known = ignoredFindings.value.get(pageId) ?? []
-    if (known.length === 0 && findings.length === 0) {
-      return
-    }
-    const next = new Map(ignoredFindings.value)
-    next.set(pageId, findings)
-    ignoredFindings.value = next
   }
 
   /** Set while the Lint panel lists the whole document, which needs every page checked. */
@@ -228,7 +215,6 @@ export function createDesignCheck(
 
   const unsubscribeGraph = editor.onEditorEvent('graph:replaced', () => {
     snapshot.value = null
-    ignoredFindings.value = new Map()
     refreshIgnores()
     unwatchGraph()
     unwatchGraph = watchGraph()
@@ -330,7 +316,6 @@ export function createDesignCheck(
     openMarker,
     applyFixes,
     ignores,
-    ignoredFindings,
     ignoreIssues,
     restoreIssues,
     dispose

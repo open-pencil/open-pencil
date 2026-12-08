@@ -1,10 +1,10 @@
-import { uniqBy } from 'es-toolkit'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 
-import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
+import type { LintIgnore } from '@open-pencil/scene-graph'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { ignoresOnPages } from '@/app/editor/design-check/ignored'
 import {
   countIssues,
   DESIGN_ISSUE_SEVERITIES,
@@ -83,22 +83,23 @@ export function useDesignCheckPanel(options: {
       return []
     }
     const context = rowContext()
-    return uniqBy(scopedIgnoredFindings(), lintIgnoreKey).flatMap((finding) => {
-      const node = store.graph.getNode(finding.nodeId)
-      return node ? [ignoredRowView(finding, node, context)] : []
+    return scopedIgnores().flatMap((ignore) => {
+      const node = store.graph.getNode(ignore.nodeId)
+      return node ? [ignoredRowView(ignore, node, context)] : []
     })
   })
 
-  function scopedIgnoredFindings(): readonly DesignIssue[] {
-    const byPage = check.ignoredFindings.value
-    const pageFindings = byPage.get(store.state.currentPageId) ?? []
-    if (scope.value === 'page') {
-      return pageFindings
+  function scopedIgnores(): LintIgnore[] {
+    const ignores = check.ignores.value
+    if (scope.value === 'document') {
+      const pageIds = store.graph.getPages().map((page) => page.id)
+      return ignoresOnPages(ignores, store.graph, pageIds)
     }
+    const onPage = ignoresOnPages(ignores, store.graph, [store.state.currentPageId])
     if (scope.value === 'selection') {
-      return issuesWithin(pageFindings, store.graph, store.state.selectedIds)
+      return issuesWithin(onPage, store.graph, store.state.selectedIds)
     }
-    return store.graph.getPages().flatMap((page) => byPage.get(page.id) ?? [])
+    return onPage
   }
 
   // Groups and rows

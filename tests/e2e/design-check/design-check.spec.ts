@@ -537,6 +537,41 @@ test('A finding can be ignored from its row and restored from the ignored list',
   await expect(ignored).toHaveCount(0)
 })
 
+test('An ignore stays restorable after its layer is fixed', async () => {
+  const scene = await buildScene(editor.page)
+  await openLint(editor.page)
+  const panel = lintPanel(editor.page)
+  await panel.getByRole('button', { name: 'Page' }).click()
+  const contrastIssue = `[data-issue-id="color-contrast:${scene.captionId}:0"]`
+  const captionItem = panel
+    .getByRole('listitem')
+    .filter({ has: editor.page.locator(contrastIssue) })
+  await captionItem.hover()
+  await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
+  await expect(panel.locator(contrastIssue)).toHaveCount(0)
+
+  await editor.page.evaluate((captionId) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const black = { r: 0, g: 0, b: 0, a: 1 }
+    store.updateNode(captionId, {
+      fills: [{ type: 'SOLID', color: black, visible: true, opacity: 1 }]
+    })
+  }, scene.captionId)
+
+  const ignored = panel.getByTestId('design-check-ignored')
+  await ignored.getByRole('button', { name: 'Ignored: 1' }).click()
+  const ignoredRow = ignored.getByRole('listitem').filter({
+    has: editor.page.locator(`[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"]`)
+  })
+  await expect(ignoredRow).toContainText('Caption')
+
+  await ignoredRow.hover()
+  await ignoredRow.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(ignored).toHaveCount(0)
+  await expect(panel.locator(contrastIssue)).toHaveCount(0)
+})
+
 test('A marker tooltip shows where its layer sits as the container is renamed', async () => {
   const scene = await buildScene(editor.page)
   await setDesignIssuesOnCanvas(editor.page, true)
