@@ -43,6 +43,19 @@ export interface CodexFetchOptions {
  */
 const pendingRefreshes = new Map<string, Promise<ChatGPTCredential>>()
 
+/**
+ * The pair a refresh made for each account whose store could not keep it, beside the refresh
+ * token that refresh spent. A refresh token works once, so such a store still holds a spent
+ * token: the next call takes the pair made for it from here instead of spending that token
+ * again, which ends the sign-in.
+ */
+const refreshedSignIns = new Map<string, { spent: string; credential: ChatGPTCredential }>()
+
+/** The store could not keep a refreshed sign-in, which is used all the same. */
+function warnUnsaved(error: unknown): void {
+  console.warn('Could not save the refreshed ChatGPT sign-in:', error)
+}
+
 const REFUSED_STATUSES = new Set([400, 401, 403])
 /** Codes that say the refresh token itself is spent, expired, or revoked. */
 const REFUSED_CODES = new Set([
@@ -81,10 +94,18 @@ async function refreshAndSave(
     // Only a refused refresh ends the sign-in; a busy or failing auth server leaves it valid.
     throw refusesSignIn(error) ? new ChatGPTSignInExpiredError() : error
   }
-  // The old refresh token is spent either way, so a failed save still uses the new pair.
-  await save?.(refreshed).catch((error: unknown) => {
-    console.warn('Could not save the refreshed ChatGPT sign-in:', error)
-  })
+  // The old refresh token is spent either way, so a failed save still uses the new pair, which
+  // is kept for the store that could not take it.
+  const kept = await save?.(refreshed).then(
+    () => true,
+    (error: unknown) => {
+      warnUnsaved(error)
+      return false
+    }
+  )
+  if (kept === false) {
+    refreshedSignIns.set(credential.accountId, { spent: credential.refresh, credential: refreshed })
+  }
   return refreshed
 }
 
@@ -156,6 +177,16 @@ export function createCodexFetch(options: CodexFetchOptions): FetchFunction {
     if (stored && stored.refresh !== credential.refresh && isFresh(stored)) {
       credential = stored
       return
+    }
+    // The store still holds the pair a refresh already spent, as it could not keep the new one:
+    // the pair made for it is used while it is fresh, and is what the next refresh spends after.
+    const refreshed = refreshedSignIns.get(credential.accountId)
+    if (stored?.refresh === credential.refresh && refreshed?.spent === credential.refresh) {
+      credential = refreshed.credential
+      if (isFresh(credential)) {
+        await options.save?.(credential).catch(warnUnsaved)
+        return
+      }
     }
     const token = credential.refresh
     let pending = pendingRefreshes.get(token)
