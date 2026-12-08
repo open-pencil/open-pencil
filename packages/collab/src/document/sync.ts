@@ -268,7 +268,7 @@ export function bindDocumentSync({
     sent = structuredClone(next)
     receiving = true
     try {
-      apply(next)
+      editor.graph.runOutsideEdits(() => apply(next))
     } finally {
       receiving = false
     }

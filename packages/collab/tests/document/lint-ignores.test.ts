@@ -72,4 +72,22 @@ describe('design check ignores in a room', () => {
     expect(ignoresOf(first.graph)).toEqual([contrast, textSize])
     expect(ignoresOf(second.graph)).toEqual([contrast, textSize])
   })
+
+  test('a peer ignore arrives outside any edit in progress', () => {
+    const first = peer()
+    const second = peer()
+    const arrivedOutsideEdits: boolean[] = []
+    second.graph.onNodeEvents({
+      updated: (id) => {
+        if (id === second.graph.rootId) {
+          arrivedOutsideEdits.push(second.graph.isWritingOutsideEdits)
+        }
+      }
+    })
+
+    ignore(first.graph, { nodeId: '0:2', ruleId: 'color-contrast' })
+    Y.applyUpdate(second.ydoc, Y.encodeStateAsUpdate(first.ydoc))
+
+    expect(arrivedOutsideEdits).toEqual([true])
+  })
 })
