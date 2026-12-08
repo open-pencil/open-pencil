@@ -12,8 +12,8 @@ import { exposeInstanceSwap } from '#core/figma-api/components'
 import { graphOf } from '#core/figma-api/graph'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api/index'
 import { writeVariableValue } from '#core/figma-api/variables'
-import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
 import { fontManager } from '#core/text/font/manager'
+import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
 import { readMarkdown } from '#core/text/markdown'
 
 import {
