@@ -268,23 +268,27 @@ describe('ChatGPT image generator', () => {
     const token = createDeferred<Response>()
     const saved = createDeferred<undefined>()
     const expired = serializeChatGPTCredential(credential({ expires: Date.now() - 1_000 }))
-    const late = await failure(
-      chatGPTImageGenerator(
-        {
-          load: async () => expired,
-          save: async () => {
-            saved.resolve(undefined)
-          }
-        },
-        { deadlineMs: 20, fetch: () => token.promise }
-      ).generate(REQUEST)
-    )
-    expect(isDeadline(late)).toBe(true)
-
-    token.resolve(
-      tokenResponse({ access_token: accessToken, refresh_token: 'refresh-2', expires_in: 3600 })
-    )
-    await saved.promise
+    try {
+      const late = await failure(
+        chatGPTImageGenerator(
+          {
+            load: async () => expired,
+            save: async () => {
+              saved.resolve(undefined)
+            }
+          },
+          { deadlineMs: 20, fetch: () => token.promise }
+        ).generate(REQUEST)
+      )
+      expect(isDeadline(late)).toBe(true)
+    } finally {
+      // The refresh outlives the call: let it finish, so it keeps its tokens and no later call
+      // joins a refresh that never answers.
+      token.resolve(
+        tokenResponse({ access_token: accessToken, refresh_token: 'refresh-2', expires_in: 3600 })
+      )
+      await saved.promise
+    }
   })
 
   test('saves a sign-in the request refreshed', async () => {
