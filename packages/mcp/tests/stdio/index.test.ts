@@ -459,36 +459,42 @@ describe('MCP stdio session the server gave up', () => {
   const dir = join(tmpdir(), `openpencil-test-stdio-idle-${process.pid}`)
 
   test('opens another session and answers the request', async () => {
-    if (isUnix) await mkdir(dir, { recursive: true })
-    const handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: isUnix ? join(dir, 'mcp.sock') : null,
-      authToken: AUTH_TOKEN,
-      enableEval: false,
-      mcpRoot: null,
-      sessionIdleTimeoutMs: IDLE_MS
-    })
-    const browser = await connectMockBrowser(
-      expectDefined(handle.httpPort, 'port'),
-      new SceneGraph(),
-      AUTH_TOKEN
-    )
-    const { client, transport } = await createStdioClient(handle.socketPath ?? '', AUTH_TOKEN)
+    let handle: ServerHandle | undefined
+    let browser: MockBrowser | undefined
+    let stdio: Awaited<ReturnType<typeof createStdioClient>> | undefined
     try {
+      if (isUnix) await mkdir(dir, { recursive: true })
+      handle = await startServer({
+        httpPort: 0,
+        withTcp: true,
+        socketPath: isUnix ? join(dir, 'mcp.sock') : null,
+        authToken: AUTH_TOKEN,
+        enableEval: false,
+        mcpRoot: null,
+        sessionIdleTimeoutMs: IDLE_MS
+      })
+      const app = await connectMockBrowser(
+        expectDefined(handle.httpPort, 'port'),
+        new SceneGraph(),
+        AUTH_TOKEN
+      )
+      browser = app
+      stdio = await createStdioClient(handle.socketPath ?? '', AUTH_TOKEN)
+      const { client } = stdio
       const before = await client.listTools()
       await Bun.sleep(IDLE_MS * 4)
       const opened = () =>
-        browser.requests.filter((request) => request.command === 'agent_session_opened').length
+        app.requests.filter((request) => request.command === 'agent_session_opened').length
       expect((await client.listTools()).tools.length).toBe(before.tools.length)
       expect(opened()).toBe(2)
       // The replacement serves later requests as the first session did.
       expect((await client.listTools()).tools.length).toBe(before.tools.length)
     } finally {
-      await client.close().catch(() => undefined)
-      await transport.close().catch(() => undefined)
-      browser.close()
-      await handle.close().catch(() => undefined)
+      // Each is closed if it was reached, whichever step failed.
+      await stdio?.client.close().catch(() => undefined)
+      await stdio?.transport.close().catch(() => undefined)
+      browser?.close()
+      await handle?.close().catch(() => undefined)
       await rm(dir, { recursive: true, force: true })
     }
   }, 15000)
