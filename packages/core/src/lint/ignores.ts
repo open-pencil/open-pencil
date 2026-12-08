@@ -2,16 +2,13 @@ import { partition, uniqBy } from 'es-toolkit'
 
 import type { LintIgnore, SceneGraph } from '@open-pencil/scene-graph'
 import {
+  lintIgnoreKey,
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
   withPluginData
 } from '@open-pencil/scene-graph/plugin-data'
 
 const { lintIgnores } = OPEN_PENCIL_PLUGIN_DATA
-
-export function lintIgnoreKey({ nodeId, ruleId }: LintIgnore): string {
-  return `${ruleId}:${nodeId}`
-}
 
 export function readLintIgnores(graph: SceneGraph): LintIgnore[] {
   return readPluginData(graph.getNode(graph.rootId)?.pluginData, lintIgnores) ?? []

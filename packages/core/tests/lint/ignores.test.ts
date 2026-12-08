@@ -66,6 +66,24 @@ describe('lint ignores', () => {
     expect(shown.map(({ message }) => message)).toEqual(['second', 'third'])
   })
 
+  test('tell a rule and layer apart when either holds a colon', () => {
+    const onPrefixedRule = { nodeId: '2', ruleId: 'sample-rule:0', message: 'first' }
+    const onColonLayer = { nodeId: '0:2', ruleId: 'sample-rule', message: 'second' }
+
+    const [ignored, shown] = partitionIgnoredFindings(
+      [onPrefixedRule, onColonLayer],
+      [{ nodeId: '0:2', ruleId: 'sample-rule' }]
+    )
+    expect(ignored.map(({ message }) => message)).toEqual(['second'])
+    expect(shown.map(({ message }) => message)).toEqual(['first'])
+
+    const both = [
+      { nodeId: '2', ruleId: 'sample-rule:0' },
+      { nodeId: '0:2', ruleId: 'sample-rule' }
+    ]
+    expect(nextLintIgnores([], both, true)).toEqual(both)
+  })
+
   test('add and remove without duplicates, keeping ignores on layers not loaded', () => {
     const contrast = { nodeId: 'shown', ruleId: 'color-contrast' }
     const unloaded = { nodeId: 'unloaded', ruleId: 'color-contrast' }

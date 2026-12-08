@@ -15,6 +15,7 @@ import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 import { commentThreadsSchema } from '@open-pencil/scene-graph/comments'
 import {
   isPluginDataEntry,
+  lintIgnoreKey,
   lintIgnoreSchema,
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
@@ -85,7 +86,6 @@ type DocumentNodeData = {
 }
 
 const entryId = (pluginId: string, key: string) => JSON.stringify([pluginId, key])
-const ignoreId = ({ nodeId, ruleId }: LintIgnore) => JSON.stringify([ruleId, nodeId])
 
 function threadRecord(thread: CommentThread): ThreadRecord {
   return { ...thread, replies: keyBy(thread.replies, (reply) => reply.id) }
@@ -121,7 +121,7 @@ function documentNodeData(pluginData: readonly PluginDataEntry[]): DocumentNodeD
   return {
     entries,
     threads: new Map(threads.map((thread) => [thread.id, threadRecord(thread)])),
-    ignores: new Map(ignores.map((ignore) => [ignoreId(ignore), ignore]))
+    ignores: new Map(ignores.map((ignore) => [lintIgnoreKey(ignore), ignore]))
   }
 }
 
@@ -144,7 +144,7 @@ function pluginDataOf(data: DocumentData): PluginDataEntry[] {
     .flatMap(({ pluginId, key, values }) => values.map((value) => ({ pluginId, key, value })))
   const threads = [...data.threads.values()].flatMap((record) => readThread(record) ?? [])
   const ignores = [...data.ignores.values()].toSorted((first, second) =>
-    compareCodeUnits(ignoreId(first), ignoreId(second))
+    compareCodeUnits(lintIgnoreKey(first), lintIgnoreKey(second))
   )
   const withThreads = withPluginData(entries, comments, threads.length > 0 ? threads : undefined)
   return withPluginData(withThreads, lintIgnores, ignores.length > 0 ? ignores : undefined)

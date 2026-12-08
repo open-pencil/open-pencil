@@ -1,6 +1,7 @@
 import { uniq } from 'es-toolkit'
 
 import type { LintIgnore } from '@open-pencil/scene-graph'
+import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
 
 import type { createClipboardActions } from '#core/editor/clipboard'
 import { recordEdit } from '#core/editor/history/edit'
@@ -8,12 +9,7 @@ import type { createNodeActions } from '#core/editor/nodes/actions'
 import type { createStructureActions } from '#core/editor/structure'
 import type { EditorContext } from '#core/editor/types'
 import { applyLintFixes as applyFixes, type LintFixRequest } from '#core/lint/fixes'
-import {
-  lintIgnoreKey,
-  nextLintIgnores,
-  readLintIgnores,
-  writeLintIgnores
-} from '#core/lint/ignores'
+import { nextLintIgnores, readLintIgnores, writeLintIgnores } from '#core/lint/ignores'
 
 type NodeActions = ReturnType<typeof createNodeActions>
 type StructureActions = ReturnType<typeof createStructureActions>

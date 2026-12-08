@@ -5,13 +5,13 @@ import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { isFigPagePending } from '@open-pencil/core/io/formats/fig'
 import {
   createLinter,
-  lintIgnoreKey,
   partitionIgnoredFindings,
   readLintIgnores,
   type LintConfig,
   type LintFixRequest
 } from '@open-pencil/core/lint'
 import type { LintIgnore } from '@open-pencil/scene-graph'
+import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
 
 import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
 import { appPreferences, type DesignCheckPreset } from '@/app/settings/preferences/store'

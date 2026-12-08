@@ -1,7 +1,7 @@
 import { uniqBy } from 'es-toolkit'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 
-import { lintIgnoreKey } from '@open-pencil/core/lint'
+import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'

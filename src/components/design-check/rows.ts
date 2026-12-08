@@ -1,5 +1,5 @@
-import { lintIgnoreKey } from '@open-pencil/core/lint'
 import type { LintIgnore, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
 
 import {
   issueAction,
