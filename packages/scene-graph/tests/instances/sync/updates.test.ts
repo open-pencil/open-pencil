@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   copiedComponentLayerId,
   setInstanceOverride
@@ -309,4 +310,24 @@ describe('instance sync', () => {
     expect(updated).toContain(copy.id)
     expect(updated).toContain(instance.id)
   })
+})
+
+test('a frame in an instance follows the auto layout version of its component', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { width: 100, height: 40 })
+  const row = graph.createNode('FRAME', component.id, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding: true
+  })
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  const copy = () => must(graph.getChildren(instance.id)[0], 'copy')
+  expect(copy().shrinksPastPadding).toBe(true)
+
+  graph.updateNode(copy().id, { shrinksPastPadding: true })
+  recordInstanceOverride(graph, copy().id, ['shrinksPastPadding'])
+  graph.updateNode(row.id, { shrinksPastPadding: false })
+  graph.syncInstances(component.id)
+
+  expect(copy().shrinksPastPadding).toBe(false)
 })

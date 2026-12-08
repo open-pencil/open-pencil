@@ -132,6 +132,25 @@ describe('paste properties', () => {
     expect(fillOf(editor, target.id)).toEqual(RED.color)
   })
 
+  test('a frame keeps its own auto layout version when it takes another frame’s layout', async () => {
+    const { editor, pageId } = setup()
+    const legacy = editor.graph.createNode('FRAME', pageId, {
+      layoutMode: 'HORIZONTAL',
+      paddingLeft: 9,
+      shrinksPastPadding: true
+    })
+    const current = editor.graph.createNode('FRAME', pageId, { width: 120, height: 90 })
+    const { snapshot } = await copyProperties(editor, [legacy.id])
+    editor.select([current.id])
+    await editor.pastePropertiesFromSnapshot(snapshot)
+    const pasted = getNodeOrThrow(editor.graph, current.id)
+    expect([pasted.layoutMode, pasted.paddingLeft, pasted.shrinksPastPadding]).toEqual([
+      'HORIZONTAL',
+      9,
+      false
+    ])
+  })
+
   test('variable bindings of the pasted fields replace the target’s and keep the rest', async () => {
     const { editor, source, target } = setup()
     const tokens = editor.graph.createCollection('Tokens')

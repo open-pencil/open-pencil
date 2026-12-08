@@ -41,6 +41,7 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'verticalConstraint',
   'layoutPositioning',
   'counterAxisAlignContent',
+  'shrinksPastPadding',
   'isMask',
   'maskType',
   'maskIsOutline',
