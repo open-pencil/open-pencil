@@ -17,7 +17,6 @@ import {
 } from '../strokes'
 import type { SceneNode } from '../types'
 import {
-  boundSizeGeometry,
   resolvedNumericBindings,
   resolvedRunBindings,
   resolvesToNumber,
@@ -28,6 +27,7 @@ import {
   copyAppliedBoundPaints,
   keepCopyBoundPaints
 } from '../variables/paints'
+import { boundSizeGeometry } from '../variables/size'
 import {
   createStyleBindingLookup,
   effectiveBoundVariables,
