@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { materializeDocument } from '@open-pencil/fig'
-import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 beforeAll(async () => {
   await initCodec()
@@ -89,38 +89,34 @@ describe('strokes included in layout through a .fig archive', () => {
   })
 })
 
-function id(localID: number): GUID {
-  return { sessionID: 1, localID }
-}
-
 function cardWithExcludedCopy(): SceneGraph {
-  const document = { sessionID: 0, localID: 0 }
-  const page = { sessionID: 0, localID: 1 }
-  const records: NodeChange[] = [
+  const document = guid(0, 0)
+  const page = guid(1, 0)
+  const records = [
     { guid: document, type: 'DOCUMENT', name: 'Document' },
     { guid: page, parentIndex: { guid: document, position: '!' }, type: 'CANVAS', name: 'Page' },
-    { guid: id(1), parentIndex: { guid: page, position: '!' }, type: 'SYMBOL', name: 'Card' },
+    { guid: guid(1), parentIndex: { guid: page, position: '!' }, type: 'SYMBOL', name: 'Card' },
     {
-      guid: id(2),
-      parentIndex: { guid: id(1), position: '!' },
+      guid: guid(2),
+      parentIndex: { guid: guid(1), position: '!' },
       type: 'FRAME',
       name: 'Body',
-      overrideKey: id(2),
+      overrideKey: guid(2),
       stackMode: 'VERTICAL',
       bordersTakeSpace: true
     },
     {
-      guid: id(3),
+      guid: guid(3),
       parentIndex: { guid: page, position: '"' },
       type: 'INSTANCE',
       name: 'Card copy',
       symbolData: {
-        symbolID: id(1),
-        symbolOverrides: [{ guidPath: { guids: [id(2)] }, bordersTakeSpace: false }]
+        symbolID: guid(1),
+        symbolOverrides: [{ guidPath: { guids: [guid(2)] }, bordersTakeSpace: false }]
       }
     }
   ]
-  return materializeDocument(records).graph
+  return materializeDocument(records as NodeChange[]).graph
 }
 
 function copiedBody(graph: SceneGraph): SceneNode {
