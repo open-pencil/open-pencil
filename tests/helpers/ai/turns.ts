@@ -78,7 +78,9 @@ export function useTurnTestEditor() {
     submission(
       chat: ChatInstance,
       ensureChat: () => Promise<ChatInstance | null> = async () => chat,
-      active = shallowRef<ChatInstance | null>(chat)
+      active = shallowRef<ChatInstance | null>(chat),
+      /** The history's save after the snapshot; done at once by default. */
+      save: () => Promise<void> = () => Promise.resolve()
     ) {
       const { store, scope } = current()
       // The document's chat keeps the marks, which the panel's submission does not.
@@ -109,7 +111,7 @@ export function useTurnTestEditor() {
         // cannot be cloned throws here instead of becoming a rejected promise.
         flush: () => {
           snapshotMessages(chat.messages)
-          return Promise.resolve()
+          return save()
         }
       })
     }

@@ -93,14 +93,14 @@ function approvalChat(nodeId: string, approvals = ['approval']) {
 }
 
 /** A reopened conversation waiting on `approvals`, whose chat is made only once something asks. */
-async function reopened(approvals?: string[]) {
+async function reopened(approvals?: string[], save?: () => Promise<void>) {
   const card = editor.newCard()
   const chat = approvalChat(card.id, approvals)
   await chat.sendMessage({ text: 'Find it' })
   endRun(editor.store)
   const made = Promise.withResolvers<ChatInstance | null>()
   const current = shallowRef<ChatInstance | null>(null)
-  const actions = editor.submission(chat, () => made.promise, current)
+  const actions = editor.submission(chat, () => made.promise, current, save)
   return { card, chat, actions, current, make: () => made.resolve(chat) }
 }
 
@@ -171,6 +171,23 @@ test('shows answers as on their way until each is done', async () => {
   make()
   await answer
   expect(actions.answering.value).toBe(false)
+})
+
+test('an answer is done once the reply went on, while the conversation still saves', async () => {
+  const saving = Promise.withResolvers<undefined>()
+  const saved = Promise.withResolvers<undefined>()
+  const { chat, actions, make } = await reopened(undefined, () => {
+    saving.resolve(undefined)
+    return saved.promise
+  })
+  const answer = actions.answer('approval', true)
+  make()
+  await saving.promise
+  // A message sent now is free to compact the conversation first.
+  expect(chat.continued).toBe(1)
+  expect(actions.answering.value).toBe(false)
+  saved.resolve(undefined)
+  await answer
 })
 
 test('a newer operation drops answers not given yet', async () => {

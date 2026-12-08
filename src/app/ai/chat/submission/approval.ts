@@ -51,11 +51,6 @@ async function answerToolCall(
     await continueTurn(chat, () => chat.sendMessage().catch(() => undefined))
   } catch (error) {
     reportSubmissionError(options, error)
-  } finally {
-    // In the chain, so a save that throws at once cannot reject the queue and stop later answers.
-    await Promise.resolve()
-      .then(() => options.flush?.())
-      .catch(() => undefined)
   }
 }
 
@@ -82,7 +77,11 @@ export function createToolCallAnswers(
     answering.value++
     queue = queue
       .then(() => answerToolCall(options, continueTurn, { approvalId, approved }, current))
+      // Done once the reply went on: a message sent while the conversation saves compacts first.
       .finally(() => answering.value--)
+      // In the chain, so a save that throws at once cannot reject the queue and stop later answers.
+      .then(() => options.flush?.())
+      .catch(() => undefined)
     await queue
   }
   return { answer, answering: computed(() => answering.value > 0) }
