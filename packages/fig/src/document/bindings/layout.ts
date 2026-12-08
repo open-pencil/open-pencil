@@ -21,7 +21,7 @@ function sameSize(before: number, after: number | undefined): boolean {
 function resizeWithConstraints(graph: SceneGraph, node: SceneNode, updates: Partial<SceneNode>) {
   const before = { width: node.width, height: node.height }
   const unchanged = sameSize(before.width, updates.width) && sameSize(before.height, updates.height)
-  if (unchanged || before.width <= 0 || before.height <= 0) {
+  if (unchanged) {
     graph.updateNode(node.id, updates)
     return
   }
