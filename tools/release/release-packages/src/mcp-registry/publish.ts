@@ -74,7 +74,7 @@ export async function withRetries<T>(
     } catch (error) {
       if (attempt + 1 >= attempts) throw error
       console.log(`Attempt ${attempt + 1} failed; trying again`)
-      await wait(Math.min(backoffDelay(attempt, BACKOFF.retry), left))
+      await wait(backoffDelay(attempt, BACKOFF.retry))
     }
   }
 }
