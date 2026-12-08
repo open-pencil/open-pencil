@@ -412,12 +412,14 @@ function followCopy(swap: Swap, match: MatchedCopy): void {
   const { compChild: layer, instChild: copy } = match
   const swapped = isSwappedCopy(swap, copy)
   const previous = sourceLayer(swap, copy)
-  const source = swapSourceKeepingModes(swap.owners, copy, previous, {
-    layer,
-    protectedField: copyProtection(swap, copy, previous)
-  })
+  const source = swapSourceKeepingModes(
+    swap.owners,
+    copy,
+    previous,
+    copyProtection(swap, copy, previous)
+  )
   const linkedLayerId = linkCopy(swap, copy, layer, swapped)
-  syncCopy(swap.graph, { ...match, compChild: source.layer }, source.protectedField, linkedLayerId)
+  syncCopy(swap.graph, match, source.protectedField, { linkedLayerId, keepModes: source.keepModes })
   if (previous !== layer) {
     followReplacedLayerFields(swap.graph, copy, layer)
   }

@@ -107,23 +107,25 @@ function collectionsKeptThroughSwap(
 }
 
 export interface SwapSource {
-  layer: SceneNode
   protectedField: (field: string) => boolean
+  keepModes?: (source: SceneNode) => SceneNode
 }
 
 export function swapSourceKeepingModes(
   owners: readonly SceneNode[],
   copy: SceneNode,
   previous: SceneNode | undefined,
-  { layer, protectedField }: SwapSource
+  protectedField: (field: string) => boolean
 ): SwapSource {
   const kept = collectionsKeptThroughSwap(owners, copy, previous)
   if (!kept) {
-    return { layer, protectedField }
+    return { protectedField }
   }
-  const variableModes = { ...omit(layer.variableModes, kept), ...pick(copy.variableModes, kept) }
   return {
-    layer: { ...layer, variableModes },
-    protectedField: (field) => field !== 'variableModes' && protectedField(field)
+    protectedField: (field) => field !== 'variableModes' && protectedField(field),
+    keepModes: (source) => ({
+      ...source,
+      variableModes: { ...omit(source.variableModes, kept), ...pick(copy.variableModes, kept) }
+    })
   }
 }

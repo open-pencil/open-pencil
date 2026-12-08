@@ -233,6 +233,17 @@ describe('a nested copy an outer swap relinks to the new variant’s layer', () 
     expect(expectDefined(copy().fills[0]).color).toEqual(GREEN)
   })
 
+  test('keeps a mode the user picked on a chip they swapped', () => {
+    const { graph, outer, wide, otherChip, copy, pickMode, sizes, large } = cardVariantsWithChips()
+    graph.swapInstanceComponent(copy().id, otherChip.id)
+    pickMode(sizes, large)
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(instanceMainComponent(graph, copy())?.id).toBe(otherChip.id)
+    expect(copy().variableModes).toEqual({ [sizes]: large })
+  })
+
   test('takes the new layer’s modes next to one the user picked', () => {
     const { graph, outer, wide, copy, pickMode, sizes, large, theme, dark } =
       cardVariantsWithChips()
