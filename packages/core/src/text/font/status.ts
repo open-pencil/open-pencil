@@ -244,7 +244,8 @@ function drawnFaceStatus(use: MutableFontFaceUse, manager: FontManager): Documen
 export function documentFontStatus(
   graph: SceneGraph,
   rootIds: string | readonly string[],
-  manager: FontManager = fontManager
+  manager: FontManager = fontManager,
+  editingTextId: string | null = null
 ): DocumentFontStatus {
-  return new DocumentFontUses(graph, rootIds).status(manager)
+  return new DocumentFontUses(graph, rootIds).status(manager, 'en', editingTextId)
 }
