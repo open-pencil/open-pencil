@@ -20,7 +20,9 @@ export const getFontStatus = defineTool({
   description:
     'Report whether fonts used on the current page are faithfully available. Returns requested ' +
     'faces, their loaded source, active substitutions, why an installed face could not be ' +
-    'loaded, and affected nodes.',
+    'loaded, and affected nodes. A missing face whose texts all still draw from the glyph ' +
+    'outlines saved in the file has status saved-glyphs: it looks as saved until an edit lays ' +
+    'the text out again in substituteFamily.',
   execution: { kind: 'async', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({

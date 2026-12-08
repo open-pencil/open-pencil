@@ -49,7 +49,7 @@ export function useDocumentFontStatus() {
   const { locale } = useLocale()
   const status = computed(() => {
     void revision.value
-    return uses.status(fontManager, locale.value)
+    return uses.status(fontManager, locale.value, editor.state.editingTextId)
   })
 
   async function retry() {

@@ -15,7 +15,7 @@ const SAVED_ONLY_FONT = 'Unavailable Visual Test Face'
  * show or go as the scene's fonts say, then puts the view back.
  */
 async function canvasAtOrigin(missingFace: boolean) {
-  const notice = editor.page.getByRole('button', { name: /unavailable or substituted/ })
+  const notice = editor.page.getByTestId('font-status-toggle')
   await expect(notice).toHaveCount(missingFace ? 1 : 0)
   await editor.canvas.setView({ panX: 0, panY: 0, zoom: 1 })
   await waitForSettledScene(editor.page)
