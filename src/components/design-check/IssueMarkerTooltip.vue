@@ -69,7 +69,9 @@ const singleNode = computed(() =>
 const singleNodeLocation = computed(() => locationLabel(singleNode.value?.id))
 
 function locationLabel(nodeId: string | undefined): string | null {
-  return nodeId ? layerLocationLabel(nodeId, { graph: graphAsItIsNow(), messages: messages.value }) : null
+  return nodeId
+    ? layerLocationLabel(nodeId, { graph: graphAsItIsNow(), messages: messages.value })
+    : null
 }
 
 function graphAsItIsNow() {

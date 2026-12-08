@@ -527,9 +527,7 @@ test('A finding can be ignored from its row and restored from the ignored list',
   const ignored = panel.getByTestId('design-check-ignored')
   await ignored.getByRole('button', { name: 'Ignored: 1' }).click()
   const ignoredRow = ignored.getByRole('listitem').filter({
-    has: editor.page.locator(
-      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"]`
-    )
+    has: editor.page.locator(`[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"]`)
   })
   await expect(ignoredRow).toHaveCount(1)
 
