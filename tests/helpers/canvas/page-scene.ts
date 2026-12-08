@@ -59,12 +59,16 @@ export async function waitForSettledScene(page: Page) {
  * moves the canvas, and the view pans to keep the drawing in place on screen, so the shot waits for
  * the notice to show or go as the scene's fonts say, then puts the view back.
  */
-export async function canvasAtOrigin(canvas: CanvasHelper, missingFace: boolean) {
+export async function canvasAtOrigin(
+  canvas: CanvasHelper,
+  missingFace: boolean,
+  size?: { width: number; height: number }
+) {
   const notice = canvas.page.getByRole('button', { name: /unavailable or substituted/ })
   await expect(notice).toHaveCount(missingFace ? 1 : 0)
   await canvas.setView({ panX: 0, panY: 0, zoom: 1 })
   await waitForSettledScene(canvas.page)
-  return canvas.screenshotCanvasRegion()
+  return canvas.screenshotCanvasRegion(size?.width, size?.height)
 }
 
 function sceneSettledInPage(): boolean {

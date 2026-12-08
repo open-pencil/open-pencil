@@ -5,14 +5,23 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import { canvasAtOrigin } from '#tests/helpers/canvas/page-scene'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
+/** The corner of the canvas around the text, so the glyphs are much of the shot. */
+const TEXT_REGION = { width: 680, height: 280 }
+/** Missing glyphs change a few percent of the shot, and the default 1% would let half go. */
+const GLYPHS_TOLERANCE = { maxDiffPixelRatio: 0.002 }
+
 /**
- * The canvas once the missing-face notice has shown or gone: the baked glyphs draw the text as
- * saved, and live text in a substitute face brings the notice.
+ * The canvas once the missing-face notice has shown or gone. With a substitute face loaded, the
+ * text draws in it rather than from the baked picture, before an edit and after one, and edited
+ * text brings the notice.
  */
 async function expectCanvas(canvas: CanvasHelper, name: string, substituted: boolean) {
   await canvas.waitForRender()
   canvas.assertNoErrors()
-  expect(await canvasAtOrigin(canvas, substituted)).toMatchSnapshot(`${name}.png`)
+  expect(await canvasAtOrigin(canvas, substituted, TEXT_REGION)).toMatchSnapshot(
+    `${name}.png`,
+    GLYPHS_TOLERANCE
+  )
 }
 
 test('first edit replaces baked missing-font glyphs with visible live substitution', async ({
