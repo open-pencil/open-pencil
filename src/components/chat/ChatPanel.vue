@@ -67,7 +67,14 @@ const ai = useMessages('ai')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
-const compaction = useChatCompaction({ chat, ensureChat, flush: history.flush, compactAgent })
+const compaction = useChatCompaction({
+  chat,
+  ensureChat,
+  flush: history.flush,
+  compactAgent,
+  // An answer to a tool call sends the reply on, which a summary written meanwhile would miss.
+  held: () => submission.answering.value
+})
 const review = useChatReview({
   chat,
   ensureChat,

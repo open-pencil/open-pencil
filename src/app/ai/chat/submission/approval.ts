@@ -1,5 +1,5 @@
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
-import { markRaw, type Ref } from 'vue'
+import { computed, markRaw, ref, type Ref } from 'vue'
 
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
 import type { ChatInstance } from '@/app/ai/chat/submission/types'
@@ -14,10 +14,14 @@ interface ApprovalOptions extends SubmissionErrorOptions {
 
 type ContinueTurn = (chat: ChatInstance, send: () => Promise<void>) => Promise<void>
 
-/** The submission's operations: the newest one's number, and a new one started. */
+/**
+ * The submission's operations: the newest one's number, a new one started, and whether a message
+ * is on its way, which goes first and whose reply passes the waiting calls over.
+ */
 interface Operations {
   latest(): number
   start(): number
+  busy(): boolean
 }
 
 const isBusy = (chat: ChatInstance | null) =>
@@ -48,7 +52,10 @@ async function answerToolCall(
   } catch (error) {
     reportSubmissionError(options, error)
   } finally {
-    await options.flush?.().catch(() => undefined)
+    // In the chain, so a save that throws at once cannot reject the queue and stop later answers.
+    await Promise.resolve()
+      .then(() => options.flush?.())
+      .catch(() => undefined)
   }
 }
 
@@ -63,16 +70,20 @@ export function createToolCallAnswers(
   operations: Operations
 ) {
   let queue = Promise.resolve()
-  let answering: number | null = null
-  return (approvalId: string, approved: boolean): Promise<void> => {
-    // An answer never takes over from a reply on its way.
-    if (isBusy(options.chat.value)) return queue
-    if (answering !== operations.latest()) answering = operations.start()
-    const version = answering
+  let shared: number | null = null
+  /** How many answers are given and not done yet; a compaction waits until none are. */
+  const answering = ref(0)
+  async function answer(approvalId: string, approved: boolean): Promise<void> {
+    // An answer never takes over from a message or reply on its way.
+    if (operations.busy() || isBusy(options.chat.value)) return
+    if (shared !== operations.latest()) shared = operations.start()
+    const version = shared
     const current = () => version === operations.latest()
-    queue = queue.then(() =>
-      answerToolCall(options, continueTurn, { approvalId, approved }, current)
-    )
-    return queue
+    answering.value++
+    queue = queue
+      .then(() => answerToolCall(options, continueTurn, { approvalId, approved }, current))
+      .finally(() => answering.value--)
+    await queue
   }
+  return { answer, answering: computed(() => answering.value > 0) }
 }

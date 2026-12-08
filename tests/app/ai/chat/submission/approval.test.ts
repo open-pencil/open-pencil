@@ -149,6 +149,30 @@ test('answers to two waiting calls, given while the chat is made, both count', a
   expect(width(card.id)).toBe(300)
 })
 
+test('an answer whose save fails leaves later answers to go through', async () => {
+  const { card, chat, actions, make } = await reopened(['first', 'second'])
+  // Something that cannot be saved, so every save of the conversation throws at once.
+  const [request, ...rest] = chat.messages
+  chat.messages = [{ ...expectDefined(request), metadata: { unsaved: () => undefined } }, ...rest]
+  make()
+  await actions.answer('first', true).catch(() => undefined)
+  await actions.answer('second', true).catch(() => undefined)
+  expect(answered(chat)).toEqual([
+    { id: 'first', approved: true },
+    { id: 'second', approved: true }
+  ])
+  expect(width(card.id)).toBe(300)
+})
+
+test('shows answers as on their way until each is done', async () => {
+  const { actions, make } = await reopened()
+  const answer = actions.answer('approval', true)
+  expect(actions.answering.value).toBe(true)
+  make()
+  await answer
+  expect(actions.answering.value).toBe(false)
+})
+
 test('a newer operation drops answers not given yet', async () => {
   const { card, chat, actions, make } = await reopened()
   const answer = actions.answer('approval', true)

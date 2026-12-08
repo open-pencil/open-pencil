@@ -229,14 +229,12 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
-  const answerToolCall = createToolCallAnswers(options, continueTurn, {
+  /** Answers tool calls the last reply waits on, unless a newer operation takes over meanwhile. */
+  const toolCalls = createToolCallAnswers(options, continueTurn, {
     latest: () => operationVersion,
-    start: () => ++operationVersion
+    start: () => ++operationVersion,
+    busy: () => isPreparingAttachments.value || sending.value !== null
   })
-  /** Answers a tool call the last reply waits on, unless a newer operation takes over meanwhile. */
-  async function answer(approvalId: string, approved: boolean): Promise<void> {
-    if (!isPreparingAttachments.value && !sending.value) await answerToolCall(approvalId, approved)
-  }
 
   function cancel(): void {
     operationVersion += 1
@@ -252,7 +250,8 @@ export function useChatSubmission(options: SubmissionOptions) {
     submit,
     regenerate,
     resend,
-    answer,
+    answer: toolCalls.answer,
+    answering: toolCalls.answering,
     revert: turnAction(revertTurn),
     restore: turnAction(restoreTurn)
   }
