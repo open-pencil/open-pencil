@@ -14,6 +14,8 @@ import AppPicker from '@/components/ui/select/AppPicker.vue'
 import type { AppPickerItem } from '@/components/ui/select/AppPicker.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
+import PhotoCredit from './PhotoCredit.vue'
+
 /**
  * Searches Unsplash or Pexels and hands back the photo picked, crediting each as the services
  * ask. Without the chosen service's key it asks for one in place of the results.
@@ -72,11 +74,6 @@ const emptyLabel = computed(() => {
 function openKeySettings() {
   open.value = false
   openSettingsDialog('services')
-}
-
-/** Both services ask for the credit to link to the photographer's page with the service. */
-function photographerURL(id: string) {
-  return search.find(id)?.photographerURL ?? serviceInfo.value?.siteURL ?? ''
 }
 
 function pick(id: string) {
@@ -147,9 +144,9 @@ function pick(id: string) {
     </template>
     <template v-if="hasKey" #footer="{ highlighted }">
       <p class="flex h-5 items-center gap-1 truncate px-1 text-2xs text-muted">
-        <SettingsLink v-if="highlighted" :href="photographerURL(highlighted.value)">{{
-          highlighted.label
-        }}</SettingsLink>
+        <span v-if="highlighted" class="truncate">
+          <PhotoCredit :photo="search.find(highlighted.value)" :service="service" />
+        </span>
         <SettingsLink v-else-if="serviceInfo" :href="serviceInfo.siteURL">{{
           serviceName
         }}</SettingsLink>

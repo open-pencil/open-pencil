@@ -12,6 +12,7 @@ import {
   toolSource,
   toolDisplayName,
   toolSummary,
+  toolPhotoCredits,
   toolWebResults,
   type ChatMessagePart,
   type ToolCallPart
@@ -157,6 +158,45 @@ describe('tool call display', () => {
       output: { content: [{ type: 'text', text: JSON.stringify({ results }) }] }
     })
     expect(toolWebResults(throughMCP)).toEqual(results)
+  })
+
+  test('reads the photos a stock photo search placed, to credit them', () => {
+    const placed = {
+      sourceId: 'abc',
+      photographer: 'Ann Lee',
+      photographerURL: 'https://unsplash.com/@ann?utm_source=openpencil&utm_medium=referral',
+      pageURL: 'https://unsplash.com/photos/abc?utm_source=openpencil&utm_medium=referral',
+      width: 1200,
+      height: 800,
+      provider: 'unsplash'
+    }
+    const output = {
+      applied: 1,
+      failed: 1,
+      provider: 'unsplash',
+      results: [
+        { id: '0:5', photo: placed },
+        { id: '0:6', error: 'Not found' }
+      ]
+    }
+    const search = call({ type: 'tool-search_stock_photos', state: 'output-available', output })
+    expect(toolPhotoCredits(search)).toEqual([placed])
+    // An agent such as Claude Code gets it from OpenPencil's MCP server as JSON text.
+    const throughMCP = call({
+      type: 'tool-mcp__open-pencil__search_stock_photos',
+      state: 'output-available',
+      output: { content: [{ type: 'text', text: JSON.stringify(output) }] }
+    })
+    expect(toolPhotoCredits(throughMCP)).toEqual([placed])
+    const nonePlaced = call({
+      type: 'tool-search_stock_photos',
+      state: 'output-available',
+      output: { ...output, applied: 0, results: [{ id: '0:6', error: 'Not found' }] }
+    })
+    expect(toolPhotoCredits(nonePlaced)).toBeNull()
+    expect(
+      toolPhotoCredits(call({ type: 'tool-get_jsx', state: 'output-available', output }))
+    ).toBeNull()
   })
 
   test('groups consecutive tool calls between other parts', () => {

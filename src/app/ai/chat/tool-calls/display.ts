@@ -1,10 +1,11 @@
 import { getToolName, isToolUIPart } from 'ai'
 import type { UIDataTypes, UIMessagePart, UITools } from 'ai'
-import { isEmptyObject } from 'es-toolkit'
+import { compact, isEmptyObject } from 'es-toolkit'
 import { isValid } from 'js-base64'
 import * as v from 'valibot'
 
 import { searchResponseSchema, type SearchResult } from '@open-pencil/cloud/contract'
+import { stockPhotoOutputSchema, type PhotoResult } from '@open-pencil/core/tools'
 import { isRecord } from '@open-pencil/std/records'
 
 export type ChatMessagePart = UIMessagePart<UIDataTypes, UITools>
@@ -112,22 +113,44 @@ export function toolImage(part: ToolCallPart): string | null {
   return `data:${mimeType};base64,${base64}`
 }
 
-const searchOutputSchema = v.union([
-  searchResponseSchema,
-  // Through OpenPencil's MCP server, as an agent such as Claude Code receives it.
-  v.pipe(
-    v.object({ content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })]) }),
-    v.transform((output) => output.content[0].text),
-    v.parseJson(),
-    searchResponseSchema
-  )
-])
+/**
+ * A tool's output as the editor's own chat gets it, or through OpenPencil's MCP server as JSON
+ * text, as an agent such as Claude Code receives it.
+ */
+function toolOutputSchema<const Schema extends v.GenericSchema>(schema: Schema) {
+  return v.union([
+    schema,
+    v.pipe(
+      v.object({ content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })]) }),
+      v.transform((output) => output.content[0].text),
+      v.parseJson(),
+      schema
+    )
+  ])
+}
+
+const searchOutputSchema = toolOutputSchema(searchResponseSchema)
+const photoOutputSchema = toolOutputSchema(stockPhotoOutputSchema)
 
 /** The pages a `search_web` call found, to show as sources rather than JSON. */
 export function toolWebResults(part: ToolCallPart): SearchResult[] | null {
   if (part.state !== 'output-available' || toolName(part) !== 'search_web') return null
   const found = v.safeParse(searchOutputSchema, part.output)
   return found.success ? found.output.results : null
+}
+
+export type PlacedPhoto = NonNullable<PhotoResult['photo']>
+
+/**
+ * The photos a `search_stock_photos` call placed, to credit as Unsplash's API terms ask of every
+ * photo shown; null for any other call, or one that placed nothing.
+ */
+export function toolPhotoCredits(part: ToolCallPart): PlacedPhoto[] | null {
+  if (part.state !== 'output-available' || toolName(part) !== 'search_stock_photos') return null
+  const found = v.safeParse(photoOutputSchema, part.output)
+  if (!found.success) return null
+  const photos = compact(found.output.results.map((result) => result.photo))
+  return photos.length > 0 ? photos : null
 }
 
 /** Output with large binary payloads elided, for display as JSON. */

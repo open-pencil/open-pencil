@@ -92,6 +92,40 @@ const searched = part({
   }
 })
 
+function placedPhoto(sourceId: string, photographer: string, provider: string) {
+  const referral = provider === 'unsplash' ? '?utm_source=openpencil&utm_medium=referral' : ''
+  const site = provider === 'unsplash' ? 'https://unsplash.com' : 'https://www.pexels.com'
+  return {
+    id: `0:${sourceId}`,
+    photo: {
+      sourceId,
+      photographer,
+      photographerURL: `${site}/@${sourceId}${referral}`,
+      pageURL: `${site}/photos/${sourceId}${referral}`,
+      width: 1600,
+      height: 1067,
+      provider
+    }
+  }
+}
+
+const photographed = part({
+  type: 'tool-search_stock_photos',
+  toolCallId: 'stock-photos',
+  state: 'output-available',
+  input: { requests: '[{"id":"0:5","query":"mountain sunset"},{"id":"0:8","query":"team"}]' },
+  output: {
+    applied: 2,
+    failed: 1,
+    provider: 'unsplash',
+    results: [
+      placedPhoto('ann', 'Ann Lee', 'unsplash'),
+      placedPhoto('kai', 'Kai Nakamura-Okonkwo', 'unsplash'),
+      { id: '0:9', error: 'No photos for "quokka on a skateboard"' }
+    ]
+  }
+})
+
 interface Args {
   parts: ToolCallPart[]
 }
@@ -117,6 +151,7 @@ export const LongRun: Story = {
   args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
 }
 export const WebSearch: Story = { args: { parts: [searched] } }
+export const StockPhotos: Story = { args: { parts: [photographed] } }
 
 function running(index: number): ToolCallPart {
   return part({

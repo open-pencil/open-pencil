@@ -1,0 +1,31 @@
+import * as v from 'valibot'
+
+/**
+ * What became of one request: the photo placed, with the links its credit needs, or why none was.
+ * A schema, since a chat reads it back from a tool's output to show the credits.
+ */
+export const photoResultSchema = v.object({
+  id: v.string(),
+  photo: v.optional(
+    v.object({
+      sourceId: v.string(),
+      photographer: v.string(),
+      photographerURL: v.string(),
+      pageURL: v.string(),
+      width: v.number(),
+      height: v.number(),
+      provider: v.string()
+    })
+  ),
+  error: v.optional(v.string())
+})
+export type PhotoResult = v.InferOutput<typeof photoResultSchema>
+
+/** What `search_stock_photos` answers once it ran, credits included. */
+export const stockPhotoOutputSchema = v.object({
+  applied: v.number(),
+  failed: v.number(),
+  provider: v.string(),
+  results: v.array(photoResultSchema)
+})
+export type StockPhotoOutput = v.InferOutput<typeof stockPhotoOutputSchema>

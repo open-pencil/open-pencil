@@ -89,7 +89,10 @@ describe('applyPhotos', () => {
       expect(result.error).toBeUndefined()
       expect(result.photo).toMatchObject({
         sourceId: 'photo-1',
-        provider: 'test'
+        provider: 'test',
+        photographer: 'Test Photographer',
+        photographerURL: 'https://example.com/photographer',
+        pageURL: 'https://example.com/photo-1'
       })
       expect(calls).toEqual([
         {

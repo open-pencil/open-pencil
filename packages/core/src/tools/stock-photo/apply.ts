@@ -6,24 +6,13 @@ import { storeImage } from '#core/figma-api/images'
 import { imageTarget } from '#core/tools/image-target'
 
 import type { StockPhotoProvider, StockPhotoResult } from './providers'
+import type { PhotoResult } from './schema'
 
 export interface PhotoRequest {
   id: string
   query: string
   index?: number
   orientation?: 'landscape' | 'portrait' | 'square'
-}
-
-export interface PhotoResult {
-  id: string
-  photo?: {
-    sourceId: string
-    photographer: string
-    width: number
-    height: number
-    provider: string
-  }
-  error?: string
 }
 
 type Download = { request: PhotoRequest; photo: StockPhotoResult; bytes: Uint8Array }
@@ -98,6 +87,8 @@ export async function applyPhotos(
       photo: {
         sourceId: photo.sourceId,
         photographer: photo.photographer,
+        photographerURL: photo.photographerURL,
+        pageURL: photo.pageURL,
         width: photo.width,
         height: photo.height,
         provider: provider.name

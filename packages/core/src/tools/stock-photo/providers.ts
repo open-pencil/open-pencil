@@ -178,11 +178,24 @@ function unsplashLink(url: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}${UNSPLASH_REFERRAL}`
 }
 
+/** The width of Unsplash's `regular` size; larger targets get the raw photo resized. */
+const UNSPLASH_REGULAR_WIDTH = 1080
+
+/**
+ * The fixed size that fits `targetDim`, or above `regular` the raw photo resized to it, as
+ * Unsplash's API offers: `full` is the original at full resolution, often many megabytes.
+ */
 function pickUnsplashSize(urls: UnsplashPhoto['urls'], targetDim: number): string {
   if (targetDim <= 200) return urls.thumb
   if (targetDim <= 400) return urls.small
-  if (targetDim <= 1080) return urls.regular
-  return urls.full
+  if (targetDim <= UNSPLASH_REGULAR_WIDTH) return urls.regular
+  const url = new URL(urls.raw)
+  url.searchParams.set('w', String(Math.ceil(targetDim)))
+  // Never past the original, in the same format and quality as Unsplash's own sizes.
+  url.searchParams.set('fit', 'max')
+  url.searchParams.set('fm', 'jpg')
+  url.searchParams.set('q', '80')
+  return url.href
 }
 
 let unsplashAccessKey: CredentialSource = null

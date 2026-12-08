@@ -74,6 +74,45 @@ test('Unsplash results credit the photographer with referral links, and a used p
   expect(requests[1].pathname).toBe('/photos/abc/download')
 })
 
+test("a photo placed larger than Unsplash's regular size is the raw photo resized, not the original", async () => {
+  answer({
+    '/photos': [
+      {
+        id: 'big',
+        width: 6000,
+        height: 4000,
+        urls: {
+          raw: 'https://images.unsplash.com/photo-big?ixid=1&ixlib=rb-4',
+          full: 'f',
+          regular: 'g',
+          small: 's',
+          thumb: 't'
+        },
+        user: { name: 'Ann Lee', links: { html: 'https://unsplash.com/@ann' } },
+        links: {
+          html: 'https://unsplash.com/photos/big',
+          download_location: 'https://api.unsplash.com/photos/big/download'
+        }
+      }
+    ]
+  })
+  setUnsplashAccessKey('key')
+  const provider = getStockPhotoProvider('unsplash')
+  if (!provider) throw new Error('Unsplash was not registered')
+
+  const [photo] = (await provider.browse?.({ perPage: 1, targetDim: 1599.5 })) ?? []
+  const url = new URL(photo.url)
+  expect(url.origin + url.pathname).toBe('https://images.unsplash.com/photo-big')
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    ixid: '1',
+    ixlib: 'rb-4',
+    w: '1600',
+    fit: 'max',
+    fm: 'jpg',
+    q: '80'
+  })
+})
+
 test('a malformed answer fails the search instead of returning half a photo', async () => {
   answer({ '/v1/search': { photos: [{ id: 1, width: 10 }] } })
   setPexelsAPIKey('key')

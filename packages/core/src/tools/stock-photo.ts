@@ -4,8 +4,15 @@ import { defineTool } from './schema'
 import { applyPhotos } from './stock-photo/apply'
 import { getActiveProvider } from './stock-photo/providers'
 import { parsePhotoRequests } from './stock-photo/requests'
+import type { StockPhotoOutput } from './stock-photo/schema'
 
-export { applyPhotos, type PhotoRequest, type PhotoResult } from './stock-photo/apply'
+export { applyPhotos, type PhotoRequest } from './stock-photo/apply'
+export {
+  photoResultSchema,
+  stockPhotoOutputSchema,
+  type PhotoResult,
+  type StockPhotoOutput
+} from './stock-photo/schema'
 export { parsePhotoRequests } from './stock-photo/requests'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo/providers'
 
@@ -40,6 +47,12 @@ export const stockPhoto = defineTool({
     const results = await applyPhotos(figma, provider, reqs)
     const ok = results.filter((result) => result.photo).length
 
-    return { applied: ok, failed: results.length - ok, provider: provider.name, results }
+    const output: StockPhotoOutput = {
+      applied: ok,
+      failed: results.length - ok,
+      provider: provider.name,
+      results
+    }
+    return output
   }
 })
