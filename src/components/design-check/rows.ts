@@ -48,11 +48,14 @@ export function issueRowView(issue: DesignIssue, context: RowContext): IssueRowV
     missing: !node,
     selected: context.selectedIds.has(issue.nodeId),
     pageLabel: onOtherPage ? pageLabel(issue.pageId, context) : null,
-    location: node ? locationLabel(node.id, context) : null
+    location: node ? layerLocationLabel(node.id, context) : null
   }
 }
 
-function locationLabel(nodeId: string, context: RowContext): string | null {
+export function layerLocationLabel(
+  nodeId: string,
+  context: Pick<RowContext, 'graph' | 'messages'>
+): string | null {
   const path = layerLocation(context.graph, nodeId)
   return path ? context.messages.layerLocation({ path }) : null
 }
@@ -73,7 +76,7 @@ export function ignoredRowView(
     layerName: node.name,
     layerIcon: sceneNodeIcon(node),
     ruleTitle: ruleTitle(ignore.ruleId, context.messages),
-    location: locationLabel(node.id, context),
+    location: layerLocationLabel(node.id, context),
     pageLabel: pageId && pageId !== context.currentPageId ? pageLabel(pageId, context) : null
   }
 }

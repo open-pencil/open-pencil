@@ -16,10 +16,11 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { useEditorStore } from '@/app/editor/active-store'
 import { issueDetail, ruleTitle } from '@/app/editor/design-check/format'
 import { compareIssueSeverity, type DesignIssue } from '@/app/editor/design-check/issues'
-import { layerLocation } from '@/app/editor/design-check/location'
 import { sceneNodeIcon } from '@/components/icons'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import { issueTooltipTheme } from '@/theme/design-check'
+
+import { layerLocationLabel } from './rows'
 
 const issueTooltip = tv(issueTooltipTheme)
 
@@ -68,8 +69,12 @@ const singleNode = computed(() =>
 const singleNodeLocation = computed(() => locationLabel(singleNode.value?.id))
 
 function locationLabel(nodeId: string | undefined): string | null {
-  const path = nodeId ? layerLocation(store.graph, nodeId) : null
-  return path ? messages.value.layerLocation({ path }) : null
+  return nodeId ? layerLocationLabel(nodeId, { graph: graphAsItIsNow(), messages: messages.value }) : null
+}
+
+function graphAsItIsNow() {
+  void store.state.sceneVersion
+  return store.graph
 }
 
 const headerNamesLayer = computed(() => !!singleNode.value && !marker?.direction)

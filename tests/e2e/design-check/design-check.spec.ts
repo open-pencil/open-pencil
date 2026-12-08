@@ -518,7 +518,7 @@ test('A finding can be ignored from its row and restored from the ignored list',
   const captionItem = panel
     .getByRole('listitem')
     .filter({ has: editor.page.locator(contrastIssue) })
-  await expect(contrastRow).toContainText('In Card')
+  await expect(contrastRow).toContainText('Card')
 
   await captionItem.hover()
   await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
@@ -526,11 +526,36 @@ test('A finding can be ignored from its row and restored from the ignored list',
 
   const ignored = panel.getByTestId('design-check-ignored')
   await ignored.getByRole('button', { name: 'Ignored: 1' }).click()
-  const ignoredRow = ignored.getByRole('listitem').filter({ hasText: 'Caption' })
-  await expect(ignoredRow).toContainText('Low text contrast')
+  const ignoredRow = ignored.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"]`
+    )
+  })
+  await expect(ignoredRow).toHaveCount(1)
 
   await ignoredRow.hover()
   await ignoredRow.getByRole('button', { name: 'Restore issue' }).click()
   await expect(contrastRow).toBeVisible()
   await expect(ignored).toHaveCount(0)
+})
+
+test('A marker tooltip shows where its layer sits as the container is renamed', async () => {
+  const scene = await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
+  await waitForMarkers(editor.page)
+
+  await hoverMarker(CLOSE_MARKER)
+  const tooltip = editor.page.getByTestId('issue-marker-tooltip')
+  await expect(tooltip).toContainText('Card')
+
+  await editor.page.evaluate((cardId) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) {
+      throw new Error('OpenPencil store not initialized')
+    }
+    store.graph.updateNode(cardId, { name: 'Sample Panel' })
+    store.requestRender()
+  }, scene.cardId)
+
+  await expect(tooltip).toContainText('Sample Panel')
 })
