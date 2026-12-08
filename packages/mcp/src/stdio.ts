@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path'
 
-import { isJSONRPCRequest } from '@modelcontextprotocol/server'
+import { isJSONRPCRequest, type JSONRPCMessage } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 
 import { errorMessage } from '@open-pencil/std/errors'
@@ -69,8 +69,12 @@ const authToken = resolveAuthToken(rawAuthToken)
 // field records the override) via auto-discovery. Treating the env var as an
 // explicit pin would prevent the bridge from following discovery updates after
 // a server restart.
+const transport = new StdioServerTransport()
 const bridge = createStdioRPCBridge({
   authToken,
+  onMessage: (message) => {
+    void transport.send(message).catch(() => undefined)
+  },
   onReady: () => {
     process.stderr.write(
       'Connected to OpenPencil MCP server; document availability is checked per tool call\n'
@@ -83,8 +87,7 @@ const bridge = createStdioRPCBridge({
   }
 })
 
-const transport = new StdioServerTransport()
-transport.onmessage = async (message) => {
+async function forward(message: JSONRPCMessage): Promise<void> {
   try {
     const response = await bridge.forwardMCP(message, restrictions)
     if (response) await transport.send(response)
@@ -97,9 +100,27 @@ transport.onmessage = async (message) => {
       })
   }
 }
-transport.onclose = () => {
-  void bridge.endMCP().catch(() => undefined)
+transport.onmessage = (message) => {
+  void forward(message)
 }
+
+// The SDK's transport does not report its client leaving, so the session is given back here:
+// when the input ends, or when the client stops this process.
+let ending = false
+function end(exit: boolean) {
+  if (ending) return
+  ending = true
+  void bridge
+    .endMCP()
+    .catch(() => undefined)
+    .finally(() => {
+      if (exit) process.exit(0)
+    })
+}
+process.stdin.once('end', () => end(false))
+process.stdin.once('close', () => end(false))
+process.once('SIGTERM', () => end(true))
+process.once('SIGINT', () => end(true))
 await transport.start()
 
 process.on('uncaughtException', (err) => {

@@ -1,12 +1,9 @@
 import { request } from 'node:http'
 import type { ClientRequest, RequestOptions } from 'node:http'
 
-import {
-  isInitializeRequest,
-  parseJSONRPCMessage,
-  type JSONRPCMessage
-} from '@modelcontextprotocol/server'
+import type { JSONRPCMessage } from '@modelcontextprotocol/server'
 
+import { createMCPSession } from '#mcp/stdio/session'
 import { clientRPCDeadline, serverRPCDeadline } from '#mcp/transport/deadlines'
 import { readDiscoveryFile } from '#mcp/transport/discovery'
 import { getSocketPath, platformHasUnixSockets } from '#mcp/transport/paths'
@@ -19,6 +16,8 @@ type StdioRPCBridgeOptions = {
   reconnectDelayMs?: number
   onReady?: () => void
   onReconnect?: () => void
+  /** Takes what the server sends outside a response, such as a changed tool list. */
+  onMessage?: (message: JSONRPCMessage) => void
 }
 
 // 35s gives a 5s margin over the worst case (10s app wait + 20s RPC timeout = 30s)
@@ -42,7 +41,8 @@ export function createStdioRPCBridge({
   authToken,
   reconnectDelayMs = 2000,
   onReady,
-  onReconnect
+  onReconnect,
+  onMessage
 }: StdioRPCBridgeOptions) {
   let resolvedSocketPath: string | null = socketPathOverride ?? null
   let resolvedHttpPort: number | null = null
@@ -137,6 +137,22 @@ export function createStdioRPCBridge({
     transportMode = 'socket'
   }
 
+  /** Where a request goes on the transport in use, or null before one is resolved. */
+  function requestOptions(
+    method: string,
+    path: string,
+    headers: Record<string, string>
+  ): RequestOptions | null {
+    if (resolvedAuthToken) headers.Authorization = `Bearer ${resolvedAuthToken}`
+    if (transportMode === 'socket' && resolvedSocketPath) {
+      return { socketPath: resolvedSocketPath, path, method, headers }
+    }
+    if (transportMode === 'tcp' && resolvedHttpPort) {
+      return { hostname: '127.0.0.1', port: resolvedHttpPort, path, method, headers }
+    }
+    return null
+  }
+
   /**
    * Makes an HTTP request to the MCP server via socket or TCP.
    */
@@ -149,14 +165,7 @@ export function createStdioRPCBridge({
     return new Promise((resolve, reject) => {
       const bodyJSON = body ? JSON.stringify(body) : undefined
       if (bodyJSON) headers['Content-Type'] = 'application/json'
-      if (resolvedAuthToken) headers.Authorization = `Bearer ${resolvedAuthToken}`
-
-      let reqOpts: RequestOptions | null = null
-      if (transportMode === 'socket' && resolvedSocketPath) {
-        reqOpts = { socketPath: resolvedSocketPath, path, method, headers }
-      } else if (transportMode === 'tcp' && resolvedHttpPort) {
-        reqOpts = { hostname: '127.0.0.1', port: resolvedHttpPort, path, method, headers }
-      }
+      const reqOpts = requestOptions(method, path, headers)
 
       if (!reqOpts) {
         reject(new Error(DISCONNECTED_MESSAGE))
@@ -313,26 +322,18 @@ export function createStdioRPCBridge({
 
   // A stdio client owns one real HTTP MCP session. File handling, the registered tools and
   // consent therefore belong to the same process as for a direct HTTP client.
-  let mcpSession: string | undefined
+  const session = createMCPSession({ httpRequest, requestOptions, onMessage, reconnectDelayMs })
+
   async function forwardMCP(message: JSONRPCMessage, restrictions: Record<string, string>) {
     await awaitReady()
     if (!stdioSessionPolicy)
       throw new Error('Update the OpenPencil MCP HTTP server to use the stdio bridge')
-    const headers: Record<string, string> = { Accept: 'application/json, text/event-stream' }
-    if (isInitializeRequest(message)) Object.assign(headers, restrictions)
-    else if (mcpSession) headers['mcp-session-id'] = mcpSession
-    else throw new Error('MCP session not initialized')
-    const response = await httpRequest('POST', '/mcp', message, headers)
-    if (response.status >= 400)
-      throw new Error(`MCP server returned HTTP ${response.status}; reconnect the stdio client`)
-    if (response.sessionId) mcpSession = response.sessionId
-    return response.status === 202 ? null : parseJSONRPCMessage(response.data)
+    return session.forward(message, restrictions)
   }
 
   async function endMCP(): Promise<void> {
     try {
-      if (mcpSession)
-        await httpRequest('DELETE', '/mcp', undefined, { 'mcp-session-id': mcpSession })
+      await session.end()
     } finally {
       close()
     }
@@ -491,6 +492,7 @@ export function createStdioRPCBridge({
     closed = true
     clearTimeout(reconnectTimer)
     reconnectTimer = undefined
+    session.close()
     ready = false
     connectPromise = null
   }

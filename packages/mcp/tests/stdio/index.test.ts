@@ -107,6 +107,17 @@ async function createStdioClient(socketPath: string, authToken: string | null) {
   return { client, transport, stderrText: () => stderrBuffer }
 }
 
+const POLL_MS = 25
+const WAIT_MS = 5000
+
+async function waitUntil(done: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + WAIT_MS
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
+    await Bun.sleep(POLL_MS)
+  }
+}
+
 function textContent(content: unknown): string {
   const items = content as { type: string; text: string }[]
   return expectDefined(
@@ -372,6 +383,27 @@ describe('MCP stdio transport', () => {
     expect(requireGraph().getNode(id)).toBeUndefined()
   }, 10000)
 
+  test('gives its session back when the client leaves', async () => {
+    await requireClient().listTools()
+    const closed = () =>
+      expectDefined(browser, 'browser').requests.some(
+        (request) => request.command === 'agent_session_closed'
+      )
+    expect(closed()).toBe(false)
+    await requireClient().close()
+    await waitUntil(closed, 'the session to close')
+  })
+
+  test('passes on what the server sends outside a response', async () => {
+    const changed = new Promise<void>((resolve) => {
+      requireClient().setNotificationHandler('notifications/tools/list_changed', () => resolve())
+    })
+    await requireClient().listTools()
+    // The app leaving changes which tools answer, which the server tells every session.
+    expectDefined(browser, 'browser').close()
+    await changed
+  })
+
   test('stderr does not contain JSON-RPC', async () => {
     await requireClient().callTool({
       name: 'create_shape',
@@ -420,4 +452,44 @@ describe('MCP stdio readiness without an open document', () => {
       if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
     }
   }, 30000)
+})
+
+describe('MCP stdio session the server gave up', () => {
+  const IDLE_MS = 150
+  const dir = join(tmpdir(), `openpencil-test-stdio-idle-${process.pid}`)
+
+  test('opens another session and answers the request', async () => {
+    if (isUnix) await mkdir(dir, { recursive: true })
+    const handle = await startServer({
+      httpPort: 0,
+      withTcp: true,
+      socketPath: isUnix ? join(dir, 'mcp.sock') : null,
+      authToken: AUTH_TOKEN,
+      enableEval: false,
+      mcpRoot: null,
+      sessionIdleTimeoutMs: IDLE_MS
+    })
+    const browser = await connectMockBrowser(
+      expectDefined(handle.httpPort, 'port'),
+      new SceneGraph(),
+      AUTH_TOKEN
+    )
+    const { client, transport } = await createStdioClient(handle.socketPath ?? '', AUTH_TOKEN)
+    try {
+      const before = await client.listTools()
+      await Bun.sleep(IDLE_MS * 4)
+      const opened = () =>
+        browser.requests.filter((request) => request.command === 'agent_session_opened').length
+      expect((await client.listTools()).tools.length).toBe(before.tools.length)
+      expect(opened()).toBe(2)
+      // The replacement serves later requests as the first session did.
+      expect((await client.listTools()).tools.length).toBe(before.tools.length)
+    } finally {
+      await client.close().catch(() => undefined)
+      await transport.close().catch(() => undefined)
+      browser.close()
+      await handle.close().catch(() => undefined)
+      await rm(dir, { recursive: true, force: true })
+    }
+  }, 15000)
 })
