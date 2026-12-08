@@ -17,6 +17,7 @@ import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { MCP_SERVER_INSTRUCTIONS } from '#mcp/instructions'
 import { createPendingRequests } from '#mcp/server/pending-requests'
+import { parseDisabledTools } from '#mcp/tool/policy'
 import { MCP_AGENT_KINDS, type MCPAgentSession, type MCPToolSettled } from '#mcp/tool/registration'
 
 export type MCPTransport = {
@@ -35,15 +36,23 @@ type MCPSession = {
 }
 
 /** Who opens a session, as its first request's headers say. */
-export type MCPSessionOpener = Omit<MCPAgentSession, 'id'>
+export type MCPSessionOpener = Omit<MCPAgentSession, 'id'> & {
+  restrictions?: {
+    selection: boolean
+    disableEval: boolean
+    disabledTools: string[]
+    root?: string
+  }
+}
 
 type MCPSessionManagerOptions = {
   serverVersion: string
   registerTools: (
     server: McpServer,
     session: MCPAgentSession,
-    onToolSettled: MCPToolSettled
-  ) => void
+    onToolSettled: MCPToolSettled,
+    restrictions?: MCPSessionOpener['restrictions']
+  ) => void | Promise<void>
   /** Told when a client's initialize succeeds, so an app chat knows its agent reached the tools. */
   onSessionOpened?: (session: MCPAgentSession) => void
   /** Told when a session ends, so the app stops showing its agent. */
@@ -65,6 +74,15 @@ export function sessionOpener(header: (name: string) => string | undefined): MCP
   const chat = header(MCP_CHAT_HEADER)
   if (chat && CHAT_ID.test(chat)) opener.chat = chat
   if (header(MCP_DEFERS_TOOLS_HEADER) === '1') opener.defersTools = true
+  if (header('x-openpencil-stdio') === '1') {
+    const root = header('x-openpencil-root')
+    opener.restrictions = {
+      selection: header('x-openpencil-scope') === 'selection',
+      disableEval: header('x-openpencil-disable-eval') === '1',
+      disabledTools: parseDisabledTools(header('x-openpencil-disabled-tools')),
+      root: root ? decodeURIComponent(root) : undefined
+    }
+  }
   return opener
 }
 const MCP_SESSION_IDLE_TIMEOUT_MS = 15 * MINUTE_MS
@@ -170,7 +188,8 @@ export function createMCPSessionManager({
         { name: 'open-pencil', version: serverVersion },
         { instructions: MCP_SERVER_INSTRUCTIONS }
       )
-      const agent: MCPAgentSession = { id, ...opener }
+      const { restrictions, ...agentDetails } = opener
+      const agent: MCPAgentSession = { id, ...agentDetails }
 
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: () => id,
@@ -181,7 +200,7 @@ export function createMCPSessionManager({
       // InitializeRequest is processed later by handleRequest; connect() alone
       // does not establish a valid MCP session.
       try {
-        registerTools(server, agent, requests.releaseCancelled)
+        await registerTools(server, agent, requests.releaseCancelled, restrictions)
         await server.connect(transport)
       } catch (e) {
         await closeSession({ transport, server })

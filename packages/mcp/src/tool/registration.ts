@@ -1,5 +1,4 @@
 import { Buffer } from 'node:buffer'
-import { resolve } from 'node:path'
 
 import type {
   CallToolResult,
@@ -17,6 +16,7 @@ import { askPath, type PathConsent } from '#mcp/consent'
 import { MCP_GUIDES } from '#mcp/guides'
 import type { RPCJSONObject } from '#mcp/json'
 import { MAX_RESULT_BYTES, fail, ok, resultTooLargeMessage } from '#mcp/result'
+import { normalizedRoots, type MCPRoots } from '#mcp/root'
 import { createDocumentKindTools } from '#mcp/tool/document-kinds'
 import { readFileInput, withFileInput } from '#mcp/tool/input'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
@@ -67,7 +67,7 @@ export interface MCPAgentSession {
 
 export interface RegisterToolsOptions {
   policy: ToolPolicy
-  mcpRoot?: string | null
+  mcpRoot?: MCPRoots | null
   sendRPC: RPCSender
   agentSession?: MCPAgentSession
   /** Transport lifecycle cleanup after tool execution, including cancellation. */
@@ -107,7 +107,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     if (!agentSession.chat) return session
     return { ...session, chat: agentSession.chat, call: agentCallId(context.mcpReq._meta) }
   }
-  const resolvedRoot = options.mcpRoot ? resolve(options.mcpRoot) : null
+  const resolvedRoot = normalizedRoots(options.mcpRoot)
   const consent = askPath(options.pathConsent, () => mcpServer.server.getClientVersion()?.name)
   const descriptors = descriptorByName(createToolDescriptors(resolvedRoot !== null))
   const callable = new Map<string, CallableTool>()

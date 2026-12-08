@@ -17,6 +17,12 @@ Use **Settings → Tool access** (select **Local MCP**) to search and toggle the
 
 Restart the MCP server, then reconnect stdio clients, to apply changes. For an externally managed server, restart its owning process. The list shows the tools the server offers, also while it is stopped; disabling a dedicated tool does not prevent an enabled script tool from performing the same operation. These switches are not a sandbox and do not configure remote MCP servers or WebMCP.
 
+### Choose folders for the desktop server
+
+In **Settings → MCP → Local server**, add the folders agents may use. A folder includes its subfolders, not its siblings. For example, add two project folders separately rather than granting access to their common parent.
+
+Leave the permission switch off to keep file prompts. Turn it on only for a folder where connected agents may open **and overwrite** documents without asking about each file. An existing root directory stays untrusted when you upgrade. Restart the local server and reconnect stdio clients after changing the list.
+
 ## Share only the selection {#selection-scope}
 
 Turn on **Share only the selection** in **Settings → MCP → Local server** to let MCP clients read only the layers you select. Clients then get `get_selection`, `get_node`, `get_page_tree`, `describe`, and `export_image`, and no tools that edit, open files, list documents, or change settings. Every node a call names must be a selected layer or inside one; `describe` and `export_image` read the selection when given no IDs, and `get_page_tree` needs a `root_id` from the selection. `export_image` returns the image but cannot write it to a file. With nothing selected, calls fail and ask the user to select layers.
@@ -154,7 +160,7 @@ Security defaults:
 - The discovery file holds two tokens. `authToken` is the server's own: the app, the CLI, and the stdio server use it, and it also opens `/rpc` and `/files`, which the tool settings do not limit. `clientToken` opens `/mcp` only, and other routes answer it with `403 insufficient_scope`. Give an MCP client you connect over HTTP the `clientToken`, so it gets the tools as configured and nothing else; the app does the same for the coding agents it starts.
 - `eval` is disabled.
 - The desktop app starts its own server and keeps the server's token: the editor gets an app token, which only registers it, and the client token. Before a tool reads or writes a file a client named, such as `open_document`, `save_document` with a path, or an export to a path, the server asks the desktop app, which asks you in a window of its own; an answer holds until the server stops. A package that starts no programs, such as the Snap, uses a server you start yourself.
-- File operations are limited to `OPENPENCIL_MCP_ROOT` (defaults to the current working directory) and reject symlink escapes.
+- The standalone server uses `OPENPENCIL_MCP_ROOT` for a single root. File tools reject paths that escape the allowed folders through a symlink.
 - The browser app reaches those files through the server: `open_document` reads one, and `save_document` or `create_document` with a path writes a copy, so a document opened in the browser keeps saving where it did before.
 - Only the desktop app's own origin (`tauri://localhost` and its `http(s)://tauri.localhost` variants) is allowed by default, so a server you start yourself works from the app without extra configuration. Set `OPENPENCIL_MCP_CORS_ORIGIN` to a comma-separated list to allow other origins, such as a worktree dev server.
 

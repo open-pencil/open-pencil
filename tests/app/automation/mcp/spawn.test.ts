@@ -4,6 +4,7 @@ import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { automationWebSocketURL, getAutomationHealthFailure } from '@/app/automation/mcp/health'
+import { mcpDirectories, mcpRootDirectory } from '@/app/automation/mcp/preferences'
 import {
   getAutomationAuthToken,
   getAutomationStartupFailure,
@@ -270,6 +271,7 @@ describe('Tauri MCP spawning', () => {
         port: 7600,
         tokenlessClients: expect.any(Boolean),
         root: '/mock/home',
+        directories: [{ path: '/mock/home', trusted: false }],
         disabledTools: expect.any(Array),
         scope: expect.stringMatching(/^(document|selection)$/)
       }
@@ -287,6 +289,28 @@ describe('Tauri MCP spawning', () => {
     host.emit({ type: 'stderr', data: 'warn' })
     await handle?.disconnect()
     expect(host.calls.at(-1)).toEqual({ cmd: 'host_kill', args: { id: 1 } })
+  })
+
+  test('never widens an edited folder list back to home or to the old root', async () => {
+    installDesktop('MacIntel')
+    const host = await mockHost({ otherwise: desktopLaunch(null) })
+    mcpRootDirectory.value = '/legacy'
+    try {
+      expect(mcpDirectories.value).toEqual([{ path: '/legacy', trusted: false }])
+      const directories = [
+        { path: '/work', trusted: false },
+        { path: '/other', trusted: true }
+      ]
+      mcpDirectories.value = directories
+      await spawnMCPIfNeeded()
+      expect(host.started[0]?.program).toMatchObject({ root: '/work', directories })
+      mcpDirectories.value = []
+      expect(await spawnMCPIfNeeded()).toBeNull()
+      expect(host.started).toHaveLength(1)
+    } finally {
+      mcpRootDirectory.value = ''
+      mcpDirectories.value = null
+    }
   })
 
   test('stops the server and reports a failure when the desktop app hands over no tokens', async () => {

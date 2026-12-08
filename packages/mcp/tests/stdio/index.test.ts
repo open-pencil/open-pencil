@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,6 +11,7 @@ import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import type { PathConsentRequest } from '#mcp/consent'
 import { startServer, type ServerHandle } from '#mcp/server'
 
 import { connectMockBrowser, waitForBrowserRegistration, type MockBrowser } from '../helpers/server'
@@ -126,6 +127,8 @@ describe('MCP stdio transport', () => {
   let client: Client | undefined
   let transport: StdioClientTransport | undefined
   let stderrText: (() => string) | undefined
+  const roots = [join(SOCKET_DIR, 'one'), join(SOCKET_DIR, 'two')]
+  let questions: PathConsentRequest[] = []
 
   beforeEach(async () => {
     // Fail-safe: clean up any leftover state from a failed previous test
@@ -135,6 +138,8 @@ describe('MCP stdio transport', () => {
     if (handle) await handle.close().catch(() => undefined)
 
     graph = new SceneGraph()
+    questions = []
+    await Promise.all(roots.map((root) => mkdir(root, { recursive: true })))
 
     if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
 
@@ -148,7 +153,11 @@ describe('MCP stdio transport', () => {
         authToken: AUTH_TOKEN,
         disabledTools: ['clone_nodes'],
         enableEval: false,
-        mcpRoot: null
+        mcpRoots: roots,
+        pathConsent: async (request) => {
+          questions.push(request)
+          if (request.path.endsWith('denied.fig')) throw new Error('Consent denied')
+        }
       })
 
       if (!handle.httpPort) {
@@ -180,7 +189,7 @@ describe('MCP stdio transport', () => {
     if (browser) browser.close()
     if (transport) await transport.close().catch(() => undefined)
     if (handle) await handle.close().catch(() => undefined)
-    if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
+    await rm(SOCKET_DIR, { recursive: true, force: true })
     handle = undefined
     browser = undefined
     client = undefined
@@ -215,6 +224,42 @@ describe('MCP stdio transport', () => {
     expect(JSON.stringify(createShape.inputSchema)).toContain('page_id')
     expect(tools.length).toBeGreaterThan(30)
   }, 10000)
+
+  test('stdio uses server roots, recent-file filter and server consent, not its own cwd', async () => {
+    const app = expectDefined(browser, 'browser')
+    const first = await realpath(roots[0])
+    const second = await realpath(roots[1])
+    const outside = join(SOCKET_DIR, 'sibling.fig')
+    const allowed = join(second, 'allowed.fig')
+    const denied = join(second, 'denied.fig')
+    const call = (path: string) =>
+      requireClient().callTool({ name: 'open_document', arguments: { path } })
+    expect((await call('relative.fig')).isError).not.toBe(true)
+    expect((await call(allowed)).isError).not.toBe(true)
+    expect((await call(outside)).isError).toBe(true)
+    if (isUnix) {
+      const link = join(second, 'escape.fig')
+      await symlink(outside, link)
+      expect((await call(link)).isError).toBe(true)
+    }
+    expect((await call(denied)).isError).toBe(true)
+    expect(questions.map((q) => q.path)).toEqual([join(first, 'relative.fig'), allowed, denied])
+    expect(questions[1]).toMatchObject({
+      client: 'test-stdio-client',
+      tool: 'open_document',
+      access: 'write'
+    })
+    expect(app.requests.filter((r) => r.command === 'open_document')).toHaveLength(2)
+    const files = [outside, allowed].map((path) => ({
+      name: 'a.fig',
+      path,
+      updated_at: '2026-01-01'
+    }))
+    app.results.set('list_recent_documents', { files })
+    const recent = await requireClient().callTool({ name: 'list_recent_documents', arguments: {} })
+    expect(textContent(recent.content)).toContain('allowed.fig')
+    expect(textContent(recent.content)).not.toContain('sibling.fig')
+  })
 
   test('create_shape via stdio creates a node', async () => {
     const result = await requireClient().callTool({

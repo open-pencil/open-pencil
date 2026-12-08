@@ -39,6 +39,7 @@ import {
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
+  mcpDirectories,
   mcpPort,
   mcpRootDirectory,
   mcpScope
@@ -298,10 +299,11 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   const lookup = await invoke<MCPLookup>('mcp_lookup')
   if (!lookup.available) return rememberStartupError(missingMCPError(lookup.searched))
 
-  // Scope file tools to the configured root, defaulting to the user's home.
-  // The app bundle directory (Tauri executableDir) is read-only and cannot be
-  // used as a safe fallback for open_document, save_document, or export tools.
-  const mcpRoot = mcpRootDirectory.value.trim() || (await resolveTauriHomeDir())
+  const directories = mcpDirectories.value ?? [
+    { path: await resolveTauriHomeDir(), trusted: false }
+  ]
+  const first = directories[0]
+  if (!first) throw new Error('Add a folder in MCP settings before starting the server.')
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
@@ -327,7 +329,8 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         kind: 'mcpServer',
         port: mcpPort.value,
         tokenlessClients: !mcpAuthenticationEnabled.value,
-        root: mcpRoot,
+        root: first.path,
+        directories,
         disabledTools: [...disabledMCPTools.value],
         scope: mcpScope()
       },

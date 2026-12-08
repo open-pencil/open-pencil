@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
 import type { Server as HttpServer } from 'node:http'
-import { resolve } from 'node:path'
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { Hono } from 'hono'
@@ -22,12 +21,14 @@ import {
 import { createBrowserRPCBridge } from '#mcp/browser-rpc'
 import { MCP_CORS_HEADERS, MCP_CORS_METHODS, MCP_EXPOSED_HEADERS } from '#mcp/http-options'
 import type { RPCJSONObject } from '#mcp/json'
+import { canonicalRoots, normalizedRoots, type MCPRoots } from '#mcp/root'
 import { registerFileRoutes } from '#mcp/server/files'
 import type { ServerOptions } from '#mcp/server/options'
 import { createMCPSessionManager, sessionOpener } from '#mcp/server/sessions'
 import { mcpClientToken } from '#mcp/tool/client-token'
 import { createToolDescriptors } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
+import { resolveSafePath } from '#mcp/tool/output'
 import { applyToolPolicy } from '#mcp/tool/policy'
 import { registerTools, type MCPAgentSession } from '#mcp/tool/registration'
 
@@ -101,7 +102,7 @@ function createHonoApp(options: {
   authRequired: boolean
   corsOrigin: string | readonly string[] | null
   /** The root `/files` reads and writes inside, or null to leave the route out. */
-  fileRoot: string | null
+  fileRoot: MCPRoots | null
   browserRPC: ReturnType<typeof createBrowserRPCBridge>
   mcpSessions: ReturnType<typeof createMCPSessionManager>
   sendToBrowser: (msg: RPCJSONObject) => Promise<unknown>
@@ -136,6 +137,7 @@ function createHonoApp(options: {
       agentSessionEvents: true,
       // Tells the app `/mcp` takes the client token; a server without it predates the token.
       clientTokens: true,
+      stdioSessionPolicy: true,
       ...(canInspectConfiguration ? { tools: toolDescriptors } : {})
     })
   })
@@ -279,7 +281,10 @@ async function buildServerContext(options: ServerOptions) {
     disabledTools: [...new Set(options.disabledTools)],
     scope: options.scope ?? 'document'
   }
-  const mcpRoot = options.mcpRoot ?? null
+  const mcpRoot =
+    options.mcpRoots === undefined
+      ? normalizedRoots(options.mcpRoot)
+      : await canonicalRoots(options.mcpRoots)
   // Auto-generated so all transports require auth by default. Override via OPENPENCIL_MCP_AUTH_TOKEN or authToken option.
   // Pass authToken: null explicitly to disable auth entirely.
   const authToken =
@@ -304,10 +309,24 @@ async function buildServerContext(options: ServerOptions) {
   const mcpSessions = createMCPSessionManager({
     serverVersion: MCP_VERSION,
     sessionIdleTimeoutMs: options.sessionIdleTimeoutMs,
-    registerTools: (mcpServer: McpServer, agentSession: MCPAgentSession, onToolSettled) =>
+    registerTools: async (
+      mcpServer: McpServer,
+      agentSession: MCPAgentSession,
+      onToolSettled,
+      restrictions
+    ) =>
       registerTools(mcpServer, {
-        policy: toolPolicy,
-        mcpRoot,
+        policy: restrictions
+          ? {
+              allowEval: toolPolicy.allowEval && !restrictions.disableEval,
+              scope: restrictions.selection ? 'selection' : toolPolicy.scope,
+              disabledTools: [...toolPolicy.disabledTools, ...restrictions.disabledTools]
+            }
+          : toolPolicy,
+        mcpRoot:
+          restrictions?.root && mcpRoot
+            ? [(await resolveSafePath(restrictions.root, mcpRoot)).realPath]
+            : mcpRoot,
         sendRPC: sendToBrowser,
         agentSession,
         onToolSettled,
@@ -340,7 +359,7 @@ async function buildServerContext(options: ServerOptions) {
     authRequired: authToken !== null,
     corsOrigin,
     // A client limited to the selection reaches no files, as the file tools are left out then.
-    fileRoot: mcpRoot !== null && toolPolicy.scope !== 'selection' ? resolve(mcpRoot) : null,
+    fileRoot: mcpRoot !== null && toolPolicy.scope !== 'selection' ? mcpRoot : null,
     browserRPC,
     mcpSessions,
     sendToBrowser,

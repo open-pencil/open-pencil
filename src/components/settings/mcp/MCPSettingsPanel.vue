@@ -10,6 +10,7 @@ import {
   isMCPPort,
   MCP_PORT_RANGE,
   mcpAuthenticationEnabled,
+  mcpDirectories,
   mcpPort,
   mcpRootDirectory,
   mcpSelectionOnly
@@ -29,6 +30,7 @@ import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppStatus from '@/components/ui/feedback/AppStatus.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 import { DESKTOP_DOWNLOAD_URL, MCP_SERVER_DOCS_URL } from '@/constants'
 
@@ -65,7 +67,9 @@ const statusTone = computed(
       } as const
     )[mcpRuntime.status]
 )
-const { restart, chooseRootDirectory } = useMCPSettings()
+const devControl = import.meta.env.DEV
+const statuses = useMessages('statuses')
+const { restart, chooseRootDirectory, addDirectory, removeDirectory, setTrusted } = useMCPSettings()
 // Typed freely, kept only once it is a port the desktop app takes.
 const portDraft = ref<string | number>(mcpPort.value)
 watch(mcpPort, (port) => (portDraft.value = port))
@@ -165,7 +169,41 @@ const serverSetup = useMCPServerSetup(() =>
             @change="commitPort"
           />
         </SettingsRow>
-        <SettingsRow :label="automation.rootDirectory">
+        <template v-if="!devControl && canRunHostProcesses() && !mcpRuntime.externallyManaged">
+          <SettingsRow :label="automation.fileFolders" :description="automation.fileFoldersHint">
+            <AppButton size="xs" variant="outline" @click="addDirectory">{{
+              automation.addFolder
+            }}</AppButton>
+          </SettingsRow>
+          <SettingsRow
+            v-if="!mcpDirectories?.length"
+            :label="
+              mcpDirectories === null ? automation.homeFolderDefault : automation.noFileFolders
+            "
+          />
+          <SettingsRow
+            v-for="entry in mcpDirectories"
+            :key="entry.path"
+            role="group"
+            :aria-label="entry.path"
+          >
+            <template #label><code class="break-all">{{ entry.path }}</code></template>
+            <template #description>
+              <label class="mt-1 flex items-center gap-2 text-2xs text-muted">
+                <AppCheckbox
+                  :model-value="entry.trusted"
+                  :ariaLabel="automation.allowUnattended"
+                  @update:model-value="setTrusted(entry.path, $event)"
+                />
+                {{ automation.allowUnattended }}
+              </label>
+            </template>
+            <AppButton size="xs" variant="outline" @click="removeDirectory(entry.path)">{{
+              statuses.remove
+            }}</AppButton>
+          </SettingsRow>
+        </template>
+        <SettingsRow v-else-if="devControl" :label="automation.rootDirectory">
           <template #description>
             <code class="mt-1 block text-2xs break-all text-surface">{{
               mcpRootDirectory || automation.rootDirectoryDefault
