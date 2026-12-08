@@ -114,7 +114,7 @@ export const OVERRIDE_FIELDS = {
   stackPrimaryAlignItems: { scene: ['primaryAxisAlign'], kind: 'node' },
   stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
   stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
-  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'node', absent: false },
+  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'scalar' },
   fontName: { scene: ['fontFamily', 'fontWeight', 'italic', 'fontStyle'], kind: 'node' },
   fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
   detachOpticalSizeFromFontSize: {

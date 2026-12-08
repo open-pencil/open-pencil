@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { materializeDocument } from '@open-pencil/fig'
+import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 beforeAll(async () => {
@@ -140,5 +141,45 @@ describe('strokes included in layout on a layer of an instance', () => {
 
     expect(copiedBody(reopened).strokesIncludedInLayout).toBe(false)
     expect(byName(reopened, 'Body').strokesIncludedInLayout).toBe(true)
+  })
+})
+
+function cardWithPlainCopy(layoutMode: 'NONE' | 'GRID'): SceneGraph {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 100 })
+  graph.createNode('FRAME', component.id, { name: 'Body', width: 80, height: 80, layoutMode })
+  graph.createInstance(component.id, page, { name: 'Card copy' })
+  return graph
+}
+
+function includeCopyStrokes(graph: SceneGraph): void {
+  const body = copiedBody(graph)
+  graph.updateNode(body.id, { strokesIncludedInLayout: true })
+  recordInstanceOverride(graph, body.id, ['strokesIncludedInLayout'])
+}
+
+describe('strokes included in layout on a copy layer without auto layout', () => {
+  test.each(['NONE', 'GRID'] as const)('writes the copy own flag back in %s mode', async (mode) => {
+    const graph = cardWithPlainCopy(mode)
+    includeCopyStrokes(graph)
+
+    const reopened = await reopen(graph)
+
+    expect(copiedBody(reopened).strokesIncludedInLayout).toBe(true)
+    expect(byName(reopened, 'Body').strokesIncludedInLayout).toBe(false)
+  })
+
+  test('leaves the flag off the component layer record', async () => {
+    const graph = cardWithPlainCopy('NONE')
+    includeCopyStrokes(graph)
+
+    const saved = await exportFigFile(graph)
+    const body = parseFigBuffer(saved.slice().buffer).nodeChanges.find(
+      (record) => record.name === 'Body'
+    )
+
+    expect(body).toBeDefined()
+    expect(body).not.toHaveProperty('bordersTakeSpace')
   })
 })
