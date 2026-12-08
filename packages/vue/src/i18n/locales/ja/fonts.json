@@ -1,7 +1,9 @@
 {
   "selectAffectedLayers": "該当レイヤーを選択",
   "affectedLayer": "1 個の該当レイヤー",
-  "affectedLayerCount": "{count} 個の該当レイヤー",
+  "affectedLayerCount": {
+    "many": "{count} 個の該当レイヤー"
+  },
   "localFonts": "ローカルフォント",
   "onlineFonts": "オンラインフォント",
   "downloadedCache": "ダウンロード済みキャッシュ",
@@ -24,7 +26,9 @@
   "downloadedFontCacheClearFailed": "ダウンロード済みフォントキャッシュをクリアできませんでした。",
   "settingsTitle": "フォント設定",
   "issueFound": "1 個のフォントスタイルが利用できないか置き換えられています",
-  "issuesFound": "{count} 個のフォントスタイルが利用できないか置き換えられています",
+  "issuesFound": {
+    "many": "{count} 個のフォントスタイルが利用できないか置き換えられています"
+  },
   "retry": "フォントを再試行",
   "retrying": "再試行中…",
   "expandIssues": "フォントの問題を表示",

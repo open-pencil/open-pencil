@@ -1,7 +1,10 @@
 {
   "selectAffectedLayers": "Sélectionner les calques",
   "affectedLayer": "1 calque concerné",
-  "affectedLayerCount": "{count} calques concernés",
+  "affectedLayerCount": {
+    "one": "{count} calque concerné",
+    "many": "{count} calques concernés"
+  },
   "localFonts": "Polices locales",
   "onlineFonts": "Polices en ligne",
   "downloadedCache": "Cache téléchargé",
@@ -25,7 +28,10 @@
   "downloadedFontCacheClearFailed": "Impossible de vider le cache des polices téléchargées.",
   "settingsTitle": "Réglages des polices",
   "issueFound": "Un style de police est indisponible ou remplacé",
-  "issuesFound": "{count} styles de police sont indisponibles ou remplacés",
+  "issuesFound": {
+    "one": "{count} style de police est indisponible ou remplacé",
+    "many": "{count} styles de police sont indisponibles ou remplacés"
+  },
   "retry": "Réessayer les polices",
   "retrying": "Nouvelle tentative…",
   "expandIssues": "Afficher les problèmes de police",

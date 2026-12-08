@@ -1,7 +1,9 @@
 {
   "selectAffectedLayers": "选择受影响图层",
   "affectedLayer": "1 个受影响图层",
-  "affectedLayerCount": "{count} 个受影响图层",
+  "affectedLayerCount": {
+    "many": "{count} 个受影响图层"
+  },
   "localFonts": "本地字体",
   "onlineFonts": "在线字体",
   "downloadedCache": "下载缓存",
@@ -24,7 +26,9 @@
   "downloadedFontCacheClearFailed": "无法清除下载的字体缓存。",
   "settingsTitle": "字体设置",
   "issueFound": "1 个字体样式不可用或已被替换",
-  "issuesFound": "{count} 个字体样式不可用或已被替换",
+  "issuesFound": {
+    "many": "{count} 个字体样式不可用或已被替换"
+  },
   "retry": "重试字体",
   "retrying": "正在重试…",
   "expandIssues": "显示字体问题",

@@ -1,7 +1,11 @@
 {
   "selectAffectedLayers": "Выбрать слои",
   "affectedLayer": "1 затронутый слой",
-  "affectedLayerCount": "{count} затронутых слоёв",
+  "affectedLayerCount": {
+    "one": "{count} затронутый слой",
+    "few": "{count} затронутых слоя",
+    "many": "{count} затронутых слоёв"
+  },
   "localFonts": "Локальные шрифты",
   "onlineFonts": "Онлайн-шрифты",
   "downloadedCache": "Кэш загрузок",
@@ -26,7 +30,11 @@
   "downloadedFontCacheClearFailed": "Не удалось очистить кэш загруженных шрифтов.",
   "settingsTitle": "Настройки шрифтов",
   "issueFound": "Одно начертание недоступно или заменено",
-  "issuesFound": "{count} начертаний недоступны или заменены",
+  "issuesFound": {
+    "one": "{count} начертание недоступно или заменено",
+    "few": "{count} начертания недоступны или заменены",
+    "many": "{count} начертаний недоступны или заменены"
+  },
   "retry": "Повторить загрузку шрифтов",
   "retrying": "Повторная попытка…",
   "expandIssues": "Показать проблемы со шрифтами",

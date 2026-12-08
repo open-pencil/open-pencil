@@ -47,7 +47,7 @@ const headline = computed(() => {
   if (allDrawnAsSaved.value) {
     return count === 1 ? fonts.value.savedIssueFound : fonts.value.savedIssuesFound(count)
   }
-  return count === 1 ? fonts.value.issueFound : fonts.value.issuesFound({ count })
+  return count === 1 ? fonts.value.issueFound : fonts.value.issuesFound(count)
 })
 
 function savedGlyphsNote(issue: DocumentFontFaceStatus): string {
@@ -125,7 +125,7 @@ function savedGlyphsNote(issue: DocumentFontFaceStatus): string {
             {{
               issue.nodeIds.length === 1
                 ? fonts.affectedLayer
-                : fonts.affectedLayerCount({ count: issue.nodeIds.length })
+                : fonts.affectedLayerCount(issue.nodeIds.length)
             }}
           </span>
         </div>

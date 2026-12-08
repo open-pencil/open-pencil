@@ -1,7 +1,10 @@
 {
   "selectAffectedLayers": "Seleccionar capas",
   "affectedLayer": "1 capa afectada",
-  "affectedLayerCount": "{count} capas afectadas",
+  "affectedLayerCount": {
+    "one": "{count} capa afectada",
+    "many": "{count} capas afectadas"
+  },
   "localFonts": "Fuentes locales",
   "onlineFonts": "Fuentes en línea",
   "downloadedCache": "Caché descargada",
@@ -25,7 +28,10 @@
   "downloadedFontCacheClearFailed": "No se pudo borrar la caché de fuentes descargadas.",
   "settingsTitle": "Ajustes de fuentes",
   "issueFound": "Un estilo de fuente no está disponible o se ha sustituido",
-  "issuesFound": "{count} estilos de fuente no están disponibles o se han sustituido",
+  "issuesFound": {
+    "one": "{count} estilo de fuente no está disponible o se ha sustituido",
+    "many": "{count} estilos de fuente no están disponibles o se han sustituido"
+  },
   "retry": "Reintentar fuentes",
   "retrying": "Reintentando…",
   "expandIssues": "Mostrar problemas de fuentes",

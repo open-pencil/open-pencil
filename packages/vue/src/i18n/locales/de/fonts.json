@@ -1,7 +1,10 @@
 {
   "selectAffectedLayers": "Ebenen auswählen",
   "affectedLayer": "1 betroffene Ebene",
-  "affectedLayerCount": "{count} betroffene Ebenen",
+  "affectedLayerCount": {
+    "one": "{count} betroffene Ebene",
+    "many": "{count} betroffene Ebenen"
+  },
   "localFonts": "Lokale Schriften",
   "onlineFonts": "Online-Schriften",
   "downloadedCache": "Download-Cache",
@@ -25,7 +28,10 @@
   "downloadedFontCacheClearFailed": "Download-Schriftcache konnte nicht geleert werden.",
   "settingsTitle": "Schrifteinstellungen",
   "issueFound": "Ein Schriftschnitt ist nicht verfügbar oder wurde ersetzt",
-  "issuesFound": "{count} Schriftschnitte sind nicht verfügbar oder wurden ersetzt",
+  "issuesFound": {
+    "one": "{count} Schriftschnitt ist nicht verfügbar oder wurde ersetzt",
+    "many": "{count} Schriftschnitte sind nicht verfügbar oder wurden ersetzt"
+  },
   "retry": "Schriften erneut laden",
   "retrying": "Wird erneut versucht…",
   "expandIssues": "Schriftprobleme anzeigen",

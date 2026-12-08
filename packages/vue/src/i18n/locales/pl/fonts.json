@@ -1,7 +1,11 @@
 {
   "selectAffectedLayers": "Wybierz warstwy",
   "affectedLayer": "1 warstwa z problemem",
-  "affectedLayerCount": "{count} warstw z problemem",
+  "affectedLayerCount": {
+    "one": "{count} warstwa z problemem",
+    "few": "{count} warstwy z problemem",
+    "many": "{count} warstw z problemem"
+  },
   "localFonts": "Czcionki lokalne",
   "onlineFonts": "Czcionki online",
   "downloadedCache": "Pobrana pamięć podręczna",
@@ -26,7 +30,11 @@
   "downloadedFontCacheClearFailed": "Nie udało się wyczyścić pamięci podręcznej pobranych czcionek.",
   "settingsTitle": "Ustawienia czcionek",
   "issueFound": "Jeden krój czcionki jest niedostępny lub zastąpiony",
-  "issuesFound": "{count} krojów czcionek jest niedostępnych lub zastąpionych",
+  "issuesFound": {
+    "one": "{count} krój czcionki jest niedostępny lub zastąpiony",
+    "few": "{count} kroje czcionek są niedostępne lub zastąpione",
+    "many": "{count} krojów czcionek jest niedostępnych lub zastąpionych"
+  },
   "retry": "Ponów ładowanie czcionek",
   "retrying": "Ponawianie…",
   "expandIssues": "Pokaż problemy z czcionkami",

@@ -1,7 +1,10 @@
 {
   "settingsTitle": "Configurações de fontes",
   "issueFound": "1 estilo de fonte está indisponível ou foi substituído",
-  "issuesFound": "{count} estilos de fonte estão indisponíveis ou foram substituídos",
+  "issuesFound": {
+    "one": "{count} estilo de fonte está indisponível ou foi substituído",
+    "many": "{count} estilos de fonte estão indisponíveis ou foram substituídos"
+  },
   "selectAffectedLayers": "Selecionar camadas",
   "retry": "Tentar fontes novamente",
   "retrying": "Tentando novamente…",
@@ -18,7 +21,10 @@
   "unsupportedFormatShort": "formato não compatível",
   "unsupportedFormat": "Instalada, mas em um formato que o OpenPencil ainda não consegue desenhar",
   "affectedLayer": "1 camada afetada",
-  "affectedLayerCount": "{count} camadas afetadas",
+  "affectedLayerCount": {
+    "one": "{count} camada afetada",
+    "many": "{count} camadas afetadas"
+  },
   "settingsDesktopDescription": "Acesse fontes do sistema, provedores online, pacotes de fallback e downloads em cache.",
   "settingsBrowserDescription": "Permita que o navegador acesse as fontes locais e gerencie os provedores de fontes online.",
   "localFonts": "Fontes locais",

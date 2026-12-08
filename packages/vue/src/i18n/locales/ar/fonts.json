@@ -1,7 +1,9 @@
 {
   "settingsTitle": "إعدادات الخطوط",
   "issueFound": "وجه خط واحد غير متاح أو مُستبدَل",
-  "issuesFound": "{count} من أوجه الخطوط غير متاحة أو مُستبدَلة",
+  "issuesFound": {
+    "other": "{count} من أوجه الخطوط غير متاحة أو مُستبدَلة"
+  },
   "selectAffectedLayers": "تحديد الطبقات",
   "retry": "إعادة محاولة الخطوط",
   "retrying": "جارٍ إعادة المحاولة…",
@@ -17,7 +19,14 @@
   "unsupportedFormatShort": "تنسيق غير مدعوم",
   "unsupportedFormat": "مُثبَّت، لكن بتنسيق لا يستطيع OpenPencil رسمه بعد",
   "affectedLayer": "طبقة واحدة متأثرة",
-  "affectedLayerCount": "{count} طبقات متأثرة",
+  "affectedLayerCount": {
+    "zero": "لا توجد طبقات متأثرة",
+    "one": "طبقة متأثرة واحدة",
+    "two": "طبقتان متأثرتان",
+    "few": "{count} طبقات متأثرة",
+    "many": "{count} طبقة متأثرة",
+    "other": "{count} طبقة متأثرة"
+  },
   "settingsDesktopDescription": "الوصول إلى خطوط النظام والمزوّدين عبر الإنترنت وحزم الخطوط البديلة والتنزيلات المخزّنة مؤقتًا.",
   "settingsBrowserDescription": "السماح للمتصفح بالوصول إلى الخطوط المحلية وإدارة مزوّدي الخطوط عبر الإنترنت.",
   "localFonts": "الخطوط المحلية",
