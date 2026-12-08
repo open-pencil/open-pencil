@@ -21,6 +21,7 @@ de:code.stylingTailwind
 de:code.stylingTailwindVariants
 de:comments.notifyTitle
 de:common.ok
+de:design-check.layerLocation
 de:diagnostics.categoryMCP
 de:diagnostics.categoryRenderer
 de:diagnostics.durationMs
@@ -241,6 +242,7 @@ it:code.stylingTailwind
 it:code.stylingTailwindVariants
 it:comments.notifyTitle
 it:common.ok
+it:design-check.layerLocation
 it:diagnostics.categoryMCP
 it:diagnostics.categoryRenderer
 it:diagnostics.categoryRuntime

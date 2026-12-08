@@ -507,3 +507,30 @@ test('A group lists its first rows and shows the rest on request', async () => {
 
   await expect(rows).toHaveCount(60)
 })
+
+test('A finding can be ignored from its row and restored from the ignored list', async () => {
+  const scene = await buildScene(editor.page)
+  await openLint(editor.page)
+  const panel = lintPanel(editor.page)
+  await panel.getByRole('button', { name: 'Page' }).click()
+  const contrastIssue = `[data-issue-id="color-contrast:${scene.captionId}:0"]`
+  const contrastRow = panel.locator(contrastIssue)
+  const captionItem = panel
+    .getByRole('listitem')
+    .filter({ has: editor.page.locator(contrastIssue) })
+  await expect(contrastRow).toContainText('In Card')
+
+  await captionItem.hover()
+  await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
+  await expect(contrastRow).toHaveCount(0)
+
+  const ignored = panel.getByTestId('design-check-ignored')
+  await ignored.getByRole('button', { name: 'Ignored: 1' }).click()
+  const ignoredRow = ignored.getByRole('listitem').filter({ hasText: 'Caption' })
+  await expect(ignoredRow).toContainText('Low text contrast')
+
+  await ignoredRow.hover()
+  await ignoredRow.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(contrastRow).toBeVisible()
+  await expect(ignored).toHaveCount(0)
+})

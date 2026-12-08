@@ -11,6 +11,7 @@ const emit = defineEmits<{
   open: []
   hover: [hovered: boolean]
   fix: []
+  ignore: []
 }>()
 
 const messages = useMessages('design-check')
@@ -18,7 +19,7 @@ const styles = designCheck()
 </script>
 
 <template>
-  <!-- The row and its fix are sibling buttons: interactive controls must not nest. -->
+  <!-- The row and its actions are sibling buttons: interactive controls must not nest. -->
   <li
     :class="styles.rowItem()"
     @mouseenter="emit('hover', true)"
@@ -37,9 +38,12 @@ const styles = designCheck()
       @click="emit('open')"
     >
       <component :is="row.layerIcon" :class="styles.rowIcon()" aria-hidden="true" />
-      <span :class="styles.rowName()">{{
-        row.missing ? messages.missingLayer : row.layerName
-      }}</span>
+      <Tip as-child :label="row.location ?? undefined">
+        <span :class="styles.rowName()">
+          {{ row.missing ? messages.missingLayer : row.layerName }}
+          <span v-if="row.location" class="sr-only">, {{ row.location }}</span>
+        </span>
+      </Tip>
       <span v-if="row.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
       <span v-if="row.pageLabel" :class="styles.rowTag()" data-slot="page">{{
         row.pageLabel
@@ -63,30 +67,43 @@ const styles = designCheck()
         <span :class="styles.rowDetailText()">{{ row.detail }}</span>
       </span>
     </button>
-    <Tip v-if="row.action" as-child :label="row.action.label">
-      <button
-        type="button"
-        :aria-label="row.action.label"
-        :class="styles.rowAction()"
-        @click="emit('fix')"
-      >
-        <icon-lucide-link
-          v-if="row.action.kind === 'bind-variable'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-lucide-frame
-          v-else-if="row.action.kind === 'convert-to-frame'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-lucide-trash-2
-          v-else-if="row.action.kind === 'delete'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-lucide-wand-sparkles v-else class="size-3" aria-hidden="true" />
-      </button>
-    </Tip>
+    <div :class="styles.rowActions()">
+      <Tip v-if="!row.missing" as-child :label="messages.ignoreIssue">
+        <button
+          type="button"
+          :aria-label="messages.ignoreIssue"
+          :class="styles.rowAction({ tone: 'muted' })"
+          data-action="ignore"
+          @click="emit('ignore')"
+        >
+          <icon-lucide-bell-off class="size-3" aria-hidden="true" />
+        </button>
+      </Tip>
+      <Tip v-if="row.action" as-child :label="row.action.label">
+        <button
+          type="button"
+          :aria-label="row.action.label"
+          :class="styles.rowAction()"
+          @click="emit('fix')"
+        >
+          <icon-lucide-link
+            v-if="row.action.kind === 'bind-variable'"
+            class="size-3"
+            aria-hidden="true"
+          />
+          <icon-lucide-frame
+            v-else-if="row.action.kind === 'convert-to-frame'"
+            class="size-3"
+            aria-hidden="true"
+          />
+          <icon-lucide-trash-2
+            v-else-if="row.action.kind === 'delete'"
+            class="size-3"
+            aria-hidden="true"
+          />
+          <icon-lucide-wand-sparkles v-else class="size-3" aria-hidden="true" />
+        </button>
+      </Tip>
+    </div>
   </li>
 </template>

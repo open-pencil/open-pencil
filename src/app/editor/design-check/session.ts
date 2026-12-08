@@ -3,7 +3,15 @@ import { computed, effectScope, ref, shallowRef, watch } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { isFigPagePending } from '@open-pencil/core/io/formats/fig'
-import { createLinter, type LintConfig, type LintFixRequest } from '@open-pencil/core/lint'
+import {
+  createLinter,
+  lintIgnoreKey,
+  partitionIgnoredFindings,
+  readLintIgnores,
+  type LintConfig,
+  type LintFixRequest
+} from '@open-pencil/core/lint'
+import type { LintIgnore } from '@open-pencil/scene-graph'
 
 import type { AppEditorState } from '@/app/editor/session/types'
 import { appPreferences, type DesignCheckPreset } from '@/app/settings/preferences/store'
@@ -63,8 +71,30 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     })
   )
 
+  const ignores = shallowRef<readonly LintIgnore[]>(readLintIgnores(editor.graph))
+  const ignoreKeys = computed(() => ignores.value.map(lintIgnoreKey).toSorted().join('\n'))
+
+  function refreshIgnores() {
+    ignores.value = readLintIgnores(editor.graph)
+  }
+
+  const ignoredFindings = shallowRef<ReadonlyMap<string, readonly DesignIssue[]>>(new Map())
+
   function checkPage(pageId: string): DesignIssue[] {
-    return toDesignIssues(linter.value.lintGraph(editor.graph, [pageId]).messages, pageId)
+    const { messages } = linter.value.lintGraph(editor.graph, [pageId])
+    const [ignored, shown] = partitionIgnoredFindings(messages, ignores.value)
+    keepIgnoredFindings(pageId, toDesignIssues(ignored, pageId))
+    return toDesignIssues(shown, pageId)
+  }
+
+  function keepIgnoredFindings(pageId: string, findings: readonly DesignIssue[]) {
+    const known = ignoredFindings.value.get(pageId) ?? []
+    if (known.length === 0 && findings.length === 0) {
+      return
+    }
+    const next = new Map(ignoredFindings.value)
+    next.set(pageId, findings)
+    ignoredFindings.value = next
   }
 
   /** Set while the Lint panel lists the whole document, which needs every page checked. */
@@ -88,7 +118,12 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     const touch = (nodeId: string | null | undefined) => pages.invalidate(pageOf(graph, nodeId))
     return graph.onNodeEvents({
       created: (node) => touch(node.id),
-      updated: (id) => touch(id),
+      updated: (id, changes) => {
+        if (id === graph.rootId && 'pluginData' in changes) {
+          refreshIgnores()
+        }
+        touch(id)
+      },
       deleted: (id, parentId) => {
         touch(parentId)
         if (id === focusedNodeId.value) focusedIssueId.value = null
@@ -149,7 +184,7 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
       },
       { immediate: true }
     )
-    watch(linter, () => {
+    watch([linter, ignoreKeys], () => {
       if (enabled.value) run()
       if (pagesNeeded.value) pages.invalidateAll()
     })
@@ -189,6 +224,8 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
 
   const unsubscribeGraph = editor.onEditorEvent('graph:replaced', () => {
     snapshot.value = null
+    ignoredFindings.value = new Map()
+    refreshIgnores()
     unwatchGraph()
     unwatchGraph = watchGraph()
     if (pagesNeeded.value) pages.invalidateAll()
@@ -233,9 +270,29 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     editor.revealNodes([issue.nodeId])
   }
 
+  async function openLayer(nodeId: string) {
+    const pageId = editor.graph.pageOf(nodeId)
+    if (!pageId) {
+      return
+    }
+    if (pageId !== state.currentPageId) {
+      await editor.switchPage(pageId)
+    }
+    editor.select([nodeId])
+    editor.revealNodes([nodeId])
+  }
+
   /** Applies fixes as one undo step and re-checks right away, so fixed rows leave at once. */
   function applyFixes(requests: readonly LintFixRequest[]) {
     if (editor.applyLintFixes(requests) > 0) run()
+  }
+
+  function ignoreIssues(issues: readonly LintIgnore[]) {
+    editor.setLintIgnored(issues, true)
+  }
+
+  function restoreIssues(entries: readonly LintIgnore[]) {
+    editor.setLintIgnored(entries, false)
   }
 
   function dispose() {
@@ -257,8 +314,13 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     highlightIssue,
     highlightMarker,
     openIssue,
+    openLayer,
     openMarker,
     applyFixes,
+    ignores,
+    ignoredFindings,
+    ignoreIssues,
+    restoreIssues,
     dispose
   }
 }

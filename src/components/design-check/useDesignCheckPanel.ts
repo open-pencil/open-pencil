@@ -1,5 +1,7 @@
+import { uniqBy } from 'es-toolkit'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 
+import { lintIgnoreKey } from '@open-pencil/core/lint'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -15,8 +17,8 @@ import type { DesignCheck } from '@/app/editor/design-check/session'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import { emptyState } from './empty-state'
-import { issueGroupView, type RowContext } from './rows'
-import type { DesignCheckScope, IssueGroupView, IssueRowView } from './types'
+import { ignoredRowView, issueGroupView, type RowContext } from './rows'
+import type { DesignCheckScope, IgnoredRowView, IssueGroupView, IssueRowView } from './types'
 import { usePresetLabels } from './usePresetLabels'
 
 /** Rows an open group shows at first, and how many more each "show more" adds. */
@@ -75,6 +77,29 @@ export function useDesignCheckPanel(options: {
   }
 
   const counts = computed(() => countIssues(scopedIssues.value))
+
+  const ignoredRows = computed<IgnoredRowView[]>(() => {
+    if (!options.active()) {
+      return []
+    }
+    const context = rowContext()
+    return uniqBy(scopedIgnoredFindings(), lintIgnoreKey).flatMap((finding) => {
+      const node = store.graph.getNode(finding.nodeId)
+      return node ? [ignoredRowView(finding, node, context)] : []
+    })
+  })
+
+  function scopedIgnoredFindings(): readonly DesignIssue[] {
+    const byPage = check.ignoredFindings.value
+    const pageFindings = byPage.get(store.state.currentPageId) ?? []
+    if (scope.value === 'page') {
+      return pageFindings
+    }
+    if (scope.value === 'selection') {
+      return issuesWithin(pageFindings, store.graph, store.state.selectedIds)
+    }
+    return store.graph.getPages().flatMap((page) => byPage.get(page.id) ?? [])
+  }
 
   // Groups and rows
 
@@ -213,6 +238,7 @@ export function useDesignCheckPanel(options: {
     visibleSeverities,
     counts,
     groups,
+    ignoredRows,
     emptyState: empty,
     documentNote,
     loading,

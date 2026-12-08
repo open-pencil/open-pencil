@@ -8,6 +8,7 @@ import type {
   ColorProfile,
   DocumentKind,
   EnabledLibraryBinding,
+  LintIgnore,
   PluginDataEntry
 } from '@open-pencil/scene-graph'
 import { colorProfileSchema } from '@open-pencil/scene-graph/color'
@@ -24,7 +25,7 @@ import type { CollabEditor } from '../editor'
 import { changedIds, writeChanges, type YRecords } from '../records'
 import { readRoot, type YMeta } from '../shared-tree/fields'
 
-const { comments } = OPEN_PENCIL_PLUGIN_DATA
+const { comments, lintIgnores } = OPEN_PENCIL_PLUGIN_DATA
 const COLOR_SPACE_KEY = 'colorSpace'
 const KIND_KEY = 'documentKind'
 /** A thread's replies are a map of their own by id, so replies written at once all stay. */
@@ -44,6 +45,7 @@ const bindingSchema = v.object({
   revisionId: v.string(),
   enabled: v.boolean()
 })
+const lintIgnoreSchema = v.object({ nodeId: v.string(), ruleId: v.string() })
 const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKind[])
 
 /**
@@ -54,6 +56,7 @@ const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKi
 export type YDocumentData = {
   entries: YRecords
   threads: YRecords
+  ignores: YRecords
   libraries: YRecords
   settings: Y.Map<unknown>
 }
@@ -62,6 +65,7 @@ export function roomDocumentData(ydoc: Y.Doc): YDocumentData {
   return {
     entries: ydoc.getMap('documentEntries'),
     threads: ydoc.getMap('commentThreads'),
+    ignores: ydoc.getMap('lintIgnores'),
     libraries: ydoc.getMap('libraries'),
     settings: ydoc.getMap('documentSettings')
   }
@@ -77,9 +81,11 @@ type DocumentData = DocumentNodeData & {
 type DocumentNodeData = {
   entries: Map<string, EntryRecord>
   threads: Map<string, ThreadRecord>
+  ignores: Map<string, LintIgnore>
 }
 
 const entryId = (pluginId: string, key: string) => JSON.stringify([pluginId, key])
+const ignoreId = ({ nodeId, ruleId }: LintIgnore) => JSON.stringify([ruleId, nodeId])
 
 function threadRecord(thread: CommentThread): ThreadRecord {
   return { ...thread, replies: keyBy(thread.replies, (reply) => reply.id) }
@@ -102,14 +108,21 @@ function byCreatedAt(first: CommentReply, second: CommentReply): number {
 function documentNodeData(pluginData: readonly PluginDataEntry[]): DocumentNodeData {
   const entries = new Map<string, EntryRecord>()
   for (const entry of pluginData) {
-    if (isPluginDataEntry(entry, comments)) continue
+    if (isPluginDataEntry(entry, comments) || isPluginDataEntry(entry, lintIgnores)) {
+      continue
+    }
     const id = entryId(entry.pluginId, entry.key)
     const record = entries.get(id) ?? { pluginId: entry.pluginId, key: entry.key, values: [] }
     record.values.push(entry.value)
     entries.set(id, record)
   }
   const threads = readPluginData(pluginData, comments) ?? []
-  return { entries, threads: new Map(threads.map((thread) => [thread.id, threadRecord(thread)])) }
+  const ignores = readPluginData(pluginData, lintIgnores) ?? []
+  return {
+    entries,
+    threads: new Map(threads.map((thread) => [thread.id, threadRecord(thread)])),
+    ignores: new Map(ignores.map((ignore) => [ignoreId(ignore), ignore]))
+  }
 }
 
 /** What the document holds that the room shares outside its layers. */
@@ -130,7 +143,11 @@ function pluginDataOf(data: DocumentData): PluginDataEntry[] {
     )
     .flatMap(({ pluginId, key, values }) => values.map((value) => ({ pluginId, key, value })))
   const threads = [...data.threads.values()].flatMap((record) => readThread(record) ?? [])
-  return withPluginData(entries, comments, threads.length > 0 ? threads : undefined)
+  const ignores = [...data.ignores.values()].toSorted((first, second) =>
+    compareCodeUnits(ignoreId(first), ignoreId(second))
+  )
+  const withThreads = withPluginData(entries, comments, threads.length > 0 ? threads : undefined)
+  return withPluginData(withThreads, lintIgnores, ignores.length > 0 ? ignores : undefined)
 }
 
 /** Takes the room's records with `ids`, or all of them, into `target`. */
@@ -153,6 +170,10 @@ const readEntry = (value: unknown) => {
 }
 const readBinding = (value: unknown) => {
   const parsed = v.safeParse(bindingSchema, value)
+  return parsed.success ? parsed.output : undefined
+}
+const readIgnore = (value: unknown) => {
+  const parsed = v.safeParse(lintIgnoreSchema, value)
   return parsed.success ? parsed.output : undefined
 }
 const readThreadRecord = (value: unknown) => {
@@ -202,6 +223,7 @@ export function bindDocumentSync({
       if (syncsComments) {
         writeChanges(data.threads, next.threads, sent.threads, { nested: BY_REPLY })
       }
+      writeChanges(data.ignores, next.ignores, sent.ignores)
       writeChanges(data.libraries, next.libraries, sent.libraries)
       if (next.colorSpace !== sent.colorSpace) data.settings.set(COLOR_SPACE_KEY, next.colorSpace)
       if (next.kind !== sent.kind) data.settings.set(KIND_KEY, next.kind)
@@ -222,6 +244,7 @@ export function bindDocumentSync({
   function receive(ids?: {
     entries?: ReadonlySet<string>
     threads?: ReadonlySet<string>
+    ignores?: ReadonlySet<string>
     libraries?: ReadonlySet<string>
     settings?: true
   }) {
@@ -229,6 +252,9 @@ export function bindDocumentSync({
     if (!ids || ids.entries) takeRecords(data.entries, next.entries, readEntry, ids?.entries)
     if (syncsComments && (!ids || ids.threads)) {
       takeRecords(data.threads, next.threads, readThreadRecord, ids?.threads)
+    }
+    if (!ids || ids.ignores) {
+      takeRecords(data.ignores, next.ignores, readIgnore, ids?.ignores)
     }
     if (!ids || ids.libraries) {
       takeRecords(data.libraries, next.libraries, readBinding, ids?.libraries)
@@ -276,7 +302,7 @@ export function bindDocumentSync({
     receive()
   }
 
-  function observe(key: 'entries' | 'threads' | 'libraries') {
+  function observe(key: 'entries' | 'threads' | 'ignores' | 'libraries') {
     const records = data[key]
     const handler = (events: Y.YEvent<Y.Map<unknown>>[], transaction: Y.Transaction) => {
       // This peer's own writes are already in its document; the room's document data reaches a
@@ -296,6 +322,7 @@ export function bindDocumentSync({
   const stops = [
     observe('entries'),
     ...(syncsComments ? [observe('threads')] : []),
+    observe('ignores'),
     observe('libraries'),
     editor.onEditorEvent('node:updated', (id, changes) => {
       if (id === editor.graph.rootId && 'pluginData' in changes) send()
@@ -317,6 +344,7 @@ export function bindDocumentSync({
       sent = {
         entries: new Map(),
         threads: new Map(),
+        ignores: new Map(),
         libraries: new Map(),
         colorSpace: undefined,
         kind: undefined

@@ -755,6 +755,11 @@ export interface EnabledLibraryBinding {
   enabled: boolean
 }
 
+export interface LintIgnore {
+  nodeId: string
+  ruleId: string
+}
+
 /** The library a document publishes as. */
 export interface SourceLibraryPublication {
   libraryId: string

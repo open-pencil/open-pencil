@@ -1,4 +1,5 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import { lintIgnoreKey } from '@open-pencil/core/lint'
+import type { LintIgnore, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import {
   issueAction,
@@ -9,9 +10,10 @@ import {
   type DesignCheckMessages
 } from '@/app/editor/design-check/format'
 import type { DesignIssue, DesignIssueGroup } from '@/app/editor/design-check/issues'
+import { layerLocation } from '@/app/editor/design-check/location'
 import { IconFrame, sceneNodeIcon } from '@/components/icons'
 
-import type { IssueGroupView, IssueRowView } from './types'
+import type { IgnoredRowView, IssueGroupView, IssueRowView } from './types'
 
 /** What a row reads besides its issue: the document as it is now, and who is looking. */
 export interface RowContext {
@@ -45,9 +47,34 @@ export function issueRowView(issue: DesignIssue, context: RowContext): IssueRowV
     hidden: node ? isHidden(graph, node.id) : false,
     missing: !node,
     selected: context.selectedIds.has(issue.nodeId),
-    pageLabel: onOtherPage
-      ? messages.onPage({ page: graph.getNode(issue.pageId)?.name ?? '' })
-      : null
+    pageLabel: onOtherPage ? pageLabel(issue.pageId, context) : null,
+    location: node ? locationLabel(node.id, context) : null
+  }
+}
+
+function locationLabel(nodeId: string, context: RowContext): string | null {
+  const path = layerLocation(context.graph, nodeId)
+  return path ? context.messages.layerLocation({ path }) : null
+}
+
+function pageLabel(pageId: string, context: RowContext): string {
+  return context.messages.onPage({ page: context.graph.getNode(pageId)?.name ?? '' })
+}
+
+export function ignoredRowView(
+  ignore: LintIgnore,
+  node: SceneNode,
+  context: RowContext
+): IgnoredRowView {
+  const pageId = context.graph.pageOf(node.id)
+  return {
+    ignore: { nodeId: ignore.nodeId, ruleId: ignore.ruleId },
+    key: lintIgnoreKey(ignore),
+    layerName: node.name,
+    layerIcon: sceneNodeIcon(node),
+    ruleTitle: ruleTitle(ignore.ruleId, context.messages),
+    location: locationLabel(node.id, context),
+    pageLabel: pageId && pageId !== context.currentPageId ? pageLabel(pageId, context) : null
   }
 }
 

@@ -35,6 +35,7 @@ function row(overrides: Partial<IssueRowView> & Pick<IssueRowView, 'issue' | 'la
     missing: false,
     selected: false,
     pageLabel: null,
+    location: null,
     ...overrides
   } satisfies IssueRowView
 }

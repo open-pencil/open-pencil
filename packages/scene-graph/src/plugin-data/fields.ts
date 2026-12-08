@@ -21,6 +21,7 @@ import {
   type ExportSetting,
   type LayoutDirection,
   type LibraryAssetSource,
+  type LintIgnore,
   type PluginDataEntry,
   type SourceLibraryPublication,
   type TextDirection,
@@ -129,6 +130,21 @@ const enabledLibrariesSchema: v.GenericSchema<unknown, EnabledLibraryBinding[]> 
   )
 )
 
+const lintIgnoreSchema = v.object({
+  nodeId: v.pipe(v.string(), v.nonEmpty(), v.maxLength(64)),
+  ruleId: v.pipe(v.string(), v.nonEmpty(), v.maxLength(128))
+})
+
+const lintIgnoresSchema: v.GenericSchema<unknown, LintIgnore[]> = v.pipe(
+  v.array(v.unknown()),
+  v.transform((items) =>
+    items.flatMap((item) => {
+      const parsed = v.safeParse(lintIgnoreSchema, item)
+      return parsed.success ? [parsed.output] : []
+    })
+  )
+)
+
 // Shape only. Whether a string is valid CSS is checked where it is written into a stylesheet.
 const cssTextSchema = v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(1000))
 
@@ -227,6 +243,7 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   ),
   /** Canvas comment threads, deleted ones included, on the DOCUMENT node. */
   comments: jsonPluginDataField('comments', 'bookkeeping', commentThreadsSchema),
+  lintIgnores: jsonPluginDataField('lintIgnores', 'bookkeeping', lintIgnoresSchema),
   /** The statuses layers can be in, on the DOCUMENT node. */
   statuses: jsonPluginDataField('statuses', 'bookkeeping', statusWorkflowSchema),
   /** How tightly the document's `.fig` data is compressed, on the DOCUMENT node. */

@@ -30,6 +30,7 @@ const emit = defineEmits<{
   openRow: [row: IssueRowView]
   hoverRow: [row: IssueRowView | null]
   fix: [row: IssueRowView]
+  ignore: [row: IssueRowView]
   fixAll: []
   turnOff: []
   showMore: []
@@ -100,6 +101,7 @@ const hiddenCount = computed(() => group.count - group.rows.length)
         @open="emit('openRow', row)"
         @hover="(hovered) => emit('hoverRow', hovered ? row : null)"
         @fix="emit('fix', row)"
+        @ignore="emit('ignore', row)"
       />
     </ul>
     <AppButton

@@ -34,15 +34,27 @@ export const designCheckTheme = {
     rowTag: 'shrink-0 text-3xs text-muted',
     rowDetail: 'flex max-w-[50%] min-w-0 shrink items-center gap-1.5 text-muted tabular-nums',
     rowDetailText: 'truncate',
+    rowActions:
+      'absolute top-1/2 inset-e-1.5 hidden -translate-y-1/2 items-center gap-1 group-focus-within/row:flex group-hover/row:flex',
     rowAction: [
-      'absolute top-1/2 inset-e-1.5 hidden h-5 -translate-y-1/2 cursor-pointer items-center rounded bg-panel px-1.5 text-primary shadow-[0_0_0_1px_var(--color-border)] group-focus-within/row:flex group-hover/row:flex hover:bg-hover',
+      'flex h-5 cursor-pointer items-center rounded bg-panel px-1.5 shadow-[0_0_0_1px_var(--color-border)] hover:bg-hover',
       focusStyles.ring
     ],
     contrastSwatch:
       'flex h-3.5 shrink-0 items-center rounded-[0.1875rem] px-0.75 text-4xs leading-none font-semibold shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]',
     swatch: 'size-2.5 shrink-0 rounded-[0.1875rem] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]',
-    more: 'mb-1 ms-6'
-  }
+    more: 'mb-1 ms-6',
+    ignored: 'shrink-0 border-t border-border',
+    ignoredTitle: 'min-w-0 truncate text-muted',
+    ignoredList: 'max-h-48 overflow-y-auto pb-1'
+  },
+  variants: {
+    tone: {
+      primary: { rowAction: 'text-primary' },
+      muted: { rowAction: 'text-muted hover:text-surface' }
+    }
+  },
+  defaultVariants: { tone: 'primary' }
 } as const
 
 /** The Layers panel mark: a severity icon on a layer, a dot on a collapsed layer holding issues. */
@@ -82,6 +94,10 @@ export const issueTooltipTheme = {
     itemBody: 'min-w-0 flex-1',
     itemTitle: 'truncate',
     itemDetail: 'truncate text-muted tabular-nums',
+    itemLayerIcon: 'me-1 inline size-3 align-[-0.125rem]',
+    itemLocation: 'truncate text-muted',
+    headerTitle: 'flex min-w-0 flex-col',
+    headerLocation: 'min-w-0 truncate font-normal text-muted',
     more: 'px-2.5 py-1 ps-7 text-muted',
     hint: 'mt-1 border-t border-border px-2.5 pt-1.5 text-muted'
   }
