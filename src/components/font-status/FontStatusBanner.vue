@@ -37,7 +37,7 @@ const stripUI = computed<AlertUI>(() => ({
   content: 'flex flex-wrap items-center gap-x-2',
   heading: 'min-w-0 flex-1',
   actions: 'mt-0 shrink-0 flex-nowrap gap-2',
-  details: `mt-1.5 grid basis-full gap-1 border-t pt-2 pb-0.5 ${tone.value.divider}`
+  details: `order-last mt-1.5 grid basis-full gap-1 border-t pt-2 pb-0.5 ${tone.value.divider}`
 }))
 const headline = computed(() => {
   const count = issues.value.length
