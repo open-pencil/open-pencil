@@ -418,7 +418,10 @@ export function syncCopy(
       : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
-  const effectiveSource = sourceWithEffectiveComponent(graph, compChild, instChild)
+  const effectiveSource =
+    linkedLayerId === undefined
+      ? sourceWithEffectiveComponent(graph, compChild, instChild)
+      : compChild
   const source = sourceInTargetCoordinates(effectiveSource, componentScale)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.
