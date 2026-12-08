@@ -15,7 +15,11 @@ import {
 } from '../slots/frames'
 import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
-import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
+import {
+  applyBoundPaintColorsIn,
+  keepCopyBoundPaints,
+  refreshBoundPaints
+} from '../variables/paints'
 import { keepOwnContentSize } from './content-size'
 import { createInstanceSyncContext, groupCopyRemovals, removeLeftoverCopies } from './copies'
 import { canCreateInstance } from './cycles'
@@ -310,6 +314,7 @@ export function swapInstanceComponent(
   applySyncedStrokeLines(instance, updates, own.kept)
   const slotContent = detachOwnedSlotContent(graph, instance)
   graph.updateNode(instanceId, updates)
+  refreshBoundPaints(graph, instance)
   followComponentLayers(graph, instance, component, parkedContent(slotContent))
   restoreOwnedSlotContent(graph, instance, slotContent)
 }

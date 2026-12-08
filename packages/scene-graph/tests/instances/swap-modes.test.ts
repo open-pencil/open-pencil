@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -61,6 +62,18 @@ describe('the variable modes of a nested copy swapped inside an outer instance',
     expect(expectDefined(graph.getNode(copy.id)?.fills[0]).color).toEqual(BLUE)
   })
 
+  test('paint the copy’s own bound fill in the new component’s mode', () => {
+    const { graph, tabs } = modeSwap()
+    const copy = tabs.copyOf()
+    const fill = expectDefined(copy.fills[0])
+    graph.updateNode(copy.id, { fills: [{ ...fill, opacity: 0.5 }] })
+    recordInstanceOverride(graph, copy.id, ['fills'])
+
+    graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
+
+    expect(expectDefined(graph.getNode(copy.id)?.fills[0]).color).toEqual(BLUE)
+  })
+
   test('take the new component’s mode next to one the copy claims in another collection', () => {
     const { graph, tabs, claimedCopy, sizes, large, theme, dark } = modeSwap()
     const copy = claimedCopy({ [theme]: dark })
@@ -93,7 +106,9 @@ describe('the variable modes of a nested copy swapped inside an outer instance',
 
     graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
 
-    expect(graph.getNode(copy.id)?.variableModes).toEqual({ [sizes]: small })
+    const swapped = expectDefined(graph.getNode(copy.id))
+    expect(swapped.variableModes).toEqual({ [sizes]: small })
+    expect(swapped.instanceOverrides.self.has('variableModes')).toBe(false)
   })
 
   test('keep a mode set on the copy next to the new component’s', () => {
