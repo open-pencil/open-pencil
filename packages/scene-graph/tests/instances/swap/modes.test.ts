@@ -242,4 +242,20 @@ describe('a nested copy an outer swap relinks to the new variant’s layer', () 
 
     expect(copy().variableModes).toEqual({ [sizes]: large, [theme]: dark })
   })
+
+  test('lets a file’s claim that repeats the old layer’s mode follow the new layer, and keeps one apart from it', () => {
+    const { graph, outer, wide, copy, sizes, small, large, theme, dark } = cardVariantsWithChips()
+    const chip = copy()
+    const claims = cloneInstanceOverrideState(chip.instanceOverrides)
+    setInstanceOverride(claims, chip.id, chip.id, variableModeOverrideField(sizes))
+    setInstanceOverride(claims, chip.id, chip.id, variableModeOverrideField(theme))
+    graph.updateNode(chip.id, {
+      variableModes: { [sizes]: small, [theme]: dark },
+      instanceOverrides: claims
+    })
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(copy().variableModes).toEqual({ [sizes]: large, [theme]: dark })
+  })
 })

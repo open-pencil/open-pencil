@@ -170,3 +170,46 @@ test.each([
     }
   }
 )
+
+function cardSetWithChips(editor: Editor) {
+  const { graph } = editor
+  const pageId = editor.state.currentPageId
+  const sizes = graph.createCollection('Sizes')
+  const small = expectDefined(sizes.modes[0], 'small mode').modeId
+  const large = expectDefined(graph.createMode(sizes.id, 'Large'), 'large mode')
+  const theme = graph.createCollection('Theme')
+  const dark = expectDefined(graph.createMode(theme.id, 'Dark'), 'dark mode')
+  const chip = (name: string, y: number, mode: string) =>
+    graph.createNode('COMPONENT', pageId, { name, y, variableModes: { [sizes.id]: mode } })
+  const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Card', x: 300 })
+  const variant = (name: string, shows: SceneNode) => {
+    const card = graph.createNode('COMPONENT', set.id, { name })
+    const placed = expectDefined(graph.createInstance(shows.id, card.id), 'chip in card')
+    graph.updateNode(placed.id, { name: 'Chip' })
+    return card
+  }
+  const plain = variant('State=Plain', chip('Small chip', 0, small))
+  const wide = variant('State=Wide', chip('Large chip', 100, large))
+  const outer = expectDefined(graph.createInstance(plain.id, pageId, { x: 600 }), 'outer card')
+  const copy = expectDefined(graph.getChildren(outer.id)[0], 'chip copy')
+  return { outer, wide, copy, sizes: sizes.id, large, theme: theme.id, dark }
+}
+
+test.each([
+  ['the editor', editorPicker],
+  ['a plugin', pluginPicker]
+])('a mode %s removes on a chip follows the new layer when the outer card swaps', (_by, picker) => {
+  const editor = createEditor()
+  try {
+    const { outer, wide, copy, sizes, large, theme, dark } = cardSetWithChips(editor)
+    const modes = picker(editor, copy)
+
+    modes.pick(theme, dark)
+    modes.clear(sizes)
+    editor.graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(copy.variableModes).toEqual({ [sizes]: large, [theme]: dark })
+  } finally {
+    editor.dispose()
+  }
+})
