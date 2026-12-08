@@ -15,6 +15,11 @@ import {
   setInstanceOverride,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
+import type { Color } from '@open-pencil/scene-graph/primitives'
+import { solidFill } from '@open-pencil/test-support/library'
+
+const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
+const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
 
 /** A set with two variants and an instance of the first, left with the variant's name. */
 function setWithInstance() {
@@ -522,9 +527,12 @@ function modeSwap() {
   const large = must(graph.createMode(sizes.id, 'Large'))
   const theme = graph.createCollection('Theme')
   const dark = must(graph.createMode(theme.id, 'Dark'))
+  const tone = graph.createVariable('Tone', 'COLOR', sizes.id, RED)
+  tone.valuesByMode[large] = BLUE
   const tabs = tabsWithTemplate((g, id) => {
     const mode = g.getNode(id)?.name === 'Selected=On' ? large : small
-    g.updateNode(id, { variableModes: { [sizes.id]: mode } })
+    g.updateNode(id, { variableModes: { [sizes.id]: mode }, fills: solidFill(RED) })
+    g.bindVariable(id, 'fills/0/color', tone.id)
   }, graph)
   const claimedCopy = (variableModes: Record<string, string>) => {
     const copy = tabs.copyOf()
@@ -547,6 +555,24 @@ describe('the variable modes of a nested copy swapped inside an outer instance',
     graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
 
     expect(graph.getNode(copy.id)?.variableModes).toEqual({ [sizes]: large })
+  })
+
+  test('paint a fill both components bind in the new component’s mode', () => {
+    const { graph, tabs } = modeSwap()
+    const copy = tabs.copyOf()
+
+    graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
+
+    expect(must(graph.getNode(copy.id)?.fills[0]).color).toEqual(BLUE)
+  })
+
+  test('take the new component’s mode next to one the copy claims in another collection', () => {
+    const { graph, tabs, claimedCopy, sizes, large, theme, dark } = modeSwap()
+    const copy = claimedCopy({ [theme]: dark })
+
+    graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
+
+    expect(graph.getNode(copy.id)?.variableModes).toEqual({ [sizes]: large, [theme]: dark })
   })
 
   test('drop a claimed mode the copy only repeated from the old component', () => {

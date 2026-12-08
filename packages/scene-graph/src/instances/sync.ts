@@ -324,7 +324,11 @@ function styleBindingsOf(graph: SceneGraph): TextStyleLookup {
 }
 
 /** The modes the copy takes in this sync decide what its bindings resolve to. */
-function applySyncedModes(graph: SceneGraph, target: SceneNode, updates: Partial<SceneNode>): void {
+export function applySyncedModes(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>
+): void {
   if (updates.variableModes && !isEqual(updates.variableModes, target.variableModes))
     graph.updateNode(target.id, { variableModes: updates.variableModes })
 }

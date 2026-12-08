@@ -29,9 +29,6 @@ export function modesOfSwappedInstance(
       replaced?.variableModes[collection] === instance.variableModes[collection] &&
       !claimedAbove(collection)
   )
-  if (copied.length === 0) {
-    return {}
-  }
   const own = omit(instance.variableModes, copied)
   const variableModes = { ...replacement.variableModes, ...own }
   const instanceOverrides = cloneInstanceOverrideState(instance.instanceOverrides)
@@ -45,7 +42,7 @@ export function modesOfSwappedInstance(
   }
   if (isEmptyObject(own)) {
     deleteInstanceOverride(instanceOverrides, instance.id, instance.id, 'variableModes')
-  } else {
+  } else if (instance.instanceOverrides.self.has('variableModes')) {
     setInstanceOverride(instanceOverrides, instance.id, instance.id, 'variableModes', variableModes)
   }
   return { variableModes, instanceOverrides }

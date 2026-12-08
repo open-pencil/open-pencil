@@ -40,6 +40,7 @@ import { walkInstanceSources } from './source-walk'
 import { followComponentLayers } from './swap'
 import { modesOfSwappedInstance } from './swapped-modes'
 import {
+  applySyncedModes,
   applySyncedStrokeLines,
   cloneChildrenWithMapping,
   copyProp,
@@ -304,6 +305,7 @@ export function swapInstanceComponent(
   if (!keepName && (!previousComponent || instance.name === previousComponent.name))
     updates.name = component.name
 
+  applySyncedModes(graph, instance, updates)
   keepCopyBoundPaints(graph, instance, updates)
   applySyncedStrokeLines(instance, updates, own.kept)
   const slotContent = detachOwnedSlotContent(graph, instance)
