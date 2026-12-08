@@ -4,15 +4,18 @@ import * as v from 'valibot'
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
-import type { DocumentFontStatus } from '#core/text/font/status'
+import { fontManager } from '#core/text/font/manager'
+import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
 import { prepareGraphFonts } from '#core/text/prepare'
 import { defineTool } from '#core/tools/schema'
 
 /** Every page's fonts, loaded first, so a page never shown reports what it would draw with. */
-function documentFontStatus(figma: FigmaAPI): Promise<DocumentFontStatus> {
+async function allPagesFontStatus(figma: FigmaAPI): Promise<DocumentFontStatus> {
   const graph = graphOf(figma)
   const pageIds = graph.getPages().map((page) => page.id)
-  return prepareGraphFonts(graph, pageIds.length > 0 ? pageIds : [graph.rootId])
+  const rootIds = pageIds.length > 0 ? pageIds : [graph.rootId]
+  await prepareGraphFonts(graph, rootIds)
+  return documentFontStatus(graph, rootIds, fontManager, figma.renderer?.editingTextId ?? null)
 }
 
 export const getFontStatus = defineTool({
@@ -39,7 +42,7 @@ export const getFontStatus = defineTool({
   execute: async (figma, { family, scope }) => {
     const status =
       scope === 'document'
-        ? await documentFontStatus(figma)
+        ? await allPagesFontStatus(figma)
         : new OpenPencilAPI(figma).getFontStatus()
     if (!family) return status
     const query = family.toLowerCase()
