@@ -8,7 +8,7 @@ import {
   documentFontStatus,
   UnsupportedFontFormatError
 } from '@open-pencil/core/text'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -361,7 +361,20 @@ describe('text drawn from its saved glyphs', () => {
     ])
   })
 
-  test('reports a missing style of a loaded family as saved glyphs on path text', async () => {
+  const solidFill: Fill = {
+    type: 'SOLID',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true
+  }
+  const imageFill: Fill = {
+    type: 'IMAGE',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true
+  }
+
+  async function missingBoldStatus(fills: Fill[], onPath: boolean) {
     const graph = new SceneGraph()
     const manager = await withDefaultFont()
     await manager.markLoaded('Acme Condensed', 'Regular', new ArrayBuffer(8), 'local')
@@ -369,18 +382,33 @@ describe('text drawn from its saved glyphs', () => {
       text: 'Bold',
       fontFamily: 'Acme Condensed',
       fontWeight: 700,
+      fills,
       derivedTextGlyphs: savedGlyphs('Bold'),
-      textPathData: {
-        network: { vertices: [], segments: [], regions: [] },
-        normalizedSize: { x: 1, y: 1 },
-        tValue: 0,
-        forward: true
-      }
+      textPathData: onPath
+        ? {
+            network: { vertices: [], segments: [], regions: [] },
+            normalizedSize: { x: 1, y: 1 },
+            tValue: 0,
+            forward: true
+          }
+        : null
     })
-
-    expect(documentFontStatus(graph, pageId(graph), manager).issues).toEqual([
-      expect.objectContaining({ style: 'Bold', status: 'saved-glyphs' })
+    return documentFontStatus(graph, pageId(graph), manager).issues.map((issue) => [
+      issue.style,
+      issue.status
     ])
+  }
+
+  test('reports a missing style of a loaded family as saved glyphs on path text', async () => {
+    expect(await missingBoldStatus([solidFill], true)).toEqual([['Bold', 'saved-glyphs']])
+  })
+
+  test('reports image-filled path text as saved glyphs, which it draws for every fill', async () => {
+    expect(await missingBoldStatus([imageFill], true)).toEqual([['Bold', 'saved-glyphs']])
+  })
+
+  test('keeps image-filled text off a path substituted, as its image lays out live', async () => {
+    expect(await missingBoldStatus([imageFill], false)).toEqual([['Bold', 'substituted']])
   })
 
   test('reports every face of a text drawn from saved glyphs, the loaded family too', async () => {

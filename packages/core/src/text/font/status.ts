@@ -70,6 +70,13 @@ function lacksFamily(face: NamedFontFace, manager: FontManager): boolean {
   return !manager.isStyleLoaded(face.family, face.style) && !manager.isLoaded(face.family)
 }
 
+function hasDrawnSavedGlyphs(node: SceneNode): boolean {
+  if (node.textPathData !== null) {
+    return (node.derivedTextGlyphs?.length ?? 0) > 0
+  }
+  return drawsSavedText(node)
+}
+
 function drawsFromSavedGlyphs(text: TextFontFaces, manager: FontManager): boolean {
   return (
     text.hasSavedGlyphs && (text.onPath || text.faces.some((face) => lacksFamily(face, manager)))
@@ -159,7 +166,7 @@ export class DocumentFontUses {
     this.byNode.set(node.id, {
       name: node.name,
       faces: collectNamedNodeFontFaces(node),
-      hasSavedGlyphs: drawsSavedText(node),
+      hasSavedGlyphs: hasDrawnSavedGlyphs(node),
       onPath: node.textPathData !== null
     })
   }
