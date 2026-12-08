@@ -1,0 +1,1 @@
+- When a Save As copy fails, an already saved document keeps its original name and save destination.
