@@ -33,6 +33,8 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    getDocumentRevision: () => sourceActions.getDocumentRevision(),
+    getLastWriteTime: sourceState.getLastWriteTime,
     markDocumentSaved: () => sourceActions.markDocumentSaved(),
     preparationController
   })
