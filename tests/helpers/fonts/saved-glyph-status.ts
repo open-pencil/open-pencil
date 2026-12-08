@@ -4,19 +4,15 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { loadSceneFonts, pageScene, showView } from '#tests/helpers/canvas/page-scene'
+import { savedGlyphLayerDriver } from '#tests/helpers/canvas/saved-glyph-layer/driver'
 import {
   SAVED_GLYPH_LAYER_BOX,
   SAVED_GLYPH_LAYER_COPIES,
   SAVED_GLYPH_LAYER_FONT_SIZE
 } from '#tests/helpers/canvas/saved-glyph-layer/scene'
-import type * as SavedGlyphLayerScenes from '#tests/helpers/canvas/saved-glyph-layer/scene'
 
 export function savedGlyphStatusDriver(page: () => Page) {
-  const scenes = pageScene<typeof SavedGlyphLayerScenes>(
-    page,
-    '/tests/helpers/canvas/saved-glyph-layer/scene.ts'
-  )
+  const layer = savedGlyphLayerDriver(page)
   let textIds: string[] = []
   const banner = () => page().getByTestId('font-status-banner')
   const editingTextId = () =>
@@ -47,14 +43,12 @@ export function savedGlyphStatusDriver(page: () => Page) {
     issues: () => page().getByTestId('font-status-issue'),
 
     async show() {
-      await showView(page(), { zoom: 1, panX: 0, panY: 0 })
-      textIds = await scenes.build('createSavedGlyphLayerScene')
-      await loadSceneFonts(page(), textIds)
+      textIds = await layer.show()
       await expect(banner()).toBeVisible()
     },
 
     async expandIssues() {
-      await page().getByTestId('font-status-toggle').click()
+      await banner().getByRole('button', { name: 'Show font issues' }).click()
     },
 
     async startEditingFirstText() {

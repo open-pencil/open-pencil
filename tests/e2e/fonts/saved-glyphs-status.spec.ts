@@ -17,6 +17,7 @@ test('a missing face its saved glyphs still draw reads as saved until the text i
   await scene.type('!')
   await scene.stopEditing()
   await expect(scene.banner()).toHaveAttribute('data-tone', 'warning')
+  await expect(scene.issues()).toBeHidden()
   await scene.expandIssues()
-  await expect(scene.issues()).toHaveCount(1)
+  await expect(scene.issues()).toBeVisible()
 })
