@@ -1,0 +1,1 @@
+- Faint drop shadows and gradients on the editor canvas draw with fine grain like Figma instead of visible bands (#2807).
