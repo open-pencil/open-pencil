@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { materializeDocument } from '@open-pencil/fig'
+import type { GUID } from '@open-pencil/kiwi/fig'
+import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 
 beforeAll(async () => {
@@ -84,5 +86,63 @@ describe('strokes included in layout through a .fig archive', () => {
     const twice = await reopen(await reopen(graph))
 
     expect(byName(twice, 'included').strokesIncludedInLayout).toBe(true)
+  })
+})
+
+function id(localID: number): GUID {
+  return { sessionID: 1, localID }
+}
+
+function cardWithExcludedCopy(): SceneGraph {
+  const document = { sessionID: 0, localID: 0 }
+  const page = { sessionID: 0, localID: 1 }
+  const records: NodeChange[] = [
+    { guid: document, type: 'DOCUMENT', name: 'Document' },
+    { guid: page, parentIndex: { guid: document, position: '!' }, type: 'CANVAS', name: 'Page' },
+    { guid: id(1), parentIndex: { guid: page, position: '!' }, type: 'SYMBOL', name: 'Card' },
+    {
+      guid: id(2),
+      parentIndex: { guid: id(1), position: '!' },
+      type: 'FRAME',
+      name: 'Body',
+      overrideKey: id(2),
+      stackMode: 'VERTICAL',
+      bordersTakeSpace: true
+    },
+    {
+      guid: id(3),
+      parentIndex: { guid: page, position: '"' },
+      type: 'INSTANCE',
+      name: 'Card copy',
+      symbolData: {
+        symbolID: id(1),
+        symbolOverrides: [{ guidPath: { guids: [id(2)] }, bordersTakeSpace: false }]
+      }
+    }
+  ]
+  return materializeDocument(records).graph
+}
+
+function copiedBody(graph: SceneGraph): SceneNode {
+  const copy = byName(graph, 'Card copy')
+  return graph.getChildren(copy.id)[0]
+}
+
+describe('strokes included in layout on a layer of an instance', () => {
+  test('keeps the copy own flag when the component syncs', () => {
+    const graph = cardWithExcludedCopy()
+    const component = byName(graph, 'Card')
+
+    graph.updateNode(component.id, { name: 'Card edited' })
+    graph.syncInstances(component.id)
+
+    expect(copiedBody(graph).strokesIncludedInLayout).toBe(false)
+  })
+
+  test('writes the copy own flag back to the .fig archive', async () => {
+    const reopened = await reopen(cardWithExcludedCopy())
+
+    expect(copiedBody(reopened).strokesIncludedInLayout).toBe(false)
+    expect(byName(reopened, 'Body').strokesIncludedInLayout).toBe(true)
   })
 })
