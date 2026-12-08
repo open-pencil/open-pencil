@@ -17,6 +17,7 @@ import {
   isFigArchiveName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
+import { readFileModified } from '@/app/document/io/source/modified'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentRecovery } from '@/app/document/recovery'
@@ -66,9 +67,30 @@ export function createDocumentSourceActions({
   getSavedVersion,
   setSavedVersion,
   setLastWriteTime,
+  getSourceModified,
+  setSourceModified,
   getRenderer
 }: DocumentSourceOptions) {
   const changes = createDocumentChanges(editor)
+
+  /** The file the document saves to; a browser's path is the URL it came from, not a file. */
+  function sourceFile() {
+    return { path: isTauri() ? getFilePath() : null, handle: getFileHandle() }
+  }
+
+  // Each reading of the file's time replaces the one before; a time given outright, as a
+  // restored copy's, replaces one still being read.
+  let modifiedReads = 0
+
+  /** Notes the file's time as the document reads or writes it, or `known` when given. */
+  async function noteSourceModified(known?: number | null) {
+    const read = ++modifiedReads
+    setSourceModified(known ?? null)
+    const file = sourceFile()
+    if (known !== undefined || (!file.path && !file.handle)) return
+    const time = await readFileModified(file)
+    if (read === modifiedReads) setSourceModified(time)
+  }
 
   /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
   async function saveAndTrack(save: () => Promise<boolean>) {
@@ -140,7 +162,11 @@ export function createDocumentSourceActions({
       const renderer = getRenderer()
       return renderer ? drawHomeCardCover(editor, renderer) : null
     }),
-    autosaves: () => hasWritableSource() && state.autosaveEnabled
+    autosaves: () => hasWritableSource() && state.autosaveEnabled,
+    source: () => {
+      const { path, handle } = sourceFile()
+      return path || handle ? { path, handle, modified: getSourceModified() } : null
+    }
   })
 
   const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
@@ -169,6 +195,7 @@ export function createDocumentSourceActions({
       void startWatchingFile()
     },
     onWriteSuccess: (version) => {
+      void noteSourceModified()
       recacheRecentCover(version)
       return recovery.markProtectedVersion(version)
     },
@@ -214,11 +241,16 @@ export function createDocumentSourceActions({
     void renamed.trigger(trimmed)
   }
 
+  /**
+   * `modified` is the file's time the document was read at, when it is not the file as it is now,
+   * as for a restored recovery copy.
+   */
   function setDocumentSource(
     fileName: string,
     sourceFormat: string,
     handle?: FileSystemFileHandle,
-    path?: string
+    path?: string,
+    modified?: number | null
   ) {
     stopWatchingFile()
     setStorageBinding(null)
@@ -228,6 +260,7 @@ export function createDocumentSourceActions({
     setFilePath(isFig ? (path ?? null) : null)
     setDownloadName(figDownloadName(fileName, sourceFormat))
     setSourceIdentity({ handle: handle ?? null, path: path ?? null })
+    void noteSourceModified(modified)
     markDocumentOpened()
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
@@ -397,6 +430,8 @@ export function createDocumentSourceActions({
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,
+    /** Notes the file's time once the document is read from it again. */
+    noteSourceRead: () => void noteSourceModified(),
     markDocumentChanged: changes.markChanged,
     adoptChanges: changes.adopt,
     getStorageBinding,

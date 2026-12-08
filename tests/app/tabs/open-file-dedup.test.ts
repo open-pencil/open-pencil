@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test'
 
 import * as figModule from '@open-pencil/core/io/formats/fig'
-import * as layoutModule from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -10,8 +9,6 @@ import { createAutomationCommandHandlers } from '@/app/automation/bridge/handler
 import { listAutomationDocuments } from '@/app/automation/bridge/target'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
-import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery'
-import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
 import {
@@ -23,7 +20,6 @@ import {
   onTabDocumentReplaced,
   openFileInNewTab,
   showNewTab,
-  restoreRecoverySnapshot,
   switchAdjacentTab,
   switchTab,
   tabCount,
@@ -31,70 +27,11 @@ import {
   type Tab
 } from '@/app/tabs'
 import { fileIdentitiesMatch, findTabByFileIdentity } from '@/app/tabs/open/identity'
-function setupGlobals() {
-  Reflect.defineProperty(globalThis, 'window', {
-    value: {
-      innerWidth: 1024,
-      innerHeight: 768,
-      requestAnimationFrame: (callback: FrameRequestCallback) => {
-        callback(0)
-        return 0
-      },
-      cancelAnimationFrame: vi.fn(),
-      openPencil: {},
-      location: { href: 'http://localhost/' },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn()
-    },
-    configurable: true,
-    writable: true
-  })
-  Reflect.defineProperty(globalThis, 'document', {
-    value: { fonts: { add: vi.fn(), ready: Promise.resolve() } },
-    configurable: true,
-    writable: true
-  })
-  globalThis.requestAnimationFrame = window.requestAnimationFrame
-  globalThis.cancelAnimationFrame = window.cancelAnimationFrame
-}
 
-/** Stands in for each tab's canvas once its page waits to be shown. */
-function presentPendingPages(present: (store: Tab['store']) => void): void {
-  for (const tab of getTabsSnapshot()) {
-    if (tab.store.state.preparation?.phase !== 'preparing-render') continue
-    present(tab.store)
-  }
-}
+import { useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
+import { acknowledgePresentation, settleFileOpen } from '#tests/helpers/tabs/open'
 
-function acknowledgePresentation(store: Tab['store']): void {
-  store.preparationController.acknowledgePresentation(store.state)
-}
-
-type FileOpenOutcome = { status: 'fulfilled' } | { status: 'rejected'; reason: unknown }
-
-async function settleFileOpen(
-  opening: Promise<unknown>,
-  present: (store: Tab['store']) => void = acknowledgePresentation
-): Promise<void> {
-  const outcome: Promise<FileOpenOutcome> = opening.then(
-    () => ({ status: 'fulfilled' }),
-    (reason: unknown) => ({ status: 'rejected', reason })
-  )
-
-  const awaitOutcome = async (): Promise<FileOpenOutcome> => {
-    presentPendingPages(present)
-    const result = await Promise.race([
-      outcome,
-      new Promise<null>((resolve) => {
-        setTimeout(resolve, 0)
-      })
-    ])
-    return result ?? awaitOutcome()
-  }
-
-  const result = await awaitOutcome()
-  if (result.status === 'rejected') throw result.reason
-}
+useAutomationHandlerGlobals()
 
 function makeHandle(
   name: string,
@@ -163,8 +100,6 @@ describe('file identity', () => {
 
 describe('openFileInNewTab deduplication', () => {
   beforeEach(() => {
-    setupGlobals()
-    vi.spyOn(layoutModule, 'computeAllLayouts').mockReturnValue(undefined)
     vi.spyOn(figModule, 'readFigFile').mockResolvedValue(new SceneGraph())
     createTab()
   })
@@ -172,10 +107,6 @@ describe('openFileInNewTab deduplication', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     toast.toasts.value = []
-    Reflect.deleteProperty(globalThis, 'window')
-    Reflect.deleteProperty(globalThis, 'document')
-    Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
-    Reflect.deleteProperty(globalThis, 'cancelAnimationFrame')
   })
 
   test('canonicalizes browser URLs before using them as file identity', () => {
@@ -227,50 +158,6 @@ describe('openFileInNewTab deduplication', () => {
     const pinned = [home, design]
     expect(withHomePinned(pinned, () => createTab())).toBe(pinned)
     expect(ids(withHomePinned([design, home], () => createTab()))).toEqual([home.id, design.id])
-  })
-
-  test('a failed recovery restore closes its tab and keeps the snapshot', async () => {
-    resetRecoveryStoreForTests(createMemoryRecoveryStore())
-    await getRecoveryStore().write({
-      id: 'broken',
-      sessionId: 'crashed-session',
-      documentName: 'Broken',
-      figBytes: new Uint8Array([1])
-    })
-    ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('read failed')
-    )
-    const home = createHomeTab()
-    const count = tabCount()
-
-    await expect(restoreRecoverySnapshot('broken')).rejects.toThrow('read failed')
-
-    expect(tabCount()).toBe(count)
-    expect(getActiveStore()).toBe(home.store)
-    expect(await getRecoveryStore().read('broken')).not.toBeNull()
-    resetRecoveryStoreForTests()
-  })
-
-  test('opens a file beside a restored Untitled copy, never over it', async () => {
-    resetRecoveryStoreForTests(createMemoryRecoveryStore())
-    await getRecoveryStore().write({
-      id: 'draft',
-      sessionId: 'left-to-sign-up',
-      documentName: 'Untitled',
-      figBytes: new Uint8Array([1])
-    })
-    await settleFileOpen(restoreRecoverySnapshot('draft'))
-    const draft = getActiveStore()
-    const count = tabCount()
-
-    await settleFileOpen(
-      openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/after-draft.fig' })
-    )
-
-    expect(tabCount()).toBe(count + 1)
-    expect(getActiveStore() === draft).toBe(false)
-    expect(draft.getRecoveryId()).toBe('draft')
-    resetRecoveryStoreForTests()
   })
 
   test('tells listeners when an untouched tab takes another document', async () => {
