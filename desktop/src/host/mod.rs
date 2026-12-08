@@ -711,11 +711,8 @@ fn ask_about_file<R: Runtime>(
                     && decide() != Consent::Deny
             }
         };
-        let processes = app.state::<HostProcesses>();
-        let running = processes.lock();
-        let Some(process) = running.get(&id) else {
-            return;
-        };
+        // Before the processes are locked: a folder that does not answer must not hold up the
+        // other programs, or stopping them.
         if allowed && mcp::editor_opens(&request.tool) {
             // The editor opens or saves the file itself, so the answer is yes only once it can.
             if let Err(error) = give_editor(&app, &request) {
@@ -723,9 +720,11 @@ fn ask_about_file<R: Runtime>(
                 allowed = false;
             }
         }
-        process
-            .child
-            .send(vec![mcp::consent_answer(request.id, allowed)]);
+        if let Some(process) = app.state::<HostProcesses>().lock().get(&id) {
+            process
+                .child
+                .send(vec![mcp::consent_answer(request.id, allowed)]);
+        }
     });
 }
 
