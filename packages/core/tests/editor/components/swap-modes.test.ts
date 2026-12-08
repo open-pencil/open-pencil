@@ -40,7 +40,18 @@ function chipCard(editor: Editor) {
   })
   const outer = expectDefined(graph.createInstance(card.id, pageId, { x: 600 }), 'outer card')
   const copy = expectDefined(graph.getChildren(outer.id)[0], 'chip copy')
-  return { outer, copy, smallChip, largeChip, sizes: sizes.id, small, large, theme: theme.id, dark }
+  return {
+    card: card.id,
+    outer,
+    copy,
+    smallChip,
+    largeChip,
+    sizes: sizes.id,
+    small,
+    large,
+    theme: theme.id,
+    dark
+  }
 }
 
 function cardWithClaimedChipMode(editor: Editor) {
@@ -57,9 +68,10 @@ function cardWithClaimedChipMode(editor: Editor) {
 test('swapping a chip through its property takes the new mode, and undo brings back the old', () => {
   const editor = createEditor()
   try {
-    const { outer, copy, largeChip, sizes, small, large } = cardWithClaimedChipMode(editor)
+    const { card, outer, copy, largeChip, sizes, small, large } = cardWithClaimedChipMode(editor)
 
     editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, largeChip.id)
+    editor.graph.syncInstances(card)
     expect(copy.variableModes).toEqual({ [sizes]: large })
 
     editor.undo.undo()

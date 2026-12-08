@@ -97,3 +97,15 @@ test('a swapped nested instance keeps its replacement mode through export and re
 
   expect(swappedModeName(reopened.graph)).toBe('Wide')
 })
+
+test('a swapped nested instance keeps its replacement mode when its outer component syncs', () => {
+  const { graph } = materializeDocument(swappedNestedRecords(), [], { derivedBounds: true })
+  const card = expectDefined(
+    [...graph.getAllNodes()].find((node) => node.name === 'Card'),
+    'card component'
+  )
+
+  graph.syncInstances(card.id)
+
+  expect(swappedModeName(graph)).toBe('Wide')
+})

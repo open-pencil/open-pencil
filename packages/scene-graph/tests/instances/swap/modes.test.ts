@@ -44,6 +44,22 @@ function modeSwap() {
 }
 
 describe('the variable modes of a nested copy swapped inside an outer instance', () => {
+  test.each([
+    ['only had', false],
+    ['repeated', true]
+  ])(
+    'stay the new component’s through a sync of the outer one where the copy %s the old one’s',
+    (_how, repeated) => {
+      const { graph, tabs, claimedCopy, sizes, small, large } = modeSwap()
+      const copy = repeated ? claimedCopy({ [sizes]: small }) : tabs.copyOf()
+
+      graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
+      graph.syncInstances(tabs.tabs.id)
+
+      expect(graph.getNode(copy.id)?.variableModes).toEqual({ [sizes]: large })
+    }
+  )
+
   test('are the new component’s where the copy only had the old one’s', () => {
     const { graph, tabs, sizes, large } = modeSwap()
     const copy = tabs.copyOf()
@@ -105,6 +121,7 @@ describe('the variable modes of a nested copy swapped inside an outer instance',
     graph.updateNode(outer.id, { instanceOverrides: state })
 
     graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
+    graph.syncInstances(tabs.tabs.id)
 
     const swapped = expectDefined(graph.getNode(copy.id))
     expect(swapped.variableModes).toEqual({ [sizes]: small })
