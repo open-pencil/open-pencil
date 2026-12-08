@@ -270,3 +270,62 @@ test('draws a text 0 px tall placed on the page, by its glyphs', async () => {
     'zero-height-text-on-page.png'
   )
 })
+
+test('truncates wrapped text to the lines its fixed height holds, as Figma does', async () => {
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('Missing editor')
+    // Three lines at 200 px: two fit 47 px, the last cut with an ellipsis; all three fit 64 px.
+    for (const [x, height] of [
+      [40, 47],
+      [280, 64]
+    ] as const) {
+      store.graph.createNode('RECTANGLE', store.state.currentPageId, {
+        name: `Box ${height}`,
+        x,
+        y: 40,
+        width: 200,
+        height,
+        fills: [
+          {
+            type: 'SOLID' as const,
+            color: { r: 0.86, g: 0.91, b: 0.98, a: 1 },
+            opacity: 1,
+            visible: true
+          }
+        ]
+      })
+      store.graph.createNode('TEXT', store.state.currentPageId, {
+        name: `Truncated in ${height}`,
+        x,
+        y: 40,
+        width: 200,
+        height,
+        text: 'Sphinx of black quartz, judge my vow and pack five jugs',
+        fontFamily: 'Inter',
+        fontSize: 16,
+        lineHeight: null,
+        textAutoResize: 'NONE',
+        textTruncation: 'ENDING'
+      })
+    }
+    store.requestRender()
+  })
+  await editor.page.waitForFunction(() => {
+    const store = window.openPencil?.getStore?.()
+    return (
+      store?.graph.getChildren(store.state.currentPageId).filter((node) => node.type === 'TEXT')
+        .length === 2
+    )
+  })
+  await editor.page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
+  // Only the two boxes: on the whole canvas a missing line stays under the diff ratio.
+  expect(await editor.canvas.screenshotCanvasRegion(500, 110)).toMatchSnapshot(
+    'truncated-wrapped-lines.png'
+  )
+})
