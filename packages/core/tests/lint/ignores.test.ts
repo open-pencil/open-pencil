@@ -128,12 +128,12 @@ describe('ignoring in the editor', () => {
     const { graph } = current
     const frame = graph.createNode('FRAME', current.state.currentPageId, { name: 'Card' })
     const theirs = { nodeId: frame.id, ruleId: 'no-default-names' }
-    const agentWrote = Promise.withResolvers<void>()
-    const peerIgnored = Promise.withResolvers<void>()
+    const agentWrote = Promise.withResolvers<undefined>()
+    const peerIgnored = Promise.withResolvers<undefined>()
 
     const edit = current.recordEditAsync({ label: 'Agent' }, async () => {
       write(graph, frame.id)
-      agentWrote.resolve()
+      agentWrote.resolve(undefined)
       await peerIgnored.promise
       if (outcome === 'fail') {
         throw new Error('agent failed')
@@ -141,7 +141,7 @@ describe('ignoring in the editor', () => {
     })
     const settled = agentWrote.promise.then(async () => {
       graph.runOutsideEdits(() => writeLintIgnores(graph, [...readLintIgnores(graph), theirs]))
-      peerIgnored.resolve()
+      peerIgnored.resolve(undefined)
       await edit.catch(() => undefined)
     })
     return { editor: current, graph, theirs, settled }

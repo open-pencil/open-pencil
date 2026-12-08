@@ -40,12 +40,12 @@ describe('undo leaves what someone else changed since', () => {
     const layer = graph.createNode('RECTANGLE', editor.state.currentPageId)
     const mine = { pluginId: 'helper', key: 'note', value: 'draft' }
     const theirs = { pluginId: 'peer', key: 'note', value: 'kept' }
-    const agentWrote = Promise.withResolvers<void>()
-    const peerWrote = Promise.withResolvers<void>()
+    const agentWrote = Promise.withResolvers<undefined>()
+    const peerWrote = Promise.withResolvers<undefined>()
 
     const edit = editor.recordEditAsync({ label: 'Agent' }, async () => {
       graph.updateNode(layer.id, { pluginData: [...layer.pluginData, mine] })
-      agentWrote.resolve()
+      agentWrote.resolve(undefined)
       await peerWrote.promise
     })
     await agentWrote.promise
@@ -53,7 +53,7 @@ describe('undo leaves what someone else changed since', () => {
       const current = expectDefined(graph.getNode(layer.id))
       graph.updateNode(layer.id, { pluginData: [...current.pluginData, theirs] })
     })
-    peerWrote.resolve()
+    peerWrote.resolve(undefined)
     await edit
 
     editor.undoAction()
