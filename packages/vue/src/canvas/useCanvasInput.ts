@@ -131,15 +131,16 @@ export function useCanvasInput(
     return editsLayers() ? resolveShapeHandleHover(editor, sx, sy, altKey) : null
   }
 
-  function updateModifier(code: string, held: boolean) {
+  /** `altKey`: whether either Alt is down after the key, which one Alt let go of leaves on. */
+  function updateModifier(code: string, held: boolean, altKey: boolean) {
     if (!isEnabled()) return
     if (code === 'AltLeft' || code === 'AltRight') {
       altHeld = held
       const d = drag.value
       if (d?.type === 'zoom') {
-        d.alt(held)
-        altCanvasTool(held, toolContext, 'ZOOM')
-      } else if (!d && pointerInside.value) altCanvasTool(held, toolContext)
+        d.alt(altKey)
+        altCanvasTool(altKey, toolContext, 'ZOOM')
+      } else if (!d && pointerInside.value) altCanvasTool(altKey, toolContext)
     }
     if (code === 'MetaLeft' || code === 'MetaRight') metaHeld = held
     if (code === 'ControlLeft' || code === 'ControlRight') controlHeld = held
@@ -263,6 +264,16 @@ export function useCanvasInput(
     hoverLayers
   }
 
+  /**
+   * Whether a press may edit a guide. Guides belong to the document, so a read-only one neither
+   * moves nor gains them. A press with the Comment tool places a comment instead, and leaves a
+   * selected guide selected; one with the zoom tool zooms wherever it lands.
+   */
+  function guidesTakePress() {
+    const tool = editor.state.activeTool
+    return editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM'
+  }
+
   function onMouseDown(e: MouseEvent) {
     onActivate?.()
     if (!isEnabled()) return
@@ -281,10 +292,8 @@ export function useCanvasInput(
     if (!editor.state.editingTextId) canvasRef.value?.focus()
     editor.setHoveredNode(null)
     const { sx, sy, cx, cy } = getCoords(e)
-    // Guides belong to the document, so a read-only one neither moves nor gains them. A press
-    // with the Comment tool places a comment instead, and leaves a selected guide selected.
     const commenting = editor.state.activeTool === 'COMMENT'
-    const guidesEditable = e.button === 0 && editsLayers() && !commenting
+    const guidesEditable = e.button === 0 && guidesTakePress()
     if (guidesEditable && guideInput.tryStartExisting(sx, sy, e.altKey)) {
       e.preventDefault()
       return
@@ -424,11 +433,11 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'mouseup', onMouseUp)
   useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
     if (guideInput.deleteSelected(event)) return
-    updateModifier(event.code, true)
+    updateModifier(event.code, true, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
   useEventListener(activeWindow, 'keyup', (event: KeyboardEvent) => {
-    updateModifier(event.code, false)
+    updateModifier(event.code, false, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
   useEventListener(

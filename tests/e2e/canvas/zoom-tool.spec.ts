@@ -1,10 +1,11 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { CanvasGuideDriver } from '#tests/helpers/canvas/guides'
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import type * as ZoomToolScenes from '#tests/helpers/canvas/zoom-tool/scene'
 
-const editor = useEditorSetupWithClear('/?test&no-rulers')
+const editor = useEditorSetupWithClear('/?test')
 const scenes = pageScene<typeof ZoomToolScenes>(
   () => editor.page,
   '/tests/helpers/canvas/zoom-tool/scene.ts'
@@ -38,7 +39,7 @@ async function setup() {
     'canvas bounds'
   )
   // Focus the canvas, as a user's first click on it does.
-  await editor.page.mouse.click(box.x + box.width - 20, box.y + 20)
+  await editor.page.mouse.click(box.x + box.width - 40, box.y + 40)
   return box
 }
 
@@ -84,4 +85,24 @@ test('Alt pressed with the pointer still turns a drag outward, and Z let go unde
   await editor.page.keyboard.up('z')
   await editor.page.keyboard.up('Alt')
   expect((await view()).tool).toBe('SELECT')
+})
+
+test('a click with Z held on a guide zooms, leaving the guide unselected where it was', async () => {
+  const box = await setup()
+  await new CanvasGuideDriver(editor.page).addFromRuler('x', 400, 300)
+  const guides = () =>
+    editor.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      return {
+        selected: store.state.guides.selected,
+        guides: store.graph.getNode(store.state.currentPageId)?.guides
+      }
+    })
+  const before = await guides()
+  await editor.page.keyboard.down('z')
+  await editor.page.mouse.click(box.x + 400, box.y + 300)
+  await editor.page.keyboard.up('z')
+  expect((await view()).zoom).toBe(2)
+  expect(await guides()).toEqual({ ...before, selected: null })
 })
