@@ -28,10 +28,13 @@ import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
+  editedOverrideValue,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   overriddenBindingField,
   setInstanceOverride,
+  variableModeOverrideCollection,
+  variableModeOverrideField,
   type InstanceOverrideState
 } from './overrides'
 import {
@@ -498,9 +501,26 @@ export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: st
  * layer's line fields say override those fields, not the paints (`changesMoreThanStrokeLines`).
  */
 export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNode>): string[] {
-  const fields = Object.keys(changes)
+  const fields = [...Object.keys(changes), ...pickedVariableModeFields(node, changes)]
   if (!changes.strokes || changesMoreThanStrokeLines(node, changes)) return fields
   return fields.filter((field) => field !== 'strokes')
+}
+
+export function pickedVariableModeFields(node: SceneNode, changes: Partial<SceneNode>): string[] {
+  const picked = changes.variableModes
+  if (!picked) {
+    return []
+  }
+  return Object.keys(picked)
+    .filter((collection) => picked[collection] !== node.variableModes[collection])
+    .map(variableModeOverrideField)
+}
+
+function overridable(field: string): boolean {
+  return (
+    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
+    variableModeOverrideCollection(field) !== undefined
+  )
 }
 
 export function recordInstanceOverride(
@@ -511,18 +531,19 @@ export function recordInstanceOverride(
   const instance = findInstanceAncestor(graph, nodeId)
   if (!instance) return
 
-  const relevant = [...fields].filter((field) =>
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
-  )
-
-  const added = relevant.filter(
-    (field) => !hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
-  )
+  const recorded = (field: string) =>
+    variableModeOverrideCollection(field) === undefined
+      ? hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+      : getInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field) ===
+        editedOverrideValue(field)
+  const added = [...fields].filter((field) => overridable(field) && !recorded(field))
   if (added.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
   // puts it back on cancel.
   const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
-  for (const field of added) setInstanceOverride(overrides, instance.id, nodeId, field)
+  for (const field of added) {
+    setInstanceOverride(overrides, instance.id, nodeId, field, editedOverrideValue(field))
+  }
   graph.updateNode(instance.id, { instanceOverrides: overrides })
 }

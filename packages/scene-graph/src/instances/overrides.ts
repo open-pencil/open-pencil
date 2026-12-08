@@ -137,6 +137,22 @@ export function variableModeOverrideCollection(field: InstanceOverrideField): st
     : undefined
 }
 
+const PICKED_VARIABLE_MODE = 'picked'
+
+export function editedOverrideValue(field: InstanceOverrideField): unknown {
+  return variableModeOverrideCollection(field) === undefined ? true : PICKED_VARIABLE_MODE
+}
+
+export function isPickedVariableMode(
+  state: InstanceOverrideState,
+  instanceId: string,
+  nodeId: string,
+  collectionId: string
+): boolean {
+  const field = variableModeOverrideField(collectionId)
+  return getInstanceOverride(state, instanceId, nodeId, field) === PICKED_VARIABLE_MODE
+}
+
 /** Remap runtime identities only; ordinary strings and source-format payloads stay opaque. */
 export function remapInstanceOverrideState(
   state: InstanceOverrideState,

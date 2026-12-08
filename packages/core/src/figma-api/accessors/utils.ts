@@ -4,7 +4,10 @@ import type * as v from 'valibot'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
 import { fitEnclosingGroups, type GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  pickedVariableModeFields,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
@@ -184,8 +187,9 @@ export function applyLayerChanges(
   const changed = Object.keys(edit).filter(
     (key) => !before || !isEqual(Reflect.get(edit, key), Reflect.get(before, key))
   )
+  const picked = before ? pickedVariableModeFields(before, edit) : []
   g.updateNode(id, edit)
-  if (recordOverrides) recordInstanceOverride(g, id, changed)
+  if (recordOverrides) recordInstanceOverride(g, id, [...changed, ...picked])
   if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
     fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)
   }

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -11,7 +12,7 @@ import { createEditor, type Editor } from '#core/editor'
 
 const CHIP_PROPERTY = '10:1'
 
-function cardWithClaimedChipMode(editor: Editor) {
+function chipCard(editor: Editor) {
   const { graph } = editor
   const pageId = editor.state.currentPageId
   const sizes = graph.createCollection('Sizes')
@@ -34,11 +35,18 @@ function cardWithClaimedChipMode(editor: Editor) {
   })
   const outer = expectDefined(graph.createInstance(card.id, pageId, { x: 600 }), 'outer card')
   const copy = expectDefined(graph.getChildren(outer.id)[0], 'chip copy')
+  return { outer, copy, smallChip, largeChip, sizes: sizes.id, small, large }
+}
+
+function cardWithClaimedChipMode(editor: Editor) {
+  const { graph } = editor
+  const card = chipCard(editor)
+  const { copy, sizes, small } = card
   const claimed = cloneInstanceOverrideState(copy.instanceOverrides)
-  setInstanceOverride(claimed, copy.id, copy.id, 'variableModes', { [sizes.id]: small })
-  setInstanceOverride(claimed, copy.id, copy.id, variableModeOverrideField(sizes.id))
-  graph.updateNode(copy.id, { variableModes: { [sizes.id]: small }, instanceOverrides: claimed })
-  return { outer, copy, largeChip, sizes: sizes.id, small, large }
+  setInstanceOverride(claimed, copy.id, copy.id, 'variableModes', { [sizes]: small })
+  setInstanceOverride(claimed, copy.id, copy.id, variableModeOverrideField(sizes))
+  graph.updateNode(copy.id, { variableModes: { [sizes]: small }, instanceOverrides: claimed })
+  return card
 }
 
 test('swapping a chip through its property takes the new mode, and undo brings back the old', () => {
@@ -52,6 +60,45 @@ test('swapping a chip through its property takes the new mode, and undo brings b
     editor.undo.undo()
     expect(copy.variableModes).toEqual({ [sizes]: small })
     expect(copy.instanceOverrides.self.has(variableModeOverrideField(sizes))).toBe(true)
+  } finally {
+    editor.dispose()
+  }
+})
+
+test('a mode picked on a chip survives swapping it away and back, and undo takes the pick back', () => {
+  const editor = createEditor()
+  try {
+    const { outer, copy, smallChip, largeChip, sizes, small, large } = chipCard(editor)
+
+    editor.updateNodeWithUndo(copy.id, { variableModes: { [sizes]: large } })
+    editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, largeChip.id)
+    editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, smallChip.id)
+    expect(copy.variableModes).toEqual({ [sizes]: large })
+
+    editor.undo.undo()
+    editor.undo.undo()
+    editor.undo.undo()
+    expect(copy.variableModes).toEqual({ [sizes]: small })
+    expect(copy.instanceOverrides.self.has(variableModeOverrideField(sizes))).toBe(false)
+  } finally {
+    editor.dispose()
+  }
+})
+
+test('a mode a plugin picks on a chip survives swapping it away and back', () => {
+  const editor = createEditor()
+  try {
+    const { outer, copy, smallChip, largeChip, sizes, large } = chipCard(editor)
+    const figma = new FigmaAPI(editor.graph)
+
+    expectDefined(figma.getNodeById(copy.id), 'chip proxy').setExplicitVariableModeForCollection(
+      sizes,
+      large
+    )
+    editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, largeChip.id)
+    editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, smallChip.id)
+
+    expect(copy.variableModes).toEqual({ [sizes]: large })
   } finally {
     editor.dispose()
   }

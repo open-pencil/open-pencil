@@ -6,6 +6,7 @@ import type { SceneNode } from '../types'
 import {
   cloneInstanceOverrideState,
   deleteInstanceOverride,
+  isPickedVariableMode,
   setInstanceOverride,
   variableModeOverrideField
 } from './overrides'
@@ -24,10 +25,13 @@ export function modesOfSwappedInstance(
   replacement: SceneNode
 ): Partial<SceneNode> {
   const claimedAbove = claimedByEnclosingInstance(graph, instance)
+  const picked = (collection: string) =>
+    isPickedVariableMode(instance.instanceOverrides, instance.id, instance.id, collection)
   const copied = Object.keys(instance.variableModes).filter(
     (collection) =>
       replaced?.variableModes[collection] === instance.variableModes[collection] &&
-      !claimedAbove(collection)
+      !claimedAbove(collection) &&
+      !picked(collection)
   )
   const own = omit(instance.variableModes, copied)
   const variableModes = { ...replacement.variableModes, ...own }
