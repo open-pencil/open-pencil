@@ -178,19 +178,23 @@ function unsplashLink(url: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}${UNSPLASH_REFERRAL}`
 }
 
-/** The width of Unsplash's `regular` size; larger targets get the raw photo resized. */
-const UNSPLASH_REGULAR_WIDTH = 1080
+/** The widths of Unsplash's fixed sizes; wider needs get the raw photo resized. */
+const UNSPLASH_SIZE_WIDTHS = { thumb: 200, small: 400, regular: 1080 } as const
 
 /**
- * The fixed size that fits `targetDim`, or above `regular` the raw photo resized to it, as
- * Unsplash's API offers: `full` is the original at full resolution, often many megabytes.
+ * The smallest of Unsplash's fixed sizes that still covers a `targetDim` square, so a FILL of any
+ * layer whose longer side is `targetDim` never enlarges it, or past `regular` the raw photo resized
+ * to that width: `full` is the original at full resolution, often many megabytes.
  */
-function pickUnsplashSize(urls: UnsplashPhoto['urls'], targetDim: number): string {
-  if (targetDim <= 200) return urls.thumb
-  if (targetDim <= 400) return urls.small
-  if (targetDim <= UNSPLASH_REGULAR_WIDTH) return urls.regular
+function pickUnsplashSize(photo: UnsplashPhoto, targetDim: number): string {
+  // Sizes are widths; a landscape photo needs more width to cover the square's height too.
+  const width = Math.ceil(targetDim * Math.max(1, photo.width / photo.height))
+  const { urls } = photo
+  if (width <= UNSPLASH_SIZE_WIDTHS.thumb) return urls.thumb
+  if (width <= UNSPLASH_SIZE_WIDTHS.small) return urls.small
+  if (width <= UNSPLASH_SIZE_WIDTHS.regular) return urls.regular
   const url = new URL(urls.raw)
-  url.searchParams.set('w', String(Math.ceil(targetDim)))
+  url.searchParams.set('w', String(width))
   // Never past the original, in the same format and quality as Unsplash's own sizes.
   url.searchParams.set('fit', 'max')
   url.searchParams.set('fm', 'jpg')
@@ -228,7 +232,7 @@ async function unsplashGet(path: string, query: Record<string, string | number |
 function unsplashResult(photo: UnsplashPhoto, targetDim: number): StockPhotoResult {
   unsplashDownloads.set(photo.id, photo.links.download_location)
   return {
-    url: pickUnsplashSize(photo.urls, targetDim),
+    url: pickUnsplashSize(photo, targetDim),
     thumbnailURL: photo.urls.small,
     width: photo.width,
     height: photo.height,

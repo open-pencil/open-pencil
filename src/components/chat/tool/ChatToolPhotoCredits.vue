@@ -1,21 +1,25 @@
 <script setup lang="ts">
+import type { PhotoResult } from '@open-pencil/core/tools'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import type { PlacedPhoto } from '@/app/ai/chat/tool-calls/display'
 import PhotoCredit from '@/components/photo-picker/PhotoCredit.vue'
 
 import { chatToolSourcesTheme } from './ui'
 
-/** The photos a stock photo search placed, each credited to its photographer and service. */
-const { photos } = defineProps<{ photos: PlacedPhoto[] }>()
+/**
+ * What a stock photo search did with each request: the photo placed, credited to its photographer
+ * and service, or why none was.
+ */
+const { results } = defineProps<{ results: PhotoResult[] }>()
 const ai = useMessages('ai')
 const ui = chatToolSourcesTheme()
 </script>
 
 <template>
   <ol :class="ui.root()" :aria-label="ai.stockPhotoCredits">
-    <li v-for="photo in photos" :key="photo.sourceId" :class="[ui.source(), ui.meta()]">
-      <PhotoCredit :photo="photo" :service="photo.provider" />
+    <li v-for="result in results" :key="result.id" :class="[ui.source(), ui.meta()]">
+      <PhotoCredit v-if="result.photo" :photo="result.photo" :service="result.photo.provider" />
+      <template v-else>{{ result.id }}: {{ result.error }}</template>
     </li>
   </ol>
 </template>

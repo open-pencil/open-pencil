@@ -11,7 +11,7 @@ import {
   toolHasInput,
   toolImage,
   toolNodeIds,
-  toolPhotoCredits,
+  toolPhotoResults,
   toolSource,
   toolSummary,
   toolWebResults,
@@ -43,7 +43,7 @@ const source = computed(() => toolSource(part))
 const error = computed(() => toolErrorText(part))
 const image = computed(() => toolImage(part))
 const webResults = computed(() => toolWebResults(part))
-const photoCredits = computed(() => toolPhotoCredits(part))
+const photoResults = computed(() => toolPhotoResults(part))
 const nodeIds = computed(() => (state.value === 'pending' ? [] : toolNodeIds(part)))
 const hasInput = computed(() => toolHasInput(part))
 const output = computed(() => displayedToolOutput(part))
@@ -62,7 +62,7 @@ const views = computed(() => {
   if (hasOutput.value) {
     let label: string = ai.value.toolOutput
     if (webResults.value) label = ai.value.webSearchSources
-    else if (photoCredits.value) label = ai.value.stockPhotoCredits
+    else if (photoResults.value) label = ai.value.stockPhotoCredits
     available.push({ value: 'output', label })
   }
   return available
@@ -168,8 +168,8 @@ function json(value: unknown): string {
           :results="webResults"
         />
         <ChatToolPhotoCredits
-          v-else-if="shownView === 'output' && photoCredits"
-          :photos="photoCredits"
+          v-else-if="shownView === 'output' && photoResults"
+          :results="photoResults"
         />
         <CodeViewer
           v-else-if="shownView === 'output'"

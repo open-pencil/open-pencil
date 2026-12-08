@@ -12,7 +12,7 @@ import {
   toolSource,
   toolDisplayName,
   toolSummary,
-  toolPhotoCredits,
+  toolPhotoResults,
   toolWebResults,
   type ChatMessagePart,
   type ToolCallPart
@@ -160,7 +160,7 @@ describe('tool call display', () => {
     expect(toolWebResults(throughMCP)).toEqual(results)
   })
 
-  test('reads the photos a stock photo search placed, to credit them', () => {
+  test('reads what a stock photo search did, to credit the photos placed beside the failures', () => {
     const placed = {
       sourceId: 'abc',
       photographer: 'Ann Lee',
@@ -180,22 +180,22 @@ describe('tool call display', () => {
       ]
     }
     const search = call({ type: 'tool-search_stock_photos', state: 'output-available', output })
-    expect(toolPhotoCredits(search)).toEqual([placed])
+    expect(toolPhotoResults(search)).toEqual(output.results)
     // An agent such as Claude Code gets it from OpenPencil's MCP server as JSON text.
     const throughMCP = call({
       type: 'tool-mcp__open-pencil__search_stock_photos',
       state: 'output-available',
       output: { content: [{ type: 'text', text: JSON.stringify(output) }] }
     })
-    expect(toolPhotoCredits(throughMCP)).toEqual([placed])
+    expect(toolPhotoResults(throughMCP)).toEqual(output.results)
     const nonePlaced = call({
       type: 'tool-search_stock_photos',
       state: 'output-available',
       output: { ...output, applied: 0, results: [{ id: '0:6', error: 'Not found' }] }
     })
-    expect(toolPhotoCredits(nonePlaced)).toBeNull()
+    expect(toolPhotoResults(nonePlaced)).toBeNull()
     expect(
-      toolPhotoCredits(call({ type: 'tool-get_jsx', state: 'output-available', output }))
+      toolPhotoResults(call({ type: 'tool-get_jsx', state: 'output-available', output }))
     ).toBeNull()
   })
 

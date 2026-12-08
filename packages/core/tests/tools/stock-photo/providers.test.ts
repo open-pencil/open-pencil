@@ -53,7 +53,8 @@ test('Unsplash results credit the photographer with referral links, and a used p
   const provider = getStockPhotoProvider('unsplash')
   if (!provider) throw new Error('Unsplash was not registered')
 
-  const [photo] = await provider.search('hills', { perPage: 3, page: 2, targetDim: 1080 })
+  // 1200×800 covers a 720 px square at Unsplash's 1080 px regular width.
+  const [photo] = await provider.search('hills', { perPage: 3, page: 2, targetDim: 720 })
   expect(photo).toEqual({
     url: 'g',
     thumbnailURL: 's',
@@ -74,7 +75,7 @@ test('Unsplash results credit the photographer with referral links, and a used p
   expect(requests[1].pathname).toBe('/photos/abc/download')
 })
 
-test("a photo placed larger than Unsplash's regular size is the raw photo resized, not the original", async () => {
+test('a large photo is the raw photo resized to cover the layer, not the original', async () => {
   answer({
     '/photos': [
       {
@@ -100,13 +101,14 @@ test("a photo placed larger than Unsplash's regular size is the raw photo resize
   const provider = getStockPhotoProvider('unsplash')
   if (!provider) throw new Error('Unsplash was not registered')
 
-  const [photo] = (await provider.browse?.({ perPage: 1, targetDim: 1599.5 })) ?? []
+  // A 6000×4000 photo filling a 1200 px square needs 1800 px of width to cover its height.
+  const [photo] = (await provider.browse?.({ perPage: 1, targetDim: 1199.5 })) ?? []
   const url = new URL(photo.url)
   expect(url.origin + url.pathname).toBe('https://images.unsplash.com/photo-big')
   expect(Object.fromEntries(url.searchParams)).toEqual({
     ixid: '1',
     ixlib: 'rb-4',
-    w: '1600',
+    w: '1800',
     fit: 'max',
     fm: 'jpg',
     q: '80'
@@ -161,7 +163,7 @@ test('before a search, Unsplash lists its editorial feed and Pexels its curated 
   setPexelsAPIKey('key')
   const unsplash = await getStockPhotoProvider('unsplash')?.browse?.({
     perPage: 24,
-    targetDim: 1080
+    targetDim: 720
   })
   const pexels = await getStockPhotoProvider('pexels')?.browse?.({ perPage: 24, targetDim: 1080 })
   expect(unsplash?.map((photo) => photo.sourceId)).toEqual(['abc'])

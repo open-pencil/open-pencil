@@ -31,7 +31,7 @@ export const PHOTO_SERVICES: readonly {
 const PHOTO_SERVICE_STORAGE_KEY = 'open-pencil:photo-service'
 /** Results a page; a multiple of the picker's three columns. */
 const PHOTOS_PER_PAGE = 24
-/** The width a placed photo is downloaded at; the services' regular size. */
+/** The square a placed photo is downloaded to cover; the services' regular width. */
 export const PLACED_PHOTO_SIZE = 1080
 const SEARCH_DEBOUNCE_MS = 300
 
