@@ -7,6 +7,7 @@ import * as Y from 'yjs'
 
 import { SceneGraph, type LintIgnore } from '@open-pencil/scene-graph'
 import {
+  isPluginDataEntry,
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
   withPluginData
@@ -36,6 +37,13 @@ function peer() {
   const sync = bindDocumentSync({ editor, ydoc, data: roomDocumentData(ydoc), meta })
   sync.follow()
   return { graph, ydoc }
+}
+
+function storedIgnores(graph: SceneGraph) {
+  const root = graph.getNode(graph.rootId)
+  return root?.pluginData.find((entry) =>
+    isPluginDataEntry(entry, OPEN_PENCIL_PLUGIN_DATA.lintIgnores)
+  )?.value
 }
 
 function ignore(graph: SceneGraph, entry: LintIgnore) {
@@ -89,5 +97,26 @@ describe('design check ignores in a room', () => {
     Y.applyUpdate(second.ydoc, Y.encodeStateAsUpdate(first.ydoc))
 
     expect(arrivedOutsideEdits).toEqual([true])
+  })
+
+  test('a room ignore a file could not hold stays out of the document', () => {
+    const first = peer()
+    const second = peer()
+    const valid = { nodeId: '0:2', ruleId: 'color-contrast' }
+
+    ignore(first.graph, valid)
+    const ignores = roomDocumentData(first.ydoc).ignores
+    first.ydoc.transact(() => {
+      ignores.set(
+        'unnamed-layer',
+        new Y.Map<unknown>([
+          ['nodeId', ''],
+          ['ruleId', 'min-text-size']
+        ])
+      )
+    })
+    Y.applyUpdate(second.ydoc, Y.encodeStateAsUpdate(first.ydoc))
+
+    expect(storedIgnores(second.graph)).toBe(JSON.stringify([valid]))
   })
 })

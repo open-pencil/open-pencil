@@ -33,6 +33,7 @@ import {
   withoutPluginData,
   type PluginDataKey
 } from './field'
+import { lintIgnoreSchema } from './schema'
 
 const DIRECTIONS = ['AUTO', 'LTR', 'RTL'] as const satisfies readonly (
   | TextDirection
@@ -129,11 +130,6 @@ const enabledLibrariesSchema: v.GenericSchema<unknown, EnabledLibraryBinding[]> 
     })
   )
 )
-
-const lintIgnoreSchema = v.object({
-  nodeId: v.pipe(v.string(), v.nonEmpty(), v.maxLength(64)),
-  ruleId: v.pipe(v.string(), v.nonEmpty(), v.maxLength(128))
-})
 
 const lintIgnoresSchema: v.GenericSchema<unknown, LintIgnore[]> = v.pipe(
   v.array(v.unknown()),

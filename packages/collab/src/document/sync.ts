@@ -15,6 +15,7 @@ import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 import { commentThreadsSchema } from '@open-pencil/scene-graph/comments'
 import {
   isPluginDataEntry,
+  lintIgnoreSchema,
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
   withPluginData
@@ -45,7 +46,6 @@ const bindingSchema = v.object({
   revisionId: v.string(),
   enabled: v.boolean()
 })
-const lintIgnoreSchema = v.object({ nodeId: v.string(), ruleId: v.string() })
 const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKind[])
 
 /**
