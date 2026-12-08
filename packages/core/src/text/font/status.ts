@@ -63,6 +63,7 @@ type TextFontFaces = {
   name: string
   faces: NamedFontFace[]
   hasSavedGlyphs: boolean
+  onPath: boolean
 }
 
 function lacksFamily(face: NamedFontFace, manager: FontManager): boolean {
@@ -70,7 +71,9 @@ function lacksFamily(face: NamedFontFace, manager: FontManager): boolean {
 }
 
 function drawsFromSavedGlyphs(text: TextFontFaces, manager: FontManager): boolean {
-  return text.hasSavedGlyphs && text.faces.some((face) => lacksFamily(face, manager))
+  return (
+    text.hasSavedGlyphs && (text.onPath || text.faces.some((face) => lacksFamily(face, manager)))
+  )
 }
 
 /**
@@ -156,7 +159,8 @@ export class DocumentFontUses {
     this.byNode.set(node.id, {
       name: node.name,
       faces: collectNamedNodeFontFaces(node),
-      hasSavedGlyphs: drawsSavedText(node)
+      hasSavedGlyphs: drawsSavedText(node),
+      onPath: node.textPathData !== null
     })
   }
 

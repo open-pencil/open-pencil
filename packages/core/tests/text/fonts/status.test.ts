@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
+import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
+
 import {
   DocumentFontUses,
   FontManager,
   documentFontStatus,
   UnsupportedFontFormatError
 } from '@open-pencil/core/text'
-import { SceneGraph, type DerivedTextGlyph } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -282,16 +284,6 @@ describe('DocumentFontUses', () => {
   })
 })
 
-function savedGlyphs(text: string): DerivedTextGlyph[] {
-  return [...text].map((_, index) => ({
-    firstCharacter: index,
-    commandsBlob: new Uint8Array([0]),
-    x: index * 8,
-    y: 12,
-    fontSize: 12
-  }))
-}
-
 async function withDefaultFont(): Promise<FontManager> {
   const manager = new FontManager()
   await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
@@ -366,6 +358,28 @@ describe('text drawn from its saved glyphs', () => {
         status: 'substituted',
         substituteFamily: 'Acme Condensed'
       })
+    ])
+  })
+
+  test('reports a missing style of a loaded family as saved glyphs on path text', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    await manager.markLoaded('Acme Condensed', 'Regular', new ArrayBuffer(8), 'local')
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Bold',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 700,
+      derivedTextGlyphs: savedGlyphs('Bold'),
+      textPathData: {
+        network: { vertices: [], segments: [], regions: [] },
+        normalizedSize: { x: 1, y: 1 },
+        tValue: 0,
+        forward: true
+      }
+    })
+
+    expect(documentFontStatus(graph, pageId(graph), manager).issues).toEqual([
+      expect.objectContaining({ style: 'Bold', status: 'saved-glyphs' })
     ])
   })
 
