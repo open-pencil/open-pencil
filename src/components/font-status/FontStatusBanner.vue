@@ -5,8 +5,8 @@ import type { DocumentFontFaceStatus } from '@open-pencil/core/text'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDocumentFontStatus } from '@/app/editor/fonts/status'
-import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import type { AlertUI } from '@/components/ui/feedback/alert'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 const fonts = useMessages('fonts')
