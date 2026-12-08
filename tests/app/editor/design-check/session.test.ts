@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, jest, test } from 'bun:test'
+import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test'
 
 import { nextTick, toRaw, watch } from 'vue'
 
+import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { createEditorStore } from '@/app/editor/session'
 import { appPreferences, parseAppPreferences } from '@/app/settings/preferences/store'
@@ -247,5 +249,54 @@ describe('an ignored finding', () => {
 
     expect(store.designCheck.ignores.value).toEqual([])
     expect(markedNodes()).toEqual([firstText.id])
+  })
+})
+
+describe('opening an ignored finding layer', () => {
+  function presentEachPageSwitch(store: ReturnType<typeof createEditorStore>) {
+    store.onPreparationEvent('preparation:updated', (preparation) => {
+      if (preparation.phase === 'preparing-render') {
+        queueMicrotask(() => store.preparationController.acknowledgePresentation(store.state))
+      }
+    })
+  }
+
+  test('on another page switches through a page preparation and selects it', async () => {
+    const { store, second, secondText } = twoPagesWithIssues()
+    presentEachPageSwitch(store)
+    const preparations: string[] = []
+    store.onPreparationEvent('preparation:started', ({ kind }) => preparations.push(kind))
+
+    await store.designCheck.openLayer(secondText.id)
+
+    expect(preparations).toEqual(['page-switch'])
+    expect(store.state.currentPageId).toBe(second.id)
+    expect([...store.state.selectedIds]).toEqual([secondText.id])
+  })
+
+  test('leaves the selection alone when another page switch takes over', async () => {
+    const { store, secondText } = twoPagesWithIssues()
+    presentEachPageSwitch(store)
+    const third = store.graph.addPage('Third').id
+    store.graph.updateNode(secondText.id, { fontFamily: 'Sample Slow' })
+    const fontRequested = createDeferred<undefined>()
+    const releaseFont = createDeferred<null>()
+    const load = spyOn(fontManager, 'loadFont').mockImplementation(async (family) => {
+      if (family !== 'Sample Slow') {
+        return null
+      }
+      fontRequested.resolve(undefined)
+      return releaseFont.promise
+    })
+
+    const opening = store.designCheck.openLayer(secondText.id)
+    await fontRequested.promise
+    await store.switchPage(third)
+    releaseFont.resolve(null)
+    await opening
+    load.mockRestore()
+
+    expect(store.state.currentPageId).toBe(third)
+    expect([...store.state.selectedIds]).toEqual([])
   })
 })

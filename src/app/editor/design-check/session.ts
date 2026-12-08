@@ -13,7 +13,7 @@ import {
 } from '@open-pencil/core/lint'
 import type { LintIgnore } from '@open-pencil/scene-graph'
 
-import type { AppEditorState } from '@/app/editor/session/types'
+import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
 import { appPreferences, type DesignCheckPreset } from '@/app/settings/preferences/store'
 
 import {
@@ -46,7 +46,11 @@ function linterConfig(preset: DesignCheckPreset, disabledRules: readonly string[
  * Checks run once edits settle and wait out interactive property edits, so a burst of changes
  * costs one check. Nothing runs while both surfaces are off.
  */
-export function createDesignCheck(editor: Editor, state: AppEditorState) {
+export function createDesignCheck(
+  editor: Editor,
+  state: AppEditorState,
+  switchPage: AppSwitchPage
+) {
   const scope = effectScope(true)
   const snapshot = shallowRef<DesignCheckSnapshot | null>(null)
   const panelVisible = ref(false)
@@ -275,8 +279,16 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     if (!pageId) {
       return
     }
-    if (pageId !== state.currentPageId) {
-      await editor.switchPage(pageId)
+    if (pageId === state.currentPageId) {
+      showLayer(nodeId)
+      return
+    }
+    await switchPage(pageId, { beforePresentation: () => showLayer(nodeId) })
+  }
+
+  function showLayer(nodeId: string) {
+    if (editor.graph.pageOf(nodeId) !== state.currentPageId) {
+      return
     }
     editor.select([nodeId])
     editor.revealNodes([nodeId])
