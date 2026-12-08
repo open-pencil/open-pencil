@@ -34,6 +34,35 @@ describe('undo leaves what someone else changed since', () => {
     expect(graph.getNode(graph.rootId)?.pluginData).toContainEqual(other)
   })
 
+  test("a layer's plugin data entry written while an edit of its plugin data awaited", async () => {
+    const editor = open()
+    const { graph } = editor
+    const layer = graph.createNode('RECTANGLE', editor.state.currentPageId)
+    const mine = { pluginId: 'helper', key: 'note', value: 'draft' }
+    const theirs = { pluginId: 'peer', key: 'note', value: 'kept' }
+    const agentWrote = Promise.withResolvers<void>()
+    const peerWrote = Promise.withResolvers<void>()
+
+    const edit = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      graph.updateNode(layer.id, { pluginData: [...layer.pluginData, mine] })
+      agentWrote.resolve()
+      await peerWrote.promise
+    })
+    await agentWrote.promise
+    graph.runOutsideEdits(() => {
+      const current = expectDefined(graph.getNode(layer.id))
+      graph.updateNode(layer.id, { pluginData: [...current.pluginData, theirs] })
+    })
+    peerWrote.resolve()
+    await edit
+
+    editor.undoAction()
+    expect(graph.getNode(layer.id)?.pluginData).toEqual([theirs])
+    editor.redoAction()
+    expect(graph.getNode(layer.id)?.pluginData).toEqual(expect.arrayContaining([mine, theirs]))
+    expect(graph.getNode(layer.id)?.pluginData).toHaveLength(2)
+  })
+
   test("another mode's value of a variable whose value was edited", () => {
     const editor = open()
     const { graph } = editor
