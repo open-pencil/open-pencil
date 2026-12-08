@@ -1,0 +1,1 @@
+- Self-hosted Cloud runs its operator commands from the npm package and the image: `openpencil-cloud admin approve <email>`, or `node server.mjs admin …` in a one-off container, now bootstraps the first administrator without a repository checkout, and `migrate`, `cleanup`, `quota:reconcile`, and `entitlements` ship the same way (#2779).
