@@ -19,7 +19,9 @@ export function lintIgnoresIn(pluginData: readonly PluginDataEntry[] | undefined
 
 const entryKey = ({ pluginId, key }: PluginDataEntry) => `${pluginId}\u0000${key}`
 
-function byKey(pluginData: readonly PluginDataEntry[]): Map<string, PluginDataEntry> {
+export function pluginDataByKey(
+  pluginData: readonly PluginDataEntry[]
+): Map<string, PluginDataEntry> {
   return new Map(pluginData.map((entry) => [entryKey(entry), entry]))
 }
 
@@ -28,9 +30,9 @@ function adoptedEntries(
   atPause: readonly PluginDataEntry[],
   live: readonly PluginDataEntry[]
 ): PluginDataEntry[] {
-  const adopted = byKey(baseline)
-  const paused = byKey(atPause)
-  const now = byKey(live)
+  const adopted = pluginDataByKey(baseline)
+  const paused = pluginDataByKey(atPause)
+  const now = pluginDataByKey(live)
   for (const key of new Set([...paused.keys(), ...now.keys()])) {
     const othersChanged = !isEqual(paused.get(key), now.get(key))
     const editLeftAlone = isEqual(adopted.get(key), paused.get(key))
