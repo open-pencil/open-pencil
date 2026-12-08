@@ -27,6 +27,9 @@ export interface ViewportInsets {
  */
 export const FIT_INSETS: ViewportInsets = { left: 45, right: 25, top: 45, bottom: 35 }
 
+/** No room kept at any edge: the zoom tool's drag fills the whole canvas, chrome and all. */
+export const NO_INSETS: ViewportInsets = { left: 0, right: 0, top: 0, bottom: 0 }
+
 /** Figma's insets for zoom to selection: 50 px a side, with the same chrome. */
 export const SELECTION_INSETS: ViewportInsets = { left: 60, right: 40, top: 60, bottom: 50 }
 
@@ -188,8 +191,8 @@ export function createViewportActions(ctx: EditorContext) {
   }
 
   /**
-   * Fills the canvas less `insets` and the chrome over its edges with the world rectangle,
-   * centred, zooming in or out as needed, and in no further than `maxZoom`.
+   * Fills the canvas less `insets` and the `chrome` over its edges (the host's by default) with
+   * the world rectangle, centred, zooming in or out as needed, and in no further than `maxZoom`.
    */
   function zoomToBounds(
     minX: number,
@@ -198,17 +201,13 @@ export function createViewportActions(ctx: EditorContext) {
     maxY: number,
     {
       insets = SELECTION_INSETS,
+      chrome = ctx.getViewportChrome(),
       maxZoom = ZOOM_MAX
-    }: { insets?: ViewportInsets; maxZoom?: number } = {}
+    }: { insets?: ViewportInsets; chrome?: ViewportInsets; maxZoom?: number } = {}
   ) {
     const previous = currentViewport()
     const bounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
-    const next = fitViewport(
-      bounds,
-      ctx.getViewportSize(),
-      withChrome(insets, ctx.getViewportChrome()),
-      maxZoom
-    )
+    const next = fitViewport(bounds, ctx.getViewportSize(), withChrome(insets, chrome), maxZoom)
     ctx.state.zoom = next.zoom
     ctx.state.panX = next.panX
     ctx.state.panY = next.panY
