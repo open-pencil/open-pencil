@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  instanceMainComponent,
+  instanceOverrideFields,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -15,6 +19,7 @@ import { tabsWithTemplate } from './tabs'
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
+const GREEN: Color = { r: 0, g: 1, b: 0, a: 1 }
 
 function modeSwap() {
   const graph = new SceneGraph()
@@ -155,6 +160,9 @@ function cardVariantsWithChips() {
     })
   const smallChip = chip('Small chip', 0, small, RED)
   const largeChip = chip('Large chip', 100, large, BLUE)
+  const otherChip = chip('Other chip', 200, small, GREEN)
+  const theme = graph.createCollection('Theme')
+  const dark = expectDefined(graph.createMode(theme.id, 'Dark'))
   const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Card', x: 300 })
   const variant = (name: string, shows: string) => {
     const card = graph.createNode('COMPONENT', set.id, { name })
@@ -165,7 +173,27 @@ function cardVariantsWithChips() {
   const wide = variant('State=Wide', largeChip.id)
   const outer = expectDefined(graph.createInstance(plain.id, pageId, { x: 600 }))
   const copy = () => expectDefined(graph.getChildren(outer.id)[0])
-  return { graph, outer, wide, copy, sizes: sizes.id, large }
+  const pickMode = (collection: string, mode: string) => {
+    const node = copy()
+    const changes = { variableModes: { ...node.variableModes, [collection]: mode } }
+    const fields = instanceOverrideFields(node, changes)
+    graph.updateNode(node.id, changes)
+    recordInstanceOverride(graph, node.id, fields)
+  }
+  return {
+    graph,
+    outer,
+    plain,
+    wide,
+    otherChip,
+    copy,
+    pickMode,
+    sizes: sizes.id,
+    small,
+    large,
+    theme: theme.id,
+    dark
+  }
 }
 
 describe('a nested copy an outer swap relinks to the new variant’s layer', () => {
@@ -183,5 +211,35 @@ describe('a nested copy an outer swap relinks to the new variant’s layer', () 
     graph.swapInstanceComponent(outer.id, wide.id)
 
     expect(expectDefined(copy().fills[0]).color).toEqual(BLUE)
+  })
+
+  test('takes the old layer’s modes and fill again when swapped back', () => {
+    const { graph, outer, plain, wide, copy, sizes, small } = cardVariantsWithChips()
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+    graph.swapInstanceComponent(outer.id, plain.id)
+
+    expect(copy().variableModes).toEqual({ [sizes]: small })
+    expect(expectDefined(copy().fills[0]).color).toEqual(RED)
+  })
+
+  test('keeps the component and fill of a chip the user swapped', () => {
+    const { graph, outer, wide, otherChip, copy } = cardVariantsWithChips()
+    graph.swapInstanceComponent(copy().id, otherChip.id)
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(instanceMainComponent(graph, copy())?.id).toBe(otherChip.id)
+    expect(expectDefined(copy().fills[0]).color).toEqual(GREEN)
+  })
+
+  test('takes the new layer’s modes next to one the user picked', () => {
+    const { graph, outer, wide, copy, pickMode, sizes, large, theme, dark } =
+      cardVariantsWithChips()
+    pickMode(theme, dark)
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(copy().variableModes).toEqual({ [sizes]: large, [theme]: dark })
   })
 })
