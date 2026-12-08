@@ -46,6 +46,27 @@ function syncsInside(graph: SceneGraph, node: SceneNode, context: InstanceSyncCo
   return !layer || !ownsSlotContent(graph, node, slotPropertyId(layer))
 }
 
+/**
+ * Whether a layer of the instance holds two copies of one component layer, which no sync makes
+ * and no `.fig` can address. The instance's own sync keeps the first and removes the others.
+ */
+export function hasDoubledCopies(graph: SceneGraph, instance: SceneNode): boolean {
+  const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
+  const doubledIn = (parent: SceneNode): boolean => {
+    const layers = new Set<string>()
+    for (const id of parent.childIds) {
+      const child = graph.nodes.get(id)
+      if (!child) continue
+      const layerId = copiedLayerId(child, context)
+      if (layerId && layers.has(layerId)) return true
+      if (layerId) layers.add(layerId)
+      if (syncsInside(graph, child, context) && doubledIn(child)) return true
+    }
+    return false
+  }
+  return doubledIn(instance)
+}
+
 function copiesOf(graph: SceneGraph, context: InstanceSyncContext): Map<string, SceneNode[]> {
   if (context.copies) return context.copies
   const copies = new Map<string, SceneNode[]>()

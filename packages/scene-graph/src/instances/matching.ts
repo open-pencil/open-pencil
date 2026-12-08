@@ -79,7 +79,10 @@ export function matchFallbackChildren(
   }
 }
 
-/** Children already linked to a component child by sourceComponentId or componentId. */
+/**
+ * Children already linked to a component child by sourceComponentId or componentId. A layer has
+ * one copy: a later child linked to the same layer is left unmatched, so the sync removes it.
+ */
 export function matchLinkedChildren(
   graph: SceneGraph,
   instParent: SceneNode,
@@ -93,7 +96,11 @@ export function matchLinkedChildren(
     const child = graph.nodes.get(childId)
     if (!child) continue
     const mappedComponentId = copiedComponentLayerId(overrides, instParentId, child)
-    if (mappedComponentId && compChildIdSet.has(mappedComponentId)) {
+    if (
+      mappedComponentId &&
+      compChildIdSet.has(mappedComponentId) &&
+      !instChildMap.has(mappedComponentId)
+    ) {
       instChildMap.set(mappedComponentId, child)
       usedInstChildIds.add(child.id)
     }

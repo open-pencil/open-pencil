@@ -53,3 +53,24 @@ test('one edit that syncs several components takes one place in what undo can br
 test('a removed copy older than the undo history is forgotten, so the layer comes back fresh', () => {
   expect(restoreAfter(DEFAULT_HISTORY_LIMIT)).toEqual({ sameCopy: false, text: 'a' })
 })
+
+test('a second copy of one layer goes on sync, and the first keeps its override', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const brand = graph.createNode('COMPONENT', page, { name: 'Brand' })
+  const icon = graph.createNode('RECTANGLE', brand.id, { name: 'Brand icon' })
+  graph.createNode('TEXT', brand.id, { name: 'Brand name', text: 'Brand' })
+  const instance = graph.createInstance(brand.id, page)
+  if (!instance) throw new Error('no instance')
+  const [iconCopy, nameCopy] = instance.childIds
+  graph.updateNode(nameCopy, { text: 'Acme' })
+  setInstanceOverride(instance.instanceOverrides, instance.id, nameCopy, 'text', 'Acme')
+  // Copies made twice, as a document can hold them, each linked to the same layers.
+  graph.createNode('RECTANGLE', instance.id, { name: 'Brand icon', componentId: icon.id })
+  graph.createNode('TEXT', instance.id, { name: 'Brand name', componentId: brand.childIds[1] })
+
+  graph.syncInstance(instance.id)
+
+  expect(instance.childIds).toEqual([iconCopy, nameCopy])
+  expect(graph.getNode(nameCopy)?.text).toBe('Acme')
+})
