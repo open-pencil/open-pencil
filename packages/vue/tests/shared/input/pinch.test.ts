@@ -55,14 +55,12 @@ function setupTouch(editor: Editor) {
   const { canvas } = makeCanvas()
   const drag = ref<DragState | null>(null)
   inScope(() =>
-    setupPanZoom(
-      canvas,
-      editor,
-      drag,
-      () => undefined,
-      () => undefined,
-      () => undefined
-    )
+    setupPanZoom(canvas, editor, drag, {
+      down: () => undefined,
+      move: () => undefined,
+      up: () => undefined,
+      cancel: () => undefined
+    })
   )
   return canvas.value as EventTarget
 }
