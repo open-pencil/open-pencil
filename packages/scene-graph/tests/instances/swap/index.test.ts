@@ -12,7 +12,7 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
-import { tabsWithTemplate } from '../helpers/tabs'
+import { tabsWithTemplate } from './tabs'
 
 /** A set with two variants and an instance of the first, left with the variant's name. */
 function setWithInstance() {

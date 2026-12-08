@@ -11,7 +11,7 @@ import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { solidFill } from '@open-pencil/test-support/library'
 
-import { tabsWithTemplate } from '../helpers/tabs'
+import { tabsWithTemplate } from './tabs'
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
