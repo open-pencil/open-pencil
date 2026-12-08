@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import { colorToFill } from '@open-pencil/scene-graph/color'
@@ -10,8 +10,21 @@ const LINK = { type: 'URL', value: 'https://example.com/' } as const
 const RED = colorToFill('#ff0000')
 const GREEN = colorToFill('#00ff00')
 
-function setup() {
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+})
+
+function openEditor(): Editor {
   const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
+
+function setup() {
+  const editor = openEditor()
   const pageId = editor.graph.getPages()[0].id
   const source = editor.graph.createNode('RECTANGLE', pageId, {
     name: 'Source',
@@ -189,7 +202,7 @@ describe('paste properties', () => {
 
 describe('paste properties on text', () => {
   function textSetup() {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.graph.getPages()[0].id
     const styled = editor.graph.createNode('TEXT', pageId, {
       text: 'Styled',
