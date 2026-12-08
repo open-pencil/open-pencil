@@ -5,6 +5,8 @@ import type { DocumentFontFaceStatus } from '@open-pencil/core/text'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDocumentFontStatus } from '@/app/editor/fonts/status'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import type { AlertUI } from '@/components/ui/feedback/alert'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 const fonts = useMessages('fonts')
@@ -17,22 +19,30 @@ const allDrawnAsSaved = computed(() =>
 const tone = computed(() =>
   allDrawnAsSaved.value
     ? {
-        banner: 'border-border bg-panel-secondary text-surface',
+        alert: 'info' as const,
         divider: 'border-border',
         action: 'text-surface',
         hover: 'hover:bg-hover'
       }
     : {
-        banner: 'border-warning-border bg-warning-bg text-warning',
+        alert: 'warning' as const,
         divider: 'border-warning-border',
         action: 'text-warning-action',
         hover: 'hover:bg-warning/20'
       }
 )
+const stripUI = computed<AlertUI>(() => ({
+  root: 'items-start gap-2 rounded-none border-x-0 border-t-0 px-3 py-1.5',
+  icon: 'mt-0.5 size-3.5',
+  content: 'flex flex-wrap items-center gap-x-2',
+  heading: 'min-w-0 flex-1',
+  actions: 'mt-0 shrink-0 flex-nowrap gap-2',
+  details: `mt-1.5 grid basis-full gap-1 border-t pt-2 pb-0.5 ${tone.value.divider}`
+}))
 const headline = computed(() => {
   const count = issues.value.length
   if (allDrawnAsSaved.value) {
-    return count === 1 ? fonts.value.savedIssueFound : fonts.value.savedIssuesFound({ count })
+    return count === 1 ? fonts.value.savedIssueFound : fonts.value.savedIssuesFound(count)
   }
   return count === 1 ? fonts.value.issueFound : fonts.value.issuesFound({ count })
 })
@@ -45,23 +55,14 @@ function savedGlyphsNote(issue: DocumentFontFaceStatus): string {
 </script>
 
 <template>
-  <div
+  <AppAlert
     v-if="issues.length > 0"
     data-test-id="font-status-banner"
-    :class="tone.banner"
-    class="border-b text-xs"
+    :tone="tone.alert"
+    :heading="headline"
+    :ui="stripUI"
   >
-    <div class="flex items-center gap-2 px-3 py-1.5">
-      <icon-lucide-info v-if="allDrawnAsSaved" class="size-3.5 shrink-0" />
-      <icon-lucide-triangle-alert v-else class="size-3.5 shrink-0" />
-      <button
-        type="button"
-        data-test-id="font-status-toggle"
-        class="min-w-0 flex-1 text-start font-medium"
-        @click="expanded = !expanded"
-      >
-        {{ headline }}
-      </button>
+    <template #actions>
       <button
         type="button"
         data-test-id="font-status-select"
@@ -83,7 +84,9 @@ function savedGlyphsNote(issue: DocumentFontFaceStatus): string {
       </button>
       <button
         type="button"
+        data-test-id="font-status-toggle"
         :aria-label="expanded ? fonts.collapseIssues : fonts.expandIssues"
+        :aria-expanded="expanded"
         :class="tone.hover"
         class="flex size-5 shrink-0 items-center justify-center rounded"
         @click="expanded = !expanded"
@@ -91,9 +94,9 @@ function savedGlyphsNote(issue: DocumentFontFaceStatus): string {
         <icon-lucide-chevron-up v-if="expanded" class="size-3.5" />
         <icon-lucide-chevron-down v-else class="size-3.5" />
       </button>
-    </div>
+    </template>
 
-    <div v-if="expanded" :class="tone.divider" class="grid gap-1 border-t px-3 py-2">
+    <template v-if="expanded" #details>
       <div
         v-for="issue in issues"
         :key="`${issue.family}:${issue.name}`"
@@ -119,6 +122,6 @@ function savedGlyphsNote(issue: DocumentFontFaceStatus): string {
           }}
         </span>
       </div>
-    </div>
-  </div>
+    </template>
+  </AppAlert>
 </template>
