@@ -67,6 +67,20 @@ Pour saisir une taille ou un angle exacts, utilisez **W**, **H** et le champ d�
 
 Le texte copié depuis une page web est collé comme un seul calque de texte. Lorsque vous copiez une partie de la mise en page d’une page, comme une carte, une notification propose **Coller en tant que calques** pour la reconstruire en cadres et en texte.
 
+## Coller un organigramme Mermaid
+
+1. Copiez le code source de l’organigramme, sans les délimiteurs de code Markdown. Par exemple :
+
+   ```text
+   flowchart TD
+     Menu[Menu principal] --> Play[Lancer la partie]
+     Menu --> Settings[Paramètres]
+   ```
+
+2. Cliquez sur le canevas en dehors de tout texte en cours de modification, puis appuyez sur <Keys mac="⌘ V" other="Ctrl V" />.
+
+OpenPencil transforme les cases et les flèches en calques modifiables, et non en image plate. Cela fonctionne avec les organigrammes Mermaid, pas avec les autres types de diagrammes Mermaid comme les diagrammes de séquence.
+
 ## Copier l’apparence d’un calque
 
 <Keys mac="⌥ ⌘ C" other="Ctrl Alt C" /> copie l’apparence d’un calque, et <Keys mac="⌥ ⌘ V" other="Ctrl Alt V" /> applique cette apparence à chaque calque sélectionné. Cela fonctionne aussi avec des calques copiés dans Figma.
