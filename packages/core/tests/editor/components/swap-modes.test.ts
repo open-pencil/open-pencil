@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
 
+import { omit } from 'es-toolkit/object'
+
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -18,6 +21,8 @@ function chipCard(editor: Editor) {
   const sizes = graph.createCollection('Sizes')
   const small = expectDefined(sizes.modes[0], 'small mode').modeId
   const large = expectDefined(graph.createMode(sizes.id, 'Large'), 'large mode')
+  const theme = graph.createCollection('Theme')
+  const dark = expectDefined(graph.createMode(theme.id, 'Dark'), 'dark mode')
   const chip = (name: string, y: number, mode: string) =>
     graph.createNode('COMPONENT', pageId, { name, y, variableModes: { [sizes.id]: mode } })
   const smallChip = chip('Small chip', 0, small)
@@ -35,7 +40,7 @@ function chipCard(editor: Editor) {
   })
   const outer = expectDefined(graph.createInstance(card.id, pageId, { x: 600 }), 'outer card')
   const copy = expectDefined(graph.getChildren(outer.id)[0], 'chip copy')
-  return { outer, copy, smallChip, largeChip, sizes: sizes.id, small, large }
+  return { outer, copy, smallChip, largeChip, sizes: sizes.id, small, large, theme: theme.id, dark }
 }
 
 function cardWithClaimedChipMode(editor: Editor) {
@@ -103,3 +108,53 @@ test('a mode a plugin picks on a chip survives swapping it away and back', () =>
     editor.dispose()
   }
 })
+
+interface ModePicker {
+  pick(collection: string, mode: string): void
+  clear(collection: string): void
+}
+
+function editorPicker(editor: Editor, node: SceneNode): ModePicker {
+  return {
+    pick: (collection, mode) =>
+      editor.updateNodeWithUndo(node.id, {
+        variableModes: { ...node.variableModes, [collection]: mode }
+      }),
+    clear: (collection) =>
+      editor.updateNodeWithUndo(node.id, { variableModes: omit(node.variableModes, [collection]) })
+  }
+}
+
+function pluginPicker(editor: Editor, node: SceneNode): ModePicker {
+  const proxy = expectDefined(new FigmaAPI(editor.graph).getNodeById(node.id), 'chip proxy')
+  return {
+    pick: (collection, mode) => proxy.setExplicitVariableModeForCollection(collection, mode),
+    clear: (collection) => proxy.clearExplicitVariableModeForCollection(collection)
+  }
+}
+
+test.each([
+  ['the editor', editorPicker],
+  ['a plugin', pluginPicker]
+])(
+  'a mode %s picks and clears again on a chip follows swaps like one never picked',
+  (_by, picker) => {
+    const editor = createEditor()
+    try {
+      const { outer, copy, smallChip, largeChip, sizes, small, large, theme, dark } =
+        chipCard(editor)
+      const modes = picker(editor, copy)
+
+      modes.pick(sizes, large)
+      modes.pick(theme, dark)
+      modes.clear(sizes)
+      editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, largeChip.id)
+      editor.setInstanceComponentProperty(outer.id, CHIP_PROPERTY, smallChip.id)
+
+      expect(copy.variableModes).toEqual({ [sizes]: small, [theme]: dark })
+      expect(copy.instanceOverrides.self.has(variableModeOverrideField(sizes))).toBe(false)
+    } finally {
+      editor.dispose()
+    }
+  }
+)

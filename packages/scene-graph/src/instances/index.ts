@@ -28,10 +28,12 @@ import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
+  deleteInstanceOverride,
   editedOverrideValue,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   overriddenBindingField,
+  picksNoLongerHeld,
   setInstanceOverride,
   variableModeOverrideCollection,
   variableModeOverrideField,
@@ -516,6 +518,19 @@ export function pickedVariableModeFields(node: SceneNode, changes: Partial<Scene
     .map(variableModeOverrideField)
 }
 
+function unpickedVariableModes(
+  graph: SceneGraph,
+  instance: SceneNode,
+  nodeId: string,
+  edited: readonly string[]
+): string[] {
+  const node = graph.getNode(nodeId)
+  if (!node || !edited.includes('variableModes')) {
+    return []
+  }
+  return picksNoLongerHeld(instance.instanceOverrides, instance.id, nodeId, node.variableModes)
+}
+
 function overridable(field: string): boolean {
   return (
     (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
@@ -536,12 +551,17 @@ export function recordInstanceOverride(
       ? hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
       : getInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field) ===
         editedOverrideValue(field)
-  const added = [...fields].filter((field) => overridable(field) && !recorded(field))
-  if (added.length === 0) return
+  const edited = [...fields]
+  const added = edited.filter((field) => overridable(field) && !recorded(field))
+  const unpicked = unpickedVariableModes(graph, instance, nodeId, edited)
+  if (added.length === 0 && unpicked.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
   // puts it back on cancel.
   const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
+  for (const field of unpicked) {
+    deleteInstanceOverride(overrides, instance.id, nodeId, field)
+  }
   for (const field of added) {
     setInstanceOverride(overrides, instance.id, nodeId, field, editedOverrideValue(field))
   }
