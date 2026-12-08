@@ -32,7 +32,10 @@
   "collapseIssues": "Masquer les problèmes de police",
   "noSubstitute": "aucun remplacement disponible",
   "savedIssueFound": "1 style de police manquant s’affiche toujours tel qu’enregistré",
-  "savedIssuesFound": "{count} styles de police manquants s’affichent toujours tels qu’enregistrés",
+  "savedIssuesFound": {
+    "one": "{count} style de police manquant s’affiche toujours tel qu’enregistré",
+    "many": "{count} styles de police manquants s’affichent toujours tels qu’enregistrés"
+  },
   "drawsAsSaved": "s’affiche tel qu’enregistré ; une modification passe à {family}",
   "drawsAsSavedNoSubstitute": "s’affiche tel qu’enregistré ; aucun remplacement à la modification",
   "unsupportedFormatShort": "format non pris en charge",

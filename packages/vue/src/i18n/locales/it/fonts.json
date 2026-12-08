@@ -32,7 +32,10 @@
   "collapseIssues": "Nascondi problemi dei font",
   "noSubstitute": "nessun sostituto disponibile",
   "savedIssueFound": "1 stile di carattere mancante appare ancora come salvato",
-  "savedIssuesFound": "{count} stili di carattere mancanti appaiono ancora come salvati",
+  "savedIssuesFound": {
+    "one": "{count} stile di carattere mancante appare ancora come salvato",
+    "many": "{count} stili di carattere mancanti appaiono ancora come salvati"
+  },
   "drawsAsSaved": "appare come salvato; modificandolo passa a {family}",
   "drawsAsSavedNoSubstitute": "appare come salvato; modificandolo non c’è sostituto",
   "unsupportedFormatShort": "formato non supportato",

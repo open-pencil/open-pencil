@@ -9,7 +9,9 @@
   "collapseIssues": "글꼴 문제 숨기기",
   "noSubstitute": "사용 가능한 대체 글꼴 없음",
   "savedIssueFound": "누락된 글꼴 스타일 1개가 저장된 모양대로 표시됩니다",
-  "savedIssuesFound": "누락된 글꼴 스타일 {count}개가 저장된 모양대로 표시됩니다",
+  "savedIssuesFound": {
+    "many": "누락된 글꼴 스타일 {count}개가 저장된 모양대로 표시됩니다"
+  },
   "drawsAsSaved": "저장된 모양대로 표시됨. 편집하면 {family}(으)로 바뀝니다",
   "drawsAsSavedNoSubstitute": "저장된 모양대로 표시됨. 편집 시 대체 글꼴이 없습니다",
   "unsupportedFormatShort": "지원되지 않는 형식",

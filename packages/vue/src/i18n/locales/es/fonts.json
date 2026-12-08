@@ -32,7 +32,10 @@
   "collapseIssues": "Ocultar problemas de fuentes",
   "noSubstitute": "sin sustituto disponible",
   "savedIssueFound": "1 estilo de fuente ausente se sigue viendo como se guardó",
-  "savedIssuesFound": "{count} estilos de fuente ausentes se siguen viendo como se guardaron",
+  "savedIssuesFound": {
+    "one": "{count} estilo de fuente ausente se sigue viendo como se guardó",
+    "many": "{count} estilos de fuente ausentes se siguen viendo como se guardaron"
+  },
   "drawsAsSaved": "se ve como se guardó; al editar cambia a {family}",
   "drawsAsSavedNoSubstitute": "se ve como se guardó; al editar no hay sustituto",
   "unsupportedFormatShort": "formato no compatible",

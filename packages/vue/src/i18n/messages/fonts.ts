@@ -11,7 +11,10 @@ export const fontsMessageDefaults = {
   collapseIssues: 'Hide font issues',
   noSubstitute: 'no substitute available',
   savedIssueFound: '1 missing font face still draws as saved',
-  savedIssuesFound: params('{count} missing font faces still draw as saved'),
+  savedIssuesFound: count({
+    one: '{count} missing font face still draws as saved',
+    many: '{count} missing font faces still draw as saved'
+  }),
   drawsAsSaved: params('looks as saved; edits switch to {family}'),
   drawsAsSavedNoSubstitute: 'looks as saved; edits have no substitute',
   unsupportedFormatShort: 'unsupported format',

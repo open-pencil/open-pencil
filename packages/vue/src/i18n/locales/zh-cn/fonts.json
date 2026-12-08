@@ -31,7 +31,9 @@
   "collapseIssues": "隐藏字体问题",
   "noSubstitute": "没有可用的替代字体",
   "savedIssueFound": "1 个缺失的字体样式仍按保存时的样子显示",
-  "savedIssuesFound": "{count} 个缺失的字体样式仍按保存时的样子显示",
+  "savedIssuesFound": {
+    "many": "{count} 个缺失的字体样式仍按保存时的样子显示"
+  },
   "drawsAsSaved": "按保存时的样子显示；编辑后将改用 {family}",
   "drawsAsSavedNoSubstitute": "按保存时的样子显示；编辑后没有替代字体",
   "unsupportedFormatShort": "不支持的格式",

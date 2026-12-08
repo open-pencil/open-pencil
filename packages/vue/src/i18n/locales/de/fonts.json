@@ -32,7 +32,10 @@
   "collapseIssues": "Schriftprobleme ausblenden",
   "noSubstitute": "kein Ersatz verfügbar",
   "savedIssueFound": "1 fehlender Schriftschnitt wird wie gespeichert dargestellt",
-  "savedIssuesFound": "{count} fehlende Schriftschnitte werden wie gespeichert dargestellt",
+  "savedIssuesFound": {
+    "one": "{count} fehlender Schriftschnitt wird wie gespeichert dargestellt",
+    "many": "{count} fehlende Schriftschnitte werden wie gespeichert dargestellt"
+  },
   "drawsAsSaved": "sieht aus wie gespeichert; Bearbeiten wechselt zu {family}",
   "drawsAsSavedNoSubstitute": "sieht aus wie gespeichert; beim Bearbeiten gibt es keinen Ersatz",
   "unsupportedFormatShort": "nicht unterstütztes Format",
