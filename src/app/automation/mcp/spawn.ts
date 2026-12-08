@@ -302,8 +302,12 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   const directories = mcpDirectories.value ?? [
     { path: await resolveTauriHomeDir(), trusted: false }
   ]
-  const first = directories[0]
-  if (!first) throw new Error('Add a folder in MCP settings before starting the server.')
+  if (directories.length === 0) {
+    return rememberStartupError(
+      new Error('Add a folder in MCP settings before starting the server.')
+    )
+  }
+  const [first] = directories
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null

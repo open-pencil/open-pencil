@@ -134,7 +134,7 @@ async function canonicalTarget(resolved: string, depth = 0): Promise<string> {
   try {
     if ((await lstat(resolved)).isSymbolicLink()) {
       const target = await readlink(resolved)
-      return canonicalTarget(resolve(dirname(resolved), target), depth + 1)
+      return await canonicalTarget(resolve(dirname(resolved), target), depth + 1)
     }
   } catch (error) {
     if (!isMissingPathError(error)) throw error
