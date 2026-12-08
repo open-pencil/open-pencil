@@ -48,9 +48,10 @@ export const BACKOFF = {
 export function backoffDelay(attempt: number, backoff: Backoff): number {
   const delay = Math.min(backoff.capMs, backoff.baseMs * 2 ** Math.max(0, attempt))
   if (!backoff.jitter) return delay
-  // Equal jitter: at least half the delay, so retries still slow down as they fail.
-  const half = Math.floor(delay / 2)
-  return half + randomIndex(Math.max(1, delay - half))
+  // Equal jitter: at least half the delay, so retries still slow down as they fail, and at most
+  // all of it. Half an odd delay rounds up, so 1 ms never jitters down to no wait at all.
+  const half = Math.ceil(delay / 2)
+  return half + randomIndex(delay - half + 1)
 }
 
 /** Why `signal` aborted, as an error: its reason, or an `AbortError` when the reason is none. */
