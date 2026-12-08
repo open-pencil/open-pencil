@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -318,14 +319,11 @@ test('truncates wrapped text to the lines its fixed height holds, as Figma does'
         .length === 2
     )
   })
-  await editor.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      })
-  )
-  // Only the two boxes: on the whole canvas a missing line stays under the diff ratio.
+  await waitForSettledScene(editor.page)
+  // Only the two boxes, with a pixel limit under the ellipsis (about 40 pixels): the default
+  // ratio would let a missing line or a missing ellipsis through.
   expect(await editor.canvas.screenshotCanvasRegion(500, 110)).toMatchSnapshot(
-    'truncated-wrapped-lines.png'
+    'truncated-wrapped-lines.png',
+    { maxDiffPixels: 10 }
   )
 })
