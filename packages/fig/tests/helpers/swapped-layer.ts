@@ -178,7 +178,7 @@ export function outerOfSwappedRecords(): NodeChange[] {
   ] as NodeChange[]
 }
 
-type ModePin = [collection: number, mode: number]
+type ModePin = [collection: number, mode?: number]
 
 export interface SwappedLayerModes {
   replaced: ModePin[]
@@ -219,6 +219,11 @@ export const COPIED_MODES_REPEATED_ON_ROOT: SwappedLayerModes = {
   placedRootOverride: [[SIZE_SET, SMALL_MODE]]
 }
 
+export const REPLACEMENT_MODE_CLEARED_ON_ROOT: SwappedLayerModes = {
+  ...COPIED_AND_OWN_MODES,
+  placedRootOverride: [[SIZE_SET]]
+}
+
 function modeMap(entries: ModePin[]): Partial<NodeChange> {
   if (entries.length === 0) {
     return {}
@@ -227,7 +232,7 @@ function modeMap(entries: ModePin[]): Partial<NodeChange> {
     variableModeBySetMap: {
       entries: entries.map(([collection, mode]) => ({
         variableSetID: { guid: guid(collection) },
-        variableModeID: guid(mode)
+        ...(mode === undefined ? {} : { variableModeID: guid(mode) })
       }))
     }
   }

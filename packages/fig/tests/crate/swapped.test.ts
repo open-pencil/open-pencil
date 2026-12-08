@@ -10,6 +10,7 @@ import {
   NARROW_WIDTH,
   ONLY_COPIED_MODES,
   outerOfSwappedRecords,
+  REPLACEMENT_MODE_CLEARED_ON_ROOT,
   swappedLayerModeRecords,
   swappedLayerRecords,
   swappedToInstanceRecords,
@@ -110,5 +111,11 @@ describe('the modes of a swapped layer from the Rust reader', () => {
   test.each(swaps)(
     'leaves a layer swapped by %s without the copied mode its root override repeats',
     (_by, swap) => expectSameFieldsOf(swappedLayerModeRecords(swap, COPIED_MODES_REPEATED_ON_ROOT))
+  )
+
+  test.each(swaps)(
+    "leaves a layer swapped by %s without the replacement's mode its root override clears",
+    (_by, swap) =>
+      expectSameFieldsOf(swappedLayerModeRecords(swap, REPLACEMENT_MODE_CLEARED_ON_ROOT))
   )
 })
