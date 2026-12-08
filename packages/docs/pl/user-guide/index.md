@@ -50,6 +50,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 ## Sprawdzanie i udostępnianie
 
 - [Sprawdzanie projektów](./checking-designs) — znajdowanie tekstu trudnego do odczytania, elementów zbyt małych do dotknięcia i kolorów, które powinny używać zmiennej
+- [Statusy](./statuses) — oznaczanie, co jest szkicem, czeka na przegląd albo jest gotowe do wdrożenia
 - [Eksportowanie](./exporting) — obrazy, PDF, slajdy i kopiowanie do innych aplikacji
 - [Slajdy](./slides) — tworzenie prezentacji, animowanie jej i prezentowanie z notatkami prelegenta
 - [Współpraca](./collaboration) — wspólna edycja pliku z innymi osobami

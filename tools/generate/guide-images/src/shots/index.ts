@@ -21,6 +21,7 @@ import { SHOTS as selectionAndManipulation } from './selection-and-manipulation.
 import type { Shot } from './shared.ts'
 import { SHOTS as slides } from './slides.ts'
 import { SHOTS as specs } from './specs.ts'
+import { SHOTS as statuses } from './statuses.ts'
 import { SHOTS as textEditing } from './text-editing.ts'
 import { SHOTS as variables } from './variables.ts'
 import { SHOTS as vectorEdit } from './vector-edit.ts'
@@ -51,6 +52,7 @@ const PAGES: Record<string, Record<string, Shot>> = {
   'selection-and-manipulation': selectionAndManipulation,
   slides,
   specs,
+  statuses,
   'text-editing': textEditing,
   variables,
   'vector-edit': vectorEdit
