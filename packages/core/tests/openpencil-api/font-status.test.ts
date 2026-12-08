@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
 import { getTool } from '#core-tests/helpers/tools'
 
-import type { Surface } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
@@ -11,19 +10,17 @@ import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 let renderer: SkiaRenderer
-let surface: Surface
 
 beforeAll(async () => {
   const ck = await getCanvasKit()
-  const made = ck.MakeSurface(64, 64)
-  if (!made) {
+  const surface = ck.MakeSurface(64, 64)
+  if (!surface) {
     throw new Error('Could not create CanvasKit surface')
   }
-  surface = made
   renderer = new SkiaRenderer(ck, surface)
 })
 
-afterAll(() => surface.delete())
+afterAll(() => renderer.destroy())
 
 function savedGlyphText() {
   const graph = new SceneGraph()
