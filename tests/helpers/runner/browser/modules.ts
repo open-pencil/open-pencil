@@ -73,6 +73,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/text-stroke-sides/scene.ts',
   '/tests/helpers/canvas/tiled-edits/scene.ts',
   '/tests/helpers/canvas/vector-edit/scene.ts',
+  '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
   '/tests/helpers/collab/agent/browser.ts'
 ])
