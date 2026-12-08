@@ -150,11 +150,15 @@ export class PatternTiles {
   }
 }
 
-export function patternTileKey(sourceId: string, fill: Fill, grained: boolean): string {
+export function patternTileKey(
+  sourceId: string,
+  fill: Fill,
+  grainCellsPerUnit: number | null
+): string {
   const spacing = fill.patternSpacing ?? { x: 0, y: 0 }
   return [
     sourceId,
-    grained ? 'grain' : 'plain',
+    grainCellsPerUnit === null ? 'plain' : `grain ${grainCellsPerUnit}`,
     fill.scale ?? 1,
     spacing.x,
     spacing.y,

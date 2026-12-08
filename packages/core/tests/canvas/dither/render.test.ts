@@ -13,6 +13,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { dithers, drawingScreen, drawsGrainOn } from '#core/canvas/dither/render'
 import { drawingExport } from '#core/canvas/images/exporting'
+import { drawAtDetail } from '#core/canvas/images/sampling'
 import { sampleScenePixels } from '#core/editor/eyedropper'
 
 const ck = await getCanvasKit()
@@ -27,6 +28,7 @@ const GROUND = 30
 const TILE_SHIFT = { x: 37, y: 53 }
 const PATTERN_SIZE = 61
 const DITHER_REACH = 3
+const ZOOMED_DETAIL = 8
 
 const solid = (value: number): Fill => ({
   type: 'SOLID',
@@ -258,6 +260,27 @@ function drawWithGrain(
   }
 }
 
+function drawPatternZoomedIn(scene: GlowScene, drawer: SkiaRenderer): Pixels {
+  const side = PATTERN_SIZE * ZOOMED_DETAIL
+  const surface = expectDefined(ck.MakeSurface(side, side))
+  try {
+    const canvas = surface.getCanvas()
+    canvas.scale(ZOOMED_DETAIL, ZOOMED_DETAIL)
+    drawer.dithering = true
+    try {
+      drawAtDetail(drawer, ZOOMED_DETAIL, () =>
+        drawer.renderSceneToCanvas(canvas, scene.graph, scene.pageId)
+      )
+    } finally {
+      drawer.dithering = false
+    }
+    surface.flush()
+    return readSurface(surface)
+  } finally {
+    surface.dispose()
+  }
+}
+
 function exportPNG(scene: GlowScene): Uint8Array {
   return expectDefined(
     renderNodesToImage(ck, renderer, scene.graph, scene.pageId, [scene.frameId], {
@@ -399,6 +422,16 @@ describe('a pattern tile', () => {
       samplePattern(sampler, pattern)
       expect(drawWithGrain(pattern, undefined, sampler)).toEqual(
         withFreshRenderer((fresh) => drawWithGrain(buildFaintPattern(), undefined, fresh))
+      )
+    })
+  })
+
+  test('drawn with grain at one zoom draws finer grain once zoomed in', () => {
+    withFreshRenderer((drawer) => {
+      const pattern = buildFaintPattern()
+      drawWithGrain(pattern, undefined, drawer)
+      expect(drawPatternZoomedIn(pattern, drawer)).toEqual(
+        withFreshRenderer((fresh) => drawPatternZoomedIn(buildFaintPattern(), fresh))
       )
     })
   })

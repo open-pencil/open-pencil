@@ -2,7 +2,7 @@ import type { Canvas, Paint, Shader } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { patternTileLayout, type PatternTileLayout } from '@open-pencil/scene-graph/paints'
 
-import { dithers } from '#core/canvas/dither/render'
+import { grainCellsPerUnit } from '#core/canvas/dither/render'
 import { markShaded } from '#core/canvas/fills/shaded'
 import { drawingPictureRasterizedByExport } from '#core/canvas/images/exporting'
 import { drawLaidOutByShader } from '#core/canvas/images/sampling'
@@ -127,7 +127,7 @@ export function applyPatternFill(
     tiles.addTarget(sourceId, node.id)
     return false
   }
-  const key = patternTileKey(sourceId, fill, dithers(r))
+  const key = patternTileKey(sourceId, fill, grainCellsPerUnit(r))
   const nested = tiles.sourcesInProgress.size > 0
   const cached = nested ? undefined : tiles.shaders.get(key)
   if (cached) {

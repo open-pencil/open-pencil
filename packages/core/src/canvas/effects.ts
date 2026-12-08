@@ -8,12 +8,7 @@ import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { ResourceCache } from '#core/cache/resource'
 
 import { isPlainRamp, makeProgressiveBlur, progressiveBlurRamp } from './blur/progressive'
-import {
-  ditherCellsPerUnit,
-  dithers,
-  makeDitheredShadowFilter,
-  makeDropShadow
-} from './dither/render'
+import { grainCellsPerUnit, makeDitheredShadowFilter, makeDropShadow } from './dither/render'
 import { withNoiseEffects } from './noise/render'
 import { resetEffectLayerPaint } from './renderer/paints'
 import type { SkiaRenderer } from './renderer/skia'
@@ -44,15 +39,16 @@ export function getCachedDropShadow(
   color: Color
 ): ImageFilter | null {
   const shape = `${offset.x},${offset.y},${sigma},${colorKey(color)}`
-  const key = dithers(r) ? `dds:${shape},${ditherCellsPerUnit(r)}` : `ds:${shape}`
+  const cells = grainCellsPerUnit(r)
+  const key = cells === null ? `ds:${shape}` : `dds:${shape},${cells}`
   return cachedImageFilter(r, key, () => makeDropShadow(r, offset, sigma, color, null))
 }
 
 export function getCachedShadowColoring(r: SkiaRenderer, color: Color): ImageFilter | null {
-  if (!dithers(r)) {
+  const cells = grainCellsPerUnit(r)
+  if (cells === null) {
     return null
   }
-  const cells = ditherCellsPerUnit(r)
   return cachedImageFilter(r, `sc:${colorKey(color)},${cells}`, () =>
     makeDitheredShadowFilter(r, color, cells, null)
   )

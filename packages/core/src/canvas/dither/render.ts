@@ -82,6 +82,10 @@ export function ditherCellsPerUnit(r: SkiaRenderer): number {
   return 2 ** octave
 }
 
+export function grainCellsPerUnit(r: SkiaRenderer): number | null {
+  return dithers(r) ? ditherCellsPerUnit(r) : null
+}
+
 export function makeDitheredShadowFilter(
   r: SkiaRenderer,
   color: Color,
