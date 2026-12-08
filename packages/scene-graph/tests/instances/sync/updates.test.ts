@@ -354,3 +354,18 @@ test('syncing gives an instance the auto layout version its component changed to
   graph.syncInstances(component.id)
   expect(instance.shrinksPastPadding).toBe(true)
 })
+
+test('a swapped nested instance keeps the auto layout version of the component it shows', () => {
+  const { graph, page, component: legacy } = legacyRowComponent(true)
+  const current = graph.createNode('COMPONENT', page, { layoutMode: 'HORIZONTAL' })
+  const card = graph.createNode('COMPONENT', page, { width: 200, height: 80 })
+  must(graph.createInstance(legacy.id, card.id), 'nested')
+  const instance = must(graph.createInstance(card.id, page), 'instance')
+  const copy = must(graph.getChildren(instance.id)[0], 'copy')
+  graph.swapInstanceComponent(copy.id, current.id)
+  expect(must(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
+
+  graph.syncInstances(card.id)
+
+  expect(must(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
+})
