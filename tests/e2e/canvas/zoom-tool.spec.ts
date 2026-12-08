@@ -89,20 +89,12 @@ test('Alt pressed with the pointer still turns a drag outward, and Z let go unde
 
 test('a click with Z held on a guide zooms, leaving the guide unselected where it was', async () => {
   const box = await setup()
-  await new CanvasGuideDriver(editor.page).addFromRuler('x', 400, 300)
-  const guides = () =>
-    editor.page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      return {
-        selected: store.state.guides.selected,
-        guides: store.graph.getNode(store.state.currentPageId)?.guides
-      }
-    })
-  const before = await guides()
+  const guides = new CanvasGuideDriver(editor.page)
+  await guides.addFromRuler('x', 400, 300)
+  const before = await guides.state()
   await editor.page.keyboard.down('z')
   await editor.page.mouse.click(box.x + 400, box.y + 300)
   await editor.page.keyboard.up('z')
   expect((await view()).zoom).toBe(2)
-  expect(await guides()).toEqual({ ...before, selected: null })
+  expect(await guides.state()).toEqual({ ...before, selected: null })
 })
