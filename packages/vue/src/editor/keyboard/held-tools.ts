@@ -17,19 +17,25 @@ function heldTool(event: KeyboardEvent): Tool | null {
 
 /**
  * Binds the keys that pick a tool while held and give back the one before once let go. One is
- * held at a time; the tool a key picks meanwhile stays.
+ * held at a time; the tool a key picks meanwhile stays. `heldBack` says when a key may not start a
+ * hold, as while a dialog or menu is open; letting go still ends one.
  */
 export function bindHeldTools(
   inputFocused: ComputedRef<boolean>,
   store: Editor,
-  active: () => boolean = () => true
+  active: () => boolean = () => true,
+  heldBack: (event: KeyboardEvent) => boolean = () => false
 ) {
   let toolBefore: Tool | null = null
-  let held: Tool | null = null
+  /**
+   * The physical key holding the tool. Its release is matched by it, not by the letter: with
+   * Option down macOS types another character for the same key, as Ω for Z.
+   */
+  let heldCode: string | null = null
 
   function forgetToolBefore() {
     toolBefore = null
-    held = null
+    heldCode = null
   }
 
   function restoreTool() {
@@ -41,7 +47,7 @@ export function bindHeldTools(
   useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     const tool = heldTool(event)
     if (!tool || isButtonActivation(event)) return
-    if (!active() || inputFocused.value || store.state.editingTextId) return
+    if (!active() || inputFocused.value || store.state.editingTextId || heldBack(event)) return
     // A preview's controls take Space themselves, as a switch or a checkbox does.
     if (resolveEditorProfile(store.state).shortcuts === 'view') return
     if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -53,11 +59,11 @@ export function bindHeldTools(
     // A tool the document does not offer leaves the one before as it was.
     if (store.state.activeTool !== tool) return
     toolBefore = before
-    held = tool
+    heldCode = event.code
   })
 
   useEventListener(window, 'keyup', (event: KeyboardEvent) => {
-    if (held !== null && heldTool(event) === held) restoreTool()
+    if (heldCode !== null && event.code === heldCode) restoreTool()
   })
 
   useEventListener(window, 'blur', restoreTool)

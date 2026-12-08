@@ -88,7 +88,13 @@ function mountKeyboard(options: EditorKeyboardOptions = {}): Editor {
 /** A key pressed with the canvas focused; returns whether the browser's own action was stopped. */
 function press(
   code: string,
-  init: { key?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {},
+  init: {
+    key?: string
+    metaKey?: boolean
+    ctrlKey?: boolean
+    shiftKey?: boolean
+    altKey?: boolean
+  } = {},
   type: 'keydown' | 'keyup' = 'keydown'
 ): boolean {
   const event = new dom.KeyboardEvent(type, {
@@ -162,6 +168,19 @@ describe('useEditorKeyboard', () => {
     press('KeyW', { key: 'z' })
     expect(editor.state.activeTool).toBe('ZOOM')
     press('KeyW', { key: 'z' }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('gives the tool back when Z is let go with Option down, which types another letter', () => {
+    const editor = mountKeyboard()
+    press('KeyZ')
+    press('KeyZ', { key: 'Ω', altKey: true }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test("does not hold the zoom while the host's ignore keeps the key", () => {
+    const editor = mountKeyboard({ ignore: () => true })
+    press('KeyZ')
     expect(editor.state.activeTool).toBe('SELECT')
   })
 

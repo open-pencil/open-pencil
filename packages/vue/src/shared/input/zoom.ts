@@ -47,6 +47,9 @@ export function startZoomDrag(
       dragged ||= isPastPointerDragThreshold(start.sx, start.sy, point.sx, point.sy)
       if (dragged) editor.setMarquee(boxBetween(start, end))
     },
+    alt(held) {
+      zoomOut = held
+    },
     commit() {
       editor.setMarquee(null)
       const { zoom } = editor.state

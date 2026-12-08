@@ -135,7 +135,11 @@ export function useCanvasInput(
     if (!isEnabled()) return
     if (code === 'AltLeft' || code === 'AltRight') {
       altHeld = held
-      if (!drag.value && pointerInside.value) altCanvasTool(held, toolContext)
+      const d = drag.value
+      if (d?.type === 'zoom') {
+        d.alt(held)
+        altCanvasTool(held, toolContext, 'ZOOM')
+      } else if (!d && pointerInside.value) altCanvasTool(held, toolContext)
     }
     if (code === 'MetaLeft' || code === 'MetaRight') metaHeld = held
     if (code === 'ControlLeft' || code === 'ControlRight') controlHeld = held

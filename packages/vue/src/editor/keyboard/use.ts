@@ -21,7 +21,7 @@ import { isInputElement } from './focus'
 import { createShortcutGuard } from './guard'
 import { bindHeldTools } from './held-tools'
 import { bindNudgeKeys } from './nudge'
-import { pressedInClosingOverlay } from './overlays'
+import { overlayHoldsKeys, pressedInClosingOverlay } from './overlays'
 import { editorShortcuts, toolShortcuts, type EditorShortcut } from './shortcuts'
 
 export interface EditorKeyboardOptions {
@@ -58,7 +58,12 @@ export function useEditorKeyboard(options: EditorKeyboardOptions = {}) {
   const active = () => toValue(options.active ?? true)
 
   const actions = createEditorKeyActions({ editor, runCommand })
-  const heldTools = bindHeldTools(inputFocused, editor, active)
+  const heldTools = bindHeldTools(
+    inputFocused,
+    editor,
+    active,
+    (event) => overlayHoldsKeys(event, overlays) || !!options.ignore?.(event)
+  )
   bindNudgeKeys(editor, overlays, (event) => !active() || !!options.ignore?.(event))
 
   const mayRun = createShortcutGuard({ editor, overlays, inputFocused, ignore: options.ignore })

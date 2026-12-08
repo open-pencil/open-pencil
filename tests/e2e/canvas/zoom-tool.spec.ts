@@ -1,8 +1,14 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
+import type * as ZoomToolScenes from '#tests/helpers/canvas/zoom-tool/scene'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
+const scenes = pageScene<typeof ZoomToolScenes>(
+  () => editor.page,
+  '/tests/helpers/canvas/zoom-tool/scene.ts'
+)
 
 /** The view, and the canvas point under a canvas-relative screen point. */
 function view(sx = 0, sy = 0) {
@@ -24,21 +30,8 @@ function view(sx = 0, sy = 0) {
 }
 
 async function setup() {
-  await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      x: 100,
-      y: 100,
-      width: 200,
-      height: 100
-    })
-    store.clearSelection()
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-    store.requestRender()
-  })
+  await scenes.build('createZoomToolScene')
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
   await editor.canvas.waitForRender()
   const box = expectDefined(
     await editor.page.getByTestId('canvas-element').boundingBox(),
@@ -77,4 +70,18 @@ test('a drag with Z held fits its box to the canvas, and finishes after Z is let
   expect(after.zoom).toBeCloseTo(Math.min(box.width / 200, box.height / 100))
   expect(after.x).toBeCloseTo(200)
   expect(after.y).toBeCloseTo(150)
+})
+
+test('Alt pressed with the pointer still turns a drag outward, and Z let go under Alt ends the hold', async () => {
+  const box = await setup()
+  await editor.page.keyboard.down('z')
+  await editor.page.mouse.move(box.x + 100, box.y + 100)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(box.x + 300, box.y + 200, { steps: 6 })
+  await editor.page.keyboard.down('Alt')
+  await editor.page.mouse.up()
+  expect((await view()).zoom).toBe(0.5)
+  await editor.page.keyboard.up('z')
+  await editor.page.keyboard.up('Alt')
+  expect((await view()).tool).toBe('SELECT')
 })

@@ -38,6 +38,18 @@ function under(sx: number, sy: number) {
 }
 
 describe('zoom tool', () => {
+  test('Alt let go or pressed with the pointer still turns the zoom at release', () => {
+    canvas()
+    const drag = press(200, 150)
+    drag.alt(true)
+    drag.commit()
+    expect(editor.state.zoom).toBe(0.5)
+    const again = press(200, 150, true)
+    again.alt(false)
+    again.commit()
+    expect(editor.state.zoom).toBe(1)
+  })
+
   test('a click doubles the zoom, keeping the point under the pointer', () => {
     canvas()
     const point = under(200, 150)
