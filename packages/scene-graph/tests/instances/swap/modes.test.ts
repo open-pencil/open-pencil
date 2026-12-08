@@ -139,3 +139,49 @@ describe('the variable modes of a nested copy swapped inside an outer instance',
     expect(swapped.instanceOverrides.self.has(variableModeOverrideField(theme))).toBe(true)
   })
 })
+
+function cardVariantsWithChips() {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const sizes = graph.createCollection('Sizes')
+  const small = expectDefined(sizes.modes[0]).modeId
+  const large = expectDefined(graph.createMode(sizes.id, 'Large'))
+  const chip = (name: string, y: number, mode: string, color: Color) =>
+    graph.createNode('COMPONENT', pageId, {
+      name,
+      y,
+      variableModes: { [sizes.id]: mode },
+      fills: solidFill(color)
+    })
+  const smallChip = chip('Small chip', 0, small, RED)
+  const largeChip = chip('Large chip', 100, large, BLUE)
+  const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Card', x: 300 })
+  const variant = (name: string, shows: string) => {
+    const card = graph.createNode('COMPONENT', set.id, { name })
+    graph.updateNode(expectDefined(graph.createInstance(shows, card.id)).id, { name: 'Chip' })
+    return card
+  }
+  const plain = variant('State=Plain', smallChip.id)
+  const wide = variant('State=Wide', largeChip.id)
+  const outer = expectDefined(graph.createInstance(plain.id, pageId, { x: 600 }))
+  const copy = () => expectDefined(graph.getChildren(outer.id)[0])
+  return { graph, outer, wide, copy, sizes: sizes.id, large }
+}
+
+describe('a nested copy an outer swap relinks to the new variant’s layer', () => {
+  test('takes that layer’s modes', () => {
+    const { graph, outer, wide, copy, sizes, large } = cardVariantsWithChips()
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(copy().variableModes).toEqual({ [sizes]: large })
+  })
+
+  test('takes that layer’s fill', () => {
+    const { graph, outer, wide, copy } = cardVariantsWithChips()
+
+    graph.swapInstanceComponent(outer.id, wide.id)
+
+    expect(expectDefined(copy().fills[0]).color).toEqual(BLUE)
+  })
+})
