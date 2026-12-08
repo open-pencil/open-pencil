@@ -35,4 +35,11 @@ test('faint glows and gradients break into grain on the canvas, the bare ground 
   expect(fadeColumns.filter((levels) => levels > 1).length).toBeGreaterThan(fadeColumns.length / 2)
   expect(ground).toBe(1)
   editor.canvas.assertNoErrors()
+  expect(await editor.canvas.screenshotCanvasRegion(500, 400)).toMatchSnapshot(
+    'faint-glow-grain.png',
+    {
+      maxDiffPixelRatio: 0,
+      threshold: 0
+    }
+  )
 })
