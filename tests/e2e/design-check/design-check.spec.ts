@@ -557,6 +557,7 @@ test('An ignore stays restorable after its layer is fixed', async () => {
     store.updateNode(captionId, {
       fills: [{ type: 'SOLID', color: black, visible: true, opacity: 1 }]
     })
+    store.designCheck.checkNow()
   }, scene.captionId)
 
   const ignored = panel.getByTestId('design-check-ignored')

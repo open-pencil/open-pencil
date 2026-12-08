@@ -95,11 +95,8 @@ export function useDesignCheckPanel(options: {
       const pageIds = store.graph.getPages().map((page) => page.id)
       return ignoresOnPages(ignores, store.graph, pageIds)
     }
-    const onPage = ignoresOnPages(ignores, store.graph, [store.state.currentPageId])
-    if (scope.value === 'selection') {
-      return issuesWithin(onPage, store.graph, store.state.selectedIds)
-    }
-    return onPage
+    const withinLayers = scope.value === 'selection' ? store.state.selectedIds : undefined
+    return ignoresOnPages(ignores, store.graph, [store.state.currentPageId], withinLayers)
   }
 
   // Groups and rows

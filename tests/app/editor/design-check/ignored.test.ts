@@ -44,6 +44,21 @@ describe('ignores listed for restoring', () => {
     expect(ignoresOnPages([deleted, unloaded, kept], graph, [first.id])).toEqual([kept])
   })
 
+  test('keep to the selected layers and what they hold when asked', () => {
+    const { graph, first, card, caption, banner } = twoPages()
+    const onCaption = { nodeId: caption.id, ruleId: 'color-contrast' }
+    const onCard = { nodeId: card.id, ruleId: 'no-empty-frames' }
+    const onBanner = { nodeId: banner.id, ruleId: 'no-empty-frames' }
+    const ignores = [onCard, onCaption, onBanner]
+
+    expect(ignoresOnPages(ignores, graph, [first.id], new Set([card.id]))).toEqual([
+      onCard,
+      onCaption
+    ])
+    expect(ignoresOnPages(ignores, graph, [first.id], new Set([caption.id]))).toEqual([onCaption])
+    expect(ignoresOnPages(ignores, graph, [first.id], new Set())).toEqual([])
+  })
+
   test('list a duplicated ignore once', () => {
     const { graph, first, card } = twoPages()
     const ignore = { nodeId: card.id, ruleId: 'no-empty-frames' }
