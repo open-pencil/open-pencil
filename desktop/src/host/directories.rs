@@ -89,10 +89,11 @@ pub enum Consent {
 }
 
 pub fn consent(roots: &[Directory], tool: &str, path: &Path) -> Consent {
-    if !matches!(tool, "open_document" | "save_document") {
+    if !super::mcp::editor_opens(tool) {
         return Consent::Ask;
     }
-    let Some(target) = document_path(path, tool == "save_document") else {
+    // Only opening needs the file to exist; the other document tools may write a new one.
+    let Some(target) = document_path(path, tool != "open_document") else {
         return Consent::Deny;
     };
     let mut decision = Consent::Deny;
@@ -153,7 +154,7 @@ mod tests {
     }
 
     #[test]
-    fn approves_only_document_opens_and_saves_in_exclusively_trusted_roots() {
+    fn approves_only_document_tools_in_exclusively_trusted_roots() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let folder = base.join("work");
@@ -163,11 +164,12 @@ mod tests {
         fs::write(&file, b"design").unwrap();
         let mut roots = [directory(&folder, true), directory(&nested, false)];
         assert_eq!(consent(&roots, "open_document", &file), Consent::Allow);
-        for tool in ["create_document", "close_document", "export_image"] {
-            assert_eq!(consent(&roots, tool, &file), Consent::Ask);
-        }
+        assert_eq!(consent(&roots, "export_image", &file), Consent::Ask);
         let missing = folder.join("new/design.fig");
-        assert_eq!(consent(&roots, "save_document", &missing), Consent::Allow);
+        for tool in ["save_document", "create_document", "close_document"] {
+            assert_eq!(consent(&roots, tool, &file), Consent::Allow);
+            assert_eq!(consent(&roots, tool, &missing), Consent::Allow);
+        }
         assert_eq!(consent(&roots, "open_document", &missing), Consent::Deny);
         for path in [
             base.join("work-extra/new.fig"),

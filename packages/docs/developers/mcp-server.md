@@ -21,7 +21,7 @@ Restart the MCP server, then reconnect stdio clients, to apply changes. For an e
 
 In **Settings → MCP → Local server**, add the folders agents may use. A folder includes its subfolders, not its siblings. For example, add two project folders separately rather than granting access to their common parent.
 
-Leave the permission switch off to keep file prompts. Turn it on only for a folder where connected agents may open **and overwrite** documents without asking about each file. An existing root directory stays untrusted when you upgrade. Restart the local server and reconnect stdio clients after changing the list.
+Leave the permission switch off to keep file prompts. Turn it on only for a folder where connected agents may open, create, **and overwrite** documents without asking about each file. An existing root directory stays untrusted when you upgrade. Restart the local server and reconnect stdio clients after changing the list.
 
 ## Share only the selection {#selection-scope}
 
