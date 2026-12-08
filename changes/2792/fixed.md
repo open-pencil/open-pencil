@@ -1,0 +1,1 @@
+- Restoring unsaved work kept from a document saved to a file reopens it attached to that file with its changes unsaved, so Save writes the file, and warns when the file changed on disk since (#2773).
