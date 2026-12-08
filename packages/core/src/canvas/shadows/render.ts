@@ -106,10 +106,18 @@ function spreadFilter(r: SkiaRenderer, spread: number): ImageFilter | null {
   return null
 }
 
-function clipGrainTo(r: SkiaRenderer, canvas: Canvas, bounds: Float32Array): void {
-  if (dithers(r)) {
-    canvas.clipRect(bounds, r.ck.ClipOp.Intersect, false)
+function clipGrainToCastShadow(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  effect: Effect,
+  growth: number
+): void {
+  if (!dithers(r)) {
+    return
   }
+  const bounds = castShadowBounds(r, paintedBox(node), effect, growth)
+  canvas.clipRect(bounds, r.ck.ClipOp.Intersect, false)
 }
 
 /** Draws a shadow cast by whatever `draw` paints: its alpha is the outline, offset and blurred. */
@@ -177,11 +185,7 @@ function drawOwnShapeDropShadow(
   const strokeReach = outline ? maxOf(outline.outset) : 0
   canvas.save()
   try {
-    clipGrainTo(
-      r,
-      canvas,
-      castShadowBounds(r, paintedBox(node), effect, strokeReach + Math.abs(spread))
-    )
+    clipGrainToCastShadow(r, canvas, node, effect, strokeReach + Math.abs(spread))
     if (knockout) clipOutShapeKnockout(r, canvas, node, outline)
     if (castsFill && outline && strokeGrowsOutline(outline)) {
       drawOutlineDropShadow(r, canvas, node, effect, outline, spread, blendMode)
