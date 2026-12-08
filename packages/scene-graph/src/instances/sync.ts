@@ -155,7 +155,6 @@ function copySyncedFields(
   // New paints bring their style link, unless the copy keeps a style of its own.
   if (updates.fills)
     updates.fillStyleId = skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
-  followVectorGeometry(updates, copy, source)
   remeasureChangedText(updates, copy)
   return { placed, x: !placedByLayout && !skip('x'), y: !placedByLayout && !skip('y') }
 }
@@ -461,6 +460,8 @@ export function syncCopy(
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
   keepOwnContentSize(graph, updates, instChild, source, placement)
+  // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
+  followVectorGeometry(updates, instChild, source)
   updateSyncedProps(graph, instChild, updates, kept)
   return placement.placed !== source
 }
