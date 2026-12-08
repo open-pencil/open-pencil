@@ -124,13 +124,14 @@ export function useDocumentFontStatus() {
     }
     if (retryAgain) {
       retryAgain = false
-      if (fullStatus.value.issues.length > 0) await retry()
+      if (editor.state.preparation) installedDuringPreparation = true
+      else if (fullStatus.value.issues.length > 0) await retry()
     }
   }
 
   // A missing font installed while the document is open is loaded then, as a retry would. A
   // retry's own preparation would cut short another under way, such as a page switch, so a font
-  // installed meanwhile waits for that to finish.
+  // installed meanwhile, or during a retry that such a switch cancelled, waits for that to finish.
   let installedDuringPreparation = false
   const retryInstalled = () => {
     if (fullStatus.value.issues.length > 0) void retry()
