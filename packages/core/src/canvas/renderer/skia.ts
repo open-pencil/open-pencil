@@ -70,6 +70,7 @@ import type {
 } from '@open-pencil/canvaskit'
 import type { PathTrim } from '@open-pencil/scene-graph/motion'
 
+import { drawingScreen } from '#core/canvas/dither/render'
 import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
@@ -222,6 +223,7 @@ export class SkiaRenderer {
   // Images and the geometry, pictures, and tiles that hold the drawn scene.
   readonly images = createRendererImages()
   viewportImageRendering = false
+  dithering = false
   nodePaths = new NodePathCaches()
   /** Each node's picture of itself with its effects, good for the font generation it was recorded at. */
   readonly nodePictures = new Map<string, SamplingSlots<NodePictureEntry>>()
@@ -709,17 +711,19 @@ export class SkiaRenderer {
     interactive = false
   ): void {
     const dpr = IS_BROWSER ? window.devicePixelRatio || 1 : 1
-    RenderPipeline.renderFromEditorState(
-      this,
-      state,
-      graph,
-      textEditor,
-      viewportWidth,
-      viewportHeight,
-      showRulers,
-      dpr,
-      layer,
-      interactive
+    drawingScreen(this, () =>
+      RenderPipeline.renderFromEditorState(
+        this,
+        state,
+        graph,
+        textEditor,
+        viewportWidth,
+        viewportHeight,
+        showRulers,
+        dpr,
+        layer,
+        interactive
+      )
     )
   }
 
@@ -945,13 +949,12 @@ export class SkiaRenderer {
     return Effects.getCachedDecalBlur(this, sigma)
   }
 
-  getCachedDropShadow(
-    dx: number,
-    dy: number,
-    sigma: number,
-    color: Float32Array
-  ): ImageFilter | null {
-    return Effects.getCachedDropShadow(this, dx, dy, sigma, color)
+  getCachedDropShadow(offset: Vector, sigma: number, color: Color): ImageFilter | null {
+    return Effects.getCachedDropShadow(this, offset, sigma, color)
+  }
+
+  getCachedShadowColoring(color: Color): ImageFilter | null {
+    return Effects.getCachedShadowColoring(this, color)
   }
 
   getCachedMaskBlur(sigma: number): MaskFilter | null {

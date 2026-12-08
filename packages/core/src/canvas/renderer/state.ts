@@ -26,6 +26,7 @@ export function createFeedbackMarks(): FeedbackMarks {
 export interface NodePictureEntry extends SampledPicture {
   picture: SkPicture
   fontGeneration: number
+  dithered: boolean
 }
 
 export interface ScenePicture extends SampledPicture {
