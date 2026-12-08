@@ -10,8 +10,10 @@ import { createEditorStore } from '@/app/editor/session'
 import { appPreferences, parseAppPreferences } from '@/app/settings/preferences/store'
 
 const stores: ReturnType<typeof createEditorStore>[] = []
+const teardowns: (() => void)[] = []
 let previousPreferences: typeof appPreferences.value | undefined
 afterEach(() => {
+  for (const teardown of teardowns.splice(0)) teardown()
   for (const store of stores.splice(0)) store.dispose()
   if (previousPreferences) appPreferences.value = previousPreferences
   previousPreferences = undefined
@@ -288,13 +290,16 @@ describe('opening an ignored finding layer', () => {
       fontRequested.resolve(undefined)
       return releaseFont.promise
     })
+    teardowns.push(() => {
+      releaseFont.resolve(null)
+      load.mockRestore()
+    })
 
     const opening = store.designCheck.openLayer(secondText.id)
     await fontRequested.promise
     await store.switchPage(third)
     releaseFont.resolve(null)
     await opening
-    load.mockRestore()
 
     expect(store.state.currentPageId).toBe(third)
     expect([...store.state.selectedIds]).toEqual([])
