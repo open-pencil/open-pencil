@@ -66,7 +66,7 @@ describe('a relative size in auto layout', () => {
     expect(graph.getNode(child.id)?.width).toBe(300)
   })
 
-  test('in a grid cell it measures the cell, as CSS does', () => {
+  test('a share a grid child holds measures its cell, as CSS does', () => {
     const { graph, parent, lay } = page('GRID', {
       gridTemplateColumns: [
         { sizing: 'FIXED', value: 100 },
@@ -80,6 +80,48 @@ describe('a relative size in auto layout', () => {
     })
     lay()
     expect(graph.getNode(child.id)?.width).toBe(50)
+  })
+})
+
+describe('a relative size in auto layout, turned or deeper in the viewport', () => {
+  test('a child turned a quarter takes its share along its own width', () => {
+    const { graph, parent, lay } = page('HORIZONTAL')
+    const child = graph.createNode('RECTANGLE', parent.id, {
+      width: 10,
+      height: 20,
+      rotation: 90,
+      relativeWidth: { percent: 25, basis: 'PARENT' }
+    })
+    lay()
+    expect(graph.getNode(child.id)?.width).toBe(100)
+    graph.updateNode(parent.id, { width: 800 })
+    lay()
+    expect(graph.getNode(child.id)?.width).toBe(200)
+  })
+
+  test('a share of the viewport inside a frame that keeps its size follows a hugging viewport', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const viewport = graph.createNode('FRAME', pageId, {
+      width: 400,
+      height: 100,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'FIXED'
+    })
+    const box = graph.createNode('FRAME', viewport.id, { width: 100, height: 100 })
+    const filler = graph.createNode('RECTANGLE', viewport.id, { width: 300, height: 10 })
+    const share = graph.createNode('RECTANGLE', box.id, {
+      width: 100,
+      height: 10,
+      relativeWidth: { percent: 25, basis: 'VIEWPORT' }
+    })
+    computeAllLayouts(graph, pageId)
+    expect(graph.getNode(viewport.id)?.width).toBe(400)
+    graph.updateNode(filler.id, { width: 700 })
+    computeAllLayouts(graph, pageId)
+    expect(graph.getNode(viewport.id)?.width).toBe(800)
+    expect(graph.getNode(share.id)?.width).toBe(200)
   })
 })
 

@@ -94,6 +94,17 @@ describe('inline SVG size', () => {
 })
 
 describe('<Icon> size', () => {
+  test('a share of the parent sizes the icon in a frame without auto layout', async () => {
+    const graph = new SceneGraph()
+    const [root] = await renderJSX(
+      graph,
+      '<Frame w={400} h={300}><Icon name="test:square" w="50%" h={24} /></Frame>'
+    )
+    const icon = expectDefined(graph.getChildren(root.id)[0], 'icon')
+    expect([icon.width, icon.height]).toEqual([200, 24])
+    expect(icon.relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+  })
+
   test('size draws the icon at that size', async () => {
     expect(await drawn('<Icon name="test:square" size={48} />')).toEqual({
       frame: [48, 48],

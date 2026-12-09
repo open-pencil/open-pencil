@@ -309,3 +309,39 @@ describe('a typed width or height on a vector', () => {
     }
   })
 })
+
+describe('a typed share', () => {
+  test('places the layers inside by their constraints, and cancels with them', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const parent = editor.graph.createNode('FRAME', page, { width: 400, height: 200 })
+    const frame = editor.graph.createNode('FRAME', parent.id, {
+      width: 200,
+      height: 100,
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const pinned = editor.graph.createNode('RECTANGLE', frame.id, {
+      x: 180,
+      width: 20,
+      height: 10,
+      horizontalConstraint: 'MAX'
+    })
+    const { actions, scope } = panelActions(editor, frame.id)
+    try {
+      actions.updateRelativePercent('width', 90)
+      actions.updateRelativePercent('width', 75)
+      expect(editor.graph.getNode(frame.id)?.width).toBe(300)
+      expect(editor.graph.getNode(pinned.id)?.x).toBe(280)
+      actions.cancelPreview()
+      expect(editor.graph.getNode(frame.id)?.width).toBe(200)
+      expect(editor.graph.getNode(pinned.id)?.x).toBe(180)
+      actions.updateRelativePercent('width', 75)
+      actions.commitAxisSize('width', 75, 50)
+      editor.undo.undo()
+      expect(editor.graph.getNode(pinned.id)?.x).toBe(180)
+      expect(editor.graph.getNode(frame.id)?.relativeWidth?.percent).toBe(50)
+    } finally {
+      scope.stop()
+    }
+  })
+})

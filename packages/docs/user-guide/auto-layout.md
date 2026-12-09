@@ -54,7 +54,7 @@ Select a layer, then open the menu in its **W** or **H** field.
 - **Fixed** keeps the size you set.
 - **Hug** fits the content.
 - **Fill** takes up the room in the parent frame.
-- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative** the menu switches between **Of parent** and **Of viewport**, a share of the top-level frame the layer is in. The field shows the share as CSS writes it: `%`, `vw`, or `vh`.
+- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative** the menu switches between **Of parent** and **Of viewport**, a share of the top-level frame the layer is in. The field shows the share as CSS writes it: `%`, `vw`, or `vh`. A layer in a grid cell can only be a share of the viewport, as CSS measures `%` against the cell, and a layer inside an instance takes its share from its component.
 
 </GuideLegend>
 

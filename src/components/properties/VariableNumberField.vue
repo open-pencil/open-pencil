@@ -28,7 +28,8 @@ const {
   bindingPath,
   bindingPaths,
   units,
-  round
+  round,
+  bindable = true
 } = defineProps<{
   modelValue: number | symbol
   min?: number
@@ -48,6 +49,8 @@ const {
   units?: readonly string[]
   /** How a bound value is shown and edited from, as the unbound value the caller passes is. */
   round?: (value: number) => number
+  /** Whether a variable may bind the value; off while the field edits something else, such as a share. */
+  bindable?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -61,9 +64,11 @@ const common = useMessages('common')
 const provider = useNumberBindingProvider()
 const attrs = useAttrs()
 const targets = computed<BindingTarget[]>(() =>
-  (nodeIds ?? [nodeId]).flatMap((id) =>
-    (bindingPaths ?? [bindingPath]).map((path) => ({ nodeId: id, path }))
-  )
+  bindable
+    ? (nodeIds ?? [nodeId]).flatMap((id) =>
+        (bindingPaths ?? [bindingPath]).map((path) => ({ nodeId: id, path }))
+      )
+    : []
 )
 const accessibleLabel = computed(() => {
   const ariaLabel = attrs['aria-label']
@@ -123,6 +128,7 @@ defineOptions({ inheritAttrs: false })
              button ends every field, so it lines up down the panel. -->
         <slot name="menu" />
         <VariableBindingPicker
+          v-if="bindable"
           :trigger-label="panels.applyVariable"
           :search-placeholder="common.search"
           :empty-label="panels.noVariablesFound"

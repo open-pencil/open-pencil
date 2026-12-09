@@ -109,6 +109,7 @@ function handleSelect(value: SizeSelectValue) {
       :min="0"
       :node-id="ctx.node.id"
       :binding-path="axis"
+      :bindable="!relative()"
       @update:model-value="update($event)"
       @commit="(value: number, previous: number) => ctx.commitAxisSize(axis, value, previous)"
       @cancel="ctx.cancelPreview"

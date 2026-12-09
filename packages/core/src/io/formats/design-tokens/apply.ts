@@ -1,5 +1,5 @@
 import { compact } from 'es-toolkit/array'
-import { pick } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import {
@@ -147,10 +147,14 @@ function plannedFormulaValue(
 ): VariableValue | undefined {
   const ids = formula.targets.map((reference) => aliasId(reference, created))
   if (ids.some((id) => !id)) return undefined
-  let at = 0
-  const source = formulaTokens(formula.source)
-    .map((token) => (token.kind === 'reference' ? `{#${ids[at++]}}` : token.text))
-    .join('')
+  // Each `{path}` becomes its variable's ID in place, keeping the gaps that separate words
+  // such as `not true`.
+  let source = formula.source
+  const references = formulaTokens(formula.source).filter((token) => token.kind === 'reference')
+  references.reverse().forEach((token, index) => {
+    const id = ids[references.length - 1 - index]
+    source = `${source.slice(0, token.from)}{#${id}}${source.slice(token.to)}`
+  })
   try {
     return parseVariableFormula(target.graph, variableId, modeId, source).value
   } catch (error) {
@@ -180,46 +184,56 @@ function applyVariables(target: TokenImportTarget, plan: TokenImportPlan) {
         : target.addVariable(variable, collectionIds[index])
     )
   )
-  plan.collections.forEach((planned, collectionIndex) => {
-    planned.variables.forEach((variable, variableIndex) => {
-      const made = created[collectionIndex][variableIndex]
-      const modes = modeIds[collectionIndex]
-      variable.values.forEach((value, modeIndex) => {
-        const next = value && plannedValue(value, created)
-        const modeId = modes[modeIndex]
-        if (next !== undefined && modeId && !isEqual(made.valuesByMode[modeId], next))
-          target.setValue(made.id, modeId, next)
-      })
-      variable.formulas.forEach((formula, modeIndex) => {
-        const modeId = modes[modeIndex]
-        const value =
-          formula && modeId && plannedFormulaValue(target, made.id, modeId, formula, created)
-        if (value) target.setValue(made.id, modeId, value)
-      })
-      // Arithmetic CSS becomes the formula it computes; other CSS is kept for CSS alone.
-      const expressions = Object.fromEntries(
-        variable.expressions.flatMap((css, modeIndex) => {
-          const modeId = modes[modeIndex]
-          if (!css || !modeId || variable.formulas[modeIndex]) return []
-          const written = tokenCSSValue(target.graph, made.id, modeId, css)
-          if (written?.kind === 'formula') {
-            target.setValue(made.id, modeId, written.value)
-            return []
-          }
-          const resolved = made.valuesByMode[modeId]
-          return typeof resolved === 'number' ? [[modeId, { css, resolved }]] : []
-        })
+  const each = (
+    visit: (variable: PlannedVariable, made: Variable, modes: readonly string[]) => void
+  ) =>
+    plan.collections.forEach((planned, collectionIndex) =>
+      planned.variables.forEach((variable, variableIndex) =>
+        visit(variable, created[collectionIndex][variableIndex], modeIds[collectionIndex])
       )
-      const fields: ImportedTokenFields = {
-        unit: variable.unit,
-        scopes: variable.scopes,
-        codeSyntax: variable.codeSyntax,
-        hiddenFromPublishing: publishingFlag(made, variable),
-        description: variable.description ?? made.description
-      }
-      if (!isEmptyObject(expressions)) fields.expressions = expressions
-      target.setTokenFields(made.id, fields)
+    )
+  // Every saved value and unit is in place before formulas and CSS are read, so a formula
+  // checks against what its references hold and CSS is read in its token's unit.
+  each((variable, made, modes) => {
+    variable.values.forEach((value, modeIndex) => {
+      const next = value && plannedValue(value, created)
+      const modeId = modes[modeIndex]
+      if (next !== undefined && modeId && !isEqual(made.valuesByMode[modeId], next))
+        target.setValue(made.id, modeId, next)
     })
+    target.setTokenFields(made.id, {
+      unit: variable.unit,
+      scopes: variable.scopes,
+      codeSyntax: variable.codeSyntax,
+      hiddenFromPublishing: publishingFlag(made, variable),
+      description: variable.description ?? made.description
+    })
+  })
+  each((variable, made, modes) => {
+    const saved = () => target.graph.variables.get(made.id) ?? made
+    // The import gives these modes their values, so an expression it does not give is stale.
+    const given = modes.filter((modeId, modeIndex) => modeId && variable.values[modeIndex])
+    const expressions: Record<string, TokenExpression> = omit(saved().expressions ?? {}, given)
+    modes.forEach((modeId, modeIndex) => {
+      if (!modeId || !variable.values[modeIndex]) return
+      const formula = variable.formulas[modeIndex]
+      const value = formula && plannedFormulaValue(target, made.id, modeId, formula, created)
+      if (value) target.setValue(made.id, modeId, value)
+      const css = variable.expressions[modeIndex]
+      if (!css) return
+      // Arithmetic CSS becomes the formula it computes, unless the token keeps a formula of its
+      // own; other CSS is kept for CSS alone.
+      const written = formula ? undefined : tokenCSSValue(target.graph, made.id, modeId, css)
+      if (written?.kind === 'formula') target.setValue(made.id, modeId, written.value)
+      else {
+        const resolved = saved().valuesByMode[modeId]
+        expressions[modeId] = typeof resolved === 'number' ? { css, resolved } : { css }
+      }
+    })
+    if (!isEqual(expressions, saved().expressions ?? {}))
+      target.setTokenFields(made.id, {
+        expressions: isEmptyObject(expressions) ? undefined : expressions
+      })
   })
   return { collectionIds, created }
 }

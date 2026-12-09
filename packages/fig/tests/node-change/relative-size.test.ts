@@ -7,11 +7,11 @@ import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 /** A record as a save writes it, at `size`, which Figma may have changed since. */
-function saved(size: Vector): NodeChange {
+function saved(size: Vector, laidOut: Vector = { x: 400, y: 150 }): NodeChange {
   let id = 0
   const node = createDefaultNode(() => String(++id), 'RECTANGLE', {
-    width: 400,
-    height: 150,
+    width: laidOut.x,
+    height: laidOut.y,
     relativeWidth: { percent: 50, basis: 'PARENT' },
     relativeHeight: { percent: 25, basis: 'VIEWPORT' }
   })
@@ -32,6 +32,12 @@ describe('relative sizes in .fig records', () => {
       relativeWidth: { percent: 50, basis: 'PARENT' },
       relativeHeight: { percent: 25, basis: 'VIEWPORT' }
     })
+  })
+
+  test('a large size matches as the file rounds it to a 32-bit float', () => {
+    const laidOut = { x: 524_288.03, y: 150 }
+    const record = saved({ x: Math.fround(laidOut.x), y: 150 }, laidOut)
+    expect(extractRelativeSizes(record).relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
   })
 
   test('an axis resized in Figma keeps its new size as its own', () => {

@@ -1,12 +1,15 @@
 import { compact, isEmptyObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
+import { CONSTRAINT_PARENT_TYPES, resizedInPlace } from '@open-pencil/scene-graph/constraints'
 import {
   enforcedAspectRatio,
   inLayoutFlow,
   layoutSizingInParent,
-  relativeChildRect
+  relativeChildRect,
+  relativeSizeOf,
+  resolveRelativeSize,
+  viewportOf
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -100,7 +103,70 @@ function writeLayoutGeometry(
   if (from.width !== node.width || from.height !== node.height) {
     constrainChildren(graph, node, from, computeLayout)
     rememberPlacedSize(node)
+    if (isTopLevel(graph, node)) followViewport(graph, node, node, computeLayout)
   }
+}
+
+function isTopLevel(graph: SceneGraph, node: SceneNode): boolean {
+  return graph.getNode(node.parentId ?? '')?.type === 'CANVAS'
+}
+
+/** The size `vw` and `vh` measure inside `frame`: its own when it is top-level. */
+function viewportSize(graph: SceneGraph, frame: SceneNode) {
+  return isTopLevel(graph, frame) ? frame : (viewportOf(graph, frame) ?? null)
+}
+
+/**
+ * Gives the layers deeper in a top-level frame that resized their share of it, where no resize
+ * of their own parent placed them: a layer inside a frame that kept its size, which layout does
+ * not lay out again. A frame in auto layout lays its share-sized children out again; a layer
+ * a frame places keeps the edge or centre its constraints pin.
+ */
+function followViewport(
+  graph: SceneGraph,
+  viewport: SceneNode,
+  parent: SceneNode,
+  computeLayout: ComputeLayoutFn
+): void {
+  let relayout = false
+  for (const child of graph.getChildren(parent.id)) {
+    const shares = (['HORIZONTAL', 'VERTICAL'] as const).some(
+      (axis) => relativeSizeOf(child, axis)?.basis === 'VIEWPORT'
+    )
+    const inFlow = parent.layoutMode !== 'NONE' && child.layoutPositioning !== 'ABSOLUTE'
+    if (shares && inFlow) relayout = true
+    // The viewport's own children were placed as it resized.
+    else if (shares && parent !== viewport && !FITTED_CONTAINER_TYPES.has(parent.type)) {
+      const x = { position: child.x, size: child.width }
+      const y = { position: child.y, size: child.height }
+      const width =
+        child.relativeWidth?.basis === 'VIEWPORT'
+          ? resizedInPlace(
+              x,
+              resolveRelativeSize(child.relativeWidth, viewport.width),
+              child.horizontalConstraint
+            )
+          : x
+      const height =
+        child.relativeHeight?.basis === 'VIEWPORT'
+          ? resizedInPlace(
+              y,
+              resolveRelativeSize(child.relativeHeight, viewport.height),
+              child.verticalConstraint
+            )
+          : y
+      writeLayoutGeometry(
+        graph,
+        child.id,
+        { x: width.position, y: height.position, width: width.size, height: height.size },
+        computeLayout,
+        undefined,
+        true
+      )
+    }
+    followViewport(graph, viewport, child, computeLayout)
+  }
+  if (relayout && parent !== viewport) computeLayout(graph, parent.id)
 }
 
 /**
@@ -171,8 +237,7 @@ function constrainChildren(
         enforcedAspectRatio(child)
       ),
       frame,
-      // A top-level frame is the viewport its layers' `vw` and `vh` measure.
-      graph.getNode(frame.parentId ?? '')?.type === 'CANVAS' ? frame : null
+      viewportSize(graph, frame)
     )
     writeLayoutGeometry(
       graph,

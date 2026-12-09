@@ -407,7 +407,9 @@ function planValues(planner: Planner, index: number, rows: ReturnType<typeof pla
       return { kind: 'alias', target }
     })
     variable.formulas = decoded.map((entry) =>
-      entry?.formula ? plannedFormula(planner, index, entry.formula) : undefined
+      entry?.formula
+        ? plannedFormula(planner, index, entry.formula, entry.formulaTargets)
+        : undefined
     )
   }
 }
@@ -419,13 +421,17 @@ function planValues(planner: Planner, index: number, rows: ReturnType<typeof pla
 function plannedFormula(
   planner: Planner,
   index: number,
-  source: string
+  source: string,
+  named: DecodedVariable['formulaTargets']
 ): PlannedFormula | undefined {
+  const references = formulaTokens(source).filter((token) => token.kind === 'reference')
+  // Names that do not match the references one for one say nothing reliable about them.
+  const remote = named?.length === references.length ? named : undefined
   const targets: AliasTarget[] = []
-  for (const token of formulaTokens(source)) {
-    if (token.kind !== 'reference') continue
-    const name = formulaTokenName(token)
-    const target = name && aliasTarget(planner, index, { kind: 'alias', path: name.split('.') })
+  for (const [at, token] of references.entries()) {
+    const path = formulaTokenName(token)
+    const target =
+      path && aliasTarget(planner, index, { kind: 'alias', path: path.split('.'), ...remote?.[at] })
     if (!target) return undefined
     targets.push(target)
   }

@@ -23,7 +23,10 @@ export function tokenCSSValue(
   const text = css.trim()
   if (!text) return { kind: 'expression', expression: undefined }
   const byName = new Map(
-    [...variableCSSNames(graph.getLiveVariables())].map(([id, name]) => [name, id])
+    [...variableCSSNames(graph.getLiveVariables())].map(([id, name]) => [
+      name,
+      graph.variables.get(id)
+    ])
   )
   const source =
     variable.type === 'FLOAT'

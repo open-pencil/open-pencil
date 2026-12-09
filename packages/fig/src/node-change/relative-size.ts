@@ -5,14 +5,18 @@ import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-grap
 
 import { readNodeChangePluginData } from './plugin-data'
 
-/** How far a saved size may drift, as a file's 32-bit floats round it, and still match. */
+/** How far a saved size may drift and still match, once both are the file's 32-bit floats. */
 const SIZE_TOLERANCE = 0.01
+
+/** A size as a file holds it: Kiwi writes sizes as 32-bit floats. */
+const stored = (size: number) => Math.fround(size)
 
 function matching(
   saved: SavedRelativeSizes[keyof SavedRelativeSizes],
   size: number | undefined
 ): RelativeSize | null {
-  if (!saved || size === undefined || Math.abs(saved.size - size) > SIZE_TOLERANCE) return null
+  if (!saved || size === undefined) return null
+  if (Math.abs(stored(saved.size) - stored(size)) > SIZE_TOLERANCE) return null
   return { percent: saved.percent, basis: saved.basis }
 }
 

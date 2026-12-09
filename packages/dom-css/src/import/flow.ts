@@ -2,7 +2,6 @@ import { pick } from 'es-toolkit'
 
 import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  dimension,
   parseCSSAlignItems,
   parseCSSFlexDirection,
   parseCSSJustifyContent,
@@ -14,11 +13,12 @@ import {
   fillSizingFields,
   layoutSizing,
   layoutSizingUpdates,
+  parseRelativeSize,
   textAutoResizeFor
 } from '@open-pencil/scene-graph/layout'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { paintsBox } from './box'
+import { contentBoxExtras, paintsBox } from './box'
 import { mergedStyle, pickStyle } from './css-values'
 import { isTableRow } from './table'
 
@@ -430,13 +430,18 @@ export function applyFlowSizing(
   display: string,
   parentFlow: ParentFlow
 ): void {
-  const relativeWidth = parentShare(style, 'width')
-  const relativeHeight = parentShare(style, 'height')
+  const percentWidth = parentShare(style, 'width')
+  const percentHeight = parentShare(style, 'height')
   // A share of the parent is a size of the box's own, as a fixed one is.
   const size: BoxSize = {
-    fixedWidth: relativeWidth !== null || parseCSSNumber(pickStyle(style, 'width')) !== null,
-    fixedHeight: relativeHeight !== null || parseCSSNumber(pickStyle(style, 'height')) !== null
+    fixedWidth: percentWidth !== null || parseCSSNumber(pickStyle(style, 'width')) !== null,
+    fixedHeight: percentHeight !== null || parseCSSNumber(pickStyle(style, 'height')) !== null
   }
+  // Padding and borders CSS adds outside a content-box share are no share of the parent, so such
+  // a box keeps the size it was laid out at.
+  const extras = contentBoxExtras(style)
+  const relativeWidth = extras.width === 0 ? percentWidth : null
+  const relativeHeight = extras.height === 0 ? percentHeight : null
   if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
     const own = (fixed: boolean) => (fixed ? 'FIXED' : 'HUG')
     Object.assign(
@@ -459,10 +464,11 @@ function parentShare(
   property: 'width' | 'height'
 ): RelativeSize | null {
   if (isFullSize(style, property)) return null
-  const parsed = dimension(pickStyle(style, property)?.trim() ?? '')
-  return parsed?.unit === '%' && parsed.number >= 0
-    ? { percent: parsed.number, basis: 'PARENT' }
-    : null
+  const share = parseRelativeSize(
+    pickStyle(style, property) ?? '',
+    property === 'width' ? 'HORIZONTAL' : 'VERTICAL'
+  )
+  return share?.basis === 'PARENT' ? share : null
 }
 
 /** Whether a style places its box by its own position rather than in the lines. */

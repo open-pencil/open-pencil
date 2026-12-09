@@ -136,6 +136,7 @@ const ownFieldsSchema = v.object({
   unit: v.optional(v.picklist(TOKEN_UNITS)),
   expression: v.optional(v.string()),
   formula: v.optional(v.string()),
+  formulaTargets: v.optional(v.array(v.object({ collection: v.string(), name: v.string() }))),
   scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
   codeSyntax: v.optional(v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string())),
   hiddenFromPublishing: v.optional(v.boolean())
@@ -158,6 +159,8 @@ export interface DecodedVariable {
   expression?: string
   /** OpenPencil's formula for the mode, with `{path}` naming tokens; the value is its result. */
   formula?: string
+  /** The collection and variable each formula reference names, in order, when one is remote. */
+  formulaTargets?: Array<{ collection: string; name: string }>
   scopes?: VariableScope[]
   codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
   hiddenFromPublishing?: boolean
@@ -313,6 +316,7 @@ export function decodeVariableToken(
     unit: type === 'FLOAT' ? unit : undefined,
     expression: fields.expression,
     formula: fields.formula,
+    formulaTargets: fields.formulaTargets,
     scopes: fields.scopes ?? impliedScopes(token),
     codeSyntax: fields.codeSyntax,
     hiddenFromPublishing: fields.hiddenFromPublishing,

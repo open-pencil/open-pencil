@@ -3,7 +3,7 @@ import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layo
 
 import type { DesignStyleDeclaration } from '../types'
 import type { FieldCSS } from './paint-style'
-import { constraintSizes, placement } from './position'
+import { constraintSizes, placement, sharedAlong } from './position'
 
 const px = (value: number) => `${value}px`
 
@@ -42,9 +42,17 @@ export function addSize(
   if (sized('width')) style.width = css('width', px(node.width))
   if (sized('height')) style.height = css('height', px(node.height))
   // A relative size is its share whatever else sizes the axis: `%` of the parent, or `vw` and
-  // `vh`, the top-level frame being the page's viewport.
-  if (node.relativeWidth) style.width = relativeSizeCSS(node.relativeWidth, 'vw')
-  if (node.relativeHeight) style.height = relativeSizeCSS(node.relativeHeight, 'vh')
+  // `vh`, the top-level frame being the page's viewport. Preview sizes a share of the viewport
+  // in pixels, as the editor's window is not the design's viewport.
+  for (const [axis, unit] of [
+    ['width', 'vw'],
+    ['height', 'vh']
+  ] as const) {
+    const relative = axis === 'width' ? node.relativeWidth : node.relativeHeight
+    const shared = sharedAlong(node, axis, preview)
+    if (shared) style[axis] = relativeSizeCSS(shared, unit)
+    else if (relative) style[axis] = px(node[axis])
+  }
 }
 
 function relativeSizeCSS(size: RelativeSize, viewportUnit: 'vw' | 'vh'): string {

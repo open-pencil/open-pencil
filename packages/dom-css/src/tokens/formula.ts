@@ -144,6 +144,11 @@ function fold(operator: Arithmetic, a: number, b: number) {
 
 const LENGTH_UNITS = new Set<string>(['px', 'rem'])
 
+/** Whether numbers in `a` and `b` are stored alike: the same unit, or both lengths in pixels. */
+function sameStorage(a: string, b: string) {
+  return a === b || (LENGTH_UNITS.has(a) && LENGTH_UNITS.has(b))
+}
+
 /** A CSS number as the token stores it, or undefined when its unit is not the token's kind. */
 function storedNumber(word: string, unit: TokenUnit): number | undefined {
   const dimension = valueParser.unit(word)
@@ -152,9 +157,8 @@ function storedNumber(word: string, unit: TokenUnit): number | undefined {
   if (!Number.isFinite(number)) return undefined
   const written = dimension.unit.toLowerCase()
   if (!written) return number
-  if (LENGTH_UNITS.has(written) && LENGTH_UNITS.has(unit))
-    return tokenNumberFromUnit(number, written === 'rem' ? 'rem' : 'px')
-  return written === unit ? number : undefined
+  if (!sameStorage(written, unit)) return undefined
+  return written === 'rem' ? tokenNumberFromUnit(number, 'rem') : number
 }
 
 /** `var(--name)` with nothing else inside, as the custom property it names. */
@@ -168,13 +172,14 @@ function referencedProperty(node: valueParser.FunctionNode): string | undefined 
  * when the expression is arithmetic a formula can compute: plain numbers, numbers in the token's
  * unit (`px` and `rem` for a length), `var()` of a known token, `+ - * /` and parentheses, bare or
  * inside `calc()`. Anything that depends on where the value is used, such as `%`, `vw`, `clamp()`
- * or `min()`, has no formula and gives undefined. `variableFor` finds a token by its custom
- * property name without `--`.
+ * or `min()`, has no formula and gives undefined, and so does a token stored in another unit,
+ * such as `s` in an `ms` token, as a formula adds stored numbers as they are. `variableFor` finds
+ * a token by its custom property name without `--`.
  */
 export function cssFormulaSource(
   css: string,
   unit: TokenUnit,
-  variableFor: (name: string) => string | undefined
+  variableFor: (name: string) => Variable | undefined
 ): string | undefined {
   const write = (nodes: Node[]): string | undefined => {
     const parts: string[] = []
@@ -194,8 +199,10 @@ export function cssFormulaSource(
     if (node.unclosed) return undefined
     const property = referencedProperty(node)
     if (property !== undefined) {
-      const id = variableFor(property)
-      return id === undefined ? undefined : `{#${id}}`
+      const variable = variableFor(property)
+      if (!variable) return undefined
+      const stored = variableUnit(variable)
+      return stored === 'none' || sameStorage(stored, unit) ? `{#${variable.id}}` : undefined
     }
     if (node.value !== 'calc' && node.value !== '') return undefined
     const inner = write(node.nodes)

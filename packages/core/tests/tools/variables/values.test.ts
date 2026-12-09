@@ -115,6 +115,14 @@ describe('set_variable with a formula or CSS', () => {
     expect(gap.expressions).toBeUndefined()
   })
 
+  test('CSS that becomes a formula replaces the expression the mode held', () => {
+    const { graph, gap, mode, figma } = spacing()
+    setVariable.execute(figma, { id: gap.id, mode, css: '50vw' })
+    setVariable.execute(figma, { id: gap.id, mode, css: 'calc(var(--base) * 2)' })
+    expect(graph.resolveVariable(gap.id, mode)).toBe(8)
+    expect(gap.expressions).toBeUndefined()
+  })
+
   test('exactly one of value, formula and css', () => {
     const { gap, mode, figma } = spacing()
     expect(setVariable.execute(figma, { id: gap.id, mode })).toEqual({

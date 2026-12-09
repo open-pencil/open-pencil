@@ -13,7 +13,7 @@ function styleOf(nodes: DesignNode[], name: string): Record<string, string> | un
   return undefined
 }
 
-function exportParent(layout: Partial<SceneNode>, children: Partial<SceneNode>[]) {
+function exportParent(layout: Partial<SceneNode>, children: Partial<SceneNode>[], preview = false) {
   const graph = new SceneGraph()
   const parent = graph.createNode('FRAME', graph.getPages()[0].id, {
     name: 'Parent',
@@ -22,7 +22,8 @@ function exportParent(layout: Partial<SceneNode>, children: Partial<SceneNode>[]
     ...layout
   })
   for (const child of children) graph.createNode('FRAME', parent.id, child)
-  return sceneNodeToDesignDocument(graph, parent.id).children
+  const canvasMetrics = preview ? { autoLineHeight: () => undefined } : undefined
+  return sceneNodeToDesignDocument(graph, parent.id, { canvasMetrics }).children
 }
 
 describe('fill sizing in DOM/CSS export', () => {
@@ -408,5 +409,47 @@ describe('relative sizes in DOM/CSS export', () => {
       }
     ])
     expect(styleOf(doc, 'Placed')).toMatchObject({ left: '10%', width: '25%' })
+  })
+
+  it('a centred share keeps its centre as its parent resizes', () => {
+    const doc = exportParent({ layoutMode: 'NONE', width: 400 }, [
+      {
+        name: 'Centred',
+        x: 110,
+        width: 200,
+        height: 20,
+        horizontalConstraint: 'CENTER',
+        relativeWidth: { percent: 50, basis: 'PARENT' }
+      },
+      {
+        name: 'Wide',
+        x: 100,
+        width: 600,
+        height: 20,
+        horizontalConstraint: 'CENTER',
+        relativeWidth: { percent: 50, basis: 'VIEWPORT' }
+      }
+    ])
+    // Centre 10px right of the parent's: 25% from the left, then moved.
+    expect(styleOf(doc, 'Centred')).toMatchObject({ left: 'calc(25% + 10px)', width: '50%' })
+    expect(styleOf(doc, 'Wide')).toMatchObject({ left: 'calc(50% - 25vw + 200px)' })
+  })
+
+  it('preview draws a share of the viewport at its size, as the window is not the design', () => {
+    const doc = exportParent(
+      { layoutMode: 'HORIZONTAL' },
+      [
+        {
+          name: 'Screen',
+          width: 600,
+          height: 40,
+          relativeWidth: { percent: 100, basis: 'VIEWPORT' }
+        },
+        { name: 'Half', width: 150, height: 40, relativeWidth: { percent: 50, basis: 'PARENT' } }
+      ],
+      true
+    )
+    expect(styleOf(doc, 'Screen')?.width).toBe('600px')
+    expect(styleOf(doc, 'Half')?.width).toBe('50%')
   })
 })

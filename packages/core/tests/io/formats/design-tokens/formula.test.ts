@@ -94,4 +94,96 @@ describe('formulas in token files', () => {
       resolved: 20
     })
   })
+
+  test('a word operator keeps the space that separates it from its operand', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Flags')
+    const mode = collection.defaultModeId
+    graph.createVariable('on', 'BOOLEAN', collection.id, true)
+    const off = graph.createVariable('off', 'BOOLEAN', collection.id, false)
+    off.valuesByMode[mode] = parseVariableFormula(graph, off.id, mode, '{on} and not {on}').value
+    const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('off')
+    expect(formatVariableFormula(target, variable.valuesByMode[read])).toBe('{on} and not {on}')
+  })
+
+  test('a formula checks against every saved value, whatever order the tokens come in', () => {
+    const named = reimport([
+      {
+        path: 'Spacing.tokens.json',
+        content: {
+          half: {
+            $type: 'number',
+            $value: 4,
+            $extensions: { 'dev.openpencil': { formula: '8 / {two}' } }
+          },
+          two: { $type: 'number', $value: 2 }
+        }
+      }
+    ])
+    const { target, variable, mode } = named('half')
+    expect(formatVariableFormula(target, variable.valuesByMode[mode])).toBe('8 / {two}')
+  })
+
+  test('a formula and CSS written for CSS alone both read back', () => {
+    const { graph, large } = spacing()
+    const mode = graph.variableCollections.get(large.collectionId)?.defaultModeId ?? ''
+    large.expressions = { [mode]: { css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 18 } }
+    const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('large')
+    expect(formatVariableFormula(target, variable.valuesByMode[read])).toBe('{base} * 4 + 2')
+    expect(variable.expressions?.[read]?.css).toBe('clamp(1rem, 4vw, 1.5rem)')
+  })
+
+  test('CSS is read in the unit its token declares', () => {
+    const named = reimport([
+      {
+        path: 'Motion.tokens.json',
+        content: {
+          base: { $type: 'number', $value: 100, $extensions: { 'dev.openpencil': { unit: 'ms' } } },
+          slow: {
+            $type: 'number',
+            $value: 250,
+            $extensions: {
+              'dev.openpencil': { unit: 'ms', expression: 'calc(var(--base) * 2 + 50ms)' }
+            }
+          }
+        }
+      }
+    ])
+    const { target, variable, mode } = named('slow')
+    expect(formatVariableFormula(target, variable.valuesByMode[mode])).toBe('{base} * 2 + 50')
+  })
+
+  test('CSS that becomes a formula replaces the expression the mode held', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Spacing')
+    const mode = collection.defaultModeId
+    graph.createVariable('base', 'FLOAT', collection.id, 4)
+    const wide = graph.createVariable('wide', 'FLOAT', collection.id, 8)
+    wide.expressions = { [mode]: { css: '50vw', resolved: 8 } }
+    const [file] = exportDesignTokens(graph).files
+    const text = JSON.stringify(file.content).replace('50vw', 'calc(var(--base) * 2)')
+    const bundle = readDesignTokens([{ path: file.path, text }])
+    const plan = planTokenImport(graph, bundle, defaultTokenImportOptions(graph, bundle))
+    importTokensIntoGraph(graph, graph.getPages()[0].id, plan)
+    expect(formatVariableFormula(graph, wide.valuesByMode[mode])).toBe('{base} * 2')
+    expect(wide.expressions).toBeUndefined()
+  })
+
+  test('a reference to a token of the same name in another collection keeps its collection', () => {
+    const graph = new SceneGraph()
+    const local = graph.createCollection('A')
+    const remote = graph.createCollection('B')
+    graph.createVariable('base', 'FLOAT', local.id, 4)
+    const far = graph.createVariable('base', 'FLOAT', remote.id, 10)
+    const double = graph.createVariable('double', 'FLOAT', local.id, 0)
+    const mode = local.defaultModeId
+    double.valuesByMode[mode] = parseVariableFormula(
+      graph,
+      double.id,
+      mode,
+      `{#${far.id}} * 2`
+    ).value
+    const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('double')
+    expect(target.resolveVariable(variable.id, read)).toBe(20)
+  })
 })

@@ -1,12 +1,17 @@
-import { omitBy, range } from 'es-toolkit'
+import { isEmptyObject, omitBy, range } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
-import { resolvedRelativeSizes } from '@open-pencil/scene-graph/layout'
+import { relativeSizeOf, relativeSizeUpdates } from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges,
+  resizedGeometryChanges
+} from '@open-pencil/scene-graph/resize'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
@@ -416,7 +421,7 @@ async function renderNodeContent<Artwork>(
 ): Promise<SceneNode> {
   const own = renderOwnElement(services, graph, tree, parentId, context)
   if (own) {
-    const node = await own
+    const node = sizedToShares(graph, await own)
     context?.created.push(node.id)
     return node
   }
@@ -480,10 +485,34 @@ async function renderNodeContent<Artwork>(
   return node
 }
 
-/** A layer just made with a relative size takes it now; layout keeps it as its basis resizes. */
+/**
+ * A layer just made with a relative size takes it now; layout keeps it as its basis resizes. The
+ * axis stops hugging, as an instance's might, and what is inside, such as an icon's artwork,
+ * follows its constraints and scales its own paths as a resize does.
+ */
 function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
-  const sized = resolvedRelativeSizes(graph, node)
-  if (sized.width === undefined && sized.height === undefined) return node
-  graph.updateNode(node.id, sized)
+  const updates: Partial<SceneNode> = {}
+  for (const axis of ['HORIZONTAL', 'VERTICAL'] as const) {
+    const share = relativeSizeOf(node, axis)
+    if (share) Object.assign(updates, relativeSizeUpdates(graph, node, axis, share))
+  }
+  if (isEmptyObject(updates)) return node
+  const before = { width: node.width, height: node.height }
+  const inside = collectResizeDescendants(graph, node.id)
+  graph.updateNode(node.id, updates)
+  const sized = graph.getNode(node.id) ?? node
+  const geometry = resizedGeometryChanges(sized, before, sized.width, sized.height)
+  if (!isEmptyObject(geometry)) graph.updateNode(node.id, geometry)
+  if (inside && before.width > 0 && before.height > 0) {
+    const after = { width: sized.width, height: sized.height }
+    for (const [id, change] of computeConstrainedResizeChanges(
+      graph,
+      node.id,
+      before,
+      after,
+      inside
+    ))
+      graph.updateNode(id, change)
+  }
   return graph.getNode(node.id) ?? node
 }

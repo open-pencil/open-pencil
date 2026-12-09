@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { RelativeSize, SceneGraph } from '@open-pencil/scene-graph'
 import {
   axisSizingUpdates,
   parseRelativeSize,
@@ -10,6 +10,7 @@ import {
 } from '@open-pencil/scene-graph/layout'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { applyLayerChanges } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
 import {
@@ -182,12 +183,12 @@ export const setLayoutChild = defineTool({
       ['HORIZONTAL', args.relative_width],
       ['VERTICAL', args.relative_height]
     ] as const
-    const shares: Array<[LayoutSizingAxis, Partial<SceneNode>]> = []
+    const shares: Array<[LayoutSizingAxis, RelativeSize | null]> = []
     for (const [axis, share] of relative) {
       if (share === undefined) continue
-      const written = relativeShareUpdates(graph, args.id, axis, share)
-      if ('error' in written) return written
-      shares.push([axis, written.updates])
+      const parsed = parsedShare(graph, args.id, axis, share)
+      if (parsed && 'error' in parsed) return parsed
+      shares.push([axis, parsed])
     }
     const updated: string[] = []
     if (args.sizing_horizontal !== undefined) {
@@ -210,30 +211,37 @@ export const setLayoutChild = defineTool({
       node.layoutPositioning = args.positioning
       updated.push('layoutPositioning')
     }
-    for (const [axis, updates] of shares) {
+    // A share measures the parent as the changes above leave the layer in it, such as
+    // positioned absolutely, outside the padding.
+    for (const [axis, size] of shares) {
       assertNodeEditable(graph, args.id)
-      graph.updateNode(args.id, updates)
+      const current = graph.getNode(args.id)
+      if (!current) continue
+      const updates = size
+        ? relativeSizeUpdates(graph, current, axis, size)
+        : axisSizingUpdates(graph, current, axis, 'FIXED')
+      applyLayerChanges(graph, args.id, updates, figma.groupFitOptions)
       updated.push(axis === 'HORIZONTAL' ? 'relativeWidth' : 'relativeHeight')
     }
     return { id: args.id, updated }
   }
 })
 
-/** The fields a share written for a tool sets, or why it cannot be set. */
-function relativeShareUpdates(
+/** The share written for a tool, null to make the axis fixed, or why it cannot be set. */
+function parsedShare(
   graph: SceneGraph,
   id: string,
   axis: LayoutSizingAxis,
   share: string
-): { updates: Partial<SceneNode> } | { error: string } {
+): RelativeSize | null | { error: string } {
   const node = graph.getNode(id)
   if (!node) return { error: `Node "${id}" not found` }
-  if (!share.trim()) return { updates: axisSizingUpdates(graph, node, axis, 'FIXED') }
+  if (!share.trim()) return null
   const size = parseRelativeSize(share, axis)
   if (!size) {
     const unit = axis === 'HORIZONTAL' ? 'vw' : 'vh'
     return { error: `"${share}" is not a share such as 50% or 100${unit}` }
   }
   const problem = relativeSizeError(graph, node, size.basis)
-  return problem ? { error: problem } : { updates: relativeSizeUpdates(graph, node, axis, size) }
+  return problem ? { error: problem } : size
 }

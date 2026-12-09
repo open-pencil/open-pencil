@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 import { FigmaAPI } from '#core/figma-api'
 import { computeAllLayouts } from '#core/layout'
@@ -54,5 +55,22 @@ describe('set_layout_child relative sizes', () => {
       setLayoutChild.execute(figma, { id: child.id, grow: 0, relative_height: '50vw' })
     ).toMatchObject({ error: expect.any(String) })
     expect(graph.getNode(child.id)?.layoutGrow).toBe(1)
+  })
+
+  test('a share measures the parent as the other changes leave the layer in it', () => {
+    const { graph, frame, child, figma } = row()
+    graph.updateNode(frame.id, { paddingLeft: 50, paddingRight: 50 })
+    setLayoutChild.execute(figma, { id: child.id, positioning: 'ABSOLUTE', relative_width: '50%' })
+    expect(graph.getNode(child.id)?.width).toBe(200)
+  })
+
+  test('a share set on an instance is its override', () => {
+    const { graph, frame, figma } = row()
+    const component = figma.createComponent()
+    component.resize(40, 40)
+    const instance = component.createInstance()
+    figma.getNodeById(frame.id)?.appendChild(instance)
+    setLayoutChild.execute(figma, { id: instance.id, relative_width: '50%' })
+    expect(hasInstanceOverride(graph, instance.id, 'relativeWidth')).toBe(true)
   })
 })

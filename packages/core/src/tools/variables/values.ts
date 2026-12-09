@@ -6,6 +6,8 @@ import {
   VARIABLE_TYPES,
   type ColorProfile,
   type SceneGraph,
+  type TokenExpression,
+  type Variable,
   type VariableType
 } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
@@ -104,16 +106,32 @@ function writeModeSource(
   }
   const result = tokenCSSValue(graph, id, mode, source.css)
   if (!result) return { error: `Variable "${id}" not found` }
+  // CSS that becomes a formula replaces the mode's expression, which export would read first.
+  setModeExpression(
+    graph,
+    variable,
+    mode,
+    result.kind === 'formula' ? undefined : result.expression
+  )
   if (result.kind === 'formula') {
     writeVariableValue(graph, variable, mode, result.value)
     return { value: graph.resolveVariable(id, mode) }
   }
-  graph.willChangeVariable(id)
+  return { value: variable.valuesByMode[mode], css: result.expression?.css }
+}
+
+function setModeExpression(
+  graph: SceneGraph,
+  variable: Variable,
+  mode: string,
+  expression: TokenExpression | undefined
+) {
+  if (!expression && !variable.expressions?.[mode]) return
+  graph.willChangeVariable(variable.id)
   const others = omit(variable.expressions ?? {}, [mode])
-  const expressions = result.expression ? { ...others, [mode]: result.expression } : others
+  const expressions = expression ? { ...others, [mode]: expression } : others
   if (isEmptyObject(expressions)) delete variable.expressions
   else variable.expressions = expressions
-  return { value: variable.valuesByMode[mode], css: result.expression?.css }
 }
 
 export const setVariable = defineTool({

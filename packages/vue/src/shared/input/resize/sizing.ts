@@ -4,6 +4,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   axisSizing,
   axisSizingUpdates,
+  relativeSizeField,
   type LayoutSizingAxis
 } from '@open-pencil/scene-graph/layout'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -30,8 +31,9 @@ export function layerSizing(node: SceneNode): LayerSizing {
 
 /**
  * The sizing a handle drag leaves the layer with, as Figma sets it: an axis the drag resized stops
- * hugging, filling, or following its relative size and becomes fixed, so layout keeps the dragged size, while an axis it left
- * alone keeps its sizing. Text hugs by its auto-resize, which a drag sets elsewhere.
+ * hugging, filling, or following its relative size and becomes fixed, so layout keeps the dragged
+ * size, while an axis it left alone keeps its sizing. Text hugs by its auto-resize, which a drag
+ * sets elsewhere, so a text axis only lets go of its relative size.
  */
 export function draggedSizing(
   graph: SceneGraph,
@@ -41,10 +43,13 @@ export function draggedSizing(
   rect: Rect
 ): LayerSizing {
   const sizing = { ...original }
-  if (node.type === 'TEXT') return sizing
   const base = { ...node, ...original }
   for (const [dimension, axis] of AXES) {
     if (rect[dimension] === origRect[dimension]) continue
+    if (node.type === 'TEXT') {
+      sizing[relativeSizeField(axis)] = null
+      continue
+    }
     if (axisSizing(graph, base, axis) === 'FIXED') continue
     Object.assign(sizing, pick(axisSizingUpdates(graph, base, axis, 'FIXED'), SIZING_FIELDS))
   }

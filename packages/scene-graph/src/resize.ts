@@ -13,7 +13,7 @@ import {
 import { computeAccurateBounds } from './cubic'
 import { groupFitChanges } from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
-import { relativeChildRect } from './layout/relative'
+import { relativeChildRect, viewportAfterResize } from './layout/relative'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect } from './primitives'
@@ -425,7 +425,7 @@ interface ResizePlan {
   graph: ResizeGraph
   originals: ReadonlyMap<string, ResizeSnapshot>
   changes: Map<string, Partial<SceneNode>>
-  /** The viewport's size after the resize, when the layer resized is a top-level frame. */
+  /** The size of the viewport `vw` and `vh` measure after the resize, when there is one. */
   viewport: Size | null
 }
 
@@ -490,13 +490,19 @@ function placeGroupedLayers(
       continue
     }
     const inFrame = Matrix.mapPoint(toFrame, original)
-    const rect = constrainedChildRect(
-      { ...inFrame, width: original.width, height: original.height },
-      frameBefore,
-      frameAfter,
-      child.horizontalConstraint,
-      child.verticalConstraint,
-      enforcedAspectRatio(child)
+    // A group is no box to be a share of, but the viewport still is.
+    const rect = relativeChildRect(
+      child,
+      constrainedChildRect(
+        { ...inFrame, width: original.width, height: original.height },
+        frameBefore,
+        frameAfter,
+        child.horizontalConstraint,
+        child.verticalConstraint,
+        enforcedAspectRatio(child)
+      ),
+      null,
+      plan.viewport
     )
     placeConstrained(plan, child, original, rect, Matrix.invert(toFrame))
   }
@@ -579,13 +585,11 @@ export function computeConstrainedResizeChanges(
   rootAfter: Size,
   originals: ReadonlyMap<string, ResizeSnapshot>
 ): Map<string, Partial<SceneNode>> {
-  const root = graph.getNode(rootId)
-  const onPage = root?.parentId ? graph.getNode(root.parentId)?.type === 'CANVAS' : false
   const plan: ResizePlan = {
     graph,
     originals,
     changes: new Map(),
-    viewport: onPage ? rootAfter : null
+    viewport: viewportAfterResize(graph, rootId, rootAfter)
   }
   placeChildren(plan, rootId, rootBefore, rootAfter)
   return plan.changes

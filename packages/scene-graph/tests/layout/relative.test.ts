@@ -6,9 +6,16 @@ import {
   axisSizingUpdates,
   layoutSizing,
   layoutSizingUpdates,
+  MAX_LAYOUT_LENGTH,
   parseRelativeSize,
-  relativeSizeError
+  relativeSizeError,
+  relativeSizeUpdates,
+  resolveRelativeSize
 } from '@open-pencil/scene-graph/layout'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges
+} from '@open-pencil/scene-graph/resize'
 
 function tree() {
   const graph = new SceneGraph()
@@ -73,5 +80,102 @@ describe('relative sizes', () => {
     const group = graph.createNode('GROUP', page.id, {})
     const grouped = graph.createNode('RECTANGLE', group.id, {})
     expect(relativeSizeError(graph, grouped, 'PARENT')).toBeDefined()
+  })
+
+  test('a layer in a grid cell or inside an instance takes no share of its parent', () => {
+    const { graph, viewport } = tree()
+    const grid = graph.createNode('FRAME', viewport.id, { layoutMode: 'GRID' })
+    const cell = graph.createNode('RECTANGLE', grid.id, {})
+    expect(relativeSizeError(graph, cell, 'PARENT')).toBeDefined()
+    expect(relativeSizeError(graph, cell, 'VIEWPORT')).toBeUndefined()
+    const instance = graph.createNode('INSTANCE', viewport.id, {})
+    const inside = graph.createNode('RECTANGLE', instance.id, {})
+    expect(relativeSizeError(graph, inside, 'VIEWPORT')).toBeDefined()
+    expect(relativeSizeError(graph, instance, 'PARENT')).toBeUndefined()
+  })
+
+  test('a share resolves within the largest length layout writes', () => {
+    expect(resolveRelativeSize({ percent: 10_000, basis: 'PARENT' }, 20_000)).toBe(
+      MAX_LAYOUT_LENGTH
+    )
+  })
+
+  test('auto-width text in a frame without auto layout stops hugging the axis it shares', () => {
+    const { graph, viewport } = tree()
+    const text = graph.createNode('TEXT', viewport.id, {
+      width: 80,
+      textAutoResize: 'WIDTH_AND_HEIGHT'
+    })
+    expect(
+      relativeSizeUpdates(graph, text, 'HORIZONTAL', { percent: 50, basis: 'PARENT' })
+    ).toMatchObject({ textAutoResize: 'HEIGHT', width: 500 })
+  })
+})
+
+describe('relative sizes as their basis resizes', () => {
+  function resized(
+    graph: SceneGraph,
+    rootId: string,
+    before: { width: number; height: number },
+    after: { width: number; height: number }
+  ) {
+    const inside = collectResizeDescendants(graph, rootId) ?? new Map()
+    return computeConstrainedResizeChanges(graph, rootId, before, after, inside)
+  }
+
+  test('a stretched share stays at the edge it is pinned to as the parent shrinks', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 100 })
+    const child = graph.createNode('RECTANGLE', frame.id, {
+      width: 100,
+      height: 20,
+      horizontalConstraint: 'STRETCH',
+      relativeWidth: { percent: 25, basis: 'PARENT' }
+    })
+    const change = resized(graph, frame.id, frame, { width: 50, height: 100 }).get(child.id)
+    expect(change).toMatchObject({ x: 0, width: 12.5 })
+    expect(change?.flipX ?? false).toBe(false)
+  })
+
+  test('a locked ratio follows the one axis that is a share', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 200 })
+    const child = graph.createNode('RECTANGLE', frame.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      horizontalConstraint: 'STRETCH',
+      verticalConstraint: 'MIN',
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const change = resized(graph, frame.id, frame, { width: 300, height: 200 }).get(child.id)
+    expect(change).toMatchObject({ width: 150, height: 75 })
+  })
+
+  test('a share of the viewport keeps its size as a frame inside the viewport resizes', () => {
+    const graph = new SceneGraph()
+    const viewport = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 400 })
+    const nested = graph.createNode('FRAME', viewport.id, { width: 200, height: 200 })
+    const child = graph.createNode('RECTANGLE', nested.id, {
+      width: 200,
+      height: 20,
+      horizontalConstraint: 'SCALE',
+      relativeWidth: { percent: 50, basis: 'VIEWPORT' }
+    })
+    const change = resized(graph, nested.id, nested, { width: 300, height: 200 }).get(child.id)
+    expect(change).toMatchObject({ width: 200 })
+  })
+
+  test('a layer in a group takes its share of the viewport', () => {
+    const graph = new SceneGraph()
+    const viewport = graph.createNode('FRAME', graph.getPages()[0].id, { width: 1000, height: 400 })
+    const group = graph.createNode('GROUP', viewport.id, { width: 100, height: 20 })
+    const child = graph.createNode('RECTANGLE', group.id, {
+      width: 100,
+      height: 20,
+      relativeWidth: { percent: 10, basis: 'VIEWPORT' }
+    })
+    const change = resized(graph, viewport.id, viewport, { width: 1200, height: 400 }).get(child.id)
+    expect(change).toMatchObject({ width: 120 })
   })
 })

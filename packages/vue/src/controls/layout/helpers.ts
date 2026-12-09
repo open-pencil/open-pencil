@@ -28,6 +28,11 @@ import {
   type AxisSizing,
   type LayoutSizingAxis
 } from '@open-pencil/scene-graph/layout'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges,
+  type ResizeSnapshot
+} from '@open-pencil/scene-graph/resize'
 
 import { useNodePreview } from '#vue/controls/node-preview/use'
 import { usePanelSize } from '#vue/controls/panel-size/use'
@@ -275,16 +280,41 @@ export function createLayoutActions({
     )
   }
 
-  /** Preview a relative size's share as it is typed or scrubbed; `commitAxisSize` keeps it. */
+  /** Where a share's edit began: the layer's size and the layers inside it, which follow. */
+  let relativeEdit: {
+    id: string
+    size: Pick<SceneNode, 'width' | 'height'>
+    inside: ReadonlyMap<string, ResizeSnapshot>
+  } | null = null
+
+  /**
+   * Preview a relative size's share as it is typed or scrubbed; `commitAxisSize` keeps it. The
+   * layers inside follow their constraints from where the edit began, in the same preview, as a
+   * typed size moves them.
+   */
   function updateRelativePercent(axis: LayoutAxis, percent: number) {
     const n = node.value
     const current = n && relativeSizeOf(n, sizingAxis(axis))
     if (!n || !current) return
+    if (relativeEdit?.id !== n.id) {
+      relativeEdit = {
+        id: n.id,
+        size: { width: n.width, height: n.height },
+        inside: collectResizeDescendants(editor.graph, n.id) ?? new Map()
+      }
+    }
+    const { size: before, inside } = relativeEdit
     const share = Math.min(Math.max(percent, 0), MAX_RELATIVE_PERCENT)
     const size: RelativeSize = { percent: share, basis: current.basis }
+    const updates = relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size)
+    const after = { ...before, [axis]: updates[axis] ?? before[axis] }
+    const placed =
+      inside.size > 0
+        ? computeConstrainedResizeChanges(editor.graph, n.id, before, after, inside)
+        : new Map<string, Partial<SceneNode>>()
     preview.update(
-      [n.id],
-      relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size),
+      [n.id, ...inside.keys()],
+      (id) => (id === n.id ? updates : (placed.get(id) ?? {})),
       `Change ${axis}`
     )
   }
@@ -322,11 +352,13 @@ export function createLayoutActions({
   }
 
   function commitAxisSize(_axis: LayoutAxis, _value: number, _previous: number) {
+    relativeEdit = null
     panelSize.commit()
     preview.commit()
   }
 
   function cancelPreview() {
+    relativeEdit = null
     panelSize.cancel()
     preview.cancel()
   }
