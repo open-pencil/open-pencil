@@ -1,13 +1,18 @@
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
-import { ONE_SIDED_FRAMES } from '#tests/helpers/canvas/strokes/scene'
+import { oneSidedFrames } from '#tests/helpers/canvas/strokes/one-sided'
+import type * as OneSidedScene from '#tests/helpers/canvas/strokes/one-sided'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scene = strokeSceneDriver(() => editor.page, 'createSideStrokesScene')
-const oneSided = strokeSceneDriver(() => editor.page, 'createOneSidedStrokesScene')
+const oneSided = pageScene<typeof OneSidedScene>(
+  () => editor.page,
+  '/tests/helpers/canvas/strokes/one-sided.ts'
+)
 
 // The ring, corner radii, and dashes are checked against Figma in packages/core/tests/canvas/strokes/sides.test.ts.
 test('strokes with sides of their own weights', async () => {
@@ -23,37 +28,41 @@ test('strokes with sides of their own weights', async () => {
 })
 
 // A zoom that puts the frames' edges between device pixels, where a side without weight showed
-// a faint line on the canvas though export drew none (#2831).
-const VIEW = { panX: 20, panY: 20, zoom: 0.61 }
+// a faint line on the canvas though export drew none.
+const VIEW = { panX: 20, panY: 40, zoom: 0.61 }
 
-/** Points across the middle of each side without weight, a pixel and a half either way. */
+/**
+ * Points across each side without weight, a pixel and a half either way, three quarters along
+ * it, clear of the placeholders and the rounded corners.
+ */
 function unstrokedSidePoints(): Vector[] {
   const offsets = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5]
   const screen = (x: number, y: number) => ({
     x: VIEW.panX + x * VIEW.zoom,
     y: VIEW.panY + y * VIEW.zoom
   })
-  return ONE_SIDED_FRAMES.flatMap((frame) => {
+  return oneSidedFrames().flatMap((frame) => {
     const [top, right, bottom, left] = frame.sides
-    const middleX = frame.x + frame.width / 2
-    const middleY = frame.y + frame.height / 2
+    const alongX = frame.x + frame.width * 0.75
+    const alongY = frame.y + frame.height * 0.75
     const lines: Vector[] = [
-      ...(top === 0 ? [screen(middleX, frame.y)] : []),
-      ...(bottom === 0 ? [screen(middleX, frame.y + frame.height)] : [])
+      ...(top === 0 ? [screen(alongX, frame.y)] : []),
+      ...(bottom === 0 ? [screen(alongX, frame.y + frame.height)] : [])
     ].flatMap((at) => offsets.map((offset) => ({ x: at.x, y: at.y + offset })))
     const columns: Vector[] = [
-      ...(left === 0 ? [screen(frame.x, middleY)] : []),
-      ...(right === 0 ? [screen(frame.x + frame.width, middleY)] : [])
+      ...(left === 0 ? [screen(frame.x, alongY)] : []),
+      ...(right === 0 ? [screen(frame.x + frame.width, alongY)] : [])
     ].flatMap((at) => offsets.map((offset) => ({ x: at.x + offset, y: at.y })))
     return [...lines, ...columns]
   })
 }
 
+// At the suite's two device pixels per CSS pixel the line does not show; at one it did.
 test.describe('at one device pixel per CSS pixel', () => {
   test.use({ deviceScaleFactor: 1 })
 
   test('a stroke on one side draws nothing on the others between device pixels', async () => {
-    await oneSided.show()
+    await oneSided.build('createOneSidedStrokesScene')
     await editor.canvas.setView(VIEW)
     editor.canvas.assertNoErrors()
     const points = unstrokedSidePoints()
@@ -62,7 +71,7 @@ test.describe('at one device pixel per CSS pixel', () => {
       Math.max(pixel[0], pixel[1], pixel[2]) > 0 ? [{ at: points[index], pixel }] : []
     )
     expect(lit).toEqual([])
-    expect(await editor.canvas.screenshotCanvasRegion(780, 280)).toMatchSnapshot(
+    expect(await editor.canvas.screenshotCanvasRegion(780, 260)).toMatchSnapshot(
       'one-sided-strokes.png',
       { threshold: 0.1 }
     )
