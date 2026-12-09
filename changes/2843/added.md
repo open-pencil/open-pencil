@@ -1,0 +1,1 @@
+- A spec can be a DESIGN.md whose front matter and the document's variables and text styles stay in step: changing a variable or style updates the front matter, and editing a token in the front matter updates the variable or style it came from, as one undo step. Files named DESIGN.md open this way, and the Spec section and `create_spec` turn it on (#2843).
