@@ -7,7 +7,8 @@ import { ensureGraphFonts } from '@/app/editor/fonts'
 
 import { acquireDocumentEdit } from './lock'
 
-const DOCUMENT_REPLACED = 'The document was replaced while the edit ran'
+/** Why an agent edit fails when the document it was given is no longer the open one. */
+export const DOCUMENT_REPLACED = 'The document was replaced while the edit ran'
 
 /** Undo steps made through the automation bridge (MCP, CLI) start with this label. */
 export const AUTOMATION_UNDO_LABEL = 'Agent'

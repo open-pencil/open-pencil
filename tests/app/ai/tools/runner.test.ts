@@ -12,6 +12,7 @@ import { DEFAULT_AGENT_STEPS } from '@/app/ai/reply/step-limit'
 import { readToolChange } from '@/app/ai/tools/changes/store'
 import { runEditorTool } from '@/app/ai/tools/runner'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
+import { DOCUMENT_REPLACED } from '@/app/automation/execution/editor'
 import * as fonts from '@/app/editor/fonts'
 import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
 let store: EditorStore
@@ -61,6 +62,37 @@ test('a call cancelled while it waits for its turn edits nothing', async () => {
   await first
   expect(store.graph.getChildren(pageId)).toEqual([])
   expect(store.undo.peekUndo()).toBeUndefined()
+})
+
+test('a call whose document was replaced while it waited for its turn edits nothing', async () => {
+  const createShape = expectDefined(
+    ALL_TOOLS.find((tool) => tool.name === 'create_shape'),
+    'create_shape'
+  )
+  const { graph } = store
+  const pageId = store.state.currentPageId
+  const figma = makeFigmaFromStore(store, pageId)
+  const held = createDeferred<undefined>()
+  const first = runEditorTool({
+    store,
+    figma,
+    def: { ...createShape, execute: () => held.promise },
+    args: {},
+    source: 'MCP'
+  })
+  const queued = runEditorTool({
+    store,
+    figma,
+    def: createShape,
+    args: { type: 'RECTANGLE', x: 0, y: 0, width: 40, height: 20 },
+    source: 'MCP'
+  })
+  store.replaceGraph(new SceneGraph())
+  held.resolve(undefined)
+  await first
+
+  expect(await queued).toEqual({ error: DOCUMENT_REPLACED })
+  expect(graph.getChildren(pageId)).toEqual([])
 })
 
 test('a call cancelled while it runs is rolled back once it finishes', async () => {

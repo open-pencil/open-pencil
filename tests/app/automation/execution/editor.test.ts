@@ -5,7 +5,11 @@ import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 
-import { executeWithDocumentUndo, recordAgentEdit } from '@/app/automation/execution/editor'
+import {
+  DOCUMENT_REPLACED,
+  executeWithDocumentUndo,
+  recordAgentEdit
+} from '@/app/automation/execution/editor'
 import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
 
 let store: EditorStore
@@ -90,7 +94,7 @@ test('an agent edit fails and is rolled back when the document is replaced while
   store.replaceGraph(new SceneGraph())
   loaded.resolve(undefined)
 
-  await expect(edit).rejects.toThrow('The document was replaced while the edit ran')
+  await expect(edit).rejects.toThrow(DOCUMENT_REPLACED)
   expect(graph.getChildren(pageId)).toEqual([])
   expect(store.undo.canUndo).toBe(false)
 })
