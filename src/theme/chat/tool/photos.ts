@@ -5,7 +5,7 @@ export default {
     result: 'flex min-w-0 items-center gap-2 px-2 py-1.5',
     thumbnail: 'size-10 shrink-0 rounded bg-input object-cover',
     details: 'min-w-0 space-y-0.5',
-    layer: 'font-mono text-3xs text-muted',
+    layer: 'font-mono text-3xs break-words text-muted',
     description: 'line-clamp-2 text-2xs text-surface first-letter:uppercase',
     missing: 'flex size-10 shrink-0 items-center justify-center rounded bg-input',
     missingIcon: 'size-4 text-muted',
