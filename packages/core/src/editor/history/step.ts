@@ -6,8 +6,8 @@ import type { EditorContext, EditorState, Tool } from '#core/editor/types'
 import type { ShownHandles } from '#core/vector/handle-selection'
 
 import { replayAtomicChange } from './atomic-layout'
-import { type DocumentChange, type SelectionChange } from './document-change'
-import { isEmptyDocumentChange, mergeDocumentChanges } from './merge'
+import { isEmptyDocumentChange, type DocumentChange, type SelectionChange } from './document-change'
+import { mergeDocumentChanges } from './merge'
 import { restoreDocumentChange } from './restore'
 
 /** What one edit did to the document, and what undo and redo select. */
