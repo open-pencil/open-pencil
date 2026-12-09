@@ -1,0 +1,1 @@
+- `get_jsx` keeps the position of icons in frames without auto layout, so rendering its output places them where they were (#2798).
