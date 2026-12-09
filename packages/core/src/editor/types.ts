@@ -363,7 +363,8 @@ export interface EditorEvents extends SceneGraphEvents {
   'document:kind-changed': (kind: DocumentKind) => void
   /**
    * Committed history changed: a new step was recorded, with the step; a change joined it
-   * (`'join'`); or undo, redo, or clearing ran. A host that responds to the person's edits
+   * (`'join'`); a run of edits came back to where it started and its step went (`'drop'`, with
+   * that step); or undo, redo, or clearing ran. A host that responds to the person's edits
    * responds to `'record'`, joining its response to the step (`recordEdit`'s `joinStep`); undo and
    * redo bring back a document that was already responded to.
    */

@@ -129,6 +129,36 @@ describe('nudgeSelected', () => {
     editor.dispose()
   })
 
+  test('a run of keys that comes back to where it started records no step', () => {
+    const { editor, rect } = setup()
+    const changes: string[] = []
+    editor.onEditorEvent('history:changed', (change) => changes.push(change))
+
+    editor.nudgeSelected(1, 0)
+    editor.nudgeSelected(-1, 0)
+    editor.flushNudge()
+
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 100, y: 200 })
+    expect(editor.undo.canUndo).toBe(false)
+    expect(changes).toEqual(['record', 'drop'])
+    editor.dispose()
+  })
+
+  test('a nudge does not join a step of a history loaded from another editor', () => {
+    const first = setup()
+    first.editor.nudgeSelected(1, 0)
+    first.editor.flushNudge()
+    const { editor } = setup()
+    editor.undo.load(structuredClone(first.editor.undo.stacks))
+
+    editor.nudgeSelected(1, 0)
+    editor.flushNudge()
+
+    expect(editor.undo.stacks.undo).toHaveLength(2)
+    first.editor.dispose()
+    editor.dispose()
+  })
+
   test('separate nudge sequences create separate undo entries', () => {
     const { editor, rect } = setup()
 

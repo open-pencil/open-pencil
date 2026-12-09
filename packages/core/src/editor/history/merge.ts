@@ -1,4 +1,4 @@
-import { uniq } from 'es-toolkit'
+import { isEqual, uniq } from 'es-toolkit'
 
 import { mergeFieldChanges } from './diff'
 import type { DocumentChange, LayerUpdate } from './document-change'
@@ -14,6 +14,7 @@ function rewritesOnly(change: DocumentChange): boolean {
   )
 }
 
+/** Layer updates as one list, leaving out a layer whose fields all came back as they were. */
 function mergeLayerUpdates(previous: LayerUpdate[], next: LayerUpdate[]): LayerUpdate[] {
   const merged = new Map(previous.map((update) => [update.id, update]))
   for (const update of next) {
@@ -30,7 +31,20 @@ function mergeLayerUpdates(previous: LayerUpdate[], next: LayerUpdate[]): LayerU
         : update
     )
   }
-  return [...merged.values()]
+  return [...merged.values()].filter((update) => update.fields || update.source || update.fig)
+}
+
+/** Whether a document change leaves the document as it found it. */
+export function isEmptyDocumentChange(change: DocumentChange): boolean {
+  return (
+    rewritesOnly(change) &&
+    change.updated.length === 0 &&
+    change.variables.length === 0 &&
+    change.collections.length === 0 &&
+    change.settings === null &&
+    (change.collectionOrder === null ||
+      isEqual(change.collectionOrder.before, change.collectionOrder.after))
+  )
 }
 
 /**

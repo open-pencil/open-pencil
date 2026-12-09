@@ -3,6 +3,7 @@ import { isEqual } from 'es-toolkit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { randomHex } from '@open-pencil/std/random'
 
 import { recordFieldEdits, recordLayerStates } from './history/edit'
 import { fitEnclosingGroupsWithUndo } from './structure/group/bounds'
@@ -76,10 +77,10 @@ export function createNudgeActions(ctx: EditorContext) {
    * The undo key of the run of arrow keys in progress, which joins each key's step to the one
    * before, until the keys pause. Each key records its step as it is pressed, so a step recorded
    * meanwhile, such as Group, stays after the nudge it follows and undo takes them back in order.
+   * Each run has a key of its own, so it never joins a step of a history loaded from elsewhere.
    */
   let runKey: string | null = null
   let runEndTimer: ReturnType<typeof setTimeout> | null = null
-  let runCount = 0
 
   function applyOrder(parentId: string, order: readonly string[]) {
     order.forEach((id, index) => ctx.graph.insertChildAt(id, parentId, index))
@@ -162,7 +163,7 @@ export function createNudgeActions(ctx: EditorContext) {
     }
     if (movable.length === 0) return
 
-    const coalesceKey = (runKey ??= `nudge:${++runCount}`)
+    const coalesceKey = (runKey ??= `nudge:${randomHex(8)}`)
     const close = ctx.undo.openEdit()
     const before = ctx.undo.peekUndo()
     try {
