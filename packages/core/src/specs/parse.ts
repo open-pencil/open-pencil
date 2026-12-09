@@ -12,7 +12,12 @@ import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 
 import { emptyTaskList } from './text'
-import { referenceText, SPEC_TOKEN_REFERENCE, tokenReferences } from './tokens/reference'
+import {
+  referenceText,
+  SPEC_TOKEN_REFERENCE,
+  SPEC_TOKEN_TAG,
+  tokenReferences
+} from './tokens/reference'
 import { SPEC_TOKENS_COMPONENT } from './tokens/table'
 
 /** The component name an `::instance` block is written with. */
@@ -340,6 +345,8 @@ export async function rewrittenBlockMarkdown(node: ElementNode, source: string):
 
 /** A token read from a `{colors.primary}` reference is written back as one, not as `:token{…}`. */
 const tokenReference = {
-  match: (node: ElementNode) => typeof node[1][SPEC_TOKEN_REFERENCE] === 'string',
+  // Comark offers every element to a match, not only those of the tag it is registered for.
+  match: (node: ElementNode) =>
+    node[0] === SPEC_TOKEN_TAG && typeof node[1][SPEC_TOKEN_REFERENCE] === 'string',
   handler: (node: ElementNode) => referenceText(String(node[1][SPEC_TOKEN_REFERENCE]))
 }

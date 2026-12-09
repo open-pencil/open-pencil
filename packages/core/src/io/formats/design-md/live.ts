@@ -172,7 +172,17 @@ function tokensAsDocument(
       composites,
       issues: bundle.issues
     },
-    options: { collections: kept.map((entry) => entry.choice), addMissing: true, styles: true }
+    options: {
+      collections: kept.map((entry) => entry.choice),
+      addMissing: true,
+      styles: true,
+      // A token left out because it did not change still names its variable for an alias to it.
+      references: new Map(
+        [...written.sources].flatMap(([path, source]) =>
+          source.kind === 'variable' ? [[path, source.id] as const] : []
+        )
+      )
+    }
   }
 }
 

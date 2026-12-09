@@ -108,4 +108,12 @@ describe('token references in a spec', () => {
     expect(bundle.markdown).toContain('[guide]: /docs')
     expect(bundle.markdown).toContain('Ink is :token{name="colors/primary"}.')
   })
+
+  test('a spec bundle keeps an element with a ref attribute that is no token', async () => {
+    const { graph, spec } = await referenceSpec(true)
+    await renderSpecMarkdown(graph, spec.id, '[Guide](/docs){ref="guide"} and {colors.primary}.\n')
+    const bundle = await exportSpecBundle(graph, spec, async () => null)
+    expect(bundle.markdown).toContain('[Guide](/docs)')
+    expect(bundle.markdown).not.toContain('{guide}')
+  })
 })

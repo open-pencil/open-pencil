@@ -197,6 +197,22 @@ describe('a DESIGN.md spec’s entries the document cannot hold', () => {
     expect(await frontMatter(graph, spec)).not.toHaveProperty('rounded')
   })
 
+  test('an alias typed to a token the edit leaves alone points at its variable', async () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Brand')
+    const ink = graph.createVariable('Ink', 'COLOR', collection.id, { r: 0, g: 0, b: 0, a: 1 })
+    const accent = graph.createVariable('Accent', 'COLOR', collection.id, {
+      r: 1,
+      g: 0,
+      b: 0,
+      a: 1
+    })
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec('', { designSystem: true })
+    await api.editSpecMarkdown(proxy.id, "Accent: '#FF0000'", "Accent: '{colors.Ink}'")
+    expect(accent.valuesByMode[collection.defaultModeId]).toEqual({ aliasId: ink.id })
+  })
+
   test('a formula the edit leaves alone stays a formula', async () => {
     const graph = new SceneGraph()
     const api = new OpenPencilAPI(new FigmaAPI(graph))
