@@ -1,1 +1,1 @@
-- The layer an AI agent generates an image into pulses on the canvas until the image arrives.
+- The layer an AI agent generates an image into pulses with a tint on the canvas until the image arrives.
