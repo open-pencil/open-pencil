@@ -98,7 +98,7 @@ describe('stdio MCP session', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE', session: 'late' })
   })
 
-  test('asks for the event stream again after the server refused it', async () => {
+  test('retries a refused stream and forwards a split multiline event', async () => {
     const message: JSONRPCMessage = {
       jsonrpc: '2.0',
       method: 'notifications/tools/list_changed'
@@ -111,7 +111,10 @@ describe('stdio MCP session', () => {
         return
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream' })
-      response.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`)
+      response.write(': keepalive\r\nevent: message\r\ndata: {"jsonrpc":"2.0",\r')
+      setImmediate(() => {
+        response.write(`\ndata: "method":"${message.method}"}\r\r`)
+      })
     })
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', resolve)

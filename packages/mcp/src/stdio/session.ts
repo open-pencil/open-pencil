@@ -6,6 +6,7 @@ import {
   parseJSONRPCMessage,
   type JSONRPCMessage
 } from '@modelcontextprotocol/server'
+import { createParser, type EventSourceMessage } from 'eventsource-parser'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
@@ -14,8 +15,6 @@ const MCP_ACCEPT = 'application/json, text/event-stream'
 const SESSION_NOT_FOUND = 404
 /** The server's answer for a token it does not know, as after it restarted with a new one. */
 const UNAUTHORIZED = 401
-const SSE_EVENT_END = /\r?\n\r?\n/
-const SSE_LINE_END = /\r?\n/
 
 type MCPSessionOptions = {
   httpRequest: (
@@ -155,13 +154,9 @@ export function createMCPSession({
         else again()
         return
       }
-      let buffer = ''
+      const parser = createParser({ onEvent: forwardEvent })
       res.setEncoding('utf-8')
-      res.on('data', (chunk: string) => {
-        const events = (buffer + chunk).split(SSE_EVENT_END)
-        buffer = events.pop() ?? ''
-        for (const event of events) forwardEvent(event)
-      })
+      res.on('data', (chunk: string) => parser.feed(chunk))
       res.on('end', again)
       res.on('error', again)
     })
@@ -172,12 +167,7 @@ export function createMCPSession({
     mcpEvents = req
   }
 
-  function forwardEvent(event: string) {
-    const data = event
-      .split(SSE_LINE_END)
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice('data:'.length).trimStart())
-      .join('\n')
+  function forwardEvent({ data }: EventSourceMessage) {
     if (!data) return
     try {
       onMessage?.(parseJSONRPCMessage(JSON.parse(data)))
