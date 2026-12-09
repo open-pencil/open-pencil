@@ -213,12 +213,9 @@ function rawFieldsOfKind<K extends OverrideField['kind']>(kind: K): RawFieldOfKi
  */
 export const UNCLAIMED_OVERRIDE_FIELDS = {
   boundVariables: 'claimed binding by binding, as paints or variable consumption entries',
-  // Figma's plugin API leaves a layer inside an instance in its component's layout mode, and
-  // writes no claim for whether its strokes take room (desktop 126, live); no saved file holds a
-  // claim of either.
+  // Figma's plugin API leaves a layer inside an instance in its component's layout mode (desktop
+  // 126, live); no saved file holds a claim of it.
   layoutMode: 'Figma writes no claim for it (desktop 126, live), nor does any saved file',
-  strokesIncludedInLayout:
-    'Figma writes no claim for it (desktop 126, live), nor does any saved file',
   // OpenPencil keeps these in plugin data, which Figma has no claim for.
   layoutDirection: 'kept in OpenPencil plugin data, which claims do not carry',
   textDirection: 'kept in OpenPencil plugin data, which claims do not carry',
