@@ -12,8 +12,6 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
-import { tabsWithTemplate } from './tabs'
-
 /** A set with two variants and an instance of the first, left with the variant's name. */
 function setWithInstance() {
   const graph = new SceneGraph()
@@ -281,6 +279,36 @@ describe('nested copies of a swapped instance', () => {
     expect(bg.opacity).toBe(0.5)
   })
 })
+
+/**
+ * A Tab set of two variants, each holding `layer` (a label, or a caption instance), and a Tabs
+ * component holding an Off tab, with an instance of Tabs whose copy of the tab is returned.
+ */
+function tabsWithTemplate(
+  layer: (graph: SceneGraph, variantId: string) => void,
+  graph = new SceneGraph()
+) {
+  const pageId = graph.getPages()[0].id
+  const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Tab' })
+  const variant = (name: string, y: number) => {
+    const node = graph.createNode('COMPONENT', set.id, { name, y })
+    layer(graph, node.id)
+    return node
+  }
+  const off = variant('Selected=Off', 0)
+  const on = variant('Selected=On', 40)
+  const tabs = graph.createNode('COMPONENT', pageId, { name: 'Tabs', x: 300 })
+  const trigger = must(graph.createInstance(off.id, tabs.id))
+  const label = () =>
+    must(graph.flattenTree(trigger.id).find(({ node }) => node.type === 'TEXT')?.node)
+  const copyOf = () => {
+    const outer = must(graph.createInstance(tabs.id, pageId, { x: 600 }))
+    return must(graph.getChildren(outer.id)[0])
+  }
+  const copyLabel = (copy: SceneNode) =>
+    must(graph.flattenTree(copy.id).find(({ node }) => node.type === 'TEXT')?.node)
+  return { graph, off, on, tabs, label, copyOf, copyLabel }
+}
 
 describe('a nested copy swapped inside an outer instance', () => {
   test('keeps the text its outer component gave it, as Figma keeps a template’s override', () => {

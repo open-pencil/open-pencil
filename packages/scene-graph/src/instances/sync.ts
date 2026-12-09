@@ -59,7 +59,6 @@ import {
   NOTHING_PROTECTED,
   syncBindingFields
 } from './protection'
-import { sourceWithEffectiveModes } from './swapped-modes'
 import { followVectorGeometry } from './vector-geometry'
 
 function setSceneProp<K extends keyof SceneNode>(
@@ -330,11 +329,7 @@ function styleBindingsOf(graph: SceneGraph): TextStyleLookup {
 }
 
 /** The modes the copy takes in this sync decide what its bindings resolve to. */
-export function applySyncedModes(
-  graph: SceneGraph,
-  target: SceneNode,
-  updates: Partial<SceneNode>
-): void {
+function applySyncedModes(graph: SceneGraph, target: SceneNode, updates: Partial<SceneNode>): void {
   if (updates.variableModes && !isEqual(updates.variableModes, target.variableModes))
     graph.updateNode(target.id, { variableModes: updates.variableModes })
 }
@@ -415,18 +410,11 @@ export interface MatchedCopy {
   instChild: SceneNode
 }
 
-export interface CopyRelink {
-  linkedLayerId?: string
-  keepModes?: (source: SceneNode) => SceneNode
-}
-
-const SOURCE_MODES = (source: SceneNode) => source
-
 export function syncCopy(
   graph: SceneGraph,
   { compParent, instParent, compChild, instChild }: MatchedCopy,
   protectedField: (field: string) => boolean,
-  { linkedLayerId, keepModes = SOURCE_MODES }: CopyRelink = {}
+  linkedLayerId?: string
 ): boolean {
   const driven = propertyDrivenFields(graph, instChild, compChild)
   const kept =
@@ -435,15 +423,8 @@ export function syncCopy(
       : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
-  const effectiveSource =
-    linkedLayerId !== undefined
-      ? compChild
-      : sourceWithEffectiveModes(
-          graph,
-          sourceWithEffectiveFill(graph, compChild, instChild),
-          instChild
-        )
-  const source = sourceInTargetCoordinates(keepModes(effectiveSource), componentScale)
+  const effectiveSource = sourceWithEffectiveFill(graph, compChild, instChild)
+  const source = sourceInTargetCoordinates(effectiveSource, componentScale)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.
   const updates: Partial<SceneNode> = {}

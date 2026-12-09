@@ -15,11 +15,7 @@ import {
 } from '../slots/frames'
 import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
-import {
-  applyBoundPaintColorsIn,
-  keepCopyBoundPaints,
-  refreshBoundPaints
-} from '../variables/paints'
+import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
 import { keepOwnContentSize } from './content-size'
 import {
   createInstanceSyncContext,
@@ -33,15 +29,10 @@ import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
-  deleteInstanceOverride,
-  editedOverrideValue,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   overriddenBindingField,
-  picksNoLongerHeld,
   setInstanceOverride,
-  variableModeOverrideCollection,
-  variableModeOverrideField,
   type InstanceOverrideState
 } from './overrides'
 import {
@@ -52,9 +43,7 @@ import {
 } from './protection'
 import { walkInstanceSources } from './source-walk'
 import { followComponentLayers } from './swap'
-import { modesOfSwappedInstance } from './swapped-modes'
 import {
-  applySyncedModes,
   applySyncedStrokeLines,
   cloneChildrenWithMapping,
   copyProp,
@@ -306,25 +295,19 @@ export function swapInstanceComponent(
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
   const previousComponent = namedAfter(graph, instance, component)
-  const replaced = instanceMainComponent(graph, instance)
   adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
   const source = sourceInTargetCoordinates(component, instance.componentScale)
   const own = ownSyncedProps(graph, instance, source)
-  const modes = own.kept('variableModes')
-    ? modesOfSwappedInstance(graph, instance, replaced, source)
-    : {}
-  const updates: Partial<SceneNode> = { componentId, ...own.updates, ...modes }
+  const updates: Partial<SceneNode> = { componentId, ...own.updates }
 
   if (!keepName && (!previousComponent || instance.name === previousComponent.name))
     updates.name = component.name
 
-  applySyncedModes(graph, instance, updates)
   keepCopyBoundPaints(graph, instance, updates)
   applySyncedStrokeLines(instance, updates, own.kept)
   const slotContent = detachOwnedSlotContent(graph, instance)
   graph.updateNode(instanceId, updates)
-  refreshBoundPaints(graph, instance)
   followComponentLayers(graph, instance, component, parkedContent(slotContent))
   restoreOwnedSlotContent(graph, instance, slotContent)
 }
@@ -535,39 +518,9 @@ export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: st
  * layer's line fields say override those fields, not the paints (`changesMoreThanStrokeLines`).
  */
 export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNode>): string[] {
-  const fields = [...Object.keys(changes), ...pickedVariableModeFields(node, changes)]
+  const fields = Object.keys(changes)
   if (!changes.strokes || changesMoreThanStrokeLines(node, changes)) return fields
   return fields.filter((field) => field !== 'strokes')
-}
-
-export function pickedVariableModeFields(node: SceneNode, changes: Partial<SceneNode>): string[] {
-  const picked = changes.variableModes
-  if (!picked) {
-    return []
-  }
-  return Object.keys(picked)
-    .filter((collection) => picked[collection] !== node.variableModes[collection])
-    .map(variableModeOverrideField)
-}
-
-function unpickedVariableModes(
-  graph: SceneGraph,
-  instance: SceneNode,
-  nodeId: string,
-  edited: readonly string[]
-): string[] {
-  const node = graph.getNode(nodeId)
-  if (!node || !edited.includes('variableModes')) {
-    return []
-  }
-  return picksNoLongerHeld(instance.instanceOverrides, instance.id, nodeId, node.variableModes)
-}
-
-function overridable(field: string): boolean {
-  return (
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
-    variableModeOverrideCollection(field) !== undefined
-  )
 }
 
 export function recordInstanceOverride(
@@ -578,24 +531,18 @@ export function recordInstanceOverride(
   const instance = findInstanceAncestor(graph, nodeId)
   if (!instance) return
 
-  const recorded = (field: string) =>
-    variableModeOverrideCollection(field) === undefined
-      ? hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
-      : getInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field) ===
-        editedOverrideValue(field)
-  const edited = [...fields]
-  const added = edited.filter((field) => overridable(field) && !recorded(field))
-  const unpicked = unpickedVariableModes(graph, instance, nodeId, edited)
-  if (added.length === 0 && unpicked.length === 0) return
+  const relevant = [...fields].filter((field) =>
+    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
+  )
+
+  const added = relevant.filter(
+    (field) => !hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+  )
+  if (added.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
   // puts it back on cancel.
   const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
-  for (const field of unpicked) {
-    deleteInstanceOverride(overrides, instance.id, nodeId, field)
-  }
-  for (const field of added) {
-    setInstanceOverride(overrides, instance.id, nodeId, field, editedOverrideValue(field))
-  }
+  for (const field of added) setInstanceOverride(overrides, instance.id, nodeId, field)
   graph.updateNode(instance.id, { instanceOverrides: overrides })
 }

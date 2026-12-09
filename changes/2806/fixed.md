@@ -1,1 +1,1 @@
-- A swapped instance takes the replacement component's variable modes instead of keeping the replaced component's, both in `.fig` import and when swapped in the editor (#2806).
+- `.fig` import gives an instance swapped by an outer instance the replacement component's variable modes instead of the replaced component's (#2806).
