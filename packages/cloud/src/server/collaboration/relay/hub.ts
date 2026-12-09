@@ -10,7 +10,7 @@ import { COLLAB_ACTIONS, MAX_COLLAB_MESSAGE_BYTES, RELAY_SERVER_PEER } from '@op
 import { DEADLINE_MS, SECOND_MS } from '@open-pencil/std/timing'
 
 import { createAgentToolCalls, mayHostTools, toolRequest } from './agent-tools'
-import type { RelayAuthorization } from './authorize'
+import { ticketIds, type RelayAuthorization } from './authorize'
 import { stampAwareness } from './awareness'
 import { compactionDue } from './compaction'
 import {
@@ -21,9 +21,10 @@ import {
   type RelayRoomFrame,
   type RelaySocket
 } from './connection'
+import { admitsFormat, resumeFormat } from './format'
 import { beginRoomLoad, RoomLoadRefusedError } from './loads'
 import { openRoomLog } from './log'
-import type { CollaborationRelayOptions, RelayErrorIds } from './options'
+import type { CollaborationRelayOptions } from './options'
 import type { RelayPeerState } from './resume'
 import {
   answerAsServer,
@@ -49,11 +50,6 @@ const COMPACTION_ANSWER_MS = 30 * SECOND_MS
 const NOTHING_HELD = new Uint8Array([0])
 
 export type { RelayConnection, RelaySocket } from './connection'
-
-/** A verified ticket's document, and its person when they signed in rather than came as a guest. */
-function ticketIds({ documentId, principal }: RelayAuthorization): RelayErrorIds {
-  return principal.kind === 'user' ? { documentId, userId: principal.userId } : { documentId }
-}
 
 /** Messages a viewer may send; their document writes never leave the relay. */
 const VIEWER_ACTIONS = new Set<string>([COLLAB_ACTIONS.syncStep1, COLLAB_ACTIONS.awareness])
@@ -391,8 +387,9 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       return null
     }
     const capacity = Math.min(limit ?? Number.POSITIVE_INFINITY, options.maximumConnectionsPerRoom)
-    if (room.peers.size >= capacity) {
-      socket.close(RELAY_CLOSE.roomFull, 'Collaboration room is full')
+    const full = room.peers.size >= capacity
+    if (full) socket.close(RELAY_CLOSE.roomFull, 'Collaboration room is full')
+    if (full || !admitsFormat(room, socket, authorization)) {
       if (room.peers.size === 0) await leaveRoom(room)
       return null
     }
@@ -470,7 +467,10 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     maximumUpdateBytes: maximumRoomBytes,
     authTimeoutMs,
     admit,
-    refreshed: remember,
+    refreshed(peer) {
+      const room = rooms.get(peer.authorization.roomId)
+      if (!room || admitsFormat(room, peer.socket, peer.authorization)) remember(peer)
+    },
     deliver,
     depart,
     report: (message, error, authorization) => {
@@ -505,6 +505,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
         presenceClients: new Set(saved.presenceClients),
         toolHost: saved.toolHost && mayHostTools({ authorization })
       }
+      resumeFormat(room, authorization)
       room.peers.set(peer.id, peer)
       const connection = openRelayConnection(socket, peer, connectionRelay)
       // After the runtime holds the connection, which its socket's close reports to.

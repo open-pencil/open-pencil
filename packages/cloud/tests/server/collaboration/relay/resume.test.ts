@@ -186,6 +186,7 @@ describe('resuming collaboration peers', () => {
         documentId,
         roomEpoch: 0,
         permission: 'edit',
+        treeFormat: 0,
         principal: user('alice'),
         expiresAt: Date.now() - 1
       },
@@ -220,6 +221,7 @@ describe('resuming collaboration peers', () => {
         documentId,
         roomEpoch: 0,
         permission: 'edit',
+        treeFormat: 0,
         principal: user('alice'),
         expiresAt: Date.now() + 500
       },
