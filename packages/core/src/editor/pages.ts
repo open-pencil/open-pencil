@@ -1,5 +1,9 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { instanceMainComponent, keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
+import {
+  instanceMainComponent,
+  keepUsedMainComponents,
+  repairDoubledCopies
+} from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -123,6 +127,26 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return populationWorkerInstance
   }
 
+  // Pages checked for instances holding a layer's copy twice, per document.
+  const repairedPages = new WeakMap<SceneGraph, Set<string>>()
+
+  /**
+   * Removes the extra copies a document can hold when an instance has two of one layer, once per
+   * page: the document cannot be saved with them. The repair is a change to save, not an edit to
+   * undo.
+   */
+  function repairPage(pageId: string): void {
+    const graph = ctx.graph
+    let repaired = repairedPages.get(graph)
+    if (!repaired) {
+      repaired = new Set()
+      repairedPages.set(graph, repaired)
+    }
+    if (repaired.has(pageId)) return
+    repaired.add(pageId)
+    graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))
+  }
+
   /** `switchGeneration` is null for a lookup, which no page switch can supersede. */
   async function populatePage(
     pageId: string,
@@ -131,7 +155,10 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   ): Promise<boolean | null> {
     throwIfAborted(signal)
     // A page the reader has loaded, or one made here, has nothing to load.
-    if (!isReaderPagePending(ctx.graph, pageId)) return false
+    if (!isReaderPagePending(ctx.graph, pageId)) {
+      repairPage(pageId)
+      return false
+    }
     const worker = populationWorker()
     const workerGeneration = populationWorkerGeneration
     const workerResult = worker ? await worker.populate(pageId, signal) : null
@@ -142,13 +169,15 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     ) {
       return null
     }
-    if (workerResult !== null) return workerResult
-    worker?.terminate()
-    populationWorkerInstance = undefined
-    if (isReaderPagePending(ctx.graph, pageId)) {
-      return recoverReaderPage(ctx.graph, pageId)
+    if (workerResult === null) {
+      worker?.terminate()
+      populationWorkerInstance = undefined
     }
-    return false
+    const populated =
+      workerResult ??
+      (isReaderPagePending(ctx.graph, pageId) && recoverReaderPage(ctx.graph, pageId))
+    repairPage(pageId)
+    return populated
   }
 
   /** Loads the fonts the layers under `rootIds` use, with fallbacks for their scripts. */

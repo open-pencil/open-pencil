@@ -201,7 +201,7 @@
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "unplugin-vue": "^8.0.1",
-    "vue-tsc": "3.3.11",
+    "vue-tsc": "3.4.1",
     "wrangler": "4.149.0",
     "y-protocols": "^1.0.7"
   },

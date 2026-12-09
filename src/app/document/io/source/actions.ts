@@ -134,6 +134,7 @@ export function createDocumentSourceActions({
   const recovery = createDocumentRecovery({
     state,
     version: changes.revision,
+    layoutVersion: changes.layoutRevision,
     isEnabled: () => recoveryEnabled.value,
     buildFigFile: buildRecoveryFigFile,
     buildCover: createRecoveryCover(editor, () => {

@@ -7,42 +7,9 @@ import { createEditor } from '@open-pencil/core'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import { createDocumentRecovery } from '@/app/document/recovery/controller'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
-import type { RecoverySnapshotInput, RecoveryStore } from '@/app/document/recovery/types'
+import type { RecoveryStore } from '@/app/document/recovery/types'
 
-/** Lets promises and Vue's watchers run, without any timer. */
-async function settle() {
-  for (let step = 0; step < 20; step++) await Promise.resolve()
-}
-
-function deferredWriteStore() {
-  const memory = createMemoryRecoveryStore()
-  let release: (() => void) | null = null
-  const store: RecoveryStore = {
-    ...memory,
-    async write(input: RecoverySnapshotInput) {
-      await new Promise<void>((resolve) => {
-        release = resolve
-      })
-      return memory.write(input)
-    }
-  }
-  return { store, release: () => release?.() }
-}
-
-function deferredRemoveStore() {
-  const memory = createMemoryRecoveryStore()
-  let release: (() => void) | null = null
-  const store: RecoveryStore = {
-    ...memory,
-    async remove(id: string) {
-      await new Promise<void>((resolve) => {
-        release = resolve
-      })
-      await memory.remove(id)
-    }
-  }
-  return { store, release: () => release?.() }
-}
+import { deferredRemoveStore, deferredWriteStore, settle } from '#tests/helpers/recovery/controller'
 
 /** Snapshots built by default hold the version they were built at, to show which one was kept. */
 function setup(

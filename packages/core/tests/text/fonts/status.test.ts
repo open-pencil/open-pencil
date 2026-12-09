@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
+import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
+
 import {
   DocumentFontUses,
   FontManager,
   documentFontStatus,
   UnsupportedFontFormatError
 } from '@open-pencil/core/text'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -279,5 +281,208 @@ describe('DocumentFontUses', () => {
     graph.deleteNode(frame.id)
     uses.remove(frame.id)
     expect(uses.status(manager).faces).toEqual([])
+  })
+})
+
+async function withDefaultFont(): Promise<FontManager> {
+  const manager = new FontManager()
+  await manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
+  return manager
+}
+
+describe('text drawn from its saved glyphs', () => {
+  test('reports a missing face whose texts all draw saved glyphs apart from a substitution', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    const node = graph.createNode('TEXT', pageId(graph), {
+      name: 'Saved label',
+      text: 'Hello',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 400,
+      derivedTextGlyphs: savedGlyphs('Hello')
+    })
+
+    expect(documentFontStatus(graph, pageId(graph), manager)).toEqual({
+      faithful: false,
+      faces: [expect.objectContaining({ family: 'Acme Condensed', status: 'saved-glyphs' })],
+      issues: [
+        {
+          family: 'Acme Condensed',
+          style: 'Regular',
+          name: 'Regular',
+          status: 'saved-glyphs',
+          source: null,
+          substituteFamily: 'Inter',
+          reason: null,
+          nodeIds: [node.id],
+          nodeNames: ['Saved label']
+        }
+      ]
+    })
+  })
+
+  test('keeps a face substituted while any of its texts lays out in the substitute', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Saved',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 400,
+      derivedTextGlyphs: savedGlyphs('Saved')
+    })
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Typed',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 400
+    })
+
+    const [issue] = documentFontStatus(graph, pageId(graph), manager).issues
+    expect(issue).toMatchObject({ status: 'substituted', substituteFamily: 'Inter' })
+    expect(issue.nodeIds).toHaveLength(2)
+  })
+
+  test('keeps a face substituted when its family draws the text live', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    await manager.markLoaded('Acme Condensed', 'Regular', new ArrayBuffer(8), 'local')
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Bold',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 700,
+      derivedTextGlyphs: savedGlyphs('Bold')
+    })
+
+    expect(documentFontStatus(graph, pageId(graph), manager).issues).toEqual([
+      expect.objectContaining({
+        style: 'Bold',
+        status: 'substituted',
+        substituteFamily: 'Acme Condensed'
+      })
+    ])
+  })
+
+  const solidFill: Fill = {
+    type: 'SOLID',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true
+  }
+  const imageFill: Fill = {
+    type: 'IMAGE',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true
+  }
+
+  async function missingBoldStatus(fills: Fill[], onPath: boolean) {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    await manager.markLoaded('Acme Condensed', 'Regular', new ArrayBuffer(8), 'local')
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Bold',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 700,
+      fills,
+      derivedTextGlyphs: savedGlyphs('Bold'),
+      textPathData: onPath
+        ? {
+            network: { vertices: [], segments: [], regions: [] },
+            normalizedSize: { x: 1, y: 1 },
+            tValue: 0,
+            forward: true
+          }
+        : null
+    })
+    return documentFontStatus(graph, pageId(graph), manager).issues.map((issue) => [
+      issue.style,
+      issue.status
+    ])
+  }
+
+  test('reports a missing style of a loaded family as saved glyphs on path text', async () => {
+    expect(await missingBoldStatus([solidFill], true)).toEqual([['Bold', 'saved-glyphs']])
+  })
+
+  test('reports image-filled path text as saved glyphs, which it draws for every fill', async () => {
+    expect(await missingBoldStatus([imageFill], true)).toEqual([['Bold', 'saved-glyphs']])
+  })
+
+  test('keeps image-filled text off a path substituted, as its image lays out live', async () => {
+    expect(await missingBoldStatus([imageFill], false)).toEqual([['Bold', 'substituted']])
+  })
+
+  test('reports every face of a text drawn from saved glyphs, the loaded family too', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    await manager.markLoaded('Example Sans', 'Regular', new ArrayBuffer(8), 'local')
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Bold and condensed',
+      fontFamily: 'Example Sans',
+      fontWeight: 700,
+      styleRuns: [{ start: 9, length: 9, style: { fontFamily: 'Acme Condensed' } }],
+      derivedTextGlyphs: savedGlyphs('Bold and condensed')
+    })
+
+    const issues = documentFontStatus(graph, pageId(graph), manager).issues
+    expect(issues.map((issue) => [issue.family, issue.style, issue.status])).toEqual([
+      ['Acme Condensed', 'Bold', 'saved-glyphs'],
+      ['Example Sans', 'Bold', 'saved-glyphs']
+    ])
+  })
+
+  test('reports no substitute for saved text when even the default font is missing', () => {
+    const graph = new SceneGraph()
+    graph.createNode('TEXT', pageId(graph), {
+      text: 'Hello',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 400,
+      derivedTextGlyphs: savedGlyphs('Hello')
+    })
+
+    expect(documentFontStatus(graph, pageId(graph), new FontManager()).issues).toEqual([
+      expect.objectContaining({ status: 'saved-glyphs', substituteFamily: null })
+    ])
+  })
+
+  test('turns substituted once an edit drops the saved glyphs, and back on undo', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    const glyphs = savedGlyphs('Hello')
+    const node = graph.createNode('TEXT', pageId(graph), {
+      text: 'Hello',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 400,
+      derivedTextGlyphs: glyphs
+    })
+    const uses = new DocumentFontUses(graph, pageId(graph))
+    const statuses = () => uses.status(manager).issues.map((issue) => issue.status)
+    expect(statuses()).toEqual(['saved-glyphs'])
+
+    graph.updateNode(node.id, { text: 'Hello!' })
+    uses.update(node.id)
+    expect(graph.getNode(node.id)?.derivedTextGlyphs).toBeNull()
+    expect(statuses()).toEqual(['substituted'])
+
+    graph.updateNode(node.id, { text: 'Hello', derivedTextGlyphs: glyphs })
+    uses.update(node.id)
+    expect(statuses()).toEqual(['saved-glyphs'])
+  })
+
+  test('counts the text open for editing as laid out in the substitute', async () => {
+    const graph = new SceneGraph()
+    const manager = await withDefaultFont()
+    const node = graph.createNode('TEXT', pageId(graph), {
+      text: 'Hello',
+      fontFamily: 'Acme Condensed',
+      fontWeight: 400,
+      derivedTextGlyphs: savedGlyphs('Hello')
+    })
+    const uses = new DocumentFontUses(graph, pageId(graph))
+    const statuses = (editingTextId: string | null) =>
+      uses.status(manager, 'en', editingTextId).issues.map((issue) => issue.status)
+
+    expect(statuses(node.id)).toEqual(['substituted'])
+    expect(statuses('another-text')).toEqual(['saved-glyphs'])
+    expect(statuses(null)).toEqual(['saved-glyphs'])
   })
 })

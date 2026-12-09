@@ -127,6 +127,7 @@
   "toolDetails": "Подробности вызова инструмента",
   "webSearchSources": "Источники",
   "webSearchNothingFound": "Поиск ничего не нашёл.",
+  "stockPhotoResults": "Фото",
   "toolSteps": "Предыдущие шаги: {count}",
   "toolStepsFailed": "с ошибкой: {count}",
   "showNodeOnCanvas": "Показать {name} на холсте",

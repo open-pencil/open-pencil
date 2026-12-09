@@ -6,7 +6,8 @@ export const fr: LandingMessages = {
     lede: 'Un éditeur de design open source qui ouvre vos fichiers Figma, tourne sur votre machine et vous laisse, vous ou votre agent AI, piloter chaque calque.',
     open: 'Faire la visite',
     download: 'Télécharger',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Produit du jour sur Product Hunt'
   },
   connect: {
     title: 'Designez depuis Claude, ChatGPT ou votre agent de code',

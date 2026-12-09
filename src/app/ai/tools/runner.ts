@@ -60,6 +60,16 @@ export interface EditorToolCall {
   isLive?: () => boolean
 }
 
+/**
+ * The layer a slow edit works on, such as the one an image is generated into, which pulses on
+ * the canvas until the call ends. Quick edits end within a frame, so they get none.
+ */
+function workingLayerId(call: EditorToolCall): string | undefined {
+  const { figma, def, args } = call
+  if (def.execution.kind !== 'async' || !toolChangesDocument(def)) return undefined
+  return typeof args.id === 'string' && figma.getNodeById(args.id) ? args.id : undefined
+}
+
 export const STOPPED_BEFORE_CALL = 'Stopped before this call ran; nothing was changed.'
 
 /**
@@ -198,6 +208,7 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
   const release = await acquireDocumentEdit(store, call.signal)
   // Whatever fails from here, the lock and the reply's count of running tools are released.
   let began = false
+  let working: string | undefined
   try {
     call.signal?.throwIfAborted()
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
@@ -206,9 +217,12 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
       reply.run.beginTool()
       began = true
     }
+    working = workingLayerId(call)
+    if (working) store.aiMarkActive([working])
     return await editAndRecord(call, reply, release)
   } finally {
     release()
     if (began) reply?.run.endTool()
+    if (working) store.aiClearActive([working])
   }
 }

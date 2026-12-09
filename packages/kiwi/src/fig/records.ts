@@ -244,6 +244,7 @@ export interface NodeChange {
   stackCounterAlign?: string
   stackJustify?: string
   stackCounterAlignItems?: string
+  stackCounterAlignContent?: string
   stackPrimaryAlignItems?: string
   stackPrimarySizing?: 'FIXED' | 'RESIZE_TO_FIT' | 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
   stackCounterSizing?: 'FIXED' | 'RESIZE_TO_FIT' | 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
@@ -255,6 +256,8 @@ export interface NodeChange {
   stackChildAlignSelf?: string
   stackCounterSpacing?: number
   stackLayoutVersion?: number
+  stackReverseZIndex?: boolean
+  bordersTakeSpace?: boolean
   minSize?: { value?: Vector }
   maxSize?: { value?: Vector }
   targetAspectRatio?: { value?: Vector }

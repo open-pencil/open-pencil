@@ -120,7 +120,10 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
   return graph.getChildren(owner.id).filter((child) => child.type === 'COMPONENT')
 }
 
-export interface StateStylesOptions extends Pick<SceneGraphToDesignOptions, 'vectorElement'> {
+export interface StateStylesOptions extends Pick<
+  SceneGraphToDesignOptions,
+  'vectorElement' | 'ownStackingContexts' | 'plainShadowLayers'
+> {
   /**
    * Draws only the variants shown while this condition holds, as though it always did: an
    * overlay's content, which shows only while open.

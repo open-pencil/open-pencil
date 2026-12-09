@@ -337,3 +337,24 @@ test('a page shown before the editor had a canvas is laid out once its first can
   renderer.destroy()
   editor.dispose()
 })
+
+test('opening a page removes the second copy an instance holds of one layer, outside undo', async () => {
+  const graph = new SceneGraph()
+  const components = expectDefined(graph.getPages()[0], 'components page')
+  const screens = graph.addPage('Screens')
+  const brand = graph.createNode('COMPONENT', components.id, { name: 'Brand' })
+  const icon = graph.createNode('RECTANGLE', brand.id, { name: 'Brand icon' })
+  graph.createNode('TEXT', brand.id, { name: 'Brand name', text: 'Brand' })
+  const instance = expectDefined(graph.createInstance(brand.id, screens.id), 'instance')
+  const copies = [...instance.childIds]
+  graph.createNode('RECTANGLE', instance.id, { name: 'Brand icon', componentId: icon.id })
+  await initCodec()
+  await expect(exportFigFile(graph)).rejects.toThrow('Ambiguous instance geometry address')
+
+  const editor = createEditor({ graph, skipInitialGraphSetup: true })
+  await editor.switchPage(screens.id)
+
+  expect(instance.childIds).toEqual(copies)
+  expect(editor.undo.peekUndo()).toBeUndefined()
+  expect((await exportFigFile(graph)).byteLength).toBeGreaterThan(0)
+})
