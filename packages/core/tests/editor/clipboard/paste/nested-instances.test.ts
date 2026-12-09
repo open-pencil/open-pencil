@@ -36,6 +36,34 @@ test('a nested instance copied without its instance keeps what that instance ove
   expect(hasLayerOverride(graph, pastedDot, 'opacity')).toBe(true)
 })
 
+test('a nested instance copied without its instance keeps those overrides in the Figma clipboard', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const dot = graph.createNode('ELLIPSE', badge.id, { name: 'Dot', opacity: 1 })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', x: 200 })
+  const nested = expectDefined(graph.createInstance(badge.id, card.id, { name: 'Badge' }))
+  const instance = expectDefined(graph.createInstance(card.id, page, { y: 200 }))
+  const copyId = instanceLayerId(instance.id, [nested.id])
+  const dotCopy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id, dot.id])))
+  graph.updateNode(dotCopy.id, { opacity: 0.4 })
+  recordInstanceOverride(graph, dotCopy.id, ['opacity'])
+
+  editor.select([copyId])
+  const { html, snapshot } = await editor.prepareCopy()
+  editor.select([page])
+  await editor.pasteFromHTML(html)
+  const pasted = expectDefined(graph.getNode(expectDefined([...editor.state.selectedIds][0])))
+
+  const pastedDot = expectDefined(graph.getChildren(pasted.id)[0])
+  expect(pasted.type).toBe('INSTANCE')
+  expect(pastedDot.opacity).toBeCloseTo(0.4)
+  expect(hasLayerOverride(graph, pastedDot, 'opacity')).toBe(true)
+  // Paste from the snapshot still finds the layers under the ids they were copied with.
+  expect(expectDefined(snapshot).nodes[0].id).toBe(copyId)
+})
+
 test('an instance pasted before the component it shows names the pasted component', async () => {
   const editor = createEditor()
   const { graph } = editor
