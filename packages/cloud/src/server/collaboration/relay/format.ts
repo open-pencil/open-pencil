@@ -9,13 +9,26 @@ import type { Room } from './room'
  * joined converted the room to its format, so editors from older builds would write the old one
  * back: they are closed, to connect again with tickets that now only view.
  */
-export function raiseFormat(room: Room, format: number) {
+function raiseFormat(room: Room, format: number) {
   if (format <= room.format) return
   room.format = format
   for (const other of room.peers.values()) {
     if (belowFormat(room, other.authorization))
       other.socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
   }
+}
+
+/**
+ * Raises the room to the newest format the document records an editor's ticket for, which may be
+ * newer than every editor in the room when that ticket's editor has not joined yet. A room is held
+ * to it as its document loads and as each peer joins, so an older build's earlier ticket no longer
+ * edits.
+ */
+export async function holdToRecordedFormat(
+  room: Room,
+  recorded: ((documentId: string) => Promise<number>) | undefined
+) {
+  raiseFormat(room, (await recorded?.(room.identity.documentId)) ?? 0)
 }
 
 /** Whether an editor's build records the document in a format older than the room's. */

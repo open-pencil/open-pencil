@@ -21,7 +21,7 @@ import {
   type RelayRoomFrame,
   type RelaySocket
 } from './connection'
-import { admitsFormat, mayWrite, raiseFormat, resumeFormat } from './format'
+import { admitsFormat, holdToRecordedFormat, mayWrite, resumeFormat } from './format'
 import { beginRoomLoad, RoomLoadRefusedError } from './loads'
 import { openRoomLog } from './log'
 import type { CollaborationRelayOptions } from './options'
@@ -137,10 +137,9 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     const loaded = async () => {
       const marked = await beginRoomLoad(options.loads, room.id)
       try {
-        // The newest format an editor's ticket named, which a room opened or resumed is held to
-        // before anything written reaches it; a wake for presence alone reads neither.
-        const floor = (await options.currentRoomFormat?.(room.identity.documentId)) ?? 0
-        return { ...(await openRoomLog(options.store, room.identity, logLimits)), marked, floor }
+        // Before anything written reaches a room opened or resumed; presence alone reads neither.
+        await holdToRecordedFormat(room, options.currentRoomFormat)
+        return { ...(await openRoomLog(options.store, room.identity, logLimits)), marked }
       } catch (error) {
         // The relay outlived this load, so it does not count toward refusing the room.
         if (marked) {
@@ -152,8 +151,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       }
     }
     room.loading ??= loaded().then(
-      ({ state, log, marked, floor }) => {
-        raiseFormat(room, floor)
+      ({ state, log, marked }) => {
         const content: RoomContent = {
           state,
           loadMark: marked ? 'unheld' : null,
@@ -383,6 +381,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       room = await openRoom(authorization)
       limit = await options.maximumParticipants?.(authorization.documentId)
       epoch = await options.currentRoomEpoch?.(authorization.documentId)
+      await holdToRecordedFormat(room, options.currentRoomFormat)
     } while (rooms.get(room.id) !== room)
     const capacity = Math.min(limit ?? Number.POSITIVE_INFINITY, options.maximumConnectionsPerRoom)
     const restored = epoch != null && authorization.roomEpoch < epoch
