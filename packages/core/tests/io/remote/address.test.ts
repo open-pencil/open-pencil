@@ -16,6 +16,11 @@ describe('parseWebAddress', () => {
   test('refuses other schemes and text that is no address', () => {
     expect(parseWebAddress('mailto:someone@example.com')).toBeNull()
     expect(parseWebAddress('file:///etc/hosts')).toBeNull()
+    expect(parseWebAddress('javascript:alert(1)')).toBeNull()
     expect(parseWebAddress('   ')).toBeNull()
+  })
+
+  test('refuses an address with a user name or password, which fetch would refuse', () => {
+    expect(parseWebAddress('https://user:secret@example.com')).toBeNull()
   })
 })
