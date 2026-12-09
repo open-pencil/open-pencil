@@ -1,21 +1,16 @@
-import { deflateSync } from 'fflate'
-
 import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer, writeFigArchive } from '@open-pencil/fig'
+import { parseFigBuffer } from '@open-pencil/fig'
 import {
   derivedSymbolDataOf,
   type DerivedSymbolOverride
 } from '@open-pencil/fig/instance-overrides'
-import {
-  getCompiledSchema,
-  getSchemaBytes,
-  initCodec,
-  type NodeChange
-} from '@open-pencil/kiwi/fig/codec'
+import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { computeAllLayouts } from '#core/layout'
+
+import { encodeArchive } from './archive'
 
 export interface SavedBounds {
   x?: number
@@ -120,22 +115,7 @@ export async function archiveWithSavedLayout(
       saveInstanceLayout(records, record, saved)
     }
   }
-  const kiwi = getCompiledSchema().encodeMessage({
-    type: 'NODE_CHANGES',
-    sessionID: 0,
-    ackID: 0,
-    nodeChanges: records
-  })
-  const thumbnail = parsed.thumbnailPNG
-  if (!thumbnail) {
-    throw new Error('Missing thumbnail')
-  }
-  return writeFigArchive({
-    schemaDeflated: deflateSync(getSchemaBytes()),
-    kiwiData: kiwi,
-    thumbnailPNG: thumbnail,
-    metaJSON: parsed.metaJSON ?? '{}'
-  })
+  return encodeArchive(parsed)
 }
 
 export async function openLaidOut(bytes: Uint8Array): Promise<SceneGraph> {

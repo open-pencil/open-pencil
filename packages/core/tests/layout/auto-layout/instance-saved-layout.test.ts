@@ -156,25 +156,31 @@ describe('an instance opened from a .fig file keeps the layout Figma saved for i
   test('gives the saved layout back once the edit that resized a layer is undone', async () => {
     const { graph, placed, shape } = await openSavedBar(SAVED_ONLY_PIN_X)
     const editor = createEditor({ graph })
-    editor.updateNodeWithUndo(placed.id, { itemSpacing: 20 })
-    expect(shape()).toEqual([60, 130, 110])
-    editor.undoAction()
-    expect(shape()).toEqual([50, 140, SAVED_ONLY_PIN_X])
-    editor.runLayoutForNode(placed.id)
-    expect(shape()).toEqual([50, 140, SAVED_ONLY_PIN_X])
-    editor.dispose()
+    try {
+      editor.updateNodeWithUndo(placed.id, { itemSpacing: 20 })
+      expect(shape()).toEqual([60, 130, 110])
+      editor.undoAction()
+      expect(shape()).toEqual([50, 140, SAVED_ONLY_PIN_X])
+      editor.runLayoutForNode(placed.id)
+      expect(shape()).toEqual([50, 140, SAVED_ONLY_PIN_X])
+    } finally {
+      editor.dispose()
+    }
   })
 
   test('gives the saved layout back once a preview that resized a layer is cancelled', async () => {
     const { graph, placed, shape } = await openSavedBar(SAVED_ONLY_PIN_X)
     const editor = createEditor({ graph })
-    const preview = editor.beginNodePreview('Gap')
-    preview.update(placed.id, { itemSpacing: 20 })
-    expect(shape()).toEqual([60, 130, 110])
-    preview.cancel()
-    editor.runLayoutForNode(placed.id)
-    expect(shape()).toEqual([50, 140, SAVED_ONLY_PIN_X])
-    editor.dispose()
+    try {
+      const preview = editor.beginNodePreview('Gap')
+      preview.update(placed.id, { itemSpacing: 20 })
+      expect(shape()).toEqual([60, 130, 110])
+      preview.cancel()
+      editor.runLayoutForNode(placed.id)
+      expect(shape()).toEqual([50, 140, SAVED_ONLY_PIN_X])
+    } finally {
+      editor.dispose()
+    }
   })
 
   test('lays out a pinned layer once its constraints resize it', async () => {
