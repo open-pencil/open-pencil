@@ -8,6 +8,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import {
   createMCPToolSource,
   mcpModelOutput,
+  MCPToolError,
   mcpToolName,
   type MCPToolConnector,
   type MCPToolSession
@@ -218,6 +219,21 @@ describe('createMCPToolSource', () => {
       tool.execute({}, { toolCallId: 'unasked', messages: [], context: {} })
     ).rejects.toThrow('cannot confirm')
     expect(fake.calls).toEqual([])
+  })
+
+  test('reports a call the server fails with its reason, for the model and the person', async () => {
+    const connect: MCPToolConnector = async () => ({
+      listTools: async () => [SEARCH_TOOL],
+      callTool: async () => {
+        throw new Error('Rate limit reached')
+      },
+      close: async () => undefined
+    })
+    const source = createMCPToolSource(() => [mcpConnection('linear')], connect)
+    const run = await allowAndRun(await source.tools(), 'mcp__linear__search', {}, 'limited')
+    const failed = run()
+    await expect(failed).rejects.toBeInstanceOf(MCPToolError)
+    await expect(failed).rejects.toThrow('Rate limit reached')
   })
 
   test('stops waiting for a server once the reply is stopped', async () => {

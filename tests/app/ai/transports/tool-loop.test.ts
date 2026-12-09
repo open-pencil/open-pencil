@@ -5,6 +5,7 @@ import { dynamicTool, jsonSchema, readUIMessageStream, simulateReadableStream } 
 import type { ToolSet, UIMessage } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import * as v from 'valibot'
+import { ref } from 'vue'
 
 import type { AIProviderID } from '@open-pencil/core/constants'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
@@ -507,7 +508,8 @@ async function allowOutsideCall(
           : part
       )
     }
-    const finished = await reply([request, answered], answered)
+    // Chat keeps its messages in a deep `ref`, so the answered call reaches the agent as a proxy.
+    const finished = await reply(ref([request, answered]).value, answered)
     return { call: finished.parts.find((part) => part.type === 'dynamic-tool'), model }
   } finally {
     store.dispose()
@@ -557,6 +559,8 @@ test('an allowed MCP call is refused once its connection changed, though the age
     }
   )
   expect(call?.state).toBe('output-error')
+  // The person and the model read why, not a provider failure.
+  expect(call?.state === 'output-error' && call.errorText).toContain('cannot confirm')
   expect(fake.calls).toEqual([])
 })
 

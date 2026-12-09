@@ -4,6 +4,7 @@ import type { JSONSchema7, JSONValue, ModelMessage, ToolResultPart, ToolSet } fr
 import { compact, isEqual } from 'es-toolkit'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
+import { errorMessage } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
@@ -134,6 +135,14 @@ export function mcpModelOutput(result: CallToolResult): ToolResultPart['output']
   return { type: 'content', value }
 }
 
+/**
+ * A call to an outside tool that did not go through, whose message the model and the person read
+ * as the call's result; the reply goes on.
+ */
+export class MCPToolError extends Error {
+  override name = 'MCPToolError'
+}
+
 /** What a waiting call was asked for: the connection and that server's own name for the tool. */
 type AskedCall = { connection: MCPConnection; tool: string }
 
@@ -185,11 +194,19 @@ export function mcpTools(
         const shown = askedFor.get(toolCallId)
         askedFor.delete(toolCallId)
         if (!shown || !isEqual(shown, asked)) {
-          throw new Error(
+          throw new MCPToolError(
             `OpenPencil cannot confirm that ${name} on the ${connection.name} connection is what this call was allowed for, as the connection or its tools changed since or OpenPencil restarted, so the call was not sent. Call the tool again to ask the person.`
           )
         }
-        return session.callTool(tool.name, input, abortSignal)
+        try {
+          return await session.callTool(tool.name, input, abortSignal)
+        } catch (error) {
+          if (abortSignal?.aborted) throw error
+          throw new MCPToolError(
+            `${connection.name} did not answer the call to ${tool.name}: ${errorMessage(error)}`,
+            { cause: error }
+          )
+        }
       },
       toModelOutput: ({ output }) => mcpModelOutput(output as CallToolResult)
     })

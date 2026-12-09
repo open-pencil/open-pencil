@@ -25,6 +25,11 @@ function rawDeep<T>(value: T): T {
   return raw
 }
 
+/** `messages` as plain data, which the model's request copies, as it cannot copy a proxy. */
+export function plainMessages(messages: readonly UIMessage[]): UIMessage[] {
+  return messages.map(rawDeep)
+}
+
 export function snapshotMessages(messages: UIMessage[]): ConversationMessage[] {
   return messages.map((message) => {
     const text = message.parts

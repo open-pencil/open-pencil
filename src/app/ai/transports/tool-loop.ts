@@ -1,5 +1,11 @@
 import { useEventListener } from '@vueuse/core'
-import { createUIMessageStream, DirectChatTransport, stepCountIs, ToolLoopAgent } from 'ai'
+import {
+  createUIMessageStream,
+  DirectChatTransport,
+  InvalidToolInputError,
+  stepCountIs,
+  ToolLoopAgent
+} from 'ai'
 import type { ChatTransport, LanguageModel, ToolExecutionOptions, ToolSet, UIMessage } from 'ai'
 import { toMerged } from 'es-toolkit'
 
@@ -9,6 +15,7 @@ import type { ContextLimits } from '@/app/ai/chat/compaction/limits'
 import { messagesSinceCompaction } from '@/app/ai/chat/compaction/marker'
 import { createStepCompaction } from '@/app/ai/chat/compaction/steps'
 import { resumableTransport } from '@/app/ai/chat/history/continuation'
+import { plainMessages } from '@/app/ai/chat/history/messages'
 import type { ReplyUsage } from '@/app/ai/chat/metadata'
 import { maxAgentSteps } from '@/app/ai/chat/preferences'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
@@ -35,6 +42,7 @@ import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { recordModelStepCompleted } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { getActiveEditorStore } from '@/app/editor/active-store'
+import { MCPToolError } from '@/app/integrations/mcp/tools'
 
 type EditorStore = ReturnType<typeof getActiveEditorStore>
 
@@ -205,6 +213,10 @@ export function createToolLoopTransport({
   })
 
   function handleError(error: unknown): string {
+    // A tool call that failed is the call's result, which the model reads; the reply goes on.
+    if (error instanceof MCPToolError || InvalidToolInputError.isInstance(error)) {
+      return error.message
+    }
     preview.clear()
     endRun(store, run)
     recording?.fail(error)
@@ -232,8 +244,9 @@ export function createToolLoopTransport({
   return resumableTransport({
     reconnectToStream: (options) => transport.reconnectToStream(options),
     async sendMessages(sent) {
-      // A compacted conversation reaches the model as its summary and what followed it.
-      const options = { ...sent, messages: messagesSinceCompaction(sent.messages) }
+      // A compacted conversation reaches the model as its summary and what followed it. The chat
+      // keeps its messages reactive, and the agent copies an allowed call's input to run it.
+      const options = { ...sent, messages: messagesSinceCompaction(plainMessages(sent.messages)) }
       // The run starts as the message is sent, so a Stop before the model is reached ends it.
       const started = startRun(store, maxAgentSteps.value, effectiveModelID)
       run = started
