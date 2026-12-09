@@ -948,13 +948,14 @@ export class SceneGraph {
   renameNodes(renames: ReadonlyMap<string, string>): void {
     const plan = this.planRenames(renames)
     if (!plan) return
+    // The bookkeeping finishes before the batch publishes events, which a listener can fail.
     this.emitter.batch(() => {
       this.removeRenamed(plan)
       this.moveRenamed(plan)
       this.addRenamed(plan)
+      Instances.renameKeptOverrides(this, plan.sources)
+      for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
     })
-    Instances.renameKeptOverrides(this, plan.sources)
-    for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
   }
 
   /** What `renameNodes` changes, read before anything changes, or undefined when nothing does. */
