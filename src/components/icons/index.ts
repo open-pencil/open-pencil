@@ -3,6 +3,7 @@ import IconCircle from '~icons/lucide/circle'
 import IconColumns from '~icons/lucide/columns-3'
 import IconComponentSet from '~icons/lucide/component'
 import IconComponent from '~icons/lucide/diamond'
+import IconEraser from '~icons/lucide/eraser'
 import IconSpec from '~icons/lucide/file-text'
 import IconFrame from '~icons/lucide/frame'
 import IconGrid from '~icons/lucide/grid-3x3'
@@ -13,6 +14,7 @@ import IconSection from '~icons/lucide/layout-grid'
 import IconMessageCircle from '~icons/lucide/message-circle'
 import IconMinus from '~icons/lucide/minus'
 import IconMousePointer from '~icons/lucide/mouse-pointer'
+import IconPaintBucket from '~icons/lucide/paint-bucket'
 import IconPenTool from '~icons/lucide/pen-tool'
 import IconPencil from '~icons/lucide/pencil'
 import IconPipette from '~icons/lucide/pipette'
@@ -60,7 +62,10 @@ export const toolIcons: Record<Tool, Component> = {
   COMMENT: IconMessageCircle,
   EYEDROPPER: IconPipette,
   SCALE: IconScaling,
-  ZOOM: IconZoomIn
+  ZOOM: IconZoomIn,
+  PIXEL_PENCIL: IconPencil,
+  PIXEL_ERASER: IconEraser,
+  PIXEL_FILL: IconPaintBucket
 }
 
 export const NODE_ICONS: Partial<Record<string, typeof IconSquare>> = {

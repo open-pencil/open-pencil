@@ -58,6 +58,7 @@ import TextContentSection from './properties/text-content/TextContentSection.vue
 import TypographySection from './properties/TypographySection.vue'
 import VariablesSection from './properties/VariablesSection.vue'
 import SlideSizeSection from './slides/SlideSizeSection.vue'
+import SpriteSection from './properties/sprite/SpriteSection.vue'
 
 const store = useEditorStore()
 const libraryService = useLibraryService()
@@ -216,6 +217,7 @@ const panels = useMessages('panels')
       </PanelHeader>
 
       <TextContentSection v-if="node.type === 'TEXT'" :node-id="node.id" />
+      <SpriteSection />
       <StatusSection />
       <ComponentPropertiesSection v-if="node.type === 'INSTANCE'" />
       <VariantAuthoringSection
@@ -269,6 +271,7 @@ const panels = useMessages('panels')
     class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
   >
     <PageSection />
+    <SpriteSection />
     <SlideSizeSection v-if="filmstrip" />
     <VariablesSection @open-dialog="openVariablesDialog(store)" />
     <StatusesSection />

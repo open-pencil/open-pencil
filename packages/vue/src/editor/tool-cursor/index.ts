@@ -54,7 +54,11 @@ const TOOL_CURSORS: Record<Tool, string> = {
   COMMENT: COMMENT_CURSOR,
   EYEDROPPER: EYEDROPPER_CURSOR,
   SCALE: SCALE_CURSOR,
-  ZOOM: ZOOM_IN_CURSOR
+  ZOOM: ZOOM_IN_CURSOR,
+  // A pixel tool aims at one pixel, which the cross's centre shows.
+  PIXEL_PENCIL: 'crosshair',
+  PIXEL_ERASER: 'crosshair',
+  PIXEL_FILL: 'crosshair'
 }
 
 export function toolCursor(tool: Tool, override?: string | null): string {

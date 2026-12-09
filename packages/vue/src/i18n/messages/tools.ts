@@ -9,6 +9,8 @@ export const toolMessageDefaults = {
   star: 'Star',
   pen: 'Pen',
   pencil: 'Pencil',
+  eraser: 'Eraser',
+  paintBucket: 'Paint bucket',
   text: 'Text',
   sticky: 'Sticky note',
   spec: 'Spec',

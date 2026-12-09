@@ -83,6 +83,15 @@ export interface DragStickyDraw {
   cancel: () => void
 }
 
+/** A pixel pencil or eraser stroke drawn into a sprite's layer, from the press to the release. */
+export interface DragPixelStroke {
+  type: 'pixel-stroke'
+  /** Draws on to the pointer, in canvas coordinates. */
+  move: (cx: number, cy: number) => void
+  commit: () => void
+  cancel: () => void
+}
+
 /**
  * A sticky note's handle dragged: a corner, top, or bottom scales the whole note, a side switches
  * it between square and wide, as in FigJam.
@@ -434,6 +443,7 @@ export type DragState =
   | DragShaderHandle
   | DragDraw
   | DragStickyDraw
+  | DragPixelStroke
   | DragConnectorDraw
   | DragConnectorEnd
   | DragConnectorLine

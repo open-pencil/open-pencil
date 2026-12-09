@@ -21,9 +21,17 @@ export const PINNED_TOOLBAR_ENTRY: ToolbarEntry = 'SELECT'
 
 /**
  * Tools the toolbar keeps hidden until shown from Customize toolbar, such as FigJam's sticky
- * note, shape and connector, which Figma's own toolbar does not offer.
+ * note, shape and connector, which Figma's own toolbar does not offer, and a sprite's pixel tools,
+ * which a pixel document shows.
  */
-const HIDDEN_BY_DEFAULT: readonly ToolbarEntry[] = ['STICKY', 'SHAPE_WITH_TEXT', 'CONNECTOR']
+const HIDDEN_BY_DEFAULT: readonly ToolbarEntry[] = [
+  'STICKY',
+  'SHAPE_WITH_TEXT',
+  'CONNECTOR',
+  'PIXEL_PENCIL',
+  'PIXEL_ERASER',
+  'PIXEL_FILL'
+]
 
 export const DEFAULT_TOOLBAR_LAYOUT: Readonly<ToolbarLayout> = {
   groups: [

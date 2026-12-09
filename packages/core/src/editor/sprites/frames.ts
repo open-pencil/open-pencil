@@ -1,10 +1,10 @@
 import { readSprite, spriteFrameChanges } from '@open-pencil/scene-graph/sprite'
 
-import { recordEdit } from './history/edit'
-import type { EditorContext } from './types'
+import { recordEdit } from '#core/editor/history/edit'
+import type { EditorContext } from '#core/editor/types'
 
-/** Commands on pixel-art sprites. */
-export function createSpriteActions(ctx: EditorContext) {
+/** Showing a sprite's frames. */
+export function createSpriteFrameActions(ctx: EditorContext) {
   /**
    * Shows `frame` of the sprite `spriteId` draws, as one undo step: the frame shown so far keeps
    * what its layers draw, then each layer draws its cel of `frame`. Returns whether it changed.

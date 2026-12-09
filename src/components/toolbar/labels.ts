@@ -29,7 +29,10 @@ export function useToolLabels() {
     COMMENT: tools.value.comment,
     EYEDROPPER: tools.value.eyedropper,
     SCALE: tools.value.scale,
-    ZOOM: tools.value.zoom
+    ZOOM: tools.value.zoom,
+    PIXEL_PENCIL: tools.value.pencil,
+    PIXEL_ERASER: tools.value.eraser,
+    PIXEL_FILL: tools.value.paintBucket
   }))
 }
 
