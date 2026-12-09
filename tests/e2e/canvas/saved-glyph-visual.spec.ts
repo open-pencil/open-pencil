@@ -2,25 +2,12 @@ import type { Fill, StyleRun } from '@open-pencil/scene-graph'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import styledGlyphs from '#tests/fixtures/styled-saved-glyphs.json' with { type: 'json' }
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { canvasAtOrigin, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
 /** A family no font provider has, so its text draws only from saved glyphs. */
 const SAVED_ONLY_FONT = 'Unavailable Visual Test Face'
-
-/**
- * The canvas with the scene's origin at its top left. A missing face's notice moves the canvas,
- * and the view pans to keep the drawing in place on screen, so the shot waits for the notice to
- * show or go as the scene's fonts say, then puts the view back.
- */
-async function canvasAtOrigin(missingFace: boolean) {
-  const notice = editor.page.getByTestId('font-status-toggle')
-  await expect(notice).toHaveCount(missingFace ? 1 : 0)
-  await editor.canvas.setView({ panX: 0, panY: 0, zoom: 1 })
-  await waitForSettledScene(editor.page)
-  return editor.canvas.screenshotCanvasRegion()
-}
 
 test('saved glyphs remain authoritative with an available font and invalidate on edit', async () => {
   await editor.page.evaluate(() => {
@@ -316,7 +303,7 @@ test('saved emoji glyphs draw the emoji, not their placeholder, in their own col
   }, SAVED_ONLY_FONT)
   await waitForSettledScene(editor.page)
   // A missing emoji covers less than the default 1% of the region, so allow only edge noise.
-  expect(await canvasAtOrigin(true)).toMatchSnapshot('saved-emoji-glyphs.png', {
+  expect(await canvasAtOrigin(editor.canvas, true)).toMatchSnapshot('saved-emoji-glyphs.png', {
     maxDiffPixels: 500
   })
 })
@@ -344,7 +331,7 @@ test('typed emoji take a 1 em square and draw their image', async () => {
   })
   await waitForSettledScene(editor.page)
   // A missing emoji covers less than the default 1% of the region, so allow only edge noise.
-  expect(await canvasAtOrigin(false)).toMatchSnapshot('typed-emoji.png', {
+  expect(await canvasAtOrigin(editor.canvas, false)).toMatchSnapshot('typed-emoji.png', {
     maxDiffPixels: 500
   })
 })
@@ -410,7 +397,7 @@ test('typed keycaps draw their character in a keycap frame', async () => {
   })
   await waitForSettledScene(editor.page)
   // Letters a few hundred pixels wide stand out from edge noise; the default 1% would not.
-  expect(await canvasAtOrigin(false)).toMatchSnapshot('typed-keycap.png', {
+  expect(await canvasAtOrigin(editor.canvas, false)).toMatchSnapshot('typed-keycap.png', {
     maxDiffPixels: 500
   })
 })
