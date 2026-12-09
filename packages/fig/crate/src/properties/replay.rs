@@ -114,7 +114,7 @@ impl Replay {
         let mut gone = styles::Cleared::new();
         let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
         if let (true, Source::Record(record)) =
-            (layer.only.contains(FieldFilter::SWAPPED_PAINT), source)
+            (layer.only.contains(FieldFilter::REPLACED_COPIES), source)
             && let Some(replaced) = properties
                 .index
                 .find(properties.index.records[record].component)
