@@ -526,6 +526,7 @@ export const AI_PROVIDERS: AIProviderDef[] = [
       {
         id: 'MiniMax-M4',
         name: 'MiniMax-M4',
+        contextWindow: 1_000_000,
         capabilities: ['tools', 'vision'],
         minReasoningEffort: 'low'
       },

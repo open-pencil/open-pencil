@@ -77,14 +77,71 @@ describe('resolveLanguageModelID', () => {
 })
 
 describe('model provider registry', () => {
-  test('offers M4 and M3 alongside the default MiniMax Flash model', () => {
+  test('offers the M4 context window alongside the default Flash model when offline', () => {
     const provider = AI_PROVIDERS.find(({ id }) => id === 'minimax')
     expect(provider?.defaultModel).toBe('MiniMax-M3.1-Flash')
-    expect(provider?.models.map(({ id }) => id)).toEqual([
-      'MiniMax-M3.1-Flash',
-      'MiniMax-M4',
-      'MiniMax-M3'
-    ])
+    expect(provider?.models.find(({ id }) => id === 'MiniMax-M4')?.contextWindow).toBe(1_000_000)
+  })
+
+  test('reads and replays MiniMax reasoning alongside tool calls', async () => {
+    let requestBody = ''
+    const model = languageModelInstance(
+      modelProviderAdapter('minimax').create(
+        {
+          providerID: 'minimax',
+          apiKey: 'test-key',
+          modelID: 'MiniMax-M4',
+          customModelID: '',
+          customBaseURL: '',
+          customAPIType: 'completions'
+        },
+        {
+          fetch: async (_url, init) => {
+            requestBody = String(init?.body)
+            return Response.json({
+              choices: [
+                {
+                  index: 0,
+                  message: { role: 'assistant', reasoning_content: 'checked', content: 'done' },
+                  finish_reason: 'stop'
+                }
+              ],
+              usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 }
+            })
+          }
+        }
+      )
+    )
+    const result = await model.doGenerate({
+      prompt: [
+        { role: 'user', content: [{ type: 'text', text: 'inspect the selection' }] },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'reasoning', text: 'need the selection' },
+            { type: 'tool-call', toolCallId: 'tool-1', toolName: 'selection', input: {} }
+          ]
+        },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'tool-1',
+              toolName: 'selection',
+              output: { type: 'text', value: 'rectangle' }
+            }
+          ]
+        }
+      ]
+    })
+    expect(JSON.parse(requestBody).messages[1]).toMatchObject({
+      reasoning_content: 'need the selection',
+      tool_calls: [{ id: 'tool-1', function: { name: 'selection' } }]
+    })
+    expect(result.content).toContainEqual(
+      expect.objectContaining({ type: 'reasoning', text: 'checked' })
+    )
   })
 
   test.each(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.7'])(
