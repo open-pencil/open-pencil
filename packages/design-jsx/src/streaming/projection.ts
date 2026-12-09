@@ -78,6 +78,11 @@ function textValue(raw: string): string {
 
 export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnapshot {
   const pending: JSXPreviewPending[] = []
+  /**
+   * Where an attribute string still being written begins, once a streamed prop has read it to
+   * the end of the source: what recovery put after that point belongs to the string.
+   */
+  let streamedFrom = source.length
   let nodeCount = 0
   const raw = (node: SyntaxNode) => source.slice(node.from, node.to)
   const defer = (node: SyntaxNode, reason: JSXPreviewPending['reason']) => {
@@ -169,24 +174,33 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
   }
 
   /**
-   * What a string attribute ending the source holds so far: undefined once its value has ended,
+   * What a string attribute ending the source holds so far: closed once its value has ended,
    * which the finished attribute holds, null when it is no string the element would read, such
    * as a template literal. A JS string in braces is the grammar's String token, which ends with
-   * the brace after it. An attribute string still open is read from its `=`, since the grammar
-   * recovers it in more than one shape.
+   * the brace after it. An attribute string still open, in either quote, is read from its `=` to
+   * the end of the source, since recovery gives it more than one shape and can even end the
+   * tag before it.
    */
-  function writtenSoFar(attribute: SyntaxNode): string | null | undefined {
+  function writtenSoFar(
+    attribute: SyntaxNode
+  ): { closed: true } | { written: string; from: number } | null {
     const equals = attribute.getChild('Equals')
+    if (!equals) return null
     const value = attribute.lastChild
-    if (!equals || !value) return null
-    if (value.name === 'JSXAttributeValue') return undefined
-    const after = source.slice(equals.to).trimStart()
-    if (after.startsWith('"')) return attributeText(withoutPartialEntity(after.slice(1)))
-    if (value.name !== 'JSXEscape' || value.firstChild?.name !== '{') return null
+    if (value?.name === 'JSXAttributeValue') return { closed: true }
+    const start = source.length - source.slice(equals.to).trimStart().length
+    const quote = source.charAt(start)
+    if (quote === '"' || quote === "'") {
+      const text = source.slice(start + 1)
+      if (text.includes(quote)) return null
+      return { written: attributeText(withoutPartialEntity(text)), from: start }
+    }
+    if (value?.name !== 'JSXEscape' || value.firstChild?.name !== '{') return null
     const string = value.getChild('String')
     if (!string) return null
-    if (value.lastChild?.name === '}') return undefined
-    return stringSoFar(string)
+    if (value.lastChild?.name === '}') return { closed: true }
+    const written = stringSoFar(string)
+    return written === null ? null : { written, from: string.from }
   }
 
   /**
@@ -217,7 +231,7 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const tagName = opening.getChild('JSXIdentifier')
     const type = tagName ? ELEMENT_TYPES.get(raw(tagName)) : undefined
     const prop = type ? STREAMED_PROPS.get(type) : undefined
-    if (!type || !prop || opening.to !== source.length) return null
+    if (!type || !prop) return null
     // The prop's own attribute: its key is in the tree even while its value is unfinished.
     const attribute = children(opening).find(
       (child) =>
@@ -229,7 +243,9 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     if (!attribute || !key) return null
     const written = writtenSoFar(attribute)
     if (written === null) return null
-    if (written === undefined) {
+    if ('closed' in written) {
+      // A finished value streams no more; the tag waits unless it is what ends the source.
+      if (opening.to !== source.length) return null
       const props = attributes(opening)
       return props && typeof props[prop] === 'string'
         ? { type, props, children: [], sourceStart: node.from, streaming: prop }
@@ -238,8 +254,9 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     // What follows the key is the unfinished string, which recovery may read as other props.
     const props = attributes(opening, key.from)
     if (!props) return null
+    streamedFrom = written.from
     Object.defineProperty(props, prop, {
-      value: written,
+      value: written.written,
       enumerable: true,
       configurable: true,
       writable: true
@@ -249,6 +266,7 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
 
   function appendChildren(node: SyntaxNode, result: JSXPreviewNode, depth: number): void {
     for (const child of children(node).slice(1)) {
+      if (child.from >= streamedFrom) break
       if (child.name === 'JSXElement') {
         const projected = element(child, depth + 1)
         // A nested fragment adds its children, as it does in rendered trees.

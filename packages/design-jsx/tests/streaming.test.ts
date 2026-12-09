@@ -215,6 +215,16 @@ describe('streaming a Spec', () => {
     expect(markdown()).toBe('# Done')
   })
 
+  it('streams an attribute string in either quote, nested or not', () => {
+    expect(spec("<Spec markdown='Hello world")?.markdown).toBe('Hello world')
+    const nested = preview('<Frame w={400}><Spec markdown="Hello').tree
+    expect(withoutPositions(nested)).toEqual({
+      type: 'frame',
+      props: { w: 400 },
+      children: [{ type: 'spec', props: { markdown: 'Hello' }, children: [] }]
+    })
+  })
+
   it('reads an escape only once it ends', () => {
     expect(spec('<Spec markdown={"Line\\')?.markdown).toBe('Line')
     expect(spec('<Spec markdown={"Smile \\u{1F6')?.markdown).toBe('Smile ')
