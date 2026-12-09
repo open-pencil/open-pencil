@@ -7,11 +7,18 @@ import { readIconTint } from '@open-pencil/scene-graph/icons'
 import {
   getInstances,
   INSTANCE_SYNC_PROPS,
+  instanceLayerSource,
   instanceMainComponent,
+  overrideTarget,
   populateInstanceChildren,
   recordInstanceOverride,
   swapInstanceComponent
 } from '@open-pencil/scene-graph/instances'
+import {
+  createInstanceOverrideState,
+  forEachInstanceOverride,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import { iconName, iconOptions } from './assets'
@@ -130,18 +137,27 @@ function keepOwnFields(
  */
 function showsReplacedGlyph(graph: SceneGraph, copy: SceneNode, sourceId: string): boolean {
   const sourceChildIds = graph.getNode(sourceId)?.childIds ?? []
-  return graph
-    .getChildren(copy.id)
-    .some((glyph) => !glyph.componentId || !sourceChildIds.includes(glyph.componentId))
+  return graph.getChildren(copy.id).some((glyph) => {
+    const source = instanceLayerSource(graph, glyph)
+    return !source || !sourceChildIds.includes(source.id)
+  })
 }
 
 function removeGlyphs(graph: SceneGraph, icon: SceneNode): void {
   for (const childId of icon.childIds) {
     graph.deleteNode(childId)
   }
-  graph.updateNode(icon.id, {
-    instanceOverrides: { self: icon.instanceOverrides.self, descendants: new Map() }
+  // The glyphs' overrides go with them, wherever the icon's outermost instance records them.
+  const target = overrideTarget(graph, icon)
+  if (!target) return
+  const overrides = createInstanceOverrideState()
+  forEachInstanceOverride(target.owner.instanceOverrides, (path, field, value) => {
+    const inside =
+      path.length > target.path.length &&
+      target.path.every((segment, index) => path[index] === segment)
+    if (!inside) setInstanceOverride(overrides, path, field, value)
   })
+  graph.updateNode(target.owner.id, { instanceOverrides: overrides })
 }
 
 /**

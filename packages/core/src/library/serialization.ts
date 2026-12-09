@@ -3,6 +3,7 @@ import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { migrateInstanceLayers } from '@open-pencil/scene-graph/instances'
 
 import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
 
@@ -114,13 +115,10 @@ export function deserializeLibraryRevision(
   graph.variables = new Map(revision.graph.variables)
   graph.variableCollections = new Map(revision.graph.variableCollections)
   graph.documentColorSpace = revision.graph.documentColorSpace
-  graph.instanceIndex = new Map()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.getAllNodes())
     if (node.type === 'CONNECTOR') graph.connectorIds.add(node.id)
-    if (!node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
+  graph.reindexInstances()
+  // Revisions published before copies were named by their paths hold them under ids of their own.
+  migrateInstanceLayers(graph)
   return { manifest: structuredClone(revision.manifest), graph }
 }

@@ -1,4 +1,4 @@
-export { scaleNodeChanges, scaledTextStyleLengths } from './node'
+export { scaleFieldValue, scaleNodeChanges, scaledTextStyleLengths } from './node'
 export {
   MIN_RESCALE,
   rescaleNodeChanges,

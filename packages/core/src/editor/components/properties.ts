@@ -7,11 +7,8 @@ import {
   resolveComponentPropertyValue,
   type ComponentPropertyTarget
 } from '@open-pencil/scene-graph/components'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import {
-  cloneInstanceOverrideState,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+import { overrideTarget } from '@open-pencil/scene-graph/instances'
+import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import type { EditorContext } from '#core/editor/types'
@@ -100,7 +97,7 @@ export function createComponentPropertyActions(
     return definition.type === 'INSTANCE_SWAP' ? (swapTargetId(ctx, value) ?? value) : value
   }
 
-  function restoreTarget(instance: SceneNode, target: ComponentPropertyTarget, value: string) {
+  function restoreTarget(target: ComponentPropertyTarget, value: string) {
     if (target.field === 'TEXT' && target.node.type === 'TEXT') {
       ctx.graph.updateNode(target.node.id, { text: value })
     } else if (target.field === 'VISIBLE') {
@@ -109,14 +106,6 @@ export function createComponentPropertyActions(
       const componentId = swapTargetId(ctx, value)
       if (!componentId) return
       ctx.graph.swapInstanceComponent(target.node.id, componentId)
-      setInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        target.node.id,
-        'sourceComponentId',
-        target.source.id
-      )
-      ctx.graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
     }
   }
 
@@ -132,9 +121,10 @@ export function createComponentPropertyActions(
     }
 
     const previousAssignments = { ...instance.componentPropertyAssignments }
-    const previousOverrides = cloneInstanceOverrideState(instance.instanceOverrides)
-    const owner = instance.parentId ? findInstanceAncestor(ctx.graph, instance.parentId) : undefined
-    const previousOwnerOverrides = owner && cloneInstanceOverrideState(owner.instanceOverrides)
+    // Overrides of the instance and the layers a property drives are recorded on the outermost
+    // instance it sits in.
+    const owner = overrideTarget(ctx.graph, instance)?.owner ?? instance
+    const previousOverrides = cloneInstanceOverrideState(owner.instanceOverrides)
 
     // A property can drive several layers; undo restores each one to what it showed.
     const assignedValue = instance.componentPropertyAssignments[propertyId]
@@ -160,18 +150,14 @@ export function createComponentPropertyActions(
         const live = ctx.graph.getNode(instanceId)
         if (live) {
           const restoredTargets = findComponentPropertyTargets(ctx.graph, live, propertyId)
-          ctx.graph.updateNode(instanceId, {
-            componentPropertyAssignments: previousAssignments,
+          ctx.graph.updateNode(instanceId, { componentPropertyAssignments: previousAssignments })
+          restoredTargets.forEach((target, index) =>
+            restoreTarget(target, previousValues[index] ?? '')
+          )
+          // Restoring a swap target records a swap of its own; the overrides before the change win.
+          ctx.graph.updateNode(owner.id, {
             instanceOverrides: cloneInstanceOverrideState(previousOverrides)
           })
-          if (owner && previousOwnerOverrides) {
-            ctx.graph.updateNode(owner.id, {
-              instanceOverrides: cloneInstanceOverrideState(previousOwnerOverrides)
-            })
-          }
-          restoredTargets.forEach((target, index) =>
-            restoreTarget(live, target, previousValues[index] ?? '')
-          )
           measurePropertyText(ctx, instanceId, definition)
           ctx.runLayoutForNode(instanceId)
         }

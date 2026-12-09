@@ -3,8 +3,8 @@ import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
-  findInstanceAncestor,
   instanceOverrideFields,
+  overrideTarget,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
@@ -134,7 +134,8 @@ export function createNodeActions(ctx: EditorContext) {
       ctx.requestRender()
       return
     }
-    const owner = findInstanceAncestor(ctx.graph, id)
+    // Overrides are recorded on the outermost instance the layer sits in.
+    const owner = overrideTarget(ctx.graph, node)?.owner
     const previousOverrides = owner
       ? cloneInstanceOverrideState(owner.instanceOverrides)
       : undefined

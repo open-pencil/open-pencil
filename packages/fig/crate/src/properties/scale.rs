@@ -51,6 +51,13 @@ pub fn scale(props: &mut NodeChange, factor: f64) {
             *length *= factor;
         }
     }
+    // Size limits, whose unset axes are zero or infinite and stay so.
+    if let Some(limit) = props.min_size_mut() {
+        times_vector(&mut limit.value, factor);
+    }
+    if let Some(limit) = props.max_size_mut() {
+        times_vector(&mut limit.value, factor);
+    }
     for dash in props.dash_pattern_mut().into_iter().flatten() {
         *dash *= factor;
     }
@@ -66,8 +73,19 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
     if let Some(size) = props.font_size_mut() {
         *size *= factor;
     }
+    for length in [
+        NodeChange::paragraph_spacing_mut as Length,
+        NodeChange::paragraph_indent_mut,
+        NodeChange::list_spacing_mut,
+    ] {
+        if let Some(length) = length(props) {
+            *length *= factor;
+        }
+    }
     times_pixels(props.line_height_mut(), factor);
     times_pixels(props.letter_spacing_mut(), factor);
+    times_pixels(props.text_decoration_thickness_mut(), factor);
+    times_pixels(props.text_underline_offset_mut(), factor);
     let ranges = props
         .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());

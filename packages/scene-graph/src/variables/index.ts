@@ -1,10 +1,12 @@
-import { compact, partition, uniq } from 'es-toolkit/array'
+import { partition } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
 
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor } from '../instances'
+import { overrideTarget } from '../instances/addressing'
+import { isOverridableField } from '../instances/fields'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
+import { layerOverrideValue } from '../instances/overrides/values'
 import { siblingOrderKeys } from '../order-keys'
 import {
   TEXT_BINDABLE_FIELDS,
@@ -17,11 +19,7 @@ import {
   type VariableType,
   type VariableValue
 } from '../types'
-import {
-  isNumericVariableBindingField,
-  variableBindingOwner,
-  assignVariableBindingUnits
-} from './bindings'
+import { isNumericVariableBindingField, assignVariableBindingUnits } from './bindings'
 import {
   BOOLEAN_BINDING_FIELDS,
   effectBindableProperties,
@@ -389,10 +387,12 @@ export function bindVariable(
     throw new Error(`Unknown binding field "${field}"`)
   }
 
+  // Binding the variable a layer already has claims nothing, as an edit to the value it has.
+  const changed = node.boundVariables[field] !== variableId
   graph.willChangeNode(node)
   node.boundVariables = { ...node.boundVariables, [field]: variableId }
   assignVariableBindingUnits(graph, node, field)
-  markBoundVariablesOverrideOnInstance(graph, nodeId, field)
+  if (changed) markBoundVariablesOverrideOnInstance(graph, nodeId, field)
   graph.emitter.emit('node:updated', nodeId, {
     boundVariables: { ...node.boundVariables },
     variableBindingScales: { ...node.variableBindingScales }
@@ -408,41 +408,58 @@ export function unbindVariable(graph: SceneGraph, nodeId: string, field: string)
   graph.willChangeNode(node)
   node.boundVariables = omit(node.boundVariables, [field])
   node.variableBindingScales = omit(node.variableBindingScales, [field])
-  markBoundVariablesOverrideOnInstance(graph, nodeId, field)
+  markBoundVariablesOverrideOnInstance(graph, nodeId, field, true)
   graph.emitter.emit('node:updated', nodeId, {
     boundVariables: { ...node.boundVariables },
     variableBindingScales: { ...node.variableBindingScales }
   })
 }
 
+/**
+ * The field whose value a binding of `field` gives the layer: the field itself, or the paint or
+ * effect list a colour or effect property binding sits in.
+ */
+function boundValueField(field: string): string | null {
+  const paint = paintBindingTarget(field)
+  if (paint) return paint.list
+  if (effectBindingTarget(field)) return 'effects'
+  return isOverridableField(field) ? field : null
+}
+
 function markBoundVariablesOverrideOnInstance(
   graph: SceneGraph,
   nodeId: string,
-  field?: string
+  field?: string,
+  unbound = false
 ): void {
   const node = graph.nodes.get(nodeId)
-  if (!node) return
-
-  const owner = variableBindingOwner(graph, node)
-  if (owner.type !== 'INSTANCE') return
-  const nearest = findInstanceAncestor(graph, nodeId)
-  const instances = uniq(compact([nearest, owner])).filter((x) => x.id !== nodeId)
-  for (const instance of instances) graph.willChangeNode(instance)
-  if (nearest) setInstanceOverride(nearest.instanceOverrides, nearest.id, nodeId, 'boundVariables')
-  setInstanceOverride(owner.instanceOverrides, owner.id, nodeId, 'boundVariables')
-  // Each instance claims the binding it changed alone, so the layer's other bindings keep
+  const target = node && overrideTarget(graph, node)
+  if (!node || !target) return
+  const { owner, path } = target
+  graph.willChangeNode(owner)
+  setInstanceOverride(
+    owner.instanceOverrides,
+    path,
+    'boundVariables',
+    layerOverrideValue(node, 'boundVariables')
+  )
+  // The instance claims the binding it changed alone, so the layer's other bindings keep
   // following their components, as Figma claims only the paint or effect a script edits.
-  if (field)
-    for (const instance of uniq(compact([nearest, owner])))
-      setInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        nodeId,
-        bindingOverrideField(field),
-        node.boundVariables[field] ?? null
-      )
-  for (const instance of instances)
-    graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
+  if (field) {
+    const claim = bindingOverrideField(field)
+    setInstanceOverride(owner.instanceOverrides, path, claim, layerOverrideValue(node, claim))
+  }
+  // An unbound layer keeps the value its variable gave it as its own override, which no change
+  // to the component or the variable moves, as Figma keeps it (desktop 126, live).
+  const valueField = unbound && field ? boundValueField(field) : null
+  if (valueField)
+    setInstanceOverride(
+      owner.instanceOverrides,
+      path,
+      valueField,
+      layerOverrideValue(node, valueField)
+    )
+  graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 
 export * from './bindings'

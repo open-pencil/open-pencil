@@ -7,7 +7,7 @@ import {
   findComponentPropertyTargets,
   recordAssignmentOverride
 } from '@open-pencil/scene-graph/components'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import { overrideTarget } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 
 import type { EditorContext } from '#core/editor/types'
@@ -94,7 +94,9 @@ function setInstanceValue(ctx: EditorContext, node: SceneNode, propertyId: strin
     ? componentPropertyDefinitions(ctx.graph, instance).find((item) => item.id === propertyId)
     : undefined
   if (!instance || !definition) return
-  const owner = instance.parentId ? findInstanceAncestor(ctx.graph, instance.parentId) : undefined
+  // A copy of a nested instance records its overrides on the outermost instance it sits in.
+  const target = overrideTarget(ctx.graph, instance)
+  const owner = target && target.path.length > 0 ? target.owner : undefined
   const ownerBefore = owner && cloneInstanceOverrideState(owner.instanceOverrides)
   const before = {
     componentPropertyAssignments: { ...instance.componentPropertyAssignments },

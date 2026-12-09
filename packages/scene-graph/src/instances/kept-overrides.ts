@@ -1,49 +1,47 @@
 // Overrides a variant switch keeps for the layers it removes, to give back to the next copies.
-import { omit } from 'es-toolkit/object'
-import { isEqual } from 'es-toolkit/predicate'
+import { uniq } from 'es-toolkit/array'
+import { omitBy } from 'es-toolkit/object'
+import { isEmptyObject, isEqual, isPlainObject } from 'es-toolkit/predicate'
 
 import { reapplyComponentPropertyAssignments } from '../components/properties'
+import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
+import { instanceLayerSource } from './addressing'
+import { propertyDrivenFields } from './assignments'
+import { copyPath } from './build'
+import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { overriddenAssignmentId, overriddenBindingField } from './overrides'
+import { bindingOverrideField, instanceOverridesAt, overriddenAssignmentId } from './overrides'
+import {
+  appliedOverrideValue,
+  layerOverrideValue,
+  overrideValueChanges,
+  recordedBindingChanges
+} from './overrides/values'
+import { applySyncedStrokeLines } from './synced-fields'
 
-/** Where a switch runs: the switched instance and the instances enclosing the layers it changes. */
+/** Where a switch runs: the switched instance and the outermost instance that records overrides. */
 export interface OverrideScope {
   graph: SceneGraph
   instance: SceneNode
-  owners: readonly SceneNode[]
-  /** Reports an owner before its override maps are written into. */
-  willChange(owner: SceneNode): void
+  owner: SceneNode
+  /** Reports the owner before its override maps are written into. */
+  willChange(): void
 }
 
 /**
- * An instance that holds overrides on a layer: one enclosing the switch, by ID, or one inside
- * the removed copy, by its path, since a new copy of it gets a new ID.
+ * What the owner records for a layer: each field with the value it holds, as overrides hold
+ * them, without the swap, which the new copy gets by being switched again.
  */
-type OwnerRef = { id: string } | { path: string }
-
-/** What one owner overrides on a layer, with the values the layer showed. */
 interface KeptOverrides {
-  owner: OwnerRef
-  /** The owner's own fields, for a nested instance's overrides on itself. */
-  self: boolean
   fields: Map<string, unknown>
-  values: Partial<SceneNode>
-  /** Bindings the overrides claim, with their unit scales; an absent variable claims none. */
-  bindings: Record<string, { variableId: string | undefined; scale: number | undefined }>
-  /** Set when the overrides claim every binding, as removing a variable records. */
-  allBindings?: { boundVariables: SceneNode['boundVariables']; scales: Scales }
-  /** The component a nested instance was switched to, which its new copy is switched to again. */
+  /** The component a nested instance was switched to. */
   swappedTo?: string
-  /** Property values the overrides claim on a nested instance. */
-  assignments: Record<string, string>
 }
 
-type Scales = SceneNode['variableBindingScales']
-
-/** Override fields that link a copy to its layer, which a new copy gets from its own layer. */
-const LINK_FIELDS: ReadonlySet<string> = new Set(['sourceComponentId', 'componentId'])
+/** The override that swaps a nested instance, which a new copy gets by being switched again. */
+const SWAP_FIELD = 'componentId'
 
 /**
  * Overrides on layers a switch removed, by switched instance and then by the layer's path from
@@ -52,10 +50,10 @@ const LINK_FIELDS: ReadonlySet<string> = new Set(['sourceComponentId', 'componen
  * layer again, though its saved records keep none of them while the layer is gone (desktop
  * 126), so they live with the open document only.
  */
-const keptByGraph = new WeakMap<SceneGraph, Map<string, Map<string, KeptOverrides[]>>>()
+const keptByGraph = new WeakMap<SceneGraph, Map<string, Map<string, KeptOverrides>>>()
 
-function keptFor(scope: OverrideScope, create: true): Map<string, KeptOverrides[]>
-function keptFor(scope: OverrideScope, create: false): Map<string, KeptOverrides[]> | undefined
+function keptFor(scope: OverrideScope, create: true): Map<string, KeptOverrides>
+function keptFor(scope: OverrideScope, create: false): Map<string, KeptOverrides> | undefined
 function keptFor(scope: OverrideScope, create: boolean) {
   let byInstance = keptByGraph.get(scope.graph)
   if (!byInstance && create) {
@@ -68,6 +66,22 @@ function keptFor(scope: OverrideScope, create: boolean) {
     byInstance.set(scope.instance.id, byPath)
   }
   return byPath
+}
+
+/**
+ * Moves what switches kept for renamed instances, such as a nested instance an outer switch names
+ * after its new layer, to their new ids. An id one instance leaves keeps nothing of it, so another
+ * that takes that id later never gets what the first kept. Every entry is read before any is
+ * written, so instances that take each other's ids, or a chain of them, each keep their own. A
+ * history that puts the old ids back calls this with the reverse renames
+ * (`NodeChangeObserver.renamed`).
+ */
+export function renameKeptOverrides(graph: SceneGraph, renames: ReadonlyMap<string, string>): void {
+  const byInstance = keptByGraph.get(graph)
+  if (!byInstance) return
+  const moved = [...renames].map(([from, to]) => [to, byInstance.get(from)] as const)
+  for (const from of renames.keys()) byInstance.delete(from)
+  for (const [to, kept] of moved) if (kept) byInstance.set(to, kept)
 }
 
 /** A layer's path from the switched instance, by names and their order among namesakes. */
@@ -90,74 +104,46 @@ function layerPath(scope: OverrideScope, node: SceneNode): string | undefined {
   return steps.reverse().join('\u0001')
 }
 
-function snapshot(
+/**
+ * The fields `fields` records for `node`, with the values they hold. A field recorded without one,
+ * as a reader records the fields a file overrides before it settles their values, holds what the
+ * layer shows, as recording it now would.
+ */
+function keptFields(
   graph: SceneGraph,
   node: SceneNode,
-  owner: OwnerRef,
-  self: boolean,
   fields: ReadonlyMap<string, unknown>
 ): KeptOverrides | undefined {
-  const kept = new Map([...fields].filter(([field]) => !LINK_FIELDS.has(field)))
-  // A swap is kept as the component it shows; the new copy records it again when switched.
-  const swappedTo =
-    fields.has('componentId') && node.type === 'INSTANCE'
-      ? instanceMainComponent(graph, node)?.id
-      : undefined
-  if (kept.size === 0 && !swappedTo) return undefined
-  const values: Partial<SceneNode> = {}
-  const bindings: KeptOverrides['bindings'] = {}
-  const assignments: Record<string, string> = {}
-  for (const field of kept.keys()) {
-    const binding = overriddenBindingField(field)
-    const assigned = overriddenAssignmentId(field)
-    if (assigned !== undefined) {
-      if (Object.hasOwn(node.componentPropertyAssignments, assigned))
-        assignments[assigned] = node.componentPropertyAssignments[assigned]
-    } else if (binding !== null) {
-      bindings[binding] = {
-        variableId: node.boundVariables[binding],
-        scale: node.variableBindingScales[binding]
-      }
-    } else if (field in node && field !== 'boundVariables') {
-      Object.assign(values, { [field]: structuredClone(node[field as keyof SceneNode]) })
-    }
+  const kept = new Map<string, unknown>()
+  for (const [field, value] of fields) {
+    if (field !== SWAP_FIELD)
+      kept.set(field, value === undefined ? layerOverrideValue(node, field) : value)
   }
-  const allBindings = kept.has('boundVariables')
-    ? {
-        boundVariables: { ...node.boundVariables },
-        scales: { ...node.variableBindingScales }
-      }
-    : undefined
-  return { owner, self, fields: kept, values, bindings, allBindings, swappedTo, assignments }
+  const swappedTo = fields.has(SWAP_FIELD) ? swappedComponent(graph, node, fields) : undefined
+  if (kept.size === 0 && !swappedTo) return undefined
+  return { fields: kept, swappedTo }
 }
 
-/** Takes the overrides on a layer off its owners, outer ones and those inside the removed copy. */
-function takeOverrides(
-  scope: OverrideScope,
+/** The component a swap the owner records shows, which a new copy is switched to again. */
+function swappedComponent(
+  graph: SceneGraph,
   node: SceneNode,
-  inner: readonly SceneNode[]
-): KeptOverrides[] {
-  const taken: KeptOverrides[] = []
-  for (const owner of scope.owners) {
-    const fields = owner.instanceOverrides.descendants.get(node.id)
-    if (!fields) continue
-    scope.willChange(owner)
-    owner.instanceOverrides.descendants.delete(node.id)
-    const kept = snapshot(scope.graph, node, { id: owner.id }, false, fields)
-    if (kept) taken.push(kept)
-  }
-  for (const owner of inner) {
-    const fields = owner.instanceOverrides.descendants.get(node.id)
-    const path = layerPath(scope, owner)
-    const kept = fields && path ? snapshot(scope.graph, node, { path }, false, fields) : undefined
-    if (kept) taken.push(kept)
-  }
-  const ownPath = node.type === 'INSTANCE' ? layerPath(scope, node) : undefined
-  const own = ownPath
-    ? snapshot(scope.graph, node, { path: ownPath }, true, node.instanceOverrides.self)
-    : undefined
-  if (own) taken.push(own)
-  return taken
+  fields: ReadonlyMap<string, unknown>
+): string | undefined {
+  if (node.type !== 'INSTANCE') return undefined
+  const recorded = fields.get(SWAP_FIELD)
+  return typeof recorded === 'string' ? recorded : instanceMainComponent(graph, node)?.id
+}
+
+/** Takes what the owner overrides on a layer off it. */
+function takeOverrides(scope: OverrideScope, node: SceneNode): KeptOverrides | undefined {
+  const path = copyPath(node)
+  const fields = instanceOverridesAt(scope.owner.instanceOverrides, path)
+  if (path.length === 0 || fields.size === 0) return undefined
+  const kept = keptFields(scope.graph, node, fields)
+  scope.willChange()
+  scope.owner.instanceOverrides.layers.delete(overridePathKey(path))
+  return kept
 }
 
 /**
@@ -165,37 +151,20 @@ function takeOverrides(
  * removed with nothing overridden clears what an earlier removal kept for its path, so a value
  * the user reset does not come back.
  */
-export function keepOverrides(
-  scope: OverrideScope,
-  copy: SceneNode,
-  inner: readonly SceneNode[] = []
-): void {
+export function keepOverrides(scope: OverrideScope, copy: SceneNode): void {
   const path = layerPath(scope, copy)
-  const taken = takeOverrides(scope, copy, inner)
-  if (path && taken.length > 0) keptFor(scope, true).set(path, taken)
+  const taken = takeOverrides(scope, copy)
+  if (path && taken) keptFor(scope, true).set(path, taken)
   else if (path) keptFor(scope, false)?.delete(path)
-  const owners = copy.type === 'INSTANCE' ? [...inner, copy] : inner
-  for (const child of scope.graph.getChildren(copy.id)) keepOverrides(scope, child, owners)
-}
-
-function ownerOf(scope: OverrideScope, ref: OwnerRef): SceneNode | undefined {
-  if ('id' in ref) return scope.owners.find((owner) => owner.id === ref.id)
-  let current: SceneNode | undefined = scope.instance
-  for (const step of ref.path.split('\u0001')) {
-    const [name, ordinal] = step.split('\u0000')
-    current = current
-      ? scope.graph.getChildren(current.id).filter((child) => child.name === name)[Number(ordinal)]
-      : undefined
-  }
-  return current?.type === 'INSTANCE' ? current : undefined
+  for (const child of scope.graph.getChildren(copy.id)) keepOverrides(scope, child)
 }
 
 /**
  * Switches a nested instance switched to another variant again first, so what is kept for it
  * and its layers lands on what it then shows. Returns the node as it then stands.
  */
-function switchAsKept(scope: OverrideScope, copy: SceneNode, kept: readonly KeptOverrides[]) {
-  const swappedTo = kept.find((entry) => entry.swappedTo)?.swappedTo
+function switchAsKept(scope: OverrideScope, copy: SceneNode, kept: KeptOverrides) {
+  const { swappedTo } = kept
   if (
     swappedTo &&
     copy.type === 'INSTANCE' &&
@@ -207,59 +176,85 @@ function switchAsKept(scope: OverrideScope, copy: SceneNode, kept: readonly Kept
   return scope.graph.getNode(copy.id) ?? copy
 }
 
-/** The bindings and unit scales a layer shows with the kept bindings applied over its own. */
-function keptBindings(node: SceneNode, kept: readonly KeptOverrides[]) {
-  let boundVariables: Record<string, string> = { ...node.boundVariables }
-  let scales: Scales = { ...node.variableBindingScales }
-  for (const { bindings, allBindings } of kept) {
-    if (allBindings) {
-      boundVariables = { ...allBindings.boundVariables }
-      scales = { ...allBindings.scales }
-    }
-    for (const [field, { variableId, scale }] of Object.entries(bindings)) {
-      boundVariables = variableId
-        ? { ...boundVariables, [field]: variableId }
-        : omit(boundVariables, [field])
-      scales = scale !== undefined ? { ...scales, [field]: scale } : omit(scales, [field])
-    }
+/**
+ * Records what was kept for a copy on its owner again and shows it on the copy, as a new copy
+ * shows what its owner records (`createCopy`): its values at the copy's scale, its bindings, and
+ * its property values, which then show in its layers.
+ */
+function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverrides) {
+  const node = switchAsKept(scope, copy, kept)
+  const path = copyPath(node)
+  if (path.length === 0 || kept.fields.size === 0) return
+  scope.willChange()
+  const own = instanceOverridesAt(scope.owner.instanceOverrides, path)
+  const fields = new Map([...own, ...kept.fields])
+  scope.owner.instanceOverrides.layers.set(overridePathKey(path), fields)
+  const source = instanceLayerSource(scope.graph, node)
+  const driven = source ? propertyDrivenFields(scope.graph, node, source) : new Set<string>()
+  const changes: Partial<SceneNode> = {
+    ...recordedBindingChanges(bindingClaims(fields, node), node, node.componentScale)
   }
-  return { boundVariables, scales }
+  Object.assign(
+    changes,
+    overrideValueChanges(
+      fields,
+      node.componentScale,
+      changes.boundVariables ?? node.boundVariables,
+      (field) => driven.has(field)
+    )
+  )
+  // A layer a switch brings back shows the size it was given, which sync and new copies leave to
+  // layout, unless a variable it binds gives it one.
+  for (const field of SIZE_FIELDS) {
+    const bound = (changes.boundVariables ?? node.boundVariables)[field]
+    if (fields.has(field) && !bound && !driven.has(field))
+      Object.assign(changes, {
+        [field]: appliedOverrideValue(field, fields.get(field), node.componentScale)
+      })
+  }
+  const assignments = recordedAssignments(fields)
+  if (assignments) {
+    changes.componentPropertyAssignments = { ...node.componentPropertyAssignments, ...assignments }
+  }
+  // Strokes take recorded line fields, as a new copy's do.
+  applySyncedStrokeLines(node, changes, (field) => fields.has(field))
+  const changed = omitBy(changes, (value, key) => isEqual(value, node[key]))
+  if (!isEmptyObject(changed)) scope.graph.updateNode(node.id, changed)
+  if (assignments) reapplyComponentPropertyAssignments(scope.graph, node.id)
 }
 
-function giveOverrides(scope: OverrideScope, copy: SceneNode, saved: readonly KeptOverrides[]) {
-  // What an owner no longer standing around the copy overrode is not given back at all.
-  const resolved = saved.flatMap((entry) => {
-    const owner = ownerOf(scope, entry.owner)
-    return owner ? [{ entry, owner }] : []
-  })
-  const kept = resolved.map(({ entry }) => entry)
-  const node = switchAsKept(scope, copy, kept)
-  const values: Partial<SceneNode> = {}
-  for (const { entry, owner } of resolved) {
-    const { self, fields, values: shown } = entry
-    scope.willChange(owner)
-    const own = self
-      ? owner.instanceOverrides.self
-      : owner.instanceOverrides.descendants.get(node.id)
-    const merged = new Map([...(own ?? []), ...fields])
-    if (self) owner.instanceOverrides.self = merged
-    else owner.instanceOverrides.descendants.set(node.id, merged)
-    Object.assign(values, structuredClone(shown))
+/**
+ * The recorded fields with a claim on every binding, as removing a variable records it, spelled
+ * binding by binding over what the layer binds.
+ */
+function bindingClaims(
+  fields: ReadonlyMap<string, unknown>,
+  node: SceneNode
+): ReadonlyMap<string, unknown> {
+  const all = fields.get('boundVariables')
+  if (!isPlainObject(all)) return fields
+  const claims = new Map(fields)
+  for (const field of uniq([...Object.keys(node.boundVariables), ...Object.keys(all)])) {
+    const claim = bindingOverrideField(field)
+    if (claims.has(claim)) continue
+    const variable = all[field]
+    claims.set(claim, typeof variable === 'string' ? variable : null)
   }
-  const { boundVariables, scales } = keptBindings(node, kept)
-  if (!isEqual(boundVariables, node.boundVariables)) values.boundVariables = boundVariables
-  if (!isEqual(scales, node.variableBindingScales)) values.variableBindingScales = scales
-  const assignments: Record<string, string> = Object.assign(
-    {},
-    ...kept.map((entry) => entry.assignments)
-  )
-  const assigns = Object.keys(assignments).length > 0
-  if (assigns) {
-    values.componentPropertyAssignments = { ...node.componentPropertyAssignments, ...assignments }
+  return claims
+}
+
+/** The property values recorded for a nested instance, or undefined when none are. */
+function recordedAssignments(
+  fields: ReadonlyMap<string, unknown>
+): Record<string, string> | undefined {
+  let assignments: Record<string, string> | undefined
+  for (const [field, value] of fields) {
+    const property = overriddenAssignmentId(field)
+    if (property === undefined || typeof value !== 'string') continue
+    assignments ??= {}
+    assignments[property] = value
   }
-  if (Object.keys(values).length > 0) scope.graph.updateNode(node.id, values)
-  // The values a nested instance is given show in its layers, as a matched copy's do.
-  if (assigns) reapplyComponentPropertyAssignments(scope.graph, node.id)
+  return assignments
 }
 
 /** Gives a copy just placed, and its layers, what an earlier switch kept for their paths. */

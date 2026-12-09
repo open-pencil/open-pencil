@@ -209,7 +209,7 @@
     },
     "./instances/overrides": {
       "types": "./dist/instances/overrides.d.ts",
-      "bun": "./src/instances/overrides.ts",
+      "bun": "./src/instances/overrides/index.ts",
       "import": "./dist/instances/overrides.js",
       "default": "./dist/instances/overrides.js"
     },
