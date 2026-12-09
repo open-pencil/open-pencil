@@ -5,29 +5,49 @@ import type { RelaySocket } from './connection'
 import type { Room } from './room'
 
 /**
- * Whether an editor's build records the document in the room's newest format. An editor that
- * joined converted the room to its format, so one from an older build would write the old one
- * back: it is turned away, and editors already in the room from older builds are closed, to
- * connect again with tickets that now only view. Viewers write nothing and are let be.
+ * Raises the room to `format`, the newest an editor of its document records it in. An editor that
+ * joined converted the room to its format, so editors from older builds would write the old one
+ * back: they are closed, to connect again with tickets that now only view.
+ */
+function raiseFormat(room: Room, format: number) {
+  if (format <= room.format) return
+  room.format = format
+  for (const other of room.peers.values()) {
+    if (belowFormat(room, other.authorization))
+      other.socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
+  }
+}
+
+/** Whether an editor's build records the document in a format older than the room's. */
+function belowFormat(room: Room, authorization: RelayAuthorization): boolean {
+  return authorization.permission === 'edit' && authorization.treeFormat < room.format
+}
+
+/**
+ * Whether a peer's writes reach the room: an editor's at the room's format. An editor below it
+ * writes nothing, as a viewer does, while its socket closes.
+ */
+export function mayWrite(room: Room, authorization: RelayAuthorization): boolean {
+  return authorization.permission === 'edit' && !belowFormat(room, authorization)
+}
+
+/**
+ * Whether a peer may be in the room at its build's format. `floor` is the newest format the
+ * document records an editor's ticket for, which a room opened again starts from, so a ticket
+ * issued before a newer build edited it no longer edits. An editor below the room's format is
+ * turned away; a newer one raises it. Viewers write nothing and are let be.
  */
 export function admitsFormat(
   room: Room,
   socket: RelaySocket,
-  authorization: RelayAuthorization
+  authorization: RelayAuthorization,
+  floor = 0
 ): boolean {
-  if (authorization.permission !== 'edit') return true
-  if (authorization.treeFormat < room.format) {
-    socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
-    return false
-  }
-  if (authorization.treeFormat === room.format) return true
-  room.format = authorization.treeFormat
-  for (const other of room.peers.values()) {
-    if (other.authorization.permission !== 'edit') continue
-    if (other.authorization.treeFormat < room.format)
-      other.socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
-  }
-  return true
+  const editing = authorization.permission === 'edit'
+  raiseFormat(room, Math.max(floor, editing ? authorization.treeFormat : 0))
+  if (!belowFormat(room, authorization)) return true
+  socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
+  return false
 }
 
 /** An older editor never stays beside a newer one, so the editors a relay resumes share one. */

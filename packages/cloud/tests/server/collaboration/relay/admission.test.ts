@@ -83,6 +83,64 @@ describe('collaboration relay admission', () => {
     await hub.close()
   })
 
+  test('drops what an editor below the format of the room writes while its socket closes', async () => {
+    const { relay: hub } = startTestRelay()
+    // A socket that is told to close stays open until the peer answers, as a WebSocket does.
+    let closing: number | undefined
+    const older = connectTestClient((socket) =>
+      hub.connect({
+        ...socket,
+        close: (code) => {
+          closing = code
+        }
+      })
+    )
+    older.send({
+      type: 'auth',
+      token: await relayTicket({
+        documentId,
+        permission: 'edit',
+        principal: user('older'),
+        treeFormat: 7
+      })
+    })
+    await until(() => older.peerId() !== undefined)
+    const newer = await join(hub, { treeFormat: 8 })
+    expect(closing).toBe(RELAY_CLOSE.outdated)
+    older.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('old format')
+    })
+
+    expect(newer.messages(COLLAB_ACTIONS.yjsUpdate)).toEqual([])
+    const reader = await join(hub, { permission: 'view' })
+    reader.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncStep1,
+      target: RELAY_SERVER_PEER,
+      payload: Y.encodeStateVector(new Y.Doc())
+    })
+    await until(() => reader.messages(COLLAB_ACTIONS.syncReply).length > 0)
+    expect(
+      textOfSyncReply(reader.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
+    ).toBe('')
+    await hub.close()
+  })
+
+  test('a room opened again holds editors to the format the document records', async () => {
+    const { relay: hub } = startTestRelay({ currentRoomFormat: async () => 8 })
+    // A ticket issued before a newer build edited the document, still unexpired.
+    const stale = await join(hub, { treeFormat: 7 })
+    expect(stale.closed?.code).toBe(RELAY_CLOSE.outdated)
+    const current = await join(hub, { treeFormat: 8 })
+    expect(current.closed).toBeNull()
+    const viewer = await join(hub, { permission: 'view' })
+    expect(viewer.closed).toBeNull()
+    await hub.close()
+  })
+
   test('refuses sockets without a valid ticket for the room', async () => {
     const { relay: hub } = startTestRelay({ authTimeoutMs: 5 })
     const silent = connectTestClient((socket) => hub.connect(socket))

@@ -167,17 +167,18 @@ export function createCollaborationTicketService({
     return { permission, treeFormat: format }
   }
 
-  /** The permission and format a ticket carries, after the format and storage checks. */
+  /**
+   * The permission and format a ticket carries. Storage is checked first, so only a ticket that
+   * still edits records its format for the document.
+   */
   async function formattedPermission(
     document: { id: string; collaborationFormat: number },
     request: CollaborationTicketRequest | undefined,
     permission: DocumentPermission
   ) {
-    const formatted = await formatPermission(document, request, permission)
-    return {
-      ...(await ticketPermission(document.id, formatted.permission)),
-      treeFormat: formatted.treeFormat
-    }
+    const stored = await ticketPermission(document.id, permission)
+    const formatted = await formatPermission(document, request, stored.permission)
+    return { ...stored, ...formatted }
   }
 
   return {
