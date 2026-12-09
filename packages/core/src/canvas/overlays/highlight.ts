@@ -43,3 +43,21 @@ export function drawNodeHighlightRect(
   )
   return true
 }
+
+/** Tints the layer `nodeId`'s bounds, placed as `drawNodeHighlightRect` places its outline. */
+export function drawNodeHighlightFill(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  nodeId: string,
+  color: { r: number; g: number; b: number },
+  opacity: number
+): boolean {
+  const node = graph.getNode(nodeId)
+  if (!node) return false
+  inNodeSpace(r, canvas, r.sceneGeometry(graph), node, () => {
+    r.auxFill.setColor(r.ck.Color4f(color.r, color.g, color.b, opacity))
+    canvas.drawRect(r.ck.LTRBRect(0, 0, node.width, node.height), r.auxFill)
+  })
+  return true
+}
