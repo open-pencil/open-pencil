@@ -33,11 +33,8 @@ import IconZoomIn from '~icons/lucide/zoom-in'
 
 import type { Tool } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { readIcon } from '@open-pencil/scene-graph/icons'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
-import { slotPropertyId } from '@open-pencil/scene-graph/slots'
-import { readWebPage } from '@open-pencil/scene-graph/web-page'
-import type { LayerOutline } from '@open-pencil/vue/primitives/LayerTree'
+import { layerRole, type LayerOutline, type LayerRole } from '@open-pencil/vue/primitives/LayerTree'
 
 import { outlineIcon } from './outlines'
 import { SHAPE_KIND_ICONS } from './shapes'
@@ -93,22 +90,21 @@ export const COMPONENT_TYPES = new Set(['COMPONENT', 'COMPONENT_SET', 'INSTANCE'
 export { IconFrame, IconSquare }
 
 /**
- * The glyph for a layer: its kind, or a slot or icon frame. A component keeps its own glyph, a
- * shape with text shows its kind, a layer that masks shows the mask glyph, and a layer row's shape
- * or vector shows its own outline, or the image glyph when it shows an image, as in Figma.
+ * The glyph for a layer: its kind, or its role as a slot, icon, or web page frame. A component
+ * keeps its own glyph, a shape with text shows its kind, a layer that masks shows the mask glyph,
+ * and a layer row's shape or vector shows its own outline, or the image glyph when it shows an
+ * image, as in Figma.
  */
 export function nodeIcon(node: {
   type: string
   layoutMode: string
-  slot?: boolean
-  icon?: boolean
-  webPage?: boolean
+  role?: LayerRole
   shapeWithTextType?: ShapeWithTextType
   outline?: LayerOutline
   image?: boolean
   mask?: boolean
 }) {
-  if (node.slot) return IconSlot
+  if (node.role === 'slot') return IconSlot
   // Figma marks any masking layer, frames and text too, but marks images on shapes only.
   if (node.mask) return IconMask
   if (node.type === 'SHAPE_WITH_TEXT' && node.shapeWithTextType) {
@@ -119,19 +115,17 @@ export function nodeIcon(node: {
     const icon = outlineIcon(node.outline)
     if (icon) return icon
   }
-  if (node.icon && node.type === 'FRAME') return IconSmile
-  if (node.webPage && node.type === 'FRAME') return IconWebPage
+  if (node.role === 'icon' && node.type === 'FRAME') return IconSmile
+  if (node.role === 'web-page' && node.type === 'FRAME') return IconWebPage
   if (node.type === 'FRAME' && node.layoutMode !== 'NONE')
     return AUTO_LAYOUT_ICONS[node.layoutMode] ?? IconFrame
   return NODE_ICONS[node.type] ?? IconSquare
 }
 
-/** `nodeIcon` for a scene node, which carries slot and icon identity in its data. */
+/** `nodeIcon` for a scene node, which carries its role in its data. */
 export function sceneNodeIcon(node: SceneNode) {
   return nodeIcon({
     ...node,
-    slot: !!slotPropertyId(node),
-    icon: !!readIcon(node),
-    webPage: !!readWebPage(node)
+    role: layerRole(node)
   })
 }

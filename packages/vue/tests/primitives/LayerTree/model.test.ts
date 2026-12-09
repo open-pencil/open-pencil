@@ -27,14 +27,14 @@ describe('layer tree model', () => {
     graph.updateNode(icon.id, { pluginData: withIcon(icon, { name: 'mdi:cat' }) })
 
     const model = buildLayerTreeModel(graph, pageId)
-    expect(model.byId.get(icon.id)?.icon).toBe(true)
-    expect(model.byId.get(frame.id)?.icon).toBe(false)
+    expect(model.byId.get(icon.id)?.role).toBe('icon')
+    expect(model.byId.get(frame.id)?.role).toBeUndefined()
 
     const row = model.byId.get(frame.id)
     if (!row) throw new Error('Expected the frame in the model')
     graph.updateNode(frame.id, { pluginData: withIcon(frame, { name: 'mdi:home' }) })
     expect(patchLayerNode(row, frame)).toBe(true)
-    expect(row.icon).toBe(true)
+    expect(row.role).toBe('icon')
   })
 
   test('marks web page frames, so rows can show them as pages', () => {
@@ -45,12 +45,12 @@ describe('layer tree model', () => {
     const model = buildLayerTreeModel(graph, pageId)
     const row = model.byId.get(frame.id)
     if (!row) throw new Error('Expected the frame in the model')
-    expect(row.webPage).toBe(false)
+    expect(row.role).toBeUndefined()
 
     const page = { url: 'https://example.com/', viewport: { width: 1440, height: 900 } }
     graph.updateNode(frame.id, { pluginData: withWebPage(frame, page) })
     expect(patchLayerNode(row, frame)).toBe(true)
-    expect(row.webPage).toBe(true)
+    expect(row.role).toBe('web-page')
   })
 
   test('carries the variable modes set on a layer itself, so rows can tag them', () => {

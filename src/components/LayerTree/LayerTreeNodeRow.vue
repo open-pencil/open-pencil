@@ -83,7 +83,7 @@ const styles = computed(() =>
     dragging: chrome.draggingId === node.id,
     visible: node.visible,
     component: COMPONENT_TYPES.has(node.type),
-    slot: node.slot,
+    slot: node.role === 'slot',
     compactModes: !fullBadgeFits.value,
     childDropTarget:
       chrome.instructionTargetId === node.id && chrome.instruction?.type === 'make-child'
