@@ -4,6 +4,7 @@ import type * as AppTabs from '@/app/tabs'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { testPath } from '#tests/helpers/paths'
 const FIXTURE = 'gold-preview.fig'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
@@ -41,6 +42,9 @@ test('documents closed in tabs are released', async ({ page }) => {
   await page.route(`**/__fixtures/${FIXTURE}`, (route) =>
     route.fulfill({ path: testPath('fixtures', FIXTURE) })
   )
+  // What is released does not depend on the document's fonts: an empty Fontsource catalog lets
+  // each copy finish preparing without downloading them.
+  await mockFontsource(page, [])
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
   const cdp = await page.context().newCDPSession(page)
