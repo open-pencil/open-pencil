@@ -7,6 +7,7 @@ import { colorToFill } from '@open-pencil/scene-graph/color'
 import { createShapeWithText } from '@open-pencil/scene-graph/generated'
 import { withIcon } from '@open-pencil/scene-graph/icons'
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
+import { withWebPage } from '@open-pencil/scene-graph/web-page'
 import { createRect, firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
 import {
   buildLayerTreeModel,
@@ -34,6 +35,22 @@ describe('layer tree model', () => {
     graph.updateNode(frame.id, { pluginData: withIcon(frame, { name: 'mdi:home' }) })
     expect(patchLayerNode(row, frame)).toBe(true)
     expect(row.icon).toBe(true)
+  })
+
+  test('marks web page frames, so rows can show them as pages', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const frame = graph.createNode('FRAME', pageId, { name: 'Example Domain' })
+
+    const model = buildLayerTreeModel(graph, pageId)
+    const row = model.byId.get(frame.id)
+    if (!row) throw new Error('Expected the frame in the model')
+    expect(row.webPage).toBe(false)
+
+    const page = { url: 'https://example.com/', viewport: { width: 1440, height: 900 } }
+    graph.updateNode(frame.id, { pluginData: withWebPage(frame, page) })
+    expect(patchLayerNode(row, frame)).toBe(true)
+    expect(row.webPage).toBe(true)
   })
 
   test('carries the variable modes set on a layer itself, so rows can tag them', () => {

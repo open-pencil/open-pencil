@@ -113,7 +113,14 @@ export {
   type WebSearchProvider,
   type WebSearchResult
 } from './web-search'
-export { importMermaid, importSVG } from './create'
+export {
+  importMermaid,
+  importSVG,
+  importWebPage,
+  setWebPageImporter,
+  type WebPageImporter,
+  type WebPageImportRequest
+} from './create'
 export { arrangeNodes } from './structure'
 export {
   checkStockPhotoKey,

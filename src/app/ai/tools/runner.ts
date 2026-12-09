@@ -3,6 +3,7 @@ import { graphOf } from '@open-pencil/core/figma-api'
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
   isAtomicTool,
+  setWebPageImporter,
   toolChangesDocument,
   toolFailure,
   type ToolDef
@@ -22,9 +23,13 @@ import {
   recordAgentEdit
 } from '@/app/automation/execution/editor'
 import { acquireDocumentEdit } from '@/app/automation/execution/lock'
+import { appWebPageImporter } from '@/app/document/io/url/layers'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import { recordToolChange } from './changes/capture'
+
+// `import_web_page` reads pages as File › Open from URL does, for every client's calls.
+setWebPageImporter(appWebPageImporter)
 
 /** Ends a recorded edit whose tool answered with an error, so the edit is rolled back. */
 class ToolAnsweredError extends Error {

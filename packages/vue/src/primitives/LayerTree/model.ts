@@ -6,6 +6,7 @@ import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generate
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { readWebPage } from '@open-pencil/scene-graph/web-page'
 
 import { LAYER_OUTLINE_FIELDS } from '#vue/primitives/LayerTree/context'
 import type {
@@ -54,6 +55,7 @@ function nodeToLayerNode(node: SceneNode): LayerNode {
     layoutMode: node.layoutMode,
     slot: !!slotPropertyId(node),
     icon: !!readIcon(node),
+    webPage: !!readWebPage(node),
     shapeWithTextType: shapeWithTextTypeOf(node),
     outline: outlineOf(node),
     image: showsImage(node),
@@ -162,6 +164,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
     target.layoutMode !== source.layoutMode ||
     target.slot !== !!slotPropertyId(source) ||
     target.icon !== !!readIcon(source) ||
+    target.webPage !== !!readWebPage(source) ||
     target.shapeWithTextType !== shapeWithTextTypeOf(source) ||
     !sameOutline(target.outline, outline) ||
     target.image !== showsImage(source) ||
@@ -175,6 +178,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   target.layoutMode = source.layoutMode
   target.slot = !!slotPropertyId(source)
   target.icon = !!readIcon(source)
+  target.webPage = !!readWebPage(source)
   target.shapeWithTextType = shapeWithTextTypeOf(source)
   target.outline = outline
   target.image = showsImage(source)

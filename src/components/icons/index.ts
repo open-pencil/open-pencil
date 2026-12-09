@@ -5,6 +5,7 @@ import IconComponentSet from '~icons/lucide/component'
 import IconComponent from '~icons/lucide/diamond'
 import IconSpec from '~icons/lucide/file-text'
 import IconFrame from '~icons/lucide/frame'
+import IconWebPage from '~icons/lucide/globe'
 import IconGrid from '~icons/lucide/grid-3x3'
 import IconGroup from '~icons/lucide/group'
 import IconHand from '~icons/lucide/hand'
@@ -35,6 +36,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { readWebPage } from '@open-pencil/scene-graph/web-page'
 import type { LayerOutline } from '@open-pencil/vue/primitives/LayerTree'
 
 import { outlineIcon } from './outlines'
@@ -100,6 +102,7 @@ export function nodeIcon(node: {
   layoutMode: string
   slot?: boolean
   icon?: boolean
+  webPage?: boolean
   shapeWithTextType?: ShapeWithTextType
   outline?: LayerOutline
   image?: boolean
@@ -117,6 +120,7 @@ export function nodeIcon(node: {
     if (icon) return icon
   }
   if (node.icon && node.type === 'FRAME') return IconSmile
+  if (node.webPage && node.type === 'FRAME') return IconWebPage
   if (node.type === 'FRAME' && node.layoutMode !== 'NONE')
     return AUTO_LAYOUT_ICONS[node.layoutMode] ?? IconFrame
   return NODE_ICONS[node.type] ?? IconSquare
@@ -124,5 +128,10 @@ export function nodeIcon(node: {
 
 /** `nodeIcon` for a scene node, which carries slot and icon identity in its data. */
 export function sceneNodeIcon(node: SceneNode) {
-  return nodeIcon({ ...node, slot: !!slotPropertyId(node), icon: !!readIcon(node) })
+  return nodeIcon({
+    ...node,
+    slot: !!slotPropertyId(node),
+    icon: !!readIcon(node),
+    webPage: !!readWebPage(node)
+  })
 }

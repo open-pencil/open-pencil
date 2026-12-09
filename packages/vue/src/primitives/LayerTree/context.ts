@@ -36,6 +36,8 @@ export interface LayerNode {
   slot?: boolean
   /** Whether the layer is an icon from a set, which keeps its name to be swapped or exported. */
   icon?: boolean
+  /** Whether the layer is a frame showing a web page, which keeps the address it came from. */
+  webPage?: boolean
   /** A shape with text's kind, which its row draws. */
   shapeWithTextType?: ShapeWithTextType
   /** A shape layer's own outline, which its row draws as its icon. */
