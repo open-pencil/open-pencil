@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+
+import { createEditor, type Editor } from '#core/editor'
+
+const opened: Editor[] = []
+
+afterEach(() => {
+  for (const editor of opened.splice(0)) editor.dispose()
+})
+
+function setup() {
+  const editor = createEditor()
+  opened.push(editor)
+  const pageId = editor.state.currentPageId
+  const card = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 100, height: 50 })
+  const other = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 10, height: 10 })
+  return { editor, card, other }
+}
+
+describe('layers renamed where history cannot follow them', () => {
+  test('a rename outside every edit clears the history, which named the layers by id', () => {
+    const { editor, card, other } = setup()
+    const cardId = card.id
+    editor.recordEdit({ label: 'Move' }, () => editor.graph.updateNode(cardId, { x: 40 }))
+    // A renamed node keeps its object, whose id changes with it.
+    editor.graph.runOutsideEdits(() => {
+      editor.graph.renameNodes(new Map([[cardId, 'moved']]))
+      editor.graph.renameNodes(new Map([[other.id, cardId]]))
+    })
+
+    expect(editor.undo.canUndo).toBe(false)
+    // Undo leaves the layer that took the id alone.
+    editor.undoAction()
+    expect(editor.graph.getNode(cardId)?.width).toBe(10)
+    expect(editor.graph.getNode('moved')?.x).toBe(40)
+  })
+
+  test('a rename an edit records stays in its step, and undo puts the id back', () => {
+    const { editor, card } = setup()
+    const cardId = card.id
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[cardId, 'renamed']]))
+    )
+
+    expect(editor.undo.undo()).toBe('Rename')
+    expect(editor.graph.getNode(cardId)?.width).toBe(100)
+    expect(editor.graph.getNode('renamed')).toBeUndefined()
+  })
+
+  test('an edit that waits while another renames its layers leaves no step', async () => {
+    const { editor, card, other } = setup()
+    const cardId = card.id
+    editor.recordEdit({ label: 'Earlier' }, () => editor.graph.updateNode(other.id, { y: 5 }))
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.updateNode(cardId, { width: 120 })
+      await editor.graph.waitOutsideEdit(font.promise)
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[cardId, 'renamed']]))
+    )
+    font.resolve(undefined)
+    await waiting
+
+    // The steps before named the card by the id it left, and the waiting edit's would too.
+    expect(editor.undo.undo()).toBe('Rename')
+    expect(editor.undo.canUndo).toBe(false)
+    expect(editor.graph.getNode(cardId)?.width).toBe(120)
+  })
+})

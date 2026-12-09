@@ -12,7 +12,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
-import { keptOverridesStamp, moveKeptOverrides } from '@open-pencil/scene-graph/instances'
+import { renameKeptOverrides } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSceneMutationImpact,
@@ -109,17 +109,13 @@ export interface DocumentChange {
   collectionOrder: Record<Side, string[]> | null
   /**
    * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
-   * Undo and redo move what variant switches kept for them along, by its stamp
-   * (`moveKeptOverrides`).
+   * Undo and redo move what variant switches kept for them along (`renameKeptOverrides`).
    */
   renames: RenameBatch[]
 }
 
-/**
- * One `SceneGraph.renameNodes` call: each renamed layer's old and new id, and the stamp of what
- * switches kept for it, which follows it through renames outside the edit too.
- */
-export type RenameBatch = Array<[from: string, to: string, kept: string]>
+/** One `SceneGraph.renameNodes` call: each renamed layer's old and new id. */
+export type RenameBatch = Array<[from: string, to: string]>
 
 /** Moves what switches kept for the layers renames named, to the ids of `side`. */
 export function followKeptOverrides(
@@ -129,10 +125,8 @@ export function followKeptOverrides(
 ): void {
   const batches = side === 'after' ? renames : renames.toReversed()
   for (const batch of batches) {
-    moveKeptOverrides(
-      graph,
-      batch.map(([from, to, kept]) => [kept, side === 'after' ? to : from] as const)
-    )
+    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
+    renameKeptOverrides(graph, new Map(pairs))
   }
 }
 
@@ -275,9 +269,14 @@ function touchedIds(impact: ReturnType<typeof createSceneMutationImpact>): Set<s
  *
  * While the edit waits outside itself (`SceneGraph.waitOutsideEdit`), changes are someone else's:
  * they stay out of the edit, and a layer or record they changed that the edit had not starts
- * from its new state.
+ * from its new state. Layers renamed meanwhile are no longer where the edit's ids name them,
+ * which `lostTrack` is told.
  */
-export function captureDocumentChange(graph: SceneGraph, pageId: string): () => DocumentChange {
+export function captureDocumentChange(
+  graph: SceneGraph,
+  pageId: string,
+  lostTrack?: () => void
+): () => DocumentChange {
   const captured = new Map<string, SceneNode>()
   const created = new Set<string>()
   const variables: RecordCopies<Variable> = new Map()
@@ -325,8 +324,8 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
       else if (!layersAtPause.has(node.id)) layersAtPause.set(node.id, captureNode(node))
     },
     renamed: (renamed) => {
-      if (!elsewhere)
-        renames.push([...renamed].map(([from, to]) => [from, to, keptOverridesStamp(graph, to)]))
+      if (elsewhere) lostTrack?.()
+      else renames.push([...renamed])
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
