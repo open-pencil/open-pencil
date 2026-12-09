@@ -1,18 +1,20 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { buildKitGraph } from '#kits/build'
+import { buildKitGraph, exportKit } from '#kits/build'
 import { roundTrip, type RoundTripReport } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
 import { mapValues, omit } from 'es-toolkit'
 
 import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
 import { behaviourControls } from '@open-pencil/dom-css/export'
+import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   missingBindings,
   readBehaviour,
   type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
+import { imageSize } from '@open-pencil/scene-graph/images'
 import { documentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 let graph: SceneGraph
@@ -42,6 +44,16 @@ describe('the shadcn/ui kit', () => {
     expect(thumbnail.width / thumbnail.height).toBe(2)
     const instances = graph.flattenTree(thumbnail.id).filter(({ node }) => node.type === 'INSTANCE')
     expect(instances.length).toBeGreaterThan(0)
+  })
+
+  test('writes its thumbnail into the file, as the preview file lists show', async () => {
+    const file = await exportKit(graph)
+    const png = await extractFigThumbnailFromReader({
+      size: file.byteLength,
+      read: (start, end) => Promise.resolve(file.subarray(start, end))
+    })
+    if (!png) throw new Error('No thumbnail in the file')
+    expect(imageSize(png)).toEqual({ width: 512, height: 256 })
   })
 
   test('draws each component as a set of its variants', () => {

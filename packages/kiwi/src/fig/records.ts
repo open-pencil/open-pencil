@@ -255,6 +255,8 @@ export interface NodeChange {
   stackChildPrimaryGrow?: number
   stackChildAlignSelf?: string
   stackCounterSpacing?: number
+  stackReverseZIndex?: boolean
+  bordersTakeSpace?: boolean
   minSize?: { value?: Vector }
   maxSize?: { value?: Vector }
   targetAspectRatio?: { value?: Vector }

@@ -16,6 +16,11 @@ interface DocumentRecoveryOptions {
   state: { documentName: string }
   /** The document's content revision; rendering and layout do not advance it. */
   version: () => number
+  /**
+   * Counts layout's own changes, such as text measured again once its fonts arrive. A copy made
+   * before them is made again, so a reopened copy shows the sizes the document has.
+   */
+  layoutVersion?: () => number
   buildFigFile: () => Promise<Uint8Array> | Uint8Array
   /** The copy's Home card cover, drawn with the document as `buildFigFile` writes it. */
   buildCover?: () => Uint8Array | null
@@ -45,6 +50,7 @@ export interface DocumentRecoveryController {
 export function createDocumentRecovery({
   state,
   version: currentVersion,
+  layoutVersion: currentLayout = () => 0,
   buildFigFile,
   buildCover,
   autosaves,
@@ -57,6 +63,8 @@ export function createDocumentRecovery({
   let id = recoveryId
   let protectedVersion = currentVersion()
   let persistedVersion: number | null = null
+  /** The layout the last copy was made with. */
+  let copiedLayout = currentLayout()
   let requestedVersion = protectedVersion
   let lifecycleGeneration = 0
   let writing: Promise<void> | null = null
@@ -77,10 +85,24 @@ export function createDocumentRecovery({
     }
   }
 
+  /**
+   * Whether the copy was made before layout changed what it holds, which no edit counts: a
+   * document saved elsewhere, or with no edits, has no copy to keep current.
+   */
+  function copyBehindLayout(): boolean {
+    return persistedVersion !== null && copiedLayout !== currentLayout()
+  }
+
+  /** Whether the edits asked for are kept, by a save or a copy, and the copy has the layout. */
+  function upToDate(): boolean {
+    return requestedVersion === protectedVersion && !copyBehindLayout()
+  }
+
   async function runWrites(generation: number): Promise<void> {
     if (disposed || generation !== lifecycleGeneration || !isEnabled()) return
-    if (autosaves() || requestedVersion === protectedVersion) return
+    if (autosaves() || upToDate()) return
     const version = requestedVersion
+    const layout = currentLayout()
     const started = clock()
     const cover = drawCover()
     const bytes = await buildFigFile()
@@ -94,16 +116,17 @@ export function createDocumentRecovery({
     })
     lastCopy = { started, duration: clock() - started }
     persistedVersion = version
+    copiedLayout = layout
     if (generation !== lifecycleGeneration) return
     protectedVersion = version
     if (requestedVersion !== version) await runWrites(generation)
   }
 
-  async function persistNow(): Promise<void> {
+  async function writeCopy(): Promise<void> {
     await cleanup
     if (disposed || autosaves() || !isEnabled()) return
     requestedVersion = currentVersion()
-    if (requestedVersion === protectedVersion) return
+    if (upToDate()) return
     if (!writing) {
       const generation = lifecycleGeneration
       writing = runWrites(generation).finally(() => {
@@ -111,6 +134,14 @@ export function createDocumentRecovery({
       })
     }
     await writing
+  }
+
+  async function persistNow(): Promise<void> {
+    const generation = lifecycleGeneration
+    await writeCopy()
+    // A copy asked for now holds the layout as it is once the copy under way ends, unless a save
+    // or a discard has begun since, which a new copy would outlive.
+    if (generation === lifecycleGeneration && copyBehindLayout()) await writeCopy()
   }
 
   /** Writes a copy of the edits once they are due, by `recoveryCopyDelay`. */
@@ -136,10 +167,14 @@ export function createDocumentRecovery({
       return
     }
     pendingSince = null
-    void persistNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
+    void writeCopy().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
   }
 
   const stopVersionWatch: WatchHandle = watch(currentVersion, scheduleCopy)
+  // Layout that changes once a copy is made, or while it is written, gets a copy when one is due.
+  const stopLayoutWatch: WatchHandle = watch(currentLayout, () => {
+    if (persistedVersion !== null || writing) scheduleCopy()
+  })
 
   // Edits autosave had not written yet stay unsaved once it stops, so they get a copy now rather
   // than at the next edit.
@@ -190,6 +225,7 @@ export function createDocumentRecovery({
       protectedVersion = version
       persistedVersion = version
       requestedVersion = version
+      copiedLayout = currentLayout()
       disposed = false
       if (previousId !== nextId) await store.remove(previousId)
     },
@@ -199,8 +235,9 @@ export function createDocumentRecovery({
       protectedVersion = version
       requestedVersion = currentVersion()
       if (persistedVersion == null || persistedVersion <= version) {
-        await store.remove(id)
+        // Cleared first, so layout that changes during the removal does not write the copy back.
         persistedVersion = null
+        await store.remove(id)
       }
     },
     async discardRecovery() {
@@ -215,6 +252,7 @@ export function createDocumentRecovery({
       lifecycleGeneration++
       clearTimeout(copyTimer)
       stopVersionWatch()
+      stopLayoutWatch()
       stopEnabledWatch()
       stopAutosaveWatch()
     }

@@ -56,7 +56,7 @@ npm install -g @open-pencil/mcp
 
 Or run it without installing: `npx -y @open-pencil/mcp` starts the stdio server. MCP clients that install servers from the [MCP Registry](https://registry.modelcontextprotocol.io) list it as `dev.openpencil/mcp`.
 
-The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil).
+The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil), and the hosted server at `https://cloud.openpencil.dev/mcp` is listed as a [Glama connector](https://glama.ai/mcp/connectors/dev.openpencil/mcp). To connect an app to the hosted server, see [Connected Apps](/cloud/apps).
 
 ## Stdio (Claude Code, Cursor, etc.)
 

@@ -8,6 +8,7 @@ import {
   // eslint-disable-next-line @open-pencil/structure/no-mixed-case-acronym-identifiers -- Upstream export spelling.
   createCimdClientDiscovery as createCIMDClientDiscovery
 } from '@better-auth/cimd'
+import { getIP } from '@better-auth/core/utils/ip'
 import type { ClientDiscovery, ClientMetadataResourceFetch } from '@better-auth/oauth-provider'
 import { APIError } from 'better-auth'
 import { isAPIError } from 'better-auth/api'
@@ -28,7 +29,10 @@ type ClientMetadataOptions = {
   fetchClientMetadata: ClientMetadataResourceFetch
 }
 
-/** Counts fetches of one kind across every process and Worker isolate, per site and overall. */
+/**
+ * Counts fetches of one kind across every process and Worker isolate, per requester where the
+ * policy caps one and the requester's address is known, per site, and overall.
+ */
 function createFetchBudget(
   { database, secret }: ClientMetadataOptions,
   policy: SiteRateLimitPolicy
@@ -36,8 +40,14 @@ function createFetchBudget(
   const store = new PostgresRateLimitStore(database, secret, policy.namespace, {
     windowMs: policy.windowMs
   })
-  return async (url: string): Promise<boolean> => {
-    // The site first, so one over its own budget leaves the shared one alone.
+  return async (url: string, requester?: string | null): Promise<boolean> => {
+    // The narrowest budget first, so one over its own leaves the wider ones alone. Requests whose
+    // address no trusted header gives, as on a deployment that names none, are left to the wider
+    // ones rather than all sharing one requester's budget.
+    if (policy.requesterLimit !== undefined && requester) {
+      const own = await store.increment(`requester:${requester}`)
+      if (own.totalHits > policy.requesterLimit) return false
+    }
     const site = await store.increment(`site:${new URL(url).origin}`)
     if (site.totalHits > policy.siteLimit) return false
     return (await store.increment('all')).totalHits <= policy.limit
@@ -57,7 +67,10 @@ export function cloudClientDiscovery(options: ClientMetadataOptions): ClientDisc
     fetchClientMetadataResource: options.fetchClientMetadata,
     // Expired by the time the stored client is, so every counted fetch is made and dates the client.
     metadataRevalidationInterval: PLUGIN_CACHE_SECONDS,
-    metadataProfile: 'mcp-2026-07-28'
+    metadataProfile: 'mcp-2026-07-28',
+    // An app returns to its own site, or to loopback, which the plugin always allows, so a document
+    // hosted where anyone can publish files cannot send codes to a site of its author's choosing.
+    originBoundFields: ['redirect_uris', 'post_logout_redirect_uris']
   })
   const mayFetchDocument = createFetchBudget(options, CLOUD_RATE_LIMITS.clientMetadata)
   const mayFetchKeys = createFetchBudget(options, CLOUD_RATE_LIMITS.clientKeys)
@@ -89,7 +102,9 @@ export function cloudClientDiscovery(options: ClientMetadataOptions): ClientDisc
         ? Date.now() - new Date(existing.updatedAt).getTime()
         : Number.POSITIVE_INFINITY
       if (existing && age < FRESH_MS) return existing
-      if (!(await mayFetchDocument(clientId))) {
+      const request = context.request ?? context.headers
+      const requester = request ? getIP(request, context.context.options) : null
+      if (!(await mayFetchDocument(clientId, requester))) {
         // Read again: a fetch that failed while this one waited may have ended its standing.
         if (existing && age < STALE_MS && (await validatedLately(clientId))) return existing
         throw new APIError('TOO_MANY_REQUESTS', {

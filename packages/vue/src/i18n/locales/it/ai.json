@@ -127,6 +127,7 @@
   "toolDetails": "Dettagli della chiamata allo strumento",
   "webSearchSources": "Fonti",
   "webSearchNothingFound": "La ricerca non ha trovato nulla.",
+  "stockPhotoResults": "Foto",
   "toolSteps": "Passaggi precedenti: {count}",
   "toolStepsFailed": "non riusciti: {count}",
   "showNodeOnCanvas": "Mostra {name} nella tela",
