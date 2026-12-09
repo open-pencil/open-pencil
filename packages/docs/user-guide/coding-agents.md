@@ -40,6 +40,8 @@ In an agent's settings:
 
 The menu next to the send button changes the model, thinking level, and mode for the chat you're in, from the next message.
 
+When you approve a plan an agent made in Plan mode, the agent first puts the plan on the canvas as a spec, as the built-in AI's [Plan mode](/user-guide/ai-chat#plan-first) does, then builds it.
+
 ## Claude Code
 
 ```sh
