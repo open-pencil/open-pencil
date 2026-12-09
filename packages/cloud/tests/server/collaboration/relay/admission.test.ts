@@ -51,6 +51,38 @@ describe('collaboration relay admission', () => {
     releaseLimit?.()
   })
 
+  test('holds the editors in a room to the newest format one of them records', async () => {
+    const { relay: hub } = startTestRelay()
+    const older = await join(hub, { treeFormat: 7 })
+    const viewer = await join(hub, { permission: 'view' })
+    const newer = await join(hub, { treeFormat: 8, principal: user('newer') })
+    // Editors from older builds connect again, with tickets that now only view.
+    await until(() => older.closed !== null)
+    expect(older.closed?.code).toBe(RELAY_CLOSE.outdated)
+    expect(viewer.closed).toBeNull()
+    expect(newer.closed).toBeNull()
+
+    // A ticket issued before the newer editor joined no longer edits here.
+    const stale = await join(hub, { treeFormat: 7 })
+    expect(stale.closed?.code).toBe(RELAY_CLOSE.outdated)
+    const unsaid = await join(hub)
+    expect(unsaid.closed?.code).toBe(RELAY_CLOSE.outdated)
+
+    // Nor does a refreshed one.
+    newer.send({
+      type: 'auth',
+      token: await relayTicket({
+        documentId,
+        permission: 'edit',
+        principal: user('newer'),
+        treeFormat: 7
+      })
+    })
+    await until(() => newer.closed !== null)
+    expect(newer.closed?.code).toBe(RELAY_CLOSE.outdated)
+    await hub.close()
+  })
+
   test('refuses sockets without a valid ticket for the room', async () => {
     const { relay: hub } = startTestRelay({ authTimeoutMs: 5 })
     const silent = connectTestClient((socket) => hub.connect(socket))
