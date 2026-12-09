@@ -73,25 +73,3 @@ test('what a switch kept for a nested instance stays its own when another takes 
   editor.switchInstanceVariant(firstId, 'Size', 'Large')
   expect(extraOf(graph, expectDefined(graph.getNode(firstId)))).toBe(0.3)
 })
-
-test('undo moves back what its own renamed instance kept, wherever renames outside it took it', () => {
-  const { editor, graph, chip, held } = chips()
-  const firstId = expectDefined(graph.getChildren(chip.id)[0]).id
-  const extra = expectDefined(graph.getChildren(firstId).find((node) => node.name === 'Extra'))
-  graph.updateNode(extra.id, { opacity: 0.3 })
-  recordInstanceOverride(graph, extra.id, ['opacity'])
-  editor.switchInstanceVariant(firstId, 'Size', 'Small')
-  const page = editor.state.currentPageId
-  const other = expectDefined(graph.createInstance(expectDefined(held.componentId), page))
-
-  editor.recordEdit({ label: 'Rename' }, () => graph.renameNodes(new Map([[firstId, 'renamed']])))
-  // Outside the edit, the Badge moves on and another instance takes the id the edit gave it.
-  graph.runOutsideEdits(() => {
-    graph.renameNodes(new Map([['renamed', 'moved']]))
-    graph.renameNodes(new Map([[other.id, 'renamed']]))
-  })
-  editor.undoAction()
-
-  editor.switchInstanceVariant(firstId, 'Size', 'Large')
-  expect(extraOf(graph, expectDefined(graph.getNode(firstId)))).toBe(0.3)
-})

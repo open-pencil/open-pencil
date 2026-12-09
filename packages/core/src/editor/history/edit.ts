@@ -72,7 +72,11 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
   const selectedBefore =
     typeof requested === 'string' ? [...ctx.state.selectedIds] : [...requested.before]
   const graph = ctx.graph
-  const finish = captureDocumentChange(graph, pageId)
+  // Set when layers are renamed while the edit waits, as another edit's variant switch can.
+  let untracked = false
+  const finish = captureDocumentChange(graph, pageId, () => {
+    untracked = true
+  })
   const selection = (): SelectionChange =>
     policy === 'restore' ? { before: selectedBefore, after: [...ctx.state.selectedIds] } : policy
   /** Ends the edit; true when it left no step, rolled back or changing nothing. */
@@ -83,6 +87,12 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
     // failure is rolled back in the document it changed.
     if (ctx.graph !== graph) {
       if (failed && !isEmptyDocumentChange(change)) applyDocumentChange(graph, change, 'before')
+      options.onRecorded?.(emptyDocumentChange(pageId))
+      return true
+    }
+    // An edit whose layers were renamed while it waited names them by ids others hold now: no
+    // step of it enters the history, and a failure is not rolled back onto those layers.
+    if (untracked) {
       options.onRecorded?.(emptyDocumentChange(pageId))
       return true
     }
