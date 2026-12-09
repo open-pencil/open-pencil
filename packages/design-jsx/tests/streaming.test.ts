@@ -201,6 +201,20 @@ describe('streaming a Spec', () => {
     })
   })
 
+  it('keeps a nested Spec while the brace after its Markdown is still to come', () => {
+    const parser = createStreamingJSXParser()
+    const markdown = () => {
+      const [child] = parser.append('').tree?.children ?? []
+      return typeof child === 'object' ? child.props.markdown : undefined
+    }
+    parser.append('<Frame><Spec markdown={"# Do')
+    expect(markdown()).toBe('# Do')
+    parser.append('ne"')
+    expect(markdown()).toBe('# Done')
+    parser.append('}')
+    expect(markdown()).toBe('# Done')
+  })
+
   it('reads an escape only once it ends', () => {
     expect(spec('<Spec markdown={"Line\\')?.markdown).toBe('Line')
     expect(spec('<Spec markdown={"Smile \\u{1F6')?.markdown).toBe('Smile ')

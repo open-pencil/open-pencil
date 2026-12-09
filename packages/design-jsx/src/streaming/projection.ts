@@ -45,13 +45,13 @@ function children(node: SyntaxNode): SyntaxNode[] {
   return result
 }
 
-/** Whether a JS string's text, from after its opening quote, has reached its closing quote. */
-function closesString(text: string, quote: string): boolean {
+/** Where a JS string's closing quote is in its text from after the opening quote, or -1. */
+function closingQuote(text: string, quote: string): number {
   for (let index = 0; index < text.length; index++) {
     if (text[index] === '\\') index++
-    else if (text[index] === quote) return true
+    else if (text[index] === quote) return index
   }
-  return false
+  return -1
 }
 
 /**
@@ -71,7 +71,13 @@ function streamedString(tail: string): { closed: true } | { written: string } | 
   const quote = quoted?.[1]
   if (!quoted || !quote) return null
   const written = tail.slice(quoted[0].length)
-  if (closesString(written, quote)) return { closed: true }
+  const end = closingQuote(written, quote)
+  if (end >= 0) {
+    // The attribute closes with its brace; until then the whole string is what it holds so far.
+    if (/^\s*\}/.test(written.slice(end + 1))) return { closed: true }
+    const literal = readLiteral(quote + written.slice(0, end + 1))
+    return typeof literal?.value === 'string' ? { written: literal.value } : null
+  }
   // An escape cut mid-way reads only once it ends, so drop what it has written so far.
   for (let cut = 0; cut <= Math.min(MAX_PARTIAL_ESCAPE, written.length); cut++) {
     const literal = readLiteral(quote + written.slice(0, written.length - cut) + quote)
