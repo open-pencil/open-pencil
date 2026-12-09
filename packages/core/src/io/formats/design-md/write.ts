@@ -214,15 +214,21 @@ export type DesignTokenSource = { kind: 'variable'; id: string } | { kind: 'styl
 
 /**
  * Finds the variable or text style an exported token came from, by its collection and name; the
- * document's variables and styles are indexed once, as large design systems hold thousands.
+ * document's variables and styles are indexed once, as large design systems hold thousands. They
+ * are indexed in the order export writes them, the first of a name winning, as the first token at
+ * a path does: where two collections share a name, the token shown is the one recorded.
  */
 function tokenSources(graph: SceneGraph) {
   const variables = new Map<string, string>()
-  for (const variable of graph.getLiveVariables()) {
-    const collection = graph.variableCollections.get(variable.collectionId)
-    if (collection) variables.set(`${collection.name}\u0000${variable.name}`, variable.id)
-  }
-  const styles = new Map(getSharedStyles(graph, 'text').map((style) => [style.name, style.nodeId]))
+  for (const collection of graph.getLiveCollections())
+    for (const id of collection.variableIds) {
+      const variable = graph.variables.get(id)
+      const key = `${collection.name}\u0000${variable?.name}`
+      if (variable && !variables.has(key)) variables.set(key, id)
+    }
+  const styles = new Map<string, string>()
+  for (const style of getSharedStyles(graph, 'text'))
+    if (!styles.has(style.name)) styles.set(style.name, style.nodeId)
   return ({ token, collection }: ExportedToken): DesignTokenSource | undefined => {
     if (collection === undefined) {
       const nodeId = styles.get(token.name)

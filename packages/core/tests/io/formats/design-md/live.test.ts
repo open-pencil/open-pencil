@@ -213,6 +213,23 @@ describe('a DESIGN.md spec’s entries the document cannot hold', () => {
     expect(accent.valuesByMode[collection.defaultModeId]).toEqual({ aliasId: ink.id })
   })
 
+  test('an alias to a token two same-named collections hold points at the one shown', async () => {
+    const graph = new SceneGraph()
+    const first = graph.createCollection('Brand')
+    const shown = graph.createVariable('Ink', 'COLOR', first.id, { r: 0, g: 0, b: 0, a: 1 })
+    graph.createVariable('Accent', 'COLOR', first.id, { r: 1, g: 0, b: 0, a: 1 })
+    const second = graph.createCollection('Brand')
+    graph.createVariable('Ink', 'COLOR', second.id, { r: 0, g: 0, b: 1, a: 1 })
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec('', { designSystem: true })
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    expect(await frontMatter(graph, spec)).toMatchObject({ colors: { Ink: '#000000' } })
+    await api.editSpecMarkdown(proxy.id, "Accent: '#FF0000'", "Accent: '{colors.Ink}'")
+    const accent = variable(graph, 'Accent')
+    expect(accent.valuesByMode[first.defaultModeId]).toEqual({ aliasId: shown.id })
+  })
+
   test('a formula the edit leaves alone stays a formula', async () => {
     const graph = new SceneGraph()
     const api = new OpenPencilAPI(new FigmaAPI(graph))
