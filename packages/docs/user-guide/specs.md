@@ -102,10 +102,10 @@ Agents place, read, and edit specs the same way, with the `create_spec`, `get_sp
 
 ## Keep a Design System in DESIGN.md
 
-A [DESIGN.md](https://github.com/google-labs-code/design.md) describes a design system for coding agents: its tokens sit in the front matter at the top of the file, and prose about using them follows.
+A [DESIGN.md](https://github.com/google-labs-code/design.md) describes a design system for coding agents: its tokens sit in the front matter at the top of the file, and prose about using them follows. A spec that is a DESIGN.md keeps that front matter and the document's variables and text styles in step.
 
-1. Open or drop a file named `DESIGN.md`. It becomes a spec, and its colors, radii, spacing, type, and motion become variables and text styles.
-2. Edit the variables, styles, and prose as usual. The front matter shows as one block at the top of the spec.
-3. In the spec's **Export** section, add an export and choose **DESIGN.md**. The file is saved with the document's current tokens in its front matter, followed by the spec's prose.
+1. Open or drop a file named `DESIGN.md`, or select a spec and turn on **Keep tokens in front matter (DESIGN.md)** in the Spec section. A spec without front matter gets one holding the document's tokens.
+2. Change a variable or text style, and the front matter shows the new value.
+3. Change a value in the front matter, on the canvas or in the Code tab, and the variable or text style it came from changes with it. A new token becomes a variable in the collection named after the design system. **Undo** takes the change back.
 
-A DESIGN.md has no modes, so it gets each collection's default mode. Variables it has no place for, such as text or booleans, are left out.
+To save the file, add an export in the spec's **Export** section and choose **DESIGN.md**. A DESIGN.md has no modes, so it holds each collection's default mode; variables it has no place for, such as text or booleans, are left out, and taking a token out of the front matter leaves its variable be.

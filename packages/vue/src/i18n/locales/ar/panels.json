@@ -310,6 +310,7 @@
   "spec": "مواصفة",
   "specEditMarkdown": "تحرير Markdown",
   "specCopyMarkdown": "نسخ Markdown",
+  "specDesignSystem": "إبقاء الرموز المميزة في front matter (DESIGN.md)",
   "specTokens": "الرموز",
   "openVariable": "فتح المتغير",
   "specBlock": "الكتلة",

@@ -464,6 +464,7 @@
   "spec": "规格",
   "specEditMarkdown": "编辑 Markdown",
   "specCopyMarkdown": "复制 Markdown",
+  "specDesignSystem": "在前置元数据中保留令牌 (DESIGN.md)",
   "specTokens": "令牌",
   "openVariable": "打开变量",
   "specBlock": "块",

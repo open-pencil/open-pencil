@@ -293,6 +293,7 @@ export const panelMessageDefaults = {
   spec: 'Spec',
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
+  specDesignSystem: 'Keep tokens in front matter (DESIGN.md)',
   specTokens: 'Tokens',
   openVariable: 'Open variable',
   specBlock: 'Block',

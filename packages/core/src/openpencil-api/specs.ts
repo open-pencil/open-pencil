@@ -3,6 +3,7 @@ import { isEqual } from 'es-toolkit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import { slotScope } from '@open-pencil/scene-graph/slots'
+import { withDesignSystem } from '@open-pencil/scene-graph/specs'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import {
@@ -20,14 +21,17 @@ import { prepareGraphFonts } from '#core/text/prepare'
 import { nodeOf, type NodeRef } from './behaviours'
 
 /**
- * Where a new spec goes: its parent, top-left corner, and width. Without a corner it goes to the
- * right of what the parent holds, so it never covers the designs it describes.
+ * Where a new spec goes: its parent, top-left corner, and width, and whether it is a DESIGN.md.
+ * Without a corner it goes to the right of what the parent holds, so it never covers the designs
+ * it describes.
  */
 export interface NewSpec {
   parent?: NodeRef
   x?: number
   y?: number
   width?: number
+  /** A DESIGN.md: its front matter and the document's variables and text styles kept in step. */
+  designSystem?: boolean
 }
 
 function specOf(graph: SceneGraph, ref: NodeRef): SceneNode {
@@ -42,9 +46,31 @@ async function layOut(graph: SceneGraph, spec: SceneNode): Promise<void> {
   layoutAuthoredNodes(graph, [spec.id])
 }
 
-/** Draws a spec's Markdown and lays it out. */
+/** A DESIGN.md's Markdown with its tokens in its front matter, where its spec keeps them. */
+async function designMarkdownOf(markdown: string): Promise<string> {
+  const { foldDesignMarkdown } = await import('#core/io/formats/design-md/live')
+  return foldDesignMarkdown(markdown)
+}
+
+/**
+ * Imports the tokens a spec's DESIGN.md front matter holds into the document's variables and text
+ * styles, where they differ, as the editor does when the front matter is edited.
+ */
+async function importDesignFrontmatter(graph: SceneGraph, spec: SceneNode): Promise<void> {
+  if (!spec.childIds.length) return
+  const live = await import('#core/io/formats/design-md/live')
+  const front = live.specDesignFrontmatter(graph, spec)
+  const plan = front && (await live.designFrontmatterImport(graph, front.source))
+  const pageId = graph.pageOf(spec.id)
+  if (!plan || !pageId) return
+  const { importTokensIntoGraph } = await import('#core/io/formats/design-tokens/apply')
+  importTokensIntoGraph(graph, pageId, plan)
+}
+
+/** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */
 async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promise<void> {
   await renderSpecMarkdown(graph, spec.id, markdown)
+  await importDesignFrontmatter(graph, spec)
   await layOut(graph, spec)
 }
 
@@ -70,7 +96,8 @@ export async function createSpec(
     y: options.y ?? beside.y,
     ...(options.width ? { width: options.width } : {})
   })
-  await draw(graph, spec, markdown)
+  if (options.designSystem) graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
+  await draw(graph, spec, options.designSystem ? await designMarkdownOf(markdown) : markdown)
   return spec
 }
 
@@ -102,6 +129,7 @@ export async function replaceSpecMarkdown(
   if (!isEqual(blocksState(graph, spec), typed))
     throw new Error('The spec changed while it was edited; read it again with get_spec')
   await drawSpecBlocks(graph, spec.id, blocks)
+  await importDesignFrontmatter(graph, spec)
   await layOut(graph, spec)
   return markdown
 }

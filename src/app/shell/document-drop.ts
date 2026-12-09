@@ -4,7 +4,7 @@ import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
 import { placeFiles } from '@/app/document/io/place'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
-import { isDesignMarkdownFileName, isDesignTokenFileName } from '@/app/editor/tokens/design-tokens'
+import { isDesignTokenFileName } from '@/app/editor/tokens/design-tokens'
 import { importTokenFiles } from '@/app/editor/tokens/dialog'
 import {
   isDOMDocumentFile,
@@ -58,8 +58,9 @@ function canvasUnder(event: DragEvent): HTMLCanvasElement | null {
 /**
  * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images and
  * SVG files stay with the canvas, which places them; HTML pages and Markdown dropped on the canvas
- * of an open document are placed there too, as layers and as a spec; design token files, and a
- * DESIGN.md placed that way, open the variables import of the document in view; any other file reports that it cannot be opened
+ * of an open document are placed there too, as layers and as a spec, a DESIGN.md as one whose front
+ * matter and the document's tokens stay in step; design token files open the variables import of
+ * the document in view; any other file reports that it cannot be opened
  * instead of being ignored.
  */
 export function useDocumentDrop() {
@@ -85,13 +86,11 @@ export function useDocumentDrop() {
       store && canvas
         ? dropped.filter(({ file }) => isDOMDocumentFile(file.name) || isMarkdownFile(file.name))
         : []
-    // Token files are imported into the open document's variables, as its Import button does,
-    // and so are the tokens of a DESIGN.md placed on its canvas; elsewhere a DESIGN.md opens.
-    const imported = [...tokens, ...pages.filter(({ file }) => isDesignMarkdownFileName(file.name))]
-    if (imported.length > 0 && store)
+    // Token files are imported into the open document's variables, as its Import button does.
+    if (tokens.length > 0 && store)
       importTokenFiles(
         store,
-        imported.map(({ file }) => file)
+        tokens.map(({ file }) => file)
       )
     if (store && canvas && pages.length > 0) {
       const bounds = canvas.getBoundingClientRect()

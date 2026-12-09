@@ -102,10 +102,10 @@ Agenci umieszczają, odczytują i edytują specyfikacje w ten sam sposób, narz�
 
 ## Prowadzenie systemu projektowego w DESIGN.md
 
-[DESIGN.md](https://github.com/google-labs-code/design.md) opisuje system projektowy dla agentów programistycznych: jego tokeny są w front matter na początku pliku, a po nich następuje tekst o tym, jak ich używać.
+[DESIGN.md](https://github.com/google-labs-code/design.md) opisuje system projektowy dla agentów programistycznych: jego tokeny są w front matter na początku pliku, a po nich następuje tekst o tym, jak ich używać. Specyfikacja, która jest DESIGN.md, utrzymuje ten front matter oraz zmienne i style tekstu dokumentu w zgodzie.
 
-1. Otwórz albo upuść plik o nazwie `DESIGN.md`. Staje się specyfikacją, a jego kolory, promienie, odstępy, typografia i ruch stają się zmiennymi i stylami tekstu.
-2. Edytuj zmienne, style i tekst jak zwykle. Front matter jest widoczny jako jeden blok na początku specyfikacji.
-3. W sekcji **Eksport** specyfikacji dodaj eksport i wybierz **DESIGN.md**. Plik zostanie zapisany z bieżącymi tokenami dokumentu w front matter, a po nich z tekstem specyfikacji.
+1. Otwórz albo upuść plik o nazwie `DESIGN.md` lub zaznacz specyfikację i włącz **Trzymaj tokeny we front matter (DESIGN.md)** w sekcji Spec. Specyfikacja bez front matter dostaje taki z tokenami dokumentu.
+2. Zmień zmienną albo styl tekstu, a front matter pokaże nową wartość.
+3. Zmień wartość we front matter, na płótnie albo w karcie Code, a zmienna lub styl tekstu, z którego pochodzi, zmieni się razem z nią. Nowy token staje się zmienną w kolekcji nazwanej od systemu projektowego. **Cofnij** wycofuje zmianę.
 
-DESIGN.md nie ma trybów, więc dostaje domyślny tryb każdej kolekcji. Zmienne, dla których nie ma w nim miejsca, takie jak teksty czy wartości logiczne, są pomijane.
+Aby zapisać plik, dodaj eksport w sekcji **Eksport** specyfikacji i wybierz **DESIGN.md**. DESIGN.md nie ma trybów, więc zawiera domyślny tryb każdej kolekcji; zmienne, dla których nie ma w nim miejsca, takie jak teksty czy wartości logiczne, są pomijane, a usunięcie tokena z front matter nie rusza jego zmiennej.

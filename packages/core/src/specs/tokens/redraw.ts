@@ -1,7 +1,13 @@
 import type { ElementNode } from 'comark/core'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { readSpecBlock, specBlockLayers, type SpecBlock } from '@open-pencil/scene-graph/specs'
+import {
+  isDesignSystemSpec,
+  readSpecBlock,
+  specBlockLayers,
+  withSpecBlock,
+  type SpecBlock
+} from '@open-pencil/scene-graph/specs'
 
 import { SPEC_PROSE_KINDS } from '#core/specs/blocks'
 import { redrawSpecBlock, replaceBlockLayer } from '#core/specs/layers'
@@ -24,8 +30,9 @@ function hasToken(node: ElementNode): boolean {
 }
 
 /**
- * Draws the tokens of `specs` again with their variables' values now, leaving any other text
- * as it is, and returns the specs whose blocks changed. A block's Markdown names its tokens, so
+ * Draws the tokens of `specs` again with their variables' values now, and writes the document's
+ * tokens into a DESIGN.md front matter, leaving any other text as it is, and returns the specs
+ * whose blocks changed. A block's Markdown names its tokens, so
  * a block typed into keeps its words, and a token that drew nothing draws again.
  */
 export async function redrawSpecTokens(
@@ -35,6 +42,7 @@ export async function redrawSpecTokens(
 ): Promise<SceneNode[]> {
   const changed = new Set<SceneNode>()
   for (const spec of specs) {
+    if (await rewriteDesignFrontmatter(graph, spec, skip, write)) changed.add(spec)
     for (const { layer, block } of specBlockLayers(graph, spec)) {
       if (skip.has(layer.id)) continue
       if (block.kind === 'tokens') {
@@ -74,5 +82,35 @@ async function redrawTokenTable(
   }
   if (!table && !drawnAsTable) return false
   write(() => replaceBlockLayer(graph, spec, current, parsed))
+  return true
+}
+
+/**
+ * Writes the document's tokens into a spec's DESIGN.md front matter, its record and the text it
+ * draws, where they differ from those it holds. The front matter is the spec's own Markdown, so
+ * agents and the Code tab read the tokens as they are now.
+ */
+async function rewriteDesignFrontmatter(
+  graph: SceneGraph,
+  spec: SceneNode,
+  skip: ReadonlySet<string>,
+  write: (draw: () => void) => void
+): Promise<boolean> {
+  // DESIGN.md's writer loads only for specs marked as one.
+  if (!isDesignSystemSpec(spec)) return false
+  const { designFrontmatterSource, specDesignFrontmatter } =
+    await import('#core/io/formats/design-md/live')
+  const front = specDesignFrontmatter(graph, spec)
+  if (!front || skip.has(front.layer.id)) return false
+  const source = designFrontmatterSource(graph, front.source)
+  const current = graph.getNode(front.layer.id)
+  const block = current && readSpecBlock(current)
+  if (!source || !current || !block || block.source !== front.source) return false
+  write(() =>
+    graph.updateNode(current.id, {
+      text: source,
+      pluginData: withSpecBlock(current, { ...block, source })
+    })
+  )
   return true
 }

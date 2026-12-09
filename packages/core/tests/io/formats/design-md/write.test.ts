@@ -56,7 +56,9 @@ describe('writing a DESIGN.md', () => {
           fontSize: '16px',
           fontWeight: 400,
           lineHeight: 1.2,
-          letterSpacing: '0px'
+          letterSpacing: '0px',
+          // No text style holds it, so it is kept as the file wrote it.
+          fontFeature: '"tnum"'
         }
       },
       rounded: { sm: '4px', md: '8px' },
@@ -201,7 +203,11 @@ describe('the DESIGN.md format', () => {
     expect(graph.getLiveCollections().map((collection) => collection.name)).toEqual(['Heritage'])
     const [spec] = graph.getChildren(graph.getPages()[0].id)
     expect(spec.type).toBe('SPEC')
-    expect(await readSpecMarkdown(graph, spec)).toBe(HERITAGE)
+    expect(graph.getLiveVariables()).toHaveLength(11)
+    // The spec keeps every token in its front matter: the yaml block's moved up into it.
+    const markdown = await readSpecMarkdown(graph, spec)
+    expect(frontMatter(markdown).rounded).toEqual({ sm: '4px', md: 8 })
+    expect(parseFrontmatter(markdown).content).not.toContain('```yaml')
   })
 
   test('other Markdown opens as Markdown, with no tokens read', async () => {

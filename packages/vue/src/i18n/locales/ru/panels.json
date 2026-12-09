@@ -476,6 +476,7 @@
   "spec": "Спецификация",
   "specEditMarkdown": "Изменить Markdown",
   "specCopyMarkdown": "Копировать Markdown",
+  "specDesignSystem": "Хранить токены во front matter (DESIGN.md)",
   "specTokens": "Токены",
   "openVariable": "Открыть переменную",
   "specBlock": "Блок",

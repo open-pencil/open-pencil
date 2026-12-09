@@ -1,0 +1,191 @@
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+
+import { parseFrontmatter } from 'comark'
+
+import { createEditor } from '@open-pencil/core'
+import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { readSpecMarkdown, redrawSpecTokens } from '@open-pencil/core/specs'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { isDesignSystemSpec } from '@open-pencil/scene-graph/specs'
+
+import { OpenPencilAPI } from '#core/openpencil-api'
+
+setDefaultTimeout(30_000)
+
+const DESIGN = [
+  '---',
+  'name: Heritage',
+  'colors:',
+  '  primary: "#1A1C1E"',
+  'rounded:',
+  '  sm: 4px',
+  '---',
+  '',
+  '## Overview',
+  '',
+  'Calm.',
+  ''
+].join('\n')
+
+function variable(graph: SceneGraph, name: string) {
+  const found = graph.getLiveVariables().find((entry) => entry.name === name)
+  if (!found) throw new Error(`No variable ${name}`)
+  return found
+}
+
+function defaultValue(graph: SceneGraph, name: string) {
+  const found = variable(graph, name)
+  const collection = graph.variableCollections.get(found.collectionId)
+  return collection ? found.valuesByMode[collection.defaultModeId] : undefined
+}
+
+async function frontMatter(graph: SceneGraph, spec: SceneNode) {
+  return parseFrontmatter(await readSpecMarkdown(graph, spec)).data
+}
+
+describe('a DESIGN.md spec without an editor', () => {
+  async function designSpec(markdown = DESIGN, designSystem = true) {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec(markdown, { designSystem })
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    return { graph, api, spec }
+  }
+
+  test('its front matter imports its tokens when it is placed', async () => {
+    const { graph, spec } = await designSpec()
+    expect(isDesignSystemSpec(spec)).toBe(true)
+    expect(graph.getLiveCollections().map((collection) => collection.name)).toEqual(['Heritage'])
+    expect(defaultValue(graph, 'rounded/sm')).toBe(4)
+  })
+
+  test('a spec not marked as one imports nothing', async () => {
+    const { graph } = await designSpec(DESIGN, false)
+    expect(graph.getLiveVariables()).toEqual([])
+  })
+
+  test('tokens edited in its Markdown update the variables they were written from', async () => {
+    const { graph, api, spec } = await designSpec()
+    await api.editSpecMarkdown(spec.id, 'sm: 4px', 'sm: 6px\n  lg: 12px')
+    expect(defaultValue(graph, 'rounded/sm')).toBe(6)
+    expect(defaultValue(graph, 'rounded/lg')).toBe(12)
+    expect(graph.getLiveCollections()).toHaveLength(1)
+  })
+
+  test('a token edited for a variable of another collection updates that variable', async () => {
+    const graph = new SceneGraph()
+    const brand = graph.createCollection('Brand')
+    graph.renameMode(brand.id, brand.defaultModeId, 'Light')
+    graph.createVariable('Accent', 'COLOR', brand.id, { r: 1, g: 0, b: 0, a: 1 })
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const front = '---\nname: Heritage\ncolors:\n  Accent: "#0000FF"\n---\n\n# Brand\n'
+    await api.createSpec(front, { designSystem: true })
+    expect(graph.getLiveCollections().map((collection) => collection.name)).toEqual(['Brand'])
+    expect(defaultValue(graph, 'Accent')).toEqual({ r: 0, g: 0, b: 1, a: 1 })
+  })
+
+  test('a variable change is written into its front matter, which keeps its other keys', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const markdown = DESIGN.replace('name: Heritage', 'name: Heritage\ncomponents:\n  card: {}')
+    const proxy = await api.createSpec(markdown, { designSystem: true })
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    const sm = variable(graph, 'rounded/sm')
+    sm.valuesByMode[Object.keys(sm.valuesByMode)[0]] = 10
+    expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+    expect(await frontMatter(graph, spec)).toMatchObject({
+      name: 'Heritage',
+      rounded: { sm: '10px' },
+      components: { card: {} }
+    })
+    expect(await redrawSpecTokens(graph, [spec])).toEqual([])
+  })
+
+  test('a spec not marked as one keeps its front matter as written', async () => {
+    const { graph, spec } = await designSpec(DESIGN, false)
+    const collection = graph.createCollection('Colors')
+    graph.createVariable('Red', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+    expect(await redrawSpecTokens(graph, [spec])).toEqual([])
+    expect(await readSpecMarkdown(graph, spec)).toBe(DESIGN)
+  })
+})
+
+describe('a DESIGN.md spec in the editor', () => {
+  const editors: ReturnType<typeof createEditor>[] = []
+  afterEach(() => {
+    for (const editor of editors.splice(0)) editor.dispose()
+  })
+
+  /** Lets the sync run: it waits for the burst of changes, then for Comark. */
+  async function settle() {
+    for (let turn = 0; turn < 6; turn++)
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
+  }
+
+  async function placed(designSystem: boolean) {
+    const editor = createEditor()
+    editors.push(editor)
+    const pageId = editor.graph.getPages()[0].id
+    const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, DESIGN, {
+      name: 'DESIGN',
+      designSystem
+    })
+    await settle()
+    return { editor, spec }
+  }
+
+  test('placing one imports its tokens as an undo step of their own', async () => {
+    const { editor } = await placed(true)
+    expect(defaultValue(editor.graph, 'colors/primary')).toEqual({
+      r: 0x1a / 255,
+      g: 0x1c / 255,
+      b: 0x1e / 255,
+      a: 1
+    })
+    editor.undoAction()
+    await settle()
+    expect(editor.graph.getLiveVariables()).toEqual([])
+  })
+
+  test('editing a variable rewrites the front matter, outside the undo history', async () => {
+    const { editor, spec } = await placed(true)
+    const sm = variable(editor.graph, 'rounded/sm')
+    const modeId = Object.keys(sm.valuesByMode)[0]
+    editor.updateVariableValue(sm.id, modeId, 16)
+    await settle()
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({ rounded: { sm: '16px' } })
+  })
+
+  test('tokens typed into the front matter on the canvas update the variables', async () => {
+    const { editor, spec } = await placed(true)
+    const [front] = editor.graph.getChildren(spec.id)
+    editor.updateNodeWithUndo(front.id, { text: front.text.replace('sm: 4px', 'sm: 2px') })
+    await settle()
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(2)
+  })
+
+  test('making a spec a DESIGN.md gives it front matter of the document’s tokens', async () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const pageId = editor.graph.getPages()[0].id
+    const collection = editor.graph.createCollection('Colors')
+    editor.graph.createVariable('Ink', 'COLOR', collection.id, { r: 0, g: 0, b: 0, a: 1 })
+    const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, '# Brand\n', {
+      name: 'Brand'
+    })
+    await editor.setSpecDesignSystem(spec.id, true)
+    await settle()
+    const current = editor.graph.getNode(spec.id)
+    if (!current) throw new Error('No spec')
+    expect(isDesignSystemSpec(current)).toBe(true)
+    expect(await frontMatter(editor.graph, current)).toEqual({
+      version: 'alpha',
+      name: 'Brand',
+      colors: { Ink: '#000000' }
+    })
+  })
+})

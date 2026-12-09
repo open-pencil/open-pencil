@@ -464,6 +464,7 @@
   "spec": "仕様",
   "specEditMarkdown": "Markdown を編集",
   "specCopyMarkdown": "Markdown をコピー",
+  "specDesignSystem": "トークンをフロントマターに保持 (DESIGN.md)",
   "specTokens": "トークン",
   "openVariable": "変数を開く",
   "specBlock": "ブロック",

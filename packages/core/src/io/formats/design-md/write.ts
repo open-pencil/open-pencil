@@ -1,6 +1,6 @@
 import { parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
-import { mergeWith, omit } from 'es-toolkit/object'
+import { mapValues, mergeWith, omit, pick } from 'es-toolkit/object'
 import { isPlainObject } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
@@ -11,6 +11,7 @@ import {
   type SceneGraph
 } from '@open-pencil/scene-graph'
 import { colorToHex8, colorToProfileCSS } from '@open-pencil/scene-graph/color'
+import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { joinSpecBlocks } from '@open-pencil/scene-graph/specs'
 import { tokenNumberInUnit } from '@open-pencil/scene-graph/variables'
 
@@ -28,6 +29,7 @@ import {
   DESIGN_MD_SECTIONS,
   DESIGN_MD_VERSION,
   MOTION_FIELDS,
+  TYPOGRAPHY_FIELDS,
   type DesignSection
 } from './sections'
 
@@ -207,6 +209,30 @@ function referenceKeys(
   return keys
 }
 
+/** What a DESIGN.md token was written from: a variable, or a text style by its node. */
+export type DesignTokenSource = { kind: 'variable'; id: string } | { kind: 'style'; nodeId: string }
+
+/**
+ * Finds the variable or text style an exported token came from, by its collection and name; the
+ * document's variables and styles are indexed once, as large design systems hold thousands.
+ */
+function tokenSources(graph: SceneGraph) {
+  const variables = new Map<string, string>()
+  for (const variable of graph.getLiveVariables()) {
+    const collection = graph.variableCollections.get(variable.collectionId)
+    if (collection) variables.set(`${collection.name}\u0000${variable.name}`, variable.id)
+  }
+  const styles = new Map(getSharedStyles(graph, 'text').map((style) => [style.name, style.nodeId]))
+  return ({ token, collection }: ExportedToken): DesignTokenSource | undefined => {
+    if (collection === undefined) {
+      const nodeId = styles.get(token.name)
+      return nodeId ? { kind: 'style', nodeId } : undefined
+    }
+    const id = variables.get(`${collection}\u0000${token.name}`)
+    return id ? { kind: 'variable', id } : undefined
+  }
+}
+
 /**
  * The document's variables in their collections' default modes, and its text styles, as the
  * token sections of a DESIGN.md front matter: colors, rounded and spacing lengths (a length
@@ -216,6 +242,8 @@ function referenceKeys(
  */
 export function designMarkdownTokens(graph: SceneGraph): {
   sections: Partial<Record<DesignSection, Record<string, unknown>>>
+  /** The variable or text style each token was written from, by its dotted path. */
+  sources: Map<string, DesignTokenSource>
   tokenCount: number
   issues: DesignMarkdownIssue[]
 } {
@@ -248,6 +276,8 @@ export function designMarkdownTokens(graph: SceneGraph): {
   )
   const placed: Placed[] = []
   const placedPaths = new Map<string, string[]>()
+  const sources = new Map<string, DesignTokenSource>()
+  const sourceOf = tokenSources(graph)
   const taken = new Set<string>()
   for (const { entry, path } of sectioned) {
     const { name } = entry.token
@@ -259,6 +289,8 @@ export function designMarkdownTokens(graph: SceneGraph): {
     taken.add(at)
     placed.push({ path, token: entry.token, entry })
     placedPaths.set(tokenKey(entry.collection, entry.token.path), path)
+    const source = sourceOf(entry)
+    if (source) sources.set(at, source)
   }
   for (const collection of graph.getLiveCollections())
     if (collection.modes.length > 1)
@@ -323,14 +355,14 @@ export function designMarkdownTokens(graph: SceneGraph): {
     const group = tree[section]
     if (isPlainObject(group)) sections[section] = group
   }
-  return { sections, tokenCount: placed.length, issues }
+  return { sections, sources, tokenCount: placed.length, issues }
 }
 
 /** Keys DESIGN.md files open with, written first. */
 const LEADING_KEYS = ['version', 'name', 'description'] as const
 
 /** Whether a block is a `yaml` code block that holds token sections. */
-function holdsTokens(block: ParsedSpecBlock): boolean {
+export function holdsTokens(block: ParsedSpecBlock): boolean {
   const data = blockYAML(block)
   return DESIGN_MD_SECTIONS.some((section) => data !== null && Object.hasOwn(data, section))
 }
@@ -369,6 +401,42 @@ export function withBlockKeys(
   return merged
 }
 
+/** The typography fields DESIGN.md defines that no text style holds, kept as a file wrote them. */
+const KEPT_TYPOGRAPHY_FIELDS = ['fontFeature', 'fontVariation'] as const
+
+/**
+ * Written typography with the fields no text style holds, such as `fontFeature`, kept from the
+ * typography `given` had at the same paths, so writing the document's tokens does not drop them.
+ */
+function keptTypography(written: unknown, given: unknown): unknown {
+  if (!isPlainObject(written) || !isPlainObject(given)) return written
+  const kept = pick(given, [...KEPT_TYPOGRAPHY_FIELDS])
+  const isToken = Object.keys(written).some((key) => TYPOGRAPHY_FIELDS.has(key))
+  if (isToken) return { ...written, ...kept }
+  return mapValues(written, (value, key) => keptTypography(value, given[key]))
+}
+
+/**
+ * A DESIGN.md front matter with `sections`, the document's tokens, in place of those `given`
+ * holds: `version`, `name`, and `description` first, then the tokens, then keys that are not
+ * tokens, such as `components`, as `given` had them.
+ */
+export function designFrontmatter(
+  sections: Partial<Record<DesignSection, Record<string, unknown>>>,
+  given: Record<string, unknown>,
+  name = typeof given.name === 'string' ? given.name : undefined
+): Record<string, unknown> {
+  const leading: Record<string, unknown> = { version: given.version ?? DESIGN_MD_VERSION }
+  if (name) leading.name = name
+  if (given.description !== undefined) leading.description = given.description
+  const tokens = { ...sections }
+  if (tokens.typography) {
+    const typography = keptTypography(tokens.typography, given.typography)
+    if (isPlainObject(typography)) tokens.typography = typography
+  }
+  return { ...leading, ...tokens, ...omit(given, [...LEADING_KEYS, ...DESIGN_MD_SECTIONS]) }
+}
+
 /**
  * The document's tokens as a DESIGN.md: its front matter written by Comark, and the Markdown
  * `options.markdown` gives after it. That Markdown's own front matter keeps its other keys, such
@@ -384,13 +452,8 @@ export async function writeDesignMarkdown(
   // Blocks are kept as written; only those holding tokens, now in the front matter, go.
   const blocks = await parseSpecBlocks(content)
   const given = withBlockKeys(isPlainObject(data) ? data : {}, blocks)
-  const name = options.name ?? (typeof given.name === 'string' ? given.name : undefined)
-  const leading: Record<string, unknown> = { version: given.version ?? DESIGN_MD_VERSION }
-  if (name) leading.name = name
-  if (given.description !== undefined) leading.description = given.description
-  // Keys that are not tokens, such as `components`, follow the tokens as the file had them.
-  const kept = omit(given, [...LEADING_KEYS, ...DESIGN_MD_SECTIONS])
-  const frontmatter = { ...leading, ...sections, ...kept }
+  const frontmatter = designFrontmatter(sections, given, options.name)
+  const name = typeof frontmatter.name === 'string' ? frontmatter.name : undefined
   const body = joinSpecBlocks(blocks.filter((block) => !holdsTokens(block))).trim()
   // Comark fences front matter only above a body, so a file of tokens alone gets a title.
   const markdown = renderFrontmatter(frontmatter, body || `# ${name ?? 'Design system'}`)

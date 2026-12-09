@@ -10,7 +10,7 @@ import {
   specTokenVariables,
   type SpecBlockType
 } from '@open-pencil/core/specs'
-import { readSpecBlock } from '@open-pencil/scene-graph/specs'
+import { isDesignSystemSpec, readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { showCodePanel } from '@/app/ai/chat/panel'
@@ -24,6 +24,7 @@ import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
+import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 import specControlsTheme from '@/theme/spec-controls'
 
 import SpecControls from './SpecControls.vue'
@@ -47,6 +48,13 @@ const tokens = computed(() => {
   void store.state.sceneVersion
   const spec = store.graph.getNode(nodeId)
   return spec ? specTokenVariables(store.graph, spec) : []
+})
+
+/** Whether the spec is a DESIGN.md, whose front matter and the document's tokens stay in step. */
+const designSystem = computed(() => {
+  void store.state.sceneVersion
+  const spec = store.graph.getNode(nodeId)
+  return spec ? isDesignSystemSpec(spec) : false
 })
 
 const styles = tv(specControlsTheme)
@@ -88,6 +96,15 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
         <icon-lucide-pencil class="size-3.5" />
         {{ panels.specEditMarkdown }}
       </AppButton>
+      <label class="flex cursor-pointer items-center gap-2 text-xs text-surface">
+        <AppCheckbox
+          :model-value="designSystem"
+          :ariaLabel="panels.specDesignSystem"
+          data-test-id="spec-design-system"
+          @update:model-value="void store.setSpecDesignSystem(nodeId, $event)"
+        />
+        {{ panels.specDesignSystem }}
+      </label>
       <template v-if="formatting">
         <SpecControls
           :block-type="blockType"

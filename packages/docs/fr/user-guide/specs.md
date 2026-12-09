@@ -102,10 +102,10 @@ Les agents placent, lisent et modifient les spécifications de la même façon, 
 
 ## Tenir un design system dans DESIGN.md
 
-Un [DESIGN.md](https://github.com/google-labs-code/design.md) décrit un design system pour les agents de code : ses tokens se trouvent dans le front matter en haut du fichier, suivis d’un texte sur leur usage.
+Un [DESIGN.md](https://github.com/google-labs-code/design.md) décrit un design system pour les agents de code : ses tokens se trouvent dans le front matter en haut du fichier, suivis d’un texte sur leur usage. Une spécification qui est un DESIGN.md garde ce front matter et les variables et styles de texte du document en phase.
 
-1. Ouvrez ou déposez un fichier nommé `DESIGN.md`. Il devient une spécification, et ses couleurs, rayons, espacements, typographie et mouvements deviennent des variables et des styles de texte.
-2. Modifiez les variables, les styles et le texte comme d’habitude. Le front matter apparaît comme un bloc en haut de la spécification.
-3. Dans la section **Export** de la spécification, ajoutez un export et choisissez **DESIGN.md**. Le fichier est enregistré avec les tokens actuels du document dans son front matter, suivis du texte de la spécification.
+1. Ouvrez ou déposez un fichier nommé `DESIGN.md`, ou sélectionnez une spécification et activez **Garder les tokens dans le front matter (DESIGN.md)** dans la section Spec. Une spécification sans front matter en reçoit un avec les tokens du document.
+2. Modifiez une variable ou un style de texte, et le front matter affiche la nouvelle valeur.
+3. Modifiez une valeur dans le front matter, sur le canevas ou dans l’onglet Code, et la variable ou le style de texte dont elle vient change avec elle. Un nouveau token devient une variable de la collection au nom du design system. **Annuler** reprend la modification.
 
-Un DESIGN.md n’a pas de modes : il reçoit le mode par défaut de chaque collection. Les variables qui n’y ont pas de place, comme les textes ou les booléens, sont laissées de côté.
+Pour enregistrer le fichier, ajoutez un export dans la section **Export** de la spécification et choisissez **DESIGN.md**. Un DESIGN.md n’a pas de modes : il contient le mode par défaut de chaque collection ; les variables qui n’y ont pas de place, comme les textes ou les booléens, sont laissées de côté, et retirer un token du front matter ne touche pas à sa variable.

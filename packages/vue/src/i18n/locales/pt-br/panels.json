@@ -286,6 +286,7 @@
   "spec": "Especificação",
   "specEditMarkdown": "Editar Markdown",
   "specCopyMarkdown": "Copiar Markdown",
+  "specDesignSystem": "Manter os tokens no front matter (DESIGN.md)",
   "specTokens": "Tokens",
   "openVariable": "Abrir variável",
   "specBlock": "Bloco",
