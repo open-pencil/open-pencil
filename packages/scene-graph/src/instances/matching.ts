@@ -51,6 +51,9 @@ export function matchFallbackChildren(
   for (const childId of instParent.childIds) {
     const child = graph.nodes.get(childId)
     if (!child || usedInstChildIds.has(child.id)) continue
+    // A second copy of a layer another child copies goes, rather than standing for another layer.
+    const linked = copiedComponentLayerId(context.overrides, instParentId, child)
+    if (linked && instChildMap.has(linked)) continue
     remainingCandidateCount.set(child.type, (remainingCandidateCount.get(child.type) ?? 0) + 1)
     let byName = fallbackByType.get(child.type)
     if (!byName) {

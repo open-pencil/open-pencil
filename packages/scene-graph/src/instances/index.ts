@@ -366,7 +366,8 @@ export function syncInstance(graph: SceneGraph, instanceId: string): void {
 
 /**
  * Syncs each instance under `rootId` that holds two copies of one component layer, which removes
- * the later copies. Outer instances go first, since their sync can replace the ones inside.
+ * the later copies. Outer instances go first: their sync reaches the copies of the instances they
+ * hold, whose own link is to a layer of the component, not to a component.
  * Returns how many instances it synced.
  */
 export function repairDoubledCopies(graph: SceneGraph, rootId: string): number {
@@ -374,7 +375,11 @@ export function repairDoubledCopies(graph: SceneGraph, rootId: string): number {
   const visit = (id: string): void => {
     const node = graph.nodes.get(id)
     if (!node) return
-    if (node.type === 'INSTANCE' && hasDoubledCopies(graph, node)) {
+    if (
+      node.type === 'INSTANCE' &&
+      getMainComponent(graph, node.id)?.type === 'COMPONENT' &&
+      hasDoubledCopies(graph, node)
+    ) {
       syncInstance(graph, node.id)
       repaired++
     }
