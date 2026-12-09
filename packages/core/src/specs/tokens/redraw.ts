@@ -21,6 +21,8 @@ import { drawnTokenTableText, drawTokenTable, tokenTable, tokenTableText } from 
 export interface TokenRedrawOptions {
   skip?: ReadonlySet<string>
   write?: (draw: () => void) => void
+  /** Hears each DESIGN.md front matter block written, with the Markdown it was given. */
+  wrote?: (layerId: string, source: string) => void
 }
 
 /** Whether a block's tree holds a `:token`, which its Markdown names whatever it draws now. */
@@ -39,11 +41,11 @@ function hasToken(node: ElementNode): boolean {
 export async function redrawSpecTokens(
   graph: SceneGraph,
   specs: readonly SceneNode[],
-  { skip = new Set(), write = (draw) => draw() }: TokenRedrawOptions = {}
+  { skip = new Set(), write = (draw) => draw(), wrote }: TokenRedrawOptions = {}
 ): Promise<SceneNode[]> {
   const changed = new Set<SceneNode>()
   for (const spec of specs) {
-    if (rewriteDesignFrontmatter(graph, spec, skip, write)) changed.add(spec)
+    if (rewriteDesignFrontmatter(graph, spec, skip, write, wrote)) changed.add(spec)
     for (const { layer, block } of specBlockLayers(graph, spec)) {
       if (skip.has(layer.id)) continue
       if (block.kind === 'tokens') {
@@ -95,7 +97,8 @@ function rewriteDesignFrontmatter(
   graph: SceneGraph,
   spec: SceneNode,
   skip: ReadonlySet<string>,
-  write: (draw: () => void) => void
+  write: (draw: () => void) => void,
+  wrote?: (layerId: string, source: string) => void
 ): boolean {
   if (!isDesignSystemSpec(spec)) return false
   const front = specDesignFrontmatter(graph, spec)
@@ -110,5 +113,6 @@ function rewriteDesignFrontmatter(
       pluginData: withSpecBlock(current, { ...block, source })
     })
   )
+  wrote?.(current.id, source)
   return true
 }

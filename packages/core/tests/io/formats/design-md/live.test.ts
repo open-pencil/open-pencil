@@ -188,4 +188,105 @@ describe('a DESIGN.md spec in the editor', () => {
       colors: { Ink: '#000000' }
     })
   })
+
+  async function placedFrom(
+    markdown: string,
+    setup?: (editor: ReturnType<typeof createEditor>) => void
+  ) {
+    const editor = createEditor()
+    editors.push(editor)
+    setup?.(editor)
+    const pageId = editor.graph.getPages()[0].id
+    const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, markdown, {
+      name: 'DESIGN',
+      designSystem: true
+    })
+    await settle()
+    return { editor, spec }
+  }
+
+  test('a DESIGN.md with no front matter is given one of the document’s tokens', async () => {
+    const { editor, spec } = await placedFrom('# Brand\n', (made) => {
+      const collection = made.graph.createCollection('Colors')
+      made.graph.createVariable('Ink', 'COLOR', collection.id, { r: 0, g: 0, b: 0, a: 1 })
+    })
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({ colors: { Ink: '#000000' } })
+  })
+
+  test('the other keys of a yaml block whose tokens move up go with them', async () => {
+    const markdown =
+      '# Brand\n\n```yaml\nname: Brand\ncolors:\n  a: "#000000"\ncomponents:\n  card: {}\n```\n'
+    const { editor, spec } = await placedFrom(markdown)
+    expect(editor.graph.getLiveCollections().map((collection) => collection.name)).toEqual([
+      'Brand'
+    ])
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({
+      name: 'Brand',
+      components: { card: {} }
+    })
+  })
+
+  test('made a DESIGN.md, a spec that opens with a rule gets front matter and keeps the rule', async () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const pageId = editor.graph.getPages()[0].id
+    const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, '---\n\n# Title\n')
+    await editor.setSpecDesignSystem(spec.id, true)
+    await settle()
+    const markdown = await readSpecMarkdown(editor.graph, spec)
+    expect(markdown.startsWith('---\nversion: alpha')).toBe(true)
+    expect(parseFrontmatter(markdown).content.trim()).toBe('---\n\n# Title')
+  })
+
+  test('made a DESIGN.md, a spec’s yaml tokens move into its front matter and are imported', async () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const pageId = editor.graph.getPages()[0].id
+    const markdown = '# Brand\n\n```yaml\ncolors:\n  primary: "#123456"\n```\n'
+    const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, markdown)
+    await editor.setSpecDesignSystem(spec.id, true)
+    await settle()
+    expect(defaultValue(editor.graph, 'colors/primary')).toEqual({
+      r: 0x12 / 255,
+      g: 0x34 / 255,
+      b: 0x56 / 255,
+      a: 1
+    })
+  })
+
+  test('tokens typed while the front matter is edited are imported when the editing ends', async () => {
+    const { editor, spec } = await placed(true)
+    const [front] = editor.graph.getChildren(spec.id)
+    editor.state.editingTextId = front.id
+    editor.updateNodeWithUndo(front.id, { text: front.text.replace('sm: 4px', 'sm: 2px') })
+    await settle()
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(4)
+    editor.commitTextEdit()
+    await settle()
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(2)
+  })
+
+  test('an undo right after a variable edit is not undone by the front matter it rewrote', async () => {
+    const { editor, spec } = await placed(true)
+    const [front] = editor.graph.getChildren(spec.id)
+    // The undo lands just after the sync writes the new value into the front matter, before the
+    // import that write queues can run.
+    let undone = false
+    const stop = editor.graph.observeNodeChanges({
+      before: (node) => {
+        if (node.id !== front.id || undone) return
+        undone = true
+        queueMicrotask(() => editor.undoAction())
+      },
+      created: () => undefined
+    })
+    const sm = variable(editor.graph, 'rounded/sm')
+    editor.updateVariableValue(sm.id, Object.keys(sm.valuesByMode)[0], 16)
+    await settle()
+    await settle()
+    stop()
+    expect(undone).toBe(true)
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(4)
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({ rounded: { sm: '4px' } })
+  })
 })

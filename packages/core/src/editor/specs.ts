@@ -8,7 +8,7 @@ import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
-import { foldDesignMarkdown, newDesignFrontmatter } from '#core/io/formats/design-md/live'
+import { designSpecMarkdown } from '#core/io/formats/design-md/live'
 import {
   appendSpecBlock,
   assertSpecMarkdownLength,
@@ -235,7 +235,7 @@ export function createSpecActions(
     assertSpecMarkdownLength(markdown)
     // A DESIGN.md spec keeps its tokens in its front matter.
     const blocks = await parseSpecBlocks(
-      designSystem ? await foldDesignMarkdown(markdown) : markdown
+      designSystem ? await designSpecMarkdown(graph, markdown, name ?? 'Design') : markdown
     )
     assertStillEditable(graph)
     const spec = await recordEditAsync(
@@ -263,17 +263,18 @@ export function createSpecActions(
   }
 
   /**
-   * Makes the spec `id` a DESIGN.md, or a spec like any other, as one undo step. A spec made one
-   * without front matter starts with one holding the document's tokens; turned off, its front
-   * matter stays as it is and no longer follows the tokens.
+   * Makes the spec `id` a DESIGN.md, or a spec like any other, as one undo step. Made one, its
+   * Markdown is kept as `designSpecMarkdown` keeps it; turned off, its front matter stays as it is
+   * and no longer follows the tokens.
    */
   async function setSpecDesignSystem(id: string, on: boolean): Promise<void> {
     const graph = ctx.graph
     const spec = graph.getNode(id)
     if (spec?.type !== 'SPEC' || isDesignSystemSpec(spec) === on) return
+    // Made a DESIGN.md, the spec keeps its tokens in its front matter, which follows the document.
     const markdown = await readSpecMarkdown(graph, spec)
-    const front = on && !markdown.startsWith('---') ? newDesignFrontmatter(graph, spec.name) : ''
-    const blocks = front ? await parseSpecBlocks(`${front}\n\n${markdown}`) : null
+    const designed = on ? await designSpecMarkdown(graph, markdown, spec.name) : markdown
+    const blocks = designed === markdown ? null : await parseSpecBlocks(designed)
     assertStillEditable(graph)
     await recordEditAsync(
       ctx,

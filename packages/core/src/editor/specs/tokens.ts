@@ -30,6 +30,14 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
   let scheduled: SceneGraph | null = null
   /** Specs whose front matter changed, whose tokens are imported before the redraw. */
   const edited = new Set<string>()
+  /** Specs whose front matter was being typed into, imported once the typing ends. */
+  const typing = new Set<string>()
+  /**
+   * The Markdown this sync last wrote into each front matter block. A block that still holds it
+   * shows the document's tokens, never ones typed into it: importing it back could bring back a
+   * value an undo has since taken away.
+   */
+  const written = new Map<string, string>()
 
   /** Imports the tokens typed into the edited specs' front matter. */
   async function importEdited(graph: SceneGraph) {
@@ -38,7 +46,11 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
     for (const id of specIds) {
       const spec = graph.getNode(id)
       const front = spec?.type === 'SPEC' ? specDesignFrontmatter(graph, spec) : null
-      if (!front || front.layer.id === ctx.state.editingTextId) continue
+      if (!front || written.get(front.layer.id) === front.source) continue
+      if (front.layer.id === ctx.state.editingTextId) {
+        typing.add(id)
+        continue
+      }
       const plan = await designFrontmatterImport(graph, front.source)
       if (plan && ctx.graph === graph) tokens.importDesignTokens(plan)
     }
@@ -54,7 +66,8 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
     const editing = ctx.state.editingTextId
     const changed = await redrawSpecTokens(graph, specs, {
       skip: new Set(editing ? [editing] : []),
-      write: (draw) => graph.runOutsideEdits(draw)
+      write: (draw) => graph.runOutsideEdits(draw),
+      wrote: (layerId, source) => written.set(layerId, source)
     })
     if (ctx.graph !== graph || changed.length === 0) return
     graph.runOutsideEdits(() => {
@@ -92,7 +105,17 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
   ctx.onEditorEvent('graph:replaced', (graph) => {
     stop()
     edited.clear()
+    typing.clear()
+    written.clear()
     stop = observe(graph)
+  })
+  // Front matter left while it was typed into is imported once the typing ends, even when the
+  // end itself records nothing, as after a formatting change recorded the typing already.
+  ctx.onEditorEvent('text:edit-ended', () => {
+    if (typing.size === 0) return
+    for (const id of typing) edited.add(id)
+    typing.clear()
+    schedule(ctx.graph)
   })
 
   return {

@@ -7,7 +7,7 @@ import { withDesignSystem } from '@open-pencil/scene-graph/specs'
 
 import {
   designFrontmatterImport,
-  foldDesignMarkdown,
+  designSpecMarkdown,
   specDesignFrontmatter
 } from '#core/io/formats/design-md/live'
 import { DESIGN_SPEC_NAME, designSystemMarkdown } from '#core/io/formats/design-md/spec'
@@ -80,7 +80,7 @@ async function designMarkdownFor(
   spec: SceneNode,
   markdown: string
 ): Promise<string> {
-  if (markdown.trim()) return foldDesignMarkdown(markdown)
+  if (markdown.trim()) return designSpecMarkdown(graph, markdown, spec.name)
   graph.updateNode(spec.id, { name: DESIGN_SPEC_NAME })
   return designSystemMarkdown(graph, DESIGN_SPEC_NAME)
 }

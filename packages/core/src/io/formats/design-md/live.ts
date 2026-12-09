@@ -19,14 +19,14 @@ import {
 } from '#core/io/formats/design-tokens/read'
 import { OPENPENCIL_EXTENSION } from '#core/io/formats/design-tokens/types'
 import { parseSpecBlocks } from '#core/specs/parse'
-import { codeText } from '#core/text/markdown/read'
 
-import { readDesignMarkdown, readYAML } from './read'
+import { readDesignMarkdown } from './read'
 import { DESIGN_MD_MODE, DESIGN_MD_SECTIONS } from './sections'
 import {
   designFrontmatter,
   designMarkdownTokens,
   holdsTokens,
+  withBlockKeys,
   type DesignTokenSource
 } from './write'
 
@@ -169,23 +169,26 @@ export function newDesignFrontmatter(graph: SceneGraph, name: string): string {
 }
 
 /**
- * A DESIGN.md's Markdown with the tokens of `yaml` blocks in its body moved into its front matter,
- * where a DESIGN.md spec keeps them, as export writes them; Markdown with no such block is kept as
- * written. A section the front matter already has stays as it is there.
+ * Markdown as a DESIGN.md spec keeps it, all its tokens in its front matter: the body's `yaml`
+ * blocks that hold tokens move into it, with their other keys, such as `components`, as export
+ * writes them, and Markdown with no front matter gets one of the document's tokens, its design
+ * system named `name`. Markdown with front matter and no such block is kept as written. Front
+ * matter is the first block when that reads as front matter, not a rule that opens with `---`.
  */
-export async function foldDesignMarkdown(markdown: string): Promise<string> {
+export async function designSpecMarkdown(
+  graph: SceneGraph,
+  markdown: string,
+  name: string
+): Promise<string> {
   const blocks = await parseSpecBlocks(markdown)
-  const tokenBlocks = blocks.filter(holdsTokens)
-  if (tokenBlocks.length === 0) return markdown
   const first = blocks.at(0)
   const given = first?.kind === 'raw' ? frontmatterData(first.source) : null
-  const data: Record<string, unknown> = { ...given }
-  for (const block of tokenBlocks) {
-    const yaml = block.node ? readYAML(codeText(block.node)) : null
-    for (const section of DESIGN_MD_SECTIONS)
-      if (yaml && Object.hasOwn(yaml, section) && !Object.hasOwn(data, section))
-        data[section] = yaml[section]
-  }
+  const tokenBlocks = blocks.filter(holdsTokens)
+  if (given && tokenBlocks.length === 0) return markdown
+  const front =
+    given || tokenBlocks.length > 0
+      ? `---\n${renderFrontmatter(withBlockKeys(given ?? {}, blocks))}\n---`
+      : newDesignFrontmatter(graph, name)
   const rest = blocks.filter((block, index) => !holdsTokens(block) && !(given && index === 0))
-  return joinSpecBlocks([{ source: `---\n${renderFrontmatter(data)}\n---` }, ...rest])
+  return joinSpecBlocks([{ source: front }, ...rest])
 }
