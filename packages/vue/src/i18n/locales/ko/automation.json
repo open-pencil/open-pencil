@@ -1,4 +1,6 @@
 {
+  "fileApproval": "에이전트가 파일을 사용하기 전에 확인",
+  "fileApprovalDescription": "끄면 연결된 에이전트가 확인 없이 MCP 폴더의 파일을 읽거나 쓸 수 있습니다. 변경 사항을 적용하려면 MCP 서버를 다시 시작하세요.",
   "aiToolAccessDescription": "직접 연결된 AI 모델이 사용할 도구를 선택합니다. ACP 및 Pi 에이전트는 대신 MCP 접근을 사용합니다.",
   "mcpToolAccessDescription": "로컬 서버가 연결된 에이전트와 클라이언트에 공개할 도구를 선택합니다.",
   "aiToolsNotice": "변경 사항은 다음 메시지부터 적용됩니다. 도구 스위치는 샌드박스가 아니므로 활성화된 스크립트 도구는 다른 디자인 작업도 수행할 수 있습니다.",

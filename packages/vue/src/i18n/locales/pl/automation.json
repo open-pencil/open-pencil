@@ -1,4 +1,6 @@
 {
+  "fileApproval": "Pytaj, zanim agenci użyją plików",
+  "fileApprovalDescription": "Po wyłączeniu tej opcji połączeni agenci mogą odczytywać i zapisywać pliki w folderze MCP bez pytania. Uruchom ponownie serwer MCP, aby zastosować zmianę.",
   "aiToolAccessDescription": "Wybierz narzędzia dla bezpośrednich połączeń z modelami AI. Agenci ACP i Pi korzystają z dostępu MCP.",
   "mcpToolAccessDescription": "Wybierz narzędzia udostępniane przez lokalny serwer połączonym agentom i klientom.",
   "aiToolsNotice": "Zmiany obowiązują od następnej wiadomości. Przełączniki nie izolują wykonania: włączone narzędzia skryptowe mogą wykonywać inne operacje projektowe.",

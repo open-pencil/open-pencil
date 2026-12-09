@@ -26,6 +26,10 @@ export const configurableMCPTools = ref<ToolDescriptor[]>(CORE_MCP_TOOLS)
 export const disabledMCPTools = useLocalStorage<string[]>(DISABLED_TOOLS_STORAGE_KEY, [])
 export const mcpRootDirectory = useLocalStorage(ROOT_DIRECTORY_STORAGE_KEY, '')
 export const mcpAuthenticationEnabled = useLocalStorage(AUTHENTICATION_ENABLED_STORAGE_KEY, true)
+export const mcpFileApprovalRequired = useLocalStorage(
+  'open-pencil:mcp:file-approval-required',
+  true
+)
 /** The port the desktop app starts the server on; `OPENPENCIL_MCP_PORT` overrides it. */
 export const mcpPort = useLocalStorage(PORT_STORAGE_KEY, AUTOMATION_HTTP_PORT)
 

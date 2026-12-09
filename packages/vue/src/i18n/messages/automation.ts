@@ -107,6 +107,9 @@ export const automationMessageDefaults = {
     'Where MCP clients connect, from 1024 to 65535. Restart the MCP server to apply changes.',
   rootDirectory: 'MCP root directory',
   rootDirectoryDefault: 'Server default directory',
+  fileApproval: 'Ask before agents use files',
+  fileApprovalDescription:
+    'When off, connected agents can read or write files in the MCP folder without asking. Restart the MCP server to apply this change.',
   chooseRootDirectory: 'Choose folder',
   useDefaultRoot: 'Use default',
   rootDirectoryDescription:

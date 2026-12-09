@@ -39,6 +39,7 @@ import {
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
+  mcpFileApprovalRequired,
   mcpPort,
   mcpRootDirectory,
   mcpScope
@@ -327,6 +328,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         kind: 'mcpServer',
         port: mcpPort.value,
         tokenlessClients: !mcpAuthenticationEnabled.value,
+        skipFileApproval: !mcpFileApprovalRequired.value,
         root: mcpRoot,
         disabledTools: [...disabledMCPTools.value],
         scope: mcpScope()

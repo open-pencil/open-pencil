@@ -10,6 +10,7 @@ import {
   isMCPPort,
   MCP_PORT_RANGE,
   mcpAuthenticationEnabled,
+  mcpFileApprovalRequired,
   mcpPort,
   mcpRootDirectory,
   mcpSelectionOnly
@@ -191,6 +192,13 @@ const serverSetup = useMCPServerSetup(() =>
               >{{ automation.chooseRootDirectory }}</AppButton
             >
           </div>
+        </SettingsRow>
+        <SettingsRow
+          v-if="canRunHostProcesses() && !mcpRuntime.externallyManaged"
+          :label="automation.fileApproval"
+          :description="automation.fileApprovalDescription"
+        >
+          <AppSwitch v-model="mcpFileApprovalRequired" :label="automation.fileApproval" />
         </SettingsRow>
         <SettingsRow
           :label="settings.toolAccess"

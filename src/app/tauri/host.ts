@@ -27,6 +27,7 @@ export type HostProgram =
       port: number
       /** MCP clients may connect without a token; the desktop app makes the tokens itself. */
       tokenlessClients: boolean
+      skipFileApproval: boolean
       root: string
       disabledTools: string[]
       scope: 'document' | 'selection'

@@ -269,6 +269,7 @@ describe('Tauri MCP spawning', () => {
         kind: 'mcpServer',
         port: 7600,
         tokenlessClients: expect.any(Boolean),
+        skipFileApproval: false,
         root: '/mock/home',
         disabledTools: expect.any(Array),
         scope: expect.stringMatching(/^(document|selection)$/)

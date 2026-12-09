@@ -1,4 +1,6 @@
 {
+  "fileApproval": "Perguntar antes que agentes usem arquivos",
+  "fileApprovalDescription": "Quando desativada, esta opção permite que agentes conectados leiam ou gravem arquivos na pasta MCP sem perguntar. Reinicie o servidor MCP para aplicar a alteração.",
   "aiToolAccessDescription": "Escolha as ferramentas para conexões diretas com modelos de IA. Os agentes ACP e Pi usam o acesso por MCP.",
   "mcpToolAccessDescription": "Escolha as ferramentas que o servidor local oferece aos agentes e clientes conectados.",
   "aiToolsNotice": "As alterações valem a partir da sua próxima mensagem. Os interruptores de ferramentas não funcionam como isolamento: ferramentas de script ativadas ainda podem executar outras operações de design.",

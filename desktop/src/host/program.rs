@@ -117,6 +117,8 @@ pub enum ProgramRequest {
         port: u16,
         /// MCP clients may connect without a token, with the client token's reach.
         tokenless_clients: bool,
+        #[serde(default)]
+        skip_file_approval: bool,
         /// The folder its file tools work in.
         root: PathBuf,
         disabled_tools: Vec<String>,
@@ -140,7 +142,7 @@ pub enum Protocol {
     Harness,
     /// The MCP server, which asks the app before a tool reads or writes a file it was given, on
     /// the port it listens on.
-    Mcp(u16),
+    Mcp { port: u16, skip_file_approval: bool },
     /// Output passed to the editor as it is.
     Plain,
 }
@@ -226,6 +228,7 @@ impl ProgramRequest {
             Self::McpServer {
                 port,
                 tokenless_clients,
+                skip_file_approval,
                 root,
                 disabled_tools,
                 scope,
@@ -272,7 +275,10 @@ impl ProgramRequest {
                 );
                 Ok(Launch {
                     env,
-                    protocol: Protocol::Mcp(port),
+                    protocol: Protocol::Mcp {
+                        port,
+                        skip_file_approval: *skip_file_approval,
+                    },
                     ..plain("openpencil-mcp-http", Vec::new())
                 })
             }
@@ -489,7 +495,27 @@ mod tests {
         };
         let launch = server(false, &["eval", "export_image"]).unwrap();
         assert_eq!(launch.env["PORT"], "7610");
-        assert!(matches!(launch.protocol, Protocol::Mcp(7610)));
+        assert_eq!(
+            launch.protocol,
+            Protocol::Mcp {
+                port: 7610,
+                skip_file_approval: false
+            }
+        );
+        let without_prompts = request(serde_json::json!({
+            "kind": "mcpServer", "port": 7610, "tokenlessClients": false,
+            "skipFileApproval": true, "root": root, "disabledTools": [], "scope": "document"
+        }))
+        .launch(&context(Path::new("/w")))
+        .unwrap();
+        assert_eq!(
+            without_prompts.protocol,
+            Protocol::Mcp {
+                port: 7610,
+                skip_file_approval: true
+            }
+        );
+        assert_eq!(without_prompts.env["OPENPENCIL_MCP_CONSENT"], "stdio");
         // The port the app was started with wins over the editor's.
         let overridden = mcp(7610, false, &[])
             .launch(&LaunchContext {

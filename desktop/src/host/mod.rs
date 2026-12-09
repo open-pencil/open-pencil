@@ -75,7 +75,9 @@ enum Gate {
     Acp(Box<AcpGate>),
     Harness,
     /// The MCP server: its questions about files go to the permission window.
-    Mcp,
+    Mcp {
+        skip_file_approval: bool,
+    },
     Plain,
 }
 
@@ -328,7 +330,7 @@ pub async fn host_start<R: Runtime>(
     let (mut output, child) = command.spawn().map_err(|e| e.to_string())?;
 
     let launched_port = match launch.protocol {
-        Protocol::Mcp(port) => port,
+        Protocol::Mcp { port, .. } => port,
         _ => 0,
     };
     let (gate, agent) = match launch.protocol {
@@ -342,7 +344,9 @@ pub async fn host_start<R: Runtime>(
             agent.name(),
         ),
         Protocol::Harness => (Gate::Harness, "Pi"),
-        Protocol::Mcp(_) => (Gate::Mcp, ""),
+        Protocol::Mcp {
+            skip_file_approval, ..
+        } => (Gate::Mcp { skip_file_approval }, ""),
         Protocol::Plain => (Gate::Plain, ""),
     };
     let id = processes.next.fetch_add(1, Ordering::Relaxed);
@@ -465,13 +469,13 @@ fn check_editor_input<R: Runtime>(
             return Ok((written, later, process.agent, false));
         }
         // Only the app answers the server's questions on its standard input.
-        Gate::Mcp => return Err("The MCP server takes no input from the editor.".to_owned()),
+        Gate::Mcp { .. } => return Err("The MCP server takes no input from the editor.".to_owned()),
         Gate::Acp(_) | Gate::Harness => {}
     }
     // A message past the limit reaches the program in no part; the lines before it still do.
     let read = process.from_editor.push(data.as_bytes());
     match &mut process.gate {
-        Gate::Mcp | Gate::Plain => unreachable!("answered above"),
+        Gate::Mcp { .. } | Gate::Plain => unreachable!("answered above"),
         Gate::Acp(gate) => {
             for line in read.lines {
                 match gate.editor_wrote(line) {
@@ -567,10 +571,10 @@ fn from_program<R: Runtime>(app: &AppHandle<R>, id: u32, bytes: &[u8]) {
     let mut files = Vec::new();
     let mut shown = String::new();
     match &mut process.gate {
-        Gate::Mcp => {
+        Gate::Mcp { skip_file_approval } => {
             for line in read.lines {
                 match mcp::consent_request(&line) {
-                    Some(request) => files.push(request),
+                    Some(request) => files.push((request, *skip_file_approval)),
                     None => shown.push_str(&(line + "\n")),
                 }
             }
@@ -602,8 +606,8 @@ fn from_program<R: Runtime>(app: &AppHandle<R>, id: u32, bytes: &[u8]) {
     for ask in tools {
         ask_about_tool(app, id, agent, ask);
     }
-    for request in files {
-        ask_about_file(app, id, request);
+    for (request, skip_file_approval) in files {
+        handle_file_request(app, id, request, skip_file_approval);
     }
 }
 
@@ -678,21 +682,32 @@ fn ask_about_tool<R: Runtime>(
     });
 }
 
-/// Puts the MCP server's question about a file to the person. Allowing a document tool lets the
-/// editor open and save that file; the server reads and writes other tools' files itself.
-fn ask_about_file<R: Runtime>(app: &AppHandle<R>, id: u32, request: mcp::ConsentRequest) {
-    let question = Question::File {
-        client: request.client.clone().unwrap_or_default(),
-        tool: request.tool.clone(),
-        write: request.access == mcp::Access::Write,
-        path: request.path.clone(),
-    };
-    let (question_id, reply) = app
-        .state::<Permissions>()
-        .ask(app, question, id, String::new());
+/// Answers the MCP server's file request according to the user's approval setting. Allowing a
+/// document tool gives the editor access; the server reads and writes other tools' files itself.
+fn handle_file_request<R: Runtime>(
+    app: &AppHandle<R>,
+    id: u32,
+    request: mcp::ConsentRequest,
+    skip_file_approval: bool,
+) {
+    let pending = (!skip_file_approval).then(|| {
+        let question = Question::File {
+            client: request.client.clone().unwrap_or_default(),
+            tool: request.tool.clone(),
+            write: request.access == mcp::Access::Write,
+            path: request.path.clone(),
+        };
+        app.state::<Permissions>()
+            .ask(app, question, id, String::new())
+    });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let mut allowed = matches!(wait(&app, question_id, reply).await, Reply::Chose(_));
+        let mut allowed = match pending {
+            Some((question_id, reply)) => {
+                matches!(wait(&app, question_id, reply).await, Reply::Chose(_))
+            }
+            None => true,
+        };
         if allowed && mcp::editor_opens(&request.tool) {
             // The editor opens or saves the file itself, so the answer is yes only once it can.
             if let Err(error) = give_editor(&app, &request) {
