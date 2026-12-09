@@ -16,7 +16,12 @@ export function applyDerivedEntry(target: InstanceOccurrence, entry: DerivedSymb
     props.size = entry.size
     target.derivedSize = entry.size
   }
-  if (entry.transform) props.transform = entry.transform
+  if (entry.transform) {
+    props.transform = entry.transform
+  }
+  if (entry.size || entry.transform) {
+    target.derivedPlacement = entry.transform !== undefined
+  }
   // These are Kiwi geometry records with blob indexes, not SceneGraph geometry arrays.
   const { fillGeometry, strokeGeometry, vectorData } = entry
   if (fillGeometry) {
