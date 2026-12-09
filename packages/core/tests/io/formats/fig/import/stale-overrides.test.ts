@@ -58,7 +58,7 @@ async function reopenedPageNames(bytes: Uint8Array): Promise<string[]> {
   return reopened.getPages().map((node) => node.name)
 }
 
-/** The orphans the written file still holds, and its instances whose component it lacks. */
+/** The orphans the written file still holds, and its instances that name no component it holds. */
 function writtenInstances(bytes: Uint8Array, orphanIds: ReadonlySet<string>) {
   const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
   const written = new Set(
@@ -66,7 +66,7 @@ function writtenInstances(bytes: Uint8Array, orphanIds: ReadonlySet<string>) {
   )
   const dangling = nodeChanges.filter((node) => {
     const component = node.symbolData?.symbolID
-    return node.type === 'INSTANCE' && component && !written.has(guidToString(component))
+    return node.type === 'INSTANCE' && (!component || !written.has(guidToString(component)))
   })
   return { orphans: [...orphanIds].filter((id) => written.has(id)), dangling: dangling.length }
 }
