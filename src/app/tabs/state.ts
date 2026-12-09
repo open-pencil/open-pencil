@@ -299,7 +299,8 @@ export function openRecoveryIds(): Set<string> {
   )
 }
 
-function documentStores(): EditorStore[] {
+/** The stores of the documents open in tabs. */
+export function documentStores(): EditorStore[] {
   return tabsRef.value.filter((tab) => tab.kind === 'document').map((tab) => tab.store)
 }
 

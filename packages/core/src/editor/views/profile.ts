@@ -32,8 +32,11 @@ export const NO_HOST_RESTRICTIONS: EditorRestrictions = {
   layerEdits: 'all'
 }
 
-/** The tools a read-only document keeps, as Figma's toolbar shows while a version is viewed. */
-export const READ_ONLY_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['SELECT', 'HAND'])
+/**
+ * The tools a read-only document keeps, as Figma's toolbar shows while a version is viewed, and
+ * the zoom a held Z gives, which only moves the view.
+ */
+export const READ_ONLY_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['SELECT', 'HAND', 'ZOOM'])
 
 /** What the document's kind decides: its tools and keys, its grids, and how deep a click goes. */
 type DocumentBehaviour = Pick<

@@ -15,7 +15,7 @@ import { bindGraph, graphOf } from '#core/figma-api/graph'
 import { flushPendingComponentSync } from '#core/figma-api/pending-sync'
 import type { NodeProxyHost } from '#core/figma-api/proxy'
 import { parseFigma } from '#core/figma-api/validation'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 export interface NodeProxyInternals {
   id: symbol
@@ -177,7 +177,7 @@ export function applyLayerChanges(
   ) as Partial<SceneNode>
   if (Object.keys(applied).length === 0) return
   const before = g.getNode(id)
-  Object.assign(applied, textAutoResizeChanges(before, applied))
+  Object.assign(applied, textAutoResizeChanges(g, before, applied))
   if (before) Object.assign(applied, regionFillChanges(before, applied))
   const edit = before ? styleDetachmentChanges(before, applied) : applied
   // Figma overrides only what an edit changes, so setting a layer's own value claims nothing.

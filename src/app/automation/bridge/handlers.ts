@@ -79,7 +79,11 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     signal?: AbortSignal
   ): Promise<unknown> {
     if (command === 'list_documents') {
-      return { ok: true, result: { documents: listAutomationDocuments(store) } }
+      const chat = isRecord(args) ? readAgentSession(args.agent)?.chat : undefined
+      return {
+        ok: true,
+        result: { documents: listAutomationDocuments(store, agentChatStore(chat)) }
+      }
     }
     if (command === 'list_recent_documents') return handleListRecentFiles()
     if (command === 'agent_session_opened') {

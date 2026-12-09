@@ -12,7 +12,7 @@ export function cloudDiscoveryFixture(origin = 'https://cloud.example.com'): Clo
       socialProviders: ['google'],
       enterpriseSSO: false,
       enrollmentMode: 'approval',
-      emailPassword: { signIn: true, signUp: true, minimumPasswordLength: 8 }
+      emailPassword: { signIn: true, signUp: true, listed: true, minimumPasswordLength: 8 }
     },
     capabilities: {
       documents: true,

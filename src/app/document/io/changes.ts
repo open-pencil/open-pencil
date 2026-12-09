@@ -27,6 +27,8 @@ const UNKNOWN_HISTORY = ''
  */
 export function createDocumentChanges(editor: Editor) {
   const revision = ref(0)
+  /** Counts layout's changes to layers, which are no edits. */
+  const layoutRevision = ref(0)
   const savedRevision = ref(0)
   /** The revision of the last change to the history, which accounts for the changes before it. */
   let historyRevision = 0
@@ -84,7 +86,8 @@ export function createDocumentChanges(editor: Editor) {
   // Layout derives sizes and positions from the document; opening a page or loading a font
   // relays it out without an edit, and an edit that relays it out has already counted.
   const updated = () => {
-    if (!editor.graph.isApplyingLayout) contentChanged()
+    if (editor.graph.isApplyingLayout) layoutRevision.value++
+    else contentChanged()
   }
   const historyChanged = () => {
     revision.value++
@@ -124,6 +127,7 @@ export function createDocumentChanges(editor: Editor) {
   return {
     hasUnsavedChanges: () => dirty.value,
     revision: () => revision.value,
+    layoutRevision: () => layoutRevision.value,
     capture,
     markSaved: (version = capture()) => {
       const captured = capturedHistory.get(version)

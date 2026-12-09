@@ -1,13 +1,15 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { readSpecMarkdown } from '@open-pencil/core/specs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
-import { until } from '#tests/helpers/collab/cloud'
+import { runCleanups, until } from '#tests/helpers/collab/cloud'
 import { withSyncedStores } from '#tests/helpers/collab/synced-stores'
 import { connectYDocs } from '#tests/helpers/yjs'
+
+afterEach(runCleanups)
 
 function specOf(graph: SceneGraph) {
   const spec = [...graph.getAllNodes()].find((node) => node.type === 'SPEC')

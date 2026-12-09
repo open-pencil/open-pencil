@@ -16,7 +16,7 @@ import {
   measureAutoWidthText,
   measureTextForLayout,
   textBaseline
-} from './text-measurement'
+} from './text/measurement'
 
 /**
  * Fill text shares its parent's main axis like a fill frame: it grows and shrinks from a zero

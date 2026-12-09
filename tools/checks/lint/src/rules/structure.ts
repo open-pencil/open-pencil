@@ -331,6 +331,112 @@ export {
 const SPEC_PAGE_OPENERS = new Set(['newPage', 'newContext'])
 const SPEC_FIXTURE_VALUES = new Set(['test', 'expect'])
 
+const TIMER_GLOBALS = new Set(['globalThis', 'window', 'self'])
+
+/** Whether `callee` is the global `setTimeout`, called bare or on the global object. */
+function isSetTimeout(callee: TSESTree.Expression): boolean {
+  if (callee.type === 'Identifier') return callee.name === 'setTimeout'
+  return (
+    callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    TIMER_GLOBALS.has(callee.object.name) &&
+    callee.property.type === 'Identifier' &&
+    callee.property.name === 'setTimeout'
+  )
+}
+
+type FunctionNode =
+  | TSESTree.ArrowFunctionExpression
+  | TSESTree.FunctionExpression
+  | TSESTree.FunctionDeclaration
+
+function isFunction(node: TSESTree.Node | null | undefined): node is FunctionNode {
+  return (
+    node?.type === 'ArrowFunctionExpression' ||
+    node?.type === 'FunctionExpression' ||
+    node?.type === 'FunctionDeclaration'
+  )
+}
+
+/** The function `node` runs in directly, past blocks and expressions but not nested functions. */
+function enclosingFunction(node: TSESTree.Node): FunctionNode | undefined {
+  for (let current = node.parent; current; current = current.parent) {
+    if (isFunction(current)) return current
+  }
+  return undefined
+}
+
+/** Whether `node` calls one of `names`, anywhere inside it. */
+function callsAny(node: TSESTree.Node, names: ReadonlySet<string>): boolean {
+  if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+    if (names.has(node.callee.name)) return true
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'parent') continue
+    const children: unknown[] = Array.isArray(value) ? value : [value]
+    for (const child of children) {
+      if (isNode(child) && callsAny(child, names)) return true
+    }
+  }
+  return false
+}
+
+function isNode(value: unknown): value is TSESTree.Node {
+  return typeof value === 'object' && value !== null && 'type' in value
+}
+
+/**
+ * The names that settle the promise a `new Promise` executor makes: its parameters, the constants
+ * it names them by, and the functions it declares that call them.
+ */
+function promiseSettlers(executor: FunctionNode): Set<string> {
+  const settlers = new Set<string>()
+  for (const param of executor.params) if (param.type === 'Identifier') settlers.add(param.name)
+  if (executor.body.type !== 'BlockStatement') return settlers
+  for (const statement of executor.body.body) {
+    if (statement.type === 'FunctionDeclaration' && statement.id) {
+      if (callsAny(statement.body, settlers)) settlers.add(statement.id.name)
+    } else if (statement.type === 'VariableDeclaration') {
+      for (const { id, init } of statement.declarations) {
+        if (id.type !== 'Identifier' || !init) continue
+        const settles =
+          (init.type === 'Identifier' && settlers.has(init.name)) ||
+          (isFunction(init) && callsAny(init.body, settlers))
+        if (settles) settlers.add(id.name)
+      }
+    }
+  }
+  return settlers
+}
+
+/**
+ * A delayed timer a `new Promise` executor starts itself to settle its promise, however it
+ * reaches the resolver: `setTimeout(resolve, ms)`, an arrow, an alias, or a function the executor
+ * declares. A zero-delay yield is allowed, and so is a timer that settles nothing, such as a
+ * watchdog, or that another function starts.
+ */
+function isPromiseSleep(node: TSESTree.CallExpression): boolean {
+  if (!isSetTimeout(node.callee)) return false
+  const [callback, delay] = node.arguments
+  if (!callback || !delay || (delay.type === 'Literal' && delay.value === 0)) return false
+  const executor = enclosingFunction(node)
+  const created = executor?.parent
+  if (
+    !executor ||
+    created?.type !== 'NewExpression' ||
+    created.callee.type !== 'Identifier' ||
+    created.callee.name !== 'Promise' ||
+    created.arguments[0] !== executor
+  ) {
+    return false
+  }
+  const settlers = promiseSettlers(executor)
+  return callback.type === 'Identifier'
+    ? settlers.has(callback.name)
+    : isFunction(callback) && callsAny(callback.body, settlers)
+}
+
 /**
  * Browser specs share one setup, `tests/e2e/fixtures.ts`: `test` and `expect` come from it, a
  * page or context a spec keeps of its own opens through its `openPage` or `openContext`, and a
@@ -358,6 +464,7 @@ export const browserSpecsUseFixtures: RuleDefinition = {
       return {}
     }
     const mayPause = file.endsWith('/tests/helpers/figma.ts')
+    const isSpec = /\/tests\/e2e\//.test(file)
     return {
       ImportDeclaration(node) {
         if (node.source.value !== '@playwright/test' || node.importKind === 'type') return
@@ -376,6 +483,14 @@ export const browserSpecsUseFixtures: RuleDefinition = {
       },
       CallExpression(node) {
         const { callee } = node
+        if (isSpec && isPromiseSleep(node)) {
+          context.report({
+            node,
+            message:
+              "Wait for the state the test checks, or move the page's clock (`page.clock.runFor`), instead of sleeping."
+          })
+          return
+        }
         if (
           !mayPause &&
           callee.type === 'MemberExpression' &&

@@ -3,7 +3,7 @@ import { inLayoutFlow } from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
-import { getTextMeasurer } from './text-measurement'
+import { getTextMeasurer } from './text/measurement'
 
 type LayoutAxis = 'width' | 'height'
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { ConnectorEndpoint, SceneNode } from '@open-pencil/scene-graph'
 import {
   boundEndpoint,
   buildConnectorSublayers,
@@ -169,6 +169,108 @@ describe('dragging a connector segment', () => {
         [448, 448],
         [569.5, 448]
       ])
+    } finally {
+      editor.dispose()
+    }
+  })
+})
+
+/** Three boxes in a row, the elbow from the first to the last going round the one between. */
+function aroundSetup(start: Partial<ConnectorEndpoint> = {}) {
+  const editor = createEditor()
+  const page = editor.state.currentPageId
+  const graph = editor.graph
+  const from = graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 160, height: 160 })
+  graph.createNode('RECTANGLE', page, { x: 240, y: 0, width: 160, height: 160 })
+  const to = graph.createNode('RECTANGLE', page, { x: 480, y: 0, width: 160, height: 160 })
+  const connector = graph.createNode('CONNECTOR', page, {
+    connectorStart: { ...boundEndpoint(from.id), ...start },
+    connectorEnd: boundEndpoint(to.id),
+    connectorLineType: 'ELBOWED'
+  })
+  buildConnectorSublayers(graph, connector)
+  layoutConnector(graph, connector)
+  const ends = () => {
+    const node = expectDefined(graph.getNode(connector.id))
+    return [node.connectorStart, node.connectorEnd]
+  }
+  return { editor, page, to, connector, ends }
+}
+
+describe('dragging a segment of a connector round another layer', () => {
+  test('keeps the sides it goes round by, and undo lets it route itself again', async () => {
+    const { editor, connector, ends } = aroundSetup()
+    try {
+      const before = route(editor, connector)
+      expect(before).toEqual([
+        [80, 166],
+        [80, 208],
+        [560, 208],
+        [560, 166.5]
+      ])
+      await drag(editor, connector, { kind: 'segment', index: 1 }, [320, 208], [320, 188])
+      expect(route(editor, connector)).toEqual([
+        [80, 166],
+        [80, 188],
+        [560, 188],
+        [560, 166.5]
+      ])
+      expect(ends().map((end) => end?.magnet)).toEqual(['BOTTOM', 'BOTTOM'])
+      editor.undoAction()
+      await settle()
+      expect(ends().map((end) => end?.magnet)).toEqual(['AUTO', 'AUTO'])
+      expect(route(editor, connector)).toEqual(before)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('leaves an end joined at the centre where it is', async () => {
+    const { editor, connector, ends } = aroundSetup({ magnet: 'CENTER' })
+    try {
+      const piece = route(editor, connector).length > 2 ? 1 : 0
+      const [x, y] = route(editor, connector)[piece]
+      await drag(editor, connector, { kind: 'segment', index: piece }, [x, y], [x, y + 20])
+      expect(ends()[0]?.magnet).toBe('CENTER')
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('keeps an end another edit moves to another layer during the drag', async () => {
+    const { editor, page, connector, ends } = aroundSetup()
+    try {
+      const other = editor.graph.createNode('RECTANGLE', page, {
+        x: 480,
+        y: 400,
+        width: 160,
+        height: 160
+      })
+      editor.connectorLineBegin(connector.id, { kind: 'segment', index: 1 }, 320, 208)
+      editor.graph.updateNode(connector.id, { connectorEnd: boundEndpoint(other.id) })
+      editor.connectorLineDrag(320, 188)
+      await settle()
+      editor.connectorLineCommit()
+      await settle()
+      expect(ends()[1]?.nodeId).toBe(other.id)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('keeps an end another edit joins at the centre of the same layer during the drag', async () => {
+    const { editor, connector, ends } = aroundSetup()
+    try {
+      editor.connectorLineBegin(connector.id, { kind: 'segment', index: 1 }, 320, 208)
+      editor.connectorLineDrag(320, 198)
+      await settle()
+      const start = expectDefined(ends()[0])
+      editor.graph.updateNode(connector.id, { connectorStart: { ...start, magnet: 'CENTER' } })
+      editor.connectorLineDrag(320, 188)
+      await settle()
+      editor.connectorLineCommit()
+      await settle()
+      expect(ends()[0]?.magnet).toBe('CENTER')
     } finally {
       editor.dispose()
     }

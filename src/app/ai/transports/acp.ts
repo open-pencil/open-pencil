@@ -47,6 +47,7 @@ import { createSubagentTranscripts } from '@/app/ai/agents/acp/transcripts'
 import type { AgentChild } from '@/app/ai/agents/process'
 import { agentAccounts } from '@/app/ai/agents/setup/accounts'
 import { AgentNotInstalledError } from '@/app/ai/agents/setup/readiness'
+import { notePermission } from '@/app/ai/chat/attention'
 import { notifyPermissionWaiting } from '@/app/ai/chat/notifications'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { endRun, forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
@@ -468,7 +469,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         onProcess: (process) => {
           this.starting = process
         },
-        onPermission: permissionNotices,
+        onPermission: (notice) => {
+          // The document's tab shows that its agent waits; the notification follows if it waits on.
+          if (store) notePermission(store, notice)
+          permissionNotices(notice)
+        },
         onSessionUpdate: (params) => {
           const { update } = params
           // The agent's MCP calls name only their own id; its updates say which subagent made them.

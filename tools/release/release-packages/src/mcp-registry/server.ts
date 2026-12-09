@@ -56,3 +56,8 @@ export function releaseServer(serverText: string, manifestText: string) {
 export function serverVersionURL(name: string, version: string): string {
   return `${MCP_REGISTRY_URL}/v0.1/servers/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}`
 }
+
+/** Where npm answers for one published version of the entry's package, as the registry checks it. */
+export function npmVersionURL(identifier: string, version: string): string {
+  return `https://registry.npmjs.org/${identifier}/${encodeURIComponent(version)}`
+}

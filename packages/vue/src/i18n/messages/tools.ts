@@ -18,5 +18,6 @@ export const toolMessageDefaults = {
   comment: 'Comment',
   eyedropper: 'Eyedropper',
   scale: 'Scale',
+  zoom: 'Zoom',
   eyedropperSample: 'Pick a color from the canvas'
 } as const

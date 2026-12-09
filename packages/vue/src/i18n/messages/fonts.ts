@@ -3,17 +3,27 @@ import { count, params } from '@nanostores/i18n'
 export const fontsMessageDefaults = {
   settingsTitle: 'Font settings',
   issueFound: '1 font face is unavailable or substituted',
-  issuesFound: params('{count} font faces are unavailable or substituted'),
+  issuesFound: count({
+    one: '{count} font face is unavailable or substituted',
+    many: '{count} font faces are unavailable or substituted'
+  }),
   selectAffectedLayers: 'Select layers',
   retry: 'Retry fonts',
   retrying: 'Retrying…',
   expandIssues: 'Show font issues',
   collapseIssues: 'Hide font issues',
   noSubstitute: 'no substitute available',
+  savedIssueFound: '1 missing font face still draws as saved',
+  savedIssuesFound: count({
+    one: '{count} missing font face still draws as saved',
+    many: '{count} missing font faces still draw as saved'
+  }),
+  drawsAsSaved: params('looks as saved; edits switch to {family}'),
+  drawsAsSavedNoSubstitute: 'looks as saved; edits have no substitute',
   unsupportedFormatShort: 'unsupported format',
   unsupportedFormat: 'Installed, but in a format OpenPencil can’t draw yet',
   affectedLayer: '1 affected layer',
-  affectedLayerCount: params('{count} affected layers'),
+  affectedLayerCount: count({ one: '{count} affected layer', many: '{count} affected layers' }),
   settingsDesktopDescription:
     'Access system fonts, online providers, fallback packs, and cached downloads.',
   settingsBrowserDescription:

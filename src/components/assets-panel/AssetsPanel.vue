@@ -14,7 +14,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { cycleSafeParent } from '@open-pencil/scene-graph/instances'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { focusStyles } from '@open-pencil/theme'
-import { useMessages } from '@open-pencil/vue/i18n'
+import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
@@ -69,6 +69,7 @@ type AssetGroup = {
 const editor = useEditorStore()
 const libraryService = useLibraryService()
 const remoteAssets = libraryService.enabledAssets
+const { locale } = useLocale()
 const panels = useMessages('panels')
 const libraryMessages = useMessages('panels/libraries')
 const commands = useMessages('commands')
@@ -103,7 +104,7 @@ const viewUI = { root: 'w-16', item: 'px-1' }
 function componentSetVariantInfo(componentSetId: string) {
   return [...editor.collectVariantOptions(componentSetId)].map(([name, values]) => ({
     name,
-    values: [...values].sort((a, b) => a.localeCompare(b))
+    values: [...values].sort((a, b) => a.localeCompare(b, locale.value))
   }))
 }
 
@@ -162,7 +163,7 @@ const assets = computed<LocalAsset[]>(() => {
         pageName: page?.name ?? panels.value.page
       }
     })
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => a.name.localeCompare(b.name, locale.value))
   const remote = remoteAssets.value.map(({ libraryId, libraryName, revisionId, asset }) => ({
     id: `${libraryId}:${asset.key}`,
     name: asset.name,
@@ -206,7 +207,7 @@ const assetGroups = computed<AssetGroup[]>(() => {
     group.assets.push(asset)
     groups.set(asset.pageId, group)
   }
-  return [...groups.values()].sort((a, b) => a.pageName.localeCompare(b.pageName))
+  return [...groups.values()].sort((a, b) => a.pageName.localeCompare(b.pageName, locale.value))
 })
 
 const selectedAsset = computed(

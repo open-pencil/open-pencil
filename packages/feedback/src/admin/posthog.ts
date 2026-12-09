@@ -10,6 +10,7 @@ import { groupBy, orderBy } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { maxOf } from '@open-pencil/std/arrays'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 const QUERY_TIMEOUT_MS = DEADLINE_MS.slowRequest
@@ -151,7 +152,7 @@ export async function fetchUsage(
       ['asc']
     ),
     retention: cohorts
-      .toSorted(([a], [b]) => a.localeCompare(b))
+      .toSorted(([a], [b]) => compareCodeUnits(a, b))
       .map(([cohort, rows]) => {
         const counts = new Map(rows.map(([, day, installs]) => [day, installs]))
         const last = maxOf(counts.keys())

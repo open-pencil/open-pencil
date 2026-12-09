@@ -82,7 +82,7 @@ export async function openFileInNewTab(
       switchTab(existing.id)
       if (path && isFigArchiveName(path)) {
         watchOpenedFigCover(path, existing.store)
-        refreshOpenedFigCover(path, existing.store)
+        void refreshOpenedFigCover(path, existing.store)
       }
       return { kind: 'existing' as const, store: existing.store }
     }
@@ -154,7 +154,7 @@ export async function openFileInNewTab(
       },
       load
     )
-    if (isFig && path) refreshOpenedFigCover(path, store)
+    if (isFig && path) void refreshOpenedFigCover(path, store)
     signal?.throwIfAborted()
     completion.resolve(undefined)
     succeeded = true
