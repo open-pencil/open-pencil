@@ -169,9 +169,9 @@ function issueText(issue: DesignTokenReadIssue): string {
   return variables.value.importMissingFile({ file: issue.file, from: issue.from })
 }
 
-/** An issue's key in the list: the file, and the key it names. */
+/** An issue's key in the list: every field, so a file missing for two others shows for both. */
 function issueKey(issue: DesignTokenReadIssue): string {
-  return `${issue.kind}:${issue.file}:${'key' in issue ? issue.key : ''}`
+  return JSON.stringify(issue)
 }
 
 const changes = computed(() =>
