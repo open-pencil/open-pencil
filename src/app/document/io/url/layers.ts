@@ -1,5 +1,11 @@
+import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
 import type { WebPageImporter } from '@open-pencil/core/tools'
 
+import { buildHTMLLayers } from '@/app/document/io/importer'
+import { fetchWebAddress } from '@/app/document/io/url/open'
+import { webPageSource } from '@/app/document/io/url/source'
+import { importIconMatcher } from '@/app/editor/icons/provider'
+import { documentStores } from '@/app/tabs'
 import { IS_TAURI } from '@/constants'
 
 /** What an address holds instead of a page, and the tool that takes it. */
@@ -13,22 +19,13 @@ const NOT_A_PAGE = {
  * Reads web pages for `import_web_page` as File › Open from URL does: the page as the desktop
  * app renders it, its scripts run, or else the HTML its server sent, laid out with the files it
  * links and built as layers in a frame that keeps its address. Its icons are named with the
- * renderer of the document the page goes into. Loads the importer only when a page is imported.
+ * renderer of the document the page goes into.
  */
 export const appWebPageImporter: WebPageImporter = {
   async import({ url, viewport, target, signal }) {
-    const [{ fetchWebAddress }, { webPageSource }, { buildHTMLLayers }, naming, icons, tabs] =
-      await Promise.all([
-        import('./open'),
-        import('./source'),
-        import('@/app/document/io/importer'),
-        import('@open-pencil/core/io/formats/html/naming'),
-        import('@/app/editor/icons/provider'),
-        import('@/app/tabs')
-      ])
     // The document the page goes into, found by its graph rather than as the active tab, which
     // may have changed: its renderer names the page's icons.
-    const store = tabs.documentStores().find((candidate) => candidate.graph === target)
+    const store = documentStores().find((candidate) => candidate.graph === target)
     const remote = await fetchWebAddress(new URL(url), signal)
     if (remote.kind !== 'html') throw new Error(`It holds ${NOT_A_PAGE[remote.kind]}.`)
     const page = await webPageSource(
@@ -43,10 +40,10 @@ export const appWebPageImporter: WebPageImporter = {
       signal
     )
     return buildHTMLLayers(page.html, {
-      pageName: naming.htmlImportPageName(page.title),
+      pageName: htmlImportPageName(page.title),
       baseURL: page.url,
       viewport,
-      matchIcon: store ? icons.importIconMatcher(store, signal) : undefined,
+      matchIcon: store ? importIconMatcher(store, signal) : undefined,
       signal
     })
   }
