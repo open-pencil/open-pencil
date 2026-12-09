@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { noop } from 'es-toolkit'
+
 import { CommittedGraphEventError, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import {
@@ -322,8 +324,8 @@ describe('renaming nodes', () => {
     const frameId = frame.id
     const renames: Array<ReadonlyMap<string, string>> = []
     graph.observeNodeChanges({
-      before: () => {},
-      created: () => {},
+      before: noop,
+      created: noop,
       renamed: (sources) => renames.push(sources)
     })
     graph.onNodeEvents({
