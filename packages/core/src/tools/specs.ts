@@ -24,12 +24,13 @@ export const createSpec = defineTool({
     'edit in place and that exports as .md. Use it for design documentation, decisions, and ' +
     'handoff notes next to the designs they describe. Returns the spec ID.',
   execution: { kind: 'async', mutation: 'document' },
+  // Placement first and Markdown last, as models write them, so a streamed spec draws in place.
   input: v.strictObject({
-    markdown: markdownSchema,
     parent: v.optional(v.pipe(v.string(), v.description('Parent ID; the current page if omitted'))),
     x: v.optional(layoutPosition('X in the parent')),
     y: v.optional(layoutPosition('Y in the parent')),
-    width: v.optional(layoutLength('Width; 720 if omitted'))
+    width: v.optional(layoutLength('Width; 720 if omitted')),
+    markdown: markdownSchema
   }),
   execute: async (figma, { markdown, ...options }) => {
     try {

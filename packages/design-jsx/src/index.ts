@@ -44,6 +44,8 @@ export {
   type RekaProps
 } from './behaviours/elements'
 
+export { SPEC_ELEMENT } from './specs'
+
 export {
   bindPart,
   createScope,
