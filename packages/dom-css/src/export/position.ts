@@ -25,6 +25,10 @@ export function becomeContainingBlock(style: DesignStyleDeclaration): void {
 const length = (value: number) => `${Number(value.toFixed(3))}px`
 const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
 
+function relativeAlong(node: SceneNode, axis: 'width' | 'height'): boolean {
+  return (axis === 'width' ? node.relativeWidth : node.relativeHeight) !== null
+}
+
 /** A percentage of the containing block moved by a length, as `calc()` when it moves. */
 function shifted(base: string, by: number): string {
   if (Number(by.toFixed(3)) === 0) return base
@@ -129,10 +133,11 @@ function addConstrainedPlacement(
       style[start] = shifted('50%', before - room / 2)
     } else if (kind === 'STRETCH') {
       style[start] = length(before)
-      style[axis] = shifted('100%', node[axis] - room)
+      // A relative size is written as its share (`projection.ts`), which this would replace.
+      if (!relativeAlong(node, axis)) style[axis] = shifted('100%', node[axis] - room)
     } else if (kind === 'SCALE') {
       style[start] = percent(before / room)
-      style[axis] = percent(node[axis] / room)
+      if (!relativeAlong(node, axis)) style[axis] = percent(node[axis] / room)
     } else {
       style[start] = length(before)
     }

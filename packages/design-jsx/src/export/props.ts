@@ -184,6 +184,7 @@ function collectSizingProps(
     if (node.width > 0) props.push(['w', node.width])
     if (node.height > 0) props.push(['h', node.height])
   }
+  collectRelativeSizeProps(node, props)
 
   if (!ctx.parentIsAutoLayout) return
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
@@ -203,6 +204,22 @@ function collectSizingProps(
     const index = props.findIndex(([k]) => k === key)
     if (index === -1) props.push([key, 'fill'])
     else props[index] = [key, 'fill']
+  }
+}
+
+/** A relative size is written as its share, `"50%"` or `"100vw"`, in place of the size it gives. */
+function collectRelativeSizeProps(node: SceneNode, props: JSXProp[]): void {
+  const axes = [
+    ['w', node.relativeWidth, 'vw'],
+    ['h', node.relativeHeight, 'vh']
+  ] as const
+  for (const [key, relative, viewportUnit] of axes) {
+    if (!relative) continue
+    const unit = relative.basis === 'VIEWPORT' ? viewportUnit : '%'
+    const share = `${Number(relative.percent.toFixed(4))}${unit}`
+    const index = props.findIndex(([k]) => k === key)
+    if (index === -1) props.push([key, share])
+    else props[index] = [key, share]
   }
 }
 

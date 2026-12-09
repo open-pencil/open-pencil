@@ -2,7 +2,6 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readIcon } from '@open-pencil/scene-graph/icons'
-import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import { trimsPath } from '@open-pencil/scene-graph/motion'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
@@ -26,7 +25,7 @@ import {
   type MotionProjection
 } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
-import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
+import { addPositioning, boxPlacement, cappedStretch } from './position'
 import { addShaderLayerStyle, layerShader, withShaderEffectFrame } from './shaders'
 import {
   blendsShadowsWithPage,
@@ -38,6 +37,7 @@ import {
   type HasBackdrop,
   type CarrierTracking
 } from './shadows'
+import { addSize, addSizeConstraints } from './size'
 import {
   addFlexGap,
   addOverlapMargin,
@@ -95,66 +95,6 @@ function nodeChildren(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return node.childIds
     .map((id) => graph.getNode(id))
     .filter((child): child is SceneNode => child !== undefined)
-}
-
-/** Whether a layer sizes itself to its content along an axis, so CSS should too. */
-function hugs(node: SceneNode, axis: 'width' | 'height'): boolean {
-  if (node.type === 'TEXT')
-    return (
-      node.textAutoResize === 'WIDTH_AND_HEIGHT' ||
-      (axis === 'height' && node.textAutoResize === 'HEIGHT')
-    )
-  if (node.layoutMode !== 'HORIZONTAL' && node.layoutMode !== 'VERTICAL') return false
-  const primary = (node.layoutMode === 'HORIZONTAL') === (axis === 'width')
-  return (primary ? node.primaryAxisSizing : node.counterAxisSizing) === 'HUG'
-}
-
-/**
- * A layer's size: fixed on the axes the design fixes, and left to the content where the layer
- * hugs it (an auto layout frame set to Hug, or auto-sizing text), so the page grows with it.
- */
-function addSize(
-  style: DesignStyleDeclaration,
-  graph: SceneGraph,
-  node: SceneNode,
-  parent: SceneNode | undefined,
-  css: FieldCSS,
-  preview: boolean
-): void {
-  const placed = placement(node, parent)
-  // A frame with nothing to hug keeps its size, as on the canvas.
-  const held = heldHugAxes(graph, node)
-  const sized = (axis: 'width' | 'height') =>
-    node[axis] > 0 &&
-    (!hugs(node, axis) || held.includes(axis)) &&
-    !stretches(node, parent, axis) &&
-    !(placed && constraintSizes(node, placed.parent, axis, preview))
-  if (sized('width')) style.width = css('width', px(node.width))
-  if (sized('height')) style.height = css('height', px(node.height))
-}
-
-/**
- * Whether a layer fills an axis by stretching, which a fixed CSS size would prevent: across a
- * flex parent, or either axis of a grid cell. Along a flex parent, fill is `flex-grow`, and the
- * size stays as its basis.
- */
-function stretches(
-  node: SceneNode,
-  parent: SceneNode | undefined,
-  axis: 'width' | 'height'
-): boolean {
-  const sizing = layoutSizingInParent(parent, node, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
-  if (sizing !== 'FILL' || !parent) return false
-  if (parent.layoutMode === 'GRID') return true
-  const mainAxis = parent.layoutMode === 'HORIZONTAL' ? 'width' : 'height'
-  return axis !== mainAxis
-}
-
-function addSizeConstraints(style: DesignStyleDeclaration, node: SceneNode, css: FieldCSS): void {
-  if (node.minWidth !== null) style['min-width'] = css('minWidth', px(node.minWidth))
-  if (node.maxWidth !== null) style['max-width'] = css('maxWidth', px(node.maxWidth))
-  if (node.minHeight !== null) style['min-height'] = css('minHeight', px(node.minHeight))
-  if (node.maxHeight !== null) style['max-height'] = css('maxHeight', px(node.maxHeight))
 }
 
 function addCornerRadii(style: DesignStyleDeclaration, node: SceneNode, css: FieldCSS): void {

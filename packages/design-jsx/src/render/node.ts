@@ -5,6 +5,7 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
+import { resolvedRelativeSizes } from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import type { RekaScope } from '../behaviours'
@@ -433,7 +434,7 @@ async function renderNodeContent<Artwork>(
         context,
         context?.markdown
       )
-      const created = graph.createNode(nodeType, elementParentId, overrides)
+      const created = sizedToShares(graph, graph.createNode(nodeType, elementParentId, overrides))
       context?.created.push(created.id)
       applyBindings(graph, created.id, bindings)
       placeVectorPaths(graph, created, element.props, (network) => services.vectorBounds(network))
@@ -461,7 +462,7 @@ async function renderNodeContent<Artwork>(
     context,
     context?.markdown
   )
-  const node = graph.createNode(nodeType, parentId, overrides)
+  const node = sizedToShares(graph, graph.createNode(nodeType, parentId, overrides))
   context?.created.push(node.id)
   applyBindings(graph, node.id, bindings)
   placeVectorPaths(graph, node, tree.props, (network) => services.vectorBounds(network))
@@ -477,4 +478,12 @@ async function renderNodeContent<Artwork>(
   if (node.type === 'COMPONENT_SET') inferComponentSetProperties(graph, node.id)
 
   return node
+}
+
+/** A layer just made with a relative size takes it now; layout keeps it as its basis resizes. */
+function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
+  const sized = resolvedRelativeSizes(graph, node)
+  if (sized.width === undefined && sized.height === undefined) return node
+  graph.updateNode(node.id, sized)
+  return graph.getNode(node.id) ?? node
 }

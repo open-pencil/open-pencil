@@ -54,10 +54,11 @@ Select a layer, then open the menu in its **W** or **H** field.
 - **Fixed** keeps the size you set.
 - **Hug** fits the content.
 - **Fill** takes up the room in the parent frame.
+- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative** the menu switches between **Of parent** and **Of viewport**, a share of the top-level frame the layer is in. The field shows the share as CSS writes it: `%`, `vw`, or `vh`.
 
 </GuideLegend>
 
-For a list row, try **Fill** for the width and **Hug** for the height. The same menu adds minimum and maximum sizes.
+For a list row, try **Fill** for the width and **Hug** for the height. The same menu adds minimum and maximum sizes. Dragging a handle or typing a size in pixels makes a relative side fixed again. A `.fig` file keeps relative sizes for OpenPencil and opens in Figma at the size they last laid out at.
 
 ## Reorder Layers
 

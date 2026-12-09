@@ -2,8 +2,8 @@ import { pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  layoutSizing,
-  layoutSizingUpdates,
+  axisSizing,
+  axisSizingUpdates,
   type LayoutSizingAxis
 } from '@open-pencil/scene-graph/layout'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -12,7 +12,9 @@ const SIZING_FIELDS = [
   'primaryAxisSizing',
   'counterAxisSizing',
   'layoutGrow',
-  'layoutAlignSelf'
+  'layoutAlignSelf',
+  'relativeWidth',
+  'relativeHeight'
 ] as const satisfies readonly (keyof SceneNode)[]
 
 export type LayerSizing = Pick<SceneNode, (typeof SIZING_FIELDS)[number]>
@@ -28,7 +30,7 @@ export function layerSizing(node: SceneNode): LayerSizing {
 
 /**
  * The sizing a handle drag leaves the layer with, as Figma sets it: an axis the drag resized stops
- * hugging or filling and becomes fixed, so layout keeps the dragged size, while an axis it left
+ * hugging, filling, or following its relative size and becomes fixed, so layout keeps the dragged size, while an axis it left
  * alone keeps its sizing. Text hugs by its auto-resize, which a drag sets elsewhere.
  */
 export function draggedSizing(
@@ -43,8 +45,8 @@ export function draggedSizing(
   const base = { ...node, ...original }
   for (const [dimension, axis] of AXES) {
     if (rect[dimension] === origRect[dimension]) continue
-    if (layoutSizing(graph, base, axis) === 'FIXED') continue
-    Object.assign(sizing, pick(layoutSizingUpdates(graph, base, axis, 'FIXED'), SIZING_FIELDS))
+    if (axisSizing(graph, base, axis) === 'FIXED') continue
+    Object.assign(sizing, pick(axisSizingUpdates(graph, base, axis, 'FIXED'), SIZING_FIELDS))
   }
   return sizing
 }

@@ -374,3 +374,39 @@ describe('canvas metrics, as preview projects', () => {
     expect(lineHeight({ autoLineHeight: () => 18 })).toBe('30px')
   })
 })
+
+describe('relative sizes in DOM/CSS export', () => {
+  it('writes a share of the parent as % and of the viewport as vw and vh', () => {
+    const doc = exportParent({ layoutMode: 'HORIZONTAL' }, [
+      {
+        name: 'Half',
+        width: 150,
+        height: 50,
+        relativeWidth: { percent: 50, basis: 'PARENT' }
+      },
+      {
+        name: 'Screen',
+        width: 600,
+        height: 400,
+        relativeWidth: { percent: 100, basis: 'VIEWPORT' },
+        relativeHeight: { percent: 33.3333, basis: 'VIEWPORT' }
+      }
+    ])
+    expect(styleOf(doc, 'Half')).toMatchObject({ width: '50%', height: '50px' })
+    expect(styleOf(doc, 'Screen')).toMatchObject({ width: '100vw', height: '33.3333vh' })
+  })
+
+  it('a placed child keeps its share over the size its Scale constraint would write', () => {
+    const doc = exportParent({ layoutMode: 'NONE' }, [
+      {
+        name: 'Placed',
+        x: 30,
+        width: 75,
+        height: 20,
+        horizontalConstraint: 'SCALE',
+        relativeWidth: { percent: 25, basis: 'PARENT' }
+      }
+    ])
+    expect(styleOf(doc, 'Placed')).toMatchObject({ left: '10%', width: '25%' })
+  })
+})

@@ -23,6 +23,7 @@ import type {
   GeometryPath,
   GradientStop,
   LayoutGrid,
+  RelativeSize,
   SceneNode,
   Stroke,
   StyleRun,
@@ -304,6 +305,11 @@ function copyTextLengths(src: SceneNode): Pick<SceneNode, 'lineHeight' | 'letter
   }
 }
 
+/** A relative size, copied so a clone never shares it. */
+function copyRelativeSize(size: RelativeSize | null): RelativeSize | null {
+  return size && { ...size }
+}
+
 export function cloneNodeProps(
   src: SceneNode,
   componentId: string | null,
@@ -377,6 +383,8 @@ export function cloneNodeProps(
     textPathBox: src.textPathBox ? { ...src.textPathBox } : null,
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,
     targetAspectRatio: src.targetAspectRatio ? { ...src.targetAspectRatio } : null,
+    relativeWidth: copyRelativeSize(src.relativeWidth),
+    relativeHeight: copyRelativeSize(src.relativeHeight),
     slide: structuredClone(src.slide),
     animation: structuredClone(src.animation),
     keyframeTracks: structuredClone(src.keyframeTracks),

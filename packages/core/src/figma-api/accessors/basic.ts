@@ -370,6 +370,14 @@ function resizedLayoutSizing(node: SceneNode, changed: ChangedSides): Partial<Sc
   return sizing
 }
 
+/** A new size on an axis replaces a relative size there, which layout would otherwise restore. */
+function resizedRelativeSizing(node: SceneNode, changed: ChangedSides): Partial<SceneNode> {
+  const sizing: Partial<SceneNode> = {}
+  if (changed.width && node.relativeWidth) sizing.relativeWidth = null
+  if (changed.height && node.relativeHeight) sizing.relativeHeight = null
+  return sizing
+}
+
 /**
  * How a text sizes itself after a resize, as in Figma: a new height fixes it, and a new width alone
  * leaves auto-width text sizing only its height.
@@ -416,7 +424,11 @@ function resizeNode(
   // A locked ratio does not hold here; it takes the new size, as in Figma.
   const recaptured = recapturedAspectRatio(node, width, height)
   const changed = { width: width !== size.width, height: height !== size.height }
-  const sizing = { ...resizedLayoutSizing(node, changed), ...resizedTextSizing(node, changed) }
+  const sizing = {
+    ...resizedLayoutSizing(node, changed),
+    ...resizedTextSizing(node, changed),
+    ...resizedRelativeSizing(node, changed)
+  }
   scene.updateNode(node.id, { width, height, ...geometry, ...recaptured, ...sizing })
   if (placed.size > 0 && size.width > 0 && size.height > 0) {
     const changes = computeConstrainedResizeChanges(scene, node.id, size, { width, height }, placed)

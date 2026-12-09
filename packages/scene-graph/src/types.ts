@@ -585,6 +585,19 @@ export interface ArcData {
 export type LayoutMode = 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID'
 /** A node's sizing along one axis; fill is stored on the child, see `layoutSizing`. */
 export type LayoutSizing = 'FIXED' | 'HUG' | 'FILL'
+
+/**
+ * What a relative size is a share of: the parent's box inside its padding, as CSS `%` measures
+ * a child in the flow, or the viewport, the top-level frame the layer is in, as `vw` and `vh`.
+ */
+export type RelativeBasis = 'PARENT' | 'VIEWPORT'
+export const RELATIVE_BASES = ['PARENT', 'VIEWPORT'] as const satisfies readonly RelativeBasis[]
+
+/** A size as a percentage of its basis: `{ percent: 50, basis: 'PARENT' }` is CSS `50%`. */
+export interface RelativeSize {
+  percent: number
+  basis: RelativeBasis
+}
 /** Whether an auto-layout frame keeps its size or hugs its children along one of its axes. */
 export type AxisSizingMode = 'FIXED' | 'HUG'
 
@@ -957,6 +970,14 @@ export interface SceneNode {
   maxWidth: number | null
   minHeight: number | null
   maxHeight: number | null
+  /**
+   * A width that follows a share of its parent or of the viewport, as CSS `%` and `vw` do, kept
+   * by OpenPencil beside the width it last laid out at, which Figma reads as fixed. Null is a
+   * width of the layer's own.
+   */
+  relativeWidth: RelativeSize | null
+  /** As `relativeWidth`, for the height: CSS `%` of the parent, or `vh`. */
+  relativeHeight: RelativeSize | null
   /**
    * The size whose proportions the layer keeps, as Figma stores it: the width and height it had
    * when the ratio was locked, not a reduced ratio. Null leaves the proportions free.

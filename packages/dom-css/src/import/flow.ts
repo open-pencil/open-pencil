@@ -1,7 +1,8 @@
 import { pick } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  dimension,
   parseCSSAlignItems,
   parseCSSFlexDirection,
   parseCSSJustifyContent,
@@ -429,9 +430,12 @@ export function applyFlowSizing(
   display: string,
   parentFlow: ParentFlow
 ): void {
+  const relativeWidth = parentShare(style, 'width')
+  const relativeHeight = parentShare(style, 'height')
+  // A share of the parent is a size of the box's own, as a fixed one is.
   const size: BoxSize = {
-    fixedWidth: parseCSSNumber(pickStyle(style, 'width')) !== null,
-    fixedHeight: parseCSSNumber(pickStyle(style, 'height')) !== null
+    fixedWidth: relativeWidth !== null || parseCSSNumber(pickStyle(style, 'width')) !== null,
+    fixedHeight: relativeHeight !== null || parseCSSNumber(pickStyle(style, 'height')) !== null
   }
   if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
     const own = (fixed: boolean) => (fixed ? 'FIXED' : 'HUG')
@@ -442,6 +446,23 @@ export function applyFlowSizing(
   }
   applyParentFill(graph, node, style, display, parentFlow, size)
   if (node.type === 'TEXT') applyTextSizing(graph, node, style, size)
+  if (relativeWidth) node.relativeWidth = relativeWidth
+  if (relativeHeight) node.relativeHeight = relativeHeight
+}
+
+/**
+ * The share of its parent a percentage size gives a box, as a relative size, which layout keeps
+ * as the parent resizes. `100%` fills instead, as Figma would.
+ */
+function parentShare(
+  style: DesignStyleDeclaration,
+  property: 'width' | 'height'
+): RelativeSize | null {
+  if (isFullSize(style, property)) return null
+  const parsed = dimension(pickStyle(style, property)?.trim() ?? '')
+  return parsed?.unit === '%' && parsed.number >= 0
+    ? { percent: parsed.number, basis: 'PARENT' }
+    : null
 }
 
 /** Whether a style places its box by its own position rather than in the lines. */

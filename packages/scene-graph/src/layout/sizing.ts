@@ -164,6 +164,9 @@ export function layoutSizingUpdates(
     if (node[field] !== own) updates[field] = own
   }
   if (node.type === 'TEXT') Object.assign(updates, textSizingUpdates(graph, node, axis, value))
+  // Setting Figma's sizing leaves a relative size, which Figma reads as fixed, behind.
+  const relative = axis === 'HORIZONTAL' ? 'relativeWidth' : 'relativeHeight'
+  if (node[relative]) updates[relative] = null
   return updates
 }
 

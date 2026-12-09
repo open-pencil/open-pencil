@@ -5,7 +5,8 @@ import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
 import {
   enforcedAspectRatio,
   inLayoutFlow,
-  layoutSizingInParent
+  layoutSizingInParent,
+  relativeChildRect
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -159,13 +160,19 @@ function constrainChildren(
     // in Figma a Hug frame grows past an absolute group without moving it (live, 2026-11-08).
     if (FITTED_CONTAINER_TYPES.has(child.type)) continue
     const size = { width: child.width, height: child.height }
-    const { flipsX, flipsY, ...box } = constrainedChildRect(
+    const { flipsX, flipsY, ...box } = relativeChildRect(
       child,
-      before,
+      constrainedChildRect(
+        child,
+        before,
+        frame,
+        child.horizontalConstraint,
+        child.verticalConstraint,
+        enforcedAspectRatio(child)
+      ),
       frame,
-      child.horizontalConstraint,
-      child.verticalConstraint,
-      enforcedAspectRatio(child)
+      // A top-level frame is the viewport its layers' `vw` and `vh` measure.
+      graph.getNode(frame.parentId ?? '')?.type === 'CANVAS' ? frame : null
     )
     writeLayoutGeometry(
       graph,
