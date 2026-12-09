@@ -3,6 +3,13 @@
   "version": "0.18.0",
   "license": "MIT",
   "type": "module",
+  "imports": {
+    "#sprite/*": {
+      "types": "./src/*.ts",
+      "bun": "./src/*.ts",
+      "default": "./dist/*.js"
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
