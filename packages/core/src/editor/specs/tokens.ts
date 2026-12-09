@@ -2,6 +2,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
 import type { EditorContext } from '#core/editor/types'
+import { designFrontmatterImport, specDesignFrontmatter } from '#core/io/formats/design-md/live'
 import type { TokenImportPlan } from '#core/io/formats/design-tokens/plan'
 import { redrawSpecTokens } from '#core/specs'
 
@@ -34,8 +35,6 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
   async function importEdited(graph: SceneGraph) {
     const specIds = [...edited]
     edited.clear()
-    const { designFrontmatterImport, specDesignFrontmatter } =
-      await import('#core/io/formats/design-md/live')
     for (const id of specIds) {
       const spec = graph.getNode(id)
       const front = spec?.type === 'SPEC' ? specDesignFrontmatter(graph, spec) : null

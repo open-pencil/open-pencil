@@ -5,6 +5,12 @@ import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 import { withDesignSystem } from '@open-pencil/scene-graph/specs'
 
+import {
+  designFrontmatterImport,
+  foldDesignMarkdown,
+  specDesignFrontmatter
+} from '#core/io/formats/design-md/live'
+import { importTokensIntoGraph } from '#core/io/formats/design-tokens/apply'
 import { layoutAuthoredNodes } from '#core/layout'
 import {
   assertSpecMarkdownLength,
@@ -46,25 +52,15 @@ async function layOut(graph: SceneGraph, spec: SceneNode): Promise<void> {
   layoutAuthoredNodes(graph, [spec.id])
 }
 
-/** A DESIGN.md's Markdown with its tokens in its front matter, where its spec keeps them. */
-async function designMarkdownOf(markdown: string): Promise<string> {
-  const { foldDesignMarkdown } = await import('#core/io/formats/design-md/live')
-  return foldDesignMarkdown(markdown)
-}
-
 /**
  * Imports the tokens a spec's DESIGN.md front matter holds into the document's variables and text
  * styles, where they differ, as the editor does when the front matter is edited.
  */
 async function importDesignFrontmatter(graph: SceneGraph, spec: SceneNode): Promise<void> {
-  if (!spec.childIds.length) return
-  const live = await import('#core/io/formats/design-md/live')
-  const front = live.specDesignFrontmatter(graph, spec)
-  const plan = front && (await live.designFrontmatterImport(graph, front.source))
+  const front = specDesignFrontmatter(graph, spec)
+  const plan = front && (await designFrontmatterImport(graph, front.source))
   const pageId = graph.pageOf(spec.id)
-  if (!plan || !pageId) return
-  const { importTokensIntoGraph } = await import('#core/io/formats/design-tokens/apply')
-  importTokensIntoGraph(graph, pageId, plan)
+  if (plan && pageId) importTokensIntoGraph(graph, pageId, plan)
 }
 
 /** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */
@@ -97,7 +93,7 @@ export async function createSpec(
     ...(options.width ? { width: options.width } : {})
   })
   if (options.designSystem) graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
-  await draw(graph, spec, options.designSystem ? await designMarkdownOf(markdown) : markdown)
+  await draw(graph, spec, options.designSystem ? await foldDesignMarkdown(markdown) : markdown)
   return spec
 }
 

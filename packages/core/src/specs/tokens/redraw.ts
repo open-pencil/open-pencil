@@ -9,6 +9,7 @@ import {
   type SpecBlock
 } from '@open-pencil/scene-graph/specs'
 
+import { designFrontmatterSource, specDesignFrontmatter } from '#core/io/formats/design-md/live'
 import { SPEC_PROSE_KINDS } from '#core/specs/blocks'
 import { redrawSpecBlock, replaceBlockLayer } from '#core/specs/layers'
 import { parseSpecBlock } from '#core/specs/parse'
@@ -42,7 +43,7 @@ export async function redrawSpecTokens(
 ): Promise<SceneNode[]> {
   const changed = new Set<SceneNode>()
   for (const spec of specs) {
-    if (await rewriteDesignFrontmatter(graph, spec, skip, write)) changed.add(spec)
+    if (rewriteDesignFrontmatter(graph, spec, skip, write)) changed.add(spec)
     for (const { layer, block } of specBlockLayers(graph, spec)) {
       if (skip.has(layer.id)) continue
       if (block.kind === 'tokens') {
@@ -90,16 +91,13 @@ async function redrawTokenTable(
  * draws, where they differ from those it holds. The front matter is the spec's own Markdown, so
  * agents and the Code tab read the tokens as they are now.
  */
-async function rewriteDesignFrontmatter(
+function rewriteDesignFrontmatter(
   graph: SceneGraph,
   spec: SceneNode,
   skip: ReadonlySet<string>,
   write: (draw: () => void) => void
-): Promise<boolean> {
-  // DESIGN.md's writer loads only for specs marked as one.
+): boolean {
   if (!isDesignSystemSpec(spec)) return false
-  const { designFrontmatterSource, specDesignFrontmatter } =
-    await import('#core/io/formats/design-md/live')
   const front = specDesignFrontmatter(graph, spec)
   if (!front || skip.has(front.layer.id)) return false
   const source = designFrontmatterSource(graph, front.source)

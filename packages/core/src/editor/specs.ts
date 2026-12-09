@@ -8,6 +8,7 @@ import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
+import { foldDesignMarkdown, newDesignFrontmatter } from '#core/io/formats/design-md/live'
 import {
   appendSpecBlock,
   assertSpecMarkdownLength,
@@ -233,8 +234,9 @@ export function createSpecActions(
     const graph = ctx.graph
     assertSpecMarkdownLength(markdown)
     // A DESIGN.md spec keeps its tokens in its front matter.
-    const live = designSystem ? await import('#core/io/formats/design-md/live') : null
-    const blocks = await parseSpecBlocks(live ? await live.foldDesignMarkdown(markdown) : markdown)
+    const blocks = await parseSpecBlocks(
+      designSystem ? await foldDesignMarkdown(markdown) : markdown
+    )
     assertStillEditable(graph)
     const spec = await recordEditAsync(
       ctx,
@@ -270,9 +272,7 @@ export function createSpecActions(
     const spec = graph.getNode(id)
     if (spec?.type !== 'SPEC' || isDesignSystemSpec(spec) === on) return
     const markdown = await readSpecMarkdown(graph, spec)
-    const live = await import('#core/io/formats/design-md/live')
-    const front =
-      on && !markdown.startsWith('---') ? live.newDesignFrontmatter(graph, spec.name) : ''
+    const front = on && !markdown.startsWith('---') ? newDesignFrontmatter(graph, spec.name) : ''
     const blocks = front ? await parseSpecBlocks(`${front}\n\n${markdown}`) : null
     assertStillEditable(graph)
     await recordEditAsync(
