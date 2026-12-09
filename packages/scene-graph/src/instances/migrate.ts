@@ -99,9 +99,12 @@ function pairCopies(
     )
     if (source) pair(source, target)
   }
-  // Then name and type in order, where the counts leave no doubt.
+  // Then name and type in order, where the counts leave no doubt. A second copy of a layer
+  // another copy stands for is no copy of a namesake.
   const remainingSources = unpaired(sources, pairedSources)
-  const remainingTargets = unpaired(targets, pairedTargets)
+  const remainingTargets = unpaired(targets, pairedTargets).filter(
+    (target) => !copiesExistingLayer(migration, target)
+  )
   const count = (nodes: SceneNode[], type: string) =>
     nodes.filter((node) => node.type === type).length
   for (const source of remainingSources) {
@@ -136,12 +139,32 @@ function shownComponent(
   return typeof swapped === 'string' ? current(migration, swapped) : source.componentId
 }
 
-/** Layers left unpaired are the instance's own, and link to no component layer. */
-function unlinkUnpaired(targets: SceneNode[], pairs: Array<[SceneNode, SceneNode]>): void {
+/**
+ * Whether `target` links to a layer the graph still holds, which makes it a copy of that layer. An
+ * instance's `componentId` names the component it shows instead.
+ */
+function copiesExistingLayer(migration: Migration, target: SceneNode): boolean {
+  if (target.type === 'INSTANCE') return false
+  const source = legacySource(migration, target)
+  return !!source && migration.graph.getNode(current(migration, source)) !== undefined
+}
+
+/**
+ * Layers left unpaired: a copy of a layer that still exists is a second one, which no `.fig`
+ * can address and which sync used to remove, so it goes; others are the instance's own, linked to
+ * no component layer.
+ */
+function settleUnpaired(
+  migration: Migration,
+  targets: SceneNode[],
+  pairs: Array<[SceneNode, SceneNode]>
+): void {
   const paired = new Set(pairs.map(([, target]) => target))
-  for (const target of targets)
-    if (!paired.has(target) && target.type !== 'INSTANCE' && !isInstanceLayerId(target.id))
-      target.componentId = null
+  for (const target of targets) {
+    if (paired.has(target) || target.type === 'INSTANCE' || isInstanceLayerId(target.id)) continue
+    if (copiesExistingLayer(migration, target)) migration.graph.deleteNode(target.id)
+    else target.componentId = null
+  }
 }
 
 function migrateCopies(
@@ -161,7 +184,7 @@ function migrateCopies(
   const sources = graph.getChildren(sourceParent.id)
   const targets = graph.getChildren(targetParent.id)
   const pairs = pairCopies(migration, sources, targets, scope)
-  unlinkUnpaired(targets, pairs)
+  settleUnpaired(migration, targets, pairs)
   for (const [source, target] of pairs) {
     migration.copies.add(target.id)
     // Sources renamed earlier in this migration are named here by their new ids.
