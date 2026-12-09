@@ -77,13 +77,17 @@ describe('resolveLanguageModelID', () => {
 })
 
 describe('model provider registry', () => {
-  test('offers Flash first and M3 as the MiniMax fallback', () => {
+  test('offers M4 and M3 alongside the default MiniMax Flash model', () => {
     const provider = AI_PROVIDERS.find(({ id }) => id === 'minimax')
     expect(provider?.defaultModel).toBe('MiniMax-M3.1-Flash')
-    expect(provider?.models.map(({ id }) => id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3'])
+    expect(provider?.models.map(({ id }) => id)).toEqual([
+      'MiniMax-M3.1-Flash',
+      'MiniMax-M4',
+      'MiniMax-M3'
+    ])
   })
 
-  test.each(['MiniMax-M3.1-Flash', 'MiniMax-M3', 'MiniMax-M2.7'])(
+  test.each(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.7'])(
     'sends %s through the OpenAI-compatible chat endpoint',
     async (modelID) => {
       let requestURL = ''
@@ -117,15 +121,17 @@ describe('model provider registry', () => {
     }
   )
 
-  test.each(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const)(
-    'sends a supported Flash effort for %s',
-    async (level) => {
-      expect(await thinkingRequestBody('minimax', 'MiniMax-M3.1-Flash', level)).toMatchObject({
-        model: 'MiniMax-M3.1-Flash',
-        reasoning_effort: level === 'off' || level === 'minimal' ? 'low' : level
-      })
-    }
-  )
+  describe.each(['MiniMax-M4', 'MiniMax-M3.1-Flash'])('%s reasoning', (modelID) => {
+    test.each(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const)(
+      'sends a supported effort for %s',
+      async (level) => {
+        expect(await thinkingRequestBody('minimax', modelID, level)).toMatchObject({
+          model: modelID,
+          reasoning_effort: level === 'off' || level === 'minimal' ? 'low' : level
+        })
+      }
+    )
+  })
 
   describe.each(['off', 'minimal'] as const)('at %s thinking', (level) => {
     test.each([
