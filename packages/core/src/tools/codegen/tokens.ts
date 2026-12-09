@@ -56,14 +56,14 @@ export async function exportTokenStylesheet(
 export const designToTokens = defineTool({
   name: 'export_design_tokens',
   description:
-    'Write the document variables as CSS custom properties: defaults in :root, other modes under their selector or @media query, aliases as var(). tailwind puts Tailwind v4 namespaces (--color-*, --spacing-*, …) in @theme with a @custom-variant per mode. dtcg returns W3C design token files instead, one per collection mode with text and effect styles and a resolver; collection and type filters do not apply. Issues lists what could not be written.',
+    'Write the document variables as CSS custom properties: defaults in :root, other modes under their selector or @media query, aliases as var(). tailwind puts Tailwind v4 namespaces (--color-*, --spacing-*, …) in @theme with a @custom-variant per mode. dtcg returns W3C design token files instead, one per collection mode with text and effect styles and a resolver. design-md returns a DESIGN.md whose front matter holds colors, rounded and spacing lengths, typography from text styles, and motion, in each collection’s default mode. Collection and type filters apply to css and tailwind only. Issues lists what could not be written.',
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     format: v.optional(
       v.pipe(
-        v.picklist(['css', 'tailwind', 'dtcg']),
+        v.picklist(['css', 'tailwind', 'dtcg', 'design-md']),
         v.description(
-          'css: :root and mode scopes; tailwind: @theme, mode scopes and variants; dtcg: W3C design token files'
+          'css: :root and mode scopes; tailwind: @theme, mode scopes and variants; dtcg: W3C design token files; design-md: a DESIGN.md'
         )
       ),
       'css'
@@ -80,6 +80,11 @@ export const designToTokens = defineTool({
       const { files, issues } = exportDesignTokens(graphOf(figma))
       return { files, issues: issues.map(designTokenIssueMessage) }
     }
+    if (args.format === 'design-md') {
+      const { writeDesignMarkdown } = await import('#core/io/formats/design-md')
+      const { markdown, tokenCount, issues } = await writeDesignMarkdown(graphOf(figma))
+      return { output: markdown, tokenCount, issues: issues.map((issue) => issue.message) }
+    }
     const { css, tokenCount, issues } = await exportTokenStylesheet(graphOf(figma), {
       ...args,
       format: args.format
@@ -91,13 +96,15 @@ export const designToTokens = defineTool({
 export const importDesignTokens = defineTool({
   name: 'import_design_tokens',
   description:
-    'Import W3C design token (DTCG) files as variables, and typography and shadow tokens as text and effect styles. Pass each file with its path: a file per mode in folders (as Figma exports), a .resolver.json with its files, or a Tokens Studio file with $themes. Same-named collections, modes, and variables are updated; nothing is deleted. Returns what was added, updated, and skipped and why.',
+    'Import W3C design token (DTCG) files as variables, and typography and shadow tokens as text and effect styles. Pass each file with its path: a file per mode in folders (as Figma exports), a .resolver.json with its files, a Tokens Studio file with $themes, or a DESIGN.md (any .md path), whose colors, rounded, spacing, typography, and motion become a collection named after its name. Same-named collections, modes, and variables are updated; nothing is deleted. Returns what was added, updated, and skipped and why.',
   execution: { kind: 'async', mutation: 'document' },
   input: v.strictObject({
     files: v.pipe(
       v.array(v.object({ path: v.string(), text: v.string() })),
       v.minLength(1),
-      v.description('Token files, each with its path (folders name collections) and JSON text')
+      v.description(
+        'Token files, each with its path (folders name collections) and its JSON, or a DESIGN.md’s Markdown'
+      )
     ),
     add_missing: v.optional(
       v.pipe(v.boolean(), v.description('Add tokens that match no variable')),
@@ -106,8 +113,11 @@ export const importDesignTokens = defineTool({
     styles: v.optional(v.pipe(v.boolean(), v.description('Make text and effect styles')), true)
   }),
   execute: async (figma, args) => {
-    const tokens = await import('#core/io/formats/design-tokens')
-    const bundle = tokens.readDesignTokens(args.files)
+    const [tokens, { readTokenSources }] = await Promise.all([
+      import('#core/io/formats/design-tokens'),
+      import('#core/io/formats/design-md')
+    ])
+    const bundle = await readTokenSources(args.files)
     const options = {
       ...tokens.defaultTokenImportOptions(graphOf(figma), bundle),
       addMissing: args.add_missing,

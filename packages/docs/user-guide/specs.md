@@ -99,3 +99,13 @@ Blocks copied from a Figma Spec paste onto the canvas as a spec of their Markdow
 A comment pinned to a spec stays on the block it was left on as the blocks above it change, and on the spec if that block is removed.
 
 Agents place, read, and edit specs the same way, with the `create_spec`, `get_spec`, `edit_spec`, and `set_spec` tools. See [MCP server](/developers/mcp-server#specs). In the built-in chat, a spec the agent places or rewrites draws on the canvas as its Markdown streams in, for everyone in the room, and becomes real layers when the call runs.
+
+## Keep a Design System in DESIGN.md
+
+A [DESIGN.md](https://github.com/google-labs-code/design.md) describes a design system for coding agents: its tokens sit in the front matter at the top of the file, and prose about using them follows.
+
+1. Open or drop a file named `DESIGN.md`. It becomes a spec, and its colors, radii, spacing, type, and motion become variables and text styles.
+2. Edit the variables, styles, and prose as usual. The front matter shows as one block at the top of the spec.
+3. In the spec's **Export** section, add an export and choose **DESIGN.md**. The file is saved with the document's current tokens in its front matter, followed by the spec's prose.
+
+A DESIGN.md has no modes, so it gets each collection's default mode. Variables it has no place for, such as text or booleans, are left out.

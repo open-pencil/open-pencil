@@ -1,0 +1,303 @@
+import { parseFrontmatter } from 'comark'
+import { renderFrontmatter } from 'comark/render'
+import { omit } from 'es-toolkit/object'
+import { isPlainObject } from 'es-toolkit/predicate'
+import * as v from 'valibot'
+
+import {
+  TOKEN_UNITS,
+  VARIABLE_SCOPES,
+  type ColorProfile,
+  type SceneGraph
+} from '@open-pencil/scene-graph'
+import { colorToHex8, colorToProfileCSS } from '@open-pencil/scene-graph/color'
+import { joinSpecBlocks } from '@open-pencil/scene-graph/specs'
+import { tokenNumberInUnit } from '@open-pencil/scene-graph/variables'
+
+import { decodeColor, referencePath } from '#core/io/formats/design-tokens/decode'
+import { exportDesignTokens, STYLES_FILE } from '#core/io/formats/design-tokens/export'
+import { tokenTree } from '#core/io/formats/design-tokens/paths'
+import { documentTokens, type ReadToken } from '#core/io/formats/design-tokens/read'
+import { designTokenIssueMessage, OPENPENCIL_EXTENSION } from '#core/io/formats/design-tokens/types'
+import { trimNumber } from '#core/io/formats/design-tokens/values'
+import { parseSpecBlocks, type ParsedSpecBlock } from '#core/specs/parse'
+import { codeText } from '#core/text/markdown/read'
+
+import { readYAML } from './read'
+import {
+  DESIGN_MD_SECTIONS,
+  DESIGN_MD_VERSION,
+  MOTION_FIELDS,
+  type DesignSection
+} from './sections'
+
+export interface DesignMarkdownOptions {
+  /** The design system's name, written as `name`. */
+  name?: string
+  /**
+   * Markdown to write the tokens into: its prose follows them, and the keys of its front matter
+   * that are not tokens, such as `description` or `components`, are kept.
+   */
+  markdown?: string
+}
+
+/** A variable, style, or collection a DESIGN.md left out or wrote only in part, and why. */
+export interface DesignMarkdownIssue {
+  name: string
+  message: string
+}
+
+export interface DesignMarkdownExport {
+  markdown: string
+  /** The tokens written. */
+  tokenCount: number
+  issues: DesignMarkdownIssue[]
+}
+
+const modeExtensionSchema = v.object({ default: v.optional(v.boolean()) })
+const ownFieldsSchema = v.object({
+  scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
+  unit: v.optional(v.picklist(TOKEN_UNITS))
+})
+const dimensionSchema = v.object({ value: v.number(), unit: v.string() })
+
+/** A token placed in DESIGN.md: its section, path in it, and the token it came from. */
+interface Placed {
+  path: string[]
+  token: ReadToken
+}
+
+/** OpenPencil's own fields of a token: the scopes and unit of the variable it came from. */
+function ownFields(token: ReadToken) {
+  const own = v.safeParse(ownFieldsSchema, token.extensions[OPENPENCIL_EXTENSION])
+  return own.success ? own.output : {}
+}
+
+/**
+ * A DTCG dimension as DESIGN.md writes it: `16px`, or `1.5rem` for a variable kept in rem, which
+ * DTCG export writes in pixels for Figma.
+ */
+function dimensionText(value: unknown, token?: ReadToken): unknown {
+  const parsed = v.safeParse(dimensionSchema, value)
+  if (!parsed.success) return value
+  const { value: amount, unit } = parsed.output
+  if (unit === 'px' && token && ownFields(token).unit === 'rem')
+    return `${trimNumber(tokenNumberInUnit(amount, 'rem'))}rem`
+  return `${trimNumber(amount)}${unit}`
+}
+
+/** A DTCG duration as DESIGN.md writes it, in milliseconds. */
+function durationText(value: unknown): unknown {
+  const parsed = v.safeParse(dimensionSchema, value)
+  if (!parsed.success) return value
+  const { value: amount, unit } = parsed.output
+  return `${trimNumber(unit === 's' ? amount * 1000 : amount)}ms`
+}
+
+function colorText(value: unknown, profile: ColorProfile): unknown {
+  const color = decodeColor(value, profile)
+  if (!color) return value
+  // Hex is what DESIGN.md recommends; a wide-gamut document keeps its colors in Display P3.
+  return profile === 'srgb' ? colorToHex8(color) : colorToProfileCSS(color, profile, profile)
+}
+
+const ownTextSchema = v.object({
+  text: v.object({ letterSpacing: v.object({ value: v.number(), unit: v.string() }) })
+})
+
+/**
+ * A text style's letter spacing in em when the style keeps it as a percent of the font size, as
+ * Figma does: `-2%` is `-0.02em`, which follows the size as the style does, where pixels would not.
+ */
+function percentLetterSpacing(token: ReadToken | undefined): string | undefined {
+  const own = token && v.safeParse(ownTextSchema, token.extensions[OPENPENCIL_EXTENSION])
+  if (!own?.success) return undefined
+  const { value, unit } = own.output.text.letterSpacing
+  return unit === 'PERCENT' ? `${trimNumber(value / 100)}em` : undefined
+}
+
+/** The section a token belongs in, or undefined for a type DESIGN.md has none for. */
+function sectionOf(token: ReadToken): DesignSection | undefined {
+  switch (token.type) {
+    case 'color':
+      return 'colors'
+    case 'typography':
+      return 'typography'
+    case 'duration':
+    case 'cubicBezier':
+      return 'motion'
+    case 'dimension': {
+      const scopes = ownFields(token).scopes ?? []
+      return scopes.length > 0 && scopes.every((scope) => scope === 'CORNER_RADIUS')
+        ? 'rounded'
+        : 'spacing'
+    }
+    // A plain number has a place only in spacing, as a count or a ratio, such as a column count.
+    case 'number':
+      return token.path[0] === 'spacing' ? 'spacing' : undefined
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Where a token goes: its path under its section, the section's own name dropped from the front,
+ * so `colors/primary` read from a DESIGN.md is written back as `colors.primary`. A motion token is
+ * a field of a motion entry: its last segment when that names one, or the field its type fills.
+ */
+function designPath(section: DesignSection, token: ReadToken): string[] {
+  const segments = token.path.filter((segment) => segment !== '$root')
+  const rest = segments[0] === section && segments.length > 1 ? segments.slice(1) : segments
+  if (section !== 'motion') return [section, ...rest]
+  const last = rest.at(-1) ?? ''
+  if (MOTION_FIELDS.has(last) && rest.length > 1) return [section, ...rest]
+  return [section, ...rest, token.type === 'cubicBezier' ? 'timingFunction' : 'duration']
+}
+
+/** The default mode file of each collection, and the styles file, from a DTCG export. */
+function defaultModeTokens(files: ReturnType<typeof exportDesignTokens>['files']) {
+  return files.flatMap((file) => {
+    if (file.path === STYLES_FILE) return documentTokens(file.content)
+    const extensions = isPlainObject(file.content.$extensions) ? file.content.$extensions : {}
+    const mode = v.safeParse(modeExtensionSchema, extensions[OPENPENCIL_EXTENSION])
+    return mode.success && mode.output.default ? documentTokens(file.content) : []
+  })
+}
+
+/**
+ * The document's variables in their collections' default modes, and its text styles, as the
+ * token sections of a DESIGN.md front matter: colors, rounded and spacing lengths (a length
+ * scoped to corner radius alone is rounded), typography, and motion. A reference to a token
+ * DESIGN.md holds stays a `{section.token}` reference; one to a token it has no place for is
+ * written as that token's value. Numbers, strings, booleans, shadows, and other modes are left out.
+ */
+export function designMarkdownTokens(graph: SceneGraph): {
+  sections: Partial<Record<DesignSection, Record<string, unknown>>>
+  tokenCount: number
+  issues: DesignMarkdownIssue[]
+} {
+  const exported = exportDesignTokens(graph)
+  const issues = exported.issues.map((issue): DesignMarkdownIssue => ({
+    name: 'style' in issue ? issue.style : issue.token,
+    message: designTokenIssueMessage(issue)
+  }))
+  const tokens = defaultModeTokens(exported.files)
+  const byPath = new Map(tokens.map((token) => [token.path.join('.'), token]))
+  const placed: Placed[] = []
+  const placedPaths = new Map<string, string[]>()
+  for (const token of tokens) {
+    const section = sectionOf(token)
+    if (!section) {
+      issues.push({
+        name: token.name,
+        message: `${token.name}: DESIGN.md has no place for a ${token.type ?? 'token'}`
+      })
+      continue
+    }
+    const path = designPath(section, token)
+    placed.push({ path, token })
+    placedPaths.set(token.path.join('.'), path)
+  }
+  for (const collection of graph.getLiveCollections())
+    if (collection.modes.length > 1)
+      issues.push({
+        name: collection.name,
+        message: `${collection.name}: only its default mode is written; DESIGN.md has no modes`
+      })
+
+  const profile = graph.documentColorSpace
+  /** A value as DESIGN.md writes it, a reference followed to a value where it has no place. */
+  const written = (
+    value: unknown,
+    type: string | undefined,
+    seen = new Set<string>(),
+    token?: ReadToken
+  ): unknown => {
+    const reference = referencePath(value)
+    if (reference) {
+      const key = reference.join('.')
+      const target = placedPaths.get(key)
+      if (target) return `{${target.join('.')}}`
+      const token = byPath.get(key)
+      if (!token || seen.has(key)) return value
+      return written(token.value, token.type, new Set(seen).add(key), token)
+    }
+    switch (type) {
+      case 'color':
+        return colorText(value, profile)
+      case 'dimension':
+        return dimensionText(value, token)
+      case 'duration':
+        return durationText(value)
+      case 'cubicBezier':
+        return Array.isArray(value) ? `cubic-bezier(${value.join(', ')})` : value
+      case 'typography': {
+        if (!isPlainObject(value)) return value
+        const fields: Record<string, unknown> = {
+          fontFamily: written(value.fontFamily, 'fontFamily', seen),
+          fontSize: written(value.fontSize, 'dimension', seen),
+          fontWeight: written(value.fontWeight, 'fontWeight', seen),
+          lineHeight: written(value.lineHeight, 'number', seen),
+          letterSpacing:
+            percentLetterSpacing(token) ?? written(value.letterSpacing, 'dimension', seen)
+        }
+        return Object.fromEntries(Object.entries(fields).filter(([, field]) => field !== undefined))
+      }
+      default:
+        return value
+    }
+  }
+
+  const tree = tokenTree(
+    placed.map(({ path, token }) => ({
+      path,
+      token: written(token.value, token.type, new Set(), token)
+    }))
+  )
+  const sections: Partial<Record<DesignSection, Record<string, unknown>>> = {}
+  for (const section of DESIGN_MD_SECTIONS) {
+    const group = tree[section]
+    if (isPlainObject(group)) sections[section] = group
+  }
+  return { sections, tokenCount: placed.length, issues }
+}
+
+/** Keys DESIGN.md files open with, written first. */
+const LEADING_KEYS = ['version', 'name', 'description'] as const
+
+/** Whether a block is a `yaml` code block that holds token sections. */
+function holdsTokens({ kind, node }: ParsedSpecBlock): boolean {
+  if (kind !== 'code' || !node) return false
+  const { language } = node[1]
+  if (language !== 'yaml' && language !== 'yml') return false
+  const data = readYAML(codeText(node))
+  return DESIGN_MD_SECTIONS.some((section) => data !== null && Object.hasOwn(data, section))
+}
+
+/**
+ * The document's tokens as a DESIGN.md: its front matter written by Comark, and the Markdown
+ * `options.markdown` gives after it. That Markdown's own front matter keeps its other keys, such
+ * as `description` or `components`; its token sections, and `yaml` blocks of its body that hold
+ * any, are replaced by the document's.
+ */
+export async function writeDesignMarkdown(
+  graph: SceneGraph,
+  options: DesignMarkdownOptions = {}
+): Promise<DesignMarkdownExport> {
+  const { sections, tokenCount, issues } = designMarkdownTokens(graph)
+  const { data, content } = parseFrontmatter(options.markdown ?? '')
+  const given: Record<string, unknown> = isPlainObject(data) ? data : {}
+  const name = options.name ?? (typeof given.name === 'string' ? given.name : undefined)
+  const leading: Record<string, unknown> = { version: given.version ?? DESIGN_MD_VERSION }
+  if (name) leading.name = name
+  if (given.description !== undefined) leading.description = given.description
+  // Keys that are not tokens, such as `components`, follow the tokens as the file had them.
+  const kept = omit(given, [...LEADING_KEYS, ...DESIGN_MD_SECTIONS])
+  const frontmatter = { ...leading, ...sections, ...kept }
+  // Blocks are kept as written; only those holding tokens, now in the front matter, go.
+  const blocks = await parseSpecBlocks(content)
+  const body = joinSpecBlocks(blocks.filter((block) => !holdsTokens(block))).trim()
+  // Comark fences front matter only above a body, so a file of tokens alone gets a title.
+  const markdown = renderFrontmatter(frontmatter, body || `# ${name ?? 'Design system'}`)
+  return { markdown: `${markdown}\n`, tokenCount, issues }
+}

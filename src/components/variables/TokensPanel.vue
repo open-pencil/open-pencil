@@ -56,7 +56,11 @@ import panelTheme, {
 
 /** `focus` asks to show one variable: its collection opens and it is selected, nothing hiding it. */
 const { focus = null } = defineProps<{ focus?: { variableId: string } | null }>()
-const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
+const emit = defineEmits<{
+  copy: [format: TokenStylesheetFormat]
+  copyDesignMarkdown: []
+  export: []
+}>()
 
 const messages = useMessages('variables/panel')
 const common = useMessages('common')
@@ -477,6 +481,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
           :collection-id="collection.id"
           layout="full"
           @copy="emit('copy', $event)"
+          @copy-design-markdown="emit('copyDesignMarkdown')"
           @export="emit('export')"
         />
       </template>
@@ -618,6 +623,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
       <TokenOutput
         :collection-id="collection.id"
         @copy="emit('copy', $event)"
+        @copy-design-markdown="emit('copyDesignMarkdown')"
         @export="emit('export')"
       />
     </template>

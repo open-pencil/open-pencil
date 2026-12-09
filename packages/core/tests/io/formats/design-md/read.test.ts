@@ -1,0 +1,120 @@
+import { describe, expect, test } from 'bun:test'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+
+import { readTokenSources } from '#core/io/formats/design-md'
+import {
+  defaultTokenImportOptions,
+  importTokensIntoGraph,
+  planTokenImport
+} from '#core/io/formats/design-tokens'
+
+import { HERITAGE } from './fixture'
+
+async function imported(markdown: string, path = 'DESIGN.md') {
+  const bundle = await readTokenSources([{ path, text: markdown }])
+  const graph = new SceneGraph()
+  const plan = planTokenImport(graph, bundle, defaultTokenImportOptions(graph, bundle))
+  const { styleNodeIds } = importTokensIntoGraph(graph, graph.getPages()[0].id, plan)
+  const style = (name: string) =>
+    styleNodeIds.map((id) => graph.getNode(id)).find((node) => node?.name === name)
+  const variable = (name: string) => {
+    const found = graph.getLiveVariables().find((candidate) => candidate.name === name)
+    if (!found) throw new Error(`No variable ${name}`)
+    return found
+  }
+  return { bundle, plan, graph, variable, style }
+}
+
+describe('reading a DESIGN.md', () => {
+  test('its tokens become one collection named after the design system', async () => {
+    const { bundle } = await imported(HERITAGE)
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Heritage'])
+    expect(bundle.collections[0].modes[0].tokens.map((token) => token.name)).toEqual([
+      'colors/primary',
+      'colors/tertiary',
+      'colors/on-tertiary',
+      'colors/light/surface',
+      'spacing/sm',
+      'spacing/lg',
+      'spacing/columns',
+      'motion/fast/duration',
+      'motion/fast/timingFunction',
+      'rounded/sm',
+      'rounded/md'
+    ])
+    expect(bundle.composites.map((token) => token.name)).toEqual([
+      'typography/h1',
+      'typography/body-md'
+    ])
+  })
+
+  test('colors, lengths, and motion become variables, references aliases', async () => {
+    const { graph, variable } = await imported(HERITAGE)
+    const modeId = (name: string) => Object.keys(variable(name).valuesByMode)[0]
+    const value = (name: string) => variable(name).valuesByMode[modeId(name)]
+    expect(value('colors/on-tertiary')).toEqual({ aliasId: variable('colors/primary').id })
+    expect(
+      graph.resolveVariable(variable('colors/tertiary').id, modeId('colors/tertiary'))
+    ).toEqual({ r: 184 / 255, g: 66 / 255, b: 46 / 255, a: 1 })
+    expect(variable('rounded/sm').scopes).toEqual(['CORNER_RADIUS'])
+    expect(variable('spacing/sm').scopes).toEqual(['GAP'])
+    // A bare number is pixels; rem keeps its unit.
+    expect(value('rounded/md')).toBe(8)
+    expect(value('spacing/lg')).toBe(24)
+    expect(variable('spacing/lg').unit).toBe('rem')
+    // A bare number in spacing is a count, such as columns, with no scope.
+    expect(value('spacing/columns')).toBe(12)
+    expect(variable('spacing/columns').scopes).toBeUndefined()
+    expect(variable('motion/fast/duration').type).toBe('TIMING')
+    expect(value('motion/fast/duration')).toBe(0.15)
+    expect(variable('motion/fast/timingFunction').type).toBe('EASING')
+  })
+
+  test('typography becomes text styles, em kept as a share of the font size', async () => {
+    const { style } = await imported(HERITAGE)
+    expect(style('typography/h1')).toMatchObject({
+      fontFamily: 'Public Sans',
+      fontSize: 48,
+      fontWeight: 700,
+      lineHeight: { value: 110, unit: 'PERCENT' },
+      letterSpacing: { value: -2, unit: 'PERCENT' }
+    })
+  })
+
+  test('keys with no variable or style are listed, and yaml blocks of the body are read', async () => {
+    const { bundle } = await imported(HERITAGE)
+    expect(bundle.issues).toEqual([
+      { kind: 'unread-key', file: 'DESIGN.md', key: 'typography.body-md.fontFeature' },
+      { kind: 'unread-key', file: 'DESIGN.md', key: 'components' }
+    ])
+  })
+
+  test('a key a yaml block gives again is left out, as each key appears once', async () => {
+    const { bundle } = await imported(
+      '---\ncolors:\n  primary: "#000000"\n---\n\n```yaml\ncolors:\n  primary: "#ffffff"\n```\n'
+    )
+    expect(bundle.issues).toEqual([{ kind: 'unread-key', file: 'DESIGN.md', key: 'colors' }])
+    expect(bundle.collections[0].modes[0].tokens[0].value).toBe('#000000')
+  })
+
+  test('YAML that does not read makes the file invalid', async () => {
+    const { bundle } = await imported('---\ncolors: [\n---\n', 'docs/DESIGN.md')
+    expect(bundle.issues).toEqual([{ kind: 'invalid-file', file: 'docs/DESIGN.md' }])
+    expect(bundle.collections).toEqual([])
+  })
+
+  test('Markdown reads beside W3C token files', async () => {
+    const bundle = await readTokenSources([
+      { path: 'DESIGN.md', text: HERITAGE },
+      {
+        path: 'Brand/Light.tokens.json',
+        text: JSON.stringify({ accent: { $type: 'color', $value: '#ff0000' } })
+      }
+    ])
+    expect(bundle.collections.map((collection) => collection.name).sort()).toEqual([
+      'Brand',
+      'Heritage'
+    ])
+  })
+})

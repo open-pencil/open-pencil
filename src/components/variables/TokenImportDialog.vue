@@ -160,9 +160,15 @@ const REASONS: Record<ImportSkipReason, () => string> = {
 }
 
 function issueText(issue: DesignTokenReadIssue): string {
-  return issue.kind === 'invalid-file'
-    ? variables.value.importInvalidFile({ file: issue.file })
-    : variables.value.importMissingFile({ file: issue.file, from: issue.from })
+  if (issue.kind === 'invalid-file') return variables.value.importInvalidFile({ file: issue.file })
+  if (issue.kind === 'unread-key')
+    return variables.value.importUnreadKey({ file: issue.file, key: issue.key })
+  return variables.value.importMissingFile({ file: issue.file, from: issue.from })
+}
+
+/** An issue's key in the list: the file, and the key it names. */
+function issueKey(issue: DesignTokenReadIssue): string {
+  return `${issue.kind}:${issue.file}:${issue.kind === 'unread-key' ? issue.key : ''}`
 }
 
 const changes = computed(() =>
@@ -198,7 +204,7 @@ function importTokens() {
 
       <AppAlert
         v-for="issue in bundle?.issues ?? []"
-        :key="`${issue.kind}:${issue.file}`"
+        :key="issueKey(issue)"
         tone="warning"
         :heading="issueText(issue)"
       />

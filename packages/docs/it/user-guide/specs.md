@@ -99,3 +99,13 @@ I blocchi copiati da una Spec di Figma si incollano sulla tela come una specific
 Un commento fissato a una specifica resta sul blocco su cui è stato lasciato quando i blocchi sopra cambiano, e sulla specifica se quel blocco viene rimosso.
 
 Gli agenti inseriscono, leggono e modificano le specifiche allo stesso modo, con gli strumenti `create_spec`, `get_spec`, `edit_spec` e `set_spec`. Vedi [Server MCP](/developers/mcp-server#specs).
+
+## Tenere un design system in DESIGN.md
+
+Un [DESIGN.md](https://github.com/google-labs-code/design.md) descrive un design system per gli agenti di programmazione: i suoi token stanno nel front matter in cima al file, seguiti dal testo su come usarli.
+
+1. Apri o trascina un file chiamato `DESIGN.md`. Diventa una specifica, e i suoi colori, raggi, spaziature, tipografia e movimento diventano variabili e stili di testo.
+2. Modifica variabili, stili e testo come sempre. Il front matter appare come un blocco in cima alla specifica.
+3. Nella sezione **Esporta** della specifica, aggiungi un’esportazione e scegli **DESIGN.md**. Il file viene salvato con i token attuali del documento nel front matter, seguiti dal testo della specifica.
+
+Un DESIGN.md non ha modalità, quindi riceve la modalità predefinita di ogni collezione. Le variabili per cui non ha posto, come testi o booleani, vengono tralasciate.

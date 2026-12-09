@@ -28,7 +28,11 @@ const { collectionId, layout = 'side' } = defineProps<{
   /** `full` fills the panel behind a back button on narrow screens. */
   layout?: 'side' | 'full'
 }>()
-const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
+const emit = defineEmits<{
+  copy: [format: TokenStylesheetFormat]
+  copyDesignMarkdown: []
+  export: []
+}>()
 
 const variables = useMessages('variables/panel')
 const ui = computed(() => tv(outputTheme)({ layout }))
@@ -83,6 +87,14 @@ const stylesheet = computedAsync(async () => {
               >
                 <icon-lucide-wind :class="menu.icon" />
                 {{ variables.copyAsTailwindTheme }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                :class="menu.item"
+                data-test-id="variables-copy-design-md"
+                @select="emit('copyDesignMarkdown')"
+              >
+                <icon-lucide-file-text :class="menu.icon" />
+                {{ variables.copyAsDesignMarkdown }}
               </DropdownMenuItem>
               <DropdownMenuSeparator :class="menu.separator" />
               <DropdownMenuItem

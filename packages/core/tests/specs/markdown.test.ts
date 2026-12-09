@@ -195,6 +195,20 @@ describe('a spec draws its Markdown as one layer per block', () => {
     }
   })
 
+  test('front matter is one block, kept as written, and the blocks after it read as Markdown', async () => {
+    const markdown =
+      '---\nname: Heritage\ncolors:\n  primary: "#1A1C1E"\n---\n\n## Overview\n\n---\n'
+    const { graph, node } = await spec(markdown)
+    expect(kinds(graph, node).map(([, kind]) => kind)).toEqual(['raw', 'heading', 'rule'])
+    expect(await readSpecMarkdown(graph, node)).toBe(markdown)
+    expect(await specBlockLines(markdown)).toEqual([
+      { firstLine: 0, lastLine: 4 },
+      // A block's span starts with the blank lines before it, as every block's does.
+      { firstLine: 5, lastLine: 6 },
+      { firstLine: 8, lastLine: 8 }
+    ])
+  })
+
   test('Markdown of no block, such as a lone link definition, is kept', async () => {
     const { graph, node } = await spec('[d]: https://example.org\n')
     expect(await readSpecMarkdown(graph, node)).toBe('[d]: https://example.org\n')
