@@ -12,7 +12,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
-import { renameKeptOverrides } from '@open-pencil/scene-graph/instances'
+import { keptOverridesStamp, moveKeptOverrides } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSceneMutationImpact,
@@ -109,13 +109,17 @@ export interface DocumentChange {
   collectionOrder: Record<Side, string[]> | null
   /**
    * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
-   * Undo and redo move what variant switches kept for them along (`renameKeptOverrides`).
+   * Undo and redo move what variant switches kept for them along, by its stamp
+   * (`moveKeptOverrides`).
    */
   renames: RenameBatch[]
 }
 
-/** One `SceneGraph.renameNodes` call: each renamed layer's old and new id. */
-export type RenameBatch = Array<[from: string, to: string]>
+/**
+ * One `SceneGraph.renameNodes` call: each renamed layer's old and new id, and the stamp of what
+ * switches kept for it, which follows it through renames outside the edit too.
+ */
+export type RenameBatch = Array<[from: string, to: string, kept: string]>
 
 /** Moves what switches kept for the layers renames named, to the ids of `side`. */
 export function followKeptOverrides(
@@ -125,8 +129,10 @@ export function followKeptOverrides(
 ): void {
   const batches = side === 'after' ? renames : renames.toReversed()
   for (const batch of batches) {
-    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
-    renameKeptOverrides(graph, new Map(pairs))
+    moveKeptOverrides(
+      graph,
+      batch.map(([from, to, kept]) => [kept, side === 'after' ? to : from] as const)
+    )
   }
 }
 
@@ -319,7 +325,8 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
       else if (!layersAtPause.has(node.id)) layersAtPause.set(node.id, captureNode(node))
     },
     renamed: (renamed) => {
-      if (!elsewhere) renames.push([...renamed])
+      if (!elsewhere)
+        renames.push([...renamed].map(([from, to]) => [from, to, keptOverridesStamp(graph, to)]))
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
