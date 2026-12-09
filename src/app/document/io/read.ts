@@ -153,14 +153,16 @@ export function createReloadActions({
         fileHandle: handle,
         signal: load.signal
       })
-      if (!imported) {
+      // A save to another file meanwhile, as Save As, leaves the document attached to that one.
+      const sameFile = () => getFilePath() === path && getFileHandle() === handle
+      if (!imported || !sameFile()) {
         succeeded = true
         return
       }
       await applyImportedDocument(editor, imported, load)
       // Saved as read, before the page it showed loads: an edit made while it loads, such as a
-      // page rename, is not in the file.
-      markDocumentSaved(modified)
+      // page rename, is not in the file. Nor is it the file the document saves to now.
+      if (sameFile()) markDocumentSaved(modified)
       await restoreReloadState(editor, state, snapshot)
       editor.requestRender()
       succeeded = true
