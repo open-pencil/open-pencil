@@ -1,9 +1,13 @@
 // Building the copies an instance shows, named by their paths, for creation, sync, and swap.
+import { pick } from 'es-toolkit/object'
+
 import { cloneNodeProps, type NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
+import { resolvedNumericBindings, resolvesToNumber } from '../variables/bindings'
 import { copyAppliedBoundPaints } from '../variables/paints'
+import { boundSizeGeometry } from '../variables/size'
 import { isSwappedAt } from './addressing'
 import { assignedFieldValues, propertyDrivenFields } from './assignments'
 import { remeasureChangedText } from './content-size'
@@ -93,6 +97,8 @@ export function createCopy(
   const scaled = sourceInTargetCoordinates(source, componentScale)
   const props = cloneNodeProps(scaled, source.id, mode)
   const path = parseInstanceLayerId(id)?.path ?? []
+  // Numbers the owner binds anew, which show what they resolve to where the copy sits.
+  let rebound: (keyof SceneNode)[] = []
   // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
   // shows them from the start.
   const { layers } = context.owner.instanceOverrides
@@ -103,7 +109,10 @@ export function createCopy(
     const overridden = instanceOverridesAt(context.owner.instanceOverrides, path)
     // Bindings first: a field the owner unbinds shows the value it records.
     const bindings = recordedBindingChanges(overridden, scaled, componentScale)
-    if (bindings) Object.assign(props, bindings)
+    if (bindings) {
+      Object.assign(props, bindings)
+      rebound = newlyBoundNumbers(scaled.boundVariables, bindings.boundVariables)
+    }
     const recorded = overrideValueChanges(
       overridden,
       componentScale,
@@ -130,7 +139,23 @@ export function createCopy(
     id
   )
   copyAppliedBoundPaints(source, copy)
+  if (rebound.length > 0) {
+    // Resolved once the copy sits in the graph, whose modes decide the value, as a sync does.
+    const resolved = pick(resolvedNumericBindings(graph, copy), rebound)
+    const geometry = boundSizeGeometry(copy, resolved, copy.boundVariables)
+    graph.updateNode(copy.id, { ...resolved, ...geometry })
+  }
   return copy
+}
+
+/** Numeric fields `next` binds to a variable `previous` did not bind them to. */
+function newlyBoundNumbers(
+  previous: SceneNode['boundVariables'],
+  next: SceneNode['boundVariables']
+): (keyof SceneNode)[] {
+  return Object.entries(next)
+    .filter(([field, variableId]) => resolvesToNumber(field) && previous[field] !== variableId)
+    .map(([field]) => field as keyof SceneNode)
 }
 
 /**
