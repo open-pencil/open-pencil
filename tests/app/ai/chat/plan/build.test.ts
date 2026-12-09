@@ -24,6 +24,20 @@ test('building a plan sends the spec as it reads now, which the transcript leave
   }
 })
 
+test('building sends the plan as edited after the model wrote it', async () => {
+  const store = createEditorStore()
+  try {
+    const openpencil = new OpenPencilAPI(makeFigmaFromStore(store))
+    const spec = await openpencil.createSpec('# Plan\n\n1. Old step\n')
+    await openpencil.setSpecMarkdown(spec.id, '# Plan\n\n1. New step\n')
+    const message = await planBuildSubmission(store, spec.id, (plan) => plan)
+    expect(message?.modelText).toContain('1. New step')
+    expect(message?.modelText).not.toContain('Old step')
+  } finally {
+    store.dispose()
+  }
+})
+
 test('a deleted spec has no plan to build', async () => {
   const store = createEditorStore()
   try {

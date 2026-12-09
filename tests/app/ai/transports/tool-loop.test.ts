@@ -12,6 +12,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { compactionMessage } from '@/app/ai/chat/compaction/marker'
+import { PLAN_MODE_PROMPT } from '@/app/ai/chat/plan/mode'
 import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
@@ -269,14 +270,14 @@ test('Plan mode offers tools that read and the spec tools, says to plan, and mar
       ),
       tools: (call.tools ?? []).map((tool) => tool.name)
     }))
-    expect(planned?.system.join('\n')).toContain('## Plan mode')
+    expect(planned?.system.join('\n')).toContain(PLAN_MODE_PROMPT)
     expect(planned?.tools).toEqual(expect.arrayContaining(['get_jsx', 'create_spec', 'edit_spec']))
     expect(planned?.tools).not.toContain('render')
     expect(planned?.tools).not.toContain('eval')
     expect(chunks).toContainEqual(
       expect.objectContaining({ type: 'start', messageMetadata: { plan: true } })
     )
-    expect(built?.system.join('\n')).not.toContain('## Plan mode')
+    expect(built?.system.join('\n')).not.toContain(PLAN_MODE_PROMPT)
     expect(built?.tools).toEqual(expect.arrayContaining(['render', 'eval']))
     expect(built?.tools).not.toContain('create_spec')
   } finally {

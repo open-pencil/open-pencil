@@ -9,7 +9,7 @@ import { pageModule } from '#tests/helpers/runner/browser/handle'
  * Replaces the chat transport with the app's own tool loop, driven by a scripted model, so
  * replies run real tools, edit the document, and save the conversation as in production.
  * Each request creates a frame named `Card` with `render`, then answers "Done"; in Plan mode, which
- * it reads from the document's chat, it writes a plan spec with `create_spec` instead.
+ * offers `create_spec` and no `render`, it writes a plan spec instead.
  * The text of the latest request is kept in `data-last-model-request` on the root element.
  */
 export async function injectToolLoopTransport(page: Page): Promise<void> {
@@ -46,11 +46,17 @@ export async function injectToolLoopTransport(page: Page): Promise<void> {
         doGenerate() {
           throw new Error('The scripted model only streams')
         },
-        async doStream({ prompt }: { prompt: PromptMessage[] }) {
+        async doStream({
+          prompt,
+          tools = []
+        }: {
+          prompt: PromptMessage[]
+          tools?: { name: string }[]
+        }) {
           const last = prompt.at(-1)
-          const planning = prompt.some(
-            (message) => message.role === 'system' && textOf(message).includes('## Plan mode')
-          )
+          // Plan mode offers the spec tools and none that edit layers.
+          const offered = new Set(tools.map((tool) => tool.name))
+          const planning = offered.has('create_spec') && !offered.has('render')
           const answering = last?.role === 'tool'
           if (!answering) {
             const request = prompt.findLast((message) => message.role === 'user')
@@ -107,4 +113,9 @@ export async function injectToolLoopTransport(page: Page): Promise<void> {
     },
     { documentChatModule }
   )
+}
+
+/** Probe: the text of the latest request the scripted model received, notes for the model included. */
+export function lastModelRequest(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => document.documentElement.dataset.lastModelRequest)
 }

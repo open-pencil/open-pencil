@@ -55,6 +55,16 @@ describe('summarizeToolCall', () => {
     ).toEqual({ subject: { kind: 'plan', plan }, reason: null })
   })
 
+  test('keeps an explanation that differs from the plan', () => {
+    expect(
+      summarizeToolCall({
+        kind: 'switch_mode',
+        rawInput: { plan: '1. Draw' },
+        content: [{ type: 'content', content: { type: 'text', text: 'Ready to build' } }]
+      }).reason
+    ).toBe('Ready to build')
+  })
+
   test('shows a command ahead of a plan the call also carries', () => {
     expect(
       summarizeToolCall({

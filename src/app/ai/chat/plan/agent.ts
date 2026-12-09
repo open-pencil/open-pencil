@@ -13,15 +13,15 @@ const createSpecTool = aiToolDefinitions.find((tool) => tool.name === 'create_sp
  * that put the plan to the person, so Revert takes it back with the reply's other edits.
  */
 export async function writeApprovedPlan(store: EditorStore, plan: AgentPlan): Promise<void> {
-  if (!createSpecTool) return
   const run = currentRun(store)
+  // A plan approved after Stop belongs to no reply, so Revert could not take it back.
+  if (!createSpecTool || !run.active) return
   const result = await runEditorTool({
     store,
     figma: makeFigmaFromStore(store, runPageId(store)),
     def: createSpecTool,
     args: { markdown: plan.markdown },
-    reply: run.active ? { run, toolCallId: plan.toolCallId } : null,
-    source: 'Agent'
+    reply: { run, toolCallId: plan.toolCallId }
   })
   // The plan still went to the agent; only its copy on the canvas is missing.
   if (isToolError(result)) console.warn('Could not keep the approved plan as a spec', result.error)
