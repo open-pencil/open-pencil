@@ -1,4 +1,4 @@
-import { createMigratedNodeCloudDatabase } from './bootstrap'
+import { createMigratedNodeCloudDatabase } from '../bootstrap'
 
 type MigratedNodeCloudDatabase = Awaited<ReturnType<typeof createMigratedNodeCloudDatabase>>
 
