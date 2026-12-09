@@ -1,1 +1,1 @@
-- A swapped nested instance in an imported .fig file now uses its replacement's variable modes instead of keeping the replaced component's mode (#2806).
+- A swapped instance takes the replacement component's variable modes instead of keeping the replaced component's, both in `.fig` import and when swapped in the editor (#2806).
