@@ -28,6 +28,26 @@ function linkMatchedChild(
   if (instChild.type !== 'INSTANCE') graph.updateNode(instChild.id, { componentId: compChildId })
 }
 
+/**
+ * The instance's children no link paired. A second copy of a layer another child copies is not
+ * one: it goes, rather than standing for another layer.
+ */
+function fallbackCandidates(
+  graph: SceneGraph,
+  instParent: SceneNode,
+  instParentId: string,
+  context: InstanceSyncContext,
+  instChildMap: Map<string, SceneNode>,
+  usedInstChildIds: Set<string>
+): SceneNode[] {
+  return instParent.childIds.flatMap((id) => {
+    const child = graph.nodes.get(id)
+    if (!child || usedInstChildIds.has(child.id)) return []
+    const linked = copiedComponentLayerId(context.overrides, instParentId, child)
+    return linked && instChildMap.has(linked) ? [] : [child]
+  })
+}
+
 /** Children no link pairs, matched by type and name where the counts leave no doubt. */
 export function matchFallbackChildren(
   graph: SceneGraph,
@@ -48,12 +68,14 @@ export function matchFallbackChildren(
       unmatchedComponentCount.set(child.type, (unmatchedComponentCount.get(child.type) ?? 0) + 1)
     }
   }
-  for (const childId of instParent.childIds) {
-    const child = graph.nodes.get(childId)
-    if (!child || usedInstChildIds.has(child.id)) continue
-    // A second copy of a layer another child copies goes, rather than standing for another layer.
-    const linked = copiedComponentLayerId(context.overrides, instParentId, child)
-    if (linked && instChildMap.has(linked)) continue
+  for (const child of fallbackCandidates(
+    graph,
+    instParent,
+    instParentId,
+    context,
+    instChildMap,
+    usedInstChildIds
+  )) {
     remainingCandidateCount.set(child.type, (remainingCandidateCount.get(child.type) ?? 0) + 1)
     let byName = fallbackByType.get(child.type)
     if (!byName) {
