@@ -17,9 +17,11 @@ const ui = chatToolSourcesTheme()
 
 <template>
   <ol :class="ui.root()" :aria-label="ai.stockPhotoCredits">
-    <li v-for="result in results" :key="result.id" :class="[ui.source(), ui.meta()]">
-      <PhotoCredit v-if="result.photo" :photo="result.photo" :service="result.photo.provider" />
-      <template v-else>{{ result.id }}: {{ result.error }}</template>
+    <li v-for="result in results" :key="result.id" :class="ui.source()">
+      <p v-if="result.photo" :class="ui.meta()">
+        <PhotoCredit :photo="result.photo" :service="result.photo.provider" />
+      </p>
+      <p v-else :class="ui.failure()">{{ result.id }}: {{ result.error }}</p>
     </li>
   </ol>
 </template>

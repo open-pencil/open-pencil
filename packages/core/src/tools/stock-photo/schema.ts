@@ -1,5 +1,14 @@
 import * as v from 'valibot'
 
+/** One layer to fill: its id, what to search for, and which result and shape to take. */
+export const photoRequestSchema = v.object({
+  id: v.string(),
+  query: v.pipe(v.string(), v.trim(), v.nonEmpty()),
+  index: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  orientation: v.optional(v.picklist(['landscape', 'portrait', 'square']))
+})
+export type PhotoRequest = v.InferOutput<typeof photoRequestSchema>
+
 /**
  * What became of one request: the photo placed, with the links its credit needs, or why none was.
  * A schema, since a chat reads it back from a tool's output to show the credits.

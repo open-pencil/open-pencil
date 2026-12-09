@@ -16,6 +16,18 @@ describe('parsePhotoRequests', () => {
     expect(parsePhotoRequests('[{"id":')).toEqual({ error: 'Invalid JSON in requests' })
   })
 
+  test('rejects a request without a layer id or query, so every result names its layer', () => {
+    expect(parsePhotoRequests('[{"id":"1:2","query":"forest"},{"query":"sea"}]')).toMatchObject({
+      error: expect.stringContaining('Invalid requests')
+    })
+    expect(parsePhotoRequests('{"id":"1:2","query":"  "}')).toMatchObject({
+      error: expect.stringContaining('Invalid requests')
+    })
+    expect(parsePhotoRequests('{"id":"1:2","query":"sea","orientation":"wide"}')).toMatchObject({
+      error: expect.stringContaining('Invalid requests')
+    })
+  })
+
   test('removes prototype-polluting properties', () => {
     const result = parsePhotoRequests(
       '[{"id":"1:2","query":"forest","__proto__":{"polluted":true}}]'

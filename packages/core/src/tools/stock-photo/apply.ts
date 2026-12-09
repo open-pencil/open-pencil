@@ -6,14 +6,7 @@ import { storeImage } from '#core/figma-api/images'
 import { imageTarget } from '#core/tools/image-target'
 
 import type { StockPhotoProvider, StockPhotoResult } from './providers'
-import type { PhotoResult } from './schema'
-
-export interface PhotoRequest {
-  id: string
-  query: string
-  index?: number
-  orientation?: 'landscape' | 'portrait' | 'square'
-}
+import type { PhotoRequest, PhotoResult } from './schema'
 
 type Download = { request: PhotoRequest; photo: StockPhotoResult; bytes: Uint8Array }
 

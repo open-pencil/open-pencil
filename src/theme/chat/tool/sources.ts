@@ -8,6 +8,8 @@ export default {
     title:
       'block w-full cursor-pointer truncate text-start text-2xs font-medium text-primary hover:underline focus-visible:underline',
     meta: 'truncate text-muted',
-    text: 'line-clamp-3 text-surface'
+    text: 'line-clamp-3 text-surface',
+    /** Why a request failed, in full: it names the layer before the reason. */
+    failure: 'break-words text-muted'
   }
 } as const

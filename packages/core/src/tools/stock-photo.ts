@@ -6,10 +6,11 @@ import { getActiveProvider } from './stock-photo/providers'
 import { parsePhotoRequests } from './stock-photo/requests'
 import type { StockPhotoOutput } from './stock-photo/schema'
 
-export { applyPhotos, type PhotoRequest } from './stock-photo/apply'
+export { applyPhotos } from './stock-photo/apply'
 export {
   photoResultSchema,
   stockPhotoOutputSchema,
+  type PhotoRequest,
   type PhotoResult,
   type StockPhotoOutput
 } from './stock-photo/schema'
