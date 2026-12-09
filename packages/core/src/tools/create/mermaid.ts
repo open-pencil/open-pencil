@@ -1,12 +1,12 @@
 import * as v from 'valibot'
 
 import { detectMermaidDiagram, parseFlowchart } from '@open-pencil/mermaid'
+import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { addFlowchart } from '#core/io/formats/mermaid'
-import { besideContent } from '#core/tools/create/parent'
 import { toolNumber, defineTool } from '#core/tools/schema'
 
 export const importMermaid = defineTool({

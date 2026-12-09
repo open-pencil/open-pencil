@@ -63,6 +63,8 @@ test('swatch forwards live popover state', async ({ page }) => {
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(trigger).toHaveAttribute('data-state', 'open')
+  // Escape closes the popover only once its content is up and listening for it.
+  await expect(page.getByText('Swatch trigger composition')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(trigger).toHaveAttribute('data-state', 'closed')

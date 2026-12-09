@@ -66,11 +66,38 @@ describe('tile image cache', () => {
     expect(cache.get(second.key)).toMatchObject({ outdated: true, contentGeneration: 2 })
     expect(second.image?.delete).not.toHaveBeenCalled()
 
-    // Its replacement takes its place, and its image goes with it.
+    // Its replacement takes its place and holds its image, which goes once the change is drawn.
     cache.install(tile(1), 3)
     expect(cache.get(second.key)?.outdated).toBeUndefined()
+    expect(cache.get(second.key)?.previous?.image).toBe(second.image)
+    expect(second.image?.delete).not.toHaveBeenCalled()
+    expect(cache.byteSize()).toBe(3 * 256 * 256 * 4)
+    cache.releaseHeld()
     expect(second.image?.delete).toHaveBeenCalledTimes(1)
+    expect(cache.get(second.key)?.previous).toBeUndefined()
+    expect(cache.byteSize()).toBe(2 * 256 * 256 * 4)
     cache.clear()
+  })
+
+  test('holds what a tile showed before the first of the changes drawn since', () => {
+    const cache = new TileImageCache()
+    const before = tile(0)
+    const middle = tile(0)
+    const after = tile(0)
+    cache.install(before, 1)
+    const bounds = { minX: 0, minY: 0, maxX: 10, maxY: 10 }
+    cache.invalidateBounds('page', bounds, 2)
+    cache.install(middle, 2)
+    cache.invalidateBounds('page', bounds, 3)
+    cache.install(after, 3)
+    // The tile in between was never the whole view: it goes, and the first one stays held.
+    expect(middle.image?.delete).toHaveBeenCalledTimes(1)
+    expect(before.image?.delete).not.toHaveBeenCalled()
+    expect(cache.holdsPrevious()).toBe(true)
+    cache.clear()
+    expect(before.image?.delete).toHaveBeenCalledTimes(1)
+    expect(after.image?.delete).toHaveBeenCalledTimes(1)
+    expect(cache.holdsPrevious()).toBe(false)
   })
 
   test('evicts least recently used tiles within its byte budget', () => {
@@ -126,6 +153,29 @@ describe('tile fallback lookup', () => {
         ?.map((entry) => entry.key.level)
     ).toEqual([0.5])
     coarser.clear()
+  })
+
+  test('stands in for a changed area only with tiles drawn after the change', () => {
+    const cache = new TileImageCache()
+    cache.install(tileAt(1, 0, 0), 1)
+    cache.invalidateBounds('page', { minX: 0, minY: 0, maxX: 256, maxY: 256 }, 2)
+    const key = { pageId: 'page', level: 2, x: 1, y: 1 }
+    const levels = cache.fallbackLevels('page', 2)
+    expect(cache.fallbackCoverage(key, levels, null, 'latest')).toMatchObject({
+      complete: true,
+      beforeChange: true
+    })
+    expect(cache.fallbackCoverage(key, levels, null, 'current')).toBeNull()
+    const redrawn = tileAt(1, 0, 0)
+    cache.install(redrawn, 2)
+    expect(cache.fallbackCoverage(key, levels, null, 'current')?.tiles[0]?.image).toBe(
+      redrawn.image
+    )
+    // The view from before the change still draws what the level showed then.
+    expect(cache.fallbackCoverage(key, levels, null, 'previous')?.tiles[0]?.image).not.toBe(
+      redrawn.image
+    )
+    cache.clear()
   })
 
   test('layers nearer partial levels over the nearest level that covers the whole area', () => {

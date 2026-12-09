@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { WorkspaceMembers } from '@open-pencil/cloud/contract'
+
+import preview from '#storybook/preview'
 
 import CloudWorkspaceMembersDialog from './CloudWorkspaceMembersDialog.vue'
 
@@ -51,7 +52,7 @@ const members: WorkspaceMembers = {
   ]
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Workspace Members',
   tags: ['autodocs'],
   args: { members, canManage: true, resent: null, onResend: fn() },
@@ -71,23 +72,20 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Members = meta.story()
 
-export const Members: Story = {}
-
-export const Invited: Story = {
+export const Invited = meta.story({
   play: async ({ args }) => {
     const page = within(document.body)
     await userEvent.click(await page.findByRole('tab', { name: /Invited/ }))
     await userEvent.click(await page.findByRole('button', { name: 'Resend' }))
     await expect(args.onResend).toHaveBeenCalledWith('6f1d3a52-1d4e-4c7b-9a1e-2f9b9c1a0d11')
   }
-}
+})
 
-export const InvitationSentAgain: Story = {
+export const InvitationSentAgain = meta.story({
   args: {
     resent: {
       invitationId: '6f1d3a52-1d4e-4c7b-9a1e-2f9b9c1a0d11',
@@ -100,8 +98,8 @@ export const InvitationSentAgain: Story = {
     await expect(page.queryByRole('button', { name: 'Resend' })).toBeNull()
     await expect(page.getByRole('button', { name: 'Copy invitation link' })).toBeVisible()
   }
-}
+})
 
-export const MemberCannotManage: Story = {
+export const MemberCannotManage = meta.story({
   args: { canManage: false, members: { ...members, invitations: [] } }
-}
+})

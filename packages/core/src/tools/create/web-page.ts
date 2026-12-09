@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { applyGraphTransfer, prepareGraphTransfer } from '@open-pencil/scene-graph/transfer'
 import { readWebPage } from '@open-pencil/scene-graph/web-page'
@@ -12,7 +13,7 @@ import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { scriptSignal, waitOutsideScript } from '#core/figma-api/waits'
 import { HTML_IMPORT_VIEWPORT } from '#core/io/formats/html/viewport'
 import { parseWebAddress } from '#core/io/remote/address'
-import { besideContent, frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
+import { frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
 import { defineTool, SLOW_TOOL_DEADLINE_MS, toolNumber } from '#core/tools/schema'
 
 /** The narrowest and widest browser windows a page is laid out in, a small phone's to 8K's. */

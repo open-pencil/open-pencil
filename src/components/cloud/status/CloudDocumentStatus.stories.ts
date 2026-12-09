@@ -1,8 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconSettings from '~icons/lucide/settings'
 
 import type { CloudSyncState } from '@/components/home/cloud/types'
 import IconButton from '@/components/ui/button/IconButton.vue'
+
+import preview from '#storybook/preview'
 
 import CloudDocumentStatus from './CloudDocumentStatus.vue'
 import { openStatusPopover, statusToolbarTemplate } from './examples/toolbar'
@@ -17,7 +18,7 @@ type Args = {
   canRejoin: boolean
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Document Status',
   tags: ['autodocs'],
   args: {
@@ -39,19 +40,16 @@ const meta = {
     )
   }),
   play: openStatusPopover
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Saved: Story = {}
-export const Saving: Story = { args: { state: 'uploading' } }
-export const Offline: Story = { args: { state: 'offline' } }
-export const NeedsAChoice: Story = { args: { state: 'conflict' } }
-export const CouldNotSave: Story = { args: { state: 'error' } }
-export const InTrash: Story = { args: { state: 'trashed' } }
-export const ViewOnly: Story = { args: { viewOnly: true } }
-export const StorageFull: Story = {
+export const Saved = meta.story()
+export const Saving = meta.story({ args: { state: 'uploading' } })
+export const Offline = meta.story({ args: { state: 'offline' } })
+export const NeedsAChoice = meta.story({ args: { state: 'conflict' } })
+export const CouldNotSave = meta.story({ args: { state: 'error' } })
+export const InTrash = meta.story({ args: { state: 'trashed' } })
+export const ViewOnly = meta.story({ args: { viewOnly: true } })
+export const StorageFull = meta.story({
   args: { viewOnly: true, atStorageLimit: true, canManagePlan: true }
-}
-export const NotLive: Story = { args: { notLive: true, canRejoin: true } }
+})
+export const NotLive = meta.story({ args: { notLive: true, canRejoin: true } })

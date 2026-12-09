@@ -1,7 +1,7 @@
 import { useEventListener } from '@vueuse/core'
 import { createUIMessageStream, DirectChatTransport, stepCountIs, ToolLoopAgent } from 'ai'
 import type { ChatTransport, LanguageModel, ToolExecutionOptions, UIMessage } from 'ai'
-import { toMerged } from 'es-toolkit'
+import { compact, toMerged } from 'es-toolkit'
 
 import type { AIProviderID, ReasoningEffort } from '@open-pencil/core/constants'
 
@@ -10,6 +10,12 @@ import { messagesSinceCompaction } from '@/app/ai/chat/compaction/marker'
 import { createStepCompaction } from '@/app/ai/chat/compaction/steps'
 import { resumableTransport } from '@/app/ai/chat/history/continuation'
 import type { ReplyUsage } from '@/app/ai/chat/metadata'
+import {
+  isPlanTool,
+  offeredWhilePlanning,
+  PLAN_MODE_PROMPT,
+  PLAN_REPLY_METADATA
+} from '@/app/ai/chat/plan/mode'
 import { maxAgentSteps } from '@/app/ai/chat/preferences'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
@@ -29,7 +35,7 @@ import {
   startRun,
   type AITools
 } from '@/app/ai/tools'
-import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
+import { aiToolDefinitions, enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { encodeWebPModelImage } from '@/app/ai/tools/model-image'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { recordModelStepCompleted } from '@/app/diagnostics/events'
@@ -47,6 +53,8 @@ export type ToolLoopTransportOptions = {
   maxOutputTokens: number
   /** Read per request, so the composer's level applies to the next message. */
   thinkingLevel: () => ThinkingLevel
+  /** Read per message: whether the model plans as a spec instead of building. */
+  planMode?: () => boolean
   onError?: (error: unknown) => void
   diagnosticContext?: AIDiagnosticContext
   /** Records each run so a saved trace can rebuild its requests. */
@@ -88,6 +96,7 @@ export function createToolLoopTransport({
   minReasoningEffort,
   maxOutputTokens,
   thinkingLevel,
+  planMode = () => false,
   onError,
   diagnosticContext = {},
   recorder,
@@ -111,6 +120,9 @@ export function createToolLoopTransport({
   // Settings applies to the next chat. The skill catalog is read again for each message.
   const designPrompt = systemPrompt()
   let instructions = designPrompt
+  // Whether the message in progress was sent in Plan mode.
+  let planning = false
+  const toolDefs = new Map(aiToolDefinitions.map((def) => [def.name, def]))
   // The reply in progress; a transport sends one message at a time.
   let run = currentRun(store)
   // While JSX streams, the chat's agent moves through the elements as they appear, here and
@@ -144,9 +156,14 @@ export function createToolLoopTransport({
       )
       if (offeredSkills.length > 0) for (const name of SKILL_TOOL_NAMES) enabledNames.add(name)
       preview.clear()
-      // Keep the full catalog for validating history; offer only enabled tools to this request.
+      // Keep the full catalog for validating history; offer only enabled tools to this request,
+      // and in Plan mode only those that read, and the spec tools the plan is written with.
       const offered = Object.fromEntries(
-        Object.entries(tools).filter(([name]) => enabledNames.has(name))
+        Object.entries(tools).filter(([name]) =>
+          planning
+            ? (enabledNames.has(name) || isPlanTool(name)) && offeredWhilePlanning(name, toolDefs)
+            : enabledNames.has(name)
+        )
       )
       recording?.offer(offered)
       return {
@@ -201,6 +218,7 @@ export function createToolLoopTransport({
     messageMetadata: ({ part }) => {
       const compacted = stepCompaction.metadataFor(part)
       if (compacted) return compacted
+      if (part.type === 'start' && planning) return PLAN_REPLY_METADATA
       if (part.type !== 'finish' || !lastStep) return undefined
       const usage: ReplyUsage = {
         contextTokens: lastStep.inputTokens + lastStep.outputTokens,
@@ -225,8 +243,9 @@ export function createToolLoopTransport({
       await stepCompaction.begin(options.messages, options.abortSignal)
       await skills.refresh()
       offeredSkills = modelSkills()
+      planning = planMode()
       const catalog = skillCatalog(offeredSkills)
-      instructions = catalog ? `${designPrompt}\n\n${catalog}` : designPrompt
+      instructions = compact([designPrompt, catalog, planning && PLAN_MODE_PROMPT]).join('\n\n')
       const { sessionId, runId } = diagnosticContext
       const startedRecording =
         sessionId && runId

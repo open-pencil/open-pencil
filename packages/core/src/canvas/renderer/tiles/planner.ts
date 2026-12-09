@@ -143,7 +143,9 @@ export function standInLookup(
   let levels: number[] | undefined
   return (key) => {
     levels ??= cache.fallbackLevels(pageId, level)
-    return cache.findFallback(key, levels, content) !== null
+    // A tile from before a change is no stand-in for it: what changed would show only once the
+    // view stops, so a tile with nothing newer in its place is rendered at once instead.
+    return cache.findFallback(key, levels, content, 'current') !== null
   }
 }
 
