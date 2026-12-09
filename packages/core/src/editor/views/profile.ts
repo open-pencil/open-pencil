@@ -7,6 +7,8 @@ import {
   BOARD_TOOL_SHORTCUTS,
   BOARD_TOOLS,
   DECK_TOOL_SHORTCUTS,
+  PIXEL_TOOL_SHORTCUTS,
+  PIXEL_TOOLS,
   TOOL_SHORTCUTS
 } from '#core/editor/tool-registry'
 import type { Tool } from '#core/editor/types'
@@ -83,6 +85,14 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
   design: DESIGN_BEHAVIOUR,
   // A slide is drawn with everything a design is.
   slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true, minimap: false },
+  // A sprite's layers move, hide, lock, and restyle as a design's do; it has no lint or minimap.
+  pixel: {
+    ...DESIGN_BEHAVIOUR,
+    tools: PIXEL_TOOLS,
+    toolKeys: PIXEL_TOOL_SHORTCUTS,
+    lint: false,
+    minimap: false
+  },
   board: {
     edits: true,
     tools: BOARD_TOOLS,

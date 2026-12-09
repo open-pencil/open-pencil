@@ -58,6 +58,7 @@ import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecEditing } from './specs/editing'
+import { createSpriteActions } from './sprites'
 import { createDefaultEditorState, endPaintEdits } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -505,6 +506,7 @@ export function createEditor(options?: EditorOptions) {
     ...vectorize,
     ...icons,
     ...slides,
+    ...createSpriteActions(ctx),
     ...stickies,
     ...specs,
     ...createFigJamListActions(ctx, { ...text, ...signals }),

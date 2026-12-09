@@ -1,14 +1,15 @@
-import { findKey } from 'es-toolkit'
 import { basename } from 'pathe'
 import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
 import { isDrawIOExportFileName } from '@open-pencil/drawio'
-import { SceneGraph, type DocumentKind } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
+import { DOCUMENT_EXTENSIONS, FIG_ARCHIVE_EXTENSIONS } from './documents'
+import { asepriteFormat } from './formats/aseprite/adapter'
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
 import { planExportPDFPages } from './formats/pdf/plan'
@@ -68,25 +69,12 @@ function lowerExt(name: string): string {
   return match?.[1] ?? ''
 }
 
-/** The file a document saves as: Figma's `.fig` for a design, `.jam` for a board, `.deck` for slides. */
-export const DOCUMENT_EXTENSIONS = {
-  design: 'fig',
-  board: 'jam',
-  slides: 'deck'
-} as const satisfies Record<DocumentKind, string>
-
-/** The kind of document a file of this name holds by its extension: `.deck` slides, `.jam` a board, `.fig` a design. */
-export function documentKindOfFile(name: string): DocumentKind | undefined {
-  const extension = lowerExt(name)
-  return findKey(DOCUMENT_EXTENSIONS, (candidate) => candidate === extension)
-}
-
 export const figFormat: IOFormatAdapter<'fig'> = {
   id: 'fig',
   label: 'OpenPencil Document',
   role: 'native-document',
   category: 'document',
-  extensions: Object.values(DOCUMENT_EXTENSIONS),
+  extensions: [...FIG_ARCHIVE_EXTENSIONS],
   mimeTypes: ['application/octet-stream'],
   support: {
     readDocument: true,
@@ -98,8 +86,7 @@ export const figFormat: IOFormatAdapter<'fig'> = {
   },
   exportOptions: FIXED_SIZE_EXPORT,
   matchesFile(fileName) {
-    const ext = lowerExt(fileName)
-    return Object.values<string>(DOCUMENT_EXTENSIONS).includes(ext)
+    return FIG_ARCHIVE_EXTENSIONS.includes(lowerExt(fileName))
   },
   async readDocument(input) {
     const data = input.data.slice().buffer
@@ -139,7 +126,8 @@ async function writeFig(
     renderHeadlessThumbnail: options?.renderThumbnail ?? false,
     documentName: options?.documentName ?? (fileName && filename(fileName))
   })
-  const extension = DOCUMENT_EXTENSIONS[graph.documentKind]
+  // Pixel art saves as a sprite; its `.fig` is a design's, marked as pixel art inside.
+  const extension = graph.documentKind === 'pixel' ? 'fig' : DOCUMENT_EXTENSIONS[graph.documentKind]
   return { format: 'fig', mimeType: 'application/octet-stream', extension, data }
 }
 
@@ -579,6 +567,7 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
 
 export const BUILTIN_IO_FORMATS = [
   figFormat,
+  asepriteFormat,
   penFormat,
   sketchFormat,
   drawioFormat,

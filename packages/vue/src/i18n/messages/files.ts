@@ -76,6 +76,7 @@ export const filesMessageDefaults = {
   createDesign: 'Design',
   createBoard: 'Board',
   createSlides: 'Slides',
+  createPixel: 'Pixel art',
   allFiles: 'All files',
   fileKind: 'File type',
   createIn: params('Creates it in {place}'),

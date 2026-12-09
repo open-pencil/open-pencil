@@ -31,7 +31,8 @@ export const UNIT_TEST_GROUPS = {
     'packages/design-jsx/tests',
     'packages/dom-css/tests',
     'packages/pen/tests',
-    'packages/sketch/tests'
+    'packages/sketch/tests',
+    'packages/sprite/tests'
   ],
   fig: ['packages/fig/tests', 'packages/kiwi/tests'],
   mcp: ['packages/mcp/tests'],

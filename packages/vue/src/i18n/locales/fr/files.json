@@ -65,6 +65,7 @@
   "createDesign": "Design",
   "createBoard": "Tableau blanc",
   "createSlides": "Diapositives",
+  "createPixel": "Pixel art",
   "allFiles": "Tous les fichiers",
   "fileKind": "Type de fichier",
   "createIn": "Créé dans {place}",

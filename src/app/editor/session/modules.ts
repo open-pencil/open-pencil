@@ -105,6 +105,7 @@ export function createEditorStoreModules(
     setPlannedFilePath: documentIO.setPlannedFilePath,
     saveFigFileToPath: documentIO.saveFigFileToPath,
     saveFigFileCopy: documentIO.saveFigFileCopy,
+    saveDocumentCopy: documentIO.saveDocumentCopy,
     saveFigFileToStorage: documentIO.saveFigFileToStorage,
     startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
     designCheck,

@@ -1,10 +1,10 @@
 export { IORegistry } from './registry'
+export { DOCUMENT_EXTENSIONS, documentKindOfFile, FIG_ARCHIVE_EXTENSIONS } from './documents'
+export { asepriteFormat } from './formats/aseprite/adapter'
 export { extractExportGraph, findPageId } from './subgraph'
 export {
   BUILTIN_IO_FORMATS,
   type BuiltinIOFormatId,
-  DOCUMENT_EXTENSIONS,
-  documentKindOfFile,
   figFormat,
   penFormat,
   sketchFormat,

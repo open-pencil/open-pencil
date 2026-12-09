@@ -79,3 +79,16 @@ export const BOARD_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
   T: 'TEXT',
   C: 'COMMENT'
 }
+
+/**
+ * The tools a pixel document offers until it has drawing tools of its own: moving, panning,
+ * zooming, and comments. Shapes, text, and paths would not save into its `.aseprite`.
+ */
+export const PIXEL_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['SELECT', 'HAND', 'ZOOM', 'COMMENT'])
+
+/** A pixel document's tool keys, of its tools. */
+export const PIXEL_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
+  V: 'SELECT',
+  H: 'HAND',
+  C: 'COMMENT'
+}

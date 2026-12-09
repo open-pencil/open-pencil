@@ -2,7 +2,7 @@
   "name": "@open-pencil/test-support",
   "version": "0.17.0-beta.1",
   "private": true,
-  "description": "Test helpers shared by more than one owner's tests: assertions, paths, test doubles, the heavy-test switch, .fig and font fixtures, and .sketch archive builders. Owner-specific helpers stay in that owner's tests/helpers.",
+  "description": "Test helpers shared by more than one owner's tests: assertions, paths, test doubles, the heavy-test switch, .fig and font fixtures, .sketch archive builders, and .ase sprite builders. Owner-specific helpers stay in that owner's tests/helpers.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -10,8 +10,8 @@
     "./assert": "./src/assert.ts",
     "./collab/memory-transport": "./src/collab/memory-transport.ts",
     "./dom-css": "./src/dom-css.ts",
-    "./embed/windows": "./src/embed/windows.ts",
     "./doubles": "./src/doubles.ts",
+    "./embed/windows": "./src/embed/windows.ts",
     "./fetch": "./src/fetch.ts",
     "./fig/absolute-constraints": "./src/fig/absolute-constraints.ts",
     "./fig/fixtures": "./src/fig/fixtures.ts",
@@ -30,6 +30,7 @@
     "./paths": "./src/paths.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
+    "./sprite/ase": "./src/sprite/ase.ts",
     "./undo": "./src/undo.ts",
     "./vue/renderer": "./src/vue/renderer.ts",
     "./vue/sfc": "./src/vue/sfc.ts"
@@ -50,6 +51,7 @@
     "@open-pencil/kiwi": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/sketch": "workspace:*",
+    "@open-pencil/sprite": "workspace:*",
     "fflate": "^0.8.3",
     "valibot": "^1.5.0",
     "vue": "^3.5.43"
@@ -77,6 +79,9 @@
       "optional": true
     },
     "@open-pencil/sketch": {
+      "optional": true
+    },
+    "@open-pencil/sprite": {
       "optional": true
     },
     "fflate": {

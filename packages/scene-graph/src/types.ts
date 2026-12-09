@@ -67,8 +67,11 @@ export interface NodeChangeObserver {
  */
 export type ColorProfile = 'srgb' | 'display-p3'
 
-/** What a document is for, as Figma keeps design files, FigJam boards and Slides decks apart. */
-export const DOCUMENT_KINDS = ['design', 'board', 'slides'] as const
+/**
+ * What a document is for, as Figma keeps design files, FigJam boards and Slides decks apart; a
+ * pixel document is pixel art, saved as an `.aseprite` sprite.
+ */
+export const DOCUMENT_KINDS = ['design', 'board', 'slides', 'pixel'] as const
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 
 export interface FigmaSourcePayload {

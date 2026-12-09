@@ -37,7 +37,7 @@ async function harness({
   const document: EmbeddedDocument = {
     state: { documentName: 'Design', documentKind: 'design' },
     hasUnsavedChanges: () => edited.value,
-    saveFigFileCopy: async (write) => {
+    saveDocumentCopy: async (write) => {
       await write(new Uint8Array([1, 2, 3]))
       edited.value = false
       return true

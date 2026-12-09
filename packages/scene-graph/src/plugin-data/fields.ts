@@ -13,6 +13,7 @@ import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
 import { specBlockSchema } from '../specs/schema'
+import { pixelLayerSchema, spriteDataSchema } from '../sprite/schema'
 import { nodeStatusSchema, statusWorkflowSchema } from '../statuses/schema'
 import {
   MODE_ATTRIBUTE_PATTERN,
@@ -208,6 +209,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
     'bookkeeping',
     v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
   ),
+  /**
+   * On the DOCUMENT node, a document kind Figma has no file header for: a pixel document's `.fig`
+   * copy, as recovery keeps one, is written as a design marked as pixel art.
+   */
+  documentKind: textPluginDataField('documentKind', 'format', ['pixel']),
   /** Libraries enabled for the document, on the DOCUMENT node. */
   enabledLibraries: jsonPluginDataField('enabledLibraries', 'bookkeeping', enabledLibrariesSchema),
   /** The library this document publishes as, on the DOCUMENT node. */
@@ -268,6 +274,10 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
+  /** A pixel-art sprite's canvas, frames, tags, and palette, on the frame that draws it. */
+  sprite: jsonPluginDataField('sprite', 'content', spriteDataSchema),
+  /** A sprite layer's cels, one per frame, on the rectangle or group frame that draws it. */
+  pixelLayer: jsonPluginDataField('pixelLayer', 'content', pixelLayerSchema),
   /**
    * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
    * its frame; reading the file back removes it.

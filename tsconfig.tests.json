@@ -58,6 +58,8 @@
       "@open-pencil/pen/*": ["./packages/pen/src/*"],
       "#sketch/*": ["./packages/sketch/src/*"],
       "@open-pencil/sketch": ["./packages/sketch/src/index.ts"],
+      "#sprite/*": ["./packages/sprite/src/*"],
+      "@open-pencil/sprite": ["./packages/sprite/src/index.ts"],
       "#cli-tests/*": ["./packages/cli/tests/*"],
       "#cloud/*": ["./packages/cloud/src/*"],
       "#cloud-tests/*": ["./packages/cloud/tests/*"],

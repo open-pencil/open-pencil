@@ -14,7 +14,7 @@ import type { DocumentKeeper } from '@/app/document/io/types'
 export interface EmbeddedDocument {
   readonly state: { documentName: string; documentKind: DocumentKind }
   hasUnsavedChanges: () => boolean
-  saveFigFileCopy: (write: (data: Uint8Array) => Promise<void>) => Promise<boolean>
+  saveDocumentCopy: (write: (data: Uint8Array) => Promise<void>) => Promise<boolean>
   setKeptDocumentSource: (keeper: DocumentKeeper) => void
 }
 
@@ -66,7 +66,7 @@ export function startEmbedderBridge<Document extends EmbeddedDocument>(
         if (!open) throw new Error('No document is open')
         const name = documentFileName(open.state.documentName, open.state.documentKind)
         const written: File[] = []
-        await open.saveFigFileCopy(async (bytes) => {
+        await open.saveDocumentCopy(async (bytes) => {
           written.push(
             new File([Uint8Array.from(bytes)], name, { type: 'application/octet-stream' })
           )

@@ -65,6 +65,7 @@
   "createDesign": "设计",
   "createBoard": "白板",
   "createSlides": "幻灯片",
+  "createPixel": "像素画",
   "allFiles": "所有文件",
   "fileKind": "文件类型",
   "createIn": "在 {place} 中创建",

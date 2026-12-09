@@ -115,6 +115,11 @@
       "import": "./dist/io/index.js",
       "default": "./dist/io/index.js"
     },
+    "./io/formats/aseprite": {
+      "types": "./dist/io/formats/aseprite/index.d.ts",
+      "import": "./dist/io/formats/aseprite/index.js",
+      "default": "./dist/io/formats/aseprite/index.js"
+    },
     "./io/formats/fig": {
       "types": "./dist/io/formats/fig/index.d.ts",
       "import": "./dist/io/formats/fig/index.js",
@@ -240,6 +245,7 @@
     "@open-pencil/pen": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/sketch": "workspace:*",
+    "@open-pencil/sprite": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@open-pencil/taffy": "workspace:*",
     "@tauri-apps/api": "^2.13.0",

@@ -267,6 +267,12 @@
       "import": "./dist/slides/index.js",
       "default": "./dist/slides/index.js"
     },
+    "./sprite": {
+      "types": "./dist/sprite/index.d.ts",
+      "bun": "./src/sprite/index.ts",
+      "import": "./dist/sprite/index.js",
+      "default": "./dist/sprite/index.js"
+    },
     "./outline": {
       "types": "./dist/outline/index.d.ts",
       "bun": "./src/outline/index.ts",

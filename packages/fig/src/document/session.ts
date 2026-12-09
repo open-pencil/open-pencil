@@ -18,6 +18,7 @@ import {
   type AssemblyState,
   type DocumentAssemblyOptions
 } from './materialize'
+import { documentKindOf } from './metadata'
 import { createArchiveDocumentReader, type createDocumentReader } from './read'
 
 export interface FigSessionCheckpoint {
@@ -105,7 +106,7 @@ export function createFigDocumentSession(
     : materializeReader(archive.reader, archive.blobs, sessionOptions)
   state.graph.figKiwiVersion = archive.figKiwiVersion
   // A resumed session runs on the open graph, whose kind may have changed since it was read.
-  if (!resume) state.graph.documentKind = archive.kind
+  if (!resume) state.graph.documentKind = documentKindOf(state.graph, archive.kind)
   state.graph.figSchemaDeflated = archive.figSchemaDeflated
   const loaded = new Set<string>(resume?.checkpoint.loadedPageIds)
   const edits = watchGraphEdits(state.graph, resume !== undefined)

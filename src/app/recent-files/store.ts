@@ -4,7 +4,7 @@ import { basename } from 'pathe'
 import * as v from 'valibot'
 import { computed } from 'vue'
 
-import { DOCUMENT_EXTENSIONS } from '@open-pencil/core/io'
+import { documentKindOfFile } from '@open-pencil/core/io'
 import type { DocumentKind } from '@open-pencil/scene-graph'
 
 import {
@@ -121,9 +121,7 @@ export function recentDocumentView(id: string): RecentDocumentView | null {
 
 /** What a file on this device is by its name; a design when its extension says nothing else. */
 function localDocumentKind(path: string): DocumentKind {
-  const lower = path.toLowerCase()
-  if (lower.endsWith(`.${DOCUMENT_EXTENSIONS.board}`)) return 'board'
-  return lower.endsWith(`.${DOCUMENT_EXTENSIONS.slides}`) ? 'slides' : 'design'
+  return documentKindOfFile(path) ?? 'design'
 }
 
 /**

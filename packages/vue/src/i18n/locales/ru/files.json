@@ -65,6 +65,7 @@
   "createDesign": "Дизайн",
   "createBoard": "Доска",
   "createSlides": "Слайды",
+  "createPixel": "Пиксель-арт",
   "allFiles": "Все файлы",
   "fileKind": "Тип файла",
   "createIn": "Создаётся в {place}",

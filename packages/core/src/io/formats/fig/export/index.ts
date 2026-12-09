@@ -23,6 +23,7 @@ import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
+import { figArchiveKind } from '#core/io/formats/fig/document-metadata'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import {
@@ -279,7 +280,7 @@ async function writeFigFile(
     kiwiData,
     figKiwiVersion: graph.figKiwiVersion ?? undefined,
     compressionLevel: figCompressionLevel(sourceGraph),
-    kind: graph.documentKind
+    kind: figArchiveKind(graph.documentKind)
   })
   return streamFigArchive({
     canvasFig,
