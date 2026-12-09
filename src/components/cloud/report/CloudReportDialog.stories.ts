@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
+
+import preview from '#storybook/preview'
 
 import CloudReportDialog from './CloudReportDialog.vue'
 
@@ -11,7 +12,7 @@ type Args = {
   failure: 'failed' | 'too-many' | null
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Report a Shared File',
   tags: ['autodocs'],
   args: { host: 'cloud.openpencil.dev', email: null, busy: false, failure: null },
@@ -29,13 +30,10 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** A guest reporting a file: Send waits for a description, and an address that is one, or none. */
-export const Guest: Story = {
+export const Guest = meta.story({
   play: async () => {
     const dialog = within(await within(document.body).findByRole('dialog'))
     const send = dialog.getByRole('button', { name: 'Send report' })
@@ -50,10 +48,10 @@ export const Guest: Story = {
     await expect(send).toBeEnabled()
     await expect(email).not.toHaveAttribute('aria-invalid')
   }
-}
+})
 
 /** Someone signed in to the server, whose address is offered for a reply. */
-export const SignedIn: Story = { args: { email: 'ana@studio.example' } }
+export const SignedIn = meta.story({ args: { email: 'ana@studio.example' } })
 
 /** The day's reports about this file are used up. */
-export const TooMany: Story = { args: { failure: 'too-many' } }
+export const TooMany = meta.story({ args: { failure: 'too-many' } })

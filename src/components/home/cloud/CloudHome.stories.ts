@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { fn } from 'storybook/test'
 import { ref } from 'vue'
 import IconFolderOpen from '~icons/lucide/folder-open'
@@ -12,6 +11,8 @@ import HomeLocationMenu from '@/components/home/sidebar/HomeLocationMenu.vue'
 import HomeSidebar from '@/components/home/sidebar/HomeSidebar.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+
+import preview from '#storybook/preview'
 
 import CloudWorkspaceView from './CloudWorkspaceView.vue'
 import { previewDocuments } from './preview-data'
@@ -46,7 +47,7 @@ const synced = previewDocuments.map((document) =>
   document.sync === 'conflict' ? { ...document, sync: 'synced' as const } : document
 )
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Home/Cloud Home',
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
@@ -123,18 +124,15 @@ const meta = {
         </HomeLayout>
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Workspace = meta.story()
 
-export const Workspace: Story = {}
-
-export const NeedsAttention: Story = {
+export const NeedsAttention = meta.story({
   args: { documents: previewDocuments }
-}
+})
 
-export const Offline: Story = {
+export const Offline = meta.story({
   args: {
     state: 'offline',
     documents: synced
@@ -143,13 +141,13 @@ export const Offline: Story = {
         document.id === '2' ? { ...document, sync: 'offline' as const } : document
       )
   }
-}
+})
 
-export const Loading: Story = {
+export const Loading = meta.story({
   args: { state: 'loading', documents: [] }
-}
+})
 
-export const EmptyWorkspace: Story = {
+export const EmptyWorkspace = meta.story({
   args: {
     active: { kind: 'workspace', id: 'personal' },
     title: 'Personal',
@@ -158,9 +156,9 @@ export const EmptyWorkspace: Story = {
     documents: [],
     usage: { usedBytes: 0, totalBytes: 10 * 1024 ** 3 }
   }
-}
+})
 
-export const SharedWithYou: Story = {
+export const SharedWithYou = meta.story({
   args: {
     active: { kind: 'shared', id: 'shared' },
     title: 'Shared with you',
@@ -172,9 +170,9 @@ export const SharedWithYou: Story = {
       editedBy: `Shared by ${document.editedBy === 'You' ? 'Chloe' : document.editedBy}`
     }))
   }
-}
+})
 
-export const SignedOut: Story = {
+export const SignedOut = meta.story({
   args: {
     account: null,
     active: { kind: 'storage', id: 'storage' },
@@ -186,18 +184,18 @@ export const SignedOut: Story = {
       .slice(0, 4)
       .map((document) => ({ ...document, shared: false, editedBy: undefined }))
   }
-}
+})
 
 /** While Cloud checks the session, the sidebar neither offers to sign in nor lists workspaces. */
-export const CheckingAccount: Story = {
+export const CheckingAccount = meta.story({
   args: { account: null, checking: true, state: 'loading', documents: [] }
-}
+})
 
-export const Phone: Story = {
+export const Phone = meta.story({
   args: { realActions: true },
-  parameters: { viewport: { defaultViewport: 'mobile1' } }
-}
+  globals: { viewport: { value: 'mobile1', isRotated: false } }
+})
 
-export const PhoneSharedWithYou: Story = {
-  args: { ...SharedWithYou.args, realActions: true }
-}
+export const PhoneSharedWithYou = meta.story({
+  args: { ...SharedWithYou.input.args, realActions: true }
+})

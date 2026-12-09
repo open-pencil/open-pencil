@@ -1,8 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import type { ReportSendFailure } from '@/app/reports/send'
+
+import preview from '#storybook/preview'
 
 import ReportDialog from './ReportDialog.vue'
 
@@ -51,7 +52,7 @@ const errorPreview = JSON.stringify(
   2
 )
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Shell/Report a Problem',
   tags: ['autodocs'],
   args: {
@@ -95,24 +96,21 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Error: Story = {}
-export const Problem: Story = {
+export const Error = meta.story()
+export const Problem = meta.story({
   args: { kind: 'problem', note: 'Text jumps when I resize the frame.' }
-}
-export const ProblemWithoutDescription: Story = {
+})
+export const ProblemWithoutDescription = meta.story({
   args: { kind: 'problem', canSend: false },
   play: async ({ canvasElement }) => {
     // The dialog renders in a portal on the document body.
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(() => expect(body.getByRole('button', { name: 'Send report' })).toBeDisabled())
   }
-}
-export const Sending: Story = { args: { sending: true } }
-export const ReportFailed: Story = { args: { failure: 'report' } }
-export const UploadFailed: Story = { args: { failure: 'files' } }
-export const DocumentFailed: Story = { args: { documentFailed: true } }
+})
+export const Sending = meta.story({ args: { sending: true } })
+export const ReportFailed = meta.story({ args: { failure: 'report' } })
+export const UploadFailed = meta.story({ args: { failure: 'files' } })
+export const DocumentFailed = meta.story({ args: { documentFailed: true } })

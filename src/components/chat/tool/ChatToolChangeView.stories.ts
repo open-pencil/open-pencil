@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { toUint8Array } from 'js-base64'
 import { expect, userEvent, within } from 'storybook/test'
 import { computed, provide, ref } from 'vue'
 
 import type { ToolChange } from '@/app/ai/tools/changes/types'
+
+import preview from '#storybook/preview'
 
 import ChatToolChangeView from './ChatToolChangeView.vue'
 import { CHAT_CHANGE_REVIEW } from './context'
@@ -42,7 +43,7 @@ interface Args {
   change: ToolChange
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Tool Change',
   component: ChatToolChangeView,
   args: { change },
@@ -51,15 +52,13 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-80"><ChatToolChangeView v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<Omit<typeof meta, 'component'>>
+})
 
-export const Visual: Story = {}
-export const StructureOnly: Story = { args: { change: { ...change, images: undefined } } }
+export const Visual = meta.story()
+export const StructureOnly = meta.story({ args: { change: { ...change, images: undefined } } })
 
 /** In a chat that can review changes, the edit offers its review to the Review model. */
-export const Reviewable: Story = {
+export const Reviewable = meta.story({
   render: (args) => ({
     components: { ChatToolChangeView },
     setup: () => {
@@ -78,4 +77,4 @@ export const Reviewable: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Review this change' }))
     await expect(canvas.getByTestId('reviewed')).toHaveTextContent('move-card')
   }
-}
+})

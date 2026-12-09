@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-
 import type { ReleaseInfo, UpdaterState } from '@/app/shell/updater/session'
+
+import preview from '#storybook/preview'
 
 import UpdatePrompt from './UpdatePrompt.vue'
 
@@ -33,9 +33,8 @@ const release: ReleaseInfo = {
 }
 
 type Args = { state: UpdaterState; currentVersion: string; installQuitsApp?: boolean }
-type Story = StoryObj<Args>
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Shell/Update Prompt',
   component: UpdatePrompt,
   parameters: { layout: 'centered' },
@@ -47,19 +46,17 @@ const meta = {
     template:
       '<div class="h-130 w-140 overflow-hidden rounded-lg border border-border"><UpdatePrompt v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-
-export const Available: Story = {
+export const Available = meta.story({
   args: { state: { status: 'available', release } }
-}
+})
 
-export const WithoutNotes: Story = {
+export const WithoutNotes = meta.story({
   args: { state: { status: 'available', release: { ...release, notes: '' } } }
-}
+})
 
-export const Downloading: Story = {
+export const Downloading = meta.story({
   args: {
     state: {
       status: 'downloading',
@@ -67,44 +64,44 @@ export const Downloading: Story = {
       progress: { downloaded: 23_500_000, total: 61_200_000 }
     }
   }
-}
+})
 
-export const DownloadingUnknownSize: Story = {
+export const DownloadingUnknownSize = meta.story({
   args: { state: { status: 'downloading', release, progress: { downloaded: 23_500_000 } } }
-}
+})
 
-export const AvailableOnWindows: Story = {
+export const AvailableOnWindows = meta.story({
   args: { state: { status: 'available', release }, installQuitsApp: true }
-}
+})
 
-export const DownloadFailed: Story = {
+export const DownloadFailed = meta.story({
   args: {
     state: { status: 'failed', step: 'download', release, error: 'connection reset' }
   }
-}
+})
 
-export const Installed: Story = {
+export const Installed = meta.story({
   args: { state: { status: 'installed', release } }
-}
+})
 
-export const Installing: Story = {
+export const Installing = meta.story({
   args: { state: { status: 'installing', release } }
-}
+})
 
-export const InstallFailed: Story = {
+export const InstallFailed = meta.story({
   args: {
     state: { status: 'failed', step: 'install', release, error: 'signature verification failed' }
   }
-}
+})
 
-export const Checking: Story = {
+export const Checking = meta.story({
   args: { state: { status: 'checking' } }
-}
+})
 
-export const UpToDate: Story = {
+export const UpToDate = meta.story({
   args: { state: { status: 'up-to-date' } }
-}
+})
 
-export const CheckFailed: Story = {
+export const CheckFailed = meta.story({
   args: { state: { status: 'failed', step: 'check', error: 'network unreachable' } }
-}
+})

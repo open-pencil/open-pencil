@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import {
@@ -8,6 +7,8 @@ import {
 } from '@/app/settings/preferences/store'
 import { usageStatsPrompt } from '@/app/telemetry'
 
+import preview from '#storybook/preview'
+
 import UsageStatsPrompt from './UsageStatsPrompt.vue'
 import UsageStatsQuestion from './UsageStatsQuestion.vue'
 
@@ -16,7 +17,7 @@ interface Args {
   source: 'welcome' | 'prompt'
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/Sharing/Usage Stats Question',
   component: UsageStatsQuestion,
   args: { consent: 'unset', source: 'welcome' },
@@ -28,29 +29,26 @@ const meta = {
     },
     template: '<div class="max-w-80"><UsageStatsQuestion :source="args.source" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Asking = meta.story()
 
-export const Asking: Story = {}
+export const Accepted = meta.story({ args: { consent: 'granted' } })
 
-export const Accepted: Story = { args: { consent: 'granted' } }
-
-export const Declined: Story = { args: { consent: 'denied' } }
+export const Declined = meta.story({ args: { consent: 'denied' } })
 
 /** Answering replaces the choices with the answer and where to change it. */
-export const Answering: Story = {
+export const Answering = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Share stats' }))
     await expect(canvas.getByRole('status')).toHaveTextContent('Thank you.')
     await expect(appPreferences.value.sharing.usageStats).toBe('granted')
   }
-}
+})
 
 /** The card shown once the first-run welcome closes, and on a later launch until answered. */
-export const Prompt: Story = {
+export const Prompt = meta.story({
   render: () => ({
     components: { UsageStatsPrompt },
     setup() {
@@ -60,4 +58,4 @@ export const Prompt: Story = {
     },
     template: '<UsageStatsPrompt />'
   })
-}
+})

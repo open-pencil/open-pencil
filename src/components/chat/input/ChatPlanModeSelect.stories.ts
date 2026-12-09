@@ -1,8 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import { provideChatChoices } from '@/app/ai/chat/document'
 import { createChatChoices } from '@/app/ai/chat/thinking'
+
+import preview from '#storybook/preview'
 
 import ChatPlanModeSelect from './ChatPlanModeSelect.vue'
 
@@ -11,7 +12,7 @@ const choices = createChatChoices()
 
 type Args = { width: string; planning: boolean }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Plan Mode Select',
   parameters: { layout: 'centered' },
   beforeEach: ({ args }) => {
@@ -30,13 +31,10 @@ const meta = {
         </div>
       </div>`
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** Build, the chat's own mode; choosing Plan has the next message plan instead. */
-export const Build: Story = {
+export const Build = meta.story({
   args: { width: '22rem', planning: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -46,9 +44,9 @@ export const Build: Story = {
     // The menu hides the rest of the page until it has closed.
     await expect(await canvas.findByRole('combobox', { name: 'Mode: Plan' })).toBeVisible()
   }
-}
+})
 
 /** A narrow composer: the mode folds to its icon, with its name in the tooltip. */
-export const Compact: Story = {
+export const Compact = meta.story({
   args: { width: '10rem', planning: true }
-}
+})

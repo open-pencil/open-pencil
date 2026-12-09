@@ -262,7 +262,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
         <!-- Shown while the AI works, below whatever it has sent so far. -->
         <div v-if="isThinking" data-test-id="chat-typing-indicator" class="flex gap-2">
           <div
-            class="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/20 text-3xs font-bold text-muted"
+            class="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/20 text-3xs font-bold text-surface"
           >
             AI
           </div>

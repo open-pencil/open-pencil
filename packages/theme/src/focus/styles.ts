@@ -11,7 +11,8 @@
  */
 export const focusStyles = {
   ring: 'focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-panel-focus',
+  // Forced-colors modes draw the outline in place of the ring; inset, it survives a clipping parent.
   ringInset:
-    'focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-panel-focus',
+    'focus-visible:outline-hidden focus-visible:-outline-offset-2 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-panel-focus',
   ringStrong: 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-panel-focus'
 } as const
