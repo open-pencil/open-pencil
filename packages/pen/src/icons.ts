@@ -10,6 +10,7 @@ import {
   instanceLayerSource,
   instanceMainComponent,
   overrideTarget,
+  pathStartsWith,
   populateInstanceChildren,
   recordInstanceOverride,
   swapInstanceComponent
@@ -152,9 +153,7 @@ function removeGlyphs(graph: SceneGraph, icon: SceneNode): void {
   if (!target) return
   const overrides = createInstanceOverrideState()
   forEachInstanceOverride(target.owner.instanceOverrides, (path, field, value) => {
-    const inside =
-      path.length > target.path.length &&
-      target.path.every((segment, index) => path[index] === segment)
+    const inside = path.length > target.path.length && pathStartsWith(path, target.path)
     if (!inside) setInstanceOverride(overrides, path, field, value)
   })
   graph.updateNode(target.owner.id, { instanceOverrides: overrides })

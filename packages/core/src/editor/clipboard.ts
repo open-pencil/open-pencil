@@ -60,15 +60,15 @@ type PasteOptions = {
   replaceSelection?: boolean
 }
 
-/**
- * A copy of the layer under the same parent, keeping its name as Figma does. A main component
- * outside a component set duplicates as an instance of itself.
- */
 /** A clipboard tree's layers, the root first. */
 function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
   return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
 }
 
+/**
+ * A copy of the layer under the same parent, keeping its name as Figma does. A main component
+ * outside a component set duplicates as an instance of itself.
+ */
 export function duplicateNode(
   ctx: Pick<EditorContext, 'graph'>,
   node: SceneNode,
