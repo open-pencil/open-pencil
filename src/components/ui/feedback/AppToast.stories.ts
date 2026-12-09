@@ -1,14 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ToastProvider, ToastViewport } from 'reka-ui'
 import { computed, ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 
+import preview from '#storybook/preview'
+
 import AppToast from './AppToast.vue'
 import { progressPercent, type ProgressAmount } from './progress'
 import type { ToastProps } from './toast'
 
-const meta = {
+const meta = preview.type<{ args: ToastProps }>().meta({
   title: 'Design System/Feedback/Toast',
   component: AppToast,
   // A toast only renders inside a provider, and the viewport is where it lands.
@@ -33,14 +34,11 @@ const meta = {
     setup: () => ({ args }),
     template: '<AppToast v-bind="args" />'
   })
-} satisfies Meta<ToastProps>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Default = meta.story()
 
-export const Default: Story = {}
-
-export const Warning: Story = {
+export const Warning = meta.story({
   args: {
     message: 'Storage workspace is offline. Changes are queued locally.',
     variant: 'warning',
@@ -49,9 +47,9 @@ export const Warning: Story = {
     copiedLabel: 'Copied',
     closeLabel: 'Close'
   }
-}
+})
 
-export const Error: Story = {
+export const Error = meta.story({
   args: {
     message: 'Could not save “shadow Figma kit (Community).fig”.',
     variant: 'error',
@@ -60,13 +58,13 @@ export const Error: Story = {
     copiedLabel: 'Copied',
     closeLabel: 'Close'
   }
-}
+})
 
-export const WithAction: Story = {
+export const WithAction = meta.story({
   args: { message: 'Design file moved to Trash.', actionLabel: 'Undo' }
-}
+})
 
-export const ErrorWithAction: Story = {
+export const ErrorWithAction = meta.story({
   args: {
     message: 'Your provider API key is invalid or expired. Replace it in Settings.',
     variant: 'error',
@@ -76,9 +74,9 @@ export const ErrorWithAction: Story = {
     copiedLabel: 'Copied',
     closeLabel: 'Close'
   }
-}
+})
 
-export const RepeatedMessage: Story = {
+export const RepeatedMessage = meta.story({
   args: {
     message: 'Lost connection to the collaboration room',
     variant: 'warning',
@@ -88,25 +86,25 @@ export const RepeatedMessage: Story = {
     copiedLabel: 'Copied',
     closeLabel: 'Close'
   }
-}
+})
 
-export const DownloadProgress: Story = {
+export const DownloadProgress = meta.story({
   args: {
     message: 'Downloading OpenPencil 0.15.2',
     progress: { value: 10_100_000, max: 24_000_000 },
     progressLabel: '42% · 9.6 MiB of 22.9 MiB'
   }
-}
+})
 
-export const DownloadProgressUnknownTotal: Story = {
+export const DownloadProgressUnknownTotal = meta.story({
   args: {
     message: 'Downloading OpenPencil 0.15.2',
     progress: { value: 4_400_000 },
     progressLabel: '4.2 MiB downloaded'
   }
-}
+})
 
-export const ProgressLifecycle: Story = {
+export const ProgressLifecycle = meta.story({
   render: () => ({
     components: { AppButton, AppToast },
     setup() {
@@ -170,4 +168,4 @@ export const ProgressLifecycle: Story = {
       />
     `
   })
-}
+})

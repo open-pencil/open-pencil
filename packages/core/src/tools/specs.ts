@@ -27,8 +27,8 @@ export const createSpec = defineTool({
   // Placement first and Markdown last, as models write them, so a streamed spec draws in place.
   input: v.strictObject({
     parent: v.optional(v.pipe(v.string(), v.description('Parent ID; the current page if omitted'))),
-    x: v.optional(layoutPosition('X in the parent')),
-    y: v.optional(layoutPosition('Y in the parent')),
+    x: v.optional(layoutPosition('X in the parent; right of its content if omitted')),
+    y: v.optional(layoutPosition('Y in the parent; level with its content if omitted')),
     width: v.optional(layoutLength('Width; 720 if omitted')),
     markdown: markdownSchema
   }),

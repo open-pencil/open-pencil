@@ -1,17 +1,14 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import AppBanner from './AppBanner.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Feedback/Banner',
   component: AppBanner,
   parameters: { layout: 'fullscreen' }
-} satisfies Meta<typeof AppBanner>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Dismissible: Story = {
+export const Dismissible = meta.story({
   render: () => ({
     components: { AppBanner },
     template: `
@@ -21,9 +18,9 @@ export const Dismissible: Story = {
       </AppBanner>
     `
   })
-}
+})
 
-export const WithAction: Story = {
+export const WithAction = meta.story({
   render: () => ({
     components: { AppBanner },
     template: `
@@ -33,11 +30,11 @@ export const WithAction: Story = {
       </AppBanner>
     `
   })
-}
+})
 
-export const Persistent: Story = {
+export const Persistent = meta.story({
   render: () => ({
     components: { AppBanner },
     template: `<AppBanner>This banner cannot be dismissed.</AppBanner>`
   })
-}
+})

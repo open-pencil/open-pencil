@@ -59,6 +59,8 @@ export interface ExportArgs {
   assets: string
   fonts?: string
   framework: string
+  csf: string
+  preview?: string
   'design-images': boolean
   watch?: boolean
   'font-policy': string
@@ -322,6 +324,17 @@ export default defineCommand({
       type: 'string',
       description: 'Storybook framework: react, vue, or html (default: react)',
       default: 'react'
+    },
+    csf: {
+      type: 'string',
+      description:
+        "Storybook story format: 3, or 4 for type-safe stories from the project's definePreview(), React and Vue only (default: 3)",
+      default: '3'
+    },
+    preview: {
+      type: 'string',
+      description:
+        "Storybook CSF 4: the import stories take the project's preview from (default: #.storybook/preview)"
     },
     'design-images': {
       type: 'boolean',

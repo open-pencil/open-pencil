@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { computed, ref } from 'vue'
 
 import { panelFieldBase } from '@open-pencil/theme'
 
 import { BindingTrigger } from '@/components/ui/binding'
+
+import preview from '#storybook/preview'
 
 import AppSelectContent from './AppSelectContent.vue'
 import AppSelectItem from './AppSelectItem.vue'
@@ -13,7 +14,7 @@ import SelectFieldTrigger from './SelectFieldTrigger.vue'
 
 const LABEL = 'Width'
 
-const meta = {
+const meta = preview.type<{ args: { initial: 'FIXED' | 'HUG' | 'FILL' } }>().meta({
   title: 'Design System/Selection/Field Trigger',
   args: { initial: 'FIXED' },
   render: (args) => ({
@@ -47,19 +48,16 @@ const meta = {
         </div>
       </div>`
   })
-} satisfies Meta<{ initial: 'FIXED' | 'HUG' | 'FILL' }>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** A fixed size: the chevron alone, on the variable button's rhythm. */
-export const Bare: Story = {}
+export const Bare = meta.story()
 
 /** A hugging size names its mode beside the chevron. */
-export const Labelled: Story = { args: { initial: 'HUG' } }
+export const Labelled = meta.story({ args: { initial: 'HUG' } })
 
 /** Choosing a mode from the list shows it on the trigger. */
-export const ChooseMode: Story = {
+export const ChooseMode = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('combobox', { name: LABEL })
@@ -67,4 +65,4 @@ export const ChooseMode: Story = {
     await userEvent.click(await within(document.body).findByRole('option', { name: 'Fill' }))
     await expect(trigger).toHaveTextContent('Fill')
   }
-}
+})

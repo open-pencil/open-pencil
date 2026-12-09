@@ -162,6 +162,7 @@ const metadata = (document: CloudDocumentRow) =>
     <div
       v-if="state === 'loading'"
       class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]"
+      role="status"
       :aria-label="t.homeLoadingFiles"
     >
       <div v-for="index in 4" :key="index" class="min-w-0 animate-pulse motion-reduce:animate-none">
