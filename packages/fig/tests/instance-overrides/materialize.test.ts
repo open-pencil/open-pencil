@@ -184,3 +184,93 @@ test('a layer keeps as its saved layout only the bounds its instance saved for i
   const layouts = graph.getChildren(root.id).map((layer) => layer.derivedLayout)
   expect(layouts).toEqual([{ width: 30, height: 20 }, { x: 50, y: 10 }, null])
 })
+
+test('a swapped layer sized by its owner keeps no saved layout from the record it replaces', () => {
+  const changes = [
+    { guid: guid(1), type: 'SYMBOL', size: { x: 60, y: 60 } },
+    { guid: guid(2), type: 'SYMBOL', size: { x: 64, y: 64 } },
+    { guid: guid(3), type: 'SYMBOL', size: { x: 64, y: 64 } },
+    {
+      guid: guid(4),
+      type: 'INSTANCE',
+      parentIndex: { guid: guid(3), position: '!' },
+      symbolData: { symbolID: guid(1) },
+      size: { x: 60, y: 60 },
+      transform: { m00: 1, m01: 0, m02: 2, m10: 0, m11: 1, m12: 2 }
+    },
+    {
+      guid: guid(5),
+      type: 'INSTANCE',
+      size: { x: 64, y: 64 },
+      symbolData: {
+        symbolID: guid(3),
+        symbolOverrides: [
+          { guidPath: { guids: [guid(4)] }, overriddenSymbolID: guid(2), size: { x: 64, y: 64 } }
+        ]
+      }
+    }
+  ] as NodeChange[]
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const components = new Map(
+    ['1:1', '1:2', '1:3'].map((id) => [id, graph.createNode('COMPONENT', page.id).id])
+  )
+  const occurrence = interpretInstance(changes, '1:5', { derivedBounds: true })
+  const { root } = materializeInstance(graph, page.id, occurrence, components)
+  const swapped = expectDefined(graph.getChildren(root.id)[0])
+  expect({ width: swapped.width, layout: swapped.derivedLayout }).toEqual({
+    width: 64,
+    layout: null
+  })
+})
+
+test('a text sized by its owner keeps no saved size from the text data it replaces', () => {
+  const changes = [
+    { guid: guid(1), type: 'SYMBOL', size: { x: 60, y: 20 } },
+    {
+      guid: guid(2),
+      type: 'TEXT',
+      parentIndex: { guid: guid(1), position: '!' },
+      size: { x: 60, y: 20 },
+      textData: { characters: 'abc' },
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+    },
+    { guid: guid(3), type: 'SYMBOL', size: { x: 200, y: 20 } },
+    {
+      guid: guid(4),
+      type: 'INSTANCE',
+      parentIndex: { guid: guid(3), position: '!' },
+      symbolData: { symbolID: guid(1) },
+      size: { x: 60, y: 20 },
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+      derivedSymbolData: [
+        {
+          guidPath: { guids: [guid(2)] },
+          size: { x: 60, y: 20 },
+          derivedTextData: { layoutSize: { x: 60, y: 20 } }
+        }
+      ]
+    },
+    {
+      guid: guid(5),
+      type: 'INSTANCE',
+      size: { x: 200, y: 20 },
+      symbolData: {
+        symbolID: guid(3),
+        symbolOverrides: [{ guidPath: { guids: [guid(4), guid(2)] }, size: { x: 100, y: 20 } }]
+      }
+    }
+  ] as NodeChange[]
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const components = new Map(
+    ['1:1', '1:3'].map((id) => [id, graph.createNode('COMPONENT', page.id).id])
+  )
+  const occurrence = interpretInstance(changes, '1:5', { derivedBounds: true })
+  materializeInstance(graph, page.id, occurrence, components)
+  const text = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'TEXT'))
+  expect({ width: text.width, saved: text.derivedLayout?.width }).toEqual({
+    width: 100,
+    saved: undefined
+  })
+})
