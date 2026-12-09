@@ -70,7 +70,7 @@ export {
 } from './addressing'
 export { adoptCopies, lineageOverrides, ownOverrides } from './adopt'
 export { copyLayerTrees } from './copy-trees'
-export { keptOverridesStamp, moveKeptOverrides, renameKeptOverrides } from './kept-overrides'
+export { renameKeptOverrides } from './kept-overrides'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
 export {
   copyLayerId,

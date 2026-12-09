@@ -157,7 +157,8 @@ export function createEditor(options?: EditorOptions) {
     getRenderers: () => _renderers,
     scheduleComponentSync,
     requestRender,
-    emitEditorEvent
+    emitEditorEvent,
+    history: undo
   })
 
   if (!skipInitialGraphSetup) {
@@ -370,8 +371,7 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
-    // on drawing.
+    // Presentations, build previews, playing timelines, and previews would go on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()
