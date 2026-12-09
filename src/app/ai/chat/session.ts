@@ -8,6 +8,7 @@ import type { AIProviderID } from '@open-pencil/core/constants'
 import { randomHex } from '@open-pencil/std/random'
 
 import { agentOwnChoices, type AgentChoices } from '@/app/ai/agents/acp/options'
+import type { AgentTurnUsage } from '@/app/ai/agents/acp/usage'
 import type { HarnessAuth } from '@/app/ai/agents/pi/process'
 import { readPiAccount } from '@/app/ai/agents/pi/settings'
 import { agentWorkspace } from '@/app/ai/agents/setup/native'
@@ -15,6 +16,7 @@ import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readine
 import { noteReplyEnded } from '@/app/ai/chat/attention'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
 import { notifyReplyEnded } from '@/app/ai/chat/notifications'
+import { writeApprovedPlan } from '@/app/ai/chat/plan/agent'
 import type { ChatQueue } from '@/app/ai/chat/queue'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { ChatChoices } from '@/app/ai/chat/thinking'
@@ -31,7 +33,7 @@ import { forgetAgentChat, linkAgentChat } from '@/app/ai/reply/run'
 import { settleMessage } from '@/app/ai/reply/settle'
 import { harnessSkills } from '@/app/ai/skills/harness'
 import { currentRun } from '@/app/ai/tools'
-import { ACPChatTransport, type AgentTurnUsage } from '@/app/ai/transports/acp'
+import { ACPChatTransport } from '@/app/ai/transports/acp'
 import { HarnessChatTransport } from '@/app/ai/transports/pi'
 import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
 import { restAgents } from '@/app/automation/agents'
@@ -125,10 +127,12 @@ export async function createACPTransport(
         defaults
       }
     },
-    // Approving a plan can move the agent off Plan mode; the chat follows while it runs that profile.
-    onAgentChoices: (moved) => {
+    // Approving a plan can move the agent off Plan mode; the chat follows while it runs that
+    // profile, and the plan the person approved stays on the canvas, beside what it is about.
+    onAgentChoices: (moved, plan) => {
       if (choices && designModelProfile.value?.id === choices.profileId)
         choices.state.chooseAgentOptions(moved)
+      if (plan && store) void writeApprovedPlan(store, plan)
     }
   })
 }
@@ -352,6 +356,7 @@ export function createChatSessionManager({
       minReasoningEffort: runtime.minReasoningEffort,
       maxOutputTokens: runtime.role.profile.maxOutputTokens,
       thinkingLevel: () => choices.chatThinkingLevel.value,
+      planMode: () => choices.planMode.value,
       onError: captureProviderError,
       diagnosticContext,
       recorder: runRecorder,

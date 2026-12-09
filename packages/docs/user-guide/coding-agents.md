@@ -40,6 +40,8 @@ In an agent's settings:
 
 The menu next to the send button changes the model, thinking level, and mode for the chat you're in, from the next message.
 
+When you approve a plan an agent made in Plan mode, OpenPencil keeps the plan as a spec beside the page's content, as the built-in AI's [Plan mode](/user-guide/ai-chat#plan-first) does.
+
 ## Claude Code
 
 ```sh

@@ -2,8 +2,7 @@ import {
   methods,
   PROTOCOL_VERSION,
   type SessionNotification,
-  type SessionUpdate,
-  type Usage
+  type SessionUpdate
 } from '@agentclientprotocol/sdk/unstable'
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
 import { isEmptyObject } from 'es-toolkit'
@@ -32,6 +31,7 @@ import {
   type SessionChoices
 } from '@/app/ai/agents/acp/options'
 import { permissionNotifier } from '@/app/ai/agents/acp/permission'
+import { leavesPlanMode, proposedPlan, type AgentPlan } from '@/app/ai/agents/acp/plan'
 import {
   AgentSessionResumeError,
   AgentSessionRetryError,
@@ -44,6 +44,7 @@ import {
 import { noteSubagents } from '@/app/ai/agents/acp/subagents'
 import { linkOwnTools, stopWhenLinked, toolsUnreachableError } from '@/app/ai/agents/acp/tools'
 import { createSubagentTranscripts } from '@/app/ai/agents/acp/transcripts'
+import { agentTurnUsage, type AgentTurnUsage } from '@/app/ai/agents/acp/usage'
 import type { AgentChild } from '@/app/ai/agents/process'
 import { agentAccounts } from '@/app/ai/agents/setup/accounts'
 import { AgentNotInstalledError } from '@/app/ai/agents/setup/readiness'
@@ -97,32 +98,8 @@ interface ACPSession {
   choices: SessionChoices
   /** Whether the agent continued a saved session, which already holds the instructions. */
   resumed: boolean
-}
-
-/** One agent turn's tokens, as an ACP agent reports them with its answer to the prompt. */
-export interface AgentTurnUsage {
-  model: string | null
-  /** All input tokens, cached ones included, as the AI SDK counts a provider model's input. */
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number | null
-  cacheWriteTokens: number | null
-}
-
-/**
- * The agents report fresh input apart from cache reads and writes; the chat's other models count
- * all of it as input, with the cached part broken out.
- */
-export function agentTurnUsage(usage: Usage, model: string | null): AgentTurnUsage {
-  const cacheReadTokens = usage.cachedReadTokens ?? null
-  const cacheWriteTokens = usage.cachedWriteTokens ?? null
-  return {
-    model,
-    inputTokens: usage.inputTokens + (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0),
-    outputTokens: usage.outputTokens,
-    cacheReadTokens,
-    cacheWriteTokens
-  }
+  /** The plan the agent last put to the person, until it leaves Plan mode to carry it out. */
+  plan?: AgentPlan
 }
 
 const usageMetaSchema = v.object({ '_claude/model': v.string() })
@@ -168,7 +145,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private model: string
   private choices: () => AgentChoices
   private onChoices: ((choices: AgentModelChoices | null) => void) | null
-  private onAgentChoices: ((choices: AgentChoices) => void) | null
+  private onAgentChoices: ((choices: AgentChoices, plan?: AgentPlan) => void) | null
   /** Ends the permission requests of the turn now running, which a stopped turn leaves behind. */
   private startTimeoutMs: number | undefined
 
@@ -200,8 +177,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     choices?: () => AgentChoices
     /** Told what the session offers to choose whenever it changes, and null once it ends. */
     onChoices?: (choices: AgentModelChoices | null) => void
-    /** Told the values the agent moved to on its own, as approving a plan leaves Plan mode. */
-    onAgentChoices?: (choices: AgentChoices) => void
+    /**
+     * Told the values the agent moved to on its own, as approving a plan leaves Plan mode, and
+     * then the plan the person approved.
+     */
+    onAgentChoices?: (choices: AgentChoices, plan?: AgentPlan) => void
     startup?: ACPStartup
     startTimeoutMs?: number
   }) {
@@ -376,9 +356,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   /** Records the session's choices for the composer, and tells the chat what the agent moved. */
   private noteChoices(session: ACPSession, choices: SessionChoices): void {
     const moved = choicesMoved(session.choices, choices)
+    const approved = leavesPlanMode(this.agentDef.id, session.choices, moved) ? session.plan : null
+    if (approved) session.plan = undefined
     session.choices = choices
     this.onChoices?.(shownChoices(choices))
-    if (!isEmptyObject(moved)) this.onAgentChoices?.(moved)
+    if (!isEmptyObject(moved)) this.onAgentChoices?.(moved, approved ?? undefined)
   }
 
   /**
@@ -488,6 +470,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
             const meta = v.safeParse(usageMetaSchema, update._meta)
             if (meta.success && sessionRef) sessionRef.model = meta.output['_claude/model']
           }
+          const plan = proposedPlan(update)
+          if (plan && sessionRef) sessionRef.plan = plan
           if (update.sessionUpdate === 'available_commands_update') {
             setAgentCommands(agentId, update.availableCommands)
           }

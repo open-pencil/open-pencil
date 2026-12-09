@@ -17,6 +17,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices, AgentModelChoices } from '@/app/ai/agents/acp/options'
+import type { AgentPlan } from '@/app/ai/agents/acp/plan'
 import { ACPChatTransport, type ACPStartup } from '@/app/ai/transports/acp'
 
 import { agentPipes } from './fake-acp-agent'
@@ -265,6 +266,8 @@ export function transport(
   const offered: (AgentModelChoices | null)[] = []
   /** The values the agent moved to on its own, each time it did. */
   const agentChose: AgentChoices[] = []
+  /** The plans the person approved, each time the agent left Plan mode after putting one. */
+  const approvedPlans: AgentPlan[] = []
   const agentErrors: unknown[] = []
   const created = new ACPChatTransport({
     agentDef: options.agentDef ?? resuming,
@@ -274,10 +277,13 @@ export function transport(
     model: options.model,
     choices: options.choices,
     onChoices: (reported) => offered.push(reported),
-    onAgentChoices: (moved) => agentChose.push(moved),
+    onAgentChoices: (moved, plan) => {
+      agentChose.push(moved)
+      if (plan) approvedPlans.push(plan)
+    },
     startTimeoutMs: options.startTimeoutMs ?? 1_000,
     onSession: (id) => sessions.push(id),
     onAgentError: (error) => agentErrors.push(error)
   })
-  return { transport: created, sessions, agentErrors, offered, agentChose }
+  return { transport: created, sessions, agentErrors, offered, agentChose, approvedPlans }
 }

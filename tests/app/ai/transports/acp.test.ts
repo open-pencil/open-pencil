@@ -433,6 +433,34 @@ test('the chat hears of a mode the agent left on its own, but not of one it aske
   await chat.destroy()
 })
 
+test('the plan the person approved goes with the mode the agent left Plan for', async () => {
+  const left = [SANDBOX_OPTION, collaborationOption('default')]
+  const agents = fakeAgents({
+    configOptions: MODE_OPTIONS,
+    updates: [
+      {
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'exit-plan',
+          title: 'Ready to code?',
+          rawInput: { plan: '# Plan\n\n1. Step' }
+        }
+      },
+      { update: { sessionUpdate: 'config_option_update', configOptions: left } }
+    ]
+  })
+  let choices: AgentChoices = {}
+  const { transport: chat, approvedPlans } = transport(agents, {
+    agentDef: codex,
+    choices: () => choices
+  })
+  await send(chat, 'first')
+  choices = { collaboration_mode: 'plan' }
+  await send(chat, 'second', later)
+  expect(approvedPlans).toEqual([{ toolCallId: 'exit-plan', markdown: '# Plan\n\n1. Step' }])
+  await chat.destroy()
+})
+
 test('an option change the reply stopped waiting for is asked again once the chat names another', async () => {
   const agents = fakeAgents({ configOptions: [EFFORT_OPTION], choicesWait: true })
   let effort = ''
