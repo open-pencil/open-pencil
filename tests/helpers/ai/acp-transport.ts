@@ -33,6 +33,8 @@ export const codex = expectDefined(
   'Codex agent'
 )
 
+type TurnUpdates = { session?: string; update: SessionUpdate }[]
+
 export interface FakeAgentOptions {
   /** False for an agent that runs but never answers a new session. */
   answersSessions?: boolean
@@ -53,9 +55,9 @@ export interface FakeAgentOptions {
   lookupWaits?: boolean
   /**
    * What the agent reports while it takes a turn, after its command list: in the turn's session,
-   * or in a subagent's session `session`.
+   * or in a subagent's session `session`. A function gives each turn its own, by its number from 1.
    */
-  updates?: { session?: string; update: SessionUpdate }[]
+  updates?: TurnUpdates | ((turn: number) => TurnUpdates)
   /** What the agent offers for choosing its model; none when absent. */
   configOptions?: SessionConfigOption[]
   /** Options the agent reports on its own while OpenPencil's tools connect. */
@@ -149,7 +151,8 @@ export function fakeAgents({
           client.notify(methods.client.session.update, { sessionId: session, update })
         await report({ sessionUpdate: 'available_commands_update', availableCommands: [] })
         if (turn === 'refused') throw new Error('The prompt never reached the model')
-        for (const { session, update } of updates) await report(update, session)
+        const turnUpdates = typeof updates === 'function' ? updates(prompts.length) : updates
+        for (const { session, update } of turnUpdates) await report(update, session)
         if (turn === 'cut-off') {
           await report({
             sessionUpdate: 'agent_message_chunk',

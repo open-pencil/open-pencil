@@ -461,6 +461,32 @@ test('the plan the person approved goes with the mode the agent left Plan for', 
   await chat.destroy()
 })
 
+test('a plan the agent put in one turn is not the one approved in the next', async () => {
+  const left = [SANDBOX_OPTION, collaborationOption('default')]
+  const proposal: SessionUpdate = {
+    sessionUpdate: 'tool_call',
+    toolCallId: 'first-plan',
+    title: 'Ready to code?',
+    rawInput: { plan: '# First plan' }
+  }
+  const agents = fakeAgents({
+    configOptions: MODE_OPTIONS,
+    // The first turn ends with its plan unanswered; the second leaves Plan mode with no new plan.
+    updates: (turn) =>
+      turn === 1
+        ? [{ update: proposal }]
+        : [{ update: { sessionUpdate: 'config_option_update', configOptions: left } }]
+  })
+  const { transport: chat, approvedPlans } = transport(agents, {
+    agentDef: codex,
+    choices: () => ({ collaboration_mode: 'plan' })
+  })
+  await send(chat, 'first')
+  await send(chat, 'second', later)
+  expect(approvedPlans).toEqual([])
+  await chat.destroy()
+})
+
 test('an option change the reply stopped waiting for is asked again once the chat names another', async () => {
   const agents = fakeAgents({ configOptions: [EFFORT_OPTION], choicesWait: true })
   let effort = ''

@@ -132,7 +132,7 @@ export async function createACPTransport(
     onAgentChoices: (moved, plan) => {
       if (choices && designModelProfile.value?.id === choices.profileId)
         choices.state.chooseAgentOptions(moved)
-      if (plan && store) void writeApprovedPlan(store, plan)
+      return plan && store ? writeApprovedPlan(store, plan) : undefined
     }
   })
 }
