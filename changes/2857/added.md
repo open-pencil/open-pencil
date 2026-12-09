@@ -1,0 +1,1 @@
+- Desktop MCP settings let you turn off file approval prompts for the configured MCP folder.
