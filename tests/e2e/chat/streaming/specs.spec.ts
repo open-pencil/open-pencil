@@ -1,3 +1,4 @@
+import { CanvasHelper } from '#tests/helpers/canvas'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
 import { expect, test } from '#tests/helpers/chat/fixture'
 import { documentState, previewKey, setupCanvas } from '#tests/helpers/chat/render-preview'
@@ -96,6 +97,12 @@ test('draws a <Spec> written in render JSX as its Markdown streams', async ({
     await stream.evaluate((s) => s.advance())
     await expect.poll(() => previewKey(chat.page)).not.toBe('')
     expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
+    // The Markdown written so far, bold closed: the canvas draws it, not only a preview entry.
+    const canvas = new CanvasHelper(chat.page)
+    await canvas.waitForRender()
+    expect(await canvas.screenshotCanvasRegion(640, 400)).toMatchSnapshot(
+      'spec-streaming-partial.png'
+    )
 
     const first = await previewKey(chat.page)
     await stream.evaluate((s) => s.advance())

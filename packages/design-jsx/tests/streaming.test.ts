@@ -190,6 +190,17 @@ describe('streaming a Spec', () => {
     expect(spec('<Spec markdown="Words &amp; more &am')?.markdown).toBe('Words & more ')
   })
 
+  it('reads no words of an unfinished attribute string as props of their own', () => {
+    expect(preview('<Spec x={1} markdown="Write markdown').tree?.props).toEqual({
+      x: 1,
+      markdown: 'Write markdown'
+    })
+    expect(preview('<Spec x={1} markdown="Write markdown" />').tree?.props).toEqual({
+      x: 1,
+      markdown: 'Write markdown'
+    })
+  })
+
   it('reads an escape only once it ends', () => {
     expect(spec('<Spec markdown={"Line\\')?.markdown).toBe('Line')
     expect(spec('<Spec markdown={"Smile \\u{1F6')?.markdown).toBe('Smile ')

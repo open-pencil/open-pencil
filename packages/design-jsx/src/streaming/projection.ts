@@ -45,25 +45,37 @@ function children(node: SyntaxNode): SyntaxNode[] {
   return result
 }
 
+/** Whether a JS string's text, from after its opening quote, has reached its closing quote. */
+function closesString(text: string, quote: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === '\\') index++
+    else if (text[index] === quote) return true
+  }
+  return false
+}
+
 /**
- * What a string still being written holds so far: `tail` follows `prop=` at the end of the
- * source, as an attribute string or a JS string in braces. Null for anything else, such as a
- * template literal, which a finished element does not read either.
+ * The string `tail` begins, which follows `prop=` at the end of the source, as an attribute
+ * string or a JS string in braces: closed once it has ended, which the finished attribute
+ * holds, or what it holds so far. Null for anything else, such as a template literal, which a
+ * finished element does not read either.
  */
-function streamedString(tail: string): string | null {
+function streamedString(tail: string): { closed: true } | { written: string } | null {
   if (tail.startsWith('"')) {
+    if (tail.includes('"', 1)) return { closed: true }
     // Don't flash a partial entity as literal text.
     const written = tail.slice(1).replace(/&(?:#x?[\da-f]*|[a-z]*)$/i, '')
-    return decodeHTML(written.replace(/\r\n|[\r\n\t]/g, ' '))
+    return { written: decodeHTML(written.replace(/\r\n|[\r\n\t]/g, ' ')) }
   }
   const quoted = /^\{\s*(["'])/.exec(tail)
   const quote = quoted?.[1]
   if (!quoted || !quote) return null
   const written = tail.slice(quoted[0].length)
+  if (closesString(written, quote)) return { closed: true }
   // An escape cut mid-way reads only once it ends, so drop what it has written so far.
   for (let cut = 0; cut <= Math.min(MAX_PARTIAL_ESCAPE, written.length); cut++) {
     const literal = readLiteral(quote + written.slice(0, written.length - cut) + quote)
-    if (typeof literal?.value === 'string') return literal.value
+    if (typeof literal?.value === 'string') return { written: literal.value }
   }
   return null
 }
@@ -109,9 +121,11 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     return value
   }
 
-  function attributes(opening: SyntaxNode): Record<string, unknown> | null {
+  /** The opening tag's props, from the attributes that begin before `end` when it is given. */
+  function attributes(opening: SyntaxNode, end = opening.to): Record<string, unknown> | null {
     const props: Record<string, unknown> = {}
     for (const attribute of children(opening)) {
+      if (attribute.from >= end) break
       if (attribute.name === 'JSXSpreadAttribute') {
         // A spread can change any prop, so don't guess the element's appearance.
         defer(attribute, 'unsupported')
@@ -194,26 +208,31 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const type = tagName ? ELEMENT_TYPES.get(raw(tagName)) : undefined
     const prop = type ? STREAMED_PROPS.get(type) : undefined
     if (!type || !prop || opening.to !== source.length) return null
-    const props = attributes(opening)
-    if (!props) return null
-    if (!Object.hasOwn(props, prop)) {
-      // The prop's own attribute: its key is in the tree even while its value is unfinished.
-      const key = children(opening).find(
-        (attribute) =>
-          attribute.name === 'JSXAttribute' &&
-          attribute.firstChild?.name === 'JSXIdentifier' &&
-          raw(attribute.firstChild) === prop
-      )?.firstChild
-      const tail = key ? source.slice(key.to).replace(/^\s*=\s*/, '') : null
-      const value = tail === null ? null : streamedString(tail)
-      if (value === null) return null
-      Object.defineProperty(props, prop, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+    // The prop's own attribute: its key is in the tree even while its value is unfinished.
+    const key = children(opening).find(
+      (attribute) =>
+        attribute.name === 'JSXAttribute' &&
+        attribute.firstChild?.name === 'JSXIdentifier' &&
+        raw(attribute.firstChild) === prop
+    )?.firstChild
+    if (!key) return null
+    const value = streamedString(source.slice(key.to).replace(/^\s*=\s*/, ''))
+    if (value === null) return null
+    if ('closed' in value) {
+      const props = attributes(opening)
+      return props && typeof props[prop] === 'string'
+        ? { type, props, children: [], sourceStart: node.from, streaming: prop }
+        : null
     }
+    // What follows the key is the unfinished string, which recovery may read as other props.
+    const props = attributes(opening, key.from)
+    if (!props) return null
+    Object.defineProperty(props, prop, {
+      value: value.written,
+      enumerable: true,
+      configurable: true,
+      writable: true
+    })
     return { type, props, children: [], sourceStart: node.from, streaming: prop }
   }
 
