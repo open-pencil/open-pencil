@@ -18,8 +18,7 @@ import {
   tabCount
 } from '@/app/tabs'
 
-import { useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
-import { settleFileOpen } from '#tests/helpers/tabs/open'
+import { settle, useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
 
 useAutomationHandlerGlobals()
 
@@ -64,13 +63,11 @@ describe('restoring a recovery copy', () => {
       documentName: 'Untitled',
       figBytes: new Uint8Array([1])
     })
-    await settleFileOpen(restoreRecoverySnapshot('draft'))
+    await settle(restoreRecoverySnapshot('draft'))
     const draft = getActiveStore()
     const count = tabCount()
 
-    await settleFileOpen(
-      openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/after-draft.fig' })
-    )
+    await settle(openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/after-draft.fig' }))
 
     expect(tabCount()).toBe(count + 1)
     expect(getActiveStore() === draft).toBe(false)
@@ -104,7 +101,7 @@ describe('restoring a recovery copy', () => {
     const file = fileHandle('design.fig', () => 1000)
     await leaveCopyOf(file, 1000)
 
-    await settleFileOpen(restoreRecoverySnapshot('draft'))
+    await settle(restoreRecoverySnapshot('draft'))
     const draft = getActiveStore()
     const count = tabCount()
 
@@ -116,7 +113,7 @@ describe('restoring a recovery copy', () => {
     expect(toast.toasts.value).toEqual([])
 
     // The file opened again is the restored tab.
-    await settleFileOpen(openFileInNewTab(new File([], 'design.fig'), { handle: file }))
+    await settle(openFileInNewTab(new File([], 'design.fig'), { handle: file }))
     expect(tabCount()).toBe(count)
     expect(getActiveStore()).toBe(draft)
     await closeTab(expectDefined(getTabsSnapshot().at(-1), 'draft tab').id, 'discard')
@@ -127,7 +124,7 @@ describe('restoring a recovery copy', () => {
     const file = fileHandle('design.fig', () => 2000)
     await leaveCopyOf(file, 1000)
 
-    await settleFileOpen(restoreRecoverySnapshot('draft'))
+    await settle(restoreRecoverySnapshot('draft'))
 
     expect(getActiveStore().getSourceIdentity().handle).toBe(file)
     expect(getActiveStore().hasUnsavedChanges()).toBe(true)
@@ -142,7 +139,7 @@ describe('restoring a recovery copy', () => {
     })
     await leaveCopyOf(gone, 1000)
 
-    await settleFileOpen(restoreRecoverySnapshot('draft'))
+    await settle(restoreRecoverySnapshot('draft'))
 
     expect(getActiveStore().getSourceIdentity()).toEqual({ handle: null, path: null })
     expect(getActiveStore().hasUnsavedChanges()).toBe(true)

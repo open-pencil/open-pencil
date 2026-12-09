@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import { resetRecoveryStoreForTests } from '@/app/document/recovery/store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import * as storageSync from '@/app/storage/sync/persist'
 
 let store: EditorStore
 
@@ -52,6 +54,30 @@ describe('recovery of a document opened from a file', () => {
     expect((await recovery.list()).map((copy) => copy.source)).toEqual([
       { path: null, handle: file, modified: 1 }
     ])
+  })
+
+  test('keeps naming the file while a save elsewhere has not succeeded', async () => {
+    const file = fileHandle()
+    const recovery = await editFileDocument(false, file)
+    const reached = createDeferred<undefined>()
+    const upload = createDeferred<never>()
+    const persist = vi.spyOn(storageSync, 'persistStorageCanvasLocally').mockImplementation(() => {
+      reached.resolve(undefined)
+      return upload.promise
+    })
+    const sources = async () => (await recovery.list()).map((copy) => copy.source)
+    try {
+      const toStorage = store.saveFigFileToStorage({ providerId: 'cloud', containerId: 'team' })
+      await reached.promise
+      store.markDocumentChanged()
+      await store.persistRecoveryNow()
+      expect(await sources()).toEqual([{ path: null, handle: file, modified: 1 }])
+      upload.reject(new Error('The upload failed'))
+      await expect(toStorage).rejects.toThrow('The upload failed')
+    } finally {
+      persist.mockRestore()
+    }
+    expect(await sources()).toEqual([{ path: null, handle: file, modified: 1 }])
   })
 
   test('leaves the edits to autosave while it is on', async () => {

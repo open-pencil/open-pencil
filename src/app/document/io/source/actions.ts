@@ -20,7 +20,7 @@ import { createSaveActions } from '@/app/document/io/save/actions'
 import { readFileModified } from '@/app/document/io/source/modified'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
-import { createDocumentRecovery } from '@/app/document/recovery'
+import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
 import { createRecoveryCover } from '@/app/document/recovery/cover'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { storageLocationOf } from '@/app/integrations/storage/location'
@@ -77,6 +77,16 @@ export function createDocumentSourceActions({
   function sourceFile() {
     return { path: isTauri() ? getFilePath() : null, handle: getFileHandle() }
   }
+
+  /** The file a recovery copy names. */
+  function recoverySource(): RecoverySource | null {
+    const { path, handle } = sourceFile()
+    return path || handle ? { path, handle, modified: getSourceModified() } : null
+  }
+
+  // While a save goes to a new target, a recovery copy keeps naming the file the document had:
+  // until the write succeeds, the new one is not where the document is.
+  let committedSource: RecoverySource | null | undefined
 
   // Each reading of the file's time replaces the one before; a time given outright, as a
   // restored copy's, replaces one still being read.
@@ -163,10 +173,7 @@ export function createDocumentSourceActions({
       return renderer ? drawHomeCardCover(editor, renderer) : null
     }),
     autosaves: () => hasWritableSource() && state.autosaveEnabled,
-    source: () => {
-      const { path, handle } = sourceFile()
-      return path || handle ? { path, handle, modified: getSourceModified() } : null
-    }
+    source: () => (committedSource === undefined ? recoverySource() : committedSource)
   })
 
   const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
@@ -331,6 +338,7 @@ export function createDocumentSourceActions({
   async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
+    committedSource = recoverySource()
     const previous = { ...currentTarget(), documentName: state.documentName }
     planTarget()
     const planned = currentTarget()
@@ -362,6 +370,7 @@ export function createDocumentSourceActions({
       throw error
     } finally {
       retargeting = false
+      committedSource = undefined
     }
   }
 
@@ -431,7 +440,8 @@ export function createDocumentSourceActions({
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,
     /** Notes the file's time once the document is read from it again. */
-    noteSourceRead: () => void noteSourceModified(),
+    /** Notes the file's time the document was read at: `modified` when it was read beforehand. */
+    noteSourceRead: (modified?: number | null) => void noteSourceModified(modified),
     markDocumentChanged: changes.markChanged,
     adoptChanges: changes.adopt,
     getStorageBinding,

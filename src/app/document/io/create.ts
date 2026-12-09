@@ -33,9 +33,9 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
-    markDocumentSaved: () => {
+    markDocumentSaved: (modified) => {
       sourceActions.markDocumentSaved()
-      sourceActions.noteSourceRead()
+      sourceActions.noteSourceRead(modified)
     },
     preparationController
   })

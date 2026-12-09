@@ -28,8 +28,11 @@ import {
 } from '@/app/tabs'
 import { fileIdentitiesMatch, findTabByFileIdentity } from '@/app/tabs/open/identity'
 
-import { useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
-import { acknowledgePresentation, settleFileOpen } from '#tests/helpers/tabs/open'
+import {
+  acknowledgePresentation,
+  settle,
+  useAutomationHandlerGlobals
+} from '#tests/helpers/automation/handlers'
 
 useAutomationHandlerGlobals()
 
@@ -164,7 +167,7 @@ describe('openFileInNewTab deduplication', () => {
     const untouched = getActiveStore()
     const replaced: unknown[] = []
     const { off } = onTabDocumentReplaced((store) => replaced.push(store))
-    await settleFileOpen(openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/reused.fig' }))
+    await settle(openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/reused.fig' }))
     off()
     expect(getActiveStore() === untouched).toBe(true)
     expect(replaced.includes(untouched)).toBe(true)
@@ -174,9 +177,7 @@ describe('openFileInNewTab deduplication', () => {
     const home = createHomeTab()
     const count = tabCount()
 
-    await settleFileOpen(
-      openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/from-home.fig' })
-    )
+    await settle(openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/from-home.fig' }))
 
     expect(tabCount()).toBe(count + 1)
     expect(getTabsSnapshot().at(-1)?.kind).toBe('document')
@@ -194,7 +195,7 @@ describe('openFileInNewTab deduplication', () => {
     ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(graph)
     const populate = vi.spyOn(figModule, 'populateFigPage')
 
-    await settleFileOpen(openFileInNewTab(new File([], 'cover.fig'), { path: '/tmp/cover.fig' }))
+    await settle(openFileInNewTab(new File([], 'cover.fig'), { path: '/tmp/cover.fig' }))
 
     expect(populate).not.toHaveBeenCalled()
   })
@@ -208,7 +209,7 @@ describe('openFileInNewTab deduplication', () => {
     const count = tabCount()
 
     await expect(
-      settleFileOpen(openFileInNewTab(new File([], 'broken.fig'), { path: '/tmp/broken.fig' }))
+      settle(openFileInNewTab(new File([], 'broken.fig'), { path: '/tmp/broken.fig' }))
     ).rejects.toThrow('read failed')
 
     expect(tabCount()).toBe(count)
@@ -229,7 +230,7 @@ describe('openFileInNewTab deduplication', () => {
 
     // A canvas that stops drawing before the page is on screen, as a timed-out wait does.
     const stalled = new Set<Tab['store']>()
-    await settleFileOpen(opening, (store) => {
+    await settle(opening, (store) => {
       if (stalled.has(store)) return
       stalled.add(store)
       store.onPreparationEvent('preparation:failed', (failure) => failures.push(failure.code))
@@ -262,7 +263,7 @@ describe('openFileInNewTab deduplication', () => {
       path: '/tmp/follow-during-open.pen',
       signal: cancel.signal
     })
-    const opened = settleFileOpen(opening, (store) => {
+    const opened = settle(opening, (store) => {
       if (store.state.documentName === 'follow-during-open') firstFrameHeld.resolve(store)
     }).then(
       () => 'opened',
@@ -308,7 +309,7 @@ describe('openFileInNewTab deduplication', () => {
         listed: listAutomationDocuments(store).some((entry) => entry.id === document.id)
       }).toEqual({ status: 'opened', listed: true })
       expect(store.state.preparation?.kind).toBe('page-switch')
-      await settleFileOpen(followedPageShown.promise)
+      await settle(followedPageShown.promise)
       expect(store.state.currentPageId).toBe(page.id)
       expect(store.graph.getNode(card.id)?.parentId).toBe(page.id)
       expect(store.hasUnsavedChanges()).toBe(true)
@@ -333,7 +334,7 @@ describe('openFileInNewTab deduplication', () => {
       })
 
       await expect(
-        settleFileOpen(opening, (store) => {
+        settle(opening, (store) => {
           if (store.state.documentName !== 'cancelled' || controller.signal.aborted) {
             acknowledgePresentation(store)
             return
@@ -351,9 +352,9 @@ describe('openFileInNewTab deduplication', () => {
     const initialCount = tabCount()
     const file = new File([], 'design.fig')
 
-    await settleFileOpen(openFileInNewTab(file, { path: '/tmp/design.fig' }))
+    await settle(openFileInNewTab(file, { path: '/tmp/design.fig' }))
     const openedStore = getActiveStore()
-    await settleFileOpen(openFileInNewTab(file, { path: '/tmp/design.fig' }))
+    await settle(openFileInNewTab(file, { path: '/tmp/design.fig' }))
 
     expect(tabCount()).toBe(initialCount)
     expect(getActiveStore()).toBe(openedStore)
@@ -377,7 +378,7 @@ describe('openFileInNewTab deduplication', () => {
 
     expect(figModule.readFigFile).toHaveBeenCalledTimes(1)
     read.resolve(new SceneGraph())
-    await Promise.all([settleFileOpen(first), settleFileOpen(second)])
+    await Promise.all([settle(first), settle(second)])
     expect(tabCount()).toBe(initialCount)
   })
 
@@ -399,7 +400,7 @@ describe('openFileInNewTab deduplication', () => {
     expect(figModule.readFigFile).toHaveBeenCalledTimes(2)
     reads[0].resolve(new SceneGraph())
     reads[1].resolve(new SceneGraph())
-    await Promise.all([settleFileOpen(first), settleFileOpen(second)])
+    await Promise.all([settle(first), settle(second)])
     expect(tabCount()).toBe(initialCount + 1)
   })
 
@@ -409,11 +410,9 @@ describe('openFileInNewTab deduplication', () => {
       .mockResolvedValueOnce(new SceneGraph())
 
     await expect(
-      settleFileOpen(openFileInNewTab(new File([], 'retry.fig'), { path: '/tmp/retry.fig' }))
+      settle(openFileInNewTab(new File([], 'retry.fig'), { path: '/tmp/retry.fig' }))
     ).rejects.toThrow('read failed')
-    await expect(
-      settleFileOpen(openFileInNewTab(new File([], 'retry.fig'), { path: '/tmp/retry.fig' }))
-    ).resolves.toBeUndefined()
+    await settle(openFileInNewTab(new File([], 'retry.fig'), { path: '/tmp/retry.fig' }))
 
     expect(figModule.readFigFile).toHaveBeenCalledTimes(2)
     expect(getActiveStore().getSourceIdentity().path).toBe('/tmp/retry.fig')
@@ -423,8 +422,8 @@ describe('openFileInNewTab deduplication', () => {
     const initialCount = tabCount()
     const file = new File([], 'same-name.fig')
 
-    await settleFileOpen(openFileInNewTab(file))
-    await settleFileOpen(openFileInNewTab(file))
+    await settle(openFileInNewTab(file))
+    await settle(openFileInNewTab(file))
 
     expect(tabCount()).toBe(initialCount + 1)
     expect(figModule.readFigFile).toHaveBeenCalledTimes(2)
