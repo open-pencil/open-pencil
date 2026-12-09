@@ -34,8 +34,6 @@ export function useMCPConnectionSettings(
   const tokenStatus = ref<CredentialStatus>('missing')
   /** Whether the connection being edited had a token when the editor opened it, or saved one since. */
   let hadToken = false
-  /** Connections whose token removal failed, which a later save tries again. */
-  const removalPending = new Set<MCPConnectionID>()
   const credentialCleared = ref(false)
   const error = ref('')
   const saveResult = ref<SettingsSaveResult | null>(null)
@@ -111,9 +109,9 @@ export function useMCPConnectionSettings(
     const token = tokenDraft.value
     const clearToken = credentialCleared.value
     // Only a connection that used a token can hold one: a new one without a token never reaches
-    // the credential store, which may be paused or locked. One whose removal failed tries again.
-    const mayHoldToken =
-      clearToken || hadToken || tokenStatus.value === 'configured' || removalPending.has(id)
+    // the credential store, which may be paused or locked.
+    const mayHoldToken = clearToken || hadToken || tokenStatus.value === 'configured'
+    const removing = target.authenticationType === 'none' || (clearToken && !token.trim())
     error.value = ''
 
     try {
@@ -127,13 +125,17 @@ export function useMCPConnectionSettings(
       }
 
       await enqueueMCPConnectionMutation(id, async () => {
-        const connection = services.save({ ...target, enabled: false })
+        // A token being removed stays on record until it is gone, so a save after a failed
+        // removal, even after a restart, tries again.
+        const connection = services.save({
+          ...target,
+          enabled: false,
+          ...(removing && mayHoldToken ? { authenticationType: 'bearer' } : {})
+        })
         progress.persisted = true
-        if (target.authenticationType === 'none' || (clearToken && !token.trim())) {
+        if (removing) {
           if (mayHoldToken) {
-            removalPending.add(connection.id)
             await services.setCredential(connection.id, '')
-            removalPending.delete(connection.id)
             hadToken = false
           }
         } else if (token.trim()) {

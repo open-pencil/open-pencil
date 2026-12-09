@@ -489,49 +489,68 @@ test('saving a connection without a token leaves the credential store alone', as
   }
 })
 
-test('a token whose removal failed is removed on the next save', async () => {
-  const scope = effectScope()
+test('a token whose removal failed is removed on a later save, after a restart too', async () => {
   const removed: string[] = []
   let refuse = true
   const bearer: MCPConnection = {
     ...connection,
     authentication: {
       type: 'bearer',
-      credentialRef: { integrationId: 'mcp', profileId: connection.id, field: 'bearer-token' }
+      credentialRef: {
+        integrationId: 'mcp',
+        profileId: connection.id,
+        field: 'bearer-token'
+      }
     }
   }
   mcpConnectionSettings.value.connections = [bearer]
-  try {
-    const state = scope.run(() =>
-      useMCPConnectionSettings(
-        ref(createMCPConnectionDraft()),
-        ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
-        {
-          status: async () => 'locked',
-          setCredential: async (id) => {
-            if (refuse) throw new Error('The system credential store is locked')
-            removed.push(id)
-          },
-          // The connection is saved without a token before its token is removed.
-          save: (draft) => {
-            const saved = { ...connection, id: draft.id ?? connection.id }
-            mcpConnectionSettings.value.connections = [saved]
-            return saved
-          },
-          remove: async () => undefined
-        }
-      )
+  // Each settings page opens its own workflow, as after OpenPencil restarts.
+  const open = () =>
+    useMCPConnectionSettings(
+      ref(createMCPConnectionDraft()),
+      ref(''),
+      ref({ bearerTokenRequired: 'Required' }),
+      {
+        status: async () => 'locked',
+        setCredential: async (id) => {
+          if (refuse) throw new Error('The system credential store is locked')
+          removed.push(id)
+        },
+        save: (draft) => {
+          const saved: MCPConnection =
+            draft.authenticationType === 'bearer'
+              ? { ...bearer, enabled: draft.enabled }
+              : { ...connection, enabled: draft.enabled }
+          mcpConnectionSettings.value.connections = [saved]
+          return saved
+        },
+        remove: async () => undefined
+      }
     )
+
+  const first = effectScope()
+  try {
+    const state = first.run(open)
     if (!state) throw new Error('Missing scope')
     expect(await state.startEdit(connection.id)).toBe(true)
     state.draft.value.authenticationType = 'none'
     expect(await state.save()).toBe('partial')
+    expect(mcpConnectionSettings.value.connections[0]?.authentication.type).toBe('bearer')
+  } finally {
+    first.stop()
+  }
 
-    refuse = false
+  refuse = false
+  const second = effectScope()
+  try {
+    const state = second.run(open)
+    if (!state) throw new Error('Missing scope')
+    expect(await state.startEdit(connection.id)).toBe(true)
+    state.draft.value.authenticationType = 'none'
     expect(await state.save()).toBe('saved')
     expect(removed).toEqual([connection.id])
+    expect(mcpConnectionSettings.value.connections[0]?.authentication.type).toBe('none')
   } finally {
-    scope.stop()
+    second.stop()
   }
 })

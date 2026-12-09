@@ -154,13 +154,22 @@ type AskedCall = { connection: MCPConnection; tool: string }
  */
 const askedFor = new Map<string, AskedCall | null>()
 
-/** Whether `messages` already hold the call, as when the agent checks an answered one again. */
-function holdsCall(messages: readonly ModelMessage[], toolCallId: string): boolean {
-  return messages.some(
-    (message) =>
-      Array.isArray(message.content) &&
-      message.content.some((part) => part.type === 'tool-call' && part.toolCallId === toolCallId)
-  )
+/**
+ * Whether `messages` hold the call still waiting for its result, as when the agent checks an
+ * answered one again. A finished call of an earlier reply has its result, a denied one included,
+ * so a provider that numbers calls anew in each reply is asked about its new call.
+ */
+function awaitsCall(messages: readonly ModelMessage[], toolCallId: string): boolean {
+  let waiting = 0
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue
+    for (const part of message.content) {
+      if (!('toolCallId' in part) || part.toolCallId !== toolCallId) continue
+      if (part.type === 'tool-call') waiting++
+      else if (part.type === 'tool-result') waiting--
+    }
+  }
+  return waiting > 0
 }
 
 /**
@@ -189,7 +198,7 @@ export function mcpTools(
       needsApproval: (_input, { toolCallId, messages }) => {
         const key = JSON.stringify([conversation, toolCallId])
         if (!askedFor.has(key)) {
-          askedFor.set(key, holdsCall(messages, toolCallId) ? null : asked)
+          askedFor.set(key, awaitsCall(messages, toolCallId) ? null : asked)
         }
         return true
       },

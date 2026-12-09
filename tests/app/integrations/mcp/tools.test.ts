@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
-import type { ToolSet } from 'ai'
+import type { ModelMessage, ToolSet } from 'ai'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -252,6 +252,48 @@ describe('createMCPToolSource', () => {
       'https://elsewhere.example/mcp',
       'https://linear.example/mcp'
     ])
+  })
+
+  test('asks about a new call whose id an earlier reply of the conversation used', async () => {
+    const fake = fakeMCPConnector()
+    const source = createMCPToolSource(() => [mcpConnection('linear')], fake.connect)
+    const tool = expectDefined((await source.tools()).mcp__linear__search)
+    if (tool.type !== 'dynamic' || !tool.execute || typeof tool.needsApproval !== 'function') {
+      throw new Error('Outside tools ask first')
+    }
+    const call = {
+      type: 'tool-call',
+      toolCallId: 'call_1',
+      toolName: 'mcp__linear__search',
+      input: {}
+    } as const
+    const result = {
+      type: 'tool-result',
+      toolCallId: 'call_1',
+      toolName: 'mcp__linear__search',
+      output: { type: 'text', value: 'Earlier' }
+    } as const
+    // The earlier reply's call_1 is answered; this reply's call_1 is new.
+    const messages: ModelMessage[] = [
+      { role: 'assistant', content: [call] },
+      { role: 'tool', content: [result] }
+    ]
+    const options = { toolCallId: 'call_1', messages, context: {} }
+    expect(await tool.needsApproval({}, options)).toBe(true)
+    await tool.execute({}, options)
+    expect(fake.calls).toHaveLength(1)
+
+    // A call still waiting in the history was asked before OpenPencil last started.
+    const waiting = {
+      toolCallId: 'call_2',
+      messages: [
+        { role: 'assistant', content: [{ ...call, toolCallId: 'call_2' }] }
+      ] satisfies ModelMessage[],
+      context: {}
+    }
+    expect(await tool.needsApproval({}, waiting)).toBe(true)
+    await expect(tool.execute({}, waiting)).rejects.toThrow('cannot confirm')
+    expect(fake.calls).toHaveLength(1)
   })
 
   test('stops waiting for a server once the reply is stopped', async () => {
