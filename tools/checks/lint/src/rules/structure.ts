@@ -317,6 +317,11 @@ function isStoryCall(node: TSESTree.Node | null): boolean {
   )
 }
 
+const TYPE_ONLY_DECLARATIONS: ReadonlySet<string> = new Set([
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration'
+])
+
 const storyExports = {
   meta: {
     docs: {
@@ -341,8 +346,8 @@ const storyExports = {
             if (!isStoryCall(declarator.init)) report(declarator)
           }
         } else if (declaration) {
-          // A type or interface declares no story; a function or class is never one.
-          if (!declaration.type.startsWith('TS')) report(declaration)
+          // A type or interface has no runtime value; a function, class, or enum is never a story.
+          if (!TYPE_ONLY_DECLARATIONS.has(declaration.type)) report(declaration)
         } else {
           // `export { Name }` and re-exports hide the call from the indexer.
           for (const specifier of node.specifiers) {

@@ -1,5 +1,5 @@
+import { useArgs } from 'storybook/preview-api'
 import { expect, userEvent, within } from 'storybook/test'
-import { ref, watch } from 'vue'
 
 import preview from '#storybook/preview'
 
@@ -56,24 +56,20 @@ const meta = preview.type<{ args: AppComboboxStoryArgs }>().meta({
   title: 'Design System/Selection/Combobox',
   component: AppCombobox,
   parameters: { layout: 'centered' },
-  render: (args) => ({
-    components: { AppCombobox },
-    setup() {
-      // Keyboard selection sets the value here, and Controls sets it through the arg.
-      const value = ref(args.modelValue)
-      watch(
-        () => args.modelValue,
-        (next) => (value.value = next)
-      )
-      return { args, value }
-    },
-    template: `
-      <div class="w-80 bg-canvas p-6 text-surface">
-        <AppCombobox v-bind="args" v-model="value" />
-        <p class="mt-3 font-mono text-3xs text-muted">{{ value }}</p>
-      </div>
-    `
-  }),
+  render: (args) => {
+    // The selection is the story's arg, so Controls shows what the keyboard picks and back.
+    const [, updateArgs] = useArgs<AppComboboxStoryArgs>()
+    return {
+      components: { AppCombobox },
+      setup: () => ({ args, select: (modelValue: string) => updateArgs({ modelValue }) }),
+      template: `
+        <div class="w-80 bg-canvas p-6 text-surface">
+          <AppCombobox v-bind="args" @update:model-value="select" />
+          <p class="mt-3 font-mono text-3xs text-muted">{{ args.modelValue }}</p>
+        </div>
+      `
+    }
+  },
   args: {
     modelValue: 'anthropic/claude-sonnet-5.5',
     options: models,

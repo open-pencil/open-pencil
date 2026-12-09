@@ -15,6 +15,7 @@ test('requires every export of a story file to be a meta.story call', async () =
         'src/Plain.stories.ts': `export const Plain = { args: {} }\n`,
         'src/Listed.stories.ts': `const Sample = meta.story()\nexport { Sample }\n`,
         'src/Function.stories.ts': `export function Sample() {\n  return {}\n}\n`,
+        'src/Enum.stories.ts': `export enum Sample {\n  A\n}\n`,
         'src/Types.stories.ts': `export type Args = { label: string }\nexport interface More {\n  size: number\n}\nexport const Default = meta.story()\n`,
         'src/Other.ts': `export const Plain = { args: {} }\n`
       },
@@ -23,6 +24,7 @@ test('requires every export of a story file to be a meta.story call', async () =
     rule
   )
   expect(diagnostics.map((item) => item.filename?.split('/').pop()).toSorted()).toEqual([
+    'Enum.stories.ts',
     'Function.stories.ts',
     'Helper.stories.ts',
     'Listed.stories.ts',
