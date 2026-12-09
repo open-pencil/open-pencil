@@ -15,8 +15,6 @@ const STREAMED_PROPS = new Map(
     streamedProp ? [[runtimeType, streamedProp] as const] : []
   )
 )
-/** The longest escape a string can end in mid-way, such as an unfinished \u{1F600}. */
-const MAX_PARTIAL_ESCAPE = 9
 const MAX_PREVIEW_DEPTH = 100
 const MAX_PREVIEW_NODES = 10_000
 
@@ -45,45 +43,14 @@ function children(node: SyntaxNode): SyntaxNode[] {
   return result
 }
 
-/** Where a JS string's closing quote is in its text from after the opening quote, or -1. */
-function closingQuote(text: string, quote: string): number {
-  for (let index = 0; index < text.length; index++) {
-    if (text[index] === '\\') index++
-    else if (text[index] === quote) return index
-  }
-  return -1
+/** An attribute string's text: JSX reads its line breaks and tabs as spaces. */
+function attributeText(written: string): string {
+  return decodeHTML(written.replace(/\r\n|[\r\n\t]/g, ' '))
 }
 
-/**
- * The string `tail` begins, which follows `prop=` at the end of the source, as an attribute
- * string or a JS string in braces: closed once it has ended, which the finished attribute
- * holds, or what it holds so far. Null for anything else, such as a template literal, which a
- * finished element does not read either.
- */
-function streamedString(tail: string): { closed: true } | { written: string } | null {
-  if (tail.startsWith('"')) {
-    if (tail.includes('"', 1)) return { closed: true }
-    // Don't flash a partial entity as literal text.
-    const written = tail.slice(1).replace(/&(?:#x?[\da-f]*|[a-z]*)$/i, '')
-    return { written: decodeHTML(written.replace(/\r\n|[\r\n\t]/g, ' ')) }
-  }
-  const quoted = /^\{\s*(["'])/.exec(tail)
-  const quote = quoted?.[1]
-  if (!quoted || !quote) return null
-  const written = tail.slice(quoted[0].length)
-  const end = closingQuote(written, quote)
-  if (end >= 0) {
-    // The attribute closes with its brace; until then the whole string is what it holds so far.
-    if (/^\s*\}/.test(written.slice(end + 1))) return { closed: true }
-    const literal = readLiteral(quote + written.slice(0, end + 1))
-    return typeof literal?.value === 'string' ? { written: literal.value } : null
-  }
-  // An escape cut mid-way reads only once it ends, so drop what it has written so far.
-  for (let cut = 0; cut <= Math.min(MAX_PARTIAL_ESCAPE, written.length); cut++) {
-    const literal = readLiteral(quote + written.slice(0, written.length - cut) + quote)
-    if (typeof literal?.value === 'string') return { written: literal.value }
-  }
-  return null
+/** Text that ends the source, without an entity it has only begun, which would flash as text. */
+function withoutPartialEntity(text: string): string {
+  return text.replace(/&(?:#x?[\da-f]*|[a-z]*)$/i, '')
 }
 
 function hasError(node: SyntaxNode): boolean {
@@ -148,11 +115,7 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
       let value: unknown = true
       if (valueNode && valueNode !== keyNode && valueNode.from !== keyNode.from) {
         if (valueNode.name === 'JSXAttributeValue') {
-          value = decodeHTML(
-            raw(valueNode)
-              .slice(1, -1)
-              .replace(/\r\n|[\r\n\t]/g, ' ')
-          )
+          value = attributeText(raw(valueNode).slice(1, -1))
         } else if (valueNode.name === 'JSXEscape') {
           const literal = expression(valueNode)
           if (!literal) continue
@@ -206,6 +169,47 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
   }
 
   /**
+   * What a string attribute ending the source holds so far: undefined once its value has ended,
+   * which the finished attribute holds, null when it is no string the element would read, such
+   * as a template literal. A JS string in braces is the grammar's String token, which ends with
+   * the brace after it. An attribute string still open is read from its `=`, since the grammar
+   * recovers it in more than one shape.
+   */
+  function writtenSoFar(attribute: SyntaxNode): string | null | undefined {
+    const equals = attribute.getChild('Equals')
+    const value = attribute.lastChild
+    if (!equals || !value) return null
+    if (value.name === 'JSXAttributeValue') return undefined
+    const after = source.slice(equals.to).trimStart()
+    if (after.startsWith('"')) return attributeText(withoutPartialEntity(after.slice(1)))
+    if (value.name !== 'JSXEscape' || value.firstChild?.name !== '{') return null
+    const string = value.getChild('String')
+    if (!string) return null
+    if (value.lastChild?.name === '}') return undefined
+    return stringSoFar(string)
+  }
+
+  /**
+   * A JS string token's value so far: what it holds once it ends with its quote, or up to an
+   * escape it has only begun, which reads only once the grammar has the whole escape.
+   */
+  function stringSoFar(string: SyntaxNode): string | null {
+    const text = raw(string)
+    const quote = text.charAt(0)
+    const escapes = string.getChildren('Escape')
+    const lastEscapeEnd = (escapes.at(-1)?.to ?? string.from + 1) - string.from
+    const closed = text.length > 1 && text.endsWith(quote) && lastEscapeEnd < text.length
+    if (closed) {
+      const literal = readLiteral(text)
+      return typeof literal?.value === 'string' ? literal.value : null
+    }
+    const begunEscape = text.indexOf('\\', lastEscapeEnd)
+    const written = begunEscape === -1 ? text : text.slice(0, begunEscape)
+    const literal = readLiteral(written + quote)
+    return typeof literal?.value === 'string' ? literal.value : null
+  }
+
+  /**
    * An element whose opening tag is still being written, shown when it streams a prop: with the
    * props written so far and its streamed string as written so far, once that string has begun.
    */
@@ -215,16 +219,17 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const prop = type ? STREAMED_PROPS.get(type) : undefined
     if (!type || !prop || opening.to !== source.length) return null
     // The prop's own attribute: its key is in the tree even while its value is unfinished.
-    const key = children(opening).find(
-      (attribute) =>
-        attribute.name === 'JSXAttribute' &&
-        attribute.firstChild?.name === 'JSXIdentifier' &&
-        raw(attribute.firstChild) === prop
-    )?.firstChild
-    if (!key) return null
-    const value = streamedString(source.slice(key.to).replace(/^\s*=\s*/, ''))
-    if (value === null) return null
-    if ('closed' in value) {
+    const attribute = children(opening).find(
+      (child) =>
+        child.name === 'JSXAttribute' &&
+        child.firstChild?.name === 'JSXIdentifier' &&
+        raw(child.firstChild) === prop
+    )
+    const key = attribute?.firstChild
+    if (!attribute || !key) return null
+    const written = writtenSoFar(attribute)
+    if (written === null) return null
+    if (written === undefined) {
       const props = attributes(opening)
       return props && typeof props[prop] === 'string'
         ? { type, props, children: [], sourceStart: node.from, streaming: prop }
@@ -234,7 +239,7 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const props = attributes(opening, key.from)
     if (!props) return null
     Object.defineProperty(props, prop, {
-      value: value.written,
+      value: written,
       enumerable: true,
       configurable: true,
       writable: true
@@ -253,7 +258,7 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
         let value = raw(child)
         if (child.to === source.length) {
           // Don't flash a partial entity or a split UTF-16 surrogate as literal text.
-          value = value.replace(/&(?:#x?[\da-f]*|[a-z]*)$/i, '').replace(/[\uD800-\uDBFF]$/, '')
+          value = withoutPartialEntity(value).replace(/[\uD800-\uDBFF]$/, '')
         }
         value = decodeHTML(textValue(value))
         if (value) result.children.push(value)
