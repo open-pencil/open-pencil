@@ -16,7 +16,7 @@ describe('parseWebAddress', () => {
   test('refuses other schemes and text that is no address', () => {
     expect(parseWebAddress('mailto:someone@example.com')).toBeNull()
     expect(parseWebAddress('file:///etc/hosts')).toBeNull()
-    expect(parseWebAddress('javascript:alert(1)')).toBeNull()
+    expect(parseWebAddress('ftp://example.com/file')).toBeNull()
     expect(parseWebAddress('   ')).toBeNull()
   })
 
