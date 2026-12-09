@@ -148,7 +148,12 @@ const toolsStay = computed(() => {
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
  */
 const showPanels = computed(() => store.state.showUI && !canvasAlone.value)
-const timelineShown = computed(() => showPanels.value && propertiesTab.value === 'motion')
+// A pixel document keeps its frames' timeline open; any other opens it with the Motion tab.
+const timelineShown = computed(
+  () =>
+    showPanels.value &&
+    (propertiesTab.value === 'motion' || resolveEditorProfile(store.state).timelineDocked)
+)
 const notesShown = computed(() => showPanels.value && resolveEditorProfile(store.state).filmstrip)
 const editor = useMessages('editor')
 // Until a room's document arrives there is nothing to edit, so its screen replaces the editor.

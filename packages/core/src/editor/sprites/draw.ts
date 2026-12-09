@@ -10,7 +10,9 @@ import {
   isPixelLayer,
   isSprite,
   readSprite,
+  spriteFrameAt,
   spriteLayers,
+  spriteLayersAt,
   spriteOf,
   type SpriteData
 } from '@open-pencil/scene-graph/sprite'
@@ -39,6 +41,17 @@ interface Stroke {
   last: Vector
   /** Images this stroke put in the document for its previews, which it takes out again. */
   added: Set<string>
+  /** Whether showing the playhead's frame began the edit, which the stroke's step then joins. */
+  joins: boolean
+}
+
+/** A layer's new cel, recorded as one undo step. */
+interface CelEdit {
+  before: CelFields
+  after: CelFields
+  added: Set<string>
+  label: string
+  joins: boolean
 }
 
 /** How the pencil draws: in the current color, or clear as the eraser does. */
@@ -64,7 +77,10 @@ function pixelScale({ spriteNode, sprite }: Pick<DrawTarget, 'spriteNode' | 'spr
  * the color under the pointer. Each stroke or fill is one undo step, and a layer keeps only the
  * pixels that are not clear, as its cel.
  */
-export function createPixelDrawActions(ctx: EditorContext) {
+export function createPixelDrawActions(
+  ctx: EditorContext,
+  showSpriteFrame: (spriteId: string, frame: number) => boolean
+) {
   let stroke: Stroke | null = null
   /** Where the last stroke ended, for Shift to draw a line on from it. */
   let lastEnd: { layerId: string; point: Vector } | null = null
@@ -122,9 +138,52 @@ export function createPixelDrawActions(ctx: EditorContext) {
     return null
   }
 
-  /** The layer's cel as the canvas a tool draws into. */
-  function canvasOf(target: DrawTarget): PixelCanvas {
-    const { layer, sprite } = target
+  /** The layer a tool draws on at a point, after showing the frame the playhead stands on. */
+  function drawTargetAt(x: number, y: number): { target: DrawTarget; joins: boolean } | null {
+    const found = targetAt(x, y)
+    if (!found) return null
+    const joins = showPlayheadFrame(found)
+    const target = refreshed(found)
+    return target ? { target, joins } : null
+  }
+
+  /**
+   * The moment the Motion playhead shows a sprite at, while it stands on the sprite's timeline or
+   * one holding it; null while there is none.
+   */
+  function playheadTime(spriteNode: SceneNode): number | null {
+    const playhead = ctx.state.motionPlayhead
+    if (!playhead) return null
+    return ctx.graph.closest(spriteNode.id, (node) => node.id === playhead.frameId)
+      ? playhead.time
+      : null
+  }
+
+  /**
+   * Makes the frame the playhead shows the one the sprite's layers show, so a tool draws on what
+   * the canvas shows. Returns whether that changed the document, as an undo step to join.
+   */
+  function showPlayheadFrame({ spriteNode, sprite }: DrawTarget): boolean {
+    const time = playheadTime(spriteNode)
+    const frame = time === null ? sprite.frame : spriteFrameAt(sprite, time)
+    return frame !== sprite.frame && showSpriteFrame(spriteNode.id, frame)
+  }
+
+  /** `target` as it stands now, after showing a frame may have changed its layer. */
+  function refreshed(target: DrawTarget): DrawTarget | null {
+    const spriteNode = ctx.graph.getNode(target.spriteNode.id)
+    const sprite = spriteNode ? readSprite(spriteNode) : undefined
+    const layer = ctx.graph.getNode(target.layer.id)
+    return spriteNode && sprite && layer ? { spriteNode, sprite, layer } : null
+  }
+
+  /**
+   * The layer's cel as the canvas a tool draws into, placed by `fields` where the canvas draws the
+   * layer with others than its own.
+   */
+  function canvasOf(target: DrawTarget, fields: Partial<SceneNode> = {}): PixelCanvas {
+    const { sprite } = target
+    const layer = { ...target.layer, ...fields }
     const scale = pixelScale(target)
     const fill = layer.fills.at(0)
     const png =
@@ -168,18 +227,12 @@ export function createPixelDrawActions(ctx: EditorContext) {
   }
 
   /** Records a layer's new cel as one undo step and drops the preview images it no longer needs. */
-  function commit(
-    target: DrawTarget,
-    before: CelFields,
-    after: CelFields,
-    added: Set<string>,
-    label: string
-  ) {
+  function commit(target: DrawTarget, { before, after, added, label, joins }: CelEdit) {
     const { layer } = target
     // Back to where the edit began, so the layer's change is an edit and not a preview.
     ctx.graph.updateNodePreview(layer.id, before)
     ctx.graph.updateNode(layer.id, after)
-    recordFieldEdits(ctx, { label }, [{ id: layer.id, before }])
+    recordFieldEdits(ctx, { label, joinLastStep: joins }, [{ id: layer.id, before }])
     const kept = after.fills.at(0)?.imageHash
     for (const hash of added) if (hash !== kept) ctx.graph.images.delete(hash)
     ctx.requestRender()
@@ -204,20 +257,21 @@ export function createPixelDrawActions(ctx: EditorContext) {
     fromLast = false
   ): boolean {
     pixelStrokeCancel()
-    const target = targetAt(x, y)
-    const point = target ? pixelAt(target, x, y) : null
+    const target = drawTargetAt(x, y)
+    const point = target ? pixelAt(target.target, x, y) : null
     if (!target || !point) return false
     const color = mode === 'erase' ? CLEAR : toPixelColor(ctx.state.pixelColor)
-    const canvas = canvasOf(target)
-    const start = fromLast && lastEnd?.layerId === target.layer.id ? lastEnd.point : point
+    const canvas = canvasOf(target.target)
+    const start = fromLast && lastEnd?.layerId === target.target.layer.id ? lastEnd.point : point
     canvas.line(start, point, color)
     stroke = {
-      target,
+      target: target.target,
       canvas,
-      before: structuredClone(pick(target.layer, CEL_FIELDS)),
+      before: structuredClone(pick(target.target.layer, CEL_FIELDS)),
       color,
       last: point,
-      added: new Set()
+      added: new Set(),
+      joins: target.joins
     }
     preview()
     return true
@@ -234,16 +288,11 @@ export function createPixelDrawActions(ctx: EditorContext) {
 
   function pixelStrokeEnd() {
     if (!stroke) return
-    const { target, canvas, before, added, last, color } = stroke
+    const { target, canvas, before, added, last, color, joins } = stroke
     stroke = null
     lastEnd = { layerId: target.layer.id, point: last }
-    commit(
-      target,
-      before,
-      drawnFields(target, canvas, added),
-      added,
-      color === CLEAR ? 'Erase' : 'Draw'
-    )
+    const after = drawnFields(target, canvas, added)
+    commit(target, { before, after, added, label: color === CLEAR ? 'Erase' : 'Draw', joins })
   }
 
   function pixelStrokeCancel() {
@@ -258,14 +307,21 @@ export function createPixelDrawActions(ctx: EditorContext) {
   /** Fills the area of one color under a canvas point with the current color. */
   function pixelFill(x: number, y: number): boolean {
     pixelStrokeCancel()
-    const target = targetAt(x, y)
-    const point = target ? pixelAt(target, x, y) : null
-    if (!target || !point) return false
+    const found = drawTargetAt(x, y)
+    const point = found ? pixelAt(found.target, x, y) : null
+    if (!found || !point) return false
+    const { target, joins } = found
     const canvas = canvasOf(target)
-    if (!canvas.fill(point, toPixelColor(ctx.state.pixelColor))) return false
+    if (!canvas.fill(point, toPixelColor(ctx.state.pixelColor))) return joins
     const added = new Set<string>()
     const before = structuredClone(pick(target.layer, CEL_FIELDS))
-    commit(target, before, drawnFields(target, canvas, added), added, 'Fill')
+    commit(target, {
+      before,
+      after: drawnFields(target, canvas, added),
+      added,
+      label: 'Fill',
+      joins
+    })
     return true
   }
 
@@ -281,8 +337,12 @@ export function createPixelDrawActions(ctx: EditorContext) {
       const layers = spriteLayers(ctx.graph, spriteNode.id)
         .map((entry) => entry.node)
         .filter((layer) => layer.type === 'RECTANGLE' && layer.visible)
+      // The layers as the canvas draws them, at the frame the playhead shows.
+      const time = playheadTime(spriteNode)
+      const drawn = time === null ? new Map() : spriteLayersAt(ctx.graph, spriteNode, time)
       for (const layer of layers.reverse()) {
-        const color = canvasOf({ spriteNode, sprite, layer }).get(point.x, point.y)
+        const fields = drawn.get(layer.id)
+        const color = canvasOf({ spriteNode, sprite, layer }, fields).get(point.x, point.y)
         if (color[3] === 0) continue
         ctx.state.pixelColor = fromPixelColor(color)
         return true

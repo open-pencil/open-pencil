@@ -7,5 +7,6 @@ export type { PixelStrokeMode } from './draw'
 
 /** Commands on pixel-art sprites: showing their frames and drawing their pixels. */
 export function createSpriteActions(ctx: EditorContext) {
-  return { ...createSpriteFrameActions(ctx), ...createPixelDrawActions(ctx) }
+  const frames = createSpriteFrameActions(ctx)
+  return { ...frames, ...createPixelDrawActions(ctx, frames.showSpriteFrame) }
 }

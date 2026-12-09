@@ -12,7 +12,6 @@ import { useEditorStore } from '@/app/editor/active-store'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import FillSwatchTrigger from '@/components/ui/paint/FillSwatchTrigger.vue'
 import { solidFill } from '@/components/ui/paint/swatch-trigger'
@@ -20,8 +19,9 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import spriteSectionTheme from '@/theme/sprite/section'
 
 /**
- * The sprite the pixel tools draw in: the one holding the selected layer, or with nothing selected
- * the first on the page. Its frame steps back and forth, and its palette picks the color the tools draw in.
+ * The color the pixel tools draw in, and the palette of the sprite they draw in: the one holding
+ * the selected layer, or with nothing selected the first on the page. Its frames are on the
+ * timeline under the canvas.
  */
 const store = useEditorStore()
 const panels = useMessages('panels')
@@ -60,38 +60,10 @@ function isCurrent(entry: SpriteColor): boolean {
     entry.a - current.a * 255
   ].every((difference) => Math.abs(difference) < 0.5)
 }
-
-function showFrame(step: number) {
-  const node = spriteNode.value
-  const data = sprite.value
-  if (!node || !data) return
-  const count = data.frames.length
-  store.showSpriteFrame(node.id, (data.frame + step + count) % count)
-}
 </script>
 
 <template>
   <PanelSection v-if="sprite" :label="panels.sprite" data-test-id="sprite-section">
-    <div :class="ui.frames()">
-      <IconButton
-        :label="panels.previousFrame"
-        data-test-id="sprite-previous-frame"
-        @click="showFrame(-1)"
-      >
-        <icon-lucide-chevron-left class="size-3.5" data-direction="reading" />
-      </IconButton>
-      <span :class="ui.frameLabel()" data-test-id="sprite-frame">
-        {{
-          panels.spriteFrame({
-            frame: String(sprite.frame + 1),
-            count: String(sprite.frames.length)
-          })
-        }}
-      </span>
-      <IconButton :label="panels.nextFrame" data-test-id="sprite-next-frame" @click="showFrame(1)">
-        <icon-lucide-chevron-right class="size-3.5" data-direction="reading" />
-      </IconButton>
-    </div>
     <PaintField
       :opacity="color.a"
       :opacity-label="panels.opacity"

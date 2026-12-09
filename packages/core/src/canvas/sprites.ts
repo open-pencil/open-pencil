@@ -8,7 +8,8 @@ import { isPixelLayer, readSprite, type SpriteData } from '@open-pencil/scene-gr
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { placedImageShader } from '#core/canvas/fills/paint'
-import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { animatedNode } from '#core/canvas/layer-motion'
+import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 
 /**
  * The largest canvas a sprite is composited at, in pixels; a larger sprite draws its layers one
@@ -29,10 +30,16 @@ function celFill(node: SceneNode): (Fill & { imageHash: string }) | null {
  * What a sprite's composite shows, as a key: every layer it draws, with its image, place,
  * visibility, opacity, and blending. A layer that changes gives the sprite a new composite.
  */
-function compositeKey(graph: SceneGraph, spriteNode: SceneNode, sprite: SpriteData): string {
+function compositeKey(
+  graph: SceneGraph,
+  spriteNode: SceneNode,
+  sprite: SpriteData,
+  overlays: RenderOverlays
+): string {
   const parts: (string | number | boolean)[] = [sprite.width, sprite.height]
   const visit = (parentId: string) => {
-    for (const node of graph.getChildren(parentId)) {
+    for (const child of graph.getChildren(parentId)) {
+      const node = animatedNode(child, overlays)
       if (!isPixelLayer(node)) continue
       parts.push(node.id, node.visible, node.opacity, node.blendMode, node.x, node.y)
       const fill = celFill(node)
@@ -70,9 +77,11 @@ function drawLayers(
   canvas: Canvas,
   graph: SceneGraph,
   parentId: string,
-  scale: Vector
+  scale: Vector,
+  overlays: RenderOverlays
 ): void {
-  for (const node of graph.getChildren(parentId)) {
+  for (const child of graph.getChildren(parentId)) {
+    const node = animatedNode(child, overlays)
     if (!isPixelLayer(node) || !node.visible) continue
     canvas.save()
     canvas.translate(Math.round(node.x * scale.x), Math.round(node.y * scale.y))
@@ -84,7 +93,7 @@ function drawLayers(
           setPaintBlendMode(r, paint, node.blendMode === 'PASS_THROUGH' ? 'NORMAL' : node.blendMode)
           canvas.saveLayer(paint)
         }
-        drawLayers(r, canvas, graph, node.id, scale)
+        drawLayers(r, canvas, graph, node.id, scale, overlays)
       } else {
         drawCel(r, canvas, graph, node, paint)
       }
@@ -127,9 +136,10 @@ function spriteComposite(
   r: SkiaRenderer,
   graph: SceneGraph,
   spriteNode: SceneNode,
-  sprite: SpriteData
+  sprite: SpriteData,
+  overlays: RenderOverlays
 ): { image: Image; owned: boolean } | null {
-  const key = compositeKey(graph, spriteNode, sprite)
+  const key = compositeKey(graph, spriteNode, sprite, overlays)
   const cached = r.images.cache.get(key)
   if (cached) return { image: cached, owned: false }
   const surface = r.ck.MakeSurface(sprite.width, sprite.height)
@@ -137,10 +147,8 @@ function spriteComposite(
   try {
     const canvas = surface.getCanvas()
     canvas.clear(r.ck.TRANSPARENT)
-    drawLayers(r, canvas, graph, spriteNode.id, {
-      x: sprite.width / spriteNode.width,
-      y: sprite.height / spriteNode.height
-    })
+    const scale = { x: sprite.width / spriteNode.width, y: sprite.height / spriteNode.height }
+    drawLayers(r, canvas, graph, spriteNode.id, scale, overlays)
     const image = surface.makeImageSnapshot()
     return { image, owned: !r.images.cache.set(key, image) }
   } finally {
@@ -149,22 +157,24 @@ function spriteComposite(
 }
 
 /**
- * Draws a sprite's layers as one image, as a pixel-art editor shows a frame, when `node` draws a
- * sprite small enough to composite: its layers meet without seams at any zoom, and the image is
- * sampled as any image is, its pixels sharp squares once each spans over a device pixel. Returns
- * whether it drew them; the caller then draws only the children that are not sprite layers.
+ * Draws a sprite's layers as one image, as a pixel-art editor shows a frame, each layer as a
+ * playing timeline draws it, when `node` draws a sprite small enough to composite: its layers meet
+ * without seams at any zoom, and the image is sampled as any image is, its pixels sharp squares
+ * once each spans over a device pixel. Returns whether it drew them; the caller then draws only
+ * the children that are not sprite layers.
  */
 function drawSpriteComposite(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  node: SceneNode
+  node: SceneNode,
+  overlays: RenderOverlays
 ): boolean {
   if (node.type !== 'FRAME') return false
   const sprite = readSprite(node)
   if (!sprite || sprite.width * sprite.height > MAX_COMPOSITE_PIXELS) return false
   if (node.width <= 0 || node.height <= 0) return false
-  const composite = spriteComposite(r, graph, node, sprite)
+  const composite = spriteComposite(r, graph, node, sprite, overlays)
   if (!composite) return false
   const fill: Fill = {
     type: 'IMAGE',
@@ -195,9 +205,10 @@ export function childrenDrawnApart(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  node: SceneNode
+  node: SceneNode,
+  overlays: RenderOverlays
 ): readonly string[] {
-  if (!drawSpriteComposite(r, canvas, graph, node)) return paintOrder(node)
+  if (!drawSpriteComposite(r, canvas, graph, node, overlays)) return paintOrder(node)
   return paintOrder(node).filter((id) => {
     const child = graph.getNode(id)
     return !child || !isPixelLayer(child)

@@ -41,6 +41,19 @@ export default {
       'data-picked:border-accent data-picked:bg-accent data-picked:text-on-accent',
       focusStyles.ring
     ],
+    // A sprite layer's cel in a frame, as a preset's bar: the frame the playhead shows is picked.
+    celBar: [
+      'absolute top-1 flex h-5 cursor-pointer items-center justify-center rounded border border-border bg-hover text-surface',
+      'data-picked:border-accent data-picked:bg-accent data-picked:text-on-accent',
+      focusStyles.ring
+    ],
+    // A frame the layer has no cel in, which still shows the frame on a click.
+    emptyCel: [
+      'absolute top-1 h-5 cursor-pointer rounded border border-dashed border-transparent hover:border-border',
+      'data-picked:border-accent',
+      focusStyles.ring
+    ],
+    linkedCel: 'size-3',
     // A handle's grip is wider than the line it draws, so an edge is easy to take hold of.
     presetHandleStart: [
       'absolute inset-y-0 inset-s-0 w-2 cursor-ew-resize',

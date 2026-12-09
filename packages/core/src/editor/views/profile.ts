@@ -51,6 +51,8 @@ type DocumentBehaviour = Pick<
   | 'snapGrid'
   | 'dotGrid'
   | 'pixelGrid'
+  | 'sharpZoom'
+  | 'timelineDocked'
   | 'framesOpen'
   | 'sectionTitles'
   | 'lint'
@@ -72,6 +74,8 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   snapGrid: 1,
   dotGrid: null,
   pixelGrid: true,
+  sharpZoom: false,
+  timelineDocked: false,
   framesOpen: true,
   sectionTitles: 'fill',
   lint: true,
@@ -85,13 +89,16 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
   design: DESIGN_BEHAVIOUR,
   // A slide is drawn with everything a design is.
   slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true, minimap: false },
-  // A sprite's layers move, hide, lock, and restyle as a design's do; it has no lint or minimap.
+  // A sprite's layers move, hide, lock, and restyle as a design's do; it has no lint or minimap,
+  // stays sharp through a zoom, and keeps its frames' timeline open.
   pixel: {
     ...DESIGN_BEHAVIOUR,
     tools: PIXEL_TOOLS,
     toolKeys: PIXEL_TOOL_SHORTCUTS,
     lint: false,
-    minimap: false
+    minimap: false,
+    sharpZoom: true,
+    timelineDocked: true
   },
   board: {
     edits: true,
@@ -102,6 +109,8 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     snapGrid: BOARD_GRID,
     dotGrid: BOARD_GRID,
     pixelGrid: false,
+    sharpZoom: false,
+    timelineDocked: false,
     framesOpen: false,
     sectionTitles: 'outline',
     lint: false,

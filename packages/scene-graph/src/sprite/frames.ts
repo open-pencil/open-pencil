@@ -194,6 +194,51 @@ export function spriteFrameChanges(
   return changes
 }
 
+/** How long a sprite's frames take to play once, in seconds. */
+export function spriteDuration(sprite: Pick<SpriteData, 'frames'>): number {
+  return sprite.frames.reduce((total, frame) => total + frame, 0) / 1000
+}
+
+/** The frame a sprite shows `seconds` into playing it, from its start and over again. */
+export function spriteFrameAt(sprite: Pick<SpriteData, 'frames'>, seconds: number): number {
+  const total = sprite.frames.reduce((sum, frame) => sum + frame, 0)
+  if (total <= 0) return 0
+  let at = (((seconds * 1000) % total) + total) % total
+  for (const [index, duration] of sprite.frames.entries()) {
+    if (at < duration) return index
+    at -= duration
+  }
+  return sprite.frames.length - 1
+}
+
+/** The moment, in seconds, a sprite's `frame` starts. */
+export function spriteFrameStart(sprite: Pick<SpriteData, 'frames'>, frame: number): number {
+  return sprite.frames.slice(0, frame).reduce((total, duration) => total + duration, 0) / 1000
+}
+
+/**
+ * What a sprite's layers draw `seconds` into its animation, for the layers whose frame then is
+ * not the one their fields show: the fields that draw each one's cel of that frame. The frame
+ * the fields show keeps its edits, so a cel linked to it draws them too.
+ */
+export function spriteLayersAt(
+  graph: SceneGraph,
+  spriteNode: SceneNode,
+  seconds: number
+): Map<string, Partial<SceneNode>> {
+  const layers = new Map<string, Partial<SceneNode>>()
+  const sprite = readSprite(spriteNode)
+  if (!sprite) return layers
+  const frame = spriteFrameAt(sprite, seconds)
+  if (frame === sprite.frame) return layers
+  for (const { node, layer } of spriteLayers(graph, spriteNode.id)) {
+    if (layer.kind === 'GROUP') continue
+    const shown = shownPixelLayer(spriteNode, sprite, node, layer)
+    layers.set(node.id, layerFieldsAt(spriteNode, sprite, shown, frame))
+  }
+  return layers
+}
+
 /** The images a sprite layer's cels draw and the indices they keep, for every frame. */
 export function pixelLayerImages(node: PluginDataHolder): string[] {
   const layer = readPixelLayer(node)

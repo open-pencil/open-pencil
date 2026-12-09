@@ -298,7 +298,7 @@ function renderChildren(
     canvas.save()
     r.clipNodeShape(canvas, node)
   }
-  const childIds = childrenDrawnApart(r, canvas, graph, node)
+  const childIds = childrenDrawnApart(r, canvas, graph, node, overlays)
   renderChildIds(r, canvas, graph, childIds, overlays, absX, absY, frame)
   if (clips) canvas.restore()
 }

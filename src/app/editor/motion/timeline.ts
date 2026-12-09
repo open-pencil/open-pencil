@@ -1,6 +1,7 @@
 import { ref, type Ref } from 'vue'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { isSprite } from '@open-pencil/scene-graph/sprite'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
@@ -44,4 +45,9 @@ export function timelineFrameOf(graph: SceneGraph, ids: Iterable<string>): strin
     return top?.type === 'FRAME' ? top.id : null
   }
   return null
+}
+
+/** The first sprite on a page, whose frames the timeline shows when nothing is picked. */
+export function pageSpriteOf(graph: SceneGraph, pageId: string): string | null {
+  return graph.getChildren(pageId).find((node) => isSprite(node))?.id ?? null
 }

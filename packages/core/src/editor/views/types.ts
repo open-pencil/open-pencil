@@ -111,6 +111,16 @@ export interface EditorProfile {
   /** Whether Figma's pixel grid shows when zoomed in far enough; a FigJam board has none. */
   pixelGrid: boolean
   /**
+   * Whether the canvas scales what it drew at another zoom with nearest sampling while it draws
+   * the new one, so pixel art stays sharp-edged through a zoom; otherwise it is smoothed.
+   */
+  sharpZoom: boolean
+  /**
+   * Whether the timeline stays open under the canvas, as a pixel-art editor keeps its frames in
+   * view; otherwise it opens with the Motion tab.
+   */
+  timelineDocked: boolean
+  /**
    * Whether a click looks into a top-level frame by itself, as in Figma Design; on a FigJam
    * board it selects the frame, and double-click or Enter goes inside.
    */

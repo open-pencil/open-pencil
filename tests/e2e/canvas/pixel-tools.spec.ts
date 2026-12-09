@@ -118,3 +118,20 @@ test('Alt-click with a pixel tool picks the color under the pointer', async ({ p
     .toEqual({ r: 0, g: 0, b: 1, a: 1 })
   await expect.poll(() => cel(page, 'Ink')).toBeNull()
 })
+
+test('the timeline shows the sprite’s layers, and a frame’s cel shows it without changing the document', async ({
+  page
+}) => {
+  await openSprite(page)
+  const timeline = page.getByTestId('motion-timeline')
+  await expect(timeline.getByRole('listitem')).toHaveText(['Ink', 'Back'])
+  await timeline.getByRole('button', { name: 'Frame 1' }).first().click()
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        return { time: store?.state.motionPlayhead?.time, undo: store?.undo.canUndo }
+      })
+    )
+    .toEqual({ time: 0, undo: false })
+})

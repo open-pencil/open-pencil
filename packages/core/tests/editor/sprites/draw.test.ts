@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { readSprite } from '@open-pencil/scene-graph/sprite'
 import { aseFromSprite, createSpriteFromAse, decodeRGBAPNG } from '@open-pencil/sprite'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import {
@@ -185,5 +186,38 @@ describe('filling and picking pixels', () => {
     expect(editor.pixelPickColor(3.5, 3.5)).toBe(true)
     expect(editor.state.pixelColor).toEqual({ r: 0, g: 0, b: 1, a: 1 })
     expect(editor.pixelPickColor(30, 30)).toBe(false)
+  })
+})
+
+describe('drawing at the Motion playhead', () => {
+  const shownFrame = (id: string) =>
+    readSprite(expectDefined(editor.graph.getNode(id), 'sprite'))?.frame
+
+  test('a stroke on the frame the playhead shows makes it the shown one, as one undo step', () => {
+    const { sprite, layer } = setup()
+    // The second frame starts 100 ms in.
+    editor.setMotionPlayhead(sprite.id, 0.15)
+    expect(shownFrame(sprite.id)).toBe(0)
+    editor.pixelStrokeBegin(1.5, 1.5, 'draw')
+    editor.pixelStrokeEnd()
+    expect(shownFrame(sprite.id)).toBe(1)
+    expect(pixel(layer('Top'), 1, 1)).toEqual([0, 0, 0, 255])
+    editor.undo.undo()
+    expect({
+      frame: shownFrame(sprite.id),
+      fills: editor.graph.getNode(layer('Top').id)?.fills
+    }).toEqual({
+      frame: 0,
+      fills: []
+    })
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('scrubbing the playhead changes nothing in the document', () => {
+    const { sprite } = setup()
+    editor.setMotionPlayhead(sprite.id, 0.15)
+    editor.setMotionPlayhead(sprite.id, 0.05)
+    expect(shownFrame(sprite.id)).toBe(0)
+    expect(editor.undo.canUndo).toBe(false)
   })
 })

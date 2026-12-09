@@ -50,6 +50,7 @@ import ScaleSection from './properties/ScaleSection.vue'
 import SelectionColorsSection from './properties/selection/SelectionColorsSection.vue'
 import SelectionLayoutSection from './properties/selection/SelectionLayoutSection.vue'
 import SelectionActionsControl from './properties/SelectionActionsControl.vue'
+import SpriteSection from './properties/sprite/SpriteSection.vue'
 import StatusesSection from './properties/status/StatusesSection.vue'
 import StatusSection from './properties/status/StatusSection.vue'
 import StrokeSection from './properties/stroke/StrokeSection.vue'
@@ -58,7 +59,6 @@ import TextContentSection from './properties/text-content/TextContentSection.vue
 import TypographySection from './properties/TypographySection.vue'
 import VariablesSection from './properties/VariablesSection.vue'
 import SlideSizeSection from './slides/SlideSizeSection.vue'
-import SpriteSection from './properties/sprite/SpriteSection.vue'
 
 const store = useEditorStore()
 const libraryService = useLibraryService()

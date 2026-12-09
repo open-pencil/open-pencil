@@ -40,3 +40,26 @@ export function createSpriteScene(graph: SceneGraph, pageId: string) {
   graph.updateNode(sprite.id, { x: 20, y: 20 })
   return [sprite.id]
 }
+
+/**
+ * A 4 by 4 sprite with two frames of one layer: red in the left half, then blue in the right half,
+ * so a canvas showing the second frame differs from the layer's own fields everywhere.
+ */
+export function createTwoFrameSpriteScene(graph: SceneGraph, pageId: string) {
+  const sprite = createSpriteFromAse(
+    graph,
+    pageId,
+    aseFile({
+      width: 4,
+      height: 4,
+      layers: [aseLayer('Half')],
+      frames: [
+        aseFrame([aseImageCel(0, 2, 4, rgbaPixels(8, { r: 220, g: 40, b: 40, a: 255 }))]),
+        aseFrame([aseImageCel(0, 2, 4, rgbaPixels(8, { r: 40, g: 80, b: 220, a: 255 }), { x: 2 })])
+      ]
+    }),
+    { name: 'Halves' }
+  )
+  graph.updateNode(sprite.id, { x: 20, y: 20 })
+  return [sprite.id]
+}
