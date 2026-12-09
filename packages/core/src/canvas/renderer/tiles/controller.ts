@@ -15,6 +15,7 @@ import {
 } from './cache'
 import { TilePageContent } from './content'
 import { TileCostModel } from './cost'
+import type { TiledSceneFrameResult } from './frame'
 import { exactTileLevel, type TileKey, tileLevel, type TileWorldBounds } from './geometry'
 import { type TilePlan, planTiles, type TilePlanOptions, standInLookup } from './planner'
 import { drawPresentation, resolveVisible, type VisiblePresentation } from './presentation'
@@ -25,14 +26,11 @@ import {
   estimateTileCost,
   recordTilePictures,
   renderTile,
-  tileJobResult
+  tileJobResult,
+  type TileRecordingProgress
 } from './render'
-import {
-  emptyTileSchedulerMetrics,
-  TileScheduler,
-  type TileJob,
-  type TileSchedulerMetrics
-} from './scheduler'
+import { emptyTileSchedulerMetrics, TileScheduler, type TileJob } from './scheduler'
+import { awaitsRedraw, type ReadyPageTiles } from './snapshot'
 import {
   addBackgroundStages,
   dropBackgroundStages,
@@ -59,25 +57,6 @@ const BACKGROUND_QUIET_MS = 300
 
 function isVisibleJob(job: TileJob): boolean {
   return job.priority !== 'overscan'
-}
-
-export interface TiledSceneFrameResult {
-  /** Every visible tile exists at the current level. */
-  covered: boolean
-  /** Visible tiles are still outstanding: settlement waits for this. */
-  pending: boolean
-  /**
-   * Work beyond the visible tiles remains, the overscan ring, the page copy, the pyramid, or
-   * the backdrop ring, which only proceeds in frames, so the caller should keep scheduling them.
-   */
-  backgroundPending: boolean
-  metrics: TileSchedulerMetrics
-  /** Tiles of other levels drawn, scaled, where the current level has none yet. */
-  fallbackTileCount: number
-  /** Visible tile areas no level covers; they show the page colour until their tiles render. */
-  uncoveredAreaCount: number
-  /** Those of the uncovered areas that lie over the page's content rather than empty canvas. */
-  uncoveredContentAreaCount: number
 }
 
 export interface TiledSceneControllerOptions {
@@ -131,6 +110,7 @@ export class TiledSceneController {
   /** The tile bytes of the last frame's viewport, which a change of memory resizes the cache to. */
   private viewportBytes = 0
   private readonly pictureCache = new RenderChunkPictureCache()
+  private readonly recordingProgress: TileRecordingProgress = new WeakMap()
   private readonly tileCache = new TileImageCache()
   private readonly surfacePool = new TileSurfacePool()
   private readonly scheduler: TileScheduler
@@ -361,6 +341,14 @@ export class TiledSceneController {
     return resolveVisible(this.tileCache, presented, pageId, level, content)
   }
 
+  readyPageTiles(renderer: SkiaRenderer, graph: SceneGraph, pageId: string): ReadyPageTiles | null {
+    const index = this.content.indexFor(pageId)
+    if (!index || renderer.pageId !== pageId || this.hasPendingWork()) {
+      return null
+    }
+    return awaitsRedraw(renderer, graph) ? null : { index, cache: this.tileCache, pageId }
+  }
+
   invalidate(): void {
     this.cancelledJobs += this.scheduler.clear()
     this.content.reset()
@@ -529,6 +517,7 @@ export class TiledSceneController {
       graph,
       index,
       this.pictureCache,
+      this.recordingProgress,
       job.key,
       { now: this.now, remainingMs },
       (chunk) => {
