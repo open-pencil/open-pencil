@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import type * as AppTabs from '@/app/tabs'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS, expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { testPath } from '#tests/helpers/paths'
@@ -52,7 +52,11 @@ test('documents closed in tabs are released', async ({ page }) => {
 
   // The first document replaces the empty startup tab and stays open while others close.
   await openFixtureInNewTab(page)
-  await expect.poll(() => activeTabRenderers(page)).toBeGreaterThan(0)
+  // A tab starts an editor of its own, canvas and all, within the app's startup budget.
+  allowAppBoot()
+  await expect
+    .poll(() => activeTabRenderers(page), { timeout: APP_BOOT_TIMEOUT_MS })
+    .toBeGreaterThan(0)
   const remainingRenderers = await activeTabRenderers(page)
 
   for (let cycle = 0; cycle < 3; cycle++) {
@@ -81,5 +85,8 @@ test('documents closed in tabs are released', async ({ page }) => {
     )
     .toBe(0)
   // The remaining tab's canvas remounts when it becomes active again.
-  await expect.poll(() => activeTabRenderers(page)).toBe(remainingRenderers)
+  allowAppBoot()
+  await expect
+    .poll(() => activeTabRenderers(page), { timeout: APP_BOOT_TIMEOUT_MS })
+    .toBe(remainingRenderers)
 })
