@@ -1,1 +1,1 @@
-- A shared document's room is a fraction of its former size, so documents of tens of thousands of layers open together (#2829).
+- A shared document's room is about a third of its former size, and peers load it in under half the time (#2829).
