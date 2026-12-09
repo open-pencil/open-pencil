@@ -1,0 +1,1 @@
+- Instances opened from `.fig` files keep the layout Figma saved for their layers until they are edited, so they no longer shift as a file opens (#2849).
