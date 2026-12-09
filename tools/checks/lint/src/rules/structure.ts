@@ -196,13 +196,15 @@ function isNamed(key: PropertyKey, name: string): boolean {
   return key.type === 'Identifier' && key.name === name
 }
 
-/** The `order` list of the `storySort` parameter, wherever the preview sets it. */
+/** The `order` list of the first sort in `storySorts`, wherever the main config sets it. */
 function storySortOrder(program: Program): ArrayExpression | null {
   let order: ArrayExpression | null = null
   new Visitor({
     Property(property) {
-      if (!isNamed(property.key, 'storySort') || property.value.type !== 'ObjectExpression') return
-      for (const entry of property.value.properties) {
+      if (!isNamed(property.key, 'storySorts') || property.value.type !== 'ArrayExpression') return
+      const [sort] = property.value.elements
+      if (sort?.type !== 'ObjectExpression') return
+      for (const entry of sort.properties) {
         if (entry.type !== 'Property' || !isNamed(entry.key, 'order')) continue
         if (entry.value.type === 'ArrayExpression') order = entry.value
       }
@@ -216,14 +218,14 @@ const stringValue = (node: ArrayExpressionElement | null): string | null =>
 
 /**
  * The Storybook sections whose stories group under named areas, each with its areas, read from
- * the sidebar order in `.storybook/preview.ts`: a section's name, then the list of its areas. Read
- * once per lint run; a run outside the repository root has no preview and leaves titles alone.
+ * the sidebar order in `.storybook/main.ts`: a section's name, then the list of its areas. Read once
+ * per lint run; a run outside the repository root has no main config and leaves titles alone.
  */
 const sidebarAreas = once((): Map<string, Set<string>> => {
   const areas = new Map<string, Set<string>>()
-  const path = resolve('.storybook/preview.ts')
+  const path = resolve('.storybook/main.ts')
   if (!existsSync(path)) return areas
-  const { program, errors } = parseSync('preview.ts', readFileSync(path, 'utf8'))
+  const { program, errors } = parseSync('main.ts', readFileSync(path, 'utf8'))
   const order = errors.length === 0 ? storySortOrder(program) : null
   order?.elements.forEach((element, index) => {
     const section = stringValue(element)
@@ -291,7 +293,7 @@ const storyTitles = {
         if (area === undefined || rest.length === 0) {
           message = `'${node.value.value}' needs an area and a component: '${section}/<Area>/<Component>'.`
         } else if (!areas.has(area)) {
-          message = `'${area}' is not one of the ${section} areas listed in the sidebar: use one of ${[...areas].join(', ')}, or add it to the sidebar order in .storybook/preview.ts.`
+          message = `'${area}' is not one of the ${section} areas listed in the sidebar: use one of ${[...areas].join(', ')}, or add it to the sidebar order in .storybook/main.ts.`
         } else if (!node.value.value.split('/').every(isTitleCase)) {
           message = `'${node.value.value}' must be in Title Case.`
         }

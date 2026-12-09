@@ -70,43 +70,6 @@ const preview: Preview = {
   ],
   parameters: {
     layout: 'fullscreen',
-    options: {
-      storySort: {
-        // Design System follows the families under src/components/ui; App follows product areas.
-        // Every story sits under one of them (`@open-pencil/structure/story-titles`). Storybook reads
-        // this list without running the file, so it stays a literal here.
-        order: [
-          'Design System',
-          [
-            'Actions',
-            'Inputs',
-            'Selection',
-            'Feedback',
-            'Overlays',
-            'Layout',
-            'Lists',
-            'Navigation',
-            'Paint'
-          ],
-          'App',
-          [
-            'Editor',
-            ['Navigation', 'Layer Tree', 'Properties'],
-            'Chat',
-            ['Markdown', 'Message', 'Attachments'],
-            'Collaboration',
-            'Cloud',
-            'Home',
-            'Settings',
-            'Shell',
-            'Metrics',
-            'Brand'
-          ],
-          'Vue SDK',
-          '*'
-        ]
-      }
-    },
     controls: {
       matchers: {
         color: /(background|color)$/i,
