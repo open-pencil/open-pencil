@@ -36,7 +36,9 @@ export const createSpec = defineTool({
         v.description(
           'A DESIGN.md: the Markdown opens with front matter whose colors, typography, rounded, ' +
             'spacing, and motion are imported into the variables and text styles and rewritten ' +
-            'as they change'
+            'as they change; with empty markdown, one is made from the document, its tokens ' +
+            'listed as {colors.primary} references that show their values, and its components ' +
+            'as instances'
         )
       )
     ),

@@ -839,3 +839,5 @@ ja:ai/suggestions.writeCodePrompt
 zh-cn:ai/suggestions.writeCodePrompt
 ja:panels.specDesignSystem
 zh-cn:panels.specDesignSystem
+ja:variables/panel.placeDesignMarkdownSpec
+zh-cn:variables/panel.placeDesignMarkdownSpec

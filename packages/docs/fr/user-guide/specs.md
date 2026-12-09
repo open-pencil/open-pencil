@@ -104,8 +104,10 @@ Les agents placent, lisent et modifient les spécifications de la même façon, 
 
 Un [DESIGN.md](https://github.com/google-labs-code/design.md) décrit un design system pour les agents de code : ses tokens se trouvent dans le front matter en haut du fichier, suivis d’un texte sur leur usage. Une spécification qui est un DESIGN.md garde ce front matter et les variables et styles de texte du document en phase.
 
-1. Ouvrez ou déposez un fichier nommé `DESIGN.md`, ou sélectionnez une spécification et activez **Garder les tokens dans le front matter (DESIGN.md)** dans la section Spec. Une spécification sans front matter en reçoit un avec les tokens du document.
+1. Ouvrez ou déposez un fichier nommé `DESIGN.md`, ou sélectionnez une spécification et activez **Garder les tokens dans le front matter (DESIGN.md)** dans la section Spec. Pour partir du document, choisissez **Placer une spécification DESIGN.md** dans le menu de copie de la fenêtre des variables : elle liste les couleurs, longueurs, mouvements, styles de texte et composants du document sous les sections de DESIGN.md.
 2. Modifiez une variable ou un style de texte, et le front matter affiche la nouvelle valeur.
 3. Modifiez une valeur dans le front matter, sur le canevas ou dans l’onglet Code, et la variable ou le style de texte dont elle vient change avec elle. Un nouveau token devient une variable de la collection au nom du design system. **Annuler** reprend la modification.
 
 Pour enregistrer le fichier, ajoutez un export dans la section **Export** de la spécification et choisissez **DESIGN.md**. Un DESIGN.md n’a pas de modes : il contient le mode par défaut de chaque collection ; les variables qui n’y ont pas de place, comme les textes ou les booléens, sont laissées de côté, et retirer un token du front matter ne touche pas à sa variable.
+
+Dans le texte, une référence comme `{colors.primary}` affiche la valeur du token, avec une pastille pour une couleur, et la suit quand elle change.

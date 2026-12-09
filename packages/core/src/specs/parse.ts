@@ -11,6 +11,7 @@ import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 
 import { emptyTaskList } from './text'
+import { referenceText, SPEC_TOKEN_REFERENCE, tokenReferences } from './tokens/reference'
 import { SPEC_TOKENS_COMPONENT } from './tokens/table'
 
 /** The component name an `::instance` block is written with. */
@@ -103,7 +104,13 @@ function readableFrontmatter(): ComarkPlugin {
 /** A parser of the Markdown a spec is written in. */
 function parser(hooks: ParseHooks = {}) {
   // Front matter is Comark's to read: it is no block, so a `---` fence does not read as a rule.
-  const plugins: ComarkPlugin[] = [readableFrontmatter(), components(), attributes(), taskList()]
+  const plugins: ComarkPlugin[] = [
+    readableFrontmatter(),
+    components(),
+    attributes(),
+    taskList(),
+    tokenReferences()
+  ]
   const { tokens, definitions, body } = hooks
   if (body) plugins.push({ name: 'open-pencil-spec-body', pre: (state) => body(state.markdown) })
   if (tokens)
@@ -315,5 +322,11 @@ async function readBack(source: string, node: ElementNode | null): Promise<Eleme
 
 /** A block's Markdown, written by Comark from its tree. */
 export async function blockMarkdown(node: ElementNode): Promise<string> {
-  return (await renderMarkdown({ nodes: [node] })).trim()
+  return (await renderMarkdown({ nodes: [node] }, { components: { token: tokenReference } })).trim()
+}
+
+/** A token read from a `{colors.primary}` reference is written back as one, not as `:token{…}`. */
+const tokenReference = {
+  match: (node: ElementNode) => typeof node[1][SPEC_TOKEN_REFERENCE] === 'string',
+  handler: (node: ElementNode) => referenceText(String(node[1][SPEC_TOKEN_REFERENCE]))
 }

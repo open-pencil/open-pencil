@@ -10,6 +10,7 @@ import {
   foldDesignMarkdown,
   specDesignFrontmatter
 } from '#core/io/formats/design-md/live'
+import { DESIGN_SPEC_NAME, designSystemMarkdown } from '#core/io/formats/design-md/spec'
 import { importTokensIntoGraph } from '#core/io/formats/design-tokens/apply'
 import { layoutAuthoredNodes } from '#core/layout'
 import {
@@ -70,6 +71,20 @@ async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promi
   await layOut(graph, spec)
 }
 
+/**
+ * A DESIGN.md spec's Markdown: its tokens moved into its front matter, or, for no Markdown, one
+ * made from the document, named DESIGN so it saves as DESIGN.md.
+ */
+async function designMarkdownFor(
+  graph: SceneGraph,
+  spec: SceneNode,
+  markdown: string
+): Promise<string> {
+  if (markdown.trim()) return foldDesignMarkdown(markdown)
+  graph.updateNode(spec.id, { name: DESIGN_SPEC_NAME })
+  return designSystemMarkdown(graph, DESIGN_SPEC_NAME)
+}
+
 export async function createSpec(
   graph: SceneGraph,
   pageId: string,
@@ -93,7 +108,11 @@ export async function createSpec(
     ...(options.width ? { width: options.width } : {})
   })
   if (options.designSystem) graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
-  await draw(graph, spec, options.designSystem ? await foldDesignMarkdown(markdown) : markdown)
+  await draw(
+    graph,
+    spec,
+    options.designSystem ? await designMarkdownFor(graph, spec, markdown) : markdown
+  )
   return spec
 }
 

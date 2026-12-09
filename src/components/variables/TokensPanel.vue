@@ -59,6 +59,7 @@ const { focus = null } = defineProps<{ focus?: { variableId: string } | null }>(
 const emit = defineEmits<{
   copy: [format: TokenStylesheetFormat]
   copyDesignMarkdown: []
+  placeDesignSpec: []
   export: []
 }>()
 
@@ -482,6 +483,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
           layout="full"
           @copy="emit('copy', $event)"
           @copy-design-markdown="emit('copyDesignMarkdown')"
+          @place-design-spec="emit('placeDesignSpec')"
           @export="emit('export')"
         />
       </template>
@@ -624,6 +626,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
         :collection-id="collection.id"
         @copy="emit('copy', $event)"
         @copy-design-markdown="emit('copyDesignMarkdown')"
+        @place-design-spec="emit('placeDesignSpec')"
         @export="emit('export')"
       />
     </template>

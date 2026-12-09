@@ -12,3 +12,4 @@ export {
   type DesignMarkdownIssue,
   type DesignMarkdownOptions
 } from './write'
+export { DESIGN_SPEC_NAME, designSystemMarkdown } from './spec'

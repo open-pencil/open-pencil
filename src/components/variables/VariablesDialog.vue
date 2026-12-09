@@ -12,6 +12,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { createTokenCopy } from '@/app/editor/tokens/copy'
 import {
   copyDesignMarkdown,
+  placeDesignSystemSpec,
   DESIGN_TOKEN_FILE_ACCEPT,
   exportDesignTokenArchive,
   readDesignTokenImport
@@ -123,6 +124,10 @@ function exportTokens() {
 function copyDesignMarkdownTokens() {
   copyDesignMarkdown(store).catch(reportFailure)
 }
+
+function placeDesignSpec() {
+  placeDesignSystemSpec(store).catch(reportFailure)
+}
 </script>
 
 <template>
@@ -139,6 +144,7 @@ function copyDesignMarkdownTokens() {
       :focus="focus"
       @copy="copyTokens"
       @copy-design-markdown="copyDesignMarkdownTokens"
+      @place-design-spec="placeDesignSpec"
       @export="exportTokens"
     >
       <template #actions>

@@ -13,6 +13,7 @@
   "copyAsCSS": "すべての変数を CSS としてコピー",
   "copyAsTailwindTheme": "すべての変数を Tailwind テーマとしてコピー",
   "copyAsDesignMarkdown": "すべてのトークンを DESIGN.md としてコピー",
+  "placeDesignMarkdownSpec": "DESIGN.md の仕様を配置",
   "deleteVariable": "変数を削除",
   "modeActions": "{mode}のアクション",
   "collectionSettings": "コレクションの設定",

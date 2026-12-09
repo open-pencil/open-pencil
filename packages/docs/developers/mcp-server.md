@@ -382,7 +382,7 @@ A spec is a Markdown document on the canvas, drawn as one layer per block. Its M
 
 | Tool          | Description                                                                                         |
 | ------------- | --------------------------------------------------------------------------------------------------- |
-| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent, right of its content unless given x and y; `design_system` makes it a DESIGN.md whose front matter and the variables stay in step; returns its ID |
+| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent, right of its content unless given x and y; `design_system` makes it a DESIGN.md whose front matter and the variables stay in step, made from the document when the Markdown is empty; returns its ID |
 | `get_spec`    | Read a spec's Markdown, with the edits people made in its blocks                                    |
 | `edit_spec`   | Replace `old_string`, which must occur exactly once, with `new_string`, as a file edit does         |
 | `set_spec`    | Replace a spec's whole Markdown; blocks that stay the same keep their layers                        |

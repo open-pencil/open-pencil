@@ -15,6 +15,7 @@ export const variablesMessageDefaults = {
   copyAsCSS: 'Copy all variables as CSS',
   copyAsTailwindTheme: 'Copy all variables as a Tailwind theme',
   copyAsDesignMarkdown: 'Copy all tokens as DESIGN.md',
+  placeDesignMarkdownSpec: 'Place a DESIGN.md spec',
   deleteVariable: 'Delete variable',
   modeActions: params('{mode} actions'),
   collectionSettings: 'Collection settings',

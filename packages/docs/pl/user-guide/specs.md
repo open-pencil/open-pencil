@@ -104,8 +104,10 @@ Agenci umieszczają, odczytują i edytują specyfikacje w ten sam sposób, narz�
 
 [DESIGN.md](https://github.com/google-labs-code/design.md) opisuje system projektowy dla agentów programistycznych: jego tokeny są w front matter na początku pliku, a po nich następuje tekst o tym, jak ich używać. Specyfikacja, która jest DESIGN.md, utrzymuje ten front matter oraz zmienne i style tekstu dokumentu w zgodzie.
 
-1. Otwórz albo upuść plik o nazwie `DESIGN.md` lub zaznacz specyfikację i włącz **Trzymaj tokeny we front matter (DESIGN.md)** w sekcji Spec. Specyfikacja bez front matter dostaje taki z tokenami dokumentu.
+1. Otwórz albo upuść plik o nazwie `DESIGN.md` lub zaznacz specyfikację i włącz **Trzymaj tokeny we front matter (DESIGN.md)** w sekcji Spec. Aby zacząć od dokumentu, wybierz **Umieść specyfikację DESIGN.md** w menu kopiowania okna zmiennych: wypisuje kolory, długości, ruch, style tekstu i komponenty dokumentu w sekcjach DESIGN.md.
 2. Zmień zmienną albo styl tekstu, a front matter pokaże nową wartość.
 3. Zmień wartość we front matter, na płótnie albo w karcie Code, a zmienna lub styl tekstu, z którego pochodzi, zmieni się razem z nią. Nowy token staje się zmienną w kolekcji nazwanej od systemu projektowego. **Cofnij** wycofuje zmianę.
 
 Aby zapisać plik, dodaj eksport w sekcji **Eksport** specyfikacji i wybierz **DESIGN.md**. DESIGN.md nie ma trybów, więc zawiera domyślny tryb każdej kolekcji; zmienne, dla których nie ma w nim miejsca, takie jak teksty czy wartości logiczne, są pomijane, a usunięcie tokena z front matter nie rusza jego zmiennej.
+
+W tekście odwołanie takie jak `{colors.primary}` pokazuje wartość tokena, przy kolorze z próbką, i nadąża za jej zmianami.

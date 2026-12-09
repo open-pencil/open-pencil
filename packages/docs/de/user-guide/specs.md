@@ -104,8 +104,10 @@ Agenten platzieren, lesen und bearbeiten Specs genauso, mit den Werkzeugen `crea
 
 Eine [DESIGN.md](https://github.com/google-labs-code/design.md) beschreibt ein Designsystem für Coding-Agenten: Ihre Tokens stehen im Front Matter am Anfang der Datei, danach folgt Text dazu, wie man sie verwendet. Eine Spec, die eine DESIGN.md ist, hält dieses Front Matter und die Variablen und Textstile des Dokuments im Gleichklang.
 
-1. Öffne eine Datei namens `DESIGN.md` oder ziehe sie hinein, oder wähle eine Spec und schalte im Abschnitt Spec **Tokens im Front Matter halten (DESIGN.md)** ein. Eine Spec ohne Front Matter bekommt eines mit den Tokens des Dokuments.
+1. Öffne eine Datei namens `DESIGN.md` oder ziehe sie hinein, oder wähle eine Spec und schalte im Abschnitt Spec **Tokens im Front Matter halten (DESIGN.md)** ein. Um mit dem Dokument zu beginnen, wähle im Kopieren-Menü des Variablen-Fensters **DESIGN.md-Spec platzieren**: Sie führt die Farben, Längen, Bewegungen, Textstile und Komponenten des Dokuments unter den Abschnitten von DESIGN.md auf.
 2. Ändere eine Variable oder einen Textstil, und das Front Matter zeigt den neuen Wert.
 3. Ändere einen Wert im Front Matter, auf der Leinwand oder im Code-Tab, und die Variable oder der Textstil, aus dem er stammt, ändert sich mit. Ein neuer Token wird zu einer Variable in der Sammlung, die nach dem Designsystem benannt ist. **Rückgängig** nimmt die Änderung zurück.
 
 Um die Datei zu speichern, füge im Abschnitt **Export** der Spec einen Export hinzu und wähle **DESIGN.md**. Eine DESIGN.md hat keine Modi, daher enthält sie den Standardmodus jeder Sammlung; Variablen, für die sie keinen Platz hat, etwa Text oder Booleans, werden ausgelassen, und ein aus dem Front Matter entfernter Token lässt seine Variable unberührt.
+
+Im Text zeigt ein Verweis wie `{colors.primary}` den Wert des Tokens, bei einer Farbe mit Farbfeld, und folgt ihm, wenn er sich ändert.
