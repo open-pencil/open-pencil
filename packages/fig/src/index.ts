@@ -26,6 +26,7 @@ export {
   type FigParseResult,
   type WriteFigArchiveInput
 } from './archive'
+export { figWriteSchema } from './archive/kiwi-schema'
 export {
   readZipDirectory,
   zipEntryContents,
