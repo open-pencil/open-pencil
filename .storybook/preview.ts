@@ -1,5 +1,7 @@
-import { withThemeByDataAttribute } from '@storybook/addon-themes'
-import { setup, type Preview, type Renderer } from '@storybook/vue3-vite'
+import addonA11y from '@storybook/addon-a11y'
+import addonDocs from '@storybook/addon-docs'
+import addonThemes, { withThemeByDataAttribute } from '@storybook/addon-themes'
+import { definePreview, setup, type VueRenderer } from '@storybook/vue3-vite'
 import { createHead } from '@unhead/vue/client'
 import { useTextDirection } from '@vueuse/core'
 import { ConfigProvider } from 'reka-ui'
@@ -18,7 +20,8 @@ setup((app) => {
   app.use(createHead())
 })
 
-const preview: Preview = {
+export default definePreview({
+  addons: [addonDocs(), addonA11y(), addonThemes()],
   globalTypes: {
     direction: {
       description: 'Interface direction, as Arabic mirrors it',
@@ -46,7 +49,7 @@ const preview: Preview = {
       },
       template: '<ConfigProvider :dir="dir"><story /></ConfigProvider>'
     }),
-    withThemeByDataAttribute<Renderer>({
+    withThemeByDataAttribute<VueRenderer>({
       themes: {
         dark: 'dark',
         light: 'light'
@@ -92,6 +95,4 @@ const preview: Preview = {
       }
     }
   }
-}
-
-export default preview
+})

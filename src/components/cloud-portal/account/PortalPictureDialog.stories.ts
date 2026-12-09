@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import PortalPictureDialog from './PortalPictureDialog.vue'
 
@@ -14,7 +15,7 @@ const picture = new File(
   { type: 'image/svg+xml' }
 )
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Portal/Picture',
   args: { file: picture, error: null, onSave: fn() },
   render: (args) => ({
@@ -28,12 +29,9 @@ const meta = {
         @save="args.onSave"
       />`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Crop: Story = {
+export const Crop = meta.story({
   play: async ({ args }) => {
     const page = within(document.body)
     const save = await page.findByRole('button', { name: 'Save picture' })
@@ -41,9 +39,9 @@ export const Crop: Story = {
     await userEvent.click(save)
     await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.any(Blob)))
   }
-}
+})
 
-export const Unreadable: Story = {
+export const Unreadable = meta.story({
   args: { file: new File(['not a picture'], 'notes.png', { type: 'image/png' }) },
   play: async () => {
     const page = within(document.body)
@@ -52,8 +50,8 @@ export const Unreadable: Story = {
     await waitFor(() => expect(warning).toBeVisible())
     await expect(page.getByRole('button', { name: 'Save picture' })).toBeDisabled()
   }
-}
+})
 
-export const Refused: Story = {
+export const Refused = meta.story({
   args: { error: 'The server can’t use this picture. Choose another image.' }
-}
+})

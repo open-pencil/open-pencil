@@ -273,14 +273,6 @@ const storyTitles = {
     if (!file.endsWith('.stories.ts')) return {}
     const sections = sidebarAreas()
 
-    /** The CSF metadata: the object a story file exports by default, directly or by its name. */
-    const metadata = new Map<string, TSESTree.ObjectExpression>()
-    let exported: TSESTree.ObjectExpression | string | null = null
-    const unwrap = (node: TSESTree.Node): TSESTree.Node =>
-      node.type === 'TSSatisfiesExpression' || node.type === 'TSAsExpression'
-        ? unwrap(node.expression)
-        : node
-
     function check(object: TSESTree.ObjectExpression) {
       for (const node of object.properties) {
         if (node.type !== 'Property' || node.key.type !== 'Identifier') continue
@@ -302,19 +294,49 @@ const storyTitles = {
     }
 
     return {
-      VariableDeclarator(node) {
-        if (node.id.type !== 'Identifier' || !node.init) return
-        const init = unwrap(node.init)
-        if (init.type === 'ObjectExpression') metadata.set(node.id.name, init)
-      },
-      ExportDefaultDeclaration(node) {
-        const declaration = unwrap(node.declaration)
-        if (declaration.type === 'Identifier') exported = declaration.name
-        else if (declaration.type === 'ObjectExpression') exported = declaration
-      },
-      'Program:exit'() {
-        const object = typeof exported === 'string' ? metadata.get(exported) : exported
-        if (object) check(object)
+      // The CSF metadata: the object `preview.meta()` takes, also after `preview.type<…>()`.
+      CallExpression(node) {
+        const [metadata] = node.arguments
+        if (node.callee.type !== 'MemberExpression' || node.callee.property.type !== 'Identifier') {
+          return
+        }
+        if (node.callee.property.name !== 'meta' || metadata?.type !== 'ObjectExpression') return
+        check(metadata)
+      }
+    }
+  }
+} satisfies RuleDefinition
+
+/** Whether `node` calls a `story` method, as `meta.story(…)` and `meta.type<…>().story(…)` do. */
+function isStoryCall(node: TSESTree.Node | null): boolean {
+  return (
+    node?.type === 'CallExpression' &&
+    node.callee.type === 'MemberExpression' &&
+    node.callee.property.type === 'Identifier' &&
+    node.callee.property.name === 'story'
+  )
+}
+
+const storyExports = {
+  meta: {
+    docs: {
+      description:
+        "Require every export of a story file to be a `meta.story(...)` call, the only form Storybook's CSF 4 indexer finds"
+    }
+  },
+  create(context) {
+    if (!normalizedFilename(context).endsWith('.stories.ts')) return {}
+    return {
+      ExportNamedDeclaration(node) {
+        if (node.declaration?.type !== 'VariableDeclaration') return
+        for (const declarator of node.declaration.declarations) {
+          if (isStoryCall(declarator.init)) continue
+          context.report({
+            node: declarator,
+            message:
+              'Storybook indexes only stories exported as `meta.story(...)`: have the helper return the annotations and wrap the call, `export const Name = meta.story(helper(...))`.'
+          })
+        }
       }
     }
   }
@@ -327,6 +349,7 @@ export {
   noComponentRootSiblingFolder,
   noTopLevelPrefixedTestFiles,
   noFlatKiwiModules,
+  storyExports,
   storyTitles
 }
 
