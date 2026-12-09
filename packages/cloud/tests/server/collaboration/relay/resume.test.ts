@@ -285,3 +285,46 @@ describe('resuming collaboration peers', () => {
     await second.close()
   })
 })
+
+test('a resumed room is held to the format the document records before writes reach it', async () => {
+  const memory = memoryStateStore()
+  const first = hubOver(memory.store)
+  const remembered: { state: RelayPeerState | null } = { state: null }
+  const older = connectTestClient((socket) =>
+    first.connect({ ...socket, remember: (state) => (remembered.state = state) })
+  )
+  older.send({
+    type: 'auth',
+    token: await relayTicket({
+      documentId,
+      permission: 'edit',
+      principal: user('older'),
+      treeFormat: 7
+    })
+  })
+  await until(() => older.peerId() !== undefined)
+  const state = readRelayPeerState(remembered.state)
+  if (!state) throw new Error('Expected the kept peer state')
+
+  // A newer build edited the document and left while the older socket was set aside with the relay.
+  const woken = createCollaborationRelay({
+    authSecret: relaySecret,
+    store: memory.store,
+    maximumMessageBytes: 1_048_576,
+    maximumConnectionsPerRoom: 100,
+    persistDelayMs: 0,
+    currentRoomFormat: async () => 8
+  })
+  const resumed = connectTestClient((socket) => woken.resume(socket, state))
+  resumed.send({
+    type: 'message',
+    namespace: COLLAB_ACTIONS.yjsUpdate,
+    target: null,
+    payload: textUpdate('old format')
+  })
+  await until(() => resumed.closed !== null)
+  expect(resumed.closed?.code).toBe(RELAY_CLOSE.outdated)
+  expect((await memory.store.load({ documentId, roomEpoch: 0 })).updates).toEqual([])
+  await woken.close()
+  await first.close()
+})
