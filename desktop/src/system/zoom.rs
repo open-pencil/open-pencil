@@ -1,64 +1,56 @@
-//! Window zoom on macOS that the page can follow. The green button, a title-bar double click,
-//! Window ▸ Zoom, and Tauri's maximize all end in `-[NSWindow zoom:]`, which moves the window with
-//! `setFrame:display:animate:`. That animation blocks: `AppKit` runs the main thread in a private
-//! run-loop mode until the window reaches its new size, and `WebKit` hands each frame it draws to
-//! the main thread in the ordinary modes, so the page stayed at its old size, stretched or clipped,
-//! until the animation ended and then snapped into place.
+//! Window zoom on macOS that the page follows.
 //!
-//! The override below sends animated frame changes through the window's animator instead, for
-//! `AppKit`'s own duration, eased in and out. The animator moves the window from the ordinary run
-//! loop, so the page lays out again at every step, as it does while the window is dragged larger.
-//! `AppKit` still decides the zoomed frame and keeps the one it restores to. Frame changes that do
-//! not animate, full screen, and a live resize stay with `AppKit`.
+//! The green button, a title-bar double click, Window ▸ Zoom, and Tauri's maximize all end in
+//! `-[NSWindow zoom:]`, which moves the window with `setFrame:display:animate:`. That animation
+//! blocks: `AppKit` runs the main thread in a private run-loop mode until the window reaches its
+//! new size, and `WebKit` hands each frame it draws to the main thread in the ordinary modes, so
+//! the page stayed at its old size, stretched or clipped, until the animation ended.
+//!
+//! The window's animator makes the same change from the ordinary run loop, so the page lays out
+//! again at every step, as it does while the window is dragged larger. tao's window class gets an
+//! override of `setFrame:display:animate:` that sends animated changes there, for `AppKit`'s own
+//! duration; `AppKit` still decides the zoomed frame and keeps the one it restores to.
 
-use std::ffi::CStr;
-use std::sync::OnceLock;
-
-use objc2::ffi;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, Bool, Imp, Sel};
-use objc2::{msg_send, sel};
+use objc2::{ffi, msg_send, sel, ClassType};
 use objc2_app_kit::{NSAnimationContext, NSWindow, NSWindowStyleMask};
 use objc2_foundation::NSRect;
 use objc2_quartz_core::{kCAMediaTimingFunctionEaseInEaseOut, CAMediaTimingFunction};
 
-/// tao's `NSWindow` subclass, which every window of the app is.
-const WINDOW_CLASS: &CStr = c"TaoWindow";
-
-/// `NSWindow`, whose `setFrame:display:animate:` handles what the override leaves to `AppKit`.
-static SUPERCLASS: OnceLock<&'static AnyClass> = OnceLock::new();
-
 type SetFrame = extern "C-unwind" fn(&NSWindow, Sel, NSRect, Bool, Bool);
 
-/// Installs the override on tao's window class, once, after the first window exists. A tao that
-/// renames its class or overrides the method itself leaves zoom to `AppKit`, as before.
-pub fn follow_zoom_with_page() {
-    let Some(class) = AnyClass::get(WINDOW_CLASS) else {
-        eprintln!("[zoom] no {WINDOW_CLASS:?} class; window zoom keeps AppKit's animation");
+/// Overrides `setFrame:display:animate:` on tao's `NSWindow` subclass, which every window of the
+/// app is. Call once the first window exists, so the class is registered. A tao whose class is
+/// named differently, or overrides the method itself, keeps `AppKit`'s animation.
+pub fn install() {
+    let Some(class) = AnyClass::get(c"TaoWindow") else {
+        eprintln!("[zoom] no TaoWindow class; window zoom keeps AppKit's animation");
         return;
     };
-    let Some(superclass) = class.superclass() else {
-        return;
-    };
-    let selector = sel!(setFrame:display:animate:);
-    let Some(inherited) = superclass.instance_method(selector) else {
-        return;
-    };
-    if SUPERCLASS.set(superclass).is_err() {
+    // The override calls `NSWindow`'s method directly, so nothing may sit between them.
+    if class.superclass() != Some(NSWindow::class()) {
+        eprintln!("[zoom] TaoWindow does not subclass NSWindow; window zoom unchanged");
         return;
     }
-    // SAFETY: `inherited` is a live method of a registered class, and the override has its
-    // signature, so it takes its type encoding; adding a method to a class is thread-safe.
+    let selector = sel!(setFrame:display:animate:);
+    let Some(native) = NSWindow::class().instance_method(selector) else {
+        return;
+    };
+    // SAFETY: `set_frame` has the signature of `NSWindow`'s method, so it takes that method's type
+    // encoding, and adding a method to a registered class is thread-safe.
     let added = unsafe {
-        let types = ffi::method_getTypeEncoding(inherited);
+        let types = ffi::method_getTypeEncoding(native);
         let imp = std::mem::transmute::<SetFrame, Imp>(set_frame);
         ffi::class_addMethod(std::ptr::from_ref(class).cast_mut(), selector, imp, types)
     };
     if !added.as_bool() {
-        eprintln!("[zoom] {WINDOW_CLASS:?} has its own setFrame:display:animate:; zoom unchanged");
+        eprintln!("[zoom] TaoWindow has its own setFrame:display:animate:; window zoom unchanged");
     }
 }
 
+/// Animated frame changes go through the animator; the rest, and full screen and a live resize,
+/// which `AppKit` drives itself, go to `NSWindow` as before.
 extern "C-unwind" fn set_frame(
     window: &NSWindow,
     _: Sel,
@@ -66,27 +58,34 @@ extern "C-unwind" fn set_frame(
     display: Bool,
     animate: Bool,
 ) {
-    let Some(&superclass) = SUPERCLASS.get() else {
-        return;
-    };
     let full_screen = window.styleMask().contains(NSWindowStyleMask::FullScreen);
-    if !animate.as_bool() || full_screen || window.inLiveResize() {
-        // SAFETY: the superclass is `NSWindow`, which implements the method with these arguments.
-        unsafe {
-            let () = msg_send![super(window, superclass), setFrame: frame, display: display, animate: animate];
-        }
+    if animate.as_bool() && !full_screen && !window.inLiveResize() {
+        animate_to(window, frame, display.as_bool());
         return;
     }
-    let duration = window.animationResizeTime(frame);
-    NSAnimationContext::beginGrouping();
-    let context = NSAnimationContext::currentContext();
-    context.setDuration(duration);
+    // SAFETY: `NSWindow` implements the method with these arguments.
+    unsafe {
+        let () = msg_send![
+            super(window, NSWindow::class()),
+            setFrame: frame,
+            display: display,
+            animate: animate
+        ];
+    }
+}
+
+/// Moves `window` to `frame` through its animator, over the time `AppKit` gives that change.
+fn animate_to(window: &NSWindow, frame: NSRect, display: bool) {
     // SAFETY: the name is one of Core Animation's predefined timing functions.
     let ease =
         unsafe { CAMediaTimingFunction::functionWithName(kCAMediaTimingFunctionEaseInEaseOut) };
-    context.setTimingFunction(Some(&ease));
-    // SAFETY: a window's animator is a proxy of the window that answers its methods.
+    // SAFETY: a window's animator is a proxy that answers the window's methods.
     let animator: Retained<NSWindow> = unsafe { msg_send![window, animator] };
-    animator.setFrame_display(frame, display.as_bool());
+
+    NSAnimationContext::beginGrouping();
+    let context = NSAnimationContext::currentContext();
+    context.setDuration(window.animationResizeTime(frame));
+    context.setTimingFunction(Some(&ease));
+    animator.setFrame_display(frame, display);
     NSAnimationContext::endGrouping();
 }

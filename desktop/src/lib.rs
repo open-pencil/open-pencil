@@ -282,7 +282,7 @@ pub fn run() {
             let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
             #[cfg(target_os = "macos")]
-            system::zoom::follow_zoom_with_page();
+            system::zoom::install();
             system::accent::watch(app.handle());
             system::memory::watch(app.handle());
             #[cfg(windows)]
