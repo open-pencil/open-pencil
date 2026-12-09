@@ -1,6 +1,5 @@
+/** Marks the element that draws a layer's blended drop shadow; its presence is the mark. */
 export const SHADOW_CARRIER_ATTRIBUTE = 'data-open-pencil-shadow'
-
-export const SHADOW_CARRIER_KIND = 'drop'
 
 interface CarrierCandidate {
   type: string
@@ -11,7 +10,8 @@ interface CarrierCandidate {
 export function isShadowCarrier(node: CarrierCandidate): boolean {
   return (
     node.type === 'element' &&
-    node.attrs?.[SHADOW_CARRIER_ATTRIBUTE] === SHADOW_CARRIER_KIND &&
+    node.attrs !== undefined &&
+    Object.hasOwn(node.attrs, SHADOW_CARRIER_ATTRIBUTE) &&
     node.children?.length === 0
   )
 }

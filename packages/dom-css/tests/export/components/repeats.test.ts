@@ -4,7 +4,7 @@ import { COLORS, componentSet, slot } from '#dom-css-tests/behaviours/fixtures/s
 import type { StateElement } from '#dom-css/behaviours/states/types'
 import { activeTriggers, type RepeatedPart } from '#dom-css/export/components/repeats'
 import { exportStorybook } from '#dom-css/index'
-import { SHADOW_CARRIER_ATTRIBUTE, SHADOW_CARRIER_KIND } from '#dom-css/shadow-carrier'
+import { SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 
 import type { Effect } from '@open-pencil/scene-graph'
@@ -47,7 +47,7 @@ function trigger(
 }
 
 function shadowCarrier(name: string, style: DesignStyleDeclaration): StateElement {
-  return { ...layer(name, style), attrs: { [SHADOW_CARRIER_ATTRIBUTE]: SHADOW_CARRIER_KIND } }
+  return { ...layer(name, style), attrs: { [SHADOW_CARRIER_ATTRIBUTE]: '' } }
 }
 
 function withShadow(trigger: StateElement, name: string, shadow: string): StateElement {

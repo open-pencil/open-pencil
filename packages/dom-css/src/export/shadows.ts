@@ -3,7 +3,7 @@ import { once } from 'es-toolkit/function'
 import type { ColorProfile, SceneNode } from '@open-pencil/scene-graph'
 import { layerTracks, motionTarget } from '@open-pencil/scene-graph/motion'
 
-import { SHADOW_CARRIER_ATTRIBUTE, SHADOW_CARRIER_KIND } from '../shadow-carrier'
+import { SHADOW_CARRIER_ATTRIBUTE } from '../shadow-carrier'
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import {
   blursInCSS,
@@ -101,7 +101,7 @@ function shadowCarrier(inlineStyle: DesignStyleDeclaration): DesignElement {
   return {
     type: 'element',
     tagName: 'div',
-    attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: SHADOW_CARRIER_KIND },
+    attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
     children: [],
     inlineStyle
   }

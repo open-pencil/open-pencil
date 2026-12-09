@@ -83,7 +83,7 @@ describe('blended drop shadows through HTML and back', () => {
   })
 })
 
-const CARRIER = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE}="drop" style="position:absolute;inset:0;box-shadow:0 2px 4px #00000080;mix-blend-mode:multiply"></div>`
+const CARRIER = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE} style="position:absolute;inset:0;box-shadow:0 2px 4px #00000080;mix-blend-mode:multiply"></div>`
 
 describe('blended drop shadows in components a page marks', () => {
   test.each<[string, string, number]>([

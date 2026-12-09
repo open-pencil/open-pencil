@@ -254,7 +254,7 @@ describe('variables from custom properties', () => {
   })
 
   test('bind a blended shadow its carrier draws, after the shadow of its own', async () => {
-    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE}="drop" style="position:absolute;inset:0;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
+    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE} style="position:absolute;inset:0;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
     const { graph } = await readHTMLDocument(
       `<div id="card" style="position:relative;width:9px;height:9px;box-shadow:0 1px 2px var(--edge)">${carrier}</div>`,
       {
@@ -269,7 +269,7 @@ describe('variables from custom properties', () => {
   })
 
   test('leave unbound a shadow a translucent carrier fades, as its variable holds the unfaded color', async () => {
-    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE}="drop" style="position:absolute;inset:0;opacity:0.5;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
+    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE} style="position:absolute;inset:0;opacity:0.5;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
     const { graph } = await readHTMLDocument(
       `<div id="card" style="position:relative;width:9px;height:9px;box-shadow:0 1px 2px var(--edge)">${carrier}</div>`,
       {

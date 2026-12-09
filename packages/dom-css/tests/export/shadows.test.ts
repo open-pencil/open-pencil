@@ -92,7 +92,7 @@ describe('blended drop shadows in HTML export', () => {
     expect(host.inlineStyle?.position).toBe('relative')
     expect(carriers(host).map((carrier) => [carrier.attrs, carrier.inlineStyle])).toEqual([
       [
-        { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+        { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
         {
           position: 'absolute',
           top: '0px',

@@ -23,7 +23,7 @@ describe('shadow carriers in imported HTML', () => {
             {
               type: 'element',
               tagName: 'div',
-              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
               computedStyle: {
                 position: 'absolute',
                 'box-shadow': '0px 4px 8.6px 0px rgba(0, 0, 0, 0.5)',
@@ -47,7 +47,7 @@ describe('shadow carriers in imported HTML', () => {
     const carrier = (display: Record<string, string>) => ({
       type: 'element' as const,
       tagName: 'div',
-      attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+      attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
       computedStyle: {
         position: 'absolute',
         'box-shadow': '0px 0px 8.6px 0px rgba(0, 0, 0, 0.5)',
@@ -101,7 +101,7 @@ describe('shadow carriers in imported HTML', () => {
             {
               type: 'element',
               tagName: 'div',
-              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
               computedStyle: {
                 position: 'absolute',
                 opacity: '0.5',
@@ -133,7 +133,7 @@ describe('shadow carriers in imported HTML', () => {
             {
               type: 'element',
               tagName: 'div',
-              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
               inlineStyle: {
                 position: 'absolute',
                 opacity,
@@ -167,7 +167,7 @@ describe('shadow carriers in imported HTML', () => {
             {
               type: 'element',
               tagName: 'div',
-              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
               computedStyle: {
                 position: 'absolute',
                 top: '0px',
@@ -210,7 +210,7 @@ describe('shadow carriers in imported HTML', () => {
             {
               type: 'element',
               tagName: 'div',
-              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
               computedStyle: {
                 position: 'absolute',
                 'box-shadow': '0px 0px 8.6px 0px rgba(0, 0, 0, 0.5)',
@@ -231,7 +231,7 @@ describe('shadow carriers in imported HTML', () => {
     const carrier = (boxShadow: string, blend: Record<string, string>) => ({
       type: 'element' as const,
       tagName: 'div',
-      attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+      attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
       computedStyle: { position: 'absolute', 'box-shadow': boxShadow, ...blend },
       children: []
     })
@@ -284,7 +284,7 @@ describe('shadow carriers in imported HTML', () => {
             {
               type: 'element',
               tagName: 'div',
-              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: 'drop' },
+              attrs: { 'aria-hidden': 'true', [SHADOW_CARRIER_ATTRIBUTE]: '' },
               computedStyle: {
                 position: 'absolute',
                 'box-shadow': carried,
@@ -305,14 +305,7 @@ describe('shadow carriers in imported HTML', () => {
     expect(drawn).toEqual(effects)
   })
 
-  test('keep an element marked with another value, or holding content, as a layer', () => {
-    const marked = (value: string, text: string) => ({
-      type: 'element' as const,
-      tagName: 'div',
-      attrs: { [SHADOW_CARRIER_ATTRIBUTE]: value },
-      computedStyle: { 'box-shadow': '0px 2px 4px 0px rgba(0, 0, 0, 0.5)' },
-      children: text ? [{ type: 'text' as const, text }] : []
-    })
+  test('keep a marked element that holds content as a layer', () => {
     const graph = designDocumentToSceneGraph({
       type: 'document',
       children: [
@@ -321,12 +314,20 @@ describe('shadow carriers in imported HTML', () => {
           tagName: 'div',
           attrs: {},
           computedStyle: { width: '100px', height: '60px' },
-          children: [marked('drop', 'Hello'), marked('', '')]
+          children: [
+            {
+              type: 'element',
+              tagName: 'div',
+              attrs: { [SHADOW_CARRIER_ATTRIBUTE]: '' },
+              computedStyle: { 'box-shadow': '0px 2px 4px 0px rgba(0, 0, 0, 0.5)' },
+              children: [{ type: 'text', text: 'Hello' }]
+            }
+          ]
         }
       ]
     })
     const layer = firstLayer(graph)
     expect(layer?.effects).toEqual([])
-    expect(graph.getChildren(layer?.id ?? '')).toHaveLength(2)
+    expect(graph.getChildren(layer?.id ?? '')).toHaveLength(1)
   })
 })

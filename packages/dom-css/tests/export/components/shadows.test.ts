@@ -68,7 +68,7 @@ describe('generated React components with a blended shadow on a part', () => {
       expect(await typeErrors(folder, name)).toEqual([])
       const link = createElement('a', { href: '/' }, 'Save')
       expect(render(component, { asChild: true, children: link })).toMatch(
-        /^<a href="\/"[^>]*><div aria-hidden="true" data-open-pencil-shadow="drop"><\/div>Save<\/a>$/
+        /^<a href="\/"[^>]*><div aria-hidden="true" data-open-pencil-shadow=""><\/div>Save<\/a>$/
       )
     }
   })
