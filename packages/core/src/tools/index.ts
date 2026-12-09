@@ -85,13 +85,23 @@ export {
   parseOverlapScope,
   parseOverlapSeverity
 } from './analyze/overlaps/params'
-export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
+export {
+  photoPlacementOutputSchema,
+  photoSearchOutputSchema,
+  setPexelsAPIKey,
+  setUnsplashAccessKey,
+  type PhotoPlacementOutput,
+  type PhotoSearchOutput,
+  type StockPhoto
+} from './stock-photo'
 export {
   GenerationRefusedError,
   MAX_GENERATION_PROMPT_LENGTH,
+  MAX_IMAGE_REFERENCES,
   setImageGenerator,
   setVectorGenerator,
   type AspectRatio,
+  type ImageGenerationRequest,
   type ImageGenerator,
   type VectorGenerator
 } from './generate'
@@ -110,6 +120,7 @@ export {
   getStockPhotoProvider,
   getStockPhotoProviders,
   registerStockPhotoProvider,
+  unregisterStockPhotoProvider,
   setActiveStockPhotoProvider,
   type StockPhotoKeyCheck,
   type StockPhotoOrientation,

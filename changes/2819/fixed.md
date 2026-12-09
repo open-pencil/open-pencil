@@ -1,0 +1,1 @@
+- Zooming the macOS window with the green button or a title-bar double click now animates with the editor laid out at each size, instead of stretched or clipped.

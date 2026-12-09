@@ -108,7 +108,7 @@ export function scanMessage(
 }
 
 /** The runtime codec of an archive's own schema. */
-export function archiveCodec(schemaDeflated: Uint8Array): RuntimeCodec {
+function archiveCodec(schemaDeflated: Uint8Array): RuntimeCodec {
   return compileSchema(decodeBinarySchema(new ByteBuffer(inflateSync(schemaDeflated))))
 }
 

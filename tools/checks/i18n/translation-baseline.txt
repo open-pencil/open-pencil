@@ -136,6 +136,7 @@ fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
 fr:ai.modelRoleVision
 fr:ai.responses
+fr:ai.stockPhotoResults
 fr:ai.thinkingMinimal
 fr:automation.port
 fr:automation.version

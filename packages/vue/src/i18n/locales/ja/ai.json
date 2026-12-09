@@ -127,6 +127,7 @@
   "toolDetails": "ツール呼び出しの詳細",
   "webSearchSources": "情報源",
   "webSearchNothingFound": "検索結果はありませんでした。",
+  "stockPhotoResults": "写真",
   "toolSteps": "以前のステップ: {count}",
   "toolStepsFailed": "失敗: {count}",
   "showNodeOnCanvas": "{name} をキャンバスに表示",

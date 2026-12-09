@@ -177,8 +177,10 @@ jobs:
           pr-run: ${{ needs.changes.outputs.pr-run }}
           packages: 'true'
 
-      - name: Cache npm consumer downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Saved only by warm-caches.yml on master: each pull request saved its own copy, about 250 MB,
+      # which pushed the nightly desktop builds' Rust caches out of the repository's 10 GB.
+      - name: Restore npm consumer downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-consumers-${{ runner.os }}-${{ hashFiles('bun.lock') }}

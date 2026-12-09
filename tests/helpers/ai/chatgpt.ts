@@ -1,6 +1,8 @@
 import { encode } from 'js-base64'
 
 import type { ChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
+import { CHATGPT_TOKEN_URL } from '@/app/ai/providers/chatgpt/oauth'
+import type { FetchFunction } from '@/app/http/types'
 
 const AUTH_CLAIM = 'https://api.openai.com/auth'
 
@@ -29,4 +31,36 @@ export function credential(patch: Partial<ChatGPTCredential> = {}): ChatGPTCrede
 
 export function tokenResponse(body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+}
+
+export interface ChatGPTSent {
+  url: string
+  headers: Headers
+  body: string
+  init: RequestInit | undefined
+}
+
+/**
+ * Stands in for OpenAI's servers: a token refresh is answered with a new pair, and every other
+ * request with what `answer` returns for it.
+ */
+export function chatGPTBackend(answer: (sent: ChatGPTSent) => Response) {
+  const sent: ChatGPTSent[] = []
+  const refreshes: string[] = []
+  const fetchImpl: FetchFunction = async (input, init) => {
+    const url = String(input)
+    const body = typeof init?.body === 'string' ? init.body : ''
+    if (url === CHATGPT_TOKEN_URL) {
+      refreshes.push(new URLSearchParams(body).get('refresh_token') ?? '')
+      return tokenResponse({
+        access_token: accessToken,
+        refresh_token: `refresh-${refreshes.length + 1}`,
+        expires_in: 3600
+      })
+    }
+    const request = { url, headers: new Headers(init?.headers), body, init }
+    sent.push(request)
+    return answer(request)
+  }
+  return { sent, refreshes, fetchImpl }
 }

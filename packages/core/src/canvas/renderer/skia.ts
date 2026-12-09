@@ -615,8 +615,8 @@ export class SkiaRenderer {
     RendererState.aiFlashDone(this, nodeIds)
   }
 
-  aiClearActive(): void {
-    RendererState.aiClearActive(this)
+  aiClearActive(nodeIds?: readonly string[]): void {
+    RendererState.aiClearActive(this, nodeIds)
   }
 
   aiClearAll(): void {

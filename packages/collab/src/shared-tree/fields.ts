@@ -12,7 +12,7 @@ import { randomIndex } from '@open-pencil/std/random'
  * name, the move clock, and the tree format. The document node's plugin data, comments, design
  * check ignores, libraries, and settings live in their own maps (`src/app/collab/document/sync.ts`).
  */
-export const TREE_FORMAT = 8
+export const TREE_FORMAT = 10
 export const PARENTS_FIELD = 'parents'
 export const ORDER_KEY_FIELD = 'orderKey'
 export const PAGE_FIELD = 'page'
