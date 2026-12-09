@@ -488,3 +488,50 @@ test('saving a connection without a token leaves the credential store alone', as
     scope.stop()
   }
 })
+
+test('a token whose removal failed is removed on the next save', async () => {
+  const scope = effectScope()
+  const removed: string[] = []
+  let refuse = true
+  const bearer: MCPConnection = {
+    ...connection,
+    authentication: {
+      type: 'bearer',
+      credentialRef: { integrationId: 'mcp', profileId: connection.id, field: 'bearer-token' }
+    }
+  }
+  mcpConnectionSettings.value.connections = [bearer]
+  try {
+    const state = scope.run(() =>
+      useMCPConnectionSettings(
+        ref(createMCPConnectionDraft()),
+        ref(''),
+        ref({ bearerTokenRequired: 'Required' }),
+        {
+          status: async () => 'locked',
+          setCredential: async (id) => {
+            if (refuse) throw new Error('The system credential store is locked')
+            removed.push(id)
+          },
+          // The connection is saved without a token before its token is removed.
+          save: (draft) => {
+            const saved = { ...connection, id: draft.id ?? connection.id }
+            mcpConnectionSettings.value.connections = [saved]
+            return saved
+          },
+          remove: async () => undefined
+        }
+      )
+    )
+    if (!state) throw new Error('Missing scope')
+    expect(await state.startEdit(connection.id)).toBe(true)
+    state.draft.value.authenticationType = 'none'
+    expect(await state.save()).toBe('partial')
+
+    refuse = false
+    expect(await state.save()).toBe('saved')
+    expect(removed).toEqual([connection.id])
+  } finally {
+    scope.stop()
+  }
+})

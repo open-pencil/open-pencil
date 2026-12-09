@@ -213,7 +213,9 @@ export function createToolLoopTransport({
   })
 
   function handleError(error: unknown): string {
-    // A tool call that failed is the call's result, which the model reads; the reply goes on.
+    // A tool call that failed is the call's result, which the model reads; the reply goes on. The
+    // agent passes some, such as a resumed call's rejected input, as their message alone.
+    if (typeof error === 'string') return error
     if (error instanceof MCPToolError || InvalidToolInputError.isInstance(error)) {
       return error.message
     }

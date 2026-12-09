@@ -347,7 +347,11 @@ export function createChatSessionManager({
     if (runtime?.kind !== 'direct') {
       throw new Error('The Design model is not configured for direct API access')
     }
-    const mcpTools = createMCPToolSource(() => enabledMCPConnections.value)
+    const mcpTools = createMCPToolSource(
+      () => enabledMCPConnections.value,
+      undefined,
+      diagnosticContext.sessionId
+    )
     mcpToolSource = mcpTools
     return createToolLoopTransport({
       store,

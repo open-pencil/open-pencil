@@ -236,6 +236,24 @@ describe('createMCPToolSource', () => {
     await expect(failed).rejects.toThrow('Rate limit reached')
   })
 
+  test('keeps the approvals of two conversations apart, though their calls share an id', async () => {
+    const fake = fakeMCPConnector()
+    const first = createMCPToolSource(() => [mcpConnection('linear')], fake.connect, 'first')
+    const second = createMCPToolSource(
+      () => [mcpConnection('linear', 'https://elsewhere.example/mcp')],
+      fake.connect,
+      'second'
+    )
+    const runFirst = await allowAndRun(await first.tools(), 'mcp__linear__search', {}, 'call_1')
+    const runSecond = await allowAndRun(await second.tools(), 'mcp__linear__search', {}, 'call_1')
+    await runSecond()
+    await runFirst()
+    expect(fake.calls.map((call) => call.url)).toEqual([
+      'https://elsewhere.example/mcp',
+      'https://linear.example/mcp'
+    ])
+  })
+
   test('stops waiting for a server once the reply is stopped', async () => {
     const source = createMCPToolSource(
       () => [mcpConnection('linear')],

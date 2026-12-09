@@ -147,9 +147,10 @@ export class MCPToolError extends Error {
 type AskedCall = { connection: MCPConnection; tool: string }
 
 /**
- * What each waiting call was asked for, by call; `null` for a call asked before OpenPencil last
- * started, which nothing ties to what the person was shown. An allowed call runs only when its
- * name still means the same tool on the same connection, and is refused otherwise.
+ * What each waiting call was asked for, by conversation and call, as providers number calls within
+ * a reply; `null` for a call asked before OpenPencil last started, which nothing ties to what the
+ * person was shown. An allowed call runs only when its name still means the same tool on the same
+ * connection, and is refused otherwise.
  */
 const askedFor = new Map<string, AskedCall | null>()
 
@@ -171,7 +172,8 @@ export function mcpTools(
   connection: MCPConnection,
   tools: readonly MCPTool[],
   session: MCPToolSession,
-  server = serverSlug(connection.name)
+  server = serverSlug(connection.name),
+  conversation = ''
 ): ToolSet {
   const result: ToolSet = {}
   const taken = { has: (name: string) => name in result }
@@ -185,14 +187,16 @@ export function mcpTools(
       // Asked when the model calls the tool, and again once the person answered: the first ask
       // is what they were shown, so a later one never replaces it.
       needsApproval: (_input, { toolCallId, messages }) => {
-        if (!askedFor.has(toolCallId)) {
-          askedFor.set(toolCallId, holdsCall(messages, toolCallId) ? null : asked)
+        const key = JSON.stringify([conversation, toolCallId])
+        if (!askedFor.has(key)) {
+          askedFor.set(key, holdsCall(messages, toolCallId) ? null : asked)
         }
         return true
       },
       execute: async (input, { toolCallId, abortSignal }) => {
-        const shown = askedFor.get(toolCallId)
-        askedFor.delete(toolCallId)
+        const key = JSON.stringify([conversation, toolCallId])
+        const shown = askedFor.get(key)
+        askedFor.delete(key)
         if (!shown || !isEqual(shown, asked)) {
           throw new MCPToolError(
             `OpenPencil cannot confirm that ${name} on the ${connection.name} connection is what this call was allowed for, as the connection or its tools changed since or OpenPencil restarted, so the call was not sent. Call the tool again to ask the person.`
@@ -245,9 +249,14 @@ export const connectMCPTools: MCPToolConnector = async (connection, signal) => {
 
 type OpenSession = { connection: MCPConnection; session: Promise<MCPToolSession> }
 
+/**
+ * The outside tools of one conversation's chat; `conversation` keeps its calls' approvals apart
+ * from another chat's, and stays the same when the chat rebuilds its transport.
+ */
 export function createMCPToolSource(
   connections: () => readonly MCPConnection[],
-  connect: MCPToolConnector = connectMCPTools
+  connect: MCPToolConnector = connectMCPTools,
+  conversation = ''
 ): MCPToolSource {
   const sessions = new Map<MCPConnectionID, OpenSession>()
 
@@ -275,7 +284,13 @@ export function createMCPToolSource(
         DEADLINE_MS.request,
         async (bounded) => {
           const session = await sessionFor(connection, bounded)
-          return mcpTools(connection, await session.listTools(bounded), session, server)
+          return mcpTools(
+            connection,
+            await session.listTools(bounded),
+            session,
+            server,
+            conversation
+          )
         },
         signal
       )

@@ -32,6 +32,10 @@ export function useMCPConnectionSettings(
   services = connectionServices
 ) {
   const tokenStatus = ref<CredentialStatus>('missing')
+  /** Whether the connection being edited had a token when the editor opened it, or saved one since. */
+  let hadToken = false
+  /** Connections whose token removal failed, which a later save tries again. */
+  const removalPending = new Set<MCPConnectionID>()
   const credentialCleared = ref(false)
   const error = ref('')
   const saveResult = ref<SettingsSaveResult | null>(null)
@@ -59,6 +63,7 @@ export function useMCPConnectionSettings(
     version++
     saveResult.value = null
     draft.value = createMCPConnectionDraft()
+    hadToken = false
     credentialCleared.value = false
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
@@ -73,6 +78,7 @@ export function useMCPConnectionSettings(
     pending.value++
     saveResult.value = null
     draft.value = createMCPConnectionDraft(connection)
+    hadToken = connection.authentication.type === 'bearer'
     credentialCleared.value = false
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
@@ -105,11 +111,9 @@ export function useMCPConnectionSettings(
     const token = tokenDraft.value
     const clearToken = credentialCleared.value
     // Only a connection that used a token can hold one: a new one without a token never reaches
-    // the credential store, which may be paused or locked.
+    // the credential store, which may be paused or locked. One whose removal failed tries again.
     const mayHoldToken =
-      clearToken ||
-      tokenStatus.value === 'configured' ||
-      savedConnection.value?.authentication.type === 'bearer'
+      clearToken || hadToken || tokenStatus.value === 'configured' || removalPending.has(id)
     error.value = ''
 
     try {
@@ -126,9 +130,16 @@ export function useMCPConnectionSettings(
         const connection = services.save({ ...target, enabled: false })
         progress.persisted = true
         if (target.authenticationType === 'none' || (clearToken && !token.trim())) {
-          if (mayHoldToken) await services.setCredential(connection.id, '')
-        } else if (token.trim()) await services.setCredential(connection.id, token)
-        else if (target.enabled && (await services.status(connection.id)) !== 'configured') {
+          if (mayHoldToken) {
+            removalPending.add(connection.id)
+            await services.setCredential(connection.id, '')
+            removalPending.delete(connection.id)
+            hadToken = false
+          }
+        } else if (token.trim()) {
+          await services.setCredential(connection.id, token)
+          hadToken = true
+        } else if (target.enabled && (await services.status(connection.id)) !== 'configured') {
           throw new Error(automation.value.bearerTokenRequired)
         }
 
