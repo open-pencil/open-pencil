@@ -166,6 +166,60 @@ describe('a DESIGN.md spec’s front matter imported back', () => {
   })
 })
 
+describe('a DESIGN.md spec’s entries the document cannot hold', () => {
+  test('an easing the import skips stays in the front matter as the tokens are written', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const markdown = DESIGN.replace(
+      'rounded:',
+      'motion:\n  fast:\n    duration: 150ms\n    timingFunction: steps(4, end)\nrounded:'
+    )
+    const proxy = await api.createSpec(markdown, { designSystem: true })
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    const sm = variable(graph, 'rounded/sm')
+    sm.valuesByMode[Object.keys(sm.valuesByMode)[0]] = 8
+    await redrawSpecTokens(graph, [spec])
+    expect(await frontMatter(graph, spec)).toMatchObject({
+      rounded: { sm: '8px' },
+      motion: { fast: { duration: '150ms', timingFunction: 'steps(4, end)' } }
+    })
+  })
+
+  test('a token whose variable was deleted leaves the front matter', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec(DESIGN, { designSystem: true })
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    graph.removeVariable(variable(graph, 'rounded/sm').id)
+    await redrawSpecTokens(graph, [spec])
+    expect(await frontMatter(graph, spec)).not.toHaveProperty('rounded')
+  })
+
+  test('a formula the edit leaves alone stays a formula', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec(DESIGN.replace('  sm: 4px', '  sm: 4px\n  md: 8px'), {
+      designSystem: true
+    })
+    const sm = variable(graph, 'rounded/sm')
+    const md = variable(graph, 'rounded/md')
+    const mode = Object.keys(md.valuesByMode)[0]
+    md.valuesByMode[mode] = {
+      expression: 'FORMULA',
+      type: 'FLOAT',
+      value: { operator: 'multiply', operands: [{ aliasId: sm.id }, 2] }
+    }
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    await redrawSpecTokens(graph, [spec])
+    await api.editSpecMarkdown(proxy.id, 'sm: 4px', 'sm: 6px')
+    expect(defaultValue(graph, 'rounded/sm')).toBe(6)
+    expect(md.valuesByMode[mode]).toMatchObject({ expression: 'FORMULA' })
+  })
+})
+
 describe('a DESIGN.md spec in the editor', () => {
   const editors: ReturnType<typeof createEditor>[] = []
   afterEach(() => {
@@ -342,6 +396,25 @@ describe('a DESIGN.md spec in the editor', () => {
     expect(undone).toBe(true)
     expect(defaultValue(editor.graph, 'rounded/sm')).toBe(4)
     expect(await frontMatter(editor.graph, spec)).toMatchObject({ rounded: { sm: '4px' } })
+  })
+
+  test('a token changed elsewhere while the front matter was typed into keeps its new value', async () => {
+    const { editor, spec } = await placed(true)
+    const [front] = editor.graph.getChildren(spec.id)
+    editor.state.editingTextId = front.id
+    editor.updateNodeWithUndo(front.id, { text: front.text.replace('sm: 4px', 'sm: 2px') })
+    const primary = variable(editor.graph, 'colors/primary')
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    editor.updateVariableValue(primary.id, Object.keys(primary.valuesByMode)[0], red)
+    await settle()
+    editor.commitTextEdit()
+    await settle()
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(2)
+    expect(defaultValue(editor.graph, 'colors/primary')).toEqual(red)
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({
+      colors: { primary: '#FF0000' },
+      rounded: { sm: '2px' }
+    })
   })
 
   test('the front matter typed back to a value the sync once wrote still counts as an edit', async () => {

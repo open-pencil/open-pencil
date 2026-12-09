@@ -96,4 +96,16 @@ describe('token references in a spec', () => {
     )
     expect(Object.keys(bundle.tokens).sort()).toEqual(['Brand/Accent', 'colors/primary'])
   })
+
+  test('a spec bundle keeps the link definitions a block it rewrites carried', async () => {
+    const { graph, spec } = await referenceSpec(true)
+    await renderSpecMarkdown(
+      graph,
+      spec.id,
+      'Ink is {colors.primary}.\n\n[guide]: /docs\n\nSee [guide].\n'
+    )
+    const bundle = await exportSpecBundle(graph, spec, async () => null)
+    expect(bundle.markdown).toContain('[guide]: /docs')
+    expect(bundle.markdown).toContain('Ink is :token{name="colors/primary"}.')
+  })
 })

@@ -1,11 +1,12 @@
 import { parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
-import { isEqual, pick } from 'es-toolkit'
+import { isEqual, mergeWith, pick } from 'es-toolkit'
 import { isPlainObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode, Variable, VariableCollection } from '@open-pencil/scene-graph'
 import { isDesignSystemSpec, joinSpecBlocks, specBlockLayers } from '@open-pencil/scene-graph/specs'
 
+import { tokenTree } from '#core/io/formats/design-tokens/paths'
 import {
   planTokenImport,
   type CollectionImportChoice,
@@ -45,13 +46,22 @@ function frontmatterData(source: string): Record<string, unknown> | null {
 
 /**
  * The front matter block with the document's tokens now in place of those it holds, or null when
- * it already holds them or is no front matter. Its other keys stay, and a block whose
- * tokens already match keeps the YAML as it was written.
+ * it already holds them or is no front matter. Its other keys stay, and so do the entries the
+ * document cannot hold, such as an easing that is no cubic Bézier; a block whose tokens already
+ * match keeps the YAML as it was written.
  */
-export function designFrontmatterSource(graph: SceneGraph, source: string): string | null {
+export async function designFrontmatterSource(
+  graph: SceneGraph,
+  source: string
+): Promise<string | null> {
   const data = frontmatterData(source)
   if (!data) return null
-  const next = designFrontmatter(designMarkdownTokens(graph).sections, data)
+  const written = designMarkdownTokens(graph)
+  const unheld = tokenTree(await unheldEntries(graph, source, data, written))
+  // The document's tokens win; an unheld entry only fills a place they leave empty.
+  const next = mergeWith(designFrontmatter(written.sections, data), unheld, (kept, entry) =>
+    kept === undefined || (isPlainObject(kept) && isPlainObject(entry)) ? undefined : kept
+  )
   if (isEqual(next, { ...data, version: next.version })) return null
   return `---\n${renderFrontmatter(next)}\n---`
 }
@@ -105,14 +115,13 @@ interface Destination {
  * The tokens of a DESIGN.md front matter as the document holds them, and where each goes: each
  * one written from a variable goes back to that variable, in its collection, named by its ID so
  * two collections of one name stay apart, in its default mode; new tokens go to the collection
- * named after the design system. A typography token goes to its text style only where the front
- * matter changed it, so an untouched style keeps the exact fields its written form rounds.
+ * named after the design system. Only tokens at the paths `included` accepts go.
  */
 function tokensAsDocument(
   graph: SceneGraph,
   bundle: DesignTokenBundle,
   written: ReturnType<typeof designMarkdownTokens>,
-  data: Record<string, unknown>,
+  included: (path: readonly string[]) => boolean,
   newCollection: string
 ): { bundle: DesignTokenBundle; options: TokenImportOptions } {
   const destinations = new Map<string, Destination>()
@@ -138,6 +147,7 @@ function tokensAsDocument(
   for (const token of bundle.collections.flatMap(
     (collection) => collection.modes[0]?.tokens ?? []
   )) {
+    if (!included(token.path)) continue
     const source = written.sources.get(token.path.join('.'))
     const variable = source?.kind === 'variable' ? graph.variables.get(source.id) : undefined
     const collection = variable && graph.variableCollections.get(variable.collectionId)
@@ -150,11 +160,10 @@ function tokensAsDocument(
     into(named?.id ?? '', newCollection, named).modes[0].tokens.push(token)
   }
   const composites = bundle.composites.flatMap((token) => {
+    if (!included(token.path)) return []
     const source = written.sources.get(token.path.join('.'))
     const style = source?.kind === 'style' ? graph.getNode(source.nodeId) : undefined
-    if (!style) return [token]
-    const unchanged = isEqual(valueAt(data, token.path), valueAt(written.sections, token.path))
-    return unchanged ? [] : [{ ...token, name: style.name }]
+    return [style ? { ...token, name: style.name } : token]
   })
   const kept = [...destinations.values()]
   return {
@@ -168,13 +177,56 @@ function tokensAsDocument(
 }
 
 /**
- * What importing a DESIGN.md front matter block would change in the document: null when its
- * tokens are those the document would write, or it is no front matter. Nothing is
+ * The front matter's token entries the document cannot hold, with their values: those its reader
+ * leaves out, and those an import skips, such as an easing that is no cubic Bézier or an alias to
+ * no token. Writing the document's tokens keeps them, as they were never imported.
+ */
+async function unheldEntries(
+  graph: SceneGraph,
+  source: string,
+  data: Record<string, unknown>,
+  written: ReturnType<typeof designMarkdownTokens>
+): Promise<Array<{ path: readonly string[]; token: unknown }>> {
+  const { name, tokens, issues } = await readDesignMarkdown(source)
+  if (!tokens) return []
+  const unread = issues.flatMap((issue) =>
+    issue.kind === 'unread-key' && issue.key.includes('.') ? [issue.key.split('.')] : []
+  )
+  const { bundle, options } = tokensAsDocument(
+    graph,
+    readDesignTokens([], [tokens]),
+    written,
+    () => true,
+    name ?? 'Design'
+  )
+  const key = (collection: string | undefined, token: string) => `${collection ?? ''}\0${token}`
+  const paths = new Map<string, readonly string[]>()
+  for (const collection of bundle.collections)
+    for (const token of collection.modes[0]?.tokens ?? [])
+      paths.set(key(collection.name, token.name), token.path)
+  for (const token of bundle.composites) paths.set(key(undefined, token.name), token.path)
+  const skipped = planTokenImport(graph, bundle, options).skipped.flatMap((skip) => {
+    const path = paths.get(key(skip.collection, skip.name))
+    return path ? [path] : []
+  })
+  return [...unread, ...skipped].flatMap((path) => {
+    const token = valueAt(data, path)
+    return token === undefined ? [] : [{ path, token }]
+  })
+}
+
+/**
+ * What importing a DESIGN.md front matter block would change in the document: null when it
+ * changes nothing, or it is no front matter. Only the tokens it changed go: those whose values
+ * differ from what the document writes, so a formula or a style's exact fields stay where the
+ * written value only shows them, and from `baseline`, the block before it was edited, so a token
+ * the edit left alone never brings back a value the document has changed meanwhile. Nothing is
  * deleted: a token taken out of the front matter leaves its variable be.
  */
 export async function designFrontmatterImport(
   graph: SceneGraph,
-  source: string
+  source: string,
+  baseline?: string
 ): Promise<TokenImportPlan | null> {
   const data = frontmatterData(source)
   if (!data) return null
@@ -182,13 +234,20 @@ export async function designFrontmatterImport(
   if (isEqual(pick(data, [...DESIGN_MD_SECTIONS]), written.sections)) return null
   const { name, tokens } = await readDesignMarkdown(source)
   if (!tokens) return null
+  const before = baseline === undefined ? null : frontmatterData(baseline)
+  const changed = (path: readonly string[]) => {
+    const value = valueAt(data, path)
+    if (isEqual(value, valueAt(written.sections, path))) return false
+    return !before || !isEqual(value, valueAt(before, path))
+  }
   const { bundle, options } = tokensAsDocument(
     graph,
     readDesignTokens([], [tokens]),
     written,
-    data,
+    changed,
     name ?? 'Design'
   )
+  if (bundle.collections.length === 0 && bundle.composites.length === 0) return null
   return planTokenImport(graph, bundle, options)
 }
 

@@ -56,11 +56,16 @@ async function layOut(graph: SceneGraph, spec: SceneNode): Promise<void> {
 
 /**
  * Imports the tokens a spec's DESIGN.md front matter holds into the document's variables and text
- * styles, where they differ, as the editor does when the front matter is edited.
+ * styles, where they differ, as the editor does when the front matter is edited: where `baseline`,
+ * the front matter before the edit, is given, only those the edit changed.
  */
-async function importDesignFrontmatter(graph: SceneGraph, spec: SceneNode): Promise<void> {
+async function importDesignFrontmatter(
+  graph: SceneGraph,
+  spec: SceneNode,
+  baseline?: string
+): Promise<void> {
   const front = specDesignFrontmatter(graph, spec)
-  const plan = front && (await designFrontmatterImport(graph, front.source))
+  const plan = front && (await designFrontmatterImport(graph, front.source, baseline))
   const pageId = graph.pageOf(spec.id)
   if (!plan || !pageId) return
   importTokensIntoGraph(graph, pageId, plan)
@@ -70,8 +75,9 @@ async function importDesignFrontmatter(graph: SceneGraph, spec: SceneNode): Prom
 
 /** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */
 async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promise<void> {
+  const baseline = specDesignFrontmatter(graph, spec)?.source
   await renderSpecMarkdown(graph, spec.id, markdown)
-  await importDesignFrontmatter(graph, spec)
+  await importDesignFrontmatter(graph, spec, baseline)
   await layOut(graph, spec)
 }
 
@@ -143,8 +149,9 @@ export async function replaceSpecMarkdown(
   // undo what they typed.
   if (!isEqual(blocksState(graph, spec), typed))
     throw new Error('The spec changed while it was edited; read it again with get_spec')
+  const baseline = specDesignFrontmatter(graph, spec)?.source
   await drawSpecBlocks(graph, spec.id, blocks)
-  await importDesignFrontmatter(graph, spec)
+  await importDesignFrontmatter(graph, spec, baseline)
   await layOut(graph, spec)
   return markdown
 }

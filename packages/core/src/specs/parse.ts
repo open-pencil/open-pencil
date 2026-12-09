@@ -5,6 +5,7 @@ import components from 'comark/plugins/components'
 import frontmatter from 'comark/plugins/frontmatter'
 import taskList from 'comark/plugins/task-list'
 import { renderMarkdown } from 'comark/render'
+import { compact } from 'es-toolkit'
 
 import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 
@@ -323,6 +324,18 @@ async function readBack(source: string, node: ElementNode | null): Promise<Eleme
 /** A block's Markdown, written by Comark from its tree. */
 export async function blockMarkdown(node: ElementNode): Promise<string> {
   return (await renderMarkdown({ nodes: [node] }, { components: { token: tokenReference } })).trim()
+}
+
+/**
+ * A block's Markdown written from `node`, a changed form of its tree, with the link definitions its
+ * recorded `source` carried, as other blocks may refer to them.
+ */
+export async function rewrittenBlockMarkdown(node: ElementNode, source: string): Promise<string> {
+  const [markdown, { before, after }] = await Promise.all([
+    blockMarkdown(node),
+    blockDefinitions(source)
+  ])
+  return compact([before, markdown, after]).join('\n\n')
 }
 
 /** A token read from a `{colors.primary}` reference is written back as one, not as `:token{…}`. */

@@ -45,7 +45,7 @@ export async function redrawSpecTokens(
 ): Promise<SceneNode[]> {
   const changed = new Set<SceneNode>()
   for (const spec of specs) {
-    if (rewriteDesignFrontmatter(graph, spec, skip, write, wrote)) changed.add(spec)
+    if (await rewriteDesignFrontmatter(graph, spec, skip, write, wrote)) changed.add(spec)
     for (const { layer, block } of specBlockLayers(graph, spec)) {
       if (skip.has(layer.id)) continue
       if (block.kind === 'tokens') {
@@ -93,17 +93,17 @@ async function redrawTokenTable(
  * draws, where they differ from those it holds. The front matter is the spec's own Markdown, so
  * agents and the Code tab read the tokens as they are now.
  */
-function rewriteDesignFrontmatter(
+async function rewriteDesignFrontmatter(
   graph: SceneGraph,
   spec: SceneNode,
   skip: ReadonlySet<string>,
   write: (draw: () => void) => void,
   wrote?: (layerId: string, source: string) => void
-): boolean {
+): Promise<boolean> {
   if (!isDesignSystemSpec(spec)) return false
   const front = specDesignFrontmatter(graph, spec)
   if (!front || skip.has(front.layer.id)) return false
-  const source = designFrontmatterSource(graph, front.source)
+  const source = await designFrontmatterSource(graph, front.source)
   const current = graph.getNode(front.layer.id)
   const block = current && readSpecBlock(current)
   if (!source || !current || !block || block.source !== front.source) return false

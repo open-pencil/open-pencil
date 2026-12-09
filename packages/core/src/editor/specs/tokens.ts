@@ -38,6 +38,12 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
    * value an undo has since taken away.
    */
   const written = new Map<string, string>()
+  /**
+   * Each front matter block as the sync last had it in step with the document, written or
+   * imported: an import takes only the tokens changed since, so one left alone never brings back
+   * a value a collaborator or a script has changed meanwhile.
+   */
+  const synced = new Map<string, string>()
 
   /** Imports the tokens typed into the edited specs' front matter. */
   async function importEdited(graph: SceneGraph) {
@@ -46,7 +52,8 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
     for (const id of specIds) {
       const spec = graph.getNode(id)
       const front = spec?.type === 'SPEC' ? specDesignFrontmatter(graph, spec) : null
-      if (!front || written.get(front.layer.id) === front.source) continue
+      if (!front) continue
+      if (written.get(front.layer.id) === front.source) continue
       if (front.layer.id === ctx.state.editingTextId) {
         typing.add(id)
         continue
@@ -54,7 +61,8 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
       // A block typed into holds the person's Markdown now, not the sync's: forgetting the
       // sync's write lets that Markdown typed again later read as the edit it is.
       written.delete(front.layer.id)
-      const plan = await designFrontmatterImport(graph, front.source)
+      const plan = await designFrontmatterImport(graph, front.source, synced.get(front.layer.id))
+      synced.set(front.layer.id, front.source)
       if (plan && ctx.graph === graph) tokens.importDesignTokens(plan)
     }
   }
@@ -70,7 +78,10 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
     const changed = await redrawSpecTokens(graph, specs, {
       skip: new Set(editing ? [editing] : []),
       write: (draw) => graph.runOutsideEdits(draw),
-      wrote: (layerId, source) => written.set(layerId, source)
+      wrote: (layerId, source) => {
+        written.set(layerId, source)
+        synced.set(layerId, source)
+      }
     })
     if (ctx.graph !== graph || changed.length === 0) return
     graph.runOutsideEdits(() => {
@@ -110,6 +121,7 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
     edited.clear()
     typing.clear()
     written.clear()
+    synced.clear()
     stop = observe(graph)
   })
   // Front matter left while it was typed into is imported once the typing ends, even when the

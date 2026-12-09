@@ -17,7 +17,7 @@ import { lookupVariable, resolveVariableForNode } from '@open-pencil/scene-graph
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
 import { blockLayerMarkdown, readSpecMarkdown } from './layers'
-import { blockMarkdown, parseSpecBlock, parseSpecBlocks } from './parse'
+import { parseSpecBlock, parseSpecBlocks, rewrittenBlockMarkdown } from './parse'
 import { tokenValueOf, variableTokenName, type TokenValue } from './tokens/inline'
 import { referencedVariable, SPEC_TOKEN_REFERENCE, SPEC_TOKEN_TAG } from './tokens/reference'
 import { SPEC_TOKENS_COMPONENT, tokenTable } from './tokens/table'
@@ -81,7 +81,7 @@ export async function exportSpecBundle(
     (await parseSpecBlocks(await readSpecMarkdown(graph, spec))).map(async (block) => {
       const node = block.node ? namedReferences(graph, block.node) : null
       if (!node || node === block.node) return block
-      return { ...block, node, source: await blockMarkdown(node) }
+      return { ...block, node, source: await rewrittenBlockMarkdown(node, block.source) }
     })
   )
   const markdown = joinSpecBlocks(blocks)
