@@ -1,7 +1,7 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { claimName } from '#dom-css/export/storybook/names'
-import { isShadowCarrier } from '#dom-css/shadow-carrier'
+import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
 import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -251,7 +251,7 @@ function elementAttributes(
     ...(uses.kind === 'progress' && node.part === 'indicator' ? progressStyle(uses.component) : []),
     // The heading around the trigger keeps its level but not its own margins.
     ...(isAccordionHeader(node, uses.kind) ? [vue.attribute('style', HEADING_STYLE)] : []),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
+    ...Object.entries(omit(node.attrs, ['class', SHADOW_CARRIER_ATTRIBUTE])).map(([name, value]) =>
       vue.attribute(name, value)
     ),
     ...classAttributesOf(node, uses),

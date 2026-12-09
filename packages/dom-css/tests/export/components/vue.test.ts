@@ -557,7 +557,7 @@ describe('generated Vue components with a blended shadow on a part', () => {
       const second = await render(component, { value: 'password' })
       expect(second).toContain('Password settings')
       expect(second).not.toContain('Account settings')
-      expect(second).toContain('data-open-pencil-shadow')
+      expect(second).toContain('aria-hidden="true"')
     }
   })
 
@@ -566,7 +566,7 @@ describe('generated Vue components with a blended shadow on a part', () => {
     const filled = await renderToString(
       createSSRApp({ render: () => h(component, {}, { extra: () => h('b', 'Custom') }) })
     )
-    expect(filled).toMatch(/data-open-pencil-shadow[\s\S]*<b>Custom<\/b>/)
+    expect(filled).toMatch(/aria-hidden="true"[\s\S]*<b>Custom<\/b>/)
     expect(filled).toContain('class="badge__extra-shadow"')
   })
 })

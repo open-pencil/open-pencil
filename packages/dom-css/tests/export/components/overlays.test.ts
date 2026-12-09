@@ -57,7 +57,7 @@ describe('overlay content that draws a blended drop shadow', () => {
   test('in a popover, keeps the plain shadow, as the placed wrapper keeps any blend inside it', async () => {
     const graph = withBlendedShadow(popoverSet(), 'Content').graph
     const files = await exportStorybook(graph, { framework: 'react' })
-    expect(fileText(files, 'Popover.tsx')).not.toContain('data-open-pencil-shadow')
+    expect(fileText(files, 'Popover.tsx')).not.toContain('aria-hidden')
     expect(cssRules(fileText(files, 'Popover.module.css')).get('.popover__content')).toMatchObject({
       'box-shadow': PLAIN
     })
@@ -87,14 +87,16 @@ describe('overlay content that draws a blended drop shadow', () => {
     'in a popover, a first layer %s when the content is %s, the only paint under it in the wrapper',
     async (_, contentFills, carried) => {
       const files = await exportStorybook(popoverWithBadge(contentFills), { framework: 'react' })
-      expect(fileText(files, 'Popover.tsx').includes('data-open-pencil-shadow')).toBe(carried)
+      expect(fileText(files, 'Popover.tsx').includes('aria-hidden')).toBe(carried)
     }
   )
 
   test('in a dialog, which Radix leaves unwrapped, blends on a carrier', async () => {
     const graph = withBlendedShadow(dialogSet(), 'Content').graph
     const files = await exportStorybook(graph, { framework: 'vue' })
-    expect(fileText(files, 'Dialog.vue')).toContain('data-open-pencil-shadow=""')
+    const source = fileText(files, 'Dialog.vue')
+    expect(source).toContain('aria-hidden="true"')
+    expect(source).not.toContain('data-open-pencil-shadow')
   })
 })
 
@@ -104,7 +106,7 @@ describe('an overlay trigger frame that draws a blended drop shadow around its b
   test('in Vue, the button is still the trigger, beside the shadow', async () => {
     const source = fileText(await exportStorybook(shadowed(), { framework: 'vue' }), 'Popover.vue')
     expect(source).not.toContain('<button')
-    expect(source).toMatch(/data-open-pencil-shadow=""[^>]*\/>\s*<PopoverTrigger :as-child="true">/)
+    expect(source).toMatch(/aria-hidden="true"[^>]*\/>\s*<PopoverTrigger :as-child="true">/)
   })
 
   test('in React, the button is still the trigger, beside the shadow', async () => {
@@ -113,9 +115,7 @@ describe('an overlay trigger frame that draws a blended drop shadow around its b
       'Popover.tsx'
     )
     expect(source).not.toContain('<button')
-    expect(source).toMatch(
-      /data-open-pencil-shadow=""[^>]*\/>\s*<PopoverPrimitive.Trigger asChild>/
-    )
+    expect(source).toMatch(/aria-hidden="true"[^>]*\/>\s*<PopoverPrimitive.Trigger asChild>/)
   })
 })
 

@@ -2,7 +2,7 @@ import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { reactAttribute } from '#dom-css/export/attributes'
 import { claimName } from '#dom-css/export/storybook/names'
-import { isShadowCarrier } from '#dom-css/shadow-carrier'
+import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
 import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -356,7 +356,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ...(root && !INPUT_PROPS[kind] ? [jsx.spread(es.identifier('props'))] : []),
     ...(node.value === undefined ? [] : [jsx.attribute('value', jsx.stringValue(node.value))]),
     ...(node.disabled ? [jsx.attribute('disabled', null)] : []),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
+    ...Object.entries(omit(node.attrs, ['class', SHADOW_CARRIER_ATTRIBUTE])).map(([name, value]) =>
       jsx.attribute(reactAttribute(name), jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),

@@ -24,7 +24,7 @@ describe('generated React components with a blended shadow on a part', () => {
       const second = render(component, { defaultValue: 'password' })
       expect(second).toContain('Password settings')
       expect(second).not.toContain('Account settings')
-      expect(second).toContain('data-open-pencil-shadow')
+      expect(second).toContain('aria-hidden="true"')
     }
   })
 
@@ -68,7 +68,7 @@ describe('generated React components with a blended shadow on a part', () => {
       expect(await typeErrors(folder, name)).toEqual([])
       const link = createElement('a', { href: '/' }, 'Save')
       expect(render(component, { asChild: true, children: link })).toMatch(
-        /^<a href="\/"[^>]*><div aria-hidden="true" data-open-pencil-shadow=""><\/div>Save<\/a>$/
+        /^<a href="\/"[^>]*><div aria-hidden="true"><\/div>Save<\/a>$/
       )
     }
   })
@@ -96,7 +96,7 @@ describe('generated React components with a blended shadow on a part', () => {
   test('a slot keeps its shadow when the caller fills it', async () => {
     const { component } = await generate(withBlendedShadow(plainBadgeSet(), 'Extra'))
     const filled = render(component, { extra: createElement('b', null, 'Custom') })
-    expect(filled).toMatch(/data-open-pencil-shadow[\s\S]*<b>Custom<\/b>/)
+    expect(filled).toMatch(/aria-hidden="true"[\s\S]*<b>Custom<\/b>/)
     expect(filled).not.toContain('Note')
   })
 })
