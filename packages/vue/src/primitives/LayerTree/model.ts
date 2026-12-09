@@ -46,10 +46,9 @@ function sameOutline(target: LayerOutline | undefined, source: LayerOutline | un
   return LAYER_OUTLINE_FIELDS.every((field) => toRaw(target[field]) === source[field])
 }
 
-function nodeToLayerNode(node: SceneNode): LayerNode {
+/** What a layer's row draws its icon from, so other lists of layers show the layers panel's icons. */
+export function layerIconFields(node: SceneNode) {
   return {
-    id: node.id,
-    name: node.name,
     type: node.type,
     layoutMode: node.layoutMode,
     slot: !!slotPropertyId(node),
@@ -57,7 +56,15 @@ function nodeToLayerNode(node: SceneNode): LayerNode {
     shapeWithTextType: shapeWithTextTypeOf(node),
     outline: outlineOf(node),
     image: showsImage(node),
-    mask: node.isMask,
+    mask: node.isMask
+  }
+}
+
+function nodeToLayerNode(node: SceneNode): LayerNode {
+  return {
+    id: node.id,
+    name: node.name,
+    ...layerIconFields(node),
     visible: node.visible,
     locked: node.locked,
     variableModes: explicitVariableModes(node)

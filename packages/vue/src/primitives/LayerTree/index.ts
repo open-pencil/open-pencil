@@ -13,6 +13,7 @@ export type {
 export {
   buildLayerTreeModel,
   indexLayerNodes,
+  layerIconFields,
   layerSelectionForTarget,
   patchLayerNode,
   visibleLayerRows
