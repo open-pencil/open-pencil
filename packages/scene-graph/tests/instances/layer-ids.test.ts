@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { CommittedGraphEventError, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import {
   copyLayerTrees,
@@ -315,6 +315,25 @@ describe('renaming nodes', () => {
       'created frame',
       'created label'
     ])
+  })
+
+  test('finishes a rename before a failing listener hears of it', () => {
+    const { graph, frame } = kit()
+    const frameId = frame.id
+    const renames: Array<ReadonlyMap<string, string>> = []
+    graph.observeNodeChanges({
+      before: () => {},
+      created: () => {},
+      renamed: (sources) => renames.push(sources)
+    })
+    graph.onNodeEvents({
+      created: () => {
+        throw new Error('Listener')
+      }
+    })
+    expect(() => graph.renameNodes(new Map([[frameId, 'frame']]))).toThrow(CommittedGraphEventError)
+    expect(graph.getNode('frame')).toBe(frame)
+    expect(renames).toEqual([new Map([[frameId, 'frame']])])
   })
 
   test('keeps the document root, an id in use, and each new id to one node', () => {
