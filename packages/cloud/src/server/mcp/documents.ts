@@ -3,6 +3,8 @@ import { scopesAllow } from '#cloud/server/tokens'
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
+import { searchFold } from '@open-pencil/std/strings'
+
 import { toolAnnotations } from './annotations'
 import { answering, documentLink, type MCPCaller } from './context'
 import { errorResult, jsonResult } from './results'
@@ -65,10 +67,10 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
       const workspace = workspaceOf(caller, args.workspace_id)
       if (!workspace) return NO_WORKSPACE
       const { documents } = await caller.api.documents.list({ params: { workspaceId: workspace } })
-      const query = typeof args.query === 'string' ? args.query.toLocaleLowerCase() : ''
+      const query = typeof args.query === 'string' ? searchFold(args.query) : ''
       return jsonResult({
         documents: documents
-          .filter((document) => document.name.toLocaleLowerCase().includes(query))
+          .filter((document) => searchFold(document.name).includes(query))
           .map((document) => withLink(caller, document))
       })
     }

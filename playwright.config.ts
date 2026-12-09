@@ -84,8 +84,14 @@ export default defineConfig({
       ...appDefaults,
       name: 'openpencil',
       testDir: './tests/e2e',
-      testIgnore: ['**/native/**', '**/storybook/**', '**/*.dev-server.spec.ts'],
+      testIgnore: ['**/native/**', '**/storybook/**', '**/perf/**', '**/*.dev-server.spec.ts'],
       fullyParallel: false
+    },
+    {
+      ...appDefaults,
+      // Benchmarks measure time, so they run alone (`bun run test:perf`), not in the suite.
+      name: 'openpencil-perf',
+      testDir: './tests/e2e/perf'
     },
     {
       ...appDefaults,

@@ -23,6 +23,8 @@ export interface CapturedBox {
   box: Rect
   lines?: number
   extent?: Rect
+  /** The element's own box, when the layer's box is another, as a text layer's lines are. */
+  element?: Rect
 }
 
 /** Captured boxes by the id of the layer built for them. */
@@ -87,6 +89,15 @@ export function capturedTextBox(element: DesignElement): CapturedBox | undefined
     lines: layout.lines.length,
     extent
   }
+}
+
+/**
+ * The box of the layer built for an element: a text layer the element itself became takes the box
+ * its lines are in, which balanced text narrows to its widest line; any other layer the element's.
+ */
+export function capturedLayerBox(element: DesignElement, isText: boolean): CapturedBox | undefined {
+  const text = isText ? capturedTextBox(element) : undefined
+  return text && element.layout ? { ...text, element: element.layout.box } : capturedBox(element)
 }
 
 /**

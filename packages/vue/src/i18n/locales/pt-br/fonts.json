@@ -1,17 +1,30 @@
 {
   "settingsTitle": "Configurações de fontes",
   "issueFound": "1 estilo de fonte está indisponível ou foi substituído",
-  "issuesFound": "{count} estilos de fonte estão indisponíveis ou foram substituídos",
+  "issuesFound": {
+    "one": "{count} estilo de fonte está indisponível ou foi substituído",
+    "many": "{count} estilos de fonte estão indisponíveis ou foram substituídos"
+  },
   "selectAffectedLayers": "Selecionar camadas",
   "retry": "Tentar fontes novamente",
   "retrying": "Tentando novamente…",
   "expandIssues": "Mostrar problemas de fontes",
   "collapseIssues": "Ocultar problemas de fontes",
   "noSubstitute": "nenhum substituto disponível",
+  "savedIssueFound": "1 estilo de fonte ausente ainda aparece como foi salvo",
+  "savedIssuesFound": {
+    "one": "{count} estilo de fonte ausente ainda aparece como foi salvo",
+    "many": "{count} estilos de fonte ausentes ainda aparecem como foram salvos"
+  },
+  "drawsAsSaved": "aparece como foi salvo; ao editar muda para {family}",
+  "drawsAsSavedNoSubstitute": "aparece como foi salvo; ao editar não há substituto",
   "unsupportedFormatShort": "formato não compatível",
   "unsupportedFormat": "Instalada, mas em um formato que o OpenPencil ainda não consegue desenhar",
   "affectedLayer": "1 camada afetada",
-  "affectedLayerCount": "{count} camadas afetadas",
+  "affectedLayerCount": {
+    "one": "{count} camada afetada",
+    "many": "{count} camadas afetadas"
+  },
   "settingsDesktopDescription": "Acesse fontes do sistema, provedores online, pacotes de fallback e downloads em cache.",
   "settingsBrowserDescription": "Permita que o navegador acesse as fontes locais e gerencie os provedores de fontes online.",
   "localFonts": "Fontes locais",

@@ -7,7 +7,8 @@ import {
   boundEndpoint,
   buildConnectorSublayers,
   connectorSublayers,
-  freeEndpoint
+  freeEndpoint,
+  layoutConnector
 } from '@open-pencil/scene-graph/connectors'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -96,8 +97,10 @@ describe('connector routing', () => {
   })
 
   test('a route follows a layer inside a moved frame', async () => {
-    const { editor, page, connector } = setup()
+    const { editor, page, to, connector } = setup()
     try {
+      // The layer the end leaves would be in the way.
+      editor.graph.updateNode(to.id, { y: 300 })
       const frame = editor.graph.createNode('FRAME', page, {
         x: 400,
         y: 0,
@@ -122,8 +125,10 @@ describe('connector routing', () => {
   })
 
   test('an end pinned to a point of a section follows it as it moves, not as it resizes', async () => {
-    const { editor, page, connector } = setup()
+    const { editor, page, to, connector } = setup()
     try {
+      // The layer the end leaves would be in the way.
+      editor.graph.updateNode(to.id, { y: 300 })
       const section = editor.graph.createNode('SECTION', page, {
         x: 400,
         y: -200,
@@ -426,6 +431,112 @@ describe('connector routing', () => {
       editor.graph.updateNode(to.id, { y: 200 })
       computeAllLayouts(editor.graph, page)
       expect(route(editor, connector)).toEqual(routed)
+    } finally {
+      editor.dispose()
+    }
+  })
+})
+
+describe('an elbow going round other layers', () => {
+  const straight = [
+    [106, 50],
+    [393.5, 50]
+  ]
+  /** Whether the line runs above or below a wall at y −50…150. */
+  const goesRound = (points: number[][]) => points.some(([, y]) => y < -50 || y > 150)
+
+  test('goes round a layer added across it, and straightens when the layer is deleted', async () => {
+    const { editor, page, connector } = setup()
+    try {
+      editor.updateNodeWithUndo(connector.id, { connectorLineType: 'ELBOWED' }, 'Route')
+      await settle()
+      expect(route(editor, connector)).toEqual(straight)
+      const wall = editor.graph.createNode('RECTANGLE', page, {
+        x: 200,
+        y: -50,
+        width: 100,
+        height: 200
+      })
+      await settle()
+      expect(goesRound(route(editor, connector))).toBe(true)
+      editor.graph.deleteNode(wall.id)
+      await settle()
+      expect(route(editor, connector)).toEqual(straight)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('straightens when the layer is hidden or moved out of its parent, and undo puts it back', async () => {
+    const { editor, page, connector } = setup()
+    try {
+      const wall = editor.graph.createNode('RECTANGLE', page, {
+        x: 200,
+        y: -50,
+        width: 100,
+        height: 200
+      })
+      await settle()
+      const around = route(editor, connector)
+      expect(goesRound(around)).toBe(true)
+      editor.updateNodeWithUndo(wall.id, { visible: false }, 'Hide')
+      await settle()
+      expect(route(editor, connector)).toEqual(straight)
+      editor.undoAction()
+      await settle()
+      expect(route(editor, connector)).toEqual(around)
+      const frame = editor.graph.createNode('FRAME', page, {
+        x: 0,
+        y: 600,
+        width: 600,
+        height: 300
+      })
+      await settle()
+      editor.graph.reparentNode(wall.id, frame.id)
+      await settle()
+      expect(route(editor, connector)).toEqual(straight)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('a line saved through a layer is routed round it when shown, without an edit', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const from = graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 100, height: 100 })
+    const to = graph.createNode('RECTANGLE', page, { x: 400, y: 0, width: 100, height: 100 })
+    const connector = graph.createNode('CONNECTOR', page, {
+      connectorStart: boundEndpoint(from.id),
+      connectorEnd: boundEndpoint(to.id)
+    })
+    buildConnectorSublayers(graph, connector)
+    layoutConnector(graph, connector)
+    // Saved straight, as FigJam draws it through the layer.
+    graph.createNode('RECTANGLE', page, { x: 200, y: -50, width: 100, height: 200 })
+    const editor = createEditor()
+    try {
+      editor.replaceGraph(graph)
+      expect(goesRound(route(editor, connector))).toBe(true)
+      expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('a moved layer leaves the line it drew, not just the route it would take', async () => {
+    const { editor, page, connector } = setup()
+    try {
+      const wall = editor.graph.createNode('RECTANGLE', page, {
+        x: 200,
+        y: -50,
+        width: 100,
+        height: 200
+      })
+      await settle()
+      expect(goesRound(route(editor, connector))).toBe(true)
+      editor.updateNodeWithUndo(wall.id, { y: 300 }, 'Move')
+      await settle()
+      expect(route(editor, connector)).toEqual(straight)
     } finally {
       editor.dispose()
     }

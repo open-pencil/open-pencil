@@ -6,6 +6,7 @@ import { createEditor } from '@open-pencil/core'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
@@ -21,7 +22,7 @@ import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 const copyOf = (graph: SceneGraph) => deserializeSceneGraph(serializeSceneGraph(graph))
 const layers = (graph: SceneGraph) =>
-  [...graph.getAllNodes()].sort((a, b) => a.id.localeCompare(b.id))
+  [...graph.getAllNodes()].sort((a, b) => compareCodeUnits(a.id, b.id))
 
 test('a copy that takes the edits a graph sends stays equal to it', async () => {
   const graph = new SceneGraph()

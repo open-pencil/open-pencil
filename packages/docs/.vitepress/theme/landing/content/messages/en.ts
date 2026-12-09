@@ -6,7 +6,8 @@ export const en: LandingMessages = {
     lede: 'An open-source design editor that opens your Figma files, runs on your machine, and lets you or your AI agent drive every layer.',
     open: 'Take the tour',
     download: 'Download',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Product of the Day on Product Hunt'
   },
   connect: {
     title: 'Design from Claude, ChatGPT, or your coding agent',
@@ -161,6 +162,18 @@ export const en: LandingMessages = {
       label: 'Now',
       entries: [
         {
+          title: 'Image and SVG generation',
+          detail: 'Pictures and icons, generated with Cloud credits.'
+        },
+        {
+          title: 'Figma fidelity',
+          detail: '.fig files that open, render, and save as they do in Figma.'
+        },
+        {
+          title: 'Presentation templates',
+          detail: 'Templates and themes for decks, and presenting live in a Cloud room.'
+        },
+        {
           title: 'Website import',
           detail: 'Pages from a URL drawn closer to the browser, at several window sizes.'
         }
@@ -170,6 +183,10 @@ export const en: LandingMessages = {
       label: 'Next',
       leads: [],
       entries: [
+        {
+          title: 'Agents that work like designers',
+          detail: 'Collect references, draft alternatives side by side, compare, and refine.'
+        },
         {
           title: 'Single sign-on',
           detail: 'OIDC and SSO for teams, with service accounts and webhooks.'

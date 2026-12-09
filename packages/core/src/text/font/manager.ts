@@ -110,6 +110,9 @@ export class FontManager {
   private readonly hostFontRequests = new SharedReads()
   private webFonts = new WebFontResolver()
   private readonly faceListeners = new Set<(family: string, style: string) => void>()
+  private readonly blockListeners = new Set<
+    (graph: SceneGraph, nodeIds: readonly string[]) => void
+  >()
   private readonly unblockListeners = new Set<
     (graph: SceneGraph, nodeIds: readonly string[]) => void
   >()
@@ -216,7 +219,13 @@ export class FontManager {
       blocked = new Map()
       this.blockedNodes.set(graph, blocked)
     }
-    for (const nodeId of nodeIds) blocked.set(nodeId, (blocked.get(nodeId) ?? 0) + 1)
+    const held: string[] = []
+    for (const nodeId of nodeIds) {
+      const holds = blocked.get(nodeId) ?? 0
+      if (holds === 0) held.push(nodeId)
+      blocked.set(nodeId, holds + 1)
+    }
+    if (held.length > 0) for (const listener of this.blockListeners) listener(graph, held)
   }
 
   unblockNodes(graph: SceneGraph, nodeIds: readonly string[]): void {
@@ -231,6 +240,12 @@ export class FontManager {
     if (shown.length > 0) for (const listener of this.unblockListeners) listener(graph, shown)
   }
 
+  /** Calls the listener with the layers of `graph` a first block keeps off the canvas. */
+  onNodesBlocked(listener: (graph: SceneGraph, nodeIds: readonly string[]) => void): () => void {
+    this.blockListeners.add(listener)
+    return () => this.blockListeners.delete(listener)
+  }
+
   /**
    * Calls the listener with the layers of `graph` whose last block ended, which the canvas left
    * out while blocked and draws again now.
@@ -238,6 +253,10 @@ export class FontManager {
   onNodesUnblocked(listener: (graph: SceneGraph, nodeIds: readonly string[]) => void): () => void {
     this.unblockListeners.add(listener)
     return () => this.unblockListeners.delete(listener)
+  }
+
+  hasBlockedNodes(graph: SceneGraph): boolean {
+    return (this.blockedNodes.get(graph)?.size ?? 0) > 0
   }
 
   isNodeBlocked(graph: SceneGraph, nodeId: string): boolean {
@@ -397,7 +416,8 @@ export class FontManager {
     return options.map((option) => option.family)
   }
 
-  async listFamilyOptions(): Promise<FontFamilyOption[]> {
+  /** Every family the picker offers, sorted for `locale`, the language the list is shown in. */
+  async listFamilyOptions(locale = 'en'): Promise<FontFamilyOption[]> {
     const fonts = this.localFonts.list() ?? (await this.requestLocalFontAccess())
     const webFontFamilies = await Promise.all(
       this.enabledOnlineFontProviders().map(async (provider) => ({
@@ -418,7 +438,7 @@ export class FontManager {
       ...this.faces.hostFamilies()
     ]
     for (const family of installed) byFamily.set(family, { family, source: 'local' })
-    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family))
+    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family, locale))
   }
 
   preloadWebFontFamilies(): void {

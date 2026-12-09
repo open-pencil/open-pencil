@@ -17,7 +17,7 @@ function models(provider: AIProviderDef): string {
 }
 
 const rows = AI_PROVIDERS.filter((provider) => !SEPARATE.has(provider.id))
-  .toSorted((left, right) => left.name.localeCompare(right.name))
+  .toSorted((left, right) => left.name.localeCompare(right.name, 'en'))
   .map((provider) => ({
     id: provider.id,
     name: provider.name,

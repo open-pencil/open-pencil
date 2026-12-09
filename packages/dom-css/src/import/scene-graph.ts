@@ -1,8 +1,7 @@
 import { pick } from 'es-toolkit'
 
 import { SceneGraph, type Effect, type SceneNode } from '@open-pencil/scene-graph'
-import { blurRadiusForSigma } from '@open-pencil/scene-graph/blur'
-import { parseCSSAlignSelf, parseCSSNumber, parseCSSShadows } from '@open-pencil/scene-graph/css'
+import { parseCSSAlignSelf, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
@@ -47,13 +46,14 @@ import { applyImageFill, backgroundImageFills, type BackgroundPicture } from './
 import { isSVGArtwork, maskSVG } from './pictures'
 import {
   applyCapturedLines,
-  capturedBox,
+  capturedLayerBox,
   capturedTextBox,
   ownTextBox,
   placeTopLevelLayers,
   type CapturedBox,
   type CapturedBoxes
 } from './placement'
+import { cssShadows, foldShadowCarriers, type CarriedShadows } from './shadow-carriers'
 import { stackingOf, type Stackings } from './stacking'
 import { applySVGSize, isInlineSVG } from './svg'
 import {
@@ -79,23 +79,11 @@ import {
 } from './text'
 import { decoratedStyle } from './text/decoration'
 import { isTextLikeElement, textBoxStyle, textContent } from './text/elements'
-import { cssTransform, type CSSTransforms } from './transform'
+import { recordCSSTransform, type CSSTransforms } from './transform'
 import type { LayerSources } from './variables/bindings'
 
 export interface DesignDocumentToSceneGraphOptions {
   pageName?: string
-}
-
-/**
- * CSS shadows as the layer's effects, each blurred as the browser blurs it: CSS blurs a shadow
- * by half its blur length, which the canvas draws from the radius that gives that sigma.
- */
-function cssShadows(value: string | undefined): Effect[] {
-  // Imported HTML is read as sRGB, as its colors are written for the web.
-  return parseCSSShadows(value, 'srgb').map((effect) => ({
-    ...effect,
-    radius: blurRadiusForSigma(effect.radius / 2)
-  }))
 }
 
 function applyElementStyle(
@@ -103,7 +91,8 @@ function applyElementStyle(
   node: SceneNode,
   element: DesignElement,
   style: DesignStyleDeclaration,
-  pictures: BackgroundPicture[]
+  pictures: BackgroundPicture[],
+  carried: readonly Effect[] = []
 ): void {
   setNodeBox(node, style)
   applyBoxSizing(node, style)
@@ -119,7 +108,8 @@ function applyElementStyle(
 
   const bordered = applyBorder(node, element, style)
 
-  const effects = applyRing(node, cssShadows(pickStyle(style, 'box-shadow')), bordered)
+  const shadows = [...cssShadows(pickStyle(style, 'box-shadow')), ...carried]
+  const effects = applyRing(node, shadows, bordered)
   if (effects.length > 0) node.effects = effects
 
   const opacity = parseCSSNumber(pickStyle(style, 'opacity'))
@@ -259,6 +249,7 @@ interface Recorded {
   stackings: Stackings
   /** Background pictures to place once laid out, by `placeBackgroundPictures`. */
   backgroundPictures: BackgroundPicture[]
+  carriedShadows: CarriedShadows
 }
 
 /** Remembers where the layer's element was laid out, and how many lines its text took. */
@@ -281,10 +272,10 @@ function recordElement(
   element: DesignElement,
   style: DesignStyleDeclaration
 ) {
-  record(graph, recorded, node, capturedBox(element))
+  const captured = capturedLayerBox(element, node.type === 'TEXT')
+  record(graph, recorded, node, captured)
   recorded.sources.set(node.id, element)
-  const transform = cssTransform(style)
-  if (transform) recorded.transforms.set(node.id, transform)
+  recordCSSTransform(recorded.transforms, node.id, style, captured)
 }
 
 /**
@@ -298,7 +289,7 @@ function textLayer(
   at: { style: DesignStyleDeclaration; display: string; parentFlow: ParentFlow; recorded: Recorded }
 ): SceneNode | null {
   const { style, display, parentFlow, recorded } = at
-  if (isRekaPart(element)) return null
+  if (isRekaPart(element) || recorded.carriedShadows.has(element)) return null
   if (
     isTextLikeElement(element) &&
     !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&
@@ -335,7 +326,8 @@ function createElementNode(
     name: element.attrs.id || element.attrs.class || element.tagName,
     clipsContent: false
   })
-  applyElementStyle(graph, node, element, style, recorded.backgroundPictures)
+  const carried = recorded.carriedShadows.get(element)
+  applyElementStyle(graph, node, element, style, recorded.backgroundPictures, carried)
   applyCollapsedBorders(node, element, style, display)
   recordElement(graph, recorded, node, element, style)
   // A box without content keeps its own size, as an image does, unless it declares a layout.
@@ -552,9 +544,10 @@ export interface DesignLayers {
  * it has laid the layers out.
  */
 export function designDocumentToLayers(
-  document: DesignDocument,
+  styled: DesignDocument,
   options: DesignDocumentToSceneGraphOptions = {}
 ): DesignLayers {
+  const { document, carried, originalOf } = foldShadowCarriers(styled)
   const graph = new SceneGraph()
   const page = graph.getPages().find((node) => node.type === 'CANVAS') ?? graph.addPage('DesignDOM')
   const recorded: Recorded = {
@@ -564,7 +557,8 @@ export function designDocumentToLayers(
     sources: new Map(),
     collapsedCells: [],
     stackings: [],
-    backgroundPictures: []
+    backgroundPictures: [],
+    carriedShadows: carried
   }
 
   page.name = options.pageName ?? 'DesignDOM'
@@ -576,7 +570,10 @@ export function designDocumentToLayers(
   placeTopLevelLayers(graph, page.id, recorded.boxes)
 
   fitPageToChildren(page, graph)
-  const { boxes, transforms, svgs, sources, stackings, backgroundPictures } = recorded
+  const { boxes, transforms, svgs, stackings, backgroundPictures } = recorded
+  const sources = new Map(
+    [...recorded.sources].map(([id, element]) => [id, originalOf(element)] as const)
+  )
   return { graph, boxes, transforms, svgs, sources, stackings, backgroundPictures }
 }
 

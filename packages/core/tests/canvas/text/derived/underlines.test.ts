@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import {
   blackFills,
   derivedGlyphRenderer,
-  exportedPixels,
-  savedGlyphs
+  exportedPixels
 } from '#core-tests/canvas/text/derived/helpers'
+import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'

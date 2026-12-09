@@ -53,9 +53,9 @@ test('Unsplash results credit the photographer with referral links, and a used p
   const provider = getStockPhotoProvider('unsplash')
   if (!provider) throw new Error('Unsplash was not registered')
 
-  const [photo] = await provider.search('hills', { perPage: 3, page: 2, targetDim: 1080 })
-  expect(photo).toEqual({
-    url: 'g',
+  const [photo] = await provider.search('hills', { perPage: 3, page: 2 })
+  expect(photo).toMatchObject({
+    description: null,
     thumbnailURL: 's',
     width: 1200,
     height: 800,
@@ -64,6 +64,8 @@ test('Unsplash results credit the photographer with referral links, and a used p
     pageURL: 'https://unsplash.com/photos/abc?utm_source=openpencil&utm_medium=referral',
     sourceId: 'abc'
   })
+  // 1200×800 covers a 720 px square at Unsplash's 1080 px regular width.
+  expect(photo.imageURL(720)).toBe('g')
   expect(Object.fromEntries(requests[0].searchParams)).toEqual({
     query: 'hills',
     per_page: '3',
@@ -74,12 +76,89 @@ test('Unsplash results credit the photographer with referral links, and a used p
   expect(requests[1].pathname).toBe('/photos/abc/download')
 })
 
+test('a large photo is the raw photo resized to cover the layer, not the original', async () => {
+  answer({
+    '/photos': [
+      {
+        id: 'big',
+        width: 6000,
+        height: 4000,
+        urls: {
+          raw: 'https://images.unsplash.com/photo-big?ixid=1&ixlib=rb-4',
+          full: 'f',
+          regular: 'g',
+          small: 's',
+          thumb: 't'
+        },
+        user: { name: 'Ann Lee', links: { html: 'https://unsplash.com/@ann' } },
+        links: {
+          html: 'https://unsplash.com/photos/big',
+          download_location: 'https://api.unsplash.com/photos/big/download'
+        }
+      }
+    ]
+  })
+  setUnsplashAccessKey('key')
+  const provider = getStockPhotoProvider('unsplash')
+  if (!provider) throw new Error('Unsplash was not registered')
+
+  // A 6000×4000 photo filling a 1200 px square needs 1800 px of width to cover its height.
+  const [photo] = (await provider.browse?.({ perPage: 1 })) ?? []
+  const url = new URL(photo.imageURL(1199.5))
+  expect(url.origin + url.pathname).toBe('https://images.unsplash.com/photo-big')
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    ixid: '1',
+    ixlib: 'rb-4',
+    w: '1800',
+    fit: 'max',
+    fm: 'jpg',
+    q: '80'
+  })
+})
+
+test('a Pexels photo is its original resized to cover the layer, as its fixed sizes fit heights', async () => {
+  answer({
+    '/v1/search': {
+      photos: [
+        {
+          id: 9,
+          width: 6000,
+          height: 4000,
+          url: 'https://www.pexels.com/photo/9',
+          photographer: 'Bo',
+          photographer_url: 'https://www.pexels.com/@bo',
+          alt: 'A lake',
+          src: {
+            original: 'https://images.pexels.com/photos/9/pexels-photo-9.jpeg',
+            large2x: 'l2',
+            large: 'l',
+            medium: 'm',
+            small: 's'
+          }
+        }
+      ]
+    }
+  })
+  setPexelsAPIKey('key')
+  const provider = getStockPhotoProvider('pexels')
+  if (!provider) throw new Error('Pexels was not registered')
+
+  const [photo] = await provider.search('lake', { perPage: 1 })
+  expect(photo.description).toBe('A lake')
+  // A 200 px square needs 300 px of a 3:2 photo's width; Pexels' small size is only 130 px high.
+  const url = new URL(photo.imageURL(200))
+  expect(url.origin + url.pathname).toBe('https://images.pexels.com/photos/9/pexels-photo-9.jpeg')
+  expect(url.searchParams.get('w')).toBe('300')
+  // No larger than the original.
+  expect(photo.imageURL(5000)).toBe('https://images.pexels.com/photos/9/pexels-photo-9.jpeg')
+})
+
 test('a malformed answer fails the search instead of returning half a photo', async () => {
   answer({ '/v1/search': { photos: [{ id: 1, width: 10 }] } })
   setPexelsAPIKey('key')
   const provider = getStockPhotoProvider('pexels')
   if (!provider) throw new Error('Pexels was not registered')
-  await expect(provider.search('sea', { perPage: 1, targetDim: 100 })).rejects.toThrow()
+  await expect(provider.search('sea', { perPage: 1 })).rejects.toThrow()
 })
 
 test('removing a key unregisters its service', () => {
@@ -120,11 +199,8 @@ test('before a search, Unsplash lists its editorial feed and Pexels its curated 
   })
   setUnsplashAccessKey('key')
   setPexelsAPIKey('key')
-  const unsplash = await getStockPhotoProvider('unsplash')?.browse?.({
-    perPage: 24,
-    targetDim: 1080
-  })
-  const pexels = await getStockPhotoProvider('pexels')?.browse?.({ perPage: 24, targetDim: 1080 })
+  const unsplash = await getStockPhotoProvider('unsplash')?.browse?.({ perPage: 24 })
+  const pexels = await getStockPhotoProvider('pexels')?.browse?.({ perPage: 24 })
   expect(unsplash?.map((photo) => photo.sourceId)).toEqual(['abc'])
   expect(pexels?.map((photo) => photo.sourceId)).toEqual(['7'])
   expect(requests.map((url) => `${url.pathname}?${url.searchParams}`)).toEqual([

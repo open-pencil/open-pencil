@@ -253,7 +253,7 @@ impl Properties<'_> {
                     }
                     let (replacement_size, scale) = match layer.source {
                         Source::Record(record) => {
-                            if layer.only.contains(FieldFilter::SWAPPED_PAINT) {
+                            if layer.only.contains(FieldFilter::REPLACED_COPIES) {
                                 let size = self.bound_replacement_size(
                                     at,
                                     index,

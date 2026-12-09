@@ -43,7 +43,7 @@ openpencil convert design.pen --font-policy strict
 ```
 
 - `warn` (default) — report substitutions and continue exporting.
-- `strict` — stop with a nonzero exit status if font preparation cannot faithfully resolve the requested faces.
+- `strict` — stop with a nonzero exit status if font preparation cannot faithfully resolve the requested faces. A missing face whose text still draws from the glyphs saved in the file (`saved-glyphs`) exports as saved and does not stop it.
 - `allow` — export without the additional font-fidelity check.
 
 Run [`openpencil fonts`](./inspecting#font-diagnostics) first to inspect affected faces. Export preparation may use configured font providers, so its result can differ from the offline file diagnostic.

@@ -7,6 +7,7 @@ import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
 import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models'
 import type { AgentOptionControl } from '@/app/ai/models/settings/profile-editor/selection'
 import { thinkingLevelOptions as buildThinkingLevelOptions } from '@/app/ai/models/thinking'
+import { formatNumber } from '@/app/i18n/number'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
@@ -94,7 +95,7 @@ const support = (capability: AIModelCapability) =>
       </SettingsRow>
       <SettingsRow v-if="!acp" :label="ai.outputLimit" :description="ai.outputLimitAutomatic">
         <span class="text-xs text-surface tabular-nums"
-          >{{ outputTokens.toLocaleString() }} {{ common.tokens }}</span
+          >{{ formatNumber(outputTokens) }} {{ common.tokens }}</span
         >
       </SettingsRow>
     </SettingsGroup>

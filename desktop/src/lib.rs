@@ -202,6 +202,7 @@ pub fn run() {
             set_native_menu_features,
             set_native_menu_bar_shown,
             system::accent::system_accent_color,
+            system::memory::memory_pressure,
             system::frame::set_compact_window_frame,
             #[cfg(target_os = "linux")]
             system::frame::layout::window_button_layout,
@@ -280,7 +281,14 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
+            #[cfg(target_os = "macos")]
+            system::zoom::install();
+            #[cfg(target_os = "macos")]
+            system::refresh_rate::install(&window)?;
             system::accent::watch(app.handle());
+            system::memory::watch(app.handle());
+            #[cfg(windows)]
+            system::memory::follow_window(&window);
             #[cfg(target_os = "linux")]
             system::frame::layout::watch(app.handle());
             #[cfg(target_os = "linux")]

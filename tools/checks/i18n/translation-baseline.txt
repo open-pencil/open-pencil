@@ -135,6 +135,7 @@ fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
 fr:ai.modelRoleVision
 fr:ai.responses
+fr:ai.stockPhotoResults
 fr:ai.thinkingMinimal
 fr:automation.port
 fr:automation.version
@@ -939,3 +940,8 @@ pt-br:ai/suggestions.landingPageTitle
 pt-br:ai/suggestions.dashboardTitle
 pt-br:ai/suggestions.wireframesTitle
 pt-br:ai/suggestions.pitchDeckTitle
+de:tools.zoom
+es:tools.zoom
+fr:tools.zoom
+it:tools.zoom
+pt-br:tools.zoom

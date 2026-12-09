@@ -6,7 +6,8 @@ export const it: LandingMessages = {
     lede: 'Un editor di design open source che apre i tuoi file Figma, gira sul tuo computer e lascia a te o al tuo agente AI il controllo di ogni livello.',
     open: 'Fai il tour',
     download: 'Scarica',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Prodotto del giorno su Product Hunt'
   },
   connect: {
     title: 'Progetta da Claude, ChatGPT o dal tuo agente di programmazione',
@@ -163,6 +164,19 @@ export const it: LandingMessages = {
       label: 'Ora',
       entries: [
         {
+          title: 'Generazione di immagini e SVG',
+          detail: 'Immagini e icone generate con i crediti Cloud.'
+        },
+        {
+          title: 'Fedeltà a Figma',
+          detail: 'File .fig che si aprono, si vedono e si salvano come in Figma.'
+        },
+        {
+          title: 'Modelli per presentazioni',
+          detail:
+            'Modelli e temi per le presentazioni, e presentazioni dal vivo in una stanza Cloud.'
+        },
+        {
           title: 'Importare siti web',
           detail: 'Pagine da un URL più fedeli al browser, in più dimensioni di finestra.'
         }
@@ -172,6 +186,10 @@ export const it: LandingMessages = {
       label: 'Poi',
       leads: [],
       entries: [
+        {
+          title: 'Agenti che lavorano come designer',
+          detail: 'Raccogli riferimenti, confronta varianti affiancate e rifinisci.'
+        },
         {
           title: 'Single sign-on',
           detail: 'OIDC e SSO per i team, con account di servizio e webhook.'

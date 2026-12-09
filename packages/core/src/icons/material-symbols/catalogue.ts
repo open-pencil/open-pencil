@@ -49,5 +49,5 @@ export async function fetchMaterialSymbolsCatalogue(
   })
   return [...sets]
     .map(([name, drawn]) => ({ name, sets: drawn }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
 }

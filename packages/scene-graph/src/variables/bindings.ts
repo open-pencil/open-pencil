@@ -17,6 +17,7 @@ import {
 } from './fields'
 import { refreshBoundPaints, refreshedRunFills } from './paints'
 import { collectionsResolving } from './resolution'
+import { boundSizeGeometry } from './size'
 import {
   createStyleBindingLookup,
   effectiveBoundVariables,
@@ -143,7 +144,7 @@ function resolvedNumbers(
     )
     if (!isEqual(node[field as keyof SceneNode], next)) Object.assign(updates, { [field]: next })
   }
-  return updates
+  return { ...updates, ...boundSizeGeometry(node, updates, bindings) }
 }
 
 /**

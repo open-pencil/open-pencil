@@ -58,7 +58,8 @@ const PAINT_DEFAULTS: Readonly<Record<string, unknown>> = { blendMode: 'NORMAL' 
 
 /**
  * A value described the same however it was stored: keys sorted, defaults and empty lists left
- * out, and numbers rounded, since a saved document keeps them at lower precision.
+ * out, and numbers rounded, since a saved document keeps them at lower precision. Keys sort in
+ * English, as the glyphs placed icons record were hashed.
  */
 function canonical(value: unknown): unknown {
   // Stored as 32-bit floats too, so read at that precision before rounding, as coordinates are.
@@ -72,7 +73,7 @@ function canonical(value: unknown): unknown {
         PAINT_DEFAULTS[key] !== item &&
         !(Array.isArray(item) && item.length === 0)
     )
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => a.localeCompare(b, 'en'))
   return Object.fromEntries(entries.map(([key, item]) => [key, canonical(item)]))
 }
 

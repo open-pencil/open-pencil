@@ -121,7 +121,9 @@ test('the controls step aside while a note is dragged', async () => {
 
 test('with the panels open, the note is edited from them instead', async () => {
   await sticky.add([{ x: 300, y: 200, text: 'Panels', author: 'Ada' }])
-  await editor.page.getByTestId('editor-show-ui').click()
+  await board.showPanels()
+  // The canvas made room for the panels, which moved the view.
+  await sticky.showOrigin()
   await selectNoteAt(320, 220)
 
   await expect(editor.page.getByRole('region', { name: 'Sticky note' })).toBeVisible()
