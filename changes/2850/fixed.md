@@ -1,0 +1,1 @@
+- A shared document's room is a fraction of its former size, so documents of tens of thousands of layers open together (#2829).
