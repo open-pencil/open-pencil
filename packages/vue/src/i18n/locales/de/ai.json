@@ -127,7 +127,7 @@
   "toolDetails": "Details des Werkzeugaufrufs",
   "webSearchSources": "Quellen",
   "webSearchNothingFound": "Die Suche hat nichts gefunden.",
-  "stockPhotoCredits": "Bildnachweise",
+  "stockPhotoResults": "Fotos",
   "toolSteps": "Frühere Schritte: {count}",
   "toolStepsFailed": "fehlgeschlagen: {count}",
   "showNodeOnCanvas": "{name} auf der Arbeitsfläche zeigen",

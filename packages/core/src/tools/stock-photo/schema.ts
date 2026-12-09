@@ -21,6 +21,8 @@ export const photoResultSchema = v.object({
       photographer: v.string(),
       photographerURL: v.string(),
       pageURL: v.string(),
+      /** A small copy from the service, to show what was placed. */
+      thumbnailURL: v.string(),
       width: v.number(),
       height: v.number(),
       provider: v.string()

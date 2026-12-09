@@ -82,6 +82,7 @@ export async function applyPhotos(
         photographer: photo.photographer,
         photographerURL: photo.photographerURL,
         pageURL: photo.pageURL,
+        thumbnailURL: photo.thumbnailURL,
         width: photo.width,
         height: photo.height,
         provider: provider.name

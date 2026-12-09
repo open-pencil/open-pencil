@@ -92,7 +92,8 @@ describe('applyPhotos', () => {
         provider: 'test',
         photographer: 'Test Photographer',
         photographerURL: 'https://example.com/photographer',
-        pageURL: 'https://example.com/photo-1'
+        pageURL: 'https://example.com/photo-1',
+        thumbnailURL: PHOTO_URL
       })
       expect(calls).toEqual([
         {

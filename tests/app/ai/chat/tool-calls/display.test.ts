@@ -12,7 +12,7 @@ import {
   toolSource,
   toolDisplayName,
   toolSummary,
-  toolPhotoCredits,
+  toolPhotoResults,
   toolWebResults,
   type ChatMessagePart,
   type ToolCallPart
@@ -160,12 +160,13 @@ describe('tool call display', () => {
     expect(toolWebResults(throughMCP)).toEqual(results)
   })
 
-  test('reads the photos a stock photo search placed, to credit them', () => {
+  test('reads what a stock photo search placed on each layer, to show and credit it', () => {
     const placed = {
       sourceId: 'abc',
       photographer: 'Ann Lee',
       photographerURL: 'https://unsplash.com/@ann?utm_source=openpencil&utm_medium=referral',
       pageURL: 'https://unsplash.com/photos/abc?utm_source=openpencil&utm_medium=referral',
+      thumbnailURL: 'https://images.unsplash.com/photo-abc?w=400',
       width: 1200,
       height: 800,
       provider: 'unsplash'
@@ -180,22 +181,29 @@ describe('tool call display', () => {
       ]
     }
     const search = call({ type: 'tool-search_stock_photos', state: 'output-available', output })
-    expect(toolPhotoCredits(search)).toEqual([placed])
+    expect(toolPhotoResults(search)).toEqual(output.results)
     // An agent such as Claude Code gets it from OpenPencil's MCP server as JSON text.
     const throughMCP = call({
       type: 'tool-mcp__open-pencil__search_stock_photos',
       state: 'output-available',
       output: { content: [{ type: 'text', text: JSON.stringify(output) }] }
     })
-    expect(toolPhotoCredits(throughMCP)).toEqual([placed])
+    expect(toolPhotoResults(throughMCP)).toEqual(output.results)
     const nonePlaced = call({
       type: 'tool-search_stock_photos',
       state: 'output-available',
       output: { ...output, applied: 0, results: [{ id: '0:6', error: 'Not found' }] }
     })
-    expect(toolPhotoCredits(nonePlaced)).toBeNull()
+    // A search that placed nothing still says why, layer by layer.
+    expect(toolPhotoResults(nonePlaced)).toEqual([{ id: '0:6', error: 'Not found' }])
+    const refused = call({
+      type: 'tool-search_stock_photos',
+      state: 'output-available',
+      output: { error: 'No stock photo service has a key.' }
+    })
+    expect(toolPhotoResults(refused)).toBeNull()
     expect(
-      toolPhotoCredits(call({ type: 'tool-get_jsx', state: 'output-available', output }))
+      toolPhotoResults(call({ type: 'tool-get_jsx', state: 'output-available', output }))
     ).toBeNull()
   })
 

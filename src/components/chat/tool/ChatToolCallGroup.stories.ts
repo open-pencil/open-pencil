@@ -19,6 +19,18 @@ const JSX = `<Frame name="Pricing" w={1200} flex="col" gap={32} p={64} bg="#FFFF
   </Frame>
 </Frame>`
 
+/** A grey placeholder, then the sunset photo that filled it, as the change review renders them. */
+const PLACEHOLDER_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAAAaklEQVR42u3QMQ0AMAgAMJQQdHDMv6w5QAA0qYJGZjEIBYIECRIkSNC5oO53iiBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBgvYHIUiQIEGCBAla7gMiyb+m5pqCLgAAAABJRU5ErkJggg=='
+const PHOTO_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABT0lEQVR42u3Q7yqDcQDF8V3J8sILF+Fq/A2zzWZrm80WIkLEBRGJRCSyFpGItHuY+tXzYmmc53l+z79z6nsB53xS6fSQGlBKBAISkIAEJCAB0QF1D8eogoG+D8apgoG+9ieogoE+9yapgoE+dqeogoHed6apgoHetmeogoFet2apgoFeNueogoGeNzJUwUBP6/NUwUCdtSxVMFB7NUcVDPS4kqcKBnpoLVAFA903C1TBQCPDo3eNIk9ugEy39cVkZ266B/rpplZKas5HT0Cm62o5SfW98wHIdFWpxL1ff/kGZLosV+PYgEc+A5kuSrW49OcXK0Cm8+JSlPvnC4tAprNCPWpB+60DOZ3mG+HmbnZwQE4nueUg87g2BCCn42zTXn6NDBOor6NMy0uWVkUIKJoJSEACEpCABCQgAQlIQAIKBEgJSEACEpCABCSghNcD3ZKEKGL3ZfoAAAAASUVORK5CYII='
+const PHOTO_HIGHLIGHT_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABNUlEQVR42u3QWU4CURSEYdbgAjpsgaknekBRQNfHAhVQnFBQ8NmQa/qBGOB039tTVfIvoOprWFaTHalBAgIRiEAEIhCB4IB+7lpQiYF2ty2oxEDbSRsqAukG+h53oBIDfY06UImBNqMuVGKg9U0PKjnQdQ8qMdDn0IZKDPQxtKESA62uHKjEQO+XDlQpgFyoxEBvAxcqMdBr7EElBppeWC+Rh1MaINVz5Nc7dTM90N4o9Ota8jETkGoZ9OvUwTsNQKqnIKh6//7SBqR67AdV7MgjzUCqhR9WpZNfjAD9MXlhmTvzhUEg1dyLypZov3GgpJkbFVu62fkBJT04cZ5lXFsAUNK9E5tL18gigQ697EGWDK0qEVA5IxCBCEQgAhGIQAQiEIEIlAsQIxCBCEQgAhGIQDXvF3N4g5W8seV9AAAAAElFTkSuQmCC'
+
+function png(base64: string): Blob {
+  return new Blob([new Uint8Array(toUint8Array(base64))], { type: 'image/png' })
+}
+
 function part(fields: Record<string, unknown>): ToolCallPart {
   return { state: 'input-available', input: {}, ...fields } as ToolCallPart
 }
@@ -105,6 +117,7 @@ function placedPhoto(sourceId: string, photographer: string, provider: string) {
       photographer,
       photographerURL: `${site}/@${sourceId}${referral}`,
       pageURL: `${site}/photos/${sourceId}${referral}`,
+      thumbnailURL: `data:image/png;base64,${PHOTO_PNG}`,
       width: 1600,
       height: 1067,
       provider
@@ -128,18 +141,6 @@ const photographed = part({
     ]
   }
 })
-
-/** A grey placeholder, then the sunset photo that filled it, as the change review renders them. */
-const PLACEHOLDER_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAAAaklEQVR42u3QMQ0AMAgAMJQQdHDMv6w5QAA0qYJGZjEIBYIECRIkSNC5oO53iiBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBgvYHIUiQIEGCBAla7gMiyb+m5pqCLgAAAABJRU5ErkJggg=='
-const PHOTO_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABT0lEQVR42u3Q7yqDcQDF8V3J8sILF+Fq/A2zzWZrm80WIkLEBRGJRCSyFpGItHuY+tXzYmmc53l+z79z6nsB53xS6fSQGlBKBAISkIAEJCAB0QF1D8eogoG+D8apgoG+9ieogoE+9yapgoE+dqeogoHed6apgoHetmeogoFet2apgoFeNueogoGeNzJUwUBP6/NUwUCdtSxVMFB7NUcVDPS4kqcKBnpoLVAFA903C1TBQCPDo3eNIk9ugEy39cVkZ266B/rpplZKas5HT0Cm62o5SfW98wHIdFWpxL1ff/kGZLosV+PYgEc+A5kuSrW49OcXK0Cm8+JSlPvnC4tAprNCPWpB+60DOZ3mG+HmbnZwQE4nueUg87g2BCCn42zTXn6NDBOor6NMy0uWVkUIKJoJSEACEpCABCQgAQlIQAIKBEgJSEACEpCABCSghNcD3ZKEKGL3ZfoAAAAASUVORK5CYII='
-const PHOTO_HIGHLIGHT_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABNUlEQVR42u3QWU4CURSEYdbgAjpsgaknekBRQNfHAhVQnFBQ8NmQa/qBGOB039tTVfIvoOprWFaTHalBAgIRiEAEIhCB4IB+7lpQiYF2ty2oxEDbSRsqAukG+h53oBIDfY06UImBNqMuVGKg9U0PKjnQdQ8qMdDn0IZKDPQxtKESA62uHKjEQO+XDlQpgFyoxEBvAxcqMdBr7EElBppeWC+Rh1MaINVz5Nc7dTM90N4o9Ota8jETkGoZ9OvUwTsNQKqnIKh6//7SBqR67AdV7MgjzUCqhR9WpZNfjAD9MXlhmTvzhUEg1dyLypZov3GgpJkbFVu62fkBJT04cZ5lXFsAUNK9E5tL18gigQ697EGWDK0qEVA5IxCBCEQgAhGIQAQiEIEIlAsQIxCBCEQgAhGIQDXvF3N4g5W8seV9AAAAAElFTkSuQmCC'
-
-function png(base64: string): Blob {
-  return new Blob([new Uint8Array(toUint8Array(base64))], { type: 'image/png' })
-}
 
 const photoChange: ToolChange = {
   toolCallId: 'stock-photos',
