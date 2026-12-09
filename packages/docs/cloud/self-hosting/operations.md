@@ -18,7 +18,7 @@ The server's own command runs them, with the same `OPENPENCIL_CLOUD_CONFIG` and 
 | `entitlements`    | Inspect or set an account's entitlements (`get`, `set`, `clear`) |
 | `admin`           | Approve people and grant deployment administrators               |
 
-From a repository checkout, `bun --filter @open-pencil/cloud <command>` runs the same command from source, once `bun run build:packages` has built the workspace.
+From a repository checkout, once `bun run build:packages` has built the workspace, `bun --filter @open-pencil/cloud <command>` runs each command but `serve` from source; the server itself runs with `bun --filter @open-pencil/cloud dev`, or `start` after `build:standalone`.
 
 ## Error tracking
 
