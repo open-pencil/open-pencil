@@ -1,4 +1,4 @@
-import type { StorybookConfig } from '@storybook/vue3-vite'
+import { defineMain } from '@storybook/vue3-vite/node'
 import type { PluginOption } from 'vite'
 
 import { ensureBrandAssets } from '@open-pencil/brand-tools'
@@ -9,10 +9,12 @@ function flattenPlugins(plugins: PluginOption[]): PluginOption[] {
 
 await ensureBrandAssets(['web'])
 
-const config: StorybookConfig = {
+export default defineMain({
   staticDirs: ['../public'],
   stories: ['../src/**/*.stories.@(js|ts)', '../packages/vue/src/**/*.stories.@(js|ts)'],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-themes'],
+  // No component docs from either docgen: the server one runs out of memory on the editor's components.
+  features: { docgenServer: false },
   framework: {
     name: '@storybook/vue3-vite',
     options: { docgen: false }
@@ -42,7 +44,42 @@ const config: StorybookConfig = {
       ]
     }
     return config
-  }
-}
-
-export default config
+  },
+  // Design System follows the families under src/components/ui; App follows product areas. Every
+  // story sits under one of them (`@open-pencil/structure/story-titles`), which reads this list
+  // without running the file, so it stays a literal here.
+  storySorts: [
+    {
+      order: [
+        'Design System',
+        [
+          'Actions',
+          'Inputs',
+          'Selection',
+          'Feedback',
+          'Overlays',
+          'Layout',
+          'Lists',
+          'Navigation',
+          'Paint'
+        ],
+        'App',
+        [
+          'Editor',
+          ['Navigation', 'Layer Tree', 'Properties'],
+          'Chat',
+          ['Markdown', 'Message', 'Attachments'],
+          'Collaboration',
+          'Cloud',
+          'Home',
+          'Settings',
+          'Shell',
+          'Metrics',
+          'Brand'
+        ],
+        'Vue SDK',
+        '*'
+      ]
+    }
+  ]
+})

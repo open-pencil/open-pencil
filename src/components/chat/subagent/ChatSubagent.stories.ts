@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { provide, ref } from 'vue'
 
 import { SUBAGENT_PART, type SubagentTranscript } from '@/app/ai/chat/subagents'
 import type { ChatMessagePart } from '@/app/ai/chat/tool-calls/display'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
+
+import preview from '#storybook/preview'
 
 import ChatSubagentCard from './ChatSubagentCard.vue'
 import ChatSubagentHeader from './ChatSubagentHeader.vue'
@@ -49,17 +50,13 @@ function part(transcript: SubagentTranscript): ChatMessagePart {
   return { type: SUBAGENT_PART, id: transcript.session, data: transcript }
 }
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Chat/Subagent',
   parameters: { layout: 'centered' }
-} satisfies Meta
-
-export default meta
-
-type Story = StoryObj<typeof meta>
+})
 
 /** Cards in each state: at work, waiting for the person, and done. */
-export const Cards: Story = {
+export const Cards = meta.story({
   render: () => ({
     components: { ChatSubagentCard },
     setup: () => {
@@ -69,10 +66,10 @@ export const Cards: Story = {
     template:
       '<div class="w-80 space-y-1.5"><ChatSubagentCard v-for="p in parts" :key="p.id" :part="p" /></div>'
   })
-}
+})
 
 /** A card opens the subagent's thread over the chat, named in the header's place; Back returns. */
-export const Thread: Story = {
+export const Thread = meta.story({
   render: () => ({
     components: { ChatSubagentCard, ChatSubagentHeader, ChatSubagentThread, PanelDrillIn },
     setup: () => {
@@ -101,4 +98,4 @@ export const Thread: Story = {
     // The thread slides away before it leaves.
     await waitFor(() => expect(canvas.queryByTestId('chat-subagent-thread')).toBeNull())
   }
-}
+})

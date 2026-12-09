@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import BindingFieldStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Binding Field',
   component: BindingFieldStates,
   tags: ['autodocs'],
@@ -15,14 +16,11 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof BindingFieldStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const PickerActions = meta.story()
 
-export const PickerActions: Story = {}
-
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const page = within(canvasElement.ownerDocument.body)
@@ -49,4 +47,4 @@ export const StateMatrix: Story = {
     await userEvent.keyboard('{ArrowDown}{Enter}')
     await expect(canvas.getByLabelText('Unbound field')).toHaveAttribute('data-bound')
   }
-}
+})

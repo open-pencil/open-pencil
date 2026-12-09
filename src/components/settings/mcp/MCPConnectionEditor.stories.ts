@@ -1,8 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ref } from 'vue'
 
 import type { MCPConnectionDraft } from '@/app/integrations/mcp'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
+
+import preview from '#storybook/preview'
 
 import MCPConnectionEditor from './MCPConnectionEditor.vue'
 
@@ -26,7 +27,7 @@ const savedDraft: MCPConnectionDraft = {
   enabled: true,
   authenticationType: 'bearer'
 }
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/MCP/Connection Editor',
   args: { draft: emptyDraft, tokenStatus: 'missing', busy: false, error: '' },
   render: (args) => ({
@@ -35,13 +36,13 @@ const meta = {
     template:
       '<div class="max-w-lg bg-panel p-4"><MCPConnectionEditor v-model:draft="draft" v-model:token="token" :token-status="args.tokenStatus" :busy="args.busy" :error="args.error" /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<typeof meta>
-export const Create: Story = {}
-export const Edit: Story = { args: { draft: savedDraft, tokenStatus: 'configured' } }
-export const MissingCredential: Story = { args: { draft: savedDraft } }
-export const Saving: Story = { args: { draft: savedDraft, tokenStatus: 'configured', busy: true } }
-export const CredentialFailure: Story = {
+})
+export const Create = meta.story()
+export const Edit = meta.story({ args: { draft: savedDraft, tokenStatus: 'configured' } })
+export const MissingCredential = meta.story({ args: { draft: savedDraft } })
+export const Saving = meta.story({
+  args: { draft: savedDraft, tokenStatus: 'configured', busy: true }
+})
+export const CredentialFailure = meta.story({
   args: { draft: savedDraft, error: 'The credential store is locked. Unlock it and try again.' }
-}
+})
