@@ -9,7 +9,7 @@ import type { Room } from './room'
  * joined converted the room to its format, so editors from older builds would write the old one
  * back: they are closed, to connect again with tickets that now only view.
  */
-function raiseFormat(room: Room, format: number) {
+export function raiseFormat(room: Room, format: number) {
   if (format <= room.format) return
   room.format = format
   for (const other of room.peers.values()) {
@@ -32,19 +32,17 @@ export function mayWrite(room: Room, authorization: RelayAuthorization): boolean
 }
 
 /**
- * Whether a peer may be in the room at its build's format. `floor` is the newest format the
- * document records an editor's ticket for, which a room opened again starts from, so a ticket
- * issued before a newer build edited it no longer edits. An editor below the room's format is
- * turned away; a newer one raises it. Viewers write nothing and are let be.
+ * Whether a peer may be in the room at its build's format. A room starts from the newest format
+ * the document records an editor's ticket for, so a ticket issued before a newer build edited it
+ * no longer edits. An editor below the room's format is turned away; a newer one raises it.
+ * Viewers write nothing and are let be.
  */
 export function admitsFormat(
   room: Room,
   socket: RelaySocket,
-  authorization: RelayAuthorization,
-  floor = 0
+  authorization: RelayAuthorization
 ): boolean {
-  const editing = authorization.permission === 'edit'
-  raiseFormat(room, Math.max(floor, editing ? authorization.treeFormat : 0))
+  if (authorization.permission === 'edit') raiseFormat(room, authorization.treeFormat)
   if (!belowFormat(room, authorization)) return true
   socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
   return false

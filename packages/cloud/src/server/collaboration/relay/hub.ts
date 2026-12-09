@@ -21,7 +21,7 @@ import {
   type RelayRoomFrame,
   type RelaySocket
 } from './connection'
-import { admitsFormat, mayWrite, resumeFormat } from './format'
+import { admitsFormat, mayWrite, raiseFormat, resumeFormat } from './format'
 import { beginRoomLoad, RoomLoadRefusedError } from './loads'
 import { openRoomLog } from './log'
 import type { CollaborationRelayOptions } from './options'
@@ -137,7 +137,10 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     const loaded = async () => {
       const marked = await beginRoomLoad(options.loads, room.id)
       try {
-        return { ...(await openRoomLog(options.store, room.identity, logLimits)), marked }
+        // The newest format an editor's ticket named, which a room opened or resumed is held to
+        // before anything written reaches it; a wake for presence alone reads neither.
+        const floor = (await options.currentRoomFormat?.(room.identity.documentId)) ?? 0
+        return { ...(await openRoomLog(options.store, room.identity, logLimits)), marked, floor }
       } catch (error) {
         // The relay outlived this load, so it does not count toward refusing the room.
         if (marked) {
@@ -149,7 +152,8 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       }
     }
     room.loading ??= loaded().then(
-      ({ state, log, marked }) => {
+      ({ state, log, marked, floor }) => {
+        raiseFormat(room, floor)
         const content: RoomContent = {
           state,
           loadMark: marked ? 'unheld' : null,
@@ -373,21 +377,19 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     let room: Room
     let limit: number | null | undefined
     let epoch: number | null | undefined
-    let floor: number | undefined
     // A closed room takes no newcomers: its last peer may have left while it opened, or a restore
     // or takedown ended it. What admits a peer is read once the room is open, so none slips between.
     do {
       room = await openRoom(authorization)
       limit = await options.maximumParticipants?.(authorization.documentId)
       epoch = await options.currentRoomEpoch?.(authorization.documentId)
-      floor = await options.currentRoomFormat?.(authorization.documentId)
     } while (rooms.get(room.id) !== room)
     const capacity = Math.min(limit ?? Number.POSITIVE_INFINITY, options.maximumConnectionsPerRoom)
     const restored = epoch != null && authorization.roomEpoch < epoch
     const full = !restored && room.peers.size >= capacity
     if (restored) socket.close(RELAY_CLOSE.restored, 'The document was restored')
     else if (full) socket.close(RELAY_CLOSE.roomFull, 'Collaboration room is full')
-    if (restored || full || !admitsFormat(room, socket, authorization, floor)) {
+    if (restored || full || !admitsFormat(room, socket, authorization)) {
       if (room.peers.size === 0) await leaveRoom(room)
       return null
     }
