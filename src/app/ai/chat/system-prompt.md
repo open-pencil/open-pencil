@@ -25,7 +25,7 @@ Messages can name layers, pages, and skills with links such as `[Hero](openpenci
 
 # Images
 
-Stock photos take two steps. `search_stock_photos` finds photos on the Unsplash or Pexels key the user added, one descriptive English query per subject with the layer's landscape, portrait, or square orientation, and changes nothing. Pick the photo whose description fits each layer, then `place_stock_photos` fills each layer with its photo. Batch every layer's search into one call, and every placement into one more. Do not place a photo on text, open lines, or a container whose children must remain visible.
+Stock photos take two steps. `search_stock_photos` finds photos on the Unsplash or Pexels key the user added, one descriptive English query per subject with the layer's landscape, portrait, or square orientation, and changes nothing. Pick the photo whose description fits each layer, then `place_stock_photos` fills each layer with its photo. Batch searches, up to ten a call, and place every photo in one more call. Do not place a photo on text, open lines, or a container whose children must remain visible.
 
 `generate_image` fills one such layer with an image generated from a prompt, and `generate_vector` draws an illustration, icon, or logo as editable vector layers. Both spend the user's credits and take seconds to tens of seconds each, so use them only for what the user asked to have generated or what stock photos and icons cannot provide, and never to retry the same prompt unasked. Describe the subject, style, composition, and colors in English.
 

@@ -9,6 +9,7 @@ import { placePhotos } from '#core/tools/stock-photo/place'
 import {
   registerStockPhotoProvider,
   setActiveStockPhotoProvider,
+  unregisterStockPhotoProvider,
   type StockPhotoProvider
 } from '#core/tools/stock-photo/providers'
 import { searchPhotos } from '#core/tools/stock-photo/search'
@@ -58,6 +59,7 @@ async function place(figma: FigmaAPI, provider: StockPhotoProvider, ids: string[
 
 afterEach(() => {
   forgetFoundPhotos()
+  unregisterStockPhotoProvider('test')
   setActiveStockPhotoProvider(null)
 })
 

@@ -116,6 +116,43 @@ test('a large photo is the raw photo resized to cover the layer, not the origina
   })
 })
 
+test('a Pexels photo is its original resized to cover the layer, as its fixed sizes fit heights', async () => {
+  answer({
+    '/v1/search': {
+      photos: [
+        {
+          id: 9,
+          width: 6000,
+          height: 4000,
+          url: 'https://www.pexels.com/photo/9',
+          photographer: 'Bo',
+          photographer_url: 'https://www.pexels.com/@bo',
+          alt: 'A lake',
+          src: {
+            original: 'https://images.pexels.com/photos/9/pexels-photo-9.jpeg',
+            large2x: 'l2',
+            large: 'l',
+            medium: 'm',
+            small: 's'
+          }
+        }
+      ]
+    }
+  })
+  setPexelsAPIKey('key')
+  const provider = getStockPhotoProvider('pexels')
+  if (!provider) throw new Error('Pexels was not registered')
+
+  const [photo] = await provider.search('lake', { perPage: 1 })
+  expect(photo.description).toBe('A lake')
+  // A 200 px square needs 300 px of a 3:2 photo's width; Pexels' small size is only 130 px high.
+  const url = new URL(photo.imageURL(200))
+  expect(url.origin + url.pathname).toBe('https://images.pexels.com/photos/9/pexels-photo-9.jpeg')
+  expect(url.searchParams.get('w')).toBe('300')
+  // No larger than the original.
+  expect(photo.imageURL(5000)).toBe('https://images.pexels.com/photos/9/pexels-photo-9.jpeg')
+})
+
 test('a malformed answer fails the search instead of returning half a photo', async () => {
   answer({ '/v1/search': { photos: [{ id: 1, width: 10 }] } })
   setPexelsAPIKey('key')

@@ -57,6 +57,11 @@ export function registerStockPhotoProvider(provider: StockPhotoProvider): void {
   if (!activeProviderId) activeProviderId = provider.name
 }
 
+/** Removes a service, as when its key goes; the chosen one falls back to another with a key. */
+export function unregisterStockPhotoProvider(name: string): void {
+  providers.delete(name)
+}
+
 export function setActiveStockPhotoProvider(name: string | null): void {
   activeProviderId = name
 }
@@ -99,12 +104,26 @@ const pexelsSearchSchema = v.object({
 })
 type PexelsPhoto = v.InferOutput<typeof pexelsSearchSchema>['photos'][number]
 
-function pickPexelsSize(src: PexelsPhoto['src'], size: number): string {
-  if (size <= 200) return src.small
-  if (size <= 400) return src.medium
-  if (size <= 800) return src.large
-  if (size <= 1600) return src.large2x
-  return src.original
+/**
+ * The width a photo needs to cover a square `size` pixels on a side: a landscape photo needs more
+ * width than the square to cover its height too.
+ */
+function coverWidth(photo: { width: number; height: number }, size: number): number {
+  return Math.ceil(size * Math.max(1, photo.width / photo.height))
+}
+
+/**
+ * The original resized to cover a `size` square, as Pexels' image host resizes by width; its
+ * fixed sizes are fitted to heights, so a small one can fall short of a square.
+ */
+function pexelsImageURL(photo: PexelsPhoto, size: number): string {
+  const width = coverWidth(photo, size)
+  if (width >= photo.width) return photo.src.original
+  const url = new URL(photo.src.original)
+  url.searchParams.set('auto', 'compress')
+  url.searchParams.set('cs', 'tinysrgb')
+  url.searchParams.set('w', String(width))
+  return url.href
 }
 
 let pexelsAPIKey: CredentialSource = null
@@ -115,7 +134,7 @@ export function setPexelsAPIKey(key: CredentialSource): void {
     registerStockPhotoProvider(pexelsProvider)
     setActiveStockPhotoProvider('pexels')
   } else {
-    providers.delete(pexelsProvider.name)
+    unregisterStockPhotoProvider(pexelsProvider.name)
   }
 }
 
@@ -134,7 +153,7 @@ async function pexelsPhotos(
   if (!response.ok) throw new Error(`Pexels ${response.status}`)
   const data = v.parse(pexelsSearchSchema, response._data)
   return data.photos.map((photo) => ({
-    imageURL: (size) => pickPexelsSize(photo.src, size),
+    imageURL: (size) => pexelsImageURL(photo, size),
     description: photo.alt?.trim() || null,
     thumbnailURL: photo.src.medium,
     width: photo.width,
@@ -197,8 +216,7 @@ const UNSPLASH_SIZE_WIDTHS = { thumb: 200, small: 400, regular: 1080 } as const
  * to that width: `full` is the original at full resolution, often many megabytes.
  */
 function pickUnsplashSize(photo: UnsplashPhoto, size: number): string {
-  // Sizes are widths; a landscape photo needs more width to cover the square's height too.
-  const width = Math.ceil(size * Math.max(1, photo.width / photo.height))
+  const width = coverWidth(photo, size)
   const { urls } = photo
   if (width <= UNSPLASH_SIZE_WIDTHS.thumb) return urls.thumb
   if (width <= UNSPLASH_SIZE_WIDTHS.small) return urls.small
@@ -222,7 +240,7 @@ const unsplashDownloads = new WeakMap<StockPhotoResult, string>()
 export function setUnsplashAccessKey(key: CredentialSource): void {
   unsplashAccessKey = key
   if (key) registerStockPhotoProvider(unsplashProvider)
-  else providers.delete(unsplashProvider.name)
+  else unregisterStockPhotoProvider(unsplashProvider.name)
 }
 
 async function unsplashHeaders(): Promise<Record<string, string>> {

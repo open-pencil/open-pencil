@@ -118,6 +118,7 @@ export {
   getStockPhotoProvider,
   getStockPhotoProviders,
   registerStockPhotoProvider,
+  unregisterStockPhotoProvider,
   setActiveStockPhotoProvider,
   type StockPhotoKeyCheck,
   type StockPhotoOrientation,

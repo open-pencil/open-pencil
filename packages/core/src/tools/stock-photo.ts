@@ -30,7 +30,7 @@ export const stockPhotoSearch = defineTool({
   description:
     'Search the stock photo service the user has a key for. Returns photos for each query with ' +
     'an id, a description, and their size, and changes nothing: pick the photo that fits each ' +
-    'layer and pass its id to place_stock_photos. Batch the queries for every layer in one call.',
+    `layer and pass its id to place_stock_photos. Batch up to ${MAX_PHOTO_SEARCHES} queries a call.`,
   execution: { kind: 'async', mutation: 'none' },
   // A page's WebMCP gets document tools only; a search spends the person's hourly requests.
   exposure: { webmcp: false },

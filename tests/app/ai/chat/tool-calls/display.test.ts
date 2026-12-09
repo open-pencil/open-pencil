@@ -187,8 +187,8 @@ describe('tool call display', () => {
         call({ type: 'tool-search_stock_photos', state: 'output-available', output: searched })
       )
     ).toEqual([
-      { key: 'unsplash:abc', photo },
-      { key: 'search:quokka', error: 'No photos for "quokka"' }
+      { key: '0:0', photo },
+      { key: '1', error: 'No photos for "quokka"' }
     ])
     const placed = {
       placed: 1,
@@ -199,8 +199,8 @@ describe('tool call display', () => {
       ]
     }
     const rows = [
-      { key: '0:5', photo, error: undefined },
-      { key: '0:6', photo: undefined, error: 'Not found' }
+      { key: '0', layer: '0:5', photo, error: undefined },
+      { key: '1', layer: '0:6', photo: undefined, error: 'Not found' }
     ]
     expect(
       toolPhotoResults(

@@ -1,3 +1,5 @@
+import { ResourceCache } from '#core/cache/resource'
+
 import type { StockPhotoProvider, StockPhotoResult } from './providers'
 import type { StockPhoto } from './schema'
 
@@ -8,7 +10,9 @@ const MAX_FOUND_PHOTOS = 500
  * Photos searches returned, by id, so placing one needs no second request to its service: a new
  * Unsplash key has 50 requests an hour. Any service works the same way, as it only searches.
  */
-const found = new Map<string, { service: string; photo: StockPhotoResult }>()
+const found = new ResourceCache<string, { service: string; photo: StockPhotoResult }>({
+  maxEntries: MAX_FOUND_PHOTOS
+})
 
 function photoId(service: string, photo: StockPhotoResult): string {
   return `${service}:${photo.sourceId}`
@@ -16,14 +20,8 @@ function photoId(service: string, photo: StockPhotoResult): string {
 
 /** Keeps `photo` for placing and describes it for the agent and the chat, credit included. */
 export function rememberPhoto(provider: StockPhotoProvider, photo: StockPhotoResult): StockPhoto {
-  const id = photoId(provider.name, photo)
-  // Found again, it becomes the newest.
-  found.delete(id)
-  found.set(id, { service: provider.name, photo })
-  if (found.size > MAX_FOUND_PHOTOS) {
-    const oldest = found.keys().next().value
-    if (oldest !== undefined) found.delete(oldest)
-  }
+  // Found again, it becomes the newest; the oldest go once there are too many.
+  found.set(photoId(provider.name, photo), { service: provider.name, photo })
   return describePhoto(provider, photo)
 }
 
@@ -44,7 +42,7 @@ export function describePhoto(provider: StockPhotoProvider, photo: StockPhotoRes
 
 /** A photo a search returned, and the service it came from; undefined once forgotten. */
 export function foundPhoto(id: string): { service: string; photo: StockPhotoResult } | undefined {
-  return found.get(id)
+  return found.peek(id)
 }
 
 /** Forgets every found photo, as a test starts. */

@@ -146,7 +146,10 @@ export function toolWebResults(part: ToolCallPart): SearchResult[] | null {
 
 /** One row of a stock photo call's results: a photo, credited, or why there was none. */
 export interface PhotoResultRow {
+  /** Unique among the rows, though two searches can find one photo or two placements fill a layer. */
   key: string
+  /** The layer a placement was for; searches have none. */
+  layer?: string
   photo?: StockPhoto
   error?: string
 }
@@ -162,16 +165,21 @@ export function toolPhotoResults(part: ToolCallPart): PhotoResultRow[] | null {
   if (name === 'search_stock_photos') {
     const found = v.safeParse(photoSearchSchema, part.output)
     if (!found.success) return null
-    return found.output.searches.flatMap(({ query, photos, error }): PhotoResultRow[] =>
+    return found.output.searches.flatMap(({ photos, error }, search): PhotoResultRow[] =>
       error
-        ? [{ key: `search:${query}`, error }]
-        : photos.map((photo) => ({ key: photo.id, photo }))
+        ? [{ key: `${search}`, error }]
+        : photos.map((photo, index) => ({ key: `${search}:${index}`, photo }))
     )
   }
   if (name === 'place_stock_photos') {
     const placed = v.safeParse(photoPlacementSchema, part.output)
     if (!placed.success) return null
-    return placed.output.results.map(({ id, photo, error }) => ({ key: id, photo, error }))
+    return placed.output.results.map(({ id, photo, error }, index) => ({
+      key: `${index}`,
+      layer: id,
+      photo,
+      error
+    }))
   }
   return null
 }

@@ -26,6 +26,7 @@ const ui = chatToolPhotosTheme()
           :class="ui.thumbnail()"
         />
         <div :class="ui.details()">
+          <p v-if="row.layer" :class="ui.layer()">{{ row.layer }}</p>
           <p v-if="row.photo.description" :class="ui.description()">
             {{ row.photo.description }}
           </p>
@@ -38,7 +39,10 @@ const ui = chatToolPhotosTheme()
         <span :class="ui.missing()" aria-hidden="true">
           <icon-lucide-image-off :class="ui.missingIcon()" />
         </span>
-        <p :class="ui.failure()">{{ row.error }}</p>
+        <div :class="ui.details()">
+          <p v-if="row.layer" :class="ui.layer()">{{ row.layer }}</p>
+          <p :class="ui.failure()">{{ row.error }}</p>
+        </div>
       </template>
     </li>
   </ol>
