@@ -159,6 +159,19 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
       repairPage(pageId)
       return false
     }
+    ctx.emitEditorEvent('page:loading', pageId)
+    try {
+      return await loadFromFile(pageId, switchGeneration, signal)
+    } finally {
+      ctx.emitEditorEvent('page:loaded', pageId)
+    }
+  }
+
+  async function loadFromFile(
+    pageId: string,
+    switchGeneration: number | null,
+    signal?: AbortSignal
+  ): Promise<boolean | null> {
     const worker = populationWorker()
     const workerGeneration = populationWorkerGeneration
     const workerResult = worker ? await worker.populate(pageId, signal) : null
@@ -402,7 +415,13 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return pageSwitchGeneration
   }
 
+  /** Whether a page's layers are still in the file it was opened from, not loaded yet. */
+  function isPagePending(pageId: string): boolean {
+    return isReaderPagePending(ctx.graph, pageId)
+  }
+
   return {
+    isPagePending,
     loadPageNodes,
     pageHoldingNode,
     preparePageNodes,
