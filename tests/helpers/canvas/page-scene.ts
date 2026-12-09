@@ -64,7 +64,7 @@ export async function canvasAtOrigin(
   missingFace: boolean,
   size?: { width: number; height: number }
 ) {
-  const notice = canvas.page.getByRole('button', { name: /unavailable or substituted/ })
+  const notice = canvas.page.getByTestId('font-status-toggle')
   await expect(notice).toHaveCount(missingFace ? 1 : 0)
   await canvas.setView({ panX: 0, panY: 0, zoom: 1 })
   await waitForSettledScene(canvas.page)
