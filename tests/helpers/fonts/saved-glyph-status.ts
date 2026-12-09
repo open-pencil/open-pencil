@@ -10,11 +10,12 @@ import {
   SAVED_GLYPH_LAYER_COPIES,
   SAVED_GLYPH_LAYER_FONT_SIZE
 } from '#tests/helpers/canvas/saved-glyph-layer/scene'
+import { fontNotice } from '#tests/helpers/fonts/notice'
 
 export function savedGlyphStatusDriver(page: () => Page) {
   const layer = savedGlyphLayerDriver(page)
   let textIds: string[] = []
-  const banner = () => page().getByTestId('font-status-banner')
+  const banner = () => fontNotice(page())
   const editingTextId = () =>
     page().evaluate(() => window.openPencil?.getStore?.().state.editingTextId ?? null)
 
