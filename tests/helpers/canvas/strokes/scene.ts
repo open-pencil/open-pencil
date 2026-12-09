@@ -63,6 +63,55 @@ export function createSideStrokesScene(graph: SceneGraph, pageId: string): void 
   }
 }
 
+/** Where `createOneSidedStrokesScene` puts its frames, and the sides each strokes. */
+export const ONE_SIDED_FRAMES = [
+  { name: 'bottom', x: 50, y: 100, width: 300, height: 120, radius: 0, sides: [0, 0, 1, 0] },
+  { name: 'left', x: 450, y: 50, width: 300, height: 300, radius: 0, sides: [0, 0, 0, 1] },
+  { name: 'rounded', x: 850, y: 100, width: 300, height: 120, radius: 12, sides: [0, 0, 1, 0] }
+] as const
+
+/**
+ * Frames on a black backdrop with a white 1 px inside stroke on one side each, as cards and
+ * dividers are drawn; the other sides have no weight and draw nothing.
+ */
+export function createOneSidedStrokesScene(graph: SceneGraph, pageId: string): void {
+  const backdrop = graph.createNode('FRAME', pageId, {
+    name: 'backdrop',
+    width: 1200,
+    height: 400,
+    fills: [solid(0, 0, 0)]
+  })
+  for (const frame of ONE_SIDED_FRAMES) {
+    const [top, right, bottom, left] = frame.sides
+    graph.createNode('FRAME', backdrop.id, {
+      name: frame.name,
+      x: frame.x,
+      y: frame.y,
+      width: frame.width,
+      height: frame.height,
+      cornerRadius: frame.radius,
+      fills: [],
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 1, g: 1, b: 1, a: 1 },
+          opacity: 1,
+          visible: true,
+          weight: 1,
+          align: 'INSIDE'
+        }
+      ],
+      strokeWeight: 1,
+      strokeAlign: 'INSIDE',
+      independentStrokeWeights: true,
+      borderTopWeight: top,
+      borderRightWeight: right,
+      borderBottomWeight: bottom,
+      borderLeftWeight: left
+    })
+  }
+}
+
 /** A dashed rectangle, section, and component set side by side, each rounded and each sharp. */
 export function createDashedContainersScene(graph: SceneGraph, pageId: string): void {
   const types = ['RECTANGLE', 'SECTION', 'COMPONENT_SET'] as const
