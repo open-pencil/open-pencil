@@ -15,6 +15,8 @@ import {
 } from '#cloud/server'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 
+import { TREE_FORMAT } from '@open-pencil/collab'
+
 const MAXIMUM_BYTES = 1000
 const editor = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
 
@@ -108,6 +110,24 @@ describe('an owner at their storage limit', () => {
     } finally {
       await full.runtime.close()
       await roomy.runtime.close()
+    }
+  })
+
+  test('records no collaboration format for a view ticket, so older builds still edit later', async () => {
+    const context = await seed(MAXIMUM_BYTES)
+    try {
+      const ticket = await context.tickets.issueUserTicket(editor, context.documentId, {
+        treeFormat: TREE_FORMAT
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'storage-limit' })
+      const document = await context.runtime.database
+        .selectFrom('document')
+        .select('collaborationFormat')
+        .where('id', '=', context.documentId)
+        .executeTakeFirstOrThrow()
+      expect(document.collaborationFormat).toBe(0)
+    } finally {
+      await context.runtime.close()
     }
   })
 
