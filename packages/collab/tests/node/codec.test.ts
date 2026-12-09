@@ -113,4 +113,16 @@ describe('node codec', () => {
       [7, [...outline]]
     ])
   })
+
+  test('draws nothing for a shared outline a peer wrote as anything but bytes', () => {
+    const room = new Y.Doc()
+    const ynode = new Y.Map<unknown>()
+    room.getMap<Y.Map<unknown>>('nodes').set('text:1', ynode)
+    ynode.set('type', 'TEXT')
+    ynode.set('derivedTextGlyphs', [{ outline: 'forged', x: 0, y: 12, fontSize: 12 }])
+    room.getMap('glyphs').set('forged', { length: 1_000_000_000 })
+
+    const [glyph] = decodeNodeFromYjs(ynode).derivedTextGlyphs ?? []
+    expect(glyph?.commandsBlob).toEqual(new Uint8Array())
+  })
 })

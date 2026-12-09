@@ -63,7 +63,8 @@ const roomGlyphSchema = v.object({
 
 /**
  * The glyphs a room's layer holds, each with its outline's bytes: its own, or the room's shared
- * outline it names. An outline the room lacks draws nothing; a glyph that is no glyph is left out.
+ * outline it names. An outline the room lacks, or holds as anything but bytes, draws nothing; a
+ * glyph that is no glyph is left out.
  */
 export function readGlyphs(
   outlines: Y.Map<Uint8Array> | undefined,
@@ -73,12 +74,9 @@ export function readGlyphs(
     const parsed = v.safeParse(roomGlyphSchema, value)
     if (!parsed.success) return []
     const { [OUTLINE_FIELD]: key, commandsBlob, ...glyph } = parsed.output
-    const shared = key === undefined ? undefined : outlines?.get(key)
-    return [
-      {
-        ...glyph,
-        commandsBlob: commandsBlob ?? (shared ? new Uint8Array(shared) : new Uint8Array())
-      }
-    ]
+    // A peer's value is whatever it wrote: only bytes are an outline.
+    const shared: unknown = key === undefined ? undefined : outlines?.get(key)
+    const outline = shared instanceof Uint8Array ? new Uint8Array(shared) : new Uint8Array()
+    return [{ ...glyph, commandsBlob: commandsBlob ?? outline }]
   })
 }
