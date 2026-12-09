@@ -1,22 +1,4 @@
-use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
 use tauri::Manager;
-
-/// Seconds `AppKit` spends animating a window to a new frame.
-const WINDOW_RESIZE_SECONDS: f64 = 0.001;
-
-/// Zooming the window (the green button, a title-bar double click) resizes it in one step. While
-/// `AppKit` animates the frame, `WebKit` keeps showing the page at its old size, clipped or
-/// stretched, until the animation ends; without it the page catches up a frame later. The value
-/// is registered rather than written, so it lasts only the process and a value the user set for
-/// the app still wins.
-pub fn skip_resize_animation() {
-    let defaults = NSUserDefaults::standardUserDefaults();
-    let seconds = NSNumber::new_f64(WINDOW_RESIZE_SECONDS);
-    let registration =
-        NSDictionary::from_slices(&[ns_string!("NSWindowResizeTime")], &[seconds.as_ref()]);
-    // SAFETY: the dictionary maps a string key to a number, as `registerDefaults:` expects.
-    unsafe { defaults.registerDefaults(&registration) };
-}
 
 pub fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {

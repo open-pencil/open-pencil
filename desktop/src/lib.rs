@@ -259,8 +259,6 @@ pub fn run() {
                 .on_new_window(system::opener::open_new_window_externally(
                     app.handle().clone(),
                 ));
-            #[cfg(target_os = "macos")]
-            system::window::skip_resize_animation();
             // On macOS the tab bar is the title bar: the page runs under it and the traffic
             // lights sit centred in the bar's 38 px row (`src/app/shell/title-bar`). The y
             // is not their top or centre: tao makes AppKit's title-bar container 14 + y tall and
@@ -283,6 +281,8 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
+            #[cfg(target_os = "macos")]
+            system::zoom::follow_zoom_with_page();
             system::accent::watch(app.handle());
             system::memory::watch(app.handle());
             #[cfg(windows)]
