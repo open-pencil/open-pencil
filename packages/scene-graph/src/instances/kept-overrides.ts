@@ -2,6 +2,8 @@
 import { omit } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
+import { randomHex } from '@open-pencil/std/random'
+
 import { reapplyComponentPropertyAssignments } from '../components/properties'
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
@@ -64,19 +66,67 @@ function keptFor(scope: OverrideScope, create: boolean) {
 }
 
 /**
+ * A stamp for what switches kept for each instance, by instance id, that follows the instance
+ * through renames. A history replays a rename by stamp, so it moves what this instance kept, never
+ * what another instance that took the id since has kept.
+ */
+const stampsByGraph = new WeakMap<SceneGraph, Map<string, string>>()
+
+/** The stamp of what switches kept, and keep later, for the instance `instanceId` names. */
+export function keptOverridesStamp(graph: SceneGraph, instanceId: string): string {
+  let stamps = stampsByGraph.get(graph)
+  if (!stamps) {
+    stamps = new Map()
+    stampsByGraph.set(graph, stamps)
+  }
+  let stamp = stamps.get(instanceId)
+  if (!stamp) {
+    stamp = randomHex()
+    stamps.set(instanceId, stamp)
+  }
+  return stamp
+}
+
+/**
+ * Moves entries to their new keys, reading every one before writing any, so keys that take each
+ * other's places, or a chain of them, each keep their own. A key left keeps nothing.
+ */
+function renameKeys<T>(entries: Map<string, T> | undefined, renames: ReadonlyMap<string, string>) {
+  if (!entries) return
+  const moved = [...renames].map(([from, to]) => [to, entries.get(from)] as const)
+  for (const from of renames.keys()) entries.delete(from)
+  for (const [to, entry] of moved) if (entry !== undefined) entries.set(to, entry)
+}
+
+/**
  * Moves what switches kept for renamed instances, such as a nested instance an outer switch names
  * after its new layer, to their new ids. An id one instance leaves keeps nothing of it, so another
- * that takes that id later never gets what the first kept. Every entry is read before any is
- * written, so instances that take each other's ids, or a chain of them, each keep their own. A
- * history that puts the old ids back calls this with the reverse renames
- * (`NodeChangeObserver.renamed`).
+ * that takes that id later never gets what the first kept.
  */
 export function renameKeptOverrides(graph: SceneGraph, renames: ReadonlyMap<string, string>): void {
-  const byInstance = keptByGraph.get(graph)
-  if (!byInstance) return
-  const moved = [...renames].map(([from, to]) => [to, byInstance.get(from)] as const)
-  for (const from of renames.keys()) byInstance.delete(from)
-  for (const [to, kept] of moved) if (kept) byInstance.set(to, kept)
+  renameKeys(keptByGraph.get(graph), renames)
+  renameKeys(stampsByGraph.get(graph), renames)
+}
+
+/**
+ * Moves what switches kept, named by stamp (`keptOverridesStamp`), to the ids given, from
+ * whichever ids the instances hold now: a history putting renames back or forward moves only what
+ * its own layers kept, wherever later renames outside it took them. A stamp no instance holds
+ * moves nothing.
+ */
+export function moveKeptOverrides(
+  graph: SceneGraph,
+  moves: Iterable<readonly [stamp: string, to: string]>
+): void {
+  const stamps = stampsByGraph.get(graph)
+  if (!stamps) return
+  const holders = new Map([...stamps].map(([id, stamp]) => [stamp, id]))
+  const renames = new Map<string, string>()
+  for (const [stamp, to] of moves) {
+    const from = holders.get(stamp)
+    if (from !== undefined && from !== to) renames.set(from, to)
+  }
+  renameKeptOverrides(graph, renames)
 }
 
 /** A layer's path from the switched instance, by names and their order among namesakes. */
