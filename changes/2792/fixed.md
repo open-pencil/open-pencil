@@ -1,1 +1,1 @@
-- Restoring unsaved work kept from a document saved to a file reopens it attached to that file with its changes unsaved, so Save writes the file, and warns when the file changed on disk since (#2773).
+- Restoring unsaved work from a document saved to a file reopens it attached to that file when the file can still be read and is not open in another tab, with the changes unsaved, so Save writes the file; it warns when the file changed on disk since (#2773).
