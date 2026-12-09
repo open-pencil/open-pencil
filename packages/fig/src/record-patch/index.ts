@@ -8,8 +8,10 @@ import {
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import {
   ByteBuffer,
+  compileSchema,
   type RuntimeCodec,
-  type RuntimeMessage
+  type RuntimeMessage,
+  type Schema
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts, streamFigArchive, type FigImageEntry } from '../archive'
@@ -23,7 +25,7 @@ import {
 import { mapBlobIndices } from '../node-change/blobs'
 import { guidKey } from './entry'
 import { mergeRecords, type FigRecordPatch } from './merge'
-import { archiveCodec, scanMessage } from './scan'
+import { scanMessage } from './scan'
 
 export {
   entryPathKey,
@@ -195,15 +197,16 @@ function concat(chunks: readonly Uint8Array[]): Uint8Array {
 }
 
 /**
- * The archive's message with the patch applied. Untouched records and blobs are copied as the
- * bytes they are and only written records are encoded, so the cost follows the edit.
+ * The archive's message with the patch applied, in `messageSchema`, which its records must read
+ * the same in. Untouched records and blobs are copied as the bytes they are and only written
+ * records are encoded, so the cost follows the edit.
  */
 export function patchFigMessage(
-  schemaDeflated: Uint8Array,
+  messageSchema: Schema,
   dataRaw: Uint8Array,
   patch: FigRecordPatch
 ): Uint8Array {
-  const codec = archiveCodec(schemaDeflated)
+  const codec = compileSchema(messageSchema)
   const { schema } = codec
   const scanned = scanMessage(codec, dataRaw)
   const recordsPart = scanned.parts.find((part) => part.kind === 'records')
@@ -257,12 +260,12 @@ export function patchFigArchive(
 ): ReadableStream<Uint8Array> {
   const parts = readFigArchiveParts(bytes)
   // Widening only adds types, fields, and enum values, so the records copied as bytes read the same.
-  const schemaDeflated = figWriteSchema(parts.schemaDeflated).deflated
-  const kiwiData = patchFigMessage(schemaDeflated, parts.dataRaw, patch)
+  const schema = figWriteSchema(parts.schemaDeflated)
+  const kiwiData = patchFigMessage(schema.schema, parts.dataRaw, patch)
   const archiveImages = new Set(parts.images.map(([hash]) => hash))
   return streamFigArchive({
     canvasFig: buildFigKiwi(
-      schemaDeflated,
+      schema.deflated,
       kiwiData,
       parts.figKiwiVersion,
       compress,
