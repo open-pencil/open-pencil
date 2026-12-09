@@ -24,6 +24,11 @@ export function isSprite(node: PluginDataHolder): boolean {
   return hasPluginData(node.pluginData, SPRITE)
 }
 
+/** Whether a layer is a sprite's layer, without reading its cels: a check cheap enough to draw by. */
+export function isPixelLayer(node: PluginDataHolder): boolean {
+  return hasPluginData(node.pluginData, PIXEL_LAYER)
+}
+
 /** The frame that draws the sprite a layer belongs to, the layer itself for a sprite. */
 export function spriteOf(graph: SceneGraph, id: string): SceneNode | undefined {
   return graph.closest(id, isSprite)

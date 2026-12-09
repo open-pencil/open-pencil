@@ -51,6 +51,7 @@
         "@open-pencil/mermaid": "workspace:*",
         "@open-pencil/pen": "workspace:*",
         "@open-pencil/scene-graph": "workspace:*",
+        "@open-pencil/sprite": "workspace:*",
         "@open-pencil/std": "workspace:*",
         "@open-pencil/theme": "workspace:*",
         "@open-pencil/vue": "workspace:*",
@@ -852,6 +853,7 @@
       "name": "@open-pencil/sprite",
       "version": "0.18.0",
       "dependencies": {
+        "@open-pencil/std": "workspace:*",
         "es-toolkit": "^1.53.2",
         "fast-png": "^8.0.0",
         "fflate": "^0.8.3",

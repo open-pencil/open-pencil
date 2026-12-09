@@ -3,6 +3,7 @@ import type { SceneNode, SceneGraph, Fill, Stroke } from '@open-pencil/scene-gra
 import { invertGradientTransform } from '@open-pencil/scene-graph/gradient'
 import { drawnImageHash, imageFillMatrix } from '@open-pencil/scene-graph/images'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { isPixelLayer } from '@open-pencil/scene-graph/sprite'
 import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
@@ -82,7 +83,15 @@ export function drawNodeFill(r: SkiaRenderer, canvas: Canvas, node: SceneNode, f
       canvas.save()
       canvas.clipPath(cut, r.ck.ClipOp.Difference, true)
     }
-    withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, r.fillPaint))
+    // A sprite layer drawn on its own keeps its edges on whole device pixels, so layers that meet
+    // leave no seam; within a sprite they draw as one image (`canvas/sprites.ts`).
+    const aliased = isPixelLayer(node)
+    if (aliased) r.fillPaint.setAntiAlias(false)
+    try {
+      withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, r.fillPaint))
+    } finally {
+      if (aliased) r.fillPaint.setAntiAlias(true)
+    }
     if (cut) {
       canvas.restore()
       cut.delete()
@@ -266,7 +275,8 @@ export function applyGradientFill(
  * `img` laid out as `fill` places it on `node`; `preview`, when `img` is a downscaled preview,
  * keeps a tiled image at its original size.
  */
-function placedImageShader(
+/** An image's shader placed and sampled as `fill` draws it over `node`, magnified pixels sharp. */
+export function placedImageShader(
   r: SkiaRenderer,
   fill: Fill,
   node: SceneNode,

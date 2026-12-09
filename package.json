@@ -211,6 +211,7 @@
     "@open-pencil/mermaid": "workspace:*",
     "@open-pencil/pen": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/sprite": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@open-pencil/theme": "workspace:*",
     "@open-pencil/vue": "workspace:*",
