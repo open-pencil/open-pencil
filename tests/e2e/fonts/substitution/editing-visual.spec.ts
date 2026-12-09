@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test'
+
 import type * as ResolverModule from '#core/text/resolver/index'
 
 import { expect, test } from '#tests/e2e/fixtures'
@@ -7,14 +9,30 @@ import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 /** The corner of the canvas around the text, so the glyphs are much of the shot. */
 const TEXT_REGION = { width: 680, height: 280 }
-/** Missing glyphs change a few percent of the shot, and the default 1% would let half go. */
-const GLYPHS_TOLERANCE = { maxDiffPixelRatio: 0.002 }
+/** Fewer pixels than the smallest glyph shot, the edit's `!`, so losing any glyph fails. */
+const GLYPHS_TOLERANCE = { maxDiffPixels: 100 }
 
 /**
- * The canvas once the missing-face notice has shown or gone. With a substitute face loaded, the
- * text draws in it rather than from the baked picture, before an edit and after one, and edited
- * text brings the notice.
+ * The canvas once the missing-face notice has shown or gone. Before the edit the node holds a baked
+ * picture, so no notice shows; edited text brings it. With a substitute face loaded, the canvas
+ * draws the text in that face in both states rather than from the picture.
  */
+/** The text node's content and font state, as the edit and its undo leave them. */
+async function textState(page: Page, id: string) {
+  return page.evaluate((nodeId) => {
+    const store = window.openPencil?.getStore?.()
+    const node = store?.graph.getNode(nodeId)
+    return node?.type === 'TEXT'
+      ? {
+          text: node.text,
+          textPicture: node.textPicture,
+          derivedTextGlyphs: node.derivedTextGlyphs,
+          readiness: store?.renderer?.nodeFontReadiness(node)
+        }
+      : null
+  }, id)
+}
+
 async function expectCanvas(canvas: CanvasHelper, name: string, substituted: boolean) {
   await canvas.waitForRender()
   canvas.assertNoErrors()
@@ -82,19 +100,7 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
   await textarea.dispatchEvent('input')
   await expectCanvas(editor.canvas, 'missing-font-live-substitution-after-first-edit', true)
 
-  const edited = await editor.page.evaluate((id) => {
-    const store = window.openPencil?.getStore?.()
-    const node = store?.graph.getNode(id)
-    return node?.type === 'TEXT'
-      ? {
-          text: node.text,
-          textPicture: node.textPicture,
-          derivedTextGlyphs: node.derivedTextGlyphs,
-          readiness: store?.renderer?.nodeFontReadiness(node)
-        }
-      : null
-  }, textId)
-  expect(edited).toEqual({
+  expect(await textState(editor.page, textId)).toEqual({
     text: '!',
     textPicture: null,
     derivedTextGlyphs: null,
@@ -103,5 +109,9 @@ test('first edit replaces baked missing-font glyphs with visible live substituti
 
   await editor.page.keyboard.press('Escape')
   await editor.canvas.undo()
+  expect(await textState(editor.page, textId)).toMatchObject({
+    text: 'Missing font stays visible',
+    readiness: 'substituted'
+  })
   await expectCanvas(editor.canvas, 'missing-font-substitution-after-undo', true)
 })
