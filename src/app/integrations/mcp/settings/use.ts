@@ -104,6 +104,12 @@ export function useMCPConnectionSettings(
     const target = { ...draft.value, id }
     const token = tokenDraft.value
     const clearToken = credentialCleared.value
+    // Only a connection that used a token can hold one: a new one without a token never reaches
+    // the credential store, which may be paused or locked.
+    const mayHoldToken =
+      clearToken ||
+      tokenStatus.value === 'configured' ||
+      savedConnection.value?.authentication.type === 'bearer'
     error.value = ''
 
     try {
@@ -120,7 +126,7 @@ export function useMCPConnectionSettings(
         const connection = services.save({ ...target, enabled: false })
         progress.persisted = true
         if (target.authenticationType === 'none' || (clearToken && !token.trim())) {
-          await services.setCredential(connection.id, '')
+          if (mayHoldToken) await services.setCredential(connection.id, '')
         } else if (token.trim()) await services.setCredential(connection.id, token)
         else if (target.enabled && (await services.status(connection.id)) !== 'configured') {
           throw new Error(automation.value.bearerTokenRequired)

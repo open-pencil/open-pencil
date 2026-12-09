@@ -128,6 +128,7 @@ test('MCP failed writes preserve replacements and staged removals', async () => 
     )
     if (!state) throw new Error('Missing scope')
     state.draft.value.id = connection.id
+    state.draft.value.authenticationType = 'bearer'
     expect(await state.save()).toBe('partial')
     expect(state.error.value).toBe('Offline')
     expect(token.value).toBe('replacement')
@@ -431,6 +432,59 @@ test('cancel clears secrets and ignores a pending credential lookup', async () =
     expect(token.value).toBe('')
   } finally {
     lookup.resolve('configured')
+    scope.stop()
+  }
+})
+
+test('saving a connection without a token leaves the credential store alone', async () => {
+  const scope = effectScope()
+  const cleared: string[] = []
+  const saved: boolean[] = []
+  try {
+    const state = scope.run(() =>
+      useMCPConnectionSettings(
+        ref(createMCPConnectionDraft()),
+        ref(''),
+        ref({ bearerTokenRequired: 'Required' }),
+        {
+          status: async () => 'missing',
+          // As a store whose access is paused refuses every call.
+          setCredential: async (id) => {
+            cleared.push(id)
+            throw new Error('Credential access is paused')
+          },
+          save: (draft) => {
+            saved.push(draft.enabled)
+            return { ...connection, id: draft.id ?? connection.id }
+          },
+          remove: async () => undefined
+        }
+      )
+    )
+    if (!state) throw new Error('Missing scope')
+    state.startAdd()
+    state.draft.value.name = 'Product Hunt'
+    state.draft.value.enabled = true
+    expect(await state.save()).toBe('saved')
+    expect(cleared).toEqual([])
+    expect(saved).toEqual([false, true])
+
+    // One that used a token still has it removed, and says why when the store refuses.
+    mcpConnectionSettings.value.connections = [
+      {
+        ...connection,
+        authentication: {
+          type: 'bearer',
+          credentialRef: { integrationId: 'mcp', profileId: connection.id, field: 'bearer-token' }
+        }
+      }
+    ]
+    expect(await state.startEdit(connection.id)).toBe(true)
+    state.draft.value.authenticationType = 'none'
+    expect(await state.save()).toBe('partial')
+    expect(cleared).toEqual([connection.id])
+    expect(state.error.value).toBe('Credential access is paused')
+  } finally {
     scope.stop()
   }
 })
