@@ -105,6 +105,8 @@ export interface DocumentTable {
   kind: Generated<'design' | 'board' | 'slides'>
   currentRevisionId: string | null
   collaborationEpoch: Generated<number>
+  /** The newest format an editor recorded the document's room in (`026_collaboration_format`). */
+  collaborationFormat: Generated<number>
   version: Generated<number>
   createdBy: string
   createdAt: TimestampColumn
