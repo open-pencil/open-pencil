@@ -99,6 +99,36 @@ describe('nudgeSelected', () => {
     expect(getNodeOrThrow(editor.graph, rect2.id).y).toBe(403)
   })
 
+  test('an edit made before the keys pause follows the nudge, and undo takes both back in order', () => {
+    const editor = createEditor()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 500,
+      height: 400,
+      clipsContent: true
+    })
+    const rect = editor.graph.createNode('RECTANGLE', frame.id, {
+      x: 200,
+      y: 40,
+      width: 120,
+      height: 80
+    })
+    editor.select([rect.id])
+
+    editor.nudgeSelected(0, 1)
+    editor.groupSelected()
+    const group = getNodeOrThrow(editor.graph, getNodeOrThrow(editor.graph, rect.id).parentId ?? '')
+    expect(group.type).toBe('GROUP')
+
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, rect.id).parentId).toBe(frame.id)
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 200, y: 41 })
+
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 200, y: 40 })
+    expect(editor.undo.canUndo).toBe(false)
+    editor.dispose()
+  })
+
   test('separate nudge sequences create separate undo entries', () => {
     const { editor, rect } = setup()
 
