@@ -1,4 +1,6 @@
 import { isValid, toUint8Array } from 'js-base64'
+import { createFetch, FetchError, type FetchResponse } from 'ofetch'
+import { joinURL } from 'ufo'
 import * as v from 'valibot'
 
 import { MAX_IMAGE_FETCH_BYTES } from '@open-pencil/core/figma-api'
@@ -64,19 +66,15 @@ const refusalBodySchema = v.looseObject({
 })
 
 /** The backend's own reason for a refusal, or its status when the body says nothing. */
-async function refusalMessage(response: Response): Promise<string> {
-  const body = await response.text().catch(() => '')
-  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), refusalBodySchema), body)
+function refusalMessage(response: FetchResponse<unknown>): string {
+  const parsed = v.safeParse(refusalBodySchema, response._data)
   const message = parsed.success ? parsed.output.error?.message : undefined
   return message ?? `Image generation was refused (HTTP ${response.status})`
 }
 
 /** The one picture the backend made, which it sends as Base64 inside JSON. */
-async function pictureIn(response: Response): Promise<Uint8Array> {
-  const parsed = v.safeParse(
-    v.pipe(v.string(), v.parseJson(), imageResponseSchema),
-    await response.text()
-  )
+function pictureIn(response: FetchResponse<unknown>): Uint8Array {
+  const parsed = v.safeParse(imageResponseSchema, response._data)
   const encoded = parsed.success ? parsed.output.data[0]?.b64_json : undefined
   if (!encoded || !isValid(encoded)) throw new Error('The image backend returned no image')
   const data = toUint8Array(encoded)
@@ -126,18 +124,17 @@ export function chatGPTImageGenerator(
             'ChatGPT image generation needs a paid ChatGPT plan (Plus, Pro, or Business).'
           )
         }
-        const signed = chatGPTFetch(credential, store, options.fetch)
+        const request = createFetch({ fetch: chatGPTFetch(credential, store, options.fetch) })
         const editing = references.length > 0
-        let response: Response
+        let response: FetchResponse<unknown>
         try {
-          response = await signed(
-            `${CHATGPT_CODEX_BASE_URL}/images/${editing ? 'edits' : 'generations'}`,
+          response = await request.raw<unknown>(
+            joinURL(CHATGPT_CODEX_BASE_URL, 'images', editing ? 'edits' : 'generations'),
             {
               method: 'POST',
               // A redirect would carry the sign-in on to somewhere it was not meant for.
               redirect: 'manual',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
+              body: {
                 model: 'gpt-image-2',
                 prompt: `${prompt}\n${aspectRatioLine(aspectRatio)}`,
                 quality: 'auto',
@@ -145,20 +142,26 @@ export function chatGPTImageGenerator(
                 ...(editing && {
                   images: references.map((reference) => ({ image_url: imageDataURL(reference) }))
                 })
-              }),
+              },
+              // Each generation counts against the plan, so a failed one is never sent again.
+              retry: false,
+              ignoreResponseError: true,
               signal
             }
           )
         } catch (error) {
-          // The signed fetch throws this when the sign-in can no longer be refreshed.
-          if (error instanceof ChatGPTSignInExpiredError) {
+          // ofetch wraps what the transport threw; the signed fetch throws this one when the
+          // sign-in can no longer be refreshed.
+          const cause =
+            error instanceof FetchError && error.cause instanceof Error ? error.cause : error
+          if (cause instanceof ChatGPTSignInExpiredError) {
             throw new GenerationRefusedError(SIGN_IN_EXPIRED)
           }
-          throw error
+          throw cause
         }
         if (response.status === 401) throw new GenerationRefusedError(SIGN_IN_EXPIRED)
         if (response.status >= 400 && response.status < 500) {
-          throw new GenerationRefusedError(await refusalMessage(response))
+          throw new GenerationRefusedError(refusalMessage(response))
         }
         if (!response.ok) throw new Error(`Image generation failed (HTTP ${response.status})`)
         return pictureIn(response)
