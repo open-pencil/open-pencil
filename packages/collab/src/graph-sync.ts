@@ -49,8 +49,11 @@ type GraphBindingOptions = {
   getYnodes: () => YNodes | null
   getSuppressGraphSync: () => boolean
   syncLocalEdit: (edit: LocalEdit) => void
-  /** Settles what a load from the editor's file added with the room, once the load ends. */
-  syncFileLoad: (load: FileLoad) => void
+  /**
+   * Settles what a load from the editor's file added with the room, once the load ends. Without
+   * it, a load reaches the room as any edit does.
+   */
+  syncFileLoad?: (load: FileLoad) => void
 }
 
 type YjsObserverOptions = {
@@ -127,7 +130,9 @@ export function bindCollabGraphEvents({
     if (loading > 0) return
     const pending = load
     load = createFileLoad()
-    if (bound && getYdoc() && getYnodes() && !isFileLoadEmpty(pending)) syncFileLoad(pending)
+    if (!bound || !getYdoc() || !getYnodes() || isFileLoadEmpty(pending)) return
+    if (syncFileLoad) syncFileLoad(pending)
+    else if (!editor.isReadOnly()) syncLocalEdit(pending.edit)
   }
 
   const unbinds = [
