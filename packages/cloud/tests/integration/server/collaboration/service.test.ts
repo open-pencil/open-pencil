@@ -90,6 +90,45 @@ describe('collaboration tickets', () => {
     }
   })
 
+  test('lets editors of an older format, or that do not say, only view a room a newer one joined', async () => {
+    const context = await seed()
+    try {
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const viewer = { userId: 'viewer', name: 'Viewer', email: 'viewer@example.com' }
+      const permission = async (actor: typeof owner, treeFormat?: number) =>
+        (await context.tickets.issueUserTicket(actor, context.documentId, { treeFormat }))
+          .permission
+      // A room no editor that says its format joined takes any build.
+      expect(await permission(owner)).toBe('edit')
+      // A viewer converts nothing, so its format is not the room's.
+      expect(await permission(viewer, 9)).toBe('view')
+      expect(await permission(owner)).toBe('edit')
+      expect(await permission(owner, 8)).toBe('edit')
+      expect(await permission(owner)).toBe('view')
+      expect(await permission(owner, 7)).toBe('view')
+      expect(await permission(owner, 8)).toBe('edit')
+      expect(await permission(owner, 9)).toBe('edit')
+      expect(await permission(owner, 8)).toBe('view')
+
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'edit'
+      })
+      const guest = async (treeFormat?: number) =>
+        (
+          await context.tickets.issueShareTicket(link.share.id, {
+            secret: link.secret,
+            guestId: 'stable-guest-identity',
+            treeFormat
+          })
+        ).permission
+      expect(await guest()).toBe('view')
+      expect(await guest(8)).toBe('view')
+      expect(await guest(9)).toBe('edit')
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('binds guest tickets to capability permissions and rotated room epochs', async () => {
     const context = await seed()
     try {

@@ -29,6 +29,15 @@ export const cloudPresenceSchema = v.object({
 })
 export type CloudPresence = v.InferOutput<typeof cloudPresenceSchema>
 
+/**
+ * What an editor says of itself when it asks for a ticket: `treeFormat`, how it records a room's
+ * document (`TREE_FORMAT` in `@open-pencil/collab`). Builds from before editors said so send none.
+ */
+export const collaborationTicketRequestSchema = v.object({
+  treeFormat: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1)))
+})
+export type CollaborationTicketRequest = v.InferOutput<typeof collaborationTicketRequestSchema>
+
 export const collaborationTicketSchema = v.object({
   token: v.string(),
   provider: v.optional(v.picklist(['trystero', 'relay'])),

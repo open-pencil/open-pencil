@@ -2,6 +2,7 @@ import {
   RELAY_DOCUMENT_PARAM,
   type CollaborationPrincipal,
   type CollaborationTicket,
+  type CollaborationTicketRequest,
   type DocumentPermission,
   type ResolveDocumentShareInput
 } from '#cloud/contract'
@@ -130,8 +131,38 @@ export function createCollaborationTicketService({
     return { permission }
   }
 
+  /**
+   * The permission a ticket carries in a room a newer build may have converted. An editor that
+   * joins a room converts the document there to how its build records it, so the room keeps the
+   * newest format such an editor's ticket named, and a build that records an older one, or does
+   * not say, views it instead: its edits would write the document back in its own format and undo
+   * what was converted. Every format is recorded as its ticket is issued, whatever order deploys
+   * and releases reach editors in.
+   */
+  async function formatPermission(
+    document: { id: string; collaborationFormat: number },
+    request: CollaborationTicketRequest | undefined,
+    permission: DocumentPermission
+  ): Promise<DocumentPermission> {
+    const format = request?.treeFormat ?? 0
+    if (permission !== 'edit' || format < document.collaborationFormat) return 'view'
+    if (format > document.collaborationFormat) {
+      await database
+        .updateTable('document')
+        .set({ collaborationFormat: format })
+        .where('id', '=', document.id)
+        .where('collaborationFormat', '<', format)
+        .execute()
+    }
+    return permission
+  }
+
   return {
-    async issueUserTicket(actor: CloudActor, documentId: string): Promise<CollaborationTicket> {
+    async issueUserTicket(
+      actor: CloudActor,
+      documentId: string,
+      request?: CollaborationTicketRequest
+    ): Promise<CollaborationTicket> {
       const access = await resolveDocumentAccess(database, actor.userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       if (policy) {
@@ -146,7 +177,7 @@ export function createCollaborationTicketService({
       }
       const document = await database
         .selectFrom('document')
-        .select('collaborationEpoch')
+        .select(['id', 'collaborationEpoch', 'collaborationFormat'])
         .where('id', '=', documentId)
         .where('deletedAt', 'is', null)
         .where('disabledAt', 'is', null)
@@ -159,7 +190,13 @@ export function createCollaborationTicketService({
         // A token that may only read, such as a view ticket, views the room whatever the account may do.
         ...(await ticketPermission(
           documentId,
-          actor.scopes && !scopesAllow(actor.scopes, 'documents:write') ? 'view' : access.permission
+          await formatPermission(
+            document,
+            request,
+            actor.scopes && !scopesAllow(actor.scopes, 'documents:write')
+              ? 'view'
+              : access.permission
+          )
         )),
         roomEpoch: document.collaborationEpoch,
         relayURL
@@ -168,7 +205,7 @@ export function createCollaborationTicketService({
 
     async issueShareTicket(
       shareId: string,
-      input: ResolveDocumentShareInput,
+      input: ResolveDocumentShareInput & CollaborationTicketRequest,
       actor?: CloudActor
     ): Promise<CollaborationTicket> {
       const resolved = await sharing.resolveShare(shareId, input, actor)
@@ -187,7 +224,7 @@ export function createCollaborationTicketService({
       }
       const document = await database
         .selectFrom('document')
-        .select('collaborationEpoch')
+        .select(['id', 'collaborationEpoch', 'collaborationFormat'])
         .where('id', '=', resolved.documentId)
         .where('deletedAt', 'is', null)
         .where('disabledAt', 'is', null)
@@ -197,7 +234,10 @@ export function createCollaborationTicketService({
         authSecret,
         documentId: resolved.documentId,
         principal: resolved.principal,
-        ...(await ticketPermission(resolved.documentId, resolved.permission)),
+        ...(await ticketPermission(
+          resolved.documentId,
+          await formatPermission(document, input, resolved.permission)
+        )),
         roomEpoch: document.collaborationEpoch,
         relayURL
       })
