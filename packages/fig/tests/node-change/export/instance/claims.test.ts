@@ -1,11 +1,20 @@
 import { describe, expect, test } from 'bun:test'
 
+import { CLEARED_STYLE } from '#fig/instance-overrides/fields'
 import { symbolDataOf } from '#fig/instance-overrides/types'
 import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import {
+  overridePathKey,
+  parseInstanceLayerId,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+/** The key an instance's overrides use for its copy `copy`. */
+const pathOf = (copy: SceneNode) => overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
 
 describe('exporting an instance’s claims on its layers', () => {
   test('merges edited text into an existing override path', () => {
@@ -29,7 +38,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([[targetText.id, new Map([['text', 'Edited']])]])
+        layers: new Map([[pathOf(targetText), new Map([['text', 'Edited']])]])
       },
       source: {
         ...instance.source,
@@ -87,7 +96,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([[text.id, new Map<string, unknown>([['styleRuns', text.styleRuns]])]])
+        layers: new Map([[pathOf(text), new Map<string, unknown>([['styleRuns', text.styleRuns]])]])
       }
     })
 
@@ -123,25 +132,27 @@ describe('exporting an instance’s claims on its layers', () => {
     const [rect, text] = graph.getChildren(instance.id)
     // Placed at twice the component's size, as a scaled instance is.
     graph.updateNode(instance.id, { componentScale: 2 })
+    graph.syncInstance(instance.id)
     graph.updateNode(rect.id, { strokeWeight: 8, strokeAlign: 'CENTER', cornerSmoothing: 0.6 })
     graph.updateNode(text.id, { lineHeight: null, letterSpacing: pixelLength(4) })
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([
+        layers: new Map([
           [
-            rect.id,
+            pathOf(rect),
+            // Recorded in the component's space, as the copy shows them at half the size.
             new Map<string, unknown>([
-              ['strokeWeight', 8],
+              ['strokeWeight', 4],
               ['strokeAlign', 'CENTER'],
               ['cornerSmoothing', 0.6]
             ])
           ],
           [
-            text.id,
+            pathOf(text),
             new Map<string, unknown>([
               ['lineHeight', null],
-              ['letterSpacing', pixelLength(4)]
+              ['letterSpacing', pixelLength(2)]
             ])
           ]
         ])
@@ -181,5 +192,129 @@ describe('exporting an instance’s claims on its layers', () => {
         letterSpacing: { value: 2, units: 'PIXELS' }
       }
     ])
+  })
+
+  test('claims on a scaled instance are written in its own space, from what it records', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id)
+    graph.createNode('TEXT', component.id, {
+      overrideKey: '2:20',
+      text: 'Label',
+      fillStyleId: '9:1'
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    graph.updateNode(instance.id, { componentScale: 2 })
+    graph.syncInstance(instance.id)
+    const layerId = expectDefined(graph.getChildren(instance.id)[0], 'copy').id
+    const claimed = {
+      strokeWeight: 4,
+      cornerRadius: 8,
+      dashPattern: [2, 6],
+      fillStyleId: null,
+      fontFamily: 'Inter',
+      fontWeight: 700,
+      italic: true,
+      lineHeight: pixelLength(40),
+      letterSpacing: pixelLength(2),
+      textCase: 'UPPER'
+    } satisfies Partial<SceneNode>
+    graph.updateNode(layerId, claimed)
+    for (const field of Object.keys(claimed))
+      setLayerOverride(graph, expectDefined(graph.getNode(layerId), 'copy'), field)
+    // The copy drifting from what the instance records does not change what it claims.
+    graph.updateNode(layerId, { textCase: 'LOWER' })
+
+    const [change] = sceneNodeToKiwi(
+      expectDefined(graph.getNode(instance.id), 'instance'),
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+
+    const claims = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claims).toHaveLength(1)
+    expect(claims[0]).toMatchObject({
+      strokeWeight: 2,
+      cornerRadius: 4,
+      dashPattern: [1, 3],
+      styleIdForFill: CLEARED_STYLE,
+      fontName: { family: 'Inter', style: 'Bold Italic' },
+      lineHeight: { value: 20, units: 'PIXELS' },
+      letterSpacing: { value: 1, units: 'PIXELS' },
+      textCase: 'UPPER'
+    })
+  })
+
+  test('a field a component property drives claims what the property shows', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id, {
+      componentPropertyDefinitions: [
+        { id: 'prop:shown', name: 'Shown', type: 'BOOLEAN', defaultValue: 'true' }
+      ]
+    })
+    graph.createNode('TEXT', component.id, {
+      overrideKey: '2:20',
+      text: 'Label',
+      componentPropertyReferences: [{ propertyId: 'prop:shown', field: 'VISIBLE' }]
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    const layer = expectDefined(graph.getChildren(instance.id)[0], 'copy')
+    // Hidden before the instance set the property, which shows the layer now.
+    setLayerOverride(graph, layer, 'visible', false)
+    graph.updateNode(instance.id, { componentPropertyAssignments: { 'prop:shown': 'true' } })
+    graph.syncInstance(instance.id)
+    expect(graph.getNode(layer.id)?.visible).toBe(true)
+
+    const [change] = sceneNodeToKiwi(
+      expectDefined(graph.getNode(instance.id), 'instance'),
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+
+    const claims = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claims.find((claim) => 'visible' in claim)?.visible).toBe(true)
+  })
+
+  test('a text an assignment outranks claims the assigned characters', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id, {
+      componentPropertyDefinitions: [
+        { id: 'prop:label', name: 'Label', type: 'TEXT', defaultValue: 'Default' }
+      ]
+    })
+    graph.createNode('TEXT', component.id, {
+      overrideKey: '2:20',
+      text: 'Default',
+      componentPropertyReferences: [{ propertyId: 'prop:label', field: 'TEXT' }]
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    const layer = expectDefined(graph.getChildren(instance.id)[0], 'copy')
+    // Edited before the instance assigned the property, which wins at the same level.
+    setLayerOverride(graph, layer, 'text', 'Edited')
+    graph.updateNode(instance.id, { componentPropertyAssignments: { 'prop:label': 'Assigned' } })
+    graph.syncInstance(instance.id)
+    expect(graph.getNode(layer.id)?.text).toBe('Assigned')
+
+    const [change] = sceneNodeToKiwi(
+      expectDefined(graph.getNode(instance.id), 'instance'),
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+
+    const claims = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claims.find((claim) => claim.textData)?.textData).toMatchObject({
+      characters: 'Assigned'
+    })
   })
 })

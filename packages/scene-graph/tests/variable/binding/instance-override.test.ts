@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { getLayerOverride } from '@open-pencil/scene-graph/instances'
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
 }
@@ -78,14 +78,9 @@ describe('bindVariable on instance child sets override flag', () => {
 
     graph.bindVariable(instanceChild.id, 'fills/0/color', 'v2')
 
-    expect(
-      getInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        instanceChild.id,
-        'boundVariables'
-      )
-    ).toBe(true)
+    expect(getLayerOverride(graph, instanceChild, 'boundVariables')).toEqual(
+      graph.getNode(instanceChild.id)?.boundVariables
+    )
   })
 
   test('binding on instance child survives syncInstances', () => {
@@ -121,6 +116,47 @@ describe('bindVariable on instance child sets override flag', () => {
   })
 })
 
+// ─── unbindVariable on instance child keeps the value ───────────────────
+
+describe('unbindVariable on instance child', () => {
+  function boundCopy(bindComponent: boolean) {
+    const graph = new SceneGraph()
+    setupFloatVars(graph, 'v1')
+    const page = pageId(graph)
+    const component = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 40 })
+    const child = graph.createNode('FRAME', component.id, { name: 'Row', itemSpacing: 10 })
+    if (bindComponent) graph.bindVariable(child.id, 'itemSpacing', 'v1')
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('instance failed')
+    const copy = graph.getChildren(instance.id)[0]
+    if (!bindComponent) graph.bindVariable(copy.id, 'itemSpacing', 'v1')
+    // What the variable resolves to, as the editor's layout pass shows it.
+    graph.updateNode(copy.id, { itemSpacing: 24 })
+    return { graph, child, copy }
+  }
+
+  test.each([
+    ['its own binding', false],
+    ['its component’s binding', true]
+  ])('keeps the value it shows as an override of the field when it undoes %s', (_, bound) => {
+    const { graph, child, copy } = boundCopy(bound)
+    graph.unbindVariable(copy.id, 'itemSpacing')
+    expect(getLayerOverride(graph, copy, 'itemSpacing')).toBe(24)
+    expect(getLayerOverride(graph, copy, 'boundVariables/itemSpacing')).toBeNull()
+
+    graph.updateNode(child.id, { itemSpacing: 30 })
+    graph.syncInstances(child.parentId ?? '')
+    expect(graph.getNode(copy.id)?.itemSpacing).toBe(24)
+    expect(graph.getNode(copy.id)?.boundVariables).toEqual({})
+  })
+
+  test('binding the variable a copy already has claims nothing', () => {
+    const { graph, copy } = boundCopy(true)
+    graph.bindVariable(copy.id, 'itemSpacing', 'v1')
+    expect(getLayerOverride(graph, copy, 'boundVariables')).toBeUndefined()
+  })
+})
+
 // ─── bindVariable on INSTANCE node itself sets override ──────────────────
 
 describe('bindVariable on INSTANCE node itself sets override', () => {
@@ -145,9 +181,9 @@ describe('bindVariable on INSTANCE node itself sets override', () => {
 
     graph.bindVariable(instance.id, 'opacity', 'v2')
 
-    expect(
-      getInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'boundVariables')
-    ).toBe(true)
+    expect(getLayerOverride(graph, instance, 'boundVariables')).toEqual(
+      graph.getNode(instance.id)?.boundVariables
+    )
   })
 
   test('binding on INSTANCE node survives syncInstances', () => {
@@ -232,14 +268,9 @@ describe('removeVariable emits events and sets overrides', () => {
 
     graph.removeVariable('v1')
 
-    expect(
-      getInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        instanceChild.id,
-        'boundVariables'
-      )
-    ).toBe(true)
+    expect(getLayerOverride(graph, instanceChild, 'boundVariables')).toEqual(
+      graph.getNode(instanceChild.id)?.boundVariables
+    )
   })
 
   test('removeVariable does not emit for unaffected nodes', () => {

@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
-import { hasInstanceOverride, syncInstance } from '@open-pencil/scene-graph/instances'
+import {
+  hasInstanceOverride,
+  instanceLayerSource,
+  ownLayerId,
+  parseInstanceLayerId,
+  syncInstance
+} from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from '../helpers/document'
@@ -39,7 +45,10 @@ describe('parsePenFile — instances', () => {
     const instance = getNodeOrThrow(graph, 'plain')
     expect(instance.type).toBe('INSTANCE')
     expect(instance.componentId).toBe('button')
-    expect(graph.getChildren('plain').map((node) => node.componentId)).toEqual(['dot', 'label'])
+    expect(graph.getChildren('plain').map((node) => instanceLayerSource(graph, node)?.id)).toEqual([
+      'dot',
+      'label'
+    ])
   })
 
   test('replaces the component fields the ref sets, keeping the rest', () => {
@@ -150,7 +159,9 @@ describe('parsePenFile — instances', () => {
       }
     ])
     const nestedButton = expectDefined(
-      graph.getChildren('nested').find((node) => node.componentId === 'cardButton'),
+      graph
+        .getChildren('nested')
+        .find((node) => instanceLayerSource(graph, node)?.id === 'cardButton'),
       'nested button copy'
     )
     expect(nestedButton.fills[0]?.color).toMatchObject({ r: 0x11 / 255, g: 0x99 / 255 })
@@ -353,5 +364,35 @@ describe('parsePenFile — instances', () => {
       { id: 'use', type: 'ref', ref: 'swatch', x: 40 }
     ])
     expect(getNodeOrThrow(graph, 'use')).toMatchObject({ type: 'RECTANGLE', x: 40, width: 20 })
+  })
+})
+
+// A copy's id joins its path with `;`, so a pen.dev ID holding one must not read as a path.
+describe('parsePenFile — IDs that hold the copy separator', () => {
+  test('stay layers of their own and keep their instances’ overrides apart', () => {
+    const graph = parseDocument([
+      {
+        id: 'Ia;b',
+        type: 'frame',
+        reusable: true,
+        children: [
+          { id: 'c;d', type: 'rectangle', width: 10, height: 10, fill: '#FF0000' },
+          { id: 'c', type: 'rectangle', width: 10, height: 10, fill: '#00FF00' }
+        ]
+      },
+      { id: 'use', type: 'ref', ref: 'Ia;b', descendants: { 'c;d': { fill: '#0000FF' } } }
+    ])
+    const component = getNodeOrThrow(graph, ownLayerId('Ia;b'))
+    expect(parseInstanceLayerId(component.id)).toBeNull()
+    const instance = getNodeOrThrow(graph, 'use')
+    expect(instance.componentId).toBe(component.id)
+    const [first, second] = graph.getChildren(instance.id)
+    expect(graph.getChildren(instance.id)).toHaveLength(2)
+    expect(instanceLayerSource(graph, first)?.id).toBe(ownLayerId('c;d'))
+    expect(instanceLayerSource(graph, second)?.id).toBe('c')
+    expect(first.fills[0]?.color).toMatchObject({ r: 0, g: 0, b: 1 })
+    expect(second.fills[0]?.color).toMatchObject({ r: 0, g: 1, b: 0 })
+    syncInstance(graph, instance.id)
+    expect(first.fills[0]?.color).toMatchObject({ r: 0, g: 0, b: 1 })
   })
 })

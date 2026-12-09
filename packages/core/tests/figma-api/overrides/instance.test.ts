@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { hasLayerOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+
+import { instanceOverrides } from '#core/figma-api/overrides'
 
 beforeAll(() => registerTestFont())
 
@@ -15,8 +20,9 @@ const solid = (r: number, g: number, b: number) => ({
   visible: true
 })
 
-function setup() {
-  const figma = new FigmaAPI(new SceneGraph())
+function setup({ stroked = false } = {}) {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
   const icon = figma.createComponent()
   icon.name = 'Icon'
   icon.resize(16, 16)
@@ -36,6 +42,7 @@ function setup() {
   box.name = 'Box'
   box.resize(50, 20)
   box.fills = [solid(1, 0, 0)]
+  if (stroked) box.strokes = [solid(0, 0, 1)]
   card.appendChild(box)
   const row = figma.createFrame()
   row.name = 'Row'
@@ -62,7 +69,7 @@ function setup() {
           : instance.findOne((node: FigmaNodeProxy) => node.id === entry.id)?.name
       return `${layer}: ${entry.overriddenFields.join(',')}`
     })
-  return { figma, card, instance, find, overrides, show }
+  return { graph, figma, icon, card, instance, find, overrides, show }
 }
 
 describe('instance.overrides', () => {
@@ -104,6 +111,64 @@ describe('instance.overrides', () => {
       find('Box').strokeBottomWeight,
       find('Box').strokeLeftWeight
     ]).toEqual([2, 20, 2, 2])
+  })
+
+  // A stroke's line fields are the layer's, apart from its paint: a cap or join is no paint edit,
+  // and one side set apart lists that side alone, the others still being the stroke's weight.
+  test.each([
+    [
+      'strokeCap',
+      (box: FigmaNodeProxy) => (box.strokeCap = 'ROUND'),
+      'strokeCap',
+      { cap: 'ROUND' }
+    ],
+    [
+      'strokeJoin',
+      (box: FigmaNodeProxy) => (box.strokeJoin = 'ROUND'),
+      'strokeJoin',
+      { join: 'ROUND' }
+    ],
+    [
+      'dashPattern',
+      (box: FigmaNodeProxy) => (box.dashPattern = [4, 2]),
+      'dashPattern',
+      { dashPattern: [4, 2] }
+    ],
+    ['strokeTopWeight', (box: FigmaNodeProxy) => (box.strokeTopWeight = 5), 'stokeTopWeight', {}]
+  ])('lists a stroke’s %s without its paints', (_, edit, listed, line) => {
+    const { graph, find, overrides } = setup({ stroked: true })
+    edit(find('Box'))
+    expect(overrides()).toEqual([`Box: ${listed}`])
+    // The layer's stroke draws with the new line value, and its paints stay the component's.
+    const box = expectDefined(graph.getNode(find('Box').id))
+    expect(box.strokes[0]).toMatchObject(line)
+    expect(hasLayerOverride(graph, box, 'strokes')).toBe(false)
+  })
+
+  test('lists a nested instance’s property value, but not the instance’s own', () => {
+    const { icon, instance, overrides } = setup()
+    const tint = icon.addComponentProperty('Tint', 'TEXT', 'Red')
+    const row = instance.children[2]
+    const nested = row?.type === 'FRAME' ? row.children[0] : undefined
+    if (nested?.type !== 'INSTANCE') throw new Error('No nested instance')
+    nested.setProperties({ [tint]: 'Blue' })
+    expect(overrides()).toEqual(['Nested: componentProperties'])
+    const loose = icon.createInstance()
+    loose.setProperties({ [tint]: 'Blue' })
+    expect(loose.overrides).toEqual([])
+    expect(instance.overrides).toHaveLength(1)
+  })
+
+  test('lists an instance unlocked from its component’s aspect ratio', () => {
+    const { card, overrides } = setup()
+    card.lockAspectRatio()
+    const locked = card.createInstance()
+    locked.unlockAspectRatio()
+    expect(locked.overrides?.map((entry) => entry.overriddenFields)).toEqual([
+      ['targetAspectRatio']
+    ])
+    expect(locked.targetAspectRatio).toBeNull()
+    expect(overrides()).toEqual([])
   })
 
   test('lists the instance’s own size once its layers grow it, and a nested instance’s layers', () => {
@@ -241,5 +306,35 @@ describe('instance.removeOverrides', () => {
     ])
     expect(overrides()).toEqual(['SELF: height,width'])
     expect('removeOverrides' in card).toBe(false)
+  })
+})
+
+describe('an instance placed in a slot an instance owns', () => {
+  test('lists a field only while it differs from its own component', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const icon = graph.createNode('COMPONENT', page, { name: 'Icon', opacity: 1 })
+    const panel = graph.createNode('COMPONENT', page, {
+      name: 'Panel',
+      componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+    })
+    graph.createNode('FRAME', panel.id, {
+      name: 'Body',
+      componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+    })
+    const instance = expectDefined(graph.createInstance(panel.id, page))
+    const slot = graph.getChildren(instance.id)[0]
+    const scope = slotScope(graph, slot.id)
+    if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
+    claimSlotContent(graph, scope)
+    const placed = expectDefined(graph.createInstance(icon.id, slot.id))
+    recordInstanceOverride(graph, placed.id, ['opacity'])
+
+    expect(instanceOverrides(graph, instance).map((entry) => entry.id)).not.toContain(placed.id)
+    graph.updateNode(placed.id, { opacity: 0.5 })
+    expect(instanceOverrides(graph, instance)).toContainEqual({
+      id: placed.id,
+      overriddenFields: ['opacity']
+    })
   })
 })

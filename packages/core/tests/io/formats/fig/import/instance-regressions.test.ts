@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { maxOf } from '@open-pencil/std/arrays'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
 import {
@@ -107,7 +108,7 @@ describe('derived instance layout regressions', () => {
       (node) =>
         node.name === 'Right Divider' &&
         node.width > 100 &&
-        node.componentId &&
+        isInstanceLayerId(node.id) &&
         node.source.format === null
     )
     expect(dividers).toHaveLength(3)

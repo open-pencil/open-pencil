@@ -4,6 +4,7 @@ import { rect } from '#core-tests/helpers/layout'
 
 import { createEditor } from '@open-pencil/core'
 import { computeAllLayouts } from '@open-pencil/core/layout'
+import { getLayerOverride, instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 describe('structure state actions', () => {
@@ -67,5 +68,25 @@ describe('structure state actions', () => {
 
     expect(getNodeOrThrow(editor.graph, instance.id).height).toBe(80)
     expect(getNodeOrThrow(editor.graph, bottom.id).y).toBe(40)
+  })
+
+  test('hiding a layer inside an instance records the visibility it has after the change', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+    const shape = rect(editor.graph, component.id, 40, 40)
+    const instance = editor.graph.createInstance(component.id, page)
+    if (!instance) throw new Error('Expected instance')
+    const copy = instanceLayerId(instance.id, [shape.id])
+
+    editor.toggleNodeVisibility(copy)
+    expect(getLayerOverride(editor.graph, getNodeOrThrow(editor.graph, copy), 'visible')).toBe(
+      false
+    )
+    editor.undo.undo()
+    editor.undo.redo()
+    expect(getLayerOverride(editor.graph, getNodeOrThrow(editor.graph, copy), 'visible')).toBe(
+      false
+    )
   })
 })

@@ -2,10 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
-import {
-  getInstanceOverride,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+import { instanceLayerId, setLayerOverride } from '@open-pencil/scene-graph/instances'
+import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -123,31 +121,28 @@ describe('cloneNodeProps deep-copies overrides values', () => {
     const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
     if (!instance) throw new Error('instance failed')
     const instanceChild = graph.getChildren(instance.id)[0]
-    setInstanceOverride(instance.instanceOverrides, instance.id, instanceChild.id, 'fills', [
+    const path = [component.childIds[0]]
+    setLayerOverride(graph, instanceChild, 'fills', [
       { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, visible: true, opacity: 1 }
     ])
 
     const clone = expectDefined(graph.cloneTree(instance.id, page), 'clone')
     if (!clone) throw new Error('clone failed')
     const clonedInstance = getNodeOrThrow(graph, clone.id)
-    const cloneOverrideVal = getInstanceOverride(
-      clonedInstance.instanceOverrides,
-      clonedInstance.id,
-      instanceChild.id,
-      'fills'
-    ) as Array<{
-      color: { r: number }
-    }>
-    if (cloneOverrideVal) cloneOverrideVal[0].color.r = 0.5
-
-    const origOverrideVal = getInstanceOverride(
-      instance.instanceOverrides,
-      instance.id,
-      instanceChild.id,
-      'fills'
+    expect(graph.getChildren(clonedInstance.id)[0].id).toBe(
+      instanceLayerId(clonedInstance.id, path)
+    )
+    const cloneOverrideVal = expectDefined(
+      getInstanceOverride(clonedInstance.instanceOverrides, path, 'fills'),
+      'clone fills override'
     ) as Array<{ color: { r: number } }>
+    cloneOverrideVal[0].color.r = 0.5
 
-    if (origOverrideVal) expect(origOverrideVal[0].color.r).toBe(0)
+    const origOverrideVal = expectDefined(
+      getInstanceOverride(instance.instanceOverrides, path, 'fills'),
+      'original fills override'
+    ) as Array<{ color: { r: number } }>
+    expect(origOverrideVal[0].color.r).toBe(0)
   })
 })
 
@@ -219,7 +214,7 @@ describe('cloneNodeProps coverage guard', () => {
     const node = graph.createNode('RECTANGLE', page, {
       name: 'Rich node',
       boundVariables: { 'fills/0/color': 'v1' },
-      instanceOverrides: { self: new Map(), descendants: new Map() },
+      instanceOverrides: { self: new Map(), layers: new Map() },
       vectorNetwork: {
         vertices: [{ x: 0, y: 0 }],
         segments: [{ start: 0, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
