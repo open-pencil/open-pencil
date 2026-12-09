@@ -75,6 +75,10 @@ export class ByteWriter {
   private view = new DataView(this.buffer.buffer)
   length = 0
 
+  /**
+   * Makes room for `size` more bytes and returns where they start. Growing replaces `buffer` and
+   * `view`, so every write reserves before it reads either.
+   */
   private reserve(size: number): number {
     const needed = this.length + size
     if (needed > this.buffer.byteLength) {
@@ -91,27 +95,31 @@ export class ByteWriter {
   }
 
   byte(value: number): void {
-    this.view.setUint8(this.reserve(1), value)
+    const at = this.reserve(1)
+    this.view.setUint8(at, value)
   }
 
   word(value: number): void {
-    this.view.setUint16(this.reserve(2), value, true)
+    const at = this.reserve(2)
+    this.view.setUint16(at, value, true)
   }
 
   short(value: number): void {
-    this.view.setInt16(this.reserve(2), value, true)
+    const at = this.reserve(2)
+    this.view.setInt16(at, value, true)
   }
 
   dword(value: number): void {
-    this.view.setUint32(this.reserve(4), value, true)
+    const at = this.reserve(4)
+    this.view.setUint32(at, value, true)
   }
 
   long(value: number): void {
-    this.view.setInt32(this.reserve(4), value, true)
+    const at = this.reserve(4)
+    this.view.setInt32(at, value, true)
   }
 
   bytes(value: Uint8Array): void {
-    // Reserved first: growing replaces `buffer`.
     const at = this.reserve(value.byteLength)
     this.buffer.set(value, at)
   }

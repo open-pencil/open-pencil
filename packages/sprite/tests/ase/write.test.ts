@@ -177,6 +177,15 @@ describe('writeAseFile', () => {
     expect(read.layers.map((layer) => layer.uuid)).toEqual([null, null])
   })
 
+  test('writes a file of any length, its buffer growing at any field', () => {
+    // Enough frames that the writer's buffer grows at headers, sizes, and pixels alike.
+    const frames = Array.from({ length: 700 }, (_, index) =>
+      aseFrame([aseImageCel(0, 1, 1, rgbaPixels(1, RED), { x: index % 4 })], 10 + (index % 7))
+    )
+    const file = aseFile({ layers: [aseLayer('A')], frames })
+    expect(readAseFile(writeAseFile(file))).toEqual(file)
+  })
+
   test('refuses a sprite the format cannot hold', () => {
     expect(() => writeAseFile(aseFile({ frames: [] }))).toThrow(SpriteFileError)
     const short = aseFile({
