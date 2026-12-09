@@ -6,6 +6,7 @@ import {
   type CommandRequest,
   type PackageManifest
 } from '@open-pencil/package-artifacts-tools'
+import { packageBinTargets } from '@open-pencil/package-artifacts-tools/tarball'
 
 import { runPackageChecks } from '../checks/run'
 
@@ -95,14 +96,9 @@ export async function verifyRuntimeScenarios(
  */
 const BINARY_PROBES: Readonly<Record<string, string>> = { 'openpencil-harness': '--version' }
 
-/** Every command the packages install, as npm names them: a string `bin` takes the bare name. */
+/** Every command the packages install, as npm names them. */
 export function packageBinaries(manifests: PackageManifest[]): string[] {
-  return manifests
-    .flatMap(({ name, bin }) => {
-      if (bin === undefined) return []
-      return typeof bin === 'string' ? [name.replace(/^@[^/]+\//, '')] : Object.keys(bin)
-    })
-    .sort()
+  return manifests.flatMap((manifest) => Object.keys(packageBinTargets(manifest))).sort()
 }
 
 /** Runs every installed command, so a published command that cannot load fails here. */

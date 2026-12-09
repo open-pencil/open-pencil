@@ -13,7 +13,7 @@ import {
 } from '#package-quality/smoke/runtime'
 import { measurePhase } from '#package-quality/timing'
 
-import type { CommandRequest } from '@open-pencil/package-artifacts-tools'
+import type { CommandRequest, PackageManifest } from '@open-pencil/package-artifacts-tools'
 
 test('public imports retain separate bounded Node and Bun invocations and their exclusions', async () => {
   const requests: CommandRequest[] = []
@@ -76,7 +76,7 @@ test('public imports retain separate bounded Node and Bun invocations and their 
 })
 
 test('every installed command is run, read from the manifests rather than a list', async () => {
-  const manifests = [
+  const manifests: PackageManifest[] = [
     { name: '@fixture/library', version: '1.0.0' },
     { name: '@fixture/tool', version: '1.0.0', bin: './cli.js' },
     {
