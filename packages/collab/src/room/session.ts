@@ -296,8 +296,10 @@ export function openCollabRoom({
       } finally {
         suppressGraphSync = false
       }
+      if (!settled.outcome) return
+      sync.syncLoadedInstances(settled.outcome)
       // A read-only peer settles the load for itself and sends none of it.
-      if (settled.outcome && !editor.isReadOnly()) sync.sendLoad(settled.outcome)
+      if (!editor.isReadOnly()) sync.sendLoad(settled.outcome)
     }
   })
 

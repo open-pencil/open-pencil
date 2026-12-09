@@ -2,8 +2,10 @@ import { isEmptyObject, isEqual, omit, pickBy } from 'es-toolkit'
 import * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import type { CollabEditor } from './editor'
 import {
@@ -418,7 +420,7 @@ export function createYjsGraphSync({
     ynode: Y.Map<unknown>,
     roomRoot: string | undefined,
     wait = true
-  ) {
+  ): boolean {
     const decoded = decodeNodeFromYjs(ynode)
     // The document node's plugin data arrives entry by entry (`document/sync.ts`).
     const props: ReturnType<typeof decodeNodeFromYjs> =
@@ -430,19 +432,42 @@ export function createYjsGraphSync({
       // picture is a cache the decoder clears, so it goes along only with a real change.
       const { textPicture, ...fields } = props
       const changes = pickBy(fields, (value, key) => !isEqual(Reflect.get(node, key), value))
-      if (!isEmptyObject(changes)) graph.updateNode(nodeId, { ...changes, textPicture })
-      return
+      if (isEmptyObject(changes)) return false
+      graph.updateNode(nodeId, { ...changes, textPicture })
+      return true
     }
     if (wait && isPagePending(readPage(ynode))) {
       waiting.hold(nodeId)
       const ydoc = getYdoc()
       const entries = readParentEntries(ynode)
       if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))
-      return
+      return false
     }
     waiting.release(nodeId)
     const type = props.type
-    if (type) graph.createNodeWithId(nodeId, type, null, { ...props, childIds: [] })
+    if (!type) return false
+    graph.createNodeWithId(nodeId, type, null, { ...props, childIds: [] })
+    return true
+  }
+
+  /**
+   * The new instances of a load whose components the room changed: those whose component, or a
+   * component nested in it, took one of `touched`. The rest match the file, as the load built them.
+   */
+  function instancesToSync(graph: SceneGraph, outcome: FileLoadOutcome, touched: Set<string>) {
+    const components = new Set<string>()
+    const pending = [...touched]
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+      const component = graph.closest(id, (node) => node.type === 'COMPONENT')
+      if (!component || components.has(component.id)) continue
+      components.add(component.id)
+      appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
+    }
+    return outcome.newInstances.filter((id) => {
+      const node = graph.getNode(id)
+      const main = node ? instanceMainComponent(graph, node) : undefined
+      return main !== undefined && components.has(main.id)
+    })
   }
 
   /**
@@ -457,15 +482,22 @@ export function createYjsGraphSync({
     if (!ydoc || !ynodes) return null
     // Before this peer follows the room's root, a load is an edit like any other.
     if (sharedTreeOf(ydoc).rootId === null) {
-      return { fromRoom: [], dropped: [], send: load.edit, sentPages: [] }
+      return { fromRoom: [], dropped: [], newInstances: [], send: load.edit, sentPages: [] }
     }
     const outcome = settleFileLoad(graph, ydoc, ynodes, load)
-    for (const id of outcome.dropped) if (graph.getNode(id)) graph.deleteNode(id)
+    /** Layers whose room copy differs from the file's, whose components instances must follow. */
+    const touched = new Set<string>()
+    for (const id of outcome.dropped) {
+      const parentId = graph.getNode(id)?.parentId
+      if (parentId) touched.add(parentId)
+      if (graph.getNode(id)) graph.deleteNode(id)
+    }
     const roomRoot = readRoot(ydoc.getMap('meta'))
     const changed = new Set(outcome.fromRoom)
     for (const id of outcome.fromRoom) {
       const ynode = ynodes.get(id)
-      if (ynode && graph.getNode(id)) applyYnodeToGraph(graph, id, ynode, roomRoot)
+      if (ynode && graph.getNode(id) && applyYnodeToGraph(graph, id, ynode, roomRoot))
+        touched.add(id)
     }
     const shared = sharedTreeOf(ydoc)
     const built = new Set(outcome.fromRoom)
@@ -477,18 +509,37 @@ export function createYjsGraphSync({
       // The tree placed it while it waited; placed again, it moves into the graph's parent.
       shared.tree.deleteLayer(id)
       changed.add(id)
+      touched.add(id)
     }
     applySharedTree(shared, graph, ynodes, ydoc.getMap('meta'), changed, [])
     onApplied?.()
-    return outcome
+    return { ...outcome, newInstances: instancesToSync(graph, outcome, touched) }
   }
 
-  /** Sends what of a load the room does not hold, and marks the pages it completes. */
+  /**
+   * Syncs a load's new instances whose components the room changed, so they show the room's
+   * components rather than the file's. What sync adds or removes is an edit of this peer's like
+   * any other, and reaches the room as one.
+   */
+  function syncLoadedInstances(outcome: FileLoadOutcome) {
+    const graph = getEditor().graph
+    for (const id of outcome.newInstances) if (graph.getNode(id)) graph.syncInstance(id)
+  }
+
+  /**
+   * Sends what of a load the room does not hold, and marks the pages it completes. Layers that
+   * syncing the load's instances removed since are left out.
+   */
   function sendLoad(outcome: FileLoadOutcome) {
     const ydoc = getYdoc()
     if (!ydoc) return
+    const graph = getEditor().graph
+    const send = createLocalEdit()
+    for (const key of ['changed', 'placed', 'reordered', 'previousParents'] as const) {
+      for (const id of outcome.send[key]) if (graph.getNode(id)) send[key].add(id)
+    }
     ydoc.transact(() => {
-      syncLocalEdit(outcome.send)
+      syncLocalEdit(send)
       markRoomPages(ydoc, outcome.sentPages)
     }, FILE_LOAD_ORIGIN)
   }
@@ -538,6 +589,7 @@ export function createYjsGraphSync({
     syncHeldBackEdits,
     dropLayersOutsideRoom,
     settleLoad,
+    syncLoadedInstances,
     sendLoad
   }
 }

@@ -21,7 +21,11 @@ async function threePageFile(): Promise<Uint8Array> {
   graph.updateNode(cover.id, { name: 'Cover' })
   graph.createNode('RECTANGLE', cover.id, { name: 'Title' })
   const components = graph.addPage('Components')
-  const button = graph.createNode('COMPONENT', components.id, { name: 'Button' })
+  // The button sits in a frame beside a note no instance uses, which a page using the button
+  // does not load.
+  const shelf = graph.createNode('FRAME', components.id, { name: 'Shelf' })
+  graph.createNode('RECTANGLE', shelf.id, { name: 'Note' })
+  const button = graph.createNode('COMPONENT', shelf.id, { name: 'Button' })
   const frame = graph.createNode('FRAME', button.id, { name: 'Body' })
   graph.createNode('TEXT', frame.id, { name: 'Label', text: 'Label' })
   const screens = graph.addPage('Screens')
@@ -170,6 +174,38 @@ describe('pages a tab loads from its file in a room', () => {
       await loadPages(first.store, settle, 'Components', 'Screens')
       expect(first.nodes()).toBeGreaterThan(0)
       expect(first.session.saves.unsaved()).toBe(false)
+    })
+  })
+
+  test('keep the rest of a frame that another page’s load brought into the room', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      await loadPages(first.store, settle, 'Screens')
+      expect(first.store.isPagePending(pageNamed(first.store, 'Components'))).toBe(true)
+
+      const next = await open()
+      await loadPages(next.store, settle, 'Components', 'Screens')
+      expect(named(next.store.graph, 'Note')).toHaveLength(1)
+      expect(named(next.store.graph, 'Shelf')).toHaveLength(1)
+    })
+  })
+
+  test('leave out copies of a layer another tab deleted from a component', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      await loadPages(first.store, settle, 'Components')
+      const body = expectDefined(named(first.store.graph, 'Body')[0], 'component body')
+      first.store.graph.deleteNode(body.id)
+      await settle()
+
+      const next = await open()
+      await loadPages(next.store, settle, 'Screens', 'Components')
+      await settle()
+      expect(named(next.store.graph, 'Body')).toEqual([])
+      expect(named(next.store.graph, 'Label')).toEqual([])
+      const third = await open()
+      await loadPages(third.store, settle, 'Screens', 'Components')
+      expect(named(third.store.graph, 'Body')).toEqual([])
     })
   })
 })

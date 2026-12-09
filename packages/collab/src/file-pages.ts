@@ -106,6 +106,11 @@ export interface FileLoadOutcome {
   fromRoom: string[]
   /** Loaded layers that give way to the room's copy, or that the room's peers deleted. */
   dropped: string[]
+  /**
+   * Instances the load built that the room lacks: the file built them from its own components,
+   * which may differ from the room's, so they sync against the room's before they are sent.
+   */
+  newInstances: string[]
   /** What of the load the room does not hold yet, to send to it. */
   send: LocalEdit
   /** Pages whose layers the room holds once `send` reaches it. */
@@ -115,10 +120,10 @@ export interface FileLoadOutcome {
 /**
  * Splits a load between the room and this peer. A loaded layer the room holds takes the room's
  * copy, unless the room has it on another page, where a peer moved it: there it waits for that
- * page. One the room lacks under a layer or page the room holds was deleted by its peers and is
- * dropped, except a copy inside an instance, which no peer deletes: a room filled before copies
- * were named alike on every open holds its own copy under another ID, and the reader builds
- * later loads into this one. Anything else is new to the room and is sent, with the pages it
+ * page. One the room lacks on a page the room holds whole was deleted by its peers and is
+ * dropped. A layer the room holds says nothing of its children: a page's load brings in the
+ * components it uses from other pages without their siblings, so the room may hold a frame and
+ * not yet the rest of it. Anything else is new to the room and is sent, with the pages it
  * completes.
  */
 export function settleFileLoad(
@@ -131,19 +136,9 @@ export function settleFileLoad(
   const fromRoom = new Set<string>()
   const dropped = new Set<string>()
   const send = createLocalEdit()
+  const newInstances: string[] = []
   const underDropped = (id: string) =>
     graph.closest(id, (node) => dropped.has(node.id)) !== undefined
-  const parentOf = (id: string) => graph.getNode(id)?.parentId ?? undefined
-  const underRoomLayer = (id: string) => {
-    const parentId = parentOf(id)
-    return parentId ? graph.closest(parentId, (node) => fromRoom.has(node.id)) !== undefined : false
-  }
-  const insideInstance = (id: string) => {
-    const parentId = parentOf(id)
-    return parentId
-      ? graph.closest(parentId, (node) => node.type === 'INSTANCE') !== undefined
-      : false
-  }
   for (const id of load.created) {
     if (!graph.getNode(id) || underDropped(id)) continue
     const ynode = ynodes.get(id)
@@ -154,11 +149,11 @@ export function settleFileLoad(
       else fromRoom.add(id)
       continue
     }
-    const deleted = underRoomLayer(id) || (page !== undefined && held.has(page))
-    if (deleted && !insideInstance(id)) {
+    if (page !== undefined && held.has(page)) {
       dropped.add(id)
       continue
     }
+    if (graph.getNode(id)?.type === 'INSTANCE') newInstances.push(id)
     send.changed.add(id)
     send.placed.add(id)
   }
@@ -176,5 +171,5 @@ export function settleFileLoad(
   // A load deletes only what it rolls back of itself, which the room never had.
   for (const id of load.edit.previousParents) send.previousParents.add(id)
   const sentPages = [...load.pages].filter((page) => !held.has(page))
-  return { fromRoom: [...fromRoom], dropped: [...dropped], send, sentPages }
+  return { fromRoom: [...fromRoom], dropped: [...dropped], newInstances, send, sentPages }
 }
