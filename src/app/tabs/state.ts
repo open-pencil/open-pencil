@@ -138,8 +138,10 @@ function newFileTabInFront(): Tab | undefined {
 
 function openEmptyDocumentTab(kind: DocumentKind): Tab {
   const tab = createTab(undefined, emptyDocumentGraph(kind))
-  // A deck opens on its first slide, fitted as an opened file is once its canvas has a size.
-  if (tab.store.state.focusedSlideId !== null) {
+  // A document that starts with layers, as a deck its first slide or pixel art its sprite, opens
+  // fitted to them as an opened file is, once its canvas has a size.
+  const { graph, state } = tab.store
+  if (graph.getChildren(state.currentPageId).length > 0) {
     void tab.store.canvasReady.then(() => fitPageToViewport(tab.store))
   }
   return tab

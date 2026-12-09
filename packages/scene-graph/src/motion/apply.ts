@@ -1,5 +1,6 @@
 import { copyEffects, copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
+import { isSprite, spriteLayersAt } from '../sprite/frames'
 import type { Effect, Fill, SceneNode } from '../types'
 import { setEffectFieldValue } from './effects'
 import { motionAt } from './evaluate'
@@ -141,7 +142,10 @@ export function animatedLayer(
   }
 }
 
-/** The animated layers under `rootId`, its own included, as they are drawn at `time`. */
+/**
+ * The animated layers under `rootId`, its own included, as they are drawn at `time`. A sprite
+ * under it plays its frames on the same clock, each layer drawing its cel of the frame then.
+ */
 export function animatedLayersAt(
   graph: SceneGraph,
   rootId: string,
@@ -152,5 +156,22 @@ export function animatedLayersAt(
     const node = graph.getNode(id)
     if (node) layers.set(id, animatedLayer(node, values, time))
   }
+  for (const sprite of spritesIn(graph, rootId)) {
+    for (const [id, fields] of spriteLayersAt(graph, sprite, time)) {
+      const moving = layers.get(id)
+      layers.set(id, {
+        ...(moving ?? { transform: motionTransform(new Map()) }),
+        fields: { ...moving?.fields, ...fields }
+      })
+    }
+  }
   return layers
+}
+
+/** The sprites `rootId` holds, itself included; a sprite inside a sprite is not one. */
+function spritesIn(graph: SceneGraph, rootId: string): SceneNode[] {
+  const root = graph.getNode(rootId)
+  if (!root) return []
+  if (isSprite(root)) return [root]
+  return graph.getChildren(rootId).flatMap((child) => spritesIn(graph, child.id))
 }

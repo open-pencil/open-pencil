@@ -27,7 +27,8 @@ export default {
     kind: {
       design: { kind: 'text-primary' },
       board: { kind: 'text-board', icon: 'text-board' },
-      slides: { kind: 'text-slides', icon: 'text-slides' }
+      slides: { kind: 'text-slides', icon: 'text-slides' },
+      pixel: { kind: 'text-pixel', icon: 'text-pixel' }
     },
     view: {
       grid: {

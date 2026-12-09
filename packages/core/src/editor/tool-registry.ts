@@ -25,6 +25,10 @@ export const EDITOR_TOOLS: EditorToolDef[] = [
   { key: 'SHAPE_WITH_TEXT', label: 'Shape', shortcut: '' },
   // FigJam's X; Figma Design has no connector tool to take a key from.
   { key: 'CONNECTOR', label: 'Connector', shortcut: '' },
+  // A sprite's tools, offered in pixel documents.
+  { key: 'PIXEL_PENCIL', label: 'Pencil', shortcut: 'B' },
+  { key: 'PIXEL_ERASER', label: 'Eraser', shortcut: 'E' },
+  { key: 'PIXEL_FILL', label: 'Paint bucket', shortcut: 'G' },
   { key: 'HAND', label: 'Hand', shortcut: 'H' },
   { key: 'COMMENT', label: 'Comment', shortcut: 'C' }
 ]
@@ -77,5 +81,29 @@ export const BOARD_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
   R: 'SHAPE_WITH_TEXT',
   X: 'CONNECTOR',
   T: 'TEXT',
+  C: 'COMMENT'
+}
+
+/**
+ * The tools a pixel document offers, as Aseprite's do: moving, the pencil, eraser and fill,
+ * panning, zooming, and comments. Shapes, text, and paths would not save into its `.aseprite`.
+ */
+export const PIXEL_TOOLS: ReadonlySet<Tool> = new Set<Tool>([
+  'SELECT',
+  'PIXEL_PENCIL',
+  'PIXEL_ERASER',
+  'PIXEL_FILL',
+  'HAND',
+  'ZOOM',
+  'COMMENT'
+])
+
+/** A pixel document's tool keys, Aseprite's for its pencil (B), eraser (E), and fill (G). */
+export const PIXEL_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
+  V: 'SELECT',
+  B: 'PIXEL_PENCIL',
+  E: 'PIXEL_ERASER',
+  G: 'PIXEL_FILL',
+  H: 'HAND',
   C: 'COMMENT'
 }

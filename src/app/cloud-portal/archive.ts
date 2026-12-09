@@ -3,7 +3,6 @@ import { limitAsync } from 'es-toolkit'
 
 import { createCloudAPIClient, downloadCloudDocument } from '@open-pencil/cloud/client'
 import type { CloudAccountDeletion } from '@open-pencil/cloud/contract'
-import type { DocumentKind } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
 import { withCloudComments } from '@/app/cloud/comments/file'
@@ -24,16 +23,16 @@ type ArchiveDocument = CloudAccountDeletion['documents'][number]
 const DOCUMENT_CONCURRENCY = 3
 
 /**
- * The extension each kind saves under, as the editor's own Save does (Core's
- * `DOCUMENT_EXTENSIONS`, which the portal does not load).
+ * The extension each kind Cloud keeps saves under, as the editor's own Save does (Core's
+ * `DOCUMENT_EXTENSIONS`, which the portal does not load). Pixel art is kept as a design's `.fig`.
  */
-const EXTENSIONS = { design: 'fig', board: 'jam', slides: 'deck' } as const satisfies Record<
-  DocumentKind,
-  string
->
+const EXTENSIONS = { design: 'fig', board: 'jam', slides: 'deck' } as const
+
+/** A kind of document Cloud keeps. */
+type CloudKind = keyof typeof EXTENSIONS
 
 /** The name a document is saved under when it leaves Cloud: `Poster.fig`, `Retro.jam`, or `Pitch.deck`. */
-export function documentFileName(name: string, kind: DocumentKind): string {
+export function documentFileName(name: string, kind: CloudKind): string {
   return `${name}.${EXTENSIONS[kind]}`
 }
 

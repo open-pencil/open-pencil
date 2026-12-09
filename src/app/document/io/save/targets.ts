@@ -11,7 +11,8 @@ import { documentFileName } from '@/app/document/io/names'
 const FILE_TYPE_NAMES: Readonly<Record<DocumentKind, string>> = {
   design: 'Figma file',
   board: 'FigJam board',
-  slides: 'Figma Slides deck'
+  slides: 'Figma Slides deck',
+  pixel: 'Aseprite sprite'
 }
 
 export async function chooseTauriFigSavePath(kind: DocumentKind) {

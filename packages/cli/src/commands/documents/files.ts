@@ -87,7 +87,8 @@ export const close = defineCommand({
     discard: { type: 'boolean', description: 'Close without saving, losing unsaved changes' },
     path: {
       type: 'string',
-      description: 'With --save: path for a document never saved (.fig, .jam, or .deck by kind)'
+      description:
+        'With --save: path for a document never saved (.fig, .jam, .deck, or .aseprite by kind)'
     },
     ...appTargetOptions,
     json

@@ -29,6 +29,7 @@ import {
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
+import { figArchiveKind } from '#core/io/formats/fig/document-metadata'
 import {
   figExportRecordOptions,
   type FigExportSetup,
@@ -587,6 +588,6 @@ export async function writePatchedFigFile(
     metaJSON: extras.metaJSON,
     images: extras.images.filter((image) => !archivedImages.has(image.name)),
     compressionLevel: figCompressionLevel(source),
-    kind: source.documentKind
+    kind: figArchiveKind(source.documentKind)
   })
 }

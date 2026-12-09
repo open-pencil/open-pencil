@@ -75,7 +75,8 @@ function assertAutomationSaveDestination(
 const KIND_NAMES = {
   design: 'a design',
   board: 'a board',
-  slides: 'a slide deck'
+  slides: 'a slide deck',
+  pixel: 'a sprite'
 } as const satisfies Record<DocumentKind, string>
 
 /**
@@ -143,7 +144,7 @@ export function createFileHandlers(files?: AutomationFiles) {
     assertAutomationSaveDestination(store, path || undefined)
     if (!path && !store.hasWritableSource()) throw unsavedDocumentError(store)
     if (path && files && !isTauri()) {
-      await store.saveFigFileCopy((data) => writeThroughServer(files, path, data))
+      await store.saveDocumentCopy((data) => writeThroughServer(files, path, data))
       return
     }
     // On desktop the app made the file's folder when the person allowed the save.

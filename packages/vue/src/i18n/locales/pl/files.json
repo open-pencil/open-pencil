@@ -65,6 +65,7 @@
   "createDesign": "Projekt",
   "createBoard": "Tablica",
   "createSlides": "Slajdy",
+  "createPixel": "Pixel art",
   "allFiles": "Wszystkie pliki",
   "fileKind": "Typ pliku",
   "createIn": "Tworzy w: {place}",

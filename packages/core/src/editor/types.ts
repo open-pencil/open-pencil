@@ -57,6 +57,10 @@ export type Tool =
   | 'EYEDROPPER'
   | 'SCALE'
   | 'ZOOM'
+  /** A sprite's tools: pixels set along the pointer's path, cleared, or filled by area. */
+  | 'PIXEL_PENCIL'
+  | 'PIXEL_ERASER'
+  | 'PIXEL_FILL'
 
 /** The gradient whose handles the canvas shows while its paint picker is open. */
 export interface GradientEdit {
@@ -147,10 +151,25 @@ export interface PresentationStatus {
   startedAt: number
 }
 
+/**
+ * The pixels the paint bucket would fill in a sprite, as RGBA over the whole sprite: the fill's
+ * color at half its alpha where it would fill, clear elsewhere.
+ */
+export interface PixelFillPreview {
+  spriteId: string
+  width: number
+  height: number
+  pixels: Uint8Array
+}
+
 export interface EditorSharedState {
   activeTool: Tool
   /** The kind the shape-with-text tool places: the one picked last, as in FigJam. */
   shapeWithTextKind: ShapeWithTextType
+  /** The color the pixel pencil and fill draw in a sprite. */
+  pixelColor: Color
+  /** The area the paint bucket would fill under the pointer, which the canvas shows; null for none. */
+  pixelFillPreview: PixelFillPreview | null
   /**
    * What the host takes away from every canvas, such as editing for a viewer or an earlier version;
    * read through `resolveEditorProfile`, set with `setReadOnly`.

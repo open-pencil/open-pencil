@@ -42,6 +42,10 @@ export const runtimeScenarios: RuntimeScenario[] = [
     code: "const { parseSketchFile, SketchFileError } = await import('@open-pencil/sketch'); try { parseSketchFile(new Uint8Array([1, 2, 3])); throw new Error('Sketch package smoke failed: read garbage') } catch (error) { if (!(error instanceof SketchFileError)) throw error }"
   },
   {
+    name: 'Aseprite codec',
+    code: "const { readAseFile, writeAseFile, SpriteFileError } = await import('@open-pencil/sprite'); try { readAseFile(new Uint8Array([1, 2, 3])); throw new Error('Sprite package smoke failed: read garbage') } catch (error) { if (!(error instanceof SpriteFileError)) throw error }; if (typeof writeAseFile !== 'function') throw new Error('Sprite package smoke failed')"
+  },
+  {
     name: 'draw.io codec',
     code: 'const { parseDrawIOFile, writeDrawIOFile } = await import(\'@open-pencil/drawio\'); const file = parseDrawIOFile(\'<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" vertex="1" parent="1"/></root></mxGraphModel>\'); if (file?.pages[0]?.cells.length !== 1 || !writeDrawIOFile(file).startsWith(\'<mxfile\')) throw new Error(\'draw.io package smoke failed\')'
   },

@@ -28,10 +28,7 @@ import { createClipboardPropertiesActions } from './clipboard/paste/properties'
 import { createColorSpaceActions } from './color-space'
 import { createComponentActions } from './components'
 import { createComponentSyncScheduler } from './components/sync'
-import { createConnectorDrawActions, createConnectorEndpointActions } from './connectors/draw'
-import { createConnectorLineActions } from './connectors/line'
-import { createConnectorRouting } from './connectors/routing'
-import { createConnectorStyleActions } from './connectors/style'
+import { createConnectorActions } from './connectors'
 import { createDesignTokenActions } from './design-tokens'
 import { createDocumentSettingsActions } from './document-settings'
 import { createFigCompressionActions } from './fig-compression'
@@ -61,6 +58,7 @@ import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecEditing } from './specs/editing'
+import { createSpriteActions } from './sprites'
 import { createDefaultEditorState, endPaintEdits } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -244,15 +242,7 @@ export function createEditor(options?: EditorOptions) {
   const thumbnail = createThumbnailActions(ctx)
   const slides = createSlideActions(ctx, viewport.zoomToFit)
   const figCompression = createFigCompressionActions(ctx)
-  createConnectorRouting(ctx)
-  const connectorDrawing = createConnectorDrawActions(ctx)
-  const connectorEndpoints = createConnectorEndpointActions(
-    ctx,
-    nodes.beginNodePreview,
-    clipboard.deleteNodes
-  )
-  const connectorLines = createConnectorLineActions(ctx, nodes.beginNodePreview)
-  const connectorStyles = createConnectorStyleActions(ctx, nodes)
+  const connectors = createConnectorActions(ctx, nodes, clipboard.deleteNodes)
   const lineEnds = createLineEndActions(ctx, nodes.beginNodePreview)
   const shaders = createShaderActions(ctx, nodes)
   const meshes = createMeshActions(ctx, nodes)
@@ -516,6 +506,7 @@ export function createEditor(options?: EditorOptions) {
     ...vectorize,
     ...icons,
     ...slides,
+    ...createSpriteActions(ctx),
     ...stickies,
     ...specs,
     ...createFigJamListActions(ctx, { ...text, ...signals }),
@@ -529,11 +520,8 @@ export function createEditor(options?: EditorOptions) {
     setStatusWorkflow: statuses.setStatusWorkflow,
     getDocumentThumbnail: thumbnail.getDocumentThumbnail,
     setDocumentThumbnailNode: thumbnail.setDocumentThumbnailNode,
-    ...connectorDrawing,
-    ...connectorEndpoints,
-    ...connectorLines,
+    ...connectors,
     ...lineEnds,
-    ...connectorStyles,
     ...shaders,
     ...meshes,
     ...shaderFrames,

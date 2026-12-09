@@ -62,7 +62,7 @@ test.describe('on a phone', () => {
     await page.goto('/?recent-files')
     const header = page.getByTestId('home-phone-header')
     await expect(header).toBeVisible()
-    for (const kind of ['design', 'board', 'slides']) {
+    for (const kind of ['design', 'board', 'slides', 'pixel']) {
       await expect(header.getByTestId(`home-new-${kind}`)).toBeInViewport()
     }
     await expect(header.getByRole('button', { name: 'Recent' })).toBeVisible()

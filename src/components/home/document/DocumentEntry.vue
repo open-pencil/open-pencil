@@ -58,7 +58,8 @@ const kindLabel = computed(() =>
     ? {
         design: files.value.createDesign,
         board: files.value.createBoard,
-        slides: files.value.createSlides
+        slides: files.value.createSlides,
+        pixel: files.value.createPixel
       }[kind]
     : null
 )

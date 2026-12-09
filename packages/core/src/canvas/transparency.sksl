@@ -1,0 +1,10 @@
+uniform float cell;
+uniform float light;
+uniform float dark;
+
+// Squares of `cell` canvas units, alternating light and dark from the origin.
+half4 main(float2 position) {
+  float2 square = floor(position / cell);
+  float shade = mod(square.x + square.y, 2.0) < 1.0 ? light : dark;
+  return half4(shade, shade, shade, 1.0);
+}

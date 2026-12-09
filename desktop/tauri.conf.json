@@ -70,6 +70,14 @@
         "rank": "Alternate"
       },
       {
+        "ext": ["aseprite", "ase"],
+        "name": "Aseprite Sprite",
+        "description": "Aseprite sprite",
+        "role": "Editor",
+        "mimeType": "application/x-aseprite",
+        "rank": "Alternate"
+      },
+      {
         "ext": ["fig"],
         "name": "Figma Design File",
         "description": "Figma design file",

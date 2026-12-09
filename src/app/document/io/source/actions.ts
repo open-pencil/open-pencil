@@ -14,7 +14,8 @@ import {
   documentNameFromFigPath,
   downloadNameFromPath,
   figDownloadName,
-  isFigArchiveName
+  isFigArchiveName,
+  savesToSource
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { readFileModified } from '@/app/document/io/source/modified'
@@ -126,12 +127,21 @@ export function createDocumentSourceActions({
   }
 
   /**
-   * The document as its next save writes it. Storage that keeps comments itself, as Cloud does,
-   * gets the file without them; every other target, a download included, keeps them.
+   * The document as its next save writes it. Pixel art writes its `.aseprite` to a file or a
+   * download; storage keeps every kind as a `.fig`, pixel art marked as such. Storage that keeps
+   * comments itself, as Cloud does, gets the file without them; every other target keeps them.
    */
-  function buildFigStream() {
-    const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
+  async function buildDocumentStream(): Promise<ReadableStream<Uint8Array>> {
+    const binding = getStorageBinding()
+    if (state.documentKind === 'pixel' && !binding) return new Blob([await spriteBytes()]).stream()
+    const withoutComments = storageKeepsComments(binding?.providerId)
     return exportFigFileStream(editor.graph, { ...figExportOptions(), withoutComments })
+  }
+
+  /** Pixel art's `.aseprite`, its writer loaded on first use: most sessions never save a sprite. */
+  async function spriteBytes(): Promise<Uint8Array<ArrayBuffer>> {
+    const { writeAsepriteDocument } = await import('@open-pencil/core/io/formats/aseprite')
+    return writeAsepriteDocument(editor.graph)
   }
 
   /**
@@ -180,7 +190,7 @@ export function createDocumentSourceActions({
   const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
     state,
     version: changes.revision,
-    buildFigStream,
+    buildDocumentStream,
     getFilePath,
     setFilePath,
     getFileHandle,
@@ -217,7 +227,7 @@ export function createDocumentSourceActions({
     getSavedVersion,
     hasWritableSource,
     saveCurrentDocument: async (version) => {
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      await saveAndTrack(async () => writeFile(await buildDocumentStream(), version))
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
@@ -263,16 +273,16 @@ export function createDocumentSourceActions({
     stopWatchingFile()
     setStorageBinding(null)
     setDocumentKeeper(null)
-    const isFig = sourceFormat === 'fig'
-    setFileHandle(isFig ? (handle ?? null) : null)
-    setFilePath(isFig ? (path ?? null) : null)
+    const native = savesToSource(sourceFormat)
+    setFileHandle(native ? (handle ?? null) : null)
+    setFilePath(native ? (path ?? null) : null)
     setDownloadName(figDownloadName(fileName, sourceFormat))
     setSourceIdentity({ handle: handle ?? null, path: path ?? null })
     void noteSourceModified(modified)
     markDocumentOpened()
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
-    if (isFig && (handle || path)) {
+    if (native && (handle || path)) {
       void startWatchingFile()
     }
   }
@@ -394,6 +404,18 @@ export function createDocumentSourceActions({
     return true
   }
 
+  /**
+   * As `saveFigFileCopy`, but the document's own file, as a path or page that names it by its
+   * kind expects: pixel art's `.aseprite`, any other kind's `.fig`.
+   */
+  async function saveDocumentCopy(write: (data: Uint8Array) => Promise<void>): Promise<boolean> {
+    if (state.documentKind !== 'pixel') return saveFigFileCopy(write)
+    const version = changes.revision()
+    await write(await spriteBytes())
+    await recovery.markProtectedVersion(version)
+    return true
+  }
+
   /** Upload the document to storage as a new stored document and keep editing it there. */
   async function saveFigFileToStorage(location: StorageLocation): Promise<boolean> {
     const saved = await saveToNewTarget(() => {
@@ -432,6 +454,8 @@ export function createDocumentSourceActions({
     saveFigFileToPath,
     saveFigFileCopy: (write: (data: Uint8Array) => Promise<void>) =>
       saveAndTrack(() => saveFigFileCopy(write)),
+    saveDocumentCopy: (write: (data: Uint8Array) => Promise<void>) =>
+      saveAndTrack(() => saveDocumentCopy(write)),
     saveFigFileToStorage,
     setKeptDocumentSource,
     startWatchingCurrentFile,

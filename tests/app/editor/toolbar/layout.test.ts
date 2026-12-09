@@ -50,8 +50,16 @@ describe('normalizeToolbarLayout', () => {
       ['SELECT', 'SCALE'],
       ['FRAME', 'SECTION']
     ])
-    // The sticky, shape and connector tools are placed hidden, as the default layout keeps them.
-    expect(result.hidden).toEqual(['HAND', 'STICKY', 'SHAPE_WITH_TEXT', 'CONNECTOR'])
+    // FigJam's tools and a sprite's are placed hidden, as the default layout keeps them.
+    expect(result.hidden).toEqual([
+      'HAND',
+      'STICKY',
+      'SHAPE_WITH_TEXT',
+      'CONNECTOR',
+      'PIXEL_PENCIL',
+      'PIXEL_ERASER',
+      'PIXEL_FILL'
+    ])
   })
 
   test('never hides Move', () => {
@@ -60,10 +68,13 @@ describe('normalizeToolbarLayout', () => {
 
   test('keeps commands out of flyouts', () => {
     const result = layout([['SELECT', 'insert-icon', 'HAND'], ['COMMENT']])
-    expect(result.groups.slice(-6)).toEqual([
+    expect(result.groups.slice(-9)).toEqual([
       ['STICKY'],
       ['SHAPE_WITH_TEXT'],
       ['CONNECTOR'],
+      ['PIXEL_PENCIL'],
+      ['PIXEL_ERASER'],
+      ['PIXEL_FILL'],
       ['insert-icon'],
       ['HAND'],
       ['COMMENT']
@@ -84,6 +95,9 @@ describe('normalizeToolbarLayout', () => {
       ['STICKY'],
       ['SHAPE_WITH_TEXT'],
       ['CONNECTOR'],
+      ['PIXEL_PENCIL'],
+      ['PIXEL_ERASER'],
+      ['PIXEL_FILL'],
       ['SELECT', 'SCALE'],
       ['FRAME', 'SECTION'],
       SHAPES,

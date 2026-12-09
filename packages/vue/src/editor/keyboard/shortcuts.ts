@@ -3,6 +3,7 @@ import { uniq } from 'es-toolkit'
 
 import {
   BOARD_TOOL_SHORTCUTS,
+  PIXEL_TOOL_SHORTCUTS,
   resolveEditorProfile,
   TOOL_SHORTCUTS,
   type Editor
@@ -85,13 +86,17 @@ function isCanvasFocus(event: KeyboardEvent) {
 }
 
 /**
- * A shortcut for every key a design or a board picks a tool with. Which tool a key picks, if any,
+ * A shortcut for every key a design, a board, or pixel art picks a tool with. Which tool a key picks, if any,
  * comes from the editor profile when it is pressed, so a board's keys and a host's tool
  * restrictions hold; a key that picks nothing leaves the browser its own action.
  */
 export function toolShortcuts(editor: Editor, beforePick: () => void): EditorShortcut[] {
   const toolFor = (code: string) => resolveEditorProfile(editor.state).toolKeys[code]
-  const codes = uniq([...Object.keys(TOOL_SHORTCUTS), ...Object.keys(BOARD_TOOL_SHORTCUTS)])
+  const codes = uniq([
+    ...Object.keys(TOOL_SHORTCUTS),
+    ...Object.keys(BOARD_TOOL_SHORTCUTS),
+    ...Object.keys(PIXEL_TOOL_SHORTCUTS)
+  ])
   return codes.map((code) => {
     if (!isShortcut(code)) throw new Error(`Tool key '${code}' is not a shortcut`)
     return toolShortcut(code)

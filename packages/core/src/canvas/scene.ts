@@ -2,7 +2,6 @@ import type { Canvas } from '@open-pencil/canvaskit'
 import { type SceneNode, type SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { intersectVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
-import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
@@ -40,6 +39,7 @@ import {
 } from './renderer/visual-bounds'
 import { drawShaderEffectFrame } from './shader-effect'
 import { isolatesInnerShadows, renderLayerShadows } from './shadows/render'
+import { childrenDrawnApart } from './sprites'
 import {
   isPathTextWithStrokeGeometry,
   paintNodeStrokes,
@@ -293,15 +293,16 @@ function renderChildren(
   frame: Mat3 | null
 ): void {
   if (node.type === 'BOOLEAN_OPERATION') return
-  if (clipsChildren(node) && node.childIds.length > 0) {
+  const clips = clipsChildren(node) && node.childIds.length > 0
+  if (clips) {
     canvas.save()
     r.clipNodeShape(canvas, node)
-    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
-    canvas.restore()
-  } else {
-    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
   }
+  const childIds = childrenDrawnApart(r, canvas, graph, node, overlays)
+  renderChildIds(r, canvas, graph, childIds, overlays, absX, absY, frame)
+  if (clips) canvas.restore()
 }
+
 export function renderNodeSelf(
   r: SkiaRenderer,
   canvas: Canvas,

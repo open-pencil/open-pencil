@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   documentNameFromFigPath,
   downloadNameFromPath,
-  figDownloadName
+  figDownloadName,
+  isFigArchiveName
 } from '@/app/document/io/names'
 
 describe('document names from paths', () => {
@@ -22,5 +23,12 @@ describe('document names from paths', () => {
     expect(figDownloadName('Landing.fig', 'fig')).toBe('Landing.fig')
     expect(figDownloadName('Landing.pen', 'pen')).toBe('Landing.fig')
     expect(figDownloadName('Landing', 'html')).toBe('Landing.fig')
+  })
+
+  test('save a sprite under its own name, though it is no Figma archive', () => {
+    expect(figDownloadName('Hero.aseprite', 'aseprite')).toBe('Hero.aseprite')
+    expect(figDownloadName('Hero.ase', 'aseprite')).toBe('Hero.ase')
+    expect(isFigArchiveName('Hero.aseprite')).toBe(false)
+    expect(['Poster.fig', 'Retro.jam', 'Pitch.deck'].every(isFigArchiveName)).toBe(true)
   })
 })

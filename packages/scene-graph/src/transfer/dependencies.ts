@@ -9,6 +9,7 @@ import { keyframeVariableIds } from '../motion/variables'
 import { shaderEffectImages } from '../shaders/model'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
 import { slideVariableIds } from '../slides/motion'
+import { pixelLayerImages } from '../sprite/frames'
 import { styleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 import { isUnsupportedVariableValue, variableValueReferences } from '../variables/value'
@@ -65,7 +66,8 @@ export function layerImageHashes(node: SceneNode): string[] {
         ...(run.style.textDecorationFills ?? [])
       ])
     ]),
-    ...shaderEffectImages(node.effects)
+    ...shaderEffectImages(node.effects),
+    ...pixelLayerImages(node)
   ]
 }
 

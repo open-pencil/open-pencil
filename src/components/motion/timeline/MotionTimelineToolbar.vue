@@ -9,7 +9,7 @@ import MotionTimelineSettings from './MotionTimelineSettings.vue'
 import { motionTimelineStyles } from './ui'
 
 /** Play, add a keyframe, the timecode, the timeline's settings, and folding every row. */
-const { frameId, outline, ui, playhead, labels } = useMotionTimeline()
+const { frameId, sprite, outline, ui, playhead, labels } = useMotionTimeline()
 const styles = motionTimelineStyles()
 const text = labels.messages
 
@@ -39,7 +39,7 @@ function toggleAll() {
         <icon-lucide-play v-else class="size-3.5" />
       </IconButton>
     </ToolbarButton>
-    <ToolbarButton as-child>
+    <ToolbarButton v-if="!sprite" as-child>
       <IconButton :label="text.addKeyframe" disabled>
         <icon-lucide-diamond-plus class="size-3.5" />
       </IconButton>
@@ -47,9 +47,10 @@ function toggleAll() {
     <span :class="styles.timecode()" data-test-id="motion-timeline-timecode">
       {{ playhead.timecode.value }}<span :class="styles.timecodeUnit()">ms</span>
     </span>
-    <MotionTimelineSettings />
+    <!-- A sprite's frames set how long it plays, and it always loops. -->
+    <MotionTimelineSettings v-if="!sprite" />
     <span :class="styles.spacer()" />
-    <ToolbarButton as-child>
+    <ToolbarButton v-if="!sprite" as-child>
       <IconButton :label="allCollapsed ? text.expandAll : text.collapseAll" @click="toggleAll">
         <icon-lucide-list-collapse class="size-3.5" />
       </IconButton>

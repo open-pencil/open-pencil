@@ -20,7 +20,8 @@ export default {
     kind: {
       design: {},
       board: { icon: 'text-board' },
-      slides: { icon: 'text-slides' }
+      slides: { icon: 'text-slides' },
+      pixel: { icon: 'text-pixel' }
     }
   }
 }

@@ -25,7 +25,10 @@ const UNKEYED: Readonly<Record<Tool, string>> = {
   COMMENT: '',
   EYEDROPPER: '',
   SCALE: '',
-  ZOOM: ''
+  ZOOM: '',
+  PIXEL_PENCIL: '',
+  PIXEL_ERASER: '',
+  PIXEL_FILL: ''
 }
 
 /**

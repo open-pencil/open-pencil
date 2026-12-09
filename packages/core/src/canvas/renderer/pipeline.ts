@@ -1,4 +1,4 @@
-import type { Canvas, SkPicture } from '@open-pencil/canvaskit'
+import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
@@ -19,10 +19,14 @@ import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
 import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
-import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
-import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
+import {
+  getSceneRenderPolicy,
+  scenePicturesRecordedFor,
+  scenePictureToReplay
+} from './scene-policy'
+import { renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
 
 /**
@@ -161,6 +165,9 @@ export function renderFromEditorState(
   // Chrome sits on layers where the open timeline draws them.
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
+  r.sharpZoom = profile.sharpZoom
+  // Checks are editor chrome: a preview or a played design shows the sprite as it exports.
+  r.transparencyChecks = editChrome && profile.transparencyChecks
   r.sectionTitles = profile.sectionTitles
   r.editHandles = edits && profile.layerEdits === 'all'
   render(
@@ -204,7 +211,7 @@ export function renderFromEditorState(
       presenceCursors: state.presenceCursors,
       designIssues: state.designIssues,
       codeFocusNodeId: state.codeFocusNodeId,
-      scaleTool: state.activeTool === 'SCALE',
+      ...toolOverlays(state),
       autoLayoutHover: state.autoLayoutHover,
       shapeHandleHover: state.shapeHandleHover,
       connectorTarget: state.connectorTarget
@@ -217,108 +224,12 @@ export function renderFromEditorState(
   warmUpEffectPrograms(r, graph, layer, state.sceneVersion, interactive)
 }
 
-function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
-  return (
-    overlays.rotationPreview != null ||
-    overlays.nodeEditState != null ||
-    overlays.playing === true ||
-    // A build or a timeline playing on the canvas moves its layers every frame.
-    overlays.layerMotion != null ||
-    overlays.motion != null
-  )
-}
-
-function scenePictureMissReason(
-  r: SkiaRenderer,
-  graph: SceneGraph,
-  overlays: RenderOverlays,
-  sceneVersion: number,
-  hasPositionPreview: boolean
-): string {
-  if (hasPositionPreview) return 'position-preview'
-  if (hasTransientPreviews(r, graph)) return 'transient-preview'
-  if (sceneContentDependsOnOverlay(overlays)) return 'volatile-overlay'
-  if (r.wholeScene.pictures.size === 0) {
-    return 'missing-picture'
-  }
-  if (graph.positionPreviewVersion !== r.wholeScene.positionPreviewVersion)
-    return 'position-preview-version'
-  if (sceneVersion !== r.wholeScene.version) return 'scene-version'
-  if (r.fontGeneration !== r.wholeScene.fontGeneration) return 'font-generation'
-  if (r.pageId !== r.wholeScene.pageId) return 'page'
-  if (!scenePictureToReplay(r)) {
-    return 'image-sampling'
-  }
-  return 'unknown'
-}
-
-interface SceneReplay {
-  picture: SkPicture
-  sampledAlike: boolean
-}
-
-function scenePictureToReplay(r: SkiaRenderer): SceneReplay | undefined {
-  const { pictures } = r.wholeScene
-  const sampledAlike = pictures.at(r.images.detailScale)
-  if (sampledAlike) {
-    return { picture: sampledAlike.picture, sampledAlike: true }
-  }
-  const latest = navigating(r.navigationPhase) ? pictures.latest : undefined
-  return latest && { picture: latest.picture, sampledAlike: false }
-}
-
-function scenePicturesRecordedFor(
-  r: SkiaRenderer,
-  graph: SceneGraph,
-  sceneVersion: number
-): boolean {
-  return (
-    graph.positionPreviewVersion === r.wholeScene.positionPreviewVersion &&
-    sceneVersion === r.wholeScene.version &&
-    r.fontGeneration === r.wholeScene.fontGeneration &&
-    r.pageId === r.wholeScene.pageId
-  )
-}
-
-function canUseScenePicture(
-  r: SkiaRenderer,
-  graph: SceneGraph,
-  sceneVersion: number,
-  requiresUncachedSceneRender: boolean
-): boolean {
-  return (
-    !requiresUncachedSceneRender &&
-    scenePicturesRecordedFor(r, graph, sceneVersion) &&
-    scenePictureToReplay(r) !== undefined
-  )
-}
-
-function getSceneRenderPolicy(
-  r: SkiaRenderer,
-  graph: SceneGraph,
-  overlays: RenderOverlays,
-  sceneVersion: number,
-  layer: RenderLayer,
-  interactive: boolean
-) {
-  const hasPositionPreview =
-    graph.positionPreviewVersion !== r.wholeScene.positionPreviewVersion &&
-    sceneVersion === r.wholeScene.version
-  // Image previews arrive over time; the uncached path redraws everything to show each one, the
-  // tiled path redraws only the nodes that drew the image (flushDecodedPreviews).
-  const tilesHoldPreviews = layer === 'scene'
-  const requiresUncachedSceneRender =
-    (r.viewportImageRendering && !tilesHoldPreviews) ||
-    interactive ||
-    hasPositionPreview ||
-    sceneContentDependsOnOverlay(overlays) ||
-    hasTransientPreviews(r, graph)
+/** What the tool in hand shows over the canvas. */
+function toolOverlays(state: EditorState): Pick<RenderOverlays, 'scaleTool' | 'pixelFillPreview'> {
   return {
-    requiresUncachedSceneRender,
-    canUsePicture: canUseScenePicture(r, graph, sceneVersion, requiresUncachedSceneRender),
-    cacheMissReason: interactive
-      ? 'active-edit'
-      : scenePictureMissReason(r, graph, overlays, sceneVersion, hasPositionPreview)
+    scaleTool: state.activeTool === 'SCALE',
+    // Only while the bucket is in hand: another tool, or none, fills nothing.
+    pixelFillPreview: state.activeTool === 'PIXEL_FILL' ? state.pixelFillPreview : null
   }
 }
 

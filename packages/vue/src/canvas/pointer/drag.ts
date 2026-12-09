@@ -181,7 +181,7 @@ export function moveCanvasDrag(
     return
   }
 
-  if (d.type === 'sticky-draw') {
+  if (d.type === 'sticky-draw' || d.type === 'pixel-stroke') {
     d.move(cx, cy)
     return
   }

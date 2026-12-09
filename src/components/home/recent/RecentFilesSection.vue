@@ -26,7 +26,8 @@ const kindOptions = computed(() => [
   { value: 'all', label: files.value.allFiles },
   { value: 'design', label: files.value.createDesign },
   { value: 'board', label: files.value.createBoard },
-  { value: 'slides', label: files.value.createSlides }
+  { value: 'slides', label: files.value.createSlides },
+  { value: 'pixel', label: files.value.createPixel }
 ])
 const libraryMessages = useMessages('panels/libraries')
 const files = useMessages('files')

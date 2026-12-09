@@ -7,10 +7,16 @@ import {
   motionTimeline,
   type MotionOutlineLayer
 } from '@open-pencil/scene-graph/motion'
+import { readSprite } from '@open-pencil/scene-graph/sprite'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import type { EditorStore } from '@/app/editor/active-store'
-import { timelineFrameOf, timelineUI, type TimelinePick } from '@/app/editor/motion/timeline'
+import {
+  pageSpriteOf,
+  timelineFrameOf,
+  timelineUI,
+  type TimelinePick
+} from '@/app/editor/motion/timeline'
 import { remToPx } from '@/app/shell/root-font-size'
 
 import { useMotionLabels } from '../labels'
@@ -26,17 +32,22 @@ const TIMELINE_INSET_REM = 0.75
 function createMotionTimelineContext(store: EditorStore, lanes: Ref<HTMLElement | null>) {
   const ui = timelineUI(store)
 
-  /** The frame whose timeline shows: the one holding the selection, or the one shown last. */
+  /**
+   * The frame whose timeline shows: the one holding the selection, or the one shown last, or else
+   * the page's sprite, whose frames a pixel document keeps in view.
+   */
   const frameId = useSceneComputed(
     () =>
       timelineFrameOf(store.graph, store.state.selectedIds) ??
       store.state.motionPlayhead?.frameId ??
-      null
+      pageSpriteOf(store.graph, store.state.currentPageId)
   )
   const frame = useSceneComputed(() =>
     frameId.value ? (store.graph.getNode(frameId.value) ?? null) : null
   )
   const duration = computed(() => (frame.value ? motionTimeline(frame.value).duration : 0))
+  /** The sprite the frame draws, whose frames and layers the timeline shows in place of motion. */
+  const sprite = useSceneComputed(() => (frame.value ? (readSprite(frame.value) ?? null) : null))
   const stored = useSceneComputed<MotionOutlineLayer[]>(() =>
     frameId.value ? motionOutline(store.graph, frameId.value) : []
   )
@@ -91,6 +102,7 @@ function createMotionTimelineContext(store: EditorStore, lanes: Ref<HTMLElement 
     ui,
     frameId,
     frame,
+    sprite,
     duration,
     outline,
     scale,

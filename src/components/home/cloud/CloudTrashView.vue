@@ -100,7 +100,8 @@ const files = useMessages('files')
                 {
                   design: files.createDesign,
                   board: files.createBoard,
-                  slides: files.createSlides
+                  slides: files.createSlides,
+                  pixel: files.createPixel
                 }[document.kind ?? 'design']
               }},
             </span>

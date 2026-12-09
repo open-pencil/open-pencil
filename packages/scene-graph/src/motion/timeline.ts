@@ -1,6 +1,7 @@
 import { appendAll } from '@open-pencil/std/arrays'
 
 import type { SceneGraph } from '../graph'
+import { readSprite, spriteDuration } from '../sprite/frames'
 import type { Easing, SceneNode } from '../types'
 import type { MotionTimeline } from './types'
 
@@ -12,8 +13,13 @@ export const DEFAULT_MOTION_TIMELINE: Readonly<MotionTimeline> = {
   muted: false
 }
 
-/** How a frame's timeline plays: its own settings, or the defaults. */
-export function motionTimeline(node: Pick<SceneNode, 'timeline'>): MotionTimeline {
+/**
+ * How a frame's timeline plays: its own settings, or the defaults. A sprite's is its frames
+ * played over and over, as a pixel-art editor plays them, silent.
+ */
+export function motionTimeline(node: Pick<SceneNode, 'timeline' | 'pluginData'>): MotionTimeline {
+  const sprite = readSprite(node)
+  if (sprite) return { duration: spriteDuration(sprite), autoplay: true, loop: true, muted: true }
   return { ...DEFAULT_MOTION_TIMELINE, ...node.timeline }
 }
 

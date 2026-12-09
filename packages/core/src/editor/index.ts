@@ -13,6 +13,7 @@ export {
 export { DEFAULT_SNAPPING_PREFERENCES } from './preferences'
 export type { SnappingPreferences } from './preferences'
 export { createDocumentGraph } from './document-settings'
+export type { PixelStrokeMode } from './sprites'
 export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
@@ -134,6 +135,8 @@ export {
   BOARD_TOOLS,
   DECK_TOOL_SHORTCUTS,
   EDITOR_TOOLS,
+  PIXEL_TOOL_SHORTCUTS,
+  PIXEL_TOOLS,
   TOOL_SHORTCUTS
 } from './tool-registry'
 export {

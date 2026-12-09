@@ -501,6 +501,7 @@ export function useCanvasInput(
       editor.setHoveredNode(null)
       editor.setHoveredGuide(null)
       editor.setShapeHandleHover(null)
+      editor.clearPixelFillPreview()
     }
   })
   useEventListener(

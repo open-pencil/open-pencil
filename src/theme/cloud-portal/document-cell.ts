@@ -28,7 +28,8 @@ export default {
     kind: {
       design: { kind: 'text-primary', fallback: 'text-primary' },
       board: { kind: 'text-board', fallback: 'text-board' },
-      slides: { kind: 'text-slides', fallback: 'text-slides' }
+      slides: { kind: 'text-slides', fallback: 'text-slides' },
+      pixel: { kind: 'text-pixel', fallback: 'text-pixel' }
     }
   }
 } as const

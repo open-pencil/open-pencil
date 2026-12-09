@@ -17,7 +17,7 @@ function makeWritableHandle(name: string): FileSystemFileHandle {
 
 function createSaveHarness(
   handle: FileSystemFileHandle,
-  buildFigStream: () => Promise<ReadableStream<Uint8Array>> = async () =>
+  buildDocumentStream: () => Promise<ReadableStream<Uint8Array>> = async () =>
     new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array([1, 2, 3]))
@@ -33,7 +33,7 @@ function createSaveHarness(
   const actions = createSaveActions({
     state,
     version: () => 1,
-    buildFigStream,
+    buildDocumentStream,
     getFilePath: () => null,
     setFilePath: vi.fn(),
     getFileHandle: () => handle,

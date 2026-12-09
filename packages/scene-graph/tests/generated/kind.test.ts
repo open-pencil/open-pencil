@@ -38,7 +38,7 @@ describe('generated frame kinds', () => {
   })
 
   test('any other layer has no kind and turns and resizes freely', () => {
-    const rectangle = { type: 'RECTANGLE' as const }
+    const rectangle = { type: 'RECTANGLE' as const, pluginData: [] }
     expect(generatedFrameKind(rectangle)).toBeUndefined()
     expect([layerRotates(rectangle), layerResizes(rectangle)]).toEqual([true, true])
   })

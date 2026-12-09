@@ -19,8 +19,8 @@ type SaveActionsOptions = Omit<
   state: NamedDocumentState
   /** The document's content revision, recorded as the saved version. */
   version: () => number
-  /** The `.fig`, encoded and compressed, streaming as its target writes it. */
-  buildFigStream: () => Promise<ReadableStream<Uint8Array>>
+  /** The document's file, a `.fig` or pixel art's `.aseprite`, streaming as its target writes it. */
+  buildDocumentStream: () => Promise<ReadableStream<Uint8Array>>
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
@@ -31,7 +31,7 @@ type SaveActionsOptions = Omit<
 export function createSaveActions({
   state,
   version: currentVersion,
-  buildFigStream,
+  buildDocumentStream,
   getFilePath,
   setFilePath,
   getFileHandle,
@@ -67,7 +67,7 @@ export function createSaveActions({
 
   async function buildVersionedFigStream() {
     const version = currentVersion()
-    return { stream: await buildFigStream(), version }
+    return { stream: await buildDocumentStream(), version }
   }
 
   /** Runs a save the person waits for, showing its progress once it takes a while. */

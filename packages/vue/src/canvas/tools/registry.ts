@@ -5,6 +5,7 @@ import type { Editor, Tool } from '@open-pencil/core'
 import { handleEyedropperDown } from '#vue/canvas/eyedropper'
 import { startPenInput, updatePenHover } from '#vue/canvas/pen/input'
 import { startPencilInput } from '#vue/canvas/pencil/input'
+import { hoverPixelFill, pressPixelFill, startPixelStroke } from '#vue/canvas/pixel/input'
 import { HAND_GRAB_CURSOR, ZOOM_OUT_CURSOR } from '#vue/editor/tool-cursor'
 import { attachModifiers, startConnectorDraw } from '#vue/shared/input/connector/draw'
 import { startShapeDraw, startTextDraw } from '#vue/shared/input/draw'
@@ -135,5 +136,21 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
   LINE: shape,
   POLYGON: shape,
   STAR: shape,
-  SHAPE_WITH_TEXT: shape
+  SHAPE_WITH_TEXT: shape,
+  PIXEL_PENCIL: {
+    press: ({ event, cx, cy }, { editor, setDrag }) =>
+      startPixelStroke(event, cx, cy, 'draw', editor, setDrag)
+  },
+  PIXEL_ERASER: {
+    press: ({ event, cx, cy }, { editor, setDrag }) =>
+      startPixelStroke(event, cx, cy, 'erase', editor, setDrag)
+  },
+  PIXEL_FILL: {
+    press: ({ event, cx, cy }, { editor }) => pressPixelFill(event, cx, cy, editor),
+    hover: ({ event, cx, cy }, { editor }) => hoverPixelFill(event, cx, cy, editor),
+    // Alt picks a color, so the area the bucket would fill goes while it is held.
+    alt: (held, { editor }) => {
+      if (held) editor.clearPixelFillPreview()
+    }
+  }
 }

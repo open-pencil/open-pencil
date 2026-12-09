@@ -50,6 +50,7 @@ import ScaleSection from './properties/ScaleSection.vue'
 import SelectionColorsSection from './properties/selection/SelectionColorsSection.vue'
 import SelectionLayoutSection from './properties/selection/SelectionLayoutSection.vue'
 import SelectionActionsControl from './properties/SelectionActionsControl.vue'
+import SpriteSection from './properties/sprite/SpriteSection.vue'
 import StatusesSection from './properties/status/StatusesSection.vue'
 import StatusSection from './properties/status/StatusSection.vue'
 import StrokeSection from './properties/stroke/StrokeSection.vue'
@@ -216,6 +217,7 @@ const panels = useMessages('panels')
       </PanelHeader>
 
       <TextContentSection v-if="node.type === 'TEXT'" :node-id="node.id" />
+      <SpriteSection />
       <StatusSection />
       <ComponentPropertiesSection v-if="node.type === 'INSTANCE'" />
       <VariantAuthoringSection
@@ -269,6 +271,7 @@ const panels = useMessages('panels')
     class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
   >
     <PageSection />
+    <SpriteSection />
     <SlideSizeSection v-if="filmstrip" />
     <VariablesSection @open-dialog="openVariablesDialog(store)" />
     <StatusesSection />

@@ -1,30 +1,10 @@
 import { readFile } from 'node:fs/promises'
 
-import type { Page } from '@playwright/test'
-
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-
-/** Drops files on the canvas the way a drag from the desktop delivers them. */
-async function dropOnCanvas(page: Page, files: Array<{ name: string; bytes: number[] }>) {
-  await page.getByTestId('canvas-element').evaluate((canvas, dropped) => {
-    const bounds = canvas.getBoundingClientRect()
-    const transfer = new DataTransfer()
-    for (const { name, bytes } of dropped)
-      transfer.items.add(new File([new Uint8Array(bytes)], name))
-    const options = {
-      bubbles: true,
-      cancelable: true,
-      clientX: bounds.left + 200,
-      clientY: bounds.top + 200,
-      dataTransfer: transfer
-    }
-    canvas.dispatchEvent(new DragEvent('dragover', options))
-    canvas.dispatchEvent(new DragEvent('drop', options))
-  }, files)
-}
+import { dropOnCanvas } from '#tests/helpers/canvas/drop'
 
 test('a document dropped on the canvas opens in a new tab', async ({ page }) => {
   await page.goto('/?test')
@@ -47,7 +27,10 @@ test('a dropped file that is neither a document nor an image reports that it can
 
   await dropOnCanvas(page, [{ name: 'notes.txt', bytes: [...new TextEncoder().encode('hello')] }])
 
-  await expect(page.getByText('Could not open “notes.txt”', { exact: false })).toBeVisible()
+  // The toast shows the message and its live region announces it: the announcement is one.
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Could not open “notes.txt”' })
+  ).toBeAttached()
   await expect(tabs.getByRole('tab')).toHaveCount(1)
 })
 

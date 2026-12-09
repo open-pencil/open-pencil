@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import { SceneGraph, type DocumentKind, type EnabledLibraryBinding } from '@open-pencil/scene-graph'
 import { createSlide, createSlideGrid, createSlideRow } from '@open-pencil/scene-graph/slides'
+import { createSprite } from '@open-pencil/scene-graph/sprite'
 
 import { BOARD_PAGE_BACKGROUND, type InterfaceTheme } from '#core/constants'
 import { offeredTool } from '#core/editor/views'
@@ -11,7 +12,8 @@ import type { EditorContext } from './types'
 
 /**
  * An empty document of this kind: a design starts on Figma's page for the interface theme it is
- * made in, a board on FigJam's light page, and a deck on a design's page with one slide.
+ * made in, a board on FigJam's light page, a deck on a design's page with one slide, and pixel art
+ * on a design's page with an empty sprite.
  */
 export function createDocumentGraph(kind: DocumentKind, theme: InterfaceTheme): SceneGraph {
   const graph = new SceneGraph()
@@ -22,6 +24,7 @@ export function createDocumentGraph(kind: DocumentKind, theme: InterfaceTheme): 
     // Slides are named by their numbers, as the deck renumbers them after every change.
     graph.updateNode(createSlide(graph, row.id).id, { name: '1' })
   }
+  if (kind === 'pixel') createSprite(graph, page.id)
   if (kind !== 'board') {
     setDefaultPageBackground(graph, page, theme)
   } else {

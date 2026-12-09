@@ -65,6 +65,7 @@
   "createDesign": "Design",
   "createBoard": "Quadro",
   "createSlides": "Apresentação",
+  "createPixel": "Pixel art",
   "allFiles": "Todos os arquivos",
   "fileKind": "Tipo de arquivo",
   "createIn": "Cria em {place}",
