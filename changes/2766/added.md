@@ -1,0 +1,1 @@
+- The AI chat's image generation also works with a ChatGPT Design model on a paid plan, counting against the plan's image limits, and can follow up to five reference layers where the provider takes them (#2766).

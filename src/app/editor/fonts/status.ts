@@ -1,8 +1,9 @@
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { DocumentFontUses, fontManager, fontResolver } from '@open-pencil/core/text'
+import { DocumentFontUses, fontFaceDemand, fontManager, fontResolver } from '@open-pencil/core/text'
 import { errorMessage } from '@open-pencil/std/errors'
+import { untilAborted } from '@open-pencil/std/timing'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useLocale } from '@open-pencil/vue/i18n'
 
@@ -46,10 +47,30 @@ export function useDocumentFontStatus() {
     refresh()
   })
 
+  // A face on its way is not missing one: text the editor holds back until its fonts resolve,
+  // and faces the canvas is fetching, count once they settle, so loading a face flashes no
+  // warning that moves the canvas. The canvas's fetches report through `font:resolution-changed`.
+  onScopeDispose(fontManager.onNodesBlocked(refresh))
+  onScopeDispose(fontManager.onNodesUnblocked(refresh))
+  const held = (nodeId: string) => fontManager.isNodeBlocked(editor.graph, nodeId)
+  const fetching = ({ family, style }: { family: string; style: string }) =>
+    fontResolver.state(fontFaceDemand(family, style)).state === 'loading'
+
   const { locale } = useLocale()
-  const status = computed(() => {
+  /** Every face the page lacks, loading or not: what a retry, or a font installed, works on. */
+  const fullStatus = computed(() => {
     void revision.value
     return uses.status(fontManager, locale.value, editor.state.editingTextId)
+  })
+  /** What the notice shows: the faces still missing once their loads have settled. */
+  const status = computed(() => {
+    const all = fullStatus.value
+    const issues = all.issues.flatMap((issue) => {
+      if (fetching(issue)) return []
+      const nodeIds = issue.nodeIds.filter((nodeId) => !held(nodeId))
+      return nodeIds.length > 0 ? [{ ...issue, nodeIds }] : []
+    })
+    return { ...all, faithful: issues.length === 0, issues }
   })
 
   async function retry() {
@@ -64,11 +85,17 @@ export function useDocumentFontStatus() {
       if (fontManager.localAccessState() === 'prompt') {
         await requestLocalFontAccess().catch(() => [])
       }
-      const issues = status.value.issues
+      const issues = fullStatus.value.issues
       await Promise.all(
         issues.map(async ({ family, style }) => {
+          const demand = fontFaceDemand(family, style)
+          // A face still loading settles first: resetting it now would show it missing while
+          // its load runs on.
+          if (fetching({ family, style })) {
+            await untilAborted(fontResolver.demand(demand), preparation.signal)
+          }
           fontManager.resetWebFontFailures(family, style)
-          fontResolver.reset(`face:${family.trim().toLowerCase()}:${style.toLowerCase()}`)
+          fontResolver.reset(demand)
           await loadFont(family, style, '', preparation.signal)
         })
       )
@@ -97,14 +124,30 @@ export function useDocumentFontStatus() {
     }
     if (retryAgain) {
       retryAgain = false
-      if (status.value.issues.length > 0) await retry()
+      if (editor.state.preparation) installedDuringPreparation = true
+      else if (fullStatus.value.issues.length > 0) await retry()
     }
   }
 
-  // A missing font installed while the document is open is loaded then, as a retry would.
+  // A missing font installed while the document is open is loaded then, as a retry would. A
+  // retry's own preparation would cut short another under way, such as a page switch, so a font
+  // installed meanwhile, or during a retry that such a switch cancelled, waits for that to finish.
+  let installedDuringPreparation = false
+  const retryInstalled = () => {
+    if (fullStatus.value.issues.length > 0) void retry()
+  }
   onInstalledFontsChanged(() => {
-    if (status.value.issues.length > 0) void retry()
+    if (editor.state.preparation && !retrying.value) installedDuringPreparation = true
+    else retryInstalled()
   })
+  watch(
+    () => editor.state.preparation,
+    (preparation) => {
+      if (preparation || !installedDuringPreparation) return
+      installedDuringPreparation = false
+      retryInstalled()
+    }
+  )
 
   function selectAffectedNodes() {
     editor.select(status.value.issues.flatMap((issue) => issue.nodeIds))

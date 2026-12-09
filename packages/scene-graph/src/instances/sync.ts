@@ -570,7 +570,8 @@ export function syncChildren(
     // True when its constraints placed the copy elsewhere than the component's layer.
     if (syncCopy(graph, match, protection)) constrained = true
     if (
-      compChild.childIds.length > 0 &&
+      // A copy of an empty layer can still hold a copy of a layer from elsewhere, which goes.
+      (compChild.childIds.length > 0 || instChild.childIds.length > 0) &&
       !hasNodeInstanceOverride(overrides, instParentId, instChild.id, 'componentId') &&
       // The component's frame is the authority on which slot this is; instance copies of
       // its bindings are not synced.
