@@ -127,6 +127,11 @@ export class TileImageCache {
   private readonly held = new Set<string>()
   /** Where each page changed since the view last showed every change whole. */
   private readonly changed = new Map<string, TileWorldBounds>()
+  /**
+   * Whether a frame showed every change whole since the last change began: the next change then
+   * starts from the page with those changes, and what tiles held from before them goes.
+   */
+  private changesShown = false
 
   constructor(maxBytes = DEFAULT_MAX_TILE_BYTES) {
     this.entries = new ResourceCache({
@@ -353,9 +358,11 @@ export class TileImageCache {
   /**
    * Lets go of the images held by tiles wholly inside `shown`, the world area a frame showed after
    * every change, or of all of them without it. A tile that reaches beyond what was shown keeps
-   * its image, so a view that moves on to the rest of it still shows the change whole.
+   * its image, so a view that moves on to the rest of it still shows the change whole, until
+   * another change begins.
    */
   releaseHeld(shown?: TileWorldBounds): void {
+    if (shown) this.changesShown = true
     for (const id of this.held) {
       const entry = this.entries.peek(id)
       if (!entry?.previous) {
@@ -397,6 +404,11 @@ export class TileImageCache {
    * changes, such as a spec whose text starts or stops being edited.
    */
   invalidateBounds(pageId: string, bounds: TileWorldBounds, contentGeneration: number): number {
+    if (this.changesShown) {
+      this.changesShown = false
+      this.releaseHeld()
+      this.changed.clear()
+    }
     const changed = this.changed.get(pageId)
     this.changed.set(
       pageId,
@@ -439,6 +451,7 @@ export class TileImageCache {
   }
 
   clear(): void {
+    this.changesShown = false
     this.changed.clear()
     this.entries.clear()
   }

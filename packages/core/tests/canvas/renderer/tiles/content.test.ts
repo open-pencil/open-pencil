@@ -534,4 +534,47 @@ describe('a large change, as an agent places one', () => {
       renderer.destroy()
     }
   })
+
+  test('a second change holds the page with the first one, edges included', () => {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    const clock = steppedClock()
+    const controller = new TiledSceneController({ now: clock.now })
+    const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > 200 && g < 60 && b < 60
+    const frame = (generation: number) => {
+      surface.getCanvas().clear(ck.WHITE)
+      controller.renderFrame(renderer, surface.getCanvas(), graph, generation, 0)
+    }
+    try {
+      renderFramesWhile(controller, { renderer, graph }, 12, () => true)
+      // Past the viewport's right and bottom edges, so the edge tiles show only part of it.
+      const first = graph.createNode('RECTANGLE', pageId, {
+        x: 0,
+        y: 0,
+        width: 2000,
+        height: 1200,
+        fills: color(1, 0, 0)
+      })
+      controller.invalidateStructure(first.id, pageId)
+      for (let index = 0; index < 30 && !isRed(pixelAt(ck, surface, 1200, 700)); index++) frame(2)
+      expect(isRed(pixelAt(ck, surface, 1200, 700))).toBe(true)
+
+      const second = graph.createNode('RECTANGLE', pageId, {
+        x: 300,
+        y: 200,
+        width: 700,
+        height: 400,
+        fills: color(0, 1, 0)
+      })
+      controller.invalidateStructure(second.id, pageId)
+      clock.step = 2
+      for (let index = 0; index < 30; index++) {
+        frame(3)
+        // Held or shown, the edge keeps the first change, which the view already showed.
+        expect(isRed(pixelAt(ck, surface, 1200, 700))).toBe(true)
+      }
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
 })

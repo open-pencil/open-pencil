@@ -168,7 +168,10 @@ describe('tile scheduling', () => {
       renderFramesWhile(controller, { renderer, graph }, 12, isPending)
       clock.step = 10
       renderer.panX = -5000
+      // A point in each of the four tile columns the view spans, the partial first one too.
       const points: [number, number][] = [
+        [60, 256],
+        [60, 656],
         [256, 256],
         [768, 256],
         [1152, 256],
