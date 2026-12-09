@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { LAYOUT_AFFECTING_KEYS } from '@open-pencil/scene-graph/fields'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 /** Edits that make saved geometry stale: layout fields, visibility, and text laid out again. */
 const LAYOUT_EDIT_FIELDS: ReadonlySet<string> = new Set([
@@ -16,6 +17,7 @@ function hasEditedLayout(node: SceneNode): boolean {
 const savedFlows = new WeakMap<SceneGraph, Map<string, string>>()
 /** Frames whose flow, or a flow inside it, lost or gained a layer since; kept until reload. */
 const restructured = new WeakMap<SceneGraph, Set<string>>()
+const sizesBeforeResize = new WeakMap<SceneGraph, Map<string, Size>>()
 /** Frames that last laid out without their saved geometry, for the frames around them. */
 const reflowed = new WeakMap<SceneGraph, Set<string>>()
 
@@ -53,6 +55,22 @@ export function markFlowChanged(graph: SceneGraph, parentId: string): void {
   graphState(restructured, graph, () => new Set<string>()).add(parentId)
 }
 
+export function markResizedByLayout(graph: SceneGraph, frameId: string, before: Size): void {
+  const sizes = graphState(sizesBeforeResize, graph, () => new Map<string, Size>())
+  if (!sizes.has(frameId)) sizes.set(frameId, before)
+}
+
+function resizedByLayout(graph: SceneGraph, frame: SceneNode): boolean {
+  const sizes = graphState(sizesBeforeResize, graph, () => new Map<string, Size>())
+  const before = sizes.get(frame.id)
+  if (!before) return false
+  if (before.width === frame.width && before.height === frame.height) {
+    sizes.delete(frame.id)
+    return false
+  }
+  return true
+}
+
 /**
  * Whether layout still keeps the geometry saved for `frame` and its flow. A frame stops once a
  * layer joins, leaves, or moves in its flow or a flow inside it, or once it or a layer in its flow
@@ -80,7 +98,7 @@ export function keepsSavedLayout(graph: SceneGraph, frame: SceneNode): boolean {
     !hasEditedLayout(frame) && !flow.some((child) => hasEditedLayout(child) || last.has(child.id))
   if (keeps) last.delete(frame.id)
   else last.add(frame.id)
-  return keeps
+  return keeps && !resizedByLayout(graph, frame)
 }
 
 export function usesDetachedDerivedLayout(graph: SceneGraph, child: SceneNode): boolean {

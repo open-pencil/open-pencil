@@ -10,6 +10,7 @@ import {
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 
 import { nodeChangeToProps } from '../node-change'
@@ -95,6 +96,22 @@ function shareUnchanged(node: SceneNode, source: SceneNode): void {
     node.source.fig.layout = originalLayout
 }
 
+function savedLayout(
+  current: InstanceOccurrence,
+  converted: ReturnType<typeof nodeChangeToProps>
+): Partial<Rect> {
+  const layout: Partial<Rect> = { ...converted.derivedLayout }
+  if (current.derivedPosition) {
+    layout.x = converted.x
+    layout.y = converted.y
+  }
+  if (current.derivedSize) {
+    layout.width = current.derivedSize.x
+    layout.height = current.derivedSize.y
+  }
+  return layout
+}
+
 export interface MaterializedInstance {
   root: SceneNode
   /** Occurrence object identity distinguishes repeated uses of a source node. */
@@ -171,8 +188,8 @@ export function materializeInstance(
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
     if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
-    if (converted.nodeType === 'TEXT' && current.derivedSize) {
-      converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
+    if (current.derivedSize || current.derivedPosition) {
+      converted.derivedLayout = savedLayout(current, converted)
     }
     assertMaterializableType(converted.nodeType)
     const existing = existingNodes.get(current)
