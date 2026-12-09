@@ -45,6 +45,19 @@ export type PreviewRequest =
 /** Reads a call's whole input so far; null while it holds nothing to show yet. */
 export type PreviewReader = (source: string) => PreviewRequest | null
 
+/** Fields that name a layer: a prefix of an ID can name another layer, such as 0:5 of 0:50. */
+const LAYER_ID_FIELDS = ['id', 'parent', 'parent_id', 'replace_id'] as const
+const fieldsSchema = v.record(v.string(), v.unknown())
+
+/** Whether every layer ID `input` holds is written to its closing quote in `source`. */
+function layerIdsComplete(source: string, input: Record<string, unknown>): boolean {
+  const named = LAYER_ID_FIELDS.filter((field) => input[field] !== undefined)
+  if (named.length === 0) return true
+  // Without partial strings, the parser leaves out a string still being written.
+  const whole = v.safeParse(fieldsSchema, parseJSON(source, Allow.OBJ))
+  return whole.success && named.every((field) => whole.output[field] === input[field])
+}
+
 function readPartial<TSchema extends v.GenericSchema>(
   schema: TSchema,
   source: string
@@ -53,7 +66,9 @@ function readPartial<TSchema extends v.GenericSchema>(
     // Omit unfinished numbers rather than guessing coordinates (for example x: 1e).
     const value: unknown = parseJSON(source, Allow.STR | Allow.OBJ)
     const result = v.safeParse(schema, value)
-    return result.success ? result.output : null
+    if (!result.success) return null
+    const fields = v.safeParse(fieldsSchema, result.output)
+    return fields.success && layerIdsComplete(source, fields.output) ? result.output : null
   } catch {
     return null
   }

@@ -291,6 +291,22 @@ describe('spec tool previews', () => {
     expect(known).toEqual({ kind: 'spec', spec: { id: '0:5', markdown: '# New' } })
   })
 
+  it('waits for a layer ID to end, since its prefix can name another layer', () => {
+    const [partial, whole] = readAll('set_spec', [
+      '{"markdown":"# New","id":"0:5',
+      '{"markdown":"# New","id":"0:50"'
+    ])
+    expect(partial).toBeNull()
+    expect(whole).toEqual({ kind: 'spec', spec: { id: '0:50', markdown: '# New' } })
+    const [placing, placed] = readAll('create_spec', [
+      '{"parent":"1:',
+      '{"parent":"1:2","markdown":"# Ti'
+    ])
+    expect(placing).toBeNull()
+    expect(placed).toEqual({ kind: 'spec', spec: { parent: '1:2', markdown: '# Ti' } })
+    expect(readPreviewInput('{"replace_id":"2:1')).toBeNull()
+  })
+
   it('builds the preview the reader of its tool reads', async () => {
     const { controller, requests } = fixture()
     try {

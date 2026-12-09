@@ -1,5 +1,4 @@
-import type { Page } from '@playwright/test'
-
+import { specDriver } from '#tests/helpers/canvas/spec-driver'
 import { expect, test } from '#tests/helpers/chat/fixture'
 import { documentState, previewKey, setupCanvas } from '#tests/helpers/chat/render-preview'
 import { installRenderStream } from '#tests/helpers/chat/render-stream'
@@ -9,19 +8,16 @@ const markdown =
   '- One\n- Two\n- Three'
 
 /** How many blocks the page's spec draws, or null when the page holds none. */
-function specBlocks(page: Page) {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const spec = store.graph.getChildren(store.state.currentPageId).find((n) => n.type === 'SPEC')
-    return spec ? store.graph.getChildren(spec.id).length : null
-  })
+async function specBlocks(specs: ReturnType<typeof specDriver>) {
+  const [spec] = await specs.specs()
+  return spec ? spec.blocks.length : null
 }
 
 test('draws a new spec as its Markdown streams, then places it once', async ({
   configuredChat: chat
 }) => {
   await setupCanvas(chat.page)
+  const specs = specDriver(() => chat.page)
   const stream = await installRenderStream(chat.page, {
     tool: 'create_spec',
     input: { x: 80, y: 80, width: 420, markdown },
@@ -42,7 +38,7 @@ test('draws a new spec as its Markdown streams, then places it once', async ({
     await stream.evaluate((s) => s.complete())
     await expect(chat.assistantMessage()).toContainText('Rendered.')
     await expect.poll(() => previewKey(chat.page)).toBe('')
-    expect(await specBlocks(chat.page)).toBe(3)
+    expect(await specBlocks(specs)).toBe(3)
   } finally {
     await stream.evaluate((s) => s.dispose())
     await stream.dispose()
@@ -53,6 +49,7 @@ test("draws set_spec's Markdown over the spec it rewrites before it changes", as
   configuredChat: chat
 }) => {
   await setupCanvas(chat.page)
+  const specs = specDriver(() => chat.page)
   // A new spec starts as one heading.
   const specId = await chat.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -73,12 +70,12 @@ test("draws set_spec's Markdown over the spec it rewrites before it changes", as
     await stream.evaluate((s) => s.advance())
     await expect.poll(() => previewKey(chat.page)).not.toBe('')
     expect(await documentState(chat.page)).toEqual({ children: [specId], undo: false })
-    expect(await specBlocks(chat.page)).toBe(1)
+    expect(await specBlocks(specs)).toBe(1)
 
     await stream.evaluate((s) => s.complete())
     await expect(chat.assistantMessage()).toContainText('Rendered.')
     await expect.poll(() => previewKey(chat.page)).toBe('')
-    expect(await specBlocks(chat.page)).toBe(3)
+    expect(await specBlocks(specs)).toBe(3)
   } finally {
     await stream.evaluate((s) => s.dispose())
     await stream.dispose()
