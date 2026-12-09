@@ -385,6 +385,12 @@ export interface EditorEvents extends SceneGraphEvents {
   'page:changed': (pageId: string, previousPageId: string) => void
   /** A page switch finished, its layers loaded, including one to the page already current. */
   'page:shown': (pageId: string) => void
+  /**
+   * A page's layers start loading from the file it was opened from, which may take several
+   * batches; `page:loaded` follows once the load ends, loaded or not.
+   */
+  'page:loading': (pageId: string) => void
+  'page:loaded': (pageId: string) => void
   'guides:changed': (ownerId: string, guides: readonly CanvasGuide[]) => void
   'clipboard:images-missing': (resolution: ClipboardImageResolution) => void
   'font:resolution-changed': (event: FontResolutionEvent, snapshot: FontResolutionSnapshot) => void
