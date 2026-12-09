@@ -30,15 +30,15 @@ Una cornice dentro un’altra cornice, o dentro una sezione che mostra il propri
 Ogni file ha il proprio elenco di stati. Un file nuovo parte con **Ready for dev** e **Completed** di Figma.
 
 1. Senza nulla selezionato, fai clic sul pulsante accanto a **Stati** nel pannello Design. **Modifica stati…** nella sezione Stato di un livello o nel suo menu sulla tela apre la stessa finestra.
-2. Scegli un **Modello**: **Consegna in Figma**, **Semplice** (Draft, In progress, Done) o **Revisione del design** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
-3. Rinomina uno stato, fai clic sul suo punto per cambiarne il colore, trascinalo per riordinarlo o scrivi un nome sotto l’elenco per aggiungerne uno.
+2. Per partire da un elenco già pronto, scegli un **Modello**; sostituisce l’intero elenco: **Consegna in Figma**, **Semplice** (Draft, In progress, Done) o **Revisione del design** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
+3. Rinomina uno stato, fai clic sul suo punto per cambiarne il colore, trascinalo per riordinarlo o scrivi un nome sotto l’elenco e premi Invio per aggiungerne uno.
 4. Fai clic su **Applica**, poi chiudi la finestra.
 
-Prima di applicare, la finestra elenca i livelli il cui stato cambierebbe. Se elimini uno stato usato da alcuni livelli, scegli dove vanno: un altro stato o nessuno. Applicare è un solo passo di annullamento.
+Prima di applicare, la finestra mostra quanti livelli passerebbero da uno stato a un altro. Se elimini uno stato usato da alcuni livelli, scegli dove vanno: un altro stato o nessuno. Applicare è un solo passo di annullamento.
 
 ## Lavorare con i file di Figma
 
-**Ready for dev** e **Completed** si aprono e si salvano come gli stati di Figma, quindi compaiono in Figma e in Dev Mode. La finestra segnala gli stati che Figma mostra in questo modo. Gli altri stati restano nel file per OpenPencil, e uno stato cambiato in Figma prevale quando il file viene riaperto.
+**Ready for dev** e **Completed** si aprono e si salvano come gli stati di Figma, quindi compaiono in Figma e in Dev Mode. Restano di Figma anche se rinominati, quindi **Done** e **Shipped** dei modelli si salvano come Completed; la finestra segnala questi stati. Gli altri stati restano nel file per OpenPencil, e uno stato cambiato in Figma prevale quando il file viene riaperto.
 
 ## Far leggere e impostare gli stati agli agenti
 

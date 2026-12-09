@@ -30,15 +30,15 @@ Un cadre placé dans un autre cadre, ou dans une section qui affiche son propre 
 Chaque fichier garde sa propre liste de statuts. Un nouveau fichier commence avec **Ready for dev** et **Completed**, ceux de Figma.
 
 1. Sans rien sélectionner, cliquez sur le bouton à côté de **Statuts** dans le panneau Design. **Modifier les statuts…** dans la section Statut d’un calque ou dans son menu sur le canevas ouvre la même boîte de dialogue.
-2. Choisissez un **Modèle** : **Transmission Figma**, **Simple** (Draft, In progress, Done) ou **Revue de design** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
-3. Renommez un statut, cliquez sur son point pour changer sa couleur, faites-le glisser pour le déplacer, ou saisissez un nom sous la liste pour en ajouter un.
+2. Pour partir d’une liste toute faite, choisissez un **Modèle** ; il remplace toute la liste : **Transmission Figma**, **Simple** (Draft, In progress, Done) ou **Revue de design** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
+3. Renommez un statut, cliquez sur son point pour changer sa couleur, faites-le glisser pour le déplacer, ou saisissez un nom sous la liste et appuyez sur Entrée pour en ajouter un.
 4. Cliquez sur **Appliquer**, puis fermez la boîte de dialogue.
 
-Avant l’application, la boîte de dialogue liste les calques dont le statut changerait. Si vous supprimez un statut utilisé par des calques, choisissez où ils vont : vers un autre statut ou aucun. L’application tient en une seule étape d’annulation.
+Avant l’application, la boîte de dialogue indique combien de calques passeraient d’un statut à un autre. Si vous supprimez un statut utilisé par des calques, choisissez où ils vont : vers un autre statut ou aucun. L’application tient en une seule étape d’annulation.
 
 ## Travailler avec des fichiers Figma
 
-**Ready for dev** et **Completed** s’ouvrent et s’enregistrent comme les statuts propres à Figma, ils s’affichent donc dans Figma et dans Dev Mode. La boîte de dialogue signale les statuts que Figma affiche ainsi. Les autres statuts restent dans le fichier pour OpenPencil, et un statut modifié dans Figma l’emporte à la réouverture du fichier.
+**Ready for dev** et **Completed** s’ouvrent et s’enregistrent comme les statuts propres à Figma, ils s’affichent donc dans Figma et dans Dev Mode. Ils restent ceux de Figma même renommés : **Done** et **Shipped** des modèles s’enregistrent comme Completed ; la boîte de dialogue signale ces statuts. Les autres statuts restent dans le fichier pour OpenPencil, et un statut modifié dans Figma l’emporte à la réouverture du fichier.
 
 ## Laisser les agents lire et définir les statuts
 

@@ -30,15 +30,15 @@ Ein Rahmen in einem anderen Rahmen oder in einer Sektion mit eigenem Status zeig
 Jede Datei hat ihre eigene Liste von Status. Eine neue Datei beginnt mit Figmas **Ready for dev** und **Completed**.
 
 1. Klick ohne Auswahl im Design-Panel auf die Schaltfläche neben **Status**. **Status bearbeiten…** im Bereich Status einer Ebene oder in ihrem Menü auf der Arbeitsfläche öffnet denselben Dialog.
-2. Wähle eine **Vorlage**: **Figma-Übergabe**, **Einfach** (Draft, In progress, Done) oder **Design-Review** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
-3. Benenne einen Status um, klick auf seinen Punkt, um die Farbe zu ändern, zieh ihn an eine andere Stelle oder gib unter der Liste einen Namen ein, um einen hinzuzufügen.
+2. Willst du mit einer fertigen Liste beginnen, wähle eine **Vorlage**; sie ersetzt die ganze Liste: **Figma-Übergabe**, **Einfach** (Draft, In progress, Done) oder **Design-Review** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
+3. Benenne einen Status um, klick auf seinen Punkt, um die Farbe zu ändern, zieh ihn an eine andere Stelle oder gib unter der Liste einen Namen ein und drück Enter, um einen hinzuzufügen.
 4. Klick auf **Anwenden** und schließ den Dialog.
 
-Vor dem Anwenden listet der Dialog die Ebenen auf, deren Status sich ändern würde. Löschst du einen Status, den Ebenen verwenden, wählst du, wohin sie wechseln: zu einem anderen Status oder zu keinem. Das Anwenden ist ein einziger Rückgängig-Schritt.
+Vor dem Anwenden zeigt der Dialog, wie viele Ebenen von einem Status in einen anderen wechseln würden. Löschst du einen Status, den Ebenen verwenden, wählst du, wohin sie wechseln: zu einem anderen Status oder zu keinem. Das Anwenden ist ein einziger Rückgängig-Schritt.
 
 ## Mit Figma-Dateien arbeiten
 
-**Ready for dev** und **Completed** werden als Figmas eigene Status geöffnet und gespeichert, sodass sie in Figma und im Dev Mode erscheinen. Der Dialog markiert die Status, die Figma so zeigt. Andere Status bleiben für OpenPencil in der Datei, und ein in Figma geänderter Status gewinnt, wenn die Datei wieder geöffnet wird.
+**Ready for dev** und **Completed** werden als Figmas eigene Status geöffnet und gespeichert, sodass sie in Figma und im Dev Mode erscheinen. Sie bleiben auch nach dem Umbenennen Figmas Status, sodass **Done** und **Shipped** aus den Vorlagen als Completed gespeichert werden; der Dialog markiert diese Status. Andere Status bleiben für OpenPencil in der Datei, und ein in Figma geänderter Status gewinnt, wenn die Datei wieder geöffnet wird.
 
 ## Agenten Status lesen und setzen lassen
 

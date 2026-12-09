@@ -30,15 +30,15 @@ Un marco dentro de otro marco, o dentro de una sección que muestra su propio es
 Cada archivo guarda su propia lista de estados. Un archivo nuevo empieza con **Ready for dev** y **Completed** de Figma.
 
 1. Sin nada seleccionado, haz clic en el botón junto a **Estados** en el panel Diseño. **Editar estados…** en la sección Estado de una capa o en su menú del lienzo abre el mismo cuadro de diálogo.
-2. Elige una **Plantilla**: **Entrega en Figma**, **Sencillo** (Draft, In progress, Done) o **Revisión de diseño** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
-3. Cambia el nombre de un estado, haz clic en su punto para cambiar el color, arrástralo para reordenarlo o escribe un nombre bajo la lista para añadir uno.
+2. Para empezar con una lista ya hecha, elige una **Plantilla**; sustituye toda la lista: **Entrega en Figma**, **Sencillo** (Draft, In progress, Done) o **Revisión de diseño** (Draft, In review, Changes requested, Approved, Ready for dev, Shipped).
+3. Cambia el nombre de un estado, haz clic en su punto para cambiar el color, arrástralo para reordenarlo o escribe un nombre bajo la lista y pulsa Intro para añadir uno.
 4. Haz clic en **Aplicar** y cierra el cuadro de diálogo.
 
-Antes de aplicar, el cuadro de diálogo enumera las capas cuyo estado cambiaría. Si eliminas un estado que usan algunas capas, elige adónde van: a otro estado o a ninguno. Aplicar es un solo paso de deshacer.
+Antes de aplicar, el cuadro de diálogo muestra cuántas capas pasarían de un estado a otro. Si eliminas un estado que usan algunas capas, elige adónde van: a otro estado o a ninguno. Aplicar es un solo paso de deshacer.
 
 ## Trabajar con archivos de Figma
 
-**Ready for dev** y **Completed** se abren y se guardan como los estados propios de Figma, así que se ven en Figma y en Dev Mode. El cuadro de diálogo marca los estados que Figma muestra así. Los demás estados se quedan en el archivo para OpenPencil, y un estado cambiado en Figma prevalece cuando el archivo se vuelve a abrir.
+**Ready for dev** y **Completed** se abren y se guardan como los estados propios de Figma, así que se ven en Figma y en Dev Mode. Siguen siendo de Figma aunque les cambies el nombre, así que **Done** y **Shipped** de las plantillas se guardan como Completed; el cuadro de diálogo marca estos estados. Los demás estados se quedan en el archivo para OpenPencil, y un estado cambiado en Figma prevalece cuando el archivo se vuelve a abrir.
 
 ## Dejar que los agentes lean y pongan estados
 
