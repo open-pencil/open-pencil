@@ -1,0 +1,1 @@
+- Opening a large `.fig` no longer stalls the editor afterwards while its Home cover is drawn: the cover is made from the canvas tiles already rendered (#2635).

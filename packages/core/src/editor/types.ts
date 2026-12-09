@@ -56,6 +56,7 @@ export type Tool =
   | 'COMMENT'
   | 'EYEDROPPER'
   | 'SCALE'
+  | 'ZOOM'
 
 /** The gradient whose handles the canvas shows while its paint picker is open. */
 export interface GradientEdit {

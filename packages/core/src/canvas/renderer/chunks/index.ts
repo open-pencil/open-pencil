@@ -44,6 +44,7 @@ export class RenderChunkIndex {
   /** At least the largest backdrop reach of any chunk: it only grows until the index is reset. */
   private maxBackdropReach = 0
   private readonly searchResults = createChunkSearchCache()
+  private paintOrderedSearches = new WeakMap<ChunkSearch, readonly RenderChunk[]>()
 
   static build(
     graph: SceneGraph,
@@ -388,6 +389,7 @@ export class RenderChunkIndex {
       const topIndex = topIndexById.get(chunk.topId)
       if (topIndex !== undefined) chunk.painterOrder = painterOrderOf(topIndex, chunk.localOrder)
     }
+    this.paintOrderedSearches = new WeakMap()
   }
 
   /** The world bounds all chunks lie in, or null for an empty page. */
@@ -426,6 +428,16 @@ export class RenderChunkIndex {
     const found = { chunks, backdropReach }
     this.searchResults.set(id, found)
     return found
+  }
+
+  inPaintOrder(search: ChunkSearch): readonly RenderChunk[] {
+    const remembered = this.paintOrderedSearches.get(search)
+    if (remembered) {
+      return remembered
+    }
+    const ordered = [...search.chunks].sort(byPainterOrder)
+    this.paintOrderedSearches.set(search, ordered)
+    return ordered
   }
 
   /** The chunks whose glass or background blur reads some of `bounds` from the canvas. */
