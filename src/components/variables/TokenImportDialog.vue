@@ -163,12 +163,14 @@ function issueText(issue: DesignTokenReadIssue): string {
   if (issue.kind === 'invalid-file') return variables.value.importInvalidFile({ file: issue.file })
   if (issue.kind === 'unread-key')
     return variables.value.importUnreadKey({ file: issue.file, key: issue.key })
+  if (issue.kind === 'duplicate-key')
+    return variables.value.importDuplicateKey({ file: issue.file, key: issue.key })
   return variables.value.importMissingFile({ file: issue.file, from: issue.from })
 }
 
 /** An issue's key in the list: the file, and the key it names. */
 function issueKey(issue: DesignTokenReadIssue): string {
-  return `${issue.kind}:${issue.file}:${issue.kind === 'unread-key' ? issue.key : ''}`
+  return `${issue.kind}:${issue.file}:${'key' in issue ? issue.key : ''}`
 }
 
 const changes = computed(() =>

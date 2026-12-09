@@ -137,6 +137,51 @@ describe('writing a DESIGN.md', () => {
   })
 })
 
+describe('what a DESIGN.md has no place for', () => {
+  test('spacing holds plain counts, not booleans or percents', async () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Layout')
+    graph.createVariable('spacing/columns', 'FLOAT', collection.id, 12).unit = 'none'
+    graph.createVariable('spacing/enabled', 'BOOLEAN', collection.id, true)
+    graph.createVariable('spacing/share', 'FLOAT', collection.id, 50).unit = '%'
+    const { markdown, issues } = await writeDesignMarkdown(graph)
+    expect(frontMatter(markdown).spacing).toEqual({ columns: 12 })
+    expect(issues.map((issue) => issue.name).sort()).toEqual(['spacing/enabled', 'spacing/share'])
+  })
+
+  test('a token that is also a group is reported, not written over', async () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Colors')
+    graph.createVariable('brand', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+    graph.createVariable('brand/light', 'COLOR', collection.id, { r: 1, g: 0.5, b: 0.5, a: 1 })
+    const { markdown, issues } = await writeDesignMarkdown(graph)
+    expect(frontMatter(markdown).colors).toEqual({ brand: { light: '#FF8080' } })
+    expect(issues.map((issue) => issue.name)).toEqual(['brand'])
+  })
+
+  test('a reference names the token of its own collection', async () => {
+    const graph = new SceneGraph()
+    const colors = graph.createCollection('Colors')
+    const primary = graph.createVariable('Primary', 'COLOR', colors.id, { r: 0, g: 0, b: 0, a: 1 })
+    graph.createVariable('Ink', 'COLOR', colors.id, { aliasId: primary.id })
+    const sizes = graph.createCollection('Sizes')
+    graph.createVariable('Primary', 'FLOAT', sizes.id, 8)
+    const { markdown, issues } = await writeDesignMarkdown(graph)
+    expect(frontMatter(markdown)).toMatchObject({
+      colors: { Primary: '#000000', Ink: '{colors.Primary}' },
+      spacing: { Primary: '8px' }
+    })
+    expect(issues).toEqual([])
+  })
+
+  test('the other keys of a yaml block whose tokens move up go into the front matter', async () => {
+    const markdown = '# Brand\n\n```yaml\ncolors:\n  a: "#000000"\ncomponents:\n  card: {}\n```\n'
+    const written = await writeDesignMarkdown(new SceneGraph(), { markdown })
+    expect(frontMatter(written.markdown).components).toEqual({ card: {} })
+    expect(written.markdown).not.toContain('```yaml')
+  })
+})
+
 describe('the DESIGN.md format', () => {
   const io = new IORegistry(BUILTIN_IO_FORMATS)
 

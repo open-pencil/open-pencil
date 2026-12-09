@@ -127,6 +127,7 @@
   "importInvalidFile": "{file} はデザイントークンのファイルではありません",
   "importMissingFile": "{from} が参照する {file} が選ばれていません",
   "importUnreadKey": "{file}: {key} に対応する変数やスタイルがないため、インポートされませんでした",
+  "importDuplicateKey": "{file}: {key} が複数回あるため、最初のものだけをインポートしました",
   "importNothing": "これらのファイルにデザイントークンはありません。",
   "importAction": "読み込む",
   "formula": "数式",

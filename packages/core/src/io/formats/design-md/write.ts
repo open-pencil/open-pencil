@@ -54,7 +54,10 @@ export interface DesignMarkdownExport {
   issues: DesignMarkdownIssue[]
 }
 
-const modeExtensionSchema = v.object({ default: v.optional(v.boolean()) })
+const modeExtensionSchema = v.object({
+  default: v.optional(v.boolean()),
+  collection: v.optional(v.string())
+})
 const ownFieldsSchema = v.object({
   scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
   unit: v.optional(v.picklist(TOKEN_UNITS))
@@ -65,6 +68,7 @@ const dimensionSchema = v.object({ value: v.number(), unit: v.string() })
 interface Placed {
   path: string[]
   token: ReadToken
+  entry: ExportedToken
 }
 
 /** OpenPencil's own fields of a token: the scopes and unit of the variable it came from. */
@@ -132,9 +136,14 @@ function sectionOf(token: ReadToken): DesignSection | undefined {
         ? 'rounded'
         : 'spacing'
     }
-    // A plain number has a place only in spacing, as a count or a ratio, such as a column count.
-    case 'number':
-      return token.path[0] === 'spacing' ? 'spacing' : undefined
+    // A plain number has a place only in spacing, as a count or a ratio, such as a column count:
+    // not a boolean, which DTCG writes as a number, nor a number with a unit, such as a percent.
+    case 'number': {
+      const counts =
+        token.extensions['com.figma.type'] !== 'boolean' &&
+        (ownFields(token).unit ?? 'none') === 'none'
+      return token.path[0] === 'spacing' && counts ? 'spacing' : undefined
+    }
     default:
       return undefined
   }
@@ -154,14 +163,48 @@ function designPath(section: DesignSection, token: ReadToken): string[] {
   return [section, ...rest, token.type === 'cubicBezier' ? 'timingFunction' : 'duration']
 }
 
+/** A token of a DTCG export, with the collection it came from; none for a style. */
+interface ExportedToken {
+  token: ReadToken
+  collection: string | undefined
+}
+
 /** The default mode file of each collection, and the styles file, from a DTCG export. */
-function defaultModeTokens(files: ReturnType<typeof exportDesignTokens>['files']) {
+function defaultModeTokens(files: ReturnType<typeof exportDesignTokens>['files']): ExportedToken[] {
   return files.flatMap((file) => {
-    if (file.path === STYLES_FILE) return documentTokens(file.content)
+    if (file.path === STYLES_FILE)
+      return documentTokens(file.content).map((token) => ({ token, collection: undefined }))
     const extensions = isPlainObject(file.content.$extensions) ? file.content.$extensions : {}
     const mode = v.safeParse(modeExtensionSchema, extensions[OPENPENCIL_EXTENSION])
-    return mode.success && mode.output.default ? documentTokens(file.content) : []
+    if (!mode.success || !mode.output.default) return []
+    const collection = mode.output.collection
+    return documentTokens(file.content).map((token) => ({ token, collection }))
   })
+}
+
+/** A token's key among every collection's: its collection and its path. */
+function tokenKey(collection: string | undefined, path: readonly string[]): string {
+  return `${collection ?? ''}\u0000${path.join('.')}`
+}
+
+const figmaAliasSchema = v.object({ targetVariableSetName: v.optional(v.string()) })
+
+/**
+ * The tokens a reference may name, in order: one in the referring token's own collection, then
+ * one in the collection Figma's alias data names, then any one other collection holds alone.
+ */
+function referenceKeys(
+  entry: ExportedToken,
+  path: readonly string[],
+  collectionsOf: ReadonlyMap<string, ReadonlyArray<string | undefined>>
+): string[] {
+  const alias = v.safeParse(figmaAliasSchema, entry.token.extensions['com.figma.aliasData'])
+  const holders = collectionsOf.get(path.join('.')) ?? []
+  const named = alias.success ? alias.output.targetVariableSetName : undefined
+  const keys = [tokenKey(entry.collection, path)]
+  if (named) keys.push(tokenKey(named, path))
+  if (holders.length === 1) keys.push(tokenKey(holders[0], path))
+  return keys
 }
 
 /**
@@ -181,22 +224,41 @@ export function designMarkdownTokens(graph: SceneGraph): {
     name: 'style' in issue ? issue.style : issue.token,
     message: designTokenIssueMessage(issue)
   }))
-  const tokens = defaultModeTokens(exported.files)
-  const byPath = new Map(tokens.map((token) => [token.path.join('.'), token]))
+  const entries = defaultModeTokens(exported.files)
+  const byKey = new Map(
+    entries.map((entry) => [tokenKey(entry.collection, entry.token.path), entry])
+  )
+  const collectionsOf = new Map<string, Array<string | undefined>>()
+  for (const { token, collection } of entries) {
+    const path = token.path.join('.')
+    collectionsOf.set(path, [...(collectionsOf.get(path) ?? []), collection])
+  }
+  const sectioned = entries.flatMap((entry) => {
+    const section = sectionOf(entry.token)
+    if (section) return [{ entry, path: designPath(section, entry.token) }]
+    const { name, type } = entry.token
+    issues.push({ name, message: `${name}: DESIGN.md has no place for a ${type ?? 'token'}` })
+    return []
+  })
+  // DESIGN.md has no token that is also a group, and one path holds one token.
+  const groups = new Set(
+    sectioned.flatMap(({ path }) =>
+      path.slice(1, -1).map((_, end) => path.slice(0, end + 2).join('.'))
+    )
+  )
   const placed: Placed[] = []
   const placedPaths = new Map<string, string[]>()
-  for (const token of tokens) {
-    const section = sectionOf(token)
-    if (!section) {
-      issues.push({
-        name: token.name,
-        message: `${token.name}: DESIGN.md has no place for a ${token.type ?? 'token'}`
-      })
+  const taken = new Set<string>()
+  for (const { entry, path } of sectioned) {
+    const { name } = entry.token
+    const at = path.join('.')
+    if (groups.has(at) || taken.has(at)) {
+      issues.push({ name, message: `${name}: another token is written at ${at} in DESIGN.md` })
       continue
     }
-    const path = designPath(section, token)
-    placed.push({ path, token })
-    placedPaths.set(token.path.join('.'), path)
+    taken.add(at)
+    placed.push({ path, token: entry.token, entry })
+    placedPaths.set(tokenKey(entry.collection, entry.token.path), path)
   }
   for (const collection of graph.getLiveCollections())
     if (collection.modes.length > 1)
@@ -210,17 +272,19 @@ export function designMarkdownTokens(graph: SceneGraph): {
   const written = (
     value: unknown,
     type: string | undefined,
-    seen = new Set<string>(),
-    token?: ReadToken
+    from: ExportedToken,
+    seen = new Set<string>()
   ): unknown => {
+    const token = from.token
     const reference = referencePath(value)
     if (reference) {
-      const key = reference.join('.')
-      const target = placedPaths.get(key)
+      const keys = referenceKeys(from, reference, collectionsOf)
+      const target = keys.map((key) => placedPaths.get(key)).find(Boolean)
       if (target) return `{${target.join('.')}}`
-      const token = byPath.get(key)
-      if (!token || seen.has(key)) return value
-      return written(token.value, token.type, new Set(seen).add(key), token)
+      const key = keys.find((candidate) => byKey.has(candidate))
+      const next = key ? byKey.get(key) : undefined
+      if (!key || !next || seen.has(key)) return value
+      return written(next.token.value, next.token.type, next, new Set(seen).add(key))
     }
     switch (type) {
       case 'color':
@@ -234,12 +298,12 @@ export function designMarkdownTokens(graph: SceneGraph): {
       case 'typography': {
         if (!isPlainObject(value)) return value
         const fields: Record<string, unknown> = {
-          fontFamily: written(value.fontFamily, 'fontFamily', seen),
-          fontSize: written(value.fontSize, 'dimension', seen),
-          fontWeight: written(value.fontWeight, 'fontWeight', seen),
-          lineHeight: written(value.lineHeight, 'number', seen),
+          fontFamily: written(value.fontFamily, 'fontFamily', from, seen),
+          fontSize: written(value.fontSize, 'dimension', from, seen),
+          fontWeight: written(value.fontWeight, 'fontWeight', from, seen),
+          lineHeight: written(value.lineHeight, 'number', from, seen),
           letterSpacing:
-            percentLetterSpacing(token) ?? written(value.letterSpacing, 'dimension', seen)
+            percentLetterSpacing(token) ?? written(value.letterSpacing, 'dimension', from, seen)
         }
         return Object.fromEntries(Object.entries(fields).filter(([, field]) => field !== undefined))
       }
@@ -249,9 +313,9 @@ export function designMarkdownTokens(graph: SceneGraph): {
   }
 
   const tree = tokenTree(
-    placed.map(({ path, token }) => ({
+    placed.map(({ path, token, entry }) => ({
       path,
-      token: written(token.value, token.type, new Set(), token)
+      token: written(token.value, token.type, entry)
     }))
   )
   const sections: Partial<Record<DesignSection, Record<string, unknown>>> = {}
@@ -266,12 +330,38 @@ export function designMarkdownTokens(graph: SceneGraph): {
 const LEADING_KEYS = ['version', 'name', 'description'] as const
 
 /** Whether a block is a `yaml` code block that holds token sections. */
-function holdsTokens({ kind, node }: ParsedSpecBlock): boolean {
-  if (kind !== 'code' || !node) return false
-  const { language } = node[1]
-  if (language !== 'yaml' && language !== 'yml') return false
-  const data = readYAML(codeText(node))
+function holdsTokens(block: ParsedSpecBlock): boolean {
+  const data = blockYAML(block)
   return DESIGN_MD_SECTIONS.some((section) => data !== null && Object.hasOwn(data, section))
+}
+
+/** What a `yaml` code block holds, or null for any other block. */
+function blockYAML({ kind, node }: ParsedSpecBlock): Record<string, unknown> | null {
+  if (kind !== 'code' || !node) return null
+  const { language } = node[1]
+  return language === 'yaml' || language === 'yml' ? readYAML(codeText(node)) : null
+}
+
+/**
+ * Front matter `given` with the keys of the body's token-holding `yaml` blocks it does not have,
+ * as one DESIGN.md takes them: those blocks go when their tokens move into the front matter, and
+ * their other keys, such as `components`, go with them, not away.
+ */
+export function withBlockKeys(
+  given: Record<string, unknown>,
+  blocks: readonly ParsedSpecBlock[]
+): Record<string, unknown> {
+  const merged = { ...given }
+  for (const block of blocks.filter(holdsTokens))
+    for (const [key, value] of Object.entries(blockYAML(block) ?? {}))
+      if (!Object.hasOwn(merged, key))
+        Object.defineProperty(merged, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        })
+  return merged
 }
 
 /**
@@ -286,7 +376,9 @@ export async function writeDesignMarkdown(
 ): Promise<DesignMarkdownExport> {
   const { sections, tokenCount, issues } = designMarkdownTokens(graph)
   const { data, content } = parseFrontmatter(options.markdown ?? '')
-  const given: Record<string, unknown> = isPlainObject(data) ? data : {}
+  // Blocks are kept as written; only those holding tokens, now in the front matter, go.
+  const blocks = await parseSpecBlocks(content)
+  const given = withBlockKeys(isPlainObject(data) ? data : {}, blocks)
   const name = options.name ?? (typeof given.name === 'string' ? given.name : undefined)
   const leading: Record<string, unknown> = { version: given.version ?? DESIGN_MD_VERSION }
   if (name) leading.name = name
@@ -294,8 +386,6 @@ export async function writeDesignMarkdown(
   // Keys that are not tokens, such as `components`, follow the tokens as the file had them.
   const kept = omit(given, [...LEADING_KEYS, ...DESIGN_MD_SECTIONS])
   const frontmatter = { ...leading, ...sections, ...kept }
-  // Blocks are kept as written; only those holding tokens, now in the front matter, go.
-  const blocks = await parseSpecBlocks(content)
   const body = joinSpecBlocks(blocks.filter((block) => !holdsTokens(block))).trim()
   // Comark fences front matter only above a body, so a file of tokens alone gets a title.
   const markdown = renderFrontmatter(frontmatter, body || `# ${name ?? 'Design system'}`)

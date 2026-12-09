@@ -82,10 +82,28 @@ function definitionLines(found: (lines: [number, number][]) => void): MarkdownEx
   }
 }
 
+/**
+ * Comark's front matter reader, except that front matter whose YAML does not read stays in the
+ * Markdown, read as the blocks it is written as, so a file with a typo in it still opens.
+ */
+function readableFrontmatter(): ComarkPlugin {
+  const plugin = frontmatter()
+  return {
+    ...plugin,
+    pre: (state) => {
+      try {
+        return plugin.pre?.(state)
+      } catch {
+        return undefined
+      }
+    }
+  }
+}
+
 /** A parser of the Markdown a spec is written in. */
 function parser(hooks: ParseHooks = {}) {
   // Front matter is Comark's to read: it is no block, so a `---` fence does not read as a rule.
-  const plugins: ComarkPlugin[] = [frontmatter(), components(), attributes(), taskList()]
+  const plugins: ComarkPlugin[] = [readableFrontmatter(), components(), attributes(), taskList()]
   const { tokens, definitions, body } = hooks
   if (body) plugins.push({ name: 'open-pencil-spec-body', pre: (state) => body(state.markdown) })
   if (tokens)
@@ -219,15 +237,20 @@ export async function specBlockLines(markdown: string): Promise<SpecBlockLines[]
 export async function blockDefinitions(source: string): Promise<{ before: string; after: string }> {
   let ranges: [number, number][] = []
   let tokens: BlockToken[] = []
+  let body = source
   await parser({
     tokens: (captured) => {
       tokens = captured
     },
     definitions: (found) => {
       ranges = found
+    },
+    body: (rest) => {
+      body = rest
     }
   })(source)
-  const lines = source.split('\n')
+  // Comark's lines count from after any front matter.
+  const lines = body.split('\n')
   const start = tokens.find((token) => token.level === 0 && token.map)?.map?.[0] ?? lines.length
   const written = (from: [number, number][]) =>
     from.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
@@ -240,12 +263,17 @@ export async function blockDefinitions(source: string): Promise<{ before: string
 /** The link reference definitions Markdown holds, as written, a line each. */
 export async function markdownDefinitions(markdown: string): Promise<string> {
   let ranges: [number, number][] = []
+  let body = markdown
   await parser({
     definitions: (found) => {
       ranges = found
+    },
+    body: (rest) => {
+      body = rest
     }
   })(markdown)
-  const lines = markdown.split('\n')
+  // Comark's lines count from after any front matter.
+  const lines = body.split('\n')
   return ranges.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
 }
 

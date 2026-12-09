@@ -53,10 +53,11 @@ export default defineCommand({
         await writeFile(path, `${JSON.stringify(file.content, null, 2)}\n`)
       }
       console.error(`Wrote ${data.files.length} files to ${args.out}`)
-    } else if (data.tokenCount === 0) {
+    } else if (data.tokenCount === 0 && args.format !== 'design-md') {
       console.error('No variables found.')
       return
     } else {
+      // A DESIGN.md of no tokens is still a DESIGN.md: its front matter and title.
       // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
       process.stdout.write(data.output)
     }

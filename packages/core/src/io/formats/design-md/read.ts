@@ -2,22 +2,18 @@ import { parseFrontmatter, parseMarkdown } from 'comark'
 import { isPlainObject } from 'es-toolkit/predicate'
 
 import type { VariableScope } from '@open-pencil/scene-graph'
-import { parseCSSEasing, parseCSSTime } from '@open-pencil/scene-graph/css'
+import { dimension, parseCSSEasing, parseCSSTime } from '@open-pencil/scene-graph/css'
 import { easingBezier } from '@open-pencil/scene-graph/variables'
 
 import { referencePath } from '#core/io/formats/design-tokens/decode'
-import { fileSegment } from '#core/io/formats/design-tokens/paths'
+import { fileSegment, tokenTree } from '#core/io/formats/design-tokens/paths'
 import {
   readDesignTokens,
   type DesignTokenBundle,
   type DesignTokenReadIssue,
   type DesignTokenSourceFile
 } from '#core/io/formats/design-tokens/read'
-import {
-  OPENPENCIL_EXTENSION,
-  type DesignTokenFile,
-  type DesignTokenGroup
-} from '#core/io/formats/design-tokens/types'
+import { OPENPENCIL_EXTENSION, type DesignTokenFile } from '#core/io/formats/design-tokens/types'
 import { codeText } from '#core/text/markdown/read'
 import { isMarkdownElement } from '#core/text/markdown/tree'
 
@@ -70,8 +66,14 @@ async function designYAML(
   const merged: Record<string, unknown> = {}
   for (const source of sources) {
     for (const [key, value] of Object.entries(source ?? {})) {
-      if (Object.hasOwn(merged, key)) issues.push({ kind: 'unread-key', file, key })
-      else merged[key] = value
+      if (Object.hasOwn(merged, key)) issues.push({ kind: 'duplicate-key', file, key })
+      else
+        Object.defineProperty(merged, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        })
     }
   }
   return merged
@@ -79,36 +81,61 @@ async function designYAML(
 
 type Emit = (path: readonly string[], token: Record<string, unknown>) => void
 
-/** Leaves of a group, nested groups walked; `isLeaf` says which objects are values, not groups. */
+/** The most tokens a DESIGN.md is read for: YAML aliases can expand a short file without bound. */
+const MAX_TOKENS = 100_000
+
+/** Thrown for YAML that refers to a group inside itself, or expands past `MAX_TOKENS`. */
+class UnreadableTokensError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UnreadableTokensError'
+  }
+}
+
+/** How far a walk has gone: the groups it is inside, and the tokens it may still visit. */
+interface Walk {
+  ancestors: Set<object>
+  left: { tokens: number }
+}
+
+/**
+ * Leaves of a group, nested groups walked; `isLeaf` says which objects are values, not groups. A
+ * group inside itself, which YAML aliases can make, or more than `MAX_TOKENS` leaves, stops it.
+ */
 function walk(
   group: unknown,
   path: readonly string[],
   isLeaf: (value: unknown) => boolean,
-  visit: (path: readonly string[], value: unknown) => void
+  visit: (path: readonly string[], value: unknown) => void,
+  state: Walk = { ancestors: new Set(), left: { tokens: MAX_TOKENS } }
 ): void {
   if (!isPlainObject(group)) return
+  if (state.ancestors.has(group)) throw new UnreadableTokensError('A token group contains itself')
+  state.ancestors.add(group)
   for (const [key, value] of Object.entries(group)) {
     const at = [...path, key]
-    if (isLeaf(value) || !isPlainObject(value)) visit(at, value)
-    else walk(value, at, isLeaf, visit)
+    if (isLeaf(value) || !isPlainObject(value)) {
+      if (--state.left.tokens < 0) throw new UnreadableTokensError('Too many tokens')
+      visit(at, value)
+    } else walk(value, at, isLeaf, visit, state)
   }
+  state.ancestors.delete(group)
+}
+
+/** A CSS length in `em`, as its number; null for anything else, or a number that does not read. */
+function emValue(value: unknown): number | null {
+  const parsed = typeof value === 'string' ? dimension(value.trim()) : null
+  return parsed?.unit === 'em' ? parsed.number : null
 }
 
 /**
  * A DESIGN.md dimension as DTCG writes it: a bare number is pixels, and `em` outside typography
  * is relative to the root, as `rem` is; anything else, a reference included, is left as written.
  */
-function dimension(value: unknown): unknown {
+function dimensionToken(value: unknown): unknown {
   if (typeof value === 'number') return { value, unit: 'px' }
-  if (typeof value !== 'string') return value
-  const em = /^\s*(-?[\d.]+)em\s*$/i.exec(value)
-  return em ? { value: Number(em[1]), unit: 'rem' } : value
-}
-
-/** A length written in `em` of the font size, as a number. */
-function emValue(value: unknown): number | null {
-  const em = typeof value === 'string' ? /^\s*(-?[\d.]+)em\s*$/i.exec(value) : null
-  return em ? Number(em[1]) : null
+  const em = emValue(value)
+  return em === null ? value : { value: em, unit: 'rem' }
 }
 
 /** A `{path}` reference, kept as written, since DTCG writes references the same way. */
@@ -129,15 +156,17 @@ function typographyToken(
   const lineHeight =
     typeof value.lineHeight === 'number'
       ? value.lineHeight
-      : (emValue(value.lineHeight) ?? dimension(value.lineHeight))
+      : (emValue(value.lineHeight) ?? dimensionToken(value.lineHeight))
   const fields = {
     fontFamily: value.fontFamily,
-    fontSize: dimension(value.fontSize),
+    fontSize: dimensionToken(value.fontSize),
     fontWeight: value.fontWeight,
     lineHeight,
     // Letter spacing in em stays as written: a share of the font size, kept as a percent.
     letterSpacing:
-      emValue(value.letterSpacing) === null ? dimension(value.letterSpacing) : value.letterSpacing
+      emValue(value.letterSpacing) === null
+        ? dimensionToken(value.letterSpacing)
+        : value.letterSpacing
   }
   return {
     $type: 'typography',
@@ -199,7 +228,7 @@ function sectionTokens(
               }
             : {
                 $type: 'dimension',
-                $value: dimension(value),
+                $value: dimensionToken(value),
                 $extensions: { [OPENPENCIL_EXTENSION]: { scopes } }
               }
         )
@@ -225,18 +254,6 @@ function sectionTokens(
     })
 }
 
-/** Nests a token at its path in a DTCG document. */
-function place(tree: DesignTokenGroup, path: readonly string[], token: unknown): void {
-  let group = tree
-  for (const segment of path.slice(0, -1)) {
-    const next = group[segment]
-    const child: DesignTokenGroup = isPlainObject(next) ? next : {}
-    group[segment] = child
-    group = child
-  }
-  group[path.at(-1) ?? 'token'] = token
-}
-
 /**
  * The tokens of a DESIGN.md as one DTCG document: colors, rounded and spacing lengths, typography,
  * and motion, at the paths their `{section.token}` references name, in a collection named after
@@ -256,19 +273,25 @@ export async function readDesignMarkdown(
   }
   if (!data) return { name: undefined, tokens: null, issues: [{ kind: 'invalid-file', file }] }
   const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : undefined
-  const tree: DesignTokenGroup = {}
-  const emit: Emit = (path, token) => place(tree, path, token)
-  for (const [key, value] of Object.entries(data)) {
-    if (META_KEYS.has(key)) continue
-    const section = DESIGN_MD_SECTIONS.find((candidate) => candidate === key)
-    if (section) sectionTokens(section, value, emit, file, issues)
-    else issues.push({ kind: 'unread-key', file, key })
+  const emitted: Array<{ path: readonly string[]; token: unknown }> = []
+  const emit: Emit = (path, token) => emitted.push({ path, token })
+  try {
+    for (const [key, value] of Object.entries(data)) {
+      if (META_KEYS.has(key)) continue
+      const section = DESIGN_MD_SECTIONS.find((candidate) => candidate === key)
+      if (section) sectionTokens(section, value, emit, file, issues)
+      else issues.push({ kind: 'unread-key', file, key })
+    }
+  } catch (error) {
+    if (!(error instanceof UnreadableTokensError)) throw error
+    return { name, tokens: null, issues: [{ kind: 'invalid-file', file }] }
   }
   const collection = name ?? UNNAMED_COLLECTION
   const tokens: DesignTokenFile = {
-    path: `${fileSegment(collection)}/${DESIGN_MD_MODE}.tokens.json`,
+    // Under the file's own folder, so two DESIGN.md files of one name never replace each other.
+    path: `${fileSegment(file)}/${fileSegment(collection)}/${DESIGN_MD_MODE}.tokens.json`,
     content: {
-      ...tree,
+      ...tokenTree(emitted),
       $extensions: {
         [OPENPENCIL_EXTENSION]: { collection, mode: DESIGN_MD_MODE, default: true }
       }

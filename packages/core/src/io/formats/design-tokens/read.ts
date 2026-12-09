@@ -43,6 +43,8 @@ export type DesignTokenReadIssue =
   | { kind: 'missing-file'; file: string; from: string }
   /** A DESIGN.md key that has no token, such as `components`, by its dotted path. */
   | { kind: 'unread-key'; file: string; key: string }
+  /** A DESIGN.md key given again in a later YAML block, which only its first gives. */
+  | { kind: 'duplicate-key'; file: string; key: string }
 
 /** What a set of token files holds: collections of modes, and composite tokens for styles. */
 export interface DesignTokenBundle {

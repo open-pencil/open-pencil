@@ -82,6 +82,25 @@ describe('readDesignTokenImport', () => {
     expect(bundle.collections.map((collection) => collection.name)).toEqual(['Heritage'])
   })
 
+  test('a DESIGN.md inside a picked folder is read with the folder’s token files', async () => {
+    const bundle = await readDesignTokenImport([
+      pickedFile(
+        'DESIGN.md',
+        '---\nname: Heritage\ncolors:\n  a: "#000000"\n---\n',
+        'tokens/DESIGN.md'
+      ),
+      pickedFile(
+        'Mode 1.tokens.json',
+        JSON.stringify(primitiveMode),
+        'tokens/Primitive/Mode 1.tokens.json'
+      )
+    ])
+    expect(bundle.collections.map((collection) => collection.name).sort()).toEqual([
+      'Heritage',
+      'Primitive'
+    ])
+  })
+
   test('Markdown inside a picked folder is left out, as it is likely a README', async () => {
     const bundle = await readDesignTokenImport([
       pickedFile(

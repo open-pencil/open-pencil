@@ -94,7 +94,7 @@ describe('reading a DESIGN.md', () => {
     const { bundle } = await imported(
       '---\ncolors:\n  primary: "#000000"\n---\n\n```yaml\ncolors:\n  primary: "#ffffff"\n```\n'
     )
-    expect(bundle.issues).toEqual([{ kind: 'unread-key', file: 'DESIGN.md', key: 'colors' }])
+    expect(bundle.issues).toEqual([{ kind: 'duplicate-key', file: 'DESIGN.md', key: 'colors' }])
     expect(bundle.collections[0].modes[0].tokens[0].value).toBe('#000000')
   })
 
@@ -116,5 +116,46 @@ describe('reading a DESIGN.md', () => {
       'Brand',
       'Heritage'
     ])
+  })
+
+  test('YAML whose groups contain themselves, or expand without bound, is refused', async () => {
+    const cyclic = await readTokenSources([
+      { path: 'DESIGN.md', text: '---\ncolors: &c\n  self: *c\n---\n' }
+    ])
+    expect(cyclic.issues).toEqual([{ kind: 'invalid-file', file: 'DESIGN.md' }])
+    const anchors = ['  a0: &a0 { x: "#000000", y: "#000000" }']
+    for (let level = 1; level <= 25; level++)
+      anchors.push(`  a${level}: &a${level} { left: *a${level - 1}, right: *a${level - 1} }`)
+    const bomb = await readTokenSources([
+      { path: 'DESIGN.md', text: `---\ncolors:\n${anchors.join('\n')}\n---\n` }
+    ])
+    expect(bomb.issues).toEqual([{ kind: 'invalid-file', file: 'DESIGN.md' }])
+  })
+
+  test('a malformed em length is not read as a number', async () => {
+    const { style } = await imported(
+      '---\ntypography:\n  body:\n    fontFamily: Inter\n    fontSize: 16px\n    lineHeight: 1..2em\n---\n'
+    )
+    // It does not read, so the style keeps an automatic line height.
+    expect(style('typography/body')?.lineHeight).toBeNull()
+  })
+
+  test('a token named __proto__ is a token like any other', async () => {
+    const { bundle } = await imported('---\ncolors:\n  __proto__:\n    toString: "#ffffff"\n---\n')
+    expect({}.toString).toBe(Object.prototype.toString)
+    expect(bundle.collections[0]?.modes[0]?.tokens.map((token) => token.name)).toEqual([
+      'colors/__proto__/toString'
+    ])
+  })
+
+  test('two DESIGN.md files of one name both import', async () => {
+    const bundle = await readTokenSources([
+      { path: 'a/DESIGN.md', text: '---\ncolors:\n  a: "#000000"\n---\n' },
+      { path: 'b/DESIGN.md', text: '---\ncolors:\n  b: "#ffffff"\n---\n' }
+    ])
+    const names = bundle.collections.flatMap((collection) =>
+      collection.modes.flatMap((mode) => mode.tokens.map((token) => token.name))
+    )
+    expect(names.sort()).toEqual(['colors/a', 'colors/b'])
   })
 })

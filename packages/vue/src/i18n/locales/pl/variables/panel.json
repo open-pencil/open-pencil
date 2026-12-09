@@ -127,6 +127,7 @@
   "importInvalidFile": "{file} nie jest plikiem tokenów projektowych",
   "importMissingFile": "Nie wybrano pliku {file}, do którego odwołuje się {from}",
   "importUnreadKey": "{file}: {key} nie ma zmiennej ani stylu, więc nie został zaimportowany",
+  "importDuplicateKey": "{file}: {key} występuje więcej niż raz, więc zaimportowano tylko pierwsze wystąpienie",
   "importNothing": "Te pliki nie zawierają tokenów projektowych.",
   "importAction": "Importuj",
   "formula": "Formuła",

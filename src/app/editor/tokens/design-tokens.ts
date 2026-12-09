@@ -89,8 +89,12 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
       })
       for (const [name, bytes] of Object.entries(archive))
         sources.push({ path: name, text: strFromU8(bytes) })
-    } else if (/\.(md|markdown)$/i.test(file.name) && !file.webkitRelativePath) {
-      // Markdown picked on its own is a DESIGN.md; in a folder it is likely a README.
+    } else if (
+      isDesignMarkdownFileName(file.name) ||
+      (/\.(md|markdown)$/i.test(file.name) && !file.webkitRelativePath)
+    ) {
+      // Markdown picked on its own is a DESIGN.md, and so is one named so in a folder; other
+      // Markdown in a folder is likely a README.
       sources.push({ path, text: await file.text() })
     } else if (isTokenFile(insidePickedFolder(file))) {
       sources.push({ path, text: await file.text() })

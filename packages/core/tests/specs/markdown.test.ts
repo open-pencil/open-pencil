@@ -15,7 +15,7 @@ import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
 
-import { blockMarkdown, parseSpecBlock } from '#core/specs/parse'
+import { blockMarkdown, markdownDefinitions, parseSpecBlock } from '#core/specs/parse'
 import { codeBlock, textBlock } from '#core/specs/text'
 import { codeText } from '#core/text/markdown/read'
 
@@ -207,6 +207,18 @@ describe('a spec draws its Markdown as one layer per block', () => {
       { firstLine: 5, lastLine: 6 },
       { firstLine: 8, lastLine: 8 }
     ])
+  })
+
+  test('front matter whose YAML does not read is read as Markdown, and the spec opens', async () => {
+    const { graph, node } = await spec('---\nname: [\n---\n\n# Body\n')
+    // Its fences read as Markdown reads them: a rule, and a heading underlined by the second.
+    expect(kinds(graph, node).map(([, kind]) => kind)).toEqual(['rule', 'heading', 'heading'])
+  })
+
+  test('a link definition after front matter is found where it is written', async () => {
+    expect(await markdownDefinitions('---\nname: X\n---\n\n[link][d]\n\n[d]: /docs\n')).toBe(
+      '[d]: /docs'
+    )
   })
 
   test('Markdown of no block, such as a lone link definition, is kept', async () => {
