@@ -244,12 +244,13 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const written = writtenSoFar(attribute)
     if (written === null) return null
     if ('closed' in written) {
-      // A finished value streams no more; the tag waits unless it is what ends the source.
-      if (opening.to !== source.length) return null
+      // A finished value streams no more; the tag waits unless it is what ends the source, but
+      // for the / of its /> that recovery leaves outside it.
+      if (!/^\s*\/?$/.test(source.slice(opening.to))) return null
       const props = attributes(opening)
-      return props && typeof props[prop] === 'string'
-        ? { type, props, children: [], sourceStart: node.from, streaming: prop }
-        : null
+      if (!props || typeof props[prop] !== 'string') return null
+      streamedFrom = opening.to
+      return { type, props, children: [], sourceStart: node.from, streaming: prop }
     }
     // What follows the key is the unfinished string, which recovery may read as other props.
     const props = attributes(opening, key.from)

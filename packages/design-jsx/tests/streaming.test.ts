@@ -225,6 +225,19 @@ describe('streaming a Spec', () => {
     })
   })
 
+  it('keeps a nested Spec while its closing /> is still being written', () => {
+    const parser = createStreamingJSXParser()
+    const shown = (chunk: string) => withoutPositions(parser.append(chunk).tree)
+    const frame = {
+      type: 'frame',
+      props: {},
+      children: [{ type: 'spec', props: { markdown: 'Hello' }, children: [] }]
+    }
+    expect(shown('<Frame><Spec markdown="Hello" ')).toEqual(frame)
+    expect(shown('/')).toEqual(frame)
+    expect(shown('>')).toEqual(frame)
+  })
+
   it('reads an escape only once it ends', () => {
     expect(spec('<Spec markdown={"Line\\')?.markdown).toBe('Line')
     expect(spec('<Spec markdown={"Smile \\u{1F6')?.markdown).toBe('Smile ')
