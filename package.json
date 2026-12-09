@@ -353,7 +353,7 @@
     "vite": "8.1.4",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-singlefile": "^2.3.4",
-    "vue-tsc": "3.3.11",
+    "vue-tsc": "3.4.1",
     "webmcp-types": "^0.1.10",
     "workbox-expiration": "^7.4.1",
     "workbox-precaching": "^7.4.1",
