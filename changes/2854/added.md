@@ -1,0 +1,1 @@
+- Pixel art documents open and save Aseprite and LibreSprite `.ase` and `.aseprite` files, with a pencil, eraser, and paint bucket that previews its area, a palette, and frames that play and scrub on the Motion timeline (#2854).
