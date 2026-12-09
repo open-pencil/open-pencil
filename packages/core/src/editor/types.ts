@@ -454,12 +454,11 @@ export interface EditorContext {
   ) => DecidedMove<T>
   /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
   requestRefresh: () => void
-  requestRepaint: () => void
   /**
-   * Draws the overlays again for an animation's next frame, leaving the scene as it is: nothing
-   * the document or the view shows has changed.
+   * Draws the canvas again for what the document does not count as a change. `overlaysOnly`
+   * leaves the scene as it is, for an overlay animation's next frame.
    */
-  requestOverlayFrame: () => void
+  requestRepaint: (options?: { overlaysOnly?: boolean }) => void
   beginInteractiveEdit: () => () => void
   onEditorEvent: <K extends EditorEventName>(event: K, handler: EditorEvents[K]) => () => void
   emitEditorEvent: <K extends EditorEventName>(

@@ -11,10 +11,14 @@ type FlashRenderer = Pick<
   | 'aiClearAll'
 >
 
-/** What the flashes draw with: the canvas's renderer, and the overlay frame that shows each step. */
+/**
+ * What the flashes draw with: the focused canvas's renderer, which new flashes go to, every
+ * canvas's renderer, which may still show earlier ones, and the repaint that shows each step.
+ */
 export interface FlashHost {
   readonly renderer: FlashRenderer | null
-  requestOverlayFrame(): void
+  readonly canvasRenderers: readonly FlashRenderer[]
+  requestRepaint(options?: { overlaysOnly?: boolean }): void
 }
 
 /**
@@ -26,11 +30,12 @@ export function createFlashActions(editor: FlashHost) {
   let flashRafId = 0
 
   function pumpFlashes() {
-    if (!editor.renderer?.hasActiveFlashes) {
+    // A canvas focused since a pulse began may not be the one showing it.
+    if (!editor.canvasRenderers.some((renderer) => renderer.hasActiveFlashes)) {
       flashRafId = 0
       return
     }
-    editor.requestOverlayFrame()
+    editor.requestRepaint({ overlaysOnly: true })
     flashRafId = requestAnimationFrame(pumpFlashes)
   }
 
@@ -59,11 +64,13 @@ export function createFlashActions(editor: FlashHost) {
     if (!flashRafId) pumpFlashes()
   }
 
-  /** Stops the pulse on the layers named; the frame is drawn again so none is left behind. */
+  /**
+   * Stops the pulse on the layers named on every canvas, as the one that showed it may no longer
+   * be focused; the frame is drawn again so none is left behind.
+   */
   function aiClearActive(nodeIds: readonly string[]) {
-    if (!editor.renderer) return
-    editor.renderer.aiClearActive(nodeIds)
-    editor.requestOverlayFrame()
+    for (const renderer of editor.canvasRenderers) renderer.aiClearActive(nodeIds)
+    editor.requestRepaint({ overlaysOnly: true })
   }
 
   function aiClearAll() {

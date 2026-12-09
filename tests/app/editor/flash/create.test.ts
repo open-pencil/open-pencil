@@ -22,34 +22,39 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
 })
 
-function canvas() {
+function renderer() {
   const active = new Set<string>()
+  return {
+    get hasActiveFlashes() {
+      return active.size > 0
+    },
+    flashNode: () => undefined,
+    aiMarkActive: (ids: string[]) => {
+      for (const id of ids) active.add(id)
+    },
+    aiMarkDone: () => undefined,
+    aiFlashDone: () => undefined,
+    aiClearActive: (ids?: readonly string[]) => {
+      for (const id of ids ?? [...active]) active.delete(id)
+    },
+    aiClearAll: () => active.clear()
+  }
+}
+
+function editor(canvases = [renderer()]) {
   const host = {
     overlayFrames: 0,
-    requestOverlayFrame() {
-      host.overlayFrames++
-    },
-    renderer: {
-      get hasActiveFlashes() {
-        return active.size > 0
-      },
-      flashNode: () => undefined,
-      aiMarkActive: (ids: string[]) => {
-        for (const id of ids) active.add(id)
-      },
-      aiMarkDone: () => undefined,
-      aiFlashDone: () => undefined,
-      aiClearActive: (ids?: readonly string[]) => {
-        for (const id of ids ?? [...active]) active.delete(id)
-      },
-      aiClearAll: () => active.clear()
+    renderer: canvases[0] ?? null,
+    canvasRenderers: canvases,
+    requestRepaint(options?: { overlaysOnly?: boolean }) {
+      if (options?.overlaysOnly) host.overlayFrames++
     }
   } satisfies FlashHost & { overlayFrames: number }
   return host
 }
 
-test('a pulse asks the canvas for a frame on every animation frame until it ends', () => {
-  const host = canvas()
+test('a pulse asks for an overlay frame on every animation frame until it ends', () => {
+  const host = editor()
   const flash = createFlashActions(host)
 
   flash.aiMarkActive(['hero'])
@@ -66,5 +71,23 @@ test('a pulse asks the canvas for a frame on every animation frame until it ends
   nextFrame()
   nextFrame()
   expect(host.overlayFrames).toBe(cleared)
+  expect(frames).toEqual([])
+})
+
+test('a pulse on a canvas no longer focused keeps animating and is cleared there', () => {
+  const marked = renderer()
+  const focused = renderer()
+  const host = editor([marked, focused])
+  const flash = createFlashActions(host)
+  flash.aiMarkActive(['hero'])
+
+  // Another pane takes focus while the edit runs.
+  host.renderer = focused
+  nextFrame()
+  expect(frames).toHaveLength(1)
+
+  flash.aiClearActive(['hero'])
+  expect(marked.hasActiveFlashes).toBe(false)
+  nextFrame()
   expect(frames).toEqual([])
 })

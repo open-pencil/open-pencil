@@ -64,7 +64,11 @@ export function createEditorSignals(state: EditorState) {
     emitEditorEvent('render:progressed', versions)
   }
 
-  function requestRepaint() {
+  function requestRepaint({ overlaysOnly = false }: { overlaysOnly?: boolean } = {}) {
+    if (overlaysOnly) {
+      emitEditorEvent('overlays:animated')
+      return
+    }
     state.renderVersion++
     emitNavigationTrace('render:requested', {
       kind: 'repaint',
@@ -75,10 +79,6 @@ export function createEditorSignals(state: EditorState) {
       renderVersion: state.renderVersion,
       sceneVersion: state.sceneVersion
     })
-  }
-
-  function requestOverlayFrame() {
-    emitEditorEvent('overlays:animated')
   }
 
   /** Track an actual live edit independently of history batching. Release is idempotent. */
@@ -154,7 +154,6 @@ export function createEditorSignals(state: EditorState) {
     reportPresented,
     reportProgress,
     requestRepaint,
-    requestOverlayFrame,
     beginInteractiveEdit,
     isInteractiveEditing: () => interactiveEdits.size > 0,
     /** Forgets every live edit, as disposing the editor does, without repainting. */

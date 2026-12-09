@@ -166,7 +166,7 @@ describe('canvas render loop', () => {
         },
         { layer: 'scene' }
       )
-      createCanvasRenderLoop(
+      const overlays = createCanvasRenderLoop(
         editor,
         () => {
           overlayRenders++
@@ -176,6 +176,8 @@ describe('canvas render loop', () => {
 
       emit('overlays:animated')
       scheduler.flush()
+      // Nothing the canvas tracks changed since this frame; the next step is drawn all the same.
+      overlays.markRendered()
       emit('overlays:animated')
       scheduler.flush()
       expect(overlayRenders).toBe(2)
