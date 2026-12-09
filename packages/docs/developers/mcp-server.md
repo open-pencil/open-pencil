@@ -68,6 +68,8 @@ The package is also listed in the [Glama MCP server directory](https://glama.ai/
 
 The stdio server discovers the running OpenPencil app automatically. It prefers the app's Unix domain socket on macOS and Linux and falls back to localhost TCP when needed. Make sure the desktop app is open with a document loaded.
 
+If the connection drops during a file operation, check the document before repeating it: the server may already have applied the change. The stdio client looks for the server again but does not replay a request whose outcome is unknown. A replacement server must support the client's access restrictions.
+
 ### Claude Code
 
 Install the MCP package and register it with Claude Code:

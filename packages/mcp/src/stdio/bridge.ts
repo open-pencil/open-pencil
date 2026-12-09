@@ -3,6 +3,8 @@ import type { ClientRequest, RequestOptions } from 'node:http'
 
 import type { JSONRPCMessage } from '@modelcontextprotocol/server'
 
+import { isRecord } from '@open-pencil/std/records'
+
 import { createMCPSession } from '#mcp/stdio/session'
 import { clientRPCDeadline, serverRPCDeadline } from '#mcp/transport/deadlines'
 import { readDiscoveryFile } from '#mcp/transport/discovery'
@@ -48,7 +50,8 @@ export function createStdioRPCBridge({
   let resolvedHttpPort: number | null = null
   let transportMode: TransportMode | null = null
   let ready = false
-  let stdioSessionPolicy = false
+  // A token rotation or transport reset invalidates the server's policy advertisement.
+  let policyToken: string | null | undefined
   let wasConnected = false
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let connectPromise: Promise<void> | null = null
@@ -221,8 +224,7 @@ export function createStdioRPCBridge({
       const { status, data } = await httpRequest('GET', '/health')
       if (status === 401) return { reachable: true, appConnected: false, authFailed: true }
       if (status !== 200) return { reachable: false, appConnected: false, authFailed: false }
-      const health = data as { status?: string; stdioSessionPolicy?: boolean }
-      stdioSessionPolicy = health.stdioSessionPolicy === true
+      const health = data as { status?: string }
       return {
         reachable: health.status === 'ok' || health.status === 'no_app',
         appConnected: health.status === 'ok',
@@ -314,16 +316,57 @@ export function createStdioRPCBridge({
     reconnectTimer.unref()
   }
 
+  function transportFailed() {
+    if (!hasExplicitSocketPath && transportMode === 'socket') socketFailed = true
+    transportMode = null
+    if (!hasExplicitSocketPath) resolvedSocketPath = null
+    resolvedHttpPort = null
+    policyToken = undefined
+    ready = false
+    scheduleReconnect()
+  }
+
   async function awaitReady(): Promise<void> {
     if (!ready && connectPromise) await connectPromise
     if (authFailure) throw new Error('Unauthorized: check OPENPENCIL_MCP_AUTH_TOKEN')
     if (!ready) throw new Error(DISCONNECTED_MESSAGE)
   }
 
+  async function sessionRequest(...args: Parameters<typeof httpRequest>) {
+    try {
+      return await httpRequest(...args)
+    } catch (error) {
+      // The server might have executed this request. Rediscover for the next one only.
+      transportFailed()
+      throw error
+    }
+  }
+
   // A stdio client owns one real HTTP MCP session. File handling, the registered tools and
   // consent therefore belong to the same process as for a direct HTTP client.
   const session = createMCPSession({
-    httpRequest,
+    async httpRequest(method, path, body, headers) {
+      // A replacement may ignore the restriction headers that its predecessor honored.
+      if (
+        method === 'POST' &&
+        (body?.method === 'initialize' || policyToken !== resolvedAuthToken)
+      ) {
+        const token = resolvedAuthToken
+        const health = await sessionRequest('GET', '/health')
+        if (health.status >= 400) return health
+        if (
+          health.status !== 200 ||
+          !isRecord(health.data) ||
+          health.data.stdioSessionPolicy !== true ||
+          token !== resolvedAuthToken
+        ) {
+          policyToken = undefined
+          throw new Error('Update the OpenPencil MCP HTTP server to use the stdio bridge')
+        }
+        policyToken = token
+      }
+      return sessionRequest(method, path, body, headers)
+    },
     requestOptions,
     refreshAuth,
     currentToken: () => resolvedAuthToken,
@@ -345,8 +388,6 @@ export function createStdioRPCBridge({
 
   async function forwardMCP(message: JSONRPCMessage, restrictions: Record<string, string>) {
     await awaitReady()
-    if (!stdioSessionPolicy)
-      throw new Error('Update the OpenPencil MCP HTTP server to use the stdio bridge')
     return session.forward(message, restrictions)
   }
 
@@ -483,17 +524,8 @@ export function createStdioRPCBridge({
               .catch(() => {
                 if (settled) return
                 clearTimeout(timer)
-                if (!hasExplicitSocketPath && transportMode === 'socket') {
-                  socketFailed = true
-                }
-                transportMode = null
-                // Clear auto-discovered transport params so resolveTransport()
-                // picks up fresh values from the discovery file on reconnect.
-                if (!hasExplicitSocketPath) resolvedSocketPath = null
-                resolvedHttpPort = null
-                ready = false
                 settled = true
-                scheduleReconnect()
+                transportFailed()
                 reject(new Error(DISCONNECTED_MESSAGE))
               })
           }

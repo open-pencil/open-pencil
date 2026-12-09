@@ -48,6 +48,7 @@ function createMockMCPServer(
     authToken?: string | null
     /** When true, the first /rpc request returns 401 regardless of auth. */
     firstRPCFailsWith401?: boolean
+    sessionPolicy?: () => boolean | undefined
     mcp?: RequestListener
   } = {}
 ): Promise<Server> {
@@ -59,7 +60,14 @@ function createMockMCPServer(
       // Health check — always succeeds
       if (req.url === '/health' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ status: 'ok', stdioSessionPolicy: Boolean(options.mcp) }))
+        res.end(
+          JSON.stringify({
+            status: 'ok',
+            stdioSessionPolicy: options.sessionPolicy
+              ? options.sessionPolicy()
+              : Boolean(options.mcp)
+          })
+        )
         return
       }
 
@@ -276,6 +284,49 @@ describe.skipIf(!isUnix)('MCP stdio authentication', () => {
     )
     expect([refused, retried]).toEqual([2, 2])
   })
+
+  test.each([401, 404])(
+    'rejects a replacement without session policy after HTTP %i',
+    async (status) => {
+      await mkdir(TEST_DIR, { recursive: true })
+      await writeMockDiscovery(TEST_SOCKET, AUTH_TOKEN)
+      let replaced = false
+      let replacementPosts = 0
+      httpServer = await createMockMCPServer(TEST_SOCKET, {
+        sessionPolicy: () => (replaced ? undefined : true),
+        mcp(_req, res) {
+          if (replaced) {
+            replacementPosts++
+            res.writeHead(status).end()
+            return
+          }
+          res.setHeader('mcp-session-id', 'original')
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }))
+        }
+      })
+      const bridge = await createBridgeAndWaitForReady({ socketPath: TEST_SOCKET })
+      bridges.push(bridge)
+      await bridge.forwardMCP(
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-06-18',
+            capabilities: {},
+            clientInfo: { name: 'test', version: '1' }
+          }
+        },
+        { 'x-openpencil-stdio': '1', 'x-openpencil-scope': 'selection' }
+      )
+      replaced = true
+      if (status === 401) await writeMockDiscovery(TEST_SOCKET, 'rotated')
+      await expect(
+        bridge.forwardMCP({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, {})
+      ).rejects.toThrow('Update the OpenPencil MCP HTTP server')
+      expect(replacementPosts).toBe(1)
+    }
+  )
 
   test('401 with explicit auth token surfaces error immediately (no retry)', async () => {
     await mkdir(TEST_DIR, { recursive: true })
