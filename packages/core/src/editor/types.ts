@@ -341,6 +341,8 @@ export interface RenderVersions {
 export interface EditorEvents extends SceneGraphEvents {
   'render:requested': (versions: RenderVersions) => void
   'repaint:requested': (versions: RenderVersions) => void
+  /** An animation over the canvas, such as a flash, moved on: only overlays are drawn again. */
+  'overlays:animated': () => void
   /**
    * A canvas drawing the editor's own state showed a frame of these versions with the whole
    * visible scene on screen, nothing left to fill in. Overlay-only canvases and split panes
@@ -458,7 +460,11 @@ export interface EditorContext {
   ) => DecidedMove<T>
   /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
   requestRefresh: () => void
-  requestRepaint: () => void
+  /**
+   * Draws the canvas again for what the document does not count as a change. `overlaysOnly`
+   * leaves the scene as it is, for an overlay animation's next frame.
+   */
+  requestRepaint: (options?: { overlaysOnly?: boolean }) => void
   beginInteractiveEdit: () => () => void
   onEditorEvent: <K extends EditorEventName>(event: K, handler: EditorEvents[K]) => () => void
   emitEditorEvent: <K extends EditorEventName>(

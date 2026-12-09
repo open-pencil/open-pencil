@@ -121,11 +121,11 @@
     "test:e2e": "bun tests/e2e/run.ts",
     "test:e2e:garage": "bun tests/e2e/garage.ts",
     "test:e2e:cloudflare": "bun tests/e2e/cloudflare/run.ts",
-    "migrate": "bun src/runtime/node/migrate.ts",
-    "cleanup": "bun src/runtime/node/cleanup.ts",
-    "quota:reconcile": "bun src/runtime/node/quota-reconcile.ts",
-    "entitlements": "bun src/runtime/node/entitlements/main.ts",
-    "admin": "bun src/runtime/node/admin.ts",
+    "migrate": "bun src/runtime/node/main.ts migrate",
+    "cleanup": "bun src/runtime/node/main.ts cleanup",
+    "quota:reconcile": "bun src/runtime/node/main.ts quota:reconcile",
+    "entitlements": "bun src/runtime/node/main.ts entitlements",
+    "admin": "bun src/runtime/node/main.ts admin",
     "typecheck": "bunx vue-tsc --noEmit -p tsconfig.json && bunx vue-tsc -p src/runtime/cloudflare/tsconfig.json && bunx vue-tsc -p tsconfig.cloudflare.tests.json"
   },
   "dependencies": {
@@ -159,6 +159,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "better-auth": "1.7.27",
     "bowser": "^2.14.1",
+    "citty": "^0.2.2",
     "comark": "0.9.2",
     "dedent": "^1.7.2",
     "es-toolkit": "^1.53.2",
@@ -201,7 +202,7 @@
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "unplugin-vue": "^8.0.1",
-    "vue-tsc": "3.3.11",
+    "vue-tsc": "3.4.1",
     "wrangler": "4.149.0",
     "y-protocols": "^1.0.7"
   },

@@ -660,7 +660,7 @@ function convertLayoutProps(
     layoutGrow: nc.stackChildPrimaryGrow ?? 0,
     layoutAlignSelf: mapAlignSelf(nc.stackChildAlignSelf),
     counterAxisAlignContent:
-      (nc.stackCounterAlignContent as string) === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
+      nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
     itemReverseZIndex: nc.stackReverseZIndex ?? false,
     strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
     layoutDirection:
@@ -1195,6 +1195,7 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackCounterAlign: nc.stackCounterAlign,
     stackJustify: nc.stackJustify,
     stackCounterAlignItems: nc.stackCounterAlignItems,
+    stackCounterAlignContent: nc.stackCounterAlignContent,
     stackPrimaryAlignItems: nc.stackPrimaryAlignItems,
     stackPrimarySizing: nc.stackPrimarySizing,
     stackCounterSizing: nc.stackCounterSizing,

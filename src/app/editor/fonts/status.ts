@@ -60,7 +60,7 @@ export function useDocumentFontStatus() {
   /** Every face the page lacks, loading or not: what a retry, or a font installed, works on. */
   const fullStatus = computed(() => {
     void revision.value
-    return uses.status(fontManager, locale.value)
+    return uses.status(fontManager, locale.value, editor.state.editingTextId)
   })
   /** What the notice shows: the faces still missing once their loads have settled. */
   const status = computed(() => {

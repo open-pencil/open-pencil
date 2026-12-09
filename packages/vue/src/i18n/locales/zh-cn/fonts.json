@@ -1,7 +1,9 @@
 {
   "selectAffectedLayers": "选择受影响图层",
   "affectedLayer": "1 个受影响图层",
-  "affectedLayerCount": "{count} 个受影响图层",
+  "affectedLayerCount": {
+    "many": "{count} 个受影响图层"
+  },
   "localFonts": "本地字体",
   "onlineFonts": "在线字体",
   "downloadedCache": "下载缓存",
@@ -24,12 +26,20 @@
   "downloadedFontCacheClearFailed": "无法清除下载的字体缓存。",
   "settingsTitle": "字体设置",
   "issueFound": "1 个字体样式不可用或已被替换",
-  "issuesFound": "{count} 个字体样式不可用或已被替换",
+  "issuesFound": {
+    "many": "{count} 个字体样式不可用或已被替换"
+  },
   "retry": "重试字体",
   "retrying": "正在重试…",
   "expandIssues": "显示字体问题",
   "collapseIssues": "隐藏字体问题",
   "noSubstitute": "没有可用的替代字体",
+  "savedIssueFound": "1 个缺失的字体样式仍按保存时的样子显示",
+  "savedIssuesFound": {
+    "many": "{count} 个缺失的字体样式仍按保存时的样子显示"
+  },
+  "drawsAsSaved": "按保存时的样子显示；编辑后将改用 {family}",
+  "drawsAsSavedNoSubstitute": "按保存时的样子显示；编辑后没有替代字体",
   "unsupportedFormatShort": "不支持的格式",
   "unsupportedFormat": "已安装，但 OpenPencil 暂时无法绘制这种字体格式",
   "settingsDesktopDescription": "访问系统字体、在线提供商、后备字体包和缓存下载。",

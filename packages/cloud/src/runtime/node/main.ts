@@ -1,29 +1,36 @@
 #!/usr/bin/env node
-import dedent from 'dedent'
+import { defineCommand, runMain, showUsage } from 'citty'
 
-import { startNodeCloudServer } from './server'
+import admin from './commands/admin'
+import cleanup from './commands/cleanup'
+import entitlements from './commands/entitlements/command'
+import migrate from './commands/migrate'
+import quotaReconcile from './commands/quota-reconcile'
+import serve, { SERVE_ENVIRONMENT } from './commands/serve'
 
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log(dedent`
-    Usage: openpencil-cloud
+/**
+ * `openpencil-cloud`, which serves Cloud by default and runs the operator commands against the
+ * deployment's database, so the npm package and the image need no repository checkout.
+ */
+const main = defineCommand({
+  meta: {
+    name: 'openpencil-cloud',
+    description: 'Run OpenPencil Cloud, or an operator command against its database'
+  },
+  default: 'serve',
+  subCommands: {
+    serve,
+    migrate,
+    cleanup,
+    'quota:reconcile': quotaReconcile,
+    entitlements,
+    admin
+  }
+})
 
-    Runs OpenPencil Cloud. Settings come from the environment:
-      OPENPENCIL_CLOUD_CONFIG    the deployment TOML file (required)
-      OPENPENCIL_CLOUD_SITE_DIR  the editor and portal build to serve
-      OPENPENCIL_CLOUD_DEV_SITE_URL
-                                 a Vite dev server to serve them from instead (cloud:dev)
-      PORT, HOST                 where to listen (default 8787 on 0.0.0.0)
-    plus the secrets the TOML names. See https://openpencil.dev/cloud/self-hosting/
-  `)
-  process.exit(0)
-}
-
-const cloud = await startNodeCloudServer()
-console.log(`OpenPencil Cloud listening on ${cloud.url}`)
-
-function shutdown() {
-  void cloud.stop().then(() => process.exit(0))
-}
-
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)
+await runMain(main, {
+  async showUsage(command, parent) {
+    await showUsage(command, parent)
+    if (command === main || command === serve) console.log(`${SERVE_ENVIRONMENT}\n`)
+  }
+})
