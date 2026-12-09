@@ -33,6 +33,8 @@ export function createFlashActions(editor: FlashHost) {
     // A canvas focused since a pulse began may not be the one showing it.
     if (!editor.canvasRenderers.some((renderer) => renderer.hasActiveFlashes)) {
       flashRafId = 0
+      // A flash that ended since the last frame is still on the canvas until it is drawn again.
+      editor.requestRepaint({ overlaysOnly: true })
       return
     }
     editor.requestRepaint({ overlaysOnly: true })

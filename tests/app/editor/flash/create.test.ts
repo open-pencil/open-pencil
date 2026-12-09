@@ -66,11 +66,12 @@ test('a pulse asks for an overlay frame on every animation frame until it ends',
 
   flash.aiClearActive(['hero'])
   const cleared = host.overlayFrames
-  // The frame without the pulse is drawn, and the frames stop.
+  // The frame without the pulse is drawn, the pump draws once more as it stops, and the frames
+  // end there.
   expect(cleared).toBe(marked + 3)
   nextFrame()
   nextFrame()
-  expect(host.overlayFrames).toBe(cleared)
+  expect(host.overlayFrames).toBe(cleared + 1)
   expect(frames).toEqual([])
 })
 
