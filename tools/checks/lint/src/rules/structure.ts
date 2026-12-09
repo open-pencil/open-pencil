@@ -326,16 +326,28 @@ const storyExports = {
   },
   create(context) {
     if (!normalizedFilename(context).endsWith('.stories.ts')) return {}
+    const report = (node: TSESTree.Node) =>
+      context.report({
+        node,
+        message:
+          'Storybook indexes only stories exported as `meta.story(...)`: have the helper return the annotations and wrap the call, `export const Name = meta.story(helper(...))`.'
+      })
     return {
       ExportNamedDeclaration(node) {
-        if (node.declaration?.type !== 'VariableDeclaration') return
-        for (const declarator of node.declaration.declarations) {
-          if (isStoryCall(declarator.init)) continue
-          context.report({
-            node: declarator,
-            message:
-              'Storybook indexes only stories exported as `meta.story(...)`: have the helper return the annotations and wrap the call, `export const Name = meta.story(helper(...))`.'
-          })
+        if (node.exportKind === 'type') return
+        const { declaration } = node
+        if (declaration?.type === 'VariableDeclaration') {
+          for (const declarator of declaration.declarations) {
+            if (!isStoryCall(declarator.init)) report(declarator)
+          }
+        } else if (declaration) {
+          // A type or interface declares no story; a function or class is never one.
+          if (!declaration.type.startsWith('TS')) report(declaration)
+        } else {
+          // `export { Name }` and re-exports hide the call from the indexer.
+          for (const specifier of node.specifiers) {
+            if (specifier.exportKind !== 'type') report(specifier)
+          }
         }
       }
     }

@@ -1,5 +1,5 @@
 import { expect, userEvent, within } from 'storybook/test'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import preview from '#storybook/preview'
 
@@ -59,7 +59,12 @@ const meta = preview.type<{ args: AppComboboxStoryArgs }>().meta({
   render: (args) => ({
     components: { AppCombobox },
     setup() {
+      // Keyboard selection sets the value here, and Controls sets it through the arg.
       const value = ref(args.modelValue)
+      watch(
+        () => args.modelValue,
+        (next) => (value.value = next)
+      )
       return { args, value }
     },
     template: `
