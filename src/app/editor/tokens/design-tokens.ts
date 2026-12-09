@@ -1,10 +1,12 @@
 import { partition, uniq } from 'es-toolkit/array'
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 
-import type {
-  DesignTokenBundle,
-  DesignTokenIssue,
-  DesignTokenSourceFile
+import { readTokenSources, writeDesignMarkdown } from '@open-pencil/core/io/formats/design-md'
+import {
+  exportDesignTokens,
+  type DesignTokenBundle,
+  type DesignTokenIssue,
+  type DesignTokenSourceFile
 } from '@open-pencil/core/io/formats/design-tokens'
 
 import { saveExportedFile } from '@/app/document/export/files'
@@ -40,17 +42,11 @@ function issueName(issue: DesignTokenIssue): string {
   return issue.token
 }
 
-/** The W3C token reader and writer load with the first import or export. */
-const loadDesignTokens = () => import('@open-pencil/core/io/formats/design-tokens')
-/** DESIGN.md's reader and writer, which build on the W3C token ones. */
-const loadDesignMarkdown = () => import('@open-pencil/core/io/formats/design-md')
-
 /**
  * Saves the document's variables and styles as W3C design tokens: a zip of one file per
  * collection mode, the styles, and the resolver that combines them.
  */
 export async function exportDesignTokenArchive(store: EditorStore): Promise<void> {
-  const { exportDesignTokens } = await loadDesignTokens()
   const { files, issues } = exportDesignTokens(store.graph)
   const entries: Zippable = {}
   for (const file of files)
@@ -107,16 +103,13 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
 export async function readDesignTokenImport(files: readonly File[]): Promise<DesignTokenBundle> {
   // Files that cannot be read leave the reader unloaded.
   const sources = await readDesignTokenFiles(files)
-  const { readTokenSources } = await loadDesignMarkdown()
   return readTokenSources(sources)
 }
 
 /** Copy the document's tokens as a DESIGN.md, and name what it had no place for. */
 export async function copyDesignMarkdown(store: EditorStore): Promise<void> {
-  // The clipboard write starts before the writer has loaded, while the click still allows it.
-  const written = loadDesignMarkdown().then(({ writeDesignMarkdown }) =>
-    writeDesignMarkdown(store.graph)
-  )
+  // The clipboard write starts while the click still allows it, before the Markdown is written.
+  const written = writeDesignMarkdown(store.graph)
   await copyPendingText(
     written.then((result) => result.markdown),
     'DESIGN.md'

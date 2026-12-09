@@ -2,8 +2,18 @@ import { basename } from 'pathe'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { readTokenSources, writeDesignMarkdown } from '#core/io/formats/design-md'
+import {
+  defaultTokenImportOptions,
+  importTokensIntoGraph,
+  planTokenImport
+} from '#core/io/formats/design-tokens'
+import { renderNodePNG } from '#core/io/formats/raster/adapter'
 import { singleExportNode } from '#core/io/targets'
 import type { ExportResult, IOFormatAdapter, ReadDocumentInput } from '#core/io/types'
+import { createSpec } from '#core/openpencil-api/specs'
+import { readSpecMarkdown } from '#core/specs'
+import { exportSpecBundle } from '#core/specs/bundle'
 
 /** A Markdown file as a document: a spec on a page of its own, both named after the file. */
 async function readMarkdownSpec(input: ReadDocumentInput): Promise<SceneGraph> {
@@ -14,7 +24,6 @@ async function readMarkdownSpec(input: ReadDocumentInput): Promise<SceneGraph> {
   const title = input.name ? basename(input.name).replace(/\.(md|markdown)$/i, '') : undefined
   if (title) graph.updateNode(page.id, { name: title })
   // Drawn, its fonts prepared, and laid out, as a script's spec is.
-  const { createSpec } = await import('#core/openpencil-api/specs')
   const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data))
   if (title) graph.updateNode(spec.id, { name: title })
   return graph
@@ -44,7 +53,6 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
     const nodeId = singleExportNode(request.target)
     const node = nodeId ? request.graph.getNode(nodeId) : undefined
     if (node?.type !== 'SPEC') throw new Error('Only a spec exports as Markdown')
-    const { readSpecMarkdown } = await import('#core/specs')
     return {
       format: 'md',
       mimeType: 'text/markdown',
@@ -76,17 +84,13 @@ export const designMarkdownFormat: IOFormatAdapter<'design-md'> = {
   matchesFile: (fileName) => basename(fileName).toLowerCase() === 'design.md',
   exportsNode: (node) => node.type === 'SPEC',
   async readDocument(input) {
-    const [graph, { readTokenSources }, tokens] = await Promise.all([
-      readMarkdownSpec(input),
-      import('#core/io/formats/design-md'),
-      import('#core/io/formats/design-tokens')
-    ])
+    const graph = await readMarkdownSpec(input)
     const text = new TextDecoder().decode(input.data)
     const bundle = await readTokenSources([{ path: input.name ?? 'DESIGN.md', text }])
     const page = graph.getPages().at(0)
     if (page) {
-      const options = tokens.defaultTokenImportOptions(graph, bundle)
-      tokens.importTokensIntoGraph(graph, page.id, tokens.planTokenImport(graph, bundle, options))
+      const options = defaultTokenImportOptions(graph, bundle)
+      importTokensIntoGraph(graph, page.id, planTokenImport(graph, bundle, options))
     }
     return { graph, sourceFormat: 'design-md' }
   },
@@ -94,10 +98,6 @@ export const designMarkdownFormat: IOFormatAdapter<'design-md'> = {
     const nodeId = singleExportNode(request.target)
     const node = nodeId ? request.graph.getNode(nodeId) : undefined
     if (node?.type !== 'SPEC') throw new Error('Only a spec exports as DESIGN.md')
-    const [{ readSpecMarkdown }, { writeDesignMarkdown }] = await Promise.all([
-      import('#core/specs'),
-      import('#core/io/formats/design-md')
-    ])
     const { markdown } = await writeDesignMarkdown(request.graph, {
       markdown: await readSpecMarkdown(request.graph, node)
     })
@@ -131,8 +131,6 @@ export const specBundleFormat: IOFormatAdapter<'spec'> = {
     const nodeId = singleExportNode(request.target)
     const node = nodeId ? request.graph.getNode(nodeId) : undefined
     if (node?.type !== 'SPEC') throw new Error('Only a spec exports as a spec bundle')
-    const { exportSpecBundle } = await import('#core/specs/bundle')
-    const { renderNodePNG } = await import('#core/io/formats/raster/adapter')
     const bundle = await exportSpecBundle(request.graph, node, (layerId) =>
       renderNodePNG(request.graph, layerId, 2, context)
     )

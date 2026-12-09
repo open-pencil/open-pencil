@@ -1,9 +1,18 @@
 import * as v from 'valibot'
 
+import { tokenStylesheet } from '@open-pencil/dom-css/export'
 import { VARIABLE_TYPES, type SceneGraph, type VariableType } from '@open-pencil/scene-graph'
 
 import { graphOf } from '#core/figma-api/graph'
-import type { DesignTokenFile } from '#core/io/formats/design-tokens'
+import { readTokenSources, writeDesignMarkdown } from '#core/io/formats/design-md'
+import {
+  defaultTokenImportOptions,
+  designTokenIssueMessage,
+  exportDesignTokens,
+  importTokensIntoGraph,
+  planTokenImport,
+  type DesignTokenFile
+} from '#core/io/formats/design-tokens'
 import { defineTool } from '#core/tools/schema'
 
 export type TokenExportOptions = {
@@ -45,7 +54,6 @@ export async function exportTokenStylesheet(
   )
   if (ids.size === 0) return { css: '', tokenCount: 0, issues: [] }
 
-  const { tokenStylesheet } = await import('@open-pencil/dom-css/export')
   const { css, issues } = await tokenStylesheet(graph, {
     format: options.format,
     include: (variable) => ids.has(variable.id)
@@ -75,13 +83,10 @@ export const designToTokens = defineTool({
   }),
   execute: async (figma, args): Promise<DesignTokensResult> => {
     if (args.format === 'dtcg') {
-      const { designTokenIssueMessage, exportDesignTokens } =
-        await import('#core/io/formats/design-tokens')
       const { files, issues } = exportDesignTokens(graphOf(figma))
       return { files, issues: issues.map(designTokenIssueMessage) }
     }
     if (args.format === 'design-md') {
-      const { writeDesignMarkdown } = await import('#core/io/formats/design-md')
       const { markdown, tokenCount, issues } = await writeDesignMarkdown(graphOf(figma))
       return { output: markdown, tokenCount, issues: issues.map((issue) => issue.message) }
     }
@@ -113,18 +118,14 @@ export const importDesignTokens = defineTool({
     styles: v.optional(v.pipe(v.boolean(), v.description('Make text and effect styles')), true)
   }),
   execute: async (figma, args) => {
-    const [tokens, { readTokenSources }] = await Promise.all([
-      import('#core/io/formats/design-tokens'),
-      import('#core/io/formats/design-md')
-    ])
     const bundle = await readTokenSources(args.files)
     const options = {
-      ...tokens.defaultTokenImportOptions(graphOf(figma), bundle),
+      ...defaultTokenImportOptions(graphOf(figma), bundle),
       addMissing: args.add_missing,
       styles: args.styles
     }
-    const plan = tokens.planTokenImport(graphOf(figma), bundle, options)
-    tokens.importTokensIntoGraph(graphOf(figma), figma.currentPageId, plan)
+    const plan = planTokenImport(graphOf(figma), bundle, options)
+    importTokensIntoGraph(graphOf(figma), figma.currentPageId, plan)
     return {
       ...plan.counts,
       collections: plan.collections.map((collection) => collection.name),
