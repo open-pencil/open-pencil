@@ -146,7 +146,7 @@ export function createCommunityService(
         .execute()
       return rows
         .map((row) => ({ ...libraryOf(row), license: row.galleryLicense }))
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     },
 
     /** A revision of a gallery library, its newest by default, with where to download its file. */

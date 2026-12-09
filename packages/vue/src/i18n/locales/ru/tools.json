@@ -18,5 +18,6 @@
   "comment": "Комментарий",
   "eyedropper": "Пипетка",
   "eyedropperSample": "Взять цвет с холста",
-  "scale": "Масштаб"
+  "scale": "Масштаб",
+  "zoom": "Лупа"
 }

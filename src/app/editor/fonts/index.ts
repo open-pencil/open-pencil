@@ -13,6 +13,7 @@ import {
   type WebFontProviderId
 } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { locale } from '@open-pencil/vue/i18n'
 
 import { browserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
 import {
@@ -177,7 +178,7 @@ export async function predownloadFallbackFonts() {
 export async function listFamilies(): Promise<FontFamilyOption[]> {
   // The font manager lists the installed families once the host has read them.
   await listFonts()
-  return fontManager.listFamilyOptions()
+  return fontManager.listFamilyOptions(locale.get())
 }
 
 export async function listFonts(): Promise<HostFontFamily[]> {

@@ -15,7 +15,7 @@ import { refitContainers, refitGroupsAroundLayers } from '#core/editor/structure
 import { pathTextEditChanges } from '#core/editor/text/path-edit'
 import type { EditorContext } from '#core/editor/types'
 import { createVariableBindingActions } from '#core/editor/variables/bindings'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import { createNodePreviewActions } from './preview'
@@ -58,7 +58,7 @@ export function createNodeActions(ctx: EditorContext) {
       ...changes,
       ...strokeLineChanges(node, changes),
       ...regionFillChanges(node, changes),
-      ...textAutoResizeChanges(node, changes),
+      ...textAutoResizeChanges(ctx.graph, node, changes),
       ...pathTextEditChanges(node, changes)
     })
   }

@@ -11,7 +11,7 @@ import {
   providerKind
 } from '@open-pencil/core/constants'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
-import { useMessages } from '@open-pencil/vue/i18n'
+import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
 import { automationHTTPURL } from '@/app/automation/mcp/health'
@@ -20,6 +20,7 @@ import { canRunHostProcesses } from '@/app/tauri/capabilities'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import type { AppSelectGroup } from '@/components/ui/select/select'
 
+const { locale } = useLocale()
 const ai = useMessages('ai')
 const mcpAvailable = ref(false)
 
@@ -107,7 +108,7 @@ const groups = computed(() => {
           cloudAIAvailable.value ||
           providerID.value === OPENPENCIL_AI_PROVIDER)
     )
-      .sort((left, right) => left.name.localeCompare(right.name))
+      .sort((left, right) => left.name.localeCompare(right.name, locale.value))
       .map((provider) => ({
         value: provider.id,
         label: provider.name

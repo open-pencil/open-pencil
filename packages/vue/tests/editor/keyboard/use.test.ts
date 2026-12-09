@@ -88,7 +88,13 @@ function mountKeyboard(options: EditorKeyboardOptions = {}): Editor {
 /** A key pressed with the canvas focused; returns whether the browser's own action was stopped. */
 function press(
   code: string,
-  init: { key?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {},
+  init: {
+    key?: string
+    metaKey?: boolean
+    ctrlKey?: boolean
+    shiftKey?: boolean
+    altKey?: boolean
+  } = {},
   type: 'keydown' | 'keyup' = 'keydown'
 ): boolean {
   const event = new dom.KeyboardEvent(type, {
@@ -146,6 +152,50 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('HAND')
     press('Space', { key: ' ' }, 'keyup')
     expect(editor.state.activeTool).toBe('PEN')
+  })
+
+  test('holds the zoom while Z is down and gives the tool back on release', () => {
+    const editor = mountKeyboard()
+    press('KeyR')
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('holds the zoom by the letter Z, wherever the layout puts it', () => {
+    const editor = mountKeyboard()
+    press('KeyW', { key: 'z' })
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyW', { key: 'z' }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('gives the tool back when Z is let go with Option down, which types another letter', () => {
+    const editor = mountKeyboard()
+    press('KeyZ')
+    press('KeyZ', { key: 'Ω', altKey: true }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test("does not hold the zoom while the host's ignore keeps the key", () => {
+    const editor = mountKeyboard({ ignore: () => true })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('holds the zoom in a read-only document, and not where the host leaves it out', () => {
+    const editor = mountKeyboard()
+    editor.setReadOnly(true)
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    editor.setReadOnly(false)
+    editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
   })
 
   test("runs undo on the editor's history and stops the browser's own", () => {

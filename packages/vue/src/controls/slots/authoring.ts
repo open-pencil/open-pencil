@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/scene-graph/slots'
 
 import { useEditor } from '#vue/editor/context'
+import { useLocale } from '#vue/i18n/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 import { slotInstanceOptions, type SlotInstanceOption } from './instance'
@@ -35,6 +36,7 @@ function preferredValue(component: SceneNode): string {
  */
 export function useSlotAuthoring() {
   const editor = useEditor()
+  const { locale } = useLocale()
   const target = useSceneComputed(() => {
     const nodes = editor.getSelectedNodes()
     if (nodes.length !== 1) return undefined
@@ -48,6 +50,8 @@ export function useSlotAuthoring() {
     return { owner, frame: node, propertyId }
   })
   const slots = useSceneComputed<SlotDefinitionControl[]>(() => {
+    // Instance options sort in the app's language, so a language change sorts them again.
+    void locale.value
     const current = target.value
     if (!current) return []
     return current.owner.componentPropertyDefinitions

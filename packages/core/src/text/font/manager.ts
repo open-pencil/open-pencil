@@ -240,6 +240,10 @@ export class FontManager {
     return () => this.unblockListeners.delete(listener)
   }
 
+  hasBlockedNodes(graph: SceneGraph): boolean {
+    return (this.blockedNodes.get(graph)?.size ?? 0) > 0
+  }
+
   isNodeBlocked(graph: SceneGraph, nodeId: string): boolean {
     return this.blockedNodes.get(graph)?.has(nodeId) ?? false
   }
@@ -397,7 +401,8 @@ export class FontManager {
     return options.map((option) => option.family)
   }
 
-  async listFamilyOptions(): Promise<FontFamilyOption[]> {
+  /** Every family the picker offers, sorted for `locale`, the language the list is shown in. */
+  async listFamilyOptions(locale = 'en'): Promise<FontFamilyOption[]> {
     const fonts = this.localFonts.list() ?? (await this.requestLocalFontAccess())
     const webFontFamilies = await Promise.all(
       this.enabledOnlineFontProviders().map(async (provider) => ({
@@ -418,7 +423,7 @@ export class FontManager {
       ...this.faces.hostFamilies()
     ]
     for (const family of installed) byFamily.set(family, { family, source: 'local' })
-    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family))
+    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family, locale))
   }
 
   preloadWebFontFamilies(): void {

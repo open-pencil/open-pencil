@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { insertAll } from '@open-pencil/std/arrays'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import {
   PADDING_FIELDS,
@@ -164,7 +165,7 @@ export function collectBindingProps(
       remaining.delete(field)
   }
   if (remaining.size === 0) return
-  const bindings = [...remaining].toSorted(([a], [b]) => a.localeCompare(b))
+  const bindings = [...remaining].toSorted(([a], [b]) => compareCodeUnits(a, b))
   props.push([
     'bind',
     Object.fromEntries(bindings.map(([field, id]) => [field, variables.variable(id)]))

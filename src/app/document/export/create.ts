@@ -1,5 +1,6 @@
 import type { Editor, EditorState } from '@open-pencil/core'
 import type { BuiltinIOFormatId, ExportRequest, IORegistry } from '@open-pencil/core/io'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import {
   createExportTargetActions,
@@ -12,6 +13,8 @@ import {
 } from '@/app/document/export/files'
 import type { ExportOptions } from '@/app/document/export/types'
 import { bundleExportFiles } from '@/app/document/export/zip'
+import { notificationMessages } from '@/app/i18n/notifications'
+import { toast } from '@/app/shell/ui'
 import { trackDocumentFormat } from '@/app/telemetry'
 
 type DownloadBlob = (data: Uint8Array, filename: string, mime: string) => void
@@ -58,15 +61,26 @@ export function createDocumentExportActions(
     }
   }
 
-  function saveExportFile(file: ExportedFile): Promise<boolean> {
-    return saveExportedFile(
-      file.bytes,
-      file.fileName,
-      file.format,
-      file.ext,
-      file.mime,
-      downloadBlob
-    )
+  async function saveExportFile(file: ExportedFile): Promise<boolean> {
+    try {
+      return await saveExportedFile(
+        file.bytes,
+        file.fileName,
+        file.format,
+        file.ext,
+        file.mime,
+        downloadBlob
+      )
+    } catch (error) {
+      toast.error(
+        notificationMessages.get().operationFailed({ error: errorMessage(error) }),
+        undefined,
+        {
+          sticky: true
+        }
+      )
+      return false
+    }
   }
 
   async function exportTarget(
@@ -94,14 +108,13 @@ export function createDocumentExportActions(
     const saved =
       files.length === 1
         ? await saveExportFile(files[0])
-        : await saveExportedFile(
-            bundleExportFiles(files),
-            `${zipBaseName}.zip`,
-            'ZIP',
-            '.zip',
-            'application/zip',
-            downloadBlob
-          )
+        : await saveExportFile({
+            bytes: bundleExportFiles(files),
+            fileName: `${zipBaseName}.zip`,
+            format: 'ZIP',
+            ext: '.zip',
+            mime: 'application/zip'
+          })
     // Counted once delivered, so a failed render or a cancelled save is not an export.
     if (saved)
       for (const { formatId } of requests) trackDocumentFormat('document_exported', formatId)

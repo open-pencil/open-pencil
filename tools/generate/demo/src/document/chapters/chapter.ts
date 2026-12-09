@@ -179,7 +179,7 @@ export function fitSection({ graph }: ChapterContext, sectionId: string): void {
  * them the same way in the layer list, which reads the first child first.
  */
 export function arrangeChapters(graph: SceneGraph, sections: readonly SceneNode[]): void {
-  const ordered = [...sections].sort((a, b) => a.name.localeCompare(b.name))
+  const ordered = [...sections].sort((a, b) => a.name.localeCompare(b.name, 'en'))
   let y = PAGE_ORIGIN
   for (const [index, section] of ordered.entries()) {
     graph.updateNode(section.id, { x: PAGE_ORIGIN, y })

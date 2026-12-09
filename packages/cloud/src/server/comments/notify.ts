@@ -8,6 +8,7 @@ import { textContent } from 'comark/utils'
 import { uniq } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DAY_MS } from '@open-pencil/std/timing'
 
 /**
@@ -196,7 +197,7 @@ export async function notifyComment(
     ...comment.participants
       .filter((userId) => !comment.mentioned.includes(userId))
       .map((userId) => ({ userId, reason: 'reply' as const }))
-  ].toSorted((a, b) => a.userId.localeCompare(b.userId))
+  ].toSorted((a, b) => compareCodeUnits(a.userId, b.userId))
   if (recipients.length === 0) return
   const ids = recipients.map((recipient) => recipient.userId)
   const author = comment.authorId

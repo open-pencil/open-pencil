@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { cloudCommunityPagePath, type CommunityDocument } from '@open-pencil/cloud/contract'
+import { searchFold } from '@open-pencil/std/strings'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -45,10 +46,9 @@ const kindOptions = computed(() => [
 
 const documents = computed(() => (state.value.status === 'ready' ? state.value.documents : []))
 const shown = computed(() => {
-  const words = query.value.trim().toLocaleLowerCase()
+  const words = searchFold(query.value.trim())
   return documents.value.filter(
-    (entry) =>
-      ofKind(entry.kind, kind.value) && (!words || entry.name.toLocaleLowerCase().includes(words))
+    (entry) => ofKind(entry.kind, kind.value) && (!words || searchFold(entry.name).includes(words))
   )
 })
 

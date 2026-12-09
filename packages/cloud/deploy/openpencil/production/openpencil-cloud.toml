@@ -28,8 +28,13 @@ mode = "open"
 # Where reports about documents go; open sign-up sends nothing here.
 notification_emails = ["admin@openpencil.dev"]
 
+# Accounts that have a password, such as the one app directory reviewers use, sign in with it at
+# /auth/sign-in?method=password. Sign-in pages offer only Google and Apple, and nobody makes a new
+# password account.
 [authentication.email_password]
-enabled = false
+enabled = true
+sign_up = false
+listed = false
 
 # Deployment administrators confirm a second step before the admin console opens.
 [authentication.mfa]

@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/scene-graph/slots'
 
 import { useEditor } from '#vue/editor/context'
+import { locale } from '#vue/i18n/locale'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 /** One configured limit of a slot and whether the instance's content meets it. */
@@ -94,7 +95,8 @@ export function slotInstanceOptions(
     }))
     .sort(
       (left, right) =>
-        Number(right.preferred) - Number(left.preferred) || left.name.localeCompare(right.name)
+        Number(right.preferred) - Number(left.preferred) ||
+        left.name.localeCompare(right.name, locale.get())
     )
 }
 
