@@ -132,7 +132,7 @@ describe('override values', () => {
     expect(copy.cornerRadius).toBe(10)
   })
 
-  test('a copy built again binds the variable its owner records, at the copy’s scale', () => {
+  test('a copy built again binds the variable its owner records, at the copy’s scale, and shows its value', () => {
     const { graph, card, rect, instance, copyId } = scaledCard()
     const collection = graph.createCollection('Theme')
     const radius = graph.createVariable('Radius', 'FLOAT', collection.id, 6)
@@ -149,6 +149,8 @@ describe('override values', () => {
     const copy = expectDefined(graph.getNode(copyId), 'copy')
     expect(copy.boundVariables).toEqual({ cornerRadius: radius.id })
     expect(copy.variableBindingScales).toEqual({ cornerRadius: 2 })
+    // The variable's 6 at the copy's scale, not the component's radius scaled to the copy.
+    expect(copy.cornerRadius).toBe(12)
   })
 
   test('size stays with layout and constraints, and a bound field with its variable', () => {
