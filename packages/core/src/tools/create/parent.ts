@@ -1,9 +1,29 @@
+import * as v from 'valibot'
+
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { getNodeEditCapability, ReadOnlyLibraryDefinitionError } from '#core/editor/capabilities'
 import { slotInsertionRefusal } from '#core/figma-api/slots'
+import { layoutPosition } from '#core/tools/schema'
+
+/**
+ * The inputs of a tool that makes one frame of new layers: its name, `nameDefault` when not
+ * given, and where it goes.
+ */
+export function frameInsertionInput(nameDefault: string) {
+  return {
+    name: v.optional(
+      v.pipe(v.string(), v.description(`Name for the created frame (default: ${nameDefault})`))
+    ),
+    parent_id: v.optional(
+      v.pipe(v.string(), v.description('Parent node ID (default: the current page)'))
+    ),
+    x: v.optional(layoutPosition('X position')),
+    y: v.optional(layoutPosition('Y position'))
+  }
+}
 
 /** Room left between a parent's content and layers placed beside it. */
 const BESIDE_GAP = 100

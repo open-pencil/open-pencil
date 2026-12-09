@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { getTool, setupToolTest } from '#core-tests/helpers/tools'
 
 import { isEmptyDocumentChange } from '@open-pencil/core'
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { setWebPageImporter, type WebPageImportRequest } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { readWebPage, withWebPage } from '@open-pencil/scene-graph/web-page'
@@ -45,7 +46,7 @@ afterEach(() => setWebPageImporter(null))
 
 describe('import_web_page tool', () => {
   test('places the page frame in the window asked for, keeping its address', async () => {
-    const { figma, asked, importPage } = setup()
+    const { figma, graph, asked, importPage } = setup()
     const parent = figma.createFrame()
     const result = await importPage({
       url: 'example.com/pricing',
@@ -56,7 +57,12 @@ describe('import_web_page tool', () => {
       y: 20
     })
     expect(asked).toEqual([
-      { url: 'https://example.com/pricing', viewport: { width: 390, height: 844 } }
+      {
+        url: 'https://example.com/pricing',
+        viewport: { width: 390, height: 844 },
+        target: graph,
+        signal: undefined
+      }
     ])
     expect(result).toEqual({
       id: expect.any(String),
@@ -95,6 +101,30 @@ describe('import_web_page tool', () => {
     const finish = captureDocumentChange(graph, figma.currentPage.id)
     await importPage({ url: 'example.com' })
     expect(isEmptyDocumentChange(finish())).toBe(false)
+  })
+
+  test('stops waiting for the page when the call is cancelled, and tells the importer', async () => {
+    const graph = new SceneGraph()
+    const controller = new AbortController()
+    const figma = new FigmaAPI(graph, { signal: controller.signal })
+    let seen: AbortSignal | undefined
+    setWebPageImporter({
+      import({ signal }) {
+        seen = signal
+        // A page that never finishes loading.
+        return new Promise<SceneGraph>(() => {
+          seen?.throwIfAborted()
+        })
+      }
+    })
+    const before = graph.nodes.size
+    const call = Promise.resolve(getTool('import_web_page').execute(figma, { url: 'example.com' }))
+    await Bun.sleep(0)
+    controller.abort(new Error('Stopped'))
+
+    await expect(call).rejects.toThrow('Stopped')
+    expect(seen?.aborted).toBe(true)
+    expect(graph.nodes.size).toBe(before)
   })
 
   test('passes on why a page could not be read, and changes nothing', async () => {

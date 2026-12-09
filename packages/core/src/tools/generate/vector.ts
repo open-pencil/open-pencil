@@ -1,9 +1,9 @@
 import * as v from 'valibot'
 
 import { graphOf } from '#core/figma-api/graph'
-import { insertionRefusal } from '#core/tools/create/parent'
+import { frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
 import { importSVGLayers } from '#core/tools/create/svg'
-import { defineTool, layoutLength, layoutPosition } from '#core/tools/schema'
+import { defineTool, layoutLength } from '#core/tools/schema'
 
 import { closestAspectRatio } from './aspect'
 import {
@@ -40,14 +40,7 @@ export const generateVector = defineTool({
       v.maxLength(MAX_GENERATION_PROMPT_LENGTH),
       v.description(`What to draw, up to ${MAX_GENERATION_PROMPT_LENGTH} characters`)
     ),
-    name: v.optional(
-      v.pipe(v.string(), v.description('Name for the created frame (default: the prompt)'))
-    ),
-    parent_id: v.optional(
-      v.pipe(v.string(), v.description('Parent node ID (default: the current page)'))
-    ),
-    x: v.optional(layoutPosition('X position')),
-    y: v.optional(layoutPosition('Y position')),
+    ...frameInsertionInput('the prompt'),
     width: v.optional(
       layoutLength(
         `Width to fit the drawing in (default: the height, else ${DEFAULT_VECTOR_SIZE})`,

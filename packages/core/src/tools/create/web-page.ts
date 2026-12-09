@@ -9,10 +9,11 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
+import { scriptSignal, waitOutsideScript } from '#core/figma-api/waits'
 import { HTML_IMPORT_VIEWPORT } from '#core/io/formats/html/viewport'
 import { parseWebAddress } from '#core/io/remote/address'
-import { besideContent, insertionRefusal } from '#core/tools/create/parent'
-import { defineTool, layoutPosition, toolNumber } from '#core/tools/schema'
+import { besideContent, frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
+import { defineTool, toolNumber } from '#core/tools/schema'
 
 /** The narrowest and widest browser windows a page is laid out in, a small phone's to 8K's. */
 const MIN_WINDOW_LENGTH = 240
@@ -24,6 +25,10 @@ export interface WebPageImportRequest {
   /** An `http:` or `https:` address. */
   url: string
   viewport: { width: number; height: number }
+  /** The document the page goes into, so the import works with its editor and no other. */
+  target: SceneGraph
+  /** Aborts when the call is cancelled, which should stop the page loading. */
+  signal?: AbortSignal
 }
 
 /**
@@ -119,14 +124,7 @@ export const importWebPage = defineTool({
         MAX_WINDOW_HEIGHT
       )
     ),
-    name: v.optional(
-      v.pipe(v.string(), v.description('Name for the created frame (default: the page’s title)'))
-    ),
-    parent_id: v.optional(
-      v.pipe(v.string(), v.description('Parent node ID (default: the current page)'))
-    ),
-    x: v.optional(layoutPosition('X position')),
-    y: v.optional(layoutPosition('Y position'))
+    ...frameInsertionInput('the page’s title')
   }),
   execute: async (figma, args) => {
     if (!importer) {
@@ -150,11 +148,18 @@ export const importWebPage = defineTool({
       height: args.height ?? HTML_IMPORT_VIEWPORT.height
     }
 
+    const signal = scriptSignal(figma)
     let source: SceneGraph
     try {
-      // The page loads outside the edit, so edits made meanwhile stay out of its undo step.
-      source = await graph.waitOutsideEdit(importer.import({ url: url.href, viewport }))
+      // The page loads outside the edit, so edits made meanwhile stay out of its undo step, and a
+      // cancelled call stops waiting for it and tells the importer to stop.
+      const pageImporter = importer
+      source = await waitOutsideScript(figma, () =>
+        pageImporter.import({ url: url.href, viewport, target: graph, signal })
+      )
     } catch (error) {
+      // A cancelled call rejects, as every wait of a cancelled script does.
+      if (signal?.aborted) throw error
       return { error: `Could not import ${url.href}: ${errorMessage(error)}` }
     }
     // The parent may have been removed or changed while the page loaded.
