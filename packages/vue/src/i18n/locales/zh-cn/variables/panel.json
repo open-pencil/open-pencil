@@ -127,7 +127,7 @@
   "importInvalidFile": "{file} 不是设计令牌文件",
   "importMissingFile": "未选择 {from} 引用的 {file}",
   "importUnreadKey": "{file}：{key} 没有对应的变量或样式，因此未导入",
-  "importDuplicateKey": "{file}：{key} 出现了多次，因此只导入了第一个",
+  "importDuplicateKey": "{file}：{key} 出现了多次；只读取第一个",
   "importNothing": "这些文件中没有设计令牌。",
   "importAction": "导入",
   "formula": "公式",

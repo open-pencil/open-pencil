@@ -127,7 +127,7 @@
   "importInvalidFile": "{file} no es un archivo de design tokens",
   "importMissingFile": "No se eligió {file}, al que hace referencia {from}",
   "importUnreadKey": "{file}: {key} no tiene variable ni estilo, así que no se importó",
-  "importDuplicateKey": "{file}: {key} aparece más de una vez, así que solo se importó la primera",
+  "importDuplicateKey": "{file}: {key} aparece más de una vez; solo se lee la primera",
   "importNothing": "Estos archivos no contienen design tokens.",
   "importAction": "Importar",
   "formula": "Fórmula",

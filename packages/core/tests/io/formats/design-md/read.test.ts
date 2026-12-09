@@ -130,6 +130,14 @@ describe('reading a DESIGN.md', () => {
       { path: 'DESIGN.md', text: `---\ncolors:\n${anchors.join('\n')}\n---\n` }
     ])
     expect(bomb.issues).toEqual([{ kind: 'invalid-file', file: 'DESIGN.md' }])
+    // Groups count too: a chain of empty groups holds no token and still expands.
+    const empty = ['  a0: &a0 {}']
+    for (let level = 1; level <= 25; level++)
+      empty.push(`  a${level}: &a${level} { left: *a${level - 1}, right: *a${level - 1} }`)
+    const groups = await readTokenSources([
+      { path: 'DESIGN.md', text: `---\ncolors:\n${empty.join('\n')}\n---\n` }
+    ])
+    expect(groups.issues).toEqual([{ kind: 'invalid-file', file: 'DESIGN.md' }])
   })
 
   test('a malformed em length is not read as a number', async () => {

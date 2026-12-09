@@ -127,7 +127,7 @@
   "importInvalidFile": "{file} — не файл дизайн-токенов",
   "importMissingFile": "Не выбран {file}, на который ссылается {from}",
   "importUnreadKey": "{file}: для {key} нет переменной или стиля, поэтому он не импортирован",
-  "importDuplicateKey": "{file}: {key} встречается несколько раз, поэтому импортировано только первое",
+  "importDuplicateKey": "{file}: {key} встречается несколько раз; читается только первое",
   "importNothing": "В этих файлах нет дизайн-токенов.",
   "importAction": "Импортировать",
   "formula": "Формула",

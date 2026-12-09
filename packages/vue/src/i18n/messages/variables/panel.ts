@@ -134,9 +134,7 @@ export const variablesMessageDefaults = {
   importInvalidFile: params('{file} isn’t a design token file'),
   importMissingFile: params('{file}, which {from} refers to, wasn’t picked'),
   importUnreadKey: params('{file}: {key} has no variable or style, so it wasn’t imported'),
-  importDuplicateKey: params(
-    '{file}: {key} is given more than once, so only its first was imported'
-  ),
+  importDuplicateKey: params('{file}: {key} is given more than once; only its first is read'),
   importNothing: 'These files hold no design tokens.',
   importAction: 'Import',
   formula: 'Formula',

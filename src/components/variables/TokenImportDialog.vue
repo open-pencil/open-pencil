@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { uniqBy } from 'es-toolkit/array'
 import { computed, ref, watch } from 'vue'
 
 import {
@@ -176,6 +177,9 @@ function issueKey(issue: DesignTokenReadIssue): string {
 const changes = computed(() =>
   plan.value ? plan.value.counts.added + plan.value.counts.updated : 0
 )
+/** The reader's issues, each once: a key repeated in several blocks is reported for each. */
+const issues = computed(() => uniqBy(bundle?.issues ?? [], issueKey))
+
 const empty = computed(
   () => !bundle || (bundle.collections.length === 0 && bundle.composites.length === 0)
 )
@@ -205,7 +209,7 @@ function importTokens() {
       <p v-if="empty" class="text-muted">{{ variables.importNothing }}</p>
 
       <AppAlert
-        v-for="issue in bundle?.issues ?? []"
+        v-for="issue in issues"
         :key="issueKey(issue)"
         tone="warning"
         :heading="issueText(issue)"

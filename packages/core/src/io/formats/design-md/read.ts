@@ -81,10 +81,10 @@ async function designYAML(
 
 type Emit = (path: readonly string[], token: Record<string, unknown>) => void
 
-/** The most tokens a DESIGN.md is read for: YAML aliases can expand a short file without bound. */
-const MAX_TOKENS = 100_000
+/** The most entries a DESIGN.md's token groups are read for: YAML aliases can expand a short file without bound. */
+const MAX_ENTRIES = 100_000
 
-/** Thrown for YAML that refers to a group inside itself, or expands past `MAX_TOKENS`. */
+/** Thrown for YAML that refers to a group inside itself, or expands past `MAX_ENTRIES`. */
 class UnreadableTokensError extends Error {
   constructor(message: string) {
     super(message)
@@ -92,32 +92,32 @@ class UnreadableTokensError extends Error {
   }
 }
 
-/** How far a walk has gone: the groups it is inside, and the tokens it may still visit. */
+/** How far a walk has gone: the groups it is inside, and the entries it may still visit. */
 interface Walk {
   ancestors: Set<object>
-  left: { tokens: number }
+  left: { entries: number }
 }
 
 /**
  * Leaves of a group, nested groups walked; `isLeaf` says which objects are values, not groups. A
- * group inside itself, which YAML aliases can make, or more than `MAX_TOKENS` leaves, stops it.
+ * group inside itself, which YAML aliases can make, or more than `MAX_ENTRIES` entries, stops it.
  */
 function walk(
   group: unknown,
   path: readonly string[],
   isLeaf: (value: unknown) => boolean,
   visit: (path: readonly string[], value: unknown) => void,
-  state: Walk = { ancestors: new Set(), left: { tokens: MAX_TOKENS } }
+  state: Walk = { ancestors: new Set(), left: { entries: MAX_ENTRIES } }
 ): void {
   if (!isPlainObject(group)) return
   if (state.ancestors.has(group)) throw new UnreadableTokensError('A token group contains itself')
   state.ancestors.add(group)
   for (const [key, value] of Object.entries(group)) {
     const at = [...path, key]
-    if (isLeaf(value) || !isPlainObject(value)) {
-      if (--state.left.tokens < 0) throw new UnreadableTokensError('Too many tokens')
-      visit(at, value)
-    } else walk(value, at, isLeaf, visit, state)
+    // Every entry counts, groups too: aliases can repeat empty groups as well as tokens.
+    if (--state.left.entries < 0) throw new UnreadableTokensError('Too many entries')
+    if (isLeaf(value) || !isPlainObject(value)) visit(at, value)
+    else walk(value, at, isLeaf, visit, state)
   }
   state.ancestors.delete(group)
 }

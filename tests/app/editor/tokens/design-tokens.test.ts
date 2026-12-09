@@ -101,6 +101,13 @@ describe('readDesignTokenImport', () => {
     ])
   })
 
+  test('a DESIGN.md in a hidden folder inside the picked one is left out', async () => {
+    const bundle = await readDesignTokenImport([
+      pickedFile('DESIGN.md', '---\ncolors:\n  a: "#000000"\n---\n', 'tokens/.cache/DESIGN.md')
+    ])
+    expect(bundle.collections).toEqual([])
+  })
+
   test('Markdown inside a picked folder is left out, as it is likely a README', async () => {
     const bundle = await readDesignTokenImport([
       pickedFile(

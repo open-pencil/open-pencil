@@ -32,8 +32,13 @@ export function isDesignMarkdownFileName(name: string): boolean {
   return name.toLowerCase() === 'design.md'
 }
 
+/** Whether a path inside a picked folder is outside its hidden folders, such as `.cache/`. */
+function isVisible(path: string): boolean {
+  return !path.split('/').some((part) => part.startsWith('.'))
+}
+
 function isTokenFile(path: string): boolean {
-  return /\.(json|tokens)$/i.test(path) && !path.split('/').some((part) => part.startsWith('.'))
+  return /\.(json|tokens)$/i.test(path) && isVisible(path)
 }
 
 function issueName(issue: DesignTokenIssue): string {
@@ -90,7 +95,7 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
       for (const [name, bytes] of Object.entries(archive))
         sources.push({ path: name, text: strFromU8(bytes) })
     } else if (
-      isDesignMarkdownFileName(file.name) ||
+      (isDesignMarkdownFileName(file.name) && isVisible(insidePickedFolder(file))) ||
       (/\.(md|markdown)$/i.test(file.name) && !file.webkitRelativePath)
     ) {
       // Markdown picked on its own is a DESIGN.md, and so is one named so in a folder; other
