@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 
 import {
   accountAuthenticationConfig,
@@ -8,16 +8,21 @@ import {
 } from '#cloud-tests/helpers/account-authentication'
 import { holdClockInOneRateLimitWindow } from '#cloud-tests/helpers/clock'
 import { contractClient } from '#cloud-tests/helpers/contract'
-import { OAUTH_CALLBACK, oauthTestApp, pkce } from '#cloud-tests/helpers/oauth'
+import { oauthTestApp, pkce } from '#cloud-tests/helpers/oauth'
 import { responseJSON } from '#cloud-tests/helpers/response'
 import { cloudMCPResource, cloudOAuthRequestResponseSchema } from '#cloud/contract'
 import { createBetterAuthAdapter, parseCloudServerConfig } from '#cloud/server'
 import { CLOUD_RATE_LIMITS, PostgresRateLimitStore } from '#cloud/server/rate-limit'
+import { joinURL, withQuery } from 'ufo'
 import * as v from 'valibot'
 
 import { HOUR_MS, MINUTE_MS } from '@open-pencil/std/timing'
 
-const config = parseCloudServerConfig({ ...accountAuthenticationConfig, oauthEnabled: true })
+const config = parseCloudServerConfig({
+  ...accountAuthenticationConfig,
+  oauthEnabled: true,
+  authTrustedIPHeaders: ['x-forwarded-for']
+})
 const resource = cloudMCPResource(config.publicURL)
 /** The app's client ID: the address of the metadata document it serves. */
 const clientId = 'https://agent.example.com/oauth/client.json'
@@ -30,6 +35,11 @@ let workspaceId: string
 const fetched: string[] = []
 /** The documents their sites no longer serve. */
 const withdrawn = new Set<string>()
+/** The documents that send people back to another site than the one serving them. */
+const elsewhere = new Set<string>()
+
+/** Where an app's document sends people back: a page of the site that serves it. */
+const callbackOf = (id: string) => joinURL(new URL(id).origin, 'callback')
 
 async function fetchMetadata(input: RequestInfo | URL) {
   const url = input instanceof Request ? input.url : input.toString()
@@ -40,7 +50,9 @@ async function fetchMetadata(input: RequestInfo | URL) {
     {
       client_id: url,
       client_name: 'Agent',
-      redirect_uris: [OAUTH_CALLBACK],
+      redirect_uris: [
+        elsewhere.has(url) ? 'https://elsewhere.example.net/callback' : callbackOf(url)
+      ],
       token_endpoint_auth_method: 'none',
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code']
@@ -85,6 +97,7 @@ describe('apps named by a client metadata document', () => {
       clientId,
       challenge,
       resource,
+      redirect: callbackOf(clientId),
       cookie: person.sessionCookie
     })
     expect(fetched).toContain(clientId)
@@ -103,9 +116,30 @@ describe('apps named by a client metadata document', () => {
     })
     const code = redirect.searchParams.get('code')
     if (!code) throw new Error('No code')
-    const tokens = await oauth.exchange({ clientId, code, verifier, resource })
+    const tokens = await oauth.exchange({
+      clientId,
+      code,
+      verifier,
+      resource,
+      redirect: callbackOf(clientId)
+    })
     const session = await oauth.send('/api/session', { token: tokens.access_token })
     expect(session.status).toBe(200)
+  })
+
+  test('are refused when their document sends people back to another site', async () => {
+    const id = 'https://files.example.com/someone/client.json'
+    elsewhere.add(id)
+    const { challenge } = await pkce()
+    await expect(
+      oauth.authorize({
+        clientId: id,
+        challenge,
+        resource,
+        redirect: 'https://elsewhere.example.net/callback',
+        cookie: person.sessionCookie
+      })
+    ).rejects.toThrow()
   })
 
   test('are refused when their document cannot be fetched', async () => {
@@ -123,23 +157,32 @@ describe('apps named by a client metadata document', () => {
   describe('fetches', () => {
     holdClockInOneRateLimitWindow()
 
+    /** Each test's own client address, so one test's fetches leave the next its budget. */
+    let requests = 0
+    let address = ''
+    beforeEach(() => {
+      requests += 1
+      address = `198.51.100.${requests}`
+    })
+
     /** The app's authorization through an adapter of its own, as a Worker makes one per request. */
-    async function authorizeAfresh(id: string) {
+    async function authorizeAfresh(id: string, requester = address) {
       const fresh = createBetterAuthAdapter(config, fixture.database, undefined, {
         fetchClientMetadata: fetchMetadata
       })
       const { challenge } = await pkce()
       const response = await fresh.handler(
         new Request(
-          `${config.publicURL}/api/auth/oauth2/authorize?${new URLSearchParams({
+          withQuery(joinURL(config.publicURL, '/api/auth/oauth2/authorize'), {
             client_id: id,
-            redirect_uri: OAUTH_CALLBACK,
+            redirect_uri: callbackOf(id),
             response_type: 'code',
             scope: 'documents:read',
             code_challenge: challenge,
             code_challenge_method: 'S256',
             resource
-          })}`
+          }),
+          { headers: { 'x-forwarded-for': requester } }
         )
       )
       return response.headers.get('location')?.includes('/auth/authorize') ?? false
@@ -198,6 +241,20 @@ describe('apps named by a client metadata document', () => {
       expect(await authorizeAfresh(id)).toBe(false)
       await spend('https://withdrawn.example.com')
       expect(await authorizeAfresh(id)).toBe(false)
+    })
+
+    test('stop at the budget of the address that names them, leaving others theirs', async () => {
+      const requester = '203.0.113.7'
+      const limit = CLOUD_RATE_LIMITS.clientMetadata.requesterLimit
+      for (let index = 0; index < limit; index++) {
+        expect(
+          await authorizeAfresh(`https://app-${index}.example.org/client.json`, requester)
+        ).toBe(true)
+      }
+      const before = fetched.length
+      expect(await authorizeAfresh('https://late.example.org/client.json', requester)).toBe(false)
+      expect(fetched).toHaveLength(before)
+      expect(await authorizeAfresh('https://late.example.org/client.json')).toBe(true)
     })
   })
 })

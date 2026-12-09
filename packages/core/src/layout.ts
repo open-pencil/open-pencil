@@ -56,6 +56,7 @@ import {
   layoutConnector
 } from '@open-pencil/scene-graph/connectors'
 import { heldHugAxes, inLayoutFlow, layoutSizing } from '@open-pencil/scene-graph/layout'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import {
   alignCappedFill,
@@ -232,9 +233,9 @@ export function computeSubtreeLayouts(
 ): void {
   graph.withLayoutMutations(() =>
     measuringTextOf(graph, () => {
-      computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
+      computeLayoutsBottomUp(graph, rootId, startBottomUpPass(relaidInstances))
       if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
-        computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
+        computeLayoutsBottomUp(graph, rootId, startBottomUpPass(relaidInstances))
       }
       routeShownConnectors(graph, rootId)
     })
@@ -288,24 +289,69 @@ export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>
   }
 }
 
-function computeLayoutsBottomUp(
-  graph: SceneGraph,
-  nodeId: string,
-  visited: Set<string>,
+interface BottomUpPass {
+  visited: Set<string>
   relaidInstances: ReadonlySet<string>
-): void {
+  sizesLaidOutBeforeParent: Map<string, Size>
+}
+
+function startBottomUpPass(relaidInstances: ReadonlySet<string>): BottomUpPass {
+  return { visited: new Set(), relaidInstances, sizesLaidOutBeforeParent: new Map() }
+}
+
+function computeLayoutsBottomUp(graph: SceneGraph, nodeId: string, pass: BottomUpPass): void {
   const node = graph.getNode(nodeId)
-  if (!node || visited.has(nodeId)) return
-  visited.add(nodeId)
+  if (!node || pass.visited.has(nodeId)) {
+    return
+  }
+  pass.visited.add(nodeId)
 
   for (const childId of node.childIds) {
-    computeLayoutsBottomUp(graph, childId, visited, relaidInstances)
+    computeLayoutsBottomUp(graph, childId, pass)
   }
 
   const keepsSavedInstanceLayout =
-    preservesImportedInstanceLayout(node) && !relaidInstances.has(nodeId)
+    preservesImportedInstanceLayout(node) && !pass.relaidInstances.has(nodeId)
   if (node.layoutMode !== 'NONE' && !keepsSavedInstanceLayout) {
-    computeLayout(graph, nodeId)
+    const changedBefore = graph.layoutChangedInputCount
+    layOutAfterItsChildren(graph, node, pass.sizesLaidOutBeforeParent)
+    const settled = graph.layoutChangedInputCount === changedBefore
+    if (settled && !inGridCell(graph, node)) {
+      pass.sizesLaidOutBeforeParent.set(nodeId, pick(node, ['width', 'height']))
+    }
+  }
+}
+
+function inGridCell(graph: SceneGraph, node: SceneNode): boolean {
+  return node.parentId !== null && graph.getNode(node.parentId)?.layoutMode === 'GRID'
+}
+
+function layOutAfterItsChildren(
+  graph: SceneGraph,
+  frame: SceneNode,
+  sizesLaidOutBeforeParent: Map<string, Size>
+): void {
+  const laidOutAtThisSize = (id: string) => {
+    const size = sizesLaidOutBeforeParent.get(id)
+    if (size && !resizedSince(graph, id, size)) {
+      return true
+    }
+    sizesLaidOutBeforeParent.delete(id)
+    return false
+  }
+  const sizeAlone: SizeAlone = (child) => sizedOnItsOwn(graph, child)
+  const layOutUnlessLaidOut: ComputeLayoutFn = (layoutGraph, id) => {
+    if (!laidOutAtThisSize(id)) {
+      computeLayoutInternal(layoutGraph, id)
+    }
+  }
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () =>
+      layOutToTheFinalSizes(graph, frame.id, sizeAlone, layOutUnlessLaidOut)
+    )
+  )
+  for (const childId of frame.childIds) {
+    sizesLaidOutBeforeParent.delete(childId)
   }
 }
 

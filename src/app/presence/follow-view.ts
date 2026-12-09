@@ -7,8 +7,8 @@ import { follow, followedLabel, presenceOf } from './registry'
 
 /**
  * Who the active document's view follows, for a canvas pane's frame and banner. Your own
- * input on the canvas — a click, scrolling or zooming — stops following; the frame also
- * stops it on Escape. A surface showing several documents at once passes the one it shows.
+ * input on the canvas — a click, scrolling or zooming — stops following, and so does Escape
+ * (`stop-following` in the app's keyboard). A surface showing several documents at once passes the one it shows.
  */
 export function useFollowView(area: MaybeRefOrGetter<HTMLElement | null>, store?: EditorStore) {
   // Presence belongs to the store object itself, not the forwarding proxy components get.

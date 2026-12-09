@@ -56,6 +56,8 @@ rp_name = "OpenPencil Cloud"
 [authentication.email_password]
 enabled = false
 sign_up = true
+# false keeps the form off sign-in pages, except at /auth/sign-in?method=password; needs sign_up = false.
+listed = true
 minimum_password_length = 8
 maximum_password_length = 128
 verification_link_lifetime_minutes = 60

@@ -98,10 +98,14 @@ test.describe('on a phone', () => {
   test('keeps the New tab layout usable', async ({ page }) => {
     await page.goto('/?recent-files')
 
-    const search = page.getByLabel('Search files…')
-    await expect(search).toBeVisible()
-    await expect(search).not.toBeFocused()
+    // Search waits behind its button, so no keyboard rises over the page until it is wanted.
+    const openSearch = page.getByTestId('home-search-open')
+    await expect(openSearch).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: 'Search files…' })).toHaveCount(0)
+    await openSearch.click()
+    const search = page.getByRole('searchbox', { name: 'Search files…' })
     await expect(search).toHaveAttribute('placeholder', 'Search files…')
+    await expect(search).toBeFocused()
     await expect(page.getByTestId('home-open-file')).toBeVisible()
     await expect(page.getByTestId('home-new-design')).toBeVisible()
     await expect(page.getByTestId('recent-files-home')).toHaveJSProperty(
@@ -111,15 +115,21 @@ test.describe('on a phone', () => {
   })
 })
 
-test('a narrow window with a mouse keeps mouse-sized controls and focuses the search', async ({
+test('a narrow window with a mouse keeps mouse-sized controls and a wide one focuses the search', async ({
   page
 }) => {
   await page.setViewportSize({ width: 600, height: 800 })
   await page.goto('/?recent-files')
 
-  await expect(page.getByLabel('Search files…')).toBeFocused()
-  // Medium buttons, 32 px tall; touch screens get the 36 px large ones.
+  // A narrow window lays Home out as a phone does, search behind its button, but with medium
+  // buttons, 32 px tall; touch screens get the 36 px large ones.
+  await expect(page.getByTestId('home-search-open')).toBeVisible()
   expect((await page.getByTestId('home-open-file').boundingBox())?.height).toBe(32)
+  expect((await page.getByTestId('home-search-open').boundingBox())?.height).toBe(32)
+
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.reload()
+  await expect(page.getByRole('searchbox', { name: 'Search files…' })).toBeFocused()
 })
 
 test('opens to the recent-files home and starts a new document', async ({ page }) => {
@@ -131,23 +141,27 @@ test('opens to the recent-files home and starts a new document', async ({ page }
 
   await page.getByTestId('home-new-design').click()
 
+  // Home stays pinned first and never closes; the design opens beside it.
   await expect(page.getByTestId('recent-files-home')).toBeHidden()
-  const tab = page.getByTestId('tabbar-tab')
-  await expect(tab).toHaveCount(1)
-  await expect(tab).toContainText('Untitled')
+  const tabs = page.getByTestId('tabbar-tab')
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.last()).toContainText('Untitled')
   await expect(page.getByTestId('tabbar-close')).toHaveCount(1)
 
   await page.getByTestId('tabbar-new').click()
 
   await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(page.getByTestId('tabbar-tab')).toHaveCount(2)
-  await expect(page.getByTestId('tabbar-tab').last()).toContainText('New tab')
-  await expect(page.getByLabel('Search files…')).toBeFocused()
+  await expect(tabs).toHaveCount(3)
+  await expect(tabs.last()).toContainText('New tab')
+  await expect(page.getByRole('searchbox', { name: 'Search files…' })).toBeFocused()
   await expect(page.getByTestId('tabbar-close')).toHaveCount(2)
 
-  await page.getByTestId('tabbar-tab').first().click()
-  await page.getByTestId('tabbar-tab').first().hover()
-  await page.locator('[data-slot="tab-item"]').first().getByTestId('tabbar-close').click()
+  const design = page.locator('[data-slot="tab-item"]').filter({ hasText: 'Untitled' })
+  await design.click()
+  await expect(page.getByTestId('recent-files-home')).toBeHidden()
+  await design.hover()
+  await design.getByTestId('tabbar-close').click()
 
+  await expect(tabs).toHaveCount(2)
   await expect(page.getByTestId('recent-files-home')).toBeVisible()
 })

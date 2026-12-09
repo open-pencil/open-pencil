@@ -407,6 +407,16 @@ function stopFollowing(store: EditorStore, byPerson: boolean): void {
   }
 }
 
+/**
+ * Stops following in `store` for Escape, which takes it before the editor's own Escape; false when
+ * nothing is followed, so the editor's runs.
+ */
+export function stopFollowingOnEscape(store: EditorStore): boolean {
+  if (!presenceOf(store).following.value) return false
+  stopFollowing(store, true)
+  return true
+}
+
 /** Follow a person or an agent, or stop following with null. */
 export function follow(store: EditorStore, target: FollowTarget | null): void {
   if (!target) {

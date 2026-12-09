@@ -61,7 +61,8 @@ export const cloudConnectServer = computed(() => {
   if (!server) return null
   const authentication = server.discovery.authentication
   const route = cloudSignInRoute(server.discovery)
-  const emailPassword = authentication.emailPassword?.signIn ? authentication.emailPassword : null
+  const offered = authentication.emailPassword
+  const emailPassword = offered?.signIn && offered.listed ? offered : null
   const inline = emailPassword && (IS_TAURI || route === 'redirect') ? emailPassword : null
   const methods: CloudSignInMethod[] = [...authentication.socialProviders]
   if (emailPassword && !inline) methods.push('email')

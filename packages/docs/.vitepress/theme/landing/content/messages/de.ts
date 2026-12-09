@@ -6,7 +6,8 @@ export const de: LandingMessages = {
     lede: 'Ein Open-Source-Design-Editor, der deine Figma-Dateien öffnet, auf deinem Rechner läuft und jede Ebene von dir oder deinem KI-Agenten steuern lässt.',
     open: 'Tour starten',
     download: 'Herunterladen',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Produkt des Tages auf Product Hunt'
   },
   connect: {
     title: 'Designe aus Claude, ChatGPT oder deinem Coding-Agenten',
