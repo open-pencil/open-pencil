@@ -11,7 +11,7 @@ import {
   toolHasInput,
   toolImage,
   toolNodeIds,
-  toolPhotoResults,
+  toolPhotoCredits,
   toolSource,
   toolSummary,
   toolWebResults,
@@ -43,7 +43,7 @@ const source = computed(() => toolSource(part))
 const error = computed(() => toolErrorText(part))
 const image = computed(() => toolImage(part))
 const webResults = computed(() => toolWebResults(part))
-const photoResults = computed(() => toolPhotoResults(part))
+const photoCredits = computed(() => toolPhotoCredits(part))
 const nodeIds = computed(() => (state.value === 'pending' ? [] : toolNodeIds(part)))
 const hasInput = computed(() => toolHasInput(part))
 const output = computed(() => displayedToolOutput(part))
@@ -60,9 +60,7 @@ const views = computed(() => {
   if (change.value) available.push({ value: 'changes', label: ai.value.toolChanges })
   if (hasInput.value) available.push({ value: 'input', label: ai.value.toolInput })
   if (hasOutput.value) {
-    let label: string = ai.value.toolOutput
-    if (webResults.value) label = ai.value.webSearchSources
-    else if (photoResults.value) label = ai.value.stockPhotoCredits
+    const label = webResults.value ? ai.value.webSearchSources : ai.value.toolOutput
     available.push({ value: 'output', label })
   }
   return available
@@ -135,6 +133,7 @@ function json(value: unknown): string {
       <div :class="ui.body()">
         <AppAlert v-if="error" tone="error" :heading="ai.toolError" :description="error" />
         <ChatToolNodeChips :ids="nodeIds" />
+        <ChatToolPhotoCredits v-if="photoCredits" :photos="photoCredits" />
         <SegmentedControl
           v-if="views.length > 1"
           v-model="viewModel"
@@ -166,10 +165,6 @@ function json(value: unknown): string {
         <ChatToolWebResults
           v-else-if="shownView === 'output' && webResults"
           :results="webResults"
-        />
-        <ChatToolPhotoCredits
-          v-else-if="shownView === 'output' && photoResults"
-          :results="photoResults"
         />
         <CodeViewer
           v-else-if="shownView === 'output'"

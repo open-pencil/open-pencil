@@ -1,6 +1,6 @@
 import { getToolName, isToolUIPart } from 'ai'
 import type { UIDataTypes, UIMessagePart, UITools } from 'ai'
-import { isEmptyObject } from 'es-toolkit'
+import { compact, isEmptyObject } from 'es-toolkit'
 import { isValid } from 'js-base64'
 import * as v from 'valibot'
 
@@ -139,17 +139,18 @@ export function toolWebResults(part: ToolCallPart): SearchResult[] | null {
   return found.success ? found.output.results : null
 }
 
+export type PlacedPhoto = NonNullable<PhotoResult['photo']>
+
 /**
- * What a `search_stock_photos` call did with each request, to credit each photo placed as
- * Unsplash's API terms ask of every photo shown, beside why the others failed; null for any other
- * call, or one that placed nothing.
+ * The photos a `search_stock_photos` call placed, to credit as Unsplash's API terms ask of every
+ * photo shown; null for any other call, or one that placed nothing.
  */
-export function toolPhotoResults(part: ToolCallPart): PhotoResult[] | null {
+export function toolPhotoCredits(part: ToolCallPart): PlacedPhoto[] | null {
   if (part.state !== 'output-available' || toolName(part) !== 'search_stock_photos') return null
   const found = v.safeParse(photoOutputSchema, part.output)
   if (!found.success) return null
-  const { results } = found.output
-  return results.some((result) => result.photo) ? results : null
+  const photos = compact(found.output.results.map((result) => result.photo))
+  return photos.length > 0 ? photos : null
 }
 
 /** Output with large binary payloads elided, for display as JSON. */
