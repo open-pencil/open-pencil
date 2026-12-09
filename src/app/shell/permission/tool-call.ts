@@ -96,5 +96,8 @@ function subjectOf(call: ToolCall): ToolCallSubject {
 
 /** What a tool call does, as the permission window puts it to the person. */
 export function summarizeToolCall(call: ToolCall): ToolCallSummary {
-  return { subject: subjectOf(call), reason: reasonOf(call) }
+  const subject = subjectOf(call)
+  // A plan is its own reason: Claude Code also sends it as the call's text, which would show the
+  // plan again as one unformatted paragraph above it.
+  return { subject, reason: subject.kind === 'plan' ? null : reasonOf(call) }
 }

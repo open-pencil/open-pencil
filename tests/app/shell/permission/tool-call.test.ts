@@ -44,6 +44,17 @@ describe('summarizeToolCall', () => {
     ).toEqual({ kind: 'plan', plan: '1. Draw' })
   })
 
+  test('shows a plan once, not again as the text Claude Code sends with it', () => {
+    const plan = '# Plan\n\n1. Draw'
+    expect(
+      summarizeToolCall({
+        kind: 'switch_mode',
+        rawInput: { plan },
+        content: [{ type: 'content', content: { type: 'text', text: plan } }]
+      })
+    ).toEqual({ subject: { kind: 'plan', plan }, reason: null })
+  })
+
   test('shows a command ahead of a plan the call also carries', () => {
     expect(
       summarizeToolCall({
