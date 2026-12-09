@@ -169,7 +169,7 @@ function json(value: unknown): string {
         />
         <ChatToolPhotoResults
           v-else-if="shownView === 'output' && photoResults"
-          :results="photoResults"
+          :rows="photoResults"
         />
         <CodeViewer
           v-else-if="shownView === 'output'"

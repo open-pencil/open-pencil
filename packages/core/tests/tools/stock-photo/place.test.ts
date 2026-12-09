@@ -1,28 +1,36 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph, type NodeType } from '@open-pencil/scene-graph'
 import { copyFills } from '@open-pencil/scene-graph/copy'
 
-import { applyPhotos } from '#core/tools/stock-photo/apply'
-import type { StockPhotoProvider, StockPhotoSearchOptions } from '#core/tools/stock-photo/providers'
+import { forgetFoundPhotos } from '#core/tools/stock-photo/found'
+import { placePhotos } from '#core/tools/stock-photo/place'
+import {
+  registerStockPhotoProvider,
+  setActiveStockPhotoProvider,
+  type StockPhotoProvider
+} from '#core/tools/stock-photo/providers'
+import { searchPhotos } from '#core/tools/stock-photo/search'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const PHOTO_URL = `data:image/png;base64,${PNG_BYTES.toBase64()}`
 
-interface ProviderCall {
-  query: string
-  options: StockPhotoSearchOptions
-}
-
-function createProvider(calls: ProviderCall[]): StockPhotoProvider {
+/** A service with one photo, recording each size the photo was downloaded at. */
+function createProvider(sizes: number[], onDownload?: (size: number) => void): StockPhotoProvider {
   return {
     name: 'test',
-    async search(query, options) {
-      calls.push({ query, options })
+    label: 'Test',
+    siteURL: 'https://example.com',
+    async search() {
       return [
         {
-          url: PHOTO_URL,
+          imageURL: (size) => {
+            sizes.push(size)
+            onDownload?.(size)
+            return PHOTO_URL
+          },
+          description: 'A test photo',
           thumbnailURL: PHOTO_URL,
           width: 1600,
           height: 900,
@@ -35,6 +43,23 @@ function createProvider(calls: ProviderCall[]): StockPhotoProvider {
     }
   }
 }
+
+/** Searches `provider`, then places its photo on each layer, as an agent does. */
+async function place(figma: FigmaAPI, provider: StockPhotoProvider, ids: string[]) {
+  registerStockPhotoProvider(provider)
+  const { searches } = await searchPhotos(provider, [{ query: 'photo' }], 1)
+  const photo = searches[0]?.photos[0]?.id
+  if (!photo) throw new Error('The search found nothing')
+  return placePhotos(
+    figma,
+    ids.map((id) => ({ id, photo }))
+  )
+}
+
+afterEach(() => {
+  forgetFoundPhotos()
+  setActiveStockPhotoProvider(null)
+})
 
 function setup() {
   const graph = new SceneGraph()
@@ -65,7 +90,7 @@ const UNSUITABLE_TARGET_TYPES = [
   'SHAPE_WITH_TEXT'
 ] as const satisfies readonly NodeType[]
 
-describe('applyPhotos', () => {
+describe('placePhotos', () => {
   for (const type of AREA_TARGET_TYPES) {
     test(`applies a photo to an empty ${type}`, async () => {
       const { graph, page, figma } = setup()
@@ -76,31 +101,24 @@ describe('applyPhotos', () => {
         width: 320,
         height: 180
       })
-      const calls: ProviderCall[] = []
+      const sizes: number[] = []
 
-      const [result] = await applyPhotos(figma, createProvider(calls), [
-        {
-          id: node.id,
-          query: 'mountain sunset',
-          orientation: 'landscape'
-        }
-      ])
+      const [result] = await place(figma, createProvider(sizes), [node.id])
 
       expect(result.error).toBeUndefined()
-      expect(result.photo).toMatchObject({
-        sourceId: 'photo-1',
-        provider: 'test',
+      expect(result.photo).toEqual({
+        id: 'test:photo-1',
+        description: 'A test photo',
+        width: 1600,
+        height: 900,
+        thumbnailURL: PHOTO_URL,
         photographer: 'Test Photographer',
         photographerURL: 'https://example.com/photographer',
         pageURL: 'https://example.com/photo-1',
-        thumbnailURL: PHOTO_URL
+        service: { name: 'test', label: 'Test', siteURL: 'https://example.com' }
       })
-      expect(calls).toEqual([
-        {
-          query: 'mountain sunset',
-          options: { perPage: 3, orientation: 'landscape', targetDim: 320 }
-        }
-      ])
+      // Sized for the layer's longer side.
+      expect(sizes).toEqual([320])
       expect(node.fills[0]).toMatchObject({
         type: 'IMAGE',
         imageScaleMode: 'FILL'
@@ -162,17 +180,12 @@ describe('applyPhotos', () => {
         regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
       }
     })
-    const calls: ProviderCall[] = []
+    const sizes: number[] = []
 
-    const [result] = await applyPhotos(figma, createProvider(calls), [
-      {
-        id: vector.id,
-        query: 'marble texture'
-      }
-    ])
+    const [result] = await place(figma, createProvider(sizes), [vector.id])
 
     expect(result.error).toBeUndefined()
-    expect(calls).toHaveLength(1)
+    expect(sizes).toHaveLength(1)
     expect(vector.fills[0]).toMatchObject({
       type: 'IMAGE',
       imageScaleMode: 'FILL'
@@ -200,19 +213,14 @@ describe('applyPhotos', () => {
       }
     })
     const originalFills = copyFills(vector.fills)
-    const calls: ProviderCall[] = []
+    const sizes: number[] = []
 
-    const [result] = await applyPhotos(figma, createProvider(calls), [
-      {
-        id: vector.id,
-        query: 'should not run'
-      }
-    ])
+    const [result] = await place(figma, createProvider(sizes), [vector.id])
 
     expect(result.error).toBe(
       `"${vector.name}" has no closed vector regions — use closed area geometry`
     )
-    expect(calls).toHaveLength(0)
+    expect(sizes).toHaveLength(0)
     expect(vector.fills).toEqual(originalFills)
     expect(graph.images.size).toBe(0)
   })
@@ -226,17 +234,12 @@ describe('applyPhotos', () => {
     })
     graph.createNode('RECTANGLE', operation.id)
     graph.createNode('ELLIPSE', operation.id)
-    const calls: ProviderCall[] = []
+    const sizes: number[] = []
 
-    const [result] = await applyPhotos(figma, createProvider(calls), [
-      {
-        id: operation.id,
-        query: 'abstract texture'
-      }
-    ])
+    const [result] = await place(figma, createProvider(sizes), [operation.id])
 
     expect(result.error).toBeUndefined()
-    expect(calls).toHaveLength(1)
+    expect(sizes).toHaveLength(1)
     expect(operation.fills[0]).toMatchObject({
       type: 'IMAGE',
       imageScaleMode: 'FILL'
@@ -261,19 +264,14 @@ describe('applyPhotos', () => {
               ]
             })
       const originalFills = copyFills(node.fills)
-      const calls: ProviderCall[] = []
+      const sizes: number[] = []
 
-      const [result] = await applyPhotos(figma, createProvider(calls), [
-        {
-          id: node.id,
-          query: 'should not run'
-        }
-      ])
+      const [result] = await place(figma, createProvider(sizes), [node.id])
 
       // A page reads as Figma's PAGE, the type the error names.
       const named = type === 'CANVAS' ? 'PAGE' : type
       expect(result.error).toContain(`(${named}) is not a suitable image target`)
-      expect(calls).toHaveLength(0)
+      expect(sizes).toHaveLength(0)
       expect(node.fills).toEqual(originalFills)
       expect(graph.images.size).toBe(0)
     })
@@ -295,17 +293,12 @@ describe('applyPhotos', () => {
       })
       const child = graph.createNode('RECTANGLE', container.id)
       const originalFills = copyFills(container.fills)
-      const calls: ProviderCall[] = []
+      const sizes: number[] = []
 
-      const [result] = await applyPhotos(figma, createProvider(calls), [
-        {
-          id: container.id,
-          query: 'should not run'
-        }
-      ])
+      const [result] = await place(figma, createProvider(sizes), [container.id])
 
       expect(result.error).toBe(`"${container.name}" has children — use a leaf image placeholder`)
-      expect(calls).toHaveLength(0)
+      expect(sizes).toHaveLength(0)
       expect(container.fills).toEqual(originalFills)
       expect(graph.getNode(child.id)).toBe(child)
       expect(graph.images.size).toBe(0)
@@ -316,23 +309,56 @@ describe('applyPhotos', () => {
 test('leaves a target that gained children during the download, and fills the rest', async () => {
   const { graph, page, figma } = setup()
   const placeholder = graph.createNode('RECTANGLE', page.id, { width: 100, height: 100 })
-  const filled = graph.createNode('FRAME', page.id, { width: 100, height: 100 })
-  const provider = createProvider([])
-  const search = provider.search.bind(provider)
-  provider.search = async (query, options) => {
-    const results = await search(query, options)
-    // Someone fills the frame with content while the photos download.
-    if (query === 'frame') graph.createNode('RECTANGLE', filled.id)
-    return results
-  }
+  const filled = graph.createNode('FRAME', page.id, { width: 120, height: 120 })
+  // Someone fills the frame with content while its photo downloads.
+  const provider = createProvider([], (size) => {
+    if (size === 120) graph.createNode('RECTANGLE', filled.id)
+  })
 
-  const [photo, refused] = await applyPhotos(figma, provider, [
-    { id: placeholder.id, query: 'rectangle' },
-    { id: filled.id, query: 'frame' }
-  ])
+  const [photo, refused] = await place(figma, provider, [placeholder.id, filled.id])
 
   expect(photo.error).toBeUndefined()
   expect(graph.getNode(placeholder.id)?.fills[0]?.type).toBe('IMAGE')
   expect(refused.error).toBe(`"${filled.name}" has children — use a leaf image placeholder`)
   expect(graph.getNode(filled.id)?.fills.some((fill) => fill.type === 'IMAGE')).toBe(false)
+})
+
+test('a photo no search returned is refused before anything downloads', async () => {
+  const { graph, page, figma } = setup()
+  const node = graph.createNode('RECTANGLE', page.id, { width: 100, height: 100 })
+
+  const [result] = await placePhotos(figma, [{ id: node.id, photo: 'unsplash:never-found' }])
+
+  expect(result.error).toContain('search_stock_photos first')
+  expect(node.fills.some((fill) => fill.type === 'IMAGE')).toBe(false)
+})
+
+test('a search reports each query, and one that fails does not cost the others', async () => {
+  const sizes: number[] = []
+  const provider = createProvider(sizes)
+  const search = provider.search.bind(provider)
+  provider.search = async (query, options) => {
+    if (query === 'nothing') return []
+    if (query === 'refused') throw new Error('Unsplash 403')
+    return search(query, options)
+  }
+
+  const { searches } = await searchPhotos(
+    provider,
+    [{ query: 'sea' }, { query: 'nothing' }, { query: 'refused' }],
+    3
+  )
+
+  expect(searches.map((found) => found.photos.map((photo) => photo.id))).toEqual([
+    ['test:photo-1'],
+    [],
+    []
+  ])
+  expect(searches.map((found) => found.error)).toEqual([
+    undefined,
+    'No photos for "nothing"',
+    'Unsplash 403'
+  ])
+  // Searching downloads nothing.
+  expect(sizes).toEqual([])
 })

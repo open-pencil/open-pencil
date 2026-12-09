@@ -107,45 +107,58 @@ const searched = part({
   }
 })
 
-function placedPhoto(sourceId: string, photographer: string, provider: string) {
-  const referral = provider === 'unsplash' ? '?utm_source=openpencil&utm_medium=referral' : ''
-  const site = provider === 'unsplash' ? 'https://unsplash.com' : 'https://www.pexels.com'
+const UNSPLASH_REFERRAL = '?utm_source=openpencil&utm_medium=referral'
+
+function stockPhoto(sourceId: string, photographer: string, description: string) {
   return {
-    id: `0:${sourceId}`,
-    photo: {
-      sourceId,
-      photographer,
-      photographerURL: `${site}/@${sourceId}${referral}`,
-      pageURL: `${site}/photos/${sourceId}${referral}`,
-      thumbnailURL: `data:image/png;base64,${PHOTO_PNG}`,
-      width: 1600,
-      height: 1067,
-      provider
+    id: `unsplash:${sourceId}`,
+    description,
+    width: 1600,
+    height: 1067,
+    thumbnailURL: `data:image/png;base64,${PHOTO_PNG}`,
+    photographer,
+    photographerURL: `https://unsplash.com/@${sourceId}${UNSPLASH_REFERRAL}`,
+    pageURL: `https://unsplash.com/photos/${sourceId}${UNSPLASH_REFERRAL}`,
+    service: {
+      name: 'unsplash',
+      label: 'Unsplash',
+      siteURL: `https://unsplash.com/${UNSPLASH_REFERRAL}`
     }
   }
 }
 
-const photographed = part({
+const sunset = stockPhoto('ann', 'Ann Lee', 'orange sunset over a mountain ridge')
+const ridge = stockPhoto('kai', 'Kai Nakamura-Okonkwo', 'hikers on a ridge at dusk')
+
+const photosSearched = part({
   type: 'tool-search_stock_photos',
-  toolCallId: 'stock-photos',
+  toolCallId: 'stock-photo-search',
   state: 'output-available',
-  input: { requests: '[{"id":"0:5","query":"mountain sunset"},{"id":"0:8","query":"team"}]' },
+  input: { searches: [{ query: 'mountain sunset' }, { query: 'quokka on a skateboard' }] },
   output: {
-    applied: 2,
-    failed: 1,
-    provider: 'unsplash',
-    results: [
-      placedPhoto('ann', 'Ann Lee', 'unsplash'),
-      placedPhoto('kai', 'Kai Nakamura-Okonkwo', 'unsplash'),
-      { id: '0:9', error: 'No photos for "quokka on a skateboard"' }
+    searches: [
+      { query: 'mountain sunset', photos: [sunset, ridge] },
+      {
+        query: 'quokka on a skateboard',
+        photos: [],
+        error: 'No photos for "quokka on a skateboard"'
+      }
     ]
   }
 })
 
+const photosPlaced = part({
+  type: 'tool-place_stock_photos',
+  toolCallId: 'stock-photo-place',
+  state: 'output-available',
+  input: { placements: [{ id: '0:5', photo: 'unsplash:ann' }] },
+  output: { placed: 1, failed: 0, results: [{ id: '0:5', photo: sunset }] }
+})
+
 const photoChange: ToolChange = {
-  toolCallId: 'stock-photos',
+  toolCallId: 'stock-photo-place',
   pageId: '0:1',
-  nodeIds: ['0:ann'],
+  nodeIds: ['0:5'],
   jsx: {
     before: '<Rectangle name="Hero" w={320} h={180} bg="#3A3A3E" />',
     after:
@@ -187,7 +200,7 @@ export const LongRun: Story = {
 }
 export const WebSearch: Story = { args: { parts: [searched] } }
 export const StockPhotos: Story = {
-  args: { parts: [photographed] },
+  args: { parts: [photosSearched, photosPlaced] },
   // The editor records what the call changed as it runs; the story records it up front.
   beforeEach: () => setToolChange(photoChange)
 }

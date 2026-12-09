@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 
-import type { StockPhotoResult } from '@open-pencil/core/tools'
+import { getStockPhotoProvider, type StockPhotoResult } from '@open-pencil/core/tools'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { PHOTO_SERVICES, usePhotoSearch, type PhotoService } from '@/app/editor/photos/search'
@@ -50,6 +50,11 @@ watch(open, async (isOpen) => {
 
 const serviceInfo = computed(() => PHOTO_SERVICES.find((item) => item.id === service.value))
 const serviceName = computed(() => serviceInfo.value?.name ?? service.value)
+/** The service as its credits name and link it; known once it has a key, as results need. */
+const creditService = computed(() => {
+  const provider = hasKey.value ? getStockPhotoProvider(service.value) : null
+  return provider && { name: provider.name, label: provider.label, siteURL: provider.siteURL }
+})
 const serviceOptions = PHOTO_SERVICES.map((item) => ({ value: item.id, label: item.name }))
 
 function credit(photo: StockPhotoResult) {
@@ -145,9 +150,13 @@ function pick(id: string) {
     <template v-if="hasKey" #footer="{ highlighted }">
       <p class="flex h-5 items-center gap-1 truncate px-1 text-2xs text-muted">
         <span v-if="highlighted" class="truncate">
-          <PhotoCredit :photo="search.find(highlighted.value)" :service="service" />
+          <PhotoCredit
+            v-if="creditService"
+            :photo="search.find(highlighted.value)"
+            :service="creditService"
+          />
         </span>
-        <SettingsLink v-else-if="serviceInfo" :href="serviceInfo.siteURL">{{
+        <SettingsLink v-else-if="creditService" :href="creditService.siteURL">{{
           serviceName
         }}</SettingsLink>
       </p>

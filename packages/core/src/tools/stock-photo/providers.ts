@@ -4,8 +4,13 @@ import * as v from 'valibot'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 export interface StockPhotoResult {
-  /** The image at the size asked for, to place in the document. */
-  url: string
+  /**
+   * The image at a size that covers a square `size` pixels on a side, so a FILL of a layer whose
+   * longer side is `size` never enlarges it. Each service sizes its photos its own way.
+   */
+  imageURL(size: number): string
+  /** What the photo shows, as the service describes it; null when it gives no description. */
+  description: string | null
   /** A small image for a grid of results. */
   thumbnailURL: string
   width: number
@@ -26,13 +31,14 @@ export interface StockPhotoSearchOptions {
   page?: number
   /** Any shape when unset. */
   orientation?: StockPhotoOrientation
-  targetDim: number
 }
 
 export interface StockPhotoProvider {
   name: string
   /** The service's name as people know it: "Pexels". */
-  label?: string
+  label: string
+  /** The service's own site, which credits link to beside the photographer. */
+  siteURL: string
   search(query: string, options: StockPhotoSearchOptions): Promise<StockPhotoResult[]>
   /** The photos the service shows before a search: Unsplash's editorial feed, Pexels' curated. */
   browse?(options: StockPhotoSearchOptions): Promise<StockPhotoResult[]>
@@ -80,6 +86,7 @@ const pexelsSearchSchema = v.object({
       url: v.string(),
       photographer: v.string(),
       photographer_url: v.string(),
+      alt: v.optional(v.nullable(v.string())),
       src: v.object({
         original: v.string(),
         large2x: v.string(),
@@ -92,11 +99,11 @@ const pexelsSearchSchema = v.object({
 })
 type PexelsPhoto = v.InferOutput<typeof pexelsSearchSchema>['photos'][number]
 
-function pickPexelsSize(src: PexelsPhoto['src'], targetDim: number): string {
-  if (targetDim <= 200) return src.small
-  if (targetDim <= 400) return src.medium
-  if (targetDim <= 800) return src.large
-  if (targetDim <= 1600) return src.large2x
+function pickPexelsSize(src: PexelsPhoto['src'], size: number): string {
+  if (size <= 200) return src.small
+  if (size <= 400) return src.medium
+  if (size <= 800) return src.large
+  if (size <= 1600) return src.large2x
   return src.original
 }
 
@@ -114,8 +121,7 @@ export function setPexelsAPIKey(key: CredentialSource): void {
 
 async function pexelsPhotos(
   path: string,
-  query: Record<string, string | number | undefined>,
-  targetDim: number
+  query: Record<string, string | number | undefined>
 ): Promise<StockPhotoResult[]> {
   const key = await resolveCredential(pexelsAPIKey)
   if (!key) throw new Error('Pexels API key not configured')
@@ -128,7 +134,8 @@ async function pexelsPhotos(
   if (!response.ok) throw new Error(`Pexels ${response.status}`)
   const data = v.parse(pexelsSearchSchema, response._data)
   return data.photos.map((photo) => ({
-    url: pickPexelsSize(photo.src, targetDim),
+    imageURL: (size) => pickPexelsSize(photo.src, size),
+    description: photo.alt?.trim() || null,
     thumbnailURL: photo.src.medium,
     width: photo.width,
     height: photo.height,
@@ -142,11 +149,12 @@ async function pexelsPhotos(
 const pexelsProvider: StockPhotoProvider = {
   name: 'pexels',
   label: 'Pexels',
-  search(query, { perPage, page = 1, orientation, targetDim }) {
-    return pexelsPhotos('search', { query, per_page: perPage, page, orientation }, targetDim)
+  siteURL: 'https://www.pexels.com',
+  search(query, { perPage, page = 1, orientation }) {
+    return pexelsPhotos('search', { query, per_page: perPage, page, orientation })
   },
-  browse({ perPage, page = 1, targetDim }) {
-    return pexelsPhotos('curated', { per_page: perPage, page }, targetDim)
+  browse({ perPage, page = 1 }) {
+    return pexelsPhotos('curated', { per_page: perPage, page })
   }
 }
 
@@ -161,6 +169,8 @@ const unsplashPhotoSchema = v.object({
     small: v.string(),
     thumb: v.string()
   }),
+  description: v.optional(v.nullable(v.string())),
+  alt_description: v.optional(v.nullable(v.string())),
   user: v.object({ name: v.string(), links: v.object({ html: v.string() }) }),
   links: v.object({ html: v.string(), download_location: v.string() })
 })
@@ -182,13 +192,13 @@ function unsplashLink(url: string): string {
 const UNSPLASH_SIZE_WIDTHS = { thumb: 200, small: 400, regular: 1080 } as const
 
 /**
- * The smallest of Unsplash's fixed sizes that still covers a `targetDim` square, so a FILL of any
- * layer whose longer side is `targetDim` never enlarges it, or past `regular` the raw photo resized
+ * The smallest of Unsplash's fixed sizes that still covers a `size` square, so a FILL of any
+ * layer whose longer side is `size` never enlarges it, or past `regular` the raw photo resized
  * to that width: `full` is the original at full resolution, often many megabytes.
  */
-function pickUnsplashSize(photo: UnsplashPhoto, targetDim: number): string {
+function pickUnsplashSize(photo: UnsplashPhoto, size: number): string {
   // Sizes are widths; a landscape photo needs more width to cover the square's height too.
-  const width = Math.ceil(targetDim * Math.max(1, photo.width / photo.height))
+  const width = Math.ceil(size * Math.max(1, photo.width / photo.height))
   const { urls } = photo
   if (width <= UNSPLASH_SIZE_WIDTHS.thumb) return urls.thumb
   if (width <= UNSPLASH_SIZE_WIDTHS.small) return urls.small
@@ -203,8 +213,11 @@ function pickUnsplashSize(photo: UnsplashPhoto, targetDim: number): string {
 }
 
 let unsplashAccessKey: CredentialSource = null
-/** Where to report each placed photo, by photo; Unsplash gives it with the search result. */
-const unsplashDownloads = new Map<string, string>()
+/**
+ * Where to report each photo when it is used, as Unsplash gives it with the result; held by the
+ * result itself, so it goes when the result does.
+ */
+const unsplashDownloads = new WeakMap<StockPhotoResult, string>()
 
 export function setUnsplashAccessKey(key: CredentialSource): void {
   unsplashAccessKey = key
@@ -229,10 +242,10 @@ async function unsplashGet(path: string, query: Record<string, string | number |
   return response._data
 }
 
-function unsplashResult(photo: UnsplashPhoto, targetDim: number): StockPhotoResult {
-  unsplashDownloads.set(photo.id, photo.links.download_location)
-  return {
-    url: pickUnsplashSize(photo, targetDim),
+function unsplashResult(photo: UnsplashPhoto): StockPhotoResult {
+  const result: StockPhotoResult = {
+    imageURL: (size) => pickUnsplashSize(photo, size),
+    description: photo.alt_description?.trim() || photo.description?.trim() || null,
     thumbnailURL: photo.urls.small,
     width: photo.width,
     height: photo.height,
@@ -241,12 +254,15 @@ function unsplashResult(photo: UnsplashPhoto, targetDim: number): StockPhotoResu
     pageURL: unsplashLink(photo.links.html),
     sourceId: photo.id
   }
+  unsplashDownloads.set(result, photo.links.download_location)
+  return result
 }
 
 const unsplashProvider: StockPhotoProvider = {
   name: 'unsplash',
   label: 'Unsplash',
-  async search(query, { perPage, page = 1, orientation, targetDim }) {
+  siteURL: unsplashLink('https://unsplash.com/'),
+  async search(query, { perPage, page = 1, orientation }) {
     const data = v.parse(
       unsplashSearchSchema,
       await unsplashGet('search/photos', {
@@ -256,17 +272,17 @@ const unsplashProvider: StockPhotoProvider = {
         orientation: orientation === 'square' ? 'squarish' : orientation
       })
     )
-    return data.results.map((photo) => unsplashResult(photo, targetDim))
+    return data.results.map(unsplashResult)
   },
-  async browse({ perPage, page = 1, targetDim }) {
+  async browse({ perPage, page = 1 }) {
     const data = v.parse(
       unsplashListSchema,
       await unsplashGet('photos', { per_page: perPage, page })
     )
-    return data.map((photo) => unsplashResult(photo, targetDim))
+    return data.map(unsplashResult)
   },
   async reportUse(photo) {
-    const location = unsplashDownloads.get(photo.sourceId)
+    const location = unsplashDownloads.get(photo)
     if (!location) return
     await ofetch(location, {
       headers: await unsplashHeaders(),

@@ -160,42 +160,60 @@ describe('tool call display', () => {
     expect(toolWebResults(throughMCP)).toEqual(results)
   })
 
-  test('reads what a stock photo search placed on each layer, to show and credit it', () => {
-    const placed = {
-      sourceId: 'abc',
+  test('reads the photos a stock photo search found and a placement placed, to show and credit', () => {
+    const photo = {
+      id: 'unsplash:abc',
+      description: 'hills at dawn',
+      width: 1200,
+      height: 800,
+      thumbnailURL: 'https://images.unsplash.com/photo-abc?w=400',
       photographer: 'Ann Lee',
       photographerURL: 'https://unsplash.com/@ann?utm_source=openpencil&utm_medium=referral',
       pageURL: 'https://unsplash.com/photos/abc?utm_source=openpencil&utm_medium=referral',
-      thumbnailURL: 'https://images.unsplash.com/photo-abc?w=400',
-      width: 1200,
-      height: 800,
-      provider: 'unsplash'
+      service: {
+        name: 'unsplash',
+        label: 'Unsplash',
+        siteURL: 'https://unsplash.com/?utm_source=openpencil&utm_medium=referral'
+      }
     }
-    const output = {
-      applied: 1,
+    const searched = {
+      searches: [
+        { query: 'hills', photos: [photo] },
+        { query: 'quokka', photos: [], error: 'No photos for "quokka"' }
+      ]
+    }
+    expect(
+      toolPhotoResults(
+        call({ type: 'tool-search_stock_photos', state: 'output-available', output: searched })
+      )
+    ).toEqual([
+      { key: 'unsplash:abc', photo },
+      { key: 'search:quokka', error: 'No photos for "quokka"' }
+    ])
+    const placed = {
+      placed: 1,
       failed: 1,
-      provider: 'unsplash',
       results: [
-        { id: '0:5', photo: placed },
+        { id: '0:5', photo },
         { id: '0:6', error: 'Not found' }
       ]
     }
-    const search = call({ type: 'tool-search_stock_photos', state: 'output-available', output })
-    expect(toolPhotoResults(search)).toEqual(output.results)
+    const rows = [
+      { key: '0:5', photo, error: undefined },
+      { key: '0:6', photo: undefined, error: 'Not found' }
+    ]
+    expect(
+      toolPhotoResults(
+        call({ type: 'tool-place_stock_photos', state: 'output-available', output: placed })
+      )
+    ).toEqual(rows)
     // An agent such as Claude Code gets it from OpenPencil's MCP server as JSON text.
     const throughMCP = call({
-      type: 'tool-mcp__open-pencil__search_stock_photos',
+      type: 'tool-mcp__open-pencil__place_stock_photos',
       state: 'output-available',
-      output: { content: [{ type: 'text', text: JSON.stringify(output) }] }
+      output: { content: [{ type: 'text', text: JSON.stringify(placed) }] }
     })
-    expect(toolPhotoResults(throughMCP)).toEqual(output.results)
-    const nonePlaced = call({
-      type: 'tool-search_stock_photos',
-      state: 'output-available',
-      output: { ...output, applied: 0, results: [{ id: '0:6', error: 'Not found' }] }
-    })
-    // A search that placed nothing still says why, layer by layer.
-    expect(toolPhotoResults(nonePlaced)).toEqual([{ id: '0:6', error: 'Not found' }])
+    expect(toolPhotoResults(throughMCP)).toEqual(rows)
     const refused = call({
       type: 'tool-search_stock_photos',
       state: 'output-available',
@@ -203,7 +221,7 @@ describe('tool call display', () => {
     })
     expect(toolPhotoResults(refused)).toBeNull()
     expect(
-      toolPhotoResults(call({ type: 'tool-get_jsx', state: 'output-available', output }))
+      toolPhotoResults(call({ type: 'tool-get_jsx', state: 'output-available', output: placed }))
     ).toBeNull()
   })
 

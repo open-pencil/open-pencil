@@ -86,11 +86,13 @@ export {
   parseOverlapSeverity
 } from './analyze/overlaps/params'
 export {
+  photoPlacementOutputSchema,
+  photoSearchOutputSchema,
   setPexelsAPIKey,
   setUnsplashAccessKey,
-  stockPhotoOutputSchema,
-  type PhotoResult,
-  type StockPhotoOutput
+  type PhotoPlacementOutput,
+  type PhotoSearchOutput,
+  type StockPhoto
 } from './stock-photo'
 export {
   GenerationRefusedError,

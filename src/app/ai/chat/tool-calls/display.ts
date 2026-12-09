@@ -5,7 +5,11 @@ import { isValid } from 'js-base64'
 import * as v from 'valibot'
 
 import { searchResponseSchema, type SearchResult } from '@open-pencil/cloud/contract'
-import { stockPhotoOutputSchema, type PhotoResult } from '@open-pencil/core/tools'
+import {
+  photoPlacementOutputSchema,
+  photoSearchOutputSchema,
+  type StockPhoto
+} from '@open-pencil/core/tools'
 import { isRecord } from '@open-pencil/std/records'
 
 export type ChatMessagePart = UIMessagePart<UIDataTypes, UITools>
@@ -130,7 +134,8 @@ function toolOutputSchema<const Schema extends v.GenericSchema>(schema: Schema) 
 }
 
 const searchOutputSchema = toolOutputSchema(searchResponseSchema)
-const photoOutputSchema = toolOutputSchema(stockPhotoOutputSchema)
+const photoSearchSchema = toolOutputSchema(photoSearchOutputSchema)
+const photoPlacementSchema = toolOutputSchema(photoPlacementOutputSchema)
 
 /** The pages a `search_web` call found, to show as sources rather than JSON. */
 export function toolWebResults(part: ToolCallPart): SearchResult[] | null {
@@ -139,14 +144,36 @@ export function toolWebResults(part: ToolCallPart): SearchResult[] | null {
   return found.success ? found.output.results : null
 }
 
+/** One row of a stock photo call's results: a photo, credited, or why there was none. */
+export interface PhotoResultRow {
+  key: string
+  photo?: StockPhoto
+  error?: string
+}
+
 /**
- * What a `search_stock_photos` call did with each layer: the photo it placed, to show and credit
- * as Unsplash's API terms ask of every photo shown, or why it placed none.
+ * The photos a `search_stock_photos` call found, or a `place_stock_photos` call placed layer by
+ * layer, to show and credit as Unsplash's API terms ask of every photo shown, with why any search
+ * or layer got none; null for any other call.
  */
-export function toolPhotoResults(part: ToolCallPart): PhotoResult[] | null {
-  if (part.state !== 'output-available' || toolName(part) !== 'search_stock_photos') return null
-  const found = v.safeParse(photoOutputSchema, part.output)
-  return found.success ? found.output.results : null
+export function toolPhotoResults(part: ToolCallPart): PhotoResultRow[] | null {
+  if (part.state !== 'output-available') return null
+  const name = toolName(part)
+  if (name === 'search_stock_photos') {
+    const found = v.safeParse(photoSearchSchema, part.output)
+    if (!found.success) return null
+    return found.output.searches.flatMap(({ query, photos, error }): PhotoResultRow[] =>
+      error
+        ? [{ key: `search:${query}`, error }]
+        : photos.map((photo) => ({ key: photo.id, photo }))
+    )
+  }
+  if (name === 'place_stock_photos') {
+    const placed = v.safeParse(photoPlacementSchema, part.output)
+    if (!placed.success) return null
+    return placed.output.results.map(({ id, photo, error }) => ({ key: id, photo, error }))
+  }
+  return null
 }
 
 /** Output with large binary payloads elided, for display as JSON. */
