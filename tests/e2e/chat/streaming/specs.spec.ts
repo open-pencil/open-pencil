@@ -7,10 +7,9 @@ const markdown =
   '# Streaming spec\n\nThe first paragraph streams **in place** as the model writes it.\n\n' +
   '- One\n- Two\n- Three'
 
-/** How many blocks the page's spec draws, or null when the page holds none. */
+/** How many blocks each spec on the page draws. */
 async function specBlocks(specs: ReturnType<typeof specDriver>) {
-  const [spec] = await specs.specs()
-  return spec ? spec.blocks.length : null
+  return (await specs.specs()).map((spec) => spec.blocks.length)
 }
 
 test('draws a new spec as its Markdown streams, then places it once', async ({
@@ -38,7 +37,7 @@ test('draws a new spec as its Markdown streams, then places it once', async ({
     await stream.evaluate((s) => s.complete())
     await expect(chat.assistantMessage()).toContainText('Rendered.')
     await expect.poll(() => previewKey(chat.page)).toBe('')
-    expect(await specBlocks(specs)).toBe(3)
+    expect(await specBlocks(specs)).toEqual([3])
   } finally {
     await stream.evaluate((s) => s.dispose())
     await stream.dispose()
@@ -70,12 +69,12 @@ test("draws set_spec's Markdown over the spec it rewrites before it changes", as
     await stream.evaluate((s) => s.advance())
     await expect.poll(() => previewKey(chat.page)).not.toBe('')
     expect(await documentState(chat.page)).toEqual({ children: [specId], undo: false })
-    expect(await specBlocks(specs)).toBe(1)
+    expect(await specBlocks(specs)).toEqual([1])
 
     await stream.evaluate((s) => s.complete())
     await expect(chat.assistantMessage()).toContainText('Rendered.')
     await expect.poll(() => previewKey(chat.page)).toBe('')
-    expect(await specBlocks(specs)).toBe(3)
+    expect(await specBlocks(specs)).toEqual([3])
   } finally {
     await stream.evaluate((s) => s.dispose())
     await stream.dispose()

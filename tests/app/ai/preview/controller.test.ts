@@ -298,13 +298,19 @@ describe('spec tool previews', () => {
     ])
     expect(partial).toBeNull()
     expect(whole).toEqual({ kind: 'spec', spec: { id: '0:50', markdown: '# New' } })
+    // Only the unfinished ID holds these back: each already has something to draw.
     const [placing, placed] = readAll('create_spec', [
-      '{"parent":"1:',
+      '{"markdown":"# Ti","parent":"1:',
       '{"parent":"1:2","markdown":"# Ti'
     ])
     expect(placing).toBeNull()
     expect(placed).toEqual({ kind: 'spec', spec: { parent: '1:2', markdown: '# Ti' } })
-    expect(readPreviewInput('{"replace_id":"2:1')).toBeNull()
+    const [replacing, replaced] = readAll('render', [
+      '{"jsx":"<Frame/>","replace_id":"2:1',
+      '{"jsx":"<Frame/>","replace_id":"2:10"'
+    ])
+    expect(replacing).toBeNull()
+    expect(replaced).toMatchObject({ kind: 'jsx', placement: { replace_id: '2:10' } })
   })
 
   it('builds the preview the reader of its tool reads', async () => {
