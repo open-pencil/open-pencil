@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   readPixelLayer,
+  shownPixelLayer,
   spriteFrameAt,
   spriteFrameStart,
   type PixelCel
@@ -32,20 +33,23 @@ interface SpriteRow {
 }
 
 const rows = useSceneComputed<SpriteRow[]>(() => {
-  const id = frameId.value
-  if (!id) return []
+  const spriteNode = frameId.value ? store.graph.getNode(frameId.value) : undefined
+  const data = sprite.value
+  if (!spriteNode || !data) return []
   const rows: SpriteRow[] = []
   const visit = (parentId: string, depth: number) => {
     for (const node of store.graph.getChildren(parentId).toReversed()) {
-      const layer = readPixelLayer(node)
-      if (!layer) continue
+      const stored = readPixelLayer(node)
+      if (!stored) continue
+      // The shown frame's cel is the one the layer draws now, drawn on since it was stored.
+      const layer = shownPixelLayer(spriteNode, data, node, stored)
       const group = layer.kind === 'GROUP'
       rows.push({ node, depth, group, cels: new Map(layer.cels.map((cel) => [cel.frame, cel])) })
       // A folded group's layers stay out of the list, as the layers panel folds them.
       if (group && !ui.collapsed.value.has(node.id)) visit(node.id, depth + 1)
     }
   }
-  visit(id, 0)
+  visit(spriteNode.id, 0)
   return rows
 })
 

@@ -79,6 +79,7 @@ export class TiledSceneController {
   private readonly now: () => number
   /** The dot grid the cached tiles were painted with, which a document kind change replaces. */
   private dotGrid: number | null = null
+  private transparencyChecks = false
   /** The page colour under the cached tiles, which a theme or page background change replaces. */
   private pageColor = ''
   private navigationGeneration = -1
@@ -182,6 +183,26 @@ export class TiledSceneController {
    * plays no part. Idle time builds a pyramid of downsampled copies and a scene-rendered
    * backdrop around the viewport, so a zoom out finds scaled stand-ins.
    */
+  /**
+   * Starts over when what every tile draws under the layers changes: the page's colour or dots,
+   * or the checks under sprites.
+   */
+  private redrawOnNewBackdrop(renderer: SkiaRenderer) {
+    const { r, g, b, a } = renderer.pageColor
+    const pageColor = `${r},${g},${b},${a}`
+    if (
+      renderer.pageDotGrid === this.dotGrid &&
+      pageColor === this.pageColor &&
+      renderer.transparencyChecks === this.transparencyChecks
+    ) {
+      return
+    }
+    this.redrawFromScratch()
+    this.dotGrid = renderer.pageDotGrid
+    this.pageColor = pageColor
+    this.transparencyChecks = renderer.transparencyChecks
+  }
+
   renderFrame(
     renderer: SkiaRenderer,
     canvas: Canvas,
@@ -191,13 +212,7 @@ export class TiledSceneController {
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
-    const { r, g, b, a } = renderer.pageColor
-    const pageColor = `${r},${g},${b},${a}`
-    if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
-      this.redrawFromScratch()
-      this.dotGrid = renderer.pageDotGrid
-      this.pageColor = pageColor
-    }
+    this.redrawOnNewBackdrop(renderer)
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
     const viewport = {
       minX: -renderer.panX / renderer.zoom,

@@ -162,6 +162,8 @@ export class SkiaRenderer {
   pageColor = CANVAS_BG_COLOR
   /** The board grid the page's dots follow, in canvas units, or null for a page without dots. */
   pageDotGrid: number | null = null
+  /** Whether sprites show checks under their pixels, as a pixel-art editor's canvas. */
+  transparencyChecks = false
   /** Whether tiles drawn at another zoom are scaled with nearest sampling, for pixel art. */
   sharpZoom = false
   /** What section titles are coloured from, as the document's profile says. */

@@ -135,3 +135,27 @@ test('the timeline shows the sprite’s layers, and a frame’s cel shows it wit
     )
     .toEqual({ time: 0, undo: false })
 })
+
+test('a new pixel document opens fitted to its sprite, on checks the pencil draws on', async ({
+  page
+}) => {
+  await page.goto('/?recent-files')
+  await page.getByTestId('home-new-pixel').click()
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  // Fitted: the 32 by 32 sprite fills the view, rather than a corner of it at 100%.
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.zoom ?? 0))
+    .toBeGreaterThan(4)
+  await canvas.setView(VIEW)
+  await canvas.pressKey('b')
+  const from = at(4, 4)
+  const to = at(20, 12)
+  await canvas.drag(from.x, from.y, to.x, to.y)
+  await canvas.waitForRender()
+  canvas.assertNoErrors()
+  expect(await canvas.screenshotCanvasRegion(440, 440)).toMatchSnapshot('new-sprite-checks.png', {
+    maxDiffPixelRatio: 0,
+    threshold: 0
+  })
+})

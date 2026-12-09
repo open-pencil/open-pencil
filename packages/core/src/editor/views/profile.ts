@@ -52,6 +52,7 @@ type DocumentBehaviour = Pick<
   | 'dotGrid'
   | 'pixelGrid'
   | 'sharpZoom'
+  | 'transparencyChecks'
   | 'timelineDocked'
   | 'framesOpen'
   | 'sectionTitles'
@@ -75,6 +76,7 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   dotGrid: null,
   pixelGrid: true,
   sharpZoom: false,
+  transparencyChecks: false,
   timelineDocked: false,
   framesOpen: true,
   sectionTitles: 'fill',
@@ -98,6 +100,7 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     lint: false,
     minimap: false,
     sharpZoom: true,
+    transparencyChecks: true,
     timelineDocked: true
   },
   board: {
@@ -110,6 +113,7 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     dotGrid: BOARD_GRID,
     pixelGrid: false,
     sharpZoom: false,
+    transparencyChecks: false,
     timelineDocked: false,
     framesOpen: false,
     sectionTitles: 'outline',

@@ -30,7 +30,8 @@ const emit = defineEmits<{ 'new-document': [kind: DocumentKind] }>()
 const CREATE_CHOICES = [
   { kind: 'design', label: 'createDesign', icon: DOCUMENT_KIND_ICONS.design },
   { kind: 'board', label: 'createBoard', icon: DOCUMENT_KIND_ICONS.board },
-  { kind: 'slides', label: 'createSlides', icon: DOCUMENT_KIND_ICONS.slides }
+  { kind: 'slides', label: 'createSlides', icon: DOCUMENT_KIND_ICONS.slides },
+  { kind: 'pixel', label: 'createPixel', icon: DOCUMENT_KIND_ICONS.pixel }
 ] as const satisfies ReadonlyArray<{ kind: DocumentKind; label: string; icon: unknown }>
 const query = defineModel<string>({ required: true })
 defineSlots<{

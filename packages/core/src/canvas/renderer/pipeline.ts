@@ -162,6 +162,8 @@ export function renderFromEditorState(
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
   r.sharpZoom = profile.sharpZoom
+  // Checks are editor chrome: a preview or a played design shows the sprite as it exports.
+  r.transparencyChecks = editChrome && profile.transparencyChecks
   r.sectionTitles = profile.sectionTitles
   r.editHandles = edits && profile.layerEdits === 'all'
   render(

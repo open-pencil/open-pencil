@@ -115,6 +115,8 @@ export interface EditorProfile {
    * the new one, so pixel art stays sharp-edged through a zoom; otherwise it is smoothed.
    */
   sharpZoom: boolean
+  /** Whether sprites show checks under their pixels, so an empty one is a place to draw. */
+  transparencyChecks: boolean
   /**
    * Whether the timeline stays open under the canvas, as a pixel-art editor keeps its frames in
    * view; otherwise it opens with the Motion tab.

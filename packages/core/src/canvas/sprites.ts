@@ -9,7 +9,11 @@ import { isPixelLayer, readSprite, type SpriteData } from '@open-pencil/scene-gr
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { placedImageShader } from '#core/canvas/fills/paint'
 import { animatedNode } from '#core/canvas/layer-motion'
+import { fillWithShader, keptShader } from '#core/canvas/renderer/shaders'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { defineShader } from '#core/canvas/sksl'
+
+import transparencySource from './transparency.sksl?raw'
 
 /**
  * The largest canvas a sprite is composited at, in pixels; a larger sprite draws its layers one
@@ -18,6 +22,14 @@ import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 const MAX_COMPOSITE_PIXELS = 4096 * 4096
 
 const encoder = new TextEncoder()
+
+/** Checks of white and #CCCCCC, as image editors draw transparency. */
+const CHECK_LIGHT = 1
+const CHECK_DARK = 204 / 255
+const TRANSPARENCY_CHECKS = defineShader<{ cell: number; light: number; dark: number }>(
+  'transparency checks',
+  transparencySource
+)
 
 /** A pixel layer's image paint: its cel, when it draws one. */
 function celFill(node: SceneNode): (Fill & { imageHash: string }) | null {
@@ -198,6 +210,24 @@ function drawSpriteComposite(
 }
 
 /**
+ * Checks under a sprite while the editor shows it, as a pixel-art editor shows its canvas, so an
+ * empty sprite is a place to draw and its transparent pixels look transparent. Light and dark
+ * squares of a quarter of the sprite's grid, which is 16 pixels in a new one.
+ */
+function drawTransparencyChecks(r: SkiaRenderer, canvas: Canvas, node: SceneNode) {
+  if (!r.transparencyChecks || node.type !== 'FRAME') return
+  const sprite = readSprite(node)
+  if (!sprite || node.width <= 0 || node.height <= 0) return
+  const cell = Math.max(1, Math.round((sprite.grid.width || 16) / 4)) * (node.width / sprite.width)
+  const shader = keptShader(r.ck, r.shaders, TRANSPARENCY_CHECKS, {
+    cell,
+    light: CHECK_LIGHT,
+    dark: CHECK_DARK
+  })
+  fillWithShader(canvas, r.auxFill, shader, r.ck.XYWHRect(0, 0, node.width, node.height))
+}
+
+/**
  * The children of `node` the scene draws one by one, in paint order. A sprite draws its layers
  * as one image first, leaving only what is not one of its layers, such as a shape drawn over it.
  */
@@ -208,6 +238,7 @@ export function childrenDrawnApart(
   node: SceneNode,
   overlays: RenderOverlays
 ): readonly string[] {
+  drawTransparencyChecks(r, canvas, node)
   if (!drawSpriteComposite(r, canvas, graph, node, overlays)) return paintOrder(node)
   return paintOrder(node).filter((id) => {
     const child = graph.getNode(id)
