@@ -113,6 +113,26 @@ const plan: Question = {
   }
 }
 
+/** Claude Code's answers to its plan, more than a row holds, which stack with their labels whole. */
+const planAnswers: Question = {
+  ...plan,
+  id: 8,
+  params: {
+    ...plan.params,
+    options: [
+      { optionId: 'default', name: 'Yes, manually approve edits', kind: 'allow_once' },
+      {
+        optionId: 'clear-auto',
+        name: 'Yes, clear context (6% used) and use auto mode',
+        kind: 'allow_once'
+      },
+      { optionId: 'auto', name: 'Yes, and use auto mode', kind: 'allow_once' },
+      { optionId: 'accept', name: 'Yes, auto-accept edits', kind: 'allow_once' },
+      { optionId: 'plan', name: 'No, keep planning', kind: 'reject_once' }
+    ]
+  }
+}
+
 /** A switch to a mode that never asks, by the name the agent gives it. */
 const mode: Question = { id: 3, kind: 'mode', agent: 'Codex', mode: 'Full access' }
 
@@ -160,6 +180,24 @@ export const Edit: Story = { args: { question: edit } }
 export const OtherTool: Story = { args: { question: other } }
 
 export const Plan: Story = { args: { question: plan } }
+
+/** Every answer reads in full, the main one first and keep planning last. */
+export const PlanManyAnswers: Story = {
+  args: { question: planAnswers, onAnswer: fn() },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const answers = canvas.getAllByRole('button').map((button) => button.textContent.trim())
+    await expect(answers).toEqual([
+      'Yes, manually approve edits',
+      'Yes, clear context (6% used) and use auto mode',
+      'Yes, and use auto mode',
+      'Yes, auto-accept edits',
+      'No, keep planning'
+    ])
+    await userEvent.click(canvas.getByRole('button', { name: 'Yes, and use auto mode' }))
+    await expect(args.onAnswer).toHaveBeenCalledWith('auto')
+  }
+}
 
 export const Mode: Story = {
   args: { question: mode },
