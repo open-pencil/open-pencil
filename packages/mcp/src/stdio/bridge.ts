@@ -326,6 +326,7 @@ export function createStdioRPCBridge({
     httpRequest,
     requestOptions,
     refreshAuth,
+    currentToken: () => resolvedAuthToken,
     onMessage,
     reconnectDelayMs
   })
@@ -334,10 +335,10 @@ export function createStdioRPCBridge({
    * Reads the token again from the discovery file, which a restarted server rewrites. A token
    * the caller set is theirs to correct, so it is never replaced.
    */
-  async function refreshAuth(): Promise<boolean> {
+  async function refreshAuth(refused: string | null): Promise<boolean> {
     if (hasExplicitAuth) return false
     const token = (await readDiscoveryFile().catch(() => null))?.authToken
-    if (!token || token === resolvedAuthToken) return false
+    if (!token || token === refused) return false
     resolvedAuthToken = token
     return true
   }

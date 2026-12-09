@@ -31,7 +31,8 @@ type MCPSessionOptions = {
     headers: Record<string, string>
   ) => RequestOptions | null
   /** Reads the server's token again, and says whether it changed. */
-  refreshAuth: () => Promise<boolean>
+  refreshAuth: (refused: string | null) => Promise<boolean>
+  currentToken: () => string | null
   /** Takes what the server sends outside a response, such as a changed tool list. */
   onMessage?: (message: JSONRPCMessage) => void
   reconnectDelayMs: number
@@ -45,6 +46,7 @@ export function createMCPSession({
   httpRequest,
   requestOptions,
   refreshAuth,
+  currentToken,
   onMessage,
   reconnectDelayMs
 }: MCPSessionOptions) {
@@ -58,9 +60,10 @@ export function createMCPSession({
 
   async function postMCP(message: JSONRPCMessage, headers: Record<string, string>) {
     const send = () => httpRequest('POST', '/mcp', message, { Accept: MCP_ACCEPT, ...headers })
+    const sent = currentToken()
     const response = await send()
     // Once, with the token a restarted server wrote; a second refusal is the caller's to hear.
-    return response.status === UNAUTHORIZED && (await refreshAuth()) ? send() : response
+    return response.status === UNAUTHORIZED && (await refreshAuth(sent)) ? send() : response
   }
 
   function deleteMCP(session: string) {
@@ -132,6 +135,7 @@ export function createMCPSession({
     mcpEvents = undefined
     const session = mcpSession
     if (!session || !onMessage || closed) return
+    const sent = currentToken()
     const options = requestOptions('GET', '/mcp', {
       Accept: 'text/event-stream',
       'mcp-session-id': session
@@ -147,7 +151,7 @@ export function createMCPSession({
       if (res.statusCode !== 200) {
         res.resume()
         if (res.statusCode === SESSION_NOT_FOUND) return
-        if (res.statusCode === UNAUTHORIZED) void refreshAuth().then(again, again)
+        if (res.statusCode === UNAUTHORIZED) void refreshAuth(sent).then(again, again)
         else again()
         return
       }

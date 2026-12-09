@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile, unlink } from 'node:fs/promises'
-import { createServer, type Server } from 'node:http'
+import { createServer, type RequestListener, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -48,6 +48,7 @@ function createMockMCPServer(
     authToken?: string | null
     /** When true, the first /rpc request returns 401 regardless of auth. */
     firstRPCFailsWith401?: boolean
+    mcp?: RequestListener
   } = {}
 ): Promise<Server> {
   const { authToken = null, firstRPCFailsWith401 = false } = options
@@ -58,7 +59,12 @@ function createMockMCPServer(
       // Health check — always succeeds
       if (req.url === '/health' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ status: 'ok' }))
+        res.end(JSON.stringify({ status: 'ok', stdioSessionPolicy: Boolean(options.mcp) }))
+        return
+      }
+
+      if (req.url === '/mcp' && options.mcp) {
+        options.mcp(req, res)
         return
       }
 
@@ -221,6 +227,55 @@ describe.skipIf(!isUnix)('MCP stdio authentication', () => {
     const result = await bridge.sendRPC({ command: 'test' })
     expect(result).toEqual({ result: 'ok-2' })
   }, 10_000)
+
+  test('both in-flight requests retry when their shared token rotates', async () => {
+    await mkdir(TEST_DIR, { recursive: true })
+    await writeMockDiscovery(TEST_SOCKET, AUTH_TOKEN)
+    let refused = 0
+    let retried = 0
+    let releaseFirst: (() => void) | undefined
+    httpServer = await createMockMCPServer(TEST_SOCKET, {
+      mcp(req, res) {
+        if (!req.headers['mcp-session-id']) {
+          res.setHeader('mcp-session-id', 'session')
+        } else if (req.headers.authorization === `Bearer ${AUTH_TOKEN}`) {
+          refused++
+          const refuse = () => res.writeHead(401).end()
+          if (refused === 1) releaseFirst = refuse
+          else refuse()
+          return
+        } else if (req.headers.authorization === 'Bearer rotated') {
+          retried++
+          releaseFirst?.()
+          releaseFirst = undefined
+        } else {
+          res.writeHead(403).end()
+          return
+        }
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }))
+      }
+    })
+    const bridge = await createBridgeAndWaitForReady({ socketPath: TEST_SOCKET })
+    bridges.push(bridge)
+    await bridge.forwardMCP(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'test', version: '1' }
+        }
+      },
+      {}
+    )
+    await writeMockDiscovery(TEST_SOCKET, 'rotated')
+    await Promise.all(
+      [2, 3].map((id) => bridge.forwardMCP({ jsonrpc: '2.0', id, method: 'tools/list' }, {}))
+    )
+    expect([refused, retried]).toEqual([2, 2])
+  })
 
   test('401 with explicit auth token surfaces error immediately (no retry)', async () => {
     await mkdir(TEST_DIR, { recursive: true })

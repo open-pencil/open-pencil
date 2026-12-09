@@ -41,6 +41,7 @@ function scripted(replies: (Reply | Promise<Reply>)[], refreshAuth = async () =>
     },
     requestOptions: () => null,
     refreshAuth,
+    currentToken: () => null,
     reconnectDelayMs: 1
   })
   return { session, calls }
@@ -127,6 +128,7 @@ describe('stdio MCP session', () => {
         headers
       }),
       refreshAuth: async () => false,
+      currentToken: () => null,
       onMessage: received.resolve,
       reconnectDelayMs: 1
     })
