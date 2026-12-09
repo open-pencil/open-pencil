@@ -11,6 +11,7 @@ import type {
   GradientEdit,
   MeshEdit,
   PencilState,
+  PixelFillPreview,
   ShaderEdit,
   ShapeHandleHover
 } from '#core/editor/types'
@@ -131,4 +132,6 @@ export interface RenderOverlays {
   codeFocusNodeId?: string | null
   /** The Scale tool hides the rotation handle, since it only scales. */
   scaleTool?: boolean
+  /** The area the paint bucket would fill under the pointer. */
+  pixelFillPreview?: PixelFillPreview | null
 }

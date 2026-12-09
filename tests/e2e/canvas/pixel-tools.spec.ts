@@ -159,3 +159,25 @@ test('a new pixel document opens fitted to its sprite, on checks the pencil draw
     threshold: 0
   })
 })
+
+test('the paint bucket shows the area it would fill under the pointer, and nothing once away', async ({
+  page
+}) => {
+  const canvas = await openSprite(page)
+  await canvas.pressKey('g')
+  // Over the empty rows above Back's blue: the whole of them, in half-alpha black.
+  const over = at(5, 5)
+  await canvas.hover(over.x, over.y)
+  await canvas.waitForRender()
+  canvas.assertNoErrors()
+  expect(await canvas.screenshotCanvasRegion(300, 300)).toMatchSnapshot('fill-preview.png', {
+    maxDiffPixelRatio: 0,
+    threshold: 0
+  })
+  await expect.poll(() => cel(page, 'Ink')).toBeNull()
+  // Off the canvas, over the panels.
+  await page.mouse.move(5, 5)
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.pixelFillPreview ?? null))
+    .toBeNull()
+})

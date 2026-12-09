@@ -83,15 +83,32 @@ export class PixelCanvas {
    * Returns whether any pixel changed.
    */
   fill(start: Vector, color: PixelColor): boolean {
-    if (!this.contains(start.x, start.y)) return false
+    const area = this.fillArea(start, color)
+    if (!area) return false
+    for (let index = 0; index < area.length; index++) {
+      if (area[index]) this.pixels.set(color, index * 4)
+    }
+    return true
+  }
+
+  /**
+   * The pixels `fill` would set, one byte each in rows, 1 for a pixel it sets: those of the start
+   * pixel's color joined to it by their sides. Null when the fill would change nothing, outside
+   * the canvas or on a pixel of `color` already.
+   */
+  fillArea(start: Vector, color: PixelColor): Uint8Array | null {
+    if (!this.contains(start.x, start.y)) return null
     const target = this.get(start.x, start.y)
-    if (target.every((channel, index) => channel === color[index])) return false
+    if (target.every((channel, index) => channel === color[index])) return null
+    const area = new Uint8Array(this.width * this.height)
     const matches = (x: number, y: number) =>
-      this.contains(x, y) && this.get(x, y).every((channel, index) => channel === target[index])
+      this.contains(x, y) &&
+      area[y * this.width + x] === 0 &&
+      this.get(x, y).every((channel, index) => channel === target[index])
     const pending: Vector[] = [start]
     for (let point = pending.pop(); point; point = pending.pop()) {
       if (!matches(point.x, point.y)) continue
-      this.set(point.x, point.y, color)
+      area[point.y * this.width + point.x] = 1
       pending.push(
         { x: point.x + 1, y: point.y },
         { x: point.x - 1, y: point.y },
@@ -99,7 +116,7 @@ export class PixelCanvas {
         { x: point.x, y: point.y - 1 }
       )
     }
-    return true
+    return area
   }
 
   /** The smallest rectangle holding every pixel that is not clear, or null when all are. */

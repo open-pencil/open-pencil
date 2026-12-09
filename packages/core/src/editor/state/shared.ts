@@ -8,6 +8,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     activeTool: 'SELECT',
     shapeWithTextKind: 'SQUARE',
     pixelColor: { ...BLACK },
+    pixelFillPreview: null,
     // A copy, so one editor's state never shares an object with another's.
     hostRestrictions: { ...NO_HOST_RESTRICTIONS },
     documentKind: 'design',

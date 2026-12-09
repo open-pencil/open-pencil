@@ -31,6 +31,7 @@ import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
 import { drawMeasurementSegment } from '#core/canvas/overlays/measurement'
 import { drawNodeEditOverlay } from '#core/canvas/overlays/node-edit'
 import { drawPenOverlay, drawPencilOverlay } from '#core/canvas/overlays/pen'
+import { drawPixelFillPreview } from '#core/canvas/overlays/pixel-fill'
 import { drawPixelGrid } from '#core/canvas/overlays/pixel-grid'
 import { drawCodeFocus } from '#core/canvas/overlays/selection'
 import { drawSlotOutlines } from '#core/canvas/overlays/slots'
@@ -189,6 +190,7 @@ export function drawOverlayPass(
   drawDropTarget(r, canvas, graph, overlays.dropTargetId, overlays.rotationPreview)
   drawConnectorTarget(r, canvas, graph, overlays.connectorTarget, overlays.rotationPreview)
   drawEditingText(r, canvas, graph, overlays)
+  drawPixelFillPreview(r, canvas, graph, overlays.pixelFillPreview)
   r.profiler.beginPhase('render:selection')
   drawSelectionOrEditHandles(r, canvas, graph, selectedIds, overlays)
   if (measuring) drawMeasurements(r, canvas, graph, selectedIds, overlays.hoveredNodeId)

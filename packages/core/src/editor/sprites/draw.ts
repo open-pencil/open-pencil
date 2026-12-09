@@ -112,9 +112,9 @@ export function createPixelDrawActions(
 
   /**
    * The layer a tool draws on: the selected sprite layer, or else the topmost one that can be drawn
-   * on in the sprite under the point, which becomes the selected one.
+   * on in the sprite under the point, which becomes the selected one unless `select` is false.
    */
-  function targetAt(x: number, y: number): DrawTarget | null {
+  function targetAt(x: number, y: number, select = true): DrawTarget | null {
     const [selectedId, ...others] = ctx.state.selectedIds
     const selected = selectedId && others.length === 0 ? ctx.graph.getNode(selectedId) : undefined
     if (selected && drawable(selected)) {
@@ -132,7 +132,7 @@ export function createPixelDrawActions(
         .map((entry) => entry.node)
         .findLast(drawable)
       if (!layer) return null
-      ctx.setSelectedIds(new Set([layer.id]))
+      if (select) ctx.setSelectedIds(new Set([layer.id]))
       return { spriteNode, sprite, layer }
     }
     return null
@@ -307,6 +307,7 @@ export function createPixelDrawActions(
   /** Fills the area of one color under a canvas point with the current color. */
   function pixelFill(x: number, y: number): boolean {
     pixelStrokeCancel()
+    clearPixelFillPreview()
     const found = drawTargetAt(x, y)
     const point = found ? pixelAt(found.target, x, y) : null
     if (!found || !point) return false
@@ -351,6 +352,54 @@ export function createPixelDrawActions(
     return false
   }
 
+  /** What the last preview was of, so a pointer moving within one pixel builds it once. */
+  let previewKey: string | null = null
+
+  /**
+   * Shows the area the paint bucket would fill under a canvas point, without changing the
+   * document or the selection: the layer's pixels as the canvas draws them, at the playhead's
+   * frame. Shows none outside a sprite, or where the fill would change nothing.
+   */
+  function pixelFillHover(x: number, y: number) {
+    const target = stroke ? null : targetAt(x, y, false)
+    const point = target ? pixelAt(target, x, y) : null
+    if (!target || !point) return clearPixelFillPreview()
+    const { spriteNode, sprite, layer } = target
+    const color = toPixelColor(ctx.state.pixelColor)
+    const fill = layer.fills.at(0)
+    const key = [layer.id, point.x, point.y, fill?.imageHash, layer.x, layer.y, color].join(',')
+    if (key === previewKey) return
+    previewKey = key
+    const time = playheadTime(spriteNode)
+    const fields =
+      time === null ? undefined : spriteLayersAt(ctx.graph, spriteNode, time).get(layer.id)
+    const area = canvasOf(target, fields).fillArea(point, color)
+    if (!area) {
+      ctx.state.pixelFillPreview = null
+      ctx.requestRender()
+      return
+    }
+    const pixels = new Uint8Array(area.length * 4)
+    const shown: PixelColor = [color[0], color[1], color[2], Math.round(color[3] / 2)]
+    for (let index = 0; index < area.length; index++) {
+      if (area[index]) pixels.set(shown, index * 4)
+    }
+    ctx.state.pixelFillPreview = {
+      spriteId: spriteNode.id,
+      width: sprite.width,
+      height: sprite.height,
+      pixels
+    }
+    ctx.requestRender()
+  }
+
+  function clearPixelFillPreview() {
+    previewKey = null
+    if (ctx.state.pixelFillPreview === null) return
+    ctx.state.pixelFillPreview = null
+    ctx.requestRender()
+  }
+
   function setPixelColor(color: Color) {
     ctx.state.pixelColor = { ...color }
   }
@@ -362,6 +411,8 @@ export function createPixelDrawActions(
     pixelStrokeCancel,
     pixelFill,
     pixelPickColor,
+    pixelFillHover,
+    clearPixelFillPreview,
     setPixelColor
   }
 }

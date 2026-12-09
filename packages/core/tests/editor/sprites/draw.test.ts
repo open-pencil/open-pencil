@@ -221,3 +221,65 @@ describe('drawing at the Motion playhead', () => {
     expect(editor.undo.canUndo).toBe(false)
   })
 })
+
+describe('the paint bucket’s preview', () => {
+  /** Draws a ring on Top around pixel 3, 3, so a fill inside it stays inside. */
+  function ring() {
+    const { sprite, layer } = setup()
+    editor.select([layer('Top').id])
+    const points = [
+      [2, 2],
+      [4, 2],
+      [4, 4],
+      [2, 4],
+      [2, 2]
+    ]
+    editor.pixelStrokeBegin(2.5, 2.5, 'draw')
+    for (const [x, y] of points) editor.pixelStrokeTo((x ?? 0) + 0.5, (y ?? 0) + 0.5)
+    editor.pixelStrokeEnd()
+    return { sprite, layer }
+  }
+
+  /** The sprite pixels the preview shows, as `x,y`. */
+  function previewed(): string[] {
+    const preview = editor.state.pixelFillPreview
+    if (!preview) return []
+    const shown: string[] = []
+    for (let index = 0; index < preview.width * preview.height; index++) {
+      if (preview.pixels[index * 4 + 3]) {
+        shown.push(`${index % preview.width},${Math.floor(index / preview.width)}`)
+      }
+    }
+    return shown
+  }
+
+  test('shows the area a fill would set, and the fill sets exactly it', () => {
+    const { layer } = ring()
+    const undoSteps = editor.undo.canUndo
+    editor.pixelFillHover(3.5, 3.5)
+    expect(previewed()).toEqual(['3,3'])
+    // Hovering changes nothing in the document.
+    expect(editor.undo.canUndo).toBe(undoSteps)
+    expect(pixel(layer('Top'), 3, 3)).toEqual([0, 0, 0, 0])
+    editor.pixelFill(3.5, 3.5)
+    expect(editor.state.pixelFillPreview).toBeNull()
+    expect(pixel(layer('Top'), 3, 3)).toEqual([0, 0, 0, 255])
+    expect(pixel(layer('Top'), 5, 5)).toEqual([0, 0, 0, 0])
+  })
+
+  test('outside the ring covers every pixel the ring does not hold', () => {
+    ring()
+    editor.pixelFillHover(6.5, 6.5)
+    // 64 pixels, less the ring's 8 and the one inside it.
+    expect(previewed()).toHaveLength(55)
+  })
+
+  test('shows nothing where the fill would change nothing, or off the sprite', () => {
+    ring()
+    editor.pixelFillHover(2.5, 2.5)
+    expect(editor.state.pixelFillPreview).toBeNull()
+    editor.pixelFillHover(3.5, 3.5)
+    editor.pixelFillHover(40, 40)
+    expect(editor.state.pixelFillPreview).toBeNull()
+  })
+})

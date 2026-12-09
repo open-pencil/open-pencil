@@ -34,3 +34,9 @@ export function pressPixelFill(event: MouseEvent, cx: number, cy: number, editor
   if (event.altKey) editor.pixelPickColor(cx, cy)
   else editor.pixelFill(cx, cy)
 }
+
+/** Shows the area a press would fill under the pointer; with Alt, which picks instead, none. */
+export function hoverPixelFill(event: MouseEvent, cx: number, cy: number, editor: Editor) {
+  if (event.altKey) editor.clearPixelFillPreview()
+  else editor.pixelFillHover(cx, cy)
+}
