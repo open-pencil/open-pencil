@@ -6,6 +6,7 @@ import { ACP_AGENTS } from '@open-pencil/core/constants'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices } from '@/app/ai/agents/acp/options'
+import { CODING_AGENT_PLAN_PROMPT } from '@/app/ai/chat/plan/mode'
 import { SUBAGENT_PART, subagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { restAgents, withSubagent } from '@/app/automation/agents'
@@ -79,6 +80,14 @@ test('an agent that exits continues the same session when it starts again', asyn
   expect(agents.created).toHaveLength(1)
   expect(agents.resumed.map((request) => request.sessionId)).toEqual(['session-1'])
   expect(agents.prompts[1]).toBe('second')
+  await chat.destroy()
+})
+
+test('a coding agent is told to put a plan it was given approval for on the canvas', async () => {
+  const agents = fakeAgents()
+  const { transport: chat } = transport(agents)
+  await send(chat, 'first')
+  expect(agents.prompts[0]).toContain(CODING_AGENT_PLAN_PROMPT)
   await chat.destroy()
 })
 
@@ -430,60 +439,6 @@ test('the chat hears of a mode the agent left on its own, but not of one it aske
   choices = { collaboration_mode: 'plan' }
   await send(chat, 'second', later)
   expect(agentChose).toEqual([{ collaboration_mode: 'default' }])
-  await chat.destroy()
-})
-
-test('the plan the person approved goes with the mode the agent left Plan for', async () => {
-  const left = [SANDBOX_OPTION, collaborationOption('default')]
-  const agents = fakeAgents({
-    configOptions: MODE_OPTIONS,
-    updates: [
-      {
-        update: {
-          sessionUpdate: 'tool_call',
-          toolCallId: 'exit-plan',
-          title: 'Ready to code?',
-          rawInput: { plan: '# Plan\n\n1. Step' }
-        }
-      },
-      { update: { sessionUpdate: 'config_option_update', configOptions: left } }
-    ]
-  })
-  let choices: AgentChoices = {}
-  const { transport: chat, approvedPlans } = transport(agents, {
-    agentDef: codex,
-    choices: () => choices
-  })
-  await send(chat, 'first')
-  choices = { collaboration_mode: 'plan' }
-  await send(chat, 'second', later)
-  expect(approvedPlans).toEqual([{ toolCallId: 'exit-plan', markdown: '# Plan\n\n1. Step' }])
-  await chat.destroy()
-})
-
-test('a plan the agent put in one turn is not the one approved in the next', async () => {
-  const left = [SANDBOX_OPTION, collaborationOption('default')]
-  const proposal: SessionUpdate = {
-    sessionUpdate: 'tool_call',
-    toolCallId: 'first-plan',
-    title: 'Ready to code?',
-    rawInput: { plan: '# First plan' }
-  }
-  const agents = fakeAgents({
-    configOptions: MODE_OPTIONS,
-    // The first turn ends with its plan unanswered; the second leaves Plan mode with no new plan.
-    updates: (turn) =>
-      turn === 1
-        ? [{ update: proposal }]
-        : [{ update: { sessionUpdate: 'config_option_update', configOptions: left } }]
-  })
-  const { transport: chat, approvedPlans } = transport(agents, {
-    agentDef: codex,
-    choices: () => ({ collaboration_mode: 'plan' })
-  })
-  await send(chat, 'first')
-  await send(chat, 'second', later)
-  expect(approvedPlans).toEqual([])
   await chat.destroy()
 })
 

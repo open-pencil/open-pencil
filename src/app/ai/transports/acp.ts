@@ -31,7 +31,6 @@ import {
   type SessionChoices
 } from '@/app/ai/agents/acp/options'
 import { permissionNotifier } from '@/app/ai/agents/acp/permission'
-import { leavesPlanMode, proposedPlan, type AgentPlan } from '@/app/ai/agents/acp/plan'
 import {
   AgentSessionResumeError,
   AgentSessionRetryError,
@@ -50,6 +49,7 @@ import { agentAccounts } from '@/app/ai/agents/setup/accounts'
 import { AgentNotInstalledError } from '@/app/ai/agents/setup/readiness'
 import { notePermission } from '@/app/ai/chat/attention'
 import { notifyPermissionWaiting } from '@/app/ai/chat/notifications'
+import { CODING_AGENT_PLAN_PROMPT } from '@/app/ai/chat/plan/mode'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { endRun, forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
 import { subagentAgent } from '@/app/automation/agents'
@@ -98,10 +98,6 @@ interface ACPSession {
   choices: SessionChoices
   /** Whether the agent continued a saved session, which already holds the instructions. */
   resumed: boolean
-  /** The plan the agent last put to the person in this turn, until it leaves Plan mode. */
-  plan?: AgentPlan
-  /** Approved plans still being written, which a turn that ends normally waits for. */
-  planWrites: Set<Promise<void>>
 }
 
 const usageMetaSchema = v.object({ '_claude/model': v.string() })
@@ -131,7 +127,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
    * The Design prompt as it was when the chat started. A replacement session, after the agent
    * restarted without resuming, gets this one too: a change in Settings applies to the next chat.
    */
-  private readonly designPrompt = systemPrompt()
+  private readonly designPrompt = `${systemPrompt()}\n\n${CODING_AGENT_PLAN_PROMPT}`
   private destroying = false
   /** The agent while it starts, before it becomes the session, so destroying can stop it. */
   private starting: AgentChild | null = null
@@ -147,7 +143,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private model: string
   private choices: () => AgentChoices
   private onChoices: ((choices: AgentModelChoices | null) => void) | null
-  private onAgentChoices: ((choices: AgentChoices, plan?: AgentPlan) => Promise<void> | void) | null
+  private onAgentChoices: ((choices: AgentChoices) => void) | null
   /** Ends the permission requests of the turn now running, which a stopped turn leaves behind. */
   private startTimeoutMs: number | undefined
 
@@ -179,11 +175,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     choices?: () => AgentChoices
     /** Told what the session offers to choose whenever it changes, and null once it ends. */
     onChoices?: (choices: AgentModelChoices | null) => void
-    /**
-     * Told the values the agent moved to on its own, as approving a plan leaves Plan mode, and
-     * then the plan the person approved.
-     */
-    onAgentChoices?: (choices: AgentChoices, plan?: AgentPlan) => Promise<void> | void
+    /** Told the values the agent moved to on its own, as approving a plan leaves Plan mode. */
+    onAgentChoices?: (choices: AgentChoices) => void
     startup?: ACPStartup
     startTimeoutMs?: number
   }) {
@@ -265,14 +258,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
           if (closed) return
           closed = true
           session.onUpdate = null
-          // A plan belongs to its turn; one approved as it ends is written before the run closes,
-          // unless Stop ended it.
-          session.plan = undefined
-          const writes = [...session.planWrites]
-          session.planWrites.clear()
-          const end = () => store && run && endRun(store, run)
-          if (reason === 'stop') end()
-          else void Promise.allSettled(writes).then(end)
+          if (store && run) endRun(store, run)
           // The subagents' transcripts reach the chat in full before the reply closes.
           void subagents.end().finally(() => {
             if (cancelled) return
@@ -365,13 +351,9 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   /** Records the session's choices for the composer, and tells the chat what the agent moved. */
   private noteChoices(session: ACPSession, choices: SessionChoices): void {
     const moved = choicesMoved(session.choices, choices)
-    const approved = leavesPlanMode(this.agentDef.id, session.choices, moved) ? session.plan : null
-    if (approved) session.plan = undefined
     session.choices = choices
     this.onChoices?.(shownChoices(choices))
-    if (isEmptyObject(moved)) return
-    const write = this.onAgentChoices?.(moved, approved ?? undefined)
-    if (write) session.planWrites.add(write)
+    if (!isEmptyObject(moved)) this.onAgentChoices?.(moved)
   }
 
   /**
@@ -411,7 +393,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         // which the composer shows.
         const kept = session.choices[category] === unknown ? choice : session.choices[category]
         session.choices[category] = kept
-        if (kept.current) void this.onAgentChoices?.({ [category]: kept.current })
+        if (kept.current) this.onAgentChoices?.({ [category]: kept.current })
       }
     }
   }
@@ -481,9 +463,6 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
             const meta = v.safeParse(usageMetaSchema, update._meta)
             if (meta.success && sessionRef) sessionRef.model = meta.output['_claude/model']
           }
-          // Only a turn that is running can put a plan to the person.
-          const plan = proposedPlan(update)
-          if (plan && sessionRef?.onUpdate) sessionRef.plan = plan
           if (update.sessionUpdate === 'available_commands_update') {
             setAgentCommands(agentId, update.availableCommands)
           }
@@ -577,7 +556,6 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       model: opened.model,
       choices: opened.choices,
       resumed: opened.resumed,
-      planWrites: new Set(),
       get onUpdate() {
         return onUpdate
       },
@@ -589,7 +567,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     sessionRef = session
     // Kept asking, or opened asking; a change reported during the tools check comes after it.
     const kept = choicesKept(this.choices(), opened.choices)
-    if (!isEmptyObject(kept)) void this.onAgentChoices?.(kept)
+    if (!isEmptyObject(kept)) this.onAgentChoices?.(kept)
     this.noteChoices(session, openedChoices)
     return session
   }

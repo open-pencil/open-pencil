@@ -17,7 +17,6 @@ import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices, AgentModelChoices } from '@/app/ai/agents/acp/options'
-import type { AgentPlan } from '@/app/ai/agents/acp/plan'
 import { ACPChatTransport, type ACPStartup } from '@/app/ai/transports/acp'
 
 import { agentPipes } from './fake-acp-agent'
@@ -32,8 +31,6 @@ export const codex = expectDefined(
   ACP_AGENTS.find((agent) => agent.id === 'codex'),
   'Codex agent'
 )
-
-type TurnUpdates = { session?: string; update: SessionUpdate }[]
 
 export interface FakeAgentOptions {
   /** False for an agent that runs but never answers a new session. */
@@ -55,9 +52,9 @@ export interface FakeAgentOptions {
   lookupWaits?: boolean
   /**
    * What the agent reports while it takes a turn, after its command list: in the turn's session,
-   * or in a subagent's session `session`. A function gives each turn its own, by its number from 1.
+   * or in a subagent's session `session`.
    */
-  updates?: TurnUpdates | ((turn: number) => TurnUpdates)
+  updates?: { session?: string; update: SessionUpdate }[]
   /** What the agent offers for choosing its model; none when absent. */
   configOptions?: SessionConfigOption[]
   /** Options the agent reports on its own while OpenPencil's tools connect. */
@@ -151,8 +148,7 @@ export function fakeAgents({
           client.notify(methods.client.session.update, { sessionId: session, update })
         await report({ sessionUpdate: 'available_commands_update', availableCommands: [] })
         if (turn === 'refused') throw new Error('The prompt never reached the model')
-        const turnUpdates = typeof updates === 'function' ? updates(prompts.length) : updates
-        for (const { session, update } of turnUpdates) await report(update, session)
+        for (const { session, update } of updates) await report(update, session)
         if (turn === 'cut-off') {
           await report({
             sessionUpdate: 'agent_message_chunk',
@@ -269,8 +265,6 @@ export function transport(
   const offered: (AgentModelChoices | null)[] = []
   /** The values the agent moved to on its own, each time it did. */
   const agentChose: AgentChoices[] = []
-  /** The plans the person approved, each time the agent left Plan mode after putting one. */
-  const approvedPlans: AgentPlan[] = []
   const agentErrors: unknown[] = []
   const created = new ACPChatTransport({
     agentDef: options.agentDef ?? resuming,
@@ -280,13 +274,10 @@ export function transport(
     model: options.model,
     choices: options.choices,
     onChoices: (reported) => offered.push(reported),
-    onAgentChoices: (moved, plan) => {
-      agentChose.push(moved)
-      if (plan) approvedPlans.push(plan)
-    },
+    onAgentChoices: (moved) => agentChose.push(moved),
     startTimeoutMs: options.startTimeoutMs ?? 1_000,
     onSession: (id) => sessions.push(id),
     onAgentError: (error) => agentErrors.push(error)
   })
-  return { transport: created, sessions, agentErrors, offered, agentChose, approvedPlans }
+  return { transport: created, sessions, agentErrors, offered, agentChose }
 }

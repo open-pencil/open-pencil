@@ -16,7 +16,6 @@ import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readine
 import { noteReplyEnded } from '@/app/ai/chat/attention'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
 import { notifyReplyEnded } from '@/app/ai/chat/notifications'
-import { writeApprovedPlan } from '@/app/ai/chat/plan/agent'
 import type { ChatQueue } from '@/app/ai/chat/queue'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { ChatChoices } from '@/app/ai/chat/thinking'
@@ -127,12 +126,10 @@ export async function createACPTransport(
         defaults
       }
     },
-    // Approving a plan can move the agent off Plan mode; the chat follows while it runs that
-    // profile, and the plan the person approved stays on the canvas, beside what it is about.
-    onAgentChoices: (moved, plan) => {
+    // Approving a plan can move the agent off Plan mode; the chat follows while it runs that profile.
+    onAgentChoices: (moved) => {
       if (choices && designModelProfile.value?.id === choices.profileId)
         choices.state.chooseAgentOptions(moved)
-      return plan && store ? writeApprovedPlan(store, plan) : undefined
     }
   })
 }

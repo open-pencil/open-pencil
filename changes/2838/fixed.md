@@ -1,0 +1,1 @@
+- Claude Code's plans stay in OpenPencil's agent folder instead of your `~/.claude/plans`, and its permission window shows a plan once, formatted, instead of also as one long paragraph (#2838).

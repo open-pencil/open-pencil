@@ -5,10 +5,17 @@ import { toolChangesDocument, type ToolDef } from '@open-pencil/core/tools'
 
 import { messageMetadata } from '@/app/ai/chat/metadata'
 
+import codingAgentPrompt from './coding-agent.md?raw'
 import prompt from './prompt.md?raw'
 
 /** What the Design model is told after its instructions while Plan mode is on. */
 export const PLAN_MODE_PROMPT = prompt.trim()
+
+/**
+ * What a coding agent is told after its instructions: a plan the person approves in the agent's
+ * own Plan mode goes on the canvas as a spec, where the agent chooses, before it builds.
+ */
+export const CODING_AGENT_PLAN_PROMPT = codingAgentPrompt.trim()
 
 /** The tools that read and write a plan, offered in Plan mode whether or not Settings enables them. */
 const SPEC_TOOLS = new Set(['create_spec', 'get_spec', 'set_spec', 'edit_spec'])

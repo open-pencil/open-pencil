@@ -56,7 +56,7 @@ To agree on the work before the AI does it, choose **Plan** in the mode menu bes
 - Read the plan on the canvas, and edit it there like any spec if you want something different. To have the AI rework it, ask in the chat; it reads your edits first.
 - **Build** under the plan switches back to **Build** and sends the plan, as it reads now, as your next message. The spec stays on the canvas as a record of what was agreed.
 
-Coding agents have a Plan mode of their own. When you approve a plan one of them made, OpenPencil keeps it as a spec beside the page's content in the same way.
+Coding agents have a Plan mode of their own. When you approve a plan one of them made, the agent first puts it on the canvas as a spec, where it won't be in the way of what it builds next.
 
 ## While the AI Works
 
