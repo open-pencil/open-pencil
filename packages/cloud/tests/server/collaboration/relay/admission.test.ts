@@ -141,6 +141,18 @@ describe('collaboration relay admission', () => {
     await hub.close()
   })
 
+  test('a room kept open is held to a format the document records later', async () => {
+    let recorded = 7
+    const { relay: hub } = startTestRelay({ currentRoomFormat: async () => recorded })
+    const viewer = await join(hub, { permission: 'view' })
+    // A newer build got an edit ticket but has not joined; an older ticket is still unexpired.
+    recorded = 8
+    const stale = await join(hub, { treeFormat: 7 })
+    expect(stale.closed?.code).toBe(RELAY_CLOSE.outdated)
+    expect(viewer.closed).toBeNull()
+    await hub.close()
+  })
+
   test('refuses sockets without a valid ticket for the room', async () => {
     const { relay: hub } = startTestRelay({ authTimeoutMs: 5 })
     const silent = connectTestClient((socket) => hub.connect(socket))
