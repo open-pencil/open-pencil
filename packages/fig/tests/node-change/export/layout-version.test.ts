@@ -32,3 +32,21 @@ test('a frame saves the layout version it reads back with', () => {
   expect(serialize({ layoutMode: 'VERTICAL', shrinksPastPadding: true })).toBeUndefined()
   expect(serialize({ layoutMode: 'NONE' })).toBeUndefined()
 })
+
+test('a legacy frame without auto layout reads back as it stays in the editor', () => {
+  const graph = new SceneGraph()
+  const node = graph.createNode('FRAME', graph.getPages()[0].id, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding: true
+  })
+  graph.updateNode(node.id, { layoutMode: 'NONE' })
+  const [saved] = sceneNodeToKiwi(
+    node,
+    { sessionID: 1, localID: 1 },
+    0,
+    { value: 2 },
+    graph,
+    new FigBlobTable()
+  )
+  expect(read(saved)).toBe(node.shrinksPastPadding)
+})
