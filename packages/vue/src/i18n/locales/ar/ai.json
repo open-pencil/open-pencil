@@ -127,6 +127,7 @@
   "toolDetails": "تفاصيل استدعاء الأداة",
   "webSearchSources": "المصادر",
   "webSearchNothingFound": "لم يعثر البحث على شيء.",
+  "stockPhotoResults": "الصور",
   "toolSteps": "الخطوات السابقة: {count}",
   "toolStepsFailed": "فشلت: {count}",
   "showNodeOnCanvas": "إظهار {name} على لوحة الرسم",
