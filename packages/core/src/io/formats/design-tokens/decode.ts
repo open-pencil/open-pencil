@@ -135,6 +135,7 @@ export function decodeFontFamily(value: unknown): string | null {
 const ownFieldsSchema = v.object({
   unit: v.optional(v.picklist(TOKEN_UNITS)),
   expression: v.optional(v.string()),
+  formula: v.optional(v.string()),
   scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
   codeSyntax: v.optional(v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string())),
   hiddenFromPublishing: v.optional(v.boolean())
@@ -155,6 +156,8 @@ export interface DecodedVariable {
   value: DecodedValue
   unit?: TokenUnit
   expression?: string
+  /** OpenPencil's formula for the mode, with `{path}` naming tokens; the value is its result. */
+  formula?: string
   scopes?: VariableScope[]
   codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
   hiddenFromPublishing?: boolean
@@ -309,6 +312,7 @@ export function decodeVariableToken(
     value,
     unit: type === 'FLOAT' ? unit : undefined,
     expression: fields.expression,
+    formula: fields.formula,
     scopes: fields.scopes ?? impliedScopes(token),
     codeSyntax: fields.codeSyntax,
     hiddenFromPublishing: fields.hiddenFromPublishing,

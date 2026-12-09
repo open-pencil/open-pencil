@@ -1,6 +1,9 @@
-import type { Variable, VariableFormulaNode } from '@open-pencil/scene-graph'
-import { foldFormula } from '@open-pencil/scene-graph/variables'
+import valueParser, { type Node } from 'postcss-value-parser'
 
+import type { TokenUnit, Variable, VariableFormulaNode } from '@open-pencil/scene-graph'
+import { foldFormula, tokenNumberFromUnit } from '@open-pencil/scene-graph/variables'
+
+import { parseCSSName } from './names'
 import { tokenNumberToCSS, variableUnit } from './values'
 
 /**
@@ -137,4 +140,74 @@ function fold(operator: Arithmetic, a: number, b: number) {
   if (operator === 'subtract') return a - b
   if (operator === 'multiply') return a * b
   return a / b
+}
+
+const LENGTH_UNITS = new Set<string>(['px', 'rem'])
+
+/** A CSS number as the token stores it, or undefined when its unit is not the token's kind. */
+function storedNumber(word: string, unit: TokenUnit): number | undefined {
+  const dimension = valueParser.unit(word)
+  if (!dimension) return undefined
+  const number = Number(dimension.number)
+  if (!Number.isFinite(number)) return undefined
+  const written = dimension.unit.toLowerCase()
+  if (!written) return number
+  if (LENGTH_UNITS.has(written) && LENGTH_UNITS.has(unit))
+    return tokenNumberFromUnit(number, written === 'rem' ? 'rem' : 'px')
+  return written === unit ? number : undefined
+}
+
+/** `var(--name)` with nothing else inside, as the custom property it names. */
+function referencedProperty(node: valueParser.FunctionNode): string | undefined {
+  if (node.value !== 'var' || node.nodes.length !== 1) return undefined
+  return parseCSSName(valueParser.stringify(node))
+}
+
+/**
+ * The formula a CSS expression computes, as formula source that names each variable by its ID,
+ * when the expression is arithmetic a formula can compute: plain numbers, numbers in the token's
+ * unit (`px` and `rem` for a length), `var()` of a known token, `+ - * /` and parentheses, bare or
+ * inside `calc()`. Anything that depends on where the value is used, such as `%`, `vw`, `clamp()`
+ * or `min()`, has no formula and gives undefined. `variableFor` finds a token by its custom
+ * property name without `--`.
+ */
+export function cssFormulaSource(
+  css: string,
+  unit: TokenUnit,
+  variableFor: (name: string) => string | undefined
+): string | undefined {
+  const write = (nodes: Node[]): string | undefined => {
+    const parts: string[] = []
+    for (const node of nodes) {
+      let part: string | undefined
+      if (node.type === 'space') part = ' '
+      else if (node.type === 'div') part = node.value === '/' ? ` ${node.value} ` : undefined
+      else if (node.type === 'word')
+        part = ARITHMETIC.has(node.value) ? node.value : numberSource(node.value, unit)
+      else if (node.type === 'function') part = functionSource(node)
+      if (part === undefined) return undefined
+      parts.push(part)
+    }
+    return parts.join('')
+  }
+  const functionSource = (node: valueParser.FunctionNode): string | undefined => {
+    if (node.unclosed) return undefined
+    const property = referencedProperty(node)
+    if (property !== undefined) {
+      const id = variableFor(property)
+      return id === undefined ? undefined : `{#${id}}`
+    }
+    if (node.value !== 'calc' && node.value !== '') return undefined
+    const inner = write(node.nodes)
+    return inner === undefined ? undefined : `(${inner})`
+  }
+  const source = write(valueParser(css.trim()).nodes)?.trim()
+  return source ? source : undefined
+}
+
+const ARITHMETIC = new Set(['+', '-', '*', '/'])
+
+function numberSource(word: string, unit: TokenUnit): string | undefined {
+  const number = storedNumber(word, unit)
+  return number === undefined ? undefined : String(number)
 }

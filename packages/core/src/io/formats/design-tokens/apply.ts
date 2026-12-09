@@ -17,12 +17,24 @@ import {
 import { copyEffects } from '@open-pencil/scene-graph/copy'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
-import { effectBindingTarget } from '@open-pencil/scene-graph/variables'
+import {
+  effectBindingTarget,
+  formulaTokens,
+  parseVariableFormula,
+  VariableFormulaError
+} from '@open-pencil/scene-graph/variables'
 import { randomHex } from '@open-pencil/std/random'
 
+import { tokenCSSValue } from '#core/editor/variables/css'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
-import type { AliasTarget, PlannedCollection, PlannedVariable, TokenImportPlan } from './plan'
+import type {
+  AliasTarget,
+  PlannedCollection,
+  PlannedFormula,
+  PlannedVariable,
+  TokenImportPlan
+} from './plan'
 import type { PlannedStyle } from './plan/styles'
 
 /** Token fields an import sets; `undefined` clears one. */
@@ -122,6 +134,31 @@ function plannedValue(
   return id ? { aliasId: id } : undefined
 }
 
+/**
+ * A planned formula over the variables it names, or undefined when it does not check, which
+ * leaves the mode the value its token holds.
+ */
+function plannedFormulaValue(
+  target: TokenImportTarget,
+  variableId: string,
+  modeId: string,
+  formula: PlannedFormula,
+  created: ReadonlyArray<ReadonlyArray<Variable>>
+): VariableValue | undefined {
+  const ids = formula.targets.map((reference) => aliasId(reference, created))
+  if (ids.some((id) => !id)) return undefined
+  let at = 0
+  const source = formulaTokens(formula.source)
+    .map((token) => (token.kind === 'reference' ? `{#${ids[at++]}}` : token.text))
+    .join('')
+  try {
+    return parseVariableFormula(target.graph, variableId, modeId, source).value
+  } catch (error) {
+    if (error instanceof VariableFormulaError) return undefined
+    throw error
+  }
+}
+
 /** A library copy keeps the flag its file saved, as its publishing belongs to the library. */
 function publishingFlag(made: Variable, planned: PlannedVariable): boolean {
   return isLibraryVariable(made)
@@ -153,10 +190,24 @@ function applyVariables(target: TokenImportTarget, plan: TokenImportPlan) {
         if (next !== undefined && modeId && !isEqual(made.valuesByMode[modeId], next))
           target.setValue(made.id, modeId, next)
       })
+      variable.formulas.forEach((formula, modeIndex) => {
+        const modeId = modes[modeIndex]
+        const value =
+          formula && modeId && plannedFormulaValue(target, made.id, modeId, formula, created)
+        if (value) target.setValue(made.id, modeId, value)
+      })
+      // Arithmetic CSS becomes the formula it computes; other CSS is kept for CSS alone.
       const expressions = Object.fromEntries(
         variable.expressions.flatMap((css, modeIndex) => {
-          const resolved = made.valuesByMode[modes[modeIndex]]
-          return css && typeof resolved === 'number' ? [[modes[modeIndex], { css, resolved }]] : []
+          const modeId = modes[modeIndex]
+          if (!css || !modeId || variable.formulas[modeIndex]) return []
+          const written = tokenCSSValue(target.graph, made.id, modeId, css)
+          if (written?.kind === 'formula') {
+            target.setValue(made.id, modeId, written.value)
+            return []
+          }
+          const resolved = made.valuesByMode[modeId]
+          return typeof resolved === 'number' ? [[modeId, { css, resolved }]] : []
         })
       )
       const fields: ImportedTokenFields = {

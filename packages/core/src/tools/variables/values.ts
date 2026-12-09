@@ -1,12 +1,22 @@
+import { omit } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
-import { VARIABLE_TYPES, type ColorProfile, type VariableType } from '@open-pencil/scene-graph'
+import {
+  VARIABLE_TYPES,
+  type ColorProfile,
+  type SceneGraph,
+  type VariableType
+} from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSEasing, parseCSSTime } from '@open-pencil/scene-graph/css'
+import { parseVariableFormula, VariableFormulaError } from '@open-pencil/scene-graph/variables'
 
+import { tokenCSSValue } from '#core/editor/variables/css'
 import type { FigmaVariableValue } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { figmaEasing, isFigmaEasingType } from '#core/figma-api/variables/easing'
+import { assertLocal, writeVariableValue } from '#core/figma-api/variables/variable'
 import { defineTool } from '#core/tools/schema'
 
 const VALUE_FORMATS =
@@ -66,23 +76,77 @@ export const createVariable = defineTool({
   }
 })
 
+const FORMULA_FORMAT =
+  'a formula over numbers and other variables, each in braces, such as {space/base} * 2 + 4; the canvas evaluates it and .fig files keep it'
+const CSS_FORMAT =
+  'CSS for this mode, such as calc(var(--space-base) * 2 + 4px) or clamp(1rem, 4vw, 1.5rem). Arithmetic over numbers, lengths and tokens becomes the formula it computes; anything else, such as % or vw, is written to CSS export while the canvas keeps drawing the value. An empty string clears it'
+
+/** Write a formula's or CSS's result into one mode, or say why it cannot be written. */
+function writeModeSource(
+  graph: SceneGraph,
+  id: string,
+  mode: string,
+  source: { formula: string } | { css: string }
+): { value: unknown; css?: string } | { error: string } {
+  const variable = graph.variables.get(id)
+  if (!variable) return { error: `Variable "${id}" not found` }
+  if (!graph.variableCollections.get(variable.collectionId)?.modes.some((m) => m.modeId === mode))
+    return { error: `Mode "${mode}" not found in the variable's collection` }
+  if ('formula' in source) {
+    try {
+      const { value, resolved } = parseVariableFormula(graph, id, mode, source.formula)
+      writeVariableValue(graph, variable, mode, value)
+      return { value: resolved }
+    } catch (error) {
+      if (error instanceof VariableFormulaError) return { error: error.message }
+      throw error
+    }
+  }
+  const result = tokenCSSValue(graph, id, mode, source.css)
+  if (!result) return { error: `Variable "${id}" not found` }
+  if (result.kind === 'formula') {
+    writeVariableValue(graph, variable, mode, result.value)
+    return { value: graph.resolveVariable(id, mode) }
+  }
+  graph.willChangeVariable(id)
+  const others = omit(variable.expressions ?? {}, [mode])
+  const expressions = result.expression ? { ...others, [mode]: result.expression } : others
+  if (isEmptyObject(expressions)) delete variable.expressions
+  else variable.expressions = expressions
+  return { value: variable.valuesByMode[mode], css: result.expression?.css }
+}
+
 export const setVariable = defineTool({
   name: 'set_variable',
 
-  description: 'Set the value of a variable for a specific mode.',
+  description:
+    'Set the value of a variable for a specific mode. Give exactly one of value, formula, or css.',
   execution: { kind: 'sync', mutation: 'properties' },
   input: v.strictObject({
     id: v.pipe(v.string(), v.description('Variable ID')),
     mode: v.pipe(v.string(), v.description('Mode ID')),
-    value: v.pipe(v.string(), v.description(`Value: ${VALUE_FORMATS}`))
+    value: v.optional(v.pipe(v.string(), v.description(`Value: ${VALUE_FORMATS}`))),
+    formula: v.optional(v.pipe(v.string(), v.description(`Formula: ${FORMULA_FORMAT}`))),
+    css: v.optional(v.pipe(v.string(), v.description(`CSS: ${CSS_FORMAT}`)))
   }),
   execute: (figma, args) => {
+    const given = [args.value, args.formula, args.css].filter((part) => part !== undefined)
+    if (given.length !== 1) return { error: 'Give exactly one of value, formula, or css' }
     const variable = figma.variables.getVariableById(args.id)
     if (!variable) return { error: `Variable "${args.id}" not found` }
+    const graph = graphOf(figma)
+    if (args.formula !== undefined || args.css !== undefined) {
+      // As the value's write does, through the plugin API's refusal.
+      assertLocal('setValueForMode', 'variable', variable.remote)
+      const source =
+        args.formula !== undefined ? { formula: args.formula } : { css: args.css ?? '' }
+      const written = writeModeSource(graph, args.id, args.mode, source)
+      return 'error' in written ? written : { id: args.id, mode: args.mode, ...written }
+    }
     const parsed = parseVariableValue(
       variable.resolvedType,
-      args.value,
-      graphOf(figma).documentColorSpace
+      args.value ?? '',
+      graph.documentColorSpace
     )
     if ('error' in parsed) return parsed
     variable.setValueForMode(args.mode, parsed.value)

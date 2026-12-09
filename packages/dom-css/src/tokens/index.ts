@@ -8,6 +8,7 @@ export {
   type CSSValueToken,
   type CSSValueTokenKind
 } from './expression'
+export { cssFormulaSource } from './formula'
 export {
   collectionVariables,
   cssNameCodeSyntax,
