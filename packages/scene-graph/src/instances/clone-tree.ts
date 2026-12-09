@@ -2,7 +2,12 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { ownOverrides } from './adopt'
-import { instanceLayerId, isInstanceLayerId, parseInstanceLayerId } from './layer-ids'
+import {
+  instanceLayerId,
+  isInstanceLayerId,
+  parseInstanceLayerId,
+  pathStartsWith
+} from './layer-ids'
 import type { InstanceOverrideState, OverridePath } from './overrides'
 
 /** An instance being cloned: its id in the original, its clone's, and its path in its owner. */
@@ -27,10 +32,7 @@ export function clonedLayerIds(graph: SceneGraph, root: SceneNode): Map<string, 
     let next = scope
     const prefix = scope?.prefix ?? []
     const named =
-      address &&
-      scope &&
-      address.owner === scope.from &&
-      prefix.every((segment, index) => address.path[index] === segment)
+      address && scope && address.owner === scope.from && pathStartsWith(address.path, prefix)
     if (address && scope && named) {
       copies.push({ id: node.id, path: address.path.slice(prefix.length), scope })
     } else {
