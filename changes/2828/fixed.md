@@ -1,0 +1,1 @@
+- Cloud documents no longer gain a copy of each visited page every time they are reopened. (#2821)
