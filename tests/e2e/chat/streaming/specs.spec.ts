@@ -80,3 +80,33 @@ test("draws set_spec's Markdown over the spec it rewrites before it changes", as
     await stream.dispose()
   }
 })
+
+test('draws a <Spec> written in render JSX as its Markdown streams', async ({
+  configuredChat: chat
+}) => {
+  await setupCanvas(chat.page)
+  const specs = specDriver(() => chat.page)
+  const stream = await installRenderStream(chat.page, {
+    jsx: `<Spec x={80} y={80} markdown={${JSON.stringify(markdown)}} />`,
+    pauseAfter: ['**in place', '- One']
+  })
+  try {
+    await chat.submit('Write a spec')
+    await expect.poll(() => stream.evaluate((s) => s.ready())).toBe(true)
+    await stream.evaluate((s) => s.advance())
+    await expect.poll(() => previewKey(chat.page)).not.toBe('')
+    expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
+
+    const first = await previewKey(chat.page)
+    await stream.evaluate((s) => s.advance())
+    await expect.poll(() => previewKey(chat.page)).not.toBe(first)
+
+    await stream.evaluate((s) => s.complete())
+    await expect(chat.assistantMessage()).toContainText('Rendered.')
+    await expect.poll(() => previewKey(chat.page)).toBe('')
+    expect(await specBlocks(specs)).toEqual([3])
+  } finally {
+    await stream.evaluate((s) => s.dispose())
+    await stream.dispose()
+  }
+})

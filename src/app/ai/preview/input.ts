@@ -8,7 +8,11 @@ import type {
   SpecMarkdownPreview
 } from '@open-pencil/core/design-jsx'
 import { streamingSpecMarkdown } from '@open-pencil/core/specs'
-import { createStreamingJSXParser, type JSXPreviewNode } from '@open-pencil/design-jsx'
+import {
+  createStreamingJSXParser,
+  SPEC_ELEMENT,
+  type JSXPreviewNode
+} from '@open-pencil/design-jsx'
 
 /** The tools whose streamed input the canvas previews before they run. */
 export const PREVIEW_TOOLS = ['render', 'create_spec', 'set_spec'] as const
@@ -78,6 +82,26 @@ export function readPreviewInput(source: string): RenderPreviewInput | null {
   return readPartial(renderPreviewInputSchema, source)
 }
 
+/**
+ * The tree with each `<Spec>` still being written drawn as a spec tool draws streamed Markdown,
+ * or null while one has no words yet.
+ */
+function withStreamingSpecs(node: JSXPreviewNode): JSXPreviewNode | null {
+  let props = node.props
+  const { markdown } = props
+  if (node.type === SPEC_ELEMENT && node.streaming === 'markdown' && typeof markdown === 'string') {
+    const shown = streamedMarkdown(markdown)
+    if (shown === null) return null
+    props = { ...props, markdown: shown }
+  }
+  const children = node.children.flatMap<JSXPreviewNode | string>((child) => {
+    if (typeof child === 'string') return [child]
+    const shown = withStreamingSpecs(child)
+    return shown ? [shown] : []
+  })
+  return { ...node, props, children }
+}
+
 /** Parses streamed JSX as it grows, holding the last tree while an element is incomplete. */
 function jsxReader(): PreviewReader {
   const parser = createStreamingJSXParser()
@@ -92,8 +116,9 @@ function jsxReader(): PreviewReader {
     }
     const snapshot = parser.append(input.jsx.slice(jsx.length))
     jsx = input.jsx
-    if (!snapshot.tree) return null
-    return { kind: 'jsx', tree: snapshot.tree, placement: omit(input, ['jsx']) }
+    const tree = snapshot.tree && withStreamingSpecs(snapshot.tree)
+    if (!tree) return null
+    return { kind: 'jsx', tree, placement: omit(input, ['jsx']) }
   }
 }
 

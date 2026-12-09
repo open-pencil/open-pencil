@@ -313,6 +313,18 @@ describe('spec tool previews', () => {
     expect(replaced).toMatchObject({ kind: 'jsx', placement: { replace_id: '2:10' } })
   })
 
+  it('streams a <Spec> rendered as JSX as it streams a spec tool', () => {
+    const [empty, partial] = readAll('render', [
+      '{"jsx":"<Spec x={80} markdown={\\"',
+      '{"jsx":"<Spec x={80} markdown={\\"# Title\\\\n\\\\nSome **bo'
+    ])
+    expect(empty).toBeNull()
+    expect(partial).toMatchObject({
+      kind: 'jsx',
+      tree: { type: 'spec', props: { x: 80, markdown: '# Title\n\nSome **bo**' } }
+    })
+  })
+
   it('builds the preview the reader of its tool reads', async () => {
     const { controller, requests } = fixture()
     try {

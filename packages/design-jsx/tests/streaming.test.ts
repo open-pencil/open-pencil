@@ -171,3 +171,46 @@ describe('streaming Design JSX', () => {
     expect(() => preview('<Frame>' + '<Rect/>'.repeat(10_000) + '</Frame>')).toThrow(RangeError)
   })
 })
+
+describe('streaming a Spec', () => {
+  const spec = (source: string) => {
+    const { tree } = preview(source)
+    return tree && { markdown: tree.props.markdown, w: tree.props.w, streaming: tree.streaming }
+  }
+
+  it('shows the Markdown of a JS string as it is written', () => {
+    expect(spec('<Spec w={400} markdown={"# Title\\n\\nSome **bo')).toEqual({
+      markdown: '# Title\n\nSome **bo',
+      w: 400,
+      streaming: 'markdown'
+    })
+  })
+
+  it('shows an attribute string as it is written', () => {
+    expect(spec('<Spec markdown="Words &amp; more &am')?.markdown).toBe('Words & more ')
+  })
+
+  it('reads an escape only once it ends', () => {
+    expect(spec('<Spec markdown={"Line\\')?.markdown).toBe('Line')
+    expect(spec('<Spec markdown={"Smile \\u{1F6')?.markdown).toBe('Smile ')
+  })
+
+  it('keeps the whole Markdown while the props after it are written', () => {
+    expect(spec('<Spec markdown={"# Done"} w={4')).toEqual({
+      markdown: '# Done',
+      w: undefined,
+      streaming: 'markdown'
+    })
+    expect(spec('<Spec markdown={"# Done"} w={400} />')).toEqual({
+      markdown: '# Done',
+      w: 400,
+      streaming: undefined
+    })
+  })
+
+  it('waits for any other element, and for a Spec whose Markdown has not begun', () => {
+    expect(preview('<Frame w={400} name="Card').tree).toBeNull()
+    expect(preview('<Spec w={400} ').tree).toBeNull()
+    expect(preview('<Spec markdown={`# Title').tree).toBeNull()
+  })
+})

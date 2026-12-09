@@ -10,6 +10,13 @@ import { readLiteral } from './literals'
 const ELEMENT_TYPES = new Map(
   DESIGN_JSX_ELEMENTS.map(({ name, runtimeType }) => [name, runtimeType])
 )
+const STREAMED_PROPS = new Map(
+  DESIGN_JSX_ELEMENTS.flatMap(({ runtimeType, streamedProp }) =>
+    streamedProp ? [[runtimeType, streamedProp] as const] : []
+  )
+)
+/** The longest escape a string can end in mid-way, such as an unfinished \u{1F600}. */
+const MAX_PARTIAL_ESCAPE = 9
 const MAX_PREVIEW_DEPTH = 100
 const MAX_PREVIEW_NODES = 10_000
 
@@ -17,6 +24,8 @@ export interface JSXPreviewNode extends TreeNode {
   /** Stable identity within an append-only source stream; not a permanent scene node ID. */
   sourceStart: number
   children: (JSXPreviewNode | string)[]
+  /** The prop whose string is still being written: the element shows what it holds so far. */
+  streaming?: string
 }
 
 export interface JSXPreviewPending {
@@ -34,6 +43,29 @@ function children(node: SyntaxNode): SyntaxNode[] {
   const result: SyntaxNode[] = []
   for (let child = node.firstChild; child; child = child.nextSibling) result.push(child)
   return result
+}
+
+/**
+ * What a string still being written holds so far: `tail` follows `prop=` at the end of the
+ * source, as an attribute string or a JS string in braces. Null for anything else, such as a
+ * template literal, which a finished element does not read either.
+ */
+function streamedString(tail: string): string | null {
+  if (tail.startsWith('"')) {
+    // Don't flash a partial entity as literal text.
+    const written = tail.slice(1).replace(/&(?:#x?[\da-f]*|[a-z]*)$/i, '')
+    return decodeHTML(written.replace(/\r\n|[\r\n\t]/g, ' '))
+  }
+  const quoted = /^\{\s*(["'])/.exec(tail)
+  const quote = quoted?.[1]
+  if (!quoted || !quote) return null
+  const written = tail.slice(quoted[0].length)
+  // An escape cut mid-way reads only once it ends, so drop what it has written so far.
+  for (let cut = 0; cut <= Math.min(MAX_PARTIAL_ESCAPE, written.length); cut++) {
+    const literal = readLiteral(quote + written.slice(0, written.length - cut) + quote)
+    if (typeof literal?.value === 'string') return literal.value
+  }
+  return null
 }
 
 function hasError(node: SyntaxNode): boolean {
@@ -134,7 +166,7 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const delimiter = opening.lastChild
     if (hasError(opening) || !delimiter || !['>', '/>'].includes(raw(delimiter))) {
       defer(opening, 'incomplete')
-      return null
+      return streamingElement(node, opening)
     }
     const tagName = opening.getChild('JSXIdentifier') ?? opening.getChild('JSXBuiltin')
     const fragment = raw(opening) === '<>'
@@ -151,6 +183,38 @@ export function projectPreview(root: SyntaxNode, source: string): JSXPreviewSnap
     const result: JSXPreviewNode = { type, props, children: [], sourceStart: node.from }
     appendChildren(node, result, depth)
     return result
+  }
+
+  /**
+   * An element whose opening tag is still being written, shown when it streams a prop: with the
+   * props written so far and its streamed string as written so far, once that string has begun.
+   */
+  function streamingElement(node: SyntaxNode, opening: SyntaxNode): JSXPreviewNode | null {
+    const tagName = opening.getChild('JSXIdentifier')
+    const type = tagName ? ELEMENT_TYPES.get(raw(tagName)) : undefined
+    const prop = type ? STREAMED_PROPS.get(type) : undefined
+    if (!type || !prop || opening.to !== source.length) return null
+    const props = attributes(opening)
+    if (!props) return null
+    if (!Object.hasOwn(props, prop)) {
+      // The prop's own attribute: its key is in the tree even while its value is unfinished.
+      const key = children(opening).find(
+        (attribute) =>
+          attribute.name === 'JSXAttribute' &&
+          attribute.firstChild?.name === 'JSXIdentifier' &&
+          raw(attribute.firstChild) === prop
+      )?.firstChild
+      const tail = key ? source.slice(key.to).replace(/^\s*=\s*/, '') : null
+      const value = tail === null ? null : streamedString(tail)
+      if (value === null) return null
+      Object.defineProperty(props, prop, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    }
+    return { type, props, children: [], sourceStart: node.from, streaming: prop }
   }
 
   function appendChildren(node: SyntaxNode, result: JSXPreviewNode, depth: number): void {
