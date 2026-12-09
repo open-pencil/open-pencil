@@ -144,11 +144,13 @@ export function createReloadActions({
       // and it keeps loading pages and writing its archive from the copy this thread holds.
       stopFigReaderWorker(editor.graph)
       load.update({ phase: 'reading', detail: state.documentName })
-      // Read before the bytes, a time is never newer than what the document holds.
-      const modified = await readFileModified({ path: getFilePath(), handle: getFileHandle() })
+      // One file for both reads; its time, read before the bytes, is never newer than they are.
+      const path = getFilePath()
+      const handle = getFileHandle()
+      const modified = await readFileModified({ path, handle })
       const imported = await readReloadSource({
-        filePath: getFilePath(),
-        fileHandle: getFileHandle(),
+        filePath: path,
+        fileHandle: handle,
         signal: load.signal
       })
       if (!imported) {
