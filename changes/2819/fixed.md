@@ -1,0 +1,1 @@
+- Zooming the macOS window with the green button or a title-bar double click no longer shows a stretched or clipped editor while the window resizes.
