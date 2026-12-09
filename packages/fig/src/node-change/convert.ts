@@ -661,8 +661,8 @@ function convertLayoutProps(
     layoutAlignSelf: mapAlignSelf(nc.stackChildAlignSelf),
     counterAxisAlignContent:
       (nc.stackCounterAlignContent as string) === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
-    itemReverseZIndex: (nc.stackReverseZIndex ?? false) as boolean,
-    strokesIncludedInLayout: (nc.strokesIncludedInLayout ?? false) as boolean,
+    itemReverseZIndex: nc.stackReverseZIndex ?? false,
+    strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})
@@ -1205,8 +1205,8 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackChildPrimaryGrow: nc.stackChildPrimaryGrow,
     stackChildAlignSelf: nc.stackChildAlignSelf,
     stackCounterSpacing: nc.stackCounterSpacing,
-    bordersTakeSpace: nc.bordersTakeSpace as boolean | undefined,
-    stackReverseZIndex: nc.stackReverseZIndex as boolean | undefined
+    bordersTakeSpace: nc.bordersTakeSpace,
+    stackReverseZIndex: nc.stackReverseZIndex
   }
 }
 
