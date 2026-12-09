@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toUint8Array } from 'js-base64'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
+import { setToolChange } from '@/app/ai/tools/changes/store'
+import type { ToolChange } from '@/app/ai/tools/changes/types'
 
 import ChatToolCallGroup from './ChatToolCallGroup.vue'
 
@@ -126,6 +129,37 @@ const photographed = part({
   }
 })
 
+/** A grey placeholder, then the sunset photo that filled it, as the change review renders them. */
+const PLACEHOLDER_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAAAaklEQVR42u3QMQ0AMAgAMJQQdHDMv6w5QAA0qYJGZjEIBYIECRIkSNC5oO53iiBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBgvYHIUiQIEGCBAla7gMiyb+m5pqCLgAAAABJRU5ErkJggg=='
+const PHOTO_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABT0lEQVR42u3Q7yqDcQDF8V3J8sILF+Fq/A2zzWZrm80WIkLEBRGJRCSyFpGItHuY+tXzYmmc53l+z79z6nsB53xS6fSQGlBKBAISkIAEJCAB0QF1D8eogoG+D8apgoG+9ieogoE+9yapgoE+dqeogoHed6apgoHetmeogoFet2apgoFeNueogoGeNzJUwUBP6/NUwUCdtSxVMFB7NUcVDPS4kqcKBnpoLVAFA903C1TBQCPDo3eNIk9ugEy39cVkZ266B/rpplZKas5HT0Cm62o5SfW98wHIdFWpxL1ff/kGZLosV+PYgEc+A5kuSrW49OcXK0Cm8+JSlPvnC4tAprNCPWpB+60DOZ3mG+HmbnZwQE4nueUg87g2BCCn42zTXn6NDBOor6NMy0uWVkUIKJoJSEACEpCABCQgAQlIQAIKBEgJSEACEpCABCSghNcD3ZKEKGL3ZfoAAAAASUVORK5CYII='
+const PHOTO_HIGHLIGHT_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABNUlEQVR42u3QWU4CURSEYdbgAjpsgaknekBRQNfHAhVQnFBQ8NmQa/qBGOB039tTVfIvoOprWFaTHalBAgIRiEAEIhCB4IB+7lpQiYF2ty2oxEDbSRsqAukG+h53oBIDfY06UImBNqMuVGKg9U0PKjnQdQ8qMdDn0IZKDPQxtKESA62uHKjEQO+XDlQpgFyoxEBvAxcqMdBr7EElBppeWC+Rh1MaINVz5Nc7dTM90N4o9Ota8jETkGoZ9OvUwTsNQKqnIKh6//7SBqR67AdV7MgjzUCqhR9WpZNfjAD9MXlhmTvzhUEg1dyLypZov3GgpJkbFVu62fkBJT04cZ5lXFsAUNK9E5tL18gigQ697EGWDK0qEVA5IxCBCEQgAhGIQAQiEIEIlAsQIxCBCEQgAhGIQDXvF3N4g5W8seV9AAAAAElFTkSuQmCC'
+
+function png(base64: string): Blob {
+  return new Blob([new Uint8Array(toUint8Array(base64))], { type: 'image/png' })
+}
+
+const photoChange: ToolChange = {
+  toolCallId: 'stock-photos',
+  pageId: '0:1',
+  nodeIds: ['0:ann'],
+  jsx: {
+    before: '<Rectangle name="Hero" w={320} h={180} bg="#3A3A3E" />',
+    after:
+      '<Rectangle name="Hero" w={320} h={180} fills={[{ type: "IMAGE", imageScaleMode: "FILL" }]} />'
+  },
+  images: {
+    before: png(PLACEHOLDER_PNG),
+    after: png(PHOTO_PNG),
+    highlight: png(PHOTO_HIGHLIGHT_PNG),
+    width: 96,
+    height: 56,
+    changedRatio: 0.6
+  }
+}
+
 interface Args {
   parts: ToolCallPart[]
 }
@@ -151,7 +185,11 @@ export const LongRun: Story = {
   args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
 }
 export const WebSearch: Story = { args: { parts: [searched] } }
-export const StockPhotos: Story = { args: { parts: [photographed] } }
+export const StockPhotos: Story = {
+  args: { parts: [photographed] },
+  // The editor records what the call changed as it runs; the story records it up front.
+  beforeEach: () => setToolChange(photoChange)
+}
 
 function running(index: number): ToolCallPart {
   return part({
