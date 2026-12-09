@@ -255,6 +255,7 @@
     "lib0": "^0.2.120",
     "motion-v": "^2.13.0",
     "nanostores": "^1.5.5",
+    "ofetch": "^1.5.1",
     "partial-json": "^0.1.7",
     "pathe": "^2.0.3",
     "qrcode": "1.5.4",

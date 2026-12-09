@@ -59,6 +59,32 @@ describe('tool call display', () => {
     expect(toolSummary(call({ type: 'tool-batch_update', input: { ids: ['1:2', '1:3'] } }))).toBe(
       '2 nodes'
     )
+    // The prompt says more about a generation than the layer it fills.
+    expect(
+      toolSummary(
+        call({
+          type: 'tool-generate_image_with_chatgpt',
+          input: { prompt: 'A lighthouse at dusk' }
+        })
+      )
+    ).toBe('A lighthouse at dusk')
+    expect(
+      toolSummary(
+        call({
+          type: 'tool-generate_image_with_chatgpt',
+          input: { prompt: 'A lighthouse at dusk', id: '1:2' }
+        })
+      )
+    ).toBe('A lighthouse at dusk')
+    // Nor does the name the model gives the new layer.
+    expect(
+      toolSummary(
+        call({
+          type: 'tool-generate_image_with_chatgpt',
+          input: { prompt: 'A lighthouse at dusk', name: 'Hero' }
+        })
+      )
+    ).toBe('A lighthouse at dusk')
   })
 
   test('collects targeted and produced node ids, but not deleted ones', () => {
