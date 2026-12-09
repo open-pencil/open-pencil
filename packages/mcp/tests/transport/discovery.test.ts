@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { parseDiscoveryInfo } from '@open-pencil/mcp/discovery'
+
+import { readDiscoveryFile } from '#mcp/transport/discovery'
 
 const VALID = {
   pid: 4242,
@@ -11,6 +17,38 @@ const VALID = {
   version: '1.0.0',
   startedAt: '2026-01-01T00:00:00.000Z'
 }
+
+test.skipIf(process.platform === 'win32')(
+  'discovers a live socket outside the client PID namespace',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'op-mcp-'))
+    const socketPath = join(dir, 'mcp.sock')
+    const path = join(dir, 'discovery.json')
+    const previous = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+    const server = createServer((socket) => socket.end())
+    try {
+      process.env.OPENPENCIL_MCP_DISCOVERY_PATH = path
+      await writeFile(
+        path,
+        JSON.stringify({ ...VALID, pid: 2147483647, socketPath, scope: 'selection' })
+      )
+      expect(await readDiscoveryFile()).toBeNull()
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject).listen(socketPath, resolve)
+      })
+      expect(await readDiscoveryFile()).toMatchObject({ socketPath, scope: 'selection' })
+    } finally {
+      if (previous === undefined) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+      else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
+      if (server.listening) {
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve())
+        })
+      }
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
 
 describe('parseDiscoveryInfo', () => {
   test('defaults disabledTools to an empty list and the scope to the document', () => {
