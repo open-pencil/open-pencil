@@ -1,6 +1,5 @@
 import { stat } from '@tauri-apps/plugin-fs'
 
-import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { isTauri } from '@/app/tauri/env'
 
 /**
@@ -10,7 +9,10 @@ import { isTauri } from '@/app/tauri/env'
 export async function readFileModified({
   path,
   handle
-}: DocumentSourceIdentity): Promise<number | null> {
+}: {
+  path?: string | null
+  handle?: FileSystemFileHandle | null
+}): Promise<number | null> {
   try {
     if (path && isTauri()) return (await stat(path)).mtime?.getTime() ?? null
     if (handle) return (await handle.getFile()).lastModified

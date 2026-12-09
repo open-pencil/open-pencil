@@ -126,7 +126,7 @@ export async function openFileInNewTab(
     await nextFrame()
     load.update({ phase: 'reading', detail: file.name })
     // Read before the bytes, a time is never newer than what the document holds.
-    const modified = await readFileModified({ path: path ?? null, handle: handle ?? null })
+    const modified = await readFileModified({ path, handle })
     const isFig = isFigArchiveName(file.name)
     let imported: SceneGraph
     let sourceFormat: string

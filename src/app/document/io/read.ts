@@ -40,7 +40,7 @@ export function createOpenActions({
     let succeeded = false
     try {
       load.update({ phase: 'reading', detail: file.name })
-      const modified = await readFileModified({ path: path ?? null, handle: handle ?? null })
+      const modified = await readFileModified({ path, handle })
       await nextFrame()
       load.update({ phase: 'decoding', detail: file.name })
       const imported = await readFigDocument(file, load.signal)
