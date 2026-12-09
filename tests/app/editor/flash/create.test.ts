@@ -25,9 +25,9 @@ afterEach(() => {
 function canvas() {
   const active = new Set<string>()
   const host = {
-    repaints: 0,
-    requestRepaint() {
-      host.repaints++
+    overlayFrames: 0,
+    requestOverlayFrame() {
+      host.overlayFrames++
     },
     renderer: {
       get hasActiveFlashes() {
@@ -44,7 +44,7 @@ function canvas() {
       },
       aiClearAll: () => active.clear()
     }
-  } satisfies FlashHost & { repaints: number }
+  } satisfies FlashHost & { overlayFrames: number }
   return host
 }
 
@@ -53,18 +53,18 @@ test('a pulse asks the canvas for a frame on every animation frame until it ends
   const flash = createFlashActions(host)
 
   flash.aiMarkActive(['hero'])
-  const marked = host.repaints
+  const marked = host.overlayFrames
   expect(marked).toBeGreaterThan(0)
   nextFrame()
   nextFrame()
-  expect(host.repaints).toBe(marked + 2)
+  expect(host.overlayFrames).toBe(marked + 2)
 
   flash.aiClearActive(['hero'])
-  const cleared = host.repaints
+  const cleared = host.overlayFrames
   // The frame without the pulse is drawn, and the frames stop.
   expect(cleared).toBe(marked + 3)
   nextFrame()
   nextFrame()
-  expect(host.repaints).toBe(cleared)
+  expect(host.overlayFrames).toBe(cleared)
   expect(frames).toEqual([])
 })

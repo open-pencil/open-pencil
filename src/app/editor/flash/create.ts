@@ -11,15 +11,16 @@ type FlashRenderer = Pick<
   | 'aiClearAll'
 >
 
-/** What the flashes draw with: the canvas's renderer, and the repaint that shows each frame. */
+/** What the flashes draw with: the canvas's renderer, and the overlay frame that shows each step. */
 export interface FlashHost {
   readonly renderer: FlashRenderer | null
-  requestRepaint(): void
+  requestOverlayFrame(): void
 }
 
 /**
- * Flashes and AI pulses on the canvas. While one is showing, every animation frame asks for a
- * repaint, since the canvas draws only when something asks it to.
+ * Flashes and AI pulses on the canvas. While one is showing, every animation frame asks for the
+ * overlays to be drawn again, since the canvas draws only when something asks it to; the scene
+ * stays as it is.
  */
 export function createFlashActions(editor: FlashHost) {
   let flashRafId = 0
@@ -29,7 +30,7 @@ export function createFlashActions(editor: FlashHost) {
       flashRafId = 0
       return
     }
-    editor.requestRepaint()
+    editor.requestOverlayFrame()
     flashRafId = requestAnimationFrame(pumpFlashes)
   }
 
@@ -62,7 +63,7 @@ export function createFlashActions(editor: FlashHost) {
   function aiClearActive(nodeIds: readonly string[]) {
     if (!editor.renderer) return
     editor.renderer.aiClearActive(nodeIds)
-    editor.requestRepaint()
+    editor.requestOverlayFrame()
   }
 
   function aiClearAll() {

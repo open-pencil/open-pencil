@@ -77,6 +77,10 @@ export function createEditorSignals(state: EditorState) {
     })
   }
 
+  function requestOverlayFrame() {
+    emitEditorEvent('overlays:animated')
+  }
+
   /** Track an actual live edit independently of history batching. Release is idempotent. */
   function beginInteractiveEdit() {
     const token = Symbol('interactive-edit')
@@ -150,6 +154,7 @@ export function createEditorSignals(state: EditorState) {
     reportPresented,
     reportProgress,
     requestRepaint,
+    requestOverlayFrame,
     beginInteractiveEdit,
     isInteractiveEditing: () => interactiveEdits.size > 0,
     /** Forgets every live edit, as disposing the editor does, without repainting. */
