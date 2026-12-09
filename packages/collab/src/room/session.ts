@@ -287,9 +287,12 @@ export function openCollabRoom({
       const settled: { outcome: ReturnType<typeof sync.settleLoad> } = { outcome: null }
       suppressGraphSync = true
       try {
-        adopt(() => {
-          settled.outcome = sync.settleLoad(load)
-        })
+        // The room's copy is no edit in progress here, such as an agent's that awaits a call.
+        editor.graph.applyPeerChangesDuring(() =>
+          adopt(() => {
+            settled.outcome = sync.settleLoad(load)
+          })
+        )
       } finally {
         suppressGraphSync = false
       }

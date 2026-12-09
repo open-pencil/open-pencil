@@ -16,10 +16,13 @@ import {
   type FileLoadOutcome
 } from './file-pages'
 import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
+import { FILE_LOAD_ORIGIN } from './saves'
 import {
   claimRoot,
   markTreeFormat,
+  readOrderKey,
   readPage,
+  readParentEntries,
   readRoot,
   writeOrderKey,
   writePage,
@@ -169,15 +172,19 @@ export function bindCollabGraphEvents({
     }),
     editor.onEditorEvent('page:loaded', (pageId) => {
       loading = Math.max(0, loading - 1)
-      load.pages.add(pageId)
+      // A load that was cancelled or rolled back leaves the page in the file, and the room must
+      // not take it for one whose layers it holds.
+      if (editor.isPagePending?.(pageId) !== true) load.pages.add(pageId)
       if (loading === 0) queueMicrotask(flushLoad)
     })
   ]
   return () => {
     // An edit made just before leaving still reaches the room.
     if (!isLocalEditEmpty(edit)) flush()
+    // A page still loading is the file's to finish: the part that arrived would tell the room
+    // its layers end there.
+    if (loading === 0 && !isFileLoadEmpty(load)) flushLoad()
     loading = 0
-    if (!isFileLoadEmpty(load)) flushLoad()
     bound = false
     for (const unbind of unbinds) unbind()
   }
@@ -402,7 +409,8 @@ export function createYjsGraphSync({
   /**
    * Applies a layer's own fields; `applySharedTree` places it in the tree afterwards. A new layer
    * on a page this peer has not loaded from its file yet waits for that page, so the file's copy
-   * of it, which a load would number afresh, is never built beside it.
+   * of it is never built beside it. The room's tree still places it, so it joins where concurrent
+   * moves and deletions leave it.
    */
   function applyYnodeToGraph(
     graph: SceneGraph,
@@ -427,6 +435,9 @@ export function createYjsGraphSync({
     }
     if (wait && isPagePending(readPage(ynode))) {
       waiting.hold(nodeId)
+      const ydoc = getYdoc()
+      const entries = readParentEntries(ynode)
+      if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))
       return
     }
     waiting.release(nodeId)
@@ -456,14 +467,18 @@ export function createYjsGraphSync({
       const ynode = ynodes.get(id)
       if (ynode && graph.getNode(id)) applyYnodeToGraph(graph, id, ynode, roomRoot)
     }
+    const shared = sharedTreeOf(ydoc)
     const built = new Set(outcome.fromRoom)
-    for (const id of waiting.takeReady(graph, ynodes, { isPagePending, built })) {
+    const parentOf = (id: string) => shared.tree.parentOf(id)
+    for (const id of waiting.takeReady(graph, ynodes, { parentOf, isPagePending, built })) {
       const ynode = ynodes.get(id)
       if (!ynode) continue
       applyYnodeToGraph(graph, id, ynode, roomRoot, false)
+      // The tree placed it while it waited; placed again, it moves into the graph's parent.
+      shared.tree.deleteLayer(id)
       changed.add(id)
     }
-    applySharedTree(sharedTreeOf(ydoc), graph, ynodes, ydoc.getMap('meta'), changed, [])
+    applySharedTree(shared, graph, ynodes, ydoc.getMap('meta'), changed, [])
     onApplied?.()
     return outcome
   }
@@ -475,7 +490,7 @@ export function createYjsGraphSync({
     ydoc.transact(() => {
       syncLocalEdit(outcome.send)
       markRoomPages(ydoc, outcome.sentPages)
-    })
+    }, FILE_LOAD_ORIGIN)
   }
 
   /**

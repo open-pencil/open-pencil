@@ -60,7 +60,7 @@ function pageNamed(store: EditorStore, name: string): string {
  */
 async function withTabs(
   run: (
-    open: () => Promise<{ store: EditorStore; nodes: () => number }>,
+    open: () => Promise<{ store: EditorStore; nodes: () => number; session: RoomSession }>,
     settle: () => Promise<void>
   ) => Promise<void>
 ) {
@@ -94,11 +94,11 @@ async function withTabs(
         session.shareDocument()
         await rooms.settle()
       }
-      return { store, nodes: () => expectDefined(room, 'room').getMap('nodes').size }
+      return { store, session, nodes: () => expectDefined(room, 'room').getMap('nodes').size }
     }, rooms.settle)
   } finally {
     for (const session of sessions) session.dispose()
-    for (const store of stores) store.preparationController.dispose()
+    for (const store of stores) store.dispose()
   }
 }
 
@@ -160,6 +160,16 @@ describe('pages a tab loads from its file in a room', () => {
       await loadPages(next.store, settle, 'Components', 'Screens')
       expect(next.store.graph.getNode(label.id)?.text).toBe('Buy now')
       expect(named(next.store.graph, 'Label')).toHaveLength(3)
+    })
+  })
+
+  test('leave the room with no unsaved edits, as the stored document holds them already', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      first.session.saves.markSaved(first.session.saves.counts())
+      await loadPages(first.store, settle, 'Components', 'Screens')
+      expect(first.nodes()).toBeGreaterThan(0)
+      expect(first.session.saves.unsaved()).toBe(false)
     })
   })
 })

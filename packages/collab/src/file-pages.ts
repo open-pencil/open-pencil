@@ -2,7 +2,7 @@ import type * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { readPage, readParentEntries, type YNodes } from './shared-tree/fields'
+import { readPage, type YNodes } from './shared-tree/fields'
 import { createLocalEdit, isLocalEditEmpty, pageOf, type LocalEdit } from './shared-tree/sync'
 
 /**
@@ -48,19 +48,6 @@ function markedPages(ydoc: Y.Doc): Set<string> {
   return new Set(roomPages(ydoc).keys())
 }
 
-/** The parent a room layer was last placed under, by its highest counter. */
-function roomParent(ynode: Y.Map<unknown>): string | undefined {
-  let parent: string | undefined
-  let highest = -Infinity
-  for (const [parentId, counter] of readParentEntries(ynode) ?? []) {
-    if (counter > highest) {
-      highest = counter
-      parent = parentId
-    }
-  }
-  return parent
-}
-
 export interface HeldBackLayers {
   /** Keeps a room layer out of the graph while its page has not loaded from the file. */
   hold(id: string): void
@@ -74,7 +61,12 @@ export interface HeldBackLayers {
   takeReady(
     graph: SceneGraph,
     ynodes: YNodes,
-    options: { isPagePending: (pageId: string | undefined) => boolean; built: ReadonlySet<string> }
+    options: {
+      /** Where the room's tree places a layer, as it resolves concurrent moves and deletions. */
+      parentOf: (id: string) => string | null | undefined
+      isPagePending: (pageId: string | undefined) => boolean
+      built: ReadonlySet<string>
+    }
   ): string[]
 }
 
@@ -83,7 +75,7 @@ export function createHeldBackLayers(): HeldBackLayers {
   return {
     hold: (id) => void held.add(id),
     release: (id) => void held.delete(id),
-    takeReady(graph, ynodes, { isPagePending, built }) {
+    takeReady(graph, ynodes, { parentOf, isPagePending, built }) {
       const ready = new Set<string>()
       for (let progressed = true; progressed;) {
         progressed = false
@@ -93,8 +85,8 @@ export function createHeldBackLayers(): HeldBackLayers {
             held.delete(id)
             continue
           }
-          const parent = roomParent(ynode)
-          if (parent === undefined) continue
+          const parent = parentOf(id)
+          if (parent === undefined || parent === null) continue
           const placeable = isPagePending(readPage(ynode))
             ? built.has(parent) || ready.has(parent)
             : ready.has(parent) || graph.getNode(parent) !== undefined
