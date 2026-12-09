@@ -208,9 +208,8 @@ describe('layer tree rows during a page load', () => {
 
     editor.graph.updateNode(frame.id, { pluginData: withWebPage(frame, page) })
 
-    expect(rows.visibleRows.value.find((row) => row.node.id === frame.id)?.node.role).toBe(
-      'web-page'
-    )
+    const row = rows.visibleRows.value.find(({ node }) => node.id === frame.id)
+    expect(row?.node.role).toBe('web-page')
   })
 
   test('patches a built row in place when its layer changes', async () => {
