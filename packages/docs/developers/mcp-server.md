@@ -249,7 +249,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `list_variables` | List design variables with their default-mode values as text, optionally by name, collection, or type |
 | `list_collections`     | List variable collections                                                                                                                                        |
 | `list_available_fonts` | List font families the current host can render                                                                                                                   |
-| `get_font_status` | Report the faces used on the page, or with `scope: "document"` on every page, optionally of one family: loaded sources, active substitutions, why an installed face could not be loaded, and affected nodes |
+| `get_font_status` | Report the faces used on the page, or with `scope: "document"` on every page, optionally of one family: loaded sources, active substitutions, faces missing but still drawn from the glyphs saved in the file (`saved-glyphs`), why an installed face could not be loaded, and affected nodes |
 | `get_bounds`           | Get the bounding box of a node, or of everything on the current page                                                                                             |
 | `get_ancestors`        | Get ancestor chain of a node                                                                                                                                     |
 | `get_bindings`         | Get variable bindings on a node                                                                                                                                  |
