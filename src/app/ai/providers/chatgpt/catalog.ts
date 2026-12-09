@@ -97,7 +97,8 @@ export async function fetchChatGPTModels(
     joinURL(CHATGPT_CODEX_BASE_URL, 'models'),
     {
       query: { client_version: version },
-      timeout: REQUEST_TIMEOUT_MS,
+      // ofetch's own timeout ends once headers arrive; this one bounds the body too.
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       retry: false,
       ignoreResponseError: true
     }
