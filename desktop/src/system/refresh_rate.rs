@@ -3,13 +3,14 @@
 //! WebKit holds a page's rendering updates, and with them `requestAnimationFrame`, near 60 fps by
 //! default, even on a 120 Hz `ProMotion` display, where panning and zooming the canvas then runs
 //! at half the rate Chromium gives it. Safari offers the preference as its Feature Flag "Prefer
-//! Page Rendering Updates near 60fps"; `WKWebView` reaches it only through the feature list those
-//! flags use, which a `WebKit` without the feature or the list leaves at its default.
+//! Page Rendering Updates near 60fps"; `WKWebView` reaches it only through the private feature
+//! list those flags use, which a `WebKit` without the feature or the list leaves at its default.
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2::{msg_send, sel};
+use objc2::runtime::{AnyObject, NSObjectProtocol};
+use objc2::{msg_send, sel, ClassType};
 use objc2_foundation::{NSArray, NSString};
+use objc2_web_kit::{WKPreferences, WKWebView};
 
 /// `WebKit`'s key for the preference that holds rendering near 60 fps.
 const NEAR_60_FPS: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
@@ -19,44 +20,44 @@ pub fn install(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     window.with_webview(|webview| {
         // SAFETY: on macOS the platform webview is the window's `WKWebView`, which outlives this
         // call on the main thread.
-        let Some(webview) = (unsafe { webview.inner().cast::<AnyObject>().as_ref() }) else {
+        let Some(webview) = (unsafe { webview.inner().cast::<WKWebView>().as_ref() }) else {
             return;
         };
-        if !allow_display_rate(webview) {
+        // SAFETY: a live web view's configuration hands back its own preferences, whose changes
+        // reach its page.
+        let preferences = unsafe { webview.configuration().preferences() };
+        if disable_feature(&preferences, NEAR_60_FPS).is_none() {
             eprintln!("[refresh-rate] WebKit has no {NEAR_60_FPS}; rendering stays near 60 fps");
         }
     })
 }
 
-/// Whether the preference was found and turned off.
-fn allow_display_rate(webview: &AnyObject) -> bool {
-    let Some(class) = AnyClass::get(c"WKPreferences") else {
-        return false;
-    };
+/// Turns a `WebKit` feature off, as Safari's Feature Flags do; `None` when this `WebKit` lacks
+/// the feature or the way to set it.
+fn disable_feature(preferences: &WKPreferences, key: &str) -> Option<()> {
+    let feature = find_feature(key)?;
+    if !preferences.respondsToSelector(sel!(_setEnabled:forFeature:)) {
+        return None;
+    }
+    // SAFETY: the method exists, as checked, and takes a BOOL and one of `_features`' entries.
+    let () = unsafe { msg_send![preferences, _setEnabled: false, forFeature: &*feature] };
+    Some(())
+}
+
+/// The `_WKFeature` whose preference key is `key`.
+fn find_feature(key: &str) -> Option<Retained<AnyObject>> {
+    let class = WKPreferences::class();
     // `_features` is a class method, which the metaclass answers for.
     if !class.metaclass().responds_to(sel!(_features)) {
-        return false;
+        return None;
     }
-    // SAFETY: `_features` is a class method returning the `_WKFeature` list, and each feature
-    // answers `key` with its preference key; `configuration.preferences` is the live webview's own
-    // preferences object, which applies changes to its page.
-    unsafe {
-        let features: Retained<NSArray<AnyObject>> = msg_send![class, _features];
-        let configuration: Retained<AnyObject> = msg_send![webview, configuration];
-        let preferences: Retained<AnyObject> = msg_send![&*configuration, preferences];
-        let settable: Bool =
-            msg_send![&*preferences, respondsToSelector: sel!(_setEnabled:forFeature:)];
-        if !settable.as_bool() {
-            return false;
-        }
-        let key = NSString::from_str(NEAR_60_FPS);
-        let Some(feature) = features.iter().find(|feature| {
-            let candidate: Retained<NSString> = msg_send![&**feature, key];
-            candidate.isEqualToString(&key)
-        }) else {
-            return false;
-        };
-        let _: () = msg_send![&*preferences, _setEnabled: Bool::NO, forFeature: &*feature];
-    }
-    true
+    // SAFETY: `_features` returns the `_WKFeature` list, and each feature answers `key` with its
+    // preference key.
+    let features: Retained<NSArray<AnyObject>> = unsafe { msg_send![class, _features] };
+    let key = NSString::from_str(key);
+    features.iter().find(|feature| {
+        // SAFETY: as above.
+        let candidate: Retained<NSString> = unsafe { msg_send![&**feature, key] };
+        candidate.isEqualToString(&key)
+    })
 }
