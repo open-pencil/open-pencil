@@ -1,7 +1,7 @@
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { pageScene } from '#tests/helpers/canvas/page-scene'
+import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 import { oneSidedFrames } from '#tests/helpers/canvas/strokes/one-sided'
@@ -63,7 +63,8 @@ test.describe('at one device pixel per CSS pixel', () => {
 
   test('a stroke on one side draws nothing on the others between device pixels', async () => {
     await oneSided.build('createOneSidedStrokesScene')
-    await editor.canvas.setView(VIEW)
+    await showView(editor.page, VIEW)
+    await waitForSettledScene(editor.page)
     editor.canvas.assertNoErrors()
     const points = unstrokedSidePoints()
     const pixels = await readScenePixels(editor.page, points)
