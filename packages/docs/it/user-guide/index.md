@@ -50,6 +50,7 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 ## Verificare e condividere
 
 - [Verificare i design](./checking-designs) — trovare testo difficile da leggere, controlli troppo piccoli da toccare e colori che dovrebbero usare una variabile
+- [Stati](./statuses) — indicare cosa è una bozza, in revisione o pronto per lo sviluppo
 - [Esportazione](./exporting) — immagini, PDF, slide e copia in altre app
 - [Diapositive](./slides) — creare una presentazione, animarla e presentarla con le note del relatore
 - [Collaborazione](./collaboration) — modificare un file insieme ad altre persone
