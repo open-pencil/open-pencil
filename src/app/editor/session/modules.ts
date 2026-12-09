@@ -55,7 +55,7 @@ export function createEditorStoreModules(
   io: IORegistry,
   preparationController: EditorPreparationController
 ) {
-  const flash = createFlashActions(editor, state)
+  const flash = createFlashActions(editor)
   const documentIO = createDocumentIOActions(editor, state, preparationController)
   const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
   const mobileClipboard = createMobileClipboardActions(editor)
