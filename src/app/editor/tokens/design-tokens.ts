@@ -140,10 +140,14 @@ export async function copyDesignMarkdown(store: EditorStore): Promise<void> {
  * DESIGN.md's sections, its tokens showing their values, as one undo step, and closes the window.
  */
 export async function placeDesignSystemSpec(store: EditorStore): Promise<void> {
-  const markdown = await designSystemMarkdown(store.graph, DESIGN_SPEC_NAME)
+  const { markdown, issues } = await designSystemMarkdown(store.graph, DESIGN_SPEC_NAME)
   store.state.variablesOpen = false
   await store.placeSpecMarkdown(store.state.currentPageId, pastePoint(store), markdown, {
     name: DESIGN_SPEC_NAME,
     designSystem: true
   })
+  // What its front matter leaves out, such as other modes, as Copy as DESIGN.md names it.
+  if (issues.length === 0) return
+  const names = uniq(issues.map((issue) => issue.name)).join(', ')
+  toast.warning(notificationMessages.get().designTokensLeftOut({ names }))
 }

@@ -112,6 +112,60 @@ describe('a DESIGN.md spec without an editor', () => {
   })
 })
 
+describe('a DESIGN.md spec’s front matter imported back', () => {
+  test('a reference in the prose draws its value once the front matter makes its variable', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const markdown = '---\ncolors:\n  primary: "#000000"\n---\n\nInk is {colors.primary}.\n'
+    const proxy = await api.createSpec(markdown, { designSystem: true })
+    const [, text] = graph.getChildren(proxy.id)
+    expect(text.text).toBe('Ink is ●\u2009#000000.')
+  })
+
+  test('an edit keeps the other variables’ code syntax and publishing', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec(DESIGN, { designSystem: true })
+    const primary = variable(graph, 'colors/primary')
+    primary.codeSyntax = { WEB: 'var(--ink)' }
+    primary.hiddenFromPublishing = true
+    await api.editSpecMarkdown(proxy.id, 'sm: 4px', 'sm: 6px')
+    expect(variable(graph, 'colors/primary')).toMatchObject({
+      codeSyntax: { WEB: 'var(--ink)' },
+      hiddenFromPublishing: true
+    })
+  })
+
+  test('a token goes back to its own collection where two share a name', async () => {
+    const graph = new SceneGraph()
+    const first = graph.createCollection('Brand')
+    graph.createVariable('Accent', 'COLOR', first.id, { r: 1, g: 0, b: 0, a: 1 })
+    const second = graph.createCollection('Brand')
+    const gap = graph.createVariable('Gap', 'FLOAT', second.id, 8)
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec('', { designSystem: true })
+    await api.editSpecMarkdown(proxy.id, 'Gap: 8px', 'Gap: 12px')
+    expect(gap.valuesByMode[second.defaultModeId]).toBe(12)
+    expect(graph.getLiveVariables()).toHaveLength(2)
+  })
+
+  test('a text style the edit leaves alone keeps its exact fields', async () => {
+    const graph = new SceneGraph()
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const markdown = DESIGN.replace(
+      'rounded:',
+      'typography:\n  body:\n    fontFamily: Inter\n    fontSize: 16px\nrounded:'
+    )
+    const proxy = await api.createSpec(markdown, { designSystem: true })
+    const style = [...graph.getAllNodes()].find((node) => node.name === 'typography/body')
+    if (!style) throw new Error('No style')
+    graph.updateNode(style.id, { lineHeight: null })
+    await redrawSpecTokens(graph, [graph.getNode(proxy.id) ?? style])
+    await api.editSpecMarkdown(proxy.id, 'sm: 4px', 'sm: 6px')
+    expect(graph.getNode(style.id)?.lineHeight).toBeNull()
+  })
+})
+
 describe('a DESIGN.md spec in the editor', () => {
   const editors: ReturnType<typeof createEditor>[] = []
   afterEach(() => {
@@ -288,5 +342,34 @@ describe('a DESIGN.md spec in the editor', () => {
     expect(undone).toBe(true)
     expect(defaultValue(editor.graph, 'rounded/sm')).toBe(4)
     expect(await frontMatter(editor.graph, spec)).toMatchObject({ rounded: { sm: '4px' } })
+  })
+
+  test('the front matter typed back to a value the sync once wrote still counts as an edit', async () => {
+    const { editor, spec } = await placed(true)
+    const sm = variable(editor.graph, 'rounded/sm')
+    editor.updateVariableValue(sm.id, Object.keys(sm.valuesByMode)[0], 16)
+    await settle()
+    const typed = async (from: string, to: string) => {
+      const [front] = editor.graph.getChildren(spec.id)
+      editor.updateNodeWithUndo(front.id, { text: front.text.replace(from, to) })
+      await settle()
+    }
+    await typed('sm: 16px', 'sm: 2px')
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(2)
+    await typed('sm: 2px', 'sm: 16px')
+    expect(defaultValue(editor.graph, 'rounded/sm')).toBe(16)
+  })
+
+  test('front matter left alone while it was edited follows the tokens once the editing ends', async () => {
+    const { editor, spec } = await placed(true)
+    const [front] = editor.graph.getChildren(spec.id)
+    editor.state.editingTextId = front.id
+    const sm = variable(editor.graph, 'rounded/sm')
+    editor.updateVariableValue(sm.id, Object.keys(sm.valuesByMode)[0], 16)
+    await settle()
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({ rounded: { sm: '4px' } })
+    editor.commitTextEdit()
+    await settle()
+    expect(await frontMatter(editor.graph, spec)).toMatchObject({ rounded: { sm: '16px' } })
   })
 })

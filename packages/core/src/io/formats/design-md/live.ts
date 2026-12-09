@@ -3,12 +3,13 @@ import { renderFrontmatter } from 'comark/render'
 import { isEqual, pick } from 'es-toolkit'
 import { isPlainObject } from 'es-toolkit/predicate'
 
-import type { SceneGraph, SceneNode, VariableCollection } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, Variable, VariableCollection } from '@open-pencil/scene-graph'
 import { isDesignSystemSpec, joinSpecBlocks, specBlockLayers } from '@open-pencil/scene-graph/specs'
 
 import {
-  defaultTokenImportOptions,
   planTokenImport,
+  type CollectionImportChoice,
+  type TokenImportOptions,
   type TokenImportPlan
 } from '#core/io/formats/design-tokens/plan'
 import {
@@ -22,13 +23,7 @@ import { parseSpecBlocks } from '#core/specs/parse'
 
 import { readDesignMarkdown } from './read'
 import { DESIGN_MD_MODE, DESIGN_MD_SECTIONS } from './sections'
-import {
-  designFrontmatter,
-  designMarkdownTokens,
-  holdsTokens,
-  withBlockKeys,
-  type DesignTokenSource
-} from './write'
+import { designFrontmatter, designMarkdownTokens, holdsTokens, withBlockKeys } from './write'
 
 /**
  * A spec marked as a DESIGN.md keeps its front matter, its first block, and the document's
@@ -61,15 +56,26 @@ export function designFrontmatterSource(graph: SceneGraph, source: string): stri
   return `---\n${renderFrontmatter(next)}\n---`
 }
 
-/** A token as the document's variable it was written from names it, keeping that variable's scopes and unit. */
-function asVariable(token: ReadToken, name: string, fields: Record<string, unknown>): ReadToken {
+/**
+ * A token as the variable it was written from names it, carrying that variable's own fields, its
+ * scopes, unit, code syntax, and publishing, which a DESIGN.md does not write and an import would
+ * otherwise reset.
+ */
+function asVariable(token: ReadToken, variable: Variable): ReadToken {
   const own = isPlainObject(token.extensions[OPENPENCIL_EXTENSION])
     ? token.extensions[OPENPENCIL_EXTENSION]
     : {}
+  const fields: Record<string, unknown> = {
+    ...own,
+    scopes: variable.scopes,
+    hiddenFromPublishing: variable.hiddenFromPublishing
+  }
+  if (variable.unit) fields.unit = variable.unit
+  if (variable.codeSyntax) fields.codeSyntax = variable.codeSyntax
   return {
     ...token,
-    name,
-    extensions: { ...token.extensions, [OPENPENCIL_EXTENSION]: { ...own, ...fields } }
+    name: variable.name,
+    extensions: { ...token.extensions, [OPENPENCIL_EXTENSION]: fields }
   }
 }
 
@@ -79,52 +85,86 @@ function defaultModeName(collection: VariableCollection): string {
   return mode?.name ?? DESIGN_MD_MODE
 }
 
+/** What a value of the front matter holds at a token's path, such as `typography.h1`. */
+function valueAt(data: unknown, path: readonly string[]): unknown {
+  let value = data
+  for (const segment of path) {
+    if (!isPlainObject(value) || !Object.hasOwn(value, segment)) return undefined
+    value = value[segment]
+  }
+  return value
+}
+
+/** A collection of the import and where it goes: an existing collection by its ID, or a new one. */
+interface Destination {
+  collection: ReadCollection
+  choice: CollectionImportChoice
+}
+
 /**
- * The tokens of a DESIGN.md front matter as the document holds them: each one written from a
- * variable goes back to that variable, in its collection's default mode, and each typography
- * token to its text style. New tokens go to the collection named after the design system.
+ * The tokens of a DESIGN.md front matter as the document holds them, and where each goes: each
+ * one written from a variable goes back to that variable, in its collection, named by its ID so
+ * two collections of one name stay apart, in its default mode; new tokens go to the collection
+ * named after the design system. A typography token goes to its text style only where the front
+ * matter changed it, so an untouched style keeps the exact fields its written form rounds.
  */
 function tokensAsDocument(
   graph: SceneGraph,
   bundle: DesignTokenBundle,
-  sources: ReadonlyMap<string, DesignTokenSource>,
+  written: ReturnType<typeof designMarkdownTokens>,
+  data: Record<string, unknown>,
   newCollection: string
-): DesignTokenBundle {
-  const collections = new Map<string, ReadCollection>()
-  const into = (name: string, modeName: string) => {
-    const existing = collections.get(name)
-    if (existing) return existing
+): { bundle: DesignTokenBundle; options: TokenImportOptions } {
+  const destinations = new Map<string, Destination>()
+  const into = (key: string, name: string, existing: VariableCollection | undefined) => {
+    const found = destinations.get(key)
+    if (found) return found.collection
+    const modeName = existing ? defaultModeName(existing) : DESIGN_MD_MODE
     const collection: ReadCollection = {
       name,
       modes: [{ name: modeName, tokens: [], isDefault: true, condition: undefined }],
       modeAttribute: undefined
     }
-    collections.set(name, collection)
+    const choice: CollectionImportChoice = existing
+      ? {
+          target: { kind: 'existing', collectionId: existing.id },
+          modes: [{ kind: 'existing', modeId: existing.defaultModeId }]
+        }
+      : { target: { kind: 'new', name }, modes: [{ kind: 'new', name: modeName }] }
+    destinations.set(key, { collection, choice })
     return collection
   }
   const named = graph.getLiveCollections().find((entry) => entry.name === newCollection)
   for (const token of bundle.collections.flatMap(
     (collection) => collection.modes[0]?.tokens ?? []
   )) {
-    const source = sources.get(token.path.join('.'))
+    const source = written.sources.get(token.path.join('.'))
     const variable = source?.kind === 'variable' ? graph.variables.get(source.id) : undefined
     const collection = variable && graph.variableCollections.get(variable.collectionId)
     if (variable && collection) {
-      const fields: Record<string, unknown> = { scopes: variable.scopes }
-      if (variable.unit) fields.unit = variable.unit
-      const target = into(collection.name, defaultModeName(collection))
-      target.modes[0].tokens.push(asVariable(token, variable.name, fields))
+      into(collection.id, collection.name, collection).modes[0].tokens.push(
+        asVariable(token, variable)
+      )
       continue
     }
-    const target = into(newCollection, named ? defaultModeName(named) : DESIGN_MD_MODE)
-    target.modes[0].tokens.push(token)
+    into(named?.id ?? '', newCollection, named).modes[0].tokens.push(token)
   }
-  const composites = bundle.composites.map((token) => {
-    const source = sources.get(token.path.join('.'))
+  const composites = bundle.composites.flatMap((token) => {
+    const source = written.sources.get(token.path.join('.'))
     const style = source?.kind === 'style' ? graph.getNode(source.nodeId) : undefined
-    return style ? { ...token, name: style.name } : token
+    if (!style) return [token]
+    const unchanged = isEqual(valueAt(data, token.path), valueAt(written.sections, token.path))
+    return unchanged ? [] : [{ ...token, name: style.name }]
   })
-  return { collections: [...collections.values()], composites, issues: bundle.issues }
+  const kept = [...destinations.values()]
+  return {
+    bundle: {
+      collections: kept.map((entry) => entry.collection),
+      composites,
+      issues: bundle.issues
+    },
+    options: { collections: kept.map((entry) => entry.choice), addMissing: true, styles: true }
+  }
 }
 
 /**
@@ -142,13 +182,14 @@ export async function designFrontmatterImport(
   if (isEqual(pick(data, [...DESIGN_MD_SECTIONS]), written.sections)) return null
   const { name, tokens } = await readDesignMarkdown(source)
   if (!tokens) return null
-  const bundle = tokensAsDocument(
+  const { bundle, options } = tokensAsDocument(
     graph,
     readDesignTokens([], [tokens]),
-    written.sources,
+    written,
+    data,
     name ?? 'Design'
   )
-  return planTokenImport(graph, bundle, defaultTokenImportOptions(graph, bundle))
+  return planTokenImport(graph, bundle, options)
 }
 
 /** A DESIGN.md spec's front matter block: its first block, when the spec is one and that is front matter. */

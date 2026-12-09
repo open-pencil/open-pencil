@@ -19,6 +19,7 @@ import {
   drawSpecBlocks,
   parseSpecBlocks,
   readSpecMarkdown,
+  redrawSpecTokens,
   renderSpecMarkdown,
   replaceInMarkdown,
   specBlockState
@@ -61,7 +62,10 @@ async function importDesignFrontmatter(graph: SceneGraph, spec: SceneNode): Prom
   const front = specDesignFrontmatter(graph, spec)
   const plan = front && (await designFrontmatterImport(graph, front.source))
   const pageId = graph.pageOf(spec.id)
-  if (plan && pageId) importTokensIntoGraph(graph, pageId, plan)
+  if (!plan || !pageId) return
+  importTokensIntoGraph(graph, pageId, plan)
+  // References drawn before their variables existed draw their values now.
+  await redrawSpecTokens(graph, [spec])
 }
 
 /** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */
@@ -73,16 +77,12 @@ async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promi
 
 /**
  * A DESIGN.md spec's Markdown: its tokens moved into its front matter, or, for no Markdown, one
- * made from the document, named DESIGN so it saves as DESIGN.md.
+ * made from the document, which names the spec DESIGN so it saves as DESIGN.md.
  */
-async function designMarkdownFor(
-  graph: SceneGraph,
-  spec: SceneNode,
-  markdown: string
-): Promise<string> {
-  if (markdown.trim()) return designSpecMarkdown(graph, markdown, spec.name)
-  graph.updateNode(spec.id, { name: DESIGN_SPEC_NAME })
-  return designSystemMarkdown(graph, DESIGN_SPEC_NAME)
+async function designMarkdownFor(graph: SceneGraph, markdown: string): Promise<string> {
+  return markdown.trim()
+    ? designSpecMarkdown(graph, markdown, DESIGN_SPEC_NAME)
+    : (await designSystemMarkdown(graph, DESIGN_SPEC_NAME)).markdown
 }
 
 export async function createSpec(
@@ -99,20 +99,20 @@ export async function createSpec(
     throw new Error(
       `${parent.name} takes no layers of its own; place the spec beside ${scope.owner.name}`
     )
-  // Refused before the spec exists, so a script that catches it is left no empty spec.
-  assertSpecMarkdownLength(markdown)
+  // Written and refused before the spec exists, so a script that catches it is left no empty spec.
+  const source = options.designSystem ? await designMarkdownFor(graph, markdown) : markdown
+  assertSpecMarkdownLength(source)
   const beside = besideContent(graph, parent.id)
   const spec = createSpecNode(graph, parent.id, {
     x: options.x ?? beside.x,
     y: options.y ?? beside.y,
     ...(options.width ? { width: options.width } : {})
   })
-  if (options.designSystem) graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
-  await draw(
-    graph,
-    spec,
-    options.designSystem ? await designMarkdownFor(graph, spec, markdown) : markdown
-  )
+  if (options.designSystem) {
+    const name = markdown.trim() ? spec.name : DESIGN_SPEC_NAME
+    graph.updateNode(spec.id, { name, pluginData: withDesignSystem(spec, true) })
+  }
+  await draw(graph, spec, source)
   return spec
 }
 

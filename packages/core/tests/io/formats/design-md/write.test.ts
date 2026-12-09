@@ -206,7 +206,8 @@ describe('the DESIGN.md format', () => {
     expect(graph.getLiveVariables()).toHaveLength(11)
     // The spec keeps every token in its front matter: the yaml block's moved up into it.
     const markdown = await readSpecMarkdown(graph, spec)
-    expect(frontMatter(markdown).rounded).toEqual({ sm: '4px', md: 8 })
+    // Drawn once its tokens are imported, the front matter is written as the document holds them.
+    expect(frontMatter(markdown).rounded).toEqual({ sm: '4px', md: '8px' })
     expect(parseFrontmatter(markdown).content).not.toContain('```yaml')
   })
 

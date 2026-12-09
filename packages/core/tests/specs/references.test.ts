@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   createSpecNode,
+  exportSpecBundle,
   readSpecMarkdown,
   redrawSpecTokens,
   renderSpecMarkdown
@@ -59,5 +60,40 @@ describe('token references in a spec', () => {
     primary.valuesByMode[Object.keys(primary.valuesByMode)[0]] = { r: 0, g: 0, b: 0, a: 1 }
     expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
     expect(graph.getChildren(spec.id)[0].text).toStartWith('Ink is ●\u2009#000000')
+  })
+
+  test('a path several variables share names none, even where a shorter name would answer', async () => {
+    const graph = new SceneGraph()
+    const a = graph.createCollection('A')
+    const b = graph.createCollection('B')
+    graph.createVariable('colors/primary', 'COLOR', a.id, { r: 1, g: 0, b: 0, a: 1 })
+    graph.createVariable('colors/primary', 'COLOR', b.id, { r: 0, g: 1, b: 0, a: 1 })
+    graph.createVariable('primary', 'COLOR', a.id, { r: 0, g: 0, b: 1, a: 1 })
+    const spec = createSpecNode(graph, graph.getPages()[0].id)
+    await renderSpecMarkdown(graph, spec.id, 'Ink is {colors.primary}.\n')
+    expect(graph.getChildren(spec.id)[0].text).toBe('Ink is {colors.primary}.')
+  })
+
+  test('a DESIGN.md spec keeps a token by name where its path would name several', async () => {
+    const graph = new SceneGraph()
+    const a = graph.createCollection('A')
+    const b = graph.createCollection('B')
+    graph.createVariable('colors/primary', 'COLOR', a.id, { r: 1, g: 0, b: 0, a: 1 })
+    graph.createVariable('colors/primary', 'COLOR', b.id, { r: 0, g: 1, b: 0, a: 1 })
+    const spec = createSpecNode(graph, graph.getPages()[0].id)
+    graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
+    await renderSpecMarkdown(graph, spec.id, 'Ink is :token{name="A/colors/primary"}.\n')
+    const [text] = graph.getChildren(spec.id)
+    graph.updateNode(text.id, { text: text.text.replace('Ink', 'Pen') })
+    expect(await readSpecMarkdown(graph, spec)).toBe('Pen is :token{name="A/colors/primary"}.\n')
+  })
+
+  test('a spec bundle writes references as tokens with their values', async () => {
+    const { graph, spec } = await referenceSpec(true)
+    const bundle = await exportSpecBundle(graph, spec, async () => null)
+    expect(bundle.markdown).toBe(
+      'Ink is :token{name="colors/primary"}, accent :token{name="Brand/Accent"}, missing {colors.none}.\n'
+    )
+    expect(Object.keys(bundle.tokens).sort()).toEqual(['Brand/Accent', 'colors/primary'])
   })
 })

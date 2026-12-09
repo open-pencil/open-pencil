@@ -140,14 +140,6 @@ export function specTokenRef(
   graph: SceneGraph,
   nodeId: string
 ): (token: string) => SpecTokenWriting {
-  const names = (variable: Variable): string[] => {
-    const collection = graph.variableCollections.get(variable.collectionId)
-    return collection ? [variable.name, `${collection.name}/${variable.name}`] : [variable.name]
-  }
-  const resolves = (name: string, id: string): boolean => {
-    const found = lookupVariable(graph, name)
-    return found.kind === 'found' && found.value.id === id
-  }
   // A DESIGN.md writes its tokens as it writes references: `{colors.primary}`.
   const spec = graph.getNode(nodeId)
   const designSystem = spec ? isDesignSystemSpec(spec) : false
@@ -157,12 +149,37 @@ export function specTokenRef(
       const reference = token.startsWith('{') && token.endsWith('}') ? token.slice(1, -1) : ''
       return reference ? { name: token, shows: token, reference } : { name: token, shows: token }
     }
-    const name =
-      names(variable).find((candidate) => resolves(candidate, variable.id)) ?? variable.id
+    const name = variableTokenName(graph, variable)
     const shows = tokenShows(tokenValue(graph, variable, nodeId))
-    const reference = designSystem ? variableReference(variable) : null
+    const reference = designSystem ? uniqueReference(graph, variable) : null
     return reference ? { name, shows, reference } : { name, shows }
   }
+}
+
+/**
+ * The name a token writes a variable by: its name, or its collection's name and its name where
+ * another variable shares the name, or its ID where neither names it any more, so the token reads
+ * back as the same variable.
+ */
+export function variableTokenName(graph: SceneGraph, variable: Variable): string {
+  const collection = graph.variableCollections.get(variable.collectionId)
+  const names = collection
+    ? [variable.name, `${collection.name}/${variable.name}`]
+    : [variable.name]
+  const resolves = (name: string) => {
+    const found = lookupVariable(graph, name)
+    return found.kind === 'found' && found.value.id === variable.id
+  }
+  return names.find(resolves) ?? variable.id
+}
+
+/**
+ * The `{colors.primary}` reference a variable is written as, when it reads back as that variable
+ * alone; null where another variable shares the path, which a token then names by its name.
+ */
+export function uniqueReference(graph: SceneGraph, variable: Variable): string | null {
+  const reference = variableReference(variable)
+  return reference && referencedVariable(graph, reference)?.id === variable.id ? reference : null
 }
 
 /** A variable a spec shows as a token, with its value in the spec's mode. */

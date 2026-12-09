@@ -44,7 +44,8 @@ export function referenceText(reference: string): string {
  * The variable a reference names: the one whose name is its path, `colors/primary` for
  * `{colors.primary}`, or, as DESIGN.md writes a variable named outside its sections under the
  * section its type goes in, the one named by the path after a section, `Brand/Accent` for
- * `{colors.Brand.Accent}`. Null when none, or several, answer to it.
+ * `{colors.Brand.Accent}`, tried only when no variable has the whole path. Null when none, or
+ * several, answer to it.
  */
 export function referencedVariable(graph: SceneGraph, reference: string): Variable | null {
   const segments = reference.split('.')
@@ -55,6 +56,8 @@ export function referencedVariable(graph: SceneGraph, reference: string): Variab
   for (const name of names) {
     const found = lookupVariable(graph, name)
     if (found.kind === 'found') return found.value
+    // A path several variables answer to names none of them; only a missing one falls back.
+    if (found.kind !== 'missing') return null
   }
   return null
 }

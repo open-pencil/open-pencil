@@ -51,6 +51,9 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
         typing.add(id)
         continue
       }
+      // A block typed into holds the person's Markdown now, not the sync's: forgetting the
+      // sync's write lets that Markdown typed again later read as the edit it is.
+      written.delete(front.layer.id)
       const plan = await designFrontmatterImport(graph, front.source)
       if (plan && ctx.graph === graph) tokens.importDesignTokens(plan)
     }
@@ -110,9 +113,9 @@ export function createSpecTokenSync(ctx: EditorContext, tokens: SpecTokenImport)
     stop = observe(graph)
   })
   // Front matter left while it was typed into is imported once the typing ends, even when the
-  // end itself records nothing, as after a formatting change recorded the typing already.
+  // end itself records nothing, as after a formatting change recorded the typing already; and
+  // the text left alone meanwhile is drawn with the tokens as they are now.
   ctx.onEditorEvent('text:edit-ended', () => {
-    if (typing.size === 0) return
     for (const id of typing) edited.add(id)
     typing.clear()
     schedule(ctx.graph)

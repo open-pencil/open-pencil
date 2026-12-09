@@ -5,15 +5,12 @@ import { joinSpecBlocks } from '@open-pencil/scene-graph/specs'
 
 import { specComponents } from '#core/specs/components'
 import { blockMarkdown, SPEC_INSTANCE_COMPONENT } from '#core/specs/parse'
-import {
-  SPEC_TOKEN_REFERENCE,
-  SPEC_TOKEN_TAG,
-  variableReference
-} from '#core/specs/tokens/reference'
+import { uniqueReference, variableTokenName } from '#core/specs/tokens/inline'
+import { SPEC_TOKEN_REFERENCE, SPEC_TOKEN_TAG } from '#core/specs/tokens/reference'
 
 import { newDesignFrontmatter } from './live'
 import type { DesignSection } from './sections'
-import { designMarkdownTokens, type DesignTokenSource } from './write'
+import { designMarkdownTokens, type DesignMarkdownIssue, type DesignTokenSource } from './write'
 
 /** What a DESIGN.md spec made from the document is named, so it saves as DESIGN.md. */
 export const DESIGN_SPEC_NAME = 'DESIGN'
@@ -62,8 +59,10 @@ function sectionItems(
     if (source.kind === 'style') return [{ label, token: null }]
     const variable = graph.variables.get(source.id)
     if (!variable) return []
-    const reference = variableReference(variable)
-    const attributes = reference ? { [SPEC_TOKEN_REFERENCE]: reference } : { name: variable.name }
+    const reference = uniqueReference(graph, variable)
+    const attributes = reference
+      ? { [SPEC_TOKEN_REFERENCE]: reference }
+      : { name: variableTokenName(graph, variable) }
     const token: ElementNode = [SPEC_TOKEN_TAG, attributes]
     return [{ label, token }]
   })
@@ -73,10 +72,14 @@ function sectionItems(
  * A DESIGN.md spec's Markdown for the document: front matter of its tokens, then DESIGN.md's
  * sections in its order, each listing what the document holds for it, its colors, lengths, and
  * motion as tokens that show their values as they change, and its components as instances.
- * Overview and Do's and Don'ts are left for the design system's own words.
+ * Overview and Do's and Don'ts are left for the design system's own words. Its issues name what
+ * the front matter leaves out, such as other modes, as a DESIGN.md export does.
  */
-export async function designSystemMarkdown(graph: SceneGraph, name: string): Promise<string> {
-  const { sources } = designMarkdownTokens(graph)
+export async function designSystemMarkdown(
+  graph: SceneGraph,
+  name: string
+): Promise<{ markdown: string; issues: DesignMarkdownIssue[] }> {
+  const { sources, issues } = designMarkdownTokens(graph)
   const nodes: ElementNode[] = [['h1', {}, name]]
   for (const { heading, tokens } of SECTIONS) {
     nodes.push(['h2', {}, heading])
@@ -89,5 +92,6 @@ export async function designSystemMarkdown(graph: SceneGraph, name: string): Pro
   const blocks = await Promise.all(
     nodes.map(async (node) => ({ source: await blockMarkdown(node) }))
   )
-  return joinSpecBlocks([{ source: newDesignFrontmatter(graph, name) }, ...blocks])
+  const markdown = joinSpecBlocks([{ source: newDesignFrontmatter(graph, name) }, ...blocks])
+  return { markdown, issues }
 }
