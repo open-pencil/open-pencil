@@ -127,6 +127,12 @@ describe('generated stories type-check against Storybook', () => {
   }
 })
 
+test('CSF 4 stories refuse an empty preview import', async () => {
+  expect(exportStorybook(switchSet().graph, { format: 'csf4', preview: ' ' })).rejects.toThrow(
+    'CSF 4 stories need a preview to import.'
+  )
+})
+
 test('CSF 4 stories refuse the HTML renderer, which has no definePreview', async () => {
   expect(exportStorybook(switchSet().graph, { framework: 'html', format: 'csf4' })).rejects.toThrow(
     'CSF 4 stories need React or Vue'

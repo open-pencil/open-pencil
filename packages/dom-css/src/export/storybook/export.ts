@@ -384,6 +384,7 @@ function storyPreview(
       "CSF 4 stories need React or Vue: Storybook's HTML renderer has no definePreview."
     )
   }
+  if (options.preview?.trim() === '') throw new Error('CSF 4 stories need a preview to import.')
   return options.preview ?? DEFAULT_STORYBOOK_PREVIEW
 }
 

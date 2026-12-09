@@ -299,9 +299,10 @@ export const stylesheets = (paths: readonly string[]) =>
 /** Print a CSF 3 or CSF 4 story module for one component or component set. */
 export function printStoryModule(data: StoryModuleData): string {
   const framework = FRAMEWORKS[data.framework]
-  const factory = data.preview !== undefined
+  const { preview } = data
+  const factory = preview !== undefined
   const storybookImport = factory
-    ? es.fill(PREVIEW_IMPORT, { $preview: es.string(data.preview ?? '') }).body
+    ? es.fill(PREVIEW_IMPORT, { $preview: es.string(preview) }).body
     : es.fill(TYPES_IMPORT, { $storybook: es.string(STORYBOOK_PACKAGES[data.framework]) }).body
   const variants = es.fill(VARIANTS, {
     $Args: argsType(data),

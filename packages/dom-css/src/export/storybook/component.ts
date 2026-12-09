@@ -405,10 +405,10 @@ export function printComponentStories(data: ComponentStoriesData): string {
       : es.OMIT
   const { entry, valueArg: model } = data.generated
   const list = data.generated.valueList ?? false
-  const body = es.fill(data.preview ? FACTORY_MODULE : MODULE, {
-    ...(data.preview
-      ? { $preview: es.string(data.preview) }
-      : { $storybook: es.string(data.storybook) }),
+  const { preview } = data
+  const factory = preview !== undefined
+  const body = es.fill(factory ? FACTORY_MODULE : MODULE, {
+    ...(factory ? { $preview: es.string(preview) } : { $storybook: es.string(data.storybook) }),
     $Component: es.identifier(component.name),
     $title: es.string(data.title),
     $tags: es.array(data.tags.map(es.string)),
@@ -423,7 +423,7 @@ export function printComponentStories(data: ComponentStoriesData): string {
   const all = stories(component, model, list)
   const exported = (data.single ? all.slice(0, 1) : all).flatMap(
     (item) =>
-      es.fill(data.preview ? FACTORY_STORY : STORY, {
+      es.fill(factory ? FACTORY_STORY : STORY, {
         $name: es.identifier(item.name),
         $story: item.story
       }).body
