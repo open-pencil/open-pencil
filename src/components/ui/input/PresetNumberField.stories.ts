@@ -48,7 +48,7 @@ const meta = preview
           :custom-label="args.customLabel"
           :range-message="args.rangeMessage"
         />
-        <p data-testid="committed" class="text-xs text-muted">{{ shown }}</p>
+        <p data-test-id="committed" class="text-xs text-muted">{{ shown }}</p>
       </div>`
     })
   })

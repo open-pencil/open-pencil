@@ -6,6 +6,7 @@ import { tv } from 'tailwind-variants'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
+import { useMessages } from '@open-pencil/vue/i18n'
 import {
   LayerTreeRoot,
   LayerTreeItem,
@@ -30,7 +31,13 @@ import { useLayerTreeGeometry } from './geometry'
 import LayerTreeNodeRow from './LayerTreeNodeRow.vue'
 import LayerTreeRenameRow from './LayerTreeRenameRow.vue'
 import LayerTreeStickyRow from './LayerTreeStickyRow.vue'
-import { type CollectionModeIds, collectionModeIds, layerAppliedModeCount } from './modes/names'
+import { provideLayerModes } from './modes/context'
+import {
+  type CollectionModeIds,
+  collectionModeIds,
+  layerAppliedModeCount,
+  layerAppliedModes
+} from './modes/names'
 import { provideLayerTreeUI } from './ui'
 import type { LayerTreeUI } from './ui'
 import { createTextMeasure, rowsOverflow } from './width'
@@ -69,6 +76,11 @@ const {
 const styles = tv(layerTreeTheme)()
 provideLayerTreeUI(() => ui)
 const store = useEditorStore()
+const variables = useMessages('variables/panel')
+provideLayerModes((variableModes) => {
+  void store.state.sceneVersion
+  return layerAppliedModes(store.graph, variableModes, variables.value.numberedCollection)
+})
 const viewport = useTemplateRef<HTMLElement>('viewport')
 /** How far the rows are scrolled, for the pinned top-level row. */
 const { y: scrollTop } = useScroll(viewport)

@@ -26,6 +26,8 @@ test('every story renders, passes its play function, and meets axe in both theme
   for (const theme of THEMES) {
     for (const story of stories) {
       await page.goto(`/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`)
+      // The preview sets up its channel in a script that can run after the page has loaded.
+      await page.waitForFunction(() => '__STORYBOOK_ADDONS_CHANNEL__' in window)
       expect.soft(await storyOutcome(page), `${story.id} (${theme})`).toBe('ok')
     }
   }
