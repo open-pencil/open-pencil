@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import { graphOf } from '#core/figma-api/graph'
 import { frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
 import { importSVGLayers } from '#core/tools/create/svg'
-import { defineTool, layoutLength } from '#core/tools/schema'
+import { defineTool, SLOW_TOOL_DEADLINE_MS, layoutLength } from '#core/tools/schema'
 
 import { closestAspectRatio } from './aspect'
 import {
@@ -29,7 +29,7 @@ export const generateVector = defineTool({
     'import_svg does but on a frame without a fill, fitted within width by height in the ' +
     'aspect ratio closest to theirs. Each drawing costs money and takes up to half a minute, ' +
     'so prefer insert_icon for ordinary icons. Describe the subject, style, and colors in English.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: { kind: 'async', mutation: 'document', deadline: SLOW_TOOL_DEADLINE_MS },
   // A page's WebMCP gets document tools only; a drawing spends the person's money.
   exposure: { webmcp: false },
   capabilities: ['document:write', 'network:access'],

@@ -13,7 +13,7 @@ import { scriptSignal, waitOutsideScript } from '#core/figma-api/waits'
 import { HTML_IMPORT_VIEWPORT } from '#core/io/formats/html/viewport'
 import { parseWebAddress } from '#core/io/remote/address'
 import { besideContent, frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
-import { defineTool, toolNumber } from '#core/tools/schema'
+import { defineTool, SLOW_TOOL_DEADLINE_MS, toolNumber } from '#core/tools/schema'
 
 /** The narrowest and widest browser windows a page is laid out in, a small phone's to 8K's. */
 const MIN_WINDOW_LENGTH = 240
@@ -102,7 +102,7 @@ export const importWebPage = defineTool({
     'draws them, which keeps the address it came from. Without x and y it goes to the right of ' +
     'what the parent holds. Use it to start from or compare against a live site; it takes ' +
     'seconds, longer for pages built by their scripts.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: { kind: 'async', mutation: 'document', deadline: SLOW_TOOL_DEADLINE_MS },
   // A page's WebMCP gets document tools only; this one has the app load any address.
   exposure: { webmcp: false },
   capabilities: ['document:write', 'network:access'],

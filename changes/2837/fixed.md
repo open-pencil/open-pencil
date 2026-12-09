@@ -1,0 +1,1 @@
+- Image and vector generation from coding agents over MCP or the CLI no longer fail after 20 seconds; they and web page imports get 5 minutes (#2837).

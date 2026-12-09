@@ -15,6 +15,8 @@ export {
   requireNode,
   NodeNotFoundError,
   toolChangesDocument,
+  toolDeadline,
+  SLOW_TOOL_DEADLINE_MS,
   toolFailure
 } from './schema'
 export type { ToolDef, ToolExecution, ToolCapability } from './schema'
