@@ -13,6 +13,7 @@ import { readToolChange } from '@/app/ai/tools/changes/store'
 import { runEditorTool } from '@/app/ai/tools/runner'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { DOCUMENT_REPLACED } from '@/app/automation/execution/editor'
+import * as lock from '@/app/automation/execution/lock'
 import * as fonts from '@/app/editor/fonts'
 import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
 let store: EditorStore
@@ -72,13 +73,29 @@ test('a call whose document was replaced while it waited for its turn edits noth
   const { graph } = store
   const pageId = store.state.currentPageId
   const figma = makeFigmaFromStore(store, pageId)
+  // A first edit holds the document's lock, so the second call waits its turn behind it.
+  const entered = createDeferred<undefined>()
   const held = createDeferred<undefined>()
   const first = runEditorTool({
     store,
     figma,
-    def: { ...createShape, execute: () => held.promise },
+    def: {
+      ...createShape,
+      execute: () => {
+        entered.resolve(undefined)
+        return held.promise
+      }
+    },
     args: {},
     source: 'MCP'
+  })
+  await entered.promise
+  // The document is replaced only once the second call waits for the lock, not before.
+  const waiting = createDeferred<undefined>()
+  const acquire = lock.acquireDocumentEdit
+  spyOn(lock, 'acquireDocumentEdit').mockImplementation((editStore, signal) => {
+    waiting.resolve(undefined)
+    return acquire(editStore, signal)
   })
   const queued = runEditorTool({
     store,
@@ -87,10 +104,11 @@ test('a call whose document was replaced while it waited for its turn edits noth
     args: { type: 'RECTANGLE', x: 0, y: 0, width: 40, height: 20 },
     source: 'MCP'
   })
+  await waiting.promise
   store.replaceGraph(new SceneGraph())
   held.resolve(undefined)
-  await first
 
+  await expect(first).rejects.toThrow(DOCUMENT_REPLACED)
   expect(await queued).toEqual({ error: DOCUMENT_REPLACED })
   expect(graph.getChildren(pageId)).toEqual([])
 })
