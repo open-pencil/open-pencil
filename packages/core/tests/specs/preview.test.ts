@@ -69,6 +69,21 @@ describe('spec previews', () => {
     expect(drawn(staged.graph, expectDefined(stagedId, 'staged spec id'))).toEqual(drawn(graph, id))
   })
 
+  it('stage a new spec without a position beside the content, as create_spec places it', async () => {
+    const graph = makeSceneGraph()
+    const figma = new FigmaAPI(graph)
+    graph.createNode('FRAME', figma.currentPageId, { x: 100, y: 60, width: 300, height: 200 })
+    const input = { markdown: '# Beside\n\nWords.' }
+    const staged = expectDefined(
+      await stageSpecPreview(graph, input, figma.currentPageId),
+      'staged spec'
+    )
+    const id = await created(figma, input)
+    const [stagedId] = staged.renderedIds
+    expect(drawn(staged.graph, expectDefined(stagedId, 'staged spec id'))).toEqual(drawn(graph, id))
+    expect(getNodeOrThrow(graph, id).x).toBeGreaterThan(400)
+  })
+
   it("stage set_spec's Markdown in place of the spec it rewrites", async () => {
     const graph = makeSceneGraph()
     const figma = new FigmaAPI(graph)

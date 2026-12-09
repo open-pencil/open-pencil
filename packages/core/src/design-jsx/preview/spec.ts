@@ -1,5 +1,6 @@
 import { node, SPEC_ELEMENT } from '@open-pencil/design-jsx'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { besideContent } from '@open-pencil/scene-graph/coordinate'
 
 import type { RenderPlacementInput } from '#core/design-jsx/placement'
 
@@ -39,10 +40,11 @@ export async function stageSpecPreview(
     width = spec.width
     placement = { replace_id: spec.id }
   } else {
-    // create_spec places a spec at the parent's origin unless told where.
-    const { parent, x = 0, y = 0 } = input
+    // Where create_spec places it: to the right of what the parent holds unless told where.
+    const { parent, x, y } = input
+    const beside = besideContent(source, parent ?? pageId)
     width = input.width
-    placement = { parent_id: parent, x, y }
+    placement = { parent_id: parent, x: x ?? beside.x, y: y ?? beside.y }
   }
   const props =
     width === undefined ? { markdown: input.markdown } : { markdown: input.markdown, w: width }
