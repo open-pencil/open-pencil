@@ -84,7 +84,7 @@ objc2-core-text = { version = "0.3.2", default-features = false, features = ["st
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSColor", "NSColorSpace", "NSGraphics", "NSResponder", "NSWindow", "objc2-core-foundation", "objc2-quartz-core"] }
 # Window zoom the page follows (`system/zoom.rs`).
 objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CAMediaTimingFunction"] }
 # The memory pressure level, read with `sysctlbyname` (`system/memory.rs`).
 libc = "0.2"

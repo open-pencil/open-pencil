@@ -8,6 +8,8 @@ pub mod env;
 pub mod frame;
 pub mod memory;
 pub mod opener;
+#[cfg(target_os = "macos")]
+pub mod refresh_rate;
 #[cfg(windows)]
 pub mod snap_layouts;
 #[cfg(target_os = "macos")]
