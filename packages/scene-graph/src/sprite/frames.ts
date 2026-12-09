@@ -29,6 +29,14 @@ export function isPixelLayer(node: PluginDataHolder): boolean {
   return hasPluginData(node.pluginData, PIXEL_LAYER)
 }
 
+/**
+ * Whether a layer is sized by its pixels: a sprite by its canvas, a pixel layer by its cel. Neither
+ * resizes or turns by its handles, which would stretch the pixels off the sprite's grid.
+ */
+export function sizedByPixels(node: PluginDataHolder): boolean {
+  return isSprite(node) || isPixelLayer(node)
+}
+
 /** The frame that draws the sprite a layer belongs to, the layer itself for a sprite. */
 export function spriteOf(graph: SceneGraph, id: string): SceneNode | undefined {
   return graph.closest(id, isSprite)

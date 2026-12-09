@@ -1,5 +1,6 @@
 import { CONNECTOR_KIND } from '../connectors/sublayers'
 import type { SceneGraph } from '../graph'
+import { sizedByPixels } from '../sprite/frames'
 import type { NodeType, SceneNode } from '../types'
 import type { GeneratedFrameKind } from './kind'
 import { SHAPE_WITH_TEXT_KIND } from './shape-with-text'
@@ -101,9 +102,13 @@ export function layerMoves(node: Pick<SceneNode, 'type'>): boolean {
   return !DECK_TYPES.has(node.type)
 }
 
-/** Whether a layer turns: any layer but a generated frame that stays upright, or a deck's slides. */
-export function layerRotates(node: Pick<SceneNode, 'type'>): boolean {
-  return !DECK_TYPES.has(node.type) && (generatedFrameKind(node)?.rotates ?? true)
+/**
+ * Whether a layer turns: any layer but a generated frame that stays upright, a deck's slides, or
+ * a sprite and its layers, which keep to the sprite's pixels.
+ */
+export function layerRotates(node: Pick<SceneNode, 'type' | 'pluginData'>): boolean {
+  if (DECK_TYPES.has(node.type) || sizedByPixels(node)) return false
+  return generatedFrameKind(node)?.rotates ?? true
 }
 
 /**
@@ -114,9 +119,13 @@ export function layoutIsArranged(node: Pick<SceneNode, 'type'>): boolean {
   return !DECK_TYPES.has(node.type) && !generatedFrameKind(node)
 }
 
-/** Whether a layer's resize handles and W and H fields resize it freely. */
-export function layerResizes(node: Pick<SceneNode, 'type'>): boolean {
-  return !DECK_TYPES.has(node.type) && (generatedFrameKind(node)?.resizes ?? true)
+/**
+ * Whether a layer's resize handles and W and H fields resize it freely: not a deck's slides, nor
+ * a sprite or its layers, whose size is their pixels.
+ */
+export function layerResizes(node: Pick<SceneNode, 'type' | 'pluginData'>): boolean {
+  if (DECK_TYPES.has(node.type) || sizedByPixels(node)) return false
+  return generatedFrameKind(node)?.resizes ?? true
 }
 
 export type { GeneratedFrameKind } from './kind'

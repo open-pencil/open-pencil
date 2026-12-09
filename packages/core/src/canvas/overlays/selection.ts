@@ -2,6 +2,7 @@ import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { DECK_TYPES, layerRotates } from '@open-pencil/scene-graph/generated'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { sizedByPixels } from '@open-pencil/scene-graph/sprite'
 
 import { drawSelectionLabels } from '#core/canvas/labels/selection'
 import { drawConnectorHover, drawConnectorSelection } from '#core/canvas/overlays/connectors'
@@ -109,6 +110,10 @@ function drawSingleSelection(
   } else if (DECK_TYPES.has(node.type)) {
     // The deck sizes and places its slides, so they have no handles to drag.
     drawNodeOutline(r, canvas, node, rotation, graph, preview)
+  } else if (sizedByPixels(node)) {
+    // A sprite and its layers are as large as their pixels: an outline and its size, no handles.
+    drawNodeOutline(r, canvas, node, rotation, graph, preview)
+    drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
   } else {
     drawNodeSelection(r, canvas, node, rotation, graph, preview, !overlays.scaleTool)
     drawSelectionLabels(r, canvas, graph, selectedIds, overlays)

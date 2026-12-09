@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import * as v from 'valibot'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { layerResizes, layerRotates } from '@open-pencil/scene-graph/generated'
 import { OPEN_PENCIL_PLUGIN_DATA, pluginDataEntry } from '@open-pencil/scene-graph/plugin-data'
 import {
   celAt,
@@ -111,5 +112,20 @@ describe('sprite frames', () => {
   test('a cel has its own image or a link, never both', () => {
     const both = { kind: 'IMAGE', cels: [{ ...LINKED.cels[0], link: 1 }] }
     expect(v.safeParse(pixelLayerSchema, both).success).toBe(false)
+  })
+})
+
+describe('a sprite’s size', () => {
+  test('is its pixels: neither the sprite nor its layers resize or turn by handles', () => {
+    const graph = new SceneGraph()
+    const page = expectDefined(graph.getPages()[0], 'page')
+    const sprite = createSprite(graph, page.id)
+    const layer = expectDefined(graph.getChildren(sprite.id)[0], 'layer')
+    const frame = graph.createNode('FRAME', page.id)
+    expect([sprite, layer].map((node) => [layerResizes(node), layerRotates(node)])).toEqual([
+      [false, false],
+      [false, false]
+    ])
+    expect([layerResizes(frame), layerRotates(frame)]).toEqual([true, true])
   })
 })
