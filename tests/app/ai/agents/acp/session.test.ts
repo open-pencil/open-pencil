@@ -148,7 +148,7 @@ test('a chat without a saved session starts a new one', async () => {
     choices: {},
     resumed: false
   })
-  expect(fake.created).toEqual([{ cwd: '/workspace', mcpServers: [], _meta: resuming.sessionMeta }])
+  expect(fake.created).toEqual([{ cwd: '/workspace', mcpServers: [] }])
   expect(fake.resumed).toEqual([])
 })
 
@@ -156,22 +156,8 @@ test('a saved session resumes with the same folder and OpenPencil tools', async 
   const fake = connection()
   const opened = await openAgentSession(fake, resuming, resumes, { ...request, resume: 'saved' })
   expect(opened).toEqual({ sessionId: 'saved', model: 'sonnet', choices: {}, resumed: true })
-  expect(fake.resumed).toEqual([
-    { sessionId: 'saved', cwd: '/workspace', mcpServers: [], _meta: resuming.sessionMeta }
-  ])
+  expect(fake.resumed).toEqual([{ sessionId: 'saved', cwd: '/workspace', mcpServers: [] }])
   expect(fake.created).toEqual([])
-})
-
-test('Claude Code drafts its plans in the agent workspace, not the person’s own folder', async () => {
-  const fake = connection()
-  await openAgentSession(fake, claude, resumes, { ...request, resume: null })
-  expect(fake.created).toEqual([
-    {
-      cwd: '/workspace',
-      mcpServers: [],
-      _meta: { claudeCode: { options: { settings: { plansDirectory: 'plans' } } } }
-    }
-  ])
 })
 
 test('a new session is put on the profile’s model through the agent’s model option', async () => {

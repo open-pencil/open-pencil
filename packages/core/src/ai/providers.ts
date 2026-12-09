@@ -39,11 +39,6 @@ export interface ACPAgentDef {
    * OpenPencil's MCP server then provides that tool for the agent's sessions.
    */
   defersMCPTools?: boolean
-  /**
-   * What every session of the agent opens and resumes with, in ACP `_meta`: options of the
-   * vendor's own that ACP has no field for.
-   */
-  sessionMeta?: Record<string, unknown>
 }
 
 export const ACP_AGENTS: ACPAgentDef[] = [
@@ -57,10 +52,7 @@ export const ACP_AGENTS: ACPAgentDef[] = [
     setupURL: 'https://code.claude.com/docs/en/setup',
     installCommand: 'npm i -g @agentclientprotocol/claude-agent-acp',
     signIn: { via: 'terminal', method: 'claude-ai-login' },
-    resumesSessions: true,
-    // Plan mode drafts each plan in a file, by default in the person's own ~/.claude/plans. The
-    // adapter passes these SDK options on; the folder is relative to the agent workspace.
-    sessionMeta: { claudeCode: { options: { settings: { plansDirectory: 'plans' } } } }
+    resumesSessions: true
   },
   {
     id: 'codex',

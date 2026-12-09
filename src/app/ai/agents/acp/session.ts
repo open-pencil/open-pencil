@@ -258,7 +258,7 @@ export async function openAgentSession(
   { cwd, mcpServers, resume, model = '', choices = {} }: AgentSessionRequest
 ): Promise<OpenedAgentSession> {
   if (resume === null) {
-    const result = await connection.newSession({ cwd, mcpServers, _meta: agentDef.sessionMeta })
+    const result = await connection.newSession({ cwd, mcpServers })
     return {
       sessionId: result.sessionId,
       ...(await startingSettings(connection, agentDef, result.sessionId, result, {
@@ -272,12 +272,7 @@ export async function openAgentSession(
   if (!canResume(agentDef, initialized)) throw new AgentSessionResumeError(agentDef)
   let result: ResumeSessionResponse
   try {
-    result = await connection.resumeSession({
-      sessionId: resume,
-      cwd,
-      mcpServers,
-      _meta: agentDef.sessionMeta
-    })
+    result = await connection.resumeSession({ sessionId: resume, cwd, mcpServers })
   } catch (e) {
     // Retire confirmed missing sessions; sign-in keeps its own error, and anything else may pass.
     if (isMissingSession(e, agentDef.id)) throw new AgentSessionResumeError(agentDef, e)
