@@ -87,7 +87,11 @@ export function drawPresentation(
         renderer.ck.ClipOp.Intersect,
         false
       )
-      for (const tile of tiles) drawTile(tile, renderer.ck.FilterMode.Linear)
+      // Tiles of another zoom are scaled to this one: smoothed, or kept sharp for pixel art.
+      const scaled = renderer.sharpZoom
+        ? renderer.ck.FilterMode.Nearest
+        : renderer.ck.FilterMode.Linear
+      for (const tile of tiles) drawTile(tile, scaled)
       canvas.restore()
     }
     // An exact tile sits texel on pixel; nearest sampling copies it, so float noise in the

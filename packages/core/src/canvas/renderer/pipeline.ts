@@ -161,6 +161,7 @@ export function renderFromEditorState(
   // Chrome sits on layers where the open timeline draws them.
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
+  r.sharpZoom = profile.sharpZoom
   r.sectionTitles = profile.sectionTitles
   r.editHandles = edits && profile.layerEdits === 'all'
   render(
