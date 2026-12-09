@@ -122,7 +122,7 @@ impl Replay {
         {
             maps::drop_replaced_consumption(&mut patch, &replaced);
         }
-        if layer.only.contains(FieldFilter::SWAPPED_MODES) {
+        if layer.only.contains(FieldFilter::REPLACED_MODES) {
             let replaced = properties
                 .index
                 .find(properties.index.records[layer.record].component)
