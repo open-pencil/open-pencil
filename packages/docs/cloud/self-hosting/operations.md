@@ -7,7 +7,7 @@ description: Run operator commands, track errors, back up, upgrade, and harden a
 
 ## Operator commands
 
-The server's own command runs them, with the same `OPENPENCIL_CLOUD_CONFIG` and secrets as the server, except `admin`, which needs only `DATABASE_URL`. From the npm package, run `openpencil-cloud <command>`; from the image, a one-off container runs `node server.mjs <command>`, such as `docker compose run --rm openpencil node server.mjs migrate` beside the example Compose file. `openpencil-cloud <command> --help` lists each one's arguments.
+The server's own command runs them, with the same `OPENPENCIL_CLOUD_CONFIG` and secrets as the server, except `admin`, which needs only `DATABASE_URL`. From the npm package, run `openpencil-cloud <command>`; from the image, a one-off container runs `node server.mjs <command>`, such as `docker compose -f compose.self-hosted.yml run --rm openpencil node server.mjs migrate` beside the example Compose file. `openpencil-cloud <command> --help` lists each one's arguments.
 
 | Command           | Purpose                                                          |
 | ----------------- | ---------------------------------------------------------------- |

@@ -86,7 +86,7 @@ DATABASE_URL=postgres://… openpencil-cloud admin approve owner@example.com
 DATABASE_URL=postgres://… openpencil-cloud admin grant owner@example.com
 ```
 
-With the image, run it in a one-off container instead, such as `docker run --rm -e DATABASE_URL ghcr.io/open-pencil/cloud node server.mjs admin approve owner@example.com`, or `docker compose run --rm openpencil node server.mjs admin …` beside the example Compose file. [Operator commands](./operations#operator-commands) lists the rest.
+With the image, run it in a one-off container instead, such as `docker run --rm -e DATABASE_URL ghcr.io/open-pencil/cloud node server.mjs admin approve owner@example.com`, or `docker compose -f compose.self-hosted.yml run --rm openpencil node server.mjs admin …` beside the example Compose file. [Operator commands](./operations#operator-commands) lists the rest.
 
 From then on, deployment administrators approve requests and grant or revoke the role in the server's administration pages, which ask for two-step sign-in first; keep the command for when no administrator can sign in. Deployment administrators are separate from workspace administrators.
 
