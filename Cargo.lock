@@ -3947,6 +3947,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-core-text",
+ "objc2-foundation",
  "parking_lot 0.13.0",
  "reqwest",
  "rustls",

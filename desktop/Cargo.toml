@@ -82,6 +82,8 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFontDescriptor", "CTFontManager"] }
 # The accent colour the user picked (`system/accent.rs`).
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSColor", "NSColorSpace", "objc2-core-foundation"] }
+# Window zoom without AppKit's resize animation (`system/window.rs`).
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
 # The memory pressure level, read with `sysctlbyname` (`system/memory.rs`).
 libc = "0.2"
 
