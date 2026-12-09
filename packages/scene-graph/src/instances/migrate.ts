@@ -1,6 +1,6 @@
 // Graphs saved before copies inside instances were named by their paths, brought to that model.
 import type { SceneGraph } from '../graph'
-import { isOwnedSlotContent } from '../slots/frames'
+import { isOwnedSlotContent, ownsSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
 import {
   copyLayerId,
@@ -65,12 +65,17 @@ function current(migration: Migration, id: string): string {
   return migration.renames.get(id) ?? id
 }
 
-/** Pairs component layers with the copies an instance holds of them, the way sync used to. */
+/**
+ * Pairs component layers with the copies an instance holds of them, the way sync used to. Content
+ * of a slot the instance owns is its own: only copies it kept under their ids pair there, so a
+ * layer added in place of a removed default never takes the default's id.
+ */
 function pairCopies(
   migration: Migration,
   sources: SceneNode[],
   targets: SceneNode[],
-  scope: InstanceScope
+  scope: InstanceScope,
+  owned: boolean
 ): Array<[SceneNode, SceneNode]> {
   const pairs: Array<[SceneNode, SceneNode]> = []
   const pairedSources = new Set<SceneNode>()
@@ -86,11 +91,13 @@ function pairCopies(
     const source = sources.find(
       (candidate) =>
         !pairedSources.has(candidate) &&
-        (copyLayerId(migration.graph, scope, { id: current(migration, candidate.id) }) === target.id ||
-          current(migration, legacySource(migration, target) ?? '') === candidate.id)
+        (copyLayerId(migration.graph, scope, { id: current(migration, candidate.id) }) ===
+          target.id ||
+          (!owned && current(migration, legacySource(migration, target) ?? '') === candidate.id))
     )
     if (source) pair(source, target)
   }
+  if (owned) return pairs
   for (const target of unpaired(targets, pairedTargets)) {
     if (!target.overrideKey) continue
     const source = unpaired(sources, pairedSources).find(
@@ -135,6 +142,14 @@ function shownComponent(
   return typeof swapped === 'string' ? current(migration, swapped) : source.componentId
 }
 
+/** Layers left unpaired are the instance's own, and link to no component layer. */
+function unlinkUnpaired(targets: SceneNode[], pairs: Array<[SceneNode, SceneNode]>): void {
+  const paired = new Set(pairs.map(([, target]) => target))
+  for (const target of targets)
+    if (!paired.has(target) && target.type !== 'INSTANCE' && !isInstanceLayerId(target.id))
+      target.componentId = null
+}
+
 function migrateCopies(
   migration: Migration,
   scope: InstanceScope,
@@ -146,7 +161,10 @@ function migrateCopies(
     return
   const sources = graph.getChildren(sourceParent.id)
   const targets = graph.getChildren(targetParent.id)
-  for (const [source, target] of pairCopies(migration, sources, targets, scope)) {
+  const owned = ownsSlotContent(graph, targetParent)
+  const pairs = pairCopies(migration, sources, targets, scope, owned)
+  if (!owned) unlinkUnpaired(targets, pairs)
+  for (const [source, target] of pairs) {
     migration.copies.add(target.id)
     // Sources renamed earlier in this migration are named here by their new ids.
     const id = copyLayerId(migration.graph, scope, { id: current(migration, source.id) })
@@ -227,6 +245,23 @@ export function isLegacyInstanceLayer(graph: SceneGraph, node: SceneNode): boole
 }
 
 /**
+ * Whether the graph may hold layers in the earlier shape: overrides keyed by copy ids, or a layer
+ * inside an instance under an id of its own outside a slot its instance owns, which may be a copy
+ * even without a link to its layer, as imported ones had.
+ */
+function holdsLegacyLayers(graph: SceneGraph): boolean {
+  for (const node of graph.getAllNodes()) {
+    const state = node.instanceOverrides
+    if (state.legacyCopies || Reflect.has(state, 'descendants')) return true
+    if (isInstanceLayerId(node.id)) continue
+    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+    if (!parent || (parent.type !== 'INSTANCE' && !isInstanceLayerId(parent.id))) continue
+    if (!isOwnedSlotContent(graph, node)) return true
+  }
+  return false
+}
+
+/**
  * Bring a graph whose instance copies have ids of their own, as graphs had before copies were
  * named by their paths, to the current model: copies are renamed `I<owner>;<path>` after the
  * component layers they copy, overrides keyed by copy ids move to their outermost instance by
@@ -234,6 +269,7 @@ export function isLegacyInstanceLayer(graph: SceneGraph, node: SceneNode): boole
  * component layer stay as the instance's own.
  */
 export function migrateInstanceLayers(graph: SceneGraph): void {
+  if (!holdsLegacyLayers(graph)) return
   const legacy: LegacyFields = new Map()
   for (const node of graph.getAllNodes()) {
     const copies = takeLegacyCopies(node.instanceOverrides)

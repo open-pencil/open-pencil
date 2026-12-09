@@ -280,6 +280,31 @@ describe('cloning and detaching', () => {
     )
   })
 
+  test('migrating leaves a graph already in this shape as it is', () => {
+    const { graph, nested, instance } = kit()
+    const copy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id])))
+    const state = copy.instanceOverrides
+    migrateInstanceLayers(graph)
+    expect(copy.instanceOverrides).toBe(state)
+  })
+
+  test('a copy that matches no component layer is converted once, as the instance’s own', () => {
+    const { graph, page, rect, instance } = kit()
+    const removed = graph.createNode('RECTANGLE', page, { name: 'Removed' })
+    graph.createNode('RECTANGLE', instance.id, { name: 'Rect', componentId: rect.id })
+    // Its layer was deleted from the component after the copy was made.
+    const orphan = graph.createNode('RECTANGLE', instance.id, {
+      name: 'Footer',
+      componentId: removed.id
+    })
+
+    migrateInstanceLayers(graph)
+
+    expect(parseInstanceLayerId(orphan.id)).toBeNull()
+    expect(orphan.componentId).toBeNull()
+    expect(isLegacyInstanceLayer(graph, orphan)).toBe(false)
+  })
+
   test('migrating keeps a nested instance its owner swapped by path', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
