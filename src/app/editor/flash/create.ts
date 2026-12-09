@@ -37,6 +37,13 @@ export function createFlashActions(editor: Editor, state: EditorState) {
     if (!flashRafId) pumpFlashes()
   }
 
+  /** Stops the pulse on the layers named; the frame is drawn again so none is left behind. */
+  function aiClearActive(nodeIds: readonly string[]) {
+    if (!editor.renderer) return
+    editor.renderer.aiClearActive(nodeIds)
+    state.renderVersion++
+  }
+
   function aiClearAll() {
     editor.renderer?.aiClearAll()
   }
@@ -46,6 +53,7 @@ export function createFlashActions(editor: Editor, state: EditorState) {
     aiMarkActive,
     aiMarkDone,
     aiFlashDone,
+    aiClearActive,
     aiClearAll
   }
 }

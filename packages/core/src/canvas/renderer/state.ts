@@ -112,8 +112,13 @@ export function aiFlashDone(r: SkiaRenderer, nodeIds: string[]): void {
   }
 }
 
-export function aiClearActive(r: SkiaRenderer): void {
-  r.feedback.aiActive.clear()
+/** Stops the pulse on the layers named, or on every layer. */
+export function aiClearActive(r: SkiaRenderer, nodeIds?: readonly string[]): void {
+  if (!nodeIds) {
+    r.feedback.aiActive.clear()
+    return
+  }
+  for (const id of nodeIds) r.feedback.aiActive.delete(id)
 }
 
 export function aiClearAll(r: SkiaRenderer): void {
