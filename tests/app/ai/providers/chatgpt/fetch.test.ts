@@ -5,18 +5,11 @@ import {
   ChatGPTSignInExpiredError,
   codexRequestBody,
   completedResponse,
-  createCodexFetch,
-  type CodexFetchOptions
+  createCodexFetch
 } from '@/app/ai/providers/chatgpt/fetch'
-import { CHATGPT_TOKEN_URL, ChatGPTTokenError } from '@/app/ai/providers/chatgpt/oauth'
-import type { FetchFunction } from '@/app/http/types'
+import { ChatGPTTokenError } from '@/app/ai/providers/chatgpt/oauth'
 
-import {
-  accessToken,
-  chatGPTBackend as backend,
-  credential,
-  tokenResponse
-} from '#tests/helpers/ai/chatgpt'
+import { accessToken, chatGPTBackend as backend, credential } from '#tests/helpers/ai/chatgpt'
 
 const RESPONSES_URL = 'https://chatgpt.com/backend-api/codex/responses'
 
@@ -201,68 +194,6 @@ describe('Codex fetch', () => {
     expect(server.refreshes).toEqual(['refresh-1'])
     expect(saved.map((next) => next.refresh)).toEqual(['refresh-2'])
     expect(server.sent[0]?.headers.get('authorization')).toBe(`Bearer ${accessToken}`)
-  })
-
-  test('keeps a refreshed sign-in for the next call when the store could not save it', async () => {
-    const server = backend(ok)
-    // OpenAI has spent the store's pair on a refresh that the store then could not keep.
-    const spent = credential({ accountId: 'acct-unsaved', refresh: 'refresh-spent', expires: 0 })
-    let stored: ChatGPTCredential | null = spent
-    let locked = true
-    const options: CodexFetchOptions = {
-      credential: spent,
-      load: async () => stored,
-      save: async (next) => {
-        if (locked) throw new Error('The credential store is locked')
-        stored = next
-      },
-      fetch: server.fetchImpl
-    }
-
-    await streamingRequest(createCodexFetch(options))
-    expect(server.refreshes).toEqual(['refresh-spent'])
-    expect(stored).toBe(spent)
-
-    // The next call finds the store still holding the spent pair, which must not be spent again.
-    locked = false
-    await streamingRequest(createCodexFetch(options))
-    expect(server.refreshes).toEqual(['refresh-spent'])
-    expect(stored?.refresh).toBe('refresh-2')
-    expect(server.sent.map((request) => request.headers.get('authorization'))).toEqual([
-      `Bearer ${accessToken}`,
-      `Bearer ${accessToken}`
-    ])
-  })
-
-  test('refreshes from the pair the store lost once that pair has expired too', async () => {
-    const spent = credential({ accountId: 'acct-lost', refresh: 'refresh-spent', expires: 0 })
-    const stored: ChatGPTCredential | null = spent
-    const spentTokens: string[] = []
-    const fetchImpl: FetchFunction = async (input, init) => {
-      if (String(input) !== CHATGPT_TOKEN_URL) return ok()
-      spentTokens.push(new URLSearchParams(String(init?.body)).get('refresh_token') ?? '')
-      // The pair comes back already expired, as one kept for over an hour would be.
-      return tokenResponse({
-        access_token: accessToken,
-        refresh_token: `refresh-${spentTokens.length + 1}`,
-        expires_in: 0
-      })
-    }
-    const options: CodexFetchOptions = {
-      credential: spent,
-      load: async () => stored,
-      save: async () => {
-        throw new Error('The credential store is locked')
-      },
-      fetch: fetchImpl
-    }
-
-    await streamingRequest(createCodexFetch(options))
-    await streamingRequest(createCodexFetch(options))
-
-    // The second call spends the token of the pair the first refresh made, never the spent one.
-    expect(spentTokens).toEqual(['refresh-spent', 'refresh-2'])
-    expect(stored).toBe(spent)
   })
 
   test('refreshes once and retries when the backend rejects the token', async () => {

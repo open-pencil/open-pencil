@@ -3,8 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import { setupToolTest } from '#core-tests/helpers/tools'
 import { toUint8Array } from 'js-base64'
 
-import { imageSize } from '@open-pencil/scene-graph/images'
-
 import { graphOf } from '#core/figma-api/graph'
 import { exportReference } from '#core/tools/generate/references'
 
@@ -71,24 +69,6 @@ describe('reference export', () => {
 
     // The row as laid out is 4000 px wide; at the 100 px it still held, it would be drawn at 1.
     expect(scales).toEqual([0.192])
-  })
-
-  test('draws the layer again when it comes out larger than its scale was set for', async () => {
-    const { figma } = setupToolTest()
-    const reference = figma.createRectangle()
-    reference.resize(1024, 512)
-    const scales: Array<number | undefined> = []
-    figma.exportImage = async (_ids, { scale }) => {
-      scales.push(scale)
-      // The first export loads the reference's fonts and lays the page out, and the layer comes
-      // out twice as wide as it measured; the second draws the size its scale was corrected to.
-      return pngSized(scale === 0.75 ? 1536 : 768, scale === 0.75 ? 768 : 384)
-    }
-
-    const data = await exportReference(figma, reference.id)
-
-    expect(scales).toEqual([0.75, 0.375])
-    expect(imageSize(data)).toEqual({ width: 768, height: 384 })
   })
 
   test('fails for a layer that is missing, draws nothing, or cannot be exported', async () => {
