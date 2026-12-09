@@ -296,6 +296,50 @@ describe('createMCPToolSource', () => {
     expect(fake.calls).toHaveLength(1)
   })
 
+  test('asks about a new call whose id a denied call of another tool used', async () => {
+    const fake = fakeMCPConnector(new Set(), [SEARCH_TOOL, { ...SEARCH_TOOL, name: 'create' }])
+    const source = createMCPToolSource(() => [mcpConnection('linear')], fake.connect)
+    const tools = await source.tools()
+    const denied = expectDefined(tools.mcp__linear__search)
+    const created = expectDefined(tools.mcp__linear__create)
+    if (
+      denied.type !== 'dynamic' ||
+      typeof denied.needsApproval !== 'function' ||
+      created.type !== 'dynamic' ||
+      !created.execute ||
+      typeof created.needsApproval !== 'function'
+    ) {
+      throw new Error('Outside tools ask first')
+    }
+    // The person denies call_1, so it never runs; the SDK records the denial as its result.
+    expect(
+      await denied.needsApproval({}, { toolCallId: 'call_1', messages: [], context: {} })
+    ).toBe(true)
+    const messages: ModelMessage[] = [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'tool-call', toolCallId: 'call_1', toolName: 'mcp__linear__search', input: {} }
+        ]
+      },
+      {
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: 'call_1',
+            toolName: 'mcp__linear__search',
+            output: { type: 'execution-denied' }
+          }
+        ]
+      }
+    ]
+    const options = { toolCallId: 'call_1', messages, context: {} }
+    expect(await created.needsApproval({}, options)).toBe(true)
+    await created.execute({}, options)
+    expect(fake.calls.map((call) => call.name)).toEqual(['create'])
+  })
+
   test('stops waiting for a server once the reply is stopped', async () => {
     const source = createMCPToolSource(
       () => [mcpConnection('linear')],

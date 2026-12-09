@@ -194,12 +194,12 @@ export function mcpTools(
       description: tool.description ?? tool.title ?? tool.name,
       inputSchema: jsonSchema(tool.inputSchema as JSONSchema7),
       // Asked when the model calls the tool, and again once the person answered: the first ask
-      // is what they were shown, so a later one never replaces it.
+      // is what they were shown, so a later one never replaces it. A new call replaces what a
+      // denied call that had its ID left behind.
       needsApproval: (_input, { toolCallId, messages }) => {
         const key = JSON.stringify([conversation, toolCallId])
-        if (!askedFor.has(key)) {
-          askedFor.set(key, awaitsCall(messages, toolCallId) ? null : asked)
-        }
+        if (!awaitsCall(messages, toolCallId)) askedFor.set(key, asked)
+        else if (!askedFor.has(key)) askedFor.set(key, null)
         return true
       },
       execute: async (input, { toolCallId, abortSignal }) => {
