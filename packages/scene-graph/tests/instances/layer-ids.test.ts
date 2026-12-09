@@ -297,6 +297,7 @@ describe('cloning and detaching', () => {
       name: 'Footer',
       componentId: removed.id
     })
+    graph.deleteNode(removed.id)
 
     migrateInstanceLayers(graph)
 
