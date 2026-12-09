@@ -553,10 +553,11 @@ export const Documents = meta.story({
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // Each document says who beyond its workspace can open it, private ones included.
-    await expect(await canvas.findByText('In community')).toBeVisible()
-    await expect(canvas.getByText('Editable by link')).toBeVisible()
-    await expect(canvas.getByText('Private')).toBeVisible()
+    // Each document says who beyond its workspace can open it, private ones included; the column
+    // hides when the table is narrow, as it is in the 800-pixel test viewport.
+    await expect(await canvas.findByText('In community')).toBeInTheDocument()
+    await expect(canvas.getByText('Editable by link')).toBeInTheDocument()
+    await expect(canvas.getByText('Private')).toBeInTheDocument()
     const miniature = canvasElement.querySelector('[data-test-id="document-miniature"]')
     if (!(miniature instanceof HTMLElement)) throw new Error('No document shows a miniature')
     // The preview opens in a portal, outside the story's canvas.

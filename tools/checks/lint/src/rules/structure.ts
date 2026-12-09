@@ -317,6 +317,23 @@ function isStoryCall(node: TSESTree.Node | null): boolean {
   )
 }
 
+/** Whether `node` declares types only, with no runtime value: a namespace may hold just types. */
+function isTypeOnly(node: TSESTree.Node): boolean {
+  switch (node.type) {
+    case 'TSTypeAliasDeclaration':
+    case 'TSInterfaceDeclaration':
+      return true
+    case 'ExportNamedDeclaration':
+      return node.exportKind === 'type' || (node.declaration ? isTypeOnly(node.declaration) : false)
+    case 'TSModuleDeclaration':
+      return (
+        node.declare || (node.body?.type === 'TSModuleBlock' && node.body.body.every(isTypeOnly))
+      )
+    default:
+      return false
+  }
+}
+
 const storyExports = {
   meta: {
     docs: {
@@ -326,16 +343,29 @@ const storyExports = {
   },
   create(context) {
     if (!normalizedFilename(context).endsWith('.stories.ts')) return {}
+    const report = (node: TSESTree.Node) =>
+      context.report({
+        node,
+        message:
+          'Storybook indexes only stories exported as `meta.story(...)`: have the helper return the annotations and wrap the call, `export const Name = meta.story(helper(...))`.'
+      })
     return {
       ExportNamedDeclaration(node) {
-        if (node.declaration?.type !== 'VariableDeclaration') return
-        for (const declarator of node.declaration.declarations) {
-          if (isStoryCall(declarator.init)) continue
-          context.report({
-            node: declarator,
-            message:
-              'Storybook indexes only stories exported as `meta.story(...)`: have the helper return the annotations and wrap the call, `export const Name = meta.story(helper(...))`.'
-          })
+        // Only the module's own exports reach Storybook, not those inside a namespace.
+        if (node.parent.type !== 'Program' || node.exportKind === 'type') return
+        const { declaration } = node
+        if (declaration?.type === 'VariableDeclaration') {
+          for (const declarator of declaration.declarations) {
+            if (!isStoryCall(declarator.init)) report(declarator)
+          }
+        } else if (declaration) {
+          // Types have no runtime value; a function, class, enum, or namespace of values is no story.
+          if (!isTypeOnly(declaration)) report(declaration)
+        } else {
+          // `export { Name }` and re-exports hide the call from the indexer.
+          for (const specifier of node.specifiers) {
+            if (specifier.exportKind !== 'type') report(specifier)
+          }
         }
       }
     }

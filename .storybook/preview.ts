@@ -5,6 +5,7 @@ import { definePreview, setup, type VueRenderer } from '@storybook/vue3-vite'
 import { createHead } from '@unhead/vue/client'
 import { useTextDirection } from '@vueuse/core'
 import { ConfigProvider } from 'reka-ui'
+import { configure } from 'storybook/test'
 import { computed, watch, watchEffect } from 'vue'
 
 // Points Core at the engine files the openPencil() Vite plugin serves.
@@ -14,6 +15,9 @@ import { useAppTheme } from '@/app/shell/theme'
 import '@/app.css'
 
 registerInterfaceFont()
+
+// As playwright.config.ts does: test IDs are `data-test-id` throughout the app.
+configure({ testIdAttribute: 'data-test-id' })
 
 // As src/boot.ts does: pages such as the Cloud portal's set their title through useHead.
 setup((app) => {

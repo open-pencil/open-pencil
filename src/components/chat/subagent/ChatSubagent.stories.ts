@@ -91,9 +91,11 @@ export const Thread = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: /Pico/ }))
-    await expect(await canvas.findByTestId('chat-subagent-thread')).toBeVisible()
+    const thread = () => canvas.getByTestId('chat-subagent-thread')
+    // The thread slides in before it shows whole, and its Markdown renders once it is open.
+    await waitFor(() => expect(thread()).toBeVisible())
     await expect(canvas.getByTestId('chat-subagent-header')).toHaveTextContent('Pico')
-    await expect(canvas.getByText('Building the card frame first.')).toBeVisible()
+    await waitFor(() => expect(thread()).toHaveTextContent('Building the card frame first.'))
     await userEvent.click(canvas.getByRole('button', { name: 'Back: Chat' }))
     // The thread slides away before it leaves.
     await waitFor(() => expect(canvas.queryByTestId('chat-subagent-thread')).toBeNull())
