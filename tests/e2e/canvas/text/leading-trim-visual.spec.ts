@@ -12,6 +12,7 @@ import {
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 interface DrawnSample {
   x: number
@@ -226,6 +227,7 @@ test('an imported text takes its leading trim from its text style, not its own v
   expect(boxes.map((box) => box.leadingTrim)).toEqual(['CAP_HEIGHT', 'NONE', 'CAP_HEIGHT', 'NONE'])
   expect(boxes[2].height).toBe(boxes[0].height)
   expect(boxes[3].height).toBe(boxes[1].height)
+  await waitForSettledScene(page)
   const canvas = new CanvasHelper(page)
   expect(await canvas.screenshotCanvasRegion(260, 120)).toMatchSnapshot('leading-trim-style.png')
 })
