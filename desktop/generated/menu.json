@@ -328,6 +328,13 @@
         "feature": "document"
       },
       {
+        "id": "view-guides",
+        "label": "Layout Guides",
+        "accelerator": "Shift+G",
+        "checkbox": true,
+        "feature": "document"
+      },
+      {
         "id": "view-multiplayer-cursors",
         "label": "Multiplayer Cursors",
         "accelerator": "CmdOrCtrl+Alt+\\",
