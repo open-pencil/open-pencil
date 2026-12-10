@@ -1,0 +1,1 @@
+- Pack PNG ZIP exports faster by storing the PNGs without recompressing them.
