@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { LanguageModel } from 'ai'
+import * as v from 'valibot'
 
 import { AI_PROVIDERS, providerKind } from '@open-pencil/core/constants'
 import type { AIProviderID } from '@open-pencil/core/constants'
@@ -77,13 +78,119 @@ describe('resolveLanguageModelID', () => {
 })
 
 describe('model provider registry', () => {
-  test('offers Flash first and M3 as the MiniMax fallback', () => {
+  test('offers the M4 context window alongside the default Flash model when offline', () => {
     const provider = AI_PROVIDERS.find(({ id }) => id === 'minimax')
     expect(provider?.defaultModel).toBe('MiniMax-M3.1-Flash')
-    expect(provider?.models.map(({ id }) => id)).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3'])
+    expect(provider?.models.find(({ id }) => id === 'MiniMax-M4')?.contextWindow).toBe(1_000_000)
   })
 
-  test.each(['MiniMax-M3.1-Flash', 'MiniMax-M3', 'MiniMax-M2.7'])(
+  test('reads and replays MiniMax reasoning alongside tool calls', async () => {
+    let requestBody = ''
+    const model = languageModelInstance(
+      modelProviderAdapter('minimax').create(
+        {
+          providerID: 'minimax',
+          apiKey: 'test-key',
+          modelID: 'MiniMax-M4',
+          customModelID: '',
+          customBaseURL: '',
+          customAPIType: 'completions'
+        },
+        {
+          fetch: async (_url, init) => {
+            requestBody = String(init?.body)
+            return Response.json({
+              choices: [
+                {
+                  index: 0,
+                  message: { role: 'assistant', reasoning_content: 'checked', content: 'done' },
+                  finish_reason: 'stop'
+                }
+              ],
+              usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 }
+            })
+          }
+        }
+      )
+    )
+    const result = await model.doGenerate({
+      prompt: [
+        { role: 'user', content: [{ type: 'text', text: 'inspect the selection' }] },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'reasoning', text: 'need the selection' },
+            { type: 'tool-call', toolCallId: 'tool-1', toolName: 'selection', input: {} }
+          ]
+        },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'tool-1',
+              toolName: 'selection',
+              output: { type: 'text', value: 'rectangle' }
+            }
+          ]
+        }
+      ]
+    })
+    expect(JSON.parse(requestBody).messages[1]).toMatchObject({
+      reasoning_content: 'need the selection',
+      tool_calls: [{ id: 'tool-1', function: { name: 'selection' } }]
+    })
+    expect(result.content).toContainEqual(
+      expect.objectContaining({ type: 'reasoning', text: 'checked' })
+    )
+  })
+
+  test('reports token usage for streamed MiniMax replies', async () => {
+    // MiniMax, like the Chat Completions API, sends a usage chunk only when the request asks.
+    const UsageRequest = v.object({ stream_options: v.object({ include_usage: v.literal(true) }) })
+    const fetchSpy: FetchFunction = async (_input, init) => {
+      const asksForUsage = v.safeParse(
+        v.pipe(v.string(), v.parseJson(), UsageRequest),
+        String(init?.body)
+      ).success
+      const chunks = [
+        { choices: [{ index: 0, delta: { role: 'assistant', content: 'done' } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        ...(asksForUsage
+          ? [{ choices: [], usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 } }]
+          : [])
+      ]
+      const events = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('')
+      return new Response(`${events}data: [DONE]\n\n`, {
+        headers: { 'content-type': 'text/event-stream' }
+      })
+    }
+    const model = languageModelInstance(
+      modelProviderAdapter('minimax').create(
+        {
+          providerID: 'minimax',
+          apiKey: 'test-key',
+          modelID: 'MiniMax-M4',
+          customModelID: '',
+          customBaseURL: '',
+          customAPIType: 'completions'
+        },
+        { fetch: fetchSpy }
+      )
+    )
+
+    const { stream } = await model.doStream({
+      prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
+    })
+    let finish: unknown
+    for await (const part of stream) if (part.type === 'finish') finish = part
+
+    expect(finish).toMatchObject({
+      usage: { inputTokens: { total: 8 }, outputTokens: { total: 3 } }
+    })
+  })
+
+  test.each(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.7'])(
     'sends %s through the OpenAI-compatible chat endpoint',
     async (modelID) => {
       let requestURL = ''
@@ -117,15 +224,17 @@ describe('model provider registry', () => {
     }
   )
 
-  test.each(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const)(
-    'sends a supported Flash effort for %s',
-    async (level) => {
-      expect(await thinkingRequestBody('minimax', 'MiniMax-M3.1-Flash', level)).toMatchObject({
-        model: 'MiniMax-M3.1-Flash',
-        reasoning_effort: level === 'off' || level === 'minimal' ? 'low' : level
-      })
-    }
-  )
+  describe.each(['MiniMax-M4', 'MiniMax-M3.1-Flash'])('%s reasoning', (modelID) => {
+    test.each(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const)(
+      'sends a supported effort for %s',
+      async (level) => {
+        expect(await thinkingRequestBody('minimax', modelID, level)).toMatchObject({
+          model: modelID,
+          reasoning_effort: level === 'off' || level === 'minimal' ? 'low' : level
+        })
+      }
+    )
+  })
 
   describe.each(['off', 'minimal'] as const)('at %s thinking', (level) => {
     test.each([
