@@ -11,5 +11,7 @@ export {
 } from './preferences'
 export { closeLibraryReview, libraryReviewRequest, openLibraryReview } from './review'
 export type { LibraryReviewRequest } from './review'
+export { unpublishedLibraryChanges } from './publish/document'
+export type { LibraryPublication } from './publish/document'
 export { LibraryService, useLibraryService } from './service'
 export type { EnabledLibraryAsset } from './service'

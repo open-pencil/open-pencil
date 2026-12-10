@@ -137,8 +137,10 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
     const latest = await transaction.objectStore('latest').get(input.libraryId)
+    // A copy cached from another source is not this browser's, so it is published over.
+    const own = latest?.cachedFrom === undefined ? latest : undefined
     try {
-      assertPublishesOnLatest(input.previousRevisionId, latest?.latestRevisionId)
+      assertPublishesOnLatest(input.previousRevisionId, own?.latestRevisionId)
     } catch (error) {
       transaction.abort()
       throw error

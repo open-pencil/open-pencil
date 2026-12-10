@@ -137,6 +137,16 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     return remote.publicationState ? remote.publicationState(libraryId) : null
   }
 
+  /**
+   * The newest revision of `libraryId` the chosen source holds, never a copy cached from elsewhere
+   * or the community gallery's; null where it holds none.
+   */
+  async latestRevisionId(libraryId: string): Promise<string | null> {
+    const remote = this.#chosenRemote()
+    const libraries = remote ? await remote.listLibraries() : await this.#local.listOwnLibraries()
+    return libraries.find((library) => library.libraryId === libraryId)?.latestRevisionId ?? null
+  }
+
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
     if (this.#source === 'local' || !this.#remote) return this.#local.publishRevision(input)
     const revision = await this.#remote.publishRevision(input)
