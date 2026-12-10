@@ -96,3 +96,17 @@ export function createPatternFillScene(graph: SceneGraph, pageId: string): void 
     })
   }
 }
+
+/** Patterns whose source is not in the document, as a `.fig` saves one with no source. */
+export function createUnsourcedPatternScene(graph: SceneGraph, pageId: string): void {
+  for (const [index, sourceId] of ['4294967295:4294967295', 'removed:1'].entries()) {
+    graph.createNode('RECTANGLE', pageId, {
+      name: `Unsourced pattern ${index}`,
+      x: 40 + index * (TARGET + 40),
+      y: 40,
+      width: TARGET,
+      height: TARGET,
+      fills: [patternOf(sourceId)]
+    })
+  }
+}
