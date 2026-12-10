@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computedAsync } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
+import IconFileText from '~icons/lucide/file-text'
+import IconSwatchBook from '~icons/lucide/swatch-book'
 
 import {
   readSpecMarkdown,
@@ -24,7 +26,7 @@ import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
-import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
 import specControlsTheme from '@/theme/spec-controls'
 
 import SpecControls from './SpecControls.vue'
@@ -56,6 +58,32 @@ const designSystem = computed(() => {
   const spec = store.graph.getNode(nodeId)
   return spec ? isDesignSystemSpec(spec) : false
 })
+
+/** A spec's format: plain Markdown, or a DESIGN.md whose front matter holds the document's tokens. */
+type SpecFormat = 'markdown' | 'design-md'
+
+const FORMAT_ICONS: Record<SpecFormat, Component> = {
+  markdown: IconFileText,
+  'design-md': IconSwatchBook
+}
+
+const formats = computed(() => [
+  { value: 'markdown', label: panels.value.specFormatMarkdown },
+  { value: 'design-md', label: panels.value.specFormatDesignSystem }
+])
+
+const format = computed({
+  get: (): SpecFormat => (designSystem.value ? 'design-md' : 'markdown'),
+  set: (value: string | number) => {
+    const on = value === 'design-md'
+    if (on !== designSystem.value) void store.setSpecDesignSystem(nodeId, on)
+  }
+})
+
+/** The glyph of a format option, whose value the select types as its model's. */
+function formatIcon(value: string | number): Component {
+  return value === 'design-md' ? FORMAT_ICONS['design-md'] : FORMAT_ICONS.markdown
+}
 
 const styles = tv(specControlsTheme)
 
@@ -96,15 +124,24 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
         <icon-lucide-pencil class="size-3.5" />
         {{ panels.specEditMarkdown }}
       </AppButton>
-      <label class="flex cursor-pointer items-center gap-2 text-xs text-surface">
-        <AppCheckbox
-          :model-value="designSystem"
-          :ariaLabel="panels.specDesignSystem"
-          data-test-id="spec-design-system"
-          @update:model-value="void store.setSpecDesignSystem(nodeId, $event)"
-        />
-        {{ panels.specDesignSystem }}
-      </label>
+      <PanelFieldGroup :label="panels.specFormat">
+        <AppSelect
+          v-model="format"
+          :label="panels.specFormat"
+          :options="formats"
+          data-property="spec-format"
+        >
+          <template #leading>
+            <component :is="FORMAT_ICONS[format]" class="me-1.5 size-3.5 shrink-0 text-muted" />
+          </template>
+          <template #option="{ option }">
+            <span class="flex items-center gap-1.5">
+              <component :is="formatIcon(option.value)" class="size-3.5 shrink-0" />
+              {{ option.label }}
+            </span>
+          </template>
+        </AppSelect>
+      </PanelFieldGroup>
       <template v-if="formatting">
         <SpecControls
           :block-type="blockType"

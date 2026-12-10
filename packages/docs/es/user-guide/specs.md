@@ -104,7 +104,7 @@ Los agentes colocan, leen y editan especificaciones de la misma forma, con las h
 
 Un [DESIGN.md](https://github.com/google-labs-code/design.md) describe un sistema de diseño para agentes de programación: sus tokens están en el front matter al principio del archivo, y después viene el texto sobre cómo usarlos. Una especificación que es un DESIGN.md mantiene ese front matter y las variables y estilos de texto del documento sincronizados.
 
-1. Abre o arrastra un archivo llamado `DESIGN.md`, o selecciona una especificación y activa **Mantener los tokens en el front matter (DESIGN.md)** en la sección Spec. Para empezar desde el documento, elige **Colocar una especificación DESIGN.md** en el menú de copia de la ventana de variables: enumera los colores, longitudes, movimientos, estilos de texto y componentes del documento bajo las secciones de DESIGN.md.
+1. Abre o arrastra un archivo llamado `DESIGN.md`, o selecciona una especificación y elige **DESIGN.md** en **Formato** en la sección Spec. Para empezar desde el documento, elige **Colocar una especificación DESIGN.md** en el menú de copia de la ventana de variables: enumera los colores, longitudes, movimientos, estilos de texto y componentes del documento bajo las secciones de DESIGN.md.
 2. Cambia una variable o un estilo de texto, y el front matter muestra el valor nuevo.
 3. Cambia un valor en el front matter, en el lienzo o en la pestaña Code, y la variable o el estilo de texto del que viene cambia con él. Un token nuevo se convierte en una variable de la colección con el nombre del sistema de diseño. **Deshacer** revierte el cambio.
 
