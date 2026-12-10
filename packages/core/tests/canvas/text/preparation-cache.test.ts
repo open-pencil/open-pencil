@@ -106,6 +106,8 @@ describe('text preparation cache', () => {
     try {
       draw()
       expect(builds).toBe(12)
+      // Recorded coverage frees its paragraph: only the six drawn ones stay cached.
+      expect(f.cache['entries'].size).toBe(6)
       draw()
       const warmBuilds = builds
       draw()

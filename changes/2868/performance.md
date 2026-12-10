@@ -1,0 +1,1 @@
+- Text frees the paragraph it checked its fonts with once the check passes, so large texts no longer hold two shaped copies against the text budget (#2868).
