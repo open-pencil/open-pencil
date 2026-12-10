@@ -262,6 +262,21 @@ describe('lines of mixed sizes', () => {
     expect(layout.getLineMetrics()).toHaveLength(2)
     expect(layout.didExceedMaxLines()).toBe(true)
   })
+
+  // Figma keeps truncated auto-width text to one line, whatever height it kept from before.
+  test('truncated auto-width text stays one line in a box tall enough for more', () => {
+    const layout = layOut({
+      text: 'Writing and editing texts, explaining complex topics, generating ideas',
+      fontSize: 14,
+      lineHeight: pixelLength(18),
+      width: 100,
+      maxWidth: 100,
+      height: 80,
+      textAutoResize: 'WIDTH_AND_HEIGHT',
+      textTruncation: 'ENDING'
+    })
+    expect(layout.getLineMetrics()).toHaveLength(1)
+  })
 })
 
 /** Each line's baseline below the first. */
