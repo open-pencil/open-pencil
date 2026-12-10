@@ -12,6 +12,14 @@ import { patternTileKey, patternTilesOf, type PatternTiles } from './tiles'
 
 const UNBOUNDED_VIEWPORT = { minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 }
 
+/** The id Figma saves for a pattern with no source layer: `-1:-1` as unsigned GUID parts. */
+const NO_PATTERN_SOURCE = '4294967295:4294967295'
+
+/** Figma draws a pattern with no source as grey squares on a grid, one at the layer's center. */
+const PLACEHOLDER_PITCH = 24
+const PLACEHOLDER_SQUARE = 4
+const PLACEHOLDER_GREY = 235 / 255
+
 export type DrawSourceFills = (
   r: SkiaRenderer,
   canvas: Canvas,
@@ -108,6 +116,41 @@ function setShaderOn(r: SkiaRenderer, paints: readonly Paint[], shader: Shader):
   }
 }
 
+function placeholderShader(r: SkiaRenderer, node: SceneNode): Shader {
+  const tile = r.ck.LTRBRect(0, 0, PLACEHOLDER_PITCH, PLACEHOLDER_PITCH)
+  const recorder = new r.ck.PictureRecorder()
+  const paint = new r.ck.Paint()
+  try {
+    const canvas = recorder.beginRecording(tile)
+    paint.setColorComponents(PLACEHOLDER_GREY, PLACEHOLDER_GREY, PLACEHOLDER_GREY, 1)
+    const start = (PLACEHOLDER_PITCH - PLACEHOLDER_SQUARE) / 2
+    const end = start + PLACEHOLDER_SQUARE
+    canvas.drawRect(r.ck.LTRBRect(start, start, end, end), paint)
+    const picture = recorder.finishRecordingAsPicture()
+    const origin = (size: number) => size / 2 - PLACEHOLDER_PITCH / 2
+    const shader = picture.makeShader(
+      r.ck.TileMode.Repeat,
+      r.ck.TileMode.Repeat,
+      r.ck.FilterMode.Linear,
+      r.ck.Matrix.translated(origin(node.width), origin(node.height)),
+      tile
+    )
+    picture.delete()
+    return shader
+  } finally {
+    paint.delete()
+    recorder.delete()
+  }
+}
+
+/** A pattern whose source is not in the document draws Figma's placeholder grid. */
+function drawPlaceholder(r: SkiaRenderer, paints: readonly Paint[], node: SceneNode): true {
+  const shader = placeholderShader(r, node)
+  setShaderOn(r, paints, shader)
+  shader.delete()
+  return true
+}
+
 export function applyPatternFill(
   r: SkiaRenderer,
   fill: Fill,
@@ -117,14 +160,13 @@ export function applyPatternFill(
   paints: readonly Paint[] = [r.fillPaint]
 ): boolean {
   const sourceId = fill.sourceNodeId
-  if (!sourceId || sourceId === node.id || sourceId === node.source.id) {
-    return false
-  }
+  if (!sourceId || sourceId === NO_PATTERN_SOURCE) return drawPlaceholder(r, paints, node)
+  if (sourceId === node.id || sourceId === node.source.id) return false
   const tiles = patternTilesOf(r)
   tiles.prepare(graph, r.fontGeneration)
   if (tiles.unresolvedSources.has(sourceId)) {
     tiles.addTarget(sourceId, node.id)
-    return false
+    return drawPlaceholder(r, paints, node)
   }
   const key = patternTileKey(sourceId, fill)
   const nested = tiles.sourcesInProgress.size > 0
@@ -137,7 +179,7 @@ export function applyPatternFill(
   const source = tiles.resolveSource(graph, sourceId)
   if (!source) {
     tiles.addTarget(sourceId, node.id)
-    return false
+    return drawPlaceholder(r, paints, node)
   }
   tiles.addTarget(source.id, node.id)
   if (!canDrawSource(tiles, source)) {

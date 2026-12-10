@@ -172,6 +172,29 @@ describe('pattern fills', () => {
     expect(green.every((value) => value < 5)).toBe(true)
   })
 
+  test("draw Figma's placeholder grid when the pattern has no source in the document", () => {
+    const size = 50
+    for (const sourceId of ['4294967295:4294967295', 'removed:1']) {
+      const graph = new SceneGraph()
+      const page = graph.getPages()[0].id
+      const target = graph.createNode('RECTANGLE', page, {
+        width: size,
+        height: size,
+        fills: [patternOf(sourceId, BLACK)]
+      })
+      const pixels = exported(graph, page, target)
+      const red = channel(ck, pixels, 0)
+      const alpha = channel(ck, pixels, 3)
+      const at = (x: number, y: number) => [red[y * size + x], alpha[y * size + x]]
+      // A 4 px square at the center, then one every 24 px; nothing between them.
+      expect(at(24, 24)).toEqual([235, 255])
+      expect(at(48, 24)).toEqual([235, 255])
+      expect(at(24, 1)).toEqual([235, 255])
+      expect(at(12, 12)[1]).toBe(0)
+      expect(at(28, 24)[1]).toBe(0)
+    }
+  })
+
   test('tile the own fills of a source the canvas does not draw as a layer', () => {
     for (const flag of [{ internalOnly: true }, { isMask: true }]) {
       const graph = new SceneGraph()
