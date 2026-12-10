@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { applyGraphTransfer, prepareGraphTransfer } from '@open-pencil/scene-graph/transfer'
@@ -61,24 +61,34 @@ function windowLength(description: string, max: number) {
   )
 }
 
-/**
- * Copies the layers on `source`'s first page into `parentId`, their top-left corner at
- * `topLeft`; the ids of the copies, or none when the page holds nothing.
- */
+/** The layers on `source`'s first page, which are imported, and the pages they may draw on. */
+interface ImportedContent {
+  source: SceneGraph
+  roots: SceneNode[]
+  dependencyPageIds: string[]
+}
+
+function importedContent(source: SceneGraph): ImportedContent {
+  const [page, ...otherPages] = source.getPages()
+  return {
+    source,
+    roots: source.getChildren(page.id),
+    dependencyPageIds: otherPages.map((other) => other.id)
+  }
+}
+
+/** Copies the imported layers into `parentId`, their top-left corner at `topLeft`; their ids. */
 function placeImportedPage(
-  source: SceneGraph,
+  { source, roots, dependencyPageIds }: ImportedContent,
   graph: SceneGraph,
   parentId: string,
   topLeft: Vector,
   name: string | undefined
 ): string[] {
-  const [page, ...otherPages] = source.getPages()
-  const roots = source.getChildren(page.id)
-  if (roots.length === 0) return []
   const plan = prepareGraphTransfer({
     source,
     rootIds: roots.map((root) => root.id),
-    dependencyPageIds: otherPages.map((other) => other.id),
+    dependencyPageIds,
     target: graph,
     parentId
   })
@@ -163,15 +173,19 @@ export const importWebPage = defineTool({
       if (signal?.aborted) throw error
       return { error: `Could not import ${url.href}: ${errorMessage(error)}` }
     }
+    // An empty page is refused before a slot's content is claimed for it.
+    const content = importedContent(source)
+    const nothing = { error: `${url.href} showed nothing OpenPencil can import.` }
+    if (content.roots.length === 0) return nothing
     // The parent may have been removed or changed while the page loaded.
     const late = insertionRefusal(graph, parentId, 'import_web_page')
     if (late) return { error: late }
     prepareSlotInsertion(graph, parentId, 'import_web_page')
     const beside = besideContent(graph, parentId)
     const topLeft = { x: args.x ?? beside.x, y: args.y ?? beside.y }
-    const [id] = placeImportedPage(source, graph, parentId, topLeft, args.name)
+    const [id] = placeImportedPage(content, graph, parentId, topLeft, args.name)
     const frame = id ? graph.getNode(id) : undefined
-    if (!frame) return { error: `${url.href} showed nothing OpenPencil can import.` }
+    if (!frame) return nothing
     return {
       id: frame.id,
       name: frame.name,

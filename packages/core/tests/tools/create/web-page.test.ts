@@ -149,6 +149,23 @@ describe('import_web_page tool', () => {
     })
   })
 
+  test('leaves an instance slot it was asked to fill alone when the page shows nothing', async () => {
+    const { figma, graph, importPage } = setup()
+    const component = figma.createComponent()
+    const slot = figma.createFrame()
+    component.appendChild(slot)
+    slot.appendChild(figma.createRectangle())
+    getTool('create_slot').execute(figma, { id: slot.id })
+    const [slotCopy] = component.createInstance().children
+    setWebPageImporter({ import: async () => new SceneGraph() })
+    const finish = captureDocumentChange(graph, figma.currentPage.id)
+
+    expect(await importPage({ url: 'example.com', parent_id: slotCopy.id })).toEqual({
+      error: 'https://example.com/ showed nothing OpenPencil can import.'
+    })
+    expect(isEmptyDocumentChange(finish())).toBe(true)
+  })
+
   test('refuses text that is no web address without loading anything', async () => {
     const { asked, importPage } = setup()
     expect(await importPage({ url: 'file:///etc/hosts' })).toEqual({
