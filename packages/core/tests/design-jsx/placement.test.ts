@@ -391,6 +391,25 @@ describe('streamed previews', () => {
     expect(getNodeOrThrow(staged.graph, expectDefined(id, 'instance')).width).toBe(80)
   })
 
+  it("stages the document's component of a name the JSX also defines, as the tool finds it", async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 80, height: 32 })
+    const jsx = '<><Component name="Button" w={200} h={32}/><Instance of="Button"/></>'
+    const tree = expectDefined(createStreamingJSXParser().append(jsx).tree, 'preview tree')
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    await getTool('render').execute(figma, { jsx, x: 0, y: 0 })
+    const rendered = graph.getChildren(figma.currentPageId).find((node) => node.type === 'INSTANCE')
+    const stagedInstance = getNodeOrThrow(
+      staged.graph,
+      expectDefined(staged.renderedIds[1], 'instance')
+    )
+    expect(stagedInstance.width).toBe(expectDefined(rendered, 'rendered instance').width)
+  })
+
   it("stages an exposed instance switched to another of its set's variants", async () => {
     const { graph, figma } = setupToolTest()
     const elsewhere = graph.addPage('Components')

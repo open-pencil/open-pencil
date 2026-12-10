@@ -119,14 +119,15 @@ export class RenderOrder {
 }
 
 /**
- * The names and IDs of components `tree` may use but does not define: those its instances name
- * and the text values their properties give, as a swap may name a component by one. `instances`
- * is as `RenderOrder` takes it.
+ * The names and IDs of components `tree` may use: those its instances name and the text values
+ * their properties give, as a swap may name a component by one, even where `tree` defines one of
+ * that name, as a document's component of the name is found first. `instances` is as
+ * `RenderOrder` takes it.
  */
 export function componentNamesIn(
   tree: TreeNode,
   instances?: ReadonlyMap<TreeNode, readonly TreeNode[]>
 ): string[] {
-  const { defines, names, mayName } = new RenderOrder(instances).useOf(tree)
-  return uniq([...names, ...mayName].filter(isString)).filter((name) => !defines.includes(name))
+  const { names, mayName } = new RenderOrder(instances).useOf(tree)
+  return uniq([...names, ...mayName].filter(isString))
 }
