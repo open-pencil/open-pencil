@@ -81,12 +81,15 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
   }
 
   async #listChosen(): Promise<LibrarySummary[]> {
-    if (this.#source === 'local' || !this.#remote) return this.#local.listOwnLibraries()
+    // Taken before the wait, so a switch meanwhile does not answer for the source read.
+    const source = this.#source
+    const remote = this.#chosenRemote()
+    if (!remote) return this.#local.listOwnLibraries()
     try {
-      return await this.#remote.listLibraries()
+      return await remote.listLibraries()
     } catch (error) {
       console.warn('[Libraries] Remote catalog unavailable, using cached libraries', error)
-      return this.#local.listLibraries()
+      return this.#local.listCachedLibraries(source)
     }
   }
 
@@ -109,24 +112,21 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     const fromCommunity = this.#communityIds.has(libraryId)
     const remote = fromCommunity ? this.#community : this.#chosenRemote()
     if (!remote) return this.#local.getRevision(libraryId, revisionId)
+    // Taken before the wait, so a switch meanwhile does not answer for the source read.
+    const source = fromCommunity ? 'community' : this.#source
     try {
       const revision = await remote.getRevision(libraryId, revisionId)
       // A gallery revision is cached for reading again, never listed as one of this browser's.
-      await this.#local.cacheRevision(
-        revision,
-        fromCommunity ? 'community' : this.#source,
-        !fromCommunity && revisionId === undefined
-      )
+      await this.#local.cacheRevision(revision, source, !fromCommunity && revisionId === undefined)
       return revision
     } catch (error) {
       if (isLibraryRevisionIntegrityError(error)) throw error
+      // The latest is the one last read from that source, never one read elsewhere.
+      const resolved =
+        revisionId ?? (await this.#local.cachedSummary(libraryId, source))?.latestRevisionId
+      if (!resolved) throw error
       console.warn('[Libraries] Remote revision unavailable, using cached revision', error)
-      // The latest is the one last read from that source, not one this browser published.
-      const source = fromCommunity ? 'community' : this.#source
-      return this.#local.getRevision(
-        libraryId,
-        revisionId ?? (await this.#local.cachedRevisionId(libraryId, source))
-      )
+      return this.#local.getRevision(libraryId, resolved)
     }
   }
 

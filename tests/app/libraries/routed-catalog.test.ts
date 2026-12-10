@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import 'fake-indexeddb/auto'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 
 import type { LibraryObjectStore } from '@/app/integrations/storage'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
@@ -38,6 +39,15 @@ function graph() {
   return result
 }
 
+/** `graph()` with a wider button, so its revision differs from one of `graph()`. */
+function widened() {
+  const result = graph()
+  const button = [...result.getAllNodes()].find((node) => node.componentKey === 'button')
+  if (!button) throw new Error('The graph has no button')
+  result.updateNode(button.id, { width: 200 })
+  return result
+}
+
 describe('routed library catalog', () => {
   test('caches remote revisions for offline retrieval', async () => {
     const objects = new MemoryObjects()
@@ -70,13 +80,11 @@ describe('routed library catalog', () => {
 
     expect((await routed.listLibraries()).map((library) => library.libraryId)).toEqual(['own'])
 
-    // Offline, the source's libraries still come from what this browser cached of them.
+    // Offline, the source's libraries still come from what this browser cached of them, and only
+    // those: a library published only here was never the source's.
     routed.useRemote('storage', new StorageLibraryCatalog(objects))
     objects.fail = true
-    expect((await routed.listLibraries()).map((library) => library.libraryId).sort()).toEqual([
-      'own',
-      'remote'
-    ])
+    expect((await routed.listLibraries()).map((library) => library.libraryId)).toEqual(['remote'])
   })
 
   test('keeps a library published here under Local once Storage has it too', async () => {
@@ -99,14 +107,10 @@ describe('routed library catalog', () => {
       graph: graph()
     })
     routed.useRemote('storage', new StorageLibraryCatalog(objects))
-    const changed = graph()
-    const button = [...changed.getAllNodes()].find((node) => node.componentKey === 'button')
-    if (!button) throw new Error('The graph has no button')
-    changed.updateNode(button.id, { width: 200 })
     const stored = await routed.publishRevision({
       libraryId: 'shared',
       name: 'Shared',
-      graph: changed
+      graph: widened()
     })
     expect(stored.manifest.revisionId).not.toBe(own.manifest.revisionId)
     objects.fail = true
@@ -116,6 +120,59 @@ describe('routed library catalog', () => {
     )
     routed.useLocal()
     expect((await routed.getRevision('shared')).manifest.revisionId).toBe(own.manifest.revisionId)
+  })
+
+  test('lists Storage’s revision offline for a library published here too', async () => {
+    const objects = new MemoryObjects()
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    const stored = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Shared',
+      graph: widened()
+    })
+    objects.fail = true
+
+    expect(await routed.listLibraries()).toMatchObject([
+      { libraryId: 'shared', latestRevisionId: stored.manifest.revisionId }
+    ])
+  })
+
+  test('reads no other source’s revision offline for one never read from Storage', async () => {
+    const objects = new MemoryObjects()
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    objects.fail = true
+
+    await expect(routed.getRevision('shared')).rejects.toThrow('offline')
+  })
+
+  test('answers a read with the source it was made from, after a switch', async () => {
+    const storage = new StorageLibraryCatalog(new MemoryObjects())
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useRemote('storage', storage)
+    const stored = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Shared',
+      graph: widened()
+    })
+    const answered = createDeferred<undefined>()
+    routed.useRemote('storage', {
+      listLibraries: () => storage.listLibraries(),
+      publishRevision: (input) => storage.publishRevision(input),
+      async getRevision() {
+        await answered.promise
+        throw new Error('offline')
+      }
+    })
+
+    const read = routed.getRevision('shared')
+    routed.useLocal()
+    answered.resolve(undefined)
+    expect((await read).manifest.revisionId).toBe(stored.manifest.revisionId)
   })
 
   test('does not replace corrupted remote revisions with cached data', async () => {
