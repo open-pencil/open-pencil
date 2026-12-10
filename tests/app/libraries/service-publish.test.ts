@@ -6,47 +6,12 @@ import { readSourceLibraryPublication } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session'
-import type { LibraryObjectStore } from '@/app/integrations/storage'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { StorageLibraryCatalog } from '@/app/libraries/catalog/storage'
 import { LibraryService } from '@/app/libraries/service'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
-
-/** A storage bucket that answers conditional writes, as the S3 adapter does. */
-class MemoryObjects implements LibraryObjectStore {
-  readonly values = new Map<string, Uint8Array>()
-  readonly etags = new Map<string, string>()
-  #version = 0
-
-  async getObject(key: string) {
-    return this.values.get(key) ?? null
-  }
-
-  async getObjectValue(key: string) {
-    return { bytes: await this.getObject(key), etag: this.etags.get(key) ?? null }
-  }
-
-  async putObject(
-    key: string,
-    bytes: Uint8Array,
-    _contentType?: string,
-    options?: { ifMatch?: string; ifNoneMatch?: '*' }
-  ) {
-    const current = this.etags.get(key)
-    if (options?.ifNoneMatch === '*' && current) throw new Error('revision conflict')
-    if (options?.ifMatch && options.ifMatch !== current) throw new Error('revision conflict')
-    this.values.set(key, new Uint8Array(bytes))
-    this.#version += 1
-    this.etags.set(key, `etag-${this.#version}`)
-  }
-
-  async listObjects(prefix: string) {
-    return [...this.values]
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => ({ key, size: value.byteLength, etag: null }))
-  }
-}
+import { MemoryObjects } from '#tests/helpers/libraries/objects'
 
 function sourceGraph() {
   const graph = new SceneGraph()
@@ -107,5 +72,20 @@ describe('publishing a document to another library source', () => {
     useStorage()
     const next = await service.publishSelected(editor, everything)
     expect(next.manifest.previousRevisionId).toBe(inStorage.manifest.revisionId)
+  })
+  test('keeps following this browser’s revision after publishing to storage', async () => {
+    const { service, useLocal, useStorage } = setup()
+    const editor = createEditorStore(sourceGraph())
+    useLocal()
+    const inBrowser = await service.publishSelected(editor, everything)
+    const button = [...editor.graph.getAllNodes()].find((node) => node.componentKey === 'button')
+    if (!button) throw new Error('The source has no button')
+    editor.graph.updateNode(button.id, { width: 200 })
+    useStorage()
+    await service.publishSelected(editor, everything)
+
+    useLocal()
+    const next = await service.publishSelected(editor, everything)
+    expect(next.manifest.previousRevisionId).toBe(inBrowser.manifest.revisionId)
   })
 })

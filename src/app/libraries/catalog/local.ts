@@ -121,12 +121,10 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     if (updateLatest) {
       const latest = transaction.objectStore('latest')
       const kept: StoredLibrarySummary | undefined = await latest.get(manifest.libraryId)
-      // A library published here stays this browser's own when another source has it too.
-      const own = kept !== undefined && kept.cachedFrom === undefined
-      await latest.put(
-        own ? librarySummary(manifest) : { ...librarySummary(manifest), cachedFrom },
-        manifest.libraryId
-      )
+      // A library published here keeps the revision published here as its latest, so publishing
+      // here again follows it, never what another source holds.
+      if (kept === undefined || kept.cachedFrom !== undefined)
+        await latest.put({ ...librarySummary(manifest), cachedFrom }, manifest.libraryId)
     }
     await transaction.done
   }
