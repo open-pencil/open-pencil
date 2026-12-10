@@ -104,7 +104,7 @@ Agents place, read, and edit specs the same way, with the `create_spec`, `get_sp
 
 A [DESIGN.md](https://github.com/google-labs-code/design.md) describes a design system for coding agents: its tokens sit in the front matter at the top of the file, and prose about using them follows. A spec that is a DESIGN.md keeps that front matter and the document's variables and text styles in step.
 
-1. Open or drop a file named `DESIGN.md`, or select a spec and set **Format** to **DESIGN.md** in the Spec section. To start from the document, choose **Place a DESIGN.md spec** in the Variables window's copy menu: it lists the document's colors, lengths, motion, text styles, and components under DESIGN.md's sections.
+1. Open or drop a file named `DESIGN.md`, or select a spec and choose **Make DESIGN.md** in the Spec section; **Stop syncing** there turns it back into plain Markdown. To start from the document, choose **Place a DESIGN.md spec** in the Variables window's copy menu: it lists the document's colors, lengths, motion, text styles, and components under DESIGN.md's sections.
 2. Change a variable or text style, and the front matter shows the new value.
 3. Change a value in the front matter, on the canvas or in the Code tab, and the variable or text style it came from changes with it. A new token becomes a variable in the collection named after the design system. **Undo** takes the change back.
 

@@ -837,5 +837,7 @@ zh-cn:panels/motion.scaleX
 zh-cn:panels/motion.scaleY
 ja:ai/suggestions.writeCodePrompt
 zh-cn:ai/suggestions.writeCodePrompt
+ja:panels.specMakeDesignSystem
+zh-cn:panels.specMakeDesignSystem
 ja:variables/panel.placeDesignMarkdownSpec
 zh-cn:variables/panel.placeDesignMarkdownSpec

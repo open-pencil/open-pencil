@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computedAsync } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import { computed, type Component } from 'vue'
-import IconFileText from '~icons/lucide/file-text'
-import IconSwatchBook from '~icons/lucide/swatch-book'
+import { computed } from 'vue'
 
 import {
   readSpecMarkdown,
@@ -26,7 +24,6 @@ import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
 import specControlsTheme from '@/theme/spec-controls'
 
 import SpecControls from './SpecControls.vue'
@@ -59,32 +56,6 @@ const designSystem = computed(() => {
   return spec ? isDesignSystemSpec(spec) : false
 })
 
-/** A spec's format: plain Markdown, or a DESIGN.md whose front matter holds the document's tokens. */
-type SpecFormat = 'markdown' | 'design-md'
-
-const FORMAT_ICONS: Record<SpecFormat, Component> = {
-  markdown: IconFileText,
-  'design-md': IconSwatchBook
-}
-
-const formats = computed(() => [
-  { value: 'markdown', label: panels.value.specFormatMarkdown },
-  { value: 'design-md', label: panels.value.specFormatDesignSystem }
-])
-
-const format = computed({
-  get: (): SpecFormat => (designSystem.value ? 'design-md' : 'markdown'),
-  set: (value: string | number) => {
-    const on = value === 'design-md'
-    if (on !== designSystem.value) void store.setSpecDesignSystem(nodeId, on)
-  }
-})
-
-/** The glyph of a format option, whose value the select types as its model's. */
-function formatIcon(value: string | number): Component {
-  return value === 'design-md' ? FORMAT_ICONS['design-md'] : FORMAT_ICONS.markdown
-}
-
 const styles = tv(specControlsTheme)
 
 /** The block being typed into and its selected words' marks, read again as either changes. */
@@ -115,33 +86,34 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
       />
     </template>
     <div :class="styles().root()">
-      <AppButton
-        variant="soft"
-        class="justify-self-start"
-        data-test-id="spec-edit-markdown"
-        @click="showCodePanel"
-      >
-        <icon-lucide-pencil class="size-3.5" />
-        {{ panels.specEditMarkdown }}
-      </AppButton>
-      <PanelFieldGroup :label="panels.specFormat">
-        <AppSelect
-          v-model="format"
-          :label="panels.specFormat"
-          :options="formats"
-          data-property="spec-format"
+      <div class="flex flex-wrap gap-2">
+        <AppButton variant="soft" data-test-id="spec-edit-markdown" @click="showCodePanel">
+          <icon-lucide-pencil class="size-3.5" />
+          {{ panels.specEditMarkdown }}
+        </AppButton>
+        <AppButton
+          v-if="!designSystem"
+          variant="soft"
+          data-test-id="spec-make-design-system"
+          @click="void store.setSpecDesignSystem(nodeId, true)"
         >
-          <template #leading>
-            <component :is="FORMAT_ICONS[format]" class="me-1.5 size-3.5 shrink-0 text-muted" />
-          </template>
-          <template #option="{ option }">
-            <span class="flex items-center gap-1.5">
-              <component :is="formatIcon(option.value)" class="size-3.5 shrink-0" />
-              {{ option.label }}
-            </span>
-          </template>
-        </AppSelect>
-      </PanelFieldGroup>
+          <icon-lucide-swatch-book class="size-3.5" />
+          {{ panels.specMakeDesignSystem }}
+        </AppButton>
+      </div>
+      <PanelItemRow v-if="designSystem" data-test-id="spec-design-system">
+        <icon-lucide-refresh-cw class="size-3.5 shrink-0 text-muted" />
+        <span class="min-w-0 flex-1 truncate text-xs">{{ panels.specDesignSystemSynced }}</span>
+        <template #rail>
+          <IconButton
+            :label="panels.specStopDesignSystem"
+            data-test-id="spec-stop-design-system"
+            @click="void store.setSpecDesignSystem(nodeId, false)"
+          >
+            <icon-lucide-unlink class="size-3.5" />
+          </IconButton>
+        </template>
+      </PanelItemRow>
       <template v-if="formatting">
         <SpecControls
           :block-type="blockType"
