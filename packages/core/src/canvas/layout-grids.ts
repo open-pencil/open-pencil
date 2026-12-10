@@ -115,7 +115,7 @@ const GRID_CONTAINER_TYPES = new Set([
 
 export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
   // Only containers carry grids; every other layer skips the raw field read.
-  if (!GRID_CONTAINER_TYPES.has(node.type)) return
+  if (r.hideLayoutGrids || !GRID_CONTAINER_TYPES.has(node.type)) return
   for (const rawGrid of rawLayoutGrids(node)) {
     const grid = gridGeometry(rawGrid)
     if (!grid) continue

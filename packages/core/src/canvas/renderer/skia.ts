@@ -222,6 +222,8 @@ export class SkiaRenderer {
   // Images and the geometry, pictures, and tiles that hold the drawn scene.
   readonly images = createRendererImages()
   viewportImageRendering = false
+  /** Inherited by nested draws, including a layer recorded as a pattern tile. */
+  hideLayoutGrids?: boolean
   nodePaths = new NodePathCaches()
   /** Each node's picture of itself with its effects, good for the font generation it was recorded at. */
   readonly nodePictures = new Map<string, SamplingSlots<NodePictureEntry>>()

@@ -70,6 +70,8 @@ export interface RenderOverlays {
    */
   motion?: ReadonlyMap<string, AnimatedLayer>
   hoveredNodeId?: string | null
+  /** Omit frame layout guides while drawing a selection for export. */
+  hideLayoutGrids?: boolean
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
   /** Draw the selection's size under it; drawn unless false. */

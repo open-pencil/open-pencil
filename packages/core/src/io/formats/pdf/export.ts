@@ -89,7 +89,7 @@ function drawPage(
   const target = { canvas, rasterPixelsPerDeviceUnit: PDF_RASTER_PIXELS_PER_POINT }
   withExportPatternTiles(renderer, exportGraph, () =>
     drawingExport(renderer.images, target, () =>
-      renderer.renderSceneToCanvas(canvas, exportGraph, pageId)
+      renderer.renderSceneToCanvas(canvas, exportGraph, pageId, { hideLayoutGrids: true })
     )
   )
   doc.endPage()

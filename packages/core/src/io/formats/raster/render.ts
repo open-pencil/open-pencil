@@ -337,16 +337,13 @@ function nodesRasterTarget(
       canvas.translate(-bounds.minX, -bounds.minY)
     },
     colorSpace: options.colorSpace,
-    ...(options.time !== undefined && {
-      overlays: {
-        motion: inExportAxes(
-          graph,
-          extracted.graph,
-          nodeIds,
-          motionOf(graph, nodeIds, options.time)
-        )
-      }
-    })
+    overlays: {
+      hideLayoutGrids: true,
+      motion:
+        options.time === undefined
+          ? undefined
+          : inExportAxes(graph, extracted.graph, nodeIds, motionOf(graph, nodeIds, options.time))
+    }
   }
 }
 

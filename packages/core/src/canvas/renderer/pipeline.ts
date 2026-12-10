@@ -51,6 +51,7 @@ export function renderSceneToCanvas(
     SkiaRenderer,
     | 'worldViewport'
     | 'viewportImageRendering'
+    | 'hideLayoutGrids'
     | 'renderNode'
     | 'nodePaths'
     | 'editingTextId'
@@ -65,9 +66,11 @@ export function renderSceneToCanvas(
 ): void {
   r.nodePaths.releaseUncached()
   const prevViewport = r.worldViewport
+  const hiddenGrids = r.hideLayoutGrids
   const previewMode = r.viewportImageRendering
   const colorSpace = r.documentColorSpace
   r.useDocumentColorSpace(graph.documentColorSpace)
+  r.hideLayoutGrids = overlays.hideLayoutGrids ?? hiddenGrids
   r.viewportImageRendering = false
   r.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
   try {
@@ -79,6 +82,7 @@ export function renderSceneToCanvas(
     })
   } finally {
     r.worldViewport = prevViewport
+    r.hideLayoutGrids = hiddenGrids
     r.viewportImageRendering = previewMode
     r.useDocumentColorSpace(colorSpace)
   }

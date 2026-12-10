@@ -136,6 +136,20 @@ describe('pattern fills', () => {
     expect(darkPixels(channel(ck, exported(graph, page, target), 0))).toEqual(tiled)
   })
 
+  test('omit source layout grids from a pattern export and keep them on the canvas', () => {
+    const { graph, page, source, target } = outlinedScene(true)
+    const clean = exported(graph, page, target)
+    const before = drawPage(graph, page)
+    graph.updateNode(source.id, {
+      layoutGrids: [{ pattern: 'GRID', sectionSize: 3, color: RED, visible: true }]
+    })
+    renderer.invalidateNodePicture(source.id)
+    const withGrid = drawPage(graph, page)
+    expect(withGrid).not.toEqual(before)
+    expect(exported(graph, page, target)).toEqual(clean)
+    expect(drawPage(graph, page)).toEqual(withGrid)
+  })
+
   test('draw a source that tiles itself without recursing', () => {
     const { graph, page, source, target } = outlinedScene(false)
     const outline = tiledSourceCoverage(graph, page, source)
