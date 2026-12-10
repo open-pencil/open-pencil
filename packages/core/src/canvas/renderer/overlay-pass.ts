@@ -197,8 +197,7 @@ export function drawOverlayPass(
   drawFlashes(r, canvas, graph)
   drawAIOverlays(r, canvas, graph)
   if (overlays.showGuides !== false) {
-    if (overlays.guides?.redline)
-      drawMeasurementSegment(r, canvas, overlays.guides.redline.segment)
+    if (overlays.guides?.redline) drawMeasurementSegment(r, canvas, overlays.guides.redline.segment)
     drawGuides(r, canvas, graph, overlays.guides)
   }
   drawSnapGuides(r, canvas, overlays.snapGuides)

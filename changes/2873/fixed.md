@@ -1,0 +1,1 @@
+- Frame layout grids and the canvas guides are editor overlays, so an exported PNG, JPG, WebP or PDF no longer carries them. View › Layout Guides (`Shift+G`) hides them in the editor as well.
