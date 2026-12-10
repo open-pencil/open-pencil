@@ -25,7 +25,7 @@ function dropUnheldBindings(
   const sourceIds = new Map([...fragment.sources].map(([sourceId, id]) => [id, sourceId]))
   for (const node of graph.getAllNodes()) {
     const sourceId = sourceIds.get(node.id) ?? node.id
-    let dropped = false
+    let dropped = 0
     const held = (bindings: Record<string, string>): Record<string, string> => {
       const kept: Record<string, string> = {}
       for (const [field, id] of Object.entries(bindings)) {
@@ -33,7 +33,7 @@ function dropUnheldBindings(
           kept[field] = id
           continue
         }
-        dropped = true
+        dropped += 1
         report({ kind: 'binding', diagnostic: { sourceId, field, key: id, path: [] } })
       }
       return kept
@@ -44,7 +44,7 @@ function dropUnheldBindings(
         ? { ...run, style: { ...run.style, boundVariables: held(run.style.boundVariables) } }
         : run
     )
-    if (dropped) graph.updateNode(node.id, { boundVariables, styleRuns })
+    if (dropped > 0) graph.updateNode(node.id, { boundVariables, styleRuns })
   }
 }
 
