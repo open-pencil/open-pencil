@@ -1,0 +1,151 @@
+import type { Vector } from '@open-pencil/kiwi/fig'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+
+export const PAGE = guid(2)
+const COLLECTION = guid(3)
+const MODES = [guid(10), guid(11)]
+
+type SizeField = 'WIDTH' | 'HEIGHT'
+
+export function documentRecords(values: Record<number, readonly number[]>): NodeChange[] {
+  return [
+    { guid: guid(1), type: 'DOCUMENT' },
+    { guid: PAGE, type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    {
+      guid: COLLECTION,
+      type: 'VARIABLE_SET',
+      variableSetModes: MODES.map((id, index) => ({ id, name: `Mode ${index}` }))
+    },
+    ...Object.entries(values).map(([localID, perMode]) => ({
+      guid: guid(Number(localID)),
+      type: 'VARIABLE' as const,
+      variableResolvedType: 'FLOAT' as const,
+      variableSetID: { guid: COLLECTION },
+      variableDataValues: {
+        entries: MODES.map((modeID, index) => ({
+          modeID,
+          variableData: { dataType: 'FLOAT' as const, value: { floatValue: perMode[index] } }
+        }))
+      }
+    }))
+  ]
+}
+
+export function bindings(
+  fields: Partial<Record<SizeField, number>>
+): NodeChange['variableConsumptionMap'] {
+  return {
+    entries: Object.entries(fields).map(([variableField, variable]) => ({
+      variableField: variableField as SizeField,
+      variableData: { dataType: 'ALIAS' as const, value: { alias: { guid: guid(variable) } } }
+    }))
+  }
+}
+
+export function boundRectangle(
+  size: Vector,
+  ratio: NodeChange['targetAspectRatio'],
+  fields: Partial<Record<SizeField, number>>
+): NodeChange {
+  return {
+    guid: guid(20),
+    type: 'RECTANGLE',
+    parentIndex: { guid: PAGE, position: 'a' },
+    size,
+    targetAspectRatio: ratio,
+    variableConsumptionMap: bindings(fields)
+  }
+}
+
+export function instanceRecords(child: Partial<NodeChange>, override: Partial<NodeChange>) {
+  return [
+    ...documentRecords({ 5: [20, 60] }),
+    { guid: guid(30), type: 'SYMBOL', parentIndex: { guid: PAGE, position: 'a' } },
+    {
+      guid: guid(31),
+      type: 'RECTANGLE',
+      parentIndex: { guid: guid(30), position: 'a' },
+      size: { x: 40, y: 20 },
+      targetAspectRatio: { value: { x: 2, y: 1 } },
+      ...child
+    },
+    {
+      guid: guid(32),
+      type: 'INSTANCE',
+      parentIndex: { guid: PAGE, position: 'b' },
+      variableModeBySetMap: {
+        entries: [{ variableSetID: { guid: COLLECTION }, variableModeID: MODES[1] }]
+      },
+      symbolData: {
+        symbolID: guid(30),
+        symbolOverrides: [{ guidPath: { guids: [guid(31)] }, ...override }]
+      }
+    }
+  ] as NodeChange[]
+}
+
+export function inAutoLayoutRow(layer: NodeChange, layout: Partial<NodeChange>): NodeChange[] {
+  return [
+    {
+      guid: guid(19),
+      type: 'FRAME',
+      parentIndex: { guid: PAGE, position: 'a' },
+      size: { x: 300, y: 100 },
+      stackMode: 'HORIZONTAL'
+    },
+    { ...layer, parentIndex: { guid: guid(19), position: 'a' }, ...layout }
+  ]
+}
+
+const TWO_TO_ONE = { value: { x: 2, y: 1 } }
+const BOUND_HEIGHT = bindings({ HEIGHT: 5 })
+
+/** Documents whose layers lock a ratio and bind one size or both, by what they show. */
+export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
+  'a bound height': [
+    ...documentRecords({ 5: [40, 40] }),
+    boundRectangle({ x: 100, y: 50 }, TWO_TO_ONE, { HEIGHT: 5 })
+  ],
+  'a bound width': [
+    ...documentRecords({ 5: [120, 120] }),
+    boundRectangle({ x: 20, y: 20 }, { value: { x: 160, y: 90 } }, { WIDTH: 5 })
+  ],
+  'two bound sizes': [
+    ...documentRecords({ 5: [70, 70], 6: [30, 30] }),
+    boundRectangle({ x: 20, y: 20 }, TWO_TO_ONE, { WIDTH: 5, HEIGHT: 6 })
+  ],
+  'a bound height equal to the saved one': [
+    ...documentRecords({ 5: [20, 20] }),
+    boundRectangle({ x: 50, y: 20 }, TWO_TO_ONE, { HEIGHT: 5 })
+  ],
+  'a width filling an auto layout row': [
+    ...documentRecords({ 5: [40, 40] }),
+    ...inAutoLayoutRow(boundRectangle({ x: 20, y: 20 }, TWO_TO_ONE, { HEIGHT: 5 }), {
+      stackChildPrimaryGrow: 1
+    })
+  ],
+  'a height stretched across an auto layout row': [
+    ...documentRecords({ 5: [40, 40] }),
+    ...inAutoLayoutRow(boundRectangle({ x: 20, y: 20 }, TWO_TO_ONE, { WIDTH: 5 }), {
+      stackChildAlignSelf: 'STRETCH'
+    })
+  ],
+  'a fixed width in an auto layout row': [
+    ...documentRecords({ 5: [40, 40] }),
+    ...inAutoLayoutRow(boundRectangle({ x: 20, y: 20 }, TWO_TO_ONE, { HEIGHT: 5 }), {})
+  ],
+  'a height the component binds in an instance mode': instanceRecords(
+    { variableConsumptionMap: BOUND_HEIGHT },
+    {}
+  ),
+  'a height the instance binds': instanceRecords({}, { variableConsumptionMap: BOUND_HEIGHT }),
+  'an instance that unlocks the ratio': instanceRecords(
+    { variableConsumptionMap: BOUND_HEIGHT },
+    { targetAspectRatio: {} as NodeChange['targetAspectRatio'] }
+  ),
+  'an instance that overrides the size': instanceRecords(
+    { variableConsumptionMap: BOUND_HEIGHT },
+    { size: { x: 50, y: 30 } }
+  )
+}

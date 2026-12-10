@@ -3,7 +3,7 @@ import { spyOn } from 'bun:test'
 import { LENIENT } from '#fig-tests/helpers/fig-crate'
 import * as layoutModule from '#fig/document/bindings/layout'
 import { materializeFigArchive } from '#fig/document/materialize'
-import { isEqual } from 'es-toolkit'
+import { isEqual, uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -55,13 +55,17 @@ function boundValue(node: SceneNode, key: string): unknown {
 /** The numeric text fields a text style can bind, which a styled text follows. */
 const TEXT_STYLE_NUMBERS = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']
 
+/** A bound width or height can set the other size too, which a locked aspect ratio follows. */
+const SIZES = ['width', 'height']
+
 /** The fields a layer's bindings, or its text style's, can set, with their values. */
 const boundValues = (node: SceneNode) =>
   Object.fromEntries(
-    [
+    uniq([
       ...Object.keys(node.boundVariables),
+      ...(SIZES.some((size) => size in node.boundVariables) ? SIZES : []),
       ...(node.type === 'TEXT' && node.textStyleId ? TEXT_STYLE_NUMBERS : [])
-    ].map((key) => [key, structuredClone(boundValue(node, key))])
+    ]).map((key) => [key, structuredClone(boundValue(node, key))])
   )
 
 /**

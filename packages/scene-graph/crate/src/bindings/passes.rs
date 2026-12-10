@@ -91,7 +91,16 @@ impl Context<'_> {
                     BoundValue::Number(value)
                 }
             };
+            let follower = match value {
+                BoundValue::Number(size) => {
+                    self.size_following_locked_ratio(occurrence, field, size)
+                }
+                _ => None,
+            };
             values.push((binding.target, value));
+            if let Some((follower, size)) = follower {
+                values.push((Target::Field(follower), BoundValue::Number(size)));
+            }
         }
     }
 

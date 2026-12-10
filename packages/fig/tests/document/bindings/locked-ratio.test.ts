@@ -1,53 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
+import {
+  bindings,
+  boundRectangle,
+  documentRecords,
+  inAutoLayoutRow,
+  instanceRecords
+} from '#fig-tests/helpers/locked-ratio'
 import { materializeDocument } from '#fig/document/materialize'
 
-import type { Vector } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { reconcileVariableBindingUpdates } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { guid } from '@open-pencil/test-support/fig/guid'
-
-const PAGE = guid(2)
-const COLLECTION = guid(3)
-const MODES = [guid(10), guid(11)]
-
-type SizeField = 'WIDTH' | 'HEIGHT'
-
-function documentRecords(values: Record<number, readonly number[]>): NodeChange[] {
-  return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: PAGE, type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    {
-      guid: COLLECTION,
-      type: 'VARIABLE_SET',
-      variableSetModes: MODES.map((id, index) => ({ id, name: `Mode ${index}` }))
-    },
-    ...Object.entries(values).map(([localID, perMode]) => ({
-      guid: guid(Number(localID)),
-      type: 'VARIABLE' as const,
-      variableResolvedType: 'FLOAT' as const,
-      variableSetID: { guid: COLLECTION },
-      variableDataValues: {
-        entries: MODES.map((modeID, index) => ({
-          modeID,
-          variableData: { dataType: 'FLOAT' as const, value: { floatValue: perMode[index] } }
-        }))
-      }
-    }))
-  ]
-}
-
-function bindings(
-  fields: Partial<Record<SizeField, number>>
-): NodeChange['variableConsumptionMap'] {
-  return {
-    entries: Object.entries(fields).map(([variableField, variable]) => ({
-      variableField: variableField as SizeField,
-      variableData: { dataType: 'ALIAS' as const, value: { alias: { guid: guid(variable) } } }
-    }))
-  }
-}
 
 function layer(sourceId: string, changes: NodeChange[]) {
   const { graph, sources } = materializeDocument(changes)
@@ -57,21 +21,6 @@ function layer(sourceId: string, changes: NodeChange[]) {
     throw new Error(`Missing layer ${sourceId}`)
   }
   return { graph, node }
-}
-
-function boundRectangle(
-  size: Vector,
-  ratio: NodeChange['targetAspectRatio'],
-  fields: Partial<Record<SizeField, number>>
-): NodeChange {
-  return {
-    guid: guid(20),
-    type: 'RECTANGLE',
-    parentIndex: { guid: PAGE, position: 'a' },
-    size,
-    targetAspectRatio: ratio,
-    variableConsumptionMap: bindings(fields)
-  }
 }
 
 describe('a bound size keeps a locked aspect ratio', () => {
@@ -138,18 +87,10 @@ describe('a bound size keeps a locked aspect ratio', () => {
   test('a width that fills an auto layout row is left to the layout', () => {
     const { node } = layer('1:20', [
       ...documentRecords({ 5: [40, 40] }),
-      {
-        guid: guid(19),
-        type: 'FRAME',
-        parentIndex: { guid: PAGE, position: 'a' },
-        size: { x: 300, y: 100 },
-        stackMode: 'HORIZONTAL'
-      },
-      {
-        ...boundRectangle({ x: 20, y: 20 }, { value: { x: 2, y: 1 } }, { HEIGHT: 5 }),
-        parentIndex: { guid: guid(19), position: 'a' },
-        stackChildPrimaryGrow: 1
-      }
+      ...inAutoLayoutRow(
+        boundRectangle({ x: 20, y: 20 }, { value: { x: 2, y: 1 } }, { HEIGHT: 5 }),
+        { stackChildPrimaryGrow: 1 }
+      )
     ])
     expect(node.height).toBe(40)
     expect(node.width).toBe(20)
@@ -157,33 +98,6 @@ describe('a bound size keeps a locked aspect ratio', () => {
 })
 
 describe('a bound size in an instance keeps a locked aspect ratio', () => {
-  function instanceRecords(child: Partial<NodeChange>, override: Partial<NodeChange>) {
-    return [
-      ...documentRecords({ 5: [20, 60] }),
-      { guid: guid(30), type: 'SYMBOL', parentIndex: { guid: PAGE, position: 'a' } },
-      {
-        guid: guid(31),
-        type: 'RECTANGLE',
-        parentIndex: { guid: guid(30), position: 'a' },
-        size: { x: 40, y: 20 },
-        targetAspectRatio: { value: { x: 2, y: 1 } },
-        ...child
-      },
-      {
-        guid: guid(32),
-        type: 'INSTANCE',
-        parentIndex: { guid: PAGE, position: 'b' },
-        variableModeBySetMap: {
-          entries: [{ variableSetID: { guid: COLLECTION }, variableModeID: MODES[1] }]
-        },
-        symbolData: {
-          symbolID: guid(30),
-          symbolOverrides: [{ guidPath: { guids: [guid(31)] }, ...override }]
-        }
-      }
-    ] as NodeChange[]
-  }
-
   function loadedInstance(changes: NodeChange[]) {
     const { graph, node } = layer('1:32', changes)
     const child = expectDefined(graph.getChildren(node.id).at(0), 'instance child')
