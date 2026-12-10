@@ -155,6 +155,8 @@ interface PastedSource {
 async function sourceFromHTML(html: string): Promise<PastedSource | null> {
   const figma = await parseFigmaClipboard(html)
   if (!figma) return null
+  // What a read skips here is a nested layer's record or a link, which the look of the one
+  // layer does not carry or which `withResolvableLinks` drops anyway, so nothing reads it.
   const fragment = materializeFigFragment(figma.nodes, figma.blobs, {
     ...readerSessionOptions([]),
     missingComponent: 'detach-empty'

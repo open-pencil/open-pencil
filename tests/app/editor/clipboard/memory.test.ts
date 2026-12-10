@@ -238,7 +238,7 @@ describe('in-memory clipboard', () => {
   test('browser clipboard pastes unrelated current text, not cached design data', async () => {
     setInMemoryClipboardHTML('<!--(figma)cached(/figma)-->')
     const store = createEditorStore()
-    const paste = mock(async () => undefined)
+    const paste = mock(async () => [])
     store.pasteFromHTML = paste
     const clipboard = createBrowserSystemClipboard({
       write: async () => true,
@@ -257,7 +257,7 @@ describe('in-memory clipboard', () => {
   test('browser clipboard rejects a successful plain-text-only read over stale memory', async () => {
     setInMemoryClipboardHTML('<!--(figma)cached(/figma)-->', 'cached')
     const store = createEditorStore()
-    const paste = mock(async () => undefined)
+    const paste = mock(async () => [])
     store.pasteFromHTML = paste
     const clipboard = createBrowserSystemClipboard({
       write: async () => true,

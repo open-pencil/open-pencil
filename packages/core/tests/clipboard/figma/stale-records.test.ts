@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
 
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { encodeFigmaClipboard } from '@open-pencil/fig/clipboard'
+import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
+import { createEditor } from '#core/editor'
 
 // Figma keeps an instance's override of a layer deleted from its component, and a paint bound
 // to a variable the copy no longer carries. Opening a file skips and reports both; a paste of
@@ -108,4 +110,13 @@ test('a paste keeps an instance swapped to a missing component childless, and re
   expect(operation.diagnostics).toEqual([
     { kind: 'component', diagnostic: { ownerId: '1:13', componentId: '1:50' } }
   ])
+})
+
+test('pasting Figma clipboard HTML returns the records it skipped', async () => {
+  await initCodec()
+  const editor = createEditor()
+  const diagnostics = await editor.pasteFromHTML(encodeFigmaClipboard(records, [], 1))
+
+  expect([...editor.graph.getAllNodes()].some((node) => node.name === 'Pasted button')).toBe(true)
+  expect(diagnostics.map((entry) => entry.kind).toSorted()).toEqual(['binding', 'property'])
 })
