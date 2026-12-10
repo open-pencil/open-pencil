@@ -1,0 +1,1 @@
+- PNG and PDF exports omit layout grids while the grids remain visible in the editor.
