@@ -64,3 +64,19 @@ test("an instance of a component holding a <Spec> copies the spec's blocks", asy
     'heading'
   ])
 })
+
+test("<Spec> draws an instance block's swap to a component the render defines after it", async () => {
+  const graph = makeSceneGraph()
+  const results = await renderJSX(
+    graph,
+    `<>
+      <Spec markdown={"::instance{component=\\"Button\\" Icon=\\"Arrow\\"}\\n"} />
+      <Component name="Star" w={4} h={4} />
+      <Component name="Button"><Instance name="Icon" of={property('Icon', 'Star')} /></Component>
+      <Component name="Arrow" w={4} h={4} />
+    </>`
+  )
+  const [instance] = graph.getChildren(results[0].id)
+  const [icon] = graph.getChildren(instance?.id ?? '')
+  expect(icon?.componentId).toBe(results[3].id)
+})

@@ -75,6 +75,7 @@ export {
   resolveToTree
 } from './tree'
 
+export { componentNamesIn } from './render/order'
 export type { RenderResult } from './render/roots'
 
 export {

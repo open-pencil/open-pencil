@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { stageSpecPreview } from '@open-pencil/core/design-jsx'
+import { renderJSX, stageSpecPreview } from '@open-pencil/core/design-jsx'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { streamingSpecMarkdown } from '@open-pencil/core/specs'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
@@ -149,6 +149,30 @@ describe('spec previews', () => {
     await tool('set_spec').execute(figma, rewrite)
     expect(layers(rewritten.graph, id)).toEqual(['TEXT', 'INSTANCE'])
     expect(drawn(rewritten.graph, id)).toEqual(drawn(graph, id))
+  })
+
+  it("stage the component an instance block's swap names", async () => {
+    const graph = makeSceneGraph()
+    const figma = new FigmaAPI(graph)
+    const elsewhere = graph.addPage('Components')
+    const [, , arrow] = await renderJSX(
+      graph,
+      `<>
+        <Component name="Star" w={4} h={4} />
+        <Component name="Button"><Instance name="Icon" of={property('Icon', 'Star')} /></Component>
+        <Component name="Arrow" w={4} h={4} />
+      </>`,
+      { parentId: elsewhere.id }
+    )
+    const markdown = '::instance{component="Button" Icon="Arrow"}\n'
+    const staged = expectDefined(
+      await stageSpecPreview(graph, { markdown, x: 0, y: 0 }, figma.currentPageId),
+      'staged spec'
+    )
+    const [specId] = staged.renderedIds
+    const [instance] = staged.graph.getChildren(expectDefined(specId, 'staged spec id'))
+    const [icon] = staged.graph.getChildren(instance?.id ?? '')
+    expect(icon?.componentId).toBe(arrow.id)
   })
 
   it('stage nothing for an ID that names no spec', async () => {

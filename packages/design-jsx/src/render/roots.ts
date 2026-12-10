@@ -78,20 +78,20 @@ export function renderRoots<Artwork>(
   return render
 }
 
-/** The components each `<Spec>` in `tree` names in its Markdown, for the render order. */
-async function specComponents<Artwork>(
+/** The `<Instance>` elements each `<Spec>` in `tree` draws, for the render order. */
+async function specInstances<Artwork>(
   services: DesignJSXServices<Artwork>,
   tree: TreeNode
-): Promise<Map<TreeNode, string[]>> {
-  const named = new Map<TreeNode, string[]>()
-  if (!services.specComponents) return named
+): Promise<Map<TreeNode, TreeNode[]>> {
+  const instances = new Map<TreeNode, TreeNode[]>()
+  if (!services.specInstances) return instances
   const visit = async (node: TreeNode): Promise<void> => {
     if (node.type === SPEC_ELEMENT && typeof node.props.markdown === 'string')
-      named.set(node, (await services.specComponents?.(node.props.markdown)) ?? [])
+      instances.set(node, (await services.specInstances?.(node.props.markdown)) ?? [])
     for (const child of node.children) if (isTreeNode(child)) await visit(child)
   }
   await visit(tree)
-  return named
+  return instances
 }
 
 async function renderRootsNow<Artwork>(
@@ -109,7 +109,7 @@ async function renderRootsNow<Artwork>(
     sources.length > 0 && services.markdown ? await services.markdown(sources) : undefined
   const context: RenderContext = {
     refs: new LayerRefs(),
-    order: new RenderOrder(await specComponents(services, tree)),
+    order: new RenderOrder(await specInstances(services, tree)),
     warnings: [],
     created: [],
     properties: [],

@@ -29,9 +29,8 @@ function definesComponent(node: TreeNode): boolean {
 }
 
 /** What the element itself defines or names, without its descendants. */
-function ownUse(node: TreeNode, named: readonly string[] = []): ComponentUse {
+function ownUse(node: TreeNode): ComponentUse {
   const { props } = node
-  if (named.length > 0) return { defines: [], names: [...named], mayName: [] }
   if (definesComponent(node)) {
     const name = isString(props.name) ? props.name : ''
     return { defines: compact([name, isLayerRef(props.ref) && props.ref]), names: [], mayName: [] }
@@ -60,15 +59,21 @@ function ownUse(node: TreeNode, named: readonly string[] = []): ComponentUse {
 export class RenderOrder {
   private readonly uses = new WeakMap<TreeNode, ComponentUse>()
 
-  /** `named` holds the components each `<Spec>` names in its Markdown. */
-  constructor(private readonly named: ReadonlyMap<TreeNode, string[]> = new Map()) {}
+  /** `instances` holds the `<Instance>` elements each `<Spec>`'s instance blocks render as. */
+  constructor(private readonly instances: ReadonlyMap<TreeNode, readonly TreeNode[]> = new Map()) {}
+
+  /** What `node` and its descendants define and name. */
+  useOf(node: TreeNode): ComponentUse {
+    return this.use(node)
+  }
 
   private use(node: TreeNode): ComponentUse {
     const known = this.uses.get(node)
     if (known) return known
     const parts = [
-      ownUse(node, this.named.get(node)),
-      ...node.children.filter(isTreeNode).map((child) => this.use(child))
+      ownUse(node),
+      ...node.children.filter(isTreeNode).map((child) => this.use(child)),
+      ...(this.instances.get(node) ?? []).map((instance) => this.use(instance))
     ]
     const use = {
       defines: uniq(parts.flatMap((part) => part.defines)),
@@ -111,4 +116,17 @@ export class RenderOrder {
     }
     return order
   }
+}
+
+/**
+ * The names and IDs of components `tree` may use but does not define: those its instances name
+ * and the text values their properties give, as a swap may name a component by one. `instances`
+ * is as `RenderOrder` takes it.
+ */
+export function componentNamesIn(
+  tree: TreeNode,
+  instances?: ReadonlyMap<TreeNode, readonly TreeNode[]>
+): string[] {
+  const { defines, names, mayName } = new RenderOrder(instances).useOf(tree)
+  return uniq([...names, ...mayName].filter(isString)).filter((name) => !defines.includes(name))
 }

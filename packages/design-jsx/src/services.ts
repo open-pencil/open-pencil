@@ -61,10 +61,10 @@ export interface DesignJSXServices<Artwork> {
    */
   spec?(graph: SceneGraph, specId: string, markdown: string, render: NestedRender): Promise<void>
   /**
-   * The components a `<Spec>`'s Markdown names in its instance blocks, read before anything is
-   * drawn so the components the render defines are drawn first.
+   * The `<Instance>` elements a `<Spec>`'s instance blocks render as, read before anything is
+   * drawn so the components they use that the render defines are drawn first.
    */
-  specComponents?(markdown: string): Promise<string[]>
+  specInstances?(markdown: string): Promise<TreeNode[]>
 }
 
 /** Renders `tree` within the render in flight on the graph, rather than after it. */
