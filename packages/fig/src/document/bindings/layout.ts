@@ -6,6 +6,7 @@ import { effectBindingScales } from '#fig/node-change/variable/effects'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { isSizeField, sizeFollowingLockedRatio } from '@open-pencil/scene-graph/variables'
 
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
@@ -20,7 +21,9 @@ export function applyDocumentLayoutBindings(
   for (const owner of materialized) {
     if (owner.type !== 'INSTANCE') continue
     forEachInstanceOverride(owner.instanceOverrides, (id, field) => {
-      if (field !== 'width' && field !== 'height') return
+      if (!isSizeField(field)) {
+        return
+      }
       const target = id || owner.id
       const fields = sizesOverridden.get(target) ?? new Set<string>()
       fields.add(field)
@@ -37,9 +40,15 @@ export function applyDocumentLayoutBindings(
       ...effectBindingScales(node.variableBindingScales)
     }
     graph.updateNode(node.id, { variableBindingScales: scales })
+    const sizes = sizesOverridden.get(node.id)
+    const overridden = (field: string) => sizes?.has(field) ?? false
     for (const field in node.boundVariables) {
-      if ((field === 'width' || field === 'height') && savedSizeNodes.has(node.id)) continue
-      if (sizesOverridden.get(node.id)?.has(field)) continue
+      if (isSizeField(field) && savedSizeNodes.has(node.id)) {
+        continue
+      }
+      if (overridden(field)) {
+        continue
+      }
       const variableId = node.boundVariables[field]
       const variable = graph.variables.get(variableId)
       if (!variable) continue
@@ -48,7 +57,13 @@ export function applyDocumentLayoutBindings(
       if (typeof value !== 'number') continue
       const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
-      if (updates) graph.updateNode(node.id, updates)
+      if (!updates) {
+        continue
+      }
+      const follower = isSizeField(field)
+        ? sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
+        : {}
+      graph.updateNode(node.id, { ...updates, ...follower })
     }
   }
 }
