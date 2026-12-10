@@ -30,11 +30,16 @@ async function writeCacheFile(key: string, data: Uint8Array): Promise<void> {
   const options = { baseDir: BaseDirectory.AppLocalData }
   await mkdir(cacheDirectoryPath(key), { ...options, recursive: true })
   const temporary = `${cachePath(key)}.${randomHex(8)}.tmp`
-  await writeFile(temporary, data, options)
-  await rename(temporary, cachePath(key), {
-    oldPathBaseDir: BaseDirectory.AppLocalData,
-    newPathBaseDir: BaseDirectory.AppLocalData
-  })
+  try {
+    await writeFile(temporary, data, options)
+    await rename(temporary, cachePath(key), {
+      oldPathBaseDir: BaseDirectory.AppLocalData,
+      newPathBaseDir: BaseDirectory.AppLocalData
+    })
+  } catch (error) {
+    await remove(temporary, options).catch(() => undefined)
+    throw error
+  }
 }
 
 function storageKey(key: string) {

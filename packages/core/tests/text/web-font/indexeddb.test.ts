@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import * as fakeIndexedDB from 'fake-indexeddb'
 
-import { createIndexedDBFontStore } from '@open-pencil/core/text'
+import { createIndexedDBFontStore, type IndexedDBFontStore } from '#core/text'
 
 // The store reads IndexedDB from the page's globals; this file lends it fake ones and hands the
 // globals back, so later files in the same process see none.
@@ -11,6 +11,19 @@ const previous = new Map(lent.map((name) => [name, Reflect.get(globalThis, name)
 
 beforeAll(() => {
   for (const name of lent) Reflect.set(globalThis, name, Reflect.get(fakeIndexedDB, name))
+})
+
+const opened: IndexedDBFontStore[] = []
+
+/** A store on its own database, closed after the test whatever it asserted. */
+function openStore(name: string): IndexedDBFontStore {
+  const store = createIndexedDBFontStore(name)
+  opened.push(store)
+  return store
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((store) => store.close()))
 })
 
 afterAll(() => {
@@ -22,7 +35,7 @@ afterAll(() => {
 
 describe('IndexedDB font store', () => {
   test('keeps provider answers and font files, and counts only the files', async () => {
-    const store = createIndexedDBFontStore('fonts-test-usage')
+    const store = openStore('fonts-test-usage')
     await store.setItem('fonts:meta:google:meta.json', { expires: 1, data: { families: [] } })
     await store.setItemRaw('fonts:files:a', new Uint8Array([1, 2, 3]))
     await store.setItemRaw('fonts:files:b', new Uint8Array([4, 5]))
@@ -37,13 +50,13 @@ describe('IndexedDB font store', () => {
   })
 
   test('reads nothing it was not given', async () => {
-    const store = createIndexedDBFontStore('fonts-test-missing')
+    const store = openStore('fonts-test-missing')
     await expect(store.getItem('fonts:meta:missing')).resolves.toBeNull()
     await expect(store.getItemRaw('fonts:files:missing')).resolves.toBeNull()
   })
 
   test('clearing removes files and provider answers', async () => {
-    const store = createIndexedDBFontStore('fonts-test-clear')
+    const store = openStore('fonts-test-clear')
     await store.setItem('fonts:meta:key', { data: 1 })
     await store.setItemRaw('fonts:files:a', new Uint8Array([1]))
 

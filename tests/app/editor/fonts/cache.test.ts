@@ -60,6 +60,15 @@ describe('desktop web font store', () => {
     expect([...files.keys()].some((path) => path.endsWith('.tmp'))).toBe(false)
   })
 
+  test('removes its temporary file when a write cannot finish', async () => {
+    const files = await mockAppLocalData({}, { failRename: true })
+    const store = desktopStore()
+
+    await expect(store.setItemRaw(FILE_A, bytes(1))).rejects.toThrow('no space left')
+
+    expect(files.size).toBe(0)
+  })
+
   test('summarizes the stored font files', async () => {
     await mockAppLocalData()
     const store = desktopStore()

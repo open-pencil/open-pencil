@@ -10,8 +10,13 @@ export function useCacheSettings() {
   const busy = ref(false)
   const outcome = ref<CacheClearOutcome | null>(null)
 
+  /** Measures the cache again; a failed measurement keeps the sizes shown before it. */
   async function refresh() {
-    usage.value = await cacheUsage()
+    try {
+      usage.value = await cacheUsage()
+    } catch (error) {
+      console.warn('[Cache] Could not measure the cache', error)
+    }
   }
 
   async function clear() {

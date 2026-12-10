@@ -1,4 +1,4 @@
-import { BaseDirectory, readDir, remove, stat } from '@tauri-apps/plugin-fs'
+import { BaseDirectory, exists, readDir, remove, stat } from '@tauri-apps/plugin-fs'
 
 import { APP_CACHE_DIR } from '@/app/cache'
 import { isTauri } from '@/app/tauri/env'
@@ -28,9 +28,10 @@ function emptyArea(): CacheAreaUsage {
   return { files: 0, bytes: 0, updatedAt: null }
 }
 
+/** A folder's entries; none for a folder not made yet, while any other failure stays one. */
 async function listFolder(path: string) {
-  // A missing folder holds nothing.
-  return readDir(path, options).catch(() => [])
+  if (!(await exists(path, options))) return []
+  return readDir(path, options)
 }
 
 type FolderEntry = Awaited<ReturnType<typeof readDir>>[number]
@@ -43,7 +44,12 @@ async function addEntry(usage: CacheAreaUsage, path: string, entry: FolderEntry)
     return
   }
   if (!entry.isFile) return
-  const info = await stat(path, options)
+  // A write renames its temporary file into place, so a file listed may be gone by now.
+  const info = await stat(path, options).catch(async (error: unknown) => {
+    if (await exists(path, options)) throw error
+    return null
+  })
+  if (!info) return
   usage.files++
   usage.bytes += info.size
   const changed = info.mtime?.getTime() ?? null

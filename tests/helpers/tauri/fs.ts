@@ -20,12 +20,22 @@ function childrenOf(files: Map<string, MockFile>, path: string) {
   return children
 }
 
+export interface MockAppLocalDataOptions {
+  /** Paths whose file is gone by the time it is read for its size, as a file renamed away. */
+  vanishBeforeStat?: readonly string[]
+  /** A folder whose listing fails although it exists, as one the app may not read. */
+  unreadableFolder?: string
+  /** Every rename fails, as when the disk fills between writing a file and moving it. */
+  failRename?: boolean
+}
+
 /**
  * AppLocalData held in memory behind the plugin-fs commands the app cache uses: files by path,
  * folders implied by them. Seed it with `files`; the returned map is the live store.
  */
 export async function mockAppLocalData(
-  files: Record<string, Uint8Array> = {}
+  files: Record<string, Uint8Array> = {},
+  { vanishBeforeStat = [], unreadableFolder, failRename = false }: MockAppLocalDataOptions = {}
 ): Promise<Map<string, MockFile>> {
   let clock = 0
   const stored = new Map(
@@ -41,6 +51,7 @@ export async function mockAppLocalData(
       return null
     }
     if (cmd === 'plugin:fs|rename') {
+      if (failRename) throw new Error('no space left on device')
       const { oldPath, newPath } = args as { oldPath: string; newPath: string }
       const file = stored.get(oldPath)
       if (!file) throw new Error(`missing ${oldPath}`)
@@ -60,7 +71,11 @@ export async function mockAppLocalData(
       }
       return null
     }
+    if (cmd === 'plugin:fs|exists') {
+      return stored.has(path) || childrenOf(stored, path).size > 0
+    }
     if (cmd === 'plugin:fs|read_dir') {
+      if (path === unreadableFolder) throw new Error(`forbidden path: ${path}`)
       const children = childrenOf(stored, path)
       if (children.size === 0) throw new Error(`missing ${path}`)
       return [...children].map(([name, isDirectory]) => ({
@@ -71,6 +86,7 @@ export async function mockAppLocalData(
       }))
     }
     if (cmd === 'plugin:fs|stat') {
+      if (vanishBeforeStat.includes(path)) stored.delete(path)
       const file = stored.get(path)
       if (!file) throw new Error(`missing ${path}`)
       return {

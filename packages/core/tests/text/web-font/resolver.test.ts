@@ -120,6 +120,30 @@ function memoryStore(): WebFontStore & { items: Map<string, unknown> } {
   }
 }
 
+/** A store holding what a resolver downloaded for `family` drawing "Hello". */
+async function storedFamily(family: string) {
+  const store = memoryStore()
+  const first = await googleResolver([{ family, axes: [] }], [], SPLIT_FILES)
+  first.resolver.setStore(store)
+  await first.resolver.fetchFont([family], 'Regular', 'Hello')
+  // The file is stored off the load's path.
+  await Promise.resolve()
+  return store
+}
+
+/** A resolver reading `store` with Google turned on and no network, recording what it asks. */
+function offlineResolver(store: WebFontStore) {
+  const resolver = new WebFontResolver()
+  resolver.setEnabled({ google: true })
+  resolver.setStore(store)
+  const requests: string[] = []
+  resolver.setRemoteFetch(async (input) => {
+    requests.push(String(input))
+    throw new TypeError('offline')
+  })
+  return { resolver, requests }
+}
+
 describe('web fonts', () => {
   test('downloads the files of a split family that hold the characters asked for', async () => {
     const family = 'Web Font Test Shards'
@@ -242,26 +266,63 @@ describe('web fonts', () => {
 
   test('loads a stored face again without the network, whatever text it draws', async () => {
     const family = 'Web Font Test Stored'
-    const store = memoryStore()
-    const first = await googleResolver([{ family, axes: [] }], [], SPLIT_FILES)
-    first.resolver.setStore(store)
-    await first.resolver.fetchFont([family], 'Regular', 'Hello')
-    await Promise.resolve()
+    const store = await storedFamily(family)
+    const { resolver, requests } = offlineResolver(store)
 
-    const offline = new WebFontResolver()
-    offline.setEnabled({ google: true })
-    offline.setStore(store)
-    const requests: string[] = []
-    offline.setRemoteFetch(async (input) => {
-      requests.push(String(input))
-      throw new TypeError('offline')
-    })
-
-    const font = await offline.fetchFont([family], 'Regular', 'Other words')
+    const font = await resolver.fetchFont([family], 'Regular', 'Other words')
     expect(font?.buffers).toHaveLength(1)
     expect(requests).toEqual([])
     const keys = [...store.items.keys()]
     expect(keys.filter((key) => key.startsWith('fonts:files:'))).toHaveLength(1)
     expect(keys.every((key) => key.startsWith('fonts:'))).toBe(true)
+  })
+
+  test('loads a stored face offline after the providers’ stored answers expire', async () => {
+    const family = 'Web Font Test Expired'
+    const store = await storedFamily(family)
+    for (const [key, value] of store.items) {
+      if (key.startsWith('fonts:meta:') && value && typeof value === 'object') {
+        store.items.set(key, { ...value, expires: 0 })
+      }
+    }
+    const { resolver } = offlineResolver(store)
+
+    const font = await resolver.fetchFont([family], 'Regular', 'Hello')
+    expect(font?.buffers).toHaveLength(1)
+  })
+
+  test('loads a stored face while every provider is turned off, and asks none', async () => {
+    const family = 'Web Font Test Providers Off'
+    const store = await storedFamily(family)
+    const read: string[] = []
+    const getItem = store.getItem
+    store.getItem = (key) => {
+      read.push(key)
+      return getItem(key)
+    }
+    const { resolver, requests } = offlineResolver(store)
+    resolver.setEnabled({})
+
+    const font = await resolver.fetchFont([family], 'Regular', 'Hello')
+    expect(font?.buffers).toHaveLength(1)
+    expect(requests).toEqual([])
+    // Only Google answered before, so no other provider is started from the store.
+    expect(read.filter((key) => key.startsWith('fonts:meta:fontsource'))).toEqual([])
+  })
+
+  test('downloads as usual from a store that fails to read', async () => {
+    const family = 'Web Font Test Broken Store'
+    const { resolver, downloads } = await googleResolver([{ family, axes: [] }], [], SPLIT_FILES)
+    const failing: WebFontStore = {
+      getItem: () => Promise.reject(new Error('disk unavailable')),
+      setItem: () => Promise.resolve(),
+      getItemRaw: () => Promise.reject(new Error('disk unavailable')),
+      setItemRaw: () => Promise.resolve()
+    }
+    resolver.setStore(failing)
+
+    const font = await resolver.fetchFont([family], 'Regular', 'Hello')
+    expect(font?.buffers).toHaveLength(1)
+    expect(downloads).toEqual(['latin.woff2'])
   })
 })

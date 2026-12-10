@@ -8,6 +8,8 @@ export interface IndexedDBFontStore extends WebFontStore {
   usage(): Promise<{ files: number; bytes: number }>
   /** Removes every font file and provider answer kept. */
   clear(): Promise<void>
+  /** Closes the connection; the next call opens it again. */
+  close(): Promise<void>
 }
 
 const ITEMS = 'items'
@@ -20,12 +22,18 @@ const FILES = 'fonts:files:'
 export function createIndexedDBFontStore(name = 'open-pencil-fonts'): IndexedDBFontStore {
   if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable here')
   let database: Promise<IDBPDatabase> | null = null
-  const open = () =>
-    (database ??= openDB(name, 1, {
+  const open = () => {
+    // A failed open is not kept, so the next call tries again once IndexedDB recovers.
+    database ??= openDB(name, 1, {
       upgrade: (db) => {
         db.createObjectStore(ITEMS)
       }
-    }))
+    }).catch((error: unknown) => {
+      database = null
+      throw error
+    })
+    return database
+  }
   const get = async (key: string): Promise<unknown> =>
     ((await (await open()).get(ITEMS, key)) as unknown) ?? null
   const set = async (key: string, value: unknown): Promise<void> => {
@@ -51,6 +59,11 @@ export function createIndexedDBFontStore(name = 'open-pencil-fonts'): IndexedDBF
     },
     async clear() {
       await (await open()).clear(ITEMS)
+    },
+    async close() {
+      const opened = database
+      database = null
+      ;(await opened?.catch(() => null))?.close()
     }
   }
 }

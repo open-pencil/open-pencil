@@ -78,6 +78,10 @@
       "identifier": "fs:allow-stat",
       "allow": [{ "path": "$APPLOCALDATA/cache/**" }]
     },
+    {
+      "identifier": "fs:allow-exists",
+      "allow": [{ "path": "$APPLOCALDATA/cache" }, { "path": "$APPLOCALDATA/cache/**" }]
+    },
     "fs:allow-stat",
     "fs:allow-lstat",
     {

@@ -46,4 +46,26 @@ describe('cache usage', () => {
   test('reports no cache outside the desktop app', async () => {
     await expect(cacheUsage()).resolves.toBeNull()
   })
+
+  test('skips a file that is renamed away while the cache is measured', async () => {
+    await mockAppLocalData(
+      {
+        'cache/v1/font-cache/v2/files/a': sized(4000),
+        'cache/v1/font-cache/v2/files/b.1a2b.tmp': sized(900)
+      },
+      { vanishBeforeStat: ['cache/v1/font-cache/v2/files/b.1a2b.tmp'] }
+    )
+
+    expect((await cacheUsage())?.fonts).toMatchObject({ files: 1, bytes: 4000 })
+  })
+
+  test('clearing fails, rather than reporting an empty cache, when the folder cannot be read', async () => {
+    const files = await mockAppLocalData(
+      { 'cache/v1/font-cache/v2/files/a': sized(4000) },
+      { unreadableFolder: 'cache/v1' }
+    )
+
+    await expect(clearCache()).rejects.toThrow('forbidden path')
+    expect(files.size).toBe(1)
+  })
 })
