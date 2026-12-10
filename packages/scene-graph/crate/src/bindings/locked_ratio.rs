@@ -22,7 +22,7 @@ fn auto_layout_axis(record: &NodeChange) -> Option<Axis> {
 }
 
 fn is_text(record: &NodeChange) -> bool {
-    record.r#type() == Some(&NodeType::Text)
+    matches!(record.r#type(), Some(NodeType::Text | NodeType::TextPath))
 }
 
 fn sizes_to_content(record: &NodeChange) -> bool {

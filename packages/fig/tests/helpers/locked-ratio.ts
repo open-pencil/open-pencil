@@ -185,5 +185,14 @@ export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
       { targetAspectRatio: TWO_TO_ONE, variableConsumptionMap: BOUND_HEIGHT },
       { size: { x: 50, y: 30 } }
     )
+  ],
+  'text on a path that sizes to its content': [
+    ...documentRecords({ 5: [40, 40] }),
+    {
+      ...boundRectangle({ x: 100, y: 50 }, TWO_TO_ONE, { HEIGHT: 5 }),
+      type: 'TEXT_PATH',
+      textAutoResize: 'WIDTH_AND_HEIGHT',
+      textData: { characters: 'a' }
+    }
   ]
 }
