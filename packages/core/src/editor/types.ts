@@ -163,6 +163,11 @@ export interface EditorSharedState {
   showPixelGrid?: boolean
   /** Draw the selection's width × height under it, as Figma does; shown unless false. */
   showSizeLabels?: boolean
+  /**
+   * Draw the canvas guides and the frames' layout grids, as Figma's View › Layout guides; shown
+   * unless false. They are editor overlays, so an export leaves them out either way.
+   */
+  showGuides?: boolean
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */

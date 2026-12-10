@@ -82,6 +82,10 @@ export function createSharedEditorMenuActions(
       store.state.showPixelGrid = store.state.showPixelGrid === false
       store.requestRepaint()
     },
+    'view-guides': () => {
+      store.state.showGuides = store.state.showGuides === false
+      store.requestRepaint()
+    },
     'view-multiplayer-cursors': () => {
       store.state.showRemoteCursors = !store.state.showRemoteCursors
       store.requestRepaint()

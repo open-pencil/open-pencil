@@ -70,11 +70,14 @@ export function renderSceneToCanvas(
   r.useDocumentColorSpace(graph.documentColorSpace)
   r.viewportImageRendering = false
   r.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
+  // Guides and layout grids are editor overlays, so no exported file carries them.
+  const exportOverlays: RenderOverlays = { ...overlays, showGuides: false }
   try {
     withoutTextEdit(r, () => {
       const pageNode = graph.getNode(pageId)
       if (pageNode) {
-        for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
+        for (const childId of pageNode.childIds)
+          r.renderNode(canvas, graph, childId, exportOverlays)
       }
     })
   } finally {
@@ -189,6 +192,7 @@ export function renderFromEditorState(
       marquee: state.marquee,
       snapGuides: state.snapGuides,
       guides: state.guides,
+      showGuides: state.showGuides !== false,
       rotationPreview: state.rotationPreview,
       dropTargetId: state.dropTargetId,
       layoutInsertIndicator: state.layoutInsertIndicator,

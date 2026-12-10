@@ -217,6 +217,8 @@ export function useAppMenu() {
         return store.state.showRulers
       case 'view-pixel-grid':
         return store.state.showPixelGrid !== false
+      case 'view-guides':
+        return store.state.showGuides !== false
       case 'view-multiplayer-cursors':
         return store.state.showRemoteCursors
       case 'view-design-issues':
@@ -257,6 +259,10 @@ export function useAppMenu() {
       case 'view-pixel-grid':
         return (value: boolean) => {
           if ((store.state.showPixelGrid !== false) !== value) itemAction(item)?.()
+        }
+      case 'view-guides':
+        return (value: boolean) => {
+          if ((store.state.showGuides !== false) !== value) itemAction(item)?.()
         }
       case 'view-multiplayer-cursors':
         return (value: boolean) => {

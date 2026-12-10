@@ -90,6 +90,11 @@ export interface RenderOverlays {
   marquee?: Rect | null
   snapGuides?: SnapGuide[]
   guides?: GuideOverlayState
+  /**
+   * Draw the canvas guides and layout grids, which are editor overlays; drawn unless false. Export
+   * turns them off, since neither belongs in an exported file.
+   */
+  showGuides?: boolean
   rotationPreview?: RotationPreview | null
   dropTargetId?: string | null
   layoutInsertIndicator?: {

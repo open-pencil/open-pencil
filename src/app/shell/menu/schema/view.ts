@@ -87,6 +87,14 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       checkbox: true,
       shortcut: "Shift+'"
     },
+    // Figma's View › Layout guides: the canvas guides and the frames' layout grids.
+    {
+      id: 'view-guides',
+      feature: 'document',
+      label: 'Layout Guides',
+      checkbox: true,
+      shortcut: 'Shift+G'
+    },
     {
       id: 'view-multiplayer-cursors',
       feature: 'document',

@@ -322,3 +322,80 @@ describe('raster export', () => {
     }
   })
 })
+
+describe('editor overlays in exports', () => {
+  /** A frame whose layout grid would draw three columns, so any grid rect is unmistakable. */
+  function frameWithLayoutGrid(graph: SceneGraph, pageId: string) {
+    const frame = graph.createNode('FRAME', pageId, {
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 100,
+      fills: []
+    })
+    frame.source.fig.rawNodeFields = {
+      layoutGrids: [
+        {
+          pattern: 'COLUMNS',
+          visible: true,
+          color: { r: 1, g: 0, b: 0, a: 0.1 },
+          sectionSize: 40,
+          gutterSize: 10,
+          alignment: 'MIN',
+          count: 3,
+          offset: 10
+        }
+      ]
+    }
+    return frame
+  }
+
+  function countingCanvas(canvas: Canvas): { canvas: Canvas; rects: () => number } {
+    let rects = 0
+    const drawRect = canvas.drawRect.bind(canvas)
+    ;(canvas as { drawRect: Canvas['drawRect'] }).drawRect = ((...args) => {
+      rects++
+      return drawRect(...args)
+    }) as Canvas['drawRect']
+    return { canvas, rects: () => rects }
+  }
+
+  test('an exported frame draws no layout grid, since the grid is an editor overlay', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    frameWithLayoutGrid(graph, page.id)
+
+    const surface = expectDefined(ck.MakeSurface(200, 100), 'surface')
+    const renderer = new SkiaRenderer(ck, surface)
+    const counted = countingCanvas(surface.getCanvas())
+    renderSceneToCanvas(renderer, counted.canvas, graph, page.id)
+
+    expect(counted.rects()).toBe(0)
+  })
+
+  test('the canvas still draws the layout grid of the frame being designed', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const frame = frameWithLayoutGrid(graph, page.id)
+
+    const surface = expectDefined(ck.MakeSurface(200, 100), 'surface')
+    const renderer = new SkiaRenderer(ck, surface)
+    const counted = countingCanvas(surface.getCanvas())
+    renderer.renderNode(counted.canvas, graph, frame.id, {})
+
+    expect(counted.rects()).toBe(3)
+  })
+
+  test('an export that asks for no guides draws none of the canvas guides either', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    graph.createNode('FRAME', page.id, { width: 100, height: 100, fills: [] })
+
+    const surface = expectDefined(ck.MakeSurface(100, 100), 'surface')
+    const renderer = new SkiaRenderer(ck, surface)
+    const counted = countingCanvas(surface.getCanvas())
+    renderSceneToCanvas(renderer, counted.canvas, graph, page.id)
+
+    expect(counted.rects()).toBe(0)
+  })
+})

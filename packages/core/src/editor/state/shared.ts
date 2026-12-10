@@ -12,6 +12,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     snappingPreferences: { ...DEFAULT_SNAPPING_PREFERENCES },
     showPixelGrid: true,
     showSizeLabels: true,
+    showGuides: true,
     gradientEdit: null,
     blurRampEdit: null,
     meshEdit: null,

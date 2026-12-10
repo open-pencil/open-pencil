@@ -323,7 +323,7 @@ export function renderNodeSelf(
   canvas.translate(node.x, node.y)
   applyNodeTransforms(canvas, node, overlays)
   renderNodeContent(r, canvas, graph, node, overlays)
-  drawLayoutGrids(r, canvas, node)
+  if (overlays.showGuides !== false) drawLayoutGrids(r, canvas, node)
   canvas.restore()
 }
 
@@ -478,7 +478,7 @@ export function renderNode(
                 )
               )
             )
-            drawLayoutGrids(r, canvas, node)
+            if (overlays.showGuides !== false) drawLayoutGrids(r, canvas, node)
             renderChildren(r, canvas, graph, node, overlays, absX, absY, drawnFrame)
           } finally {
             endTexture(canvas, textureSaves)
