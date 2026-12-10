@@ -150,6 +150,34 @@ describe('pattern fills', () => {
     expect(drawPage(graph, page)).toEqual(withGrid)
   })
 
+  for (const first of ['canvas', 'export'] as const) {
+    test(`keep layout grids out of blurred pattern exports when drawing the ${first} first`, () => {
+      const { graph, page, source, target } = outlinedScene(true)
+      graph.updateNode(target.id, {
+        effects: [
+          {
+            type: 'LAYER_BLUR',
+            color: BLACK,
+            offset: { x: 0, y: 0 },
+            radius: 1,
+            spread: 0,
+            visible: true
+          }
+        ]
+      })
+      const clean = exported(graph, page, target)
+      graph.updateNode(source.id, {
+        layoutGrids: [{ pattern: 'GRID', sectionSize: 3, color: RED, visible: true }]
+      })
+      renderer.invalidateAllPictures()
+      if (first === 'export') expect(exported(graph, page, target)).toEqual(clean)
+      const pixels = drawPage(graph, page)
+      expect(pixels.some((red, i) => i % 4 === 0 && red > pixels[i + 1])).toBe(true)
+      expect(exported(graph, page, target)).toEqual(clean)
+      expect(drawPage(graph, page)).toEqual(pixels)
+    })
+  }
+
   test('draw a source that tiles itself without recursing', () => {
     const { graph, page, source, target } = outlinedScene(false)
     const outline = tiledSourceCoverage(graph, page, source)

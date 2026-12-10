@@ -1,6 +1,7 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
+import { patternSourceIds } from '@open-pencil/scene-graph/paints'
 
 import { hasImageAdjustments } from '#core/canvas/images/adjustments'
 import { noteSamplingDetail, recordSamplingDetail } from '#core/canvas/images/sampling'
@@ -56,7 +57,9 @@ export function drawShapeThroughNodePicture(
   if (
     samplesImagesForExport(r, node) ||
     drawsBakedImagesForExport(r, node) ||
-    isRecordingPatternTile(r)
+    isRecordingPatternTile(r) ||
+    // A recorded pattern can include its source’s editor grid. Leave the canvas picture intact.
+    (r.hideLayoutGrids && patternSourceIds(node).length > 0)
   ) {
     draw(canvas)
     return
