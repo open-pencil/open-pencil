@@ -106,8 +106,8 @@ Un [DESIGN.md](https://github.com/google-labs-code/design.md) descrive un design
 
 1. Apri o trascina un file chiamato `DESIGN.md`, oppure seleziona una specifica e scegli **Rendi DESIGN.md** nella sezione Spec; **Interrompi la sincronizzazione** la riporta a Markdown semplice. Per partire dal documento, scegli **Posiziona una specifica DESIGN.md** nel menu di copia della finestra delle variabili: elenca colori, lunghezze, movimenti, stili di testo e componenti del documento sotto le sezioni di DESIGN.md.
 2. Cambia una variabile o uno stile di testo, e il front matter mostra il nuovo valore.
-3. Cambia un valore nel front matter, sulla tela o nella scheda Code, e la variabile o lo stile di testo da cui proviene cambia con esso. Un nuovo token diventa una variabile nella collezione con il nome del design system. **Annulla** ripristina la modifica.
+3. Cambia un valore nel front matter, sulla tela o nella scheda Code, e la variabile o lo stile di testo da cui proviene cambia con esso. Un nuovo token di colore, lunghezza o movimento diventa una variabile nella collezione con il nome del design system, e un nuovo token di tipografia uno stile di testo. **Annulla** ripristina la modifica.
 
 Per salvare il file, aggiungi un’esportazione nella sezione **Esporta** della specifica e scegli **DESIGN.md**. Un DESIGN.md non ha modalità, quindi contiene la modalità predefinita di ogni collezione; le variabili per cui non ha posto, come testi o booleani, vengono tralasciate, e togliere un token dal front matter lascia la sua variabile com’è.
 
-Nel testo, un riferimento come `{colors.primary}` mostra il valore del token, con un campione per un colore, e lo segue quando cambia.
+Nel testo, un riferimento come `{colors.primary}` mostra il valore della variabile che nomina, con un campione per un colore, e lo segue quando cambia. Un riferimento a un token di tipografia resta come è scritto, perché gli stili di testo non sono variabili.

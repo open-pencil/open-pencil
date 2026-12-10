@@ -67,10 +67,10 @@ async function importDesignFrontmatter(
   const front = specDesignFrontmatter(graph, spec)
   const plan = front && (await designFrontmatterImport(graph, front.source, baseline))
   const pageId = graph.pageOf(spec.id)
-  if (!plan || !pageId) return
-  importTokensIntoGraph(graph, pageId, plan)
-  // References drawn before their variables existed draw their values now.
-  await redrawSpecTokens(graph, [spec])
+  if (plan && pageId) importTokensIntoGraph(graph, pageId, plan)
+  // The front matter follows the document's tokens, imported or not, as the editor's does, and
+  // references drawn before their variables existed draw their values now.
+  if (front) await redrawSpecTokens(graph, [spec])
 }
 
 /** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */
@@ -153,7 +153,9 @@ export async function replaceSpecMarkdown(
   await drawSpecBlocks(graph, spec.id, blocks)
   await importDesignFrontmatter(graph, spec, baseline)
   await layOut(graph, spec)
-  return markdown
+  // A DESIGN.md's front matter is rewritten as its tokens are synced, so the Markdown returned is
+  // the spec's own now, which a following edit can quote.
+  return readSpecMarkdown(graph, spec)
 }
 
 /** What each block of a spec shows, to tell whether any changed. */

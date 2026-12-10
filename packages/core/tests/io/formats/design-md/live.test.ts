@@ -103,6 +103,19 @@ describe('a DESIGN.md spec without an editor', () => {
     expect(await redrawSpecTokens(graph, [spec])).toEqual([])
   })
 
+  test('a section taken out of its front matter comes back, its variables left be', async () => {
+    const { graph, api, spec } = await designSpec()
+    await api.editSpecMarkdown(spec.id, 'rounded:\n  sm: 4px\n', '')
+    expect(defaultValue(graph, 'rounded/sm')).toBe(4)
+    expect(await frontMatter(graph, spec)).toMatchObject({ rounded: { sm: '4px' } })
+  })
+
+  test('an edit returns the Markdown as the sync left it', async () => {
+    const { api, spec } = await designSpec()
+    const markdown = await api.editSpecMarkdown(spec.id, 'sm: 4px', 'sm: 6')
+    expect(markdown).toContain('sm: 6px')
+  })
+
   test('a spec not marked as one keeps its front matter as written', async () => {
     const { graph, spec } = await designSpec(DESIGN, false)
     const collection = graph.createCollection('Colors')

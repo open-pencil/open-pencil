@@ -106,8 +106,8 @@ A [DESIGN.md](https://github.com/google-labs-code/design.md) describes a design 
 
 1. Open or drop a file named `DESIGN.md`, or select a spec and choose **Make DESIGN.md** in the Spec section; **Stop syncing** there turns it back into plain Markdown. To start from the document, choose **Place a DESIGN.md spec** in the Variables window's copy menu: it lists the document's colors, lengths, motion, text styles, and components under DESIGN.md's sections.
 2. Change a variable or text style, and the front matter shows the new value.
-3. Change a value in the front matter, on the canvas or in the Code tab, and the variable or text style it came from changes with it. A new token becomes a variable in the collection named after the design system. **Undo** takes the change back.
+3. Change a value in the front matter, on the canvas or in the Code tab, and the variable or text style it came from changes with it. A new color, length, or motion token becomes a variable in the collection named after the design system, and a new typography token becomes a text style. **Undo** takes the change back.
 
 To save the file, add an export in the spec's **Export** section and choose **DESIGN.md**. A DESIGN.md has no modes, so it holds each collection's default mode; variables it has no place for, such as text or booleans, are left out, and taking a token out of the front matter leaves its variable be.
 
-In the prose, a reference such as `{colors.primary}` shows the token's value, with a swatch for a color, and follows it as it changes.
+In the prose, a reference such as `{colors.primary}` shows the value of the variable it names, with a swatch for a color, and follows it as it changes. A reference to a typography token stays as written, as text styles are not variables.

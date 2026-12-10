@@ -106,8 +106,8 @@ Agenci umieszczają, odczytują i edytują specyfikacje w ten sam sposób, narz�
 
 1. Otwórz albo upuść plik o nazwie `DESIGN.md` lub zaznacz specyfikację i wybierz **Zamień na DESIGN.md** w sekcji Spec; **Zatrzymaj synchronizację** przywraca zwykły Markdown. Aby zacząć od dokumentu, wybierz **Umieść specyfikację DESIGN.md** w menu kopiowania okna zmiennych: wypisuje kolory, długości, ruch, style tekstu i komponenty dokumentu w sekcjach DESIGN.md.
 2. Zmień zmienną albo styl tekstu, a front matter pokaże nową wartość.
-3. Zmień wartość we front matter, na płótnie albo w karcie Code, a zmienna lub styl tekstu, z którego pochodzi, zmieni się razem z nią. Nowy token staje się zmienną w kolekcji nazwanej od systemu projektowego. **Cofnij** wycofuje zmianę.
+3. Zmień wartość we front matter, na płótnie albo w karcie Code, a zmienna lub styl tekstu, z którego pochodzi, zmieni się razem z nią. Nowy token koloru, długości lub ruchu staje się zmienną w kolekcji nazwanej od systemu projektowego, a nowy token typografii stylem tekstu. **Cofnij** wycofuje zmianę.
 
 Aby zapisać plik, dodaj eksport w sekcji **Eksport** specyfikacji i wybierz **DESIGN.md**. DESIGN.md nie ma trybów, więc zawiera domyślny tryb każdej kolekcji; zmienne, dla których nie ma w nim miejsca, takie jak teksty czy wartości logiczne, są pomijane, a usunięcie tokena z front matter nie rusza jego zmiennej.
 
-W tekście odwołanie takie jak `{colors.primary}` pokazuje wartość tokena, przy kolorze z próbką, i nadąża za jej zmianami.
+W tekście odwołanie takie jak `{colors.primary}` pokazuje wartość zmiennej, którą nazywa, przy kolorze z próbką, i nadąża za jej zmianami. Odwołanie do tokena typografii zostaje tak, jak je zapisano, bo style tekstu nie są zmiennymi.
