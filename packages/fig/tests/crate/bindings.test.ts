@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   COLLECTION,
   documentRecords,
@@ -8,6 +7,7 @@ import {
   MODES,
   nestedInstanceRecords
 } from '#fig-tests/helpers/bindings/locked-ratio'
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   bindingDifferences,
   readBindingsWithCrate,
