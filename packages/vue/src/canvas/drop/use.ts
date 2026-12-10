@@ -39,7 +39,8 @@ function componentDropPlacement(componentId: string, cx: number, cy: number, edi
 export function useCanvasDrop(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
-  onActivate?: () => void
+  onActivate?: () => void,
+  onFileError?: (name: string, error: unknown) => void
 ) {
   const isDraggingOver = ref(false)
 
@@ -82,7 +83,8 @@ export function useCanvasDrop(
     const files = filterCanvasFiles(e.dataTransfer?.files ?? null)
     if (!files.length) return
     void editor.placeFiles(files, point.x, point.y).catch((error: unknown) => {
-      console.error('Failed to place dropped files', error)
+      if (onFileError) onFileError(files.map((file) => file.name).join(', '), error)
+      else console.error('Failed to place dropped files', error)
     })
   })
 

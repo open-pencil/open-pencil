@@ -4,6 +4,12 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
+import {
+  assertPlacementDestination,
+  PlacementDestinationError,
+  showsPlacementDestination,
+  type PlacementDestination
+} from '#core/editor/clipboard/paste/destination'
 import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
@@ -212,7 +218,7 @@ export function createSpecActions(ctx: EditorContext) {
    * named `name`, as one undo step, and selects it: what dropping a Markdown file does.
    */
   async function placeSpecMarkdown(
-    parentId: string,
+    parent: string | PlacementDestination,
     position: Vector,
     markdown: string,
     name?: string
@@ -220,29 +226,61 @@ export function createSpecActions(ctx: EditorContext) {
     // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
     // joins its step.
     const graph = ctx.graph
+    const destination = typeof parent === 'string' ? undefined : parent
+    const parentId = typeof parent === 'string' ? parent : parent.parentId
     assertSpecMarkdownLength(markdown)
     const blocks = await parseSpecBlocks(markdown)
     assertStillEditable(graph)
-    const spec = await recordEditAsync(
-      ctx,
-      { label: 'Place spec', selection: 'restore' },
-      async () => {
-        // The frame it was placed in may have been deleted while Comark read the Markdown.
-        if (!graph.getNode(parentId)) throw new Error('The layer the spec was placed in is gone')
-        const created = createSpecNode(graph, parentId, {
-          x: Math.round(position.x),
-          y: Math.round(position.y),
-          ...(name ? { name } : {})
-        })
-        await queueSpecBlocks(graph, created.id, blocks)
-        assertStillEditable(graph)
-        ctx.runLayoutForNode(created.id)
-        ctx.setSelectedIds(new Set([created.id]))
-        return created
-      }
+    if (destination) assertPlacementDestination(ctx, destination)
+    // The frame may have been deleted while Comark read the Markdown.
+    if (!graph.getNode(parentId)) throw new PlacementDestinationError()
+    const pageId = destination?.pageId ?? ctx.state.currentPageId
+    const previousSelection = new Set(
+      destination && !showsPlacementDestination(ctx, destination)
+        ? destination.selection
+        : ctx.state.selectedIds
     )
-    ctx.requestRender()
-    return spec
+    // Blocks can await fonts. Record and roll back only this subtree so a frame moved in the
+    // meantime keeps its new location and the move keeps its own undo step.
+    const close = ctx.undo.openEdit()
+    let spec: SceneNode | undefined
+    let placed = false
+    try {
+      spec = createSpecNode(graph, parentId, {
+        x: Math.round(position.x),
+        y: Math.round(position.y),
+        ...(name ? { name } : {})
+      })
+      await queueSpecBlocks(graph, spec.id, blocks)
+      assertStillEditable(graph)
+      if (destination) assertPlacementDestination(ctx, destination)
+      if (graph.getNode(spec.id)?.parentId !== parentId) throw new PlacementDestinationError()
+      ctx.runLayoutForNode(spec.id)
+      pushCreatedSubtreesUndo(
+        ctx,
+        'Place spec',
+        [spec.id],
+        previousSelection,
+        destination?.rootId,
+        {
+          ownStep: true,
+          pageId
+        }
+      )
+      placed = true
+      if (!destination || showsPlacementDestination(ctx, destination)) {
+        ctx.setSelectedIds(new Set([spec.id]))
+      }
+      ctx.requestRender()
+      return spec
+    } finally {
+      try {
+        if (!placed && spec) graph.deleteNode(spec.id)
+      } finally {
+        close()
+        if (!placed) ctx.undo.discardEdit()
+      }
+    }
   }
 
   return { createSpec, setSpecMarkdown, placeSpecMarkdown }

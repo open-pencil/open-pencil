@@ -3,21 +3,20 @@ import { useFileDialog } from '@vueuse/core'
 import type { Editor } from '@open-pencil/core'
 import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { errorMessage } from '@open-pencil/std/errors'
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
-import { notificationMessages } from '@/app/i18n/notifications'
 import {
   DOM_DOCUMENT_EXTENSIONS,
   isDOMDocumentFile,
   isMarkdownFile,
   MARKDOWN_EXTENSIONS
 } from '@/app/shell/menu/files'
-import { toast } from '@/app/shell/ui'
 import { showsDocument } from '@/app/tabs'
+
+import { reportPlacementFailure } from './notify'
 
 /** The space between specs placed together from several Markdown files. */
 const PLACED_SPEC_GAP = 40
@@ -32,44 +31,39 @@ export async function placeFiles(
   files: readonly File[],
   point: Vector
 ): Promise<void> {
+  const pages = files.filter((file) => isDOMDocumentFile(file.name))
+  const specs = files.filter((file) => isMarkdownFile(file.name))
+  const htmlDestination = pages.length > 0 ? editor.capturePlacementDestination() : undefined
+  const specDestination =
+    specs.length > 0 ? editor.capturePlacementDestination(editor.state.currentPageId) : undefined
   const shown = filterCanvasFiles(files)
   if (shown.length > 0) {
     await editor.placeFiles(shown, point.x, point.y).catch((error: unknown) => {
-      reportFailure(shown.map((file) => file.name).join(', '), error)
+      reportPlacementFailure(shown.map((file) => file.name).join(', '), error)
     })
   }
   // Each page on its own, so one that cannot be read is reported and the rest still land.
-  for (const page of files.filter((file) => isDOMDocumentFile(file.name))) {
+  for (const page of pages) {
     try {
-      await pasteHTMLAsLayers(editor, await page.text(), point)
+      await pasteHTMLAsLayers(editor, await page.text(), point, { destination: htmlDestination })
     } catch (error) {
-      reportFailure(page.name, error)
+      reportPlacementFailure(page.name, error)
     }
   }
   // Markdown becomes a spec named after its file, the first with its top-left at the point and
   // each next one to the right of the last, so they don't cover each other.
   let x = point.x
-  for (const file of files.filter((candidate) => isMarkdownFile(candidate.name))) {
+  if (!specDestination) return
+  for (const file of specs) {
     try {
       const name = file.name.replace(/\.(md|markdown)$/i, '')
       const at = { x, y: point.y }
-      const spec = await editor.placeSpecMarkdown(
-        editor.state.currentPageId,
-        at,
-        await file.text(),
-        name
-      )
+      const spec = await editor.placeSpecMarkdown(specDestination, at, await file.text(), name)
       x += spec.width + PLACED_SPEC_GAP
     } catch (error) {
-      reportFailure(file.name, error)
+      reportPlacementFailure(file.name, error)
     }
   }
-}
-
-function reportFailure(name: string, error: unknown): void {
-  console.error(`Failed to place ${name}:`, error)
-  const detail = errorMessage(error)
-  toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
 }
 
 /** What File → Place… offers: the images and SVG the canvas places, HTML pages, and Markdown. */

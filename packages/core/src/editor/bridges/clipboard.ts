@@ -37,6 +37,7 @@ export function createClipboardBridge(
     prepareCopy: (options?: CopyOptions) =>
       clipboard.prepareCopy(selection.getSelectedNodes(), options),
     pasteSnapshot: clipboard.pasteSnapshot,
+    capturePlacementDestination: clipboard.capturePlacementDestination,
     pasteFromHTML: clipboard.pasteFromHTML,
     deleteSelected: () => {
       const ids = selectedSlides()

@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "La ubicación de destino de los archivos ya no existe.",
   "chatInitializationFailed": "No se pudo iniciar el chat: {error}",
   "linkCopied": "Enlace copiado al portapapeles.",
   "clipboardMissingDesignData": "El portapapeles no contiene datos de diseño.",
