@@ -12,13 +12,20 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { difference, readWithCrate } from './crate'
 
-/** Each page's layers in depth-first order, with the values their bindings give them by key. */
+/**
+ * Each page's layers in depth-first order, with the values their bindings give them by key, and
+ * for a layer that binds a size, the width and height its record holds once they are applied.
+ */
 export const crateBindingsSchema = v.object({
   pages: v.array(
     v.object({
       id: v.string(),
       layers: v.array(
-        v.object({ name: v.nullable(v.string()), values: v.record(v.string(), v.unknown()) })
+        v.object({
+          name: v.nullable(v.string()),
+          values: v.record(v.string(), v.unknown()),
+          applied: v.record(v.string(), v.unknown())
+        })
       )
     })
   )
@@ -155,6 +162,9 @@ export function bindingDifferences(
       for (const [key, value] of Object.entries(theirs.values))
         if (!isEqual(layer.after[key], value))
           differences.push(difference(`${layer.name} ${key}`, layer.after[key], value))
+      for (const [key, value] of Object.entries(theirs.applied))
+        if (!isEqual(layer.after[key], value))
+          differences.push(difference(`${layer.name} record ${key}`, layer.after[key], value))
       for (const key of Object.keys(layer.after))
         if (!isEqual(layer.before[key], layer.after[key]) && !(key in theirs.values))
           differences.push(`${layer.name} ${key}: the reader changes it, the crate does not`)

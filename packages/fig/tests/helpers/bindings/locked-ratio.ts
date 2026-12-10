@@ -150,6 +150,18 @@ export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
     ...documentRecords({ 5: [20, 20] }),
     boundRectangle(undefined, TWO_TO_ONE, { HEIGHT: 5 })
   ],
+  'a bound height on a layer with no saved size and no locked ratio': [
+    ...documentRecords({ 5: [20, 20] }),
+    boundRectangle(undefined, undefined, { HEIGHT: 5 })
+  ],
+  'a bound width on a layer with no saved size and no locked ratio': [
+    ...documentRecords({ 5: [20, 20] }),
+    boundRectangle(undefined, undefined, { WIDTH: 5 })
+  ],
+  'a bound height equal to the side a layer with no saved size counts as': [
+    ...documentRecords({ 5: [100, 100] }),
+    boundRectangle(undefined, TWO_TO_ONE, { HEIGHT: 5 })
+  ],
   'a bound height equal to the saved one': [
     ...documentRecords({ 5: [20, 20] }),
     boundRectangle({ x: 50, y: 20 }, TWO_TO_ONE, { HEIGHT: 5 })
