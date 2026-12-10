@@ -18,7 +18,7 @@ import { locale } from '@open-pencil/vue/i18n'
 import { browserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
 import {
   clearDownloadedFontCache as clearTauriDownloadedFontCache,
-  createTauriDownloadedFontCache,
+  createTauriWebFontStore,
   downloadedFontCacheSummary as tauriDownloadedFontCacheSummary
 } from '@/app/editor/fonts/cache'
 import {
@@ -67,7 +67,7 @@ let tauriFontCacheConfigured = false
 function configureTauriFontCache() {
   if (tauriFontCacheConfigured || !isTauri()) return
   tauriFontCacheConfigured = true
-  fontManager.setDownloadedFontCache(createTauriDownloadedFontCache())
+  fontManager.setWebFontStore(createTauriWebFontStore())
   fontManager.setWebFontFetch(tauriFetch)
   fontManager.setHostFontLoader(loadSystemFont)
   fontManager.setHostPostScriptLookup(findSystemPostScriptFace)

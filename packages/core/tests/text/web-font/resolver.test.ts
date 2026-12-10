@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { fakeGoogleFonts, type GoogleFontFile } from '#core-tests/helpers/google-fonts'
 
-import { isVariableFont, isWOFF2, WebFontResolver } from '@open-pencil/core/text'
+import { isVariableFont, isWOFF2, WebFontResolver, type WebFontStore } from '@open-pencil/core/text'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 const FONT_URL = 'https://fonts.gstatic.com/s/test/faces.woff2'
@@ -102,6 +102,23 @@ async function fontsourceResolver(family: string) {
     return new Response(null, { status: 404 })
   })
   return { resolver, downloads }
+}
+
+/** A store held in memory, as the desktop app holds one on disk between sessions. */
+function memoryStore(): WebFontStore & { files: Map<string, ArrayBuffer> } {
+  const metadata = new Map<string, unknown>()
+  const files = new Map<string, ArrayBuffer>()
+  return {
+    files,
+    readMetadata: async (key) => metadata.get(key) ?? null,
+    writeMetadata: async (key, value) => {
+      metadata.set(key, structuredClone(value))
+    },
+    readFile: async (url) => files.get(url) ?? null,
+    writeFile: async (url, data) => {
+      files.set(url, data)
+    }
+  }
 }
 
 describe('web fonts', () => {
@@ -222,5 +239,28 @@ describe('web fonts', () => {
         'https://fonts.gstatic.com/s/offsans/v1/latin.woff2'
       )
     ).toBe(false)
+  })
+
+  test('loads a stored face again without the network, whatever text it draws', async () => {
+    const family = 'Web Font Test Stored'
+    const store = memoryStore()
+    const first = await googleResolver([{ family, axes: [] }], [], SPLIT_FILES)
+    first.resolver.setStore(store)
+    await first.resolver.fetchFont([family], 'Regular', 'Hello')
+    await Promise.resolve()
+
+    const offline = new WebFontResolver()
+    offline.setEnabled({ google: true })
+    offline.setStore(store)
+    const requests: string[] = []
+    offline.setRemoteFetch(async (input) => {
+      requests.push(String(input))
+      throw new TypeError('offline')
+    })
+
+    const font = await offline.fetchFont([family], 'Regular', 'Other words')
+    expect(font?.buffers).toHaveLength(1)
+    expect(requests).toEqual([])
+    expect([...store.files.keys()]).toEqual(['https://fonts.gstatic.com/s/test/latin.woff2'])
   })
 })

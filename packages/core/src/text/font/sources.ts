@@ -12,16 +12,27 @@ export interface FontInfo {
 export type LocalFontAccessState = 'unsupported' | 'prompt' | 'granted' | 'denied'
 export type FontFamilySource = 'local' | 'bundled' | 'fallback' | WebFontProviderId
 /** Where a loaded face came from; `stand-in` is an open font drawn in a missing family's place. */
-export type FontLoadedSource = FontFamilySource | 'cache' | 'registered' | 'stand-in'
+export type FontLoadedSource = FontFamilySource | 'registered' | 'stand-in'
 
 export interface FontFamilyOption {
   family: string
   source: FontFamilySource
 }
 
-export interface DownloadedFontCache {
-  read(family: string, style: string, characters?: string): Promise<ArrayBuffer | null>
-  write(family: string, style: string, data: ArrayBuffer, characters?: string): Promise<void>
+/**
+ * Keeps what font providers send between sessions, so a face downloads once whatever text it
+ * draws. Each method may fail; a failure only costs another download.
+ */
+export interface WebFontStore {
+  /**
+   * The providers' catalogues and the files each face resolves to, kept for unifont, which
+   * dates its own entries and fetches again a week after.
+   */
+  readMetadata(key: string): Promise<unknown>
+  writeMetadata(key: string, value: unknown): Promise<void>
+  /** A font file by the URL it came from: providers version their URLs, so it never changes. */
+  readFile(url: string): Promise<ArrayBuffer | null>
+  writeFile(url: string, data: ArrayBuffer): Promise<void>
 }
 
 export type HostFontLoader = (family: string, style: string) => Promise<ArrayBuffer | null>

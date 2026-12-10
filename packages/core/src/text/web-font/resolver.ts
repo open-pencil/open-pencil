@@ -13,13 +13,14 @@ import {
   KANA_CHARACTER
 } from '#core/text/fallbacks'
 import { standardFace, type FamilyFace } from '#core/text/font/faces'
-import { sfntFont } from '#core/text/font/woff2'
+import type { WebFontStore } from '#core/text/font/sources'
 import {
   createProviderUnifont,
   isRemoteFontSource,
   type WebFontResolveOptions,
   type WebUnifont
 } from '#core/text/web-font/providers'
+import { storedFontFile } from '#core/text/web-font/store'
 
 export const WEB_FONT_PROVIDER_IDS = ['google', 'fontsource', 'bunny', 'fontshare'] as const
 export type WebFontProviderId = (typeof WEB_FONT_PROVIDER_IDS)[number]
@@ -276,6 +277,7 @@ export class WebFontResolver {
   private failedFonts = new Set<string>()
   private fontPromises = new Map<string, Promise<ArrayBuffer[]>>()
   private remoteFetch: WebFontFetch | null = null
+  private store: WebFontStore | null = null
   private fetchProxyQueue: Promise<void> = Promise.resolve()
 
   setEnabled(settings: Partial<Record<WebFontProviderId, boolean>>): void {
@@ -286,6 +288,16 @@ export class WebFontResolver {
 
   setRemoteFetch(fetcher: WebFontFetch | null): void {
     this.remoteFetch = fetcher
+    this.forgetProviders()
+  }
+
+  /** Keeps provider metadata and font files between sessions; null keeps them in memory only. */
+  setStore(store: WebFontStore | null): void {
+    this.store = store
+    this.forgetProviders()
+  }
+
+  private forgetProviders(): void {
     this.unifontPromises.clear()
     this.familiesPromises.clear()
     this.familiesCache.clear()
@@ -470,7 +482,7 @@ export class WebFontResolver {
   private async unifont(provider: WebFontProviderId, signal?: AbortSignal): Promise<WebUnifont> {
     let promise = this.unifontPromises.get(provider)
     if (!promise) {
-      promise = this.withFetchProxy(() => createProviderUnifont(provider))
+      promise = this.withFetchProxy(() => createProviderUnifont(provider, this.store))
       this.unifontPromises.set(provider, promise)
     }
     return waitForFontOperation(promise, signal)
@@ -574,11 +586,10 @@ export class WebFontResolver {
           ...(cut ? resolvedRemoteFaces(cut, cutCharacters) : [])
         ]
       }
+      const download = (url: string, init?: RequestInit) =>
+        this.fetchRemote(url, { ...init, signal })
       const buffers = await Promise.all(
-        faces.map(async ({ source, init }) => {
-          const response = await this.fetchRemote(source.url, { ...init, signal })
-          return response.ok ? sfntFont(await response.arrayBuffer()) : null
-        })
+        faces.map(({ source, init }) => storedFontFile(this.store, source.url, init, download))
       )
       return buffers.filter(isArrayBuffer)
     } catch (error) {

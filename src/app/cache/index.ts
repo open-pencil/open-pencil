@@ -1,10 +1,13 @@
-import { BaseDirectory, readFile, mkdir, writeFile, remove } from '@tauri-apps/plugin-fs'
+import { BaseDirectory, readFile, mkdir, writeFile, remove, rename } from '@tauri-apps/plugin-fs'
 import { dirname } from 'pathe'
 import * as v from 'valibot'
 
+import { randomHex } from '@open-pencil/std/random'
+
 import { isTauri } from '@/app/tauri/env'
 
-const APP_CACHE_DIR = 'cache/v1'
+/** The app's cache folder under AppLocalData on desktop. */
+export const APP_CACHE_DIR = 'cache/v1'
 const STORAGE_PREFIX = 'open-pencil:cache:v1:'
 
 const textEncoder = new TextEncoder()
@@ -20,6 +23,18 @@ function cachePath(key: string) {
 
 function cacheDirectoryPath(key: string) {
   return dirname(cachePath(key))
+}
+
+/** Writes through a temporary file, so a reader never meets one cut short by a crash. */
+async function writeCacheFile(key: string, data: Uint8Array): Promise<void> {
+  const options = { baseDir: BaseDirectory.AppLocalData }
+  await mkdir(cacheDirectoryPath(key), { ...options, recursive: true })
+  const temporary = `${cachePath(key)}.${randomHex(8)}.tmp`
+  await writeFile(temporary, data, options)
+  await rename(temporary, cachePath(key), {
+    oldPathBaseDir: BaseDirectory.AppLocalData,
+    newPathBaseDir: BaseDirectory.AppLocalData
+  })
 }
 
 function storageKey(key: string) {
@@ -51,10 +66,7 @@ export async function readCacheText(key: string): Promise<string | null> {
 
 export async function writeCacheText(key: string, value: string): Promise<void> {
   if (isTauri()) {
-    await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-    await writeFile(cachePath(key), textEncoder.encode(value), {
-      baseDir: BaseDirectory.AppLocalData
-    })
+    await writeCacheFile(key, textEncoder.encode(value))
     return
   }
 
@@ -90,8 +102,7 @@ export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
 export async function writeCacheBytes(key: string, value: ArrayBuffer): Promise<void> {
   if (!isTauri()) return
 
-  await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-  await writeFile(cachePath(key), new Uint8Array(value), { baseDir: BaseDirectory.AppLocalData })
+  await writeCacheFile(key, new Uint8Array(value))
 }
 
 export async function removeCachePrefix(prefix: string): Promise<void> {

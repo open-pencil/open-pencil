@@ -70,6 +70,14 @@
       "identifier": "fs:allow-read-file",
       "allow": [{ "path": "$APPLOCALDATA/cache/**" }]
     },
+    {
+      "identifier": "fs:allow-read-dir",
+      "allow": [{ "path": "$APPLOCALDATA/cache" }, { "path": "$APPLOCALDATA/cache/**" }]
+    },
+    {
+      "identifier": "fs:allow-stat",
+      "allow": [{ "path": "$APPLOCALDATA/cache/**" }]
+    },
     "fs:allow-stat",
     "fs:allow-lstat",
     {

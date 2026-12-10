@@ -1,62 +1,71 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { clearDownloadedFontCache, downloadedFontCacheSummary } from '@/app/editor/fonts/cache'
+import {
+  clearDownloadedFontCache,
+  createTauriWebFontStore,
+  downloadedFontCacheSummary
+} from '@/app/editor/fonts/cache'
 
-import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
+import { mockAppLocalData } from '#tests/helpers/tauri/fs'
+import { clearTauriMocks } from '#tests/helpers/tauri/mocks'
 
-const encoder = new TextEncoder()
+const URL_A = 'https://fonts.gstatic.com/s/roboto/v51/a.woff2'
+const URL_B = 'https://fonts.gstatic.com/s/roboto/v51/b.woff2'
 
 afterEach(async () => {
   await clearTauriMocks()
 })
 
-describe('Tauri downloaded font cache helpers', () => {
-  test('summarizes manifest entries through mocked plugin-fs IPC', async () => {
-    await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('plugin:fs|read_file')
-      expect(args).toMatchObject({ path: 'cache/v1/font-cache/v1/manifest' })
-      return [
-        ...encoder.encode(
-          JSON.stringify({
-            updatedAt: 300,
-            value: {
-              version: 1,
-              entries: {
-                one: {
-                  family: 'Noto Sans SC',
-                  style: 'Regular',
-                  file: 'one.ttf',
-                  byteLength: 10,
-                  sha256: 'a',
-                  updatedAt: 100
-                },
-                two: {
-                  family: 'Noto Naskh Arabic',
-                  style: 'Regular',
-                  file: 'two.ttf',
-                  byteLength: 25,
-                  sha256: 'b',
-                  updatedAt: 250
-                }
-              }
-            }
-          })
-        )
-      ]
-    })
+function bytes(...values: number[]) {
+  return Uint8Array.from(values).buffer
+}
 
-    await expect(downloadedFontCacheSummary()).resolves.toEqual({
-      count: 2,
-      byteLength: 35,
-      updatedAt: 250
-    })
+describe('desktop web font store', () => {
+  test('keeps font files by the URL they came from', async () => {
+    await mockAppLocalData()
+    const store = createTauriWebFontStore()
+
+    await store.writeFile(URL_A, bytes(1, 2, 3))
+
+    const stored = await store.readFile(URL_A)
+    expect(stored && [...new Uint8Array(stored)]).toEqual([1, 2, 3])
+    await expect(store.readFile(URL_B)).resolves.toBeNull()
   })
 
-  test('returns an empty summary when manifest is missing', async () => {
-    await mockTauriIPC((cmd) => {
-      expect(cmd).toBe('plugin:fs|read_file')
-      throw new Error('missing')
-    })
+  test('keeps provider metadata by key', async () => {
+    await mockAppLocalData()
+    const store = createTauriWebFontStore()
+    const entry = { expires: 10, version: '1', data: { families: ['Roboto'] } }
+
+    await store.writeMetadata('google:meta.json', entry)
+
+    await expect(store.readMetadata('google:meta.json')).resolves.toEqual(entry)
+    await expect(store.readMetadata('fontsource:meta.json')).resolves.toBeNull()
+  })
+
+  test('leaves no partial file behind a write', async () => {
+    const files = await mockAppLocalData()
+    const store = createTauriWebFontStore()
+
+    await store.writeFile(URL_A, bytes(1))
+
+    expect([...files.keys()].some((path) => path.endsWith('.tmp'))).toBe(false)
+  })
+
+  test('summarizes the stored font files', async () => {
+    await mockAppLocalData()
+    const store = createTauriWebFontStore()
+    await store.writeFile(URL_A, bytes(1, 2))
+    await store.writeFile(URL_B, bytes(3, 4, 5))
+    await store.writeMetadata('google:meta.json', { data: {} })
+
+    const summary = await downloadedFontCacheSummary()
+    expect(summary).toMatchObject({ count: 2, byteLength: 5 })
+    expect(summary.updatedAt).not.toBeNull()
+  })
+
+  test('summarizes an empty store', async () => {
+    await mockAppLocalData()
 
     await expect(downloadedFontCacheSummary()).resolves.toEqual({
       count: 0,
@@ -65,24 +74,16 @@ describe('Tauri downloaded font cache helpers', () => {
     })
   })
 
-  test('clears the cache directory through mocked plugin-fs IPC', async () => {
-    const calls: Array<{ cmd: string; args: unknown }> = []
-    await mockTauriIPC((cmd, args) => {
-      calls.push({ cmd, args })
-      return null
+  test('clearing drops stored files, metadata, and older stores', async () => {
+    const files = await mockAppLocalData({
+      'cache/v1/font-cache/v1/files/old.ttf': new Uint8Array([9])
     })
+    const store = createTauriWebFontStore()
+    await store.writeFile(URL_A, bytes(1))
+    await store.writeMetadata('google:meta.json', { data: {} })
 
     await clearDownloadedFontCache()
 
-    const { BaseDirectory } = await import('@tauri-apps/plugin-fs')
-    expect(calls).toEqual([
-      {
-        cmd: 'plugin:fs|remove',
-        args: {
-          path: 'cache/v1/font-cache/v1',
-          options: { baseDir: BaseDirectory.AppLocalData, recursive: true }
-        }
-      }
-    ])
+    expect(files.size).toBe(0)
   })
 })

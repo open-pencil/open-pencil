@@ -115,5 +115,12 @@
   "storage": "Armazenamento",
   "cloud": "Nuvem",
   "mobilePanelNavigation": "Navegação de painéis no celular",
-  "notifications": "Notificações"
+  "notifications": "Notificações",
+  "cache": "Cache",
+  "cacheDescription": "Fontes baixadas e prévias geradas guardadas neste computador. Limpar é seguro: elas são baixadas ou geradas de novo quando necessário.",
+  "cacheFonts": "Fontes baixadas",
+  "cachePreviews": "Prévias de arquivos recentes",
+  "cacheOther": "Outros",
+  "clearCache": "Limpar cache",
+  "cacheClearFailed": "Não foi possível limpar o cache."
 }

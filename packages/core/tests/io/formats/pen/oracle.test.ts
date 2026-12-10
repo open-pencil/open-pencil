@@ -94,12 +94,10 @@ const readProbes = once(async (): Promise<SceneGraph> => {
   fontManager.setOnlineFontProviders(
     Object.fromEntries(WEB_FONT_PROVIDER_IDS.map((id) => [id, false]))
   )
-  fontManager.setDownloadedFontCache({
-    async read(family, style) {
-      const file = Bun.file(join(ORACLES, 'fonts', `${family}--${style}.font`))
-      return (await file.exists()) ? file.arrayBuffer() : null
-    },
-    write: () => Promise.resolve()
+  // The recorded faces stand in for installed fonts.
+  fontManager.setHostFontLoader(async (family, style) => {
+    const file = Bun.file(join(ORACLES, 'fonts', `${family}--${style}.font`))
+    return (await file.exists()) ? file.arrayBuffer() : null
   })
   const { graph } = await new IORegistry([penFormat]).readDocument(
     {
@@ -118,7 +116,7 @@ const readProbes = once(async (): Promise<SceneGraph> => {
 })
 
 afterAll(() => {
-  fontManager.setDownloadedFontCache(null)
+  fontManager.setHostFontLoader(null)
   fontManager.setOnlineFontProviders(
     Object.fromEntries(WEB_FONT_PROVIDER_IDS.map((id) => [id, enabledProviders.includes(id)]))
   )

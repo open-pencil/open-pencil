@@ -4,9 +4,11 @@ import {
   type GoogleFamilyOptions,
   type RemoteFontSource,
   type ResolveFontOptions,
-  type Unifont
+  type Unifont,
+  type UnifontOptions
 } from 'unifont'
 
+import type { WebFontStore } from '#core/text/font/sources'
 import type { WebFontProviderId } from '#core/text/web-font/resolver'
 
 export type WebFontProvider =
@@ -34,10 +36,24 @@ export const providerFactories = {
   fontshare: (): WebFontProviders => [providers.fontshare()]
 } satisfies Record<WebFontProviderId, () => WebFontProviders>
 
-export async function createProviderUnifont(provider: WebFontProviderId): Promise<WebUnifont> {
+function unifontStorage(store: WebFontStore): NonNullable<UnifontOptions['storage']> {
+  return {
+    getItem: (key) => store.readMetadata(key),
+    setItem: (key, value) => store.writeMetadata(key, value)
+  }
+}
+
+export async function createProviderUnifont(
+  provider: WebFontProviderId,
+  store: WebFontStore | null = null
+): Promise<WebUnifont> {
   // In a page unifont sends provider requests to its hosted proxy; ours go through the host's
   // fetch, which reaches the providers itself.
-  return createUnifont(providerFactories[provider](), { throwOnError: false, apiBase: false })
+  return createUnifont(providerFactories[provider](), {
+    throwOnError: false,
+    apiBase: false,
+    ...(store ? { storage: unifontStorage(store) } : {})
+  })
 }
 
 export function isRemoteFontSource(

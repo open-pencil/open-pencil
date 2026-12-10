@@ -115,5 +115,12 @@
   "modelNameHint": "Un nombre que puedas reconocer en el selector de modelos.",
   "modelIDHint": "Usa el identificador exacto del modelo que proporciona tu proveedor.",
   "baseURLHint": "Introduce el endpoint de la API, incluida cualquier ruta necesaria.",
-  "designToolsRequired": "El modelo de diseño debe admitir herramientas. Elige un modelo compatible o activa las herramientas en los ajustes avanzados."
+  "designToolsRequired": "El modelo de diseño debe admitir herramientas. Elige un modelo compatible o activa las herramientas en los ajustes avanzados.",
+  "cache": "Caché",
+  "cacheDescription": "Fuentes descargadas y vistas previas generadas que se guardan en este equipo. Borrarlas es seguro: se descargan o se regeneran cuando hacen falta.",
+  "cacheFonts": "Fuentes descargadas",
+  "cachePreviews": "Vistas previas de archivos recientes",
+  "cacheOther": "Otros",
+  "clearCache": "Borrar caché",
+  "cacheClearFailed": "No se pudo borrar la caché."
 }
