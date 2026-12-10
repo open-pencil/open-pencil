@@ -107,6 +107,20 @@ fn is_fixed(parent: Option<&NodeChange>, record: &NodeChange, axis: Axis) -> boo
     !(hugs(record, axis) && in_auto_layout)
 }
 
+const UNSIZED_LAYER_SIDE: f64 = 100.0;
+
+fn saved_side(record: &NodeChange, field: Field) -> f64 {
+    let Some(size) = record.size() else {
+        return UNSIZED_LAYER_SIDE;
+    };
+    let side = if field == Field::Width {
+        size.x
+    } else {
+        size.y
+    };
+    if side.is_finite() { side } else { 0.0 }
+}
+
 fn other_size(field: Field) -> Option<(Field, Axis)> {
     match field {
         Field::Width => Some((Field::Height, Axis::Vertical)),
@@ -126,13 +140,7 @@ impl Context<'_> {
         let layer = self.layer(occurrence);
         let record = &layer.record;
         let ratio = enforced_ratio(record)?;
-        let size = record.size()?;
-        let current = if field == Field::Width {
-            size.x
-        } else {
-            size.y
-        };
-        if current == value {
+        if saved_side(record, field) == value {
             return None;
         }
         let follower_bound = layer

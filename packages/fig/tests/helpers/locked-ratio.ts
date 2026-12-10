@@ -47,7 +47,7 @@ export function bindings(
 }
 
 export function boundRectangle(
-  size: Vector,
+  size: Vector | undefined,
   ratio: NodeChange['targetAspectRatio'],
   fields: Partial<Record<SizeField, number>>
 ): NodeChange {
@@ -145,6 +145,10 @@ export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
   'two bound sizes': [
     ...documentRecords({ 5: [70, 70], 6: [30, 30] }),
     boundRectangle({ x: 20, y: 20 }, TWO_TO_ONE, { WIDTH: 5, HEIGHT: 6 })
+  ],
+  'a bound height on a layer with no saved size': [
+    ...documentRecords({ 5: [20, 20] }),
+    boundRectangle(undefined, TWO_TO_ONE, { HEIGHT: 5 })
   ],
   'a bound height equal to the saved one': [
     ...documentRecords({ 5: [20, 20] }),
