@@ -54,7 +54,9 @@ const MODEL_PROVIDER_ADAPTERS = {
         name: 'minimax',
         apiKey: config.apiKey,
         baseURL: 'https://api.minimax.io/v1',
-        fetch: runtime.fetch
+        fetch: runtime.fetch,
+        // MiniMax streams token counts only on request; compaction and usage records need them.
+        includeUsage: true
       })
       return wrapLanguageModel({
         model: provider(profileModelID(config)),

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { LanguageModel } from 'ai'
+import * as v from 'valibot'
 
 import { AI_PROVIDERS, providerKind } from '@open-pencil/core/constants'
 import type { AIProviderID } from '@open-pencil/core/constants'
@@ -142,6 +143,51 @@ describe('model provider registry', () => {
     expect(result.content).toContainEqual(
       expect.objectContaining({ type: 'reasoning', text: 'checked' })
     )
+  })
+
+  test('reports token usage for streamed MiniMax replies', async () => {
+    // MiniMax, like the Chat Completions API, sends a usage chunk only when the request asks.
+    const UsageRequest = v.object({ stream_options: v.object({ include_usage: v.literal(true) }) })
+    const fetchSpy: FetchFunction = async (_input, init) => {
+      const asksForUsage = v.safeParse(
+        v.pipe(v.string(), v.parseJson(), UsageRequest),
+        String(init?.body)
+      ).success
+      const chunks = [
+        { choices: [{ index: 0, delta: { role: 'assistant', content: 'done' } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        ...(asksForUsage
+          ? [{ choices: [], usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 } }]
+          : [])
+      ]
+      const events = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('')
+      return new Response(`${events}data: [DONE]\n\n`, {
+        headers: { 'content-type': 'text/event-stream' }
+      })
+    }
+    const model = languageModelInstance(
+      modelProviderAdapter('minimax').create(
+        {
+          providerID: 'minimax',
+          apiKey: 'test-key',
+          modelID: 'MiniMax-M4',
+          customModelID: '',
+          customBaseURL: '',
+          customAPIType: 'completions'
+        },
+        { fetch: fetchSpy }
+      )
+    )
+
+    const { stream } = await model.doStream({
+      prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
+    })
+    let finish: unknown
+    for await (const part of stream) if (part.type === 'finish') finish = part
+
+    expect(finish).toMatchObject({
+      usage: { inputTokens: { total: 8 }, outputTokens: { total: 3 } }
+    })
   })
 
   test.each(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3', 'MiniMax-M2.7'])(
