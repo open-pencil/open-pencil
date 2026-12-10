@@ -323,11 +323,9 @@ function materializeReaderInto(
     for (const [occurrence, node] of nodes) {
       if (occurrence.derivedSize) {
         savedSizeNodes.add(node.id)
-        if (occurrence.derivedPlacement) {
-          savedPlacements.add(node.id)
-        }
         derivedSizes.set(node.id, { width: node.width, height: node.height })
       }
+      if (occurrence.derivedPlacement) savedPlacements.add(node.id)
       if (occurrence.layoutScale !== undefined) layoutScales.set(node.id, occurrence.layoutScale)
     }
   }
