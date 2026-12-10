@@ -212,8 +212,11 @@ test('a shadowed pattern exports the same after the canvas drew it', () => {
   const fresh = exportPattern()
   renderer.invalidateAllPictures()
   const surface = expectDefined(ck.MakeSurface(SIZE * 2, SIZE), 'surface')
-  renderer.renderSceneToCanvas(surface.getCanvas(), graph, pageId)
-  surface.delete()
+  try {
+    renderer.renderSceneToCanvas(surface.getCanvas(), graph, pageId)
+  } finally {
+    surface.dispose()
+  }
 
   expect(exportPattern()).toEqual(fresh)
 })
