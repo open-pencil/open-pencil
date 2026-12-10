@@ -51,6 +51,7 @@ export function renderSceneToCanvas(
     SkiaRenderer,
     | 'worldViewport'
     | 'viewportImageRendering'
+    | 'layoutGrids'
     | 'renderNode'
     | 'nodePaths'
     | 'editingTextId'
@@ -66,9 +67,12 @@ export function renderSceneToCanvas(
   r.nodePaths.releaseUncached()
   const prevViewport = r.worldViewport
   const previewMode = r.viewportImageRendering
+  const layoutGrids = r.layoutGrids
   const colorSpace = r.documentColorSpace
   r.useDocumentColorSpace(graph.documentColorSpace)
   r.viewportImageRendering = false
+  // The document alone, as an export draws it: no editing guides.
+  r.layoutGrids = false
   r.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
   try {
     withoutTextEdit(r, () => {
@@ -80,6 +84,7 @@ export function renderSceneToCanvas(
   } finally {
     r.worldViewport = prevViewport
     r.viewportImageRendering = previewMode
+    r.layoutGrids = layoutGrids
     r.useDocumentColorSpace(colorSpace)
   }
 }
@@ -128,7 +133,9 @@ export function renderFromEditorState(
   layer: RenderLayer = 'full',
   interactive = false
 ): void {
-  const presentation = resolveEditorProfile(state).presentation
+  const profile = resolveEditorProfile(state)
+  r.setLayoutGrids(profile.editChrome)
+  const { presentation } = profile
   if (presentation) {
     Object.assign(r, { dpr, viewportWidth, viewportHeight, chromeMotion: undefined })
     drawPresentation(r, graph, presentation())
@@ -151,7 +158,6 @@ export function renderFromEditorState(
   stageSlide(r, state, graph)
   r.navigationPhase = state.navigation.phase
   r.navigationGeneration = state.navigation.generation
-  const profile = resolveEditorProfile(state)
   const { editChrome, live, edits } = profile
   let motion: MotionView | undefined
   if (state.motionPlayhead)

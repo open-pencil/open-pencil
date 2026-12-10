@@ -15,8 +15,27 @@ function nodeWithLayoutGrids(layoutGrids: unknown[]): SceneNode {
 }
 
 describe('layout grid rendering', () => {
-  test('renders Figma plugin column grids', () => {
+  test('draws nothing on a renderer that is not showing an edited canvas', () => {
     const r = createMockRenderer()
+    const canvas = createMockCanvas()
+    const node = nodeWithLayoutGrids([
+      {
+        pattern: 'COLUMNS',
+        visible: true,
+        color: { r: 1, g: 0, b: 0, a: 0.1 },
+        sectionSize: 48,
+        alignment: 'MIN',
+        count: 4
+      }
+    ])
+
+    drawLayoutGrids(r, asCanvas(canvas), node)
+
+    expect(mockCalls(canvas.drawRect)).toHaveLength(0)
+  })
+
+  test('renders Figma plugin column grids', () => {
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
@@ -41,7 +60,7 @@ describe('layout grid rendering', () => {
   // Figma drops a file's guide without an alignment; the raw records the canvas falls back to
   // still hold it, and follow the same rule.
   test('draws no raw guide that the import dropped for lacking an alignment', () => {
-    const r = createMockRenderer()
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       { pattern: 'COLUMNS', visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 }, count: 3 }
@@ -53,7 +72,7 @@ describe('layout grid rendering', () => {
   })
 
   test('renders stretched column grids', () => {
-    const r = createMockRenderer()
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
@@ -78,7 +97,7 @@ describe('layout grid rendering', () => {
   })
 
   test('renders Kiwi row grids', () => {
-    const r = createMockRenderer()
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
@@ -104,7 +123,7 @@ describe('layout grid rendering', () => {
   })
 
   test('skips malformed square grids', () => {
-    const r = createMockRenderer()
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([{ pattern: 'GRID', alignment: 'STRETCH', sectionSize: 0 }])
 
@@ -114,7 +133,7 @@ describe('layout grid rendering', () => {
   })
 
   test('skips hidden grids', () => {
-    const r = createMockRenderer()
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([{ visible: false, sectionSize: 20, count: 2 }])
 
@@ -124,7 +143,7 @@ describe('layout grid rendering', () => {
   })
 
   test('draws a square grid with no more lines than any other guide', () => {
-    const r = createMockRenderer()
+    const r = createMockRenderer({ layoutGrids: true })
     const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       { pattern: 'GRID', visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 }, sectionSize: 0.001 }

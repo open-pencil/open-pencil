@@ -164,6 +164,11 @@ export class SkiaRenderer {
   pageDotGrid: number | null = null
   /** What section titles are coloured from, as the document's profile says. */
   sectionTitles: 'fill' | 'outline' = 'fill'
+  /**
+   * Frames draw their layout grids: a guide for the canvas being edited, set with
+   * {@link setLayoutGrids}, and never part of an export, a thumbnail, or a presentation.
+   */
+  layoutGrids = false
   showRulers = true
   rulerTheme: RulerTheme | null = null
   /** Selection chrome, set from editor state each frame through {@link setSelectionTheme}. */
@@ -473,6 +478,13 @@ export class SkiaRenderer {
 
   invalidateScenePicture(): void {
     RendererState.invalidateScenePicture(this)
+  }
+
+  /** Shows or hides layout grids, redrawing the scene pictures recorded with the other choice. */
+  setLayoutGrids(show: boolean): void {
+    if (this.layoutGrids === show) return
+    this.layoutGrids = show
+    this.invalidateScenePicture()
   }
 
   noteImageFillUser(hash: string, nodeId: string): void {

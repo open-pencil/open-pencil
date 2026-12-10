@@ -175,6 +175,22 @@ describe('thumbnail from cached tiles', () => {
     expect(meanDifference(fromTiles.data, reference)).toBeLessThan(7)
   })
 
+  test('has nothing while its tiles hold a frame’s layout grid', () => {
+    const scene = shownGrid()
+    scene.graph.createNode('FRAME', scene.pageId, {
+      width: 200,
+      height: 200,
+      layoutGrids: [{ pattern: 'GRID', sectionSize: 10, visible: true }]
+    })
+    scene.renderer.setLayoutGrids(true)
+    renderUntilSettled(scene.controller, scene)
+    expect(cachedCover(scene.renderer, scene)).toBeNull()
+
+    scene.renderer.setLayoutGrids(false)
+    renderUntilSettled(scene.controller, scene)
+    expect(cachedCover(scene.renderer, scene)).not.toBeNull()
+  })
+
   test('has nothing for content newer than its tiles or a page not shown', () => {
     const scene = shownGrid()
     renderUntilSettled(scene.controller, scene)

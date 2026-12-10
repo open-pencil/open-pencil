@@ -41,7 +41,7 @@ beforeAll(async () => {
 })
 
 describe('raster export', () => {
-  test('full-resolution rendering disables previews and restores viewport/mode even on failure', () => {
+  test('full-resolution rendering disables previews and layout grids, and restores them even on failure', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
     graph.createNode('RECTANGLE', page.id)
@@ -54,10 +54,12 @@ describe('raster export', () => {
       editingTextId: null,
       invalidateNodePicture: mock(() => undefined),
       viewportImageRendering: true,
+      layoutGrids: true,
       worldViewport: viewport,
       nodePaths: new NodePathCaches(),
       renderNode() {
         expect(this.viewportImageRendering).toBe(false)
+        expect(this.layoutGrids).toBe(false)
         throw new Error('drawing failed')
       }
     }
@@ -65,6 +67,7 @@ describe('raster export', () => {
       'drawing failed'
     )
     expect(renderer.viewportImageRendering).toBe(true)
+    expect(renderer.layoutGrids).toBe(true)
     expect(renderer.worldViewport).toBe(viewport)
   })
 
@@ -84,6 +87,7 @@ describe('raster export', () => {
         invalidated.push(id)
       }),
       viewportImageRendering: false,
+      layoutGrids: false,
       worldViewport: { x: 0, y: 0, w: 1, h: 1 },
       nodePaths: new NodePathCaches(),
       renderNode() {

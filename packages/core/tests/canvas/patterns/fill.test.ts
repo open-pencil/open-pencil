@@ -16,6 +16,7 @@ import {
   solid
 } from '#core-tests/helpers/patterns'
 
+import type { Canvas } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -52,10 +53,31 @@ function outlinedScene(sourceOnOtherPage: boolean) {
 }
 
 function drawPage(graph: SceneGraph, page: string): Uint8Array {
+  return snapshot(page, (canvas) => renderer.renderSceneToCanvas(canvas, graph, page))
+}
+
+/** The page as the canvas being edited draws it, with its frames' layout grids. */
+function drawEditedPage(graph: SceneGraph, page: string): Uint8Array {
+  const viewport = renderer.worldViewport
+  renderer.setLayoutGrids(true)
+  renderer.worldViewport = { x: 0, y: 0, w: SURFACE, h: SURFACE }
+  try {
+    return snapshot(page, (canvas) => {
+      for (const id of graph.getNode(page)?.childIds ?? []) {
+        renderer.renderNode(canvas, graph, id, {})
+      }
+    })
+  } finally {
+    renderer.worldViewport = viewport
+    renderer.setLayoutGrids(false)
+  }
+}
+
+function snapshot(page: string, draw: (canvas: Canvas) => void): Uint8Array {
   renderer.pageId = page
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
-  renderer.renderSceneToCanvas(canvas, graph, page)
+  draw(canvas)
   renderer.surface.flush()
   const image = renderer.surface.makeImageSnapshot()
   try {
@@ -134,6 +156,32 @@ describe('pattern fills', () => {
     const sourcePage = expectDefined(source.parentId, 'source page')
     const tiled = tiledSourceCoverage(graph, sourcePage, source)
     expect(darkPixels(channel(ck, exported(graph, page, target), 0))).toEqual(tiled)
+  })
+
+  test('show a source frame’s layout grid on the edited canvas, but not in its tiles or exports', () => {
+    const { graph, page, source, target } = outlinedScene(true)
+    const sourcePage = expectDefined(source.parentId, 'source page')
+    // Alone on its page, the source moves into the surface the canvas draws.
+    graph.updateNode(source.id, { x: 0, y: 0 })
+    const plainSource = drawEditedPage(graph, sourcePage)
+    const plainTarget = drawEditedPage(graph, page)
+    const clean = exported(graph, page, target)
+    const cleanSource = exported(graph, sourcePage, source)
+    graph.updateNode(source.id, {
+      layoutGrids: [{ pattern: 'GRID', sectionSize: 3, color: RED, visible: true }]
+    })
+    renderer.invalidateAllPictures()
+
+    expect(drawEditedPage(graph, sourcePage)).not.toEqual(plainSource)
+    expect(drawEditedPage(graph, page)).toEqual(plainTarget)
+    renderer.setLayoutGrids(true)
+    try {
+      expect(exported(graph, page, target)).toEqual(clean)
+      expect(exported(graph, sourcePage, source)).toEqual(cleanSource)
+      expect(renderer.layoutGrids).toBe(true)
+    } finally {
+      renderer.setLayoutGrids(false)
+    }
   })
 
   test('draw a source that tiles itself without recursing', () => {

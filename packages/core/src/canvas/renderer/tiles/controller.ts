@@ -81,6 +81,8 @@ export class TiledSceneController {
   private readonly now: () => number
   /** The dot grid the cached tiles were painted with, which a document kind change replaces. */
   private dotGrid: number | null = null
+  /** Whether the cached tiles hold frames' layout grids, which the edit view shows alone. */
+  private layoutGrids = false
   /** The page colour under the cached tiles, which a theme or page background change replaces. */
   private pageColor = ''
   private navigationGeneration = -1
@@ -186,9 +188,14 @@ export class TiledSceneController {
     this.navigationActive = navigating(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
     const pageColor = `${r},${g},${b},${a}`
-    if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
+    if (
+      renderer.pageDotGrid !== this.dotGrid ||
+      renderer.layoutGrids !== this.layoutGrids ||
+      pageColor !== this.pageColor
+    ) {
       this.redrawFromScratch()
       this.dotGrid = renderer.pageDotGrid
+      this.layoutGrids = renderer.layoutGrids
       this.pageColor = pageColor
     }
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)

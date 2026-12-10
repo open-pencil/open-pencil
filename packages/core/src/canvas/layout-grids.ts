@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import { readEffectiveFigmaRawField } from '@open-pencil/fig'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   hasLayoutGridAlignment,
   layoutGridAlignment,
@@ -12,6 +12,7 @@ import {
 } from '@open-pencil/scene-graph/layout'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { isRecordingPatternTile } from './patterns/tiles'
 import type { SkiaRenderer } from './renderer/skia'
 
 type RawLayoutGrid = SceneNode['layoutGrids'][number] & {
@@ -113,9 +114,24 @@ const GRID_CONTAINER_TYPES = new Set([
   'SLIDE'
 ])
 
+/** Whether a layer under `pageId` shows a layout grid. */
+export function pageHasLayoutGrids(graph: SceneGraph, pageId: string): boolean {
+  return graph
+    .flattenTree(pageId)
+    .some(
+      ({ node }) =>
+        GRID_CONTAINER_TYPES.has(node.type) &&
+        rawLayoutGrids(node).some((grid) => gridGeometry(grid) !== null)
+    )
+}
+
+/**
+ * Draws a frame's layout grids on the canvas being edited. A pattern repeats its source's
+ * content, not its guides, so a tile never holds them, on the canvas or in an export.
+ */
 export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
   // Only containers carry grids; every other layer skips the raw field read.
-  if (!GRID_CONTAINER_TYPES.has(node.type)) return
+  if (!r.layoutGrids || !GRID_CONTAINER_TYPES.has(node.type) || isRecordingPatternTile(r)) return
   for (const rawGrid of rawLayoutGrids(node)) {
     const grid = gridGeometry(rawGrid)
     if (!grid) continue

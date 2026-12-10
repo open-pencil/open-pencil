@@ -2,6 +2,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { pageHasLayoutGrids } from '#core/canvas/layout-grids'
 import {
   cachedPage,
   drawCachedPageInWorldSpace,
@@ -13,13 +14,15 @@ import { getPageColor } from '#core/figma-api/page-backgrounds'
 
 import { thumbnailFrame, type ThumbnailFit } from './thumbnail'
 
-function finalTilesWithoutDotGrid(
+/** The canvas's finished tiles of the page, when they hold the document alone, without guides. */
+function finalTilesWithoutGuides(
   renderer: SkiaRenderer,
   graph: SceneGraph,
   pageId: string
 ): ReadyPageTiles | null {
   const tilesCarryDotGrid = renderer.pageDotGrid !== null
-  if (tilesCarryDotGrid) {
+  const tilesCarryLayoutGrids = renderer.layoutGrids && pageHasLayoutGrids(graph, pageId)
+  if (tilesCarryDotGrid || tilesCarryLayoutGrids) {
     return null
   }
   return renderer.tiledScene.readyPageTiles(renderer, graph, pageId)
@@ -32,7 +35,7 @@ export function renderCachedThumbnail(
   size: { width: number; height: number; fit?: ThumbnailFit },
   contentGeneration: number
 ): Uint8Array<ArrayBuffer> | null {
-  const tiles = finalTilesWithoutDotGrid(renderer, graph, pageId)
+  const tiles = finalTilesWithoutGuides(renderer, graph, pageId)
   if (!tiles) {
     return null
   }
