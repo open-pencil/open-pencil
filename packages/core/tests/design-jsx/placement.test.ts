@@ -324,4 +324,22 @@ describe('streamed previews', () => {
       expect(frame.childIds).toHaveLength(index)
     }
   })
+
+  it('stages an instance of a component the page context leaves out', async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 80, height: 32 })
+    const tree = expectDefined(
+      createStreamingJSXParser().append('<Instance component="Button"/>').tree,
+      'preview tree'
+    )
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    const [id] = staged.renderedIds
+    const instance = getNodeOrThrow(staged.graph, expectDefined(id, 'instance'))
+    expect(instance.type).toBe('INSTANCE')
+    expect(instance.width).toBe(80)
+  })
 })

@@ -9,6 +9,8 @@ import {
 import { renderRoots } from '#core/design-jsx/renderer'
 import { extractPageContext, findPageChildId } from '#core/io/subgraph'
 
+import { namedComponents } from './components'
+
 const MAX_PREVIEW_CONTEXT_NODES = 1000
 
 export interface StagedJSXPreview {
@@ -23,7 +25,7 @@ export interface StagedJSXPreview {
   insertIndex?: number
 }
 
-function contextFits(graph: SceneGraph, rootId: string): boolean {
+export function contextFits(graph: SceneGraph, rootId: string): boolean {
   const pending = [rootId]
   let count = 0
   while (pending.length > 0) {
@@ -33,6 +35,23 @@ function contextFits(graph: SceneGraph, rootId: string): boolean {
     if (node) for (const childId of node.childIds) pending.push(childId)
   }
   return true
+}
+
+/**
+ * The page with only `owner`'s subtree, if any, and the components a preview names, with the
+ * document's images and variables, as preview props can use ones the old subtree did not.
+ */
+export function previewContext(
+  source: SceneGraph,
+  pageId: string,
+  owner: string | undefined,
+  components: string[]
+): SceneGraph {
+  const graph = extractPageContext(source, pageId, owner ? [owner, ...components] : components)
+  graph.images = new Map(source.images)
+  graph.variables = structuredClone(source.variables)
+  graph.variableCollections = structuredClone(source.variableCollections)
+  return graph
 }
 
 /** Clone the whole affected page child, preserving ancestors, siblings, padding and layout modes. */
@@ -51,11 +70,8 @@ export async function stageJSXPreview(
       ? placement.replaceId
       : (findPageChildId(source, placement.parentId) ?? undefined)
   if (owner && !contextFits(source, owner)) return null
-  const graph = extractPageContext(source, pageId, owner ? [owner] : [])
-  // Preview props can introduce bindings/images not referenced by the old subtree.
-  graph.images = new Map(source.images)
-  graph.variables = structuredClone(source.variables)
-  graph.variableCollections = structuredClone(source.variableCollections)
+  const graph = previewContext(source, pageId, owner, await namedComponents(source, tree))
+  signal?.throwIfAborted()
   // One call, so components render before the roots that use them.
   if (tree.type === '' && !tree.children.some((child) => typeof child !== 'string')) return null
   const rendered = await renderRoots(graph, tree, placement)

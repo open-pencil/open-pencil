@@ -101,6 +101,56 @@ describe('spec previews', () => {
     expect(drawn(staged.graph, id)).toEqual(drawn(graph, id))
   })
 
+  it("stage set_spec's Markdown on the spec as it looks, its fill kept", async () => {
+    const graph = makeSceneGraph()
+    const figma = new FigmaAPI(graph)
+    const id = await created(figma, { markdown: '# Old' })
+    const fills = [
+      { type: 'SOLID' as const, color: { r: 1, g: 0.9, b: 0.6, a: 1 }, opacity: 1, visible: true }
+    ]
+    graph.updateNode(id, { fills })
+
+    const staged = expectDefined(
+      await stageSpecPreview(graph, { id, markdown: '# New' }, figma.currentPageId),
+      'staged spec'
+    )
+    expect(getNodeOrThrow(staged.graph, id).fills).toEqual(fills)
+    expect(getNodeOrThrow(graph, id).fills).toEqual(fills)
+  })
+
+  it('stage the components instance blocks name, as the tools draw them', async () => {
+    const graph = makeSceneGraph()
+    const figma = new FigmaAPI(graph)
+    const elsewhere = graph.addPage('Components')
+    graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 80, height: 32 })
+    const markdown = '# Title\n\n::instance{component="Button"}\n'
+
+    const newSpec = expectDefined(
+      await stageSpecPreview(graph, { markdown, x: 0, y: 0 }, figma.currentPageId),
+      'staged spec'
+    )
+    const id = await created(figma, { markdown, x: 0, y: 0 })
+    const [stagedId] = newSpec.renderedIds
+    expect(drawn(newSpec.graph, expectDefined(stagedId, 'staged spec id'))).toEqual(
+      drawn(graph, id)
+    )
+    const layers = (g: SceneGraph, spec: string) => g.getChildren(spec).map((layer) => layer.type)
+    expect(layers(graph, id)).toEqual(['TEXT', 'INSTANCE'])
+    expect(layers(newSpec.graph, expectDefined(stagedId, 'staged spec id'))).toEqual([
+      'TEXT',
+      'INSTANCE'
+    ])
+
+    const rewrite = { id, markdown: `# Other\n\n::instance{component="Button"}\n` }
+    const rewritten = expectDefined(
+      await stageSpecPreview(graph, rewrite, figma.currentPageId),
+      'staged rewrite'
+    )
+    await tool('set_spec').execute(figma, rewrite)
+    expect(layers(rewritten.graph, id)).toEqual(['TEXT', 'INSTANCE'])
+    expect(drawn(rewritten.graph, id)).toEqual(drawn(graph, id))
+  })
+
   it('stage nothing for an ID that names no spec', async () => {
     const graph = makeSceneGraph()
     const figma = new FigmaAPI(graph)
