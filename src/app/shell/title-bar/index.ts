@@ -4,6 +4,7 @@ import { platform } from '@tauri-apps/plugin-os'
 import { computed, shallowRef, watch, type StyleValue } from 'vue'
 
 import { appPreferences, updateWindowFrame } from '@/app/settings/preferences/store'
+import { menusBelongInTabBar } from '@/app/shell/title-bar/menus'
 import { IS_TAURI } from '@/constants'
 
 const PLATFORM = IS_TAURI ? platform() : undefined
@@ -38,14 +39,8 @@ export const titleBar = computed<TitleBar>(() => {
   }
 })
 
-/**
- * Whether the tab bar starts with the main menu. Linux's compact title bar hides the window's menu
- * bar, which would otherwise sit above the tab bar, as Chrome, Zed, and GNOME's own apps keep
- * their menus behind one button; Windows and macOS keep their native menus.
- */
-export const menusInTabBar = computed(
-  () => PLATFORM === 'linux' && titleBar.value === 'window-controls'
-)
+/** Whether the tab bar starts with the main menu. */
+export const menusInTabBar = computed(() => menusBelongInTabBar(titleBar.value))
 
 /** Whether the tab bar is the window's title bar: it drags the window and is as tall as Figma's. */
 export const tabBarIsTitleBar = computed(() => titleBar.value !== 'system')
@@ -86,6 +81,10 @@ if (PLATFORM === 'macos' || PLATFORM === 'windows' || PLATFORM === 'linux') {
       },
       { immediate: true }
     )
+  }
+  // Windows never paints its menu bar. Linux paints one above a system title bar and hides it
+  // for the compact frame. Hiding it here lets the page's shortcuts take those keys.
+  if (PLATFORM === 'windows' || PLATFORM === 'linux') {
     watch(
       menusInTabBar,
       (inTabBar) => {
