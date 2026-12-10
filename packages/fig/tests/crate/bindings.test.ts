@@ -1,16 +1,23 @@
 import { expect, test } from 'bun:test'
 
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { LOCKED_RATIO_DOCUMENTS } from '#fig-tests/helpers/locked-ratio'
+import {
+  COLLECTION,
+  documentRecords,
+  LOCKED_RATIO_DOCUMENTS,
+  MODES,
+  nestedInstanceRecords
+} from '#fig-tests/helpers/locked-ratio'
 import {
   bindingDifferences,
   readBindingsWithCrate,
   readerBindings
 } from '#fig-tests/helpers/scene-graph-crate/bindings'
 
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
-/** The fixtures whose layers bind variables. */
 const FIXTURES = ['gold-preview.fig', 'variable-override-precedence.fig']
 
 test.each(FIXTURES)(
@@ -38,3 +45,48 @@ test.each(Object.entries(LOCKED_RATIO_DOCUMENTS))(
     expect(compared).toBeGreaterThan(0)
   }
 )
+
+const SHOWN_IN_SECOND_MODE: NodeChange = {
+  guid: guid(7),
+  type: 'VARIABLE',
+  variableResolvedType: 'BOOLEAN',
+  variableSetID: { guid: COLLECTION },
+  variableDataValues: {
+    entries: MODES.map((modeID, index) => ({
+      modeID,
+      variableData: { dataType: 'BOOLEAN', value: { boolValue: index === 1 } }
+    }))
+  }
+}
+
+test('the scene graph crate keeps a layer an outer instance hides hidden, as the reader does', async () => {
+  const records = [
+    ...documentRecords({}),
+    SHOWN_IN_SECOND_MODE,
+    ...nestedInstanceRecords(
+      {
+        visible: false,
+        variableConsumptionMap: {
+          entries: [
+            {
+              variableField: 'VISIBLE',
+              variableData: {
+                dataType: 'ALIAS',
+                resolvedDataType: 'BOOLEAN',
+                value: { alias: { guid: guid(7) } }
+              }
+            }
+          ]
+        }
+      },
+      { visible: false }
+    )
+  ]
+  const file = new Uint8Array(await figArchiveOf(records))
+  const { compared, differences } = bindingDifferences(
+    readerBindings(file),
+    await readBindingsWithCrate(file)
+  )
+  expect(differences).toEqual([])
+  expect(compared).toBeGreaterThan(0)
+})

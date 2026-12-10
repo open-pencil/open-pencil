@@ -55,7 +55,6 @@ function boundValue(node: SceneNode, key: string): unknown {
 /** The numeric text fields a text style can bind, which a styled text follows. */
 const TEXT_STYLE_NUMBERS = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']
 
-/** A bound width or height can set the other size too, which a locked aspect ratio follows. */
 const SIZES = ['width', 'height']
 
 /** The fields a layer's bindings, or its text style's, can set, with their values. */

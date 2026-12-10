@@ -50,10 +50,7 @@ impl Context<'_> {
     /// (`applyDocumentLayoutBindings`).
     fn numbers(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
-        let sizes_overridden = layer
-            .overrides
-            .iter()
-            .any(|(_, field)| *field == Overridden::Size);
+        let sizes_overridden = self.overridden_in_instance(occurrence, Overridden::Size);
         for binding in &layer.bindings {
             let Target::Field(field) = binding.target else {
                 continue;

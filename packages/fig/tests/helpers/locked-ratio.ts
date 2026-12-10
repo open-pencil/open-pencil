@@ -3,8 +3,11 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 export const PAGE = guid(2)
-const COLLECTION = guid(3)
-const MODES = [guid(10), guid(11)]
+export const COLLECTION = guid(3)
+export const MODES = [guid(10), guid(11)]
+const IN_SECOND_MODE = {
+  entries: [{ variableSetID: { guid: COLLECTION }, variableModeID: MODES[1] }]
+}
 
 type SizeField = 'WIDTH' | 'HEIGHT'
 
@@ -58,28 +61,57 @@ export function boundRectangle(
   }
 }
 
-export function instanceRecords(child: Partial<NodeChange>, override: Partial<NodeChange>) {
+function componentRecords(layer: Partial<NodeChange>) {
   return [
-    ...documentRecords({ 5: [20, 60] }),
     { guid: guid(30), type: 'SYMBOL', parentIndex: { guid: PAGE, position: 'a' } },
     {
       guid: guid(31),
       type: 'RECTANGLE',
       parentIndex: { guid: guid(30), position: 'a' },
       size: { x: 40, y: 20 },
-      targetAspectRatio: { value: { x: 2, y: 1 } },
-      ...child
-    },
+      ...layer
+    }
+  ]
+}
+
+export function instanceRecords(child: Partial<NodeChange>, override: Partial<NodeChange>) {
+  return [
+    ...documentRecords({ 5: [20, 60] }),
+    ...componentRecords({ targetAspectRatio: { value: { x: 2, y: 1 } }, ...child }),
     {
       guid: guid(32),
       type: 'INSTANCE',
       parentIndex: { guid: PAGE, position: 'b' },
-      variableModeBySetMap: {
-        entries: [{ variableSetID: { guid: COLLECTION }, variableModeID: MODES[1] }]
-      },
+      variableModeBySetMap: IN_SECOND_MODE,
       symbolData: {
         symbolID: guid(30),
         symbolOverrides: [{ guidPath: { guids: [guid(31)] }, ...override }]
+      }
+    }
+  ] as NodeChange[]
+}
+
+export function nestedInstanceRecords(
+  child: Partial<NodeChange>,
+  outerOverride: Partial<NodeChange>
+): NodeChange[] {
+  return [
+    ...componentRecords(child),
+    { guid: guid(40), type: 'SYMBOL', parentIndex: { guid: PAGE, position: 'b' } },
+    {
+      guid: guid(41),
+      type: 'INSTANCE',
+      parentIndex: { guid: guid(40), position: 'a' },
+      symbolData: { symbolID: guid(30), symbolOverrides: [] }
+    },
+    {
+      guid: guid(42),
+      type: 'INSTANCE',
+      parentIndex: { guid: PAGE, position: 'c' },
+      variableModeBySetMap: IN_SECOND_MODE,
+      symbolData: {
+        symbolID: guid(40),
+        symbolOverrides: [{ guidPath: { guids: [guid(41), guid(31)] }, ...outerOverride }]
       }
     }
   ] as NodeChange[]
@@ -101,7 +133,6 @@ export function inAutoLayoutRow(layer: NodeChange, layout: Partial<NodeChange>):
 const TWO_TO_ONE = { value: { x: 2, y: 1 } }
 const BOUND_HEIGHT = bindings({ HEIGHT: 5 })
 
-/** Documents whose layers lock a ratio and bind one size or both, by what they show. */
 export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
   'a bound height': [
     ...documentRecords({ 5: [40, 40] }),
@@ -147,5 +178,12 @@ export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
   'an instance that overrides the size': instanceRecords(
     { variableConsumptionMap: BOUND_HEIGHT },
     { size: { x: 50, y: 30 } }
-  )
+  ),
+  'an outer instance that overrides the size': [
+    ...documentRecords({ 5: [20, 60] }),
+    ...nestedInstanceRecords(
+      { targetAspectRatio: TWO_TO_ONE, variableConsumptionMap: BOUND_HEIGHT },
+      { size: { x: 50, y: 30 } }
+    )
+  ]
 }
