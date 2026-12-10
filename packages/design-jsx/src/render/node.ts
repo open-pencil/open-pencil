@@ -319,8 +319,6 @@ export interface RenderContext {
   markdown?: MarkdownReader
   /** Renders into the graph within this render, as a `<Spec>`'s instance blocks do. */
   nested: NestedRender
-  /** Draws the blocks of each `<Spec>` rendered, once every root is drawn. */
-  specs: Array<() => Promise<void>>
 }
 
 /**
@@ -358,26 +356,29 @@ export async function renderNode<Artwork>(
 }
 
 /**
- * `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service once
- * every root of the render is drawn, so an instance block finds a component defined after it.
+ * `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service, its
+ * instance blocks within this render.
  */
-function renderSpecElement<Artwork>(
+async function renderSpecElement<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
   tree: TreeNode,
   parentId: string,
   context?: RenderContext
-): SceneNode {
+): Promise<SceneNode> {
   if (!services.spec) throw new Error('<Spec> needs an engine that draws Markdown')
   if (!context) throw new Error('<Spec> renders only within a render')
   const element = elementOwnLayer(SPEC_ELEMENT)
   if (!element) throw new Error('<Spec> is not defined')
   const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
   const { markdown } = readElementProps(specPropsSchema, tree.props)
-  // A failure then fails the render, which removes every layer it made, this spec included.
-  context.specs.push(async () => {
-    await services.spec?.(graph, spec.id, markdown ?? '', context.nested)
-  })
+  try {
+    await services.spec(graph, spec.id, markdown ?? '', context.nested)
+  } catch (error) {
+    // A failed render leaves no layers behind, as one whose binding fails.
+    graph.deleteNode(spec.id)
+    throw error
+  }
   return spec
 }
 
@@ -399,7 +400,7 @@ function renderOwnElement<Artwork>(
     case 'instance':
       return renderInstanceNode(graph, tree, parentId, context)
     case SPEC_ELEMENT:
-      return Promise.resolve(renderSpecElement(services, graph, tree, parentId, context))
+      return renderSpecElement(services, graph, tree, parentId, context)
     default: {
       const element = elementOwnLayer(tree.type)
       return element

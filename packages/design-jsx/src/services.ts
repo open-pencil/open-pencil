@@ -60,6 +60,11 @@ export interface DesignJSXServices<Artwork> {
    * An engine without it renders everything else and refuses only `<Spec>`.
    */
   spec?(graph: SceneGraph, specId: string, markdown: string, render: NestedRender): Promise<void>
+  /**
+   * The components a `<Spec>`'s Markdown names in its instance blocks, read before anything is
+   * drawn so the components the render defines are drawn first.
+   */
+  specComponents?(markdown: string): Promise<string[]>
 }
 
 /** Renders `tree` within the render in flight on the graph, rather than after it. */

@@ -4,6 +4,7 @@ import { removeComponentProperty } from '@open-pencil/scene-graph/components'
 import { CONNECTOR_ELEMENT, resolveConnectorEnds } from '../figjam/connectors'
 import { LayerRefs } from '../refs'
 import type { DesignJSXServices } from '../services'
+import { SPEC_ELEMENT } from '../specs'
 import { markdownSources } from '../text-content'
 import { FRAGMENT, isTreeNode, type TreeNode } from '../tree'
 import { applyVariableDefinitions } from '../variables/graph'
@@ -77,6 +78,22 @@ export function renderRoots<Artwork>(
   return render
 }
 
+/** The components each `<Spec>` in `tree` names in its Markdown, for the render order. */
+async function specComponents<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  tree: TreeNode
+): Promise<Map<TreeNode, string[]>> {
+  const named = new Map<TreeNode, string[]>()
+  if (!services.specComponents) return named
+  const visit = async (node: TreeNode): Promise<void> => {
+    if (node.type === SPEC_ELEMENT && typeof node.props.markdown === 'string')
+      named.set(node, (await services.specComponents?.(node.props.markdown)) ?? [])
+    for (const child of node.children) if (isTreeNode(child)) await visit(child)
+  }
+  await visit(tree)
+  return named
+}
+
 async function renderRootsNow<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -92,11 +109,10 @@ async function renderRootsNow<Artwork>(
     sources.length > 0 && services.markdown ? await services.markdown(sources) : undefined
   const context: RenderContext = {
     refs: new LayerRefs(),
-    order: new RenderOrder(),
+    order: new RenderOrder(await specComponents(services, tree)),
     warnings: [],
     created: [],
     properties: [],
-    specs: [],
     // Within this render: one queued after it would wait for it forever.
     nested: async (nestedTree, nestedOptions = {}) => {
       const [first] = await renderRootsNow(services, graph, nestedTree, nestedOptions)
@@ -164,7 +180,6 @@ async function renderInto<Artwork>(
   }
 
   nodes.forEach((node, index) => graph.insertChildAt(node.id, parentId, originalChildCount + index))
-  for (const drawBlocks of context.specs) await drawBlocks()
   for (const events of eventsByRoot) {
     for (const [element, node] of events) options.onNode?.(element, node)
   }

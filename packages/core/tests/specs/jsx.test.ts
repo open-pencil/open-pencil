@@ -48,3 +48,19 @@ test('<Spec> draws an instance of a component the render defines after it', asyn
   )
   expect(graph.getChildren(result.id).map((layer) => layer.type)).toEqual(['INSTANCE'])
 })
+
+test("an instance of a component holding a <Spec> copies the spec's blocks", async () => {
+  const graph = makeSceneGraph()
+  const results = await renderJSX(
+    graph,
+    `<>
+      <Component name="Card"><Spec markdown={"# Title\\n"} /></Component>
+      <Instance of="Card" />
+    </>`
+  )
+  const instance = results[1]
+  const [spec] = graph.getChildren(instance.id)
+  expect(graph.getChildren(spec?.id ?? '').map((layer) => readSpecBlock(layer)?.kind)).toEqual([
+    'heading'
+  ])
+})

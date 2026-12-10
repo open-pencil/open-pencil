@@ -1,7 +1,10 @@
 import { sortBy } from 'es-toolkit'
 
+import { elementProps } from '@open-pencil/comark'
 import { componentReferences } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+
+import { parseSpecBlocks } from './parse'
 
 /** A component the `/` menu offers as an instance block. */
 export interface SpecComponent {
@@ -28,4 +31,15 @@ export function specComponents(graph: SceneGraph): SpecComponent[] {
     return { id: node.id, name: node.name, of: typeof of === 'string' ? of : node.id }
   })
   return sortBy(named, ['name'])
+}
+
+/** The components a spec's instance blocks name, by ID or name, as `<Instance>` reads them. */
+export async function specInstanceComponents(markdown: string): Promise<string[]> {
+  const blocks = await parseSpecBlocks(markdown)
+  return blocks.flatMap((block) => {
+    if (block.kind !== 'instance' || !block.node) return []
+    const props = elementProps(block.node)
+    const ref = props.component ?? props.componentId ?? props.of
+    return typeof ref === 'string' ? [ref] : []
+  })
 }

@@ -29,8 +29,9 @@ function definesComponent(node: TreeNode): boolean {
 }
 
 /** What the element itself defines or names, without its descendants. */
-function ownUse(node: TreeNode): ComponentUse {
+function ownUse(node: TreeNode, named: readonly string[] = []): ComponentUse {
   const { props } = node
+  if (named.length > 0) return { defines: [], names: [...named], mayName: [] }
   if (definesComponent(node)) {
     const name = isString(props.name) ? props.name : ''
     return { defines: compact([name, isLayerRef(props.ref) && props.ref]), names: [], mayName: [] }
@@ -59,11 +60,14 @@ function ownUse(node: TreeNode): ComponentUse {
 export class RenderOrder {
   private readonly uses = new WeakMap<TreeNode, ComponentUse>()
 
+  /** `named` holds the components each `<Spec>` names in its Markdown. */
+  constructor(private readonly named: ReadonlyMap<TreeNode, string[]> = new Map()) {}
+
   private use(node: TreeNode): ComponentUse {
     const known = this.uses.get(node)
     if (known) return known
     const parts = [
-      ownUse(node),
+      ownUse(node, this.named.get(node)),
       ...node.children.filter(isTreeNode).map((child) => this.use(child))
     ]
     const use = {
