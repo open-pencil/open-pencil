@@ -60,13 +60,18 @@ interface Strip {
   build: (graph: SceneGraph, parentId: string) => void
 }
 
-function nestedFadedFrames({ opacities, build }: Strip) {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const root = graph.createNode('FRAME', page.id, { ...BOX, fills: [grey(BACKDROP)] })
+function addNestedFadedFrames(graph: SceneGraph, parentId: string, { opacities, build }: Strip) {
+  const root = graph.createNode('FRAME', parentId, { ...BOX, fills: [grey(BACKDROP)] })
   const outer = graph.createNode('FRAME', root.id, { ...BOX, fills: [], opacity: opacities.outer })
   const inner = graph.createNode('FRAME', outer.id, { ...BOX, fills: [], opacity: opacities.inner })
   build(graph, inner.id)
+  return root
+}
+
+function nestedFadedFrames(strip: Strip) {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const root = addNestedFadedFrames(graph, page.id, strip)
   return { graph, pageId: page.id, rootId: root.id }
 }
 
@@ -108,7 +113,12 @@ function multipliedRamp(opacities: StripOpacities): Strip {
 function middleColumn(png: Uint8Array, size: number): number[] {
   const image = expectDefined(codec.decode(png), 'image')
   expect([image.width, image.height]).toEqual([size, size])
-  return Array.from({ length: size }, (_, row) => image.data[(row * size + size / 2) * 4])
+  return columnAt(png, size / 2)
+}
+
+function columnAt(png: Uint8Array, x: number): number[] {
+  const image = expectDefined(codec.decode(png), 'image')
+  return Array.from({ length: image.height }, (_, row) => image.data[(row * image.width + x) * 4])
 }
 
 function exactLevel(strip: Strip, row: number, size: number): number {
@@ -151,4 +161,59 @@ test('a multiplied ramp inside nested faded pass-through groups exports as dark 
 
   expect(Math.abs(mean(errors))).toBeLessThan(0.15)
   expect(worst(errors)).toBeLessThanOrEqual(0.75)
+})
+
+function shadowedPatternOf(strip: Strip) {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const board = graph.createNode('FRAME', page.id, { ...BOX, width: SIZE * 2, fills: [] })
+  const source = addNestedFadedFrames(graph, board.id, strip)
+  graph.createNode('RECTANGLE', board.id, {
+    ...BOX,
+    x: SIZE,
+    fills: [
+      {
+        type: 'PATTERN',
+        sourceNodeId: source.id,
+        scale: 1,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true
+      }
+    ],
+    effects: [
+      {
+        type: 'DROP_SHADOW',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        offset: { x: 0, y: SIZE * 4 },
+        radius: 0,
+        spread: 0,
+        visible: true,
+        blendMode: 'NORMAL'
+      }
+    ]
+  })
+  return { graph, pageId: page.id, boardId: board.id }
+}
+
+test('a shadowed pattern exports the same after the canvas drew it', () => {
+  const { graph, pageId, boardId } = shadowedPatternOf(
+    maskedShade({ outer: 0.7, inner: 0.85, shade: 0.7 })
+  )
+  const exportPattern = () =>
+    columnAt(
+      expectDefined(
+        renderNodesToImage(ck, renderer, graph, pageId, [boardId], { scale: 1, format: 'PNG' }),
+        'png'
+      ),
+      SIZE + SIZE / 2
+    )
+  renderer.invalidateAllPictures()
+  const fresh = exportPattern()
+  renderer.invalidateAllPictures()
+  const surface = expectDefined(ck.MakeSurface(SIZE * 2, SIZE), 'surface')
+  renderer.renderSceneToCanvas(surface.getCanvas(), graph, pageId)
+  surface.delete()
+
+  expect(exportPattern()).toEqual(fresh)
 })

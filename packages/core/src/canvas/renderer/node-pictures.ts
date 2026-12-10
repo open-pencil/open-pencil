@@ -9,6 +9,7 @@ import { isRecordingPatternTile } from '#core/canvas/patterns/tiles'
 import { recordPicture } from '#core/canvas/renderer/picture'
 import { samplingSlotsFor } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import type { NodePictureEntry } from '#core/canvas/renderer/state'
 import { localPaintBounds } from '#core/geometry/render-bounds'
 
 function imagePaints(node: SceneNode): Fill[] {
@@ -43,6 +44,14 @@ function drawsBakedImagesForExport(r: SkiaRenderer, node: SceneNode): boolean {
   return r.images.exporting !== null && drawsAdjustedImage(node)
 }
 
+function keepsTheCanvasPicture(
+  cached: NodePictureEntry,
+  dithered: boolean,
+  halfFloatLayers: boolean
+): boolean {
+  return (cached.dithered && !dithered) || (!cached.halfFloatLayers && halfFloatLayers)
+}
+
 /**
  * Draws a shape with effects from its node picture, recording one when there is none: the
  * picture holds the shape with its shadows and blurs, so a tile that holds it again replays it
@@ -65,11 +74,17 @@ export function drawShapeThroughNodePicture(
   const slots = r.nodePictures.get(node.id)
   const cached = slots?.at(r.images.detailScale)
   const dithered = dithers(r)
-  if (cached?.dithered && !dithered) {
+  const { halfFloatLayers } = r
+  if (cached && keepsTheCanvasPicture(cached, dithered, halfFloatLayers)) {
     draw(canvas)
     return
   }
-  if (cached && cached.fontGeneration === r.fontGeneration && cached.dithered === dithered) {
+  if (
+    cached &&
+    cached.fontGeneration === r.fontGeneration &&
+    cached.dithered === dithered &&
+    cached.halfFloatLayers === halfFloatLayers
+  ) {
     noteSamplingDetail(r, cached.samplingDetail)
     canvas.drawPicture(cached.picture)
     return
@@ -91,6 +106,7 @@ export function drawShapeThroughNodePicture(
     picture,
     fontGeneration: r.fontGeneration,
     dithered,
+    halfFloatLayers,
     samplingDetail: detail
   })
   canvas.drawPicture(picture)
