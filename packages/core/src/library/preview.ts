@@ -130,3 +130,51 @@ export function createLibraryUpdatePreview(
   graph.updateNode(updatedComponentId, { internalOnly: true })
   return { graph, currentNodeId, updatedNodeId, fallback: target.fallback }
 }
+
+export interface ComponentPreview {
+  graph: SceneGraph
+  pageId: string
+  instanceId: string
+  /** The preview's copy of each source node it holds, by the source node's ID. */
+  copies: ReadonlyMap<string, string>
+}
+
+function preferredComponents(source: SceneGraph, roots: SceneNode[]): SceneNode[] {
+  const keys = new Set(
+    roots.flatMap((root) =>
+      [root, ...source.getChildren(root.id)].flatMap((node) =>
+        node.componentPropertyDefinitions.flatMap((definition) => definition.preferredValues ?? [])
+      )
+    )
+  )
+  if (keys.size === 0) return []
+  return [...source.nodes.values()].filter(
+    (node) =>
+      node.type === 'COMPONENT' &&
+      (keys.has(node.componentKey ?? '') || keys.has(node.sourceLibraryKey ?? ''))
+  )
+}
+
+/**
+ * A scratch graph holding a component's set, everything its layers use, and the components its
+ * swap properties prefer, with one instance of it at the origin. Property changes on that
+ * instance try the component out without touching `source`.
+ */
+export function createComponentPreview(source: SceneGraph, componentId: string): ComponentPreview {
+  const component = source.getNode(componentId)
+  if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
+  const parent = component.parentId ? source.getNode(component.parentId) : undefined
+  const root = parent?.type === 'COMPONENT_SET' ? parent : component
+  const roots = consumerDependencyRoots(source, root)
+  for (const preferred of preferredComponents(source, roots))
+    for (const dependency of consumerDependencyRoots(source, preferred)) roots.push(dependency)
+
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const mapped = copyPreviewDefinitions(source, graph, roots, page.id)
+  const previewComponentId = mapped.get(component.id)
+  if (!previewComponentId) throw new Error('Preview definition could not be copied')
+  const instance = graph.createInstance(previewComponentId, page.id, { x: 0, y: 0 })
+  if (!instance) throw new Error('Preview instance could not be created')
+  return { graph, pageId: page.id, instanceId: instance.id, copies: mapped }
+}

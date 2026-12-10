@@ -1,0 +1,376 @@
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
+
+import { createDefaultEditorState, createEditor, type Editor } from '@open-pencil/core'
+import {
+  createComponentPreview,
+  isLibraryComponentAsset,
+  type ComponentLibraryRevision,
+  type ComponentPreview
+} from '@open-pencil/core/library'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { defaultVariant } from '@open-pencil/scene-graph/components'
+import { errorMessage } from '@open-pencil/std/errors'
+import { useLocale } from '@open-pencil/vue/i18n'
+
+import { loadFont } from '@/app/editor/fonts'
+import type { EditorStore } from '@/app/editor/session'
+import { notificationMessages } from '@/app/i18n/notifications'
+import {
+  closeLibraryBrowser,
+  componentTree,
+  fileComponents,
+  instancePlacement,
+  libraryBrowserRequest,
+  variantMatrix,
+  type LibraryService
+} from '@/app/libraries'
+import { toast } from '@/app/shell/ui'
+import { useHeldContent } from '@/components/ui/overlay/held'
+
+export type LibraryBrowserStage = 'playground' | 'variants'
+
+/** A library the browser lists: one this file uses, or the one it was opened on. */
+interface BrowsedLibrary {
+  id: string
+  name: string
+  revisionId: string | null
+  count: number | null
+}
+
+/** The components the browser shows: this file's, or a library revision's. */
+interface BrowsedSource {
+  libraryId: string | null
+  graph: SceneGraph
+  components: SceneNode[]
+  revision: ComponentLibraryRevision | null
+}
+
+/** The selected component, tried out on a private editor so the document never changes. */
+export interface LibraryPlayground {
+  key: number
+  editor: Editor
+  preview: ComponentPreview
+  /** The selected component or set, in the source's graph. */
+  root: SceneNode
+}
+
+function sourceIdOf(preview: ComponentPreview, previewId: string): string | null {
+  for (const [sourceId, copyId] of preview.copies) if (copyId === previewId) return sourceId
+  return null
+}
+
+export function useLibraryBrowser(editor: EditorStore, service: LibraryService) {
+  const { locale } = useLocale()
+  // Closing clears the request; the dialog keeps showing it while it animates closed.
+  const request = useHeldContent(libraryBrowserRequest)
+  const open = computed({
+    get: () => libraryBrowserRequest.value !== null,
+    set: (value) => {
+      if (!value) closeLibraryBrowser()
+    }
+  })
+  const libraryId = ref<string | null>(null)
+  const query = ref('')
+  const stage = ref<LibraryBrowserStage>('playground')
+  const revision = shallowRef<{ libraryId: string; revision: ComponentLibraryRevision } | null>(
+    null
+  )
+  const loading = ref(false)
+  const selectedId = ref<string | null>(null)
+  const playground = shallowRef<LibraryPlayground | null>(null)
+  const inserting = ref(false)
+  let playgroundKey = 0
+  let loadRequest = 0
+  const operationFailed = (cause: unknown) =>
+    notificationMessages.get().operationFailed({ error: errorMessage(cause) })
+
+  const fileComponentList = computed(() => {
+    void editor.state.sceneVersion
+    return fileComponents(editor.graph)
+  })
+
+  const libraries = computed<BrowsedLibrary[]>(() => {
+    const listed = new Map<string, BrowsedLibrary>()
+    for (const { libraryId: id, libraryName, revisionId } of service.enabledAssets.value) {
+      const entry = listed.get(id) ?? { id, name: libraryName, revisionId, count: 0 }
+      entry.count = (entry.count ?? 0) + 1
+      listed.set(id, entry)
+    }
+    const requested = request.value?.libraryId
+    if (requested && !listed.has(requested)) {
+      const summary = service.summaries.value.find((item) => item.libraryId === requested)
+      if (summary)
+        listed.set(requested, { id: requested, name: summary.name, revisionId: null, count: null })
+    }
+    return [...listed.values()].sort((a, b) => a.name.localeCompare(b.name, locale.value))
+  })
+
+  const source = computed<BrowsedSource | null>(() => {
+    if (libraryId.value === null)
+      return {
+        libraryId: null,
+        graph: editor.graph,
+        components: fileComponentList.value,
+        revision: null
+      }
+    const loaded = revision.value
+    if (loaded?.libraryId !== libraryId.value) return null
+    const { graph, manifest } = loaded.revision
+    const components = manifest.assets
+      .filter(isLibraryComponentAsset)
+      .flatMap((asset) => graph.getNode(asset.sourceId) ?? [])
+    return { libraryId: loaded.libraryId, graph, components, revision: loaded.revision }
+  })
+
+  const tree = computed(() =>
+    source.value
+      ? componentTree(source.value.graph, source.value.components, query.value, locale.value)
+      : []
+  )
+  const firstComponentId = computed(
+    () =>
+      tree.value.at(0)?.groups.at(0)?.items.at(0)?.node.id ??
+      source.value?.components.at(0)?.id ??
+      null
+  )
+
+  async function loadLibrary(id: string) {
+    const current = ++loadRequest
+    loading.value = true
+    try {
+      const revisionId = libraries.value.find((item) => item.id === id)?.revisionId ?? undefined
+      const next = await service.getRevision(id, revisionId)
+      if (current === loadRequest) revision.value = { libraryId: id, revision: next }
+    } catch (cause) {
+      if (current === loadRequest) toast.error(operationFailed(cause))
+    } finally {
+      if (current === loadRequest) loading.value = false
+    }
+  }
+
+  function selectLibrary(id: string | null) {
+    if (libraryId.value === id) return
+    libraryId.value = id
+    selectedId.value = null
+    if (id !== null && revision.value?.libraryId !== id) void loadLibrary(id)
+  }
+
+  function disposePlayground() {
+    playground.value?.editor.dispose()
+    playground.value = null
+  }
+
+  /** The instance's values, so the playground starts as the instance it was opened from. */
+  function applyInstanceValues(next: LibraryPlayground, instanceId: string) {
+    for (const definition of editor.getInstanceComponentPropertyDefinitions(instanceId)) {
+      if (definition.type === 'SLOT') continue
+      let value = editor.getInstanceComponentPropertyValue(instanceId, definition)
+      if (definition.type === 'INSTANCE_SWAP') value = next.preview.copies.get(value) ?? ''
+      if (value)
+        next.editor.setInstanceComponentProperty(next.preview.instanceId, definition.id, value)
+    }
+  }
+
+  function buildPlayground(fromInstance: string | null = null) {
+    disposePlayground()
+    const graph = source.value?.graph
+    const root = selectedId.value && graph ? graph.getNode(selectedId.value) : undefined
+    if (!graph || !root) return
+    const component = root.type === 'COMPONENT_SET' ? defaultVariant(graph, root) : root
+    if (!component) return
+    try {
+      const preview = createComponentPreview(graph, component.id)
+      const privateEditor = createEditor({
+        graph: preview.graph,
+        state: shallowReactive(createDefaultEditorState(preview.pageId)),
+        loadFont,
+        skipInitialGraphSetup: true
+      })
+      const next = { key: ++playgroundKey, editor: privateEditor, preview, root }
+      if (fromInstance) applyInstanceValues(next, fromInstance)
+      playground.value = next
+    } catch (cause) {
+      toast.error(operationFailed(cause))
+    }
+  }
+
+  // Each opening starts on what it was asked for, with a fresh search.
+  watch(libraryBrowserRequest, (value) => {
+    if (!value) {
+      disposePlayground()
+      return
+    }
+    query.value = ''
+    stage.value = 'playground'
+    let nodeId = value.nodeId ?? null
+    if (value.instanceId) nodeId = editor.graph.getNode(value.instanceId)?.componentId ?? null
+    // A variant opens as its set, so the matrix and every variant property come with it.
+    const node = nodeId ? editor.graph.getNode(nodeId) : undefined
+    const parent = node?.parentId ? editor.graph.getNode(node.parentId) : undefined
+    if (!value.libraryId && parent?.type === 'COMPONENT_SET') nodeId = parent.id
+    libraryId.value = null
+    selectLibrary(value.libraryId ?? null)
+    selectedId.value = nodeId
+  })
+
+  // A source that has loaded opens on its first component unless one was asked for.
+  watch([source, firstComponentId], () => {
+    if (!libraryBrowserRequest.value || !source.value) return
+    if (selectedId.value && source.value.graph.getNode(selectedId.value)) return
+    selectedId.value = firstComponentId.value
+  })
+
+  watch([selectedId, () => source.value?.graph], () => {
+    if (libraryBrowserRequest.value) buildPlayground(openedInstance())
+  })
+
+  /** The instance the browser was opened from, while its component is the one selected. */
+  function openedInstance(): string | null {
+    const instanceId = libraryBrowserRequest.value?.instanceId
+    if (!instanceId || libraryId.value !== null) return null
+    const componentId = editor.graph.getNode(instanceId)?.componentId
+    const component = componentId ? editor.graph.getNode(componentId) : undefined
+    const root =
+      component?.parentId && editor.graph.getNode(component.parentId)?.type === 'COMPONENT_SET'
+        ? component.parentId
+        : componentId
+    return root === selectedId.value ? instanceId : null
+  }
+
+  const instance = computed(() => {
+    const current = playground.value
+    void current?.editor.state.sceneVersion
+    return current ? (current.preview.graph.getNode(current.preview.instanceId) ?? null) : null
+  })
+  const variantSet = computed(() => {
+    const current = playground.value
+    const componentId = instance.value?.componentId
+    const component = componentId ? current?.preview.graph.getNode(componentId) : undefined
+    const parent = component?.parentId ? current?.preview.graph.getNode(component.parentId) : null
+    return parent?.type === 'COMPONENT_SET' ? parent : null
+  })
+  const matrix = computed(() =>
+    playground.value && variantSet.value
+      ? variantMatrix(playground.value.preview.graph, variantSet.value)
+      : null
+  )
+  watch(matrix, (value) => {
+    if (!value) stage.value = 'playground'
+  })
+
+  /** Switches the playground to `variant`, keeping its other property values. */
+  function chooseVariant(variant: SceneNode) {
+    const current = playground.value
+    if (!current) return
+    const { instanceId } = current.preview
+    for (const definition of current.editor.getInstanceComponentPropertyDefinitions(instanceId)) {
+      const value = variant.componentPropertyValues[definition.name]
+      if (definition.type === 'VARIANT' && value)
+        current.editor.setInstanceComponentProperty(instanceId, definition.id, value)
+    }
+    stage.value = 'playground'
+  }
+
+  /** The playground's non-variant values that differ from their defaults, for the document. */
+  function changedValues(current: LibraryPlayground, toDocument: (id: string) => string | null) {
+    const { instanceId } = current.preview
+    return current.editor
+      .getInstanceComponentPropertyDefinitions(instanceId)
+      .flatMap((definition) => {
+        if (definition.type === 'VARIANT' || definition.type === 'SLOT') return []
+        let value = current.editor.getInstanceComponentPropertyValue(instanceId, definition)
+        if (value === definition.defaultValue) return []
+        if (definition.type === 'INSTANCE_SWAP') value = toDocument(value) ?? ''
+        return value ? [{ id: definition.id, value }] : []
+      })
+  }
+
+  /** The document's component for the playground's variant, copied in from its library first. */
+  async function documentComponent(current: LibraryPlayground): Promise<string | null> {
+    const variantId = instance.value?.componentId
+    if (!variantId) return null
+    const loaded = source.value
+    if (!loaded?.revision || !loaded.libraryId) return sourceIdOf(current.preview, variantId)
+    const asset = loaded.revision.manifest.assets.find((item) => item.sourceId === current.root.id)
+    if (!asset) return null
+    const materialized = await service.materialize(
+      editor,
+      loaded.libraryId,
+      loaded.revision.manifest.revisionId,
+      asset.key
+    )
+    const values = current.preview.graph.getNode(variantId)?.componentPropertyValues ?? {}
+    if (!materialized.componentSetId) return materialized.componentId
+    return (
+      editor.findVariantByValues(materialized.componentSetId, values)?.id ??
+      materialized.componentId
+    )
+  }
+
+  /** A swap choice in the document: the file's own component, or the library's copy of it. */
+  function documentSwap(current: LibraryPlayground, previewId: string): string | null {
+    const sourceId = sourceIdOf(current.preview, previewId)
+    if (!sourceId) return null
+    if (libraryId.value === null) return sourceId
+    const key = source.value?.graph.getNode(sourceId)?.componentKey
+    if (!key) return null
+    for (const node of editor.graph.nodes.values())
+      if (node.type === 'COMPONENT' && node.sourceLibraryKey === key) return node.id
+    return null
+  }
+
+  async function insert() {
+    const current = playground.value
+    if (!current || inserting.value) return
+    inserting.value = true
+    try {
+      const componentId = await documentComponent(current)
+      if (!componentId) return
+      const values = changedValues(current, (id) => documentSwap(current, id))
+      const { parentId, x, y } = instancePlacement(editor, componentId)
+      editor.undo.runBatch(`Insert ${current.root.name}`, () => {
+        const id = editor.createInstanceFromComponent(componentId, x, y, parentId)
+        if (!id) return
+        for (const value of values) editor.setInstanceComponentProperty(id, value.id, value.value)
+      })
+      editor.requestRender()
+      closeLibraryBrowser()
+    } catch (cause) {
+      toast.error(operationFailed(cause))
+    } finally {
+      inserting.value = false
+    }
+  }
+
+  function goToMainComponent() {
+    const root = playground.value?.root
+    if (!root || libraryId.value !== null) return
+    closeLibraryBrowser()
+    void editor.focusComponent(root.id)
+  }
+
+  onScopeDispose(disposePlayground)
+
+  return {
+    open,
+    request,
+    libraryId,
+    libraries,
+    fileComponentCount: computed(() => fileComponentList.value.length),
+    source,
+    tree,
+    query,
+    stage,
+    loading,
+    selectedId,
+    playground,
+    instance,
+    matrix,
+    inserting,
+    selectLibrary,
+    chooseVariant,
+    reset: () => buildPlayground(),
+    insert,
+    goToMainComponent
+  }
+}

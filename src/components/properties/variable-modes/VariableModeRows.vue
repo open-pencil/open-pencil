@@ -3,10 +3,10 @@ import { MIXED } from '@open-pencil/vue/controls/node-props'
 import type { VariableModeChoice } from '@open-pencil/vue/controls/variable-modes'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import ComponentPropertyRow from '@/components/component-props/ComponentPropertyRow.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import type { AppSelectGroup } from '@/components/ui/select/select'
 
-import ComponentPropertyRow from '../component-properties/ComponentPropertyRow.vue'
 import { AUTO_MODE, autoModeLabel } from './labels'
 
 /**

@@ -12,6 +12,7 @@ import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 import { useEditorStore } from '@/app/editor/active-store'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryReview, useLibraryService } from '@/app/libraries'
+import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
@@ -31,6 +32,7 @@ import PropertyBoundField from './properties/component-properties/PropertyBoundF
 import SlotAuthoringSection from './properties/component-properties/slot/SlotAuthoringSection.vue'
 import { usePropertyBinding } from './properties/component-properties/usePropertyBinding'
 import VariantAuthoringSection from './properties/component-properties/variant/VariantAuthoringSection.vue'
+import ComponentsSection from './properties/ComponentsSection.vue'
 import ConstraintsSection from './properties/constraints/ConstraintsSection.vue'
 import DocumentSection from './properties/DocumentSection.vue'
 import EffectsSection from './properties/EffectsSection.vue'
@@ -217,7 +219,11 @@ const panels = useMessages('panels')
 
       <TextContentSection v-if="node.type === 'TEXT'" :node-id="node.id" />
       <StatusSection />
-      <ComponentPropertiesSection v-if="node.type === 'INSTANCE'" />
+      <ComponentPropertiesSection
+        v-if="node.type === 'INSTANCE'"
+        explorable
+        @explore="openLibraryBrowser({ instanceId: node.id })"
+      />
       <VariantAuthoringSection
         v-if="
           node.type === 'COMPONENT_SET' ||
@@ -271,6 +277,7 @@ const panels = useMessages('panels')
     <PageSection />
     <SlideSizeSection v-if="filmstrip" />
     <VariablesSection @open-dialog="openVariablesDialog(store)" />
+    <ComponentsSection @open-browser="openLibraryBrowser()" />
     <StatusesSection />
     <DocumentSection />
     <ExportSection />
