@@ -2,15 +2,16 @@
 import { useObjectUrl } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { MAX_RASTER_PIXELS, renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { ensureGraphFonts } from '@/app/editor/fonts'
 
 /**
  * A layer of any graph, such as a library's or a preview's, drawn with the editor's renderer.
- * It fits in `size` pixels, or with `scale` keeps its own size at that pixel density, shrinking
- * only to fit its container. A changed `version` draws it again.
+ * It fits in `size` pixels, or with `scale` is drawn at that pixel density and shown `zoom` times
+ * its own size, shrinking only to fit its container. A changed `version` draws it again.
  */
 const {
   graph,
@@ -18,6 +19,7 @@ const {
   alt,
   size = 320,
   scale,
+  zoom = 1,
   version
 } = defineProps<{
   graph: SceneGraph
@@ -25,6 +27,7 @@ const {
   alt: string
   size?: number
   scale?: number
+  zoom?: number
   version?: number
 }>()
 const editor = useEditorStore()
@@ -33,29 +36,31 @@ const url = useObjectUrl(blob)
 const width = shallowRef<number | null>(null)
 let requestId = 0
 
-function pageOf(node: SceneNode): SceneNode | undefined {
-  let current: SceneNode | undefined = node
-  while (current && current.type !== 'CANVAS')
-    current = current.parentId ? graph.getNode(current.parentId) : undefined
-  return current
-}
-
 watch(
   () => [graph, nodeId, size, scale, version] as const,
   async () => {
     const request = ++requestId
     const renderer = editor.renderer
     const node = graph.getNode(nodeId)
-    const page = node ? pageOf(node) : undefined
-    if (!renderer || !node || !page) return
+    const pageId = graph.pageOf(nodeId)
+    if (!renderer || !node || !pageId) return
     const maxDimension = Math.max(node.width, node.height, 1)
-    const data = await renderNodesToImage(renderer.ck, renderer, graph, page.id, [nodeId], {
-      scale: scale ?? size / maxDimension,
-      format: 'PNG'
-    })
+    // A large layer draws at a lower density rather than past the largest image a raster holds.
+    const largest = Math.sqrt(MAX_RASTER_PIXELS / Math.max(node.width * node.height, 1))
+    const density = Math.min(scale ?? size / maxDimension, largest)
+    // Text from a library this document has not used yet needs its faces before it draws. Nothing
+    // shows the layer meanwhile, and hiding it would announce a change that draws it again.
+    const data = await ensureGraphFonts(graph, [nodeId], renderer, { hide: false })
+      .then(() =>
+        renderNodesToImage(renderer.ck, renderer, graph, pageId, [nodeId], {
+          scale: density,
+          format: 'PNG'
+        })
+      )
+      .catch(() => null)
     if (request !== requestId) return
     blob.value = data ? new Blob([data], { type: 'image/png' }) : null
-    width.value = scale ? node.width : null
+    width.value = scale ? node.width * zoom : null
   },
   { immediate: true }
 )

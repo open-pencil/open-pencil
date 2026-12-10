@@ -1,4 +1,4 @@
-import { uniq } from 'es-toolkit/array'
+import { uniq, uniqBy } from 'es-toolkit/array'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { variantOptions } from '@open-pencil/scene-graph/components'
@@ -24,10 +24,8 @@ export interface ComponentTreePage {
 }
 
 function pageOf(graph: SceneGraph, node: SceneNode): SceneNode | null {
-  let current: SceneNode | undefined = node
-  while (current && current.type !== 'CANVAS')
-    current = current.parentId ? graph.getNode(current.parentId) : undefined
-  return current ?? null
+  const pageId = graph.pageOf(node.id)
+  return pageId ? (graph.getNode(pageId) ?? null) : null
 }
 
 /** The components a file offers: sets and standalone components, not copies from libraries. */
@@ -118,23 +116,28 @@ export function variantMatrix(graph: SceneGraph, set: SceneNode): VariantMatrix 
     return variantOptions(graph, set, { name, variantOptions: definition?.variantOptions })
   }
   const columns = values(columnName)
-  const rowKeys = rowNames.reduce<string[][]>(
-    (keys, name) => keys.flatMap((key) => values(name).map((value) => [...key, value])),
-    [[]]
-  )
-  const matches = (variant: SceneNode, key: string[]) =>
-    rowNames.every((name, index) => variant.componentPropertyValues[name] === key[index])
-  const rows = rowKeys
-    .map((key) => ({
-      label: key.join(' · '),
-      cells: columns.map(
-        (column) =>
-          variants.find(
-            (variant) =>
-              matches(variant, key) && variant.componentPropertyValues[columnName] === column
-          ) ?? null
-      )
-    }))
-    .filter((row) => row.cells.some((cell) => cell !== null))
+  // Rows are the combinations variants use, in the order the set lists each property's values,
+  // so a sparse set lists only its own rows rather than every combination.
+  const order = rowNames.map((name) => values(name))
+  const rowKey = (variant: SceneNode) =>
+    rowNames.map((name) => variant.componentPropertyValues[name] ?? '')
+  const keys = uniqBy(variants.map(rowKey), (key) => JSON.stringify(key)).sort((a, b) => {
+    for (const [index, list] of order.entries()) {
+      const difference = list.indexOf(a[index]) - list.indexOf(b[index])
+      if (difference !== 0) return difference
+    }
+    return 0
+  })
+  const cells = new Map<string, SceneNode>()
+  for (const variant of variants) {
+    const cell = JSON.stringify([...rowKey(variant), variant.componentPropertyValues[columnName]])
+    // Two variants with the same values cannot share a cell; the set is listed plainly instead.
+    if (cells.has(cell)) return null
+    cells.set(cell, variant)
+  }
+  const rows = keys.map((key) => ({
+    label: key.join(' · '),
+    cells: columns.map((column) => cells.get(JSON.stringify([...key, column])) ?? null)
+  }))
   return { rowLabel: rowNames.join(' · '), columnLabel: columnName, columns, rows }
 }

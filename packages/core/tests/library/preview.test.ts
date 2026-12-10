@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { createComponentPreview } from '@open-pencil/core/library'
+import { createComponentPreview, showPreviewVariant } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 function library() {
@@ -73,18 +73,63 @@ describe('component preview', () => {
     const before = graph.nodes.size
     const preview = createComponentPreview(graph, variants[0].id)
     const editor = createEditor({ graph: preview.graph, skipInitialGraphSetup: true })
-    const definition = editor
-      .getInstanceComponentPropertyDefinitions(preview.instanceId)
-      .find((item) => item.name === 'Size')
-    if (!definition) throw new Error('Size property missing')
+    try {
+      const definition = editor
+        .getInstanceComponentPropertyDefinitions(preview.instanceId)
+        .find((item) => item.name === 'Size')
+      if (!definition) throw new Error('Size property missing')
 
-    editor.setInstanceComponentProperty(preview.instanceId, definition.id, 'Large')
+      editor.setInstanceComponentProperty(preview.instanceId, definition.id, 'Large')
 
-    const instance = preview.graph.getNode(preview.instanceId)
-    expect(preview.graph.getNode(instance?.componentId ?? '')?.name).toBe('Size=Large')
-    expect(instance?.width).toBe(120)
-    expect(graph.nodes.size).toBe(before)
-    editor.dispose()
+      const instance = preview.graph.getNode(preview.instanceId)
+      expect(preview.graph.getNode(instance?.componentId ?? '')?.name).toBe('Size=Large')
+      expect(instance?.width).toBe(120)
+      expect(graph.nodes.size).toBe(before)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('carries the images its layers paint with and the components it is asked to include', () => {
+    const { graph, variants } = library()
+    graph.images.set('hash', new Uint8Array([1, 2, 3]))
+    graph.createNode('RECTANGLE', variants[0].id, {
+      name: 'Photo',
+      fills: [
+        {
+          type: 'IMAGE',
+          imageHash: 'hash',
+          imageScaleMode: 'FILL',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          blendMode: 'NORMAL'
+        }
+      ]
+    })
+    const unrelated = [...graph.nodes.values()].find((node) => node.name === 'Unrelated')
+    const preview = createComponentPreview(graph, variants[0].id, [unrelated?.id ?? ''])
+    expect([...preview.graph.images.keys()]).toEqual(['hash'])
+    expect(names(preview.graph)).toContain('Unrelated')
+  })
+
+  test('shows a variant of a sparse set in one step', () => {
+    const graph = new SceneGraph()
+    const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, { name: 'Sparse' })
+    const first = graph.createNode('COMPONENT', set.id, {
+      name: 'Letter=A, Number=1',
+      componentPropertyValues: { Letter: 'A', Number: '1' }
+    })
+    graph.createNode('COMPONENT', set.id, {
+      name: 'Letter=B, Number=2',
+      componentPropertyValues: { Letter: 'B', Number: '2' }
+    })
+    const preview = createComponentPreview(graph, first.id)
+    const target = [...preview.graph.nodes.values()].find((node) =>
+      node.name.startsWith('Letter=B')
+    )
+    expect(showPreviewVariant(preview, target?.id ?? '')).toBe(true)
+    expect(preview.graph.getNode(preview.instanceId)?.componentId).toBe(target?.id)
   })
 
   test('rejects a node that is not a component', () => {

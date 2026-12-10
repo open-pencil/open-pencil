@@ -42,7 +42,9 @@ const {
   loading,
   selectedId,
   playground,
+  stageColor,
   matrix,
+  variants,
   inserting,
   selectLibrary,
   chooseVariant,
@@ -81,7 +83,7 @@ const emptyLabel = computed(() => {
     <div :class="panel.root()">
       <div :class="panel.toolbar()">
         <SegmentedControl
-          v-if="matrix"
+          v-if="variants.length > 0"
           v-model="stage"
           data-test-id="library-browser-stage"
           :options="stageOptions"
@@ -117,6 +119,8 @@ const emptyLabel = computed(() => {
             :playground="playground"
             :stage="stage"
             :matrix="matrix"
+            :variants="variants"
+            :color="stageColor"
             @choose-variant="chooseVariant"
           />
           <AppPlaceholder

@@ -1,5 +1,7 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
+import { copyImages } from '@open-pencil/scene-graph/images'
+import { layerDependencies } from '@open-pencil/scene-graph/transfer'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
 
@@ -155,26 +157,71 @@ function preferredComponents(source: SceneGraph, roots: SceneNode[]): SceneNode[
   )
 }
 
+/** Gives `graph` the images and variables the copied layers of `source` use, under the same IDs. */
+function copyPreviewResources(source: SceneGraph, graph: SceneGraph, sourceIds: Iterable<string>) {
+  const layers = [...sourceIds].flatMap((id) => source.getNode(id) ?? [])
+  const dependencies = layerDependencies(source, layers)
+  copyImages(source.images, graph.images, dependencies.images)
+  for (const id of dependencies.collections) {
+    const collection = source.variableCollections.get(id)
+    if (collection) graph.addCollection(structuredClone(collection))
+  }
+  for (const id of dependencies.variables) {
+    const variable = source.variables.get(id)
+    if (variable) graph.addVariable(structuredClone(variable))
+  }
+}
+
 /**
- * A scratch graph holding a component's set, everything its layers use, and the components its
- * swap properties prefer, with one instance of it at the origin. Property changes on that
- * instance try the component out without touching `source`.
+ * A scratch graph holding a component's set, everything its layers use, the components its swap
+ * properties prefer, and any `include`d components, such as an instance's current swap choices,
+ * with one instance of it at the origin. Property changes on that instance try the component out
+ * without touching `source`.
  */
-export function createComponentPreview(source: SceneGraph, componentId: string): ComponentPreview {
+export function createComponentPreview(
+  source: SceneGraph,
+  componentId: string,
+  include: Iterable<string> = []
+): ComponentPreview {
   const component = source.getNode(componentId)
   if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
   const parent = component.parentId ? source.getNode(component.parentId) : undefined
   const root = parent?.type === 'COMPONENT_SET' ? parent : component
   const roots = consumerDependencyRoots(source, root)
-  for (const preferred of preferredComponents(source, roots))
-    for (const dependency of consumerDependencyRoots(source, preferred)) roots.push(dependency)
+  const extras = [
+    ...preferredComponents(source, roots),
+    ...[...include].flatMap((id) => {
+      const node = source.getNode(id)
+      return node?.type === 'COMPONENT' ? [node] : []
+    })
+  ]
+  for (const extra of extras)
+    for (const dependency of consumerDependencyRoots(source, extra)) roots.push(dependency)
 
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const mapped = copyPreviewDefinitions(source, graph, roots, page.id)
+  copyPreviewResources(source, graph, mapped.keys())
   const previewComponentId = mapped.get(component.id)
   if (!previewComponentId) throw new Error('Preview definition could not be copied')
   const instance = graph.createInstance(previewComponentId, page.id, { x: 0, y: 0 })
   if (!instance) throw new Error('Preview instance could not be created')
   return { graph, pageId: page.id, instanceId: instance.id, copies: mapped }
+}
+
+/**
+ * Shows another variant of its set on the preview's instance, in one step, so a variant whose
+ * values differ in several properties is reached even where no variant lies between them.
+ */
+export function showPreviewVariant(preview: ComponentPreview, variantId: string): boolean {
+  const { graph, instanceId } = preview
+  const instance = graph.getNode(instanceId)
+  const variant = graph.getNode(variantId)
+  const current = instance?.componentId ? graph.getNode(instance.componentId) : undefined
+  if (variant?.type !== 'COMPONENT' || !current || current.parentId !== variant.parentId)
+    return false
+  if (current.id === variant.id) return false
+  graph.swapInstanceComponent(instanceId, variant.id)
+  reapplyInstanceComponentProperties({ graph }, instanceId)
+  return true
 }

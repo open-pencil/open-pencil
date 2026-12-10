@@ -4,6 +4,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { documentLayerCount } from '#tests/helpers/libraries/browser'
 
 async function selectedNodeSnapshot(page: Page) {
   return page.evaluate(() => {
@@ -134,13 +135,7 @@ test('assets panel groups component sets and inserts the default variant', async
     'Duplicate variant values'
   )
 
-  const documentSize = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      return store.graph.nodes.size
-    })
-  const sizeBefore = await documentSize()
+  const sizeBefore = await documentLayerCount(page)
 
   await buttonAsset.click()
   const browser = page.getByTestId('library-browser')
@@ -152,10 +147,11 @@ test('assets panel groups component sets and inserts the default variant', async
   await expect(browser.getByTestId('library-browser-docs')).toContainText('Button docs')
   await expect(browser.getByTestId('library-browser-playground').getByRole('img')).toBeVisible()
 
-  // The variants stage lays the set out by its property; a cell switches the playground to it.
+  // Two variants share Type=Secondary, so the variants stage lists every variant rather than lay
+  // the set out by its property; a variant switches the playground to it.
   await browser.getByTestId('library-browser-stage').getByText('Variants').click()
   const variantCells = browser.getByTestId('library-browser-variant')
-  await expect(variantCells).toHaveCount(2)
+  await expect(variantCells).toHaveCount(3)
   await variantCells.nth(1).click()
   await expect(browser.getByRole('combobox', { name: 'Type' })).toContainText('Secondary')
   await browser.getByRole('combobox', { name: 'Type' }).click()
@@ -164,7 +160,7 @@ test('assets panel groups component sets and inserts the default variant', async
   await browser.getByRole('combobox', { name: 'Type' }).click()
   await page.getByRole('option', { name: 'Secondary' }).click()
   // Trying values happens on a private copy: the document is unchanged until Insert.
-  expect(await documentSize()).toBe(sizeBefore)
+  expect(await documentLayerCount(page)).toBe(sizeBefore)
 
   await browser.getByTestId('library-browser-insert').click()
   await expect(browser).toBeHidden()

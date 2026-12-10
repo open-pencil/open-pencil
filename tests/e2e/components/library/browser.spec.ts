@@ -1,84 +1,18 @@
-import type { Page } from '@playwright/test'
-
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-
-/** A Button set with a Type variant property and a Label text property, on the current page. */
-async function createButtonSet(page: Page) {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const pageId = store.state.currentPageId
-    const set = store.graph.createNode('COMPONENT_SET', pageId, {
-      name: 'Button',
-      componentKey: 'button',
-      width: 260,
-      height: 60,
-      componentPropertyDefinitions: [
-        {
-          id: 'prop:type',
-          name: 'Type',
-          type: 'VARIANT',
-          defaultValue: 'Primary',
-          variantOptions: ['Primary', 'Secondary']
-        },
-        { id: 'prop:label', name: 'Label', type: 'TEXT', defaultValue: 'Play' }
-      ]
-    })
-    const variants = ['Primary', 'Secondary'].map((type, index) => {
-      const variant = store.graph.createNode('COMPONENT', set.id, {
-        name: `Type=${type}`,
-        x: index * 120,
-        width: 96 + index * 20,
-        height: 40,
-        componentPropertyValues: { Type: type }
-      })
-      store.graph.createNode('TEXT', variant.id, {
-        name: 'Label',
-        text: 'Play',
-        width: 60,
-        height: 20,
-        componentPropertyReferences: [{ propertyId: 'prop:label', field: 'TEXT' }]
-      })
-      return variant
-    })
-    store.requestRender()
-    return { setId: set.id, primaryId: variants[0].id, secondaryId: variants[1].id }
-  })
-}
-
-async function selected(page: Page) {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.graph.getNode(id) : undefined
-    const component = node?.componentId ? store.graph.getNode(node.componentId) : undefined
-    return node
-      ? {
-          type: node.type,
-          componentId: node.componentId,
-          componentName: component?.name ?? null,
-          texts: store.graph
-            .getChildren(node.id)
-            .filter((child) => child.type === 'TEXT')
-            .map((child) => child.text)
-        }
-      : null
-  })
-}
+import {
+  createButtonSet,
+  enabledLibraryStates,
+  placeInstance,
+  selectedInstance
+} from '#tests/helpers/libraries/browser'
 
 test('explore component starts from the instance and inserts what was tried', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
   const ids = await createButtonSet(page)
-  await page.evaluate((componentId) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const id = store.createInstanceFromComponent(componentId, 0, 200)
-    if (id) store.select([id])
-  }, ids.secondaryId)
+  await placeInstance(page, ids.secondaryId)
   await canvas.waitForRender()
 
   await page.getByTestId('component-properties-explore').click()
@@ -92,20 +26,22 @@ test('explore component starts from the instance and inserts what was tried', as
   await browser.getByTestId('library-browser-insert').click()
   await expect(browser).toBeHidden()
 
-  const inserted = await selected(page)
+  const inserted = await selectedInstance(page)
   expect(inserted?.type).toBe('INSTANCE')
   expect(inserted?.componentId).toBe(ids.secondaryId)
   expect(inserted?.texts).toEqual(['Shuffle'])
 
   // One undo takes the whole insert back.
   await page.keyboard.press('ControlOrMeta+KeyZ')
-  await expect.poll(() => selected(page)).not.toMatchObject({ texts: ['Shuffle'] })
+  await expect.poll(() => selectedInstance(page)).not.toMatchObject({ texts: ['Shuffle'] })
 
   // The View menu opens it too, on this file's components.
   await page.getByRole('menuitem', { name: 'View' }).click()
   await page.getByRole('menuitem', { name: 'Components…' }).click()
   await expect(browser).toBeVisible()
   await expect(browser.getByTestId('library-browser-component')).toHaveCount(1)
+  // Opened on no particular component, it shows the first one.
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Button')
   canvas.assertNoErrors()
 })
 
@@ -145,14 +81,9 @@ test('browse library tries a component of a library this file does not use yet',
   await browser.getByTestId('library-browser-insert').click()
   await expect(browser).toBeHidden()
 
-  const inserted = await selected(page)
+  const inserted = await selectedInstance(page)
   expect(inserted?.type).toBe('INSTANCE')
   expect(inserted?.componentName).toBe('Type=Secondary')
-  const enabled = await page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.graph.enabledLibraries.values()].map((binding) => binding.enabled)
-  })
-  expect(enabled).toEqual([true])
+  expect(await enabledLibraryStates(page)).toEqual([true])
   canvas.assertNoErrors()
 })

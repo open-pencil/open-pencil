@@ -120,4 +120,28 @@ describe('variant matrix', () => {
     expect(matrix?.columns).toEqual(['On', 'Off'])
     expect(matrix?.rows).toHaveLength(1)
   })
+
+  test('lists only the rows a sparse set uses', () => {
+    const graph = new SceneGraph()
+    const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, { name: 'Flags' })
+    const names = Array.from({ length: 12 }, (_, index) => `P${index}`)
+    for (const index of [0, 1]) {
+      const values = Object.fromEntries(
+        names.map((name, at) => [name, at === index ? 'on' : 'off'])
+      )
+      graph.createNode('COMPONENT', set.id, {
+        name: `Flag ${index}`,
+        componentPropertyValues: values
+      })
+    }
+    expect(variantMatrix(graph, set)?.rows).toHaveLength(2)
+  })
+
+  test('a set with two variants of the same values has no matrix', () => {
+    const graph = new SceneGraph()
+    const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, { name: 'Twins' })
+    for (const name of ['Value=A', 'Value=A copy'])
+      graph.createNode('COMPONENT', set.id, { name, componentPropertyValues: { Value: 'A' } })
+    expect(variantMatrix(graph, set)).toBeNull()
+  })
 })
