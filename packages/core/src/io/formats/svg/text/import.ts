@@ -20,6 +20,8 @@ import type {
 } from '#core/vector/vectorize/svg/to-vectors'
 
 const ALIGN = { start: 'LEFT', middle: 'CENTER', end: 'RIGHT' } as const
+const RTL_ANCHOR = { start: 'end', middle: 'middle', end: 'start' } as const
+const TEXT_DIRECTION = { ltr: 'LTR', rtl: 'RTL' } as const
 /** SVG text imports as Regular below this weight and as Bold from it, as Figma imports it. */
 const BOLD_FROM = 600
 const REGULAR_WEIGHT = 400
@@ -106,20 +108,22 @@ function createTextPiece(
 ): SceneNode {
   const scale = Math.hypot(matrix[0], matrix[3]) || 1
   const characters = piece.runs.map((run) => run.text).join('')
+  const anchor = piece.direction === 'rtl' ? RTL_ANCHOR[piece.anchor] : piece.anchor
   const node = graph.createNode('TEXT', parentId, {
     name: characters,
     ...props,
     ...runStyle(piece.runs[0], scale),
     text: characters,
     styleRuns: styleRuns(piece.runs, scale),
-    textAlignHorizontal: ALIGN[piece.anchor],
+    textAlignHorizontal: ALIGN[anchor],
+    textDirection: piece.direction ? TEXT_DIRECTION[piece.direction] : 'AUTO',
     textAutoResize: 'WIDTH_AND_HEIGHT',
     lineHeight: null,
     width: 0
   })
   const size = measureTextForLayout(node)
   const width = size.width / scale
-  const left = width * ANCHOR_OFFSET[piece.anchor]
+  const left = width * ANCHOR_OFFSET[anchor]
   const world = Matrix.multiply(
     matrix,
     Matrix.translated(piece.x - left, piece.y - piece.runs[0].fontSize),

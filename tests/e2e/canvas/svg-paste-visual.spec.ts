@@ -74,6 +74,32 @@ test('pasted SVG text measures and draws as Figma lays it out', async () => {
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-text-layers.png')
 })
 
+const RTL_ANCHORS_SVG = `<svg viewBox="0 0 250 172" width="250" height="172" direction="rtl">
+  <style>
+    @layer labels { .middle { text-anchor: middle } }
+    .ltr { direction: ltr }
+  </style>
+  <rect width="250" height="172" fill="#FFFFFF"/>
+  <rect x="124" y="8" width="1" height="156" fill="#C7D2FE"/>
+  <g fill="#312E81" font-family="Inter" font-size="24">
+    <text x="124" y="35">Start</text>
+    <text x="124" y="73" text-anchor="end">End</text>
+    <text x="124" y="111" text-anchor="end" class="middle">Middle</text>
+    <text x="124" y="149" direction="rtl" class="ltr">Left to right</text>
+  </g>
+</svg>`
+
+test('pasted SVG draws RTL anchors and stylesheet direction around the guide', async () => {
+  expect(await editor.canvas.pasteSVG(RTL_ANCHORS_SVG, 220, 160)).toBe(true)
+  await editor.canvas.waitForRender()
+  // Compare one reference for the SVG guide and bundled Inter text.
+  test.info().snapshotSuffix = ''
+  expect(await editor.canvas.screenshotCanvasRegion(365, 255)).toMatchSnapshot(
+    'svg-rtl-text-anchors.png',
+    { maxDiffPixelRatio: 0.001 }
+  )
+})
+
 // Figma imports SVG text as Regular below weight 600 and as Bold from 600.
 const WEIGHTED_TEXT_SVG = `<svg viewBox="0 0 220 110" width="220" height="110">
   <text x="10" y="45" font-family="Inter" font-size="36" font-weight="500">Medium</text>
