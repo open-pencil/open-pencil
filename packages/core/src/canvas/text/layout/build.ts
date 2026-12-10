@@ -413,14 +413,21 @@ function shownToSourceIndex(node: ParagraphNode): (shownIndex: number) => number
   }
 }
 
-/** How many laid-out line boxes fit the fixed height, preserving the first line. */
+/**
+ * How many lines fit the fixed height, as Figma counts them: the line boxes stacked from the top,
+ * less the leading trimmed above the first line to the nearest pixel, may end a pixel past the
+ * box. Paragraph spacing is not counted, and the first line is always kept (Figma desktop 126).
+ */
 function linesWithinHeight(layout: TextLayout, node: ParagraphNode): number {
-  const lines = layout.getLineMetrics()
-  const trimmed = node.leadingTrim === 'CAP_HEIGHT'
-  const firstOverflow = lines.findIndex(
-    (line) => line.baseline + (trimmed ? 0 : line.descent) > node.height
-  )
-  return Math.max(1, firstOverflow === -1 ? lines.length : firstOverflow)
+  const limit = node.height + 1 + Math.round(layout.getTopTrim())
+  let bottom = 0
+  let fitting = 0
+  for (const line of layout.getLineMetrics()) {
+    bottom += line.height
+    if (bottom > limit) break
+    fitting++
+  }
+  return Math.max(1, fitting)
 }
 
 /** Lay a text node out as the renderer draws it, at its own width. */
