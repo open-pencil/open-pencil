@@ -1,5 +1,5 @@
 import { shareVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
-import { omit } from 'es-toolkit/object'
+import { isEqual, omit, omitBy } from 'es-toolkit'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -70,6 +70,45 @@ export function markEffectsWrittenByInstance(occurrence: InstanceOccurrence): vo
   occurrence.scaleSavedInOwnEffectBindings = symbolDataOf(occurrence.properties)?.uniformScaleFactor
 }
 
+/** Fields that place a layer in its parent, which an instance keeps whatever it shows. */
+const PLACEMENT_FIELDS = new Set<string>([
+  'guid',
+  'parentIndex',
+  'type',
+  'phase',
+  'name',
+  'overrideKey',
+  'symbolData',
+  'transform',
+  'size',
+  'horizontalConstraint',
+  'verticalConstraint',
+  'stackPositioning'
+])
+
+function placesLayer(field: string): boolean {
+  return PLACEMENT_FIELDS.has(field) || field.startsWith('stackChild')
+}
+
+/**
+ * The fields a swapped instance keeps from its record. A field its record holds as its first
+ * component has it is no edit, so the replacement shows its own value there, as in Figma; a value
+ * a property binding gives stays, and the fill goes with its style link whatever it is.
+ */
+function swappedRecordFields(
+  source: NodeChange,
+  raw: NodeChange,
+  original: NodeChange | undefined
+): NodeChange {
+  const kept = omit(source, ['fillPaints', 'styleIdForFill'])
+  if (!original) return kept
+  const unedited = (value: unknown, field: string) =>
+    !placesLayer(field) &&
+    isEqual(value, Reflect.get(raw, field)) &&
+    isEqual(Reflect.get(raw, field), Reflect.get(original, field))
+  return omitBy(kept, unedited)
+}
+
 /** The occurrence a record places: its own fields over the subtree it expanded. */
 export function createOccurrence(
   sources: Sources,
@@ -82,10 +121,9 @@ export function createOccurrence(
 ): InstanceOccurrence {
   const original = raw.symbolData?.symbolID
   const [, sourceComponentOverrideKey] = componentKeys(sources, original)
-  // A swapped root draws the replacement's paint, so the old paint's style link goes with it.
   const placed =
     base && effective && !sameGuid(original, effective) && source.type === 'INSTANCE'
-      ? omit(source, ['fillPaints', 'styleIdForFill'])
+      ? swappedRecordFields(source, raw, original && sources.get(guidToString(original)))
       : source
   const occurrence: InstanceOccurrence = {
     sourceId: id,
@@ -102,7 +140,7 @@ export function createOccurrence(
       ...(effective && source.symbolData
         ? { symbolData: { ...source.symbolData, symbolID: effective } }
         : {}),
-      ...shareVariableConsumptionMaps(base?.properties ?? {}, source)
+      ...shareVariableConsumptionMaps(base?.properties ?? {}, placed)
     },
     children: expanded
   }

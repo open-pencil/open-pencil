@@ -35,7 +35,8 @@ use crate::expand::{Expansion, FieldFilter, Layer, OccurrenceId, Source, Step};
 use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
-    ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, StyleId, Vector,
+    ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
+    StyleId, Vector,
 };
 pub use geometry::Geometry;
 use replay::Replay;
@@ -127,6 +128,62 @@ const PREPARED_FIELDS: &[NodeField] = &[
     NodeField::ParameterConsumptionMap,
     NodeField::ComponentPropRefs,
 ];
+
+/// Fields that place a layer in its parent, which a swapped instance keeps whatever it shows
+/// (`PLACEMENT_FIELDS` in `instance-overrides/occurrence/create.ts`).
+const PLACEMENT_FIELDS: &[NodeField] = &[
+    NodeField::Guid,
+    NodeField::GuidTag,
+    NodeField::ParentIndex,
+    NodeField::Type,
+    NodeField::Phase,
+    NodeField::Name,
+    NodeField::OverrideKey,
+    NodeField::SymbolData,
+    NodeField::SymbolDataTag,
+    NodeField::Transform,
+    NodeField::Size,
+    NodeField::HorizontalConstraint,
+    NodeField::HorizontalConstraintTag,
+    NodeField::VerticalConstraint,
+    NodeField::VerticalConstraintTag,
+    NodeField::StackPositioning,
+    NodeField::StackChildPrimaryGrow,
+    NodeField::StackChildAlignSelf,
+    NodeField::StackChildMarginTop,
+    NodeField::StackChildMarginRight,
+    NodeField::StackChildMarginBottom,
+    NodeField::StackChildMarginLeft,
+];
+
+/// The fields a swapped instance's record holds as its first component has them: they are no
+/// edit, so the replacement shows its own value there, as in Figma.
+fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
+    let mut same: Vec<NodeField> = own
+        .values()
+        .filter(|value| {
+            !PLACEMENT_FIELDS.contains(&value.field())
+                && original.values().any(|other| other == *value)
+        })
+        .map(NodeValue::field)
+        .collect();
+    if own.visible().is_some() && own.visible() == original.visible() {
+        same.push(NodeField::Visible);
+    }
+    if own.opacity().is_some() && own.opacity() == original.opacity() {
+        same.push(NodeField::Opacity);
+    }
+    if own.stroke_weight().is_some() && own.stroke_weight() == original.stroke_weight() {
+        same.push(NodeField::StrokeWeight);
+    }
+    if own.stroke_align().is_some() && own.stroke_align() == original.stroke_align() {
+        same.push(NodeField::StrokeAlign);
+    }
+    if own.stroke_join().is_some() && own.stroke_join() == original.stroke_join() {
+        same.push(NodeField::StrokeJoin);
+    }
+    same
+}
 
 /// Whether a layer applies a field of its entry.
 fn keeps(layer: &Layer, field: NodeField) -> bool {
@@ -339,7 +396,27 @@ impl<'a> Properties<'a> {
             }
         }
         cleared.retain(|&field| keeps(layer, field));
+        for field in self.swapped_unedited(layer)? {
+            fields.clear(field);
+        }
         Ok(fields)
+    }
+
+    /// The fields a swapped instance's record layer leaves to the replacement (`unedited`).
+    fn swapped_unedited(&self, layer: &Layer) -> crate::Result<Vec<NodeField>> {
+        let Source::Record(record) = layer.source else {
+            return Ok(Vec::new());
+        };
+        if !layer.only.contains(FieldFilter::SWAPPED_PAINT) {
+            return Ok(Vec::new());
+        }
+        let Some(original) = self.index.find(self.index.records[record].component) else {
+            return Ok(Vec::new());
+        };
+        Ok(match (self.prepared(record)?, self.prepared(original)?) {
+            (Some(own), Some(original)) => unedited(&own, &original),
+            _ => Vec::new(),
+        })
     }
 
     /// A record whole.

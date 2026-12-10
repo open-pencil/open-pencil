@@ -100,7 +100,8 @@ bitflags::bitflags! {
         /// Leaves out a component's identity and how it sits in its parent, which an instance
         /// of it does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
         const INHERITED = 1;
-        /// Leaves out the paint of a component a swap replaced.
+        /// Leaves out the paint of a component a swap replaced, and the fields the instance's
+        /// record holds as that component has them.
         const SWAPPED_PAINT = 2;
         /// Only the distances a uniform scale multiplies, which an instance record keeps placed.
         const SCALED = 4;

@@ -238,7 +238,8 @@ impl Properties<'_> {
                     }
                     .clone();
                     let (shape, place) = (&mut geometry[at], &mut placement[at]);
-                    let kept = |field| keeps(&layer, field);
+                    let unedited = self.swapped_unedited(&layer)?;
+                    let kept = |field| keeps(&layer, field) && !unedited.contains(&field);
                     if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {
                         shape.size = Some([size.x, size.y]);
                     }
