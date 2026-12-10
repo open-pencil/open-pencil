@@ -47,7 +47,10 @@ export function previewContext(
   owner: string | undefined,
   components: string[]
 ): SceneGraph {
-  const graph = extractPageContext(source, pageId, owner ? [owner, ...components] : components)
+  // Whole sets, as an instance may switch variant.
+  const graph = extractPageContext(source, pageId, owner ? [owner, ...components] : components, {
+    componentSets: true
+  })
   graph.images = new Map(source.images)
   graph.variables = structuredClone(source.variables)
   graph.variableCollections = structuredClone(source.variableCollections)

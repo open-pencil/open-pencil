@@ -1,6 +1,8 @@
+import { compact, uniq } from 'es-toolkit'
+
 import { elementProps } from '@open-pencil/comark'
 import { SPEC_ELEMENT, type TreeNode } from '@open-pencil/design-jsx'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 /** What an instance's props name its component by, as `<Instance>` reads them. */
 function componentRef(props: Record<string, unknown>): string | null {
@@ -28,18 +30,26 @@ async function instanceRefs(tree: TreeNode, refs: string[]): Promise<void> {
 }
 
 /**
+ * The component `<Instance>` finds for `ref` in `nodes`, in its order: by ID, then the first
+ * component of that name, then the first set.
+ */
+function componentFor(source: SceneGraph, nodes: readonly SceneNode[], ref: string) {
+  const byId = source.getNode(ref)
+  if (byId?.type === 'COMPONENT' || byId?.type === 'COMPONENT_SET') return byId.id
+  const named = (type: SceneNode['type']) =>
+    nodes.find((node) => node.type === type && node.name === ref)?.id
+  return named('COMPONENT') ?? named('COMPONENT_SET')
+}
+
+/**
  * The document's components that instances in `tree` name by ID or name, a `<Spec>`'s instance
  * blocks included, so a preview drawn on part of the document can draw them as the tool will.
+ * Of components that share a name, only the one the tool finds is named.
  */
 export async function namedComponents(source: SceneGraph, tree: TreeNode): Promise<string[]> {
   const refs: string[] = []
   await instanceRefs(tree, refs)
   if (refs.length === 0) return []
-  const wanted = new Set(refs)
-  const found = new Set<string>()
-  for (const node of source.getAllNodes()) {
-    if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') continue
-    if (wanted.has(node.id) || wanted.has(node.name)) found.add(node.id)
-  }
-  return [...found]
+  const nodes = [...source.getAllNodes()]
+  return compact(uniq(refs).map((ref) => componentFor(source, nodes, ref)))
 }
