@@ -14,6 +14,22 @@ function measureByLength() {
 }
 
 describe('laying out authored content', () => {
+  test('lays out the new layers and the auto layout holding them, not the rest of the page', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const row = graph.createNode('FRAME', page, { layoutMode: 'HORIZONTAL', itemSpacing: 10 })
+    const first = graph.createNode('FRAME', row.id, { width: 40, height: 40 })
+    const elsewhere = graph.createNode('FRAME', page, { layoutMode: 'HORIZONTAL', x: 500 })
+    const untouched = graph.createNode('FRAME', elsewhere.id, { x: 77, width: 40, height: 40 })
+    const added = graph.createNode('FRAME', row.id, { width: 40, height: 40 })
+
+    layoutAuthoredNodes(graph, [added.id])
+
+    expect(graph.getNode(first.id)?.x).toBe(0)
+    expect(graph.getNode(added.id)?.x).toBe(50)
+    expect(graph.getNode(untouched.id)?.x).toBe(77)
+  })
+
   test('text that resizes to its content is measured outside auto layout too', () => {
     measureByLength()
     const graph = new SceneGraph()

@@ -266,17 +266,16 @@ export function routeShownConnectors(graph: SceneGraph, rootId: string): void {
  */
 export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>): void {
   const roots = [...rootIds]
-  const pageIds = new Set<string>()
   let outsidePages = false
   for (const id of roots) {
     sizeAutoResizingText(graph, id)
-    const page = graph.pageOf(id)
-    if (page !== null) pageIds.add(page)
-    else outsidePages = true
+    if (graph.pageOf(id) === null) outsidePages = true
   }
+  // Only the new layers and the auto layouts around them move: laying out their whole page took
+  // up to 140 ms per agent edit on a page of large designs.
   const layout = () => {
     if (outsidePages) computeAllLayouts(graph)
-    else for (const pageId of pageIds) computeAllLayouts(graph, pageId)
+    else for (const id of roots) computeLayoutsAround(graph, id)
   }
   layout()
   // Layout gives wrapping text its width, which its height follows.
