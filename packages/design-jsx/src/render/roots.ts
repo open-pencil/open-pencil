@@ -96,6 +96,7 @@ async function renderRootsNow<Artwork>(
     warnings: [],
     created: [],
     properties: [],
+    specs: [],
     // Within this render: one queued after it would wait for it forever.
     nested: async (nestedTree, nestedOptions = {}) => {
       const [first] = await renderRootsNow(services, graph, nestedTree, nestedOptions)
@@ -163,6 +164,7 @@ async function renderInto<Artwork>(
   }
 
   nodes.forEach((node, index) => graph.insertChildAt(node.id, parentId, originalChildCount + index))
+  for (const drawBlocks of context.specs) await drawBlocks()
   for (const events of eventsByRoot) {
     for (const [element, node] of events) options.onNode?.(element, node)
   }

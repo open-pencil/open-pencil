@@ -36,3 +36,15 @@ test("<Spec> draws an instance block's component within the render", async () =>
   )
   expect(graph.getChildren(result.id).map((layer) => layer.type)).toEqual(['TEXT', 'INSTANCE'])
 })
+
+test('<Spec> draws an instance of a component the render defines after it', async () => {
+  const graph = makeSceneGraph()
+  const [result] = await renderJSX(
+    graph,
+    `<>
+      <Spec markdown={"::instance{component=\\"Button\\"}\\n"} />
+      <Component name="Button" w={80} h={32} />
+    </>`
+  )
+  expect(graph.getChildren(result.id).map((layer) => layer.type)).toEqual(['INSTANCE'])
+})
