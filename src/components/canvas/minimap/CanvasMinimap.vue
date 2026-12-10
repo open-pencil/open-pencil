@@ -121,7 +121,25 @@ const { tiles, ready } = useMinimapThumbnails(store, requests)
 // dark shadow spreads into a grey halo on a light page.
 const lightPage = computed(() => readableForeground(view.pageColor) === BLACK)
 
-const shown = computed(() => ready.value && content.value !== null && transform.value !== null)
+// The map waits for every thumbnail only to appear on a page: once shown, a layer added or redrawn
+// keeps its old tile or none until its thumbnail lands, instead of hiding the whole map meanwhile.
+const appeared = ref(false)
+watch(
+  () => view.currentPageId,
+  () => {
+    appeared.value = false
+  }
+)
+watch(
+  ready,
+  (isReady) => {
+    if (isReady) appeared.value = true
+  },
+  { immediate: true }
+)
+const shown = computed(
+  () => (ready.value || appeared.value) && content.value !== null && transform.value !== null
+)
 
 const map = useTemplateRef<HTMLCanvasElement>('map')
 let frame: number | null = null
