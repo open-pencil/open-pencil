@@ -26,3 +26,13 @@ test('<Spec> draws its Markdown as blocks, and exports as the Markdown it keeps'
   expect(await readSpecMarkdown(again, reread)).toBe('# Title\n\nWords.\n')
   expect(reread.x).toBe(40)
 })
+
+test("<Spec> draws an instance block's component within the render", async () => {
+  const graph = makeSceneGraph()
+  graph.createNode('COMPONENT', graph.getPages()[0].id, { name: 'Button', width: 80, height: 32 })
+  const [result] = await renderJSX(
+    graph,
+    '<Spec markdown={"# Title\\n\\n::instance{component=\\"Button\\"}\\n"} />'
+  )
+  expect(graph.getChildren(result.id).map((layer) => layer.type)).toEqual(['TEXT', 'INSTANCE'])
+})

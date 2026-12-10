@@ -131,7 +131,7 @@ export { isLayerRef, ref, type LayerRef } from './refs'
 export { createElement } from './mini-react'
 
 export { buildComponent, createDesignJSXRenderer, type DesignJSXRenderer } from './render'
-export type { ArtworkPlacement, DesignJSXServices, SVGSource } from './services'
+export type { ArtworkPlacement, DesignJSXServices, NestedRender, SVGSource } from './services'
 export type { RenderOptions } from './render/types'
 export {
   DESIGN_JSX_ELEMENTS,

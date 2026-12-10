@@ -96,6 +96,11 @@ async function renderRootsNow<Artwork>(
     warnings: [],
     created: [],
     properties: [],
+    // Within this render: one queued after it would wait for it forever.
+    nested: async (nestedTree, nestedOptions = {}) => {
+      const [first] = await renderRootsNow(services, graph, nestedTree, nestedOptions)
+      return first
+    },
     ...(markdown ? { markdown } : {})
   }
   // Variables apply by name, so a failed render's stay and the next render reuses them.

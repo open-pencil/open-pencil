@@ -24,7 +24,7 @@ import { motionOverrides } from '../overrides/motion'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
 import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownReader } from '../services'
+import type { DesignJSXServices, MarkdownReader, NestedRender } from '../services'
 import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
@@ -317,6 +317,8 @@ export interface RenderContext {
   properties: string[]
   /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
   markdown?: MarkdownReader
+  /** Renders into the graph within this render, as a `<Spec>`'s instance blocks do. */
+  nested: NestedRender
 }
 
 /**
@@ -367,7 +369,8 @@ async function renderSpecElement<Artwork>(
   const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
   const { markdown } = readElementProps(specPropsSchema, tree.props)
   try {
-    await services.spec(graph, spec.id, markdown ?? '')
+    if (!context) throw new Error('<Spec> renders only within a render')
+    await services.spec(graph, spec.id, markdown ?? '', context.nested)
   } catch (error) {
     // A failed render leaves no layers behind, as one whose binding fails.
     graph.deleteNode(spec.id)
