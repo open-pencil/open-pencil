@@ -8,5 +8,7 @@
   "settingsDescription": "Controle as cópias locais de recuperação após falhas para documentos não salvos.",
   "preserveUnsavedWork": "Preservar automaticamente o trabalho não salvo",
   "preserveUnsavedWorkDescription": "Armazene cópias locais de recuperação para que os documentos possam ser restaurados após um encerramento inesperado.",
+  "autosaveFiles": "Salvar arquivos automaticamente",
+  "autosaveFilesDescription": "Grava as alterações no arquivo .fig de onde o documento foi aberto ou onde foi salvo, alguns segundos após cada mudança. Um arquivo alterado por outro app nunca é sobrescrito.",
   "discard": "Descartar"
 }

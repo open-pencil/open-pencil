@@ -26,6 +26,8 @@ type SaveActionsOptions = Omit<
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
   onWriteSuccess?: (version: number) => void | Promise<void>
   onDownloadSuccess?: (version: number) => void | Promise<void>
+  /** After Save As writes the document to a new file, which it now saves to. */
+  onSavedToNewFile?: () => void
 }
 
 export function createSaveActions({
@@ -49,7 +51,8 @@ export function createSaveActions({
   startWatchingFile,
   buildCover,
   onWriteSuccess,
-  onDownloadSuccess
+  onDownloadSuccess,
+  onSavedToNewFile
 }: SaveActionsOptions) {
   const writeFile = createDocumentWriter({
     state,
@@ -108,19 +111,39 @@ export function createSaveActions({
     if (IS_TAURI) {
       const path = await chooseTauriFigSavePath(state.documentKind)
       if (!path) return false
+      // Until the new file is written, the document still belongs where it was.
+      const previous = {
+        path: getFilePath(),
+        handle: getFileHandle(),
+        storage: getStorageBinding(),
+        keeper: getDocumentKeeper(),
+        name: state.documentName
+      }
       setStorageBinding(null)
       setDocumentKeeper(null)
       setFilePath(path)
       setFileHandle(null)
       state.documentName = documentNameFromFigPath(path)
-      const wrote = await withProgress(async (progress) => {
-        const { stream, version } = await buildVersionedFigStream()
-        return writeFile(progress.track(stream), version)
-      })
+      let wrote = false
+      try {
+        wrote = await withProgress(async (progress) => {
+          const { stream, version } = await buildVersionedFigStream()
+          return writeFile(progress.track(stream), version)
+        })
+      } finally {
+        if (!wrote) {
+          setFilePath(previous.path)
+          setFileHandle(previous.handle)
+          setStorageBinding(previous.storage)
+          setDocumentKeeper(previous.keeper)
+          state.documentName = previous.name
+        }
+      }
       if (wrote) {
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.
         rememberRecentFile(path, state.documentKind)
+        onSavedToNewFile?.()
       }
       startWatchingFile()
       return wrote
@@ -139,7 +162,10 @@ export function createSaveActions({
           const { stream, version } = await buildVersionedFigStream()
           return writeFile(progress.track(stream), version)
         })
-        if (wrote) setSourceIdentity({ handle, path: null })
+        if (wrote) {
+          setSourceIdentity({ handle, path: null })
+          onSavedToNewFile?.()
+        }
         startWatchingFile()
         return wrote
       } catch (error) {

@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/core/io/formats/fig'
 
 import { createAutosave } from '@/app/document/autosave'
+import { autosaveFilesEnabled } from '@/app/document/autosave/preferences'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import {
   documentFileName,
@@ -207,7 +208,10 @@ export function createDocumentSourceActions({
       recacheRecentCover(version)
       return recovery.markProtectedVersion(version)
     },
-    onDownloadSuccess: (version) => recovery.markProtectedVersion(version)
+    onDownloadSuccess: (version) => recovery.markProtectedVersion(version),
+    onSavedToNewFile: () => {
+      state.autosaveEnabled = autosaveFilesEnabled.value
+    }
   })
 
   const autosaveFailed = createEventHook<unknown>()
@@ -217,10 +221,27 @@ export function createDocumentSourceActions({
     getSavedVersion,
     hasWritableSource,
     saveCurrentDocument: async (version) => {
+      await refuseFileChangedOnDisk()
       await saveAndTrack(async () => writeFile(await buildFigStream(), version))
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
+
+  /**
+   * An autosave never overwrites a file someone else changed since the document read or wrote it:
+   * the file watcher offers to reload it, and the next manual save is the person's choice.
+   */
+  async function refuseFileChangedOnDisk() {
+    const known = getSourceModified()
+    const file = sourceFile()
+    if (known === null || (!file.path && !file.handle)) return
+    const now = await readFileModified(file)
+    if (now !== null && now !== known) {
+      throw new Error(
+        'The file changed on disk since this document read it; not saved automatically.'
+      )
+    }
+  }
 
   function markDocumentSaved() {
     changes.markSaved()
@@ -273,6 +294,7 @@ export function createDocumentSourceActions({
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
     if (isFig && (handle || path)) {
+      state.autosaveEnabled = autosaveFilesEnabled.value
       void startWatchingFile()
     }
   }

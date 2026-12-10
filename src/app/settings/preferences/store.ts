@@ -196,6 +196,8 @@ export interface AppPreferences {
   version: 1
   recovery: {
     enabled: boolean
+    /** Whether a document opened from or saved to a .fig file writes its edits back to that file. */
+    autosaveFiles: boolean
   }
   editing: {
     snapping: SnappingPreferences
@@ -242,7 +244,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   tabs: { warmEditors: DEFAULT_WARM_TABS },
   import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
   version: 1,
-  recovery: { enabled: true },
+  recovery: { enabled: true, autosaveFiles: true },
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
@@ -324,7 +326,10 @@ const appPreferencesSchema = section({
     runPageScripts: v.fallback(v.boolean(), defaults.import.runPageScripts)
   }),
   version: v.fallback(v.literal(1), 1),
-  recovery: section({ enabled: v.fallback(v.boolean(), defaults.recovery.enabled) }),
+  recovery: section({
+    enabled: v.fallback(v.boolean(), defaults.recovery.enabled),
+    autosaveFiles: v.fallback(v.boolean(), defaults.recovery.autosaveFiles)
+  }),
   editing: section({
     snapping: section({
       geometry: v.fallback(v.boolean(), snapping.geometry),
@@ -456,6 +461,12 @@ export function updateAccentPreference(accent: AccentPreference): void {
 export function updateRecoveryEnabled(enabled: boolean): void {
   const preferences = structuredClone(appPreferences.value)
   preferences.recovery.enabled = enabled
+  appPreferences.value = preferences
+}
+
+export function updateAutosaveFiles(enabled: boolean): void {
+  const preferences = structuredClone(appPreferences.value)
+  preferences.recovery.autosaveFiles = enabled
   appPreferences.value = preferences
 }
 

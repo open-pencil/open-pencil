@@ -1,0 +1,1 @@
+- A document opened from or saved to a `.fig` file now writes its edits back to that file a few seconds after each change, as Settings › Recovery › Save files automatically says; autosave never overwrites a file another app changed since the document read it, and a failed Save As keeps the document on its previous file (#2867).
