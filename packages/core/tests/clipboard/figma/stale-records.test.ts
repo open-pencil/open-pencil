@@ -120,3 +120,57 @@ test('pasting Figma clipboard HTML returns the records it skipped', async () => 
   expect([...editor.graph.getAllNodes()].some((node) => node.name === 'Pasted button')).toBe(true)
   expect(diagnostics.map((entry) => entry.kind).toSorted()).toEqual(['binding', 'property'])
 })
+
+// A binding by id to a variable the copy does not carry, as Figma keeps one after the variable is
+// deleted. Opening the file keeps it for saving; a paste into another document drops it.
+const deletedRed = {
+  type: 'SOLID',
+  color: { r: 1, g: 0, b: 0, a: 1 },
+  opacity: 1,
+  visible: true,
+  colorVar: { value: { alias: { guid: guid(99) } } }
+}
+const unheldRecords = [
+  ...records.slice(0, 2),
+  {
+    guid: guid(20),
+    type: 'RECTANGLE',
+    name: 'Bound box',
+    size: { x: 40, y: 20 },
+    parentIndex: { guid: guid(2), position: '!' },
+    fillPaints: [deletedRed]
+  },
+  {
+    guid: guid(21),
+    type: 'TEXT',
+    name: 'Bound label',
+    size: { x: 40, y: 20 },
+    parentIndex: { guid: guid(2), position: '"' },
+    textData: {
+      characters: 'Hi',
+      characterStyleIDs: [0, 1],
+      styleOverrideTable: [{ styleID: 1, fillPaints: [deletedRed] }]
+    }
+  }
+] as NodeChange[]
+
+test('a paste drops bindings to variables the copy lacks, keeps their values, and reports them', () => {
+  const graph = new SceneGraph()
+  const operation = prepareClipboardImport(unheldRecords, graph, graph.getPages()[0].id)
+  operation.commit()
+
+  const [box, label] = operation.plan.rootIds.map((id) => graph.getNode(id))
+  expect(box?.boundVariables).toEqual({})
+  expect(box?.fills[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
+  expect(label?.styleRuns.map((run) => run.style.boundVariables ?? {})).toEqual([{}])
+  expect(operation.diagnostics).toEqual([
+    {
+      kind: 'binding',
+      diagnostic: { sourceId: '1:20', field: 'fills/0/color', key: '1:99', path: [] }
+    },
+    {
+      kind: 'binding',
+      diagnostic: { sourceId: '1:21', field: 'fills/0/color', key: '1:99', path: [] }
+    }
+  ])
+})

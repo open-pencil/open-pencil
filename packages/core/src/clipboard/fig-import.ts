@@ -11,6 +11,43 @@ import {
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 import { heldShaderAssets, shaderAssetKey } from '#core/shaders/figma'
 
+/**
+ * A copy can bind a layer to a variable it does not carry: Figma keeps a binding by id after the
+ * variable is deleted, and opening the file keeps it so that saving writes it back. A paste moves
+ * the layer into another document, where that id names nothing and the transfer refuses it, so
+ * the binding drops, the saved value stays, and the paste reports it as an unresolved binding.
+ */
+function dropUnheldBindings(
+  fragment: ReturnType<typeof materializeFigFragment>,
+  report: (diagnostic: FigReaderDiagnostic) => void
+): void {
+  const { graph } = fragment
+  const sourceIds = new Map([...fragment.sources].map(([sourceId, id]) => [id, sourceId]))
+  for (const node of graph.getAllNodes()) {
+    const sourceId = sourceIds.get(node.id) ?? node.id
+    let dropped = false
+    const held = (bindings: Record<string, string>): Record<string, string> => {
+      const kept: Record<string, string> = {}
+      for (const [field, id] of Object.entries(bindings)) {
+        if (graph.variables.has(id)) {
+          kept[field] = id
+          continue
+        }
+        dropped = true
+        report({ kind: 'binding', diagnostic: { sourceId, field, key: id, path: [] } })
+      }
+      return kept
+    }
+    const boundVariables = held(node.boundVariables)
+    const styleRuns = node.styleRuns.map((run) =>
+      run.style.boundVariables
+        ? { ...run, style: { ...run.style, boundVariables: held(run.style.boundVariables) } }
+        : run
+    )
+    if (dropped) graph.updateNode(node.id, { boundVariables, styleRuns })
+  }
+}
+
 /** Interpret in isolation before any destination mutation. */
 export function prepareClipboardImport(
   changes: NodeChange[],
@@ -27,6 +64,7 @@ export function prepareClipboardImport(
     missingComponent: 'detach-empty',
     holdsShader: (asset) => held.has(shaderAssetKey(asset.key, asset.version))
   })
+  dropUnheldBindings(fragment, (diagnostic) => diagnostics.push(diagnostic))
   const plan = prepareGraphTransfer({
     source: fragment.graph,
     rootIds: fragment.rootIds,
