@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdir, realpath, rm, symlink } from 'node:fs/promises'
+import { chmod, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -498,4 +498,86 @@ describe('MCP stdio session the server gave up', () => {
       await rm(dir, { recursive: true, force: true })
     }
   }, 15000)
+})
+
+// A sandbox may let the bridge read the discovery file but refuse the socket it names, while the
+// server's TCP port stays reachable. The first request has to go through over TCP.
+describe.skipIf(!isUnix)('MCP stdio bridge when the app socket is out of reach', () => {
+  const dir = join(tmpdir(), `openpencil-test-stdio-tcp-${process.pid}`)
+  const isRoot = process.getuid?.() === 0
+
+  /** A socket path that cannot be connected to, and the error a connection gets. */
+  const unreachable: [string, () => Promise<string>, boolean][] = [
+    ['missing (ENOENT)', async () => join(dir, 'missing.sock'), false],
+    [
+      'not a socket (ECONNREFUSED)',
+      async () => {
+        const path = join(dir, 'plain-file.sock')
+        await writeFile(path, '')
+        return path
+      },
+      false
+    ],
+    [
+      'in a folder the client may not enter (EACCES)',
+      async () => {
+        const locked = join(dir, 'locked')
+        await mkdir(locked, { mode: 0o000 })
+        return join(locked, 'mcp.sock')
+      },
+      isRoot
+    ]
+  ]
+
+  test.each(unreachable)(
+    'answers the first initialize over TCP when the socket is %s',
+    async (_label, socketPath, skip) => {
+      if (skip) return
+      let handle: ServerHandle | undefined
+      let browser: MockBrowser | undefined
+      let stdio: Awaited<ReturnType<typeof createStdioClient>> | undefined
+      const discoveryPath = expectDefined(
+        process.env.OPENPENCIL_MCP_DISCOVERY_PATH,
+        'discovery path from the test preload'
+      )
+      try {
+        await mkdir(dir, { recursive: true })
+        handle = await startServer({
+          httpPort: 0,
+          withTcp: true,
+          socketPath: join(dir, 'mcp.sock'),
+          authToken: AUTH_TOKEN,
+          enableEval: false,
+          mcpRoot: null
+        })
+        browser = await connectMockBrowser(
+          expectDefined(handle.httpPort, 'port'),
+          new SceneGraph(),
+          AUTH_TOKEN
+        )
+        // The server's own socket works; the discovery file now names one the client cannot reach.
+        const discovery = v.parse(
+          v.pipe(v.string(), v.parseJson(), v.looseObject({ socketPath: v.string() })),
+          await readFile(discoveryPath, 'utf-8')
+        )
+        await writeFile(
+          discoveryPath,
+          JSON.stringify({ ...discovery, socketPath: await socketPath() })
+        )
+        // No socket or token from the environment: both come from the discovery file, as in the app.
+        stdio = await createStdioClient('', null)
+        const { tools } = await stdio.client.listTools()
+        expect(tools.length).toBeGreaterThan(0)
+      } finally {
+        await stdio?.client.close().catch(() => undefined)
+        await stdio?.transport.close().catch(() => undefined)
+        browser?.close()
+        await handle?.close().catch(() => undefined)
+        await chmod(join(dir, 'locked'), 0o700).catch(() => undefined)
+        await rm(dir, { recursive: true, force: true })
+        await rm(discoveryPath, { force: true })
+      }
+    },
+    20000
+  )
 })

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -45,6 +47,42 @@ test.skipIf(process.platform === 'win32')(
           server.close(() => resolve())
         })
       }
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
+
+// A sandbox can hide the server's PID and also refuse its socket; neither means the server is gone.
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'keeps a server whose socket refuses access but whose TCP port answers',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'op-mcp-'))
+    const locked = join(dir, 'locked')
+    const path = join(dir, 'discovery.json')
+    const previous = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+    const http = createHttpServer((_request, response) => {
+      response.end('{"status":"ok"}')
+    })
+    try {
+      process.env.OPENPENCIL_MCP_DISCOVERY_PATH = path
+      await mkdir(locked, { mode: 0o000 })
+      await new Promise<void>((resolve) => {
+        http.listen(0, '127.0.0.1', resolve)
+      })
+      const { port } = http.address() as AddressInfo
+      const info = { ...VALID, pid: 2147483647, socketPath: join(locked, 'mcp.sock') }
+      await writeFile(path, JSON.stringify({ ...info, httpPort: port }))
+      expect(await readDiscoveryFile()).toMatchObject({ httpPort: port })
+      // Without a port that answers, a refused socket is not enough to call the server alive.
+      await new Promise<void>((resolve) => {
+        http.close(() => resolve())
+      })
+      expect(await readDiscoveryFile()).toBeNull()
+    } finally {
+      if (previous === undefined) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+      else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
+      if (http.listening) http.close()
+      await chmod(locked, 0o700).catch(() => undefined)
       await rm(dir, { recursive: true, force: true })
     }
   }

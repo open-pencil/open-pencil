@@ -32,6 +32,16 @@ const DISCONNECTED_MESSAGE =
 type TransportMode = 'socket' | 'tcp'
 
 /**
+ * What a connection to a socket that is out of reach fails with: a sandbox refusing it
+ * (`EPERM`, `EACCES`), or nothing there to answer (`ECONNREFUSED`, `ENOENT`).
+ */
+const UNREACHABLE_SOCKET_CODES = new Set(['EPERM', 'EACCES', 'ECONNREFUSED', 'ENOENT'])
+
+function isUnreachableSocket(error: unknown): boolean {
+  return isRecord(error) && UNREACHABLE_SOCKET_CODES.has(String(error.code))
+}
+
+/**
  * Creates an RPC bridge that connects to the MCP server via HTTP
  * over a Unix domain socket.
  *
@@ -219,6 +229,8 @@ export function createStdioRPCBridge({
     reachable: boolean
     appConnected: boolean
     authFailed: boolean
+    /** The socket in use could not be connected to, while TCP may still answer. */
+    socketUnreachable?: boolean
   }> {
     try {
       const { status, data } = await httpRequest('GET', '/health')
@@ -230,9 +242,15 @@ export function createStdioRPCBridge({
         appConnected: health.status === 'ok',
         authFailed: false
       }
-    } catch {
-      if (!hasExplicitSocketPath && transportMode === 'socket') socketFailed = true
-      return { reachable: false, appConnected: false, authFailed: false }
+    } catch (error) {
+      const onSocket = transportMode === 'socket'
+      if (!hasExplicitSocketPath && onSocket) socketFailed = true
+      return {
+        reachable: false,
+        appConnected: false,
+        authFailed: false,
+        socketUnreachable: onSocket && isUnreachableSocket(error)
+      }
     }
   }
 
@@ -254,9 +272,19 @@ export function createStdioRPCBridge({
     // oxlint-disable-next-line no-unnecessary-condition
     if (closed) return
 
-    const { reachable, appConnected, authFailed } = await checkHealth()
+    let health = await checkHealth()
     // oxlint-disable-next-line no-unnecessary-condition
     if (closed) return
+    // A sandbox may let the discovery file through but refuse the socket it names. Try TCP in
+    // this attempt, so a request waiting for it is answered rather than failed. A socket the
+    // caller named stays the only way in.
+    if (health.socketUnreachable && !hasExplicitSocketPath && resolvedHttpPort) {
+      transportMode = 'tcp'
+      health = await checkHealth()
+      // oxlint-disable-next-line no-unnecessary-condition
+      if (closed) return
+    }
+    const { reachable, appConnected, authFailed } = health
     if (authFailed) {
       // Auth token is wrong — surface as an auth error rather than a generic
       // disconnect so the caller can prompt for a new token or re-read discovery.
