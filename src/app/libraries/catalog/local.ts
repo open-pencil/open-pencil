@@ -52,8 +52,18 @@ const libraryDatabase = defineAppDatabase<LocalLibraryDatabase>({
 /**
  * A library's latest revision as this browser keeps it. `cachedFrom` names the source a library
  * published elsewhere was read from, kept so it opens offline but not listed as this browser's.
+ * `cachedLatest` holds, for a library published here, the newest revision read from each other
+ * source, which that source falls back on while it cannot be reached.
  */
-type StoredLibrarySummary = LibrarySummary & { cachedFrom?: string }
+type StoredLibrarySummary = LibrarySummary & {
+  cachedFrom?: string
+  cachedLatest?: Record<string, string>
+}
+
+/** A stored summary as catalogs list it, without where its copies came from. */
+function listedSummary(summary: StoredLibrarySummary): LibrarySummary {
+  return omit(summary, ['cachedFrom', 'cachedLatest'])
+}
 
 interface StoredLibraryRevision {
   libraryId: string
@@ -83,13 +93,13 @@ export class LocalLibraryCatalog implements LibraryCatalog {
   /** Every library this browser keeps, its own and those cached from other sources. */
   async listLibraries(): Promise<LibrarySummary[]> {
     const stored = await (await this.#database.open()).getAll('latest')
-    return stored.map((summary) => omit(summary, ['cachedFrom']))
+    return stored.map(listedSummary)
   }
 
   /** The libraries published in this browser, leaving out those only cached from elsewhere. */
   async listOwnLibraries(): Promise<LibrarySummary[]> {
     const stored = await (await this.#database.open()).getAll('latest')
-    return stored.flatMap((summary) => (summary.cachedFrom ? [] : [omit(summary, ['cachedFrom'])]))
+    return stored.flatMap((summary) => (summary.cachedFrom ? [] : [listedSummary(summary)]))
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
@@ -102,6 +112,14 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     if (!stored)
       throw new Error(`Library revision not found: ${libraryId}/${revisionId ?? 'latest'}`)
     return deserializeLibraryRevision(stored.revision)
+  }
+
+  /** The newest revision of `libraryId` read from `source`, for when that source is unreachable. */
+  async cachedRevisionId(libraryId: string, source: string): Promise<string | undefined> {
+    const kept = await (await this.#database.open()).get('latest', libraryId)
+    if (!kept) return undefined
+    if (kept.cachedFrom !== undefined) return kept.latestRevisionId
+    return kept.cachedLatest?.[source] ?? kept.latestRevisionId
   }
 
   /** Keeps a revision read from `cachedFrom`, and with `updateLatest` as its library's latest. */
@@ -123,8 +141,14 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       const kept: StoredLibrarySummary | undefined = await latest.get(manifest.libraryId)
       // A library published here keeps the revision published here as its latest, so publishing
       // here again follows it, never what another source holds.
-      if (kept === undefined || kept.cachedFrom !== undefined)
-        await latest.put({ ...librarySummary(manifest), cachedFrom }, manifest.libraryId)
+      const next: StoredLibrarySummary =
+        kept === undefined || kept.cachedFrom !== undefined
+          ? { ...librarySummary(manifest), cachedFrom }
+          : {
+              ...kept,
+              cachedLatest: { ...kept.cachedLatest, [cachedFrom]: manifest.revisionId }
+            }
+      await latest.put(next, manifest.libraryId)
     }
     await transaction.done
   }
@@ -149,7 +173,16 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       revisionId: manifest.revisionId,
       revision: serializedRevision
     })
-    await transaction.objectStore('latest').put(librarySummary(manifest), manifest.libraryId)
+    // What other sources hold stays known, a copy this publish replaces included.
+    const cachedLatest = own
+      ? own.cachedLatest
+      : latest?.cachedFrom && { [latest.cachedFrom]: latest.latestRevisionId }
+    await transaction
+      .objectStore('latest')
+      .put(
+        cachedLatest ? { ...librarySummary(manifest), cachedLatest } : librarySummary(manifest),
+        manifest.libraryId
+      )
     await transaction.done
     return revision
   }

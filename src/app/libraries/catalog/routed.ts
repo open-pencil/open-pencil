@@ -121,7 +121,12 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     } catch (error) {
       if (isLibraryRevisionIntegrityError(error)) throw error
       console.warn('[Libraries] Remote revision unavailable, using cached revision', error)
-      return this.#local.getRevision(libraryId, revisionId)
+      // The latest is the one last read from that source, not one this browser published.
+      const source = fromCommunity ? 'community' : this.#source
+      return this.#local.getRevision(
+        libraryId,
+        revisionId ?? (await this.#local.cachedRevisionId(libraryId, source))
+      )
     }
   }
 

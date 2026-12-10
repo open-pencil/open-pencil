@@ -90,6 +90,34 @@ describe('routed library catalog', () => {
     expect((await routed.listLibraries()).map((library) => library.libraryId)).toEqual(['shared'])
   })
 
+  test('reads Storage’s latest offline for a library published here too', async () => {
+    const objects = new MemoryObjects()
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    const own = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Shared',
+      graph: graph()
+    })
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    const changed = graph()
+    const button = [...changed.getAllNodes()].find((node) => node.componentKey === 'button')
+    if (!button) throw new Error('The graph has no button')
+    changed.updateNode(button.id, { width: 200 })
+    const stored = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Shared',
+      graph: changed
+    })
+    expect(stored.manifest.revisionId).not.toBe(own.manifest.revisionId)
+    objects.fail = true
+
+    expect((await routed.getRevision('shared')).manifest.revisionId).toBe(
+      stored.manifest.revisionId
+    )
+    routed.useLocal()
+    expect((await routed.getRevision('shared')).manifest.revisionId).toBe(own.manifest.revisionId)
+  })
+
   test('does not replace corrupted remote revisions with cached data', async () => {
     const objects = new MemoryObjects()
     const remote = new StorageLibraryCatalog(objects)
