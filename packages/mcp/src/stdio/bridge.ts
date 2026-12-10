@@ -1,7 +1,7 @@
 import { request } from 'node:http'
 import type { ClientRequest, RequestOptions } from 'node:http'
 
-import { CLIENT_RPC_DEADLINE_MS, SERVER_RPC_DEADLINE_MS } from '#mcp/transport/deadlines'
+import { clientRPCDeadline, serverRPCDeadline } from '#mcp/transport/deadlines'
 import { readDiscoveryFile } from '#mcp/transport/discovery'
 import { getSocketPath, platformHasUnixSockets } from '#mcp/transport/paths'
 
@@ -16,7 +16,6 @@ type StdioRPCBridgeOptions = {
 }
 
 // 35s gives a 5s margin over the worst case (10s app wait + 20s RPC timeout = 30s)
-const RPC_TIMEOUT = CLIENT_RPC_DEADLINE_MS
 const DISCONNECTED_MESSAGE =
   'OpenPencil app is not connected. ' +
   'STOP and tell the user: "The OpenPencil desktop app is not running or no document is open. ' +
@@ -176,11 +175,11 @@ export function createStdioRPCBridge({
       req.on('error', reject)
       // Socket-level idle timeout to prevent indefinite hangs on
       // unresponsive connections: the server's own deadline, shorter than
-      // the outer RPC_TIMEOUT, so this fires deterministically first,
+      // the outer client deadline, so this fires deterministically first,
       // producing a clear "server unreachable" signal rather than racing
       // with the outer timer. If the outer sendRPC timer already rejected,
       // the error handler is a no-op (settled guard in attempt()).
-      req.setTimeout(SERVER_RPC_DEADLINE_MS, () => {
+      req.setTimeout(serverRPCDeadline(body ?? {}), () => {
         req.destroy(new Error('Socket timeout'))
       })
       if (bodyJSON) req.write(bodyJSON)
@@ -319,11 +318,12 @@ export function createStdioRPCBridge({
       () =>
         new Promise((resolve, reject) => {
           let settled = false
+          const timeout = clientRPCDeadline(body)
           const timer = setTimeout(() => {
             if (settled) return
             settled = true
-            reject(new Error(`RPC timeout (${Math.round(RPC_TIMEOUT / 1000)}s)`))
-          }, RPC_TIMEOUT)
+            reject(new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`))
+          }, timeout)
 
           /**
            * Performs one HTTP request attempt. `allowAuthRetry` controls whether
