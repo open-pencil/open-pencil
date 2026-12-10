@@ -248,6 +248,20 @@ describe('lines of mixed sizes', () => {
     expect(larger.getLineMetrics()).toHaveLength(1)
     expect(larger.didExceedMaxLines()).toBe(true)
   })
+
+  test('a truncated box wraps its text into every line its height holds', () => {
+    const layout = layOut({
+      text: 'Writing and editing texts, explaining complex topics, generating ideas, answering questions and summarising long documents into short notes',
+      fontSize: 14,
+      lineHeight: pixelLength(18),
+      width: 336,
+      height: 40,
+      textAutoResize: 'NONE',
+      textTruncation: 'ENDING'
+    })
+    expect(layout.getLineMetrics()).toHaveLength(2)
+    expect(layout.didExceedMaxLines()).toBe(true)
+  })
 })
 
 /** Each line's baseline below the first. */
