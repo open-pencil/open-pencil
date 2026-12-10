@@ -3,7 +3,7 @@ import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
-import { hasInstanceOverride } from '../instances/overrides'
+import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import type { Color } from '../primitives'
 import { isTextStyleLength, scaledTextStyleLengths } from '../scaling/node'
 import { pixelLength } from '../text/lengths'
@@ -80,12 +80,6 @@ export function assignVariableBindingUnits(
 /** Fields a bound number sets as a length in pixels, as Figma's do, whatever unit they held. */
 const TEXT_LENGTH_FIELDS: ReadonlySet<string> = new Set(['lineHeight', 'letterSpacing'])
 
-/** Whether the instance a layer sits in, or the instance itself, overrides one of its fields. */
-function overriddenInInstance(graph: SceneGraph, nodeId: string, field: string): boolean {
-  const instance = graph.closest(nodeId, (node) => node.type === 'INSTANCE')
-  return !!instance && hasInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
-}
-
 function lengthScale(field: string, componentScale: number): number {
   return isTextStyleLength(field) ? componentScale : 1
 }
@@ -133,7 +127,7 @@ function resolvedNumbers(
   const updates: Partial<SceneNode> = {}
   for (const [field, variableId] of Object.entries(bindings)) {
     if (!resolvesToNumber(field)) continue
-    if (isSizeField(field) && overriddenInInstance(graph, node.id, field)) {
+    if (isSizeField(field) && hasInstanceOverride(graph, node.id, field)) {
       continue
     }
     const value = graph.resolveNumberVariableForNode(node.id, variableId)
@@ -146,7 +140,7 @@ function resolvedNumbers(
     )
     if (!isEqual(node[field as keyof SceneNode], next)) Object.assign(updates, { [field]: next })
   }
-  const overridden = (field: string) => overriddenInInstance(graph, node.id, field)
+  const overridden = (field: string) => hasInstanceOverride(graph, node.id, field)
   return { ...updates, ...boundSizeChanges(graph, node, updates, bindings, overridden) }
 }
 
@@ -161,7 +155,7 @@ export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Parti
   const updates: Partial<SceneNode> = {}
   const resolve = (field: 'text' | 'visible') => {
     const variableId = node.boundVariables[field]
-    if (!variableId || overriddenInInstance(graph, node.id, field)) return undefined
+    if (!variableId || hasInstanceOverride(graph, node.id, field)) return undefined
     return graph.resolveVariableForNode(node.id, variableId)
   }
   const text = node.type === 'TEXT' ? variableText(resolve('text')) : undefined
