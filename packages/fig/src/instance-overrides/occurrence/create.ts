@@ -98,15 +98,36 @@ function placesLayer(field: string): boolean {
 function swappedRecordFields(
   source: NodeChange,
   raw: NodeChange,
-  original: NodeChange | undefined
+  original: NodeChange | undefined,
+  bound: ReadonlySet<string>
 ): NodeChange {
   const kept = omit(source, ['fillPaints', 'styleIdForFill'])
   if (!original) return kept
   const unedited = (value: unknown, field: string) =>
     !placesLayer(field) &&
+    !bound.has(field) &&
     isEqual(value, Reflect.get(raw, field)) &&
     isEqual(Reflect.get(raw, field), Reflect.get(original, field))
   return omitBy(kept, unedited)
+}
+
+/**
+ * The fields a record places over the subtree it expanded: all of them, or a swapped instance's
+ * own edits and placement (`swappedRecordFields`).
+ */
+export function placedRecordFields(
+  sources: Sources,
+  raw: NodeChange,
+  source: NodeChange,
+  { effective }: RootResolution,
+  { base }: Subtree,
+  bindingClaims: readonly BoundPropertyClaim[]
+): NodeChange {
+  const original = raw.symbolData?.symbolID
+  if (!base || !effective || sameGuid(original, effective) || source.type !== 'INSTANCE')
+    return source
+  const bound = new Set<string>(bindingClaims.map((claim) => claim.field))
+  return swappedRecordFields(source, raw, original && sources.get(guidToString(original)), bound)
 }
 
 /** The occurrence a record places: its own fields over the subtree it expanded. */
@@ -117,14 +138,11 @@ export function createOccurrence(
   source: NodeChange,
   { effective, replaced, groups }: RootResolution,
   { base, children: expanded }: Subtree,
-  bindingClaims: BoundPropertyClaim[]
+  bindingClaims: BoundPropertyClaim[],
+  placed: NodeChange
 ): InstanceOccurrence {
   const original = raw.symbolData?.symbolID
   const [, sourceComponentOverrideKey] = componentKeys(sources, original)
-  const placed =
-    base && effective && !sameGuid(original, effective) && source.type === 'INSTANCE'
-      ? swappedRecordFields(source, raw, original && sources.get(guidToString(original)))
-      : source
   const occurrence: InstanceOccurrence = {
     sourceId: id,
     sourceComponentId: original,

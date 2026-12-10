@@ -79,3 +79,49 @@ test("a swapped instance drops the variable bindings its record held as the orig
   const swap = interpretInstance(changes, '1:5').children[0].properties
   expect(swap.parameterConsumptionMap?.entries ?? []).toEqual([])
 })
+
+test('a swapped instance keeps a value a property binding gives it, even the original value', () => {
+  const changes = swapped({
+    visible: true,
+    componentPropRefs: [{ defID: guid(80), componentPropNodeField: 'VISIBLE' }]
+  })
+  for (const change of changes) {
+    if (change.name === 'Original') change.visible = true
+    if (change.name === 'Replacement') change.visible = false
+  }
+  const holder = changes.find((change) => change.guid?.localID === 3)
+  if (!holder) throw new Error('holder')
+  holder.componentPropDefs = [
+    { id: guid(80), name: 'Shown', type: 'BOOL', initialValue: { boolValue: true } }
+  ] as NodeChange['componentPropDefs']
+  expect(interpretInstance(changes, '1:5').children[0].properties.visible).toBe(true)
+})
+
+test("a swapped instance scales the replacement's bound padding by the replacement's expression", () => {
+  const padding = (multiplier: number, variable: number) => ({
+    entries: [
+      {
+        variableField: 'STACK_PADDING_LEFT',
+        variableData: {
+          dataType: 'EXPRESSION',
+          value: {
+            expressionValue: {
+              expressionFunction: 'MULTIPLY',
+              expressionArguments: [
+                { dataType: 'ALIAS', value: { alias: { guid: guid(variable) } } },
+                { dataType: 'FLOAT', value: { floatValue: multiplier } }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  })
+  const changes = swapped({ parameterConsumptionMap: padding(2, 9) })
+  for (const change of changes) {
+    if (change.name === 'Original') change.parameterConsumptionMap = padding(2, 9)
+    if (change.name === 'Replacement') change.parameterConsumptionMap = padding(3, 10)
+  }
+  const swap = interpretInstance(changes, '1:5').children[0]
+  expect(swap.variableBindingScales?.paddingLeft).toBe(3)
+})

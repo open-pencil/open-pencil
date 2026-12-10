@@ -25,7 +25,7 @@ import {
 } from './loops'
 import { loopReferences } from './loops/references'
 import { applyDerivedBounds, applyPropertyClaims, createClaimContext } from './occurrence/claims'
-import { createOccurrence, type Subtree } from './occurrence/create'
+import { createOccurrence, placedRecordFields, type Subtree } from './occurrence/create'
 import { createModeScopes, type ModeScope } from './occurrence/modes'
 import { isRootGuid, pathError, SegmentError } from './occurrence/path'
 import { resolveRoot, type RootResolution } from './occurrence/root'
@@ -344,17 +344,37 @@ function interpretRoot(
       } else {
         subtree = expandChildren(id, source, bindings, root.groups, root.descendant, rank, modes)
       }
-      const occurrence = createOccurrence(sources, id, raw, source, root, subtree, record.claims)
+      const placed = placedRecordFields(sources, raw, source, root, subtree, record.claims)
+      const occurrence = createOccurrence(
+        sources,
+        id,
+        raw,
+        source,
+        root,
+        subtree,
+        record.claims,
+        placed
+      )
       if (record.slotContent) occurrence.slotContentId = record.slotContent
       claimContext.assignedFields.set(occurrence, record.bound)
       if (subtree.base && root.replaced.length) {
         claimContext.replacedComponents.set(occurrence, root.replaced)
       }
-      declareSourceVariableBindingUnits(occurrence, source)
+      // A swapped instance's units come with the bindings it keeps; the replacement's stay its own.
+      declareSourceVariableBindingUnits(occurrence, placed)
       const claims = subtree.dangling
         ? own.claims.filter(({ path }) => path.length === 1 && isRootGuid(occurrence, path[0]))
         : own.claims
-      finishOccurrence(occurrence, subtree.base, source, claims, rank, !subtree.dangling, modes)
+      finishOccurrence(
+        occurrence,
+        subtree.base,
+        source,
+        placed,
+        claims,
+        rank,
+        !subtree.dangling,
+        modes
+      )
       for (const diagnostic of owner.unresolved)
         options.onUnresolvedAssignment?.({
           ...diagnostic,
@@ -460,13 +480,15 @@ function interpretRoot(
     occurrence: InstanceOccurrence,
     base: InstanceOccurrence | null,
     source: NodeChange,
+    placed: NodeChange,
     claims: readonly PropertyLayer[],
     rank: number,
     derived: boolean,
     modes: ModeScope
   ): void => {
     applyPropertyClaims(claimContext, occurrence, rank, claims)
-    applyInstanceLayoutScale(occurrence, source)
+    // A scaled record restores its own lengths, which for a swap are only those it keeps.
+    applyInstanceLayoutScale(occurrence, placed)
     applyPlacedConstraints(occurrence, base, source)
     modeScopes.applySavedSize(occurrence, source, modes)
     if (derived) {

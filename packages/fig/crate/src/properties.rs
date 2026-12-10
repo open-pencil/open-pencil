@@ -396,9 +396,11 @@ impl<'a> Properties<'a> {
             }
         }
         cleared.retain(|&field| keeps(layer, field));
-        for field in self.swapped_unedited(layer)? {
+        let unedited = self.swapped_unedited(layer)?;
+        for &field in &unedited {
             fields.clear(field);
         }
+        cleared.retain(|field| !unedited.contains(field));
         Ok(fields)
     }
 
@@ -413,10 +415,22 @@ impl<'a> Properties<'a> {
         let Some(original) = self.index.find(self.index.records[record].component) else {
             return Ok(Vec::new());
         };
-        Ok(match (self.prepared(record)?, self.prepared(original)?) {
+        let mut fields = match (self.prepared(record)?, self.prepared(original)?) {
             (Some(own), Some(original)) => unedited(&own, &original),
             _ => Vec::new(),
-        })
+        };
+        // Preparing drops a reference to a deleted style, so references compare as saved.
+        let (own, original) = (self.record(record)?, self.record(original)?);
+        let reference = |node: &NodeChange, field: NodeField| {
+            node.values().find(|value| value.field() == field).cloned()
+        };
+        for &field in styles::REFERENCES {
+            let saved = reference(&own, field);
+            if saved.is_some() && saved == reference(&original, field) && !fields.contains(&field) {
+                fields.push(field);
+            }
+        }
+        Ok(fields)
     }
 
     /// A record whole.
