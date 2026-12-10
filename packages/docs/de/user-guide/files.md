@@ -37,6 +37,8 @@ Die Seite wird zu Ebenen, die du bearbeiten kannst. Eine Adresse kann auch zu ei
 
 Die Desktop-App öffnet jede Adresse und führt vorher die Skripte der Seite aus. Bleibt das an einem Cookie-Banner oder einer Anmeldeseite hängen, schalte **Skripte der Seite ausführen** aus. Im Browser lassen sich nur Websites öffnen, die das erlauben, und ihre Skripte laufen nicht.
 
+In der Desktop-App behält Text in den Schriften des Systems diese Schriften, wie die Seite ihn zeigte: SF Pro, Helvetica und Times auf dem Mac, Segoe UI und Arial unter Windows und die Schriften, die dein Linux-System wählt.
+
 Zum Abbrechen schließt du den Tab.
 
 ## Eine Datei in dein Design einfügen

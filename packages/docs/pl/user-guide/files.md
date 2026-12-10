@@ -37,6 +37,8 @@ Strona zamienia się w warstwy, które możesz edytować. Adres może też prowa
 
 Aplikacja desktopowa otwiera dowolny adres i najpierw uruchamia skrypty strony. Jeśli wczytywanie zatrzyma się na banerze cookies albo stronie logowania, wyłącz **Uruchom skrypty strony**. W przeglądarce można otworzyć tylko te witryny, które na to pozwalają, a ich skrypty nie są uruchamiane.
 
+W aplikacji desktopowej tekst w fontach systemu je zachowuje, tak jak pokazywała go strona: SF Pro, Helvetica i Times na Macu, Segoe UI i Arial w Windows oraz fonty wybrane przez twój system Linux.
+
 Aby przerwać, zamknij kartę.
 
 ## Dodawanie pliku do projektu
