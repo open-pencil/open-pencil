@@ -25,6 +25,7 @@ interface PresentationWaiter {
   versions: RenderVersions
   resolve: () => void
   reject: (error: Error) => void
+  stopWatching?: () => void
   /**
    * Runs only while a canvas shows the document, which is the only place it is presented, and
    * the browser tab is shown: a hidden tab draws nothing.
@@ -54,7 +55,11 @@ export interface EditorPreparationController {
    * Resolves once a frame at least as new as `versions` in both is fully drawn. The versions are
    * read when called, so an editor's live state can be passed.
    */
-  waitForPresentation(id: number, versions: RenderVersions): Promise<void>
+  waitForPresentation(
+    id: number,
+    versions: RenderVersions,
+    whileVisible?: () => boolean
+  ): Promise<void>
   /**
    * A canvas started showing the document; returns its detach. A tab in the background has no
    * canvas, so its scene waits to be presented until the tab is shown, without timing out.
@@ -101,6 +106,7 @@ export function createEditorPreparationController(
     if (!waiter) return
     presentationWaiters.delete(id)
     if (waiter.timer !== null) clearTimeout(waiter.timer)
+    waiter.stopWatching?.()
     if (outcome) waiter.reject(outcome)
     else waiter.resolve()
   }
@@ -231,8 +237,10 @@ export function createEditorPreparationController(
     },
     acknowledgePresentation,
     acknowledgeProgress,
-    waitForPresentation(id, versions) {
-      if (!isActive(id) || covers(presented, versions)) return Promise.resolve()
+    waitForPresentation(id, versions, whileVisible) {
+      if (!isActive(id) || covers(presented, versions) || whileVisible?.() === false) {
+        return Promise.resolve()
+      }
       settle(id, null)
       return new Promise<void>((resolve, reject) => {
         const waiter: PresentationWaiter = {
@@ -244,6 +252,15 @@ export function createEditorPreparationController(
           remainingMs: presentationTimeoutMs
         }
         presentationWaiters.set(id, waiter)
+        if (whileVisible) {
+          waiter.stopWatching = watch(
+            whileVisible,
+            (visible) => {
+              if (!visible) settle(id, null)
+            },
+            { flush: 'sync' }
+          )
+        }
         // A failed canvas fails the wait only when no other canvas can present the scene.
         if (canvases > 0) {
           if (timing()) startTimer(id, waiter)
