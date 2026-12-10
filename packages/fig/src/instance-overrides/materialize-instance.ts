@@ -77,9 +77,9 @@ function shareUnchanged(node: SceneNode, source: SceneNode): void {
   for (const field of Object.keys(node)) {
     if (OWN_FIELDS.has(field)) continue
     const value: unknown = Reflect.get(node, field)
+    if (value === null || typeof value !== 'object') continue
     const original: unknown = Reflect.get(source, field)
-    if (value === original || value === null || typeof value !== 'object') continue
-    if (original === null || typeof original !== 'object') continue
+    if (value === original || original === null || typeof original !== 'object') continue
     // Most of a layer's lists are empty, and two empty lists need no deep comparison.
     const bothEmpty =
       Array.isArray(value) && Array.isArray(original) && value.length + original.length === 0
