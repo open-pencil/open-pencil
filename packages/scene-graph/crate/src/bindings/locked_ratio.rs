@@ -107,7 +107,7 @@ fn is_fixed(parent: Option<&NodeChange>, record: &NodeChange, axis: Axis) -> boo
     !(hugs(record, axis) && in_auto_layout)
 }
 
-const UNSIZED_LAYER_SIDE: f64 = 100.0;
+pub(super) const UNSIZED_LAYER_SIDE: f64 = 100.0;
 
 fn saved_side(record: &NodeChange, field: Field) -> f64 {
     let Some(size) = record.size() else {
