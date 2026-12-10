@@ -111,6 +111,7 @@ export const docsSidebar = (
     text: labels.checkAndShare,
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
+      { text: labels.statuses, link: `${prefix}/user-guide/statuses` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
       { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },

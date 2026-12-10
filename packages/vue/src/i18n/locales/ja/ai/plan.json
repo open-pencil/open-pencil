@@ -1,0 +1,11 @@
+{
+  "mode": "モード",
+  "modeBuild": "作成",
+  "modeBuildHint": "依頼した変更を行います",
+  "modePlan": "計画",
+  "modePlanHint": "キャンバスに計画をスペックとして書き、それ以外は変更しません",
+  "cardTitle": "計画",
+  "build": "作成",
+  "buildRequest": "{plan} の計画どおりに作成してください。",
+  "specMissing": "計画のスペックは削除されました。"
+}

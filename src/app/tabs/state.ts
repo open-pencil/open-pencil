@@ -13,6 +13,7 @@ import { createEditorStore } from '@/app/editor/session'
 import type { EditorStore } from '@/app/editor/session'
 import { rememberDocumentView } from '@/app/recent-files'
 import { resolvedAppTheme } from '@/app/shell/theme'
+import { generateTabId } from '@/app/tabs/id'
 import { forgetOpenedFigCover } from '@/app/tabs/open/cover'
 
 /**
@@ -25,12 +26,6 @@ export interface Tab {
   id: string
   store: EditorStore
   kind: TabKind
-}
-
-let nextTabId = 1
-
-function generateTabId(): string {
-  return `tab-${nextTabId++}`
 }
 
 const tabsRef = shallowRef<Tab[]>([])

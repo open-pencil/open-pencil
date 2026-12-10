@@ -281,6 +281,10 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
+            #[cfg(target_os = "macos")]
+            system::zoom::install();
+            #[cfg(target_os = "macos")]
+            system::refresh_rate::install(&window)?;
             system::accent::watch(app.handle());
             system::memory::watch(app.handle());
             #[cfg(windows)]

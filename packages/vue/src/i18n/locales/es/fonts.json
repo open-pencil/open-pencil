@@ -1,7 +1,10 @@
 {
   "selectAffectedLayers": "Seleccionar capas",
   "affectedLayer": "1 capa afectada",
-  "affectedLayerCount": "{count} capas afectadas",
+  "affectedLayerCount": {
+    "one": "{count} capa afectada",
+    "many": "{count} capas afectadas"
+  },
   "localFonts": "Fuentes locales",
   "onlineFonts": "Fuentes en línea",
   "downloadedCache": "Caché descargada",
@@ -25,12 +28,22 @@
   "downloadedFontCacheClearFailed": "No se pudo borrar la caché de fuentes descargadas.",
   "settingsTitle": "Ajustes de fuentes",
   "issueFound": "Un estilo de fuente no está disponible o se ha sustituido",
-  "issuesFound": "{count} estilos de fuente no están disponibles o se han sustituido",
+  "issuesFound": {
+    "one": "{count} estilo de fuente no está disponible o se ha sustituido",
+    "many": "{count} estilos de fuente no están disponibles o se han sustituido"
+  },
   "retry": "Reintentar fuentes",
   "retrying": "Reintentando…",
   "expandIssues": "Mostrar problemas de fuentes",
   "collapseIssues": "Ocultar problemas de fuentes",
   "noSubstitute": "sin sustituto disponible",
+  "savedIssueFound": "1 estilo de fuente ausente se sigue viendo como se guardó",
+  "savedIssuesFound": {
+    "one": "{count} estilo de fuente ausente se sigue viendo como se guardó",
+    "many": "{count} estilos de fuente ausentes se siguen viendo como se guardaron"
+  },
+  "drawsAsSaved": "se ve como se guardó; al editar cambia a {family}",
+  "drawsAsSavedNoSubstitute": "se ve como se guardó; al editar no hay sustituto",
   "unsupportedFormatShort": "formato no compatible",
   "unsupportedFormat": "Instalada, pero en un formato que OpenPencil aún no puede dibujar",
   "settingsDesktopDescription": "Accede a fuentes del sistema, proveedores en línea, paquetes de respaldo y descargas en caché.",

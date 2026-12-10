@@ -137,11 +137,18 @@ export function strokeWeightFromStyle(style: DesignStyleDeclaration) {
 
 /**
  * Whether a shadow is a ring around its box, as a focus ring drawn with `box-shadow: 0 0 0 3px`
- * is: outside it, with a spread and neither an offset nor a blur.
+ * is: outside it, with a spread and no offset, blur or blend.
  */
 export function isRing(effect: Effect): boolean {
-  const { type, offset, radius, spread } = effect
-  return type === 'DROP_SHADOW' && offset.x === 0 && offset.y === 0 && radius === 0 && spread > 0
+  const { type, offset, radius, spread, blendMode = 'NORMAL' } = effect
+  return (
+    type === 'DROP_SHADOW' &&
+    offset.x === 0 &&
+    offset.y === 0 &&
+    radius === 0 &&
+    spread > 0 &&
+    blendMode === 'NORMAL'
+  )
 }
 
 /**

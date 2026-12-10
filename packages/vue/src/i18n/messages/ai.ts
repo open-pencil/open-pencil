@@ -138,6 +138,8 @@ export const aiMessageDefaults = {
   toolDetails: 'Tool call details',
   webSearchSources: 'Sources',
   webSearchNothingFound: 'The search found nothing.',
+  /** The view of a stock photo search that shows and credits each photo it placed. */
+  stockPhotoResults: 'Photos',
   toolSteps: params('Earlier steps: {count}'),
   toolStepsFailed: params('failed: {count}'),
   showNodeOnCanvas: params('Show {name} on canvas'),

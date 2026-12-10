@@ -14,6 +14,7 @@ import { WHITE } from '@open-pencil/scene-graph/constants'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { parseCSSColor } from '@open-pencil/scene-graph/css'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { withWebPage } from '@open-pencil/scene-graph/web-page'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import { setPageBackgrounds } from '#core/figma-api/page-backgrounds'
@@ -31,9 +32,6 @@ import { drawInlineSVGs } from './svg'
  * The saved sites HTML import is measured on settle within seven.
  */
 const MAX_PLACEMENT_PASSES = 8
-
-/** The viewport HTML is laid out in when it is imported: a common laptop's, 1440 by 900. */
-export const HTML_IMPORT_VIEWPORT: DesignViewport = { width: 1440, height: 900 }
 
 /**
  * The layers a styled DOM describes, with the sizes and positions its layout implies, laid out
@@ -58,6 +56,11 @@ export async function sceneGraphFromStyledHTML(
      * the layers stay on the canvas as they are.
      */
     pageWindow?: DesignViewport
+    /**
+     * The address a page opened from the web was read from, which its window frame keeps with
+     * the window as the web page it shows (`readWebPage`).
+     */
+    pageURL?: string
     /** Imports the page's custom properties as variables, and binds the layers that use them. */
     theme?: HTMLTheme
     /**
@@ -103,6 +106,10 @@ export async function sceneGraphFromStyledHTML(
   if (options.pageWindow) {
     for (const page of graph.getPages()) {
       const frame = frameAsWindow(graph, page, options.pageWindow, background)
+      if (frame && options.pageURL) {
+        const { width, height } = options.pageWindow
+        frame.pluginData = withWebPage(frame, { url: options.pageURL, viewport: { width, height } })
+      }
       // The window shows the page's background, which a theme may change.
       if (frame && bindLayer && styled.canvas) bindLayer(frame, styled.canvas)
     }
@@ -144,3 +151,4 @@ function frameAsWindow(
 }
 
 export { loadPageFontFaces } from './page-fonts'
+export { HTML_IMPORT_VIEWPORT } from './viewport'

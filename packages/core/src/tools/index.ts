@@ -15,6 +15,8 @@ export {
   requireNode,
   NodeNotFoundError,
   toolChangesDocument,
+  toolDeadline,
+  SLOW_TOOL_DEADLINE_MS,
   toolFailure
 } from './schema'
 export type { ToolDef, ToolExecution, ToolCapability } from './schema'
@@ -85,13 +87,23 @@ export {
   parseOverlapScope,
   parseOverlapSeverity
 } from './analyze/overlaps/params'
-export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
+export {
+  photoPlacementOutputSchema,
+  photoSearchOutputSchema,
+  setPexelsAPIKey,
+  setUnsplashAccessKey,
+  type PhotoPlacementOutput,
+  type PhotoSearchOutput,
+  type StockPhoto
+} from './stock-photo'
 export {
   GenerationRefusedError,
   MAX_GENERATION_PROMPT_LENGTH,
+  MAX_IMAGE_REFERENCES,
   setImageGenerator,
   setVectorGenerator,
   type AspectRatio,
+  type ImageGenerationRequest,
   type ImageGenerator,
   type VectorGenerator
 } from './generate'
@@ -103,13 +115,21 @@ export {
   type WebSearchProvider,
   type WebSearchResult
 } from './web-search'
-export { importMermaid, importSVG } from './create'
+export {
+  importMermaid,
+  importSVG,
+  importWebPage,
+  setWebPageImporter,
+  type WebPageImporter,
+  type WebPageImportRequest
+} from './create'
 export { arrangeNodes } from './structure'
 export {
   checkStockPhotoKey,
   getStockPhotoProvider,
   getStockPhotoProviders,
   registerStockPhotoProvider,
+  unregisterStockPhotoProvider,
   setActiveStockPhotoProvider,
   type StockPhotoKeyCheck,
   type StockPhotoOrientation,

@@ -1,8 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toUint8Array } from 'js-base64'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
+import { setToolChange } from '@/app/ai/tools/changes/store'
+import type { ToolChange } from '@/app/ai/tools/changes/types'
+
+import preview from '#storybook/preview'
 
 import ChatToolCallGroup from './ChatToolCallGroup.vue'
 
@@ -15,6 +19,18 @@ const JSX = `<Frame name="Pricing" w={1200} flex="col" gap={32} p={64} bg="#FFFF
     <Frame name="Starter" w="fill" p={24} rounded={16} bg="#F1F5F9" />
   </Frame>
 </Frame>`
+
+/** A grey placeholder, then the sunset photo that filled it, as the change review renders them. */
+const PLACEHOLDER_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAAAaklEQVR42u3QMQ0AMAgAMJQQdHDMv6w5QAA0qYJGZjEIBYIECRIkSNC5oO53iiBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBggQJEiRIkCBBgvYHIUiQIEGCBAla7gMiyb+m5pqCLgAAAABJRU5ErkJggg=='
+const PHOTO_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABT0lEQVR42u3Q7yqDcQDF8V3J8sILF+Fq/A2zzWZrm80WIkLEBRGJRCSyFpGItHuY+tXzYmmc53l+z79z6nsB53xS6fSQGlBKBAISkIAEJCAB0QF1D8eogoG+D8apgoG+9ieogoE+9yapgoE+dqeogoHed6apgoHetmeogoFet2apgoFeNueogoGeNzJUwUBP6/NUwUCdtSxVMFB7NUcVDPS4kqcKBnpoLVAFA903C1TBQCPDo3eNIk9ugEy39cVkZ266B/rpplZKas5HT0Cm62o5SfW98wHIdFWpxL1ff/kGZLosV+PYgEc+A5kuSrW49OcXK0Cm8+JSlPvnC4tAprNCPWpB+60DOZ3mG+HmbnZwQE4nueUg87g2BCCn42zTXn6NDBOor6NMy0uWVkUIKJoJSEACEpCABCQgAQlIQAIKBEgJSEACEpCABCSghNcD3ZKEKGL3ZfoAAAAASUVORK5CYII='
+const PHOTO_HIGHLIGHT_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAIAAACNJ2r1AAABNUlEQVR42u3QWU4CURSEYdbgAjpsgaknekBRQNfHAhVQnFBQ8NmQa/qBGOB039tTVfIvoOprWFaTHalBAgIRiEAEIhCB4IB+7lpQiYF2ty2oxEDbSRsqAukG+h53oBIDfY06UImBNqMuVGKg9U0PKjnQdQ8qMdDn0IZKDPQxtKESA62uHKjEQO+XDlQpgFyoxEBvAxcqMdBr7EElBppeWC+Rh1MaINVz5Nc7dTM90N4o9Ota8jETkGoZ9OvUwTsNQKqnIKh6//7SBqR67AdV7MgjzUCqhR9WpZNfjAD9MXlhmTvzhUEg1dyLypZov3GgpJkbFVu62fkBJT04cZ5lXFsAUNK9E5tL18gigQ697EGWDK0qEVA5IxCBCEQgAhGIQAQiEIEIlAsQIxCBCEQgAhGIQDXvF3N4g5W8seV9AAAAAElFTkSuQmCC'
+
+function png(base64: string): Blob {
+  return new Blob([new Uint8Array(toUint8Array(base64))], { type: 'image/png' })
+}
 
 function part(fields: Record<string, unknown>): ToolCallPart {
   return { state: 'input-available', input: {}, ...fields } as ToolCallPart
@@ -92,11 +108,78 @@ const searched = part({
   }
 })
 
+const UNSPLASH_REFERRAL = '?utm_source=openpencil&utm_medium=referral'
+
+function stockPhoto(sourceId: string, photographer: string, description: string) {
+  return {
+    id: `unsplash:${sourceId}`,
+    description,
+    width: 1600,
+    height: 1067,
+    thumbnailURL: `data:image/png;base64,${PHOTO_PNG}`,
+    photographer,
+    photographerURL: `https://unsplash.com/@${sourceId}${UNSPLASH_REFERRAL}`,
+    pageURL: `https://unsplash.com/photos/${sourceId}${UNSPLASH_REFERRAL}`,
+    service: {
+      name: 'unsplash',
+      label: 'Unsplash',
+      siteURL: `https://unsplash.com/${UNSPLASH_REFERRAL}`
+    }
+  }
+}
+
+const sunset = stockPhoto('ann', 'Ann Lee', 'orange sunset over a mountain ridge')
+const ridge = stockPhoto('kai', 'Kai Nakamura-Okonkwo', 'hikers on a ridge at dusk')
+
+const photosSearched = part({
+  type: 'tool-search_stock_photos',
+  toolCallId: 'stock-photo-search',
+  state: 'output-available',
+  input: { searches: [{ query: 'mountain sunset' }, { query: 'quokka on a skateboard' }] },
+  output: {
+    searches: [
+      { query: 'mountain sunset', photos: [sunset, ridge] },
+      {
+        query: 'quokka on a skateboard',
+        photos: [],
+        error: 'No photos for "quokka on a skateboard"'
+      }
+    ]
+  }
+})
+
+const photosPlaced = part({
+  type: 'tool-place_stock_photos',
+  toolCallId: 'stock-photo-place',
+  state: 'output-available',
+  input: { placements: [{ id: '0:5', photo: 'unsplash:ann' }] },
+  output: { placed: 1, failed: 0, results: [{ id: '0:5', photo: sunset }] }
+})
+
+const photoChange: ToolChange = {
+  toolCallId: 'stock-photo-place',
+  pageId: '0:1',
+  nodeIds: ['0:5'],
+  jsx: {
+    before: '<Rectangle name="Hero" w={320} h={180} bg="#3A3A3E" />',
+    after:
+      '<Rectangle name="Hero" w={320} h={180} fills={[{ type: "IMAGE", imageScaleMode: "FILL" }]} />'
+  },
+  images: {
+    before: png(PLACEHOLDER_PNG),
+    after: png(PHOTO_PNG),
+    highlight: png(PHOTO_HIGHLIGHT_PNG),
+    width: 96,
+    height: 56,
+    changedRatio: 0.6
+  }
+}
+
 interface Args {
   parts: ToolCallPart[]
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Tool Calls',
   component: ChatToolCallGroup,
   args: { parts: [rendered] },
@@ -105,18 +188,21 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-80"><ChatToolCallGroup v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<Omit<typeof meta, 'component'>>
+})
 
-export const Rendered: Story = {}
-export const StreamingRender: Story = { args: { parts: [streaming] } }
-export const ExportedImage: Story = { args: { parts: [exported] } }
-export const Failed: Story = { args: { parts: [failed] } }
-export const LongRun: Story = {
+export const Rendered = meta.story()
+export const StreamingRender = meta.story({ args: { parts: [streaming] } })
+export const ExportedImage = meta.story({ args: { parts: [exported] } })
+export const Failed = meta.story({ args: { parts: [failed] } })
+export const LongRun = meta.story({
   args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
-}
-export const WebSearch: Story = { args: { parts: [searched] } }
+})
+export const WebSearch = meta.story({ args: { parts: [searched] } })
+export const StockPhotos = meta.story({
+  args: { parts: [photosSearched, photosPlaced] },
+  // The editor records what the call changed as it runs; the story records it up front.
+  beforeEach: () => setToolChange(photoChange)
+})
 
 function running(index: number): ToolCallPart {
   return part({
@@ -127,7 +213,7 @@ function running(index: number): ToolCallPart {
 }
 
 /** An agent starting calls one after another; the folded run's last row follows the newest. */
-export const RunningCalls: Story = {
+export const RunningCalls = meta.story({
   render: () => ({
     components: { ChatToolCallGroup },
     setup() {
@@ -157,4 +243,4 @@ export const RunningCalls: Story = {
       await expect(spinner()).toBe(turning)
     }
   }
-}
+})

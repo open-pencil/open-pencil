@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { DesignElement } from '@open-pencil/dom-css/export'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import type { VNode } from 'vue'
 
-import { renderElement, type IslandRenderContext } from '#vue/canvas/islands/render'
+import { sceneNodeToDesignDocument, type DesignElement } from '@open-pencil/dom-css/export'
+import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+
+import { renderElement, renderNode, type IslandRenderContext } from '#vue/canvas/islands/render'
 import { createIslandState } from '#vue/canvas/islands/state'
 
 const context: IslandRenderContext = {
@@ -60,5 +62,75 @@ describe('preview island elements', () => {
   test('other elements get no link attributes', () => {
     const frame = renderElement(context, element('div', {}), 'Frame')
     expect(frame.props?.target).toBeUndefined()
+  })
+})
+
+describe('a layer’s blended drop shadows in a preview island', () => {
+  const blended = (blendMode: Effect['blendMode']): Effect => ({
+    type: 'DROP_SHADOW',
+    radius: 4,
+    spread: 0,
+    offset: { x: 0, y: 4 },
+    color: { r: 0, g: 0, b: 0, a: 0.5 },
+    visible: true,
+    blendMode
+  })
+
+  function projectedRoot() {
+    const graph = new SceneGraph()
+    const root = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 200 })
+    graph.createNode('FRAME', root.id, {
+      name: 'Box',
+      width: 50,
+      height: 50,
+      effects: [blended('MULTIPLY'), blended('SCREEN')]
+    })
+    const [projected] = sceneNodeToDesignDocument(graph, root.id, { placeRoots: false }).children
+    if (projected?.type !== 'element') {
+      throw new Error('Expected the root element')
+    }
+    return { graph, root, projected }
+  }
+
+  function rendered() {
+    const { graph, root, projected } = projectedRoot()
+    const transitions = new Map([['Box', { 'transition-duration': '250ms' }]])
+    const island = renderNode({ ...context, graph, rootId: root.id, transitions }, projected, '')
+    if (typeof island === 'string') {
+      throw new TypeError('Expected a rendered root')
+    }
+    const [box] = island.children as VNode[]
+    return { box, shadows: box.children as VNode[] }
+  }
+
+  test('take keys of their own, not their layer’s', () => {
+    const { box, shadows } = rendered()
+    const keys = shadows.map((shadow) => shadow.key)
+    expect(new Set([box.key, ...keys]).size).toBe(3)
+  })
+
+  test('stay beside content a role puts in place of the layer’s own', () => {
+    const { graph, root, projected } = projectedRoot()
+    const [box] = projected.children
+    if (box?.type !== 'element') {
+      throw new Error('Expected the layer')
+    }
+    const replaced = renderElement({ ...context, graph, rootId: root.id }, box, 'Box', {
+      children: () => ['Value']
+    })
+    const children = replaced.children as (VNode | string)[]
+    expect(children.slice(0, 2).map((child) => typeof child !== 'string' && child.key)).toEqual([
+      'Box\0shadow0',
+      'Box\0shadow1'
+    ])
+    expect(children.slice(2)).toEqual(['Value'])
+  })
+
+  test('are no layer of the island, yet ease with their layer', () => {
+    const { shadows } = rendered()
+    for (const shadow of shadows) {
+      expect(shadow.props?.['data-layer']).toBeUndefined()
+      expect(shadow.props?.style).toMatchObject({ 'transition-duration': '250ms' })
+    }
   })
 })

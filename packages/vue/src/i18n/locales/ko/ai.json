@@ -127,6 +127,7 @@
   "toolDetails": "도구 호출 세부 정보",
   "webSearchSources": "출처",
   "webSearchNothingFound": "검색 결과가 없습니다.",
+  "stockPhotoResults": "사진",
   "toolSteps": "이전 단계: {count}",
   "toolStepsFailed": "실패: {count}",
   "showNodeOnCanvas": "캔버스에서 {name} 보기",

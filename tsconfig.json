@@ -20,6 +20,7 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "#vite-config/*": ["./vite/*"],
+      "#storybook/*": ["./.storybook/*"],
       "@/*": ["./src/*"],
       "#vue/*": ["./packages/vue/src/*", "./packages/vue/src/*.vue"],
       "#core/*": ["./packages/core/src/*"],
@@ -77,6 +78,7 @@
     "src/**/*.vue",
     "packages/core/src/global.d.ts",
     "packages/vue/src/global.d.ts",
+    "packages/vue/src/**/*.stories.ts",
     "packages/dom-css/src/cssom.d.ts",
     "packages/dom-css/src/postcss-value-parser.d.ts",
     "packages/design-jsx/src/global.d.ts",

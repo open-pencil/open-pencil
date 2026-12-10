@@ -8,7 +8,7 @@ import {
   readIconTint
 } from '@open-pencil/scene-graph/icons'
 
-import type { JSXProp } from './props'
+import { positionProps, type JSXProp } from './props'
 
 /** The color an icon's tinted paths have, as `<Icon color>` takes it. */
 function tintColor(graph: SceneGraph, frame: SceneNode): string | null {
@@ -23,9 +23,9 @@ function tintColor(graph: SceneGraph, frame: SceneNode): string | null {
 }
 
 /**
- * An icon frame as `<Icon>` props: its name and size, its color when it is not black, and its
- * layer name when someone renamed it. `null` for a layer that is not an icon, or no longer draws
- * one because its paths were edited.
+ * An icon frame as `<Icon>` props: its name, where it sits in its parent, its size, its color when
+ * it is not black, and its layer name when someone renamed it. `null` for a layer that is not an
+ * icon, or no longer draws one because its paths were edited.
  */
 export function iconProps(node: SceneNode, graph: SceneGraph): JSXProp[] | null {
   const icon = readIcon(node)
@@ -35,6 +35,7 @@ export function iconProps(node: SceneNode, graph: SceneGraph): JSXProp[] | null 
   const color = tintColor(graph, node)
   return [
     ['name', icon.name],
+    ...positionProps(node, graph),
     ['size', Math.round(Math.min(node.width, node.height))],
     ...(color && color.toLowerCase() !== '#000000' ? [['color', color] as JSXProp] : []),
     ...(isPlacedIconName(node.name, icon.name) ? [] : [['label', node.name] as JSXProp])

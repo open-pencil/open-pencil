@@ -15,6 +15,10 @@ describe('tarball metadata', () => {
     expect(packageBinTargets({ name: 'example', version: '1', bin: './cli.js' })).toEqual({
       example: './cli.js'
     })
+    // npm links a scoped package's string bin under the bare name.
+    expect(packageBinTargets({ name: '@scope/tool', version: '1', bin: './cli.js' })).toEqual({
+      tool: './cli.js'
+    })
     expect(
       packageBinTargets({ name: 'example', version: '1', bin: { other: './other.js' } })
     ).toEqual({ other: './other.js' })

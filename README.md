@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.producthunt.com/posts/openpencil-2"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1335159&theme=dark" alt="OpenPencil on Product Hunt" width="200" height="43"></a>
+  <a href="https://www.producthunt.com/posts/openpencil-2"><img src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1335159&theme=dark&period=daily" alt="OpenPencil - #4 Product of the Day on Product Hunt" width="250" height="54"></a>
 </p>
 
 <p align="center">
