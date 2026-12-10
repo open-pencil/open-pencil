@@ -4,7 +4,6 @@ import { platform } from '@tauri-apps/plugin-os'
 import { computed, shallowRef, watch, type StyleValue } from 'vue'
 
 import { appPreferences, updateWindowFrame } from '@/app/settings/preferences/store'
-import { menusBelongInTabBar } from '@/app/shell/title-bar/menus'
 import { IS_TAURI } from '@/constants'
 
 const PLATFORM = IS_TAURI ? platform() : undefined
@@ -39,8 +38,13 @@ export const titleBar = computed<TitleBar>(() => {
   }
 })
 
-/** Whether the tab bar starts with the main menu. */
-export const menusInTabBar = computed(() => menusBelongInTabBar(titleBar.value))
+/**
+ * Whether the tab bar starts with the main menu. A tab bar that is the title bar leaves no room for
+ * the window's menu bar: Windows draws none in a window without decorations, and Linux's compact
+ * frame hides it, so the menus sit behind one button as in Chrome and Zed. macOS keeps its menus in
+ * the system's menu bar.
+ */
+export const menusInTabBar = computed(() => titleBar.value === 'window-controls')
 
 /** Whether the tab bar is the window's title bar: it drags the window and is as tall as Figma's. */
 export const tabBarIsTitleBar = computed(() => titleBar.value !== 'system')
@@ -82,9 +86,9 @@ if (PLATFORM === 'macos' || PLATFORM === 'windows' || PLATFORM === 'linux') {
       { immediate: true }
     )
   }
-  // Windows never paints its menu bar. Linux paints one above a system title bar and hides it
-  // for the compact frame. Hiding it here lets the page's shortcuts take those keys.
-  if (PLATFORM === 'windows' || PLATFORM === 'linux') {
+  // The menus in the tab bar replace the window's menu bar, which is hidden so that it takes no
+  // keys: on Linux its accelerators would beat the page's shortcuts.
+  if (PLATFORM !== 'macos') {
     watch(
       menusInTabBar,
       (inTabBar) => {
