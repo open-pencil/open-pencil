@@ -1,4 +1,5 @@
 import {
+  TEXT_STYLE_DEFAULTS,
   TEXT_STYLE_FIELDS,
   type StyleSource,
   type TextStyleField,
@@ -22,16 +23,6 @@ const BINDINGS_OF_FIELD: Record<TextStyleField, readonly string[]> = {
   paragraphIndent: ['PARAGRAPH_INDENT'],
   listSpacing: [],
   leadingTrim: []
-}
-
-/** The values a text style record leaves out, as Figma omits a field at its default. */
-const STYLE_DEFAULTS: Partial<Pick<NodeChange, TextStyleField>> = {
-  textDecoration: 'NONE',
-  textCase: 'ORIGINAL',
-  paragraphSpacing: 0,
-  paragraphIndent: 0,
-  listSpacing: 0,
-  leadingTrim: 'NONE'
 }
 
 const CONSUMPTION_MAPS = ['variableConsumptionMap', 'parameterConsumptionMap'] as const
@@ -117,7 +108,7 @@ export function yieldToInheritedTextStyle(
     return
   }
   const styleBound = boundVariableFields(style)
-  const styleValueOf = (field: TextStyleField) => style[field] ?? STYLE_DEFAULTS[field]
+  const styleValueOf = (field: TextStyleField) => style[field] ?? TEXT_STYLE_DEFAULTS[field]
   const yielded = touched.filter(
     (field) => styleValueOf(field) !== undefined || bindsField(styleBound, field)
   )
