@@ -54,6 +54,13 @@ export function previewContext(
   graph.images = new Map(source.images)
   graph.variables = structuredClone(source.variables)
   graph.variableCollections = structuredClone(source.variableCollections)
+  // In the document's order: `<Instance>` finds the first component of a name, as in the document.
+  const extracted = graph.nodes
+  graph.nodes = new Map()
+  for (const id of source.nodes.keys()) {
+    const node = extracted.get(id)
+    if (node) graph.nodes.set(id, node)
+  }
   return graph
 }
 

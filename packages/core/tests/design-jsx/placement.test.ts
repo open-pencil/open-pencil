@@ -12,6 +12,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { createStreamingJSXParser } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { createInstance } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 function setupToolTest() {
   const graph = new SceneGraph()
@@ -351,6 +352,35 @@ describe('streamed previews', () => {
     graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 200, height: 32 })
     const tree = expectDefined(
       createStreamingJSXParser().append('<Instance component="Button"/>').tree,
+      'preview tree'
+    )
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    const [id] = staged.renderedIds
+    expect(getNodeOrThrow(staged.graph, expectDefined(id, 'instance')).width).toBe(80)
+  })
+
+  it('stages the component of a shared name the tool finds, though a dependency adds another', async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    const holder = graph.createNode('FRAME', elsewhere.id, { name: 'Holder' })
+    graph.createNode('COMPONENT', holder.id, { name: 'Button', width: 80, height: 32 })
+    const other = graph.createNode('COMPONENT', elsewhere.id, {
+      name: 'Button',
+      width: 200,
+      height: 32
+    })
+    const card = graph.createNode('COMPONENT', elsewhere.id, {
+      name: 'Card',
+      width: 300,
+      height: 50
+    })
+    expectDefined(createInstance(graph, other.id, card.id), 'instance in card')
+    const tree = expectDefined(
+      createStreamingJSXParser().append('<><Instance component="Button"/><Instance of="Card"/></>')
+        .tree,
       'preview tree'
     )
     const staged = expectDefined(
