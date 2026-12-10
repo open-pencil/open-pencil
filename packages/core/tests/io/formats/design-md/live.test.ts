@@ -230,6 +230,24 @@ describe('a DESIGN.md spec’s entries the document cannot hold', () => {
     expect(accent.valuesByMode[first.defaultModeId]).toEqual({ aliasId: shown.id })
   })
 
+  test('a token export skipped leaves the edit to the variable the front matter shows', async () => {
+    const graph = new SceneGraph()
+    const first = graph.createCollection('Brand')
+    const gone = graph.createVariable('Gone', 'COLOR', first.id, { r: 0, g: 1, b: 0, a: 1 })
+    const broken = graph.createVariable('Ink', 'COLOR', first.id, { aliasId: gone.id })
+    const second = graph.createCollection('Brand')
+    const shown = graph.createVariable('Ink', 'COLOR', second.id, { r: 0, g: 0, b: 1, a: 1 })
+    graph.removeVariable(gone.id)
+    const api = new OpenPencilAPI(new FigmaAPI(graph))
+    const proxy = await api.createSpec('', { designSystem: true })
+    const spec = graph.getNode(proxy.id)
+    if (!spec) throw new Error('No spec')
+    expect(await frontMatter(graph, spec)).toMatchObject({ colors: { Ink: '#0000FF' } })
+    await api.editSpecMarkdown(proxy.id, "Ink: '#0000FF'", "Ink: '#FF0000'")
+    expect(shown.valuesByMode[second.defaultModeId]).toEqual({ r: 1, g: 0, b: 0, a: 1 })
+    expect(broken.valuesByMode[first.defaultModeId]).toEqual({ aliasId: gone.id })
+  })
+
   test('a formula the edit leaves alone stays a formula', async () => {
     const graph = new SceneGraph()
     const api = new OpenPencilAPI(new FigmaAPI(graph))

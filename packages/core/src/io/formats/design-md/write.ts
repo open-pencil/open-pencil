@@ -16,7 +16,12 @@ import { joinSpecBlocks } from '@open-pencil/scene-graph/specs'
 import { tokenNumberInUnit } from '@open-pencil/scene-graph/variables'
 
 import { decodeColor, referencePath } from '#core/io/formats/design-tokens/decode'
-import { exportDesignTokens, STYLES_FILE } from '#core/io/formats/design-tokens/export'
+import {
+  exportDesignTokens,
+  exportedTokenKey,
+  STYLES_FILE,
+  type DesignTokenExport
+} from '#core/io/formats/design-tokens/export'
 import { tokenTree } from '#core/io/formats/design-tokens/paths'
 import { documentTokens, type ReadToken } from '#core/io/formats/design-tokens/read'
 import { designTokenIssueMessage, OPENPENCIL_EXTENSION } from '#core/io/formats/design-tokens/types'
@@ -165,22 +170,34 @@ function designPath(section: DesignSection, token: ReadToken): string[] {
   return [section, ...rest, token.type === 'cubicBezier' ? 'timingFunction' : 'duration']
 }
 
-/** A token of a DTCG export, with the collection it came from; none for a style. */
+/**
+ * A token of a DTCG export, with the collection it came from and the variable it was written
+ * from; neither for a style.
+ */
 interface ExportedToken {
   token: ReadToken
   collection: string | undefined
+  variableId: string | undefined
 }
 
 /** The default mode file of each collection, and the styles file, from a DTCG export. */
-function defaultModeTokens(files: ReturnType<typeof exportDesignTokens>['files']): ExportedToken[] {
+function defaultModeTokens({ files, variables }: DesignTokenExport): ExportedToken[] {
   return files.flatMap((file) => {
     if (file.path === STYLES_FILE)
-      return documentTokens(file.content).map((token) => ({ token, collection: undefined }))
+      return documentTokens(file.content).map((token) => ({
+        token,
+        collection: undefined,
+        variableId: undefined
+      }))
     const extensions = isPlainObject(file.content.$extensions) ? file.content.$extensions : {}
     const mode = v.safeParse(modeExtensionSchema, extensions[OPENPENCIL_EXTENSION])
     if (!mode.success || !mode.output.default) return []
     const collection = mode.output.collection
-    return documentTokens(file.content).map((token) => ({ token, collection }))
+    return documentTokens(file.content).map((token) => ({
+      token,
+      collection,
+      variableId: variables.get(exportedTokenKey(file.path, token.path))
+    }))
   })
 }
 
@@ -213,29 +230,20 @@ function referenceKeys(
 export type DesignTokenSource = { kind: 'variable'; id: string } | { kind: 'style'; nodeId: string }
 
 /**
- * Finds the variable or text style an exported token came from, by its collection and name; the
- * document's variables and styles are indexed once, as large design systems hold thousands. They
- * are indexed in the order export writes them, the first of a name winning, as the first token at
- * a path does: where two collections share a name, the token shown is the one recorded.
+ * Finds the variable or text style an exported token came from: a variable as export recorded it,
+ * so where two collections share a name the token shown is the one recorded, and a text style by
+ * its name, the first of a name winning as the first token at a path does. The styles are indexed
+ * once, as large design systems hold thousands.
  */
 function tokenSources(graph: SceneGraph) {
-  const variables = new Map<string, string>()
-  for (const collection of graph.getLiveCollections())
-    for (const id of collection.variableIds) {
-      const variable = graph.variables.get(id)
-      const key = `${collection.name}\u0000${variable?.name}`
-      if (variable && !variables.has(key)) variables.set(key, id)
-    }
   const styles = new Map<string, string>()
   for (const style of getSharedStyles(graph, 'text'))
     if (!styles.has(style.name)) styles.set(style.name, style.nodeId)
-  return ({ token, collection }: ExportedToken): DesignTokenSource | undefined => {
-    if (collection === undefined) {
-      const nodeId = styles.get(token.name)
-      return nodeId ? { kind: 'style', nodeId } : undefined
-    }
-    const id = variables.get(`${collection}\u0000${token.name}`)
-    return id ? { kind: 'variable', id } : undefined
+  return ({ token, collection, variableId }: ExportedToken): DesignTokenSource | undefined => {
+    if (collection !== undefined)
+      return variableId ? { kind: 'variable', id: variableId } : undefined
+    const nodeId = styles.get(token.name)
+    return nodeId ? { kind: 'style', nodeId } : undefined
   }
 }
 
@@ -258,7 +266,7 @@ export function designMarkdownTokens(graph: SceneGraph): {
     name: 'style' in issue ? issue.style : issue.token,
     message: designTokenIssueMessage(issue)
   }))
-  const entries = defaultModeTokens(exported.files)
+  const entries = defaultModeTokens(exported)
   const byKey = new Map(
     entries.map((entry) => [tokenKey(entry.collection, entry.token.path), entry])
   )
