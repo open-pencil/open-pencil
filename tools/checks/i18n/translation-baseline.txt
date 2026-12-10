@@ -91,6 +91,7 @@ es:ai.responses
 es:ai.toolError
 es:ai.notifyTitle
 es:ai.subagentBack
+es:ai/plan.cardTitle
 es:automation.statusError
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
@@ -135,6 +136,7 @@ fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
 fr:ai.modelRoleVision
 fr:ai.responses
+fr:ai.stockPhotoResults
 fr:ai.thinkingMinimal
 fr:automation.port
 fr:automation.version
@@ -307,6 +309,7 @@ pl:ai.modelAgentConnection
 pl:ai.modelConfiguration
 pl:ai.responses
 pl:ai.notifyTitle
+pl:ai/plan.cardTitle
 pl:automation.port
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
@@ -546,8 +549,11 @@ de:ai.chatReferenceSkills
 de:ai.notifyTitle
 de:ai.subagent
 de:ai.subagentBack
+de:ai/plan.cardTitle
 fr:ai.chatReferencePages
 fr:ai.notifyTitle
+fr:ai/plan.mode
+fr:ai/plan.cardTitle
 de:settings.groupApp
 de:settings.editor
 es:settings.editor
@@ -939,3 +945,8 @@ pt-br:ai/suggestions.landingPageTitle
 pt-br:ai/suggestions.dashboardTitle
 pt-br:ai/suggestions.wireframesTitle
 pt-br:ai/suggestions.pitchDeckTitle
+de:tools.zoom
+es:tools.zoom
+fr:tools.zoom
+it:tools.zoom
+pt-br:tools.zoom

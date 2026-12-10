@@ -40,7 +40,7 @@
     "@open-pencil/test-support": "workspace:*",
     "@types/bun": "^1.4.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue-tsc": "3.3.11",
+    "vue-tsc": "3.4.1",
     "wrangler": "4.149.0"
   }
 }

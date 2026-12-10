@@ -59,8 +59,8 @@ export function createAITools(
   return toolsToAI(
     aiToolDefinitions,
     {
-      getFigma: () => {
-        const figma = makeFigmaFromStore(store, runPageId(store))
+      getFigma: (signal) => {
+        const figma = makeFigmaFromStore(store, runPageId(store), signal)
         figma.changeBaseline = (pageId) => {
           const baseline = runBaseline(store, pageId)
           return baseline ? graphFromPageSnapshot(store.graph, baseline) : null

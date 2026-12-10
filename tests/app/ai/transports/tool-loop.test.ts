@@ -12,6 +12,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { compactionMessage } from '@/app/ai/chat/compaction/marker'
+import { PLAN_MODE_PROMPT } from '@/app/ai/chat/plan/mode'
 import { createRunRecorder } from '@/app/ai/chat/trace/recorder'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
@@ -234,6 +235,51 @@ test('enabled skills reach the model as a listing and the tools that load them',
     expect(withSkills?.tools).toEqual(expect.arrayContaining(['load_skill', 'read_skill_file']))
     expect(without?.system.join('\n')).not.toContain('<name>grid</name>')
     expect(without?.tools).not.toContain('load_skill')
+  } finally {
+    store.dispose()
+  }
+})
+
+test('Plan mode offers tools that read and the spec tools, says to plan, and marks the reply', async () => {
+  const store = createEditorStore()
+  const model = replyModel()
+  let planning = true
+  try {
+    const transport = createToolLoopTransport({
+      store,
+      providerID: 'anthropic',
+      model,
+      effectiveModelID: 'claude-test',
+      maxOutputTokens: 100,
+      thinkingLevel: () => 'default',
+      planMode: () => planning
+    })
+    const stream = await transport.sendMessages({
+      trigger: 'submit-message',
+      chatId: 'plan-mode',
+      messageId: undefined,
+      abortSignal: undefined,
+      messages: [{ id: 'user', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }]
+    })
+    const chunks = await Array.fromAsync(stream)
+    planning = false
+    await send(transport)
+    const [planned, built] = model.doStreamCalls.map((call) => ({
+      system: call.prompt.flatMap((message) =>
+        message.role === 'system' ? [message.content] : []
+      ),
+      tools: (call.tools ?? []).map((tool) => tool.name)
+    }))
+    expect(planned?.system.join('\n')).toContain(PLAN_MODE_PROMPT)
+    expect(planned?.tools).toEqual(expect.arrayContaining(['get_jsx', 'create_spec', 'edit_spec']))
+    expect(planned?.tools).not.toContain('render')
+    expect(planned?.tools).not.toContain('eval')
+    expect(chunks).toContainEqual(
+      expect.objectContaining({ type: 'start', messageMetadata: { plan: true } })
+    )
+    expect(built?.system.join('\n')).not.toContain(PLAN_MODE_PROMPT)
+    expect(built?.tools).toEqual(expect.arrayContaining(['render', 'eval']))
+    expect(built?.tools).not.toContain('create_spec')
   } finally {
     store.dispose()
   }

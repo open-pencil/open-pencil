@@ -82,6 +82,9 @@
     "@iconify/vue": "^5.0.1",
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
+    "@storybook/html-vite": "^11.0.3",
+    "@storybook/react-vite": "^11.0.3",
+    "@storybook/vue3-vite": "^11.0.3",
     "@types/bun": "^1.4.5",
     "@types/css-tree": "^3.2.0",
     "@types/cssesc": "^3.0.2",
@@ -92,10 +95,11 @@
     "react-dom": "^19.3.0",
     "reka-ui": "^2.12.0",
     "shaders": "5.0.0",
-    "storybook": "^10.6.10",
+    "storybook": "^11.0.3",
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.47",
+    "vue-tsc": "3.4.1"
   },
   "dependencies": {
     "@acemir/cssom": "^0.10.1",

@@ -64,7 +64,11 @@ export function createEditorSignals(state: EditorState) {
     emitEditorEvent('render:progressed', versions)
   }
 
-  function requestRepaint() {
+  function requestRepaint({ overlaysOnly = false }: { overlaysOnly?: boolean } = {}) {
+    if (overlaysOnly) {
+      emitEditorEvent('overlays:animated')
+      return
+    }
     state.renderVersion++
     emitNavigationTrace('render:requested', {
       kind: 'repaint',

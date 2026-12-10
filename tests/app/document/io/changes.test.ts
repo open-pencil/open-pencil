@@ -53,6 +53,24 @@ test('saving an earlier revision cannot clear edits made while exporting or pick
   }
 })
 
+test("layout's changes count apart from edits, as text measured once its fonts arrive", () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    const id = editor.createShape('TEXT', 0, 0, 100, 100)
+    changes.markSaved()
+    const revision = changes.revision()
+    const layout = changes.layoutRevision()
+    editor.graph.withLayoutMutations(() => editor.graph.updateNode(id, { height: 24 }))
+    expect(changes.layoutRevision()).toBeGreaterThan(layout)
+    expect(changes.revision()).toBe(revision)
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
 test('laying out a page does not dirty a document; an edit that relays it out does', () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)

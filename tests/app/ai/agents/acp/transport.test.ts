@@ -9,7 +9,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { createUpdateMapper } from '@/app/ai/agents/acp/events'
 import { formatConnectionError } from '@/app/ai/agents/acp/session'
-import { agentTurnUsage } from '@/app/ai/transports/acp'
+import { agentTurnUsage } from '@/app/ai/agents/acp/usage'
 import { classifyToolState } from '@/components/chat/tool/state'
 
 /** The message the chat builds from one turn's updates, as the transport streams them. */

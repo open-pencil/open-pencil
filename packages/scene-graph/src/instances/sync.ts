@@ -27,6 +27,7 @@ import {
   copyAppliedBoundPaints,
   keepCopyBoundPaints
 } from '../variables/paints'
+import { boundSizeGeometry } from '../variables/size'
 import {
   createStyleBindingLookup,
   effectiveBoundVariables,
@@ -154,7 +155,6 @@ function copySyncedFields(
   // New paints bring their style link, unless the copy keeps a style of its own.
   if (updates.fills)
     updates.fillStyleId = skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
-  followVectorGeometry(updates, copy, source)
   remeasureChangedText(updates, copy)
   return { placed, x: !placedByLayout && !skip('x'), y: !placedByLayout && !skip('y') }
 }
@@ -253,8 +253,13 @@ function resolveBoundNumbersInPlace(
   resolveSyncedRunsInPlace(graph, target, updates, styles)
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
-  const resolved = resolvedNumericBindings(graph, { ...target, ...updates }, styles)
-  Object.assign(updates, pick(resolved, synced as (keyof SceneNode)[]))
+  const copied = { ...target, ...updates }
+  const resolved = pick(
+    resolvedNumericBindings(graph, copied, styles),
+    synced as (keyof SceneNode)[]
+  )
+  // The component's paths arrive at its size, so a bound size resolved here scales them.
+  Object.assign(updates, resolved, boundSizeGeometry(copied, resolved, bound))
 }
 
 /**
@@ -455,6 +460,8 @@ export function syncCopy(
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
   keepOwnContentSize(graph, updates, instChild, source, placement)
+  // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
+  followVectorGeometry(updates, instChild, source)
   updateSyncedProps(graph, instChild, updates, kept)
   return placement.placed !== source
 }
@@ -563,7 +570,8 @@ export function syncChildren(
     // True when its constraints placed the copy elsewhere than the component's layer.
     if (syncCopy(graph, match, protection)) constrained = true
     if (
-      compChild.childIds.length > 0 &&
+      // A copy of an empty layer can still hold a copy of a layer from elsewhere, which goes.
+      (compChild.childIds.length > 0 || instChild.childIds.length > 0) &&
       !hasNodeInstanceOverride(overrides, instParentId, instChild.id, 'componentId') &&
       // The component's frame is the authority on which slot this is; instance copies of
       // its bindings are not synced.

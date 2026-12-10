@@ -26,6 +26,7 @@ import {
   type TextDirection,
   type TokenUnit
 } from '../types'
+import { webPageSchema } from '../web-page/schema'
 import {
   jsonPluginDataField,
   textPluginDataField,
@@ -262,6 +263,8 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The web page a frame shows, its address and window, on the frame its layers are in. */
+  webPage: jsonPluginDataField('webPage', 'content', webPageSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */
   shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
   /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */

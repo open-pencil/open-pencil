@@ -22,6 +22,7 @@ export interface SidebarLabels {
   components: string
   variables: string
   checkingDesigns: string
+  statuses: string
   files: string
   componentLibraries: string
   cloudStorage: string
@@ -241,6 +242,7 @@ export const EN: SidebarLabels = {
   components: 'Components',
   variables: 'Variables',
   checkingDesigns: 'Checking Designs',
+  statuses: 'Statuses',
   files: 'Opening and Saving',
   componentLibraries: 'Component Libraries',
   cloudStorage: 'Cloud Storage',
@@ -282,6 +284,7 @@ export const DE: SidebarLabels = {
   components: 'Komponenten',
   variables: 'Variablen',
   checkingDesigns: 'Designs prüfen',
+  statuses: 'Status',
   files: 'Öffnen und speichern',
   componentLibraries: 'Komponentenbibliotheken',
   cloudStorage: 'Cloud-Speicher',
@@ -323,6 +326,7 @@ export const IT: SidebarLabels = {
   components: 'Componenti',
   variables: 'Variabili',
   checkingDesigns: 'Verificare i design',
+  statuses: 'Stati',
   files: 'Aprire e salvare',
   componentLibraries: 'Librerie di componenti',
   cloudStorage: 'Archiviazione cloud',
@@ -364,6 +368,7 @@ export const FR: SidebarLabels = {
   components: 'Composants',
   variables: 'Variables',
   checkingDesigns: 'Vérifier les designs',
+  statuses: 'Statuts',
   files: 'Ouvrir et enregistrer',
   componentLibraries: 'Bibliothèques de composants',
   cloudStorage: 'Stockage cloud',
@@ -405,6 +410,7 @@ export const ES: SidebarLabels = {
   components: 'Componentes',
   variables: 'Variables',
   checkingDesigns: 'Revisar diseños',
+  statuses: 'Estados',
   files: 'Abrir y guardar',
   componentLibraries: 'Bibliotecas de componentes',
   cloudStorage: 'Almacenamiento en la nube',
@@ -446,6 +452,7 @@ export const PL: SidebarLabels = {
   components: 'Komponenty',
   variables: 'Zmienne',
   checkingDesigns: 'Sprawdzanie projektów',
+  statuses: 'Statusy',
   files: 'Otwieranie i zapisywanie',
   componentLibraries: 'Biblioteki komponentów',
   cloudStorage: 'Przechowywanie w chmurze',
@@ -487,6 +494,7 @@ export const RU: SidebarLabels = {
   components: 'Компоненты',
   variables: 'Переменные',
   checkingDesigns: 'Проверка дизайна',
+  statuses: 'Статусы',
   files: 'Открытие и сохранение',
   componentLibraries: 'Библиотеки компонентов',
   cloudStorage: 'Облачное хранилище',

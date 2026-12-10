@@ -6,6 +6,7 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
+import { makeDitheredGradient } from '#core/canvas/dither/render'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
 import { magnifiedImageShader } from '#core/canvas/images/magnified'
@@ -184,6 +185,11 @@ function makeGradientLocalMatrix(
   return r.ck.Matrix.multiply(r.ck.Matrix.scaled(width || 1, height || 1), Matrix.fromAffine(t))
 }
 
+// Skia sets glyph edge contrast from a gradient's colours, which a runtime shader hides.
+function ditheredUnlessGlyphs(r: SkiaRenderer, node: SceneNode, gradient: Shader): Shader {
+  return node.type === 'TEXT' ? gradient : makeDitheredGradient(r, gradient)
+}
+
 /**
  * Sets `paint`'s shader to `fill`'s gradient on `node` and returns whether it did. CanvasKit
  * builds no shader when the local matrix cannot be inverted, as for a transform that holds no
@@ -211,10 +217,14 @@ export function applyGradientFill(
   /** The paint keeps its own reference, so the caller's handle has to go or WASM memory grows. */
   const setShader = (shader: Shader | null): boolean => {
     if (!shader) return false
+    const dithered = ditheredUnlessGlyphs(r, node, shader)
     try {
-      paint.setShader(shader)
+      paint.setShader(dithered)
       markShaded(r, paint)
     } finally {
+      if (dithered !== shader) {
+        dithered.delete()
+      }
       shader.delete()
     }
     return true

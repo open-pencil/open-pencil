@@ -56,6 +56,7 @@ export type Tool =
   | 'COMMENT'
   | 'EYEDROPPER'
   | 'SCALE'
+  | 'ZOOM'
 
 /** The gradient whose handles the canvas shows while its paint picker is open. */
 export interface GradientEdit {
@@ -340,6 +341,8 @@ export interface RenderVersions {
 export interface EditorEvents extends SceneGraphEvents {
   'render:requested': (versions: RenderVersions) => void
   'repaint:requested': (versions: RenderVersions) => void
+  /** An animation over the canvas, such as a flash, moved on: only overlays are drawn again. */
+  'overlays:animated': () => void
   /**
    * A canvas drawing the editor's own state showed a frame of these versions with the whole
    * visible scene on screen, nothing left to fill in. Overlay-only canvases and split panes
@@ -360,7 +363,8 @@ export interface EditorEvents extends SceneGraphEvents {
   'document:kind-changed': (kind: DocumentKind) => void
   /**
    * Committed history changed: a new step was recorded, with the step; a change joined it
-   * (`'join'`); or undo, redo, or clearing ran. A host that responds to the person's edits
+   * (`'join'`); a run of edits came back to where it started and its step went (`'drop'`, with
+   * that step); or undo, redo, or clearing ran. A host that responds to the person's edits
    * responds to `'record'`, joining its response to the step (`recordEdit`'s `joinStep`); undo and
    * redo bring back a document that was already responded to.
    */
@@ -382,6 +386,12 @@ export interface EditorEvents extends SceneGraphEvents {
   'page:changed': (pageId: string, previousPageId: string) => void
   /** A page switch finished, its layers loaded, including one to the page already current. */
   'page:shown': (pageId: string) => void
+  /**
+   * A page's layers start loading from the file it was opened from, which may take several
+   * batches; `page:loaded` follows once the load ends, loaded or not.
+   */
+  'page:loading': (pageId: string) => void
+  'page:loaded': (pageId: string) => void
   'guides:changed': (ownerId: string, guides: readonly CanvasGuide[]) => void
   'clipboard:images-missing': (resolution: ClipboardImageResolution) => void
   'font:resolution-changed': (event: FontResolutionEvent, snapshot: FontResolutionSnapshot) => void
@@ -451,7 +461,11 @@ export interface EditorContext {
   ) => DecidedMove<T>
   /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
   requestRefresh: () => void
-  requestRepaint: () => void
+  /**
+   * Draws the canvas again for what the document does not count as a change. `overlaysOnly`
+   * leaves the scene as it is, for an overlay animation's next frame.
+   */
+  requestRepaint: (options?: { overlaysOnly?: boolean }) => void
   beginInteractiveEdit: () => () => void
   onEditorEvent: <K extends EditorEventName>(event: K, handler: EditorEvents[K]) => () => void
   emitEditorEvent: <K extends EditorEventName>(

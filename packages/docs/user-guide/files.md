@@ -35,6 +35,8 @@ In the desktop app on macOS, layers copied in Sketch paste as layers, with the s
 
 The page becomes layers you can edit. An address can also lead to an image or a design file.
 
+The page's layers sit in one frame, shown with a globe in the Layers panel, which keeps the address it came from. In the [AI chat](./ai-chat) or a [coding agent](./coding-agents), ask for a page by its address to place it beside your design instead of in a new tab.
+
 The desktop app opens any address and runs the page's scripts first. If that stops at a cookie banner or a sign-in page, turn off **Run the page's scripts**. In the browser, only sites that allow it can be opened, and their scripts don't run.
 
 To stop, close the tab.

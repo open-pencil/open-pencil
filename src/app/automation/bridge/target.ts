@@ -2,7 +2,13 @@ import type { AutomationDocumentSummary } from '@open-pencil/core/tools'
 import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import type { EditorStore } from '@/app/editor/active-store'
-import { getTabById, getTabForStore, getTabsSnapshot, type Tab } from '@/app/tabs'
+import {
+  getTabById,
+  getTabForStore,
+  getTabsSnapshot,
+  isTabIdFromAnotherPageLoad,
+  type Tab
+} from '@/app/tabs'
 
 export type AutomationTargetArgs = {
   document_id?: unknown
@@ -85,6 +91,15 @@ function selectedTabNotDocumentError(selected: Tab | undefined): Error {
   return new Error(`${reason}. ${next}`)
 }
 
+function requestedDocumentNotFoundError(documentId: string): Error {
+  if (isTabIdFromAnotherPageLoad(documentId)) {
+    return new Error(
+      `Document "${documentId}" is not open in this app window: it is from another window or tab, or from before the app reloaded. Call list_documents for the documents open here.`
+    )
+  }
+  return new Error(`Document "${documentId}" not found`)
+}
+
 /**
  * The open documents, with the tab in front marked `active` and, for an app chat's agent, its
  * chat's document marked `chat`: the one it works on whichever tab the person brings to the front.
@@ -126,7 +141,7 @@ export function resolveAutomationTarget(
   const tab = documentTab(requestedDocumentId ? getTabById(requestedDocumentId) : selected)
   if (!tab) {
     throw requestedDocumentId
-      ? new Error(`Document "${requestedDocumentId}" not found`)
+      ? requestedDocumentNotFoundError(requestedDocumentId)
       : selectedTabNotDocumentError(selected)
   }
 

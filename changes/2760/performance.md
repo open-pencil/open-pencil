@@ -1,0 +1,1 @@
+- Opening a large page from a .fig file spends less time on the main thread creating its layers (#2760).
