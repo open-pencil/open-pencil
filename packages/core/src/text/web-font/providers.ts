@@ -10,6 +10,7 @@ import {
 
 import type { WebFontStore } from '#core/text/font/sources'
 import type { WebFontProviderId } from '#core/text/web-font/resolver'
+import { webFontMetadataKey } from '#core/text/web-font/store'
 
 export type WebFontProvider =
   | ReturnType<typeof providers.google>
@@ -38,8 +39,8 @@ export const providerFactories = {
 
 function unifontStorage(store: WebFontStore): NonNullable<UnifontOptions['storage']> {
   return {
-    getItem: (key) => store.readMetadata(key),
-    setItem: (key, value) => store.writeMetadata(key, value)
+    getItem: (key) => store.getItem(webFontMetadataKey(key)),
+    setItem: (key, value) => store.setItem(webFontMetadataKey(key), value)
   }
 }
 

@@ -1,63 +1,71 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
+  appWebFontStore,
   clearDownloadedFontCache,
-  createTauriWebFontStore,
   downloadedFontCacheSummary
 } from '@/app/editor/fonts/cache'
 
 import { mockAppLocalData } from '#tests/helpers/tauri/fs'
 import { clearTauriMocks } from '#tests/helpers/tauri/mocks'
 
-const URL_A = 'https://fonts.gstatic.com/s/roboto/v51/a.woff2'
-const URL_B = 'https://fonts.gstatic.com/s/roboto/v51/b.woff2'
+// Keys as Core writes them: a font file under a digest of its URL.
+const FILE_A = 'fonts:files:aa11'
+const FILE_B = 'fonts:files:bb22'
 
 afterEach(async () => {
   await clearTauriMocks()
 })
 
 function bytes(...values: number[]) {
-  return Uint8Array.from(values).buffer
+  return Uint8Array.from(values)
+}
+
+/** The desktop store; a test fails here rather than on a missing one. */
+function desktopStore() {
+  const store = appWebFontStore()
+  if (!store) throw new Error('Expected the desktop font store')
+  return store
 }
 
 describe('desktop web font store', () => {
-  test('keeps font files by the URL they came from', async () => {
+  test('keeps font files and reads back only what it kept', async () => {
     await mockAppLocalData()
-    const store = createTauriWebFontStore()
+    const store = desktopStore()
 
-    await store.writeFile(URL_A, bytes(1, 2, 3))
+    await store.setItemRaw(FILE_A, bytes(1, 2, 3))
 
-    const stored = await store.readFile(URL_A)
-    expect(stored && [...new Uint8Array(stored)]).toEqual([1, 2, 3])
-    await expect(store.readFile(URL_B)).resolves.toBeNull()
+    const stored = await store.getItemRaw(FILE_A)
+    expect(stored instanceof ArrayBuffer ? [...new Uint8Array(stored)] : stored).toEqual([1, 2, 3])
+    await expect(store.getItemRaw(FILE_B)).resolves.toBeNull()
   })
 
   test('keeps provider metadata by key', async () => {
     await mockAppLocalData()
-    const store = createTauriWebFontStore()
+    const store = desktopStore()
     const entry = { expires: 10, version: '1', data: { families: ['Roboto'] } }
 
-    await store.writeMetadata('google:meta.json', entry)
+    await store.setItem('fonts:meta:google:meta.json', entry)
 
-    await expect(store.readMetadata('google:meta.json')).resolves.toEqual(entry)
-    await expect(store.readMetadata('fontsource:meta.json')).resolves.toBeNull()
+    await expect(store.getItem('fonts:meta:google:meta.json')).resolves.toEqual(entry)
+    await expect(store.getItem('fonts:meta:fontsource:meta.json')).resolves.toBeNull()
   })
 
   test('leaves no partial file behind a write', async () => {
     const files = await mockAppLocalData()
-    const store = createTauriWebFontStore()
+    const store = desktopStore()
 
-    await store.writeFile(URL_A, bytes(1))
+    await store.setItemRaw(FILE_A, bytes(1))
 
     expect([...files.keys()].some((path) => path.endsWith('.tmp'))).toBe(false)
   })
 
   test('summarizes the stored font files', async () => {
     await mockAppLocalData()
-    const store = createTauriWebFontStore()
-    await store.writeFile(URL_A, bytes(1, 2))
-    await store.writeFile(URL_B, bytes(3, 4, 5))
-    await store.writeMetadata('google:meta.json', { data: {} })
+    const store = desktopStore()
+    await store.setItemRaw(FILE_A, bytes(1, 2))
+    await store.setItemRaw(FILE_B, bytes(3, 4, 5))
+    await store.setItem('fonts:meta:google:meta.json', { data: {} })
 
     const summary = await downloadedFontCacheSummary()
     expect(summary).toMatchObject({ count: 2, byteLength: 5 })
@@ -78,9 +86,9 @@ describe('desktop web font store', () => {
     const files = await mockAppLocalData({
       'cache/v1/font-cache/v1/files/old.ttf': new Uint8Array([9])
     })
-    const store = createTauriWebFontStore()
-    await store.writeFile(URL_A, bytes(1))
-    await store.writeMetadata('google:meta.json', { data: {} })
+    const store = desktopStore()
+    await store.setItemRaw(FILE_A, bytes(1))
+    await store.setItem('fonts:meta:google:meta.json', { data: {} })
 
     await clearDownloadedFontCache()
 

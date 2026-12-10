@@ -2,7 +2,11 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import * as v from 'valibot'
 
-import type { WebFontStore } from '@open-pencil/core/text'
+import {
+  createIndexedDBFontStore,
+  type IndexedDBFontStore,
+  type WebFontStore
+} from '@open-pencil/core/text'
 
 import {
   readCacheBytes,
@@ -12,6 +16,7 @@ import {
   writeCacheText
 } from '@/app/cache'
 import { cacheFolderUsage } from '@/app/cache/usage'
+import { isTauri } from '@/app/tauri/env'
 
 export interface DownloadedFontCacheSummary {
   count: number
@@ -24,35 +29,75 @@ const CACHE_ROOT = 'font-cache'
 const CACHE_DIR = `${CACHE_ROOT}/v2`
 const FILE_DIR = `${CACHE_DIR}/files`
 const METADATA_DIR = `${CACHE_DIR}/metadata`
+/** Core's keys for font files end in a digest of the URL already, which names the file. */
+const FILE_KEY = 'fonts:files:'
 
 const storedJSONSchema = v.pipe(v.string(), v.parseJson())
 
-function digest(text: string): string {
-  return bytesToHex(sha256(utf8ToBytes(text)))
+function metadataPath(key: string): string {
+  return `${METADATA_DIR}/${bytesToHex(sha256(utf8ToBytes(key)))}`
+}
+
+function filePath(key: string): string {
+  return key.startsWith(FILE_KEY)
+    ? `${FILE_DIR}/${key.slice(FILE_KEY.length)}`
+    : `${FILE_DIR}/${bytesToHex(sha256(utf8ToBytes(key)))}`
+}
+
+/** Font files on disk and provider answers beside them, under the app's cache folder. */
+function createTauriWebFontStore(): WebFontStore {
+  return {
+    async getItem(key) {
+      const text = await readCacheText(metadataPath(key))
+      if (text === null) return null
+      const parsed = v.safeParse(storedJSONSchema, text)
+      return parsed.success ? parsed.output : null
+    },
+    setItem: (key, value) => writeCacheText(metadataPath(key), JSON.stringify(value)),
+    getItemRaw: (key) => readCacheBytes(filePath(key)),
+    setItemRaw: (key, value) => writeCacheBytes(filePath(key), value.slice().buffer)
+  }
+}
+
+let browserStore: IndexedDBFontStore | null | undefined
+
+/** The page's IndexedDB keeps fonts in a browser; none where it is missing. */
+function browserWebFontStore(): IndexedDBFontStore | null {
+  if (browserStore !== undefined) return browserStore
+  if (typeof indexedDB === 'undefined') return (browserStore = null)
+  try {
+    browserStore = createIndexedDBFontStore()
+  } catch (error) {
+    console.warn('[fonts] Downloaded fonts are kept for this session only:', error)
+    browserStore = null
+  }
+  return browserStore
+}
+
+/** Whether downloaded fonts outlast the session here: always on desktop, with IndexedDB in a page. */
+export function keepsDownloadedFonts(): boolean {
+  return isTauri() || browserWebFontStore() !== null
+}
+
+/** The store the app's font manager keeps downloads in, for this host. */
+export function appWebFontStore(): WebFontStore | null {
+  return isTauri() ? createTauriWebFontStore() : browserWebFontStore()
 }
 
 /** Downloaded font files: what the font settings list as the downloaded cache. */
 export async function downloadedFontCacheSummary(): Promise<DownloadedFontCacheSummary> {
+  if (!isTauri()) {
+    const usage = (await browserWebFontStore()?.usage()) ?? { files: 0, bytes: 0 }
+    return { count: usage.files, byteLength: usage.bytes, updatedAt: null }
+  }
   const usage = await cacheFolderUsage(FILE_DIR)
   return { count: usage.files, byteLength: usage.bytes, updatedAt: usage.updatedAt }
 }
 
 export async function clearDownloadedFontCache(): Promise<void> {
-  await removeCachePrefix(CACHE_ROOT)
-}
-
-/** Font files by the URL they came from, and provider metadata by unifont's key. */
-export function createTauriWebFontStore(): WebFontStore {
-  return {
-    async readMetadata(key) {
-      const text = await readCacheText(`${METADATA_DIR}/${digest(key)}`)
-      if (text === null) return null
-      const parsed = v.safeParse(storedJSONSchema, text)
-      return parsed.success ? parsed.output : null
-    },
-    writeMetadata: (key, value) =>
-      writeCacheText(`${METADATA_DIR}/${digest(key)}`, JSON.stringify(value)),
-    readFile: (url) => readCacheBytes(`${FILE_DIR}/${digest(url)}`),
-    writeFile: (url, data) => writeCacheBytes(`${FILE_DIR}/${digest(url)}`, data)
+  if (!isTauri()) {
+    await browserWebFontStore()?.clear()
+    return
   }
+  await removeCachePrefix(CACHE_ROOT)
 }

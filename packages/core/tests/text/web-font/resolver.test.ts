@@ -105,18 +105,17 @@ async function fontsourceResolver(family: string) {
 }
 
 /** A store held in memory, as the desktop app holds one on disk between sessions. */
-function memoryStore(): WebFontStore & { files: Map<string, ArrayBuffer> } {
-  const metadata = new Map<string, unknown>()
-  const files = new Map<string, ArrayBuffer>()
+function memoryStore(): WebFontStore & { items: Map<string, unknown> } {
+  const items = new Map<string, unknown>()
   return {
-    files,
-    readMetadata: async (key) => metadata.get(key) ?? null,
-    writeMetadata: async (key, value) => {
-      metadata.set(key, structuredClone(value))
+    items,
+    getItem: async (key) => items.get(key) ?? null,
+    setItem: async (key, value) => {
+      items.set(key, structuredClone(value))
     },
-    readFile: async (url) => files.get(url) ?? null,
-    writeFile: async (url, data) => {
-      files.set(url, data)
+    getItemRaw: async (key) => items.get(key) ?? null,
+    setItemRaw: async (key, value) => {
+      items.set(key, value)
     }
   }
 }
@@ -261,6 +260,8 @@ describe('web fonts', () => {
     const font = await offline.fetchFont([family], 'Regular', 'Other words')
     expect(font?.buffers).toHaveLength(1)
     expect(requests).toEqual([])
-    expect([...store.files.keys()]).toEqual(['https://fonts.gstatic.com/s/test/latin.woff2'])
+    const keys = [...store.items.keys()]
+    expect(keys.filter((key) => key.startsWith('fonts:files:'))).toHaveLength(1)
+    expect(keys.every((key) => key.startsWith('fonts:'))).toBe(true)
   })
 })

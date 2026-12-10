@@ -20,19 +20,18 @@ export interface FontFamilyOption {
 }
 
 /**
- * Keeps what font providers send between sessions, so a face downloads once whatever text it
- * draws. Each method may fail; a failure only costs another download.
+ * Where downloaded fonts and the providers' answers about them are kept between sessions, so a
+ * face downloads once whatever text it draws. The methods are a subset of an unstorage `Storage`,
+ * so any unstorage instance serves, as does `createIndexedDBFontStore` in a browser. Keys are
+ * Core's own, under `fonts:`. A failing method only costs another download.
  */
 export interface WebFontStore {
-  /**
-   * The providers' catalogues and the files each face resolves to, kept for unifont, which
-   * dates its own entries and fetches again a week after.
-   */
-  readMetadata(key: string): Promise<unknown>
-  writeMetadata(key: string, value: unknown): Promise<void>
-  /** A font file by the URL it came from: providers version their URLs, so it never changes. */
-  readFile(url: string): Promise<ArrayBuffer | null>
-  writeFile(url: string, data: ArrayBuffer): Promise<void>
+  /** A JSON value: a provider catalogue or the files a face resolves to. */
+  getItem(key: string): Promise<unknown>
+  setItem(key: string, value: unknown): Promise<void>
+  /** A font file's bytes, as an `ArrayBuffer` or any view of one. */
+  getItemRaw(key: string): Promise<unknown>
+  setItemRaw(key: string, value: Uint8Array): Promise<void>
 }
 
 export type HostFontLoader = (family: string, style: string) => Promise<ArrayBuffer | null>
