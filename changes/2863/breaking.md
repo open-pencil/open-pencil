@@ -1,0 +1,1 @@
+- `DownloadedFontCache`, `FontManager.setDownloadedFontCache`, and `FontManager.loadCachedFont` are removed from `@open-pencil/core`; a host keeps downloaded fonts by passing a `WebFontStore` to `FontManager.setWebFontStore`, and font resolution no longer has a `cache` candidate source.

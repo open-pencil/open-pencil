@@ -1,0 +1,1 @@
+- Settings › General shows what the desktop app keeps in its cache (downloaded fonts, recent file previews, and everything else) and can clear it.
