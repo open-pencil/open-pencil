@@ -12,7 +12,10 @@ import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
 import { IS_TAURI } from '@/constants'
 
-type SaveActionsOptions = Omit<DocumentSourceAccess, 'getSavedVersion'> & {
+type SaveActionsOptions = Omit<
+  DocumentSourceAccess,
+  'getSavedVersion' | 'getSourceModified' | 'setSourceModified'
+> & {
   state: NamedDocumentState
   /** The document's content revision, recorded as the saved version. */
   version: () => number

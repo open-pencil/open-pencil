@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import PropertyPrimitivesStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Vue SDK/Primitives/Property Primitives',
   component: PropertyPrimitivesStates,
   tags: ['autodocs'],
@@ -15,12 +16,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof PropertyPrimitivesStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
 
@@ -48,4 +46,4 @@ export const StateMatrix: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Add fill' }))
     await expect(canvas.getByText('Fill 3')).toBeVisible()
   }
-}
+})

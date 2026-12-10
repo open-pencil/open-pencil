@@ -1,13 +1,14 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { computed, ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 
+import preview from '#storybook/preview'
+
 import AppCombobox from './AppCombobox.vue'
 import AppSelect from './AppSelect.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Selection/Select',
   render: () => ({
     components: { AppSelect, AppButton },
@@ -26,14 +27,11 @@ const meta = {
         <AppButton variant="outline" @click="russian = !russian">Switch language</AppButton>
       </div>`
   })
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const ReactiveLabels = meta.story()
 
-export const ReactiveLabels: Story = {}
-
-export const Grouped: Story = {
+export const Grouped = meta.story({
   render: () => ({
     components: { AppSelect },
     setup() {
@@ -61,10 +59,10 @@ export const Grouped: Story = {
         <AppSelect v-model="value" :groups="groups" label="Blend mode" />
       </div>`
   })
-}
+})
 
 /** An action under the options, such as opening where they are managed; `close` shuts the menu. */
-export const WithFooter: Story = {
+export const WithFooter = meta.story({
   render: () => ({
     components: { AppSelect },
     setup() {
@@ -96,10 +94,10 @@ export const WithFooter: Story = {
         </AppSelect>
       </div>`
   })
-}
+})
 
 /** Each row is one step of the control scale: the input, select, combobox, and button line up. */
-export const ControlSizes: Story = {
+export const ControlSizes = meta.story({
   render: () => ({
     components: { AppSelect, AppButton, AppCombobox, AppInput },
     setup() {
@@ -127,4 +125,4 @@ export const ControlSizes: Story = {
         </div>
       </div>`
   })
-}
+})

@@ -19,6 +19,7 @@ import {
   exportStorybook,
   STORYBOOK_FRAMEWORKS,
   type StorybookFile,
+  type StoryFormat,
   type StorybookFramework
 } from '@open-pencil/dom-css'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -45,6 +46,10 @@ interface StorybookArgs {
   'page-id'?: string
   node?: string
   framework: string
+  /** `4` writes CSF 4 stories from the project's `definePreview()`; `3`, the default, CSF 3. */
+  csf: string
+  /** Where CSF 4 stories import the project's preview from. */
+  preview?: string
   /**
    * `tailwind` styles Vue and React components with utilities rather than a stylesheet, and
    * `tailwind-variants` chooses them by the variant props with Tailwind Variants.
@@ -57,6 +62,23 @@ interface StorybookArgs {
   rules?: string
   /** `none` ships no font files with the stories. */
   fonts?: string
+}
+
+/** The story format each `--csf` value writes. */
+const CSF_FORMATS: Record<string, StoryFormat> = { '3': 'csf3', '4': 'csf4' }
+
+/** Why `--csf` and `--preview` cannot be used as given, if they cannot. */
+function storyFormatError(args: StorybookArgs, framework: StorybookFramework): string | null {
+  if (!Object.hasOwn(CSF_FORMATS, args.csf)) {
+    return `Invalid Storybook story format "${args.csf}". Use 3 or 4.`
+  }
+  if (args.csf === '4' && framework === 'html') {
+    return "CSF 4 stories need --framework react or vue: Storybook's HTML renderer has no definePreview."
+  }
+  if (args.preview !== undefined && args.csf !== '4') {
+    return '--preview names where CSF 4 stories import the preview from; add --csf 4.'
+  }
+  return null
 }
 
 function isStorybookFramework(value: string): value is StorybookFramework {
@@ -174,6 +196,8 @@ async function writeStories(
   const source = toPosix(relative(outputDir, resolve(file)))
   const files = await exportStorybook(graph, {
     framework,
+    format: CSF_FORMATS[args.csf],
+    preview: args.preview,
     styling: COMPONENT_CSS[args.css] ?? 'css',
     pageId,
     plan: rules ? storyPlan(rules) : undefined,
@@ -300,6 +324,11 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     printError(
       `Invalid Storybook framework "${framework}". Use ${STORYBOOK_FRAMEWORKS.join(', ')}.`
     )
+    process.exit(1)
+  }
+  const formatError = storyFormatError(args, framework)
+  if (formatError) {
+    printError(formatError)
     process.exit(1)
   }
   if (!Object.hasOwn(COMPONENT_CSS, args.css)) {

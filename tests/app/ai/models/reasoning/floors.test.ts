@@ -52,6 +52,10 @@ describe('normalizeOpenRouterModel', () => {
 
 describe('resolveProviderModel', () => {
   test('reads curated models for direct providers', async () => {
+    expect(await resolveProviderModel('minimax', 'MiniMax-M4')).toMatchObject({
+      capabilities: ['tools', 'vision'],
+      minReasoningEffort: 'low'
+    })
     expect(await resolveProviderModel('minimax', 'MiniMax-M3.1-Flash')).toMatchObject({
       minReasoningEffort: 'low'
     })

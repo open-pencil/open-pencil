@@ -446,6 +446,12 @@
       "bun": "./src/vector-network.ts",
       "import": "./dist/vector-network.js",
       "default": "./dist/vector-network.js"
+    },
+    "./web-page": {
+      "types": "./dist/web-page/index.d.ts",
+      "bun": "./src/web-page/index.ts",
+      "import": "./dist/web-page/index.js",
+      "default": "./dist/web-page/index.js"
     }
   },
   "publishConfig": {

@@ -58,6 +58,7 @@ export default defineConfig(
       resize: './src/resize.ts',
       'scaling/index': './src/scaling/index.ts',
       'shaders/index': './src/shaders/index.ts',
+      'web-page/index': './src/web-page/index.ts',
       'shape-with-text/index': './src/shape-with-text/index.ts',
       'shared-styles': './src/shared-styles.ts',
       'slots/index': './src/slots/index.ts',

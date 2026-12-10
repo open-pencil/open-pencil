@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { toUint8Array } from 'js-base64'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
@@ -6,6 +5,8 @@ import { ref } from 'vue'
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 import { setToolChange } from '@/app/ai/tools/changes/store'
 import type { ToolChange } from '@/app/ai/tools/changes/types'
+
+import preview from '#storybook/preview'
 
 import ChatToolCallGroup from './ChatToolCallGroup.vue'
 
@@ -178,7 +179,7 @@ interface Args {
   parts: ToolCallPart[]
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Tool Calls',
   component: ChatToolCallGroup,
   args: { parts: [rendered] },
@@ -187,23 +188,21 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-80"><ChatToolCallGroup v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<Omit<typeof meta, 'component'>>
+})
 
-export const Rendered: Story = {}
-export const StreamingRender: Story = { args: { parts: [streaming] } }
-export const ExportedImage: Story = { args: { parts: [exported] } }
-export const Failed: Story = { args: { parts: [failed] } }
-export const LongRun: Story = {
+export const Rendered = meta.story()
+export const StreamingRender = meta.story({ args: { parts: [streaming] } })
+export const ExportedImage = meta.story({ args: { parts: [exported] } })
+export const Failed = meta.story({ args: { parts: [failed] } })
+export const LongRun = meta.story({
   args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
-}
-export const WebSearch: Story = { args: { parts: [searched] } }
-export const StockPhotos: Story = {
+})
+export const WebSearch = meta.story({ args: { parts: [searched] } })
+export const StockPhotos = meta.story({
   args: { parts: [photosSearched, photosPlaced] },
   // The editor records what the call changed as it runs; the story records it up front.
   beforeEach: () => setToolChange(photoChange)
-}
+})
 
 function running(index: number): ToolCallPart {
   return part({
@@ -214,7 +213,7 @@ function running(index: number): ToolCallPart {
 }
 
 /** An agent starting calls one after another; the folded run's last row follows the newest. */
-export const RunningCalls: Story = {
+export const RunningCalls = meta.story({
   render: () => ({
     components: { ChatToolCallGroup },
     setup() {
@@ -244,4 +243,4 @@ export const RunningCalls: Story = {
       await expect(spinner()).toBe(turning)
     }
   }
-}
+})

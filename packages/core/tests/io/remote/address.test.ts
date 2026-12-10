@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { parseWebAddress } from '@/app/document/io/url/open'
+import { parseWebAddress } from '@open-pencil/core/io/remote'
 
 describe('parseWebAddress', () => {
   test('takes an address without a scheme as https, a port included', () => {
@@ -16,6 +16,11 @@ describe('parseWebAddress', () => {
   test('refuses other schemes and text that is no address', () => {
     expect(parseWebAddress('mailto:someone@example.com')).toBeNull()
     expect(parseWebAddress('file:///etc/hosts')).toBeNull()
+    expect(parseWebAddress('ftp://example.com/file')).toBeNull()
     expect(parseWebAddress('   ')).toBeNull()
+  })
+
+  test('refuses an address with a user name or password, which fetch would refuse', () => {
+    expect(parseWebAddress('https://user:secret@example.com')).toBeNull()
   })
 })

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import AppProgress from './AppProgress.vue'
 import type { ProgressAmount, ProgressTone } from './progress'
@@ -9,7 +9,7 @@ type ProgressStoryArgs = {
   tone?: ProgressTone
 }
 
-const meta = {
+const meta = preview.type<{ args: ProgressStoryArgs }>().meta({
   title: 'Design System/Feedback/Progress',
   component: AppProgress,
   args: { amount: { value: 42, max: 100 }, label: '42% · 9.6 MiB of 22.9 MiB' },
@@ -18,18 +18,15 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-72 bg-panel p-4"><AppProgress v-bind="args" /></div>'
   })
-} satisfies Meta<ProgressStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Determinate = meta.story()
 
-export const Determinate: Story = {}
-
-export const Indeterminate: Story = {
+export const Indeterminate = meta.story({
   args: { amount: {}, label: 'Installing…' }
-}
+})
 
-export const OnColouredSurface: Story = {
+export const OnColouredSurface = meta.story({
   args: { tone: 'current' },
   render: (args) => ({
     components: { AppProgress },
@@ -37,4 +34,4 @@ export const OnColouredSurface: Story = {
     template:
       '<div class="w-72 rounded-md bg-accent p-3 text-white"><AppProgress v-bind="args" /></div>'
   })
-}
+})

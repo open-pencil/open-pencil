@@ -23,10 +23,10 @@ const heading = useSettingsSectionHeading()
 </script>
 
 <template>
-  <section :class="ui.section()" :aria-labelledby="headingId">
+  <section :class="ui.section()" :aria-labelledby="$slots.title ? headingId : undefined">
     <div :class="ui.sectionHeader()">
       <div :class="ui.sectionText()">
-        <component :is="heading" :id="headingId" :class="ui.sectionTitle()">
+        <component :is="heading" v-if="$slots.title" :id="headingId" :class="ui.sectionTitle()">
           <slot name="title" />
         </component>
         <p v-if="$slots.description" :class="ui.sectionDescription()">
