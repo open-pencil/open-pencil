@@ -1,1 +1,1 @@
-- AI profiles can use MiniMax M4 for design, review, and image inputs with a direct MiniMax connection, including follow-up tool calls.
+- AI profiles can use MiniMax M4 for design, review, and image inputs with a direct MiniMax connection.
