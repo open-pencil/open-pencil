@@ -6,7 +6,7 @@ import {
   documentRecords,
   inAutoLayoutRow,
   instanceRecords
-} from '#fig-tests/helpers/locked-ratio'
+} from '#fig-tests/helpers/bindings/locked-ratio'
 import { materializeDocument } from '#fig/document/materialize'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'

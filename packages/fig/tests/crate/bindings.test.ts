@@ -7,7 +7,7 @@ import {
   LOCKED_RATIO_DOCUMENTS,
   MODES,
   nestedInstanceRecords
-} from '#fig-tests/helpers/locked-ratio'
+} from '#fig-tests/helpers/bindings/locked-ratio'
 import {
   bindingDifferences,
   readBindingsWithCrate,
