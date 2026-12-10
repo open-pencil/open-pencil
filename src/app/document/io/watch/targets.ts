@@ -35,30 +35,36 @@ export async function watchBrowserFile(
   reloadFromDisk: () => void,
   stopWatchingFile: () => void
 ) {
-  let lastModified = (await fileHandle.getFile()).lastModified
-  const { pause, resume } = useIntervalFn(
+  let { lastModified, size: lastSize } = await fileHandle.getFile()
+  let checking = false
+  const { isActive, pause, resume } = useIntervalFn(
     () => {
-      void checkBrowserFileModified(fileHandle)
+      void checkBrowserFileModified()
     },
     BROWSER_POLL_MS,
     { immediate: false }
   )
   resume()
 
-  async function checkBrowserFileModified(handle: FileSystemFileHandle) {
-    if (getActiveFileHandle() !== handle) {
+  async function checkBrowserFileModified() {
+    if (getActiveFileHandle() !== fileHandle) {
       stopWatchingFile()
       return
     }
+    if (checking) return
+    checking = true
     try {
-      const file = await handle.getFile()
-      if (file.lastModified > lastModified) {
-        lastModified = file.lastModified
-        if (Date.now() - getLastWriteTime() < BROWSER_RECENT_WRITE_MS) return
-        reloadFromDisk()
-      }
+      const file = await fileHandle.getFile()
+      if (!isActive.value || getActiveFileHandle() !== fileHandle) return
+      if (file.lastModified === lastModified && file.size === lastSize) return
+      lastModified = file.lastModified
+      lastSize = file.size
+      if (Date.now() - getLastWriteTime() < BROWSER_RECENT_WRITE_MS) return
+      reloadFromDisk()
     } catch {
-      stopWatchingFile()
+      if (isActive.value && getActiveFileHandle() === fileHandle) stopWatchingFile()
+    } finally {
+      checking = false
     }
   }
 
