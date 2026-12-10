@@ -412,7 +412,22 @@ export interface DragShapeHandle {
   cancel: () => void
 }
 
+/**
+ * A press of the zoom tool, to its release: a click zooms about the point, a drag to the box it
+ * draws. Points carry canvas (`cx`, `cy`) and screen (`sx`, `sy`) coordinates.
+ */
+export interface DragZoom {
+  type: 'zoom'
+  /** Follows the pointer, and whether Alt turns the zoom outward. */
+  update: (point: { cx: number; cy: number; sx: number; sy: number }, altKey: boolean) => void
+  /** Alt going down or up with the pointer still, which turns the zoom as a move would. */
+  alt: (held: boolean) => void
+  commit: () => void
+  cancel: () => void
+}
+
 export type DragState =
+  | DragZoom
   | DragShapeHandle
   | DragSlides
   | DragBlurRamp

@@ -8,6 +8,8 @@ import handCursorSVG from '#vue/shared/assets/cursors/hand.svg?raw'
 import penCursorSVG from '#vue/shared/assets/cursors/pen.svg?raw'
 import pencilCursorSVG from '#vue/shared/assets/cursors/pencil.svg?raw'
 import scaleCursorSVG from '#vue/shared/assets/cursors/scale.svg?raw'
+import zoomInCursorSVG from '#vue/shared/assets/cursors/zoom-in.svg?raw'
+import zoomOutCursorSVG from '#vue/shared/assets/cursors/zoom-out.svg?raw'
 
 function svgCursor(svg: string, x: number, y: number, fallback: string): string {
   return `url("${svgDataURL(svg)}") ${x} ${y}, ${fallback}`
@@ -27,6 +29,10 @@ const COMMENT_CURSOR = svgCursor(commentCursorSVG, 5, 24, 'crosshair')
 const HAND_CURSOR = svgCursor(handCursorSVG, 16, 16, 'grab')
 /** The closed hand while a pan drag is held. */
 export const HAND_GRAB_CURSOR = svgCursor(handGrabCursorSVG, 16, 16, 'grabbing')
+/** A magnifier with a plus, its lens centred on the point a click zooms about. */
+const ZOOM_IN_CURSOR = svgCursor(zoomInCursorSVG, 16, 16, 'zoom-in')
+/** The magnifier with a minus, while Alt turns the zoom tool outward. */
+export const ZOOM_OUT_CURSOR = svgCursor(zoomOutCursorSVG, 16, 16, 'zoom-out')
 
 const TOOL_CURSORS: Record<Tool, string> = {
   SELECT: 'default',
@@ -47,7 +53,8 @@ const TOOL_CURSORS: Record<Tool, string> = {
   HAND: HAND_CURSOR,
   COMMENT: COMMENT_CURSOR,
   EYEDROPPER: EYEDROPPER_CURSOR,
-  SCALE: SCALE_CURSOR
+  SCALE: SCALE_CURSOR,
+  ZOOM: ZOOM_IN_CURSOR
 }
 
 export function toolCursor(tool: Tool, override?: string | null): string {

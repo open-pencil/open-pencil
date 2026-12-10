@@ -50,6 +50,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 ## Check and Share
 
 - [Checking Designs](./checking-designs) — find text that is hard to read, controls too small to tap, and colors that should use a variable
+- [Statuses](./statuses) — mark what is a draft, in review, or ready for dev
 - [Exporting](./exporting) — images, PDF, slides, and copying into other apps
 - [Slides](./slides) — make a deck, animate it, and present it with speaker notes
 - [Collaboration](./collaboration) — edit a file together with other people

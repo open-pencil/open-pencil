@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { CampaignContent } from '@open-pencil/feedback/contract'
+
+import preview from '#storybook/preview'
 
 import CampaignPrompt from './CampaignPrompt.vue'
 import type { CampaignViewArgs } from './types'
@@ -27,7 +28,7 @@ const disallowedLink: CampaignContent = {
 
 type Args = CampaignViewArgs
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Shell/Campaign Prompt',
   component: CampaignPrompt,
   tags: ['autodocs'],
@@ -45,12 +46,9 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const CloudOffer: Story = {
+export const CloudOffer = meta.story({
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(await canvas.findByRole('link', { name: 'See plans' })).toBeVisible()
@@ -59,15 +57,15 @@ export const CloudOffer: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Not now' }))
     await expect(args.onDismiss).toHaveBeenCalled()
   }
-}
+})
 
 /** The donation ask, sent as a campaign rather than built into the app. */
-export const DonationAsk: Story = {
+export const DonationAsk = meta.story({
   args: { content: donationAsk, kind: 'donation' }
-}
+})
 
 /** A campaign without an action offers only Not now. */
-export const WithoutAction: Story = {
+export const WithoutAction = meta.story({
   args: {
     content: {
       title: 'OpenPencil 2.0 is out',
@@ -75,10 +73,10 @@ export const WithoutAction: Story = {
     },
     kind: 'release'
   }
-}
+})
 
 /** A link off openpencil.dev, written or bare, shows as its text and opens nothing. */
-export const DisallowedLink: Story = {
+export const DisallowedLink = meta.story({
   args: { content: disallowedLink },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -87,10 +85,10 @@ export const DisallowedLink: Story = {
     await expect(canvas.queryByRole('link', { name: 'our partner’s site' })).toBeNull()
     await expect(canvas.getAllByRole('link')).toHaveLength(1)
   }
-}
+})
 
 /** Raw HTML, images, and inline components in a campaign stay text or draw nothing. */
-export const MarkupStaysText: Story = {
+export const MarkupStaysText = meta.story({
   args: {
     content: {
       title: 'Try OpenPencil Cloud',
@@ -103,4 +101,4 @@ export const MarkupStaysText: Story = {
     await expect(await canvas.findByText(/Plain <b>HTML<\/b> stays text/)).toBeVisible()
     await expect(canvasElement.querySelector('img, iframe, b')).toBeNull()
   }
-}
+})

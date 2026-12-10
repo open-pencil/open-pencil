@@ -95,12 +95,18 @@ export const SINGLE_PROPS: Partial<Record<GeneratedKind, string>> = {
 
 const RADIX_IMPORT = es.parseModule(`import { $Namespace as $Primitive } from 'radix-ui'`)
 
+export function radixNamespaceImport(
+  namespace: string,
+  alias = PRIMITIVE(namespace)
+): es.SyntaxNode[] {
+  return es.fill(RADIX_IMPORT, {
+    $Namespace: es.identifier(namespace),
+    $Primitive: es.identifier(alias)
+  }).body
+}
+
 /** `import { Switch as SwitchPrimitive } from 'radix-ui'` for a kind Radix renders. */
 export function radixImport(kind: GeneratedKind): es.SyntaxNode[] {
   const radix = RADIX[kind]
-  if (!radix) return []
-  return es.fill(RADIX_IMPORT, {
-    $Namespace: es.identifier(radix.namespace),
-    $Primitive: es.identifier(PRIMITIVE(radix.namespace))
-  }).body
+  return radix ? radixNamespaceImport(radix.namespace) : []
 }

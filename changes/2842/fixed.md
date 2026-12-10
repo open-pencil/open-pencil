@@ -1,0 +1,2 @@
+- Undo after nudging a layer with the arrow keys and then quickly grouping it, or making another edit, takes back that edit and then the nudge in order, instead of moving the layer out of its group's place where its frame could hide it (#2834, #2836).
+- A frame stroked on only some sides no longer shows faint lines on its other sides on the canvas (#2831).

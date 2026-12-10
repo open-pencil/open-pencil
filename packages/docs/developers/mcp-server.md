@@ -56,7 +56,7 @@ npm install -g @open-pencil/mcp
 
 Or run it without installing: `npx -y @open-pencil/mcp` starts the stdio server. MCP clients that install servers from the [MCP Registry](https://registry.modelcontextprotocol.io) list it as `dev.openpencil/mcp`.
 
-The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil).
+The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil), and the hosted server at `https://cloud.openpencil.dev/mcp` is listed as a [Glama connector](https://glama.ai/mcp/connectors/dev.openpencil/mcp). To connect an app to the hosted server, see [Connected Apps](/cloud/apps).
 
 ## Stdio (Claude Code, Cursor, etc.)
 
@@ -216,7 +216,7 @@ OpenPencil currently registers 100+ shared design tools, plus MCP-only document 
 | `undo` | Undo the newest change made through MCP or the CLI   |
 | `redo` | Redo the newest change undone through MCP or the CLI |
 
-The history is shared with the person in the editor. `undo` and `redo` refuse when the newest step was made in the editor, so an agent never reverts the user's work. Each editing tool call, and each `eval` script, is one undo step of everything it changed, on any page. Collaborators' edits and undo or redo in the editor never join a call's step. Edits made in the editor stay out of it too while the call waits on a download, such as a font, image, or page load; an edit made in the editor while an `eval` script waits on its own `fetch` or timer joins the script's step. Undoing a step that created a frame keeps layers someone else put into it: they move out to the frame's parent and keep their place on the canvas. A call the app has not answered after 20 seconds fails with a timeout and is cancelled in the app: one still waiting for its turn at the document never runs, and a script stops at the next font, image, or page load it waits on. A call that fails or is cancelled is rolled back: the document is left as it was, and no undo step is recorded.
+The history is shared with the person in the editor. `undo` and `redo` refuse when the newest step was made in the editor, so an agent never reverts the user's work. Each editing tool call, and each `eval` script, is one undo step of everything it changed, on any page. Collaborators' edits and undo or redo in the editor never join a call's step. Edits made in the editor stay out of it too while the call waits on a download, such as a font, image, or page load; an edit made in the editor while an `eval` script waits on its own `fetch` or timer joins the script's step. Undoing a step that created a frame keeps layers someone else put into it: they move out to the frame's parent and keep their place on the canvas. A call the app has not answered after 20 seconds fails with a timeout and is cancelled in the app; `generate_image`, `generate_vector`, and `import_web_page`, which wait on a model or a page, get 5 minutes. A cancelled call still waiting for its turn at the document never runs, and a script stops at the next font, image, or page load it waits on. A call that fails or is cancelled is rolled back: the document is left as it was, and no undo step is recorded.
 
 ### Settings
 
@@ -249,7 +249,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `list_variables` | List design variables with their default-mode values as text, optionally by name, collection, or type |
 | `list_collections`     | List variable collections                                                                                                                                        |
 | `list_available_fonts` | List font families the current host can render                                                                                                                   |
-| `get_font_status` | Report the faces used on the page, or with `scope: "document"` on every page, optionally of one family: loaded sources, active substitutions, why an installed face could not be loaded, and affected nodes |
+| `get_font_status` | Report the faces used on the page, or with `scope: "document"` on every page, optionally of one family: loaded sources, active substitutions, faces missing but still drawn from the glyphs saved in the file (`saved-glyphs`), why an installed face could not be loaded, and affected nodes |
 | `get_bounds`           | Get the bounding box of a node, or of everything on the current page                                                                                             |
 | `get_ancestors`        | Get ancestor chain of a node                                                                                                                                     |
 | `get_bindings`         | Get variable bindings on a node                                                                                                                                  |
@@ -382,7 +382,7 @@ A spec is a Markdown document on the canvas, drawn as one layer per block. Its M
 
 | Tool          | Description                                                                                         |
 | ------------- | --------------------------------------------------------------------------------------------------- |
-| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent; returns its ID                |
+| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent, right of its content unless given x and y; returns its ID |
 | `get_spec`    | Read a spec's Markdown, with the edits people made in its blocks                                    |
 | `edit_spec`   | Replace `old_string`, which must occur exactly once, with `new_string`, as a file edit does         |
 | `set_spec`    | Replace a spec's whole Markdown; blocks that stay the same keep their layers                        |

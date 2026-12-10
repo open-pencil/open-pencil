@@ -1,12 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 
+import preview from '#storybook/preview'
+
 import AppCollapsible from './AppCollapsible.vue'
 
-const meta = {
+const meta = preview.type<{ args: { label: string } }>().meta({
   title: 'Design System/Layout/Collapsible',
   args: { label: 'Advanced settings' },
   render: (args) => ({
@@ -19,13 +20,10 @@ const meta = {
         </AppCollapsible>
       </div>`
   })
-} satisfies Meta<{ label: string }>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Collapsed: Story = {}
-export const OpenByDefault: Story = {
+export const Collapsed = meta.story()
+export const OpenByDefault = meta.story({
   render: (args) => ({
     components: { AppCollapsible },
     setup: () => ({ args, open: ref(true) }),
@@ -36,8 +34,8 @@ export const OpenByDefault: Story = {
         </AppCollapsible>
       </div>`
   })
-}
-export const WithActions: Story = {
+})
+export const WithActions = meta.story({
   render: (args) => ({
     components: { AppCollapsible, AppButton },
     setup: () => ({ args, open: ref(false) }),
@@ -49,8 +47,8 @@ export const WithActions: Story = {
         </AppCollapsible>
       </div>`
   })
-}
-export const Toggles: Story = {
+})
+export const Toggles = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('button', { name: 'Advanced settings' })
@@ -59,4 +57,4 @@ export const Toggles: Story = {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await expect(canvas.getByText('Content inside the animated height wrapper.')).toBeVisible()
   }
-}
+})

@@ -13,9 +13,12 @@ import {
   viewportTileCacheBudget,
   type TileMemory
 } from './cache'
+import { ChangePresentation } from './changes'
 import { TilePageContent } from './content'
 import { TileCostModel } from './cost'
+import type { TiledSceneFrameResult } from './frame'
 import { exactTileLevel, type TileKey, tileLevel, type TileWorldBounds } from './geometry'
+import { LevelPresentation } from './levels'
 import { type TilePlan, planTiles, type TilePlanOptions, standInLookup } from './planner'
 import { drawPresentation, resolveVisible, type VisiblePresentation } from './presentation'
 import {
@@ -28,12 +31,8 @@ import {
   tileJobResult,
   type TileRecordingProgress
 } from './render'
-import {
-  emptyTileSchedulerMetrics,
-  TileScheduler,
-  type TileJob,
-  type TileSchedulerMetrics
-} from './scheduler'
+import { emptyTileSchedulerMetrics, TileScheduler, type TileJob } from './scheduler'
+import { awaitsRedraw, type ReadyPageTiles } from './snapshot'
 import {
   addBackgroundStages,
   dropBackgroundStages,
@@ -60,25 +59,6 @@ const BACKGROUND_QUIET_MS = 300
 
 function isVisibleJob(job: TileJob): boolean {
   return job.priority !== 'overscan'
-}
-
-export interface TiledSceneFrameResult {
-  /** Every visible tile exists at the current level. */
-  covered: boolean
-  /** Visible tiles are still outstanding: settlement waits for this. */
-  pending: boolean
-  /**
-   * Work beyond the visible tiles remains, the overscan ring, the page copy, the pyramid, or
-   * the backdrop ring, which only proceeds in frames, so the caller should keep scheduling them.
-   */
-  backgroundPending: boolean
-  metrics: TileSchedulerMetrics
-  /** Tiles of other levels drawn, scaled, where the current level has none yet. */
-  fallbackTileCount: number
-  /** Visible tile areas no level covers; they show the page colour until their tiles render. */
-  uncoveredAreaCount: number
-  /** Those of the uncovered areas that lie over the page's content rather than empty canvas. */
-  uncoveredContentAreaCount: number
 }
 
 export interface TiledSceneControllerOptions {
@@ -108,18 +88,7 @@ export class TiledSceneController {
   private cancelledJobs = 0
   private lastCoveredGeneration = ''
   private lastLevel: number | null = null
-  /**
-   * The level whose visible tiles have all been presented at once. Another level's tiles are
-   * held back, with the nearest level scaled in their place, until every visible one exists, so
-   * a zoom ends with the viewport sharpening in one frame rather than tile by tile. The level
-   * once committed, tiles a pan reveals or an edit renews present as they land.
-   */
-  private committedLevel: number | null = null
-  /**
-   * The level a pan showed, until it commits: its tiles present as they land, since a pan keeps
-   * revealing tiles never rendered. Any other level, a zoom's included, still arrives whole.
-   */
-  private panLevel: number | null = null
+  private readonly levels = new LevelPresentation()
   /**
    * Set when a frame of background work evicted a tile its own plan needs: the cache cannot hold
    * the plan, so the stages stop rather than render each other out until the view changes.
@@ -138,6 +107,7 @@ export class TiledSceneController {
   private readonly scheduler: TileScheduler
   private readonly costs = new TileCostModel()
   private readonly content: TilePageContent
+  private readonly changes: ChangePresentation
 
   constructor(options: TiledSceneControllerOptions = {}) {
     this.now = options.now ?? rendererNow
@@ -148,6 +118,7 @@ export class TiledSceneController {
       maximumJobsPerFrame: MAXIMUM_TILE_JOBS_PER_FRAME
     })
     this.content = new TilePageContent(this.now, this.pictureCache, this.tileCache)
+    this.changes = new ChangePresentation(this.tileCache, this.now)
   }
 
   invalidateNode(nodeId: string, graph?: SceneGraph): void {
@@ -289,7 +260,14 @@ export class TiledSceneController {
       true
     ).visible
     const panning = renderer.navigationPhase === 'pan'
-    const presentation = this.presentLevel(visible, renderer.pageId, level, index.bounds(), panning)
+    const { presentation, covered } = this.presentLevel(
+      visible,
+      renderer.pageId,
+      level,
+      index.bounds(),
+      panning,
+      viewport
+    )
     canvas.save()
     // Snapped to device pixels, an exact tile lands texel on pixel and copies rather than samples.
     canvas.translate(
@@ -300,7 +278,6 @@ export class TiledSceneController {
     drawPresentation(renderer, canvas, presentation)
     canvas.restore()
 
-    const covered = presentation.exact.length === visible.length
     emitTileFrameTrace({
       contentGeneration,
       metrics,
@@ -339,28 +316,29 @@ export class TiledSceneController {
     }
   }
 
-  /**
-   * A level arrives whole: until every visible tile exists, those that do stay hidden behind
-   * the nearest level, which the zoom just rendered, or behind the page colour when a page is
-   * first shown, and the level is committed once they all exist, after which tiles present as
-   * they land. A pan presents them as they land from the start.
-   */
+  /** The visible tiles as the frame presents them: each level, view, and change whole. */
   private presentLevel(
     visible: TilePlan['visible'],
     pageId: string,
     level: number,
     content: TileWorldBounds | null,
-    panning: boolean
-  ): VisiblePresentation {
-    // Recorded here, after the frame's resets, so the first frame of a pan already counts.
-    if (panning) this.panLevel = level
-    if (this.committedLevel !== level && visible.every(({ tile }) => tile !== null)) {
-      this.committedLevel = level
+    panning: boolean,
+    viewport: TileWorldBounds
+  ): { presentation: VisiblePresentation; covered: boolean } {
+    const presented = this.levels.present(visible, level, this.navigationActive, panning)
+    const { presentation, holding } = this.changes.present(
+      (view) => resolveVisible(this.tileCache, presented, pageId, level, content, view),
+      viewport
+    )
+    return { presentation, covered: presentation.exact.length === visible.length && !holding }
+  }
+
+  readyPageTiles(renderer: SkiaRenderer, graph: SceneGraph, pageId: string): ReadyPageTiles | null {
+    const index = this.content.indexFor(pageId)
+    if (!index || renderer.pageId !== pageId || this.hasPendingWork()) {
+      return null
     }
-    if (this.committedLevel === level && !this.navigationActive) this.panLevel = null
-    const whole = this.committedLevel === level || this.panLevel === level
-    const presented = whole ? visible : visible.map(({ key }) => ({ key, tile: null }))
-    return resolveVisible(this.tileCache, presented, pageId, level, content)
+    return awaitsRedraw(renderer, graph) ? null : { index, cache: this.tileCache, pageId }
   }
 
   invalidate(): void {
@@ -368,9 +346,9 @@ export class TiledSceneController {
     this.content.reset()
     this.lastCoveredGeneration = ''
     this.lastLevel = null
-    this.committedLevel = null
-    this.panLevel = null
+    this.levels.reset()
     this.backgroundWaiting = false
+    this.changes.reset()
     this.costs.clear()
     this.pictureCache.clear()
     this.tileCache.clear()
@@ -435,8 +413,9 @@ export class TiledSceneController {
     // The last complete level is what a zoom stands on until the new one is whole: at a zoom
     // from fit there is no coarser page copy, and the levels a zoom passes through would
     // otherwise evict it within a few steps and leave holes at the edges of the view.
-    if (this.committedLevel !== null && this.committedLevel !== level) {
-      this.tileCache.touchLevel(pageId, this.committedLevel)
+    const committed = this.levels.committed
+    if (committed !== null && committed !== level) {
+      this.tileCache.touchLevel(pageId, committed)
     }
     this.cancelledJobs += this.scheduler.discard(
       (job) =>

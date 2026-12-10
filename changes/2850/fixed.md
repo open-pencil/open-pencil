@@ -1,0 +1,1 @@
+- A shared document's room is about a third of its former size, and peers load it in under half the time (#2829).

@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import CommandPaletteStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Vue SDK/Primitives/Command Palette',
   component: CommandPaletteStates,
   tags: ['autodocs'],
@@ -14,14 +15,11 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof CommandPaletteStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Default = meta.story()
 
-export const Default: Story = {}
-
-export const Interaction: Story = {
+export const Interaction = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const input = canvas.getByRole('searchbox', { name: 'Search commands' })
@@ -43,4 +41,4 @@ export const Interaction: Story = {
     await userEvent.keyboard('{Backspace}')
     await expect(canvas.getByRole('option', { name: 'Export selection' })).toBeVisible()
   }
-}
+})
