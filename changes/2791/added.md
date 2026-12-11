@@ -1,1 +1,1 @@
-- Desktop MCP settings let you choose multiple folders and trust individual folders so agents can open and save documents there without per-file prompts.
+- Desktop MCP settings let you choose multiple folders and trust individual folders so agents can open and save documents, and export images, SVG, and PDF files, there without per-file prompts.

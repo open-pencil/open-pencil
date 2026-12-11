@@ -24,6 +24,10 @@ impl Directory {
     }
 }
 
+/// What trust in a folder grants, as `consent` reads it: raised when it grants more, so earlier
+/// approvals are asked for again.
+const TRUST_GRANT: u32 = 2;
+
 /// Match the entire policy: dropping an untrusted subfolder must not silently expand a grant.
 fn approved_policy(file: &Path, policy: &[u8]) -> std::io::Result<bool> {
     match std::fs::read(file) {
@@ -44,7 +48,7 @@ pub async fn confirm<R: Runtime>(app: &AppHandle<R>, roots: &[Directory]) -> Res
     authorize(&dir, roots, async |path| {
         let (send, answer) = tokio::sync::oneshot::channel();
         app.dialog()
-            .message(format!("Allow MCP clients to open and save documents without asking in this folder and its subfolders?\n\n{path:?}"))
+            .message(format!("Allow MCP clients to open and save documents, and to export images, SVG, and PDF files, without asking in this folder and its subfolders? They may overwrite such files there.\n\n{path:?}"))
             .title("Trust MCP directory?")
             .buttons(MessageDialogButtons::YesNo)
             .show(move |allowed| { let _ = send.send(allowed); });
@@ -65,7 +69,9 @@ async fn authorize<F: std::future::Future<Output = bool> + Send>(
             Err(e) => Err(e.to_string()),
         };
     }
-    let policy = serde_json::to_vec(roots).map_err(|e| e.to_string())?;
+    // The grant's version goes with the folders: trust approved when it covered less is asked
+    // for again (exports joined documents in version 2).
+    let policy = serde_json::to_vec(&(TRUST_GRANT, roots)).map_err(|e| e.to_string())?;
     if approved_policy(&file, &policy).map_err(|e| e.to_string())? {
         return Ok(());
     }
@@ -88,12 +94,46 @@ pub enum Consent {
     Deny,
 }
 
-pub fn consent(roots: &[Directory], tool: &str, path: &Path) -> Consent {
-    if !super::mcp::editor_opens(tool) {
-        return Consent::Ask;
+/// Whether `tool` may write `path` without asking: a document tool in a trusted folder, or an
+/// export of an image, SVG, or PDF into a file named for the format it writes, so no export lands
+/// unasked in a file that is code. `mime_type` is what an image export wrote, as the server says.
+pub fn consent(roots: &[Directory], mime_type: Option<&str>, tool: &str, path: &Path) -> Consent {
+    if super::mcp::editor_opens(tool) {
+        // Only opening needs the file to exist; the other document tools may write a new one.
+        return folder_consent(roots, path, tool != "open_document");
     }
-    // Only opening needs the file to exist; the other document tools may write a new one.
-    let Some(target) = document_path(path, tool != "open_document") else {
+    let named_for_format = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            export_extensions(tool, mime_type)
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+        });
+    // Trust only spares an export the question: one it does not cover is asked about as before.
+    if named_for_format && folder_consent(roots, path, true) == Consent::Allow {
+        Consent::Allow
+    } else {
+        Consent::Ask
+    }
+}
+
+/// The file extensions an export may write without asking, by what it writes.
+fn export_extensions(tool: &str, mime_type: Option<&str>) -> &'static [&'static str] {
+    match (tool, mime_type) {
+        ("export_svg", _) => &["svg"],
+        ("export_pdf", _) => &["pdf"],
+        ("export_image", Some("image/png")) => &["png"],
+        ("export_image", Some("image/jpeg")) => &["jpg", "jpeg"],
+        ("export_image", Some("image/webp")) => &["webp"],
+        _ => &[],
+    }
+}
+
+/// How the folders treat `path`: allowed in a trusted one, asked in an untrusted one inside it,
+/// and refused outside them all or through a link.
+fn folder_consent(roots: &[Directory], path: &Path, may_be_new: bool) -> Consent {
+    let Some(target) = document_path(path, may_be_new) else {
         return Consent::Deny;
     };
     let mut decision = Consent::Deny;
@@ -163,29 +203,95 @@ mod tests {
         let file = folder.join("open.fig");
         fs::write(&file, b"design").unwrap();
         let mut roots = [directory(&folder, true), directory(&nested, false)];
-        assert_eq!(consent(&roots, "open_document", &file), Consent::Allow);
-        assert_eq!(consent(&roots, "export_image", &file), Consent::Ask);
+        assert_eq!(
+            consent(&roots, None, "open_document", &file),
+            Consent::Allow
+        );
         let missing = folder.join("new/design.fig");
         for tool in ["save_document", "create_document", "close_document"] {
-            assert_eq!(consent(&roots, tool, &file), Consent::Allow);
-            assert_eq!(consent(&roots, tool, &missing), Consent::Allow);
+            assert_eq!(consent(&roots, None, tool, &file), Consent::Allow);
+            assert_eq!(consent(&roots, None, tool, &missing), Consent::Allow);
         }
-        assert_eq!(consent(&roots, "open_document", &missing), Consent::Deny);
+        assert_eq!(
+            consent(&roots, None, "open_document", &missing),
+            Consent::Deny
+        );
         for path in [
             base.join("work-extra/new.fig"),
             folder.join("../outside.fig"),
             folder.clone(),
         ] {
-            assert_eq!(consent(&roots, "save_document", &path), Consent::Deny);
+            assert_eq!(consent(&roots, None, "save_document", &path), Consent::Deny);
         }
         let private = nested.join("new.fig");
         for _ in 0..2 {
-            assert_eq!(consent(&roots, "save_document", &private), Consent::Ask);
+            assert_eq!(
+                consent(&roots, None, "save_document", &private),
+                Consent::Ask
+            );
             roots.reverse();
         }
         roots[0].trusted = false;
         roots[1].trusted = true;
-        assert_eq!(consent(&roots, "save_document", &private), Consent::Ask);
+        assert_eq!(
+            consent(&roots, None, "save_document", &private),
+            Consent::Ask
+        );
+    }
+
+    #[test]
+    fn approves_an_export_only_into_a_file_of_the_format_it_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let folder = base.join("work");
+        let nested = folder.join("private");
+        fs::create_dir_all(&nested).unwrap();
+        let roots = [directory(&folder, true), directory(&nested, false)];
+        let png = Some("image/png");
+        let at = |path: &str| folder.join(path);
+        for (mime, tool, path) in [
+            (png, "export_image", "shots/home.png"),
+            (Some("image/jpeg"), "export_image", "shots/home.jpg"),
+            (Some("image/jpeg"), "export_image", "shots/home.JPEG"),
+            (Some("image/webp"), "export_image", "shots/home.webp"),
+            (None, "export_svg", "icons/logo.svg"),
+            (None, "export_pdf", "deck.pdf"),
+        ] {
+            assert_eq!(
+                consent(&roots, mime, tool, &at(path)),
+                Consent::Allow,
+                "{path}"
+            );
+        }
+        // Text that could be code still asks, and so does an export named as another format.
+        for (mime, tool, path) in [
+            (png, "export_image", "src/main.ts"),
+            (png, "export_image", "shots/home.jpg"),
+            (png, "export_image", "shots/home"),
+            (None, "export_image", "shots/home.png"),
+            (None, "export_svg", "icons/logo.png"),
+            (None, "get_jsx", "src/Home.tsx"),
+            (None, "export_code", "src/Home.vue"),
+        ] {
+            assert_eq!(
+                consent(&roots, mime, tool, &at(path)),
+                Consent::Ask,
+                "{path}"
+            );
+        }
+        // Trust works as for documents, except that an export never stops at a refusal.
+        assert_eq!(
+            consent(&roots, png, "export_image", &nested.join("a.png")),
+            Consent::Ask
+        );
+        assert_eq!(
+            consent(&roots, png, "export_image", &base.join("a.png")),
+            Consent::Ask
+        );
+        assert_eq!(
+            consent(&roots, png, "export_image", &at("../a.png")),
+            Consent::Ask
+        );
     }
 
     #[cfg(unix)]
@@ -204,7 +310,7 @@ mod tests {
         let roots = [directory(&root, true)];
         for path in ["link/old.fig", "link/new/deep.fig", "dangling.fig"] {
             assert_eq!(
-                consent(&roots, "save_document", &root.join(path)),
+                consent(&roots, None, "save_document", &root.join(path)),
                 Consent::Deny
             );
         }
@@ -236,6 +342,21 @@ mod tests {
             panic!("untrusted folder asked")
         })
         .await
+        .unwrap();
+        assert!(authorize(&store, &roots, async |_| false).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn trust_approved_before_exports_counted_is_asked_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = temp.path().join("trust");
+        let roots = [directory(temp.path(), true)];
+        // What a build that trusted documents only kept: the folders alone.
+        fs::create_dir_all(&store).unwrap();
+        fs::write(
+            store.join("policy.json"),
+            serde_json::to_vec(&roots).unwrap(),
+        )
         .unwrap();
         assert!(authorize(&store, &roots, async |_| false).await.is_err());
     }

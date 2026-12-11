@@ -187,7 +187,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
               r,
               filePath,
               resolvedRoot,
-              consent(def.name, 'write')
+              // What the export wrote, which decides the files the app lets it write unasked.
+              consent(def.name, 'write', typeof r.mimeType === 'string' ? r.mimeType : undefined)
             )
             if (written) return written
           }

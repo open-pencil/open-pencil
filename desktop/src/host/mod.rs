@@ -693,7 +693,10 @@ fn ask_about_file<R: Runtime>(
     use directories::Consent;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let decide = || directories::consent(&roots, &request.tool, request.path.as_ref());
+        let decide = || {
+            let mime_type = request.mime_type.as_deref();
+            directories::consent(&roots, mime_type, &request.tool, request.path.as_ref())
+        };
         let mut allowed = match decide() {
             Consent::Allow => true,
             Consent::Deny => false,

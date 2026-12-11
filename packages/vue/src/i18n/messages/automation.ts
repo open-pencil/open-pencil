@@ -109,7 +109,7 @@ export const automationMessageDefaults = {
   fileFoldersHint:
     'File tools are limited to these folders. Restart the MCP server to apply changes. At startup, the desktop app asks you to confirm any unattended access.',
   addFolder: 'Add folder',
-  allowUnattended: 'Allow opening and saving without asking',
+  allowUnattended: 'Allow opening, saving, and exporting without asking',
   homeFolderDefault: 'Default: home folder. Opening and saving require approval.',
   noFileFolders: 'No folders selected. Add a folder before restarting the server.',
   rootDirectory: 'MCP root directory',

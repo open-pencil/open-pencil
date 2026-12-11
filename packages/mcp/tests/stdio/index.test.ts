@@ -272,6 +272,18 @@ describe('MCP stdio transport', () => {
     expect(textContent(recent.content)).not.toContain('sibling.fig')
   })
 
+  test('an export asks the app with the format it wrote', async () => {
+    const app = expectDefined(browser, 'browser')
+    // A PNG's first bytes; the app's own export answers with the image it drew.
+    app.results.set('tool', { mimeType: 'image/png', base64: 'iVBORw0KGgo=' })
+    const path = join(await realpath(roots[0]), 'shots', 'home.png')
+    const result = await requireClient().callTool({ name: 'export_image', arguments: { path } })
+    expect(result.isError).not.toBe(true)
+    expect(questions).toEqual([
+      expect.objectContaining({ tool: 'export_image', path, mimeType: 'image/png' })
+    ])
+  })
+
   test('create_shape via stdio creates a node', async () => {
     const result = await requireClient().callTool({
       name: 'create_shape',

@@ -83,7 +83,7 @@
   "fileFolders": "Pastas do MCP",
   "fileFoldersHint": "As ferramentas de arquivo só podem usar estas pastas. Reinicie o servidor MCP para aplicar as alterações. Na inicialização, o aplicativo pedirá que você confirme qualquer acesso sem supervisão.",
   "addFolder": "Adicionar pasta",
-  "allowUnattended": "Permitir abrir e salvar sem perguntar",
+  "allowUnattended": "Permitir abrir, salvar e exportar sem perguntar",
   "homeFolderDefault": "Padrão: pasta pessoal. É preciso aprovar a abertura e o salvamento de arquivos.",
   "noFileFolders": "Nenhuma pasta selecionada. Adicione uma pasta antes de reiniciar o servidor.",
   "rootDirectory": "Diretório raiz do MCP",

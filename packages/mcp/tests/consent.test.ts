@@ -15,7 +15,8 @@ const questionSchema = v.pipe(
     tool: v.string(),
     access: v.picklist(['read', 'write']),
     path: v.string(),
-    client: v.optional(v.string())
+    client: v.optional(v.string()),
+    mimeType: v.optional(v.string())
   })
 )
 
@@ -170,6 +171,30 @@ describe('stdioPathConsent', () => {
     app.close()
     await expect(pending).rejects.toThrow('closed')
     await expect(app.consent(request('read', '/root/b.png'))).rejects.toThrow('closed')
+  })
+
+  test('passes on what an export writes, and an answer covers that tool and format only', async () => {
+    const app = desktop()
+    const png = { tool: 'export_image', access: 'write', path: '/work/a.png' } as const
+    const exporting = app.consent({ ...png, mimeType: 'image/png' })
+    const first = await app.question(0)
+    expect(first).toMatchObject({ tool: 'export_image', mimeType: 'image/png' })
+    app.answer(first.id, true)
+    await exporting
+    await app.consent({ ...png, mimeType: 'image/png' })
+    await settle()
+    expect(app.asked()).toHaveLength(1)
+    // Neither text from another tool nor another format may land in the file unasked.
+    const jsx = app.consent({ tool: 'get_jsx', access: 'write', path: '/work/a.png' })
+    app.answer((await app.question(1)).id, true)
+    await jsx
+    const jpeg = app.consent({ ...png, mimeType: 'image/jpeg' })
+    app.answer((await app.question(2)).id, true)
+    await jpeg
+    // A read of a file any tool was allowed to write is still covered.
+    await app.consent({ tool: 'set_image_fill', access: 'read', path: '/work/a.png' })
+    await settle()
+    expect(app.asked()).toHaveLength(3)
   })
 
   test('asks again for a document tool after another tool was allowed the same file', async () => {
