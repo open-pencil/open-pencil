@@ -223,3 +223,40 @@ test('a composed color follows its color and opacity variables, each in the mode
   // An opacity is a percentage, held between none and all of the color.
   expect(graph.resolveVariable('1:9')).toEqual({ r: 0, g: 1, b: 0, a: 1 })
 })
+
+function colorVariableWithModes(modeIds: number[]): NodeChange[] {
+  return [
+    { guid: guid(3), type: 'VARIABLE_SET', variableSetModes: [{ id: guid(10), name: 'Light' }] },
+    {
+      guid: guid(4),
+      type: 'VARIABLE',
+      name: 'white',
+      variableResolvedType: 'COLOR',
+      variableSetID: { guid: guid(3) },
+      variableDataValues: {
+        entries: modeIds.map((modeId) => ({
+          modeID: guid(modeId),
+          variableData: {
+            dataType: 'COLOR',
+            value: { colorValue: { r: 1, g: 1, b: 1, a: modeId === 10 ? 1 : 0.5 } }
+          }
+        }))
+      }
+    }
+  ]
+}
+
+test('a value left behind for a deleted mode is ignored, as Figma does', () => {
+  const { graph } = materializeDocument(colorVariableWithModes([10, 99]))
+  const variable = graph.variables.get('1:4')
+  expect(variable?.valuesByMode).toEqual({ '1:10': { r: 1, g: 1, b: 1, a: 1 } })
+})
+
+test('a variable with values only for deleted modes is still reported', () => {
+  const reported: NodeChange[] = []
+  const { graph } = materializeDocument(colorVariableWithModes([99]), [], {
+    onUnsupportedResource: (node) => reported.push(node)
+  })
+  expect(graph.variables.size).toBe(0)
+  expect(reported).toEqual([colorVariableWithModes([99])[1]])
+})

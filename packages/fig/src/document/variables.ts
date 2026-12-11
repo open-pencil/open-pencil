@@ -153,7 +153,9 @@ function modeValues(
   const values: Record<string, VariableValue> = {}
   for (const entry of entries) {
     const modeId = guidToString(entry.modeID)
-    if (!modes.includes(modeId)) throw new Error('Unknown mode')
+    // Figma keeps a variable's value for a mode after the mode is deleted from the collection and
+    // ignores it from then on. The record keeps the entry; the graph has no mode to hold it.
+    if (!modes.includes(modeId)) continue
     let value: VariableValue
     try {
       value = valueOf(entry.variableData, resolve)
@@ -197,6 +199,7 @@ function modeValues(
       throw new Error(`Expression result type does not match ${resource.variableResolvedType}`)
     values[modeId] = value
   }
+  if (Object.keys(values).length === 0) throw new Error('Missing mode values')
   return values
 }
 
