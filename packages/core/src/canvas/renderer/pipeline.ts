@@ -25,11 +25,9 @@ import { recordPicture } from './picture'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
 
-/**
- * Runs `fn` as an export or thumbnail sees the document: saved glyphs included, whatever is being
+/** Runs `fn` as an export or thumbnail sees the document: saved glyphs included, whatever is being
  * edited. Its bounds and its drawing both take the text as it is saved, so neither crops the other;
- * the edited text's picture is of its live layout, so it is dropped on the way in and out.
- */
+ * the edited text's picture is of its live layout, so it is dropped on the way in and out. */
 export function withoutTextEdit<T>(
   r: Pick<SkiaRenderer, 'editingTextId' | 'invalidateNodePicture'>,
   fn: () => T
@@ -57,6 +55,7 @@ export function renderSceneToCanvas(
     | 'invalidateNodePicture'
     | 'documentColorSpace'
     | 'useDocumentColorSpace'
+    | 'showGuides'
   >,
   canvas: Canvas,
   graph: SceneGraph,
@@ -67,22 +66,23 @@ export function renderSceneToCanvas(
   const prevViewport = r.worldViewport
   const previewMode = r.viewportImageRendering
   const colorSpace = r.documentColorSpace
+  const drawnGuides = r.showGuides
+  // Guides and layout grids are editor overlays, so no exported file carries them. Recorded
+  // content — pattern tiles — reads this off the renderer instead of the overlays.
+  r.showGuides = false
+  const exportOverlays: RenderOverlays = { ...overlays, showGuides: false }
   r.useDocumentColorSpace(graph.documentColorSpace)
   r.viewportImageRendering = false
   r.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
-  // Guides and layout grids are editor overlays, so no exported file carries them.
-  const exportOverlays: RenderOverlays = { ...overlays, showGuides: false }
   try {
     withoutTextEdit(r, () => {
-      const pageNode = graph.getNode(pageId)
-      if (pageNode) {
-        for (const childId of pageNode.childIds)
-          r.renderNode(canvas, graph, childId, exportOverlays)
-      }
+      for (const childId of graph.getNode(pageId)?.childIds ?? [])
+        r.renderNode(canvas, graph, childId, exportOverlays)
     })
   } finally {
     r.worldViewport = prevViewport
     r.viewportImageRendering = previewMode
+    r.showGuides = drawnGuides
     r.useDocumentColorSpace(colorSpace)
   }
 }
@@ -94,10 +94,8 @@ function showsPixelGrid(profile: EditorProfile, state: EditorState): boolean {
   return profile.editChrome && profile.pixelGrid && state.showPixelGrid !== false
 }
 
-/**
- * Lets go of decoded images and recorded pictures when the canvas starts drawing another document,
- * or another page of one shown with image previews.
- */
+/** Lets go of decoded images and recorded pictures when the canvas starts drawing another document,
+ * or another page of one shown with image previews. */
 function syncImageMemory(r: SkiaRenderer, state: EditorState, graph: SceneGraph): void {
   const previewMode = r.images.previews.enabled && needsImagePreviews(graph)
   if (
@@ -147,6 +145,9 @@ export function renderFromEditorState(
   r.viewportWidth = viewportWidth
   r.viewportHeight = viewportHeight
   r.showRulers = showRulers
+  // Recorded scene content draws grids from this renderer flag, so the toggle invalidates nothing:
+  // the frame's overlays change too, and their pass reads the flag through `showGuides` again.
+  r.showGuides = state.showGuides !== false
   r.pageColor = state.pageColor
   r.setRulerTheme(state.rulerTheme ?? null)
   r.setSelectionTheme(state.selectionTheme)
@@ -280,7 +281,8 @@ function scenePicturesRecordedFor(
     graph.positionPreviewVersion === r.wholeScene.positionPreviewVersion &&
     sceneVersion === r.wholeScene.version &&
     r.fontGeneration === r.wholeScene.fontGeneration &&
-    r.pageId === r.wholeScene.pageId
+    r.pageId === r.wholeScene.pageId &&
+    r.showGuides === r.wholeScene.showGuides
   )
 }
 
@@ -590,6 +592,7 @@ function recordScenePicture(
     r.wholeScene.fontGeneration = r.fontGeneration
     r.wholeScene.positionPreviewVersion = graph.positionPreviewVersion
     r.wholeScene.pageId = r.pageId
+    r.wholeScene.showGuides = r.showGuides
     canvas.drawPicture(picture)
   } finally {
     r.worldViewport = prevViewport

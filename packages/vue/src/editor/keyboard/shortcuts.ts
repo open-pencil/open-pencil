@@ -168,6 +168,15 @@ export function editorShortcuts(
         editor.requestRepaint()
       }
     },
+    // Figma's Shift+G, for the canvas guides and the frames' layout grids together.
+    {
+      id: 'toggle-guides',
+      keys: 'Shift+G',
+      run: () => {
+        editor.state.showGuides = editor.state.showGuides === false
+        editor.requestRepaint()
+      }
+    },
     {
       id: 'delete-backspace',
       keys: editorCommandShortcuts('selection.delete'),

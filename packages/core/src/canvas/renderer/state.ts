@@ -44,6 +44,8 @@ export interface WholeScenePicture {
   fontGeneration: number
   positionPreviewVersion: number
   pageId: string | null
+  /** The guides setting the recorded scene was painted with; the View toggle changes it. */
+  showGuides: boolean
 }
 
 export function createWholeScenePicture(): WholeScenePicture {
@@ -52,7 +54,8 @@ export function createWholeScenePicture(): WholeScenePicture {
     version: -1,
     fontGeneration: -1,
     positionPreviewVersion: -1,
-    pageId: null
+    pageId: null,
+    showGuides: true
   }
 }
 

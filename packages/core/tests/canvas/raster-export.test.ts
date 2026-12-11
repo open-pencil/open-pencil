@@ -398,4 +398,32 @@ describe('editor overlays in exports', () => {
 
     expect(counted.rects()).toBe(0)
   })
+
+  test('an export restores the renderer’s guides setting for the canvas afterwards', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    graph.createNode('FRAME', page.id, { width: 100, height: 100, fills: [] })
+
+    const surface = expectDefined(ck.MakeSurface(100, 100), 'surface')
+    const renderer = new SkiaRenderer(ck, surface)
+    renderer.showGuides = true
+    renderSceneToCanvas(renderer, surface.getCanvas(), graph, page.id)
+
+    expect(renderer.showGuides).toBe(true)
+  })
+
+  test('a recorded scene chunk draws no layout grid once guides are off on the renderer', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const frame = frameWithLayoutGrid(graph, page.id)
+
+    const surface = expectDefined(ck.MakeSurface(200, 100), 'surface')
+    const renderer = new SkiaRenderer(ck, surface)
+    // Recorded chunks render with no overlays, so the renderer field carries the setting.
+    renderer.showGuides = false
+    const counted = countingCanvas(surface.getCanvas())
+    renderer.renderNodeSelf(counted.canvas, graph, frame.id)
+
+    expect(counted.rects()).toBe(0)
+  })
 })

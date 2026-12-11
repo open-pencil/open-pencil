@@ -239,7 +239,8 @@ export function useCanvasInput(
   }
 
   function hoverLayers({ event, cx, cy, sx, sy }: CanvasToolPointer) {
-    const guideCursor = editsLayers() ? guideInput.updateHover(sx, sy) : null
+    const guideCursor =
+      editsLayers() && editor.state.showGuides !== false ? guideInput.updateHover(sx, sy) : null
     cursorOverride.value =
       guideCursor ??
       (editor.state.activeTool === 'SCALE'
@@ -267,11 +268,14 @@ export function useCanvasInput(
   /**
    * Whether a press may edit a guide. Guides belong to the document, so a read-only one neither
    * moves nor gains them. A press with the Comment tool places a comment instead, and leaves a
-   * selected guide selected; one with the zoom tool zooms wherever it lands.
+   * selected guide selected; one with the zoom tool zooms wherever it lands. Guides hidden through
+   * View › Layout Guides are invisible, so they take no presses either.
    */
   function guidesTakePress() {
     const tool = editor.state.activeTool
-    return editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM'
+    return (
+      editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM' && editor.state.showGuides !== false
+    )
   }
 
   function onMouseDown(e: MouseEvent) {

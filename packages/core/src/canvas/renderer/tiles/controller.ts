@@ -83,6 +83,8 @@ export class TiledSceneController {
   private dotGrid: number | null = null
   /** The page colour under the cached tiles, which a theme or page background change replaces. */
   private pageColor = ''
+  /** The guides setting the cached tiles were painted with, which the View toggle replaces. */
+  private showGuides: boolean | null = null
   private navigationGeneration = -1
   private navigationActive = false
   private cancelledJobs = 0
@@ -184,13 +186,7 @@ export class TiledSceneController {
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
-    const { r, g, b, a } = renderer.pageColor
-    const pageColor = `${r},${g},${b},${a}`
-    if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
-      this.redrawFromScratch()
-      this.dotGrid = renderer.pageDotGrid
-      this.pageColor = pageColor
-    }
+    this.resetForChangedCanvasChrome(renderer)
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
     const viewport = {
       minX: -renderer.panX / renderer.zoom,
@@ -358,6 +354,25 @@ export class TiledSceneController {
     this.invalidate()
     this.decodedPreviewKeys.clear()
     this.startRecordingPass()
+  }
+
+  /**
+   * Redraws every tile whose painted chrome changed: the page's dot grid and colour, or the guides
+   * setting, since a frame's layout grids are painted into the scene's tiles.
+   */
+  private resetForChangedCanvasChrome(renderer: SkiaRenderer): void {
+    const { r, g, b, a } = renderer.pageColor
+    const pageColor = `${r},${g},${b},${a}`
+    if (
+      renderer.pageDotGrid !== this.dotGrid ||
+      pageColor !== this.pageColor ||
+      renderer.showGuides !== this.showGuides
+    ) {
+      this.redrawFromScratch()
+      this.dotGrid = renderer.pageDotGrid
+      this.pageColor = pageColor
+      this.showGuides = renderer.showGuides
+    }
   }
 
   destroy(): void {

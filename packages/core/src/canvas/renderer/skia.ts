@@ -165,6 +165,8 @@ export class SkiaRenderer {
   /** What section titles are coloured from, as the document's profile says. */
   sectionTitles: 'fill' | 'outline' = 'fill'
   showRulers = true
+  /** Whether guides and layout grids draw, as recorded scene content reads it; exports turn it off. */
+  showGuides = true
   rulerTheme: RulerTheme | null = null
   /** Selection chrome, set from editor state each frame through {@link setSelectionTheme}. */
   selectionTheme: SelectionTheme = DEFAULT_SELECTION_THEME
