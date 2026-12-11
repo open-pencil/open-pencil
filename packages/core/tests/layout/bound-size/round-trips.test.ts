@@ -178,6 +178,73 @@ describe('mode switches there and back through a layer a variable resizes', () =
     expect(steps.slice(2)).toEqual([...steps.slice(0, 2), ...steps.slice(0, 2)])
   })
 
+  const figmaUnchangedTokenCases: [string, [number, number], Partial<SceneNode>, number[][]][] = [
+    [
+      'scaled across and pinned to the bottom',
+      [100, 60],
+      { x: 10, y: 50, horizontalConstraint: 'SCALE', verticalConstraint: 'MAX' },
+      [
+        [6, 26],
+        [10, 39.33],
+        [6, 15.33],
+        [10, 28.67],
+        [6, 4.67],
+        [10, 18]
+      ]
+    ],
+    [
+      'scaled across and centered',
+      [100, 60],
+      { x: 10, y: 30, horizontalConstraint: 'SCALE', verticalConstraint: 'CENTER' },
+      [
+        [6, 18],
+        [10, 24.67],
+        [6, 12.67],
+        [10, 19.33],
+        [6, 7.33],
+        [10, 14]
+      ]
+    ],
+    [
+      'scaled across in a frame whose height stays',
+      [100, 100],
+      { x: 10, y: 50, horizontalConstraint: 'SCALE', verticalConstraint: 'MAX' },
+      [
+        [6, 66],
+        [10, 39.33],
+        [6, 55.33],
+        [10, 28.67],
+        [6, 44.67],
+        [10, 18]
+      ]
+    ]
+  ]
+
+  for (const [name, heights, constraints, figmaPlaces] of figmaUnchangedTokenCases) {
+    test(`moves a locked ratio layer bound to an unchanged size as Figma does when ${name}`, () => {
+      const { graph, tokens, box, setMode } = sizedFrame([100, 60], heights)
+      const side = graph.createVariable('Side', 'FLOAT', tokens.id, 40)
+      side.valuesByMode.small = 40
+      const icon = graph.createNode('RECTANGLE', box.id, {
+        width: 40,
+        height: 40,
+        ...constraints,
+        targetAspectRatio: { x: 1, y: 1 },
+        boundVariables: { width: side.id, height: side.id }
+      })
+
+      const steps = placedOverSwitches(tokens, setMode, [icon])
+
+      const places = steps.map(([[x, y, width, height]]) => [
+        Math.round(x * 100) / 100,
+        Math.round(y * 100) / 100,
+        width,
+        height
+      ])
+      expect(places).toEqual(figmaPlaces.map(([x, y]) => [x, y, 40, 40]))
+    })
+  }
+
   const nestedHugCases: ConstraintType[] = ['STRETCH', 'SCALE']
 
   for (const constraint of nestedHugCases) {
