@@ -14,6 +14,9 @@ export const automationTargetSchema = {
   agent_name: v.optional(v.string())
 }
 
+/** The name alone, for the tools that work on no document: every tool takes it. */
+export const agentNameSchema = { agent_name: automationTargetSchema.agent_name }
+
 export function splitAutomationTarget(args: Record<string, unknown>): {
   target: { document_id?: string; page_id?: string }
   args: Record<string, unknown>

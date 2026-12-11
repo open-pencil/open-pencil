@@ -30,11 +30,12 @@ import {
 } from '#mcp/tool/output'
 import { isToolEnabled } from '#mcp/tool/policy'
 import {
+  agentNameSchema,
   automationTargetSchema,
+  type RPCSender,
   sendCommand,
   splitAutomationTarget,
-  withTarget,
-  type RPCSender
+  withTarget
 } from '#mcp/tool/rpc'
 import { toolInputSchema } from '#mcp/tool/schema'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
@@ -140,6 +141,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     )
   }
 
+  // The tools that take no argument but the name every tool takes.
+  const nameOnly = v.strictObject(agentNameSchema)
   const canWriteFiles = resolvedRoot !== null
   const kindTools = createDocumentKindTools(sendRPC)
   for (const def of getMCPToolDefinitions()) {
@@ -234,16 +237,11 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         'List open documents with their IDs, kinds (design, board, slides), paths, and pages; ' +
         'tools for a kind, such as the slide tools for decks, are listed while one is open. ' +
         "An app chat's own document is marked chat: true; active marks the tab in front.",
-      inputSchema: v.strictObject({})
+      inputSchema: nameOnly
     },
-    async (_args, context) => {
+    async (args, context) => {
       try {
-        const result = await sendRPC({
-          command: 'list_documents',
-          args: { agent: agent(context) }
-        })
-        const res = result as { ok?: boolean; result?: unknown; error?: string }
-        if (res.ok === false) return fail(new Error(res.error))
+        const res = await sendCommand(sendRPC, 'list_documents', { agent: agent(context, args) })
         kindTools.follow(res.result)
         return ok(res.result ?? {})
       } catch (e) {
@@ -332,7 +330,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
       }
     )
 
-    register('list_recent_documents', { inputSchema: v.strictObject({}) }, async () => {
+    register('list_recent_documents', { inputSchema: nameOnly }, async () => {
       try {
         const res = await sendCommand(sendRPC, 'list_recent_documents', {})
         const { files } = v.parse(recentFilesResultSchema, res.result)
@@ -469,7 +467,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     {
       inputSchema: v.strictObject({
         document_id: v.pipe(v.string(), v.description('Document/tab ID from list_documents')),
-        page_id: automationTargetSchema.page_id
+        page_id: automationTargetSchema.page_id,
+        ...agentNameSchema
       })
     },
     async (args: { document_id: string; page_id?: string }, context) => {
@@ -505,7 +504,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     )
   }
 
-  register('get_settings', { inputSchema: v.strictObject({}) }, async () => {
+  register('get_settings', { inputSchema: nameOnly }, async () => {
     try {
       const res = await sendCommand(sendRPC, 'get_settings', {})
       return ok(res.result ?? {})
@@ -523,7 +522,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           v.description(
             'Partial settings, e.g. {"appearance":{"theme":"light"},"editing":{"snapping":{"pixelGrid":false}}}. Unknown keys and invalid values are rejected.'
           )
-        )
+        ),
+        ...agentNameSchema
       })
     },
     async (args: { settings: Record<string, unknown> }) => {
@@ -539,9 +539,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
 
   // They take their descriptions from the manifest.
   for (const guide of MCP_GUIDES) {
-    register(guide.name, { inputSchema: v.strictObject({}) }, async () =>
-      ok({ [guide.field]: guide.text })
-    )
+    register(guide.name, { inputSchema: nameOnly }, async () => ok({ [guide.field]: guide.text }))
   }
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)
