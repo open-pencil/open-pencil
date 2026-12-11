@@ -32,10 +32,11 @@ const DISCONNECTED_MESSAGE =
 type TransportMode = 'socket' | 'tcp'
 
 /**
- * What a connection to a socket that is out of reach fails with: a sandbox refusing it
- * (`EPERM`, `EACCES`), or nothing there to answer (`ECONNREFUSED`, `ENOENT`).
+ * What a connection to a socket that is out of reach fails with: a sandbox refusing it (`EPERM`,
+ * `EACCES`), or nothing there to answer (`ECONNREFUSED`, `ENOENT`). A path that holds a regular
+ * file instead of a socket fails with `ECONNREFUSED` on Linux but `ENOTSOCK` on macOS.
  */
-const UNREACHABLE_SOCKET_CODES = new Set(['EPERM', 'EACCES', 'ECONNREFUSED', 'ENOENT'])
+const UNREACHABLE_SOCKET_CODES = new Set(['EPERM', 'EACCES', 'ECONNREFUSED', 'ENOENT', 'ENOTSOCK'])
 
 function isUnreachableSocket(error: unknown): boolean {
   return isRecord(error) && UNREACHABLE_SOCKET_CODES.has(String(error.code))

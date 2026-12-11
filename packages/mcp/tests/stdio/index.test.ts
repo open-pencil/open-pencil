@@ -462,7 +462,7 @@ describe.skipIf(!isUnix)('MCP stdio bridge when the app socket is out of reach',
   const unreachable: [string, () => Promise<string>, boolean][] = [
     ['missing (ENOENT)', async () => join(dir, 'missing.sock'), false],
     [
-      'not a socket (ECONNREFUSED)',
+      'a regular file',
       async () => {
         const path = join(dir, 'plain-file.sock')
         await writeFile(path, '')
