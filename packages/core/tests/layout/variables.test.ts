@@ -188,4 +188,171 @@ describe('reconcileVariableLayouts', () => {
     expect(button.width).toBe(60)
     expect(badge.width).toBe(48)
   })
+
+  describe('a layer a variable resizes places its layers by their constraints', () => {
+    function boundSizeDocument(type: 'FRAME' | 'COMPONENT') {
+      const graph = new SceneGraph()
+      const page = graph.getPages()[0]
+      const tokens = graph.createCollection('Sizes')
+      graph.addMode(tokens.id, 'small', 'Small')
+      const width = graph.createVariable('Width', 'FLOAT', tokens.id, 100)
+      const height = graph.createVariable('Height', 'FLOAT', tokens.id, 100)
+      width.valuesByMode.small = 60
+      height.valuesByMode.small = 40
+      const box = graph.createNode(type, page.id, {
+        width: 100,
+        height: 100,
+        boundVariables: { width: width.id, height: height.id }
+      })
+      const layer = (name: string, props: Partial<SceneNode>) =>
+        graph.createNode('RECTANGLE', box.id, { name, ...props })
+      layer('pinned', { x: 10, y: 10, width: 20, height: 20 })
+      layer('far', {
+        x: 70,
+        y: 70,
+        width: 20,
+        height: 20,
+        horizontalConstraint: 'MAX',
+        verticalConstraint: 'MAX'
+      })
+      layer('centered', {
+        x: 40,
+        y: 40,
+        width: 20,
+        height: 20,
+        horizontalConstraint: 'CENTER',
+        verticalConstraint: 'CENTER'
+      })
+      layer('scaled', {
+        x: 10,
+        y: 10,
+        width: 80,
+        height: 80,
+        horizontalConstraint: 'SCALE',
+        verticalConstraint: 'SCALE'
+      })
+      layer('stretched', {
+        x: 10,
+        y: 10,
+        width: 80,
+        height: 80,
+        horizontalConstraint: 'STRETCH',
+        verticalConstraint: 'STRETCH'
+      })
+      const row = graph.createNode('FRAME', box.id, {
+        name: 'row',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 20,
+        layoutMode: 'HORIZONTAL',
+        horizontalConstraint: 'STRETCH'
+      })
+      graph.createNode('RECTANGLE', row.id, {
+        name: 'cell',
+        width: 10,
+        height: 20,
+        layoutGrow: 1
+      })
+      computeAllLayouts(graph)
+      return { graph, tokens, width, height, box }
+    }
+
+    function boxes(graph: SceneGraph, parentId: string) {
+      const placed: Record<string, number[]> = {}
+      for (const { node } of graph.flattenTree(parentId)) {
+        placed[node.name] = [node.x, node.y, node.width, node.height]
+      }
+      return placed
+    }
+
+    const smallBoxes = {
+      pinned: [10, 10, 20, 20],
+      far: [30, 10, 20, 20],
+      centered: [20, 10, 20, 20],
+      scaled: [6, 4, 48, 32],
+      stretched: [10, 10, 40, 20],
+      row: [0, 0, 60, 20],
+      cell: [0, 0, 60, 20]
+    }
+
+    test('as a mode set on the layer resizes it', () => {
+      const { graph, tokens, box } = boundSizeDocument('FRAME')
+
+      graph.updateNode(box.id, { variableModes: { [tokens.id]: 'small' } })
+      reconcileVariableLayouts(graph, { subtrees: [box.id] })
+
+      expect([box.width, box.height]).toEqual([60, 40])
+      expect(boxes(graph, box.id)).toMatchObject(smallBoxes)
+    })
+
+    test('as a value edit resizes it', () => {
+      const { graph, tokens, width, height, box } = boundSizeDocument('FRAME')
+
+      width.valuesByMode[tokens.defaultModeId] = 60
+      height.valuesByMode[tokens.defaultModeId] = 40
+      reconcileVariableLayouts(graph, { variables: [width.id, height.id] })
+
+      expect(boxes(graph, box.id)).toMatchObject(smallBoxes)
+    })
+
+    test('in an instance set to another mode', () => {
+      const { graph, tokens, box } = boundSizeDocument('COMPONENT')
+      const instance = graph.createInstance(box.id, graph.getPages()[0].id)
+      if (!instance) {
+        throw new Error('instance not created')
+      }
+
+      graph.updateNode(instance.id, { variableModes: { [tokens.id]: 'small' } })
+      reconcileVariableLayouts(graph, { subtrees: [instance.id] })
+
+      expect([instance.width, instance.height]).toEqual([60, 40])
+      expect(boxes(graph, instance.id)).toMatchObject(smallBoxes)
+    })
+
+    test('through nested layers, keeping a size a binding sets', () => {
+      const { graph, tokens, width, box } = boundSizeDocument('FRAME')
+      const panel = graph.createNode('FRAME', box.id, {
+        name: 'panel',
+        width: 100,
+        height: 100,
+        horizontalConstraint: 'SCALE',
+        verticalConstraint: 'SCALE'
+      })
+      graph.createNode('RECTANGLE', panel.id, {
+        name: 'inner',
+        x: 50,
+        y: 50,
+        width: 50,
+        height: 50,
+        horizontalConstraint: 'SCALE',
+        verticalConstraint: 'SCALE'
+      })
+      const sized = graph.createNode('FRAME', box.id, {
+        name: 'sized',
+        width: 100,
+        height: 100,
+        horizontalConstraint: 'STRETCH',
+        verticalConstraint: 'STRETCH',
+        boundVariables: { width: width.id }
+      })
+      graph.createNode('RECTANGLE', sized.id, {
+        name: 'edge',
+        x: 80,
+        width: 20,
+        height: 20,
+        horizontalConstraint: 'MAX'
+      })
+
+      graph.updateNode(box.id, { variableModes: { [tokens.id]: 'small' } })
+      reconcileVariableLayouts(graph, { subtrees: [box.id] })
+
+      expect(boxes(graph, box.id)).toMatchObject({
+        panel: [0, 0, 60, 40],
+        inner: [30, 20, 30, 20],
+        sized: [0, 0, 60, 40],
+        edge: [40, 0, 20, 20]
+      })
+    })
+  })
 })
