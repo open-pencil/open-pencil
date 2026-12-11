@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
 
 import { McpServer } from '@modelcontextprotocol/server'
 
@@ -166,14 +166,77 @@ describe('MCP session lifecycle', () => {
     })
     try {
       const closing = instance.deleteSession(first.id)
-      expect(await instance.resolveTransport(undefined)).toEqual({ error: 'too_many' })
+      // The one still closing holds its slot, so a new session needs another to make room.
+      await initialized(instance)
+      const gone = connections
+        .slice(1)
+        .filter(({ id }) => 'error' in instance.getExistingTransport(id))
+      expect(gone).toHaveLength(1)
       release.resolve(undefined)
       await closing
-      await initialized(instance)
     } finally {
       release.resolve(undefined)
       close.mockRestore()
     }
+  })
+
+  test('a new session takes the place of the one idle longest', async () => {
+    const ended: string[] = []
+    const instance = manager({ onSessionClosed: (id) => ended.push(id) })
+    const start = Date.now()
+    try {
+      const sessions = []
+      for (let i = 0; i < 10; i++) {
+        setSystemTime(new Date(start + i * 1000))
+        sessions.push(await initialized(instance))
+      }
+      const [first, second] = sessions
+      if (!first || !second) throw new Error('Missing session')
+      // The first one is used again, so the second has now waited longest.
+      setSystemTime(new Date(start + 20_000))
+      const ping = await first.connection.handleRequest(
+        request({ jsonrpc: '2.0', id: 2, method: 'ping' }, first.id)
+      )
+      expect(ping.status).toBe(200)
+      setSystemTime(new Date(start + 30_000))
+      await initialized(instance)
+      expect(ended).toEqual([second.id])
+      expect(instance.getExistingTransport(second.id)).toEqual({ error: 'not_found' })
+      expect(instance.getExistingTransport(first.id)).toBe(first.connection)
+    } finally {
+      setSystemTime()
+    }
+  })
+
+  test('a new session is refused while every session is at work', async () => {
+    const started: (() => void)[] = []
+    const finish = deferred<undefined>()
+    const instance = manager({
+      registerTools: (server) => {
+        server.registerTool('wait', {}, async () => {
+          started.shift()?.()
+          await finish.promise
+          return { content: [] }
+        })
+      }
+    })
+    const pending: Promise<Response>[] = []
+    try {
+      for (let i = 0; i < 10; i++) {
+        const { connection, id } = await initialized(instance)
+        const running = deferred<undefined>()
+        started.push(() => running.resolve(undefined))
+        const call = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'wait' } }
+        pending.push(connection.handleRequest(request(call, id)))
+        await running.promise
+      }
+      expect(await instance.resolveTransport(undefined)).toEqual({ error: 'too_many' })
+    } finally {
+      finish.resolve(undefined)
+      await Promise.all(pending)
+    }
+    // Once a call finishes, its session can make room again.
+    await initialized(instance)
   })
 })
 

@@ -15,108 +15,13 @@ import type { PathConsentRequest } from '#mcp/consent'
 import { startServer, type ServerHandle } from '#mcp/server'
 
 import { connectMockBrowser, waitForBrowserRegistration, type MockBrowser } from '../helpers/server'
+import { createStdioClient, waitUntil } from '../helpers/stdio'
 
 const AUTH_TOKEN = 'test-stdio-token'
 const NO_DOCUMENT_AUTH_TOKEN = 'test-stdio-no-document-token'
 const isUnix = process.platform !== 'win32'
 const SOCKET_DIR = join(tmpdir(), `openpencil-test-stdio-${process.pid}`)
 const SOCKET_PATH = isUnix ? join(SOCKET_DIR, 'mcp.sock') : null
-
-async function createStdioClient(socketPath: string, authToken: string | null) {
-  const { Client } = await import('@modelcontextprotocol/client')
-  const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio')
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith('OPENPENCIL_MCP_') && value !== undefined) {
-      env[key] = value
-    }
-  }
-  if (process.env.OPENPENCIL_MCP_DISCOVERY_PATH) {
-    env.OPENPENCIL_MCP_DISCOVERY_PATH = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
-  }
-  env.PATH = process.env.PATH ?? ''
-  // Only set OPENPENCIL_MCP_SOCKET when a socket path exists.
-  // An empty string on Windows would break the stdio bridge's transport
-  // discovery (it would try to connect to an empty socket path).
-  if (socketPath) {
-    env.OPENPENCIL_MCP_SOCKET = socketPath
-  }
-  if (authToken) {
-    env.OPENPENCIL_MCP_AUTH_TOKEN = authToken
-  }
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: ['packages/mcp/src/stdio.ts'],
-    env,
-    stderr: 'pipe'
-  })
-
-  const client = new Client({ name: 'test-stdio-client', version: '0.0.0' })
-
-  let stderrBuffer = ''
-
-  // The bridge must reach the MCP server before tool calls can be sent.
-  // Wait for the stderr readiness marker — this confirms server reachability
-  // and ready=true, but document/browser availability is still checked per
-  // tool call.
-  // Also reject on timeout or stream end so the test fails fast if the
-  // bridge never connects.
-  const BRIDGE_TIMEOUT = 10_000
-  const bridgeConnected = new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('Bridge did not connect within timeout'))
-    }, BRIDGE_TIMEOUT)
-
-    const stderr = transport.stderr
-    if (stderr && 'on' in stderr) {
-      const stream = stderr as NodeJS.ReadableStream
-      stream.on('data', (chunk: Buffer) => {
-        // Buffer stderr so the readiness marker is not missed if it
-        // straddles a chunk boundary.
-        stderrBuffer += chunk.toString()
-        if (stderrBuffer.includes('Connected to OpenPencil')) {
-          clearTimeout(timer)
-          resolve()
-        }
-      })
-      stream.on('end', () => {
-        clearTimeout(timer)
-        reject(new Error('Bridge stderr stream ended before connection'))
-      })
-      stream.on('error', (err: Error) => {
-        clearTimeout(timer)
-        reject(new Error(`Bridge stderr error: ${err.message}`))
-      })
-    } else {
-      clearTimeout(timer)
-      reject(new Error('No stderr stream available'))
-    }
-  })
-
-  // Start the MCP session and wait for the bridge to be ready in parallel.
-  // client.connect() handles the JSON-RPC initialize/handshake;
-  // bridgeConnected confirms the bridge can actually reach the server.
-  try {
-    await Promise.all([client.connect(transport), bridgeConnected])
-  } catch (err) {
-    await client.close().catch(() => undefined)
-    await transport.close().catch(() => undefined)
-    throw err
-  }
-
-  return { client, transport, stderrText: () => stderrBuffer }
-}
-
-const POLL_MS = 25
-const WAIT_MS = 5000
-
-async function waitUntil(done: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + WAIT_MS
-  while (!done()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
-    await Bun.sleep(POLL_MS)
-  }
-}
 
 function textContent(content: unknown): string {
   const items = content as { type: string; text: string }[]
@@ -414,6 +319,41 @@ describe('MCP stdio transport', () => {
     // The app leaving changes which tools answer, which the server tells every session.
     expectDefined(browser, 'browser').close()
     await changed
+  })
+
+  test('a session the server gave to another client is opened again unnoticed', async () => {
+    const app = expectDefined(browser, 'browser')
+    const port = expectDefined(handle?.httpPort, 'port')
+    await requireClient().listTools()
+    const closed = () =>
+      app.requests.filter((request) => request.command === 'agent_session_closed').length
+    // Ten more clients fill the server, so the bridge's idle session makes room for the tenth.
+    for (let i = 0; i < 10; i++) {
+      const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${AUTH_TOKEN}`,
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-06-18',
+            capabilities: {},
+            clientInfo: { name: `crowd-${i}`, version: '1' }
+          }
+        })
+      })
+      expect(response.status).toBe(200)
+      await response.text()
+    }
+    await waitUntil(() => closed() === 1, 'the bridge session to make room')
+    // The client asks as usual; the bridge opens a session again without a new initialize.
+    const { tools } = await requireClient().listTools()
+    expect(tools.length).toBeGreaterThan(0)
   })
 
   test('stderr does not contain JSON-RPC', async () => {

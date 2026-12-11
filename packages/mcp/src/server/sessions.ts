@@ -61,6 +61,13 @@ type MCPSessionManagerOptions = {
   sessionIdleTimeoutMs?: number
 }
 
+/**
+ * How many sessions the server holds at once, those still closing included: each is an McpServer
+ * with every tool registered. Past it, the session idle longest makes room for a new one, so the
+ * limit bounds what the server holds rather than how many clients it serves. A client whose
+ * session made room gets 404 on its next request and opens another; the stdio bridge does that by
+ * itself. Only when every session is at work is a new one refused.
+ */
 const MAX_MCP_SESSIONS = 10
 /** App chat ids are random hex; anything else is ignored rather than forwarded. */
 const CHAT_ID = /^[0-9a-f]{16,64}$/
@@ -295,7 +302,10 @@ export function createMCPSessionManager({
       }
     }
     if (sessions.size + creating.size + closing.size >= MAX_MCP_SESSIONS) {
-      return Promise.resolve({ error: 'too_many' })
+      const evicted = evictLongestIdle()
+      if (!evicted) return Promise.resolve({ error: 'too_many' })
+      // The slot is free once the evicted session has closed; another opener may take it first.
+      return evicted.then(() => resolveTransport(sessionId, opener))
     }
     return createSession(sessionId ?? randomUUID(), opener).catch((e) => {
       // If the manager was closed during session creation, return the structured
@@ -303,6 +313,22 @@ export function createMCPSessionManager({
       if (closed) return { error: 'closed' as const }
       throw e
     })
+  }
+
+  /**
+   * Closes the initialized session that has gone longest without a request and has none running,
+   * for a new one to take its place, or answers null when every session is at work. A session
+   * not yet initialized is still opening, so it is never taken.
+   */
+  function evictLongestIdle(): Promise<void> | null {
+    let oldest: { id: string; session: MCPSession } | undefined
+    for (const [id, session] of sessions) {
+      if (!session.initialized || session.activeRequests > 0) continue
+      if (!oldest || session.lastSeen < oldest.session.lastSeen) oldest = { id, session }
+    }
+    if (!oldest) return null
+    sessions.delete(oldest.id)
+    return scheduleClose(oldest.session, oldest.id)
   }
 
   /**
