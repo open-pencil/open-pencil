@@ -1,6 +1,8 @@
 import { omitBy, pick } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { ConstraintType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
+import { layoutSizing, type LayoutSizingAxis } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
@@ -74,14 +76,31 @@ function placeLayersOfResized(
   for (const id of updates.keys()) {
     const node = graph.getNode(id)
     const before = sizesBefore.get(id)
-    if (node && before && resizedWithArea(before, node)) {
-      placeLater(id, before)
+    if (!node || !before) {
+      continue
+    }
+    const placedFrom = sizeBeforeOnOwnAxes(graph, node, before)
+    if (resizedWithArea(placedFrom, node)) {
+      placeLater(id, placedFrom)
     }
   }
   for (const level of levels) {
     for (const [id, before] of level) {
       placeOwnLayers(graph, id, before, placeLater)
     }
+  }
+}
+
+/**
+ * The size a layer's layers were placed for, on the axes it sizes itself. On an axis that layout
+ * sizes, Hug or Fill, layout sets the size again whatever a binding writes, and places the layers
+ * itself.
+ */
+function sizeBeforeOnOwnAxes(graph: SceneGraph, node: SceneNode, before: Size): Size {
+  const setByLayout = (axis: LayoutSizingAxis) => layoutSizing(graph, node, axis) !== 'FIXED'
+  return {
+    width: setByLayout('HORIZONTAL') ? node.width : before.width,
+    height: setByLayout('VERTICAL') ? node.height : before.height
   }
 }
 
@@ -96,23 +115,63 @@ function placeOwnLayers(
     return
   }
   const placed = layersPlacedBy(graph, node)
-  for (const [layerId, change] of computeConstrainedResizeChanges(
-    graph,
-    id,
-    before,
-    node,
-    placed
-  )) {
+  const plan = computeConstrainedResizeChanges(boundSidesPinned(graph), id, before, node, placed)
+  const groupsAroundKeptSizes = new Set<string>()
+  for (const [layerId, change] of plan) {
     const layer = graph.getNode(layerId)
     if (!layer) {
       continue
     }
     const size = { width: layer.width, height: layer.height }
-    writeChanged(graph, layer, keepingBoundSize(layer, change))
+    const written = writeChanged(graph, layer, keepingBoundSize(layer, change))
+    remeasureWrappedText(graph, layer, written)
+    if (keepsBoundSize(layer) && layer.parentId) {
+      groupsAroundKeptSizes.add(layer.parentId)
+    }
     if (placesOwnLayers(layer) && resizedWithArea(size, layer)) {
       placeLater(layerId, size)
     }
   }
+  fitEnclosingGroups(graph, groupsAroundKeptSizes)
+}
+
+/**
+ * The graph as placement sees it: a side a binding sizes does not stretch, so a layer stretched
+ * on it keeps its place as Figma keeps it, and never turns over.
+ */
+function boundSidesPinned(graph: SceneGraph) {
+  return {
+    rootId: graph.rootId,
+    getNode: (id: string) => {
+      const node = graph.getNode(id)
+      if (!node || !keepsBoundSize(node)) {
+        return node
+      }
+      const pinned = (axis: 'width' | 'height', constraint: ConstraintType) =>
+        axis in node.boundVariables && constraint === 'STRETCH' ? 'MIN' : constraint
+      return {
+        ...node,
+        horizontalConstraint: pinned('width', node.horizontalConstraint),
+        verticalConstraint: pinned('height', node.verticalConstraint)
+      }
+    }
+  }
+}
+
+function keepsBoundSize(layer: SceneNode): boolean {
+  return 'width' in layer.boundVariables || 'height' in layer.boundVariables
+}
+
+/** A text that grows in height wraps its lines again at the width placement gave it, as in Figma. */
+function remeasureWrappedText(
+  graph: SceneGraph,
+  layer: SceneNode,
+  written: Partial<SceneNode>
+): void {
+  if (layer.textAutoResize !== 'HEIGHT' || written.width === undefined) {
+    return
+  }
+  writeChanged(graph, layer, textAutoResizeChanges(graph, layer, written))
 }
 
 /**
@@ -144,7 +203,7 @@ function placesOwnLayers(layer: SceneNode): boolean {
 /** A placement that keeps each side a binding sizes, with paths fitted to the box it ends with. */
 function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial<SceneNode> {
   const isBound = (axis: 'width' | 'height') => axis in layer.boundVariables
-  if (!isBound('width') && !isBound('height')) {
+  if (!keepsBoundSize(layer)) {
     return change
   }
   const width = isBound('width') ? layer.width : (change.width ?? layer.width)
@@ -157,11 +216,16 @@ function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial
   }
 }
 
-function writeChanged(graph: SceneGraph, layer: SceneNode, change: Partial<SceneNode>): void {
+function writeChanged(
+  graph: SceneGraph,
+  layer: SceneNode,
+  change: Partial<SceneNode>
+): Partial<SceneNode> {
   const changed = omitBy(change, (value, key) => Object.is(layer[key], value))
   if (Object.keys(changed).length > 0) {
     graph.updateNode(layer.id, changed)
   }
+  return changed
 }
 
 function resizedWithArea(before: Size, after: Size): boolean {
