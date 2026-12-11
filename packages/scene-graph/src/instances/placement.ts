@@ -1,3 +1,6 @@
+import { omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import { getNodeLocalMatrix } from '../coordinate'
 import type { SceneGraph } from '../graph'
 import { groupFitChanges } from '../group-bounds'
@@ -79,4 +82,17 @@ export function fitCopiedGroup(graph: SceneGraph, groupId: string): void {
   if (!group || !FITTED_CONTAINER_TYPES.has(group.type)) return
   const changes = groupFitChanges(graph, group, graph.getChildren(groupId))
   for (const [id, change] of changes ?? []) graph.updateNode(id, change)
+}
+
+/** Writes only what differs: a plan places every layer, most of them where they already are. */
+export function writeChanged(
+  graph: SceneGraph,
+  id: string,
+  change: Partial<SceneNode>
+): Partial<SceneNode> {
+  const node = graph.getNode(id)
+  if (!node) return {}
+  const changed = omitBy(change, (value, key) => node[key] === value)
+  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
+  return changed
 }

@@ -1,6 +1,3 @@
-import { omitBy } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
-
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import {
@@ -35,6 +32,7 @@ import {
   setInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
+import { writeChanged } from './placement'
 import {
   bindingProtection,
   enclosingInstanceOverrideFields,
@@ -58,6 +56,7 @@ export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from
 export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
 export { copySources, findCopy, resolveCopyPath } from './lookup'
+export { writeChanged }
 export {
   INSTANCE_FOLLOWED_FIELDS,
   INSTANCE_OVERRIDE_FIELDS,
@@ -128,14 +127,6 @@ function placeCopiedChildrenForSize(
     for (const [id, change] of changes) writeChanged(graph, id, change)
     if (!resizesLayout) return
   }
-}
-
-/** Writes only what differs: the plan places every layer, most of them where they already are. */
-function writeChanged(graph: SceneGraph, id: string, change: Partial<SceneNode>): void {
-  const node = graph.nodes.get(id)
-  if (!node) return
-  const changed = omitBy(change, (value, key) => node[key] === value)
-  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
 }
 
 function resizesLayoutFrame(graph: SceneGraph, id: string, change: Partial<SceneNode>): boolean {
