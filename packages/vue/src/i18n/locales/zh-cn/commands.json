@@ -30,6 +30,7 @@
   "selectPreviousSibling": "选择上一个同级",
   "zoomToNextFrame": "缩放到下一个画框",
   "zoomToPreviousFrame": "缩放到上一个画框",
+  "layoutGuides": "布局参考线",
   "nextPage": "下一页",
   "previousPage": "上一页",
   "groupSelection": "编组所选内容",

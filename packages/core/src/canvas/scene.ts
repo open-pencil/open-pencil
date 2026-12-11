@@ -28,7 +28,6 @@ import {
   turnsOrScales,
   withStrokeTrim
 } from './layer-motion'
-import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
 import { withNoiseEffects } from './noise/render'
 import { drawShapeThroughNodePicture } from './renderer/node-pictures'
@@ -237,7 +236,7 @@ function renderMaskNodeContent(
   canvas.restore()
 }
 
-function renderChildIds(
+export function renderChildIds(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
@@ -245,7 +244,8 @@ function renderChildIds(
   overlays: RenderOverlays,
   absX: number,
   absY: number,
-  frame: Mat3 | null
+  frame: Mat3 | null,
+  drawChild = (id: string) => r.renderNode(canvas, graph, id, overlays, absX, absY, frame)
 ): void {
   renderMaskedChildIds(
     r,
@@ -255,7 +255,7 @@ function renderChildIds(
       const child = graph.getNode(childId)
       return child && isVisibleMask(child) ? child.maskType : null
     },
-    (childId) => r.renderNode(canvas, graph, childId, overlays, absX, absY, frame),
+    drawChild,
     (childId) => {
       const child = graph.getNode(childId)
       if (child)
@@ -323,7 +323,6 @@ export function renderNodeSelf(
   canvas.translate(node.x, node.y)
   applyNodeTransforms(canvas, node, overlays)
   renderNodeContent(r, canvas, graph, node, overlays)
-  drawLayoutGrids(r, canvas, node)
   canvas.restore()
 }
 
@@ -478,7 +477,6 @@ export function renderNode(
                 )
               )
             )
-            drawLayoutGrids(r, canvas, node)
             renderChildren(r, canvas, graph, node, overlays, absX, absY, drawnFrame)
           } finally {
             endTexture(canvas, textureSaves)

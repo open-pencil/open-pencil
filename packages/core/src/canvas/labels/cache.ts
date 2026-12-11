@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import { hasVisibleLayoutGrid } from '#core/canvas/layout-grids'
 import type { RenderOverlays } from '#core/canvas/renderer/skia'
 import { createSceneGeometry } from '#core/geometry'
 
@@ -67,6 +68,9 @@ function collectVisibleLabels<
 }
 
 export class LabelCache {
+  /** Collected in the same page walk as frame titles, never on a pan or hover. */
+  gridOwners: SceneNode[] = []
+  private cachedGraph: SceneGraph | null = null
   private sections: CachedSection[] = []
   private components: CachedComponent[] = []
   private frames: CachedFrame[] = []
@@ -82,6 +86,7 @@ export class LabelCache {
     positionPreviewVersion = graph.positionPreviewVersion
   ): void {
     if (
+      graph === this.cachedGraph &&
       sceneVersion === this.cachedSceneVersion &&
       positionPreviewVersion === this.cachedPositionPreviewVersion &&
       pageId === this.cachedPageId
@@ -89,12 +94,15 @@ export class LabelCache {
       return
     }
     this.rebuild(graph, pageId)
+    this.cachedGraph = graph
     this.cachedSceneVersion = sceneVersion
     this.cachedPositionPreviewVersion = positionPreviewVersion
     this.cachedPageId = pageId
   }
 
   invalidate(): void {
+    this.gridOwners = []
+    this.cachedGraph = null
     this.cachedSceneVersion = -1
     this.cachedPositionPreviewVersion = -1
     this.cachedPageId = null
@@ -166,6 +174,7 @@ export class LabelCache {
   }
 
   private rebuild(graph: SceneGraph, pageId: string | null): void {
+    this.gridOwners = []
     this.sections = []
     this.components = []
     this.frames = []
@@ -185,6 +194,7 @@ export class LabelCache {
     for (const childId of parent.childIds) {
       const child = graph.getNode(childId)
       if (!child || !child.visible) continue
+      if (hasVisibleLayoutGrid(child)) this.gridOwners.push(child)
 
       if (child.type === 'SECTION') {
         const origin = graph.getAbsolutePosition(childId)

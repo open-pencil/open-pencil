@@ -17,10 +17,10 @@ async function settle() {
 }
 
 function documentShowing(showRulers: boolean, showPixelGrid?: boolean) {
-  return { state: shallowReactive({ showRulers, showPixelGrid }) }
+  return { state: shallowReactive({ showRulers, showPixelGrid, showGuides: true }) }
 }
 
-test('the native Rulers and Pixel Grid items follow the active document', async () => {
+test('the native Rulers, Layout Guides and Pixel Grid items follow the active document', async () => {
   const checked = new Map<string, boolean>()
   await mockTauriIPC((command, args) => {
     expect(command).toBe('set_native_menu_checked')
@@ -31,17 +31,30 @@ test('the native Rulers and Pixel Grid items follow the active document', async 
   const active = shallowRef<ReturnType<typeof documentShowing> | undefined>(first)
   const stop = followNativeCanvasViewMenu(active)
   await settle()
-  expect(Object.fromEntries(checked)).toEqual({ 'view-rulers': true, 'view-pixel-grid': true })
+  expect(Object.fromEntries(checked)).toEqual({
+    'view-rulers': true,
+    'view.toggleGuides': true,
+    'view-pixel-grid': true
+  })
 
   // A key or the zoom menu toggles the document's state, not the native item.
+  first.state.showGuides = false
   first.state.showRulers = false
   first.state.showPixelGrid = false
   await settle()
-  expect(Object.fromEntries(checked)).toEqual({ 'view-rulers': false, 'view-pixel-grid': false })
+  expect(Object.fromEntries(checked)).toEqual({
+    'view-rulers': false,
+    'view.toggleGuides': false,
+    'view-pixel-grid': false
+  })
 
   active.value = documentShowing(true, true)
   await settle()
-  expect(Object.fromEntries(checked)).toEqual({ 'view-rulers': true, 'view-pixel-grid': true })
+  expect(Object.fromEntries(checked)).toEqual({
+    'view-rulers': true,
+    'view.toggleGuides': true,
+    'view-pixel-grid': true
+  })
   stop()
 })
 
@@ -63,14 +76,18 @@ test('the native items end on the latest state however their calls are answered'
   await nextTick()
   shown.state.showRulers = false
   await nextTick()
-  // The second sync waits for the first, so only the first pair has been sent.
-  expect(answers).toHaveLength(2)
+  // The second sync waits for the first, so only the first three calls have been sent.
+  expect(answers).toHaveLength(3)
 
   // Answering the calls in reverse order still cannot leave the earlier value behind.
   while (answers.length > 0) {
     answers.pop()?.()
     await settle()
   }
-  expect(Object.fromEntries(checked)).toEqual({ 'view-rulers': false, 'view-pixel-grid': true })
+  expect(Object.fromEntries(checked)).toEqual({
+    'view-rulers': false,
+    'view.toggleGuides': true,
+    'view-pixel-grid': true
+  })
   stop()
 })

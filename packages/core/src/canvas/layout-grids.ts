@@ -1,4 +1,4 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, Shader } from '@open-pencil/canvaskit'
 import { readEffectiveFigmaRawField } from '@open-pencil/fig'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -113,16 +113,43 @@ const GRID_CONTAINER_TYPES = new Set([
   'SLIDE'
 ])
 
-export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
+export function hasVisibleLayoutGrid(node: SceneNode): boolean {
+  return (
+    GRID_CONTAINER_TYPES.has(node.type) &&
+    rawLayoutGrids(node).some((grid) => gridGeometry(grid) !== null)
+  )
+}
+
+export function drawLayoutGrids(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  coverage?: Shader
+): void {
   // Only containers carry grids; every other layer skips the raw field read.
   if (!GRID_CONTAINER_TYPES.has(node.type)) return
-  for (const rawGrid of rawLayoutGrids(node)) {
-    const grid = gridGeometry(rawGrid)
-    if (!grid) continue
-    const color = r.renderColor(grid.color)
-    r.auxFill.setColorComponents(color.r, color.g, color.b, color.a)
-    if (grid.pattern === 'GRID') drawSquareGrid(r, canvas, node, grid)
-    else if (grid.pattern === 'ROWS') drawRowGrid(r, canvas, node, grid)
-    else drawColumnGrid(r, canvas, node, grid)
+  if (coverage) {
+    r.auxFill.setAlphaf(1)
+    r.auxFill.setShader(coverage)
+  }
+  try {
+    for (const rawGrid of rawLayoutGrids(node)) {
+      const grid = gridGeometry(rawGrid)
+      if (!grid) continue
+      const { r: red, g, b, a } = r.renderColor(grid.color)
+      if (coverage) {
+        const tint = r.ck.ColorFilter.MakeBlend(r.ck.Color4f(red, g, b, a), r.ck.BlendMode.SrcIn)
+        r.auxFill.setColorFilter(tint)
+        tint.delete()
+      } else r.auxFill.setColorComponents(red, g, b, a)
+      if (grid.pattern === 'GRID') drawSquareGrid(r, canvas, node, grid)
+      else if (grid.pattern === 'ROWS') drawRowGrid(r, canvas, node, grid)
+      else drawColumnGrid(r, canvas, node, grid)
+    }
+  } finally {
+    if (coverage) {
+      r.auxFill.setShader(null)
+      r.auxFill.setColorFilter(null)
+    }
   }
 }

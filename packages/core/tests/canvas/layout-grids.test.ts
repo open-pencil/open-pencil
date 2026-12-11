@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
+import { pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
+import { RED, WHITE, solid } from '#core-tests/helpers/patterns'
+
+import { createEditor } from '@open-pencil/core'
+import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { drawLayoutGrids } from '#core/canvas/layout-grids'
 
@@ -15,6 +22,57 @@ function nodeWithLayoutGrids(layoutGrids: unknown[]): SceneNode {
 }
 
 describe('layout grid rendering', () => {
+  test('the editor clips a raw grid to its mask and to the ink in front of it', async () => {
+    const ck = await getCanvasKit()
+    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(100, 100)))
+    const editor = createEditor()
+    try {
+      const graph = editor.graph
+      const parent = graph.createNode('FRAME', editor.state.currentPageId, {
+        x: 16,
+        y: 20,
+        width: 80,
+        height: 60
+      })
+      graph.createNode('RECTANGLE', parent.id, {
+        x: 6,
+        y: 5,
+        width: 28,
+        height: 45,
+        isMask: true,
+        maskType: 'ALPHA',
+        fills: [solid(WHITE)]
+      })
+      const owner = graph.createNode('FRAME', parent.id, { width: 80, height: 60, fills: [] })
+      owner.source.fig.rawNodeFields = {
+        layoutGrids: [{ pattern: 'GRID', type: 'STRETCH', sectionSize: 1, color: RED }]
+      }
+      const ink = graph.createNode('RECTANGLE', parent.id, {
+        x: 20,
+        width: 6,
+        height: 60,
+        fills: [solid(WHITE)]
+      })
+      const draw = () =>
+        renderer.renderFromEditorState(editor.state, graph, null, 100, 100, false, 'overlays')
+      const pixel = (x: number) => pixelAt(ck, renderer.surface, parent.x + x, parent.y + 10)
+      draw()
+      expect(pixel(10)).toEqual([255, 0, 0, 255])
+      expect(pixel(3)[3]).toBe(0) // outside the mask
+      expect(pixel(22)[3]).toBe(0) // covered by the rectangle
+      graph.updateNode(ink.id, { visible: false })
+      editor.requestRender()
+      draw()
+      expect(pixel(22)).toEqual([255, 0, 0, 255])
+      editor.state.showGuides = false
+      draw()
+      expect(pixel(10)[3]).toBe(0)
+    } finally {
+      editor.dispose()
+      renderer.destroy()
+    }
+  })
+
   test('renders Figma plugin column grids', () => {
     const r = createMockRenderer()
     const canvas = createMockCanvas()

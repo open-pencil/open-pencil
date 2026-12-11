@@ -72,6 +72,8 @@ export interface RenderOverlays {
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
+  /** Show authored guides in the editor overlay unless explicitly hidden. */
+  showGuides?: boolean
   /** Draw the selection's size under it; drawn unless false. */
   showSizeLabels?: boolean
   /** The gradient whose handles to draw in place of the selection. */

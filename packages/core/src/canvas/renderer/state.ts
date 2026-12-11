@@ -1,6 +1,7 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
+import { releaseGridOverlay } from '#core/canvas/overlays/layout-grids'
 import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
 import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -78,6 +79,7 @@ export function invalidateAllPictures(r: SkiaRenderer): void {
   clearNodePictures(r)
   r.renderedBounds.clear()
   clearPatternTiles(r)
+  releaseGridOverlay(r)
 }
 
 export function invalidateNodePicture(
@@ -91,6 +93,7 @@ export function invalidateNodePicture(
   r.textFonts.readiness.delete(nodeId)
   invalidatePatternTargets(r, nodeId)
   r.renderedBounds.forget(nodeId)
+  releaseGridOverlay(r)
   r.nodePictures.get(nodeId)?.release()
   r.nodePictures.delete(nodeId)
 }

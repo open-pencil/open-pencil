@@ -16,6 +16,7 @@ import {
   solid
 } from '#core-tests/helpers/patterns'
 
+import { createDefaultEditorState } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -134,6 +135,39 @@ describe('pattern fills', () => {
     const sourcePage = expectDefined(source.parentId, 'source page')
     const tiled = tiledSourceCoverage(graph, sourcePage, source)
     expect(darkPixels(channel(ck, exported(graph, page, target), 0))).toEqual(tiled)
+  })
+
+  test('export the artwork after the editor has drawn a blurred pattern with guides', () => {
+    function warmExport(guides: boolean) {
+      const graph = new SceneGraph()
+      const page = graph.getPages()[0].id
+      const source = addOutlineSource(graph, graph.addPage('Tiles').id, {
+        layoutGrids: guides ? [{ pattern: 'GRID', sectionSize: 1, color: RED }] : []
+      })
+      const target = addTarget(graph, page, source, [
+        {
+          type: 'LAYER_BLUR',
+          color: BLACK,
+          radius: 1,
+          offset: { x: 0, y: 0 },
+          spread: 0,
+          visible: true
+        }
+      ])
+      const state = createDefaultEditorState(page)
+      const snapshots = []
+      for (const shown of [true, false, true]) {
+        state.showGuides = shown
+        renderer.renderFromEditorState(state, graph, null, SURFACE, SURFACE, false)
+        snapshots.push(channel(ck, exported(graph, page, target), 1))
+      }
+      return snapshots
+    }
+    const control = warmExport(false)
+    expect(new Set(control[0]).size).toBeGreaterThan(1)
+    for (const [i, green] of warmExport(true).entries()) {
+      expect(green.every((value, px) => value === control[i][px])).toBe(true)
+    }
   })
 
   test('draw a source that tiles itself without recursing', () => {

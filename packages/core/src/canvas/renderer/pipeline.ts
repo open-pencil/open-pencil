@@ -4,6 +4,7 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
+import { drawPageLayoutGrids } from '#core/canvas/overlays/layout-grids'
 import { paintPageBackground } from '#core/canvas/page/background'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
@@ -188,6 +189,7 @@ export function renderFromEditorState(
       textEditor: textEditor as RenderOverlays['textEditor'],
       marquee: state.marquee,
       snapGuides: state.snapGuides,
+      showGuides: state.showGuides,
       guides: state.guides,
       rotationPreview: state.rotationPreview,
       dropTargetId: state.dropTargetId,
@@ -344,7 +346,10 @@ function drawAboveScene(
   clipToStage(r, canvas, graph)
   r.labelCache.update(graph, r.pageId, sceneVersion, graph.positionPreviewVersion)
   r.statusLabels = []
-  if (!overlays.playing) drawLabelPass(r, canvas, graph, selectedIds, overlays)
+  if (!overlays.playing) {
+    if (overlays.showGuides !== false) drawPageLayoutGrids(r, canvas, graph, overlays)
+    drawLabelPass(r, canvas, graph, selectedIds, overlays)
+  }
   canvas.restore()
 
   canvas.save()
