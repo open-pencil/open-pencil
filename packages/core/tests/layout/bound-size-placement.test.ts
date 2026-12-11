@@ -436,7 +436,6 @@ describe('the layers of a layer a variable resizes', () => {
     })
 
     function placedOverSwitches(
-      graph: SceneGraph,
       tokens: { id: string; defaultModeId: string },
       setMode: (modeId: string) => void,
       layers: SceneNode[]
@@ -501,7 +500,7 @@ describe('the layers of a layer a variable resizes', () => {
         const locked = icon(true)
         const free = icon(false)
 
-        const steps = placedOverSwitches(graph, tokens, setMode, [locked, free])
+        const steps = placedOverSwitches(tokens, setMode, [locked, free])
 
         expect(steps.map(([lockedBox]) => lockedBox)).toEqual(steps.map(([, freeBox]) => freeBox))
         expect(steps.slice(2)).toEqual([...steps.slice(0, 2), ...steps.slice(0, 2)])
