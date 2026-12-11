@@ -167,15 +167,22 @@ async function isSocketLiveViaTcp(socketPath: string, port: number): Promise<boo
     })
 }
 
-/** Whether the server answers its health check on `port`, as a live one does at once. */
+const healthSchema = v.object({ status: v.picklist(['ok', 'no_app']) })
+
+/**
+ * Whether the server answers its health check on `port`, as a live one does at once. Another
+ * service on a port the server once had answers with something else, or an error.
+ */
 async function answersOverTcp(port: number): Promise<boolean> {
   if (port <= 0) return false
-  return fetch(`http://127.0.0.1:${port}/health`, {
-    signal: AbortSignal.timeout(DEADLINE_MS.probe)
-  }).then(
-    () => true,
-    () => false
-  )
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/health`, {
+      signal: AbortSignal.timeout(DEADLINE_MS.probe)
+    })
+    return response.ok && v.is(healthSchema, await response.json())
+  } catch {
+    return false
+  }
 }
 
 /**

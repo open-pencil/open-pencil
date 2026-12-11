@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { createServer as createHttpServer } from 'node:http'
+import { createServer as createHttpServer, type ServerResponse } from 'node:http'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -78,6 +78,48 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         http.close(() => resolve())
       })
       expect(await readDiscoveryFile()).toBeNull()
+    } finally {
+      if (previous === undefined) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+      else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
+      if (http.listening) http.close()
+      await chmod(locked, 0o700).catch(() => undefined)
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
+
+// A port another service took over answers, but not as the server does.
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  "does not take another service on the server's port for the server",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'op-mcp-'))
+    const locked = join(dir, 'locked')
+    const path = join(dir, 'discovery.json')
+    const previous = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+    let reply = (response: ServerResponse) => {
+      response.writeHead(404).end('{"status":"ok"}')
+    }
+    const http = createHttpServer((_request, response) => {
+      reply(response)
+    })
+    try {
+      process.env.OPENPENCIL_MCP_DISCOVERY_PATH = path
+      await mkdir(locked, { mode: 0o000 })
+      await new Promise<void>((resolve) => {
+        http.listen(0, '127.0.0.1', resolve)
+      })
+      const { port } = http.address() as AddressInfo
+      const info = { ...VALID, pid: 2147483647, socketPath: join(locked, 'mcp.sock') }
+      await writeFile(path, JSON.stringify({ ...info, httpPort: port }))
+      expect(await readDiscoveryFile()).toBeNull()
+      reply = (response) => {
+        response.end('<html>welcome</html>')
+      }
+      expect(await readDiscoveryFile()).toBeNull()
+      reply = (response) => {
+        response.end('{"status":"no_app"}')
+      }
+      expect(await readDiscoveryFile()).toMatchObject({ httpPort: port })
     } finally {
       if (previous === undefined) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
       else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
