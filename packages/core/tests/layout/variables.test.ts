@@ -355,4 +355,169 @@ describe('reconcileVariableLayouts', () => {
       })
     })
   })
+
+  describe('placing the layers of a layer a variable resizes', () => {
+    function sizedFrame(widths: [number, number], heights: [number, number] = [100, 100]) {
+      const graph = new SceneGraph()
+      const tokens = graph.createCollection('Sizes')
+      graph.addMode(tokens.id, 'small', 'Small')
+      const width = graph.createVariable('Width', 'FLOAT', tokens.id, widths[0])
+      const height = graph.createVariable('Height', 'FLOAT', tokens.id, heights[0])
+      width.valuesByMode.small = widths[1]
+      height.valuesByMode.small = heights[1]
+      const box = graph.createNode('FRAME', graph.getPages()[0].id, {
+        width: widths[0],
+        height: heights[0],
+        boundVariables: { width: width.id, height: height.id }
+      })
+      const setMode = (modeId: string) => {
+        graph.updateNode(box.id, { variableModes: { [tokens.id]: modeId } })
+        reconcileVariableLayouts(graph, { subtrees: [box.id] })
+      }
+      return { graph, tokens, box, setMode }
+    }
+
+    function boxOf(node: SceneNode) {
+      return [node.x, node.y, node.width, node.height]
+    }
+
+    test('keeps its layers where they were through a mode of size zero', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([100, 0])
+      const far = graph.createNode('RECTANGLE', box.id, {
+        x: 80,
+        width: 20,
+        height: 20,
+        horizontalConstraint: 'MAX'
+      })
+      const scaled = graph.createNode('RECTANGLE', box.id, {
+        x: 10,
+        width: 80,
+        height: 20,
+        horizontalConstraint: 'SCALE'
+      })
+
+      setMode('small')
+      setMode(tokens.defaultModeId)
+
+      expect([boxOf(far), boxOf(scaled)]).toEqual([
+        [80, 0, 20, 20],
+        [10, 0, 80, 20]
+      ])
+    })
+
+    test('keeps the size a binding gives a layer that stretches', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([100, 60])
+      const fixed = graph.createVariable('Fixed', 'FLOAT', tokens.id, 80)
+      fixed.valuesByMode.small = 80
+      const bar = graph.createNode('RECTANGLE', box.id, {
+        x: 10,
+        width: 80,
+        height: 20,
+        horizontalConstraint: 'STRETCH',
+        boundVariables: { width: fixed.id }
+      })
+
+      setMode('small')
+
+      expect(boxOf(bar)).toEqual([10, 0, 80, 20])
+    })
+
+    test('scales a vector with a bound width to the box it ends with', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([100, 60], [100, 40])
+      const side = graph.createVariable('Side', 'FLOAT', tokens.id, 20)
+      side.valuesByMode.small = 10
+      const vector = graph.createNode('VECTOR', box.id, {
+        x: 10,
+        y: 10,
+        width: 20,
+        height: 20,
+        horizontalConstraint: 'SCALE',
+        verticalConstraint: 'SCALE',
+        boundVariables: { width: side.id },
+        vectorNetwork: {
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 20, y: 0 },
+            { x: 20, y: 20 }
+          ],
+          segments: [
+            { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+            { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+          ],
+          regions: []
+        }
+      })
+
+      setMode('small')
+
+      expect(boxOf(vector)).toEqual([6, 4, 10, 8])
+      expect(vector.vectorNetwork?.vertices.map(({ x, y }) => [x, y])).toEqual([
+        [0, 0],
+        [10, 0],
+        [10, 8]
+      ])
+    })
+
+    test('places the absolute layers of an auto layout it stretches', () => {
+      const { graph, box, setMode } = sizedFrame([100, 60])
+      const row = graph.createNode('FRAME', box.id, {
+        width: 100,
+        height: 30,
+        layoutMode: 'HORIZONTAL',
+        primaryAxisSizing: 'FIXED',
+        counterAxisSizing: 'FIXED',
+        horizontalConstraint: 'STRETCH'
+      })
+      const badge = graph.createNode('RECTANGLE', row.id, {
+        x: 80,
+        width: 20,
+        height: 10,
+        layoutPositioning: 'ABSOLUTE',
+        horizontalConstraint: 'MAX'
+      })
+      computeAllLayouts(graph)
+
+      setMode('small')
+
+      expect([row.width, badge.x]).toEqual([60, 40])
+    })
+
+    test('writes nothing to a layer that stays where it is', () => {
+      const { graph, box, setMode } = sizedFrame([100, 60])
+      const pinned = graph.createNode('RECTANGLE', box.id, { x: 10, width: 20, height: 20 })
+      const written: string[] = []
+      graph.onNodeEvents({ updated: (id) => written.push(id) })
+
+      setMode('small')
+
+      expect(written).not.toContain(pinned.id)
+    })
+
+    test('gives back the starting layout when the mode switches there and back', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([100, 37], [100, 53])
+      const group = graph.createNode('GROUP', box.id, { x: 10, y: 10, width: 60, height: 50 })
+      graph.createNode('RECTANGLE', group.id, {
+        width: 40,
+        height: 35,
+        horizontalConstraint: 'SCALE',
+        verticalConstraint: 'SCALE'
+      })
+      graph.createNode('ELLIPSE', group.id, {
+        x: 45,
+        y: 5,
+        width: 15,
+        height: 45,
+        horizontalConstraint: 'MAX',
+        verticalConstraint: 'CENTER'
+      })
+      const layout = () =>
+        graph.flattenTree(box.id).map(({ node }) => boxOf(node).map((value) => value.toFixed(9)))
+      const start = layout()
+
+      setMode('small')
+      setMode(tokens.defaultModeId)
+
+      expect(layout()).toEqual(start)
+    })
+  })
 })

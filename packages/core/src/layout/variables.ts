@@ -1,10 +1,13 @@
-import { omit } from 'es-toolkit'
+import { omit, omitBy, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
-  collectResizeDescendants,
-  computeConstrainedResizeChanges
+  computeConstrainedResizeChanges,
+  resizedGeometryChanges,
+  sharedResizeSnapshot,
+  type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 import {
   reconcileVariableBindingUpdates,
@@ -49,59 +52,117 @@ function bindingUpdatesWithSizesBefore(graph: SceneGraph, scope: BindingScope) {
 
 /**
  * Places the layers of each layer a binding resized by their constraints, as a resize by hand
- * does. A resized layer inside another is placed in it and places its own layers from the size
- * its binding changed; a value a binding wrote stays.
+ * does, from the outermost down: a layer that placement resizes places its own layers in turn,
+ * from the size it had. A size a binding sets stays.
  */
 function placeLayersOfResized(
   graph: SceneGraph,
   updates: ReadonlyMap<string, Partial<SceneNode>>,
   sizesBefore: ReadonlyMap<string, Size>
 ): void {
-  const resized = resizedByBindings(graph, updates, sizesBefore)
-  for (const [id, before] of resized) {
-    const node = graph.getNode(id)
-    const descendants = collectResizeDescendants(graph, id)
-    if (!node || !descendants) {
-      continue
-    }
-    const placedHere = new Map(
-      [...descendants].filter(([layerId]) => nearestResizedAbove(graph, layerId, resized) === id)
-    )
-    const changes = computeConstrainedResizeChanges(graph, id, before, node, placedHere)
-    for (const [layerId, change] of changes) {
-      const bound = Object.keys(updates.get(layerId) ?? {}) as (keyof SceneNode)[]
-      graph.updateNode(layerId, omit(change, bound))
+  const depth = depthOf(graph)
+  const levels: Map<string, Size>[] = []
+  const placeLater = (id: string, before: Size) => {
+    const level = (levels[depth(id)] ??= new Map())
+    if (!level.has(id)) {
+      level.set(id, before)
     }
   }
-}
-
-function resizedByBindings(
-  graph: SceneGraph,
-  updates: ReadonlyMap<string, Partial<SceneNode>>,
-  sizesBefore: ReadonlyMap<string, Size>
-): Map<string, Size> {
-  const resized = new Map<string, Size>()
   for (const id of updates.keys()) {
     const node = graph.getNode(id)
     const before = sizesBefore.get(id)
-    const hasArea = before !== undefined && before.width > 0 && before.height > 0
-    if (node && hasArea && (node.width !== before.width || node.height !== before.height)) {
-      resized.set(id, before)
+    if (node && before && resizedWithArea(before, node)) {
+      placeLater(id, before)
     }
   }
-  return resized
+  for (let level = 0; level < levels.length; level++) {
+    for (const [id, before] of levels[level] ?? []) {
+      placeOwnLayers(graph, id, before, placeLater)
+    }
+  }
 }
 
-function nearestResizedAbove(
+function placeOwnLayers(
   graph: SceneGraph,
   id: string,
-  resized: ReadonlyMap<string, Size>
-): string | null {
-  let parentId = graph.getNode(id)?.parentId ?? null
-  while (parentId && !resized.has(parentId)) {
-    parentId = graph.getNode(parentId)?.parentId ?? null
+  before: Size,
+  placeLater: (id: string, before: Size) => void
+): void {
+  const node = graph.getNode(id)
+  if (!node || node.childIds.length === 0) {
+    return
   }
-  return parentId
+  const placed = layersPlacedBy(graph, node)
+  for (const [layerId, change] of computeConstrainedResizeChanges(
+    graph,
+    id,
+    before,
+    node,
+    placed
+  )) {
+    const layer = graph.getNode(layerId)
+    if (!layer) {
+      continue
+    }
+    const size = { width: layer.width, height: layer.height }
+    writeChanged(graph, layer, keepingBoundSize(layer, change))
+    if (placesOwnLayers(layer) && resizedWithArea(size, layer)) {
+      placeLater(layerId, size)
+    }
+  }
+}
+
+/**
+ * The layers a layer places itself: its children, and the layers in its groups and booleans,
+ * which own no constraints. A frame among them places its own layers once its size is known.
+ */
+function layersPlacedBy(graph: SceneGraph, parent: SceneNode): Map<string, ResizeSnapshot> {
+  const placed = new Map<string, ResizeSnapshot>()
+  const collect = (container: SceneNode) => {
+    for (const childId of container.childIds) {
+      const child = graph.getNode(childId)
+      if (!child) {
+        continue
+      }
+      placed.set(childId, sharedResizeSnapshot(child))
+      if (FITTED_CONTAINER_TYPES.has(child.type)) {
+        collect(child)
+      }
+    }
+  }
+  collect(parent)
+  return placed
+}
+
+function placesOwnLayers(layer: SceneNode): boolean {
+  return layer.childIds.length > 0 && !FITTED_CONTAINER_TYPES.has(layer.type)
+}
+
+const SIZE_AXES = ['width', 'height'] as const
+
+/** A placement that keeps each side a binding sizes, with paths fitted to the box it ends with. */
+function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial<SceneNode> {
+  const boundAxes = SIZE_AXES.filter((axis) => layer.boundVariables[axis] !== undefined)
+  if (boundAxes.length === 0) {
+    return change
+  }
+  const box = omit(pick(change, ['x', 'y', 'width', 'height']), boundAxes)
+  const width = box.width ?? layer.width
+  const height = box.height ?? layer.height
+  return { ...box, ...resizedGeometryChanges(layer, layer, width, height) }
+}
+
+function writeChanged(graph: SceneGraph, layer: SceneNode, change: Partial<SceneNode>): void {
+  const changed = omitBy(change, (value, key) => Object.is(layer[key], value))
+  if (Object.keys(changed).length > 0) {
+    graph.updateNode(layer.id, changed)
+  }
+}
+
+function resizedWithArea(before: Size, after: Size): boolean {
+  const hasArea = (size: Size) => size.width > 0 && size.height > 0
+  const resized = before.width !== after.width || before.height !== after.height
+  return resized && hasArea(before) && hasArea(after)
 }
 
 function resizeAutoResizingText(
