@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, mock, test } from 'bun:test'
+import { beforeAll, describe, expect, mock, test, vi } from 'bun:test'
 
 import type { Canvas } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -116,6 +116,29 @@ describe('raster export', () => {
 
     const exportedConnector = expectDefined(extracted.graph.getNode(connector.id), 'connector')
     expect(getWorldMatrix(exportedConnector, extracted.graph)).toEqual(before)
+  })
+
+  test('orders a nested selection without visiting its unrelated siblings', () => {
+    const source = new SceneGraph()
+    const page = source.getPages()[0]
+    const firstFrame = source.createNode('FRAME', page.id)
+    const first = source.createNode('RECTANGLE', firstFrame.id)
+    const unrelatedFrame = source.createNode('FRAME', page.id)
+    const unrelatedLayer = source.createNode('RECTANGLE', unrelatedFrame.id)
+    const lastFrame = source.createNode('FRAME', page.id)
+    const last = source.createNode('RECTANGLE', lastFrame.id)
+    const ids = [last.id, first.id]
+    const { graph } = extractExportGraph(source, { scope: 'selection', nodeIds: ids })
+    const read = vi.spyOn(source, 'getNode')
+    try {
+      prepareSelectionRenderGraph(source, graph, page.id, ids)
+      expect(graph.getNode(page.id)?.childIds).toEqual([first.id, last.id])
+      const visited = read.mock.calls.map(([id]) => id)
+      expect(visited).not.toContain(unrelatedFrame.id)
+      expect(visited).not.toContain(unrelatedLayer.id)
+    } finally {
+      read.mockRestore()
+    }
   })
 
   test('preserves the world transform when flattening a nested export selection', () => {
