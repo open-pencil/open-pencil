@@ -412,5 +412,20 @@ describe('the layers of a layer a variable resizes', () => {
 
       expect(boxOf(label)).toEqual([10, 10, 60, 45])
     })
+
+    test('stretches a layer whose width is bound to a variable the document lacks', () => {
+      const { graph, box, setMode } = sizedFrame([200, 100])
+      const bar = graph.createNode('RECTANGLE', box.id, {
+        x: 10,
+        width: 180,
+        height: 20,
+        horizontalConstraint: 'STRETCH',
+        boundVariables: { width: 'VariableID:missing' }
+      })
+
+      setMode('small')
+
+      expect(boxOf(bar)).toEqual([10, 0, 80, 20])
+    })
   })
 })

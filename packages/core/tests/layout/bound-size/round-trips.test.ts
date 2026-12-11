@@ -90,6 +90,94 @@ describe('mode switches there and back through a layer a variable resizes', () =
     })
   }
 
+  const figmaDriftCases: [string, Partial<SceneNode>, number[][]][] = [
+    [
+      'scaled across and pinned to the bottom',
+      { x: 10, y: 50, horizontalConstraint: 'SCALE', verticalConstraint: 'MAX' },
+      [
+        [6, 26, 30, 30],
+        [10, 46, 40, 40],
+        [6, 22, 30, 30],
+        [10, 42, 40, 40],
+        [6, 18, 30, 30],
+        [10, 38, 40, 40]
+      ]
+    ],
+    [
+      'pinned to the right and scaled down',
+      { x: 50, y: 10, horizontalConstraint: 'MAX', verticalConstraint: 'SCALE' },
+      [
+        [26, 6, 30, 30],
+        [46, 10, 40, 40],
+        [22, 6, 30, 30],
+        [42, 10, 40, 40],
+        [18, 6, 30, 30],
+        [38, 10, 40, 40]
+      ]
+    ],
+    [
+      'scaled across and centered',
+      { x: 10, y: 30, horizontalConstraint: 'SCALE', verticalConstraint: 'CENTER' },
+      [
+        [6, 18, 30, 30],
+        [10, 28, 40, 40],
+        [6, 16, 30, 30],
+        [10, 26, 40, 40],
+        [6, 14, 30, 30],
+        [10, 24, 40, 40]
+      ]
+    ]
+  ]
+
+  for (const [name, constraints, figmaSteps] of figmaDriftCases) {
+    test(`moves a locked ratio layer with both sides bound as Figma does when ${name}`, () => {
+      const { graph, tokens, box, setMode } = sizedFrame([100, 60], [100, 60])
+      const side = graph.createVariable('Side', 'FLOAT', tokens.id, 40)
+      side.valuesByMode.small = 30
+      const icon = graph.createNode('RECTANGLE', box.id, {
+        width: 40,
+        height: 40,
+        ...constraints,
+        targetAspectRatio: { x: 1, y: 1 },
+        boundVariables: { width: side.id, height: side.id }
+      })
+
+      const steps = placedOverSwitches(tokens, setMode, [icon])
+
+      expect(steps.map(([[x, y, width, height]]) => [x, y, width, height])).toEqual(figmaSteps)
+    })
+  }
+
+  test('places a locked ratio layer whose bindings break the ratio as its unlocked twin', () => {
+    const { graph, tokens, box, setMode } = sizedFrame([100, 60], [100, 60])
+    const width = graph.createVariable('Side', 'FLOAT', tokens.id, 40)
+    const height = graph.createVariable('Short', 'FLOAT', tokens.id, 40)
+    width.valuesByMode.small = 30
+    height.valuesByMode.small = 20
+    const bindings = { width: width.id, height: height.id }
+    const constraints = {
+      x: 10,
+      y: 50,
+      horizontalConstraint: 'SCALE',
+      verticalConstraint: 'MAX'
+    } as const
+    const icon = (locksRatio: boolean) =>
+      graph.createNode('RECTANGLE', box.id, {
+        width: 40,
+        height: 40,
+        ...constraints,
+        targetAspectRatio: locksRatio ? { x: 1, y: 1 } : null,
+        boundVariables: bindings
+      })
+    const locked = icon(true)
+    const free = icon(false)
+
+    const steps = placedOverSwitches(tokens, setMode, [locked, free])
+
+    expect(steps.map(([lockedBox]) => lockedBox)).toEqual(steps.map(([, freeBox]) => freeBox))
+    expect(steps.slice(2)).toEqual([...steps.slice(0, 2), ...steps.slice(0, 2)])
+  })
+
   const nestedHugCases: ConstraintType[] = ['STRETCH', 'SCALE']
 
   for (const constraint of nestedHugCases) {
