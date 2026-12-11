@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { boxOf, sizedFrame } from '#core-tests/helpers/bound-size'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
 import { computeAllLayouts, setTextMeasurer } from '#core/layout'
@@ -177,30 +179,6 @@ describe('the layers of a layer a variable resizes', () => {
   })
 
   describe('placing the layers of a layer a variable resizes', () => {
-    function sizedFrame(widths: [number, number], heights: [number, number] = [100, 100]) {
-      const graph = new SceneGraph()
-      const tokens = graph.createCollection('Sizes')
-      graph.addMode(tokens.id, 'small', 'Small')
-      const width = graph.createVariable('Width', 'FLOAT', tokens.id, widths[0])
-      const height = graph.createVariable('Height', 'FLOAT', tokens.id, heights[0])
-      width.valuesByMode.small = widths[1]
-      height.valuesByMode.small = heights[1]
-      const box = graph.createNode('FRAME', graph.getPages()[0].id, {
-        width: widths[0],
-        height: heights[0],
-        boundVariables: { width: width.id, height: height.id }
-      })
-      const setMode = (modeId: string) => {
-        graph.updateNode(box.id, { variableModes: { [tokens.id]: modeId } })
-        reconcileVariableLayouts(graph, { subtrees: [box.id] })
-      }
-      return { graph, tokens, box, setMode }
-    }
-
-    function boxOf(node: SceneNode) {
-      return [node.x, node.y, node.width, node.height]
-    }
-
     test('keeps its layers where they were through a mode of size zero', () => {
       const { graph, tokens, box, setMode } = sizedFrame([100, 0])
       const far = graph.createNode('RECTANGLE', box.id, {
@@ -433,99 +411,6 @@ describe('the layers of a layer a variable resizes', () => {
       setMode('small')
 
       expect(boxOf(label)).toEqual([10, 10, 60, 45])
-    })
-
-    function placedOverSwitches(
-      tokens: { id: string; defaultModeId: string },
-      setMode: (modeId: string) => void,
-      layers: SceneNode[]
-    ) {
-      const steps: number[][][] = []
-      for (let round = 0; round < 3; round++) {
-        for (const mode of ['small', tokens.defaultModeId]) {
-          setMode(mode)
-          steps.push(
-            layers.map((layer) => [...boxOf(layer), Number(layer.flipX), Number(layer.flipY)])
-          )
-        }
-      }
-      return steps
-    }
-
-    const lockedCases: [string, Partial<SceneNode>, ('width' | 'height')[]][] = [
-      [
-        'both sides bound, scaled and centered',
-        { verticalConstraint: 'CENTER' },
-        ['width', 'height']
-      ],
-      [
-        'both sides bound, scaled and pinned to the bottom',
-        { verticalConstraint: 'MAX' },
-        ['width', 'height']
-      ],
-      [
-        'height bound and pinned to the bottom, width stretched',
-        { x: 5, width: 85, horizontalConstraint: 'STRETCH', verticalConstraint: 'MAX' },
-        ['height']
-      ],
-      [
-        'width bound and pinned to the right, height stretched',
-        { y: 5, height: 85, horizontalConstraint: 'MAX', verticalConstraint: 'STRETCH' },
-        ['width']
-      ]
-    ]
-
-    for (const [name, constraints, boundSides] of lockedCases) {
-      test(`places a layer with a locked ratio as its unlocked twin when ${name}`, () => {
-        const { graph, tokens, box, setMode } = sizedFrame([100, 60], [100, 40])
-        const side = graph.createVariable('Side', 'FLOAT', tokens.id, 20)
-        side.valuesByMode.small = 12
-        const bindings = Object.fromEntries(boundSides.map((axis) => [axis, side.id]))
-        const icon = (locksRatio: boolean) => {
-          const placed = {
-            x: 40,
-            y: 40,
-            width: 20,
-            height: 20,
-            horizontalConstraint: 'SCALE',
-            verticalConstraint: 'SCALE',
-            ...constraints
-          } as const
-          return graph.createNode('RECTANGLE', box.id, {
-            ...placed,
-            targetAspectRatio: locksRatio ? { x: placed.width, y: placed.height } : null,
-            boundVariables: bindings
-          })
-        }
-        const locked = icon(true)
-        const free = icon(false)
-
-        const steps = placedOverSwitches(tokens, setMode, [locked, free])
-
-        expect(steps.map(([lockedBox]) => lockedBox)).toEqual(steps.map(([, freeBox]) => freeBox))
-        expect(steps.slice(2)).toEqual([...steps.slice(0, 2), ...steps.slice(0, 2)])
-      })
-    }
-
-    test('turns a bound layer over on the side it stretches past zero, as a resize does', () => {
-      const { graph, tokens, box, setMode } = sizedFrame([100, 100], [100, 40])
-      const fixed = graph.createVariable('Fixed', 'FLOAT', tokens.id, 30)
-      fixed.valuesByMode.small = 30
-      const bar = (boundVariables: Record<string, string>) =>
-        graph.createNode('RECTANGLE', box.id, {
-          y: 10,
-          width: 30,
-          height: 50,
-          verticalConstraint: 'STRETCH',
-          boundVariables
-        })
-      const bound = bar({ width: fixed.id })
-      const free = bar({})
-
-      setMode('small')
-
-      expect([...boxOf(bound), bound.flipY]).toEqual([...boxOf(free), free.flipY])
-      expect(free.flipY).toBe(true)
     })
   })
 })

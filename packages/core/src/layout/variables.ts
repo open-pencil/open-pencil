@@ -1,7 +1,9 @@
-import { omitBy, pick } from 'es-toolkit'
+import { pick } from 'es-toolkit'
 
 import type { ConstraintType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { SIZE_FIELDS } from '@open-pencil/scene-graph/fields'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
+import { writeChanged } from '@open-pencil/scene-graph/instances'
 import { layoutSizing, type LayoutSizingAxis } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Size } from '@open-pencil/scene-graph/primitives'
@@ -30,7 +32,7 @@ export function reconcileVariableLayouts(graph: SceneGraph, scope: BindingScope)
   }
   graph.withLayoutMutations(() => {
     resizeAutoResizingText(graph, updates)
-    placeLayersOfResized(graph, updates, sizesBefore)
+    placeLayersOfResized(graph, { updates, sizesBefore })
     layOutChangedLayers(graph, new Set(updates.keys()))
   })
 }
@@ -52,16 +54,12 @@ function bindingUpdatesWithSizesBefore(graph: SceneGraph, scope: BindingScope) {
   }
 }
 
-/**
- * Places the layers of each layer a binding resized by their constraints, as a resize by hand
- * does, from the outermost down: a layer that placement resizes places its own layers in turn,
- * from the size it had. A size a binding sets stays.
- */
-function placeLayersOfResized(
-  graph: SceneGraph,
-  updates: ReadonlyMap<string, Partial<SceneNode>>,
+interface BindingPass {
+  updates: ReadonlyMap<string, Partial<SceneNode>>
   sizesBefore: ReadonlyMap<string, Size>
-): void {
+}
+
+function placeLayersOfResized(graph: SceneGraph, pass: BindingPass): void {
   const depth = depthOf(graph)
   const levels: Map<string, Size>[] = []
   const placeLater = (id: string, before: Size) => {
@@ -73,28 +71,30 @@ function placeLayersOfResized(
       level.set(id, before)
     }
   }
-  for (const id of updates.keys()) {
-    const node = graph.getNode(id)
-    const before = sizesBefore.get(id)
-    if (!node || !before) {
-      continue
-    }
+  const placeFrom = (node: SceneNode, before: Size) => {
     const placedFrom = sizeBeforeOnOwnAxes(graph, node, before)
     if (resizedWithArea(placedFrom, node)) {
-      placeLater(id, placedFrom)
+      placeLater(node.id, placedFrom)
+    }
+  }
+  for (const id of pass.updates.keys()) {
+    const node = graph.getNode(id)
+    const before = pass.sizesBefore.get(id)
+    if (node && before) {
+      placeFrom(node, before)
     }
   }
   for (const level of levels) {
     for (const [id, before] of level) {
-      placeOwnLayers(graph, id, before, placeLater)
+      placeOwnLayers(graph, pass, id, before, placeFrom)
     }
   }
 }
 
 /**
  * The size a layer's layers were placed for, on the axes it sizes itself. On an axis that layout
- * sizes, Hug or Fill, layout sets the size again whatever a binding writes, and places the layers
- * itself.
+ * sizes, Hug or Fill, layout sets the size again whatever a binding or a constraint writes, and
+ * places the layers itself.
  */
 function sizeBeforeOnOwnAxes(graph: SceneGraph, node: SceneNode, before: Size): Size {
   const setByLayout = (axis: LayoutSizingAxis) => layoutSizing(graph, node, axis) !== 'FIXED'
@@ -106,77 +106,65 @@ function sizeBeforeOnOwnAxes(graph: SceneGraph, node: SceneNode, before: Size): 
 
 function placeOwnLayers(
   graph: SceneGraph,
+  pass: BindingPass,
   id: string,
   before: Size,
-  placeLater: (id: string, before: Size) => void
+  placeFrom: (node: SceneNode, before: Size) => void
 ): void {
   const node = graph.getNode(id)
   if (!node || node.childIds.length === 0) {
     return
   }
-  const placed = childrenThroughGroups(graph, node)
-  const plan = computeConstrainedResizeChanges(boundSidesPinned(graph), id, before, node, placed)
-  const groupsAroundKeptSizes = new Set<string>()
+  const fixedSides = (layer: SceneNode) => sidesBindingsFix(pass, layer)
+  const placed = layersAsBeforeBindings(graph, pass, node, fixedSides)
+  const plan = computeConstrainedResizeChanges(
+    asBindingsFixThem(graph, fixedSides),
+    id,
+    before,
+    node,
+    placed
+  )
+  const groupsToRefit = new Set<string>()
   for (const [layerId, change] of plan) {
     const layer = graph.getNode(layerId)
     if (!layer) {
       continue
     }
     const size = { width: layer.width, height: layer.height }
-    const written = writeChanged(graph, layer, keepingBoundSize(layer, change))
-    remeasureWrappedText(graph, layer, written)
-    if (keepsBoundSize(layer) && layer.parentId) {
-      groupsAroundKeptSizes.add(layer.parentId)
+    const written = writeChanged(
+      graph,
+      layerId,
+      keepingFixedSides(layer, change, fixedSides(layer))
+    )
+    const remeasured = remeasureWrappedText(graph, layer, written)
+    if ((fixedSides(layer).length > 0 || remeasured) && layer.parentId) {
+      groupsToRefit.add(layer.parentId)
     }
-    if (placesOwnLayers(layer) && resizedWithArea(size, layer)) {
-      placeLater(layerId, size)
+    if (placesOwnLayers(layer)) {
+      placeFrom(layer, size)
     }
   }
-  fitEnclosingGroups(graph, groupsAroundKeptSizes)
+  fitEnclosingGroups(graph, groupsToRefit)
+}
+
+type Side = (typeof SIZE_FIELDS)[number]
+
+function sidesBindingsFix(pass: BindingPass, layer: SceneNode): Side[] {
+  const written = pass.updates.get(layer.id) ?? {}
+  return SIZE_FIELDS.filter((side) => side in layer.boundVariables || side in written)
 }
 
 /**
- * The graph as placement sees it: a side a binding sizes does not stretch, so a layer stretched
- * on it keeps its place as Figma keeps it, and never turns over. A locked ratio would size that
- * side too, and the binding writes it back, so the layer's place would drift on every switch.
+ * Figma places a layer by its constraints from the box it had before its bindings resized it, and
+ * the bindings then set their sides again; a binding resizes from the top left, so only the size
+ * differs from that box.
  */
-function boundSidesPinned(graph: SceneGraph) {
-  return {
-    rootId: graph.rootId,
-    getNode: (id: string) => {
-      const node = graph.getNode(id)
-      if (!node || !keepsBoundSize(node)) {
-        return node
-      }
-      const pinned = (axis: 'width' | 'height', constraint: ConstraintType) =>
-        axis in node.boundVariables && constraint === 'STRETCH' ? 'MIN' : constraint
-      return {
-        ...node,
-        horizontalConstraint: pinned('width', node.horizontalConstraint),
-        verticalConstraint: pinned('height', node.verticalConstraint),
-        targetAspectRatio: null
-      }
-    }
-  }
-}
-
-function keepsBoundSize(layer: SceneNode): boolean {
-  return 'width' in layer.boundVariables || 'height' in layer.boundVariables
-}
-
-/** A text that grows in height wraps its lines again at the width placement gave it, as in Figma. */
-function remeasureWrappedText(
+function layersAsBeforeBindings(
   graph: SceneGraph,
-  layer: SceneNode,
-  written: Partial<SceneNode>
-): void {
-  if (layer.textAutoResize !== 'HEIGHT' || written.width === undefined) {
-    return
-  }
-  writeChanged(graph, layer, textAutoResizeChanges(graph, layer, written))
-}
-
-function childrenThroughGroups(graph: SceneGraph, parent: SceneNode): Map<string, ResizeSnapshot> {
+  pass: BindingPass,
+  parent: SceneNode,
+  fixedSides: (layer: SceneNode) => Side[]
+): Map<string, ResizeSnapshot> {
   const placed = new Map<string, ResizeSnapshot>()
   const collect = (container: SceneNode) => {
     for (const childId of container.childIds) {
@@ -184,7 +172,8 @@ function childrenThroughGroups(graph: SceneGraph, parent: SceneNode): Map<string
       if (!child) {
         continue
       }
-      placed.set(childId, sharedResizeSnapshot(child))
+      const sizeBeforeBindings = fixedSides(child).length > 0 ? pass.sizesBefore.get(childId) : null
+      placed.set(childId, { ...sharedResizeSnapshot(child), ...sizeBeforeBindings })
       if (FITTED_CONTAINER_TYPES.has(child.type)) {
         collect(child)
       }
@@ -194,39 +183,72 @@ function childrenThroughGroups(graph: SceneGraph, parent: SceneNode): Map<string
   return placed
 }
 
+/**
+ * The graph as placement sees it: a side a binding sets does not stretch, so a layer stretched on
+ * it keeps its place, as Figma keeps it, and never turns over. A locked ratio holds only where the
+ * bindings set both sides: the side they leave would take the ratio, and the binding would write
+ * its own side back, so the layer would drift on every switch.
+ */
+function asBindingsFixThem(graph: SceneGraph, fixedSides: (layer: SceneNode) => Side[]) {
+  return {
+    rootId: graph.rootId,
+    getNode: (id: string) => {
+      const node = graph.getNode(id)
+      const sides = node ? fixedSides(node) : []
+      if (!node || sides.length === 0) {
+        return node
+      }
+      const pinned = (side: Side, constraint: ConstraintType) =>
+        sides.includes(side) && constraint === 'STRETCH' ? 'MIN' : constraint
+      return {
+        ...node,
+        horizontalConstraint: pinned('width', node.horizontalConstraint),
+        verticalConstraint: pinned('height', node.verticalConstraint),
+        targetAspectRatio: sides.length === SIZE_FIELDS.length ? node.targetAspectRatio : null
+      }
+    }
+  }
+}
+
+function remeasureWrappedText(
+  graph: SceneGraph,
+  layer: SceneNode,
+  written: Partial<SceneNode>
+): boolean {
+  if (layer.textAutoResize !== 'HEIGHT' || written.width === undefined) {
+    return false
+  }
+  const remeasured = writeChanged(graph, layer.id, textAutoResizeChanges(graph, layer, written))
+  return Object.keys(remeasured).length > 0
+}
+
 function placesOwnLayers(layer: SceneNode): boolean {
   return layer.childIds.length > 0 && !FITTED_CONTAINER_TYPES.has(layer.type)
 }
 
-const SIDES = ['width', 'height'] as const
 const FLIP_OF_SIDE = { width: 'flipX', height: 'flipY' } as const
 
-function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial<SceneNode> {
-  const isBound = (axis: 'width' | 'height') => axis in layer.boundVariables
-  if (!keepsBoundSize(layer)) {
+function keepingFixedSides(
+  layer: SceneNode,
+  change: Partial<SceneNode>,
+  fixedSides: Side[]
+): Partial<SceneNode> {
+  if (fixedSides.length === 0) {
     return change
   }
-  const width = isBound('width') ? layer.width : (change.width ?? layer.width)
-  const height = isBound('height') ? layer.height : (change.height ?? layer.height)
-  const freeFlips = SIDES.filter((side) => !isBound(side)).map((side) => FLIP_OF_SIDE[side])
+  const sizeOf = (side: Side) =>
+    fixedSides.includes(side) ? layer[side] : (change[side] ?? layer[side])
+  const width = sizeOf('width')
+  const height = sizeOf('height')
+  const freeFlips = SIZE_FIELDS.filter((side) => !fixedSides.includes(side)).map(
+    (side) => FLIP_OF_SIDE[side]
+  )
   return {
     ...pick(change, ['x', 'y', ...freeFlips]),
     width,
     height,
     ...resizedGeometryChanges(layer, layer, width, height)
   }
-}
-
-function writeChanged(
-  graph: SceneGraph,
-  layer: SceneNode,
-  change: Partial<SceneNode>
-): Partial<SceneNode> {
-  const changed = omitBy(change, (value, key) => Object.is(layer[key], value))
-  if (Object.keys(changed).length > 0) {
-    graph.updateNode(layer.id, changed)
-  }
-  return changed
 }
 
 function resizedWithArea(before: Size, after: Size): boolean {
