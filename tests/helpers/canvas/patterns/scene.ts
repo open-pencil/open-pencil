@@ -96,3 +96,36 @@ export function createPatternFillScene(graph: SceneGraph, pageId: string): void 
     })
   }
 }
+
+export function createGriddedPatternExportScene(graph: SceneGraph, pageId: string) {
+  function createTarget(x: number, withGrid: boolean) {
+    const source = addSourceBuiltFromChildren(graph, pageId)
+    if (withGrid) {
+      graph.updateNode(source, {
+        layoutGrids: [
+          { pattern: 'GRID', sectionSize: 4, color: { r: 1, g: 0, b: 0, a: 1 }, visible: true }
+        ]
+      })
+    }
+    return graph.createNode('RECTANGLE', pageId, {
+      name: withGrid ? 'Grid pattern' : 'Control pattern',
+      x,
+      y: 40,
+      width: TARGET,
+      height: TARGET,
+      fills: [solid({ r: 1, g: 1, b: 1, a: 1 }), patternOf(source)],
+      effects: [
+        {
+          type: 'LAYER_BLUR',
+          color: BLACK,
+          offset: { x: 0, y: 0 },
+          radius: 1,
+          spread: 0,
+          visible: true
+        }
+      ]
+    }).id
+  }
+
+  return { target: createTarget(40, true), control: createTarget(200, false) }
+}
