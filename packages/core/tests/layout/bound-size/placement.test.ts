@@ -413,19 +413,26 @@ describe('the layers of a layer a variable resizes', () => {
       expect(boxOf(label)).toEqual([10, 10, 60, 45])
     })
 
-    test('stretches a layer whose width is bound to a variable the document lacks', () => {
-      const { graph, box, setMode } = sizedFrame([200, 100])
-      const bar = graph.createNode('RECTANGLE', box.id, {
-        x: 10,
-        width: 180,
-        height: 20,
-        horizontalConstraint: 'STRETCH',
-        boundVariables: { width: 'VariableID:missing' }
+    test('stretches a layer whose width binding resolves to no number', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([200, 100])
+      const aliasToMissing = graph.createVariable('Gone', 'FLOAT', tokens.id, {
+        aliasId: 'VariableID:missing'
       })
+      const colour = graph.createVariable('Ink', 'COLOR', tokens.id, { r: 0, g: 0, b: 0, a: 1 })
+      const label = graph.createVariable('Label', 'STRING', tokens.id, 'wide')
+      const bar = (variableId: string) =>
+        graph.createNode('RECTANGLE', box.id, {
+          x: 10,
+          width: 180,
+          height: 20,
+          horizontalConstraint: 'STRETCH',
+          boundVariables: { width: variableId }
+        })
+      const bars = ['VariableID:missing', aliasToMissing.id, colour.id, label.id].map(bar)
 
       setMode('small')
 
-      expect(boxOf(bar)).toEqual([10, 0, 80, 20])
+      expect(bars.map(boxOf)).toEqual(bars.map(() => [10, 0, 80, 20]))
     })
   })
 })

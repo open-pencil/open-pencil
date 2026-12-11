@@ -158,7 +158,8 @@ type Side = (typeof SIZE_FIELDS)[number]
 function sidesBindingsFix(graph: SceneGraph, pass: BindingPass, layer: SceneNode): Side[] {
   const written = pass.updates.get(layer.id) ?? {}
   const bound = (side: Side) =>
-    side in layer.boundVariables && graph.variables.has(layer.boundVariables[side])
+    side in layer.boundVariables &&
+    graph.resolveNumberVariableForNode(layer.id, layer.boundVariables[side]) !== undefined
   return SIZE_FIELDS.filter((side) => bound(side) || side in written)
 }
 
