@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
 
@@ -22,6 +22,12 @@ const questionSchema = v.pipe(
 
 type Question = v.InferOutput<typeof questionSchema>
 
+const openDesktops: { dispose: () => void }[] = []
+
+afterEach(() => {
+  for (const app of openDesktops.splice(0)) app.dispose()
+})
+
 /** A consent over a pair of streams, standing in for the desktop app on the other end. */
 function desktop() {
   const input = new PassThrough()
@@ -41,7 +47,7 @@ function desktop() {
     })
     return question(index)
   }
-  return {
+  const app = {
     consent,
     question,
     /** Every question the server wrote so far. */
@@ -54,8 +60,15 @@ function desktop() {
     },
     close() {
       input.end()
+    },
+    /** Ends both streams, which the test that opened them is to do. */
+    dispose() {
+      input.destroy()
+      output.destroy()
     }
   }
+  openDesktops.push(app)
+  return app
 }
 
 /** Lets stream and readline callbacks that are already queued run. */

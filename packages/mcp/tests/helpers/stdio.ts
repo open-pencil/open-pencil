@@ -1,4 +1,5 @@
 import { DEADLINE_MS, sleep } from '@open-pencil/std/timing'
+import { repoPath } from '@open-pencil/test-support/paths'
 
 /**
  * An MCP client talking to the stdio bridge (`packages/mcp/src/stdio.ts`) in a child process, once
@@ -29,7 +30,7 @@ export async function createStdioClient(socketPath: string, authToken: string | 
   }
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: ['packages/mcp/src/stdio.ts'],
+    args: [repoPath('packages/mcp/src/stdio.ts')],
     env,
     stderr: 'pipe'
   })
