@@ -1,0 +1,1 @@
+- Layout grids stay out of exports, thumbnails and Play. Use Shift+G to hide grids and ruler guides together in the editor. New pages keep their ruler guides when you save and reopen a `.fig` file (#2886).
