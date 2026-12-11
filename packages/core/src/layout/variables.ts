@@ -198,6 +198,9 @@ function placesOwnLayers(layer: SceneNode): boolean {
   return layer.childIds.length > 0 && !FITTED_CONTAINER_TYPES.has(layer.type)
 }
 
+const SIDES = ['width', 'height'] as const
+const FLIP_OF_SIDE = { width: 'flipX', height: 'flipY' } as const
+
 function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial<SceneNode> {
   const isBound = (axis: 'width' | 'height') => axis in layer.boundVariables
   if (!keepsBoundSize(layer)) {
@@ -205,10 +208,9 @@ function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial
   }
   const width = isBound('width') ? layer.width : (change.width ?? layer.width)
   const height = isBound('height') ? layer.height : (change.height ?? layer.height)
+  const freeFlips = SIDES.filter((side) => !isBound(side)).map((side) => FLIP_OF_SIDE[side])
   return {
-    ...pick(change, ['x', 'y']),
-    ...(isBound('width') ? {} : pick(change, ['flipX'])),
-    ...(isBound('height') ? {} : pick(change, ['flipY'])),
+    ...pick(change, ['x', 'y', ...freeFlips]),
     width,
     height,
     ...resizedGeometryChanges(layer, layer, width, height)
