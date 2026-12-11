@@ -44,7 +44,7 @@ describe('publishing our agents to a room', () => {
     } finally {
       stop()
       awareness.destroy()
-      store.preparationController.dispose()
+      store.dispose()
     }
   })
 })

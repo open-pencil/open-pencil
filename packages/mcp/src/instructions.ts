@@ -15,5 +15,5 @@ export const MCP_SERVER_INSTRUCTIONS = [
   DESIGN_TOOLS_INSTRUCTIONS,
   "A call that names no document works on the one this session last worked on (at first, the active one), or an app chat's own document.",
   'Tools that work on a document take document_id and page_id from list_documents: page_id alone picks a page of that document, and a page in another document needs both.',
-  'Every tool also takes agent_name: when you were given a name to work under, pass it with every call, so your work shows under that name in the editor.'
+  'Every tool also takes agent_name: when you were given a name to work under, pass it with every call, so your work shows under that name in the editor. Through call_mcp_tool, put it inside arguments.'
 ].join(' ')
