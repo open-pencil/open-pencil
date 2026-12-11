@@ -3,6 +3,7 @@ import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import { patternSourceIds } from '@open-pencil/scene-graph/paints'
 
+import { dithers } from '#core/canvas/dither/render'
 import { hasImageAdjustments } from '#core/canvas/images/adjustments'
 import { noteSamplingDetail, recordSamplingDetail } from '#core/canvas/images/sampling'
 import { isRecordingPatternTile } from '#core/canvas/patterns/tiles'
@@ -66,7 +67,12 @@ export function drawShapeThroughNodePicture(
   }
   const slots = r.nodePictures.get(node.id)
   const cached = slots?.at(r.images.detailScale)
-  if (cached && cached.fontGeneration === r.fontGeneration) {
+  const dithered = dithers(r)
+  if (cached?.dithered && !dithered) {
+    draw(canvas)
+    return
+  }
+  if (cached && cached.fontGeneration === r.fontGeneration && cached.dithered === dithered) {
     noteSamplingDetail(r, cached.samplingDetail)
     canvas.drawPicture(cached.picture)
     return
@@ -87,6 +93,7 @@ export function drawShapeThroughNodePicture(
   samplingSlotsFor(r.nodePictures, node.id).put({
     picture,
     fontGeneration: r.fontGeneration,
+    dithered,
     samplingDetail: detail
   })
   canvas.drawPicture(picture)
