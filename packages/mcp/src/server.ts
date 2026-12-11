@@ -24,7 +24,7 @@ import type { RPCJSONObject } from '#mcp/json'
 import { canonicalRoots, normalizedRoots, type MCPRoots } from '#mcp/root'
 import { registerFileRoutes } from '#mcp/server/files'
 import type { ServerOptions } from '#mcp/server/options'
-import { createMCPSessionManager, sessionOpener } from '#mcp/server/sessions'
+import { createMCPSessionManager, sessionOpener, startsSession } from '#mcp/server/sessions'
 import { mcpClientToken } from '#mcp/tool/client-token'
 import { createToolDescriptors } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
@@ -204,7 +204,8 @@ function createHonoApp(options: {
     }
     const transport = await mcpSessions.resolveTransport(
       undefined,
-      sessionOpener((name) => c.req.header(name))
+      sessionOpener((name) => c.req.header(name)),
+      await startsSession(c.req.raw)
     )
     if ('error' in transport) {
       if (transport.error === 'closed') {
@@ -332,16 +333,18 @@ async function buildServerContext(options: ServerOptions) {
         onToolSettled,
         pathConsent: options.pathConsent
       }),
-    onSessionOpened: ({ id, kind, chat }) => {
-      sendToBrowser({ command: 'agent_session_opened', args: { session: id, kind, chat } }).catch(
-        () => undefined
-      )
+    onSessionOpened: ({ id, kind, chat }, resumes) => {
+      sendToBrowser({
+        command: 'agent_session_opened',
+        args: { session: id, kind, chat, resumes }
+      }).catch(() => undefined)
     },
-    onSessionClosed: (sessionId) => {
+    onSessionClosed: (sessionId, evicted) => {
       // Best-effort: the app may be gone already, and then it shows no agents anyway.
-      sendToBrowser({ command: 'agent_session_closed', args: { session: sessionId } }).catch(
-        () => undefined
-      )
+      sendToBrowser({
+        command: 'agent_session_closed',
+        args: { session: sessionId, evicted }
+      }).catch(() => undefined)
     }
   })
   const browserRPC = createBrowserRPCBridge({

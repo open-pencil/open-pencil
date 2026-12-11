@@ -2,7 +2,12 @@ import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:tes
 
 import { McpServer } from '@modelcontextprotocol/server'
 
-import { createMCPSessionManager, type MCPTransport } from '#mcp/server/sessions'
+import {
+  createMCPSessionManager,
+  sessionOpener,
+  startsSession,
+  type MCPTransport
+} from '#mcp/server/sessions'
 import { registerTools } from '#mcp/tool/registration'
 
 const managers: ReturnType<typeof createMCPSessionManager>[] = []
@@ -206,6 +211,63 @@ describe('MCP session lifecycle', () => {
     } finally {
       setSystemTime()
     }
+  })
+
+  test("a request that starts no session takes no other session's place", async () => {
+    const instance = manager()
+    const sessions = await Promise.all(Array.from({ length: 10 }, () => initialized(instance)))
+    expect(await instance.resolveTransport(undefined, { kind: 'mcp' }, false)).toEqual({
+      error: 'too_many'
+    })
+    for (const { connection, id } of sessions) {
+      expect(instance.getExistingTransport(id)).toBe(connection)
+    }
+  })
+
+  test.each([
+    ['an initialize call', { jsonrpc: '2.0', id: 1, method: 'initialize' }, true],
+    ['a ping', { jsonrpc: '2.0', id: 1, method: 'ping' }, false],
+    ['a batch', [{ jsonrpc: '2.0', id: 1, method: 'initialize' }], false],
+    ['text that is not JSON', '{nope', false]
+  ])('tells whether %s starts a session', async (_name, body, expected) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body)
+    expect(
+      await startsSession(new Request('http://localhost/mcp', { method: 'POST', body: text }))
+    ).toBe(expected)
+  })
+
+  test('says which session a new one replaces, and only a session id', async () => {
+    const instance = manager()
+    const header = (value: string | undefined) => (name: string) =>
+      name === 'x-openpencil-resumes' ? value : undefined
+    const id = '123e4567-e89b-12d3-a456-426614174000'
+    expect(sessionOpener(header(id)).resumes).toBe(id)
+    expect(sessionOpener(header('../etc/passwd')).resumes).toBeUndefined()
+    expect(sessionOpener(header(undefined)).resumes).toBeUndefined()
+    await instance.clear()
+  })
+
+  test('tells the app a session ended to make room, and which it replaces', async () => {
+    const opened: [string, string | undefined][] = []
+    const closedBy: [string, boolean][] = []
+    const instance = manager({
+      onSessionOpened: (agent, resumes) => opened.push([agent.id, resumes]),
+      onSessionClosed: (id, evicted) => closedBy.push([id, evicted])
+    })
+    const first = await initialized(instance)
+    for (let i = 0; i < 9; i++) await initialized(instance)
+    const replacement = await instance.resolveTransport(undefined, {
+      kind: 'mcp',
+      resumes: first.id
+    })
+    if ('error' in replacement) throw new Error(replacement.error)
+    const response = await replacement.handleRequest(request(initialize))
+    const id = response.headers.get('mcp-session-id')
+    if (!id) throw new Error('Missing session id')
+    expect(closedBy).toEqual([[first.id, true]])
+    expect(opened.at(-1)).toEqual([id, first.id])
+    await instance.deleteSession(first.id)
+    expect(closedBy).toHaveLength(1)
   })
 
   test('a new session is refused while every session is at work', async () => {

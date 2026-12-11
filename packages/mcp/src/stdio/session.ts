@@ -8,6 +8,7 @@ import {
 } from '@modelcontextprotocol/server'
 import { createParser, type EventSourceMessage } from 'eventsource-parser'
 
+import { MCP_RESUMES_HEADER } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
 
 const MCP_ACCEPT = 'application/json, text/event-stream'
@@ -54,6 +55,8 @@ export function createMCPSession({
   // What opened the session, kept to open another once the server gives this one up.
   let mcpOpening: { message: JSONRPCMessage; restrictions: Record<string, string> } | undefined
   let mcpRecovery: Promise<void> | null = null
+  // The session the server gave up, which the one opened in its place stands for.
+  let mcpGivenUp: string | undefined
   let mcpEvents: ClientRequest | undefined
   let mcpEventsTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -73,8 +76,15 @@ export function createMCPSession({
     return new Error(`MCP server returned HTTP ${status}; reconnect the stdio client`)
   }
 
-  async function openMCP(message: JSONRPCMessage, restrictions: Record<string, string>) {
-    const response = await postMCP(message, restrictions)
+  async function openMCP(
+    message: JSONRPCMessage,
+    restrictions: Record<string, string>,
+    resumes?: string
+  ) {
+    const response = await postMCP(
+      message,
+      resumes ? { ...restrictions, [MCP_RESUMES_HEADER]: resumes } : restrictions
+    )
     if (response.status >= 400) throw mcpFailure(response.status)
     if (closed) {
       // The client left while the server answered: nothing else would give this session back.
@@ -97,8 +107,9 @@ export function createMCPSession({
     const opening = mcpOpening
     if (!opening) return Promise.reject(new Error('MCP session not initialized'))
     mcpRecovery = (async () => {
-      const { sessionId } = await openMCP(opening.message, opening.restrictions)
+      const { sessionId } = await openMCP(opening.message, opening.restrictions, mcpGivenUp)
       if (!sessionId) throw new Error('MCP session not initialized')
+      mcpGivenUp = undefined
       await postMCP(
         { jsonrpc: '2.0', method: 'notifications/initialized' },
         { 'mcp-session-id': sessionId }
@@ -116,7 +127,10 @@ export function createMCPSession({
     const response = await postMCP(message, { 'mcp-session-id': session })
     if (response.status === SESSION_NOT_FOUND && mayRecover) {
       // Another request may have replaced the session already.
-      if (mcpSession === session) mcpSession = undefined
+      if (mcpSession === session) {
+        mcpSession = undefined
+        mcpGivenUp = session
+      }
       return sendMCP(message, false)
     }
     if (response.status >= 400) throw mcpFailure(response.status)

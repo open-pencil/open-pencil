@@ -1044,7 +1044,8 @@ describe('MCP sessions as agents', () => {
       const closed = () => browser.requests.find((item) => item.command === 'agent_session_closed')
       // The notice reaches the app over its socket after the DELETE is answered.
       for (let attempt = 0; attempt < 50 && !closed(); attempt++) await Bun.sleep(10)
-      expect(closed()?.args).toEqual({ session: agent.session })
+      // A client that ends its own session leaves for good: nothing is kept for a successor.
+      expect(closed()?.args).toEqual({ session: agent.session, evicted: false })
     })
   })
 

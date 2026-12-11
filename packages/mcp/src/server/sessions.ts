@@ -10,9 +10,11 @@ import { withTimeout } from 'es-toolkit/promise'
 import {
   MCP_AGENT_HEADER,
   MCP_DEFERS_TOOLS_HEADER,
-  MCP_CHAT_HEADER
+  MCP_CHAT_HEADER,
+  MCP_RESUMES_HEADER
 } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
+import { isRecord } from '@open-pencil/std/records'
 import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { MCP_SERVER_INSTRUCTIONS } from '#mcp/instructions'
@@ -33,10 +35,14 @@ type MCPSession = {
   activeRequests: number
   initialized: boolean
   agent: MCPAgentSession
+  /** The session this one replaces, as the client asked. */
+  resumes?: string
 }
 
 /** Who opens a session, as its first request's headers say. */
 export type MCPSessionOpener = Omit<MCPAgentSession, 'id'> & {
+  /** The session of the same client the server gave up, from `x-openpencil-resumes`. */
+  resumes?: string
   restrictions?: {
     selection: boolean
     disableEval: boolean
@@ -54,9 +60,12 @@ type MCPSessionManagerOptions = {
     restrictions?: MCPSessionOpener['restrictions']
   ) => void | Promise<void>
   /** Told when a client's initialize succeeds, so an app chat knows its agent reached the tools. */
-  onSessionOpened?: (session: MCPAgentSession) => void
-  /** Told when a session ends, so the app stops showing its agent. */
-  onSessionClosed?: (sessionId: string) => void
+  onSessionOpened?: (session: MCPAgentSession, resumes?: string) => void
+  /**
+   * Told when a session ends, so the app stops showing its agent. `evicted` says the server
+   * ended it to make room, and its client opens another and carries on.
+   */
+  onSessionClosed?: (sessionId: string, evicted: boolean) => void
   /** Idle lifetime in ms; 0 disables expiration. Defaults to 15 minutes. */
   sessionIdleTimeoutMs?: number
 }
@@ -71,6 +80,8 @@ type MCPSessionManagerOptions = {
 const MAX_MCP_SESSIONS = 10
 /** App chat ids are random hex; anything else is ignored rather than forwarded. */
 const CHAT_ID = /^[0-9a-f]{16,64}$/
+/** A session id, as `randomUUID` writes it. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** The opener a session's first request names through the app's agent, chat, and tool headers. */
 export function sessionOpener(header: (name: string) => string | undefined): MCPSessionOpener {
@@ -81,6 +92,8 @@ export function sessionOpener(header: (name: string) => string | undefined): MCP
   const chat = header(MCP_CHAT_HEADER)
   if (chat && CHAT_ID.test(chat)) opener.chat = chat
   if (header(MCP_DEFERS_TOOLS_HEADER) === '1') opener.defersTools = true
+  const resumes = header(MCP_RESUMES_HEADER)
+  if (resumes && SESSION_ID.test(resumes)) opener.resumes = resumes
   if (header('x-openpencil-stdio') === '1') {
     const root = header('x-openpencil-root')
     opener.restrictions = {
@@ -135,9 +148,9 @@ export function createMCPSessionManager({
   const sessions = new Map<string, MCPSession>()
   const closing = new Map<string, Promise<void>>()
 
-  function scheduleClose(session: MCPSession, id: string): Promise<void> {
+  function scheduleClose(session: MCPSession, id: string, evicted = false): Promise<void> {
     try {
-      if (session.initialized) onSessionClosed?.(id)
+      if (session.initialized) onSessionClosed?.(id, evicted)
     } catch (e) {
       // Application notification must not prevent resource cleanup.
       process.stderr.write(`  MCP session: close notification warning (${errorMessage(e)})\n`)
@@ -147,9 +160,9 @@ export function createMCPSessionManager({
     return task
   }
 
-  function notifyOpened(agent: MCPAgentSession) {
+  function notifyOpened(agent: MCPAgentSession, resumes?: string) {
     try {
-      onSessionOpened?.(agent)
+      onSessionOpened?.(agent, resumes)
     } catch (e) {
       // Application notification must not fail the client's initialize.
       process.stderr.write(`  MCP session: open notification warning (${errorMessage(e)})\n`)
@@ -195,7 +208,7 @@ export function createMCPSessionManager({
         { name: 'open-pencil', version: serverVersion },
         { instructions: MCP_SERVER_INSTRUCTIONS }
       )
-      const { restrictions, ...agentDetails } = opener
+      const { restrictions, resumes, ...agentDetails } = opener
       const agent: MCPAgentSession = { id, ...agentDetails }
 
       const transport = new WebStandardStreamableHTTPServerTransport({
@@ -228,6 +241,7 @@ export function createMCPSessionManager({
         activeRequests: 0,
         initialized: false,
         agent,
+        resumes,
         transport: {
           close: () => transport.close(),
           handleRequest: (request) => handleSessionRequest(id, session, request)
@@ -269,7 +283,7 @@ export function createMCPSessionManager({
       if (!session.initialized) {
         session.initialized = await isInitializeResult(response, id)
         if (!session.initialized) await deleteSession(id)
-        else notifyOpened(session.agent)
+        else notifyOpened(session.agent, session.resumes)
       }
       return response
     } catch (error) {
@@ -283,7 +297,8 @@ export function createMCPSessionManager({
 
   function resolveTransport(
     sessionId: string | undefined,
-    opener: MCPSessionOpener = { kind: 'mcp' }
+    opener: MCPSessionOpener = { kind: 'mcp' },
+    mayEvict = true
   ): Promise<MCPTransport | { error: 'too_many' | 'closed' }> {
     if (closed) return Promise.resolve({ error: 'closed' })
     cleanupExpired()
@@ -302,10 +317,11 @@ export function createMCPSessionManager({
       }
     }
     if (sessions.size + creating.size + closing.size >= MAX_MCP_SESSIONS) {
-      const evicted = evictLongestIdle()
+      // Only a request that starts a session may take another's place: a stray one must not.
+      const evicted = mayEvict ? evictLongestIdle() : null
       if (!evicted) return Promise.resolve({ error: 'too_many' })
       // The slot is free once the evicted session has closed; another opener may take it first.
-      return evicted.then(() => resolveTransport(sessionId, opener))
+      return evicted.then(() => resolveTransport(sessionId, opener, mayEvict))
     }
     return createSession(sessionId ?? randomUUID(), opener).catch((e) => {
       // If the manager was closed during session creation, return the structured
@@ -328,7 +344,7 @@ export function createMCPSessionManager({
     }
     if (!oldest) return null
     sessions.delete(oldest.id)
-    return scheduleClose(oldest.session, oldest.id)
+    return scheduleClose(oldest.session, oldest.id, true)
   }
 
   /**
@@ -377,4 +393,13 @@ export function createMCPSessionManager({
   }
 
   return { clear, deleteSession, getExistingTransport, notifyToolsChanged, resolveTransport }
+}
+
+/** Whether `request` is an `initialize` call, the only kind that may take another session's place. */
+export async function startsSession(request: Request): Promise<boolean> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => undefined)
+  return isRecord(body) && body.method === 'initialize'
 }

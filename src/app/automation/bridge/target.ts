@@ -197,6 +197,32 @@ export function rememberSessionDocument(
   sessionDocuments.set(session, { id: target.documentId, name: target.documentName })
 }
 
-export function forgetSessionDocument(session: string): void {
+/**
+ * Ends the document of session `session`. With `evicted`, the server ended the session to make
+ * room and its client opens another by itself, so the document is set aside for that one.
+ */
+export function forgetSessionDocument(session: string, evicted = false): void {
+  const document = sessionDocuments.get(session)
   sessionDocuments.delete(session)
+  if (!evicted || !document) return
+  parkedDocuments.set(session, document)
+  const oldest = parkedDocuments.keys().next()
+  if (parkedDocuments.size > PARKED_DOCUMENTS_MAX && !oldest.done) {
+    parkedDocuments.delete(oldest.value)
+  }
+}
+
+/** How many documents of sessions the server ended to make room are kept for their clients. */
+const PARKED_DOCUMENTS_MAX = 32
+
+const parkedDocuments = new Map<string, { id: string; name: string }>()
+
+/** `agent_session_opened`'s session takes the document parked for the session it `resumes`. */
+export function resumeSessionDocument(args: unknown): void {
+  if (!isRecord(args) || typeof args.session !== 'string') return
+  if (typeof args.resumes !== 'string') return
+  const document = parkedDocuments.get(args.resumes)
+  if (!document) return
+  parkedDocuments.delete(args.resumes)
+  sessionDocuments.set(args.session, document)
 }

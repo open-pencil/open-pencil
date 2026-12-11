@@ -9,7 +9,12 @@ import { createDeferred } from '@open-pencil/std/async'
 import { createMCPSession } from '#mcp/stdio/session'
 
 type Reply = { status: number; data?: unknown; sessionId?: string }
-type Call = { method: string; session: string | undefined; body: unknown }
+type Call = {
+  method: string
+  session: string | undefined
+  body: unknown
+  resumes: string | undefined
+}
 
 const INITIALIZE: JSONRPCMessage = {
   jsonrpc: '2.0',
@@ -34,7 +39,12 @@ function scripted(replies: (Reply | Promise<Reply>)[], refreshAuth = async () =>
   const calls: Call[] = []
   const session = createMCPSession({
     httpRequest: async (method, _path, body, headers) => {
-      calls.push({ method, session: headers?.['mcp-session-id'], body })
+      calls.push({
+        method,
+        session: headers?.['mcp-session-id'],
+        body,
+        resumes: headers?.['x-openpencil-resumes']
+      })
       const reply = await replies.shift()
       if (!reply) throw new Error(`No reply queued for ${method}`)
       return { data: null, ...reply }
@@ -85,6 +95,23 @@ describe('stdio MCP session', () => {
     expect(await session.forward(LIST, {})).toEqual(RESULT)
     expect(calls.at(-1)?.session).toBe('two')
     expect(calls.at(-2)?.body).toMatchObject({ method: 'notifications/initialized' })
+  })
+
+  test('says which session it replaces, once, when the server gave one up', async () => {
+    const { session, calls } = scripted([
+      opened('one'),
+      { status: 404 },
+      opened('two'),
+      { status: 202 },
+      { status: 200, data: RESULT },
+      { status: 200, data: RESULT }
+    ])
+    await session.forward(INITIALIZE, {})
+    expect(calls[0]?.resumes).toBeUndefined()
+    await session.forward(LIST, {})
+    expect(calls[2]).toMatchObject({ session: undefined, resumes: 'one' })
+    await session.forward(LIST, {})
+    expect(calls.filter((call) => call.resumes)).toHaveLength(1)
   })
 
   test('gives back a session that opens after the client left', async () => {

@@ -19,6 +19,7 @@ import { createFileHandlers, type AutomationFiles } from '@/app/automation/bridg
 import { handleSelection } from '@/app/automation/bridge/selection-handler'
 import {
   forgetSessionDocument,
+  resumeSessionDocument,
   listAutomationDocuments,
   prepareAutomationTarget,
   rememberSessionDocument,
@@ -88,6 +89,7 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     if (command === 'list_recent_documents') return handleListRecentFiles()
     if (command === 'agent_session_opened') {
       agentSessionOpened(args)
+      resumeSessionDocument(args)
       return { ok: true, result: null }
     }
     if (command === 'agent_session_closed') {
@@ -95,7 +97,7 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
       if (typeof session === 'string') {
         // Only the server's word ends the session's document: a dropped connection may come
         // back with the same session, which must keep working where it did.
-        forgetSessionDocument(session)
+        forgetSessionDocument(session, isRecord(args) && args.evicted === true)
         endAgentSession(session)
       }
       return { ok: true, result: null }
