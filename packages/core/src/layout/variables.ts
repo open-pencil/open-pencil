@@ -1,4 +1,4 @@
-import { omit, omitBy, pick } from 'es-toolkit'
+import { omitBy, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
@@ -63,7 +63,10 @@ function placeLayersOfResized(
   const depth = depthOf(graph)
   const levels: Map<string, Size>[] = []
   const placeLater = (id: string, before: Size) => {
-    const level = (levels[depth(id)] ??= new Map())
+    while (levels.length <= depth(id)) {
+      levels.push(new Map())
+    }
+    const level = levels[depth(id)]
     if (!level.has(id)) {
       level.set(id, before)
     }
@@ -75,8 +78,8 @@ function placeLayersOfResized(
       placeLater(id, before)
     }
   }
-  for (let level = 0; level < levels.length; level++) {
-    for (const [id, before] of levels[level] ?? []) {
+  for (const level of levels) {
+    for (const [id, before] of level) {
       placeOwnLayers(graph, id, before, placeLater)
     }
   }
@@ -138,18 +141,20 @@ function placesOwnLayers(layer: SceneNode): boolean {
   return layer.childIds.length > 0 && !FITTED_CONTAINER_TYPES.has(layer.type)
 }
 
-const SIZE_AXES = ['width', 'height'] as const
-
 /** A placement that keeps each side a binding sizes, with paths fitted to the box it ends with. */
 function keepingBoundSize(layer: SceneNode, change: Partial<SceneNode>): Partial<SceneNode> {
-  const boundAxes = SIZE_AXES.filter((axis) => layer.boundVariables[axis] !== undefined)
-  if (boundAxes.length === 0) {
+  const isBound = (axis: 'width' | 'height') => axis in layer.boundVariables
+  if (!isBound('width') && !isBound('height')) {
     return change
   }
-  const box = omit(pick(change, ['x', 'y', 'width', 'height']), boundAxes)
-  const width = box.width ?? layer.width
-  const height = box.height ?? layer.height
-  return { ...box, ...resizedGeometryChanges(layer, layer, width, height) }
+  const width = isBound('width') ? layer.width : (change.width ?? layer.width)
+  const height = isBound('height') ? layer.height : (change.height ?? layer.height)
+  return {
+    ...pick(change, ['x', 'y']),
+    width,
+    height,
+    ...resizedGeometryChanges(layer, layer, width, height)
+  }
 }
 
 function writeChanged(graph: SceneGraph, layer: SceneNode, change: Partial<SceneNode>): void {
