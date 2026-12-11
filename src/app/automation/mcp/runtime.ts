@@ -8,6 +8,7 @@ import { isTauri } from '@/app/tauri/env'
 
 import { mcpFailure, type MCPFailure } from './failure'
 import { automationWebSocketURL, getAutomationHealthFailure, type AutomationHealth } from './health'
+import { hostAutomation } from './host'
 import { setMCPToolDescriptors } from './preferences'
 import {
   type AutomationServerHandle,
@@ -212,9 +213,9 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
   }
 }
 
-/** The local server runs with the desktop app, and in development with the dev server. */
+/** The local server can run with the desktop app, dev server, or the page's local host. */
 export function localMCPAvailable(): boolean {
-  return import.meta.env.DEV || isTauri()
+  return import.meta.env.DEV || isTauri() || hostAutomation() !== null
 }
 
 const appMCPRuntime = createMCPRuntimeService({

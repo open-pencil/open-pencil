@@ -4,6 +4,8 @@ import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { automationWebSocketURL, getAutomationHealthFailure } from '@/app/automation/mcp/health'
+import { hostAutomation } from '@/app/automation/mcp/host'
+import { localMCPAvailable } from '@/app/automation/mcp/runtime'
 import {
   getAutomationAuthToken,
   getAutomationStartupFailure,
@@ -117,6 +119,69 @@ describe('MCP health probe diagnostics', () => {
     )
     await expect(readAutomationHealth()).resolves.toMatchObject({ status: 'ok' })
     expect(getAutomationHealthFailure()).toBeNull()
+  })
+})
+
+describe('Host-provided MCP server', () => {
+  const editorOrigin = 'http://127.0.0.1:4173'
+  const httpURL = 'http://127.0.0.1:7611/'
+  const authToken = 'host-token-for-testing'
+
+  function serveEditor(origin: string, host: unknown) {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { location: { origin }, __OPENPENCIL_HOST_AUTOMATION__: host }
+    })
+  }
+
+  test('uses the host server and its token without starting a managed server', async () => {
+    serveEditor(editorOrigin, { httpURL, authToken })
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => healthyResponse())
+
+    const handle = await spawnMCPIfNeeded()
+    expect(localMCPAvailable()).toBe(true)
+    expect(handle).toMatchObject({ authToken, managed: false })
+    expect(getMCPServerURL()).toBe('http://127.0.0.1:7611/mcp')
+    expect(automationWebSocketURL()).toBe('ws://127.0.0.1:7611')
+    expect(await getAutomationAuthToken()).toBe(authToken)
+    await expect(readAutomationHealth()).resolves.toMatchObject({ status: 'ok' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://127.0.0.1:7611/health')
+    expect(bearer(fetchMock.mock.calls[0]?.[1])).toBe(`Bearer ${authToken}`)
+    await handle?.disconnect()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('accepts an IPv6 loopback server with auth explicitly disabled', async () => {
+    serveEditor(editorOrigin, { httpURL: 'http://[::1]:7611/', authToken: null })
+
+    expect(await spawnMCPIfNeeded()).toMatchObject({ authToken: null, managed: false })
+    expect(await getAutomationAuthToken()).toBeNull()
+    expect(getMCPServerURL()).toBe('http://[::1]:7611/mcp')
+  })
+
+  test.each([
+    'https://127.0.0.1:7611',
+    'http://example.com:7611',
+    'http://localhost:7611/health',
+    'http://localhost:7611/?query=yes',
+    'http://localhost:7611/#fragment',
+    'http://user@localhost:7611'
+  ])('ignores %s as a host server origin', (invalidURL) => {
+    serveEditor(editorOrigin, { httpURL: invalidURL, authToken })
+    expect(hostAutomation()).toBeNull()
+  })
+
+  test('requires explicit configuration from a local editor page', () => {
+    serveEditor('https://example.com', { httpURL, authToken })
+    expect(hostAutomation()).toBeNull()
+    serveEditor(editorOrigin, undefined)
+    expect(hostAutomation()).toBeNull()
+    expect(localMCPAvailable()).toBe(false)
+    serveEditor(editorOrigin, { httpURL })
+    expect(hostAutomation()).toBeNull()
   })
 })
 

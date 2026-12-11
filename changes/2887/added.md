@@ -1,0 +1,1 @@
+- Applications that serve the OpenPencil web editor on loopback can connect it to their own local MCP server.

@@ -26,5 +26,7 @@ declare global {
     mockWindowOpen?(url: string): void
     /** Defined by the desktop shell; read through `src/app/tauri/capabilities.ts`. */
     readonly __OPENPENCIL_DESKTOP_CAPABILITIES__?: unknown
+    /** Defined by the local editor host; read through `src/app/automation/mcp/host.ts`. */
+    readonly __OPENPENCIL_HOST_AUTOMATION__?: unknown
   }
 }
