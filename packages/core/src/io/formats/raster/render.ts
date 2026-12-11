@@ -34,6 +34,8 @@ export type ExportFormat = RasterExportFormat | 'SVG'
 
 interface NodeRasterOptions {
   scale: number
+  /** Cap both raster dimensions in pixels, shrinking the requested scale when needed. */
+  maxDimension?: number
   colorSpace?: ColorProfile
   /** Crop to the layers' boxes rather than to everything they draw, as Figma can for text. */
   useAbsoluteBounds?: boolean
@@ -317,7 +319,11 @@ function nodesRasterTarget(
   const contentH = bounds.maxY - bounds.minY
   if (contentW <= 0 || contentH <= 0) return null
 
-  const { width: pixelW, height: pixelH } = rasterSize(bounds, options.scale)
+  const limit = Math.floor(options.maxDimension ?? Infinity)
+  const scale = Math.min(options.scale, limit / Math.max(contentW, contentH))
+  const size = rasterSize(bounds, scale)
+  const pixelW = Math.min(size.width, limit)
+  const pixelH = Math.min(size.height, limit)
   if (pixelW <= 0 || pixelH <= 0) return null
 
   // Figma exports a layer by itself, without the page behind it, even when it blends. The graph
@@ -333,7 +339,7 @@ function nodesRasterTarget(
     height: pixelH,
     setup: (canvas) => {
       canvas.clear(ck.TRANSPARENT)
-      canvas.scale(options.scale, options.scale)
+      canvas.scale(scale, scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     },
     colorSpace: options.colorSpace,
