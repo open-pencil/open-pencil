@@ -40,16 +40,23 @@ test('Don’t Save closes the document', async ({ page }) => {
 
 test('cancelling the Save file picker keeps the dirty document open', async ({ page }) => {
   const picker = await page.evaluateHandle(() => {
-    const original = window.showSaveFilePicker
+    const originalPicker = window.showSaveFilePicker
+    const originalPrompt = window.prompt
     const state = {
       calls: 0,
+      prompts: 0,
       restore: () => {
-        window.showSaveFilePicker = original
+        window.showSaveFilePicker = originalPicker
+        window.prompt = originalPrompt
       }
     }
     window.showSaveFilePicker = async () => {
       state.calls++
       throw new DOMException('Cancelled', 'AbortError')
+    }
+    window.prompt = () => {
+      state.prompts++
+      return null
     }
     return state
   })
@@ -59,6 +66,7 @@ test('cancelling the Save file picker keeps the dirty document open', async ({ p
     await expect.poll(() => picker.evaluate((state) => state.calls)).toBe(1)
     await expect(page.getByRole('alertdialog')).not.toBeVisible()
     await expect(page.getByRole('img', { name: 'Unsaved changes' })).toBeVisible()
+    expect(await picker.evaluate((state) => state.prompts)).toBe(0)
   } finally {
     await picker.evaluate((handle) => handle.restore())
     await picker.dispose()

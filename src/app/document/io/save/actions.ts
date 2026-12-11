@@ -1,3 +1,4 @@
+import { isAbortError } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import { downloadBlob } from '@/app/document/io/browser'
@@ -126,8 +127,14 @@ export function createSaveActions({
       return wrote
     }
 
-    // The picker helper returns null when the browser has no File System Access API.
-    const handle = await chooseBrowserFigSaveHandle(state.documentKind)
+    // A missing picker falls back to downloading. Cancelling a picker ends the save.
+    let handle: FileSystemFileHandle | null
+    try {
+      handle = await chooseBrowserFigSaveHandle(state.documentKind)
+    } catch (error) {
+      if (isAbortError(error)) return false
+      throw error
+    }
     if (handle) {
       setStorageBinding(null)
       setDocumentKeeper(null)
