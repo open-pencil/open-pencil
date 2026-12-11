@@ -1,0 +1,1 @@
+- A translucent `.pen` color, such as `#00000066`, shows its alpha once in Selection colors, the text caret and PPTX export.
