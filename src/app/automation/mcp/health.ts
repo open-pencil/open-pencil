@@ -15,6 +15,7 @@ import {
   MCPStartupError,
   type MCPFailure
 } from './failure'
+import { hostAutomation } from './host'
 import { mcpPort } from './preferences'
 
 export interface AutomationHealth {
@@ -42,6 +43,8 @@ export const runningAutomationPort = ref<number | null>(null)
  * it may read (`discovery_for_sandbox` in `desktop/src/lib.rs`).
  */
 export function automationHTTPURL(): string {
+  const host = hostAutomation()
+  if (host) return host.httpURL
   if (import.meta.env.DEV) return __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__
   const configured = canRunHostProcesses() ? mcpPort.value : AUTOMATION_HTTP_PORT
   return `http://127.0.0.1:${runningAutomationPort.value ?? configured}`
