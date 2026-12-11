@@ -2,7 +2,7 @@
 # The Linux desktop release build's environment (build.yml): Ubuntu 22.04, whose glibc the .deb,
 # .rpm, and AppImage then run on, with the libraries the Tauri app links and the AppImage bundles,
 # and the pinned Rust toolchain, so a release downloads none of them.
-FROM ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
 
 ARG DEBIAN_FRONTEND=noninteractive
 # The channel rust-toolchain.toml pins; bun run check:dockerfiles fails when they differ.
