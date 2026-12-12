@@ -250,6 +250,60 @@ describe('lines of mixed sizes', () => {
   })
 })
 
+describe('truncation to the box height', () => {
+  // Measured in Figma desktop 126: Inter 16 lines step by 19 px, and a line is kept while the
+  // line boxes so far end at most a pixel past the box, less the cap-height trim rounded to a
+  // pixel (4 px here); paragraph spacing is not counted.
+  test.each([
+    [
+      'wrapped',
+      {},
+      [
+        [10, 1],
+        [36.5, 1],
+        [37, 2],
+        [55.75, 2],
+        [56, 3]
+      ]
+    ],
+    [
+      'cap-height trimmed',
+      { leadingTrim: 'CAP_HEIGHT' },
+      [
+        [32.75, 1],
+        [33, 2],
+        [51.5, 2],
+        [52, 3]
+      ]
+    ],
+    [
+      'spaced paragraphs',
+      { text: 'First para\nSecond para\nThird para', paragraphSpacing: 20 },
+      [
+        [36.5, 1],
+        [37, 2],
+        [50, 2],
+        [56, 3]
+      ]
+    ]
+  ] as const)('fits %s lines to the box height as Figma does', (_, props, cases) => {
+    for (const [height, lines] of cases) {
+      const layout = layOut({
+        text: 'Sphinx of black quartz, judge my vow and pack five jugs',
+        fontSize: 16,
+        width: 200,
+        textAutoResize: 'NONE',
+        textTruncation: 'ENDING',
+        ...props,
+        height
+      })
+      expect([height, layout.getLineMetrics().length]).toEqual([height, lines])
+      expect(layout.didExceedMaxLines()).toBe(lines < 3)
+      layout.delete()
+    }
+  })
+})
+
 /** Each line's baseline below the first. */
 function baselineSteps(layout: TextLayout): number[] {
   const [first, ...rest] = layout.getLineMetrics().map((line) => line.baseline)
