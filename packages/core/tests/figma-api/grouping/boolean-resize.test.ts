@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { measuredVectorSubtraction } from '#core-tests/helpers/vector-boolean'
 
-import type { Surface } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
@@ -20,17 +19,15 @@ type Operation = 'union' | 'subtract' | 'intersect' | 'exclude'
 type Constraints = [ConstraintType, ConstraintType]
 
 let renderer: SkiaRenderer
-let surface: Surface
 
 beforeAll(async () => {
   const ck = await getCanvasKit()
-  const made = ck.MakeSurface(64, 64)
-  if (!made) throw new Error('Could not create CanvasKit surface')
-  surface = made
+  const surface = ck.MakeSurface(64, 64)
+  if (!surface) throw new Error('Could not create CanvasKit surface')
   renderer = new SkiaRenderer(ck, surface)
 })
 
-afterAll(() => surface.delete())
+afterAll(() => renderer.destroy())
 
 const box = (node: Rect) =>
   [node.x, node.y, node.width, node.height].map((value) => Math.round(value * 1000) / 1000)
