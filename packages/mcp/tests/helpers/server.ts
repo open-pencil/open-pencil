@@ -368,11 +368,13 @@ export async function waitForHealthState(
 ): Promise<void> {
   for (;;) {
     const current = await readHealthState(port)
+    // `/health` answers for the whole server, so a match that arrives after the abort may belong
+    // to another app.
+    signal?.throwIfAborted()
     if (current === state) return
     if (current === 'unreachable') {
       throw new Error(`/health on port ${port} stopped answering while waiting for ${state}`)
     }
-    signal?.throwIfAborted()
   }
 }
 
