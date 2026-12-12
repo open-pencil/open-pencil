@@ -1,1 +1,1 @@
-Report ignored children in Design JSX instances and point callers to explicit slot insertion.
+Render layers written inside a Design JSX `<Instance>` into its slot, or into a slot named as a prop, and write them back on export, instead of dropping them.

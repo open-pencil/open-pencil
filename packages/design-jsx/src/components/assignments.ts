@@ -15,7 +15,7 @@ import { parseScriptInput } from '../schema'
 import { hasVariantValues, type ComponentLookup } from './properties'
 
 /** The one property with this name; a name several properties share is an error. */
-function namedDefinition(
+export function namedDefinition(
   definitions: readonly ComponentPropertyDefinition[],
   name: string
 ): ComponentPropertyDefinition | undefined {
@@ -149,7 +149,8 @@ export function assignNamedProperties(
       continue
     }
     const definition = namedDefinition(definitions, key)
-    if (!definition) continue
+    // A slot's content is layers, which the render puts in the slot (`instanceSlotFills`).
+    if (!definition || definition.type === 'SLOT') continue
     if (
       typeof value !== 'string' &&
       typeof value !== 'boolean' &&

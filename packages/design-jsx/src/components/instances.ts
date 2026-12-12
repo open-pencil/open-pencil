@@ -160,10 +160,6 @@ export async function renderInstanceNode(
     assignNamedProperties(graph, instance, props, lookup)
     assignComponentProperties(graph, instance, props.properties, lookup)
     if (props.exposed === true) exposeInstance(graph, instance)
-    if (tree.children.some((child) => typeof child !== 'string' || child.trim() !== ''))
-      context?.warnings.push(
-        'Children of <Instance> are ignored. To fill a slot, render into the slot layer with parent_id.'
-      )
     return instance
   } catch (error) {
     graph.deleteNode(instance.id)
