@@ -17,6 +17,19 @@ Use **Settings → Tool access** (select **Local MCP**) to search and toggle the
 
 Restart the MCP server, then reconnect stdio clients, to apply changes. For an externally managed server, restart its owning process. The list shows the tools the server offers, also while it is stopped; disabling a dedicated tool does not prevent an enabled script tool from performing the same operation. These switches are not a sandbox and do not configure remote MCP servers or WebMCP.
 
+## Host the web editor with a local MCP server
+
+A local application that serves the OpenPencil web build can connect the editor to an MCP server it runs. Start the server on loopback, scope it to the project's design folder, and add the editor's exact origin to the server's allowed origins. Set this configuration in the served HTML before the editor loads.
+
+```js
+window.__OPENPENCIL_HOST_AUTOMATION__ = {
+  httpURL: 'http://127.0.0.1:7611',
+  authToken: sessionToken
+}
+```
+
+Use a session-specific token that can register the editor and authorize its file requests. Keep it out of URLs, logs, and public pages. Both the editor and server must use HTTP loopback origins. The host owns the server's lifecycle and supplies a refreshed configuration on reload after changing the server or token.
+
 ## Share only the selection {#selection-scope}
 
 Turn on **Share only the selection** in **Settings → MCP → Local server** to let MCP clients read only the layers you select. Clients then get `get_selection`, `get_node`, `get_page_tree`, `describe`, and `export_image`, and no tools that edit, open files, list documents, or change settings. Every node a call names must be a selected layer or inside one; `describe` and `export_image` read the selection when given no IDs, and `get_page_tree` needs a `root_id` from the selection. `export_image` returns the image but cannot write it to a file. With nothing selected, calls fail and ask the user to select layers.

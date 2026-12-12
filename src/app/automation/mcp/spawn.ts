@@ -36,6 +36,7 @@ import {
   waitForHealth,
   type AutomationHealth
 } from './health'
+import { hostAutomation } from './host'
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
@@ -149,6 +150,12 @@ function rememberStartupError(error: unknown): null {
 export async function readAutomationHealth(
   authToken: string | null = runtimeAutomationAuthToken
 ): Promise<AutomationHealth | null> {
+  const host = hostAutomation()
+  if (host) {
+    const health = await probeAutomationHealth(host.authToken)
+    if (health) assertCompatibleMCPVersion(health)
+    return health
+  }
   return probeAutomationHealth(runtimeClientToken ?? authToken)
 }
 
@@ -172,6 +179,8 @@ async function readRunningServerToken(
 }
 
 export async function getAutomationAuthToken(): Promise<string | null> {
+  const host = hostAutomation()
+  if (host) return host.authToken
   if (runtimeAutomationAuthToken) return runtimeAutomationAuthToken
   const health = await readAutomationHealth()
   if (!health) {
@@ -437,6 +446,8 @@ export async function spawnMCPIfNeeded(
   timing: MCPStartupTiming = DEFAULT_STARTUP_TIMING
 ): Promise<AutomationServerHandle | null> {
   try {
+    const host = hostAutomation()
+    if (host) return { disconnect: noop, authToken: host.authToken, managed: false }
     return await startMCPIfNeeded(timing)
   } catch (error) {
     return rememberStartupError(error)
