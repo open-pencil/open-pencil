@@ -109,9 +109,13 @@ test('a mode that resizes a frame places its layers by their constraints, and un
   })
   const editor = createEditor({ graph })
 
-  editor.updateNodeWithUndo(frame.id, { variableModes: { [sizes.id]: small } }, 'Set mode')
-  expect([frame.width, corner.x, corner.y]).toEqual([50, 30, 30])
+  try {
+    editor.updateNodeWithUndo(frame.id, { variableModes: { [sizes.id]: small } }, 'Set mode')
+    expect([frame.width, corner.x, corner.y]).toEqual([50, 30, 30])
 
-  editor.undo.undo()
-  expect([frame.width, corner.x, corner.y]).toEqual([100, 80, 80])
+    editor.undo.undo()
+    expect([frame.width, corner.x, corner.y]).toEqual([100, 80, 80])
+  } finally {
+    editor.dispose()
+  }
 })
