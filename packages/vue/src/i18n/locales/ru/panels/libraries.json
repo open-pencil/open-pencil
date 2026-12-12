@@ -74,6 +74,21 @@
   "libraryFileNotPublished": "Этот файл ещё не опубликовал библиотеку",
   "libraryInBucket": "В этом бакете",
   "libraryInWorkspace": "В этом рабочем пространстве",
+  "libraryStatusOne": "Не удаётся прочитать {name}. Компоненты рисуются из копий в этом файле.",
+  "libraryStatusMany": {
+    "one": "Не удаётся прочитать {count} библиотеку. Компоненты рисуются из копий в этом файле.",
+    "few": "Не удаётся прочитать {count} библиотеки. Компоненты рисуются из копий в этом файле.",
+    "many": "Не удаётся прочитать {count} библиотек. Компоненты рисуются из копий в этом файле."
+  },
+  "libraryProblemAccess": "OpenPencil нужно ваше разрешение, чтобы прочитать {file}",
+  "libraryProblemMissing": "{file} не там, где его ожидает этот файл",
+  "libraryProblemUnplaced": "Этот файл не указывает, где находится библиотека",
+  "libraryProblemElsewhere": "Этот файл хранится там, откуда та библиотека недоступна",
+  "libraryProblemUnavailable": "Библиотека сейчас недоступна",
+  "allowLibraryAccess": "Разрешить доступ",
+  "locateLibrary": "Найти…",
+  "retryLibrary": "Повторить",
+  "libraryFileIsAnother": "Этот файл публикует другую библиотеку: {name}",
   "communityLibraries": "Сообщество",
   "communityLibrariesDescription": "Публикуются галереей OpenPencil Cloud для любого документа. Новые версии, которые публикует галерея, появляются как обновления.",
   "preferLibrary": "Предпочитать эту библиотеку"

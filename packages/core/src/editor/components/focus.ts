@@ -32,6 +32,11 @@ export function createComponentFocusActions(ctx: EditorContext) {
     if (!selectedNode?.componentId) return
     const main = ctx.graph.getMainComponent(selectedNode.id)
     if (!main) return
+    // A library's copy sits on a hidden page and can't be edited here: its own file edits it.
+    if (main.librarySource?.readOnly) {
+      ctx.emitEditorEvent('component:library-main-requested', main.id)
+      return
+    }
     await focusComponent(main.id, switchPage)
   }
 

@@ -36,7 +36,7 @@ import {
   type EnabledLibraryRevision
 } from '@/app/libraries/assets'
 import { LibraryRevisionCache } from '@/app/libraries/catalog/cache'
-import { DocumentLibraryCatalog } from '@/app/libraries/catalog/document'
+import { DocumentLibraryCatalog, type LibraryProblem } from '@/app/libraries/catalog/document'
 import { LibraryRevisions } from '@/app/libraries/catalog/revisions'
 import { LibraryPlaces } from '@/app/libraries/places'
 import { readLibraryPriority, writeLibraryPriority } from '@/app/libraries/preferences'
@@ -80,8 +80,11 @@ export class LibraryService implements ComponentCatalog {
   readonly #summaries = shallowRef<LibrarySummary[]>([])
   /** Which of the listed libraries come from the community gallery. */
   readonly #communityIds = shallowRef<ReadonlySet<string>>(new Set())
-  /** The libraries the shown document uses that could not be read when it was last listed. */
-  readonly #unreachable = shallowRef<ReadonlySet<string>>(new Set())
+  /** The libraries a document uses that could not be read when it was last listed, and why. */
+  readonly #unreachable = shallowRef<{
+    editor: EditorStore | null
+    problems: ReadonlyMap<string, LibraryProblem>
+  }>({ editor: null, problems: new Map() })
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
   readonly #documentAssets = new DocumentLibraryAssets(getActiveEditorStoreOrNull)
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
@@ -105,7 +108,7 @@ export class LibraryService implements ComponentCatalog {
     return this.#communityIds
   }
 
-  get unreachableLibraryIds() {
+  get unreachableLibraries() {
     return this.#unreachable
   }
 
@@ -117,7 +120,7 @@ export class LibraryService implements ComponentCatalog {
         .map((summary) => summary.libraryId)
         .filter((libraryId) => catalog.locationOf(libraryId)?.kind === 'community')
     )
-    this.#unreachable.value = catalog.unreachable
+    this.#unreachable.value = { editor: catalog.editor, problems: catalog.unreachable }
   }
 
   get enabledAssets() {

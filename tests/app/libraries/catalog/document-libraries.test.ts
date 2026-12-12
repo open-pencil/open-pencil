@@ -12,6 +12,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session/create'
 import { DocumentLibraryCatalog } from '@/app/libraries/catalog/document'
+import { LibraryAccessError } from '@/app/libraries/catalog/library-document'
 import { LibraryPlaces } from '@/app/libraries/places'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
@@ -80,6 +81,44 @@ describe('a document’s libraries', () => {
     await expect(catalog.getRevision('kit', revision.manifest.revisionId)).rejects.toBeInstanceOf(
       LibraryRevisionIntegrityError
     )
+    editor.dispose()
+  })
+
+  test('say why each one they use can’t be read', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    const locked = await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
+    const brand = await workspace.publishRevision({
+      libraryId: 'brand',
+      name: 'Brand',
+      graph: kit()
+    })
+    const editor = createEditorStore()
+    // A file the app may not read yet, and a bucket a document not kept in one can't reach.
+    bindLibraryRevision(editor.graph, locked, WORKSPACE)
+    bindLibraryRevision(editor.graph, brand, {
+      kind: 'bucket',
+      endpoint: 'https://s3.example.com',
+      bucket: 'team',
+      documentId: 'doc'
+    })
+    const unreadable: LibraryCatalog = {
+      listLibraries: () => Promise.reject(new LibraryAccessError()),
+      getRevision: () => Promise.reject(new LibraryAccessError()),
+      publishRevision: (input) => workspace.publishRevision(input)
+    }
+    const catalog = new DocumentLibraryCatalog(
+      editor,
+      placesWith(unreadable, new MemoryLibraryCatalog()),
+      isolatedLibraryCache()
+    )
+
+    const listed = await catalog.listLibraries()
+    expect([...catalog.unreachable]).toEqual([
+      ['kit', 'access'],
+      ['brand', 'elsewhere']
+    ])
+    // Each is still listed as the document remembers it.
+    expect(listed.map((library) => library.name)).toEqual(['Kit', 'Brand'])
     editor.dispose()
   })
 })

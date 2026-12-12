@@ -20,7 +20,7 @@ import type { SourceLibraryPublication } from '@open-pencil/scene-graph'
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
 import { documentBucket, noteBucketLibrary } from '@/app/libraries/places/bucket'
-import { rememberLibraryFile, usesLibraryFiles } from '@/app/libraries/places/files'
+import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
 
 /**
  * Where a document's publication goes besides the document itself: its Cloud workspace, which
@@ -136,8 +136,8 @@ async function publicationInput(
 /**
  * Publishes the document as a library: the version goes into the document itself, and to the
  * target where there is one. A document with somewhere to write is saved, so the file is the
- * library, and its place notes it: a bucket notes which of its documents publishes the library, and this machine
- * remembers a library file to offer it in Browse libraries.
+ * library, and its place notes it: a bucket notes which of its documents publishes the library,
+ * and this computer keeps the library file to offer it in Browse libraries.
  */
 export async function publishDocumentLibrary(
   editor: EditorStore,
@@ -159,7 +159,7 @@ export async function publishDocumentLibrary(
   if (!editor.hasWritableSource() || !(await editor.saveFigFile())) return revision
   const bucket = documentBucket(editor)
   if (bucket) await noteBucketLibrary(bucket, revision)
-  const path = editor.getDocumentFilePath()
-  if (path && usesLibraryFiles(editor)) rememberLibraryFile(path, librarySummary(revision.manifest))
+  const file = documentLibraryFile(editor)
+  if (file) await keepPickedFile(file, librarySummary(revision.manifest))
   return revision
 }

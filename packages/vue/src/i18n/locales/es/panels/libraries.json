@@ -72,6 +72,20 @@
   "libraryFileNotPublished": "Ese archivo aún no ha publicado una biblioteca",
   "libraryInBucket": "En este bucket",
   "libraryInWorkspace": "En este espacio de trabajo",
+  "libraryStatusOne": "No se puede leer {name}. Sus componentes se dibujan a partir de las copias de este archivo.",
+  "libraryStatusMany": {
+    "one": "No se puede leer {count} biblioteca. Sus componentes se dibujan a partir de las copias de este archivo.",
+    "many": "No se pueden leer {count} bibliotecas. Sus componentes se dibujan a partir de las copias de este archivo."
+  },
+  "libraryProblemAccess": "OpenPencil necesita tu permiso para leer {file}",
+  "libraryProblemMissing": "{file} no está donde este archivo lo espera",
+  "libraryProblemUnplaced": "Este archivo no indica dónde está la biblioteca",
+  "libraryProblemElsewhere": "Este archivo se guarda donde no puede llegar a esa biblioteca",
+  "libraryProblemUnavailable": "No se puede acceder a la biblioteca ahora mismo",
+  "allowLibraryAccess": "Permitir acceso",
+  "locateLibrary": "Buscar…",
+  "retryLibrary": "Reintentar",
+  "libraryFileIsAnother": "Ese archivo publica otra biblioteca: {name}",
   "communityLibraries": "Comunidad",
   "communityLibrariesDescription": "Publicadas por la galería de OpenPencil Cloud para usarlas en cualquier documento. Las nuevas versiones que publica la galería aparecen como actualizaciones.",
   "preferLibrary": "Preferir esta biblioteca"

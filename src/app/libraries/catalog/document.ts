@@ -14,6 +14,20 @@ import type { LibraryService } from '@/app/libraries/service'
 
 import type { LibraryPlaces } from '../places'
 import type { LibraryRevisionCache } from './cache'
+import { LibraryAccessError, LibraryFileMissingError } from './library-document'
+
+/**
+ * Why a document can't read a library it uses: the app may not read its file yet, the file is not
+ * where the document says, the document can't reach that kind of place (a file from a bucket
+ * document, another workspace, a bucket not set up here), or the place can't be read now.
+ */
+export type LibraryProblem = 'access' | 'missing' | 'elsewhere' | 'unavailable'
+
+function problemOf(error: unknown): LibraryProblem {
+  if (error instanceof LibraryAccessError) return 'access'
+  if (error instanceof LibraryFileMissingError) return 'missing'
+  return 'unavailable'
+}
 
 /** How a document lists a library it uses but can't read now: as its binding remembers it. */
 function rememberedSummary(binding: EnabledLibraryBinding): LibrarySummary {
@@ -37,8 +51,8 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
   readonly #cache: LibraryRevisionCache
   /** Where the last listing found each library, for those the document does not place itself. */
   #found = new Map<string, LibraryLocation>()
-  /** The libraries the document uses that the last listing could not read. */
-  #unreachable: ReadonlySet<string> = new Set()
+  /** The libraries the document uses that the last listing could not read, and why. */
+  #unreachable: ReadonlyMap<string, LibraryProblem> = new Map()
 
   constructor(editor: EditorStore, places: LibraryPlaces, cache: LibraryRevisionCache) {
     this.#editor = editor
@@ -53,7 +67,11 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     )
   }
 
-  get unreachable(): ReadonlySet<string> {
+  get editor(): EditorStore {
+    return this.#editor
+  }
+
+  get unreachable(): ReadonlyMap<string, LibraryProblem> {
     return this.#unreachable
   }
 
@@ -61,35 +79,38 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     const located = await this.#places.discover(this.#editor)
     const found = new Map(located.map(({ summary, location }) => [summary.libraryId, location]))
     const summaries = new Map(located.map(({ summary }) => [summary.libraryId, summary]))
-    const unreachable = new Set<string>()
+    const unreachable = new Map<string, LibraryProblem>()
     for (const binding of this.#editor.graph.enabledLibraries.values()) {
       const { libraryId, location: own } = binding
       // A library the document places itself is read there, even where another place lists it.
       if (own ? isEqual(own, found.get(libraryId)) : summaries.has(libraryId)) continue
-      const summary = own ? await this.#readSummary(libraryId, own) : null
-      if (!summary) unreachable.add(libraryId)
-      summaries.set(libraryId, summary ?? rememberedSummary(binding))
+      const read = own ? await this.#readSummary(libraryId, own) : 'missing'
+      if (typeof read === 'string') unreachable.set(libraryId, read)
+      summaries.set(libraryId, typeof read === 'string' ? rememberedSummary(binding) : read)
     }
     this.#found = found
     this.#unreachable = unreachable
     return [...summaries.values()]
   }
 
-  async #readSummary(libraryId: string, location: LibraryLocation): Promise<LibrarySummary | null> {
-    const catalog = this.#places.catalogFor(this.#editor, location)
-    if (!catalog) return null
+  async #readSummary(
+    libraryId: string,
+    location: LibraryLocation
+  ): Promise<LibrarySummary | LibraryProblem> {
+    const catalog = this.#places.catalogFor(this.#editor, location, libraryId)
+    if (!catalog) return 'elsewhere'
     try {
       const summaries = await catalog.listLibraries()
-      return summaries.find((summary) => summary.libraryId === libraryId) ?? null
+      return summaries.find((summary) => summary.libraryId === libraryId) ?? 'missing'
     } catch (error) {
       console.warn('[Libraries] Library unavailable', libraryId, error)
-      return null
+      return problemOf(error)
     }
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
     const location = this.locationOf(libraryId)
-    const catalog = location && this.#places.catalogFor(this.#editor, location)
+    const catalog = location && this.#places.catalogFor(this.#editor, location, libraryId)
     if (catalog) {
       try {
         const revision = await catalog.getRevision(libraryId, revisionId)
