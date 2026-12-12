@@ -302,7 +302,8 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         id: 'google/gemini-4-neon',
         name: 'Gemini 4 Neon',
         tag: 'Latest Google',
-        capabilities: ['tools', 'vision']
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
       },
       {
         id: 'google/gemini-3.8-flash',
@@ -314,7 +315,8 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         id: 'z-ai/glm-5.4',
         name: 'GLM-5.4',
         tag: 'Latest Z.ai',
-        capabilities: ['tools', 'vision']
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
       },
       {
         id: 'deepseek/deepseek-v4-pro',
