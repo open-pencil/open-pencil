@@ -132,8 +132,11 @@ const NO_INSTALLS = { new: 0, returning: 0, replayed: 0 }
 
 /**
  * The range's days as the counting laws allow them, from every step count up to its end, for
- * each app and for both together, and each app's entries into every step over the range: how
- * many installs reached their first, second, third, fifth day with a ping, and so on.
+ * each app and for both together, and each app's entries into every step from the first step
+ * count through the end: how many installs have reached their first, second, third, fifth day
+ * with a ping, and so on. Entries are counted from the start rather than over the range, as an
+ * install that enters a step entered every step before it then too, so no step ever holds more
+ * than the one before.
  */
 export async function installs(
   db: Kysely<FeedbackDatabase>,
@@ -142,7 +145,7 @@ export async function installs(
 ): Promise<{
   total: InstallDay[]
   byApp: Record<string, InstallDay[]>
-  entries: { app: string; entered: number[] }[]
+  entries: { since: string | null; apps: { app: string; entered: number[] }[] }
 }> {
   // The bounds build up from the first day with steps, so the whole history up to the end counts.
   const rows = await db
@@ -155,16 +158,15 @@ export async function installs(
     return days.map((day) => byDay.get(day) ?? { day, ...NO_INSTALLS })
   }
   const byApp = countInstallsByApp(rows, end)
-  const rangeDays = new Set(days)
   return {
     total: inRange(countInstalls(rows, end)),
     byApp: mapValues(byApp, (counted) => inRange(counted.map((day) => omit(day, ['entered'])))),
-    entries: Object.entries(byApp).map(([app, counted]) => {
-      const counting = counted.filter((day) => rangeDays.has(day.day))
-      return {
+    entries: {
+      since: rows.map((row) => row.day).toSorted()[0] ?? null,
+      apps: Object.entries(byApp).map(([app, counted]) => ({
         app,
-        entered: PING_STEPS.map((_, step) => sumBy(counting, (day) => day.entered[step] ?? 0))
-      }
-    })
+        entered: PING_STEPS.map((_, step) => sumBy(counted, (day) => day.entered[step] ?? 0))
+      }))
+    }
   }
 }

@@ -126,7 +126,10 @@ async function pings(
       unset: answered(day, 'unset')
     })),
     installs: counted.total.map((day) => ({ ...day, unchecked: uncheckedOn(day.day) })),
-    stepEntries: counted.entries.toSorted((a, b) => compareCodeUnits(a.app, b.app)),
+    stepEntries: {
+      since: counted.entries.since,
+      apps: counted.entries.apps.toSorted((a, b) => compareCodeUnits(a.app, b.app))
+    },
     platforms: platforms.toSorted((a, b) => b.desktop + b.web - (a.desktop + a.web)),
     versions: {
       latest,

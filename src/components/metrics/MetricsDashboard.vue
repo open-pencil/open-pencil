@@ -494,12 +494,13 @@ const sharingNote = computed(() => {
               stacked
             />
           </MetricsCard>
-          <div v-if="usage" :class="ui.row()">
+          <!-- The pings' retention stands without PostHog, so the card stays when it fails. -->
+          <div :class="ui.row()">
             <MetricsCard heading="Retention" note="How many installs keep using OpenPencil">
-              <StepReturns :entries="snapshot.stepEntries" />
-              <RetentionChart :cohorts="usage.retention" />
+              <StepReturns :entries="snapshot.stepEntries" :end="snapshot.end" />
+              <RetentionChart v-if="usage" :cohorts="usage.retention" />
             </MetricsCard>
-            <MetricsCard heading="What people do" :note="sharingNote">
+            <MetricsCard v-if="usage" heading="What people do" :note="sharingNote">
               <div :class="ui.usage()">
                 <div>
                   <h4 :class="ui.sectionLabel()">Documents opened</h4>
@@ -559,7 +560,7 @@ const sharingNote = computed(() => {
               size="compact"
               :fill="false"
               label="PostHog did not answer"
-              description="Retention and usage come from PostHog; the rest of the page is current. Refresh to ask again."
+              description="Usage and the retention curve of installs sharing stats come from PostHog; the rest of the page is current. Refresh to ask again."
             >
               <template #icon><icon-lucide-cloud-off class="size-4" /></template>
             </AppPlaceholder>
