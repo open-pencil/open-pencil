@@ -26,12 +26,16 @@ function preparingEditor() {
   return { editor, controller }
 }
 
-/** Whether `promise` settled by the time pending callbacks ran, and with what. */
+/** Whether `promise` settled once every queued callback ran, however long its chain, and with what. */
 async function settled<T>(promise: Promise<T>): Promise<{ done: boolean; value?: T }> {
-  const pending = Symbol('pending')
-  const value = await Promise.race([promise, Promise.resolve().then(() => pending)])
-  await Promise.resolve()
-  return value === pending ? { done: false } : { done: true, value: value as T }
+  let outcome: { done: boolean; value?: T } = { done: false }
+  void (async () => {
+    outcome = { done: true, value: await promise }
+  })()
+  await new Promise((resolve) => {
+    setImmediate(resolve)
+  })
+  return outcome
 }
 
 describe('whenDocumentOpened', () => {
