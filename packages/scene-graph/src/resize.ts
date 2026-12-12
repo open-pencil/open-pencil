@@ -12,7 +12,7 @@ import {
   scaleGeometryPaths
 } from './copy'
 import { computeAccurateBounds } from './cubic'
-import { groupFitChanges } from './group-bounds'
+import { groupFitChanges, placementChanged } from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
@@ -487,8 +487,6 @@ function placeGroupedLayers(
   fitPlannedGroup(plan, group.id)
 }
 
-const PLACEMENT_KEYS = ['x', 'y', 'width', 'height'] as const
-
 /**
  * Fits a group to its layers where the resize put them, when any of them moved: a boolean's box
  * is its result's, which only the renderer measures, so one whose operands stay keeps its box. A
@@ -502,7 +500,7 @@ function fitPlannedGroup(plan: ResizePlan, groupId: string) {
   const moved = group.childIds.some((id) => {
     const start = startOf(plan, id)
     const planned = plannedOf(plan, id)
-    return start && planned && PLACEMENT_KEYS.some((key) => start[key] !== planned[key])
+    return start && planned && placementChanged(start, planned)
   })
   if (!moved) return
   const reader = { rootId: plan.graph.rootId, getNode: (id: string) => plannedOf(plan, id) }

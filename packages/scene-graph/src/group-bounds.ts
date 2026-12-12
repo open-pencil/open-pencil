@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { compact, isEqual, uniq } from 'es-toolkit'
 
 import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
 import { copyGeometryPaths } from './copy'
@@ -270,6 +270,70 @@ export function fitEnclosingGroups(
     else fitGroup(graph, group, children, fit, options)
   }
   return fit.before.size === 0 && fit.removed.length === 0 ? null : fit
+}
+
+const PLACEMENT_FIELDS = ['x', 'y', 'width', 'height'] as const
+
+/** Whether a layer's box differs from the one it started a resize with. */
+export function placementChanged(start: Rect, current: Rect): boolean {
+  return PLACEMENT_FIELDS.some((key) => start[key] !== current[key])
+}
+
+function layersMovedWithParents(graph: SceneGraph, starts: ReadonlyMap<string, Rect>): string[] {
+  return [...starts].flatMap(([id, start]) => {
+    const node = graph.getNode(id)
+    if (!node || !placementChanged(start, node)) {
+      return []
+    }
+    return compact([id, node.parentId])
+  })
+}
+
+function isPlacedByLayout(graph: SceneGraph, node: SceneNode): boolean {
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  if (!parent) {
+    return false
+  }
+  return parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE'
+}
+
+function sitsInLayoutFlow(graph: SceneGraph, node: SceneNode): boolean {
+  for (
+    let layer: SceneNode | undefined = node;
+    layer && FITTED_CONTAINER_TYPES.has(layer.type);
+    layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  ) {
+    if (isPlacedByLayout(graph, layer)) {
+      return true
+    }
+  }
+  return false
+}
+
+function isRefittable(graph: SceneGraph, node: SceneNode | undefined): boolean {
+  return (
+    node?.type === 'BOOLEAN_OPERATION' && node.childIds.length > 0 && !sitsInLayoutFlow(graph, node)
+  )
+}
+
+/**
+ * Refits the booleans a resize moved or reshaped from `starts`, and the groups around them, to
+ * their results, as only a renderer measures what the operands make. A boolean without operands
+ * keeps its saved shape, and one that auto layout places, itself or through the groups and
+ * booleans holding it, keeps the box layout gives them.
+ */
+export function fitPlacedBooleans(
+  graph: SceneGraph,
+  starts: ReadonlyMap<string, Rect>,
+  options: GroupFitOptions
+): GroupFit | null {
+  if (!options.booleanBounds) {
+    return null
+  }
+  const booleans = uniq(layersMovedWithParents(graph, starts)).filter((id) =>
+    isRefittable(graph, graph.getNode(id))
+  )
+  return booleans.length > 0 ? fitEnclosingGroups(graph, booleans, options) : null
 }
 
 /** Reapplies a fit after `undoGroupFit`. */

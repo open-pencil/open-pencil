@@ -2,9 +2,11 @@ import { isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
+import { groupFitOptions } from '#core/canvas/boolean'
 import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { assertNodeEditable } from './capabilities'
@@ -142,9 +144,17 @@ export function createUndoActions(ctx: EditorContext) {
     for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
+    const fit = fitPlacedBooleans(
+      ctx.graph,
+      origChildren,
+      groupFitOptions(ctx.getRenderer(), ctx.graph)
+    )
+    const fittedAround = [...(fit?.before ?? [])].filter(
+      ([id]) => id !== nodeId && !origChildren.has(id)
+    )
     recordFieldEdits(ctx, { label: 'Resize' }, [
       { id: nodeId, before: origRect },
-      ...[...origChildren].map(([id, before]) => ({ id, before }))
+      ...[...origChildren, ...fittedAround].map(([id, before]) => ({ id, before }))
     ])
   }
 
