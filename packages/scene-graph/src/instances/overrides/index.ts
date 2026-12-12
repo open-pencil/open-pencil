@@ -1,4 +1,9 @@
-import { overridePathKey, parseOverridePathKey } from './layer-ids'
+import { STYLE_LINK_FIELDS } from '#scene-graph/fields/styles'
+import { remapStyleRunReferences } from '#scene-graph/text/references'
+import type { StyleRun } from '#scene-graph/types'
+import { mapKeys, mapValues } from 'es-toolkit/object'
+
+import { overridePathKey, parseOverridePathKey } from '../layer-ids'
 
 export type InstanceOverrideField = string
 
@@ -132,6 +137,57 @@ export interface InstanceOverrideReferenceMapper {
   variable: (id: string) => string
   collection?: (id: string) => string | undefined
   property?: (id: string) => string | undefined
+  /** The styles recorded values link to, for a transfer that brings its own copies of them. */
+  style?: (id: string) => string
+  /** The variable modes recorded values set, for a transfer that renames them. */
+  mode?: (id: string) => string
+  /**
+   * The layer a recorded text link names, for a transfer that renames the links the layers show;
+   * links keep naming their layers without it.
+   */
+  link?: (id: string) => string
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === 'string')
+  )
+}
+
+/**
+ * A recorded value with the identities it names renamed: the component a swap shows, bound
+ * variables, linked styles, set modes, and the layers text links name. Other values, such as
+ * text, stay as they are.
+ */
+function remapOverrideValue(
+  field: string,
+  value: unknown,
+  references: InstanceOverrideReferenceMapper
+): unknown {
+  const { style, mode, collection, link } = references
+  if (typeof value === 'string') {
+    if (field === 'componentId') return references.node(value)
+    if (overriddenBindingField(field) !== null) return references.variable(value)
+    if (variableModeOverrideCollection(field) !== undefined && mode) return mode(value)
+    if (style && (STYLE_LINK_FIELDS as readonly string[]).includes(field)) return style(value)
+    return value
+  }
+  if (field === 'boundVariables' && isStringRecord(value))
+    return mapValues(value, (id) => references.variable(id))
+  if (field === 'variableModes' && isStringRecord(value)) {
+    const modes = mode ? mapValues(value, (id) => mode(id)) : { ...value }
+    return collection ? mapKeys(modes, (_, id) => collection(id) ?? id) : modes
+  }
+  if (field === 'styleRuns' && Array.isArray(value) && (style || link))
+    return remapStyleRunReferences(value as StyleRun[], {
+      variable: references.variable,
+      style: style ?? ((id) => id),
+      node: link
+    })
+  return structuredClone(value)
 }
 
 const ASSIGNMENT_OVERRIDE_PREFIX = 'componentPropertyAssignments/'
@@ -160,18 +216,13 @@ export function variableModeOverrideCollection(field: InstanceOverrideField): st
 
 /**
  * Remap runtime identities: the component layers a path names, swapped components, bound
- * variables, properties, and collections. Ordinary strings and source-format payloads stay opaque.
+ * variables, properties, collections, and the styles and modes recorded values name. Ordinary
+ * strings and source-format payloads stay opaque.
  */
 export function remapInstanceOverrideState(
   state: InstanceOverrideState,
   references: InstanceOverrideReferenceMapper
 ): InstanceOverrideState {
-  const remapValue = (field: string, value: unknown): unknown => {
-    if (typeof value !== 'string') return structuredClone(value)
-    if (field === 'componentId') return references.node(value)
-    if (overriddenBindingField(field) !== null) return references.variable(value)
-    return value
-  }
   const remapField = (field: string): string | undefined => {
     const property = overriddenAssignmentId(field)
     if (property !== undefined && references.property) {
@@ -189,7 +240,9 @@ export function remapInstanceOverrideState(
     new Map(
       [...entries].flatMap(([field, value]) => {
         const mapped = remapField(field)
-        return mapped === undefined ? [] : [[mapped, remapValue(field, value)] as const]
+        return mapped === undefined
+          ? []
+          : [[mapped, remapOverrideValue(field, value, references)] as const]
       })
     )
   const layers = new Map<string, Map<string, unknown>>()
@@ -236,7 +289,7 @@ export function setInstanceOverride(
   state: InstanceOverrideState,
   path: OverridePath,
   field: InstanceOverrideField,
-  value: unknown = true
+  value: unknown
 ): void {
   if (path.length === 0) {
     state.self.set(field, value)

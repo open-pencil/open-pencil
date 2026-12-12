@@ -137,6 +137,31 @@ describe('layers of a swapped instance', () => {
     expect([...instance.instanceOverrides.layers.keys()]).toEqual([onVariant.childIds[1]])
   })
 
+  test('give a removed namesake its overrides back by its order, when the instance switches back', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Bar', 'Bar'),
+      rectangles('Other')
+    )
+    override(child('Bar', 1).id, { opacity: 0.5 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Bar', 0).opacity).toBe(1)
+    expect(child('Bar', 1).opacity).toBe(0.5)
+  })
+
+  test('leave a layer of the instance’s own with its values when a new layer takes its name', () => {
+    const { graph, instance, onVariant, child, override } = swappable(
+      rectangles('Bg'),
+      rectangles('Bg', 'Label')
+    )
+    const own = graph.createNode('RECTANGLE', instance.id, { name: 'Label', opacity: 0.8 })
+    // The instance records its own opacity, and something for a layer inside it.
+    setLayerOverride(graph, instance, 'opacity', 0.5)
+    override(child('Bg').id, { cornerRadius: 3 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    expect(graph.getNode(own.id)?.opacity).toBe(0.8)
+  })
+
   test('drop a layer of the same name but another type', () => {
     const { graph, instance, onVariant, child } = swappable(rectangles('Bg'), (g, id) => {
       g.createNode('FRAME', id, { name: 'Bg' })

@@ -3,10 +3,18 @@ import {
   type OverrideField,
   SCENE_OVERRIDE_FIELDS
 } from '#fig/instance-overrides/fields'
-import { compact } from 'es-toolkit'
+import { compact, isEqual } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  instanceLayerSource,
+  instanceScope,
+  overrideValueChanges,
+  parseInstanceLayerId,
+  propertyDrivenFields
+} from '@open-pencil/scene-graph/instances'
+import {
+  instanceOverridesAt,
   overriddenAssignmentId,
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
@@ -108,8 +116,6 @@ interface ClaimInput {
   context: SceneNodeToKiwiContext
   instance: SceneNode
   target: SceneNode
-  /** The recorded override value, when the override stored one. */
-  value: unknown
   /** The target's own record, written once however many of its fields are claimed. */
   nodeFields: () => KiwiNodeChange
 }
@@ -155,7 +161,7 @@ function rawClaim(
   raw: string,
   definition: OverrideField,
   field: keyof SceneNode,
-  { context, instance, target, value, nodeFields }: ClaimInput
+  { context, instance, target, nodeFields }: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
   switch (definition.kind) {
     case 'node': {
@@ -170,9 +176,9 @@ function rawClaim(
     case 'visible':
       return { visible: target.visible }
     case 'text': {
-      // The characters with their styled ranges and lines, as the layer's own record writes them.
-      const characters = field === 'text' && typeof value === 'string' ? value : target.text
-      return { textData: { ...nodeFields().textData, characters } }
+      // The characters with their styled ranges and lines, as the layer's own record writes them;
+      // the claimed layer shows the recorded text unless an assignment outranks it.
+      return { textData: { ...nodeFields().textData, characters: target.text } }
     }
     case 'text-style':
       return {
@@ -264,6 +270,45 @@ function overrideClaim(
 }
 
 /**
+ * The paint lists a layer binds a color in. A variable's color replaces a bound paint where the
+ * layer sits, opacity included, so the layer shows it as recorded only until the color changes,
+ * and a claim writes the paint as the layer draws it.
+ */
+function boundPaintLists(layer: SceneNode): Set<string> {
+  const lists = new Set<string>()
+  for (const field of Object.keys(layer.boundVariables)) {
+    const paint = paintBindingTarget(field)
+    if (paint) lists.add(paint.list)
+  }
+  return lists
+}
+
+/**
+ * A layer as its claims write it: with the values its owner records for it, as a sync shows
+ * them, so a claim says what the instance overrides rather than what the copy holds now. A field
+ * a component property drives claims what the property shows, as the sync leaves it. The
+ * instance itself is its own record.
+ */
+function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode): SceneNode {
+  const path = parseInstanceLayerId(target.id)?.path
+  const owner = graph.getNode(instanceScope(instance).owner)
+  if (target === instance || !path || !owner) return target
+  const source = instanceLayerSource(graph, target)
+  const driven = source ? propertyDrivenFields(graph, target, source) : new Set<string>()
+  const shownPaints = boundPaintLists(target)
+  const recorded = overrideValueChanges(
+    instanceOverridesAt(owner.instanceOverrides, path),
+    target.componentScale,
+    target.boundVariables,
+    (field) => driven.has(field) || shownPaints.has(field)
+  )
+  const differs = Object.entries(recorded).some(
+    ([field, value]) => !isEqual(value, target[field as keyof SceneNode])
+  )
+  return differs ? { ...target, ...recorded } : target
+}
+
+/**
  * Every override this instance records, as full-path claims, and the property values it gives
  * the nested instances it holds.
  */
@@ -284,13 +329,22 @@ export function serializeRuntimePropertyOverrides(
     return address && [...address]
   }
   const records = new Map<string, KiwiNodeChange>()
-  forEachExportedOverride(context.graph, instance, (target, field, value) => {
+  const claimed = new Map<string, SceneNode>()
+  const claimedOf = (target: SceneNode): SceneNode => {
+    let layer = claimed.get(target.id)
+    if (!layer) {
+      layer = claimedLayer(context.graph, instance, target)
+      claimed.set(target.id, layer)
+    }
+    return layer
+  }
+  forEachExportedOverride(context.graph, instance, (target, field) => {
     // The record names the component an instance shows; only its layers' swaps are claims.
     if (target === instance && field === 'componentId') return
     const address = addressOf(target)
     if (!address) return
     const claim = overrideClaim(
-      { context, instance, target, value, records, writeNodeFields },
+      { context, instance, target: claimedOf(target), records, writeNodeFields },
       field,
       address,
       localIdCounter

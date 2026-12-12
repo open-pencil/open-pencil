@@ -120,10 +120,6 @@ function textEditOutranks(
   return textLevel > assignmentLevel
 }
 
-function hasEnclosingAssignment(graph: SceneGraph, node: SceneNode, propertyId: string): boolean {
-  return enclosingAssignment(graph, node, propertyId) !== undefined
-}
-
 /**
  * A component can gain a property-driven layer after an instance of it exists. Pass 4 leaves a
  * driven field alone, so the fresh clone has to take the enclosing instance's assignment here or
@@ -153,6 +149,7 @@ export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): 
  * Fields a component property drives on this child. The component states the default, but
  * an enclosing instance's assignment decides the value, so synchronising must not copy the
  * default over it — a page loaded later would otherwise reset the instance to the default.
+ * Text a recorded edit outranks the assignment for is the edit's, not the property's.
  */
 export function propertyDrivenFields(
   graph: SceneGraph,
@@ -162,7 +159,15 @@ export function propertyDrivenFields(
   const driven = new Set<string>()
   for (const reference of compChild.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
-    if (field && hasEnclosingAssignment(graph, instChild, reference.propertyId)) driven.add(field)
+    if (!field) continue
+    const assignment = findEnclosingAssignment(graph, instChild, reference.propertyId)
+    if (!assignment) continue
+    if (
+      reference.field === 'TEXT' &&
+      textEditOutranks(graph, instChild, reference.propertyId, assignment)
+    )
+      continue
+    driven.add(field)
   }
   return driven
 }
