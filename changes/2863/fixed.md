@@ -1,0 +1,1 @@
+- The desktop app downloads a web font once and loads it from disk afterwards, whatever text it draws and offline too, instead of downloading it again for most documents on every launch.
