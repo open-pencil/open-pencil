@@ -192,8 +192,8 @@ const OPENAI_MODELS: ModelOption[] = [
     minReasoningEffort: 'low'
   },
   {
-    id: 'gpt-6.2-astra',
-    name: 'GPT-6.2 Astra',
+    id: 'gpt-6.3-astra',
+    name: 'GPT-6.3 Astra',
     tag: 'Smartest',
     capabilities: ['tools', 'vision'],
     minReasoningEffort: 'low'
@@ -208,6 +208,12 @@ const OPENAI_MODELS: ModelOption[] = [
 ]
 
 const RETIRED_OPENAI_MODELS: ModelOption[] = [
+  {
+    id: 'gpt-6.2-astra',
+    name: 'GPT-6.2 Astra',
+    capabilities: ['tools', 'vision'],
+    minReasoningEffort: 'low'
+  },
   {
     id: 'gpt-6.1-sol',
     name: 'GPT-6.1 Sol',
@@ -224,7 +230,7 @@ const RETIRED_OPENAI_MODELS: ModelOption[] = [
 
 const OPENAI_ROLES: ProviderRoleModels = {
   design: 'gpt-6.2-sol',
-  review: 'gpt-6.2-astra',
+  review: 'gpt-6.3-astra',
   fast: 'gpt-6-luna',
   vision: 'gpt-6.2-sol'
 }
@@ -293,8 +299,8 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         capabilities: ['tools', 'vision']
       },
       {
-        id: 'google/gemini-4-argon',
-        name: 'Gemini 4 Argon',
+        id: 'google/gemini-4-neon',
+        name: 'Gemini 4 Neon',
         tag: 'Latest Google',
         capabilities: ['tools', 'vision']
       },
@@ -304,7 +310,12 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         tag: 'Fast',
         capabilities: ['tools', 'vision']
       },
-      { id: 'z-ai/glm-5.3', name: 'GLM-5.3', capabilities: ['tools'] },
+      {
+        id: 'z-ai/glm-5.4',
+        name: 'GLM-5.4',
+        tag: 'Latest Z.ai',
+        capabilities: ['tools', 'vision']
+      },
       {
         id: 'deepseek/deepseek-v4-pro',
         name: 'DeepSeek V4 Pro',
@@ -312,15 +323,9 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         capabilities: ['tools']
       },
       {
-        id: 'moonshotai/kimi-k3',
-        name: 'Kimi K3',
+        id: 'moonshotai/kimi-k3.1-pro',
+        name: 'Kimi K3.1 Pro',
         tag: 'Vision + code',
-        capabilities: ['tools', 'vision']
-      },
-      {
-        id: 'minimax/minimax-m3.1-flash:free',
-        name: 'MiniMax-M3.1-Flash',
-        tag: 'Free',
         capabilities: ['tools', 'vision']
       },
       {
@@ -392,8 +397,14 @@ export const AI_PROVIDERS: AIProviderDef[] = [
     name: 'Google AI',
     keyPlaceholder: 'AIza…',
     keyURL: 'https://aistudio.google.com/apikey',
-    defaultModel: 'gemini-4-argon',
+    defaultModel: 'gemini-4-neon',
     retiredModels: [
+      {
+        id: 'gemini-4-argon',
+        name: 'Gemini 4 Argon',
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
       {
         id: 'gemini-3.1-pro-preview',
         name: 'Gemini 3.1 Pro',
@@ -402,15 +413,15 @@ export const AI_PROVIDERS: AIProviderDef[] = [
       }
     ],
     roles: {
-      design: 'gemini-4-argon',
+      design: 'gemini-4-neon',
       review: 'gemini-4-carbon',
       fast: 'gemini-3.8-flash',
-      vision: 'gemini-4-argon'
+      vision: 'gemini-4-neon'
     },
     models: [
       {
-        id: 'gemini-4-argon',
-        name: 'Gemini 4 Argon',
+        id: 'gemini-4-neon',
+        name: 'Gemini 4 Neon',
         tag: 'Best',
         capabilities: ['tools', 'vision'],
         minReasoningEffort: 'low'
@@ -419,6 +430,13 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         id: 'gemini-4-carbon',
         name: 'Gemini 4 Carbon',
         tag: 'Most capable',
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      {
+        id: 'gemini-4-hydrogen',
+        name: 'Gemini 4 Hydrogen',
+        tag: 'Balanced',
         capabilities: ['tools', 'vision'],
         minReasoningEffort: 'low'
       },
@@ -464,19 +482,24 @@ export const AI_PROVIDERS: AIProviderDef[] = [
     name: 'Z.ai',
     keyPlaceholder: 'API key',
     keyURL: 'https://docs.z.ai/devpack/quick-start',
-    defaultModel: 'glm-5.3',
-    // GLM-5.3 reads no images, so the vision models review and read them.
+    defaultModel: 'glm-5.4',
     roles: {
-      design: 'glm-5.3',
-      review: 'glm-5v-turbo',
+      design: 'glm-5.4',
+      review: 'glm-5.4',
       fast: 'glm-5.3-flash',
       vision: 'glm-5.3-flash'
     },
     models: [
       {
+        id: 'glm-5.4',
+        name: 'GLM-5.4',
+        tag: 'Best',
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      {
         id: 'glm-5.3',
         name: 'GLM-5.3',
-        tag: 'Best',
         capabilities: ['tools'],
         minReasoningEffort: 'low'
       },
