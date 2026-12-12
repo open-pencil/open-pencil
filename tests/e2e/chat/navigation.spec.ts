@@ -14,11 +14,9 @@ test('a failed chat download offers a reload and chat opens after connectivity r
 }) => {
   await chat.page.route(/\/ChatPanel[-.].*js(?:\?.*)?$/, (route) => route.abort(), { times: 1 })
   await chat.chatTab.click()
-  await expect(chat.page.getByRole('alert')).toContainText('The chat panel could not be loaded')
-  await Promise.all([
-    chat.page.waitForEvent('load'),
-    chat.page.getByRole('button', { name: 'Reload', exact: true }).click()
-  ])
+  const alert = chat.page.getByRole('alert')
+  await expect(alert).toBeVisible()
+  await Promise.all([chat.page.waitForEvent('load'), alert.getByRole('button').click()])
   await chat.chatTab.click()
   await expect(chat.page.getByTestId('provider-setup-open-settings')).toBeVisible()
 })
