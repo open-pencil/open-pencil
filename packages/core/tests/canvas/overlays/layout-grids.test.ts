@@ -7,6 +7,7 @@ import { createEditor, type Editor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -122,6 +123,37 @@ describe('layout grid overlay', () => {
     draw()
     expect(pixel(50, 40)).toEqual([0, 0, 255, 255])
     preview.cancel()
+  })
+
+  test('another document with the same layer ids draws its own grid', () => {
+    // Two documents opened from one file share their layer ids.
+    const sameIds = () => {
+      let next = 0
+      return () => `1:${next++}`
+    }
+    const first = createEditor({ graph: new SceneGraph(sameIds()) })
+    const { renderer, pixel } = canvasFor(first)
+    const second = createEditor({ graph: new SceneGraph(sameIds()) })
+    cleanups.push(() => second.dispose())
+    griddedFrame(first)
+    const blue = griddedFrame(second)
+    blue.source.fig.rawNodeFields = {
+      layoutGrids: [{ ...FILLING_GRID, color: { r: 0, g: 0, b: 1, a: 1 } }]
+    }
+    const draw = (editor: Editor) =>
+      renderer.renderFromEditorState(
+        editor.state,
+        editor.graph,
+        null,
+        SIZE,
+        SIZE,
+        false,
+        'overlays'
+      )
+    draw(first)
+    expect(pixel(50, 40)).toEqual([255, 0, 0, 255])
+    draw(second)
+    expect(pixel(50, 40)).toEqual([0, 0, 255, 255])
   })
 
   test('a gridded frame inside a boolean operation shows no grid', () => {

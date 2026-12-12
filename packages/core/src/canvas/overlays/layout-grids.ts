@@ -64,6 +64,8 @@ export class LayoutGridOverlay {
     grids: RBush<PlacedGrid>
   } | null = null
   private readonly paths = new Map<string, LayoutGridPaths>()
+  /** The document the paths were built from, whose layer ids they are keyed by. */
+  private pathsGraph: SceneGraph | null = null
 
   /** Lets go of the paths, as when the renderer is destroyed. */
   release(): void {
@@ -125,8 +127,10 @@ export class LayoutGridOverlay {
     if (this.owners && samePageVersion(this.owners.page, page)) return this.owners.list
     const list = gridOwners(page.graph, page.pageId)
     this.owners = { page, list }
-    const shown = new Set(list.map((owner) => owner.node.id))
-    for (const id of this.paths.keys()) if (!shown.has(id)) this.deletePaths(id)
+    // Another document may reuse a layer's id for another grid.
+    const shown = page.graph === this.pathsGraph ? new Set(list.map((o) => o.node.id)) : null
+    for (const id of this.paths.keys()) if (!shown?.has(id)) this.deletePaths(id)
+    this.pathsGraph = page.graph
     return list
   }
 
