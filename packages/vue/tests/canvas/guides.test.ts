@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { ref, shallowReactive } from 'vue'
+import { effectScope, ref, shallowReactive } from 'vue'
 
 import { createDefaultEditorState, createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -9,6 +9,11 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { createGuideInput, selectedTopLevelGuideFrameId } from '#vue/canvas/guides/input'
 import type { DragState } from '#vue/shared/input/types'
+const cleanups: Array<() => void> = []
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup()
+})
+
 function setup() {
   // Reactive as the app's, so the input follows the guides being hidden.
   const graph = new SceneGraph()
@@ -17,7 +22,12 @@ function setup() {
   Object.assign(editor.state, { showRulers: true })
   let drag: DragState | null = null
   const cursors: Array<string | null> = []
-  const input = createGuideInput({
+  const scope = effectScope()
+  cleanups.push(
+    () => scope.stop(),
+    () => editor.dispose()
+  )
+  const options: Parameters<typeof createGuideInput>[0] = {
     canvasRef: ref({ clientWidth: 500, clientHeight: 500 } as HTMLCanvasElement),
     editor,
     canvasToLocal: (cx, cy, scopeId) => {
@@ -35,7 +45,11 @@ function setup() {
     setCursor: (cursor) => {
       cursors.push(cursor)
     }
-  })
+  }
+  const input = expectDefined(
+    scope.run(() => createGuideInput(options)),
+    'guide input'
+  )
   return { editor, input, getDrag: () => drag, cursors }
 }
 
