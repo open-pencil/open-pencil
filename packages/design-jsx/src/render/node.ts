@@ -5,12 +5,17 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  hasInstanceOverride,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
 import {
   relativeBasisSize,
+  relativeSizeField,
   relativeSizeOf,
   relativeSizeUpdates,
-  resolveRelativeSize
+  resolveRelativeSize,
+  type LayoutSizingAxis
 } from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
@@ -549,24 +554,40 @@ async function renderNodeContent<Artwork>(
 }
 
 /**
+ * Whether an instance set its share on `axis` itself, as an override, rather than taking its
+ * component's, which keeps following the component.
+ */
+function ownsShare(node: SceneNode, axis: LayoutSizingAxis): boolean {
+  return (
+    node.type === 'INSTANCE' &&
+    hasInstanceOverride(node.instanceOverrides, node.id, node.id, relativeSizeField(axis))
+  )
+}
+
+/**
  * A layer just made with a relative size takes it now; layout keeps it as its basis resizes. The
  * axis stops hugging, as an instance's might, and what is inside, such as an icon's artwork,
- * follows its constraints and scales its own paths as a resize does. An instance records the size
- * and sizing it takes as overrides, as a typed size does, so syncing its component keeps them.
+ * follows its constraints and scales its own paths as a resize does. An instance that set its share
+ * itself records the size and sizing it takes as overrides, as a typed size does, so syncing its
+ * component keeps them.
  */
 function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
   const updates: Partial<SceneNode> = {}
+  const own: Partial<SceneNode> = {}
   for (const axis of ['HORIZONTAL', 'VERTICAL'] as const) {
     const share = relativeSizeOf(node, axis)
-    if (share) Object.assign(updates, relativeSizeUpdates(graph, node, axis, share))
+    if (!share) continue
+    const sized = relativeSizeUpdates(graph, node, axis, share)
+    Object.assign(updates, sized)
+    if (ownsShare(node, axis)) Object.assign(own, sized)
   }
   if (isEmptyObject(updates)) return node
   const before = { width: node.width, height: node.height }
   const inside = collectResizeDescendants(graph, node.id)
   graph.updateNode(node.id, updates)
-  if (node.type === 'INSTANCE') {
+  if (!isEmptyObject(own)) {
     const overrides = node.instanceOverrides
-    for (const [field, value] of Object.entries(updates))
+    for (const [field, value] of Object.entries(own))
       setInstanceOverride(overrides, node.id, node.id, field, value)
     graph.updateNode(node.id, { instanceOverrides: overrides })
   }

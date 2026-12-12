@@ -72,6 +72,32 @@ describe('an instance with a relative size', () => {
     ])
   })
 
+  it('an inherited share keeps following its component', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Component name="Half" w="50%" h={20} />
+          <Instance name="Copy" of="Half" />
+        </Frame>
+      </Frame>`)
+    expect(named('Copy').width).toBe(200)
+    graph.updateNode(named('Half').id, { relativeWidth: { percent: 75, basis: 'PARENT' } })
+    syncInstances(graph, named('Half').id)
+    expect(named('Copy').relativeWidth).toEqual({ percent: 75, basis: 'PARENT' })
+  })
+
+  it('a number for a side replaces the share it would inherit', async () => {
+    const { named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Frame name="Row" flex="row" x={0} y={100} w={400} h={100}>
+          <Component name="Half" w="50%" h={20} />
+          <Instance name="Narrow" of="Half" w={100} />
+        </Frame>
+      </Frame>`)
+    const narrow = named('Narrow')
+    expect([narrow.width, narrow.relativeWidth]).toEqual([100, null])
+  })
+
   it('places what is inside along a side that starts at no size', async () => {
     const { graph, named } = await rendered(`
       <Frame name="Screen" w={800} h={400}>

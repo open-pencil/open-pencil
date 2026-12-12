@@ -104,6 +104,41 @@ export function componentPropNames(
   return component ? namesOnInstance(graph, component) : []
 }
 
+/**
+ * What an instance's own `w` and `h` change from its component: a number replaces the share of
+ * its parent or viewport the component would give, and any authored dimension replaces the
+ * sizing mode the instance inherits on that axis.
+ */
+function authoredSizeOverrides(
+  props: Record<string, unknown>,
+  component: SceneNode,
+  overrides: Partial<SceneNode>
+): void {
+  for (const [dimension, field] of [
+    ['w', 'relativeWidth'],
+    ['h', 'relativeHeight']
+  ] as const) {
+    if (typeof props[dimension] === 'number' && component[field]) overrides[field] = null
+  }
+  // Instances inherit their container layout, but explicitly authored dimensions
+  // must also replace the inherited sizing mode on that axis.
+  const layout = overrides.layoutMode ?? component.layoutMode
+  if (layout !== 'NONE') {
+    const axes =
+      layout === 'HORIZONTAL'
+        ? (['primaryAxisSizing', 'counterAxisSizing'] as const)
+        : (['counterAxisSizing', 'primaryAxisSizing'] as const)
+    for (const [dimension, field] of [
+      ['w', axes[0]],
+      ['h', axes[1]]
+    ] as const) {
+      const value = props[dimension]
+      if (typeof value === 'number') overrides[field] = 'FIXED'
+      else if (value === 'hug' || value === 'fill') overrides[field] = 'HUG'
+    }
+  }
+}
+
 /** The error for an `<Instance>` whose component no name, ID, or ref finds. */
 function componentNotFound(props: Record<string, unknown>): Error {
   const ref = props.component ?? props.componentId ?? props.of
@@ -130,23 +165,7 @@ export async function renderInstanceNode(
     ...propsToOverrides(props, false, parentLayout, graph.documentColorSpace),
     ...layerMetadata(modes, bound.references)
   }
-  // Instances inherit their container layout, but explicitly authored dimensions
-  // must also replace the inherited sizing mode on that axis.
-  const layout = overrides.layoutMode ?? component.layoutMode
-  if (layout !== 'NONE') {
-    const axes =
-      layout === 'HORIZONTAL'
-        ? (['primaryAxisSizing', 'counterAxisSizing'] as const)
-        : (['counterAxisSizing', 'primaryAxisSizing'] as const)
-    for (const [dimension, field] of [
-      ['w', axes[0]],
-      ['h', axes[1]]
-    ] as const) {
-      const value = props[dimension]
-      if (typeof value === 'number') overrides[field] = 'FIXED'
-      else if (value === 'hug' || value === 'fill') overrides[field] = 'HUG'
-    }
-  }
+  authoredSizeOverrides(props, component, overrides)
   const instance = graph.createInstance(component.id, parentId, overrides)
   if (!instance)
     throw new Error(`<Instance> of ${component.name} would put the component inside itself`)
