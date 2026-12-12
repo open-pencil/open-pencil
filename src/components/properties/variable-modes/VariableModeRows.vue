@@ -3,15 +3,16 @@ import { MIXED } from '@open-pencil/vue/controls/node-props'
 import type { VariableModeChoice } from '@open-pencil/vue/controls/variable-modes'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import ComponentPropertyRow from '@/components/component-props/ComponentPropertyRow.vue'
+import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import type { AppSelectGroup } from '@/components/ui/select/select'
 
 import { AUTO_MODE, autoModeLabel } from './labels'
 
 /**
- * A row for each collection the layers can show a mode of, such as a frame's theme: its name, then
- * Auto (the inherited mode, which also clears one the layers set) or a mode.
+ * A field for each collection the layers can show a mode of, such as a frame's theme: its name as
+ * the label, as the panel's other fields have, over a select of Auto (the inherited mode, which
+ * also clears one the layers set) or a mode, across the panel so long names fit.
  */
 const { choices } = defineProps<{ choices: VariableModeChoice[] }>()
 const emit = defineEmits<{ set: [collectionId: string, modeId: string | null] }>()
@@ -45,10 +46,10 @@ function select(choice: VariableModeChoice, value: string) {
 
 <template>
   <div v-if="choices.length > 0" class="mt-1.5 flex flex-col gap-1">
-    <ComponentPropertyRow
+    <PanelFieldGroup
       v-for="choice in choices"
       :key="choice.collectionId"
-      :name="choice.label"
+      :label="choice.label"
       data-variable-mode-row
     >
       <AppSelect
@@ -57,6 +58,6 @@ function select(choice: VariableModeChoice, value: string) {
         :groups="groups(choice)"
         @update:model-value="(value: string) => select(choice, value)"
       />
-    </ComponentPropertyRow>
+    </PanelFieldGroup>
   </div>
 </template>
