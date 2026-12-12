@@ -102,13 +102,17 @@ describe('editing instance slots', () => {
     editor.graph.updateNode(titleSource.id, {
       componentPropertyReferences: [{ propertyId: 'card:title', field: 'TEXT' }]
     })
-    editor.addInstanceToSlot(slot.id, item.id)
-    editor.addInstanceToSlot(slot.id, item.id)
+    try {
+      editor.addInstanceToSlot(slot.id, item.id)
+      editor.addInstanceToSlot(slot.id, item.id)
 
-    editor.setInstanceComponentProperty(instance.id, 'card:title', 'Changed')
+      editor.setInstanceComponentProperty(instance.id, 'card:title', 'Changed')
 
-    const title = editor.graph.getChildren(instance.id).find((child) => child.name === 'Title')
-    expect(title?.text).toBe('Changed')
+      const title = editor.graph.getChildren(instance.id).find((child) => child.name === 'Title')
+      expect(title?.text).toBe('Changed')
+    } finally {
+      editor.dispose()
+    }
   })
 
   test('reset, delete contents, and add instance are single undo steps', () => {

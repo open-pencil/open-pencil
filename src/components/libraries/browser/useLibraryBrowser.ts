@@ -60,12 +60,33 @@ export interface LibraryPlayground {
   source: BrowsedSource
 }
 
+/** An instance in a slot: its component, and the property values it does not leave at default. */
+interface SlotItem {
+  componentId: string
+  values: Array<{ id: string; value: string }>
+}
+
+type PropertyReader = Pick<
+  Editor,
+  'graph' | 'getInstanceComponentPropertyDefinitions' | 'getInstanceComponentPropertyValue'
+>
+
+/** The property values of `instanceId` that differ from their defaults, its variant aside. */
+function changedProperties(reader: PropertyReader, instanceId: string) {
+  return reader.getInstanceComponentPropertyDefinitions(instanceId).flatMap((definition) => {
+    if (definition.type === 'VARIANT' || definition.type === 'SLOT') return []
+    const value = reader.getInstanceComponentPropertyValue(instanceId, definition)
+    return value === definition.defaultValue ? [] : [{ id: definition.id, value }]
+  })
+}
+
 /**
- * The components of the instances in each slot `instance` fills itself, by slot property; other
+ * The instances in each slot `instance` fills itself, by slot property, with their values; other
  * layers in a slot have no component to bring along.
  */
-function slotContent(graph: SceneGraph, instance: SceneNode): Map<string, string[]> {
-  const content = new Map<string, string[]>()
+function slotContent(reader: PropertyReader, instance: SceneNode): Map<string, SlotItem[]> {
+  const { graph } = reader
+  const content = new Map<string, SlotItem[]>()
   for (const frame of instanceSlotFrames(graph, instance)) {
     const propertyId = slotPropertyId(frame)
     if (!propertyId || !ownsSlotContent(graph, frame, propertyId)) continue
@@ -74,26 +95,36 @@ function slotContent(graph: SceneGraph, instance: SceneNode): Map<string, string
       graph
         .getChildren(frame.id)
         .flatMap((child) =>
-          child.type === 'INSTANCE' && child.componentId ? [child.componentId] : []
+          child.type === 'INSTANCE' && child.componentId
+            ? [{ componentId: child.componentId, values: changedProperties(reader, child.id) }]
+            : []
         )
     )
   }
   return content
 }
 
-/** Fills the slots of `instanceId` with instances of the components `content` lists for each. */
+/** Fills the slots of `instanceId` with instances of the components `content` lists, as they were. */
 function fillSlots(
-  target: Pick<Editor, 'graph' | 'clearSlot' | 'addInstanceToSlot'>,
+  target: Pick<
+    Editor,
+    'graph' | 'clearSlot' | 'addInstanceToSlot' | 'setInstanceComponentProperty'
+  >,
   instanceId: string,
-  content: ReadonlyMap<string, readonly string[]>
+  content: ReadonlyMap<string, readonly SlotItem[]>
 ) {
   const instance = target.graph.getNode(instanceId)
   if (!instance) return
   for (const frame of instanceSlotFrames(target.graph, instance)) {
-    const componentIds = content.get(slotPropertyId(frame) ?? '')
-    if (!componentIds) continue
+    const items = content.get(slotPropertyId(frame) ?? '')
+    if (!items) continue
     target.clearSlot(frame.id)
-    for (const componentId of componentIds) target.addInstanceToSlot(frame.id, componentId)
+    for (const item of items) {
+      const added = target.addInstanceToSlot(frame.id, item.componentId)
+      if (!added) continue
+      for (const value of item.values)
+        target.setInstanceComponentProperty(added, value.id, value.value)
+    }
   }
 }
 
@@ -198,23 +229,6 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     playground.value = null
   }
 
-  /** The instance's values, so the playground starts as the instance it was opened from. */
-  function applyInstanceValues(
-    next: LibraryPlayground,
-    instanceId: string,
-    slots: ReadonlyMap<string, readonly string[]>
-  ) {
-    fillSlots(next.editor, next.preview.instanceId, slots)
-    for (const definition of editor.getInstanceComponentPropertyDefinitions(instanceId)) {
-      // Slots are filled above, and the playground already shows the instance's own variant.
-      if (definition.type === 'SLOT' || definition.type === 'VARIANT') continue
-      const value = editor.getInstanceComponentPropertyValue(instanceId, definition)
-      // A swap choice the preview lacks is left at its default; a cleared text stays cleared.
-      if (definition.type === 'INSTANCE_SWAP' && !next.preview.graph.getNode(value)) continue
-      next.editor.setInstanceComponentProperty(next.preview.instanceId, definition.id, value)
-    }
-  }
-
   /**
    * The component the playground shows: an explored instance's own variant, which a set without
    * every combination could not reach one variant property at a time, or else the default one.
@@ -234,23 +248,15 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     if (!origin || !graph || !root) return
     const component = previewComponent(graph, root, fromInstance)
     if (!component) return
-    // The explored instance's swap choices come along, so it starts as it is even when one is
-    // neither the component's own nor a preferred one.
-    const opened = fromInstance ? editor.graph.getNode(fromInstance) : undefined
-    const slots = opened ? slotContent(editor.graph, opened) : new Map<string, string[]>()
-    const include = fromInstance
-      ? [
-          ...editor
-            .getInstanceComponentPropertyDefinitions(fromInstance)
-            .filter((definition) => definition.type === 'INSTANCE_SWAP')
-            .map((definition) =>
-              editor.getInstanceComponentPropertyValue(fromInstance, definition)
-            ),
-          ...[...slots.values()].flat()
-        ]
-      : []
+    // A component with slots brings the whole source along, so its slots offer what the
+    // document's would. An explored instance comes as it is, with its values and slot content.
+    const slotted = root.componentPropertyDefinitions.some((item) => item.type === 'SLOT')
+    const include = slotted ? origin.components.map((node) => node.id) : []
     try {
-      const preview = createComponentPreview(graph, component.id, include)
+      const preview = createComponentPreview(graph, component.id, {
+        include,
+        instanceId: fromInstance ?? undefined
+      })
       const privateEditor = createEditor({
         graph: preview.graph,
         state: shallowReactive(createDefaultEditorState(preview.pageId)),
@@ -258,7 +264,6 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
         skipInitialGraphSetup: true
       })
       const next = { key: ++playgroundKey, editor: privateEditor, preview, root, source: origin }
-      if (fromInstance) applyInstanceValues(next, fromInstance, slots)
       playground.value = next
     } catch (cause) {
       toast.error(operationFailed(cause))
@@ -379,11 +384,15 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
   }
 
   /** This document's copy of a library node, found by the library node it was copied from. */
-  function documentCopyOf(libraryId: string, sourceNodeId: string): string | null {
+  function documentCopyOf(
+    libraryId: string,
+    sourceNodeId: string,
+    type: 'COMPONENT' | 'COMPONENT_SET' = 'COMPONENT'
+  ): string | null {
     for (const node of editor.graph.nodes.values()) {
       const origin = node.librarySource
       if (
-        node.type === 'COMPONENT' &&
+        node.type === type &&
         origin?.sourceNodeId === sourceNodeId &&
         origin.identity.libraryId === libraryId
       )
@@ -404,6 +413,10 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     if (existing) return existing
     const parent = node.parentId ? graph.getNode(node.parentId) : undefined
     const rootId = parent?.type === 'COMPONENT_SET' ? parent.id : node.id
+    // A variant of a set the library does not publish came in with the component that uses it.
+    const setCopy = rootId !== node.id ? documentCopyOf(libraryId, rootId, 'COMPONENT_SET') : null
+    if (setCopy)
+      return editor.findVariantByValues(setCopy, node.componentPropertyValues)?.id ?? null
     const asset = revision.manifest.assets.find((item) => item.sourceId === rootId)
     if (!asset) return null
     const materialized = await service.materialize(
@@ -434,20 +447,39 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     return node?.type === 'COMPONENT' ? libraryCopy(current.source, node) : Promise.resolve(null)
   }
 
-  /** The playground's slot content, with each component as the document holds it. */
+  /** The playground's slot content, with each component and swap choice as the document holds it. */
   async function documentSlots(current: LibraryPlayground) {
     const instance = current.preview.graph.getNode(current.preview.instanceId)
-    const content = instance ? slotContent(current.preview.graph, instance) : new Map()
-    const slots = new Map<string, string[]>()
-    for (const [propertyId, componentIds] of content) {
-      const mapped: string[] = []
-      for (const componentId of componentIds) {
-        const copy = await documentSwap(current, componentId)
-        if (copy) mapped.push(copy)
+    const content = instance ? slotContent(current.editor, instance) : new Map<string, SlotItem[]>()
+    const swaps = instanceSwapPropertyIdsOf(current)
+    const slots = new Map<string, SlotItem[]>()
+    for (const [propertyId, items] of content) {
+      const mapped: SlotItem[] = []
+      for (const item of items) {
+        const componentId = await documentSwap(current, item.componentId)
+        if (!componentId) continue
+        const values: SlotItem['values'] = []
+        for (const value of item.values) {
+          if (!swaps.has(value.id)) values.push(value)
+          else {
+            const swap = await documentSwap(current, value.value)
+            if (swap) values.push({ id: value.id, value: swap })
+          }
+        }
+        mapped.push({ componentId, values })
       }
       slots.set(propertyId, mapped)
     }
     return slots
+  }
+
+  /** The IDs of the instance-swap properties anywhere in the playground's graph. */
+  function instanceSwapPropertyIdsOf(current: LibraryPlayground): Set<string> {
+    const ids = new Set<string>()
+    for (const node of current.preview.graph.nodes.values())
+      for (const definition of node.componentPropertyDefinitions)
+        if (definition.type === 'INSTANCE_SWAP') ids.add(definition.id)
+    return ids
   }
 
   async function insert() {

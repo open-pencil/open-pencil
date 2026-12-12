@@ -41,6 +41,7 @@ const SLOT_THUMBNAIL_SIZE = 32
       :limits="slot.limits"
       :options="slotProperties.options(slot.id)"
       :preferred-only="slot.preferredOnly"
+      :can-select-layers="false"
       @add="slotProperties.add(slot.frameId, $event)"
       @reset="slotProperties.reset(slot.frameId)"
       @delete-contents="slotProperties.clear(slot.frameId)"

@@ -151,32 +151,53 @@ function preferredComponents(source: SceneGraph, root: SceneNode): SceneNode[] {
   return compact(uniq(values).map((value) => resolveComponentPropertyValue(source, value)))
 }
 
+export interface ComponentPreviewOptions {
+  /** More components or sets to bring along, such as the choices a slot may take. */
+  include?: Iterable<string>
+  /**
+   * An instance of the component in `source` to try out instead of a new one: it comes along as
+   * it is, with its property values, overrides, swap choices, and slot content.
+   */
+  instanceId?: string
+}
+
 /**
  * The page context of a component's set, with every variant, everything its layers use, the
- * components its swap properties prefer, and any `include`d components, such as an instance's
- * current swap choices, plus one instance of it. Nodes keep their source IDs, so a value read in
- * the preview names the same layer in `source`; property changes on the instance try the
- * component out without touching `source`.
+ * components its swap properties prefer, and any `include`d ones, plus one instance of it, or the
+ * given instance itself. Nodes keep their source IDs, so a value read in the preview names the
+ * same layer in `source`; property changes on the instance try the component out without
+ * touching `source`.
  */
 export function createComponentPreview(
   source: SceneGraph,
   componentId: string,
-  include: Iterable<string> = []
+  { include = [], instanceId }: ComponentPreviewOptions = {}
 ): ComponentPreview {
   const component = source.getNode(componentId)
   if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
   const parent = component.parentId ? source.getNode(component.parentId) : undefined
   const root = parent?.type === 'COMPONENT_SET' ? parent : component
   const pageId = findPageId(source, root.id) ?? source.rootId
+  const explored = instanceId ? source.getNode(instanceId) : undefined
+  if (instanceId && explored?.type !== 'INSTANCE') throw new Error('Preview instance not found')
   const extras = [
     ...preferredComponents(source, root).map((node) => node.id),
-    ...[...include].filter((id) => source.getNode(id)?.type === 'COMPONENT')
+    ...[...include].filter((id) => {
+      const type = source.getNode(id)?.type
+      return type === 'COMPONENT' || type === 'COMPONENT_SET'
+    })
   ]
   // The source's own variables and images serve it: trying properties out never changes them.
-  const graph = extractPageContext(source, pageId, uniq([root.id, ...extras]), {
-    componentSets: true,
-    shareTables: true
-  })
+  const graph = extractPageContext(
+    source,
+    pageId,
+    uniq([root.id, ...extras, ...(explored ? [explored.id] : [])]),
+    { componentSets: true, shareTables: true }
+  )
+  if (explored) {
+    const explorePage = findPageId(source, explored.id) ?? pageId
+    return { graph, pageId: explorePage, instanceId: explored.id }
+  }
   const instance = graph.createInstance(component.id, pageId, { x: 0, y: 0 })
   if (!instance) throw new Error('Preview instance could not be created')
   return { graph, pageId, instanceId: instance.id }

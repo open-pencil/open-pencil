@@ -71,6 +71,9 @@ test('explore brings the slot content of an instance along and inserts it', asyn
   await expect(browser).toBeHidden()
 
   const inserted = await selectedInstance(page)
+  // A new instance, not the explored one, which was selected before.
+  expect(inserted?.id).toBeTruthy()
+  expect(inserted?.id).not.toBe(ids.instanceId)
   expect(inserted?.componentId).toBe(ids.cardId)
   expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
   canvas.assertNoErrors()
