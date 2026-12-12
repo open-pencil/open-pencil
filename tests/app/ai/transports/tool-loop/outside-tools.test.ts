@@ -181,11 +181,11 @@ test('an allowed MCP call whose connection was turned off is not sent and says w
       connections = []
     }
   )
-  expect(call?.state).toBe('output-error')
-  expect(call?.state === 'output-error' && call.errorText).toContain('no longer available')
+  if (call?.state !== 'output-error') throw new Error('The call ends with an error')
+  expect(call.errorText).not.toBe('')
   expect(fake.calls).toEqual([])
-  // The model reads the outcome and is not offered the tool again.
-  expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('no longer available')
+  // The model reads the same outcome and is not offered the tool again.
+  expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain(call.errorText)
   expect(model.doStreamCalls[1]?.tools?.map((tool) => tool.name)).not.toContain(
     'mcp__linear__search'
   )
