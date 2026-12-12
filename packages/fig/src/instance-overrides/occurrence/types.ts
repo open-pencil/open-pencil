@@ -27,6 +27,7 @@ export interface InstanceOccurrence {
   propertyClaims: InstancePropertyClaim[]
   bindingClaims: BoundPropertyClaim[]
   derivedSize?: Vector
+  derivedPlacement?: boolean
   /**
    * How much larger than the component, per axis, the outlines this occurrence inherits are
    * drawn. Saved derived outlines are already at the placed size and replace the inherited ones.

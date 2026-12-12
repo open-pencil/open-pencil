@@ -12,7 +12,6 @@ use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::properties::Properties;
 
-use super::fields::PaintList;
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
 use crate::records::modes_set;
@@ -87,43 +86,22 @@ impl<'a> Context<'a> {
             .resolve_in(variable, &mode_for, &mut Memo::new())
     }
 
-    /// Whether the nearest instance at or above a layer overrides one of its fields.
+    /// Whether any instance at or above a layer overrides one of its fields (`hasInstanceOverride`).
     pub(super) fn overridden_in_instance(
         &self,
         occurrence: OccurrenceId,
         field: Overridden,
     ) -> bool {
+        let overrides = &self.layer(occurrence).overrides;
         self.ancestry(occurrence)
-            .find(|&at| self.layer(at).instance)
-            .is_some_and(|instance| {
-                self.layer(occurrence)
-                    .overrides
-                    .contains(&(instance, field))
-            })
+            .filter(|&at| self.layer(at).instance)
+            .any(|instance| overrides.contains(&(instance, field)))
     }
 
-    /// Whether a layer is an instance, or a layer an instance copies from its component, with
-    /// a paint list no instance at or above it overrides (`copiesComponentPaints`).
-    pub(super) fn copies_component_paints(
-        &self,
-        occurrence: OccurrenceId,
-        list: PaintList,
-    ) -> bool {
-        let mut copied = false;
-        for at in self.ancestry(occurrence) {
-            if !self.layer(at).instance {
-                continue;
-            }
-            copied = true;
-            if self
-                .layer(occurrence)
-                .overrides
-                .contains(&(at, Overridden::Paints(list)))
-            {
-                return false;
-            }
-        }
-        copied
+    /// Whether the layer is an instance or inside one, which draws it in that instance's
+    /// context (`isInInstance` in `document/bindings/paint.ts`).
+    pub(super) fn in_instance(&self, occurrence: OccurrenceId) -> bool {
+        self.ancestry(occurrence).any(|at| self.layer(at).instance)
     }
 
     /// A record whole, its library references resolved as the reader resolves them.

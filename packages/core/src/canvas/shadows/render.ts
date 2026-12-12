@@ -1,10 +1,18 @@
 import type { Canvas, ImageFilter } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { blurSigma, drawnBlurRadius, blurReach } from '@open-pencil/scene-graph/blur'
-import { shadowSpreadOf } from '@open-pencil/scene-graph/geometry'
+import {
+  computeAccurateBounds,
+  shadowSpreadOf,
+  unionVisualBounds,
+  visualBoundsToRect,
+  type VisualBounds
+} from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { regionFills } from '@open-pencil/scene-graph/vector-network'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import {
   needsIsolatedBlendLayer,
@@ -13,10 +21,12 @@ import {
   setPaintBlendMode
 } from '#core/canvas/blend/modes'
 import { makeBooleanOperationPath } from '#core/canvas/boolean'
+import { dithers, makeDropShadow } from '#core/canvas/dither/render'
 import { renderGlassLight, renderGlassRefraction } from '#core/canvas/glass/render'
 import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
+import { localPaintBounds } from '#core/geometry/render-bounds'
 import { fillsCastShadow, shadowSpread } from '#core/geometry/shadows'
 
 import {
@@ -52,14 +62,35 @@ function shadowLayerBounds(
   spread: number,
   includeChildren: boolean
 ): Float32Array {
-  const box = silhouetteBounds(graph, node, includeChildren) ?? {
-    x: 0,
-    y: 0,
-    width: node.width,
-    height: node.height
+  const box = silhouetteBounds(graph, node, includeChildren) ?? nodeBox(node)
+  return castShadowBounds(r, box, effect, Math.abs(spread))
+}
+
+function nodeBox(node: SceneNode): Rect {
+  return { x: 0, y: 0, width: node.width, height: node.height }
+}
+
+function networkBounds(node: SceneNode): VisualBounds | null {
+  if (!node.vectorNetwork) {
+    return null
   }
+  const box = computeAccurateBounds(node.vectorNetwork)
+  return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + box.height }
+}
+
+function paintedBox(node: SceneNode): Rect {
+  const painted = unionVisualBounds(localPaintBounds(node, false), networkBounds(node))
+  return painted ? visualBoundsToRect(painted) : nodeBox(node)
+}
+
+function castShadowBounds(
+  r: SkiaRenderer,
+  box: Rect,
+  effect: Effect,
+  growth: number
+): Float32Array {
   const offset = effect.offset
-  const padding = drawnBlurRadius(effect.radius) * 2 + Math.abs(spread)
+  const padding = drawnBlurRadius(effect.radius) * 2 + growth
   return r.ck.LTRBRect(
     box.x + Math.min(0, offset.x) - padding,
     box.y + Math.min(0, offset.y) - padding,
@@ -75,6 +106,20 @@ function spreadFilter(r: SkiaRenderer, spread: number): ImageFilter | null {
   return null
 }
 
+function clipGrainToCastShadow(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  effect: Effect,
+  growth: number
+): void {
+  if (!dithers(r)) {
+    return
+  }
+  const bounds = castShadowBounds(r, paintedBox(node), effect, growth)
+  canvas.clipRect(bounds, r.ck.ClipOp.Intersect, false)
+}
+
 /** Draws a shadow cast by whatever `draw` paints: its alpha is the outline, offset and blurred. */
 function drawSilhouetteDropShadow(
   r: SkiaRenderer,
@@ -86,20 +131,12 @@ function drawSilhouetteDropShadow(
   draw: () => void
 ): void {
   const ck = r.ck
-  const shadow = r.renderColor(effect.color)
-  const color = ck.Color4f(shadow.r, shadow.g, shadow.b, shadow.a)
+  const color = r.renderColor(effect.color)
   const sigma = blurSigma(effect.radius)
   const morphology = spreadFilter(r, spread)
   const filter = morphology
-    ? ck.ImageFilter.MakeDropShadowOnly(
-        effect.offset.x,
-        effect.offset.y,
-        sigma,
-        sigma,
-        color,
-        morphology
-      )
-    : r.getCachedDropShadow(effect.offset.x, effect.offset.y, sigma, color)
+    ? makeDropShadow(r, effect.offset, sigma, color, morphology)
+    : r.getCachedDropShadow(effect.offset, sigma, color)
   // The layer copies the paint, so the shared one is reset at once for whatever draws inside.
   const paint = r.effectLayerPaint
   paint.setImageFilter(filter)
@@ -145,8 +182,10 @@ function drawOwnShapeDropShadow(
   const outline = regularStrokeOutline(node, spread)
   if (!outline && !castsFromOwnShape(node)) return false
   const castsFill = fillsCastShadow(node)
+  const strokeReach = outline ? maxOf(outline.outset) : 0
   canvas.save()
   try {
+    clipGrainToCastShadow(r, canvas, node, effect, strokeReach + Math.abs(spread))
     if (knockout) clipOutShapeKnockout(r, canvas, node, outline)
     if (castsFill && outline && strokeGrowsOutline(outline)) {
       drawOutlineDropShadow(r, canvas, node, effect, outline, spread, blendMode)

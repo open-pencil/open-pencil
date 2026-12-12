@@ -42,6 +42,7 @@
   "newTab": "Nuova scheda",
   "home": "Pagina iniziale",
   "closeTab": "Chiudi {name}",
+  "tabEdited": "Ultima modifica: {time}",
   "clipboardImageUnavailableWeb": "Il design incollato contiene 1 immagine che non può essere caricata nell’app web. Usa l’app desktop per includerla.",
   "clipboardImagesUnavailableWeb": "Il design incollato contiene {count} immagini che non possono essere caricate nell’app web. Usa l’app desktop per includerle.",
   "clipboardImageFetchFailed": "Impossibile recuperare 1 immagine da Figma. Controlla che il file sorgente sia accessibile e riprova.",

@@ -19,21 +19,29 @@ import { makeTileSurface } from './renderer/tiles/surface-pool'
 const WARM_UP_SCALES = [0.25, 0.5, 1, 2, 4] as const
 const WARM_UP_SIZE = 128
 
-/** Whether any layer on the page has a progressive blur or a glass effect. */
-function pageHasHeavyEffects(graph: SceneGraph, pageId: string): boolean {
+/** The effects whose programs the warm-up builds: progressive blurs, and glass. */
+export type WarmEffect = 'progressive' | 'glass'
+
+/** The effects on the page whose programs `warm` does not hold yet. */
+function coldPageEffects(
+  graph: SceneGraph,
+  pageId: string,
+  warm: ReadonlySet<WarmEffect>
+): Set<WarmEffect> {
+  const cold = new Set<WarmEffect>()
   const stack = [...graph.getChildren(pageId)]
   while (stack.length > 0) {
     const node = stack.pop()
     if (!node) continue
-    if (
-      node.effects.some(
-        (effect) => effect.visible && (effect.progressive || effect.type === 'GLASS')
-      )
-    )
-      return true
+    for (const effect of node.effects) {
+      if (!effect.visible) continue
+      if (effect.progressive && !warm.has('progressive')) cold.add('progressive')
+      if (effect.type === 'GLASS' && !warm.has('glass')) cold.add('glass')
+    }
+    if (cold.size === 2) break
     for (const child of graph.getChildren(node.id)) stack.push(child)
   }
-  return false
+  return cold
 }
 
 /**
@@ -69,8 +77,8 @@ function blurEffect(type: Effect['type'], radius: number, progressive: boolean):
   }
 }
 
-/** Draws each effect worth warming once at every warm-up scale. */
-function drawWarmUp(r: SkiaRenderer, canvas: Canvas): void {
+/** Draws each of `effects` once at every warm-up scale. */
+function drawWarmUp(r: SkiaRenderer, canvas: Canvas, effects: ReadonlySet<WarmEffect>): void {
   const background = warmUpLayer('RECTANGLE', [blurEffect('BACKGROUND_BLUR', 40, true)])
   const layer = blurEffect('LAYER_BLUR', 40, true)
   const glass: Effect = {
@@ -82,25 +90,29 @@ function drawWarmUp(r: SkiaRenderer, canvas: Canvas): void {
   for (const scale of WARM_UP_SCALES) {
     canvas.save()
     canvas.scale(scale, scale)
-    applyClippedBlur(r, canvas, background, background.effects[0])
-    r.effectLayerPaint.setImageFilter(r.getCachedLayerBlur(layer, 96, 96, null))
-    canvas.saveLayer(r.effectLayerPaint, r.ck.LTRBRect(0, 0, 96, 96))
-    r.effectLayerPaint.setImageFilter(null)
-    canvas.drawRect(r.ck.LTRBRect(0, 0, 96, 96), r.auxFill)
-    canvas.restore()
-    for (const node of [glassBox, glassStar]) {
-      renderGlassRefraction(r, canvas, node, glass, null)
-      renderGlassLight(r, canvas, node, glass, null)
+    if (effects.has('progressive')) {
+      applyClippedBlur(r, canvas, background, background.effects[0])
+      r.effectLayerPaint.setImageFilter(r.getCachedLayerBlur(layer, 96, 96, null))
+      canvas.saveLayer(r.effectLayerPaint, r.ck.LTRBRect(0, 0, 96, 96))
+      r.effectLayerPaint.setImageFilter(null)
+      canvas.drawRect(r.ck.LTRBRect(0, 0, 96, 96), r.auxFill)
+      canvas.restore()
+    }
+    if (effects.has('glass')) {
+      for (const node of [glassBox, glassStar]) {
+        renderGlassRefraction(r, canvas, node, glass, null)
+        renderGlassLight(r, canvas, node, glass, null)
+      }
     }
     canvas.restore()
   }
 }
 
 /**
- * Draws a progressive background blur, a progressive layer blur, and glass over a rectangle and
- * a star off screen at several scales, so the first zoom over such layers does not stall
- * while WebGL builds their programs. Once per canvas that draws the scene, after a page that uses
- * them settles.
+ * Draws a progressive background blur and a progressive layer blur, or glass over a rectangle and
+ * a star, off screen at several scales, so the first zoom over such layers does not stall while
+ * WebGL builds their programs. Once per canvas that draws the scene for each, after a page that
+ * uses it settles; a page with only glass leaves the blurs to a page that has them.
  */
 export function warmUpEffectPrograms(
   r: SkiaRenderer,
@@ -112,14 +124,15 @@ export function warmUpEffectPrograms(
   // Only once what is visible is drawn, with the view at rest and no edit under way: building
   // the programs would stall a drag, and the frame after the edit ends tries again.
   if (renderLayer === 'overlays' || editing) return
-  if (r.effectProgramsWarm || r.tiledSceneBackgroundPending) return
+  if (r.warmEffects.size === 2 || r.tiledSceneBackgroundPending) return
   const pageId = r.pageId
   if (!pageId || navigating(r.navigationPhase) || r.effectWarmUpFailedPage === pageId) return
-  // A page found without such effects is scanned again only once the document changes.
+  // A page found without effects left to warm is scanned again only once the document changes.
   const scan = r.effectWarmUpScan
   if (scan?.pageId === pageId && scan.sceneVersion === sceneVersion) return
   r.effectWarmUpScan = { pageId, sceneVersion }
-  if (!pageHasHeavyEffects(graph, pageId)) return
+  const cold = coldPageEffects(graph, pageId, r.warmEffects)
+  if (cold.size === 0) return
   // Without the surface, or if making it or a draw fails, the page is not tried again, so a
   // failure is not retried every idle frame; another page that needs warming tries again, and
   // the programs are built when the canvas first draws them either way.
@@ -130,9 +143,9 @@ export function warmUpEffectPrograms(
       r.effectWarmUpFailedPage = pageId
       return
     }
-    drawWarmUp(r, surface.getCanvas())
+    drawWarmUp(r, surface.getCanvas(), cold)
     surface.flush()
-    r.effectProgramsWarm = true
+    for (const effect of cold) r.warmEffects.add(effect)
   } catch {
     // Optional work: a failure must not interrupt the frame that ran it.
     r.effectLayerPaint.setImageFilter(null)

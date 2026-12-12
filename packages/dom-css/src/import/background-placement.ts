@@ -1,10 +1,11 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
 import type { Matrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { ContentInsets } from './box'
-import type { BackgroundPicture } from './image-fills'
+import type { BackgroundPicture, Repeat } from './image-fills'
+import { liftBackground } from './stacking'
 
 /** A length or percentage of `total`, as one value of `background-size` or `-position` gives. */
 function lengthOf(value: string | undefined, total: number): number | null {
@@ -62,6 +63,18 @@ function pictureOffset(position: string, box: Size, size: Size): Vector {
   }
 }
 
+/**
+ * Where `background-size` and `background-position`, or their `mask-` twins, put a picture of
+ * `natural` size in `box`, from the box's top left.
+ */
+export function pictureRect(size: string, position: string, box: Size, natural: Size): Rect {
+  const drawn = pictureSize(size, box, natural)
+  return { ...pictureOffset(position, box, drawn), ...drawn }
+}
+
+/** A crop of the whole image, which stretches it over its layer. */
+const WHOLE_IMAGE: Matrix = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+
 /** Maps a layer's area onto the part of a picture at `picture` in its parent that the area shows. */
 function cropTransform(area: Rect, picture: Rect): Matrix {
   return {
@@ -97,53 +110,267 @@ function insetArea(node: Size, insets: ContentInsets): Rect {
 }
 
 /**
+ * Where a picture of `natural` size, given its origin box, sits in its layer, and the part of the
+ * layer it shows in: null when it shows nowhere.
+ */
+function pictureArea(
+  node: SceneNode,
+  picture: BackgroundPicture,
+  naturalSize: (origin: Rect) => Size
+): { rect: Rect; area: Rect } | null {
+  if (node.width <= 0 || node.height <= 0) return null
+  const origin = insetArea(node, picture.origin)
+  const natural = naturalSize(origin)
+  if (natural.width <= 0 || natural.height <= 0) return null
+  const size = pictureSize(picture.size, origin, natural)
+  if (size.width <= 0 || size.height <= 0) return null
+  const offset = pictureOffset(picture.position, origin, size)
+  const rect = { x: origin.x + offset.x, y: origin.y + offset.y, ...size }
+  const clip = insetArea(node, picture.clip)
+  const left = Math.max(clip.x, rect.x)
+  const top = Math.max(clip.y, rect.y)
+  const right = Math.min(clip.x + clip.width, rect.x + rect.width)
+  const bottom = Math.min(clip.y + clip.height, rect.y + rect.height)
+  if (right <= left || bottom <= top) return null
+  return { rect, area: { x: left, y: top, width: right - left, height: bottom - top } }
+}
+
+/**
+ * SVG a background shows, to draw as artwork into the frame `frameId` once placed: the frame is
+ * the part of the box the picture shows in, and `picture` where the whole picture sits, from the
+ * frame's top left, at the size CSS draws it.
+ */
+export interface BackgroundArtwork {
+  frameId: string
+  markup: string
+  picture: Rect
+  /**
+   * False for the copy a pattern repeats, which is out of view and shows whole in every tile, so
+   * nothing in it is left out for lying outside its frame's clip.
+   */
+  prune?: boolean
+}
+
+/** The size an SVG picture is drawn at in `box` when sized `auto`, read from its markup. */
+export type SVGPictureSize = (markup: string, box: Size) => Size
+
+/**
  * Places background pictures where their `background-size` and `background-position` put them,
  * once their layers have their final size: in the box `background-origin` names, painted within
- * the one `background-clip` names. A picture that covers the whole layer is a fill cropped to it.
- * One that covers part of it, such as an icon or an illustration at one side, is a layer of its
- * own behind the layer's children, as large as the part that shows: a fill cannot leave the rest
- * of the layer empty.
+ * the one `background-clip` names. A raster picture that covers the whole layer is a fill cropped
+ * to it. One that covers part of it, such as an icon or an illustration at one side, is a layer of
+ * its own behind the layer's children, as large as the part that shows: a fill cannot leave the
+ * rest of the layer empty. An SVG picture, sized by `svgSize`, is a frame of its own there that
+ * clips it, for the caller to draw the artwork into. A raster `mask-image`, placed as a picture
+ * by its `mask-size` and `mask-position`, is an alpha mask under the layer's background and
+ * children. A picture that repeats is a pattern, from where its copies start. Returns the artwork.
  */
-export function placeBackgroundPictures(graph: SceneGraph, pictures: readonly BackgroundPicture[]) {
+export function placeBackgroundPictures(
+  graph: SceneGraph,
+  pictures: readonly BackgroundPicture[],
+  svgSize: SVGPictureSize = (_, box) => box
+): BackgroundArtwork[] {
   const placed = new Map<string, number>()
+  const artwork: BackgroundArtwork[] = []
   for (const picture of pictures) {
     const node = graph.getNode(picture.nodeId)
     if (!node || node.width <= 0 || node.height <= 0) continue
-    const origin = insetArea(node, picture.origin)
-    const size = pictureSize(picture.size, origin, picture)
-    if (size.width <= 0 || size.height <= 0) continue
-    const offset = pictureOffset(picture.position, origin, size)
-    const rect = { x: origin.x + offset.x, y: origin.y + offset.y, ...size }
-    const clip = insetArea(node, picture.clip)
-    const left = Math.max(clip.x, rect.x)
-    const top = Math.max(clip.y, rect.y)
-    const right = Math.min(clip.x + clip.width, rect.x + rect.width)
-    const bottom = Math.min(clip.y + clip.height, rect.y + rect.height)
-    if (right <= left || bottom <= top) continue
-    const area = { x: left, y: top, width: right - left, height: bottom - top }
-    const fill = cropFill(picture.imageHash, cropTransform(area, rect))
-    if (area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height) {
-      graph.updateNode(node.id, { fills: [...node.fills, fill] })
-      continue
-    }
     const index = placed.get(node.id) ?? 0
-    placeLayer(graph, node, area, fill, index)
-    placed.set(node.id, index + 1)
+    const added = placePicture(graph, node, picture, index, svgSize, artwork)
+    placed.set(node.id, index + added)
   }
+  return artwork
 }
 
+/**
+ * Places one picture in `node`, the layers before it holding `index` pictures already, and
+ * returns how many layers it added there. A picture that repeats is a pattern; any other one copy.
+ */
+function placePicture(
+  graph: SceneGraph,
+  node: SceneNode,
+  picture: BackgroundPicture,
+  index: number,
+  svgSize: SVGPictureSize,
+  artwork: BackgroundArtwork[]
+): number {
+  const { image } = picture
+  const naturalSize = (origin: Rect) =>
+    image.kind === 'svg' ? svgSize(image.markup, origin) : image
+  const repeated = repeatedPlacement(node, picture, naturalSize)
+  if (repeated) return placePattern(graph, node, picture, repeated, index, artwork)
+  const placement = pictureArea(node, picture, naturalSize)
+  if (!placement) {
+    // A mask that shows nowhere hides the whole box.
+    if (image.kind === 'mask') placeMask(graph, node, null)
+    return image.kind === 'mask' ? 2 : 0
+  }
+  const { rect, area } = placement
+  if (image.kind === 'svg') {
+    const frame = placeLayer(graph, node, area, [], index)
+    const at = { ...rect, x: rect.x - area.x, y: rect.y - area.y }
+    artwork.push({ frameId: frame.id, markup: image.markup, picture: at })
+    return 1
+  }
+  const fill = cropFill(image.imageHash, cropTransform(area, rect))
+  if (image.kind === 'mask') {
+    placeMask(graph, node, { area, fill })
+    return 2
+  }
+  const covers =
+    area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
+  if (covers && !image.overArtwork) {
+    graph.updateNode(node.id, { fills: [...node.fills, fill] })
+    return 0
+  }
+  placeLayer(graph, node, area, [fill], index)
+  return 1
+}
+
+/** A repeated picture: its first copy, the box it is clipped to, and the axes it repeats along there. */
+interface RepeatedPlacement {
+  rect: Rect
+  clip: Rect
+  repeat: Repeat
+}
+
+/**
+ * Where a picture repeats, or null when it shows as one copy: it repeats along an axis its
+ * `repeat` names unless one copy already spans its clip box that way.
+ */
+function repeatedPlacement(
+  node: SceneNode,
+  picture: BackgroundPicture,
+  naturalSize: (origin: Rect) => Size
+): RepeatedPlacement | null {
+  if (!picture.repeat.x && !picture.repeat.y) return null
+  const origin = insetArea(node, picture.origin)
+  const natural = naturalSize(origin)
+  if (natural.width <= 0 || natural.height <= 0) return null
+  const placed = pictureRect(picture.size, picture.position, origin, natural)
+  const rect = { ...placed, x: origin.x + placed.x, y: origin.y + placed.y }
+  if (rect.width <= 0 || rect.height <= 0) return null
+  const clip = insetArea(node, picture.clip)
+  const spans = (start: number, size: number, from: number, length: number) =>
+    start <= from && start + size >= from + length
+  const repeat = {
+    x: picture.repeat.x && !spans(rect.x, rect.width, clip.x, clip.width),
+    y: picture.repeat.y && !spans(rect.y, rect.height, clip.y, clip.height)
+  }
+  return repeat.x || repeat.y ? { rect, clip, repeat } : null
+}
+
+/**
+ * Where the copies of a picture repeated along one axis start, and how far they reach to cover
+ * the clip box: from the copy at or before the clip's start, in step with the first copy. One
+ * that does not repeat that way is its one copy.
+ */
+function tileSpan(start: number, size: number, from: number, length: number, repeats: boolean) {
+  if (!repeats) return { start, length: size }
+  const first = start - Math.ceil((start - from) / size) * size
+  return { start: first, length: from + length - first }
+}
+
+/**
+ * Repeats a picture as a pattern, as Figma's pattern fills tile a layer: a frame where it is
+ * clipped holds a layer filled with a pattern of one copy of the picture, from where the copies
+ * start, and that copy, out of view, as the pattern's source. SVG is drawn into its copy by the
+ * caller, as `artwork`. A mask's frame is the alpha mask, under the background and children.
+ */
+function placePattern(
+  graph: SceneGraph,
+  node: SceneNode,
+  picture: BackgroundPicture,
+  { rect, clip, repeat }: RepeatedPlacement,
+  index: number,
+  artwork: BackgroundArtwork[]
+): number {
+  const { image } = picture
+  const across = tileSpan(rect.x, rect.width, clip.x, clip.width, repeat.x)
+  const down = tileSpan(rect.y, rect.height, clip.y, clip.height, repeat.y)
+  const isMask = image.kind === 'mask'
+  if (clip.width <= 0 || clip.height <= 0) {
+    if (isMask) placeMask(graph, node, null)
+    return isMask ? 2 : 0
+  }
+  if (isMask) liftBackground(graph, node, 0, true)
+  const frame = placeLayer(graph, node, clip, [], isMask ? 0 : index, isMask ? 'mask' : undefined)
+  if (isMask) graph.updateNode(frame.id, { isMask: true, maskType: 'ALPHA' })
+  const pattern = graph.createNode('FRAME', frame.id, {
+    name: 'pattern',
+    x: across.start - clip.x,
+    y: down.start - clip.y,
+    width: across.length,
+    height: down.length,
+    fills: [],
+    clipsContent: true
+  })
+  // Left of the pattern's layer, which clips it, so only the pattern shows it.
+  const source = graph.createNode(image.kind === 'svg' ? 'FRAME' : 'RECTANGLE', pattern.id, {
+    name: 'picture',
+    x: -rect.width,
+    y: 0,
+    width: rect.width,
+    height: rect.height,
+    // The whole image over the copy, stretched to the size CSS draws it at.
+    fills: image.kind === 'svg' ? [] : [cropFill(image.imageHash, WHOLE_IMAGE)],
+    clipsContent: true
+  })
+  graph.updateNode(pattern.id, { fills: [patternFill(source.id)] })
+  if (image.kind === 'svg') {
+    const whole = { x: 0, y: 0, width: rect.width, height: rect.height }
+    artwork.push({ frameId: source.id, markup: image.markup, picture: whole, prune: false })
+  }
+  return isMask ? 2 : 1
+}
+
+function patternFill(sourceNodeId: string): Fill {
+  return { type: 'PATTERN', sourceNodeId, color: TRANSPARENT, opacity: 1, visible: true }
+}
+
+/**
+ * Masks a layer's background, border, and children with a raster image's alpha, as `mask-image`
+ * does: the image becomes an alpha mask under everything the layer holds, its background and
+ * border a layer of their own above the mask, so the mask clips them too. The mask is the image
+ * in `placed`, cropped or tiled; without one it shows nothing, and hides the whole layer.
+ */
+function placeMask(
+  graph: SceneGraph,
+  node: SceneNode,
+  placed: { area: Rect; fill: Fill } | null
+): void {
+  liftBackground(graph, node, 0, true)
+  const whole = { x: 0, y: 0, width: node.width, height: node.height }
+  const mask = placeLayer(
+    graph,
+    node,
+    placed?.area ?? whole,
+    placed ? [placed.fill] : [],
+    0,
+    'mask'
+  )
+  graph.updateNode(mask.id, { isMask: true, maskType: 'ALPHA' })
+}
+
+/**
+ * A layer behind `parent`'s children at `area` for a picture: a rectangle filled with it, or a
+ * frame that clips the artwork drawn into it.
+ */
 function placeLayer(
   graph: SceneGraph,
   parent: SceneNode,
   area: Rect,
-  fill: ReturnType<typeof cropFill>,
-  index: number
-): void {
-  const layer = graph.createNode('RECTANGLE', parent.id, {
-    name: 'background image',
+  fills: Fill[],
+  index: number,
+  name = 'background image'
+): SceneNode {
+  const layer = graph.createNode(fills.length > 0 ? 'RECTANGLE' : 'FRAME', parent.id, {
+    name,
     ...area,
-    fills: [fill],
+    fills,
+    ...(fills.length === 0 && { clipsContent: true }),
     layoutPositioning: parent.layoutMode === 'NONE' ? 'AUTO' : 'ABSOLUTE'
   })
   graph.insertChildAt(layer.id, parent.id, index)
+  return layer
 }

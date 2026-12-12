@@ -9,8 +9,9 @@ import {
   layoutSizingUpdates
 } from '@open-pencil/scene-graph/layout'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { minOf } from '@open-pencil/std/arrays'
 
-import type { DesignElement } from '../types'
+import type { DesignElement, DesignNode, DesignText } from '../types'
 import { contentInsets } from './box'
 import { mergedStyle, pickStyle } from './css-values'
 import { isOutOfFlow } from './flow'
@@ -25,6 +26,11 @@ export interface CapturedBox {
   extent?: Rect
   /** The element's own box, when the layer's box is another, as a text layer's lines are. */
   element?: Rect
+  /**
+   * The room balanced text had across, its element's content box, when the layer is narrowed to
+   * its widest line: see `widenOverwrapped`.
+   */
+  room?: Rect
 }
 
 /** Captured boxes by the id of the layer built for them. */
@@ -79,16 +85,36 @@ export function capturedTextBox(element: DesignElement): CapturedBox | undefined
   const extent = computeBounds(layout.lines)
   const wrapStyle = pickStyle(style, 'text-wrap-style')?.trim()
   const narrowed = layout.lines.length > 1 && (wrapStyle === 'balance' || wrapStyle === 'pretty')
-  return {
-    box: {
-      x: narrowed ? extent.x : layout.box.x + insets.left,
-      y: extent.y,
-      width: narrowed ? extent.width : layout.box.width - insets.left - insets.right,
-      height: extent.height
-    },
-    lines: layout.lines.length,
-    extent
+  const room = {
+    x: layout.box.x + insets.left,
+    y: extent.y,
+    width: layout.box.width - insets.left - insets.right,
+    height: extent.height
   }
+  return {
+    box: narrowed ? { ...room, x: extent.x, width: extent.width } : room,
+    lines: layout.lines.length,
+    extent,
+    ...(narrowed && { room })
+  }
+}
+
+/**
+ * Widens text narrowed to its widest line where the editor's font sets it a little wider than
+ * the page's, so a word that fit there wraps onto a line the page did not have: it takes the
+ * room the page had across instead, where its lines may break elsewhere but are no more than the
+ * page's. Returns whether it widened.
+ */
+function widenOverwrapped(node: SceneNode, captured: CapturedBox): boolean {
+  const { room, lines } = captured
+  if (node.type !== 'TEXT' || !room || !lines) return false
+  const lineHeight = captured.box.height / lines
+  if (node.height <= captured.box.height + lineHeight / 2) return false
+  // Moved with its box, which a transform recorded for it reads once placement is done.
+  node.x += room.x - captured.box.x
+  captured.box = { ...captured.box, x: room.x, width: room.width }
+  delete captured.room
+  return true
 }
 
 /**
@@ -109,6 +135,44 @@ export function capturedLinesBox(element: DesignElement): CapturedBox | undefine
   if (!lines || lines.length === 0) return undefined
   const extent = computeBounds(lines)
   return { box: extent, lines: lines.length, extent }
+}
+
+/**
+ * The box a run of text among other elements was laid out in, from the boxes of its words: a run
+ * beside an inline box or a forced break holds only part of its element's lines.
+ */
+export function capturedRunBox(text: DesignText): CapturedBox | undefined {
+  if (!text.lines || text.lines.length === 0) return undefined
+  const extent = computeBounds(text.lines)
+  return { box: extent, lines: text.lines.length, extent }
+}
+
+/** How far right of the lines after it, in pixels, a run's first line starts to stand apart. */
+const INDENT_TOLERANCE = 1
+
+/**
+ * An element's children with each run of text split where one text layer could not hold it: a
+ * run that starts partway along a line, after an inline box, and wraps onto lines that start
+ * further left becomes its first line and the rest, each a run with its own lines. Only runs
+ * placed at their own words split: text that takes its element's lines indents its first line.
+ */
+export function splitIndentedRuns(children: readonly DesignNode[]): DesignNode[] {
+  return children.flatMap((child): DesignNode[] => {
+    const { lines, lineStarts } = child.type === 'text' ? child : {}
+    if (child.type !== 'text' || !lines || !lineStarts || lines.length < 2) return [child]
+    const [first, ...rest] = lines
+    const at = lineStarts[1] ?? 0
+    if (first.x - minOf(rest.map((line) => line.x)) <= INDENT_TOLERANCE || at <= 0) return [child]
+    return [
+      { type: 'text', text: child.text.slice(0, at), lines: [first], lineStarts: [lineStarts[0]] },
+      {
+        type: 'text',
+        text: child.text.slice(at),
+        lines: rest,
+        lineStarts: lineStarts.slice(1).map((start) => start - at)
+      }
+    ]
+  })
 }
 
 /** Text the page set on one line, which keeps to one line and measures its own width. */
@@ -442,6 +506,8 @@ export function placeLayersFromLayout(graph: SceneGraph, boxes: CapturedBoxes): 
   let changed = 0
   let resized = 0
   for (const node of layers) {
+    const captured = boxes.get(node.id)
+    if (captured && widenOverwrapped(node, captured)) changed++
     const own = boxes.get(node.id)
     if (!own || sizeMatches(node, own, slack.layer(node))) continue
     const sizing = pick(node, SIZING_MODE_FIELDS)

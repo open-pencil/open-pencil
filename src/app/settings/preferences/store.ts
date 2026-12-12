@@ -180,7 +180,11 @@ export interface AppPreferences {
     /** Whether an empty chat offers example requests. */
     promptSuggestions: boolean
   }
-  files: { recentLimit: number }
+  files: {
+    recentLimit: number
+    /** Whether a document opened from or saved to a .fig file writes its edits back to that file. */
+    autosave: boolean
+  }
   tabs: {
     /** How many document tabs other than the one in front keep their editor mounted. */
     warmEditors: number
@@ -238,7 +242,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     tokenUsage: 'hover',
     promptSuggestions: true
   },
-  files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT },
+  files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT, autosave: false },
   tabs: { warmEditors: DEFAULT_WARM_TABS },
   import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
   version: 1,
@@ -313,7 +317,8 @@ const appPreferencesSchema = section({
     promptSuggestions: v.fallback(v.boolean(), defaults.chat.promptSuggestions)
   }),
   files: section({
-    recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit)
+    recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit),
+    autosave: v.fallback(v.boolean(), defaults.files.autosave)
   }),
   tabs: section({
     warmEditors: v.fallback(warmTabsSchema, defaults.tabs.warmEditors)
@@ -454,9 +459,11 @@ export function updateAccentPreference(accent: AccentPreference): void {
 }
 
 export function updateRecoveryEnabled(enabled: boolean): void {
-  const preferences = structuredClone(appPreferences.value)
-  preferences.recovery.enabled = enabled
-  appPreferences.value = preferences
+  appPreferences.value = { ...stored(), recovery: { ...stored().recovery, enabled } }
+}
+
+export function updateFileAutosave(autosave: boolean): void {
+  appPreferences.value = { ...stored(), files: { ...stored().files, autosave } }
 }
 
 export function updateAISetupState(aiSetup: AISetupState): void {

@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import {
-  ensureLibraryAssetKeys,
-  publishableLibraryAssets,
-  readSourceLibraryPublication
-} from '@open-pencil/core/library'
+import { readSourceLibraryPublication } from '@open-pencil/core/library'
 import type { LibraryAssetChange } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
-import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
+import {
+  publishLibraryDialogOpen,
+  unpublishedLibraryChanges,
+  useLibraryService,
+  type LibraryPublication
+} from '@/app/libraries'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
   AppDialogFooter,
@@ -45,7 +46,7 @@ const changeLabels = computed(() => ({
 }))
 const publication = computed(() => readSourceLibraryPublication(editor.graph))
 /** The library this file publishes, once checked against the catalog; its ID can't change. */
-const ownPublication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
+const ownPublication = shallowRef<LibraryPublication | null>(null)
 /** The file holds the ID of a library another file publishes, as a copy of that file does. */
 const idTaken = ref(false)
 const destinationLabel = computed(
@@ -101,11 +102,7 @@ watch(publishLibraryDialogOpen, async (open) => {
         idTaken.value = true
         libraryId.value = ''
       }
-      ensureLibraryAssetKeys(editor.graph)
-      changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
-        kind: 'added' as const,
-        asset: { ...asset, contentHash: '' }
-      }))
+      changes.value = unpublishedLibraryChanges(editor)
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {

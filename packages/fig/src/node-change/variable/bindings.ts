@@ -114,6 +114,11 @@ export const VARIABLE_BINDING_FIELDS_INVERSE: Record<string, string> = Object.fr
   Object.entries(VARIABLE_BINDING_FIELDS).map(([field, kiwiField]) => [kiwiField, field])
 )
 
+export const VARIABLE_CONSUMPTION_MAPS = [
+  'variableConsumptionMap',
+  'parameterConsumptionMap'
+] as const
+
 export interface VariableConsumptionSource extends Record<string, unknown> {
   variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }
   parameterConsumptionMap?: unknown

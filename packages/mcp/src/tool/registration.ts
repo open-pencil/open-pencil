@@ -30,11 +30,12 @@ import {
 } from '#mcp/tool/output'
 import { isToolEnabled } from '#mcp/tool/policy'
 import {
+  agentNameSchema,
   automationTargetSchema,
+  type RPCSender,
   sendCommand,
   splitAutomationTarget,
-  withTarget,
-  type RPCSender
+  withTarget
 } from '#mcp/tool/rpc'
 import { toolInputSchema } from '#mcp/tool/schema'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
@@ -90,17 +91,21 @@ function agentCallId(meta: Record<string, unknown> | undefined): string | undefi
 
 export function registerTools(mcpServer: McpServer, options: RegisterToolsOptions): void {
   const { policy, sendRPC, agentSession } = options
-  // Sent with each tool call: the session, the client's name once it has introduced itself,
-  // and for an app chat's agent, the chat and the call's id in it.
-  const agent = (meta: Record<string, unknown> | undefined) => {
+  // Sent with each tool call: the session, the client's name once it has introduced itself, the
+  // name the call gave its agent, and for an app chat's agent, the chat and the call's id in it.
+  const agent = (
+    context: { mcpReq: { _meta?: Record<string, unknown> } },
+    args: Record<string, unknown> = {}
+  ) => {
     if (!agentSession) return undefined
     const session = {
       session: agentSession.id,
       kind: agentSession.kind,
-      client: mcpServer.server.getClientVersion()?.name
+      client: mcpServer.server.getClientVersion()?.name,
+      name: typeof args.agent_name === 'string' ? args.agent_name : undefined
     }
     if (!agentSession.chat) return session
-    return { ...session, chat: agentSession.chat, call: agentCallId(meta) }
+    return { ...session, chat: agentSession.chat, call: agentCallId(context.mcpReq._meta) }
   }
   const resolvedRoot = options.mcpRoot ? resolve(options.mcpRoot) : null
   const consent = askPath(options.pathConsent, () => mcpServer.server.getClientVersion()?.name)
@@ -136,6 +141,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     )
   }
 
+  // The tools that take no argument but the name every tool takes.
+  const nameOnly = v.strictObject(agentNameSchema)
   const canWriteFiles = resolvedRoot !== null
   const kindTools = createDocumentKindTools(sendRPC)
   for (const def of getMCPToolDefinitions()) {
@@ -166,7 +173,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
               ...target,
               name: def.name,
               args: appArgs,
-              agent: agent(context.mcpReq._meta),
+              agent: agent(context, args),
               // A client limited to the selection says so, whatever the server's own scope.
               ...(policy.scope === 'selection' ? { scope: policy.scope } : {})
             }
@@ -230,16 +237,11 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         'List open documents with their IDs, kinds (design, board, slides), paths, and pages; ' +
         'tools for a kind, such as the slide tools for decks, are listed while one is open. ' +
         "An app chat's own document is marked chat: true; active marks the tab in front.",
-      inputSchema: v.strictObject({})
+      inputSchema: nameOnly
     },
-    async (_args, context) => {
+    async (args, context) => {
       try {
-        const result = await sendRPC({
-          command: 'list_documents',
-          args: { agent: agent(context.mcpReq._meta) }
-        })
-        const res = result as { ok?: boolean; result?: unknown; error?: string }
-        if (res.ok === false) return fail(new Error(res.error))
+        const res = await sendCommand(sendRPC, 'list_documents', { agent: agent(context, args) })
         kindTools.follow(res.result)
         return ok(res.result ?? {})
       } catch (e) {
@@ -279,7 +281,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         const { target } = splitAutomationTarget(args)
         const result = await sendRPC({
           command: 'save_document',
-          args: { ...target, path: safePath?.realPath, agent: agent(context.mcpReq._meta) }
+          args: { ...target, path: safePath?.realPath, agent: agent(context, args) }
         })
         const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
         if (res.ok === false) return fail(new Error(res.error))
@@ -314,7 +316,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           const { target } = splitAutomationTarget(args)
           const result = await sendRPC({
             command: 'open_document',
-            args: { ...target, path: safe.realPath, agent: agent(context.mcpReq._meta) }
+            args: { ...target, path: safe.realPath, agent: agent(context, args) }
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
@@ -328,7 +330,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
       }
     )
 
-    register('list_recent_documents', { inputSchema: v.strictObject({}) }, async () => {
+    register('list_recent_documents', { inputSchema: nameOnly }, async () => {
       try {
         const res = await sendCommand(sendRPC, 'list_recent_documents', {})
         const { files } = v.parse(recentFilesResultSchema, res.result)
@@ -385,7 +387,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
               ...target,
               path: safePath?.realPath,
               kind: args.kind,
-              agent: agent(context.mcpReq._meta)
+              agent: agent(context, args)
             }
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
@@ -448,7 +450,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         if (safePath) await consent('close_document', 'write')(safePath.realPath)
         const { target } = splitAutomationTarget(args)
         // An app chat's agent closes the chat's document unless it names another.
-        const rpcArgs: Record<string, unknown> = { ...target, agent: agent(context.mcpReq._meta) }
+        const rpcArgs: Record<string, unknown> = { ...target, agent: agent(context, args) }
         if (args.unsaved) rpcArgs.unsaved = args.unsaved
         if (safePath) rpcArgs.path = safePath.realPath
         const res = await sendCommand(sendRPC, 'close_document', rpcArgs)
@@ -465,7 +467,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     {
       inputSchema: v.strictObject({
         document_id: v.pipe(v.string(), v.description('Document/tab ID from list_documents')),
-        page_id: automationTargetSchema.page_id
+        page_id: automationTargetSchema.page_id,
+        ...agentNameSchema
       })
     },
     async (args: { document_id: string; page_id?: string }, context) => {
@@ -473,7 +476,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         const { target } = splitAutomationTarget(args)
         const res = await sendCommand(sendRPC, 'activate_document', {
           ...target,
-          agent: agent(context.mcpReq._meta)
+          agent: agent(context, args)
         })
         return ok(withTarget({ activated: true }, res))
       } catch (e) {
@@ -491,7 +494,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           const { target } = splitAutomationTarget(args)
           const res = await sendCommand(sendRPC, command, {
             ...target,
-            agent: agent(context.mcpReq._meta)
+            agent: agent(context, args)
           })
           return ok(withTarget({ ...(res.result as RPCJSONObject | undefined) }, res))
         } catch (e) {
@@ -501,7 +504,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     )
   }
 
-  register('get_settings', { inputSchema: v.strictObject({}) }, async () => {
+  register('get_settings', { inputSchema: nameOnly }, async () => {
     try {
       const res = await sendCommand(sendRPC, 'get_settings', {})
       return ok(res.result ?? {})
@@ -519,7 +522,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           v.description(
             'Partial settings, e.g. {"appearance":{"theme":"light"},"editing":{"snapping":{"pixelGrid":false}}}. Unknown keys and invalid values are rejected.'
           )
-        )
+        ),
+        ...agentNameSchema
       })
     },
     async (args: { settings: Record<string, unknown> }) => {
@@ -535,9 +539,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
 
   // They take their descriptions from the manifest.
   for (const guide of MCP_GUIDES) {
-    register(guide.name, { inputSchema: v.strictObject({}) }, async () =>
-      ok({ [guide.field]: guide.text })
-    )
+    register(guide.name, { inputSchema: nameOnly }, async () => ok({ [guide.field]: guide.text }))
   }
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)

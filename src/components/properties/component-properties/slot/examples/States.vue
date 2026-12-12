@@ -3,11 +3,10 @@ import { ref } from 'vue'
 
 import type { SlotInstanceOption, SlotLimit } from '@open-pencil/vue/controls/slots'
 
-import ComponentPropertyTextField from '@/components/properties/component-properties/ComponentPropertyTextField.vue'
+import ComponentPropertyTextField from '@/components/component-props/ComponentPropertyTextField.vue'
+import SlotPropertyRow from '@/components/component-props/slot/SlotPropertyRow.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
-
-import SlotPropertyRow from '../SlotPropertyRow.vue'
 
 const options: SlotInstanceOption[] = [
   { id: 'item', name: 'List item', preferred: true, source: 'This file' },
