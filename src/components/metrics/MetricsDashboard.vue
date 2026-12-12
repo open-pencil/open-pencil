@@ -495,12 +495,9 @@ const sharingNote = computed(() => {
             />
           </MetricsCard>
           <div v-if="usage" :class="ui.row()">
-            <MetricsCard
-              heading="Retention"
-              note="The curve: installs sharing stats that used the app again N days after their first day in the range, watched through yesterday. The table: every install, from its pings."
-            >
-              <RetentionChart :cohorts="usage.retention" />
+            <MetricsCard heading="Retention" note="How many installs keep using OpenPencil">
               <StepReturns :entries="snapshot.stepEntries" />
+              <RetentionChart :cohorts="usage.retention" />
             </MetricsCard>
             <MetricsCard heading="What people do" :note="sharingNote">
               <div :class="ui.usage()">

@@ -41,19 +41,18 @@ const rows = computed(() =>
 
 <template>
   <div :class="ui.root()">
-    <h4 :class="ui.heading()">Every install, from pings</h4>
+    <h4 :class="ui.heading()">All installs: days used</h4>
     <p :class="ui.note()">
-      Of installs whose first day with a ping fell in the range, the share that reached that many
-      days with a ping, on any days, replays left out. Later days read low over a short range: its
-      newest installs have not had the time.
+      Of the installs that started in the range, the share that used the app on at least that many
+      days, however far apart. Short ranges read low.
     </p>
     <table v-if="rows.length" :class="ui.table()">
       <thead>
         <tr :class="ui.row()">
           <th :class="ui.name()" scope="col">App</th>
-          <th :class="ui.number()" scope="col">First day</th>
+          <th :class="ui.number()" scope="col">Started</th>
           <th v-for="step in STEPS" :key="step" :class="ui.number()" scope="col">
-            {{ PING_STEP_STARTS[step] }} days
+            {{ PING_STEP_STARTS[step] }}+ days
           </th>
         </tr>
       </thead>
@@ -67,6 +66,6 @@ const rows = computed(() =>
         </tr>
       </tbody>
     </table>
-    <p v-else :class="ui.note()">No install had its first day with a ping in this range</p>
+    <p v-else :class="ui.note()">No install started in this range</p>
   </div>
 </template>

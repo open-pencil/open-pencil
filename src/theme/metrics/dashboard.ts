@@ -61,7 +61,7 @@ export const metricsNetworksTheme = {
 /** Every install's returns from the pings: one row per app, first days and the share reaching each day. */
 export const metricsStepReturnsTheme = {
   slots: {
-    root: 'mt-2 flex flex-col gap-1 border-t border-border pt-3',
+    root: 'flex flex-col gap-1',
     heading: 'text-2xs font-medium text-muted',
     note: 'text-2xs text-muted',
     table: 'w-full table-fixed text-xs',
@@ -89,7 +89,9 @@ export const metricsRangePickerTheme = {
 /** Day 1, 7, and 30 above the retention curve; a day without data yet is a quiet dash. */
 export const metricsRetentionTheme = {
   slots: {
-    root: 'flex flex-col gap-3',
+    root: 'mt-2 flex flex-col gap-1 border-t border-border pt-3',
+    heading: 'text-2xs font-medium text-muted',
+    note: 'mb-2 text-2xs text-muted',
     stats: 'grid grid-cols-3 gap-4',
     stat: 'flex flex-col gap-0.5',
     statLabel: 'text-2xs text-muted',

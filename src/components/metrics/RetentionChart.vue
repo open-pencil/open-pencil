@@ -20,7 +20,7 @@ const ui = metricsRetention()
 const points = computed(() =>
   pooledRetention(cohorts).map((point) => ({
     ...point,
-    label: point.day === 0 ? 'First day' : `Day ${point.day}`
+    label: point.day === 0 ? 'First day' : `+${point.day}d`
   }))
 )
 const HEADLINE_DAYS = [1, 7, 30]
@@ -44,9 +44,16 @@ const tooltipValue = (value: unknown, _name: unknown, item: { payload?: unknown 
 
 <template>
   <div :class="ui.root()">
+    <h4 :class="ui.heading()">Installs sharing stats: back N days later</h4>
+    <p :class="ui.note()">
+      Of the installs first seen in the range, the share that used the app exactly that many days
+      after their first day. Only the installs that share stats.
+    </p>
     <dl :class="ui.stats()">
       <div v-for="stat in headline" :key="stat.day" :class="ui.stat()">
-        <dt :class="ui.statLabel()">Day {{ stat.day }}</dt>
+        <dt :class="ui.statLabel()">
+          {{ stat.day === 1 ? '1 day later' : `${stat.day} days later` }}
+        </dt>
         <dd :class="ui.statValue()" :data-empty="stat.empty">{{ stat.value }}</dd>
       </div>
     </dl>
