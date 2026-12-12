@@ -1,6 +1,6 @@
-import type { Canvas, Path, Shader } from '@open-pencil/canvaskit'
+import type { Canvas, Path } from '@open-pencil/canvaskit'
 import { readEffectiveFigmaRawField } from '@open-pencil/fig'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   hasLayoutGridAlignment,
   layoutGridAlignment,
@@ -117,22 +117,6 @@ export function hasVisibleLayoutGrid(node: SceneNode): boolean {
   )
 }
 
-/** The visible layers of a page that show a layout grid. */
-export function layoutGridOwners(graph: SceneGraph, pageId: string | null): SceneNode[] {
-  const owners: SceneNode[] = []
-  const visit = (parent: SceneNode) => {
-    for (const id of parent.childIds) {
-      const child = graph.getNode(id)
-      if (!child?.visible) continue
-      if (hasVisibleLayoutGrid(child)) owners.push(child)
-      if (child.childIds.length > 0) visit(child)
-    }
-  }
-  const page = graph.getNode(pageId ?? graph.rootId)
-  if (page) visit(page)
-  return owners
-}
-
 /** What a frame's visible layout grids fill, in the frame's space. */
 export function layoutGridShapes(node: SceneNode): LayoutGridShape[] {
   // Only containers carry grids; every other layer skips the raw field read.
@@ -168,31 +152,11 @@ export function deleteLayoutGridPaths(paths: LayoutGridPaths): void {
   for (const { path } of paths.shapes) path.delete()
 }
 
-/** Draws a frame's grids in its space, only where `coverage` is white when it is given. */
-export function drawLayoutGrids(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  paths: LayoutGridPaths,
-  coverage?: Shader
-): void {
-  if (coverage) {
-    r.auxFill.setAlphaf(1)
-    r.auxFill.setShader(coverage)
-  }
-  try {
-    for (const { color, path } of paths.shapes) {
-      const { r: red, g, b, a } = r.renderColor(color)
-      if (coverage) {
-        const tint = r.ck.ColorFilter.MakeBlend(r.ck.Color4f(red, g, b, a), r.ck.BlendMode.SrcIn)
-        r.auxFill.setColorFilter(tint)
-        tint.delete()
-      } else r.auxFill.setColorComponents(red, g, b, a)
-      canvas.drawPath(path, r.auxFill)
-    }
-  } finally {
-    if (coverage) {
-      r.auxFill.setShader(null)
-      r.auxFill.setColorFilter(null)
-    }
+/** Draws a frame's grids in its space. */
+export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, paths: LayoutGridPaths): void {
+  for (const { color, path } of paths.shapes) {
+    const { r: red, g, b, a } = r.renderColor(color)
+    r.auxFill.setColorComponents(red, g, b, a)
+    canvas.drawPath(path, r.auxFill)
   }
 }

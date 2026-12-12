@@ -72,7 +72,6 @@ export function invalidateAllPictures(r: SkiaRenderer): void {
   clearNodePictures(r)
   r.renderedBounds.clear()
   clearPatternTiles(r)
-  r.layoutGrids.release()
 }
 
 export function invalidateNodePicture(
@@ -86,7 +85,6 @@ export function invalidateNodePicture(
   r.textFonts.readiness.delete(nodeId)
   invalidatePatternTargets(r, nodeId)
   r.renderedBounds.forget(nodeId)
-  r.layoutGrids.release()
   r.nodePictures.get(nodeId)?.release()
   r.nodePictures.delete(nodeId)
 }

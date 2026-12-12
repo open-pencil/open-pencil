@@ -236,7 +236,7 @@ function renderMaskNodeContent(
   canvas.restore()
 }
 
-export function renderChildIds(
+function renderChildIds(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
@@ -244,8 +244,7 @@ export function renderChildIds(
   overlays: RenderOverlays,
   absX: number,
   absY: number,
-  frame: Mat3 | null,
-  drawChild = (id: string) => r.renderNode(canvas, graph, id, overlays, absX, absY, frame)
+  frame: Mat3 | null
 ): void {
   renderMaskedChildIds(
     r,
@@ -255,7 +254,7 @@ export function renderChildIds(
       const child = graph.getNode(childId)
       return child && isVisibleMask(child) ? child.maskType : null
     },
-    drawChild,
+    (childId) => r.renderNode(canvas, graph, childId, overlays, absX, absY, frame),
     (childId) => {
       const child = graph.getNode(childId)
       if (child)

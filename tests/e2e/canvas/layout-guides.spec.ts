@@ -5,7 +5,7 @@ import { pageScene, waitForSettledScene } from '#tests/helpers/canvas/page-scene
 
 const editor = useEditorSetupWithClear('/?test')
 
-test('layout guides follow a clipped frame and stay behind opaque artwork', async () => {
+test('layout guides follow a clipped frame and draw over the artwork in front of them', async () => {
   const { page, canvas } = editor
   await pageScene<typeof GridScenes>(
     () => page,

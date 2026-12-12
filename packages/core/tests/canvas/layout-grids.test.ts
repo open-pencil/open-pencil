@@ -7,6 +7,7 @@ import { createEditor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { MAX_LAYOUT_GUIDE_LINES } from '@open-pencil/scene-graph/layout'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -22,7 +23,7 @@ function nodeWithLayoutGrids(layoutGrids: unknown[]): SceneNode {
 const gridRects = (node: SceneNode) => layoutGridShapes(node).flatMap(({ rects }) => rects)
 
 describe('layout grid rendering', () => {
-  test('the editor clips a raw grid to its mask and to the ink in front of it', async () => {
+  test('the editor draws a raw grid over the artwork in front of it, clipped by its parent', async () => {
     const ck = await getCanvasKit()
     const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(100, 100)))
     const editor = createEditor()
@@ -31,25 +32,27 @@ describe('layout grid rendering', () => {
       const parent = graph.createNode('FRAME', editor.state.currentPageId, {
         x: 16,
         y: 20,
-        width: 80,
-        height: 60
-      })
-      graph.createNode('RECTANGLE', parent.id, {
-        x: 6,
-        y: 5,
-        width: 28,
-        height: 45,
-        isMask: true,
-        maskType: 'ALPHA',
-        fills: [solid(WHITE)]
+        width: 40,
+        height: 60,
+        clipsContent: true,
+        // A layer's opacity leaves its grid as it is.
+        opacity: 0.2
       })
       const owner = graph.createNode('FRAME', parent.id, { width: 80, height: 60, fills: [] })
       owner.source.fig.rawNodeFields = {
         layoutGrids: [{ pattern: 'GRID', type: 'STRETCH', sectionSize: 1, color: RED }]
       }
-      const ink = graph.createNode('RECTANGLE', parent.id, {
+      graph.createNode('RECTANGLE', parent.id, {
         x: 20,
         width: 6,
+        height: 60,
+        fills: [solid(WHITE)]
+      })
+      // A later sibling of the parent, drawn over all of it.
+      graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        x: parent.x + 4,
+        y: parent.y,
+        width: 4,
         height: 60,
         fills: [solid(WHITE)]
       })
@@ -58,12 +61,9 @@ describe('layout grid rendering', () => {
       const pixel = (x: number) => pixelAt(ck, renderer.surface, parent.x + x, parent.y + 10)
       draw()
       expect(pixel(10)).toEqual([255, 0, 0, 255])
-      expect(pixel(3)[3]).toBe(0) // outside the mask
-      expect(pixel(22)[3]).toBe(0) // covered by the rectangle
-      graph.updateNode(ink.id, { visible: false })
-      editor.requestRender()
-      draw()
-      expect(pixel(22)).toEqual([255, 0, 0, 255])
+      expect(pixel(22)).toEqual([255, 0, 0, 255]) // over the rectangle
+      expect(pixel(5)).toEqual([255, 0, 0, 255]) // over the later sibling
+      expect(pixel(50)[3]).toBe(0) // outside the clipping parent
       editor.state.showGuides = false
       draw()
       expect(pixel(10)[3]).toBe(0)
@@ -160,20 +160,24 @@ describe('layout grid rendering', () => {
   })
 
   test('skips hidden grids', () => {
-    const node = nodeWithLayoutGrids([{ visible: false, sectionSize: 20, count: 2 }])
+    const grid = { alignment: 'STRETCH', sectionSize: 20, count: 2, color: RED }
 
-    const drawn = gridRects(node)
-
-    expect(drawn).toEqual([])
+    expect(gridRects(nodeWithLayoutGrids([{ ...grid, visible: true }]))).toHaveLength(2)
+    expect(gridRects(nodeWithLayoutGrids([{ ...grid, visible: false }]))).toEqual([])
   })
 
   test('draws a square grid with no more lines than any other guide', () => {
     const node = nodeWithLayoutGrids([
-      { pattern: 'GRID', visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 }, sectionSize: 0.001 }
+      {
+        pattern: 'GRID',
+        alignment: 'STRETCH',
+        visible: true,
+        color: { r: 1, g: 0, b: 0, a: 0.1 },
+        sectionSize: 0.001
+      }
     ])
 
-    const drawn = gridRects(node)
-
-    expect(drawn.length).toBeLessThanOrEqual(20_000)
+    // Both directions reach the cap at this spacing.
+    expect(gridRects(node)).toHaveLength(2 * MAX_LAYOUT_GUIDE_LINES)
   })
 })
