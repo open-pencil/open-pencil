@@ -3,7 +3,7 @@ import { pick } from 'es-toolkit'
 import type { ConstraintType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { SIZE_FIELDS } from '@open-pencil/scene-graph/fields'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
-import { writeChanged } from '@open-pencil/scene-graph/instances'
+import { hasInstanceOverride, writeChanged } from '@open-pencil/scene-graph/instances'
 import {
   enforcedAspectRatio,
   layoutSizing,
@@ -161,6 +161,7 @@ function sidesBindingsFix(graph: SceneGraph, pass: BindingPass, layer: SceneNode
   const written = pass.updates.get(layer.id) ?? {}
   const bound = (side: Side) =>
     side in layer.boundVariables &&
+    !hasInstanceOverride(graph, layer.id, side) &&
     graph.resolveNumberVariableForNode(layer.id, layer.boundVariables[side]) !== undefined
   return SIZE_FIELDS.filter((side) => bound(side) || side in written)
 }

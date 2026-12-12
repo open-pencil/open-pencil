@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { boxOf, sizedFrame } from '#core-tests/helpers/bound-size'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 import { computeAllLayouts, setTextMeasurer } from '#core/layout'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -467,6 +468,41 @@ describe('the layers of a layer a variable resizes', () => {
       expect([boxOf(row), boxOf(badge)]).toEqual([
         [20, 10, 80, 30],
         [70, 20, 10, 10]
+      ])
+    })
+
+    test('stretches an instance layer whose bound width the instance overrides', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([200, 160])
+      const barWidth = graph.createVariable('Bar width', 'FLOAT', tokens.id, 80)
+      const component = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+        y: 200,
+        width: 100,
+        height: 40
+      })
+      graph.createNode('RECTANGLE', component.id, {
+        x: 10,
+        y: 10,
+        width: 80,
+        height: 20,
+        horizontalConstraint: 'STRETCH',
+        boundVariables: { width: barWidth.id }
+      })
+      const instance = graph.createInstance(component.id, box.id)
+      if (!instance) {
+        throw new Error('Could not create the instance')
+      }
+      graph.updateNode(instance.id, { x: 50, y: 10, horizontalConstraint: 'STRETCH' })
+      const bar = graph.getChildren(instance.id)[0]
+      graph.updateNode(bar.id, { width: 60 })
+      setInstanceOverride(instance.instanceOverrides, instance.id, bar.id, 'width')
+
+      setMode('small')
+      const narrowed = boxOf(bar)
+      setMode(tokens.defaultModeId)
+
+      expect([narrowed, boxOf(bar)]).toEqual([
+        [10, 10, 20, 20],
+        [10, 10, 60, 20]
       ])
     })
   })
