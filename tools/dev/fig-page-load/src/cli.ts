@@ -1,5 +1,4 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { median } from 'es-toolkit/math'
@@ -74,7 +73,7 @@ await loadFigDataDecompressor()
 const results: FileTiming[] = []
 for (const file of positionals) {
   const bytes = new Uint8Array(await readFile(file))
-  const timing: FileTiming = { file: basename(file), openMs: [], pages: [], skipped: 0 }
+  const timing: FileTiming = { file, openMs: [], pages: [], skipped: 0 }
   for (let run = 0; run < runs; run++) measure(bytes, timing)
   results.push(timing)
   const total = median(
