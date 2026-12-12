@@ -111,6 +111,14 @@ describe('compiled schema tables', () => {
     expect<unknown>(decoded).toEqual(document)
   })
 
+  test("writes a message's fields in the schema's order and only those the schema has", () => {
+    const tables = compileSchemaTables(schema)
+    const bytes = new ByteBuffer()
+    tables.encode(tables.definition('Item'), { extra: 9, note: 'a', old: true, id: 5 }, bytes)
+
+    expect([...bytes.toUint8Array()]).toEqual([1, 5, 4, 97, 0, 0])
+  })
+
   test('rejects a field ID the definition does not use', () => {
     const tables = compileSchemaTables(schema)
     const bytes = new ByteBuffer()
