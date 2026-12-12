@@ -5,7 +5,9 @@ import type { Easing, SceneNode } from '@open-pencil/scene-graph'
 import {
   animatedLayer,
   layerTracks,
+  MOTION_SAMPLES_PER_SECOND,
   motionTarget,
+  simplifiedSamples,
   tracksAt,
   type Keyframe,
   type KeyframeTrack,
@@ -15,9 +17,6 @@ import {
   type AnimatedLayer
 } from '@open-pencil/scene-graph/motion'
 import { appendAll } from '@open-pencil/std/arrays'
-
-/** How finely a stretch the target cannot ease as the timeline does is sampled, steps a second. */
-const SAMPLES_PER_SECOND = 30
 
 /** A layer's projected style with some of its fields changed, for one moment of its motion. */
 export type StyleOf = (node: SceneNode) => DesignStyleDeclaration
@@ -265,52 +264,18 @@ interface Moment {
   sampled?: boolean
 }
 
-/** How far a sample may stray from the line its neighbours draw, as a share of its run's range. */
-const SAMPLE_TOLERANCE = 0.005
-
 /** The numbers a stop's values hold, in order, such as both of `translate: 4px 2px`. */
 const numbersOf = (stop: AnimationStop): number[] =>
   Object.values(stop.values).flatMap((value) =>
     typeof value === 'number' ? [value] : (value.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number)
   )
 
-/**
- * A run of samples with those the line between the samples kept either side already draws left
- * out, within the tolerance of the run's range, as Ramer–Douglas–Peucker keeps a curve's corners.
- */
+/** A run of samples with those the line between the samples kept either side already draws left out. */
 function simplifiedRun(run: AnimationStop[]): AnimationStop[] {
-  const points = run.map(numbersOf)
-  const width = points[0]?.length ?? 0
-  if (run.length < 3 || points.some((point) => point.length !== width)) return run
-  const span = Array.from({ length: width }, (_, at) => {
-    let low = Infinity
-    let high = -Infinity
-    for (const point of points) {
-      low = Math.min(low, point[at] ?? 0)
-      high = Math.max(high, point[at] ?? 0)
-    }
-    return high - low
-  })
-  const keep = new Set([0, run.length - 1])
-  const visit = (from: number, to: number) => {
-    let farthest = -1
-    let worst = 0
-    for (let index = from + 1; index < to; index++) {
-      const share = (run[index].time - run[from].time) / (run[to].time - run[from].time)
-      for (let at = 0; at < width; at++) {
-        const start = points[from][at] ?? 0
-        const line = start + ((points[to][at] ?? 0) - start) * share
-        const off = span[at] > 0 ? Math.abs((points[index][at] ?? 0) - line) / span[at] : 0
-        if (off > worst) [worst, farthest] = [off, index]
-      }
-    }
-    if (farthest < 0 || worst <= SAMPLE_TOLERANCE) return
-    keep.add(farthest)
-    visit(from, farthest)
-    visit(farthest, to)
-  }
-  visit(0, run.length - 1)
-  return run.filter((_, index) => keep.has(index))
+  const samples = run.map((stop) => ({ stop, time: stop.time, numbers: numbersOf(stop) }))
+  const width = samples[0]?.numbers.length ?? 0
+  if (samples.some((sample) => sample.numbers.length !== width)) return run
+  return simplifiedSamples(samples).map((sample) => sample.stop)
 }
 
 /** The stops with each run of samples simplified, between the stops that end it. */
@@ -368,7 +333,7 @@ function groupMoments(
       continue
     }
     // The target cannot ease this stretch as the timeline does: it is sampled, straight between.
-    const steps = Math.max(2, Math.ceil((next - time) * SAMPLES_PER_SECOND))
+    const steps = Math.max(2, Math.ceil((next - time) * MOTION_SAMPLES_PER_SECOND))
     for (let step = 0; step < steps; step++)
       moments.push({ time: time + ((next - time) * step) / steps, easing: null, sampled: step > 0 })
   }

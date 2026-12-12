@@ -11,6 +11,17 @@ const SHEAR_TOLERANCE = 1e-3
 
 const DEGREES = 180 / Math.PI
 
+/** A transform that leaves a layer, or a group as its last item, where it is. */
+export function identityTransform(): LottieTransform {
+  return {
+    a: { a: 0, k: [0, 0] },
+    p: { a: 0, k: [0, 0] },
+    s: { a: 0, k: [100, 100] },
+    r: { a: 0, k: 0 },
+    o: { a: 0, k: 100 }
+  }
+}
+
 /** A transform as Lottie places a layer: what it does to `anchor`, turned, then scaled. */
 export interface PlacedTransform {
   transform: LottieTransform

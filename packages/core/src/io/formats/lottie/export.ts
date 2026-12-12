@@ -40,7 +40,7 @@ import type {
   LottiePoint,
   LottieTransform
 } from './model'
-import { layerMatrix, layerTurn, lottieTransformOf } from './transform'
+import { identityTransform, layerMatrix, layerTurn, lottieTransformOf } from './transform'
 
 /** The frame rate an export writes unless asked for another. */
 export const LOTTIE_FRAME_RATE = 60
@@ -219,17 +219,6 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
 
 function baseLayer(ctx: ExportContext, node: SceneNode, ks: LottieTransform) {
   return { ind: 0, nm: node.name, ip: 0, op: ctx.duration * ctx.frameRate, st: 0 as const, ks }
-}
-
-/** A transform that leaves a layer where its precomposition put it. */
-function identityTransform(): LottieTransform {
-  return {
-    a: { a: 0, k: [0, 0] },
-    p: { a: 0, k: [0, 0] },
-    s: { a: 0, k: [100, 100] },
-    r: { a: 0, k: 0 },
-    o: { a: 0, k: 100 }
-  }
 }
 
 /** The layers a layer's own content draws as, top first, in its own space. */

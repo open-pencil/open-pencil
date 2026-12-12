@@ -13,17 +13,11 @@ import type {
   LottieShape,
   LottieShapeTransform
 } from './model'
+import { identityTransform } from './transform'
 
 /** A transform that leaves a group where it is, which every group ends with. */
 export function identityShapeTransform(): LottieShapeTransform {
-  return {
-    ty: 'tr',
-    a: { a: 0, k: [0, 0] },
-    p: { a: 0, k: [0, 0] },
-    s: { a: 0, k: [100, 100] },
-    r: { a: 0, k: 0 },
-    o: { a: 0, k: 100 }
-  }
+  return { ty: 'tr', ...identityTransform() }
 }
 
 /** The paint kinds the exporter draws as a Lottie fill or stroke. */

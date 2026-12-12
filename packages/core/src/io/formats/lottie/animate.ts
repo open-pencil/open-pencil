@@ -1,20 +1,17 @@
 import { isEqual, uniqWith } from 'es-toolkit'
 
 import type { Easing } from '@open-pencil/scene-graph'
-import { segmentProgress } from '@open-pencil/scene-graph/motion'
+import {
+  MOTION_SAMPLES_PER_SECOND,
+  segmentProgress,
+  simplifiedSamples
+} from '@open-pencil/scene-graph/motion'
 import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { LottieBezier, LottieKeyframe, LottieTangent, LottieValue } from './model'
 
-/** How finely a stretch no keyframe easing draws is sampled, steps a second. */
-const SAMPLES_PER_SECOND = 30
-
 /** Where inside a stretch an easing is checked against the motion, as shares of it. */
 const CHECKS = [0.2, 0.5, 0.8]
-
-/** How far a sample may stray from the line its kept neighbours draw, as a share of its range. */
-const SAMPLE_TOLERANCE = 0.005
 
 /** How a stretch eases in Lottie: a curve, held until it ends, or straight. */
 type StretchEase =
@@ -158,36 +155,6 @@ function keyframe(frame: number, value: LottieValue, ease: StretchEase | null): 
   return { t: frame, s, o: tangent(ease.x1, ease.y1), i: tangent(ease.x2, ease.y2) }
 }
 
-/** The samples of a run that the line between those kept either side does not already draw. */
-function simplified<T>(run: { time: number; value: T; numbers: number[] }[]) {
-  if (run.length < 3) return run
-  const width = run[0].numbers.length
-  const span = Array.from({ length: width }, (_, index) => {
-    const values = run.map((sample) => sample.numbers[index])
-    return maxOf(values) - minOf(values)
-  })
-  const keep = new Set([0, run.length - 1])
-  const visit = (from: number, to: number) => {
-    let farthest = -1
-    let worst = 0
-    for (let index = from + 1; index < to; index++) {
-      const share = (run[index].time - run[from].time) / (run[to].time - run[from].time)
-      for (let d = 0; d < width; d++) {
-        const start = run[from].numbers[d]
-        const line = start + (run[to].numbers[d] - start) * share
-        const off = span[d] > 0 ? Math.abs(run[index].numbers[d] - line) / span[d] : 0
-        if (off > worst) [worst, farthest] = [off, index]
-      }
-    }
-    if (farthest < 0 || worst <= SAMPLE_TOLERANCE) return
-    keep.add(farthest)
-    visit(from, farthest)
-    visit(farthest, to)
-  }
-  visit(0, run.length - 1)
-  return run.filter((_, index) => keep.has(index))
-}
-
 function setAt(target: unknown, path: Path, value: unknown): void {
   const parent = at(target, path.slice(0, -1))
   if (typeof parent === 'object' && parent !== null)
@@ -249,7 +216,7 @@ export function animateDescription<T>({
         keyframes.push(keyframe(frame(start), from, ease))
         continue
       }
-      const steps = Math.max(2, Math.ceil((end - start) * SAMPLES_PER_SECOND))
+      const steps = Math.max(2, Math.ceil((end - start) * MOTION_SAMPLES_PER_SECOND))
       const run = Array.from({ length: steps + 1 }, (_, step) => {
         const time = start + ((end - start) * step) / steps
         // The ends are the stretch's own values; samples between are taken.
@@ -259,7 +226,7 @@ export function animateDescription<T>({
         return { time, value, numbers: numbers(value)?.values ?? [] }
       })
       const sameShape = run.every((sample) => sample.numbers.length === a.values.length)
-      const kept = sameShape ? simplified(run) : run
+      const kept = sameShape ? simplifiedSamples(run) : run
       for (const sample of kept.slice(0, -1)) {
         const shape = numbers(sample.value)?.shape
         keyframes.push(
