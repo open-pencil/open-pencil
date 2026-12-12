@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays } from '#core/canvas/renderer/skia'
 import { createSceneGeometry } from '#core/geometry'
 
@@ -71,9 +72,7 @@ export class LabelCache {
   private components: CachedComponent[] = []
   private frames: CachedFrame[] = []
   private componentSets: CachedFrame[] = []
-  private cachedSceneVersion = -1
-  private cachedPositionPreviewVersion = -1
-  private cachedPageId: string | null = null
+  private key: PageKey | null = null
 
   update(
     graph: SceneGraph,
@@ -81,23 +80,14 @@ export class LabelCache {
     sceneVersion: number,
     positionPreviewVersion = graph.positionPreviewVersion
   ): void {
-    if (
-      sceneVersion === this.cachedSceneVersion &&
-      positionPreviewVersion === this.cachedPositionPreviewVersion &&
-      pageId === this.cachedPageId
-    ) {
-      return
-    }
+    const key = pageKeyFor(this.key, graph, pageId, sceneVersion, positionPreviewVersion)
+    if (key === this.key) return
     this.rebuild(graph, pageId)
-    this.cachedSceneVersion = sceneVersion
-    this.cachedPositionPreviewVersion = positionPreviewVersion
-    this.cachedPageId = pageId
+    this.key = key
   }
 
   invalidate(): void {
-    this.cachedSceneVersion = -1
-    this.cachedPositionPreviewVersion = -1
-    this.cachedPageId = null
+    this.key = null
     this.sections = []
     this.components = []
     this.frames = []

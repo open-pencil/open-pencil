@@ -2,6 +2,7 @@ import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
+import type { PageKey } from '#core/canvas/renderer/page-key'
 import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { changesShaping } from '#core/canvas/text/paragraph/inputs'
@@ -41,25 +42,18 @@ export interface ScenePicture extends SampledPicture {
 
 export interface WholeScenePicture {
   readonly pictures: SamplingSlots<ScenePicture>
-  version: number
+  /** The page the pictures show, or null before any is recorded and once they are let go. */
+  page: PageKey | null
   fontGeneration: number
-  positionPreviewVersion: number
-  pageId: string | null
 }
 
 export function createWholeScenePicture(): WholeScenePicture {
-  return {
-    pictures: new SamplingSlots(),
-    version: -1,
-    fontGeneration: -1,
-    positionPreviewVersion: -1,
-    pageId: null
-  }
+  return { pictures: new SamplingSlots(), page: null, fontGeneration: -1 }
 }
 
 export function invalidateScenePicture(r: SkiaRenderer): void {
   r.wholeScene.pictures.release()
-  r.wholeScene.version = -1
+  r.wholeScene.page = null
   r.wholeScene.fontGeneration = -1
 }
 
