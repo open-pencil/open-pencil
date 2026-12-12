@@ -14,7 +14,13 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 const ck = await getCanvasKit()
 const SIZE = 120
 /** One stretched column with no margins: the grid fills its frame with its colour. */
-const FILLING_GRID = { pattern: 'COLUMNS', type: 'STRETCH', count: 1, offset: 0, color: RED }
+const FILLING_GRID = {
+  pattern: 'COLUMNS' as const,
+  type: 'STRETCH' as const,
+  count: 1,
+  offset: 0,
+  color: RED
+}
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -100,6 +106,22 @@ describe('layout grid overlay', () => {
     editor.graph.updateNodePreview(frame.id, { width: 80 })
     draw()
     expect(pixel(90, 40)).toEqual([255, 0, 0, 255])
+  })
+
+  test('a grid previewed in another colour draws in it', () => {
+    const editor = createEditor()
+    const { renderer, draw, pixel } = canvasFor(editor)
+    editor.setCanvasKit(ck, renderer)
+    const frame = griddedFrame(editor)
+    draw()
+    expect(pixel(50, 40)).toEqual([255, 0, 0, 255])
+    const preview = editor.beginNodePreview()
+    preview.update(frame.id, {
+      layoutGrids: [{ ...FILLING_GRID, pattern: 'COLUMNS', color: { r: 0, g: 0, b: 1, a: 1 } }]
+    })
+    draw()
+    expect(pixel(50, 40)).toEqual([0, 0, 255, 255])
+    preview.cancel()
   })
 
   test('a gridded frame inside a boolean operation shows no grid', () => {

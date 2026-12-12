@@ -51,8 +51,9 @@ function gridOwners(graph: SceneGraph, pageId: string | null): GridOwner[] {
  * their frame and the ancestors that clip it, whatever covers them or however opaque the frame
  * is. They are drawn only in the editor, never into the scene's pictures, tiles, or exports.
  *
- * Which layers show grids lasts until the page's version changes, and each grid's paths until
- * its frame is resized, so a drag only places the grids again.
+ * Which layers show grids lasts until the page's version changes or a layer draws differently,
+ * and each grid's paths until its layer draws differently or is resized, so a drag that only
+ * moves layers places the grids again and nothing more.
  */
 export class LayoutGridOverlay {
   private owners: { page: PageKey; list: GridOwner[] } | null = null
@@ -62,13 +63,21 @@ export class LayoutGridOverlay {
     motion: SkiaRenderer['chromeMotion']
     grids: RBush<PlacedGrid>
   } | null = null
-  private readonly paths = new Map<SceneNode, LayoutGridPaths>()
+  private readonly paths = new Map<string, LayoutGridPaths>()
 
   /** Lets go of the paths, as when the renderer is destroyed. */
   release(): void {
     this.owners = null
     this.stage = null
-    this.releasePaths()
+    for (const paths of this.paths.values()) deleteLayoutGridPaths(paths)
+    this.paths.clear()
+  }
+
+  /** The layer draws differently, as when its grids change in a preview: find them again. */
+  forget(nodeId: string): void {
+    this.owners = null
+    this.stage = null
+    this.deletePaths(nodeId)
   }
 
   draw(r: SkiaRenderer, canvas: Canvas, page: PageKey, overlays: RenderOverlays): void {
@@ -114,24 +123,27 @@ export class LayoutGridOverlay {
 
   private ownersOn(page: PageKey): GridOwner[] {
     if (this.owners && samePageVersion(this.owners.page, page)) return this.owners.list
-    this.releasePaths()
     const list = gridOwners(page.graph, page.pageId)
     this.owners = { page, list }
+    const shown = new Set(list.map((owner) => owner.node.id))
+    for (const id of this.paths.keys()) if (!shown.has(id)) this.deletePaths(id)
     return list
   }
 
   /** The paths of `source`'s grids at the size `drawn` has, built again only once it is resized. */
   private pathsOf(r: SkiaRenderer, source: SceneNode, drawn: SceneNode): LayoutGridPaths {
-    const cached = this.paths.get(source)
+    const cached = this.paths.get(source.id)
     if (cached?.width === drawn.width && cached.height === drawn.height) return cached
-    if (cached) deleteLayoutGridPaths(cached)
+    this.deletePaths(source.id)
     const paths = layoutGridPaths(r, drawn)
-    this.paths.set(source, paths)
+    this.paths.set(source.id, paths)
     return paths
   }
 
-  private releasePaths(): void {
-    for (const paths of this.paths.values()) deleteLayoutGridPaths(paths)
-    this.paths.clear()
+  private deletePaths(nodeId: string): void {
+    const paths = this.paths.get(nodeId)
+    if (!paths) return
+    deleteLayoutGridPaths(paths)
+    this.paths.delete(nodeId)
   }
 }
