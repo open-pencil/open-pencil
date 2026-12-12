@@ -102,6 +102,21 @@ describe('layout grid overlay', () => {
     expect(pixel(90, 40)).toEqual([255, 0, 0, 255])
   })
 
+  test('a gridded frame inside a boolean operation shows no grid', () => {
+    const editor = createEditor()
+    const { draw, pixel } = canvasFor(editor)
+    const union = editor.graph.createNode('BOOLEAN_OPERATION', editor.state.currentPageId, {
+      x: 20,
+      y: 20,
+      width: 60,
+      height: 40
+    })
+    const operand = editor.graph.createNode('FRAME', union.id, { width: 60, height: 40, fills: [] })
+    operand.source.fig.rawNodeFields = { layoutGrids: [FILLING_GRID] }
+    draw()
+    expect(pixel(50, 40)[3]).toBe(0)
+  })
+
   test('a PNG export of a gridded frame has no grid', () => {
     const editor = createEditor()
     const { renderer } = canvasFor(editor)

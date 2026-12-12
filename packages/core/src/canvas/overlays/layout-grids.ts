@@ -37,7 +37,8 @@ function gridOwners(graph: SceneGraph, pageId: string | null): GridOwner[] {
       const child = graph.getNode(id)
       if (!child?.visible || child.internalOnly) continue
       if (hasVisibleLayoutGrid(child)) owners.push({ node: child, clips: childClips })
-      if (child.childIds.length > 0) visit(child, childClips)
+      // A boolean operation draws its result, not its operands.
+      if (child.childIds.length > 0 && child.type !== 'BOOLEAN_OPERATION') visit(child, childClips)
     }
   }
   const page = graph.getNode(pageId ?? graph.rootId)
