@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useDebounceFn, useDevicePixelRatio, useElementSize } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 
 import type { EditorState } from '@open-pencil/core'
 import { colorToProfileCSS, readableForeground } from '@open-pencil/scene-graph/color'
@@ -121,24 +121,15 @@ const { tiles, ready } = useMinimapThumbnails(store, requests)
 // dark shadow spreads into a grey halo on a light page.
 const lightPage = computed(() => readableForeground(view.pageColor) === BLACK)
 
-// The map waits for every thumbnail only to appear on a page: once shown, a layer added or redrawn
-// keeps its old tile or none until its thumbnail lands, instead of hiding the whole map meanwhile.
-const appeared = ref(false)
-watch(
-  () => view.currentPageId,
-  () => {
-    appeared.value = false
-  }
-)
-watch(
-  ready,
-  (isReady) => {
-    if (isReady) appeared.value = true
-  },
-  { immediate: true }
-)
+// The map waits for every thumbnail only to first appear on a page: once it has, a layer added
+// later shows its old tile or none until its thumbnail lands, instead of hiding the whole map.
+const placed = computed(() => content.value !== null && transform.value !== null)
+const appearedOn = ref<string | null>(null)
+watchEffect(() => {
+  if (ready.value && placed.value) appearedOn.value = view.currentPageId
+})
 const shown = computed(
-  () => (ready.value || appeared.value) && content.value !== null && transform.value !== null
+  () => placed.value && (ready.value || appearedOn.value === view.currentPageId)
 )
 
 const map = useTemplateRef<HTMLCanvasElement>('map')
