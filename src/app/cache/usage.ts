@@ -1,6 +1,6 @@
 import { BaseDirectory, exists, readDir, remove, stat } from '@tauri-apps/plugin-fs'
 
-import { APP_CACHE_DIR } from '@/app/cache'
+import { APP_CACHE_DIR, cachePath } from '@/app/cache'
 import { isTauri } from '@/app/tauri/env'
 
 /** The files under one folder of the cache, their total size, and when the newest changed. */
@@ -73,18 +73,23 @@ export async function cacheUsage(): Promise<CacheUsage | null> {
 export async function cacheFolderUsage(folder: string): Promise<CacheAreaUsage> {
   const usage = emptyArea()
   if (!isTauri()) return usage
-  const path = `${APP_CACHE_DIR}/${folder.split('/').map(encodeURIComponent).join('/')}`
+  const path = cachePath(folder)
   for (const entry of await listFolder(path)) await addEntry(usage, `${path}/${entry.name}`, entry)
   return usage
 }
 
-/** Removes every cached file; each owner downloads or rebuilds what it needs again. */
+/**
+ * Removes every cached file; each owner downloads or rebuilds what it needs again. Waits for every
+ * removal, then fails with the first that failed.
+ */
 export async function clearCache(): Promise<void> {
   if (!isTauri()) return
   const entries = await listFolder(APP_CACHE_DIR)
-  await Promise.all(
+  const results = await Promise.allSettled(
     entries.map((entry) =>
       remove(`${APP_CACHE_DIR}/${entry.name}`, { ...options, recursive: true })
     )
   )
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) throw failed.reason
 }

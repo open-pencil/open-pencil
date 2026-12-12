@@ -122,5 +122,6 @@
   "cachePreviews": "Vistas previas de archivos recientes",
   "cacheOther": "Otros",
   "clearCache": "Borrar caché",
-  "cacheClearFailed": "No se pudo borrar la caché."
+  "cacheClearFailed": "No se pudo borrar la caché.",
+  "cacheMeasureFailed": "No se pudo medir la caché."
 }

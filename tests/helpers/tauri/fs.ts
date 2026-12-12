@@ -27,6 +27,8 @@ export interface MockAppLocalDataOptions {
   unreadableFolder?: string
   /** Every rename fails, as when the disk fills between writing a file and moving it. */
   failRename?: boolean
+  /** A path whose removal fails, as a folder another process holds open. */
+  unremovable?: string
 }
 
 /**
@@ -35,46 +37,51 @@ export interface MockAppLocalDataOptions {
  */
 export async function mockAppLocalData(
   files: Record<string, Uint8Array> = {},
-  { vanishBeforeStat = [], unreadableFolder, failRename = false }: MockAppLocalDataOptions = {}
+  {
+    vanishBeforeStat = [],
+    unreadableFolder,
+    failRename = false,
+    unremovable
+  }: MockAppLocalDataOptions = {}
 ): Promise<Map<string, MockFile>> {
   let clock = 0
   const stored = new Map(
     Object.entries(files).map(([path, data]) => [path, { data, modified: ++clock }] as const)
   )
-  await mockTauriIPC((cmd, args, options) => {
-    if (cmd === 'plugin:fs|mkdir') return null
-    if (cmd === 'plugin:fs|write_file') {
+  const file = (path: string) => {
+    const found = stored.get(path)
+    if (!found) throw new Error(`missing ${path}`)
+    return found
+  }
+  const pathOf = (args: unknown) => (args as { path: string }).path
+  const commands: Record<string, (args: unknown, options: unknown) => unknown> = {
+    mkdir: () => null,
+    write_file: (args, options) => {
       stored.set(pathHeader(options), {
         data: new Uint8Array(args as Uint8Array),
         modified: ++clock
       })
       return null
-    }
-    if (cmd === 'plugin:fs|rename') {
+    },
+    rename: (args) => {
       if (failRename) throw new Error('no space left on device')
       const { oldPath, newPath } = args as { oldPath: string; newPath: string }
-      const file = stored.get(oldPath)
-      if (!file) throw new Error(`missing ${oldPath}`)
+      stored.set(newPath, file(oldPath))
       stored.delete(oldPath)
-      stored.set(newPath, file)
       return null
-    }
-    const { path } = args as { path: string }
-    if (cmd === 'plugin:fs|read_file') {
-      const file = stored.get(path)
-      if (!file) throw new Error(`missing ${path}`)
-      return [...file.data]
-    }
-    if (cmd === 'plugin:fs|remove') {
+    },
+    read_file: (args) => [...file(pathOf(args)).data],
+    remove: (args) => {
+      const path = pathOf(args)
+      if (path === unremovable) throw new Error(`resource busy: ${path}`)
       for (const key of stored.keys()) {
         if (key === path || key.startsWith(`${path}/`)) stored.delete(key)
       }
       return null
-    }
-    if (cmd === 'plugin:fs|exists') {
-      return stored.has(path) || childrenOf(stored, path).size > 0
-    }
-    if (cmd === 'plugin:fs|read_dir') {
+    },
+    exists: (args) => stored.has(pathOf(args)) || childrenOf(stored, pathOf(args)).size > 0,
+    read_dir: (args) => {
+      const path = pathOf(args)
       if (path === unreadableFolder) throw new Error(`forbidden path: ${path}`)
       const children = childrenOf(stored, path)
       if (children.size === 0) throw new Error(`missing ${path}`)
@@ -84,22 +91,26 @@ export async function mockAppLocalData(
         isFile: !isDirectory,
         isSymlink: false
       }))
-    }
-    if (cmd === 'plugin:fs|stat') {
+    },
+    stat: (args) => {
+      const path = pathOf(args)
       if (vanishBeforeStat.includes(path)) stored.delete(path)
-      const file = stored.get(path)
-      if (!file) throw new Error(`missing ${path}`)
+      const found = file(path)
       return {
         isFile: true,
         isDirectory: false,
         isSymlink: false,
-        size: file.data.byteLength,
-        mtime: file.modified,
+        size: found.data.byteLength,
+        mtime: found.modified,
         atime: null,
         birthtime: null
       }
     }
-    throw new Error(`unexpected ${cmd}`)
+  }
+  await mockTauriIPC((cmd, args, options) => {
+    const command = commands[cmd.replace('plugin:fs|', '')]
+    if (!command) throw new Error(`unexpected ${cmd}`)
+    return command(args, options)
   })
   return stored
 }

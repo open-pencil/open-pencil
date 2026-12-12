@@ -122,5 +122,6 @@
   "cachePreviews": "Vorschauen zuletzt geöffneter Dateien",
   "cacheOther": "Sonstiges",
   "clearCache": "Cache leeren",
-  "cacheClearFailed": "Der Cache konnte nicht geleert werden."
+  "cacheClearFailed": "Der Cache konnte nicht geleert werden.",
+  "cacheMeasureFailed": "Der Cache konnte nicht gemessen werden."
 }

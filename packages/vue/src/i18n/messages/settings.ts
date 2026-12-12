@@ -133,5 +133,6 @@ export const settingsMessageDefaults = {
   cachePreviews: 'Recent file previews',
   cacheOther: 'Other',
   clearCache: 'Clear cache',
-  cacheClearFailed: 'Could not clear the cache.'
+  cacheClearFailed: 'Could not clear the cache.',
+  cacheMeasureFailed: 'Could not measure the cache.'
 } as const

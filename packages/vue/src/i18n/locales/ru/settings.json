@@ -122,5 +122,6 @@
   "cachePreviews": "Превью недавних файлов",
   "cacheOther": "Прочее",
   "clearCache": "Очистить кэш",
-  "cacheClearFailed": "Не удалось очистить кэш."
+  "cacheClearFailed": "Не удалось очистить кэш.",
+  "cacheMeasureFailed": "Не удалось измерить кэш."
 }

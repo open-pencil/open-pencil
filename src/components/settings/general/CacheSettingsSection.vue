@@ -15,7 +15,8 @@ import { formatBytes } from '@/components/ui/feedback/progress'
 
 /** What the desktop app keeps in its cache folder, and clearing it. */
 const settings = useMessages('settings')
-const { usage, busy, outcome, refresh, clear } = useCacheSettings()
+const common = useMessages('common')
+const { usage, busy, outcome, measureFailed, refresh, clear } = useCacheSettings()
 
 /** Only the desktop app keeps a cache folder; its sizes show once the first scan finishes. */
 const desktop = isTauri()
@@ -27,7 +28,9 @@ const rows = computed(() => {
     { label: settings.value.cacheOther, bytes: value?.other.bytes ?? null }
   ]
 })
-const empty = computed(() => rows.value.every((row) => !row.bytes))
+const empty = computed(() => usage.value !== null && rows.value.every((row) => !row.bytes))
+/** A first measurement that failed shows as a failure to retry, not as sizes still loading. */
+const unmeasured = computed(() => measureFailed.value && usage.value === null)
 
 onMounted(refresh)
 </script>
@@ -52,9 +55,17 @@ onMounted(refresh)
         <span v-if="row.bytes !== null" class="text-xs text-muted tabular-nums">
           {{ formatBytes(row.bytes) }}
         </span>
+        <span v-else-if="unmeasured" class="text-xs text-muted">—</span>
         <AppSkeleton v-else class="h-3 w-12" />
       </SettingsRow>
     </SettingsGroup>
+    <AppAlert v-if="unmeasured" tone="error" :heading="settings.cacheMeasureFailed">
+      <template #actions>
+        <AppButton size="sm" variant="outline" :disabled="busy" @click="refresh">
+          {{ common.refresh }}
+        </AppButton>
+      </template>
+    </AppAlert>
     <AppAlert v-if="outcome === 'failed'" tone="error" :heading="settings.cacheClearFailed" />
   </SettingsSection>
 </template>

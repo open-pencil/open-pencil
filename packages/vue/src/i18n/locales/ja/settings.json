@@ -122,5 +122,6 @@
   "cachePreviews": "最近使ったファイルのプレビュー",
   "cacheOther": "その他",
   "clearCache": "キャッシュをクリア",
-  "cacheClearFailed": "キャッシュをクリアできませんでした。"
+  "cacheClearFailed": "キャッシュをクリアできませんでした。",
+  "cacheMeasureFailed": "キャッシュのサイズを測定できませんでした。"
 }

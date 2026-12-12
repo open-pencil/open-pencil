@@ -122,5 +122,6 @@
   "cachePreviews": "最近文件的预览",
   "cacheOther": "其他",
   "clearCache": "清除缓存",
-  "cacheClearFailed": "无法清除缓存。"
+  "cacheClearFailed": "无法清除缓存。",
+  "cacheMeasureFailed": "无法统计缓存大小。"
 }

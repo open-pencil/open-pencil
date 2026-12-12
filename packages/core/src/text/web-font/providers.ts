@@ -63,8 +63,9 @@ function unifontStorage(
     async setItem(key, value) {
       await store.setItem(webFontMetadataKey(key), value)
       if (marked) return
-      marked = true
+      // Marked only once written, so a failed marker write is tried again with the next answer.
       await store.setItem(webFontProviderKey(provider), true)
+      marked = true
     }
   }
 }

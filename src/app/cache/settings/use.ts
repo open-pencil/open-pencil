@@ -9,13 +9,17 @@ export function useCacheSettings() {
   const usage = ref<CacheUsage | null>(null)
   const busy = ref(false)
   const outcome = ref<CacheClearOutcome | null>(null)
+  /** The last measurement failed; with no sizes yet, the section says so and offers another. */
+  const measureFailed = ref(false)
 
   /** Measures the cache again; a failed measurement keeps the sizes shown before it. */
   async function refresh() {
     try {
       usage.value = await cacheUsage()
+      measureFailed.value = false
     } catch (error) {
       console.warn('[Cache] Could not measure the cache', error)
+      measureFailed.value = true
     }
   }
 
@@ -35,5 +39,5 @@ export function useCacheSettings() {
     }
   }
 
-  return { usage, busy, outcome, refresh, clear }
+  return { usage, busy, outcome, measureFailed, refresh, clear }
 }

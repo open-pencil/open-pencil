@@ -122,5 +122,6 @@
   "cachePreviews": "معاينات الملفات الأخيرة",
   "cacheOther": "أخرى",
   "clearCache": "مسح ذاكرة التخزين المؤقت",
-  "cacheClearFailed": "تعذّر مسح ذاكرة التخزين المؤقت."
+  "cacheClearFailed": "تعذّر مسح ذاكرة التخزين المؤقت.",
+  "cacheMeasureFailed": "تعذّر قياس ذاكرة التخزين المؤقت."
 }

@@ -68,4 +68,18 @@ describe('cache usage', () => {
     await expect(clearCache()).rejects.toThrow('forbidden path')
     expect(files.size).toBe(1)
   })
+
+  test('clearing removes everything it can before reporting a removal that failed', async () => {
+    const files = await mockAppLocalData(
+      {
+        'cache/v1/font-cache/v2/files/a': sized(4000),
+        'cache/v1/models-dev/catalog': sized(50),
+        'cache/v1/recent-file-thumbnails/v4/c.png': sized(300)
+      },
+      { unremovable: 'cache/v1/models-dev' }
+    )
+
+    await expect(clearCache()).rejects.toThrow('resource busy')
+    expect([...files.keys()]).toEqual(['cache/v1/models-dev/catalog'])
+  })
 })

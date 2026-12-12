@@ -410,8 +410,9 @@ export class WebFontResolver {
     const online = IS_BROWSER && !this.remoteFetch ? [] : this.enabledProviders()
     // A face the store holds whole loads first, offline and whichever providers are on.
     const passes: [WebFontReach, readonly WebFontProviderId[]][] = [['online', online]]
-    if (this.store)
-      passes.unshift(['stored', await storedProviders(this.store, WEB_FONT_PROVIDER_IDS)])
+    if (this.store) {
+      passes.unshift(['stored', await storedProviders(this.store, WEB_FONT_PROVIDER_IDS, signal)])
+    }
     for (const [reach, providers] of passes) {
       for (const family of families) {
         for (const provider of providers) {

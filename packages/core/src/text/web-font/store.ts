@@ -20,16 +20,21 @@ export function webFontProviderKey(provider: string): string {
   return `fonts:providers:${provider}`
 }
 
-/** Those of `providers` whose answers `store` holds; a store that fails to say holds none. */
+/**
+ * Those of `providers` whose answers `store` holds; a store that fails to say holds none.
+ * `signal` cancels the wait.
+ */
 export async function storedProviders<T extends string>(
   store: WebFontStore,
-  providers: readonly T[]
+  providers: readonly T[],
+  signal?: AbortSignal
 ): Promise<T[]> {
-  const held = await Promise.all(
+  const reads = Promise.all(
     providers.map((provider) =>
       store.getItem(webFontProviderKey(provider)).then(Boolean, () => false)
     )
   )
+  const held = signal ? await untilAborted(reads, signal) : await reads
   return providers.filter((_, index) => held[index])
 }
 

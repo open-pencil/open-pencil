@@ -122,5 +122,6 @@
   "cachePreviews": "최근 파일 미리보기",
   "cacheOther": "기타",
   "clearCache": "캐시 지우기",
-  "cacheClearFailed": "캐시를 지울 수 없습니다."
+  "cacheClearFailed": "캐시를 지울 수 없습니다.",
+  "cacheMeasureFailed": "캐시 크기를 측정할 수 없습니다."
 }

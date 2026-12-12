@@ -122,5 +122,6 @@
   "cachePreviews": "Podglądy ostatnich plików",
   "cacheOther": "Inne",
   "clearCache": "Wyczyść pamięć podręczną",
-  "cacheClearFailed": "Nie udało się wyczyścić pamięci podręcznej."
+  "cacheClearFailed": "Nie udało się wyczyścić pamięci podręcznej.",
+  "cacheMeasureFailed": "Nie udało się zmierzyć pamięci podręcznej."
 }

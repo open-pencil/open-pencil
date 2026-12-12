@@ -17,7 +17,8 @@ function isStorageAvailable() {
   return 'window' in globalThis && !!window.localStorage
 }
 
-function cachePath(key: string) {
+/** Where a cache key lives under AppLocalData: each segment encoded, as every reader and writer uses. */
+export function cachePath(key: string) {
   return `${APP_CACHE_DIR}/${key.split('/').map(encodeURIComponent).join('/')}`
 }
 

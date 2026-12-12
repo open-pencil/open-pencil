@@ -122,5 +122,6 @@
   "cachePreviews": "Aperçus des fichiers récents",
   "cacheOther": "Autres",
   "clearCache": "Vider le cache",
-  "cacheClearFailed": "Impossible de vider le cache."
+  "cacheClearFailed": "Impossible de vider le cache.",
+  "cacheMeasureFailed": "Impossible de mesurer le cache."
 }

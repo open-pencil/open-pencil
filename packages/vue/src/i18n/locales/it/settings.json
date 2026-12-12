@@ -122,5 +122,6 @@
   "cachePreviews": "Anteprime dei file recenti",
   "cacheOther": "Altro",
   "clearCache": "Svuota cache",
-  "cacheClearFailed": "Impossibile svuotare la cache."
+  "cacheClearFailed": "Impossibile svuotare la cache.",
+  "cacheMeasureFailed": "Impossibile misurare la cache."
 }
