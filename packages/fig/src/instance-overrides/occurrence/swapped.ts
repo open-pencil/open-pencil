@@ -8,6 +8,7 @@ import {
   variableConsumptionEntries
 } from '#fig/node-change/variable/bindings'
 import { mergeVariableModeMaps, variableModeEntries } from '#fig/node-change/variable/maps'
+import { compact } from 'es-toolkit/array'
 import { omit, omitBy, pick, pickBy } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
@@ -18,7 +19,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { BoundPropertyClaim } from '../bindings/properties'
 import type { PropertyLayer } from '../layers'
 import { SCALED_FIELDS } from '../scale/layout'
-import { sameGuid, type InterpreterIndex } from '../source-index'
+import { readOverrideKey, sameGuid, type InterpreterIndex } from '../source-index'
 import { symbolOverridesOf, uniformScaleOf } from '../types'
 import type { RootResolution } from './root'
 import type { InstanceOccurrence } from './types'
@@ -187,13 +188,23 @@ function swapperOverrides(
   if (!swap || !owner) {
     return NO_SWAPPER_OVERRIDES
   }
-  const layer = overridesAt(owner, swap.path)
-  if (parent?.type !== 'SYMBOL') {
-    return { layer, parentMode: undefined }
+  return {
+    layer: overridesAt(owner, swap.path),
+    parentMode: parentModeOverride(owner, swap.path.slice(0, -1), parent)
   }
-  const rootPath = swap.path.slice(0, -1)
-  const root = rootPath.length ? overridesAt(owner, rootPath) : owner
-  return { layer, parentMode: root.stackMode }
+}
+
+function parentModeOverride(
+  owner: NodeChange,
+  instancePath: readonly GUID[],
+  parent: NodeChange | undefined
+): NodeChange['stackMode'] {
+  if (parent?.type === 'SYMBOL') {
+    return (instancePath.length ? overridesAt(owner, instancePath) : owner).stackMode
+  }
+  return compact([parent?.guid, readOverrideKey(parent?.overrideKey)])
+    .map((key) => overridesAt(owner, [...instancePath, key]).stackMode)
+    .find((mode) => mode !== undefined)
 }
 
 function sizedByReplacement(

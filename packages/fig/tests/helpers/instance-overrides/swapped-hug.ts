@@ -136,16 +136,18 @@ export function outerOverrideScenes(): [string, Partial<SwappedHugScene>, number
 interface InFrame {
   row: NodeChange['stackMode']
   frame: NodeChange['stackMode']
+  turnedTo?: NodeChange['stackMode']
   fill: Fill
   fills: boolean
 }
 
-function inFrameScene({ row, frame, fill, fills }: InFrame): Partial<SwappedHugScene> {
+function inFrameScene({ row, frame, turnedTo, fill, fills }: InFrame): Partial<SwappedHugScene> {
   return {
     ...filledInRowScene('HORIZONTAL', fill),
     row: { stackMode: row },
     outer: { stackMode: row },
     frame: { stackMode: frame },
+    outerOverrides: turnedTo ? [{ guidPath: { guids: [guid(42)] }, stackMode: turnedTo }] : [],
     outerSavesLength: fills ? ROW_LENGTH : HUGGED_LENGTH
   }
 }
@@ -179,6 +181,33 @@ export function inFrameScenes(): [string, Partial<SwappedHugScene>, number, numb
     [
       'stretched in a horizontal frame of a vertical row',
       { row: 'VERTICAL', frame: 'HORIZONTAL', fill: 'stretch', fills: false },
+      {}
+    ],
+    [
+      'stretched in a horizontal frame the swapping instance turns vertical',
+      {
+        row: 'HORIZONTAL',
+        frame: 'HORIZONTAL',
+        turnedTo: 'VERTICAL',
+        fill: 'stretch',
+        fills: true
+      },
+      {}
+    ],
+    [
+      'grown in a vertical frame the swapping instance turns horizontal',
+      { row: 'VERTICAL', frame: 'VERTICAL', turnedTo: 'HORIZONTAL', fill: 'grow', fills: true },
+      {}
+    ],
+    [
+      'stretched in a vertical frame the swapping instance turns horizontal',
+      {
+        row: 'HORIZONTAL',
+        frame: 'VERTICAL',
+        turnedTo: 'HORIZONTAL',
+        fill: 'stretch',
+        fills: false
+      },
       {}
     ],
     [

@@ -11,7 +11,7 @@ use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, Replay, keeps, maps};
 use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
-use crate::index::RecordId;
+use crate::index::{NO_GUID, RecordId};
 use crate::model::{
     ConstraintType, Matrix, NodeChange, NodeField, NodeType, OptionalVector, StackCounterAlign,
     StackMode, StackPositioning, StackSize, TextAutoResize, VariableDataMapEntry, VariableField,
@@ -526,9 +526,7 @@ impl Properties<'_> {
             .map(|parent| self.prepared(parent))
             .transpose()?
             .flatten();
-        let parent_is_component_root =
-            parent_id.is_some_and(|parent| self.index.records[parent].ty == self.index.ids.symbol);
-        let swapper = self.swapper_overrides(at, swapped, parent_is_component_root)?;
+        let swapper = self.swapper_overrides(at, swapped, parent_id)?;
         let hugged = hugged_after_swap(
             record.as_deref(),
             replaced.as_deref(),
@@ -562,14 +560,14 @@ impl Properties<'_> {
         &self,
         at: OccurrenceId,
         swapped: RecordId,
-        parent_is_component_root: bool,
+        parent: Option<RecordId>,
     ) -> crate::Result<SwapperOverrides> {
         let Some(declared) = self.expansion.swapped_by.get(&(at, swapped)) else {
             return Ok(SwapperOverrides::default());
         };
         let index = self.index;
         let path = &index.guids[index.overrides[declared.entry as usize].path.range()];
-        let Some((_, parent_path)) = path.split_last() else {
+        let Some((_, instance_path)) = path.split_last() else {
             return Ok(SwapperOverrides::default());
         };
         let overrides_at = |at_path: &[u64]| -> crate::Result<Vec<NodeChange>> {
@@ -581,16 +579,24 @@ impl Properties<'_> {
                 .map(|entry| self.decode(entry.span))
                 .collect()
         };
-        let parent_mode = if !parent_is_component_root {
-            None
-        } else if parent_path.is_empty() {
-            self.prepared(declared.owner)?
-                .and_then(|owner| owner.stack_mode().cloned())
-        } else {
-            overrides_at(parent_path)?
+        let mode_at = |at_path: &[u64]| -> crate::Result<Option<StackMode>> {
+            Ok(overrides_at(at_path)?
                 .iter()
                 .rev()
-                .find_map(|entry| entry.stack_mode().cloned())
+                .find_map(|entry| entry.stack_mode().cloned()))
+        };
+        let parent_mode = match parent.map(|parent| &index.records[parent]) {
+            None => None,
+            Some(root) if root.ty == index.ids.symbol && instance_path.is_empty() => self
+                .prepared(declared.owner)?
+                .and_then(|owner| owner.stack_mode().cloned()),
+            Some(root) if root.ty == index.ids.symbol => mode_at(instance_path)?,
+            Some(frame) => [frame.guid, frame.override_key]
+                .into_iter()
+                .filter(|&key| key != NO_GUID)
+                .map(|key| mode_at(&[instance_path, &[key]].concat()))
+                .find_map(Result::transpose)
+                .transpose()?,
         };
         Ok(SwapperOverrides {
             layer: overrides_at(path)?,
