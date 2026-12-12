@@ -40,6 +40,9 @@ use program::{LaunchContext, ProgramRequest, Protocol};
 const EDITOR_WINDOW: &str = "main";
 /// How long an agent's question waits before it is refused; `ACP_PERMISSION_TIMEOUT_MS`.
 const QUESTION_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long the MCP server's question about a file waits for the person; the server's clients
+/// wait a little longer (`PERSON_WAIT_DEADLINE_MS` in `packages/mcp/src/transport/deadlines.ts`).
+const FILE_QUESTION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The answer that confirms a mode in the permission window.
 const ALLOW_MODE: &str = "allow";
 
@@ -656,7 +659,7 @@ fn ask_about_tool<R: Runtime>(
     });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let reply = wait(&app, question_id, reply).await;
+        let reply = wait(&app, question_id, reply, QUESTION_TIMEOUT).await;
         let _ = events.send(HostEvent::Permission {
             id: question_id,
             title,
@@ -710,8 +713,10 @@ fn ask_about_file<R: Runtime>(
                 let (question_id, reply) =
                     app.state::<Permissions>()
                         .ask(&app, question, id, String::new());
-                matches!(wait(&app, question_id, reply).await, Reply::Chose(_))
-                    && decide() != Consent::Deny
+                matches!(
+                    wait(&app, question_id, reply, FILE_QUESTION_TIMEOUT).await,
+                    Reply::Chose(_)
+                ) && decide() != Consent::Deny
             }
         };
         // Before the processes are locked: a folder that does not answer must not hold up the
@@ -798,7 +803,7 @@ fn confirm_mode<R: Runtime>(
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let reply = wait(&app, question_id, reply).await;
+        let reply = wait(&app, question_id, reply, QUESTION_TIMEOUT).await;
         if let Some(events) = &events {
             let _ = events.send(HostEvent::Permission {
                 id: question_id,
@@ -841,8 +846,9 @@ async fn wait<R: Runtime>(
     app: &AppHandle<R>,
     question: u64,
     reply: tokio::sync::oneshot::Receiver<Reply>,
+    timeout: Duration,
 ) -> Reply {
-    match tokio::time::timeout(QUESTION_TIMEOUT, reply).await {
+    match tokio::time::timeout(timeout, reply).await {
         Ok(Ok(reply)) => reply,
         Ok(Err(_)) => Reply::Cancelled,
         Err(_) => {
