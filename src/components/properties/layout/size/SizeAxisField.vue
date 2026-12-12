@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SelectSeparator } from 'reka-ui'
+import { SelectLabel, SelectSeparator } from 'reka-ui'
 
 import { panelNumber } from '@open-pencil/core/geometry'
 import type { RelativeBasis } from '@open-pencil/scene-graph'
@@ -48,7 +48,10 @@ const relativeUnit = () => {
 const basisItems = () =>
   ctx.relativeBases.map((basis) => ({
     basis,
-    label: basis === 'VIEWPORT' ? panels.value.relativeToViewport : panels.value.relativeToParent
+    label:
+      basis === 'VIEWPORT'
+        ? panels.value.relativeBasisTopLevelFrame
+        : panels.value.relativeBasisParent
   }))
 
 function update(value: number) {
@@ -131,6 +134,7 @@ function handleSelect(value: SizeSelectValue) {
             </AppSelectItem>
             <template v-if="relative() && basisItems().length > 1">
               <SelectSeparator :class="selectUI.separator" />
+              <SelectLabel :class="selectUI.label">{{ panels.relativeBasisHeading }}</SelectLabel>
               <AppSelectItem
                 v-for="item in basisItems()"
                 :key="item.basis"

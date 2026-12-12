@@ -197,6 +197,7 @@ fr:panels.nestedInstance
 fr:panels.page
 fr:panels.pages
 fr:panels.position
+fr:panels.relativeBasisParent
 fr:panels.rotation
 fr:panels/pickers.saturation
 fr:panels.stickyColorOrange
