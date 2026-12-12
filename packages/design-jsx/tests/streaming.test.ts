@@ -171,3 +171,94 @@ describe('streaming Design JSX', () => {
     expect(() => preview('<Frame>' + '<Rect/>'.repeat(10_000) + '</Frame>')).toThrow(RangeError)
   })
 })
+
+describe('streaming a Spec', () => {
+  const spec = (source: string) => {
+    const { tree } = preview(source)
+    return tree && { markdown: tree.props.markdown, w: tree.props.w, streaming: tree.streaming }
+  }
+
+  it('shows the Markdown of a JS string as it is written', () => {
+    expect(spec('<Spec w={400} markdown={"# Title\\n\\nSome **bo')).toEqual({
+      markdown: '# Title\n\nSome **bo',
+      w: 400,
+      streaming: 'markdown'
+    })
+  })
+
+  it('shows an attribute string as it is written', () => {
+    expect(spec('<Spec markdown="Words &amp; more &am')?.markdown).toBe('Words & more ')
+  })
+
+  it('reads no words of an unfinished attribute string as props of their own', () => {
+    expect(preview('<Spec x={1} markdown="Write markdown').tree?.props).toEqual({
+      x: 1,
+      markdown: 'Write markdown'
+    })
+    expect(preview('<Spec x={1} markdown="Write markdown" />').tree?.props).toEqual({
+      x: 1,
+      markdown: 'Write markdown'
+    })
+  })
+
+  it('keeps a nested Spec while the brace after its Markdown is still to come', () => {
+    const parser = createStreamingJSXParser()
+    const markdown = () => {
+      const [child] = parser.append('').tree?.children ?? []
+      return typeof child === 'object' ? child.props.markdown : undefined
+    }
+    parser.append('<Frame><Spec markdown={"# Do')
+    expect(markdown()).toBe('# Do')
+    parser.append('ne"')
+    expect(markdown()).toBe('# Done')
+    parser.append('}')
+    expect(markdown()).toBe('# Done')
+  })
+
+  it('streams an attribute string in either quote, nested or not', () => {
+    expect(spec("<Spec markdown='Hello world")?.markdown).toBe('Hello world')
+    const nested = preview('<Frame w={400}><Spec markdown="Hello').tree
+    expect(withoutPositions(nested)).toEqual({
+      type: 'frame',
+      props: { w: 400 },
+      children: [{ type: 'spec', props: { markdown: 'Hello' }, children: [] }]
+    })
+  })
+
+  it('keeps a nested Spec while its closing /> is still being written', () => {
+    const parser = createStreamingJSXParser()
+    const shown = (chunk: string) => withoutPositions(parser.append(chunk).tree)
+    const frame = {
+      type: 'frame',
+      props: {},
+      children: [{ type: 'spec', props: { markdown: 'Hello' }, children: [] }]
+    }
+    expect(shown('<Frame><Spec markdown="Hello" ')).toEqual(frame)
+    expect(shown('/')).toEqual(frame)
+    expect(shown('>')).toEqual(frame)
+  })
+
+  it('reads an escape only once it ends', () => {
+    expect(spec('<Spec markdown={"Line\\')?.markdown).toBe('Line')
+    expect(spec('<Spec markdown={"Smile \\u{1F6')?.markdown).toBe('Smile ')
+  })
+
+  it('keeps the whole Markdown while the props after it are written', () => {
+    expect(spec('<Spec markdown={"# Done"} w={4')).toEqual({
+      markdown: '# Done',
+      w: undefined,
+      streaming: 'markdown'
+    })
+    expect(spec('<Spec markdown={"# Done"} w={400} />')).toEqual({
+      markdown: '# Done',
+      w: 400,
+      streaming: undefined
+    })
+  })
+
+  it('waits for any other element, and for a Spec whose Markdown has not begun', () => {
+    expect(preview('<Frame w={400} name="Card').tree).toBeNull()
+    expect(preview('<Spec w={400} ').tree).toBeNull()
+    expect(preview('<Spec markdown={`# Title').tree).toBeNull()
+  })
+})

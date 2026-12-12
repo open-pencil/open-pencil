@@ -116,6 +116,37 @@ describe('tile image cache', () => {
     expect(cache.get(third.key)).not.toBeNull()
     cache.clear()
   })
+
+  test('gives up tiles no frame showed before older ones a frame did', () => {
+    const bytes = 256 * 256 * 4
+    const cache = new TileImageCache(bytes * 3)
+    const [shown, unshown, current, next, last] = [0, 1, 2, 3, 4].map(tile)
+    cache.install(shown, 1)
+    cache.markShown(shown.key)
+    cache.install(unshown, 1)
+    cache.install(current, 1)
+
+    // The shown tile is the least recently used, but a tile never shown goes first.
+    cache.beginFrame()
+    cache.install(next, 1)
+    expect(unshown.image?.delete).toHaveBeenCalledTimes(1)
+    expect(shown.image?.delete).not.toHaveBeenCalled()
+
+    // A tile the frame uses stays, so the next unshown one from an earlier frame goes.
+    cache.beginFrame()
+    cache.get(current.key)
+    cache.install(last, 1)
+    expect(next.image?.delete).toHaveBeenCalledTimes(1)
+    expect(current.image?.delete).not.toHaveBeenCalled()
+
+    // With nothing else to give up, the least recently used tile goes, shown or not.
+    cache.beginFrame()
+    cache.get(current.key)
+    cache.get(last.key)
+    cache.install(tile(5), 1)
+    expect(shown.image?.delete).toHaveBeenCalledTimes(1)
+    cache.clear()
+  })
 })
 
 describe('tile fallback lookup', () => {

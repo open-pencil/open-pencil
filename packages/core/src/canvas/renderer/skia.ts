@@ -39,6 +39,7 @@ import { releaseDocumentSurface, type DocumentSurface } from './document-surface
 import { createChromeFonts, createTextFontState } from './fonts'
 import * as RendererFonts from './fonts'
 import { destroyRenderer, releaseLiveImages } from './lifecycle'
+import type { PageKey } from './page-key'
 import {
   initializeRendererPaints,
   initializeRulerPaintColors,
@@ -158,6 +159,8 @@ export class SkiaRenderer {
   viewportHeight = 0
   worldViewport = { x: 0, y: 0, w: 0, h: 0 }
   pageId: string | null = null
+  /** The page as this frame draws it, which caches built from the page compare by identity. */
+  pageKey: PageKey | null = null
   /** The slide on the stage, outside which nothing of the page is drawn; null shows the page. */
   stagedSlideId: string | null = null
   pageColor = CANVAS_BG_COLOR
