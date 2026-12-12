@@ -96,6 +96,9 @@ test('insert keeps slot content out of the container it would nest in', async ({
   await expect(browser).toBeHidden()
 
   const inserted = await selectedInstance(page)
+  // A new instance, not the explored one, which already sits outside Star.
+  expect(inserted?.id).toBeTruthy()
+  expect(inserted?.id).not.toBe(ids.instanceId)
   expect(inserted?.componentId).toBe(ids.cardId)
   expect(inserted?.parentId).not.toBe(ids.starId)
   expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
