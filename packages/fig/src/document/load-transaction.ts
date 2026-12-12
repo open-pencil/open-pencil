@@ -29,8 +29,8 @@ export function loadPageTransaction(
     recordMapWrites(state.components),
     recordMapWrites(state.componentIds)
   ]
-  const sizes = recordSetWrites(state.savedSizeNodes)
-  const recorders = [nodes, ...maps, sizes]
+  const sets = [recordSetWrites(state.savedSizeNodes), recordSetWrites(graph.connectorIds)]
+  const recorders = [nodes, ...maps, ...sets]
   const nextImportedId = state.nextImportedId
   graph.withBufferedEvents(() => {
     try {
