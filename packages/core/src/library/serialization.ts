@@ -40,17 +40,24 @@ export function serializeLibraryRevision(
 const MAP_TAG = 'openpencil/map'
 const OBJECT_TAG = 'openpencil/object'
 
-function encodeStoredValue(value: unknown): unknown {
+/**
+ * A value of a revision as JSON keeps it: its `Map`s (instance overrides) and byte arrays
+ * (images, geometry) tagged, since JSON keeps neither; `decodeStoredLibraryValue` reverses it.
+ */
+export function encodeStoredLibraryValue(value: unknown): unknown {
   if (value instanceof Map) {
     return {
       $openPencilType: MAP_TAG,
-      entries: [...value].map(([key, entry]) => [encodeStoredValue(key), encodeStoredValue(entry)])
+      entries: [...value].map(([key, entry]) => [
+        encodeStoredLibraryValue(key),
+        encodeStoredLibraryValue(entry)
+      ])
     }
   }
   if (value instanceof Uint8Array) return { $bytes: fromUint8Array(value) }
-  if (Array.isArray(value)) return value.map(encodeStoredValue)
+  if (Array.isArray(value)) return value.map(encodeStoredLibraryValue)
   if (value && typeof value === 'object') {
-    const encoded = mapValues(value, encodeStoredValue)
+    const encoded = mapValues(value, encodeStoredLibraryValue)
     // An object that already looks like a tag is wrapped, so decoding cannot mistake it for one.
     return '$openPencilType' in value || '$bytes' in value
       ? { $openPencilType: OBJECT_TAG, value: encoded }
@@ -64,7 +71,7 @@ function encodeStoredValue(value: unknown): unknown {
  * overrides) and byte arrays (images, geometry) tagged, since JSON keeps neither.
  */
 export function encodeStoredLibraryRevision(revision: ComponentLibraryRevision): unknown {
-  return encodeStoredValue(serializeLibraryRevision(revision))
+  return encodeStoredLibraryValue(serializeLibraryRevision(revision))
 }
 
 /** Reverses `encodeStoredLibraryRevision` on parsed JSON; the result still needs validating. */
