@@ -1,11 +1,7 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
-import {
-  collectArrowEndpoints,
-  hasTrimmedShaft,
-  trimArrowShafts
-} from '@open-pencil/scene-graph/arrow-caps'
-import { strokeSideWeights } from '@open-pencil/scene-graph/geometry'
+import { collectArrowEndpoints, trimArrowShafts } from '@open-pencil/scene-graph/arrow-caps'
+import { strokeSideWeights, vectorStrokeMode } from '@open-pencil/scene-graph/geometry'
 import type { PathTrim } from '@open-pencil/scene-graph/motion'
 import { addStrokeRunToPath, strokeRuns } from '@open-pencil/scene-graph/paths'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -167,17 +163,11 @@ function drawNodeStroke(
   sc: Color,
   sg: Path[] | null,
   vectorPaths: Path[] | null,
-  vectorStroke: Path[] | null
+  strokeRunPaths: Path[] | null
 ): void {
-  const shouldStrokeVectorCenterline =
-    vectorStroke &&
-    stroke.align === 'CENTER' &&
-    node.cornerRadius === 0 &&
-    node.type === 'VECTOR' &&
-    !node.fills.some((fill) => fill.visible)
-  if (shouldStrokeVectorCenterline) {
+  if (strokeRunPaths) {
     const outlineKey = strokeOutlineKey(node, stroke, 'runs')
-    drawVectorPathStrokes(r, canvas, vectorStroke, stroke, sc, node.strokeMiterLimit, outlineKey)
+    drawVectorPathStrokes(r, canvas, strokeRunPaths, stroke, sc, node.strokeMiterLimit, outlineKey)
     return
   }
   if (!sg) {
@@ -293,37 +283,31 @@ export function paintNodeStrokes(
       drawLineStroke(r, canvas, node, stroke, color)
       return
     }
-    if (
-      stroke.dashPattern &&
-      stroke.dashPattern.length > 0 &&
-      node.type === 'VECTOR' &&
-      node.vectorNetwork
-    ) {
+    const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+    const mode = network ? vectorStrokeMode(node, network, stroke, node.strokeCap) : 'outline'
+    if (network && mode === 'dashed') {
       const key = `${node.id}|centerline|${node.cornerRadius}`
       let centerline = r.nodePaths.strokeOutline.get(key)
       if (!centerline) {
-        centerline = [vectorNetworkToCenterlinePath(r.ck, node.vectorNetwork, node.cornerRadius)]
+        centerline = [vectorNetworkToCenterlinePath(r.ck, network, node.cornerRadius)]
         r.nodePaths.store(r.nodePaths.strokeOutline, key, centerline)
       }
       drawVectorPathStrokes(r, canvas, centerline, stroke, color, node.strokeMiterLimit)
       drawNodeArrowHeads(r, canvas, node, stroke, color)
       return
     }
-    const cap = stroke.cap ?? node.strokeCap
-    if (
-      !sg &&
-      stroke.align === 'CENTER' &&
-      node.type === 'VECTOR' &&
-      node.vectorNetwork &&
-      hasTrimmedShaft(node.vectorNetwork, cap)
-    ) {
+    if (network && mode === 'trimmed') {
+      const cap = stroke.cap ?? node.strokeCap
       // The line stops short of a triangle or equilateral head, so it is stroked from its own
       // pulled-back copy rather than the cached paths; saved stroke geometry is already trimmed.
       const key = `${node.id}|trimmed|${cap}|${stroke.weight}|${node.cornerRadius}`
       let paths = r.nodePaths.strokeOutline.get(key)
       if (!paths) {
-        const network = trimArrowShafts(node.vectorNetwork, cap, stroke.weight)
-        paths = vectorNetworkToPath(r.ck, network, node.cornerRadius)
+        paths = vectorNetworkToPath(
+          r.ck,
+          trimArrowShafts(network, cap, stroke.weight),
+          node.cornerRadius
+        )
         r.nodePaths.store(r.nodePaths.strokeOutline, key, paths)
       }
       drawVectorPathStrokes(
@@ -338,7 +322,8 @@ export function paintNodeStrokes(
       drawNodeArrowHeads(r, canvas, node, stroke, color)
       return
     }
-    drawNodeStroke(r, canvas, node, stroke, color, sg, vectorPaths, vectorStroke)
+    const strokeRunPaths = mode === 'runs' ? vectorStroke : null
+    drawNodeStroke(r, canvas, node, stroke, color, sg, vectorPaths, strokeRunPaths)
     drawNodeArrowHeads(r, canvas, node, stroke, color)
   })
 }

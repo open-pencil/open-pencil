@@ -20,6 +20,7 @@ export interface SidebarLabels {
   slides: string
   autoLayout: string
   components: string
+  behaviours: string
   variables: string
   checkingDesigns: string
   statuses: string
@@ -240,6 +241,7 @@ export const EN: SidebarLabels = {
   exporting: 'Exporting',
   autoLayout: 'Auto Layout',
   components: 'Components',
+  behaviours: 'Behaviours',
   variables: 'Variables',
   checkingDesigns: 'Checking Designs',
   statuses: 'Statuses',
@@ -282,6 +284,7 @@ export const DE: SidebarLabels = {
   exporting: 'Exportieren',
   autoLayout: 'Auto-Layout',
   components: 'Komponenten',
+  behaviours: 'Verhalten',
   variables: 'Variablen',
   checkingDesigns: 'Designs prüfen',
   statuses: 'Status',
@@ -324,6 +327,7 @@ export const IT: SidebarLabels = {
   exporting: 'Esportazione',
   autoLayout: 'Auto-layout',
   components: 'Componenti',
+  behaviours: 'Comportamenti',
   variables: 'Variabili',
   checkingDesigns: 'Verificare i design',
   statuses: 'Stati',
@@ -366,6 +370,7 @@ export const FR: SidebarLabels = {
   exporting: 'Exportation',
   autoLayout: 'Mise en page auto',
   components: 'Composants',
+  behaviours: 'Comportements',
   variables: 'Variables',
   checkingDesigns: 'Vérifier les designs',
   statuses: 'Statuts',
@@ -408,6 +413,7 @@ export const ES: SidebarLabels = {
   exporting: 'Exportar',
   autoLayout: 'Auto-layout',
   components: 'Componentes',
+  behaviours: 'Comportamientos',
   variables: 'Variables',
   checkingDesigns: 'Revisar diseños',
   statuses: 'Estados',
@@ -450,6 +456,7 @@ export const PL: SidebarLabels = {
   exporting: 'Eksportowanie',
   autoLayout: 'Auto-layout',
   components: 'Komponenty',
+  behaviours: 'Zachowania',
   variables: 'Zmienne',
   checkingDesigns: 'Sprawdzanie projektów',
   statuses: 'Statusy',
@@ -492,6 +499,7 @@ export const RU: SidebarLabels = {
   exporting: 'Экспорт',
   autoLayout: 'Авто-раскладка',
   components: 'Компоненты',
+  behaviours: 'Поведение',
   variables: 'Переменные',
   checkingDesigns: 'Проверка дизайна',
   statuses: 'Статусы',

@@ -4,6 +4,7 @@ import {
   color,
   createGridScene,
   isPending,
+  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   steppedClock,
@@ -14,6 +15,7 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
+import { exactTileLevel } from '#core/canvas/renderer/tiles/geometry'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -68,7 +70,9 @@ describe('tile scheduling', () => {
 
   test('zooms over the quantized step rendered mid-gesture and the exact level once it pauses', () => {
     const { graph, surface, renderer, pageId } = createGridScene(ck)
-    const controller = stillController()
+    // Time stands still within a frame, so every tile is free; the test moves it between frames.
+    let time = 0
+    const controller = new TiledSceneController({ now: () => time })
     try {
       const result = renderUntilSettled(controller, { renderer, graph })
       expect(result.covered).toBe(true)
@@ -81,13 +85,21 @@ describe('tile scheduling', () => {
       expect(moving.covered).toBe(false)
       expect(moving.metrics.interruptibleCompleted).toBeGreaterThan(0)
       expect(controller.isRendered({ pageId, level: 2 ** 0.5, x: 0, y: 0 })).toBe(true)
-      expect(controller.isRendered({ pageId, level: 1.3, x: 0, y: 0 })).toBe(false)
+      expect(controller.isRendered({ pageId, level: exactTileLevel(1.3), x: 0, y: 0 })).toBe(false)
       expect(moving.fallbackTileCount).toBeGreaterThan(0)
       expect(moving.uncoveredAreaCount).toBe(0)
 
-      // The zoom pauses at that level: the exact level renders under the moving budget.
+      // A frame between two wheel events sees the same scale: that is no pause, and the exact
+      // level, which the next event leaves, is not rendered.
+      time += 16
+      controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
+      expect(controller.isRendered({ pageId, level: exactTileLevel(1.3), x: 0, y: 0 })).toBe(false)
+
+      // The zoom holds that scale: the exact level renders under the moving budget.
+      time += 100
       const paused = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
       expect(paused.metrics.interruptibleCompleted).toBeGreaterThan(0)
+      expect(controller.isRendered({ pageId, level: exactTileLevel(1.3), x: 0, y: 0 })).toBe(true)
 
       renderer.navigationPhase = 'idle'
       const settled = renderFramesWhile(
@@ -141,6 +153,54 @@ describe('tile scheduling', () => {
       expect(panning.covered).toBe(false)
       expect(panning.fallbackTileCount).toBeGreaterThan(0)
       expect(panning.fallbackTileCount).toBeLessThan(visibleTiles)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('shows what a view jumps to whole, as when it follows an agent there', () => {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    // Far right of the grid, never drawn before the view moves there: many layers, as a spec
+    // has, whose pictures take frames to record.
+    for (let index = 0; index < 8 * 5; index++) {
+      graph.createNode('RECTANGLE', pageId, {
+        x: 5000 + (index % 8) * 160,
+        y: Math.floor(index / 8) * 160,
+        width: 160,
+        height: 160,
+        fills: color(1, 0, 0)
+      })
+    }
+    const clock = steppedClock()
+    const controller = new TiledSceneController({ now: clock.now })
+    try {
+      // Only the visible tiles: no background stage has drawn a stand-in there yet.
+      renderFramesWhile(controller, { renderer, graph }, 12, isPending)
+      clock.step = 10
+      renderer.panX = -5000
+      // A point in each of the four tile columns the view spans, the partial first one too.
+      const points: [number, number][] = [
+        [60, 256],
+        [60, 656],
+        [256, 256],
+        [768, 256],
+        [1152, 256],
+        [256, 656],
+        [768, 656],
+        [1152, 656]
+      ]
+      const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > 200 && g < 60 && b < 60
+      const redCount = () => points.filter(([x, y]) => isRed(pixelAt(ck, surface, x, y))).length
+      const counts: number[] = []
+      for (let frame = 0; frame < 120 && counts.at(-1) !== points.length; frame++) {
+        // The page colour under the tiles, as the renderer paints it before them.
+        surface.getCanvas().clear(ck.WHITE)
+        controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
+        counts.push(redCount())
+      }
+      expect(counts.at(-1)).toBe(points.length)
+      expect(counts.filter((count) => count !== 0 && count !== points.length)).toEqual([])
     } finally {
       controller.destroy()
       renderer.destroy()

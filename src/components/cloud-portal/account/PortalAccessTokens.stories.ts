@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import type { PortalAccessToken } from '../types'
 import PortalAccessTokenDialog from './PortalAccessTokenDialog.vue'
@@ -28,16 +29,13 @@ const TOKENS: PortalAccessToken[] = [
   }
 ]
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Cloud/Portal/Access Tokens',
   parameters: { layout: 'padded' }
-} satisfies Meta
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** The account's tokens, one of them expired, with revoking asked once more. */
-export const List: Story = {
+export const List = meta.story({
   render: () => ({
     components: { PortalAccessTokens },
     setup: () => ({ tokens: TOKENS, onRevoke: fn() }),
@@ -49,12 +47,12 @@ export const List: Story = {
     await expect(canvas.getByText('Expired')).toBeVisible()
     await expect(canvas.getByText('Read and write')).toBeVisible()
   }
-}
+})
 
 const onSubmit = fn()
 
 /** Naming a new token, choosing what it may do and how long it lasts. */
-export const Create: Story = {
+export const Create = meta.story({
   render: () => ({
     components: { PortalAccessTokenDialog },
     setup: () => ({ onSubmit }),
@@ -74,10 +72,10 @@ export const Create: Story = {
       access: 'write'
     })
   }
-}
+})
 
 /** The new token, shown once; the dialog closes only after it was copied. */
-export const Created: Story = {
+export const Created = meta.story({
   render: () => ({
     components: { PortalAccessTokenDialog },
     template: `<PortalAccessTokenDialog :open="true" created="opc_x7KqZ2vN9hLwR4tYbC8mEaJ1pQsD6fGu" />`
@@ -86,4 +84,4 @@ export const Created: Story = {
     const page = within(document.body)
     await expect(page.getByRole('button', { name: 'Done' })).toBeDisabled()
   }
-}
+})

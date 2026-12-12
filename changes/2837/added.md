@@ -1,0 +1,1 @@
+- AI chat and coding agents can import a web page by its address with `import_web_page`, placing it as editable layers beside the current design. A page opened from the web sits in a frame that keeps its address and shows a globe in the Layers panel (#2837).

@@ -112,7 +112,7 @@ function savedLayout(
   const layout: Partial<Rect> = sizeOutdated
     ? omit(convertedLayout, ['width', 'height'])
     : convertedLayout
-  if (current.derivedPosition) {
+  if (current.derivedPlacement) {
     layout.x = converted.x
     layout.y = converted.y
   }
@@ -200,7 +200,7 @@ export function materializeInstance(
     if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
     const savedSize = savedSizeStillPlaced(current)
-    if (current.derivedSize || current.derivedPosition) {
+    if (current.derivedSize || current.derivedPlacement) {
       converted.derivedLayout = savedLayout(current, converted, savedSize)
     }
     assertMaterializableType(converted.nodeType)

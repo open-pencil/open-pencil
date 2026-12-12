@@ -132,7 +132,7 @@ const PREPARED_FIELDS: &[NodeField] = &[
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
-        && (!only.contains(FieldFilter::SWAPPED_PAINT)
+        && (!only.contains(FieldFilter::REPLACED_COPIES)
             || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
         && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
         && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)

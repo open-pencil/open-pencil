@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import { layoutAuthoredNodes } from '#core/layout'
@@ -18,7 +19,10 @@ import { prepareGraphFonts } from '#core/text/prepare'
 
 import { nodeOf, type NodeRef } from './behaviours'
 
-/** Where a new spec goes: its parent, top-left corner, and width. */
+/**
+ * Where a new spec goes: its parent, top-left corner, and width. Without a corner it goes to the
+ * right of what the parent holds, so it never covers the designs it describes.
+ */
 export interface NewSpec {
   parent?: NodeRef
   x?: number
@@ -60,9 +64,10 @@ export async function createSpec(
     )
   // Refused before the spec exists, so a script that catches it is left no empty spec.
   assertSpecMarkdownLength(markdown)
+  const beside = besideContent(graph, parent.id)
   const spec = createSpecNode(graph, parent.id, {
-    x: options.x ?? 0,
-    y: options.y ?? 0,
+    x: options.x ?? beside.x,
+    y: options.y ?? beside.y,
     ...(options.width ? { width: options.width } : {})
   })
   await draw(graph, spec, markdown)

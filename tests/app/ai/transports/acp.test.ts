@@ -6,6 +6,7 @@ import { ACP_AGENTS } from '@open-pencil/core/constants'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices } from '@/app/ai/agents/acp/options'
+import { CODING_AGENT_PLAN_PROMPT } from '@/app/ai/chat/plan/mode'
 import { SUBAGENT_PART, subagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { restAgents, withSubagent } from '@/app/automation/agents'
@@ -79,6 +80,14 @@ test('an agent that exits continues the same session when it starts again', asyn
   expect(agents.created).toHaveLength(1)
   expect(agents.resumed.map((request) => request.sessionId)).toEqual(['session-1'])
   expect(agents.prompts[1]).toBe('second')
+  await chat.destroy()
+})
+
+test('a coding agent is told to put a plan it was given approval for on the canvas', async () => {
+  const agents = fakeAgents()
+  const { transport: chat } = transport(agents)
+  await send(chat, 'first')
+  expect(agents.prompts[0]).toContain(CODING_AGENT_PLAN_PROMPT)
   await chat.destroy()
 })
 
