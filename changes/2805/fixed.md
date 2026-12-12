@@ -1,0 +1,1 @@
+- Layers that an instance shows through a Boolean property stay visible when the same instance also keeps an older hidden override on them (#2805).

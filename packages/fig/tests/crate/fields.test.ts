@@ -102,6 +102,32 @@ function boundDefinition(record: NodeChange, field: string): GUID | undefined {
   return entry?.variableData?.value?.propRefValue?.defId
 }
 
+/**
+ * A layer whose visibility a property binds, an instance of its component inside another
+ * component, and an instance of that one placed on a page, which can assign the property.
+ */
+function boundVisibleLayerNesting(records: NodeChange[]) {
+  const { componentOf, instancesOf, addOverride } = documentOf(records)
+  for (const layer of records) {
+    const definition = boundDefinition(layer, 'VISIBLE')
+    const component = definition && componentOf(layer)
+    if (!definition || !component || !layer.guid) continue
+    for (const inner of instancesOf(component)) {
+      const holder = componentOf(inner)
+      const outer = holder && instancesOf(holder).find((instance) => !componentOf(instance))
+      if (!outer || !inner.guid) continue
+      const innerGuid = inner.guid
+      const showLayerFrom = (owner: NodeChange) =>
+        addOverride(owner, {
+          guidPath: { guids: [innerGuid] },
+          componentPropAssignments: [{ defID: definition, value: { boolValue: true } }]
+        })
+      return { layer: layer.guid, inner, innerGuid, outer, showLayerFrom, addOverride }
+    }
+  }
+  throw new Error('gold-preview.fig nests no instance whose layer binds a visible property')
+}
+
 describe('field values from the Rust reader', () => {
   for (const name of FIXTURES) {
     test(`match the TypeScript reader's on every layer of ${name}`, async () => {
@@ -164,25 +190,19 @@ describe('field values from the Rust reader', () => {
 
   test("take an outer instance's assignment over an inner instance's explicit value", async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
-      const { componentOf, instancesOf, addOverride } = documentOf(records)
-      for (const layer of records) {
-        const definition = boundDefinition(layer, 'VISIBLE')
-        const component = definition && componentOf(layer)
-        if (!definition || !component || !layer.guid) continue
-        for (const inner of instancesOf(component)) {
-          const holder = componentOf(inner)
-          const outer = holder && instancesOf(holder).find((instance) => !componentOf(instance))
-          if (!outer || !inner.guid) continue
-          // The inner instance hides the layer; the outer one assigns the property showing it.
-          addOverride(inner, { guidPath: { guids: [layer.guid] }, visible: false })
-          addOverride(outer, {
-            guidPath: { guids: [inner.guid] },
-            componentPropAssignments: [{ defID: definition, value: { boolValue: true } }]
-          })
-          return
-        }
-      }
-      throw new Error('gold-preview.fig nests no instance whose layer binds a visible property')
+      const { layer, inner, outer, showLayerFrom, addOverride } = boundVisibleLayerNesting(records)
+      addOverride(inner, { guidPath: { guids: [layer] }, visible: false })
+      showLayerFrom(outer)
+    })
+    expectSameFields(pages)
+  })
+
+  test("take an instance's assignment over its own explicit value on the bound layer", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { layer, innerGuid, outer, showLayerFrom, addOverride } =
+        boundVisibleLayerNesting(records)
+      addOverride(outer, { guidPath: { guids: [innerGuid, layer] }, visible: false })
+      showLayerFrom(outer)
     })
     expectSameFields(pages)
   })
