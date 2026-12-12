@@ -30,7 +30,7 @@
   "fileFolders": "Cartelle MCP",
   "fileFoldersHint": "Gli strumenti per i file possono usare solo queste cartelle. Riavvia il server MCP per applicare le modifiche. All’avvio, l’app desktop chiede di confermare l’accesso senza supervisione.",
   "addFolder": "Aggiungi cartella",
-  "allowUnattended": "Consenti di aprire, creare e salvare documenti ed esportare immagini, SVG e PDF senza conferma",
+  "allowUnattended": "Consenti di aprire, creare e salvare documenti, usare immagini ed esportare immagini, SVG e PDF senza conferma",
   "homeFolderDefault": "Predefinita: cartella personale. Apertura e salvataggio richiedono l’approvazione.",
   "noFileFolders": "Nessuna cartella selezionata. Aggiungi una cartella prima di riavviare il server.",
   "rootDirectory": "Directory radice MCP",

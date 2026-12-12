@@ -30,7 +30,7 @@
   "fileFolders": "文件工具可访问的文件夹",
   "fileFoldersHint": "文件工具只能访问这些文件夹。重启服务器以应用更改。如果允许免询问访问，桌面应用会在服务器启动时要求你确认。",
   "addFolder": "添加文件夹",
-  "allowUnattended": "允许打开、创建和保存文档以及导出图片、SVG 和 PDF 时不再询问",
+  "allowUnattended": "允许打开、创建和保存文档、使用图片以及导出图片、SVG 和 PDF 时不再询问",
   "homeFolderDefault": "默认使用主文件夹。打开和保存文件时需要批准。",
   "noFileFolders": "未选择任何文件夹。请先添加文件夹，再重启服务器。",
   "rootDirectory": "MCP 根目录",

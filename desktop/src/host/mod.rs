@@ -6,7 +6,7 @@
 //! MCP server, which outlives a reload so its clients stay connected (`mcp`).
 
 mod acp;
-mod directories;
+pub mod directories;
 mod harness;
 mod input;
 mod jsonrpc;
@@ -290,7 +290,7 @@ pub async fn host_start<R: Runtime>(
         None
     };
     if let Protocol::Mcp(_, roots) = &launch.protocol {
-        directories::confirm(&app, roots).await?;
+        directories::check(&app, roots)?;
     }
     // Only a request that can start replaces the server running now, which its clients use.
     if is_mcp {

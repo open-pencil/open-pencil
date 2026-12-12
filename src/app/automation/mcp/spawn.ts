@@ -42,7 +42,8 @@ import {
   mcpDirectories,
   mcpPort,
   mcpRootDirectory,
-  mcpScope
+  mcpScope,
+  type MCPDirectory
 } from './preferences'
 
 export interface AutomationServerHandle {
@@ -295,6 +296,23 @@ function forgetDesktopTokens(tokens: EditorTokens | null) {
   if (runningAutomationPort.value === tokens.port) runningAutomationPort.value = null
 }
 
+/**
+ * Has the app confirm the folders trusted in Settings, in a system dialog the editor cannot
+ * answer. A folder the person refuses has its trust turned off, so the server starts with it
+ * untrusted and the next start does not ask again.
+ */
+async function confirmTrust(directories: MCPDirectory[]): Promise<MCPDirectory[]> {
+  if (!directories.some((directory) => directory.trusted)) return directories
+  const answer = await invoke<unknown>('mcp_trust_directories', { directories })
+  const refused = new Set(v.parse(v.array(v.string()), answer))
+  if (refused.size === 0) return directories
+  const kept = directories.map((directory) =>
+    refused.has(directory.path) ? { ...directory, trusted: false } : directory
+  )
+  if (mcpDirectories.value) mcpDirectories.value = kept
+  return kept
+}
+
 async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServerHandle | null> {
   const lookup = await invoke<MCPLookup>('mcp_lookup')
   if (!lookup.available) return rememberStartupError(missingMCPError(lookup.searched))
@@ -308,6 +326,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
     )
   }
   const [first] = directories
+  const confirmed = await confirmTrust(directories)
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
@@ -334,7 +353,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         port: mcpPort.value,
         tokenlessClients: !mcpAuthenticationEnabled.value,
         root: first.path,
-        directories,
+        directories: confirmed,
         disabledTools: [...disabledMCPTools.value],
         scope: mcpScope()
       },

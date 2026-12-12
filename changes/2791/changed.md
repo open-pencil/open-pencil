@@ -1,0 +1,1 @@
+- stdio MCP clients now go through the desktop app's server, so they follow its folders and ask before using a file outside a trusted folder, as HTTP clients do.

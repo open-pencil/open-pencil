@@ -26,7 +26,7 @@ impl Directory {
 
 /// What trust in a folder grants, as `consent` reads it: raised when it grants more, so earlier
 /// approvals are asked for again.
-const TRUST_GRANT: u32 = 2;
+const TRUST_GRANT: u32 = 3;
 
 /// Match the entire policy: dropping an untrusted subfolder must not silently expand a grant.
 fn approved_policy(file: &Path, policy: &[u8]) -> std::io::Result<bool> {
@@ -37,54 +37,103 @@ fn approved_policy(file: &Path, policy: &[u8]) -> std::io::Result<bool> {
     }
 }
 
-/// The renderer requests trust; only a positive answer in the system dialog grants it.
-pub async fn confirm<R: Runtime>(app: &AppHandle<R>, roots: &[Directory]) -> Result<(), String> {
+fn trust_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     // The global fs:scope denies the editor this directory, including its partial file.
-    let dir = app
+    Ok(app
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
-        .join("mcp-directory-trust");
-    authorize(&dir, roots, async |path| {
+        .join("mcp-directory-trust"))
+}
+
+/// Asks in the system dialog about each folder the editor wants trusted and the person has not
+/// confirmed yet, and keeps the folders confirmed. Answers the folders refused, as the editor
+/// named them, so it turns their trust off and the server starts with them untrusted.
+#[tauri::command]
+pub async fn mcp_trust_directories<R: Runtime>(
+    app: AppHandle<R>,
+    webview: tauri::Webview<R>,
+    capabilities: tauri::State<'_, crate::capabilities::DesktopCapabilities>,
+    directories: Vec<Directory>,
+) -> Result<Vec<PathBuf>, String> {
+    super::from_editor(&webview, &capabilities)?;
+    let roots = directories
+        .iter()
+        .map(Directory::canonical)
+        .collect::<Result<Vec<_>, _>>()?;
+    let refused = authorize(&trust_dir(&app)?, &roots, async |path| {
         let (send, answer) = tokio::sync::oneshot::channel();
         app.dialog()
-            .message(format!("Allow MCP clients to open and save documents, and to export images, SVG, and PDF files, without asking in this folder and its subfolders? They may overwrite such files there.\n\n{path:?}"))
+            .message(format!("Allow MCP clients to open and save documents, to use PNG, JPEG, and WebP images, and to export images, SVG, and PDF files, without asking in this folder and its subfolders? They may overwrite such files there.\n\n{path:?}"))
             .title("Trust MCP directory?")
             .buttons(MessageDialogButtons::YesNo)
             .show(move |allowed| { let _ = send.send(allowed); });
         answer.await == Ok(true)
-    }).await
+    })
+    .await?;
+    // The same order as `roots`, which `canonical` kept.
+    Ok(directories
+        .into_iter()
+        .zip(roots)
+        .filter(|(_, root)| refused.contains(&root.path))
+        .map(|(asked, _)| asked.path)
+        .collect())
 }
 
+/// Whether the person confirmed trust in exactly these folders, which the server starts with.
+pub fn check<R: Runtime>(app: &AppHandle<R>, roots: &[Directory]) -> Result<(), String> {
+    if confirmed(&trust_dir(app)?, roots)? {
+        Ok(())
+    } else {
+        Err("Trust in an MCP folder was not confirmed.".to_owned())
+    }
+}
+
+fn policy(roots: &[Directory]) -> Result<Vec<u8>, String> {
+    // The grant's version goes with the folders: trust approved when it covered less is asked
+    // for again (exports joined documents in version 2, image reads in version 3).
+    serde_json::to_vec(&(TRUST_GRANT, roots)).map_err(|e| e.to_string())
+}
+
+fn confirmed(dir: &Path, roots: &[Directory]) -> Result<bool, String> {
+    if !roots.iter().any(|r| r.trusted) {
+        return Ok(true);
+    }
+    approved_policy(&dir.join("policy.json"), &policy(roots)?).map_err(|e| e.to_string())
+}
+
+/// Asks about each trusted folder not confirmed already and stores the folders with the refused
+/// ones untrusted; answers the refused folders.
 async fn authorize<F: std::future::Future<Output = bool> + Send>(
     dir: &Path,
     roots: &[Directory],
     confirm_path: impl Fn(PathBuf) -> F,
-) -> Result<(), String> {
+) -> Result<Vec<PathBuf>, String> {
+    if roots.iter().any(|r| r.trusted) && confirmed(dir, roots)? {
+        return Ok(Vec::new());
+    }
+    let mut kept = roots.to_vec();
+    let mut refused = Vec::new();
+    for root in kept.iter_mut().filter(|r| r.trusted) {
+        if !confirm_path(root.path.clone()).await {
+            root.trusted = false;
+            refused.push(root.path.clone());
+        }
+    }
     let file = dir.join("policy.json");
-    if !roots.iter().any(|r| r.trusted) {
+    if !kept.iter().any(|r| r.trusted) {
         return match std::fs::remove_file(file) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            Ok(()) => Ok(refused),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(refused),
             Err(e) => Err(e.to_string()),
         };
     }
-    // The grant's version goes with the folders: trust approved when it covered less is asked
-    // for again (exports joined documents in version 2).
-    let policy = serde_json::to_vec(&(TRUST_GRANT, roots)).map_err(|e| e.to_string())?;
-    if approved_policy(&file, &policy).map_err(|e| e.to_string())? {
-        return Ok(());
-    }
-    for root in roots.iter().filter(|r| r.trusted) {
-        if !confirm_path(root.path.clone()).await {
-            return Err("The MCP directory was not trusted.".into());
-        }
-    }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let partial = dir.join("policy.partial");
-    std::fs::write(&partial, policy)
+    std::fs::write(&partial, policy(&kept)?)
         .and_then(|()| std::fs::rename(partial, file))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok(refused)
 }
 
 #[derive(PartialEq, Eq, Debug)]
@@ -94,9 +143,10 @@ pub enum Consent {
     Deny,
 }
 
-/// Whether `tool` may write `path` without asking: a document tool in a trusted folder, or an
-/// export of an image, SVG, or PDF into a file named for the format it writes, so no export lands
-/// unasked in a file that is code. `mime_type` is what an image export wrote, as the server says.
+/// Whether `tool` may use `path` without asking: a document tool in a trusted folder, an image
+/// fill reading a PNG, JPEG, or WebP file, or an export of an image, SVG, or PDF into a file named
+/// for the format it writes, so no export lands unasked in a file that is code. `mime_type` is
+/// what an image export wrote, as the server says.
 pub fn consent(roots: &[Directory], mime_type: Option<&str>, tool: &str, path: &Path) -> Consent {
     if super::mcp::editor_opens(tool) {
         // Only opening needs the file to exist; the other document tools may write a new one.
@@ -106,11 +156,11 @@ pub fn consent(roots: &[Directory], mime_type: Option<&str>, tool: &str, path: &
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
-            export_extensions(tool, mime_type)
+            unasked_extensions(tool, mime_type)
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(extension))
         });
-    // Trust only spares an export the question: one it does not cover is asked about as before.
+    // Trust only spares a file the question: one it does not cover is asked about as before.
     if named_for_format && folder_consent(roots, path, true) == Consent::Allow {
         Consent::Allow
     } else {
@@ -118,9 +168,11 @@ pub fn consent(roots: &[Directory], mime_type: Option<&str>, tool: &str, path: &
     }
 }
 
-/// The file extensions an export may write without asking, by what it writes.
-fn export_extensions(tool: &str, mime_type: Option<&str>) -> &'static [&'static str] {
+/// The file extensions a tool may use without asking: the images an image fill reads, and what an
+/// export writes, by its format.
+fn unasked_extensions(tool: &str, mime_type: Option<&str>) -> &'static [&'static str] {
     match (tool, mime_type) {
+        ("set_image_fill", _) => &["png", "jpg", "jpeg", "webp"],
         ("export_svg", _) => &["svg"],
         ("export_pdf", _) => &["pdf"],
         ("export_image", Some("image/png")) => &["png"],
@@ -130,25 +182,24 @@ fn export_extensions(tool: &str, mime_type: Option<&str>) -> &'static [&'static 
     }
 }
 
-/// How the folders treat `path`: allowed in a trusted one, asked in an untrusted one inside it,
-/// and refused outside them all or through a link.
+/// How the folders treat `path`: the innermost folder holding it decides, allowing it when
+/// trusted and asking when not, and a path outside them all or through a link is refused.
 fn folder_consent(roots: &[Directory], path: &Path, may_be_new: bool) -> Consent {
     let Some(target) = document_path(path, may_be_new) else {
         return Consent::Deny;
     };
-    let mut decision = Consent::Deny;
-    for root in roots {
-        if target.starts_with(&root.path) {
-            if target == root.path {
-                return Consent::Deny;
-            }
-            if !root.trusted {
-                return Consent::Ask;
-            }
-            decision = Consent::Allow;
-        }
+    if roots.iter().any(|root| target == root.path) {
+        return Consent::Deny;
     }
-    decision
+    let innermost = roots
+        .iter()
+        .filter(|root| target.starts_with(&root.path))
+        .max_by_key(|root| root.path.components().count());
+    match innermost {
+        Some(root) if root.trusted => Consent::Allow,
+        Some(_) => Consent::Ask,
+        None => Consent::Deny,
+    }
 }
 
 /// A new save can have missing parents, but a dangling link is never a missing component.
@@ -231,12 +282,17 @@ mod tests {
             );
             roots.reverse();
         }
+        // The innermost folder decides, so a trusted folder inside an untrusted one is trusted.
         roots[0].trusted = false;
         roots[1].trusted = true;
-        assert_eq!(
-            consent(&roots, None, "save_document", &private),
-            Consent::Ask
-        );
+        for _ in 0..2 {
+            assert_eq!(
+                consent(&roots, None, "save_document", &private),
+                Consent::Allow
+            );
+            assert_eq!(consent(&roots, None, "save_document", &file), Consent::Ask);
+            roots.reverse();
+        }
     }
 
     #[test]
@@ -256,6 +312,10 @@ mod tests {
             (Some("image/webp"), "export_image", "shots/home.webp"),
             (None, "export_svg", "icons/logo.svg"),
             (None, "export_pdf", "deck.pdf"),
+            (None, "set_image_fill", "shots/photo.png"),
+            (None, "set_image_fill", "shots/photo.JPG"),
+            (None, "set_image_fill", "shots/photo.jpeg"),
+            (None, "set_image_fill", "shots/photo.webp"),
         ] {
             assert_eq!(
                 consent(&roots, mime, tool, &at(path)),
@@ -272,6 +332,8 @@ mod tests {
             (None, "export_svg", "icons/logo.png"),
             (None, "get_jsx", "src/Home.tsx"),
             (None, "export_code", "src/Home.vue"),
+            (None, "set_image_fill", "src/main.ts"),
+            (None, "set_image_fill", "icons/logo.svg"),
         ] {
             assert_eq!(
                 consent(&roots, mime, tool, &at(path)),
@@ -325,39 +387,74 @@ mod tests {
         subset.path.push("private");
         subset.trusted = false;
         let roots = [parent.clone(), subset.clone()];
-        assert!(authorize(&store, &roots, async |_| false).await.is_err());
+        // A refusal is answered, keeps nothing, and the server cannot start with that trust.
+        let refused = authorize(&store, &roots, async |_| false).await.unwrap();
+        assert_eq!(refused, std::slice::from_ref(&parent.path));
         assert!(!store.exists());
-        authorize(&store, &roots, |path| {
+        assert!(!confirmed(&store, &roots).unwrap());
+        let refused = authorize(&store, &roots, |path| {
             std::future::ready(path == parent.path)
         })
         .await
         .unwrap();
+        assert!(refused.is_empty());
+        assert!(confirmed(&store, &roots).unwrap());
         authorize(&store, &roots, async |_| {
             panic!("unchanged policy asked again")
         })
         .await
         .unwrap();
-        assert!(authorize(&store, &[parent], async |_| false).await.is_err());
+        // Dropping the untrusted subfolder widens the grant, so it is not confirmed.
+        assert!(!confirmed(&store, std::slice::from_ref(&parent)).unwrap());
+        let refused = authorize(&store, std::slice::from_ref(&parent), async |_| false)
+            .await
+            .unwrap();
+        assert_eq!(refused, std::slice::from_ref(&parent.path));
+        assert!(confirmed(&store, &[subset.clone()]).unwrap());
         authorize(&store, &[subset], async |_| {
             panic!("untrusted folder asked")
         })
         .await
         .unwrap();
-        assert!(authorize(&store, &roots, async |_| false).await.is_err());
+        assert!(!confirmed(&store, &roots).unwrap());
     }
 
     #[tokio::test]
-    async fn trust_approved_before_exports_counted_is_asked_again() {
+    async fn a_partial_refusal_keeps_the_folders_confirmed() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = temp.path().join("trust");
+        let first = temp.path().join("first");
+        let second = temp.path().join("second");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        let roots = [directory(&first, true), directory(&second, true)];
+        let refused = authorize(&store, &roots, |path| {
+            std::future::ready(path == roots[0].path)
+        })
+        .await
+        .unwrap();
+        assert_eq!(refused, [roots[1].path.clone()]);
+        let mut kept = roots.clone();
+        kept[1].trusted = false;
+        // What the editor starts the server with once it turned the refused trust off.
+        assert!(confirmed(&store, &kept).unwrap());
+        assert!(!confirmed(&store, &roots).unwrap());
+    }
+
+    #[tokio::test]
+    async fn trust_approved_before_image_reads_counted_is_asked_again() {
         let temp = tempfile::tempdir().unwrap();
         let store = temp.path().join("trust");
         let roots = [directory(temp.path(), true)];
-        // What a build that trusted documents only kept: the folders alone.
+        // What a build that trusted documents and exports kept: version 2 with the folders.
         fs::create_dir_all(&store).unwrap();
         fs::write(
             store.join("policy.json"),
-            serde_json::to_vec(&roots).unwrap(),
+            serde_json::to_vec(&(2, &roots)).unwrap(),
         )
         .unwrap();
-        assert!(authorize(&store, &roots, async |_| false).await.is_err());
+        assert!(!confirmed(&store, &roots).unwrap());
+        let refused = authorize(&store, &roots, async |_| false).await.unwrap();
+        assert_eq!(refused, [roots[0].path.clone()]);
     }
 }

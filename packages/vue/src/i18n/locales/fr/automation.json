@@ -30,7 +30,7 @@
   "fileFolders": "Dossiers MCP",
   "fileFoldersHint": "Les outils de fichiers se limitent à ces dossiers. Redémarrez le serveur MCP pour appliquer les modifications. Au démarrage, l’application de bureau vous demande de confirmer tout accès sans surveillance.",
   "addFolder": "Ajouter un dossier",
-  "allowUnattended": "Autoriser l’ouverture, la création et l’enregistrement de documents et l’export d’images, de SVG et de PDF sans confirmation",
+  "allowUnattended": "Autoriser l’ouverture, la création et l’enregistrement de documents, l’utilisation d’images et l’export d’images, de SVG et de PDF sans confirmation",
   "homeFolderDefault": "Par défaut : dossier personnel. L’ouverture et l’enregistrement nécessitent une autorisation.",
   "noFileFolders": "Aucun dossier sélectionné. Ajoutez un dossier avant de redémarrer le serveur.",
   "rootDirectory": "Répertoire racine MCP",

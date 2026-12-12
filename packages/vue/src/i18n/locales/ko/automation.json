@@ -84,7 +84,7 @@
   "fileFolders": "MCP 폴더",
   "fileFoldersHint": "파일 도구는 이 폴더들만 사용할 수 있습니다. 변경 사항을 적용하려면 MCP 서버를 다시 시작하세요. 확인 없는 접근을 허용하려면 서버 시작 시 데스크톱 앱에서 승인해야 합니다.",
   "addFolder": "폴더 추가",
-  "allowUnattended": "확인 없이 문서 열기, 만들기, 저장 및 이미지·SVG·PDF 내보내기 허용",
+  "allowUnattended": "확인 없이 문서 열기, 만들기, 저장, 이미지 사용 및 이미지·SVG·PDF 내보내기 허용",
   "homeFolderDefault": "기본값은 홈 폴더이며, 파일을 열거나 저장할 때 승인이 필요합니다.",
   "noFileFolders": "선택한 폴더가 없습니다. 서버를 다시 시작하기 전에 폴더를 추가하세요.",
   "rootDirectory": "MCP 루트 디렉터리",
