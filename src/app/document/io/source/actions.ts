@@ -227,12 +227,18 @@ export function createDocumentSourceActions({
    * opened from now on and those open in other tabs.
    */
   function setAutosave(enabled: boolean) {
-    state.autosaveEnabled = enabled
+    turnAutosave(enabled)
     if (savesToFile()) setAutosaveFilesEnabled(enabled)
   }
 
+  /** Edits made while autosave was off save once it turns on, without waiting for another edit. */
+  function turnAutosave(enabled: boolean) {
+    state.autosaveEnabled = enabled
+    if (enabled) autosave.saveCurrent()
+  }
+
   const stopFollowingFilePreference = watch(autosaveFilesEnabled, (enabled) => {
-    if (savesToFile()) state.autosaveEnabled = enabled
+    if (savesToFile()) turnAutosave(enabled)
   })
 
   const autosaveFailed = createEventHook<unknown>()
@@ -256,8 +262,9 @@ export function createDocumentSourceActions({
   async function refuseFileChangedOnDisk() {
     const file = sourceFile()
     if (!file.path && !file.handle) return
-    const known = getSourceModified()
     const now = await readFileModified(file)
+    // Read after the file's time, so a save that finished meanwhile compares as its own write.
+    const known = getSourceModified()
     if (known !== null && now === known) return
     state.autosaveEnabled = false
     throw new FileChangedOnDiskError()

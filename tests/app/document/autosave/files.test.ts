@@ -125,6 +125,22 @@ describe('autosave of a document opened from a file', () => {
     expect(stored.state.autosaveEnabled).toBe(true)
   })
 
+  test('saves edits made while it was off as soon as it turns on', async () => {
+    const file = fileDouble()
+    const opened = await openFileDocument(file)
+    // The wait after the edit runs on a clock that never moves, so only turning autosave on saves.
+    jest.useFakeTimers()
+    try {
+      opened.markDocumentChanged()
+      await nextTick()
+    } finally {
+      jest.useRealTimers()
+    }
+    opened.setAutosave(true)
+    await until(() => opened.hasUnsavedChanges()).toBe(false)
+    expect(file.writes).toBe(1)
+  })
+
   test('saves an edit made during its own write straight after it', async () => {
     const file = fileDouble()
     file.releaseFirstWrite = createDeferred()

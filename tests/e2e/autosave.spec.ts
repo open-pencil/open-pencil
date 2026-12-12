@@ -2,6 +2,7 @@ import type { Browser } from '@playwright/test'
 
 import { expect, test, openContext, withHeldClock } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { openAppMenu } from '#tests/helpers/menu'
 import {
   recordNotifications,
   setWindowFocus,
@@ -54,11 +55,15 @@ async function openAutosavePage(browser: Browser, baseURL: string | undefined) {
     pickers: () => dataset('pickers'),
     hasUnsavedChanges: () =>
       page.evaluate(() => window.openPencil?.getStore?.().hasUnsavedChanges()),
-    /** Turns on saving automatically, as the File menu does. */
-    enableAutosave: () =>
+    /** Turns on saving automatically from the File menu, which offers it once there is a file. */
+    enableAutosave: async () => {
+      const menu = await openAppMenu(page, 'File')
+      await menu.getByRole('menuitemcheckbox', { name: 'Auto-save to local file' }).click()
+    },
+    /** Turns on saving automatically for a document the File menu offers no autosave for. */
+    enableAutosaveWithoutFile: () =>
       page.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        store?.setAutosave(true)
+        window.openPencil?.getStore?.().setAutosave(true)
       }),
     /** Moves the page's clock past the editor's wait after an edit. */
     passSaveDelay: () => page.clock.runFor(EDIT_SAVE_DELAY_MS),
@@ -95,7 +100,7 @@ test('autosave writes an edit to the open file once the editor stops waiting', a
 
 test('no autosave without a file to write to', async ({ browser, baseURL }) => {
   const file = await openAutosavePage(browser, baseURL)
-  await file.enableAutosave()
+  await file.enableAutosaveWithoutFile()
 
   await file.canvas.drawRect(100, 100, 50, 50)
   await expect.poll(file.hasUnsavedChanges).toBe(true)
