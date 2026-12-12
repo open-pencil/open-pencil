@@ -1,1 +1,1 @@
-- Imported `.fig` layers with a locked aspect ratio and a bound size stay in place when their parent is resized by a bound size too (#2907).
+- Imported `.fig` layers with a bound width or height land where Figma places them when their parent is resized by a bound size too (#2907).
