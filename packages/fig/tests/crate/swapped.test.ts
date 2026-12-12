@@ -151,7 +151,7 @@ function swappedNestedRecords(nested: Partial<NodeChange>, original: Partial<Nod
   ] as NodeChange[]
 }
 
-/** Effect styles on an internal page: an active one and one Figma deleted. */
+/** Effect styles on an internal page: an active one and two Figma deleted. */
 function effectStyles(radius: number): NodeChange[] {
   const style = (localID: number, deleted: boolean): NodeChange => ({
     guid: guid(localID),
@@ -159,7 +159,7 @@ function effectStyles(radius: number): NodeChange[] {
     name: `Shadow ${localID}`,
     styleType: 'EFFECT',
     ...(deleted ? { isSoftDeleted: true } : {}),
-    parentIndex: { guid: guid(20), position: localID === 70 ? '!' : '"' },
+    parentIndex: { guid: guid(20), position: String.fromCharCode(33 + localID - 70) },
     effects: [{ type: 'DROP_SHADOW', visible: true, radius, color: { r: 0, g: 0, b: 0, a: 1 } }]
   })
   return [
@@ -170,7 +170,8 @@ function effectStyles(radius: number): NodeChange[] {
       parentIndex: { guid: guid(0), position: '"' }
     },
     style(70, false),
-    style(71, true)
+    style(71, true),
+    style(72, true)
   ]
 }
 
@@ -200,6 +201,17 @@ describe('fields a swapped layer keeps from its record, from the Rust reader', (
       ...swappedNestedRecords(
         { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
         { styleIdForEffect: { guid: guid(70) }, effects: [shadow] } as Partial<NodeChange>
+      ),
+      ...effectStyles(4)
+    ]))
+
+  test('keeps the record detached from a deleted style other than the replaced one', () =>
+    expectSameFieldsOf([
+      ...swappedNestedRecords(
+        { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
+        { styleIdForEffect: { guid: guid(72) }, effects: [shadow] } as Partial<NodeChange>
+      ).map((record) =>
+        record.name === 'Replacement' ? { ...record, styleIdForEffect: { guid: guid(70) } } : record
       ),
       ...effectStyles(4)
     ]))

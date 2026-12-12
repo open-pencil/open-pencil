@@ -31,6 +31,7 @@ import {
   type KeyframeTrackRecords,
   type MotionPresetRecords
 } from '../node-change/motion'
+import { rememberDetachedStyle } from '../node-change/style/detached'
 import {
   assetIdsByKey,
   createTextStyleLookup,
@@ -183,6 +184,7 @@ function detachDeletedStyles(
     // Paints and effects carry their variables in the values they copied; text fields do not.
     if (field === 'styleIdForText')
       Object.assign(record, mergeVariableConsumptionMaps(record, style))
+    rememberDetachedStyle(record, field, record[field])
     record[field] = undefined
   }
 }

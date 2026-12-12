@@ -1,3 +1,4 @@
+import { savedStyleReference } from '#fig/node-change/style/detached'
 import { TEXT_STYLE_FIELDS } from '#fig/node-change/style/lookup'
 import {
   referencesVariable,
@@ -213,6 +214,14 @@ const BOUND_FIELDS: Readonly<Record<string, readonly string[]>> = {
   PARAGRAPH_INDENT: ['paragraphIndent']
 }
 
+const STYLE_REFERENCES = new Set([
+  'styleIdForFill',
+  'styleIdForStrokeFill',
+  'styleIdForEffect',
+  'styleIdForGrid',
+  'styleIdForText'
+])
+
 /** The fields each style reference gives a layer, beside the fill, which a swap drops with it. */
 const STYLE_VALUES: Record<string, readonly string[]> = {
   styleIdForStrokeFill: ['strokePaints'],
@@ -239,12 +248,15 @@ function withoutUneditedCopies(
   bound: ReadonlySet<string>
 ): NodeChange {
   const scaled = uniformScaleOf(raw) !== 1
+  // A reference to a deleted style is gone from both records; the ones they saved compare.
+  const saved = (record: NodeChange, field: string) =>
+    STYLE_REFERENCES.has(field) ? savedStyleReference(record, field) : Reflect.get(record, field)
   const copied = (value: unknown, field: string) =>
     !placesLayer(field) &&
     !bound.has(field) &&
     !(scaled && SCALED_LENGTHS.has(field)) &&
     isEqual(value, Reflect.get(raw, field)) &&
-    isEqual(Reflect.get(raw, field), Reflect.get(replaced, field))
+    isEqual(saved(raw, field), saved(replaced, field))
   const restyled = new Set(
     Object.entries(STYLE_VALUES).flatMap(([reference, fields]) => {
       const value: unknown = Reflect.get(placed, reference)
