@@ -255,6 +255,43 @@ test('a swapped nested instance drops the copied mode its own root override repe
   expect(node.variableModes).toEqual({ [`1:${SIZES}`]: `1:${WIDE}` })
 })
 
+const DOT = 42
+const WIDE_LEAF_DOT = 43
+
+function withDotInWideLeaf(changes: NodeChange[]): NodeChange[] {
+  const dot: NodeChange = {
+    guid: guid(DOT),
+    type: 'SYMBOL',
+    size: { x: 40, y: 10 },
+    ...child(2, 'h')
+  }
+  const placed: NodeChange = {
+    guid: guid(WIDE_LEAF_DOT),
+    type: 'INSTANCE',
+    size: { x: WIDTH_BY_MODE[WIDE], y: 10 },
+    ...child(WIDE_LEAF, 'a'),
+    ...instanceOf(DOT),
+    variableConsumptionMap: {
+      entries: [
+        {
+          variableField: 'WIDTH',
+          variableData: { dataType: 'ALIAS', value: { alias: { guid: guid(WIDTH) } } }
+        }
+      ]
+    }
+  }
+  return [...changes, dot, placed]
+}
+
+test('a swapped nested instance lays the replacement out in the mode its root override pins', () => {
+  const nested = instanceOf(LEAF, [at([LEAF], modes([SIZES, COMPACT]))])
+  const patches = { ...swappedToWide(nested), [LEAF]: {} }
+  const { graph, nested: dot } = nestedNode(withDotInWideLeaf(fixture(patches)), OUTER, 2)
+
+  expect(graph.getNodeVariableModeId(dot.parentId ?? '', `1:${SIZES}`)).toBe(`1:${COMPACT}`)
+  expect(dot.width).toBe(WIDTH_BY_MODE[COMPACT])
+})
+
 test('a swapped nested instance keeps a mode it set itself next to the replacement mode', () => {
   const nestedModes = modes([SIZES, COMPACT], [THEME, DARK])
   const { nested } = nestedNode(fixture(swappedToWide(nestedModes)))

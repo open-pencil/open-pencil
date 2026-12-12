@@ -7,7 +7,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { PropertyLayer } from '../layers'
 import { parentIdOf, recordMatches, sameGuid, type InterpreterIndex } from '../source-index'
 import { createBoundCollections } from './bound-collections'
-import { modesWhereExpanded } from './swapped'
+import { modesWhereExpanded, rootClaimsWhereExpanded } from './swapped'
 import type { InstanceOccurrence } from './types'
 
 type ModesByCollection = ReadonlyMap<string, string>
@@ -171,21 +171,28 @@ export function createModeScopes(index: InterpreterIndex) {
     return [...scope.placed.keys(), ...laidOut.keys()].some(differsAt)
   }
 
-  const expansionClaims = (
-    record: NodeChange,
-    component: GUID,
-    claims: readonly ModeClaim[]
-  ): readonly ModeClaim[] => {
-    if (claims.length === 0) {
-      return NO_CLAIMS
-    }
+  const componentRootTest = (record: NodeChange, component: GUID) => {
     const savedComponent = record.symbolData?.symbolID
     const roots = [recordOf(component), recordOf(savedComponent)]
-    const isComponentRoot = (segment: GUID): boolean =>
+    return (segment: GUID): boolean =>
       sameGuid(segment, component) ||
       sameGuid(savedComponent, segment) ||
       roots.some((root) => root !== undefined && recordMatches(root, segment))
-    return insideComponent(claims, isComponentRoot)
+  }
+
+  // The modes an instance claims on its own root apply to its expansion as they do to it.
+  const rootClaimedModes = (
+    record: NodeChange,
+    component: GUID,
+    ownClaims: readonly PropertyLayer[],
+    isComponentRoot: (segment: GUID) => boolean
+  ): ModeLayer[] => {
+    const onRoot = ownClaims.filter(({ path }) => path.length === 1 && isComponentRoot(path[0]))
+    if (onRoot.length === 0) {
+      return []
+    }
+    const kept = rootClaimsWhereExpanded(sources, record, component, onRoot, isComponentRoot)
+    return claimsOfOwner(kept).map(({ modes }) => modes)
   }
 
   return {
@@ -219,10 +226,17 @@ export function createModeScopes(index: InterpreterIndex) {
         }
       }
       const expandedComponent = recordOf(component)
+      const isComponentRoot = componentRootTest(record, component)
+      const rootClaimed = rootClaimedModes(record, component, ownClaims, isComponentRoot)
       const claims = [...(routing?.continuing ?? NO_CLAIMS), ...claimsOfOwner(ownClaims)]
       return {
-        placed: layered(scope.placed, own ?? modesSetBy(expandedComponent), claimed),
-        descendantClaims: expansionClaims(record, component, claims),
+        placed: layered(
+          scope.placed,
+          own ?? modesSetBy(expandedComponent),
+          ...rootClaimed,
+          claimed
+        ),
+        descendantClaims: claims.length ? insideComponent(claims, isComponentRoot) : NO_CLAIMS,
         expandedComponent
       }
     },
