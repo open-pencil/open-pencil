@@ -10,10 +10,15 @@ interface AppSelectItemProps {
   value: string | number
   disabled?: boolean
   textValue?: string
+  /**
+   * Ticks a row that is not the select's value but a setting it shows alongside it, such as the
+   * basis of a relative size under the sizing modes.
+   */
+  checked?: boolean
   ui?: Pick<ComponentUI<typeof theme>, 'item' | 'indicator'>
 }
 
-const { value, disabled, textValue, ui } = defineProps<AppSelectItemProps>()
+const { value, disabled, textValue, checked, ui } = defineProps<AppSelectItemProps>()
 
 const styles = computed(() => useSelectUI(ui))
 </script>
@@ -23,6 +28,9 @@ const styles = computed(() => useSelectUI(ui))
     <SelectItemIndicator :class="styles.indicator">
       <icon-lucide-check class="size-3" />
     </SelectItemIndicator>
+    <span v-if="checked" :class="styles.indicator" aria-hidden="true">
+      <icon-lucide-check class="size-3" />
+    </span>
     <SelectItemText><slot /></SelectItemText>
     <slot name="end" />
   </SelectItem>

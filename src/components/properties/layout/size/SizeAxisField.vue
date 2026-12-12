@@ -135,7 +135,7 @@ function handleSelect(value: SizeSelectValue) {
                 v-for="item in basisItems()"
                 :key="item.basis"
                 :value="`basis-${item.basis}`"
-                :data-current="relative()?.basis === item.basis || undefined"
+                :checked="relative()?.basis === item.basis"
               >
                 {{ item.label }}
               </AppSelectItem>
