@@ -18,9 +18,12 @@ export function walkInstanceSources(
   if (!component) return
   const walk = (sourceParent: SceneNode, instanceParent: SceneNode): void => {
     const bySource = new Map<string, SceneNode>()
+    const sources = new Set(sourceParent.childIds)
     for (const child of graph.getChildren(instanceParent.id)) {
       const sourceId = copiedComponentLayerId(instance.instanceOverrides, instance.id, child)
-      if (!sourceId) continue
+      // Only a copy of one of the source's layers is matched. Content added to a slot names its
+      // own component, so two instances of one component there claim no layer and clash with none.
+      if (!sourceId || !sources.has(sourceId)) continue
       if (strict && bySource.has(sourceId))
         throw new Error(`Ambiguous component-property target ${sourceId}`)
       bySource.set(sourceId, child)
