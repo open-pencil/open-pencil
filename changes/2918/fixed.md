@@ -1,0 +1,1 @@
+- Binding a layer's width or height to a variable makes that side fixed, as in Figma, instead of leaving it hugging or filling over the bound value (#2918).
