@@ -44,7 +44,8 @@ export function lottieTransformOf(
   const scaleX = Math.hypot(a, c)
   const determinant = a * d - b * c
   const scaleY = scaleX > 0 ? determinant / scaleX : Math.hypot(b, d)
-  const turn = scaleX > 0 ? Math.atan2(c, a) * DEGREES : 0
+  // A layer scaled to nothing along its first axis still turns: its second axis says how far.
+  const turn = (scaleX > 0 ? Math.atan2(c, a) : Math.atan2(-b, d)) * DEGREES
   const rotation = turn + 360 * Math.round((turnHint - turn) / 360)
   const shear = scaleX > 0 && determinant !== 0 ? (a * b + c * d) / (scaleX * scaleX) : 0
   const position = Matrix.mapPoint(matrix, anchor)

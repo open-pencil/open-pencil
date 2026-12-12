@@ -1,4 +1,5 @@
 import type { CanvasKit, Path } from '@open-pencil/canvaskit'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { PathSink } from '@open-pencil/scene-graph/paths'
 
 import { tracePath } from '#core/canvas/paths/verbs'
@@ -60,6 +61,18 @@ export function lottieBezierSink(
       }
       finish()
     }
+  }
+}
+
+/** A contour moved by `matrix`: its vertices mapped, and its tangents turned and scaled with them. */
+export function transformedBezier(bezier: LottieBezier, matrix: Mat3): LottieBezier {
+  const [a, b, tx, c, d, ty] = matrix
+  const linear = ([x, y]: LottiePoint): LottiePoint => [a * x + b * y, c * x + d * y]
+  return {
+    c: bezier.c,
+    v: bezier.v.map(([x, y]) => [a * x + b * y + tx, c * x + d * y + ty]),
+    i: bezier.i.map(linear),
+    o: bezier.o.map(linear)
   }
 }
 

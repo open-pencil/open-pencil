@@ -16,11 +16,18 @@ export interface LottieEffects {
   left: { effect: Effect; reason: string }[]
 }
 
-function dropShadow(effect: Effect): LottieEffect {
+/** Where a shadow falls, in degrees clockwise from straight up, as After Effects measures it. */
+const directionOf = ({ x, y }: Effect['offset']) => (Math.atan2(x, -y) * 180) / Math.PI
+
+/**
+ * A drop shadow. Its direction is taken within half a turn of `hint`, the direction it falls at
+ * rest, so a shadow that swings past straight up keeps turning instead of jumping a whole turn.
+ */
+function dropShadow(effect: Effect, hint: number): LottieEffect {
   const { r, g, b, a } = effect.color
   const { x, y } = effect.offset
-  // After Effects measures the direction clockwise from straight up.
-  const direction = (Math.atan2(x, -y) * 180) / Math.PI
+  const turn = directionOf(effect.offset)
+  const direction = turn + 360 * Math.round((hint - turn) / 360)
   return {
     ty: 25,
     nm: 'Drop Shadow',
@@ -55,7 +62,7 @@ function gaussianBlur(effect: Effect): LottieEffect {
  * one before gave, so a second shadow would shadow the first: only the first is kept. A shadow
  * that spreads is drawn without its spread.
  */
-export function lottieEffects(node: SceneNode): LottieEffects {
+export function lottieEffects(node: SceneNode, rest: SceneNode = node): LottieEffects {
   const effects: LottieEffect[] = []
   const left: LottieEffects['left'] = []
   let shadow: Effect | undefined
@@ -74,7 +81,10 @@ export function lottieEffects(node: SceneNode): LottieEffects {
       left.push({ effect, reason: 'is not exported to Lottie yet and was left out' })
     }
   }
-  if (shadow) effects.push(dropShadow(shadow))
+  if (shadow) {
+    const atRest = rest.effects.find((effect) => effect.visible && effect.type === 'DROP_SHADOW')
+    effects.push(dropShadow(shadow, directionOf((atRest ?? shadow).offset)))
+  }
   if (blur) effects.push(gaussianBlur(blur))
   return { effects, left }
 }

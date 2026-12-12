@@ -369,13 +369,15 @@ export const lottieFormat: IOFormatAdapter<'lottie'> = {
   mimeTypes: ['application/json'],
   support: { exportSelection: true, exportNode: true },
   // Any layer, one at a time: an animation is one layer's timeline, never a page.
-  exportsNode: () => true,
+  exportsNode: (node) => node.type !== 'CANVAS',
   exportOptions: FIXED_SIZE_EXPORT,
   async exportContent(source, options?: LottieExportOptions, context?: IOContext) {
     // Lottie holds sRGB colors only.
     const { request, copied } = await inSRGB(source)
     const nodeId = singleExportNode(request.target)
     if (!nodeId) throw new Error('Lottie exports one layer at a time')
+    if (request.graph.getNode(nodeId)?.type === 'CANVAS')
+      throw new Error('Lottie exports a layer, not a page')
     const { exportLottieDocument } = await import('./formats/lottie/document')
     // A copy is drawn by the headless renderer, not the host's, which drew the original.
     const result = await exportLottieDocument(request.graph, nodeId, {

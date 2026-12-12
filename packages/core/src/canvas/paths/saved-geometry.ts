@@ -1,7 +1,12 @@
 import type { Path, PathBuilder } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeHasRadius } from '@open-pencil/scene-graph/corners'
-import { borderWeights, drawsStroke, type SideWeights } from '@open-pencil/scene-graph/geometry'
+import {
+  borderWeights,
+  drawsStroke,
+  drawsStrokeSides,
+  type SideWeights
+} from '@open-pencil/scene-graph/geometry'
 
 import { baseShapePath, makeBooleanOperationPath, strokeSourcePath } from '#core/canvas/boolean'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -73,19 +78,20 @@ export function strokeSource(r: SkiaRenderer, graph: SceneGraph, node: SceneNode
 }
 
 /**
- * The band one stroke paints, centred on the layer's edge: as wide as the stroke when centred,
- * and twice as wide when inside or outside, for the fill to clip. Null when it paints nothing.
+ * The band one stroke paints, centred on the layer's edge, or on `source` when given, which it
+ * deletes: as wide as the stroke when centred, and twice as wide when inside or outside, for the
+ * fill to clip. Null when it paints nothing.
  */
 export function strokeBand(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
-  stroke: Stroke
+  stroke: Stroke,
+  source: Path | null = strokeSource(r, graph, node)
 ): Path | null {
   const pattern = normalizeDashPattern(stroke.dashPattern)
   const centred = stroke.align === 'CENTER' || isOpenVector(node)
   const scale = centred ? 1 : 2
-  const source = strokeSource(r, graph, node)
   if (!source) return null
   const options = (width: number) => ({
     width,
@@ -94,7 +100,8 @@ export function strokeBand(
     miter_limit: node.strokeMiterLimit
   })
   try {
-    if (node.independentStrokeWeights) {
+    // A vector keeps one weight, whatever its side weights say, as the canvas draws it.
+    if (drawsStrokeSides(node)) {
       const ring = sidesBand(r, node, scale)
       if (!ring || pattern.length === 0) return ring
       const dashes = dashedSides(r, node, scale, (line, width) =>

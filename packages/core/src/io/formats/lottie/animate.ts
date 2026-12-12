@@ -1,4 +1,4 @@
-import { isEqual, uniqWith } from 'es-toolkit'
+import { isEqual, uniq, uniqWith } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { Easing } from '@open-pencil/scene-graph'
@@ -8,6 +8,7 @@ import {
   simplifiedSamples
 } from '@open-pencil/scene-graph/motion'
 import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
+import { appendAll } from '@open-pencil/std/arrays'
 import { isRecord } from '@open-pencil/std/records'
 
 import type { LottieBezier, LottieKeyframe, LottieTangent, LottieValue } from './model'
@@ -166,6 +167,16 @@ function keyframe(frame: number, value: LottieValue, ease: StretchEase | null): 
   return { t: frame, s, o: tangent(ease.x1, ease.y1), i: tangent(ease.x2, ease.y2) }
 }
 
+/** A layer's description over its timeline, and whether its structure changed along the way. */
+export interface AnimatedDescription<T> {
+  description: T
+  /**
+   * Whether a moment described the layer with other properties than its first, as shapes that
+   * gain or lose a contour: Lottie animates none of that, so each such value holds instead.
+   */
+  reshaped: boolean
+}
+
 /**
  * A layer's Lottie description over its timeline: described at each moment its motion changes
  * course, with every property whose value changes keyframed. Each stretch between moments eases
@@ -178,7 +189,7 @@ export function animateDescription<T>({
   describe,
   easings,
   frameRate
-}: AnimateOptions<T>): T {
+}: AnimateOptions<T>): AnimatedDescription<T> {
   const cache = new Map<number, T>()
   const describeAt = (time: number): T => {
     const cached = cache.get(time)
@@ -188,17 +199,40 @@ export function animateDescription<T>({
     return described
   }
   const result = structuredClone(describeAt(times[0]))
-  if (times.length < 2) return result
+  if (times.length < 2) return { description: result, reshaped: false }
+  const found = properties(result)
+  const layout = JSON.stringify(found.map(({ path }) => path))
+  const structure = {
+    reshaped: times.some(
+      (time) => JSON.stringify(properties(describeAt(time)).map(({ path }) => path)) !== layout
+    )
+  }
   const frame = (time: number) => time * frameRate
-  for (const { path, property } of properties(result)) {
-    const valueAt = (time: number) => v.parse(valueSchema, at(describeAt(time), [...path, 'k']))
-    const values = times.map(valueAt)
-    if (values.every((value) => isEqual(value, values[0]))) continue
+  for (const { path, property } of found) {
+    // A value a moment lacks, its structure changed, holds the one before it.
+    const valueAt = (time: number, before: LottieValue) => {
+      const parsed = v.safeParse(valueSchema, at(describeAt(time), [...path, 'k']))
+      if (parsed.success) return parsed.output
+      structure.reshaped = true
+      return before
+    }
+    const values: LottieValue[] = []
+    for (const time of times) values.push(valueAt(time, values.at(-1) ?? property.k))
+    const inside = (index: number, share: number) => {
+      const [start, end] = [times[index], times[index + 1]]
+      return valueAt(start + (end - start) * share, values[index])
+    }
+    // A stretch is still when its ends and the points inside it agree: tracks that cancel out at
+    // its ends may still move the value between them.
+    const still = (index: number) =>
+      isEqual(values[index], values[index + 1]) &&
+      CHECKS.every((share) => isEqual(inside(index, share), values[index]))
+    if (times.slice(0, -1).every((_, index) => still(index))) continue
     const keyframes: LottieKeyframe[] = []
     for (let index = 0; index < times.length - 1; index++) {
       const [start, end] = [times[index], times[index + 1]]
       const [from, to] = [values[index], values[index + 1]]
-      if (isEqual(from, to)) {
+      if (still(index)) {
         keyframes.push(keyframe(frame(start), from, LINEAR))
         continue
       }
@@ -211,7 +245,7 @@ export function animateDescription<T>({
       }
       const checks = CHECKS.map((share) => ({
         share,
-        values: numbers(valueAt(start + (end - start) * share)).values
+        values: numbers(inside(index, share)).values
       }))
       const candidates = uniqWith(easings(start, end), isEqual)
       const ease =
@@ -221,26 +255,56 @@ export function animateDescription<T>({
         keyframes.push(keyframe(frame(start), from, ease))
         continue
       }
-      const steps = Math.max(2, Math.ceil((end - start) * MOTION_SAMPLES_PER_SECOND))
-      const run = Array.from({ length: steps + 1 }, (_, step) => {
-        const time = start + ((end - start) * step) / steps
-        // The ends are the stretch's own values; samples between are taken.
-        let value = valueAt(time)
-        if (step === 0) value = from
-        if (step === steps) value = to
-        return { time, value, numbers: numbers(value).values }
-      })
-      const sameShape = run.every((sample) => sample.numbers.length === a.values.length)
-      const kept = sameShape ? simplifiedSamples(run) : run
-      for (const sample of kept.slice(0, -1)) {
-        const shape = numbers(sample.value).shape
-        keyframes.push(
-          keyframe(frame(sample.time), sample.value, shape === a.shape ? LINEAR : { kind: 'hold' })
-        )
-      }
+      appendAll(keyframes, sampledKeyframes({ start, end, from, to, frameRate, valueAt }))
     }
     keyframes.push(keyframe(frame(times[times.length - 1]), values[values.length - 1], null))
     Object.assign(property, { a: 1, k: keyframes })
   }
-  return result
+  return { description: result, reshaped: structure.reshaped }
+}
+
+/**
+ * Keyframes for a stretch no easing draws, from its start up to its end: samples taken through
+ * it, straight between those it needs. The frame before its end is always among them, so a value
+ * that holds and then jumps, on one axis while another moves, holds through every frame first.
+ */
+function sampledKeyframes({
+  start,
+  end,
+  from,
+  to,
+  frameRate,
+  valueAt
+}: {
+  start: number
+  end: number
+  from: LottieValue
+  to: LottieValue
+  frameRate: number
+  valueAt: (time: number, before: LottieValue) => LottieValue
+}): LottieKeyframe[] {
+  const steps = Math.max(2, Math.ceil((end - start) * MOTION_SAMPLES_PER_SECOND))
+  const lastFrame = end - 1 / frameRate
+  const times = uniq([
+    ...Array.from({ length: steps + 1 }, (_, step) => start + ((end - start) * step) / steps),
+    ...(lastFrame > start ? [lastFrame] : [])
+  ]).sort((a, b) => a - b)
+  const shape = numbers(from).shape
+  // The ends are the stretch's own values; samples between are taken.
+  const run = times.map((time) => {
+    let value = time === start ? from : valueAt(time, from)
+    if (time === end) value = to
+    return { time, value, numbers: numbers(value).values }
+  })
+  const sameShape = run.every((sample) => numbers(sample.value).shape === shape)
+  const kept = sameShape ? simplifiedSamples(run) : run
+  return kept
+    .slice(0, -1)
+    .map((sample) =>
+      keyframe(
+        sample.time * frameRate,
+        sample.value,
+        numbers(sample.value).shape === shape ? LINEAR : { kind: 'hold' }
+      )
+    )
 }

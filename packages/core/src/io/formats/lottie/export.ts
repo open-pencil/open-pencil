@@ -1,9 +1,15 @@
 import { omit, uniq } from 'es-toolkit'
 
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { drawsStroke } from '@open-pencil/scene-graph/geometry'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import {
+  drawsStroke,
+  transformedRectBounds,
+  unionVisualBounds,
+  type VisualBounds
+} from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import {
   animatedLayer,
   hasMotion,
@@ -11,9 +17,11 @@ import {
   layerMotionAt,
   layerTracks,
   motionTarget,
-  motionTimeline
+  motionTimeline,
+  timelineFrame
 } from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { subtreeVisualBounds } from '#core/canvas/renderer/visual-bounds'
@@ -66,6 +74,8 @@ interface ExportContext extends ContentContext {
   outPoint: number
   /** How far a precomposition reaches past its layers' boxes, for motion that leaves them. */
   reach: number
+  /** The animation's own box, which every precomposition reaches over. */
+  viewport: Rect
   assets: LottieAsset[]
   nextAssetId(prefix: string): string
   warnEffect(node: SceneNode, effect: Effect, reason: string): void
@@ -119,16 +129,40 @@ function motionTimes(node: SceneNode, duration: number): number[] {
   )
 }
 
-/** The visible children of a layer, bottom first, as it paints them. */
+/**
+ * The visible children of a layer, bottom first, as it paints them. A Boolean operation's
+ * operands draw only through its result, as the canvas draws them.
+ */
 function drawnChildren(graph: SceneGraph, node: SceneNode): SceneNode[] {
+  if (node.type === 'BOOLEAN_OPERATION') return []
   return paintOrder(node).flatMap((id) => {
     const child = graph.getNode(id)
     return child?.visible ? [child] : []
   })
 }
 
+/**
+ * The box a precomposition covers, in the layer's own coordinates: what the layer and its children
+ * draw at rest, strokes and shadows included, and the animation's box as the layer sees it at
+ * rest, where a child moving away from the others may still show.
+ */
+function precompBounds(ctx: ExportContext, node: SceneNode, toRoot: Mat3): VisualBounds {
+  const drawn = subtreeVisualBounds(ctx.graph, node, Matrix.identity())
+  const fromRoot = Matrix.invert(toRoot)
+  if (!fromRoot) return drawn
+  return unionVisualBounds(drawn, transformedRectBounds(fromRoot, ctx.viewport)) ?? drawn
+}
+
+/** Whether a track may change what a layer's stroke at `index` draws, such as its weight. */
+function changesStroke(node: SceneNode, index: number): boolean {
+  return layerTracks(node).some(([address]) => {
+    const target = motionTarget(address)
+    if (target?.kind === 'node') return target.field.startsWith('stroke')
+    return target?.kind === 'paint' && target.list === 'strokes' && target.index === index
+  })
+}
+
 function warnUnsupported(ctx: ExportContext, node: SceneNode): void {
-  for (const { effect, reason } of lottieEffects(node).left) ctx.warnEffect(node, effect, reason)
   if (node.blendMode !== 'NORMAL' && node.blendMode !== 'PASS_THROUGH')
     ctx.warn(node, 'blend mode', `The ${node.blendMode} blend mode is drawn as normal.`)
   if (node.motionPresets.some((preset) => preset.kind === 'text_stagger'))
@@ -157,7 +191,7 @@ interface LayerPlan extends ContentPlan {
 }
 
 function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
-  const geometry = new Map<string, ContentPart[]>()
+  const geometry = new Map<string, Pick<Description, 'parts' | 'masks'>>()
   return (time: number): Description => {
     const values = hasMotion(node) ? layerMotionAt(node, time, ctx.graph) : new Map()
     const layer = animatedLayer(node, values, time)
@@ -180,17 +214,21 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
       ctx.warn(node, 'shear', 'A turned layer scaled along other axes is drawn without its shear.')
     // A moment that changes neither the outline nor a paint draws what the last such one did.
     const key = JSON.stringify([omit(layer.fields, ['effects', 'opacity']), layer.trim])
-    let parts = geometry.get(key)
-    if (!parts) {
-      parts = contentParts(ctx, drawn, layer.trim, plan)
-      geometry.set(key, parts)
+    let cached = geometry.get(key)
+    if (!cached) {
+      // The renderer keeps a layer's paths by its ID, as it draws it at rest: a moment that
+      // changes its geometry builds its own, and leaves none of them behind for the canvas.
+      ctx.r.nodePaths.invalidate(node.id)
+      cached = {
+        parts: contentParts(ctx, drawn, layer.trim, plan),
+        masks: plan.clips ? clipMasks(ctx, drawn, plan.offset) : []
+      }
+      ctx.r.nodePaths.invalidate(node.id)
+      geometry.set(key, cached)
     }
-    return {
-      ks: transform,
-      masks: plan.clips ? clipMasks(ctx, drawn, plan.offset) : [],
-      effects: lottieEffects(drawn).effects,
-      parts
-    }
+    const effects = lottieEffects(drawn, node)
+    for (const { effect, reason } of effects.left) ctx.warnEffect(node, effect, reason)
+    return { ks: transform, masks: cached.masks, effects: effects.effects, parts: cached.parts }
   }
 }
 
@@ -231,7 +269,8 @@ function precompAsset(ctx: ExportContext, node: SceneNode, layers: LottieLayer[]
 function nodeLayers(
   ctx: ExportContext,
   node: SceneNode,
-  parentOffset: LottiePoint = [0, 0]
+  parentOffset: LottiePoint = [0, 0],
+  toRoot: Mat3 = Matrix.identity()
 ): LottieLayer[] {
   if (!node.visible) return []
   if (node.isMask) {
@@ -247,21 +286,37 @@ function nodeLayers(
   let offset: LottiePoint = [0, 0]
   let precomp: LayerPlan['precomp'] = null
   if (asPrecomp) {
-    // What the layer and its children draw at rest, strokes and shadows included.
-    const bounds = subtreeVisualBounds(ctx.graph, node, Matrix.identity())
+    // What the layer and its children draw at rest, strokes and shadows included, and the
+    // animation's box, where a child that moves away from them may still show.
+    const bounds = precompBounds(ctx, node, toRoot)
     offset = [ctx.reach - bounds.minX, ctx.reach - bounds.minY]
     precomp = {
       w: bounds.maxX - bounds.minX + 2 * ctx.reach,
       h: bounds.maxY - bounds.minY + 2 * ctx.reach
     }
   }
-  const plan: LayerPlan = { outline: outlineKind(node), offset, parentOffset, precomp, clips }
-  const description = animateDescription({
+  const plan: LayerPlan = {
+    outline: outlineKind(node),
+    offset,
+    parentOffset,
+    precomp,
+    clips,
+    strokes: node.strokes.map(
+      (stroke, index) => drawsStroke(node, stroke) || changesStroke(node, index)
+    )
+  }
+  const { description, reshaped } = animateDescription({
     times: motionTimes(node, ctx.duration),
     describe: describeAt(ctx, node, plan),
     easings: stretchEasings(ctx, node),
     frameRate: ctx.frameRate
   })
+  if (reshaped)
+    ctx.warn(
+      node,
+      'shape change',
+      'Its shapes change structure partway through, which Lottie cannot animate; each holds instead.'
+    )
   const base = {
     ...baseLayer(ctx, node, description.ks),
     ...(description.effects.length > 0 && { ef: description.effects })
@@ -270,7 +325,11 @@ function nodeLayers(
     const part = description.parts.at(0)
     return part?.kind === 'shapes' ? [{ ...base, ty: 4, shapes: part.shapes }] : []
   }
-  const childLayers = children.toReversed().flatMap((child) => nodeLayers(ctx, child, offset))
+  const childLayers = children
+    .toReversed()
+    .flatMap((child) =>
+      nodeLayers(ctx, child, offset, Matrix.multiply(toRoot, getNodeLocalMatrix(child)))
+    )
   const ownLayers = contentLayers(ctx, node, description.parts)
   const masked = (layer: LottieLayer): LottieLayer =>
     description.masks.length > 0
@@ -307,7 +366,8 @@ export function renderNodeToLottie(
   const source = graph.getNode(nodeId)
   if (!source) return null
   const frameRate = options.frameRate ?? LOTTIE_FRAME_RATE
-  const { duration, loop } = motionTimeline(source)
+  // A layer inside a frame plays on that frame's timeline.
+  const { duration, loop } = motionTimeline(timelineFrame(graph, source) ?? source)
   // Players stop on the frame before the out point, as After Effects does. A timeline that plays
   // once ends on its last moment, so it runs a frame longer to show it; one that loops starts
   // over where it ends, so the end, which is its start again, is left out.
@@ -331,6 +391,7 @@ export function renderNodeToLottie(
     duration,
     outPoint,
     reach: Math.max(source.width, source.height),
+    viewport: { x: 0, y: 0, width: source.width, height: source.height },
     assets,
     nextAssetId,
     imageAsset: imageAssets(graph, assets, () => nextAssetId('image')),

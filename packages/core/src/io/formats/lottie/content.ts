@@ -3,22 +3,27 @@ import { clamp } from 'es-toolkit'
 import type { Path } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeCornerRadii } from '@open-pencil/scene-graph/corners'
-import { drawsStroke } from '@open-pencil/scene-graph/geometry'
+import { drawsStroke, drawsStrokeSides } from '@open-pencil/scene-graph/geometry'
 import {
   drawnImageHash,
   imageDataURL,
   imageFillMatrix,
   imageSize
 } from '@open-pencil/scene-graph/images'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { trimsStrokes, type PathTrim } from '@open-pencil/scene-graph/motion'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { baseShapePath } from '#core/canvas/boolean'
+import { hasImageAdjustments } from '#core/canvas/images/adjustments'
 import { fillGeometryPaths, strokeBand, strokeSource } from '#core/canvas/paths/saved-geometry'
+import { unitedPath } from '#core/canvas/paths/union'
+import { textOutlinePieces } from '#core/canvas/text/outlines/glyphs'
+import { vectorNetworkToPath } from '#core/vector'
 import { isOpenVector } from '#core/vector/connectivity'
 
-import { pathToLottie } from './bezier'
+import { pathToLottie, transformedBezier } from './bezier'
 import type {
   LottieAsset,
   LottieBezier,
@@ -35,7 +40,9 @@ import {
   lottieDrawsCap,
   lottieFill,
   lottiePaintKind,
-  lottieStroke
+  lottieStroke,
+  radialFrame,
+  stretchesCircle
 } from './paints'
 import { lottieTransformOf } from './transform'
 
@@ -73,9 +80,21 @@ export interface ContentPlan {
   outline: OutlineKind
   /** Where the layer's own box starts in the space it is drawn in, such as a precomposition's. */
   offset: LottiePoint
+  /**
+   * Which of the layer's strokes it draws at some moment, by index. Each keeps its group over the
+   * whole timeline, drawing nothing at a moment it does not, so the layer's shapes keep one
+   * structure as Lottie animates them.
+   */
+  strokes: readonly boolean[]
 }
 
-const WHITE_FILL: LottieShape = { ty: 'fl', c: { a: 0, k: [1, 1, 1] }, o: { a: 0, k: 100 }, r: 1 }
+/** An opaque white fill, which a matte shows its picture through. */
+const whiteFill = (rule: LottieFillRule): LottieShape => ({
+  ty: 'fl',
+  c: { a: 0, k: [1, 1, 1] },
+  o: { a: 0, k: 100 },
+  r: rule
+})
 
 /** Lottie contours for `paths`, which it deletes, and the fill rule of the first. */
 function contours(
@@ -153,10 +172,13 @@ function strokeBandShapes(
   ctx: ContentContext,
   node: SceneNode,
   stroke: Stroke,
-  plan: ContentPlan
+  plan: ContentPlan,
+  closed?: Path
 ): { shapes: LottieShape[]; rule: LottieFillRule } {
   const { r } = ctx
-  const band = strokeBand(r, ctx.graph, node, stroke)
+  const band = closed
+    ? strokeBand(r, ctx.graph, node, stroke, closed)
+    : strokeBand(r, ctx.graph, node, stroke)
   if (!band || stroke.align === 'CENTER') return contours(ctx, [band], plan.offset)
   const outline = baseShapePath(r, node)
   if (!outline) return contours(ctx, [band], plan.offset)
@@ -167,34 +189,62 @@ function strokeBandShapes(
   return contours(ctx, [clipped], plan.offset)
 }
 
+/**
+ * A vector's closed regions, united, and the open path of its loose segments, when it has both:
+ * an inside or outside stroke takes a side of the regions, and strokes loose segments centred,
+ * which enclose nothing to take a side of, as the canvas strokes them.
+ */
+function looseSegments(ctx: ContentContext, node: SceneNode): { closed: Path; open: Path } | null {
+  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+  if (!network || network.regions.length === 0) return null
+  // `vectorNetworkToPath` lists a path for each region, then one for the open segments.
+  const paths = vectorNetworkToPath(ctx.r.ck, network, node.cornerRadius)
+  const open = paths.at(network.regions.length) ?? null
+  const closed = open ? unitedPath(ctx.r, paths.slice(0, network.regions.length)) : null
+  for (const path of paths) if (path !== open) path.delete()
+  if (open && closed) return { closed, open }
+  open?.delete()
+  closed?.delete()
+  return null
+}
+
 function strokeGroup(
   ctx: ContentContext,
   node: SceneNode,
   stroke: Stroke,
   trim: PathTrim | undefined,
   plan: ContentPlan
-): LottieShape | null {
+): LottieShape[] {
   const trimmed = drawsTrim(node, trim)
+  // A vector keeps one weight, whatever its side weights say, as the canvas draws it.
   const centred =
-    trimmed || (!node.independentStrokeWeights && (stroke.align === 'CENTER' || isOpenPath(node)))
-  if (centred) {
-    const paint = lottieStroke(stroke, node, plan.offset)
-    if (!paint) return null
-    const it = [...strokeOutline(ctx, node, plan), paint]
-    if (trimmed) it.push(trimShape(trim))
-    return { ty: 'gr', nm: 'Stroke', it: [...it, identityShapeTransform()] }
+    trimmed || (!drawsStrokeSides(node) && (stroke.align === 'CENTER' || isOpenPath(node)))
+  // A moment that draws no stroke keeps its group, painting nothing.
+  const drawn = drawsStroke(node, stroke) ? stroke : { ...stroke, opacity: 0 }
+  const centredGroup = (shapes: LottieShape[], extra: LottieShape[] = []): LottieShape[] => {
+    const paint = lottieStroke(drawn, node, plan.offset)
+    if (!paint) return []
+    return [{ ty: 'gr', nm: 'Stroke', it: [...shapes, paint, ...extra, identityShapeTransform()] }]
   }
-  const { shapes, rule } = strokeBandShapes(ctx, node, stroke, plan)
+  if (centred) {
+    return centredGroup(strokeOutline(ctx, node, plan), trimmed ? [trimShape(trim)] : [])
+  }
+  const loose = looseSegments(ctx, node)
+  const { shapes, rule } = strokeBandShapes(ctx, node, stroke, plan, loose?.closed)
   const paint = lottieFill(stroke, node, rule, plan.offset)
-  if (!paint || shapes.length === 0) return null
-  return { ty: 'gr', nm: 'Stroke', it: [...shapes, paint, identityShapeTransform()] }
+  const band: LottieShape[] =
+    paint && shapes.length > 0
+      ? [{ ty: 'gr', nm: 'Stroke', it: [...shapes, paint, identityShapeTransform()] }]
+      : []
+  if (!loose) return band
+  return [...band, ...centredGroup(contours(ctx, [loose.open], plan.offset).shapes)]
 }
 
 function imagePart(
   ctx: ContentContext,
   node: SceneNode,
   fill: Fill,
-  outline: LottieShape[],
+  outline: { shapes: LottieShape[]; rule: LottieFillRule },
   plan: ContentPlan
 ): ImagePart | null {
   const hash = drawnImageHash(fill)
@@ -202,16 +252,113 @@ function imagePart(
   if (!asset) return null
   if (fill.imageScaleMode === 'TILE')
     ctx.warn(node, 'image tile', 'A tiled image is drawn once, at its tile size.')
+  if (hasImageAdjustments(fill.filters))
+    ctx.warn(node, 'image adjustments', 'An image is drawn without its adjustments.')
   const placement = Matrix.multiply(
     Matrix.translated(plan.offset[0], plan.offset[1]),
     imageFillMatrix(fill, node, asset.w, asset.h)
   )
   const { transform, sheared } = lottieTransformOf(placement, { x: 0, y: 0 }, 0, fill.opacity)
   if (sheared) ctx.warn(node, 'image crop', 'A sheared image crop is drawn without its shear.')
+  // The picture shows through the outline as the outline's own paint fills it, holes and all.
   const matte: LottieShape[] = [
-    { ty: 'gr', nm: 'Outline', it: [...outline, WHITE_FILL, identityShapeTransform()] }
+    {
+      ty: 'gr',
+      nm: 'Outline',
+      it: [...outline.shapes, whiteFill(outline.rule), identityShapeTransform()]
+    }
   ]
   return { kind: 'image', refId: asset.id, ks: transform, matte }
+}
+
+const warnCircle = (ctx: ContentContext, node: SceneNode) =>
+  ctx.warn(
+    node,
+    'elliptical gradient',
+    'A stretched radial gradient on a stroke or an animated rectangle is drawn as a circle.'
+  )
+
+/** Paths mapped into a radial frame, which the group they are in maps back out. */
+function inFrame(shapes: LottieShape[], frame: Mat3): LottieShape[] {
+  const into = Matrix.invert(frame)
+  if (!into) return structuredClone(shapes)
+  return shapes.map((shape) =>
+    shape.ty === 'sh' && shape.ks.a === 0
+      ? { ty: 'sh', ks: { a: 0, k: transformedBezier(shape.ks.k, into) } }
+      : structuredClone(shape)
+  )
+}
+
+/** A group transform drawing what is in it in a radial frame. */
+function frameTransform(frame: Mat3): LottieShape {
+  const turn = (Math.atan2(frame[3], frame[0]) * 180) / Math.PI
+  return { ty: 'tr', ...lottieTransformOf(frame, { x: 0, y: 0 }, turn).transform }
+}
+
+const warnDiamond = (ctx: ContentContext, node: SceneNode) =>
+  ctx.warn(node, 'diamond gradient', 'A diamond gradient is drawn as the radial one closest to it.')
+
+/** Paths, as Lottie shapes, and the rule they fill by. */
+type Outline = { shapes: LottieShape[]; rule: LottieFillRule }
+
+/**
+ * The paints a layer fills, each set with the outline it fills: the layer's fills over its outline,
+ * and for text whose characters have fills of their own, those fills over just those characters,
+ * as the canvas paints them. Outlines are made when first asked for.
+ */
+function fillSets(
+  ctx: ContentContext,
+  node: SceneNode,
+  plan: ContentPlan
+): { fills: readonly Fill[]; outline: () => Outline }[] {
+  const own = { fills: node.fills, outline: () => fillOutline(ctx, node, plan) }
+  if (node.type !== 'TEXT' || !node.styleRuns.some((run) => run.style.fills)) return [own]
+  const pieces = textOutlinePieces(ctx.r, node) ?? []
+  // Pieces in the layer's own fills come back as that very list; the rest by their fills.
+  const sets = new Map<string, { fills: readonly Fill[]; paths: Path[] }>()
+  for (const piece of pieces) {
+    const key = piece.fills === node.fills ? '' : JSON.stringify(piece.fills)
+    const set = sets.get(key) ?? { fills: piece.fills, paths: [] }
+    set.paths.push(piece.path)
+    sets.set(key, set)
+  }
+  if (!sets.has('')) sets.set('', { fills: node.fills, paths: [] })
+  // Every piece's path is turned into contours, and so freed, whether its fills draw or not.
+  return [...sets.values()].map(({ fills, paths }) => {
+    const outline = contours(ctx, paths, plan.offset)
+    return { fills, outline: () => outline }
+  })
+}
+
+/**
+ * A solid or gradient fill over `outline`, as a group. A radial gradient is drawn in the frame
+ * its ellipse is a circle of, its outline mapped in; Lottie's rectangle eases its corners only
+ * unstretched, so one keeps a circle.
+ */
+function fillGroup(
+  ctx: ContentContext,
+  node: SceneNode,
+  fill: Fill,
+  outline: Outline,
+  plan: ContentPlan
+): LottieShape | null {
+  if (fill.type === 'GRADIENT_DIAMOND') warnDiamond(ctx, node)
+  const radial = radialFrame(fill, node, plan.offset)
+  const frame = plan.outline === 'paths' ? radial : null
+  if (!frame && radial && stretchesCircle(radial)) warnCircle(ctx, node)
+  const paint = lottieFill(fill, node, outline.rule, plan.offset, frame !== null)
+  if (!paint) {
+    ctx.warn(node, `${fill.type} fill`, `A ${fill.type} fill is left out.`)
+    return null
+  }
+  if (outline.shapes.length === 0) return null
+  return {
+    ty: 'gr',
+    nm: 'Fill',
+    it: frame
+      ? [...inFrame(outline.shapes, frame), paint, frameTransform(frame)]
+      : [...structuredClone(outline.shapes), paint, identityShapeTransform()]
+  }
 }
 
 /**
@@ -231,40 +378,34 @@ export function contentParts(
     if (shapes.length > 0) parts.push({ kind: 'shapes', shapes })
     shapes = []
   }
-  for (const stroke of node.strokes.toReversed()) {
-    if (!drawsStroke(node, stroke)) continue
+  for (const [index, stroke] of [...node.strokes.entries()].toReversed()) {
+    if (!plan.strokes[index]) continue
     if (!lottiePaintKind(stroke)) {
       ctx.warn(node, `${stroke.type} stroke`, `A ${stroke.type} stroke is left out.`)
       continue
     }
+    if (stroke.type === 'GRADIENT_DIAMOND') warnDiamond(ctx, node)
+    const strokeFrame = radialFrame(stroke, node, plan.offset)
+    if (strokeFrame && stretchesCircle(strokeFrame)) warnCircle(ctx, node)
     if (!lottieDrawsCap(node, stroke))
       ctx.warn(node, 'arrowhead', 'Arrowheads are left out; the line is drawn without them.')
-    const group = strokeGroup(ctx, node, stroke, trim, plan)
-    if (group) shapes.push(group)
+    appendAll(shapes, strokeGroup(ctx, node, stroke, trim, plan))
   }
-  let outline: { shapes: LottieShape[]; rule: LottieFillRule } | null = null
-  const outlineOf = () => (outline ??= fillOutline(ctx, node, plan))
-  for (const fill of node.fills.toReversed()) {
-    if (!fill.visible) continue
-    if (isImageFill(fill)) {
-      const image = imagePart(ctx, node, fill, structuredClone(outlineOf().shapes), plan)
-      if (!image) continue
-      flush()
-      parts.push(image)
-      continue
+  for (const { fills, outline } of fillSets(ctx, node, plan)) {
+    let made: Outline | null = null
+    const outlineOf = () => (made ??= outline())
+    for (const fill of fills.toReversed()) {
+      if (!fill.visible) continue
+      if (isImageFill(fill)) {
+        const image = imagePart(ctx, node, fill, structuredClone(outlineOf()), plan)
+        if (!image) continue
+        flush()
+        parts.push(image)
+        continue
+      }
+      const group = fillGroup(ctx, node, fill, outlineOf(), plan)
+      if (group) shapes.push(group)
     }
-    const { shapes: path, rule } = outlineOf()
-    const paint = lottieFill(fill, node, rule, plan.offset)
-    if (!paint) {
-      ctx.warn(node, `${fill.type} fill`, `A ${fill.type} fill is left out.`)
-      continue
-    }
-    if (path.length === 0) continue
-    shapes.push({
-      ty: 'gr',
-      nm: 'Fill',
-      it: [...structuredClone(path), paint, identityShapeTransform()]
-    })
   }
   flush()
   return parts
