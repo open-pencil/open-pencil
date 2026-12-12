@@ -120,12 +120,16 @@ export function recordTree({ children }: SourceIndex): TreeShape<NodeChange> {
   }
 }
 
+type SavedPropRef = ComponentPropRef & { isDeleted?: boolean }
+
+/** A record's component property references, deleted ones included. */
+export function propRefsOf(record: NodeChange): SavedPropRef[] {
+  return (record.componentPropRefs ?? []) as SavedPropRef[]
+}
+
 /** Whether a record is a slot frame: it shows the content a slot property assigns. */
 export function isSlotFrame(record: NodeChange): boolean {
-  const refs = record.componentPropRefs as
-    | (ComponentPropRef & { isDeleted?: boolean })[]
-    | undefined
-  return (refs ?? []).some(
+  return propRefsOf(record).some(
     (ref) => ref.componentPropNodeField === 'SLOT_CONTENT_ID' && !ref.isDeleted
   )
 }
