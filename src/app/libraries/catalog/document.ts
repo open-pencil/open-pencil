@@ -82,8 +82,11 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     const unreachable = new Map<string, LibraryProblem>()
     for (const binding of this.#editor.graph.enabledLibraries.values()) {
       const { libraryId, location: own } = binding
-      // A library the document places itself is read there, even where another place lists it.
-      if (own ? isEqual(own, found.get(libraryId)) : summaries.has(libraryId)) continue
+      // A library the document places itself is read there, even where another place lists it. A
+      // library file is read whatever lists it: the files this computer knows are remembered, not
+      // read, so one that moved is only found missing by reading it.
+      const listedThere = own && own.kind !== 'file' && isEqual(own, found.get(libraryId))
+      if (own ? listedThere : summaries.has(libraryId)) continue
       const read = own ? await this.#readSummary(libraryId, own) : 'missing'
       if (typeof read === 'string') unreachable.set(libraryId, read)
       summaries.set(libraryId, typeof read === 'string' ? rememberedSummary(binding) : read)
