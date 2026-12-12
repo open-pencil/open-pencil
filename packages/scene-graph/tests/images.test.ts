@@ -69,6 +69,12 @@ const JPEG = new Uint8Array([
   0x08, 0x00, 0x15, 0x00, 0x25, 0x03
 ])
 
+/** A VP8X WebP header, declaring a 37 × 21 canvas as width and height less one. */
+const EXTENDED_WEBP = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x16, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58,
+  0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x14, 0x00, 0x00
+])
+
 describe('imageHeader', () => {
   test.each(IMAGES)('reads a %s header', (_format, type, base64) => {
     expect(imageHeader(toUint8Array(base64))).toEqual({ type, width: 37, height: 21 })
@@ -76,6 +82,22 @@ describe('imageHeader', () => {
 
   test('reads a JPEG frame header past the segments before it', () => {
     expect(imageHeader(JPEG)).toEqual({ type: 'image/jpeg', width: 37, height: 21 })
+  })
+
+  test('reads an extended WebP canvas size', () => {
+    expect(imageHeader(EXTENDED_WEBP)).toEqual({ type: 'image/webp', width: 37, height: 21 })
+  })
+
+  test('gives null for headers cut short before the size', () => {
+    const cut = [
+      toUint8Array(IMAGES[0][2]).slice(0, 20),
+      toUint8Array(IMAGES[1][2]).slice(0, 8),
+      JPEG.slice(0, 20),
+      EXTENDED_WEBP.slice(0, 26)
+    ]
+    for (const bytes of cut) {
+      expect(imageHeader(bytes)).toBeNull()
+    }
   })
 
   test('gives null for bytes it cannot read and for formats documents do not store', () => {
