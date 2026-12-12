@@ -92,6 +92,10 @@ export function useMainMenuKeys(
     passive: true
   })
   useEventListener(window, 'blur', altTap.cancel)
+  // Focus that leaves the button for anything but its menu was placed by Tab or a click, not the keys.
+  useEventListener(button, 'focusout', () => {
+    if (!openMenu.value) returnFocus = null
+  })
   // A click elsewhere places focus itself, so the menu returns it to its button as after any click.
   useEventListener(
     window,
