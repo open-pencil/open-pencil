@@ -1,28 +1,11 @@
-import { isEmptyObject, omitBy, range } from 'es-toolkit'
+import { omitBy, range } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
-import {
-  hasInstanceOverride,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
-import {
-  relativeBasisSize,
-  relativeSizeField,
-  relativeSizeOf,
-  relativeSizeUpdates,
-  resolveRelativeSize,
-  type LayoutSizingAxis
-} from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
-import {
-  collectResizeDescendants,
-  computeConstrainedResizeChanges,
-  resizedGeometryChanges
-} from '@open-pencil/scene-graph/resize'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
@@ -50,6 +33,7 @@ import { isVariable } from '../variables'
 import { requireVariableId, resolveForLayer, variableModes } from '../variables/graph'
 import type { RenderOrder } from './order'
 import { applyBindings, layerMetadata, preparePropsForRender } from './props'
+import { resolvedArtworkShares, sizedToShares } from './shares'
 import type { RenderOptions } from './types'
 
 /**
@@ -254,36 +238,6 @@ function renderSVGNode<Artwork>(
     throw new Error('<svg> requires SVG markup, a body prop, or supported SVG shape children')
   }
   return placeArtwork(services, graph, artwork, props, Math.max(box.width, box.height), parentId)
-}
-
-/**
- * An `<Icon>` or inline `<svg>`'s props with each share of its parent or viewport as the pixels
- * it gives now, so the artwork is fitted to the box it takes, and the shares the layer keeps.
- */
-function resolvedArtworkShares(
-  graph: SceneGraph,
-  props: Record<string, unknown>,
-  parentId: string
-): { props: Record<string, unknown>; shares: Partial<SceneNode> } {
-  // Read as the layer's own overrides read them: the first size name set, valid coordinates.
-  const read: Partial<SceneNode> = {}
-  applySizeOverrides(props, read, graph.getNode(parentId)?.layoutMode ?? 'NONE')
-  const placement = { parentId, layoutPositioning: read.layoutPositioning ?? 'AUTO' }
-  const sized = { ...props }
-  const shares: Partial<SceneNode> = {}
-  const sides = [
-    ['HORIZONTAL', 'w', 'relativeWidth'],
-    ['VERTICAL', 'h', 'relativeHeight']
-  ] as const
-  for (const [axis, prop, field] of sides) {
-    const share = read[field]
-    const basis = share && relativeBasisSize(graph, placement, axis, share.basis)
-    if (!share || basis === undefined || basis === null) continue
-    for (const key of designJSXPropertyNames(prop)) sized[key] = undefined
-    sized[prop] = resolveRelativeSize(share, basis)
-    shares[field] = share
-  }
-  return { props: sized, shares }
 }
 
 function renderSVGArtwork<Artwork>(
@@ -551,59 +505,4 @@ async function renderNodeContent<Artwork>(
   if (node.type === 'COMPONENT_SET') inferComponentSetProperties(graph, node.id)
 
   return node
-}
-
-/**
- * Whether an instance set its share on `axis` itself, as an override, rather than taking its
- * component's, which keeps following the component.
- */
-function ownsShare(node: SceneNode, axis: LayoutSizingAxis): boolean {
-  return (
-    node.type === 'INSTANCE' &&
-    hasInstanceOverride(node.instanceOverrides, node.id, node.id, relativeSizeField(axis))
-  )
-}
-
-/**
- * A layer just made with a relative size takes it now; layout keeps it as its basis resizes. The
- * axis stops hugging, as an instance's might, and what is inside, such as an icon's artwork,
- * follows its constraints and scales its own paths as a resize does. An instance that set its share
- * itself records the size and sizing it takes as overrides, as a typed size does, so syncing its
- * component keeps them.
- */
-function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
-  const updates: Partial<SceneNode> = {}
-  const own: Partial<SceneNode> = {}
-  for (const axis of ['HORIZONTAL', 'VERTICAL'] as const) {
-    const share = relativeSizeOf(node, axis)
-    if (!share) continue
-    const sized = relativeSizeUpdates(graph, node, axis, share)
-    Object.assign(updates, sized)
-    if (ownsShare(node, axis)) Object.assign(own, sized)
-  }
-  if (isEmptyObject(updates)) return node
-  const before = { width: node.width, height: node.height }
-  const inside = collectResizeDescendants(graph, node.id)
-  graph.updateNode(node.id, updates)
-  if (!isEmptyObject(own)) {
-    const overrides = node.instanceOverrides
-    for (const [field, value] of Object.entries(own))
-      setInstanceOverride(overrides, node.id, node.id, field, value)
-    graph.updateNode(node.id, { instanceOverrides: overrides })
-  }
-  const sized = graph.getNode(node.id) ?? node
-  const geometry = resizedGeometryChanges(sized, before, sized.width, sized.height)
-  if (!isEmptyObject(geometry)) graph.updateNode(node.id, geometry)
-  if (inside) {
-    const after = { width: sized.width, height: sized.height }
-    for (const [id, change] of computeConstrainedResizeChanges(
-      graph,
-      node.id,
-      before,
-      after,
-      inside
-    ))
-      graph.updateNode(id, change)
-  }
-  return graph.getNode(node.id) ?? node
 }

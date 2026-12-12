@@ -91,11 +91,57 @@ describe('an instance with a relative size', () => {
       <Frame name="Screen" w={800} h={400}>
         <Frame name="Row" flex="row" x={0} y={100} w={400} h={100}>
           <Component name="Half" w="50%" h={20} />
-          <Instance name="Narrow" of="Half" w={100} />
+          <Instance name="Narrow" of="Half" width={100} />
         </Frame>
       </Frame>`)
     const narrow = named('Narrow')
     expect([narrow.width, narrow.relativeWidth]).toEqual([100, null])
+  })
+
+  it('an inherited share sizes the instance against its own parent through a sync', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Half" w="50%" h={20} />
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Instance name="Copy" of="Half" />
+        </Frame>
+      </Frame>`)
+    expect([named('Half').width, named('Copy').width]).toEqual([400, 200])
+    syncInstances(graph, named('Half').id)
+    computeAllLayouts(graph)
+    expect(named('Copy').width).toBe(200)
+  })
+
+  it('a number, hug, or fill keeps a share the component gains later off that side', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Chip" flex="row" p={4}><Rectangle w={20} h={20} /></Component>
+        <Frame name="Row" flex="row" x={0} y={100} w={400} h={100}>
+          <Instance name="Typed" of="Chip" width={100} />
+          <Instance name="Hugging" of="Chip" w="hug" />
+        </Frame>
+      </Frame>`)
+    graph.updateNode(named('Chip').id, { relativeWidth: { percent: 50, basis: 'PARENT' } })
+    syncInstances(graph, named('Chip').id)
+    computeAllLayouts(graph)
+    expect([named('Typed').width, named('Typed').relativeWidth]).toEqual([100, null])
+    expect([named('Hugging').width, named('Hugging').relativeWidth]).toEqual([28, null])
+  })
+
+  it('hug or fill replaces the share an instance would inherit', async () => {
+    const { named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Half" flex="row" p={4} w="50%"><Rectangle w={20} h={20} /></Component>
+        <Frame name="Row" flex="row" x={0} y={100} w={400} h={100}>
+          <Instance name="Hugging" of="Half" w="hug" />
+        </Frame>
+      </Frame>`)
+    const hugging = named('Hugging')
+    expect([hugging.width, hugging.relativeWidth, hugging.primaryAxisSizing]).toEqual([
+      28,
+      null,
+      'HUG'
+    ])
   })
 
   it('places what is inside along a side that starts at no size', async () => {

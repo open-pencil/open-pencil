@@ -41,6 +41,7 @@ import {
   isProtectedSyncField,
   syncBindingFields
 } from './protection'
+import { keepOwnShareSizes } from './shares'
 import { walkInstanceSources } from './source-walk'
 import { followComponentLayers } from './swap'
 import {
@@ -338,6 +339,7 @@ function ownSyncedProps(
       copyProp(updates, source, key)
     }
   }
+  keepOwnShareSizes(graph, updates, instance)
   return { updates, kept }
 }
 
