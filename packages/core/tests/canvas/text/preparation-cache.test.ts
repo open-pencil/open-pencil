@@ -103,10 +103,11 @@ describe('text preparation cache', () => {
         )
       }
     }
-    // The first paragraph of a family loaded from several files, as an earlier test may leave Inter,
-    // registers those files with CanvasKit, which starts a new font generation: build it uncounted.
-    buildParagraph({ ...renderer, ck: f.ck }, nodes[0]).delete()
     try {
+      // The first paragraph of a family loaded from several files, as an earlier test may leave
+      // Inter, registers those files with CanvasKit, which starts a new font generation: build it
+      // uncounted.
+      buildParagraph({ ...renderer, ck: f.ck }, nodes[0]).delete()
       draw()
       expect(builds).toBe(12)
       // Recorded coverage frees its paragraph, so the six drawn ones fit and none is built again.
