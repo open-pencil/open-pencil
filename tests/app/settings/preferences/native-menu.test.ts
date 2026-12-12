@@ -39,6 +39,12 @@ test('the native Rulers, Layout Guides and Pixel Grid items follow the active do
 
   // A key or the zoom menu toggles the document's state, not the native item.
   first.state.showGuides = false
+  await settle()
+  expect(Object.fromEntries(checked)).toEqual({
+    'view-rulers': true,
+    'view.toggleGuides': false,
+    'view-pixel-grid': true
+  })
   first.state.showRulers = false
   first.state.showPixelGrid = false
   await settle()
