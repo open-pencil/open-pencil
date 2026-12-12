@@ -33,6 +33,8 @@ import {
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
+  constrainedGeometryChanges,
+  createResizeSnapshot,
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 
@@ -282,17 +284,17 @@ export function createLayoutActions({
     )
   }
 
-  /** Where a share's edit began: the layer's size and the layers inside it, which follow. */
+  /** Where a share's edit began: the layer, its own geometry, and the layers inside, which follow. */
   let relativeEdit: {
     id: string
-    size: Pick<SceneNode, 'width' | 'height'>
+    root: ResizeSnapshot
     inside: ReadonlyMap<string, ResizeSnapshot>
   } | null = null
 
   /**
    * Preview a relative size's share as it is typed or scrubbed; `commitAxisSize` keeps it. The
-   * layers inside follow their constraints from where the edit began, in the same preview, as a
-   * typed size moves them.
+   * layer's own paths scale, and the layers inside follow their constraints, from where the edit
+   * began, in the same preview, as a typed size moves them.
    */
   function updateRelativePercent(axis: LayoutAxis, percent: number) {
     const n = node.value
@@ -301,11 +303,12 @@ export function createLayoutActions({
     if (relativeEdit?.id !== n.id) {
       relativeEdit = {
         id: n.id,
-        size: { width: n.width, height: n.height },
+        root: createResizeSnapshot(n),
         inside: collectResizeDescendants(editor.graph, n.id) ?? new Map()
       }
     }
-    const { size: before, inside } = relativeEdit
+    const { root, inside } = relativeEdit
+    const before = { width: root.width, height: root.height }
     const share = Math.min(Math.max(percent, 0), MAX_RELATIVE_PERCENT)
     const size: RelativeSize = { percent: share, basis: current.basis }
     const shared = relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size)
@@ -316,8 +319,12 @@ export function createLayoutActions({
     const length = shared[axis] ?? before[axis]
     const kept = ratio === null ? { [axis]: length } : sizeKeepingAspectRatio(ratio, axis, length)
     const sized = mapValues(kept, (value) => Math.min(value, MAX_LAYOUT_LENGTH))
-    const updates = { ...shared, ...sized }
     const after = { ...before, ...sized }
+    const updates = {
+      ...shared,
+      ...sized,
+      ...constrainedGeometryChanges(root, editor.graph.getNode(n.id) ?? n, after)
+    }
     const placed =
       inside.size > 0
         ? computeConstrainedResizeChanges(editor.graph, n.id, before, after, inside)

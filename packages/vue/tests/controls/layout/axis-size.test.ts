@@ -393,21 +393,65 @@ describe('a typed share', () => {
       targetAspectRatio: { x: 1, y: 128 },
       relativeWidth: { percent: 0.5, basis: 'PARENT' }
     })
-    const first = panelActions(editor, both.id)
     try {
-      first.actions.updateRelativePercent('width', 75)
-      first.actions.commitAxisSize('width', 75, 50)
-      expect(editor.graph.getNode(both.id)).toMatchObject({ width: 150, height: 50 })
+      const first = panelActions(editor, both.id)
+      try {
+        first.actions.updateRelativePercent('width', 75)
+        first.actions.commitAxisSize('width', 75, 50)
+        expect(editor.graph.getNode(both.id)).toMatchObject({ width: 150, height: 50 })
+      } finally {
+        first.scope.stop()
+      }
+      const second = panelActions(editor, thin.id)
+      try {
+        second.actions.updateRelativePercent('width', 10_000)
+        second.actions.commitAxisSize('width', 10_000, 0.5)
+        expect(editor.graph.getNode(thin.id)?.height).toBe(MAX_LAYOUT_LENGTH)
+      } finally {
+        second.scope.stop()
+      }
     } finally {
-      first.scope.stop()
+      editor.dispose()
     }
-    const second = panelActions(editor, thin.id)
+  })
+
+  test("scales a vector's path with it, and takes the path back on cancel and undo", () => {
+    const editor = createEditor()
+    const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 200,
+      height: 100
+    })
+    const vector = editor.graph.createNode('VECTOR', parent.id, {
+      width: 100,
+      height: 50,
+      relativeWidth: { percent: 50, basis: 'PARENT' },
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 50 }
+        ],
+        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+        regions: []
+      }
+    })
+    const end = () => editor.graph.getNode(vector.id)?.vectorNetwork?.vertices[1]
+    const { actions, scope } = panelActions(editor, vector.id)
     try {
-      second.actions.updateRelativePercent('width', 10_000)
-      second.actions.commitAxisSize('width', 10_000, 0.5)
-      expect(editor.graph.getNode(thin.id)?.height).toBe(MAX_LAYOUT_LENGTH)
+      actions.updateRelativePercent('width', 90)
+      actions.updateRelativePercent('width', 75)
+      expect(end()).toMatchObject({ x: 150, y: 50 })
+      actions.updateRelativePercent('width', 50)
+      expect(end()).toMatchObject({ x: 100, y: 50 })
+      actions.updateRelativePercent('width', 75)
+      actions.cancelPreview()
+      expect(end()).toMatchObject({ x: 100, y: 50 })
+      actions.updateRelativePercent('width', 75)
+      actions.commitAxisSize('width', 75, 50)
+      expect(end()).toMatchObject({ x: 150, y: 50 })
+      editor.undo.undo()
+      expect(end()).toMatchObject({ x: 100, y: 50 })
     } finally {
-      second.scope.stop()
+      scope.stop()
       editor.dispose()
     }
   })

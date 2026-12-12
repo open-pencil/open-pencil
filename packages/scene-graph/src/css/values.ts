@@ -128,12 +128,17 @@ export function parseCSSURLReferences(value: string | undefined): string[] {
   return compact(parseCSSURLs(value).map(parseFragmentReference))
 }
 
-const CSS_EDGE_WHITESPACE = /^[ \t\n\f\r]+|[ \t\n\f\r]+$/g
+const CSS_WHITESPACE = new Set([' ', '\t', '\n', '\f', '\r'])
 
 /**
  * `value` without the whitespace CSS skips at either end: space, tab, and line breaks. Other
- * spaces, such as a non-breaking one, are part of the value, as CSS reads them.
+ * spaces, such as a non-breaking one, are part of the value, as CSS reads them. It scans in from
+ * each end once, so whitespace inside a long value costs nothing.
  */
 export function trimCSSWhitespace(value: string): string {
-  return value.replace(CSS_EDGE_WHITESPACE, '')
+  let start = 0
+  let end = value.length
+  while (start < end && CSS_WHITESPACE.has(value.charAt(start))) start++
+  while (end > start && CSS_WHITESPACE.has(value.charAt(end - 1))) end--
+  return value.slice(start, end)
 }

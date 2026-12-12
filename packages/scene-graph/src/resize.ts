@@ -353,11 +353,11 @@ function scalesGeometry(orig: ResizeSnapshot, size: Pick<Rect, 'width' | 'height
 }
 
 /**
- * A child's geometry for its constrained `box`, scaled from the snapshot. At a box that scales
- * nothing, after an earlier frame of the same drag scaled it, the child takes its snapshot
- * geometry again, as nothing else would undo that scaling.
+ * A layer's geometry for `box`, scaled from the snapshot. At a box that scales nothing, after an
+ * earlier step of the same edit scaled it, the layer takes its snapshot geometry again, as
+ * nothing else would undo that scaling.
  */
-function constrainedGeometryChanges(
+export function constrainedGeometryChanges(
   orig: ResizeSnapshot,
   current: Pick<SceneNode, 'width' | 'height'>,
   box: Pick<Rect, 'width' | 'height'>
