@@ -374,11 +374,12 @@ interface DocumentIndex {
   resources: readonly NodeChange[]
   /** Each record's GUID, by the record's position. */
   recordIds: readonly (string | undefined)[]
-  pages: readonly ReaderPage[]
+  pages: readonly FigDocumentPage[]
   pageIds: ReadonlySet<string>
 }
 
-interface ReaderPage {
+/** A page as the reader lists it, in saved order. */
+export interface FigDocumentPage {
   id: string
   name: string
   position: string | null
@@ -387,7 +388,7 @@ interface ReaderPage {
 
 function indexDocument(records: ReaderRecords): DocumentIndex {
   const scene = createSceneDocument(records.records, records.index)
-  const pages = scene.pages.toSorted(bySavedPosition).map((page): ReaderPage => {
+  const pages = scene.pages.toSorted(bySavedPosition).map((page): FigDocumentPage => {
     if (!page.guid) throw new Error('Page has no GUID')
     return {
       id: guidToString(page.guid),
