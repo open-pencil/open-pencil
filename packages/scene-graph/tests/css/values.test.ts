@@ -71,6 +71,11 @@ describe('trimCSSWhitespace', () => {
     expect(trimCSSWhitespace(' \n ')).toBe('')
   })
 
+  test('keeps a space a backslash escapes, but not one after an escaped backslash', () => {
+    expect(trimCSSWhitespace('a\\  ')).toBe('a\\ ')
+    expect(trimCSSWhitespace('a\\\\ ')).toBe('a\\\\')
+  })
+
   test('keeps whitespace inside a long value', () => {
     const inside = `x${' '.repeat(100_000)}x`
     expect(trimCSSWhitespace(` ${inside} `)).toBe(inside)

@@ -132,13 +132,22 @@ const CSS_WHITESPACE = new Set([' ', '\t', '\n', '\f', '\r'])
 
 /**
  * `value` without the whitespace CSS skips at either end: space, tab, and line breaks. Other
- * spaces, such as a non-breaking one, are part of the value, as CSS reads them. It scans in from
- * each end once, so whitespace inside a long value costs nothing.
+ * spaces, such as a non-breaking one, and a space a backslash escapes are part of the value, as
+ * CSS reads them. It scans in from each end once, so whitespace inside a long value costs nothing.
  */
 export function trimCSSWhitespace(value: string): string {
   let start = 0
   let end = value.length
   while (start < end && CSS_WHITESPACE.has(value.charAt(start))) start++
   while (end > start && CSS_WHITESPACE.has(value.charAt(end - 1))) end--
+  // A backslash escapes the whitespace after it, which is then part of the value.
+  if (end < value.length && escapes(value, end)) end++
   return value.slice(start, end)
+}
+
+/** Whether the character at `index` follows an unescaped backslash. */
+function escapes(value: string, index: number): boolean {
+  let backslashes = 0
+  while (index - backslashes > 0 && value.charAt(index - backslashes - 1) === '\\') backslashes++
+  return backslashes % 2 === 1
 }

@@ -5,6 +5,7 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
+import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   relativeBasisSize,
   relativeSizeOf,
@@ -550,7 +551,8 @@ async function renderNodeContent<Artwork>(
 /**
  * A layer just made with a relative size takes it now; layout keeps it as its basis resizes. The
  * axis stops hugging, as an instance's might, and what is inside, such as an icon's artwork,
- * follows its constraints and scales its own paths as a resize does.
+ * follows its constraints and scales its own paths as a resize does. An instance records the size
+ * and sizing it takes as overrides, as a typed size does, so syncing its component keeps them.
  */
 function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
   const updates: Partial<SceneNode> = {}
@@ -562,10 +564,16 @@ function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
   const before = { width: node.width, height: node.height }
   const inside = collectResizeDescendants(graph, node.id)
   graph.updateNode(node.id, updates)
+  if (node.type === 'INSTANCE') {
+    const overrides = node.instanceOverrides
+    for (const [field, value] of Object.entries(updates))
+      setInstanceOverride(overrides, node.id, node.id, field, value)
+    graph.updateNode(node.id, { instanceOverrides: overrides })
+  }
   const sized = graph.getNode(node.id) ?? node
   const geometry = resizedGeometryChanges(sized, before, sized.width, sized.height)
   if (!isEmptyObject(geometry)) graph.updateNode(node.id, geometry)
-  if (inside && before.width > 0 && before.height > 0) {
+  if (inside) {
     const after = { width: sized.width, height: sized.height }
     for (const [id, change] of computeConstrainedResizeChanges(
       graph,

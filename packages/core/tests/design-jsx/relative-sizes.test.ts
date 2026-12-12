@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { syncInstances } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { renderJSX } from '#core/design-jsx'
@@ -47,5 +48,42 @@ describe('relative sizes in design JSX', () => {
       `<Frame name="Screen" w={400} h={400}><Rectangle name="Odd" w="50vh" h={10} /></Frame>`
     )
     expect(getNodeOrThrow(graph, named('Odd').id).relativeWidth).toBeNull()
+  })
+})
+
+describe('an instance with a relative size', () => {
+  it('keeps its share and its size through a sync with its component', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Chip" flex="row" p={4}><Rectangle w={20} h={20} /></Component>
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Instance name="Wide" of="Chip" w="50%" />
+        </Frame>
+      </Frame>`)
+    const wide = named('Wide')
+    expect([wide.width, wide.primaryAxisSizing]).toEqual([200, 'FIXED'])
+    syncInstances(graph, named('Chip').id)
+    computeAllLayouts(graph)
+    const synced = named('Wide')
+    expect([synced.width, synced.primaryAxisSizing, synced.relativeWidth]).toEqual([
+      200,
+      'FIXED',
+      { percent: 50, basis: 'PARENT' }
+    ])
+  })
+
+  it('places what is inside along a side that starts at no size', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Rule" w={100} h={0}>
+          <Rectangle name="End" x={80} w={20} h={0} constraints={{ horizontal: 'MAX' }} />
+        </Component>
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Instance name="Long" of="Rule" w="50%" />
+        </Frame>
+      </Frame>`)
+    const long = named('Long')
+    expect(long.width).toBe(200)
+    expect(graph.getChildren(long.id)[0]?.x).toBe(180)
   })
 })
