@@ -292,6 +292,20 @@ test('a swapped nested instance lays the replacement out in the mode its root ov
   expect(dot.width).toBe(WIDTH_BY_MODE[COMPACT])
 })
 
+test('a nested instance swapped for a missing component keeps the saved size of its copied mode', () => {
+  const patches = {
+    [LEAF]: modes([SIZES, WIDE]),
+    [NESTED]: { ...modes([SIZES, WIDE]), size: { x: SAVED_IN_WIDE, y: 10 } },
+    [OUTER]: instanceOf(CARD, [at([NESTED], { overriddenSymbolID: guid(99) })])
+  }
+  const outer = createOccurrenceInterpreter(fixture(patches)).instance(`1:${OUTER}`, {
+    onMissingComponent: ({ componentId }) => expect(componentId).toBe('1:99')
+  })
+  const nested = [...occurrences(outer)].find(({ sourceId }) => sourceId === `1:${NESTED}`)
+
+  expect(nested?.derivedSize).toEqual({ x: SAVED_IN_WIDE, y: 10 })
+})
+
 test('a swapped nested instance keeps a mode it set itself next to the replacement mode', () => {
   const nestedModes = modes([SIZES, COMPACT], [THEME, DARK])
   const { nested } = nestedNode(fixture(swappedToWide(nestedModes)))

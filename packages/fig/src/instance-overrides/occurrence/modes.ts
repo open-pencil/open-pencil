@@ -183,7 +183,7 @@ export function createModeScopes(index: InterpreterIndex) {
   // The modes an instance claims on its own root apply to its expansion as they do to it.
   const rootClaimedModes = (
     record: NodeChange,
-    component: GUID,
+    component: GUID | undefined,
     ownClaims: readonly PropertyLayer[],
     isComponentRoot: (segment: GUID) => boolean
   ): ModeLayer[] => {
@@ -214,7 +214,10 @@ export function createModeScopes(index: InterpreterIndex) {
       const routing = scope.descendantClaims.length
         ? routeClaims(scope.descendantClaims, record)
         : undefined
-      const own = modesSetBy(modesWhereExpanded(sources, record, component))
+      const expandedComponent = recordOf(component)
+      // A swap whose replacement is missing leaves the layer's modes as the file keeps them.
+      const replacement = expandedComponent ? component : undefined
+      const own = modesSetBy(modesWhereExpanded(sources, record, replacement))
       const claimed = routing?.ending
       if (!component) {
         if (!own && !routing) {
@@ -225,9 +228,8 @@ export function createModeScopes(index: InterpreterIndex) {
           descendantClaims: routing?.passing ?? scope.descendantClaims
         }
       }
-      const expandedComponent = recordOf(component)
       const isComponentRoot = componentRootTest(record, component)
-      const rootClaimed = rootClaimedModes(record, component, ownClaims, isComponentRoot)
+      const rootClaimed = rootClaimedModes(record, replacement, ownClaims, isComponentRoot)
       const claims = [...(routing?.continuing ?? NO_CLAIMS), ...claimsOfOwner(ownClaims)]
       return {
         placed: layered(
