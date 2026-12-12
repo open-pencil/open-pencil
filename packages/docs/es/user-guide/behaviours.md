@@ -6,7 +6,9 @@ description: Haz que un componente funcione como un botón, interruptor, control
 
 # Comportamientos
 
-Un comportamiento hace que un componente funcione como un control de verdad cuando ves la vista previa de tu diseño: los interruptores cambian, los controles deslizantes se arrastran, los campos de texto aceptan escritura y los selectores abren su lista. No necesita capas nuevas. Indica qué propiedades del componente guardan el valor del control y qué slots dibujan sus partes. Los controles vienen de [Reka UI](https://reka-ui.com).
+Un comportamiento hace que un componente funcione como un control de verdad cuando ves la vista previa de tu diseño: los interruptores cambian, los controles deslizantes se arrastran, los campos de texto aceptan escritura y los selectores abren su lista. No necesita capas nuevas.
+
+Indica qué propiedades del componente guardan el valor del control y qué slots dibujan sus partes. Los controles vienen de [Reka UI](https://reka-ui.com).
 
 <GuidePair>
 
@@ -23,7 +25,7 @@ Un comportamiento hace que un componente funcione como un control de verdad cuan
 
 <GuideImage name="behaviours/picker" alt="La lista Añadir comportamiento con los primeros controles, cada uno con una línea sobre lo que hace" />
 
-Puedes elegir Botón, Campo de texto, Área de texto, Campo numérico, Interruptor de alternancia, Interruptor, Casilla, Opción, Grupo de opciones, Grupo de alternancia, Control deslizante, Progreso, Pestañas, Plegable, Acordeón, Popover, Tooltip, Tarjeta flotante, Menú desplegable, Selector y Diálogo. Para quitar un comportamiento, haz clic en **−** junto a **Comportamiento**.
+Puedes elegir Botón, Campo de texto, Área de texto, Campo numérico, Interruptor de alternancia, Interruptor, Casilla, Opción, Grupo de opciones, Grupo de alternancia, Control deslizante, Progreso, Pestañas, Pestaña, Plegable, Acordeón, Popover, Tooltip, Tarjeta flotante, Menú desplegable, Selector y Diálogo. Para quitar un comportamiento, haz clic en **−** junto a **Comportamiento**.
 
 ## Completar lo que necesita
 
@@ -85,7 +87,7 @@ La vista previa nunca cambia tu archivo. Los marcos con [movimiento](./motion) t
 
 ## Llevarlo al código
 
-Selecciona el componente y abre la pestaña **Código** para verlo como un componente Vue basado en Reka UI o un componente React basado en Radix. Sus estados se convierten en CSS para hover, pulsado, foco y desactivado, y su transición también se escribe como CSS. Los componentes Vue, React y Storybook [exportados](/developers/cli/exporting) funcionan igual.
+Selecciona el componente y abre la pestaña **Código** para verlo como un componente Vue basado en Reka UI o un componente React basado en Radix. Sus estados se convierten en CSS para hover, pulsado, foco y desactivado, y su transición también se escribe como CSS. Los componentes Vue y React [exportados](/developers/cli/exporting) funcionan igual, y también las historias de Storybook para Vue o React; las historias HTML muestran cada variante, pero no responden a los clics.
 
 Los comportamientos se guardan con el componente en los archivos `.fig`, y lo acompañan cuando lo copias o lo publicas en una [biblioteca](./component-libraries).
 

@@ -6,7 +6,9 @@ description: Spraw, by komponent działał jak prawdziwy przycisk, przełącznik
 
 # Zachowania
 
-Zachowanie sprawia, że w podglądzie projektu komponent działa jak prawdziwa kontrolka: przełączniki się przełączają, suwaki dają się przeciągać, w polach tekstowych można pisać, a listy wyboru otwierają swoje pozycje. Nie wymaga nowych warstw. Określa, które właściwości komponentu przechowują wartość kontrolki, a które sloty rysują jej części. Kontrolki pochodzą z [Reka UI](https://reka-ui.com).
+Zachowanie sprawia, że w podglądzie projektu komponent działa jak prawdziwa kontrolka: przełączniki się przełączają, suwaki dają się przeciągać, w polach tekstowych można pisać, a listy wyboru otwierają swoje pozycje. Nie wymaga nowych warstw.
+
+Określa, które właściwości komponentu przechowują wartość kontrolki, a które sloty rysują jej części. Kontrolki pochodzą z [Reka UI](https://reka-ui.com).
 
 <GuidePair>
 
@@ -23,7 +25,7 @@ Zachowanie sprawia, że w podglądzie projektu komponent działa jak prawdziwa k
 
 <GuideImage name="behaviours/picker" alt="Lista Dodaj zachowanie z pierwszymi kontrolkami, każda z wierszem o tym, co robi" />
 
-Do wyboru są: Przycisk, Pole tekstowe, Obszar tekstowy, Pole liczbowe, Przełącznik, Pole wyboru, Opcja, Grupa opcji, Grupa przełączników, Suwak, Postęp, Karty, Zwijany panel, Akordeon, Popover, Podpowiedź, Karta po najechaniu, Menu rozwijane, Lista wyboru i Okno dialogowe. Aby usunąć zachowanie, kliknij **−** obok **Zachowanie**.
+Do wyboru są: Przycisk, Pole tekstowe, Obszar tekstowy, Pole liczbowe, Przycisk przełączany, Przełącznik, Pole wyboru, Opcja, Grupa opcji, Grupa przełączników, Suwak, Postęp, Karty, Karta, Zwijany panel, Akordeon, Popover, Podpowiedź, Karta po najechaniu, Menu rozwijane, Lista wyboru i Okno dialogowe. Aby usunąć zachowanie, kliknij **−** obok **Zachowanie**.
 
 ## Uzupełnianie tego, czego potrzebuje
 
@@ -85,7 +87,7 @@ Podgląd nigdy nie zmienia pliku. Ramki z [animacją](./motion) odtwarzają też
 
 ## Przeniesienie do kodu
 
-Zaznacz komponent i otwórz kartę **Kod**, aby zobaczyć go jako komponent Vue oparty na Reka UI albo komponent React oparty na Radix. Jego stany stają się CSS dla najechania, wciśnięcia, fokusu i wyłączenia, a przejście także jest zapisane jako CSS. [Wyeksportowane](/developers/cli/exporting) komponenty Vue, React i Storybook działają tak samo.
+Zaznacz komponent i otwórz kartę **Kod**, aby zobaczyć go jako komponent Vue oparty na Reka UI albo komponent React oparty na Radix. Jego stany stają się CSS dla najechania, wciśnięcia, fokusu i wyłączenia, a przejście także jest zapisane jako CSS. [Wyeksportowane](/developers/cli/exporting) komponenty Vue i React działają tak samo, podobnie jak historie Storybook dla Vue lub React; historie HTML pokazują każdy wariant, ale nie reagują na kliknięcia.
 
 Zachowania zapisują się razem z komponentem w plikach `.fig` i idą za nim, gdy go kopiujesz lub publikujesz w [bibliotece](./component-libraries).
 

@@ -6,7 +6,9 @@ description: Make a component work like a real button, switch, slider, menu, sel
 
 # Behaviours
 
-A behaviour makes a component work like a real control when you preview your design: switches flip, sliders drag, text fields take typing, and selects open their list. It needs no new layers. It says which of the component's properties hold the control's value, and which of its slots draw its parts. The controls come from [Reka UI](https://reka-ui.com).
+A behaviour makes a component work like a real control when you preview your design: switches flip, sliders drag, text fields take typing, and selects open their list. It needs no new layers.
+
+It says which of the component's properties hold the control's value, and which of its slots draw its parts. The controls come from [Reka UI](https://reka-ui.com).
 
 <GuidePair>
 
@@ -23,7 +25,7 @@ A behaviour makes a component work like a real control when you preview your des
 
 <GuideImage name="behaviours/picker" alt="The Add behaviour list: Button, Text field, Textarea, Number field, Toggle, Switch, Checkbox, and Radio, each with a line on what it does" />
 
-The list holds buttons, text fields, textareas, number fields, toggles, switches, checkboxes, radios, radio groups, toggle groups, sliders, progress bars, tabs, collapsibles, accordions, popovers, tooltips, hover cards, dropdown menus, selects, and dialogs. To remove a behaviour, click **−** beside **Behaviour**.
+The list holds buttons, text fields, textareas, number fields, toggles, switches, checkboxes, radios, radio groups, toggle groups, sliders, progress bars, tab lists, single tabs, collapsibles, accordions, popovers, tooltips, hover cards, dropdown menus, selects, and dialogs. To remove a behaviour, click **−** beside **Behaviour**.
 
 ## Fill In What It Needs
 
@@ -85,7 +87,7 @@ Preview never changes your file. Frames with [motion](./motion#play-motion-elsew
 
 ## Take It to Code
 
-Select the component and open the **Code** tab to see it as a Vue component built on Reka UI, or a React component built on Radix. Its states become CSS for hover, pressed, focus, and disabled, and its transition is written as CSS too. [Exported](/developers/cli/exporting) Vue, React, and Storybook components work the same way.
+Select the component and open the **Code** tab to see it as a Vue component built on Reka UI, or a React component built on Radix. Its states become CSS for hover, pressed, focus, and disabled, and its transition is written as CSS too. [Exported](/developers/cli/exporting) Vue and React components work the same way, and so do Storybook stories for Vue or React; HTML stories show each variant but do not respond to clicks.
 
 Behaviours are saved in `.fig` files with the component, and travel with it when you copy it or publish it in a [library](./component-libraries).
 

@@ -1,4 +1,4 @@
-import { boxOf, buildScene, layerBox, settle, showPlain } from '#guide-images/app'
+import { boxOf, buildScene, layerBox, selectLayer, settle, showPlain } from '#guide-images/app'
 import { SCENE_RADIUS, toggle } from '#guide-images/scenes'
 import { PANEL_RADIUS, panelClip, picture, type Shot } from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
@@ -53,33 +53,6 @@ const plainSwitch = () =>
   <Component name="State=Off" w={44} h={24} rounded={12} bg="#D0D4DA"><Frame name="Knob" x={2} y={2} w={20} h={20} rounded={10} bg="#FFFFFF" /></Component>
   <Component name="State=On" w={44} h={24} rounded={12} bg="#3B6CF6"><Frame name="Knob" x={22} y={2} w={20} h={20} rounded={10} bg="#FFFFFF" /></Component>
 </ComponentSet>`
-
-/** Selects the first layer named `name`, at any depth, below the page's layer `root`. */
-async function selectNamed(page: Page, root: string, name: string) {
-  await page.evaluate(
-    ({ under, called }) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('No store')
-      const top = store.graph
-        .getChildren(store.state.currentPageId)
-        .find((layer) => layer.name === under)
-      const walk = (id: string): string | undefined => {
-        for (const child of store.graph.getChildren(id)) {
-          if (child.name === called) return child.id
-          const found = walk(child.id)
-          if (found) return found
-        }
-        return undefined
-      }
-      const id = top && (top.name === called ? top.id : walk(top.id))
-      if (!id) throw new Error(`No ${called} in ${under}`)
-      store.select([id])
-    },
-    { under: root, called: name }
-  )
-  await page.mouse.move(700, 120)
-  await settle(page)
-}
 
 /** Opens the Behaviour section's picker on the selected component. */
 async function openPicker(page: Page) {
@@ -187,7 +160,8 @@ export const SHOTS: Record<string, Shot> = {
   role: {
     async take(page) {
       await buildScene(page, plans())
-      await selectNamed(page, 'Board', 'Divider')
+      await selectLayer(page, ['Board', 'Plan select', 'Open=On', 'Content', 'Options', 'Divider'])
+      await page.mouse.move(700, 120)
       const hint = await boxOf(page.getByText(/^Only items can be chosen/))
       const clip = await panelClip(page, 'Behaviour', hint)
       return picture(page, clip, PANEL_RADIUS)

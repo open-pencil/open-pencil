@@ -6,7 +6,9 @@ description: Lass eine Komponente wie eine echte Schaltfläche, einen Schalter, 
 
 # Verhalten
 
-Ein Verhalten lässt eine Komponente in der Vorschau deines Designs wie ein echtes Bedienelement funktionieren: Schalter schalten um, Schieberegler lassen sich ziehen, Textfelder nehmen Eingaben an, und Auswahlen öffnen ihre Liste. Dafür braucht es keine neuen Ebenen. Das Verhalten legt fest, welche Eigenschaften der Komponente den Wert des Bedienelements halten und welche ihrer Slots seine Teile zeichnen. Die Bedienelemente stammen aus [Reka UI](https://reka-ui.com).
+Ein Verhalten lässt eine Komponente in der Vorschau deines Designs wie ein echtes Bedienelement funktionieren: Schalter schalten um, Schieberegler lassen sich ziehen, Textfelder nehmen Eingaben an, und Auswahlen öffnen ihre Liste. Dafür braucht es keine neuen Ebenen.
+
+Das Verhalten legt fest, welche Eigenschaften der Komponente den Wert des Bedienelements halten und welche ihrer Slots seine Teile zeichnen. Die Bedienelemente stammen aus [Reka UI](https://reka-ui.com).
 
 <GuidePair>
 
@@ -23,7 +25,7 @@ Ein Verhalten lässt eine Komponente in der Vorschau deines Designs wie ein echt
 
 <GuideImage name="behaviours/picker" alt="Die Liste Verhalten hinzufügen mit den ersten Bedienelementen, jeweils mit einer Zeile dazu, was es tut" />
 
-Zur Wahl stehen Schaltfläche, Textfeld, Textbereich, Zahlenfeld, Umschalter, Schalter, Kontrollkästchen, Option, Optionsgruppe, Umschaltergruppe, Schieberegler, Fortschritt, Tabs, Ausklappbereich, Akkordeon, Popover, Tooltip, Hover-Karte, Dropdown-Menü, Auswahl und Dialog. Um ein Verhalten zu entfernen, klick auf **−** neben **Verhalten**.
+Zur Wahl stehen Schaltfläche, Textfeld, Textbereich, Zahlenfeld, Umschalter, Schalter, Kontrollkästchen, Option, Optionsgruppe, Umschaltergruppe, Schieberegler, Fortschritt, Tabs, Tab, Ausklappbereich, Akkordeon, Popover, Tooltip, Hover-Karte, Dropdown-Menü, Auswahl und Dialog. Um ein Verhalten zu entfernen, klick auf **−** neben **Verhalten**.
 
 ## Ausfüllen, was es braucht
 
@@ -85,7 +87,7 @@ Die Vorschau ändert deine Datei nie. Rahmen mit [Motion](./motion) spielen dabe
 
 ## In Code übernehmen
 
-Wähle die Komponente aus und öffne den Tab **Code**, um sie als Vue-Komponente auf Basis von Reka UI oder als React-Komponente auf Basis von Radix zu sehen. Ihre Zustände werden zu CSS für Hover, Gedrückt, Fokus und Deaktiviert, und ihr Übergang wird ebenfalls als CSS geschrieben. [Exportierte](/developers/cli/exporting) Vue-, React- und Storybook-Komponenten funktionieren genauso.
+Wähle die Komponente aus und öffne den Tab **Code**, um sie als Vue-Komponente auf Basis von Reka UI oder als React-Komponente auf Basis von Radix zu sehen. Ihre Zustände werden zu CSS für Hover, Gedrückt, Fokus und Deaktiviert, und ihr Übergang wird ebenfalls als CSS geschrieben. [Exportierte](/developers/cli/exporting) Vue- und React-Komponenten funktionieren genauso, ebenso Storybook-Stories für Vue oder React; HTML-Stories zeigen jede Variante, reagieren aber nicht auf Klicks.
 
 Verhalten wird mit der Komponente in `.fig`-Dateien gespeichert und kommt mit, wenn du sie kopierst oder in einer [Bibliothek](./component-libraries) veröffentlichst.
 

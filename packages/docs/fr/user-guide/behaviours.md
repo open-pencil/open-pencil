@@ -6,7 +6,9 @@ description: Faites fonctionner un composant comme un vrai bouton, interrupteur,
 
 # Comportements
 
-Un comportement fait fonctionner un composant comme une vraie commande dans l’aperçu de votre design : les interrupteurs basculent, les curseurs se déplacent, les champs de texte acceptent la saisie et les sélecteurs ouvrent leur liste. Il n’ajoute aucun calque. Il indique quelles propriétés du composant portent la valeur de la commande, et quels slots en dessinent les parties. Les commandes viennent de [Reka UI](https://reka-ui.com).
+Un comportement fait fonctionner un composant comme une vraie commande dans l’aperçu de votre design : les interrupteurs basculent, les curseurs se déplacent, les champs de texte acceptent la saisie et les sélecteurs ouvrent leur liste. Il n’ajoute aucun calque.
+
+Il indique quelles propriétés du composant portent la valeur de la commande, et quels slots en dessinent les parties. Les commandes viennent de [Reka UI](https://reka-ui.com).
 
 <GuidePair>
 
@@ -23,7 +25,7 @@ Un comportement fait fonctionner un composant comme une vraie commande dans l’
 
 <GuideImage name="behaviours/picker" alt="La liste Ajouter un comportement avec les premières commandes, chacune avec une ligne sur ce qu’elle fait" />
 
-Vous avez le choix entre Bouton, Champ de texte, Zone de texte, Champ numérique, Bascule, Interrupteur, Case à cocher, Bouton radio, Groupe radio, Groupe de bascules, Curseur, Progression, Onglets, Repliable, Accordéon, Popover, Infobulle, Carte au survol, Menu déroulant, Sélecteur et Boîte de dialogue. Pour supprimer un comportement, cliquez sur **−** à côté de **Comportement**.
+Vous avez le choix entre Bouton, Champ de texte, Zone de texte, Champ numérique, Bascule, Interrupteur, Case à cocher, Bouton radio, Groupe radio, Groupe de bascules, Curseur, Progression, Onglets, Onglet, Repliable, Accordéon, Popover, Infobulle, Carte au survol, Menu déroulant, Sélecteur et Boîte de dialogue. Pour supprimer un comportement, cliquez sur **−** à côté de **Comportement**.
 
 ## Compléter ce qu’il lui faut
 
@@ -85,7 +87,7 @@ L’aperçu ne modifie jamais votre fichier. Les cadres animés avec [Motion](./
 
 ## Passer au code
 
-Sélectionnez le composant et ouvrez l’onglet **Code** pour le voir comme un composant Vue fondé sur Reka UI, ou un composant React fondé sur Radix. Ses états deviennent du CSS pour le survol, l’appui, le focus et l’état désactivé, et sa transition est elle aussi écrite en CSS. Les composants Vue, React et Storybook [exportés](/developers/cli/exporting) fonctionnent de la même façon.
+Sélectionnez le composant et ouvrez l’onglet **Code** pour le voir comme un composant Vue fondé sur Reka UI, ou un composant React fondé sur Radix. Ses états deviennent du CSS pour le survol, l’appui, le focus et l’état désactivé, et sa transition est elle aussi écrite en CSS. Les composants Vue et React [exportés](/developers/cli/exporting) fonctionnent de la même façon, tout comme les stories Storybook pour Vue ou React ; les stories HTML montrent chaque variante mais ne réagissent pas aux clics.
 
 Les comportements sont enregistrés avec le composant dans les fichiers `.fig`, et le suivent quand vous le copiez ou le publiez dans une [bibliothèque](./component-libraries).
 
