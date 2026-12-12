@@ -97,7 +97,7 @@ const colors = computed(() =>
     return prop.kind === 'color' && typeof current === 'string' ? [current] : []
   })
 )
-const activeStop = ref(0)
+const activeStop = ref<number | undefined>(0)
 
 function selectValue(prop: ShaderPropControl): string | number {
   const current = value(prop)

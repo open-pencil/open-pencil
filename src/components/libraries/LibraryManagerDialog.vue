@@ -54,6 +54,9 @@ const updateCount = computed(() => visibleUpdateGroups.value.length + libraryUpd
 watch(open, (isOpen) => {
   if (isOpen) section.value = initialSection
 })
+function selectSection(value: string | number) {
+  if (value === 'browse' || value === 'updates') section.value = value
+}
 /** The chosen source's libraries, then the community gallery's under a heading of their own. */
 const libraryGroups = computed(() => {
   const community = service.communityLibraryIds.value
@@ -105,7 +108,11 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
         </AppButton>
       </template>
     </AppDialogHeader>
-    <AppTabsRoot v-model="section" :orientation="isMobile ? 'horizontal' : 'vertical'">
+    <AppTabsRoot
+      :model-value="section"
+      :orientation="isMobile ? 'horizontal' : 'vertical'"
+      @update:model-value="selectSection"
+    >
       <AppTabsList :label="libraryMessages.manageLibraries">
         <AppTabsTrigger value="browse">
           <template #leading><icon-lucide-library class="size-3.5" /></template>
