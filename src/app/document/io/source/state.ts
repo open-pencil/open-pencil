@@ -15,6 +15,8 @@ export function createDocumentSourceState() {
   const keeper = shallowRef<DocumentKeeper | null>(null)
   let savedVersion = 0
   let lastWriteTime = 0
+  // When the file was changed as the document last read or wrote it; see `RecoverySource`.
+  let sourceModified: number | null = null
 
   return {
     getFileHandle: () => fileHandle.value,
@@ -54,6 +56,10 @@ export function createDocumentSourceState() {
     getSavedVersion: () => savedVersion,
     setSavedVersion: (version: number) => {
       savedVersion = version
+    },
+    getSourceModified: () => sourceModified,
+    setSourceModified: (time: number | null) => {
+      sourceModified = time
     },
     getLastWriteTime: () => lastWriteTime,
     setLastWriteTime: (time: number) => {

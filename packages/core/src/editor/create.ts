@@ -40,7 +40,7 @@ import { createFigJamListActions } from './figjam/lists'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
-import { createUndoReplay, mergeUndoChanges, type UndoChange } from './history/step'
+import { createUndoReplay, undoChangeRules, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
@@ -103,7 +103,7 @@ export function createEditor(options?: EditorOptions) {
   const undoReplay = createUndoReplay(() => ctx)
   const undo = new UndoManager<UndoChange>({
     apply: undoReplay.apply,
-    merge: mergeUndoChanges,
+    ...undoChangeRules,
     onChange: (change, step) => emitEditorEvent('history:changed', change, step),
     onDiscard: () => emitEditorEvent('edit:discarded'),
     runReplay: (replay) => _graph.runOutsideEdits(replay)

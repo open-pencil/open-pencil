@@ -15,6 +15,9 @@ export interface CollabEditorEvents extends Omit<SceneGraphEvents, 'node:preview
   'document:libraries-changed': () => void
   'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:kind-changed': (kind: DocumentKind) => void
+  /** A page's layers start loading from the editor's file; `page:loaded` follows when it ends. */
+  'page:loading': (pageId: string) => void
+  'page:loaded': (pageId: string) => void
 }
 
 /**
@@ -37,4 +40,9 @@ export interface CollabEditor {
   refreshVariables(scope: BindingScope): void
   /** Applies the document settings a peer changed: libraries, color space, kind. */
   refreshDocumentSettings(): void
+  /**
+   * Whether a page's layers are still in the file the editor opened, to be loaded when the page
+   * is first shown. Without it, every page is loaded.
+   */
+  isPagePending?(pageId: string): boolean
 }

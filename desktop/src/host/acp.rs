@@ -54,13 +54,16 @@ const OWN_REQUEST_PREFIX: &str = "openpencil-";
 
 /// The options every session opens with. Claude's adapter passes them to the Claude Agent SDK,
 /// and other agents ignore them: OpenPencil's own tools run without asking, as their edits are
-/// undoable and stay in the document, and summarized thinking shows while Claude thinks.
+/// undoable and stay in the document, and summarized thinking shows while Claude thinks. Plan
+/// mode drafts each plan in a file, by default in the person's own `~/.claude/plans`; it goes in
+/// the agent workspace instead, which `plansDirectory` is relative to.
 fn session_meta() -> Value {
     json!({
         "claudeCode": {
             "options": {
                 "allowedTools": [format!("mcp__{OWN_SERVER}")],
-                "thinking": { "type": "adaptive", "display": "summarized" }
+                "thinking": { "type": "adaptive", "display": "summarized" },
+                "settings": { "plansDirectory": "plans" }
             }
         }
     })

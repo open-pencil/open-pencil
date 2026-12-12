@@ -196,7 +196,7 @@ function attributeDone(event: KeyboardEvent) {
 </script>
 
 <template>
-  <aside :class="ui.root()" data-test-id="collection-inspector">
+  <aside :class="ui.root()" tabindex="0" data-scroll-region data-test-id="collection-inspector">
     <p v-if="readonly" class="px-3 pt-3 text-xs text-muted">
       {{ variables.libraryCollectionHint }}
     </p>

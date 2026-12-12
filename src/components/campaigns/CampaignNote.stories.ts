@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { CampaignContent } from '@open-pencil/feedback/contract'
@@ -12,6 +11,8 @@ import MediaSettingsPanel from '@/components/settings/media/MediaSettingsPanel.v
 import ModelsPanel from '@/components/settings/models/ModelsPanel.vue'
 import UsageSettingsPanel from '@/components/settings/usage/UsageSettingsPanel.vue'
 import { floatingSurface } from '@/theme/overlay'
+
+import preview from '#storybook/preview'
 
 import CampaignNote from './CampaignNote.vue'
 import type { CampaignViewArgs } from './types'
@@ -65,7 +66,7 @@ const settingsTab = (panel: string) => `
     <${panel}><template #campaign>${note}</template></${panel.split(' ')[0]}>
   </div>`
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Shell/Campaign Note',
   component: CampaignNote,
   tags: ['autodocs'],
@@ -75,13 +76,10 @@ const meta = {
     setup: () => ({ args }),
     template: `<div class="max-w-md">${note}</div>`
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** The note alone, as each placement draws it. */
-export const Note: Story = {
+export const Note = meta.story({
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Create a free account' }))
@@ -89,39 +87,39 @@ export const Note: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Dismiss' }))
     await expect(args.onDismiss).toHaveBeenCalled()
   }
-}
+})
 
 /** `settings-cloud`: at the top of Settings › Cloud, for an install that is signed out. */
-export const SettingsCloud: Story = {
+export const SettingsCloud = meta.story({
   render: (args) => ({
     components: { CampaignNote, CloudSettingsPanel },
     setup: () => ({ args }),
     template: settingsTab('CloudSettingsPanel :servers="[]"')
   })
-}
+})
 
 /** `settings-models`: in Settings › Models, beside bringing a provider key. */
-export const SettingsModels: Story = {
+export const SettingsModels = meta.story({
   args: { content: placements.models },
   render: (args) => ({
     components: { CampaignNote, ModelsPanel },
     setup: () => ({ args }),
     template: settingsTab('ModelsPanel')
   })
-}
+})
 
 /** `settings-integrations`: in Settings › Integrations, beside web search. */
-export const SettingsIntegrations: Story = {
+export const SettingsIntegrations = meta.story({
   args: { content: placements.integrations },
   render: (args) => ({
     components: { CampaignNote, MediaSettingsPanel },
     setup: () => ({ args }),
     template: settingsTab('MediaSettingsPanel')
   })
-}
+})
 
 /** `settings-usage`: in Settings › Usage, under its heading, above the usage history. */
-export const SettingsUsage: Story = {
+export const SettingsUsage = meta.story({
   args: { content: placements.usage },
   render: (args) => ({
     components: { CampaignNote, SettingsPage, UsageSettingsPanel },
@@ -133,13 +131,13 @@ export const SettingsUsage: Story = {
         </SettingsPage>
       </div>`
   })
-}
+})
 
 /**
  * `share`: in the Share popover of a document that is not in Cloud, above sharing it live. The
  * popover's surface is drawn open here around the real popover content.
  */
-export const Share: Story = {
+export const Share = meta.story({
   args: { content: placements.share },
   render: (args) => ({
     components: { CampaignNote, ShareOrJoinRoom },
@@ -156,4 +154,4 @@ export const Share: Story = {
         </div>
       </div>`
   })
-}
+})

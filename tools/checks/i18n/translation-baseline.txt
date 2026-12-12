@@ -91,6 +91,7 @@ es:ai.responses
 es:ai.toolError
 es:ai.notifyTitle
 es:ai.subagentBack
+es:ai/plan.cardTitle
 es:automation.statusError
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
@@ -308,6 +309,7 @@ pl:ai.modelAgentConnection
 pl:ai.modelConfiguration
 pl:ai.responses
 pl:ai.notifyTitle
+pl:ai/plan.cardTitle
 pl:automation.port
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
@@ -547,8 +549,11 @@ de:ai.chatReferenceSkills
 de:ai.notifyTitle
 de:ai.subagent
 de:ai.subagentBack
+de:ai/plan.cardTitle
 fr:ai.chatReferencePages
 fr:ai.notifyTitle
+fr:ai/plan.mode
+fr:ai/plan.cardTitle
 de:settings.groupApp
 de:settings.editor
 es:settings.editor

@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ref } from 'vue'
 import GapIcon from '~icons/lucide/align-horizontal-space-between'
 import SlotIcon from '~icons/lucide/square-dashed'
@@ -8,9 +7,11 @@ import AppSelectItem from '@/components/ui/select/AppSelectItem.vue'
 import AppSelectRoot from '@/components/ui/select/AppSelectRoot.vue'
 import SelectFieldTrigger from '@/components/ui/select/SelectFieldTrigger.vue'
 
+import preview from '#storybook/preview'
+
 import PanelField from './PanelField.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Layout/Panel Field',
   render: () => ({
     components: {
@@ -46,10 +47,7 @@ const meta = {
         <PanelField>2x</PanelField>
       </div>`
   })
-} satisfies Meta
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** A value with an icon and a mode menu, one with only an icon, and a bare value. */
-export const Parts: Story = {}
+export const Parts = meta.story()

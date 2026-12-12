@@ -27,7 +27,7 @@ use credentials::{
     credential_access_paused, credential_read, credential_remove, credential_retry_access,
     credential_status, credential_store_availability, credential_write,
 };
-use fonts::{family_font_files, font_files, read_font_file};
+use fonts::{css_generic_family, family_font_files, font_files, read_font_file};
 use launch::args;
 use menu::events::handle_menu_event;
 use menu::{
@@ -192,6 +192,7 @@ pub fn run() {
             launch::paths::path_matches_suffix,
             font_files,
             family_font_files,
+            css_generic_family,
             read_font_file,
             icons::sf_symbols_catalogue,
             icons::sf_symbols_render,

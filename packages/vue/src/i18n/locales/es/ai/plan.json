@@ -1,0 +1,11 @@
+{
+  "mode": "Modo",
+  "modeBuild": "Construir",
+  "modeBuildHint": "Hace los cambios que pides",
+  "modePlan": "Planificar",
+  "modePlanHint": "Escribe un plan como especificación en el lienzo y no cambia nada más",
+  "cardTitle": "Plan",
+  "build": "Construir",
+  "buildRequest": "Construye el plan de {plan}.",
+  "specMissing": "Se eliminó la especificación del plan."
+}

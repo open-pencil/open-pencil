@@ -3,6 +3,7 @@ import { graphOf } from '@open-pencil/core/figma-api'
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
   isAtomicTool,
+  setWebPageImporter,
   toolChangesDocument,
   toolFailure,
   type ToolDef
@@ -18,13 +19,18 @@ import {
 } from '@/app/ai/reply/run'
 import {
   AUTOMATION_UNDO_LABEL,
+  DOCUMENT_REPLACED,
   loadAtomicToolFonts,
   recordAgentEdit
 } from '@/app/automation/execution/editor'
 import { acquireDocumentEdit } from '@/app/automation/execution/lock'
+import { appWebPageImporter } from '@/app/document/io/url/layers'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import { recordToolChange } from './changes/capture'
+
+// `import_web_page` reads pages as File › Open from URL does, for every client's calls.
+setWebPageImporter(appWebPageImporter)
 
 /** Ends a recorded edit whose tool answered with an error, so the edit is rolled back. */
 class ToolAnsweredError extends Error {
@@ -211,6 +217,9 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
   let working: string | undefined
   try {
     call.signal?.throwIfAborted()
+    // The call's API edits the document it was made for; one replaced while it waited its turn,
+    // as the Code panel's preview does, is no longer the one anyone sees.
+    if (graphOf(figma) !== store.graph) return { error: DOCUMENT_REPLACED }
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
     if (reply && !reply.run.active) return { error: STOPPED_BEFORE_CALL }
     if (reply) {
