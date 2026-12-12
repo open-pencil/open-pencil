@@ -2,6 +2,7 @@ import { pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
+import { includedStrokeWeights } from '@open-pencil/scene-graph/layout'
 
 import type { DesignStyleDeclaration } from '../types'
 import { pickStyle } from './css-values'
@@ -115,12 +116,9 @@ export function applyStacking(graph: SceneGraph, stackings: Stackings): void {
     // Sorted stably, so positioned boxes at the same level keep their tree order.
     const above = children.filter((child) => child.z >= 0).toSorted((a, b) => a.z - b.z)
     const moved = new Set(children.map((child) => child.id))
-    // A mask a picture placed masks everything after it, so it stays first.
-    const masks = parent.childIds.filter((id) => graph.getNode(id)?.isMask)
     const order = [
-      ...masks,
       ...below.map((child) => child.id),
-      ...parent.childIds.filter((id) => !moved.has(id) && !masks.includes(id))
+      ...parent.childIds.filter((id) => !moved.has(id))
     ]
     for (const child of above) {
       // Under the first positioned box in the flow that paints over it, else over every box.
@@ -130,7 +128,7 @@ export function applyStacking(graph: SceneGraph, stackings: Stackings): void {
       else order.splice(at, 0, child.id)
     }
     for (const [index, id] of order.entries()) graph.insertChildAt(id, parentId, index)
-    if (below.length > 0 && !isContext) liftBackground(graph, parent, masks.length + below.length)
+    if (below.length > 0 && !isContext) liftBackground(graph, parent, below.length)
   }
 }
 
@@ -174,5 +172,14 @@ export function liftBackground(
     layoutPositioning: parent.layoutMode === 'NONE' ? 'AUTO' : 'ABSOLUTE'
   })
   graph.insertChildAt(background.id, parent.id, index)
-  graph.updateNode(parent.id, { fills: [], ...(border && { strokes: [] }) })
+  // A border auto layout counts inside the padding keeps its room there once its paint moves.
+  const inset = includedStrokeWeights(parent)
+  const room = border && {
+    strokes: [],
+    paddingTop: parent.paddingTop + inset.top,
+    paddingRight: parent.paddingRight + inset.right,
+    paddingBottom: parent.paddingBottom + inset.bottom,
+    paddingLeft: parent.paddingLeft + inset.left
+  }
+  graph.updateNode(parent.id, { fills: [], ...room })
 }

@@ -169,9 +169,12 @@ describe('pictures in imported HTML', () => {
     )
     const [box] = graph.getChildren(graph.getPages()[0].id)
     const [picture] = graph.getChildren(box.id)
+    // The shapes it draws, not those of the clip each picture's viewport makes.
     const vectors = graph
       .flattenTree(picture.id)
-      .flatMap(({ node }) => (node.type === 'VECTOR' ? [node] : []))
+      .flatMap(({ node }) =>
+        node.type === 'VECTOR' && !graph.closest(node.id, (around) => around.isMask) ? [node] : []
+      )
 
     expect(picture).toMatchObject({ name: 'background image', clipsContent: true, width: 20 })
     expect(vectors).toHaveLength(1)

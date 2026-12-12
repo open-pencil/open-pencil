@@ -265,4 +265,83 @@ describe('CSS mask icons', () => {
     expect(graph.getAbsolutePosition(shape.id)).toEqual({ x: 80, y: 80 })
     expect(shape).toMatchObject({ width: 20, height: 20 })
   })
+
+  test('keeps an SVG mask’s proportions in its picture, and hides a box whose mask has no size', async () => {
+    const wide =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'><path fill='black' d='M0 0h20v10H0z'/></svg>"
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: #f00 }</style>
+      <i style="mask: url(wide.svg) no-repeat 0 0 / 20px 20px"></i>
+      <i style="mask: url(wide.svg) no-repeat 0 0 / 0px 20px"></i>`,
+      { readAsset: async (path) => (path === 'wide.svg' ? new TextEncoder().encode(wide) : null) }
+    )
+    const [fitted, empty] = graph.getChildren(graph.getPages()[0].id)
+    const shape = graph.flattenTree(fitted.id).find(({ node }) => node.type === 'VECTOR')?.node
+    if (!shape) throw new Error('No shape')
+
+    // The 2:1 picture sits in the middle of its 20px square, as SVG fits a viewBox.
+    expect(graph.getAbsolutePosition(shape.id)).toEqual({ x: 0, y: 5 })
+    expect(shape).toMatchObject({ width: 20, height: 10 })
+    expect(graph.flattenTree(empty.id).some(({ node }) => node.type === 'VECTOR')).toBe(false)
+    expect(empty.fills).toEqual([])
+  })
+
+  test('sizes an SVG mask with only a width from that width', async () => {
+    const icon =
+      "<svg xmlns='http://www.w3.org/2000/svg' width='200'><rect x='10' width='10' height='10'/></svg>"
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style><i style="display: block; width: 100px; height: 50px; background: #f00; mask: url(i.svg) no-repeat"></i>`,
+      { readAsset: async (path) => (path === 'i.svg' ? new TextEncoder().encode(icon) : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+    const shape = graph.flattenTree(frame.id).find(({ node }) => node.type === 'VECTOR')?.node
+    if (!shape) throw new Error('No shape')
+
+    expect(graph.getAbsolutePosition(shape.id).x).toBe(10)
+    expect(shape.width).toBe(10)
+  })
+
+  test('tiles a raster mask repeated at its own size wherever it starts, within its clip box', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; box-sizing: border-box; width: 100px; height: 100px; padding: 10px; background: #f00 }</style>
+      <i style="mask: url(logo.png) 200px 0; mask-clip: content-box"></i>`,
+      { readAsset: async (path) => (path === 'logo.png' ? png : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+    const [mask] = graph.getChildren(frame.id)
+
+    expect(mask).toMatchObject({ isMask: true, x: 10, y: 10, width: 80, height: 80 })
+    expect(mask?.fills[0]).toMatchObject({ imageScaleMode: 'TILE' })
+  })
+
+  test('keeps a masked stacking context’s background under its negative layers', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="position: relative; z-index: 0; width: 40px; height: 40px; background: #f00; mask: url(logo.png) no-repeat">
+        <b class="under" style="position: absolute; z-index: -1; width: 10px; height: 10px"></b>
+      </div>`,
+      { readAsset: async (path) => (path === 'logo.png' ? png : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+
+    expect(graph.getChildren(frame.id).map((child) => child.name)).toEqual([
+      'mask',
+      'background',
+      'under'
+    ])
+  })
+
+  test('keeps the room a masked box’s border takes in its auto layout', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="display: flex; width: 100px; border: 10px solid #00f; mask: url(logo.png) no-repeat"><b style="width: 20px; height: 20px"></b></div>`,
+      { readAsset: async (path) => (path === 'logo.png' ? png : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+
+    expect(frame).toMatchObject({ strokes: [], paddingLeft: 10, paddingTop: 10 })
+  })
 })

@@ -228,13 +228,15 @@ describe('laying out HTML from its captured layout', () => {
 
   test('keeps the spaces at the ends of a run the page keeps them in', async () => {
     const { graph } = await readHTMLDocument(
-      `<p style="white-space: break-spaces">  tail  <span style="display: inline-block">box</span></p>`
+      `<style>body { margin: 0 }</style><p style="white-space: break-spaces">  tail  <span style="display: inline-block">box</span></p>`
     )
-    const texts = graph
+    const text = graph
       .flattenTree(graph.getPages()[0].id)
-      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+      .find(({ node }) => node.type === 'TEXT' && node.text.includes('tail'))?.node
 
-    expect(texts).toContain('  tail  ')
+    // Its box starts at the kept spaces, so the word is not moved past them twice.
+    expect(text?.text).toBe('  tail  ')
+    expect(text?.x).toBe(0)
   })
 
   test('gives a run that starts after an inline box and wraps its first line apart', async () => {

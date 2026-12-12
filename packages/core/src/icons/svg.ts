@@ -17,6 +17,7 @@ import { resolveSVGViewportMapping } from '#core/vector/vectorize/svg/transform'
 import {
   combinedTransform,
   DEFAULT_PRESENTATION,
+  inlineStyles,
   isElement,
   normalizeSVGPaint,
   num,
@@ -184,13 +185,23 @@ interface NestedViewport {
   transform: string | null
   /** Unset inside the outermost `<svg>`, whose viewport percentages refer to. */
   viewport?: Partial<Size>
+  /** The nested `<svg>`'s viewport, which clips what it draws unless its overflow shows. */
+  clip?: SVGClipPathRegion
+}
+
+/** Whether an element lets what it draws show past its viewport (`overflow` `visible` or `auto`). */
+function showsOverflow(element: Element): boolean {
+  const overflow = (inlineStyles(element).get('overflow') ?? element.getAttribute('overflow'))
+    ?.trim()
+    .toLowerCase()
+  return overflow === 'visible' || overflow === 'auto'
 }
 
 /**
  * How a nested `<svg>` draws its content (SVG 2 §8.2): moved to its `x` and `y`, and its viewBox
  * fitted to its `width` and `height` as its `preserveAspectRatio` says. A length left out, or a
  * percentage, takes the viewport around it, `enclosing`. Its own viewport is its viewBox, or
- * without one its size. The viewport's clip is left out: content drawn past it shows.
+ * without one its size. It clips what it draws to its viewport unless its overflow shows.
  */
 function nestedSVGViewport(
   parent: string | null,
@@ -214,9 +225,27 @@ function nestedSVGViewport(
       `translate(${-viewBox.x} ${-viewBox.y})`
     )
   }
+  const clip: SVGClipPathRegion | undefined =
+    width && height && !showsOverflow(element)
+      ? {
+          // The element keeps its own id; its viewport's clip is named apart from it.
+          id: 'viewport',
+          paths: [
+            {
+              d: `M${x} ${y}h${width}v${height}h${-width}z`,
+              fillRule: 'NONZERO',
+              transform: parent,
+              visible: true
+            }
+          ],
+          units: 'userSpaceOnUse',
+          visible: true
+        }
+      : undefined
   return {
     transform: compact(placed).join(' ') || null,
-    viewport: viewBox ? { width: viewBox.width, height: viewBox.height } : { width, height }
+    viewport: viewBox ? { width: viewBox.width, height: viewBox.height } : { width, height },
+    clip
   }
 }
 
@@ -317,8 +346,13 @@ function collectPaths(
   if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced) return
 
   const nested = isNestedSVG(element, traversal)
-  const { transform, viewport } = elementPlacement(element, inherited, traversal)
-  const ownClipPath = collectClipPath(element.getAttribute('clip-path'), transform, traversal)
+  const {
+    transform,
+    viewport,
+    clip: viewportClip
+  } = elementPlacement(element, inherited, traversal)
+  const ownClipPath =
+    collectClipPath(element.getAttribute('clip-path'), transform, traversal) ?? viewportClip ?? null
   const clipPaths = ownClipPath ? [...inherited.clipPaths, ownClipPath] : inherited.clipPaths
   const clip = ownClipPath ? clipPaths.length - 1 : null
   const scope: Scope = {

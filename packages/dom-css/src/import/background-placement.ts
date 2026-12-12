@@ -153,8 +153,9 @@ export type SVGPictureSize = (markup: string, box: Size) => Size
  * to it. One that covers part of it, such as an icon or an illustration at one side, is a layer of
  * its own behind the layer's children, as large as the part that shows: a fill cannot leave the
  * rest of the layer empty. An SVG picture, sized by `svgSize`, is a frame of its own there that
- * clips it, for the caller to draw the artwork into. A raster `mask-image`, placed as a picture by its `mask-size` and
- * `mask-position`, is an alpha mask under the layer's background and children. Returns the artwork.
+ * clips it, for the caller to draw the artwork into. A raster `mask-image`, placed as a picture
+ * by its `mask-size` and `mask-position`, is an alpha mask under the layer's background and
+ * children. A picture repeated at its own size tiles the box it is clipped to. Returns the artwork.
  */
 export function placeBackgroundPictures(
   graph: SceneGraph,
@@ -165,77 +166,91 @@ export function placeBackgroundPictures(
   const artwork: BackgroundArtwork[] = []
   for (const picture of pictures) {
     const node = graph.getNode(picture.nodeId)
-    const { image } = picture
-    const placement =
-      node &&
-      pictureArea(node, picture, (origin) =>
-        image.kind === 'svg' ? svgSize(image.markup, origin) : image
-      )
-    if (node && !placement && image.kind === 'mask') {
-      // A mask that shows nowhere hides the whole box.
-      placeMask(graph, node, null)
-      continue
-    }
-    if (!node || !placement) continue
-    const { rect, area } = placement
+    if (!node || node.width <= 0 || node.height <= 0) continue
     const index = placed.get(node.id) ?? 0
-    if (image.kind === 'svg') {
-      const frame = placeLayer(graph, node, area, [], index)
-      const at = { ...rect, x: rect.x - area.x, y: rect.y - area.y }
-      artwork.push({ frameId: frame.id, markup: image.markup, picture: at })
-      placed.set(node.id, index + 1)
-      continue
-    }
-    if (image.kind === 'mask') {
-      placeMask(
-        graph,
-        node,
-        image.tile ? null : { area, fill: cropFill(image.imageHash, cropTransform(area, rect)) },
-        image
-      )
-      placed.set(node.id, index + 2)
-      continue
-    }
-    if (image.overArtwork?.tile) {
-      const whole = { x: 0, y: 0, width: node.width, height: node.height }
-      placeLayer(graph, node, whole, [tileFill(image.imageHash)], index)
-      placed.set(node.id, index + 1)
-      continue
-    }
-    const fill = cropFill(image.imageHash, cropTransform(area, rect))
-    const covers =
-      area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
-    if (covers && !image.overArtwork) {
-      graph.updateNode(node.id, { fills: [...node.fills, fill] })
-      continue
-    }
-    placeLayer(graph, node, area, [fill], index)
-    placed.set(node.id, index + 1)
+    const added = placePicture(graph, node, picture, index, svgSize, artwork)
+    placed.set(node.id, index + added)
   }
   return artwork
+}
+
+/** Whether a picture repeats at its own size, so it covers its clip box wherever it starts. */
+function tiled(image: BackgroundPicture['image']): boolean {
+  if (image.kind === 'mask') return image.tile
+  return image.kind === 'raster' && image.overArtwork?.tile === true
+}
+
+/**
+ * Places one picture in `node`, the layers before it holding `index` pictures already, and
+ * returns how many layers it added there.
+ */
+function placePicture(
+  graph: SceneGraph,
+  node: SceneNode,
+  picture: BackgroundPicture,
+  index: number,
+  svgSize: SVGPictureSize,
+  artwork: BackgroundArtwork[]
+): number {
+  const { image } = picture
+  if (image.kind !== 'svg' && tiled(image)) {
+    const clip = insetArea(node, picture.clip)
+    const fill = tileFill(image.imageHash)
+    if (image.kind === 'mask') {
+      placeMask(graph, node, clip.width > 0 && clip.height > 0 ? { area: clip, fill } : null)
+      return 2
+    }
+    placeLayer(graph, node, clip, [fill], index)
+    return 1
+  }
+  const placement = pictureArea(node, picture, (origin) =>
+    image.kind === 'svg' ? svgSize(image.markup, origin) : image
+  )
+  if (!placement) {
+    // A mask that shows nowhere hides the whole box.
+    if (image.kind === 'mask') placeMask(graph, node, null)
+    return image.kind === 'mask' ? 2 : 0
+  }
+  const { rect, area } = placement
+  if (image.kind === 'svg') {
+    const frame = placeLayer(graph, node, area, [], index)
+    const at = { ...rect, x: rect.x - area.x, y: rect.y - area.y }
+    artwork.push({ frameId: frame.id, markup: image.markup, picture: at })
+    return 1
+  }
+  const fill = cropFill(image.imageHash, cropTransform(area, rect))
+  if (image.kind === 'mask') {
+    placeMask(graph, node, { area, fill })
+    return 2
+  }
+  const covers =
+    area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
+  if (covers && !image.overArtwork) {
+    graph.updateNode(node.id, { fills: [...node.fills, fill] })
+    return 0
+  }
+  placeLayer(graph, node, area, [fill], index)
+  return 1
 }
 
 /**
  * Masks a layer's background, border, and children with a raster image's alpha, as `mask-image`
  * does: the image becomes an alpha mask under everything the layer holds, its background and
  * border a layer of their own above the mask, so the mask clips them too. The mask is the image
- * cropped to `placed`, or tiled across the layer, as a repeated mask at its own size is; without
- * an image it shows nothing, and hides the whole layer.
+ * in `placed`, cropped or tiled; without one it shows nothing, and hides the whole layer.
  */
 function placeMask(
   graph: SceneGraph,
   node: SceneNode,
-  placed: { area: Rect; fill: Fill } | null,
-  image?: { imageHash: string }
+  placed: { area: Rect; fill: Fill } | null
 ): void {
   liftBackground(graph, node, 0, true)
   const whole = { x: 0, y: 0, width: node.width, height: node.height }
-  const tile = image && !placed ? [tileFill(image.imageHash)] : []
   const mask = placeLayer(
     graph,
     node,
     placed?.area ?? whole,
-    placed ? [placed.fill] : tile,
+    placed ? [placed.fill] : [],
     0,
     'mask'
   )

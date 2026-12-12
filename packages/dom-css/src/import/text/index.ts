@@ -309,6 +309,15 @@ interface Collector {
   hangingList: boolean | undefined
 }
 
+/**
+ * Whether text keeps its spaces, at the ends of its lines too, so they take room as its words do,
+ * as `pre`, `pre-wrap`, and `break-spaces` keep them; `pre-line` keeps only line breaks.
+ */
+export function keepsSpaces(style: DesignStyleDeclaration): boolean {
+  const whiteSpace = pickStyle(style, 'white-space')
+  return whiteSpace === 'pre' || whiteSpace === 'pre-wrap' || whiteSpace === 'break-spaces'
+}
+
 export function preservesWhitespace(style: DesignStyleDeclaration): boolean {
   const whiteSpace = pickStyle(style, 'white-space')
   return (

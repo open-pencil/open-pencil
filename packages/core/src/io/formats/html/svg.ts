@@ -43,7 +43,10 @@ import {
   withComputedPaint
 } from '#core/io/formats/svg/styles/computed'
 import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
-import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
+import {
+  resolveSVGViewportMapping,
+  svgViewportAttributes
+} from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
 
@@ -231,20 +234,26 @@ function elementSVGMarkup(
 ): string | null {
   const root = parseSVGDocument(markup)?.documentElement
   if (!root) return null
+  // A mask's picture is sized as CSS sizes it, which an image fills its box instead of.
+  const natural = placement ? svgPictureSize(markup, box) : parseSVGSize(markup, box)
   if (!root.hasAttribute('viewBox')) {
-    const { width, height } = parseSVGSize(markup, box)
-    root.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    root.setAttribute('viewBox', `0 0 ${natural.width} ${natural.height}`)
   }
   const viewBox = parseSVGViewBoxValue(root.getAttribute('viewBox'))
   if (placement && viewBox) {
-    const { size, position } = placement
-    const picture = pictureRect(size, position, box, svgPictureSize(markup, box))
-    const scaleX = viewBox.width / picture.width
-    const scaleY = viewBox.height / picture.height
-    const x = viewBox.x - picture.x * scaleX
-    const y = viewBox.y - picture.y * scaleY
-    root.setAttribute('viewBox', `${x} ${y} ${box.width * scaleX} ${box.height * scaleY}`)
-    // The picture keeps the proportions `mask-size` gives it.
+    const picture = pictureRect(placement.size, placement.position, box, natural)
+    // A picture of no size shows nothing, so the mask hides the whole element.
+    if (picture.width <= 0 || picture.height <= 0) return null
+    // The SVG fits its own viewBox into the picture as its `preserveAspectRatio` says; the root
+    // then takes the whole box, its viewBox widened around the picture at the same scale.
+    const fitted = resolveSVGViewportMapping(viewBox, picture, {
+      preserveAspectRatio: root.getAttribute('preserveAspectRatio')
+    })
+    const x = viewBox.x - (picture.x + fitted.offsetX) / fitted.scaleX
+    const y = viewBox.y - (picture.y + fitted.offsetY) / fitted.scaleY
+    const width = box.width / fitted.scaleX
+    const height = box.height / fitted.scaleY
+    root.setAttribute('viewBox', `${x} ${y} ${width} ${height}`)
     root.setAttribute('preserveAspectRatio', 'none')
   }
   root.setAttribute('width', String(box.width))
@@ -256,13 +265,14 @@ function elementSVGMarkup(
 
 /**
  * Deletes the layers under `parentId` that draw nothing where the frames around them clip, by
- * what they paint, strokes and effects included, and groups left with nothing; returns the groups
+ * what they paint, strokes and effects included, and groups left with nothing; text stays; returns the groups
  * that kept some, to fit to what they hold.
  */
 function pruneClipped(graph: SceneGraph, parentId: string): string[] {
   const kept: string[] = []
   for (const layer of graph.getChildren(parentId)) {
-    if (!absoluteRenderBounds(graph, layer)) {
+    // Text measures only once its font loads, so until then it draws nothing and stays.
+    if (layer.type !== 'TEXT' && !absoluteRenderBounds(graph, layer)) {
       graph.deleteNode(layer.id)
       continue
     }

@@ -278,6 +278,15 @@ function measureElement(
   return layout
 }
 
+/** White space that keeps spaces, so they take room as words do (`white-space-collapse`). */
+const SPACE_KEEPING = new Set(['preserve', 'break-spaces', 'preserve-spaces', 'pre', 'pre-wrap'])
+
+/** Whether text in `style` keeps its spaces, at the ends of its lines too. */
+function keepsSpaces(style: CSSStyleDeclaration): boolean {
+  const collapse = style.getPropertyValue('white-space-collapse') || style.whiteSpace
+  return SPACE_KEEPING.has(collapse.trim())
+}
+
 /** A text node's words on each line they are on, and where in its text each line's first word starts. */
 interface TextLines {
   lines: Rect[]
@@ -286,24 +295,32 @@ interface TextLines {
 
 /**
  * The boxes of a text node's words, one on each line they are on, without the spaces at their
- * ends: each line's glyphs in the line box of the text's font, as `lineRects` boxes a run. Each
+ * ends unless the text keeps its spaces: each line's glyphs in the line box of the text's font, as `lineRects` boxes a run. Each
  * line starts at the first character the browser draws on it, found by halving, as the lines
  * only move down along the text.
  */
-function textLines(text: Text, origin: DOMRectReadOnly, measure: LineMeasure): TextLines {
-  const start = text.data.length - text.data.trimStart().length
-  const end = text.data.trimEnd().length
-  if (end <= start || !text.parentElement) return { lines: [], starts: [] }
+function textLines(
+  text: Text,
+  origin: DOMRectReadOnly,
+  view: DocumentView,
+  measure: LineMeasure
+): TextLines {
+  const parent = text.parentElement
+  const keeps = parent !== null && keepsSpaces(view.getComputedStyle(parent))
+  const start = keeps ? 0 : text.data.length - text.data.trimStart().length
+  const end = keeps ? text.data.length : text.data.trimEnd().length
+  if (end <= start || !parent) return { lines: [], starts: [] }
   const range = text.ownerDocument.createRange()
   range.setStart(text, start)
   range.setEnd(text, end)
-  const font = measure.metrics(text.parentElement, sampleOf(text.data))
+  const font = measure.metrics(parent, sampleOf(text.data))
   const runs = Array.from(range.getClientRects())
     .filter(hasArea)
     .map((rect) => inlineBox(toRect(rect, origin), font))
   const lines = groupIntoLines(runs).map((line) => computeBounds(line.map((run) => run.box)))
-  // The line each character that is not a space is drawn on, which only grows along the text.
-  const characters = Array.from(text.data.matchAll(/\S/g), (match) => match.index)
+  // The line each character is drawn on, which only grows along the text: every one where spaces
+  // are kept, else those that are not spaces.
+  const characters = Array.from(text.data.matchAll(keeps ? /./gsu : /\S/gu), (match) => match.index)
   const lineOf = (offset: number) => {
     range.setStart(text, offset)
     range.setEnd(text, offset + 1)
@@ -342,7 +359,7 @@ function measureTexts(
     const text = queue.find((each) => each.data === child.text)
     if (!text) continue
     queue.splice(0, queue.indexOf(text) + 1)
-    const { lines, starts } = textLines(text, origin, measure)
+    const { lines, starts } = textLines(text, origin, view, measure)
     if (lines.length === 0) continue
     child.lines = lines
     child.lineStarts = starts

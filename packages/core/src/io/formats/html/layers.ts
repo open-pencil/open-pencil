@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit'
+
 import type { DesignDocument, DesignViewport } from '@open-pencil/dom-css'
 import {
   applyCSSTransforms,
@@ -105,9 +107,16 @@ export async function sceneGraphFromStyledHTML(
     layoutAuthoredNodes(graph, pageIds)
   }
   // Once laid out, so each takes its layer's final size.
-  const artwork = placeBackgroundPictures(graph, backgroundPictures, svgPictureSize)
+  // Masks go after stacking, which would move children out from above them; a mask over a
+  // stacking context then sits under its background, which sits under its negative layers.
+  const [masks, pictures] = partition(
+    backgroundPictures,
+    (picture) => picture.image.kind === 'mask'
+  )
+  const artwork = placeBackgroundPictures(graph, pictures, svgPictureSize)
   await drawBackgroundArtwork(graph, artwork)
   applyStacking(graph, stackings)
+  placeBackgroundPictures(graph, masks, svgPictureSize)
   const tinted = await drawInlineSVGs(graph, svgs, styled, options.matchIcon)
   const bindLayer = options.theme && bindThemeVariables(graph, options.theme, sources, svgs, tinted)
   applyCSSTransforms(graph, transforms)

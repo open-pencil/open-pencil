@@ -22,6 +22,7 @@ use parley::fontique::{Blob, FontInfoOverride, GenericFamily};
 use parley::{FontContext, PositionedLayoutItem};
 use serde_json::{Map, Value, json};
 use style::computed_values::border_collapse::T as BorderCollapse;
+use style::computed_values::white_space_collapse::T as WhiteSpaceCollapse;
 use style::properties::{ComputedValues, LonghandId, PropertyDeclarationId};
 use style::selector_parser::PseudoElement;
 use style::servo_arc::Arc as ServoArc;
@@ -654,10 +655,29 @@ struct WordsOnLine {
     first: usize,
 }
 
+/// Whether the text of `node` keeps its spaces, as `white-space: pre`, `pre-wrap`, or
+/// `break-spaces` does, from the element it is in: its spaces then take room as its words do.
+fn keeps_spaces(doc: &BaseDocument, node: NodeId) -> bool {
+    doc.get_node(node)
+        .and_then(|text| text.parent)
+        .and_then(|parent| doc.get_node(parent))
+        .and_then(|element| element.primary_styles())
+        .is_some_and(|styles| {
+            matches!(
+                styles.get_inherited_text().white_space_collapse,
+                WhiteSpaceCollapse::Preserve
+                    | WhiteSpaceCollapse::BreakSpaces
+                    | WhiteSpaceCollapse::PreserveSpaces
+            )
+        })
+}
+
 /// The words of every text node an inline root lays out, by the node's id, each node's lines in
-/// order: one pass over the root's clusters, each found in its node through the offset map.
-fn words_by_node(inline: &TextLayout) -> HashMap<NodeId, Vec<WordsOnLine>> {
+/// order: one pass over the root's clusters, each found in its node through the offset map. Spaces
+/// count only in text that keeps them.
+fn words_by_node(doc: &BaseDocument, inline: &TextLayout) -> HashMap<NodeId, Vec<WordsOnLine>> {
     let mut words: HashMap<NodeId, Vec<WordsOnLine>> = HashMap::new();
+    let mut keeps: HashMap<NodeId, bool> = HashMap::new();
     for (index, line) in inline.layout.lines().enumerate() {
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(run) = item else {
@@ -667,14 +687,17 @@ fn words_by_node(inline: &TextLayout) -> HashMap<NodeId, Vec<WordsOnLine>> {
             for cluster in run.run().visual_clusters() {
                 let advance = cluster.advance();
                 let start = cluster.text_range().start;
-                let word = !cluster.is_space_or_nbsp() && !cluster.is_hard_line_break();
-                let node = word
+                let node = (!cluster.is_hard_line_break())
                     .then(|| {
                         inline
                             .offset_map
                             .source_position(start, Affinity::Downstream)
                     })
-                    .flatten();
+                    .flatten()
+                    .filter(|&(id, _)| {
+                        !cluster.is_space_or_nbsp()
+                            || *keeps.entry(id).or_insert_with(|| keeps_spaces(doc, id))
+                    });
                 if let Some((id, _)) = node {
                     let lines = words.entry(id).or_default();
                     match lines.last_mut() {
@@ -699,11 +722,12 @@ fn words_by_node(inline: &TextLayout) -> HashMap<NodeId, Vec<WordsOnLine>> {
 }
 
 /// The boxes of a text node's words, one on each line they are on, in page pixels, as a browser's
-/// `Range.getClientRects` gives them without the spaces at their ends, each followed by where in
+/// `Range.getClientRects` gives them, without the spaces at their ends unless the text keeps its
+/// spaces, each followed by where in
 /// the node's text, in UTF-16 code units as JavaScript counts them, the line's first word starts: a
 /// text node beside an inline box or a forced break holds only part of its formatting context's
 /// lines. Each inline root's words are found once, in `context`, for all the text it lays out.
-fn text_lines(context: &Context, node: &Node, source: &str) -> Option<Value> {
+fn text_lines(doc: &BaseDocument, context: &Context, node: &Node, source: &str) -> Option<Value> {
     let root = node
         .with(node.layout_parent.get()?)
         .inline_root_ancestor()?;
@@ -711,7 +735,7 @@ fn text_lines(context: &Context, node: &Node, source: &str) -> Option<Value> {
     let mut cache = context.words.borrow_mut();
     let words = cache
         .entry(root.id)
-        .or_insert_with(|| words_by_node(inline))
+        .or_insert_with(|| words_by_node(doc, inline))
         .get(&node.id)?;
     let origin = root.absolute_position(0.0, 0.0);
     let layout = root.unrounded_layout();
@@ -874,7 +898,7 @@ fn capture_node(
 
     if let Some(text) = node.text_data() {
         entry.insert("text".into(), text.content.clone().into());
-        if let Some(rects) = text_lines(context, node, &text.content) {
+        if let Some(rects) = text_lines(doc, context, node, &text.content) {
             entry.insert("rects".into(), rects);
         }
         out.push(Value::Object(entry));
