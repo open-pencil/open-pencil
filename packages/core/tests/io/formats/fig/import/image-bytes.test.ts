@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, spyOn, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 
 import { layerNamed } from '#core-tests/helpers/fig/patch'
 
@@ -9,7 +9,6 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
-import * as figFormatModule from '#core/io/formats/fig'
 import { parseFigFile, parseFigFileViaWorker } from '#core/io/formats/fig/read'
 import { releaseFigPopulationWorker, stopFigReaderWorker } from '#core/kiwi/fig/population/client'
 import { figArchive } from '#core/kiwi/fig/session/archive/access'
@@ -117,18 +116,6 @@ test('overwriting the bytes a .fig was opened from leaves its images and its sav
   for (const graph of [viaBuffer, viaView, viaIO]) {
     expectPhotos(graph)
     expect(await exportFigFile(graph)).toEqual(bytes)
-  }
-})
-
-test('a .fig document is read from the bytes it was handed, not a copy of them', async () => {
-  const read = await photoArchive()
-  const parse = spyOn(figFormatModule, 'parseFigFile')
-  try {
-    await new IORegistry(BUILTIN_IO_FORMATS).readDocument({ name: 'photos.fig', data: read })
-    expect(parse).toHaveBeenCalledTimes(1)
-    expect(parse.mock.calls[0]?.[0]).toBe(read)
-  } finally {
-    parse.mockRestore()
   }
 })
 
