@@ -1,3 +1,4 @@
+import { mapValues } from 'es-toolkit'
 import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
@@ -20,6 +21,7 @@ import {
   enforcedAspectRatio,
   layoutSizingOptions,
   lockedAspectRatioTarget,
+  MAX_LAYOUT_LENGTH,
   MAX_RELATIVE_PERCENT,
   relativeSizeError,
   relativeSizeOf,
@@ -307,10 +309,13 @@ export function createLayoutActions({
     const share = Math.min(Math.max(percent, 0), MAX_RELATIVE_PERCENT)
     const size: RelativeSize = { percent: share, basis: current.basis }
     const shared = relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size)
-    // A locked layer keeps its ratio, as a typed size does.
-    const ratio = enforcedAspectRatio(n)
+    // A locked layer keeps its ratio, as a typed size does, unless its other side is a share of
+    // its own, as layout keeps it.
+    const other = axis === 'width' ? 'height' : 'width'
+    const ratio = relativeSizeOf(n, sizingAxis(other)) ? null : enforcedAspectRatio(n)
     const length = shared[axis] ?? before[axis]
-    const sized = ratio === null ? { [axis]: length } : sizeKeepingAspectRatio(ratio, axis, length)
+    const kept = ratio === null ? { [axis]: length } : sizeKeepingAspectRatio(ratio, axis, length)
+    const sized = mapValues(kept, (value) => Math.min(value, MAX_LAYOUT_LENGTH))
     const updates = { ...shared, ...sized }
     const after = { ...before, ...sized }
     const placed =

@@ -137,7 +137,8 @@ function followViewport(
     // The viewport's own children were placed as it resized.
     else if (shares && parent !== viewport && !FITTED_CONTAINER_TYPES.has(parent.type)) {
       const size = { width: child.width, height: child.height }
-      const { x, y, width, height } = relativeChildRect(child, child, null, viewport)
+      // The parent kept its size, so a share of it resolves to the size it has.
+      const { x, y, width, height } = relativeChildRect(child, child, parent, viewport)
       writeLayoutGeometry(graph, child.id, { x, y, width, height }, computeLayout, undefined, true)
       const resized = child.width !== size.width || child.height !== size.height
       if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)

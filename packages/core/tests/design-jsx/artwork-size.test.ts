@@ -111,6 +111,23 @@ describe('<Icon> size', () => {
     expect(shared.path).toEqual((await icon('{200}')).path)
   })
 
+  test('a share follows the first size name set and only valid coordinates', async () => {
+    const graph = new SceneGraph()
+    const [root] = await renderJSX(
+      graph,
+      `<Frame flex="row" w={400} h={300} p={100}>
+        <Icon name="test:square" w={100} width="50%" h={24} />
+        <Icon name="test:square" w="50%" h={24} x="invalid" />
+      </Frame>`
+    )
+    const [first, second] = graph.getChildren(root.id)
+    expect(first.width).toBe(100)
+    expect(first.relativeWidth).toBeNull()
+    expect(second.width).toBe(100)
+    const path = expectDefined(graph.getChildren(second.id)[0], 'path')
+    expect(path.width).toBe(path.height)
+  })
+
   test('size draws the icon at that size', async () => {
     expect(await drawn('<Icon name="test:square" size={48} />')).toEqual({
       frame: [48, 48],

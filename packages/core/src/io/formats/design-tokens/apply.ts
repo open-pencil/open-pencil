@@ -20,7 +20,6 @@ import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defau
 import {
   effectBindingTarget,
   formulaTokens,
-  MAX_FORMULA_LENGTH,
   parseVariableFormula,
   VariableFormulaError
 } from '@open-pencil/scene-graph/variables'
@@ -147,7 +146,7 @@ function plannedFormulaValue(
   created: ReadonlyArray<ReadonlyArray<Variable>>
 ): VariableValue | undefined {
   const ids = formula.targets.map((reference) => aliasId(reference, created))
-  if (ids.some((id) => !id) || formula.source.length > MAX_FORMULA_LENGTH) return undefined
+  if (ids.some((id) => !id)) return undefined
   // Each `{path}` becomes its variable's ID in place, keeping the gaps that separate words
   // such as `not true`.
   const parts: string[] = []
@@ -159,6 +158,7 @@ function plannedFormulaValue(
     from = token.to
   }
   parts.push(formula.source.slice(from))
+  // The parser checks the length of the source with IDs, not the token paths a file writes.
   const source = parts.join('')
   try {
     return parseVariableFormula(target.graph, variableId, modeId, source).value

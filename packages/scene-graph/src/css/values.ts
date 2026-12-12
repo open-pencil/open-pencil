@@ -127,3 +127,13 @@ export function parsePaintFallback(value: string): string | undefined {
 export function parseCSSURLReferences(value: string | undefined): string[] {
   return compact(parseCSSURLs(value).map(parseFragmentReference))
 }
+
+const CSS_EDGE_WHITESPACE = /^[ \t\n\f\r]+|[ \t\n\f\r]+$/g
+
+/**
+ * `value` without the whitespace CSS skips at either end: space, tab, and line breaks. Other
+ * spaces, such as a non-breaking one, are part of the value, as CSS reads them.
+ */
+export function trimCSSWhitespace(value: string): string {
+  return value.replace(CSS_EDGE_WHITESPACE, '')
+}

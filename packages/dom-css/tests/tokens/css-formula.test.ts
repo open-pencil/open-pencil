@@ -50,6 +50,7 @@ test('values that depend on where they are used, or unknown tokens, have no form
     'calc(var(--base) * 2',
     `${'calc('.repeat(100)}1px${')'.repeat(100)}`,
     `calc(${'1px + '.repeat(1000)}1px)`,
+    '12px\u00a0',
     ''
   ])
     expect(formula(css)).toBeUndefined()

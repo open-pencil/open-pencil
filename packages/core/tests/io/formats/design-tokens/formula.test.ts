@@ -186,4 +186,17 @@ describe('formulas in token files', () => {
     const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('double')
     expect(target.resolveVariable(variable.id, read)).toBe(20)
   })
+
+  test('a formula of long token names reads back when its IDs fit', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Spacing')
+    const mode = collection.defaultModeId
+    const long = graph.createVariable('a'.repeat(240), 'FLOAT', collection.id, 1)
+    const sum = graph.createVariable('sum', 'FLOAT', collection.id, 0)
+    const source = Array.from({ length: 20 }, () => `{#${long.id}}`).join(' + ')
+    sum.valuesByMode[mode] = parseVariableFormula(graph, sum.id, mode, source).value
+    const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('sum')
+    expect(target.resolveVariable(variable.id, read)).toBe(20)
+    expect(typeof variable.valuesByMode[read]).toBe('object')
+  })
 })

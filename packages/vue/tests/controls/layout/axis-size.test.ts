@@ -4,6 +4,7 @@ import { effectScope } from 'vue'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { MAX_LAYOUT_LENGTH } from '@open-pencil/scene-graph/layout'
 
 import { createLayoutActions } from '#vue/controls/layout/helpers'
 import { createSelectedNodeState } from '#vue/editor/selection-state/nodes'
@@ -365,6 +366,48 @@ describe('a typed share', () => {
       expect(editor.graph.getNode(locked.id)).toMatchObject({ width: 150, height: 75 })
     } finally {
       scope.stop()
+      editor.dispose()
+    }
+  })
+
+  test('a locked layer with a share on its other side keeps that share, within bounds', () => {
+    const editor = createEditor()
+    const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 200,
+      height: 100
+    })
+    const both = editor.graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' },
+      relativeHeight: { percent: 50, basis: 'PARENT' }
+    })
+    const big = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 20_000,
+      height: 100
+    })
+    const thin = editor.graph.createNode('RECTANGLE', big.id, {
+      width: 100,
+      height: 12_800,
+      targetAspectRatio: { x: 1, y: 128 },
+      relativeWidth: { percent: 0.5, basis: 'PARENT' }
+    })
+    const first = panelActions(editor, both.id)
+    try {
+      first.actions.updateRelativePercent('width', 75)
+      first.actions.commitAxisSize('width', 75, 50)
+      expect(editor.graph.getNode(both.id)).toMatchObject({ width: 150, height: 50 })
+    } finally {
+      first.scope.stop()
+    }
+    const second = panelActions(editor, thin.id)
+    try {
+      second.actions.updateRelativePercent('width', 10_000)
+      second.actions.commitAxisSize('width', 10_000, 0.5)
+      expect(editor.graph.getNode(thin.id)?.height).toBe(MAX_LAYOUT_LENGTH)
+    } finally {
+      second.scope.stop()
       editor.dispose()
     }
   })

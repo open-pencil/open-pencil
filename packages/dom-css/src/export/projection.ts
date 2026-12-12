@@ -185,7 +185,7 @@ function layerBox(
 ): DesignStyleDeclaration {
   const style: DesignStyleDeclaration = {}
   addSize(style, graph, node, parent, css, preview)
-  addPositioning(style, graph, node, parent, preview)
+  addPositioning(style, graph, node, parent, preview, css)
   addSizeConstraints(style, node, css)
   return style
 }

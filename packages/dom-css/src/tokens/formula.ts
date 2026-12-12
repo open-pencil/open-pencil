@@ -1,6 +1,7 @@
 import valueParser, { type Node } from 'postcss-value-parser'
 
 import type { TokenUnit, Variable, VariableFormulaNode } from '@open-pencil/scene-graph'
+import { trimCSSWhitespace } from '@open-pencil/scene-graph/css'
 import {
   foldFormula,
   MAX_FORMULA_DEPTH,
@@ -216,7 +217,7 @@ export function cssFormulaSource(
     const inner = write(node.nodes, depth)
     return inner === undefined ? undefined : `(${inner})`
   }
-  const source = write(valueParser(css.trim()).nodes, 0)?.trim()
+  const source = write(valueParser(trimCSSWhitespace(css)).nodes, 0)?.trim()
   return source ? source : undefined
 }
 

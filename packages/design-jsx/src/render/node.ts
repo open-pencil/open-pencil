@@ -6,7 +6,6 @@ import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
 import {
-  parseRelativeSize,
   relativeBasisSize,
   relativeSizeOf,
   relativeSizeUpdates,
@@ -251,26 +250,23 @@ function resolvedArtworkShares(
   props: Record<string, unknown>,
   parentId: string
 ): { props: Record<string, unknown>; shares: Partial<SceneNode> } {
+  // Read as the layer's own overrides read them: the first size name set, valid coordinates.
+  const read: Partial<SceneNode> = {}
+  applySizeOverrides(props, read, graph.getNode(parentId)?.layoutMode ?? 'NONE')
+  const placement = { parentId, layoutPositioning: read.layoutPositioning ?? 'AUTO' }
   const sized = { ...props }
   const shares: Partial<SceneNode> = {}
-  const placed = ['x', 'y', 'top', 'left'].some((key) => props[key] !== undefined)
-  const placement: Pick<SceneNode, 'parentId' | 'layoutPositioning'> = {
-    parentId,
-    layoutPositioning: placed || props.position === 'absolute' ? 'ABSOLUTE' : 'AUTO'
-  }
   const sides = [
     ['HORIZONTAL', 'w', 'relativeWidth'],
     ['VERTICAL', 'h', 'relativeHeight']
   ] as const
   for (const [axis, prop, field] of sides) {
-    for (const key of designJSXPropertyNames(prop)) {
-      const value = props[key]
-      const share = typeof value === 'string' ? parseRelativeSize(value, axis) : null
-      const basis = share && relativeBasisSize(graph, placement, axis, share.basis)
-      if (!share || basis === undefined || basis === null) continue
-      sized[key] = resolveRelativeSize(share, basis)
-      shares[field] = share
-    }
+    const share = read[field]
+    const basis = share && relativeBasisSize(graph, placement, axis, share.basis)
+    if (!share || basis === undefined || basis === null) continue
+    for (const key of designJSXPropertyNames(prop)) sized[key] = undefined
+    sized[prop] = resolveRelativeSize(share, basis)
+    shares[field] = share
   }
   return { props: sized, shares }
 }

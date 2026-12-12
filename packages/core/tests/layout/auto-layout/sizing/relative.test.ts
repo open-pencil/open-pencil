@@ -157,6 +157,31 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
     expect(graph.getNode(locked.id)).toMatchObject({ width: 200, height: 100 })
     expect(graph.getNode(fill.id)?.width).toBe(200)
   })
+
+  test('a locked layer with a share on each side keeps both as the viewport grows', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const viewport = graph.createNode('FRAME', pageId, {
+      width: 400,
+      height: 100,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'FIXED'
+    })
+    const box = graph.createNode('FRAME', viewport.id, { width: 200, height: 100 })
+    const filler = graph.createNode('RECTANGLE', viewport.id, { width: 200, height: 10 })
+    const both = graph.createNode('RECTANGLE', box.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 25, basis: 'VIEWPORT' },
+      relativeHeight: { percent: 50, basis: 'PARENT' }
+    })
+    computeAllLayouts(graph, pageId)
+    graph.updateNode(filler.id, { width: 600 })
+    computeAllLayouts(graph, pageId)
+    expect(graph.getNode(both.id)).toMatchObject({ width: 200, height: 50 })
+  })
 })
 
 describe('a relative size under a frame without auto layout', () => {

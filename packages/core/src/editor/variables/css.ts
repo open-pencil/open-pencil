@@ -1,5 +1,6 @@
 import { cssFormulaSource, variableCSSNames, variableUnit } from '@open-pencil/dom-css/export'
 import type { SceneGraph, TokenExpression, VariableValue } from '@open-pencil/scene-graph'
+import { trimCSSWhitespace } from '@open-pencil/scene-graph/css'
 import { parseVariableFormula, VariableFormulaError } from '@open-pencil/scene-graph/variables'
 
 /**
@@ -20,7 +21,7 @@ export function tokenCSSValue(
 ): TokenCSSValue | undefined {
   const variable = graph.variables.get(variableId)
   if (!variable) return undefined
-  const text = css.trim()
+  const text = trimCSSWhitespace(css)
   if (!text) return { kind: 'expression', expression: undefined }
   const byName = new Map(
     [...variableCSSNames(graph.getLiveVariables())].map(([id, name]) => [

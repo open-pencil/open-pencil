@@ -450,6 +450,26 @@ describe('relative sizes in DOM/CSS export', () => {
     expect(styleOf(doc, 'Capped')?.left).toBe('calc(50% - min(25%, 150px))')
   })
 
+  it('a centred share keeps a maximum bound to a token', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Sizes')
+    const cap = graph.createVariable('cap', 'FLOAT', collection.id, 300)
+    const parent = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const child = graph.createNode('FRAME', parent.id, {
+      name: 'Capped',
+      x: 100,
+      width: 200,
+      height: 20,
+      maxWidth: 300,
+      horizontalConstraint: 'CENTER',
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    graph.bindVariable(child.id, 'maxWidth', cap.id)
+    const style = styleOf(sceneNodeToDesignDocument(graph, parent.id).children, 'Capped')
+    expect(style?.left).toBe(`calc(50% - min(25%, ${style?.['max-width']} / 2))`)
+    expect(style?.['max-width']).toContain('var(')
+  })
+
   it('preview draws a share of the viewport at its size, as the window is not the design', () => {
     const doc = exportParent(
       { layoutMode: 'HORIZONTAL' },
