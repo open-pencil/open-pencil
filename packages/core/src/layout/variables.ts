@@ -75,12 +75,7 @@ function placeLayersOfResized(graph: SceneGraph, pass: BindingPass): void {
       level.set(id, before)
     }
   }
-  const placeFrom = (node: SceneNode, before: Size) => {
-    const placedFrom = sizeBeforeOnOwnAxes(graph, node, before)
-    if (resizedWithArea(placedFrom, node)) {
-      placeLater(node.id, placedFrom)
-    }
-  }
+  const placeFrom = (node: SceneNode, before: Size) => placeLater(node.id, before)
   for (const id of pass.updates.keys()) {
     const node = graph.getNode(id)
     const before = pass.sizesBefore.get(id)
@@ -90,7 +85,14 @@ function placeLayersOfResized(graph: SceneGraph, pass: BindingPass): void {
   }
   for (const level of levels) {
     for (const [id, before] of level) {
-      placeOwnLayers(graph, pass, id, before, placeFrom)
+      const node = graph.getNode(id)
+      if (!node) {
+        continue
+      }
+      const placedFrom = sizeBeforeOnOwnAxes(graph, node, before)
+      if (resizedWithArea(placedFrom, node)) {
+        placeOwnLayers(graph, pass, id, placedFrom, placeFrom)
+      }
     }
   }
 }

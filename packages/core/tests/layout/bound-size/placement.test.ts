@@ -434,5 +434,40 @@ describe('the layers of a layer a variable resizes', () => {
 
       expect(bars.map(boxOf)).toEqual(bars.map(() => [10, 0, 80, 20]))
     })
+
+    test('places the absolute layers of a Hug row at the size layout gives it back', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([200, 160])
+      const rowHeight = graph.createVariable('Row height', 'FLOAT', tokens.id, 40)
+      rowHeight.valuesByMode.small = 30
+      const row = graph.createNode('FRAME', box.id, {
+        x: 20,
+        y: 10,
+        width: 80,
+        height: 40,
+        layoutMode: 'HORIZONTAL',
+        primaryAxisSizing: 'HUG',
+        counterAxisSizing: 'FIXED',
+        horizontalConstraint: 'STRETCH',
+        boundVariables: { height: rowHeight.id }
+      })
+      graph.createNode('RECTANGLE', row.id, { width: 80, height: 20 })
+      const badge = graph.createNode('RECTANGLE', row.id, {
+        x: 70,
+        y: 30,
+        width: 10,
+        height: 10,
+        layoutPositioning: 'ABSOLUTE',
+        horizontalConstraint: 'MAX',
+        verticalConstraint: 'MAX'
+      })
+      computeAllLayouts(graph)
+
+      setMode('small')
+
+      expect([boxOf(row), boxOf(badge)]).toEqual([
+        [20, 10, 80, 30],
+        [70, 20, 10, 10]
+      ])
+    })
   })
 })
