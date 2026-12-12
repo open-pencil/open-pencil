@@ -60,11 +60,18 @@ export interface LibraryPlayground {
   source: BrowsedSource
 }
 
-/** An instance in a slot: its component, and the property values it does not leave at default. */
+/** A property value as the playground shows it, with its definition's type. */
+interface PropertyValue {
+  id: string
+  value: string
+  /** Property IDs repeat across components, so each value keeps its own definition's type. */
+  type: ComponentPropertyType
+}
+
+/** An instance in a slot: its component, and the property values the playground shows for it. */
 interface SlotItem {
   componentId: string
-  /** Each with its own definition's type: property IDs repeat across components. */
-  values: Array<{ id: string; value: string; type: ComponentPropertyType }>
+  values: PropertyValue[]
 }
 
 type PropertyReader = Pick<
@@ -72,15 +79,38 @@ type PropertyReader = Pick<
   'graph' | 'getInstanceComponentPropertyDefinitions' | 'getInstanceComponentPropertyValue'
 >
 
-/** The property values of `instanceId` that differ from their defaults, its variant aside. */
-function changedProperties(reader: PropertyReader, instanceId: string) {
+/**
+ * The property values `instanceId` shows, its variant and slots aside. Text and boolean values are
+ * all kept, since the document's copy of the component may hold other defaults; a swap is kept
+ * only when it leaves its default, so an insert brings no component the playground did not pick.
+ */
+function shownProperties(reader: PropertyReader, instanceId: string): PropertyValue[] {
   return reader.getInstanceComponentPropertyDefinitions(instanceId).flatMap((definition) => {
     if (definition.type === 'VARIANT' || definition.type === 'SLOT') return []
     const value = reader.getInstanceComponentPropertyValue(instanceId, definition)
-    return value === definition.defaultValue
+    return definition.type === 'INSTANCE_SWAP' && value === definition.defaultValue
       ? []
       : [{ id: definition.id, value, type: definition.type }]
   })
+}
+
+type PropertyWriter = PropertyReader & Pick<Editor, 'setInstanceComponentProperty'>
+
+/** Sets each of `values` on `instanceId` where the instance does not already show it. */
+function applyProperties(
+  target: PropertyWriter,
+  instanceId: string,
+  values: readonly PropertyValue[]
+) {
+  const definitions = target.getInstanceComponentPropertyDefinitions(instanceId)
+  for (const value of values) {
+    const definition = definitions.find(
+      (candidate) => candidate.id === value.id && candidate.type === value.type
+    )
+    if (!definition) continue
+    if (target.getInstanceComponentPropertyValue(instanceId, definition) === value.value) continue
+    target.setInstanceComponentProperty(instanceId, value.id, value.value)
+  }
 }
 
 /**
@@ -99,7 +129,7 @@ function slotContent(reader: PropertyReader, instance: SceneNode): Map<string, S
         .getChildren(frame.id)
         .flatMap((child) =>
           child.type === 'INSTANCE' && child.componentId
-            ? [{ componentId: child.componentId, values: changedProperties(reader, child.id) }]
+            ? [{ componentId: child.componentId, values: shownProperties(reader, child.id) }]
             : []
         )
     )
@@ -109,10 +139,7 @@ function slotContent(reader: PropertyReader, instance: SceneNode): Map<string, S
 
 /** Fills the slots of `instanceId` with instances of the components `content` lists, as they were. */
 function fillSlots(
-  target: Pick<
-    Editor,
-    'graph' | 'clearSlot' | 'addInstanceToSlot' | 'setInstanceComponentProperty'
-  >,
+  target: PropertyWriter & Pick<Editor, 'clearSlot' | 'addInstanceToSlot'>,
   instanceId: string,
   content: ReadonlyMap<string, readonly SlotItem[]>
 ) {
@@ -124,9 +151,7 @@ function fillSlots(
     target.clearSlot(frame.id)
     for (const item of items) {
       const added = target.addInstanceToSlot(frame.id, item.componentId)
-      if (!added) continue
-      for (const value of item.values)
-        target.setInstanceComponentProperty(added, value.id, value.value)
+      if (added) applyProperties(target, added, item.values)
     }
   }
 }
@@ -363,27 +388,19 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
   }
 
   /**
-   * The playground's non-variant values that differ from their defaults, for the document: a
-   * cleared text stays cleared, and a swap choice the document cannot hold is left out.
+   * `values` as the document holds them: each swap choice becomes the document's copy, and one
+   * the document cannot hold is left out.
    */
-  async function changedValues(
-    current: LibraryPlayground,
-    toDocument: (id: string) => Promise<string | null>
-  ) {
-    const { instanceId } = current.preview
-    const values: Array<{ id: string; value: string }> = []
-    for (const definition of current.editor.getInstanceComponentPropertyDefinitions(instanceId)) {
-      if (definition.type === 'VARIANT' || definition.type === 'SLOT') continue
-      const value = current.editor.getInstanceComponentPropertyValue(instanceId, definition)
-      if (value === definition.defaultValue) continue
-      if (definition.type !== 'INSTANCE_SWAP') {
-        values.push({ id: definition.id, value })
-        continue
+  async function documentValues(current: LibraryPlayground, values: readonly PropertyValue[]) {
+    const mapped: PropertyValue[] = []
+    for (const value of values) {
+      if (value.type !== 'INSTANCE_SWAP') mapped.push(value)
+      else {
+        const swap = await documentSwap(current, value.value)
+        if (swap) mapped.push({ ...value, value: swap })
       }
-      const swap = await toDocument(value)
-      if (swap) values.push({ id: definition.id, value: swap })
     }
-    return values
+    return mapped
   }
 
   /** This document's copy of a library node, found by the library node it was copied from. */
@@ -463,15 +480,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
       for (const item of items) {
         const componentId = await documentSwap(current, item.componentId)
         if (!componentId) continue
-        const values: SlotItem['values'] = []
-        for (const value of item.values) {
-          if (value.type !== 'INSTANCE_SWAP') values.push(value)
-          else {
-            const swap = await documentSwap(current, value.value)
-            if (swap) values.push({ ...value, value: swap })
-          }
-        }
-        mapped.push({ componentId, values })
+        mapped.push({ componentId, values: await documentValues(current, item.values) })
       }
       slots.set(propertyId, mapped)
     }
@@ -486,7 +495,10 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     try {
       const componentId = await documentComponent(current)
       if (!componentId) return
-      const values = await changedValues(current, (id) => documentSwap(current, id))
+      const values = await documentValues(
+        current,
+        shownProperties(current.editor, current.preview.instanceId)
+      )
       const slots = await documentSlots(current)
       // An insert that finishes after the browser closed or opened anew places nothing.
       if (libraryBrowserRequest.value !== request) return
@@ -494,7 +506,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
       editor.undo.runBatch(`Insert ${current.root.name}`, () => {
         const id = editor.createInstanceFromComponent(componentId, x, y, parentId)
         if (!id) return
-        for (const value of values) editor.setInstanceComponentProperty(id, value.id, value.value)
+        applyProperties(editor, id, values)
         fillSlots(editor, id, slots)
         // Adding to a slot selects what it added; the inserted instance is what stays selected.
         editor.select([id])
