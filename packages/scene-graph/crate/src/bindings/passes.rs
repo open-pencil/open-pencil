@@ -50,10 +50,7 @@ impl Context<'_> {
     /// (`applyDocumentLayoutBindings`).
     fn numbers(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
-        let sizes_overridden = layer
-            .overrides
-            .iter()
-            .any(|(_, field)| *field == Overridden::Size);
+        let sizes_overridden = self.overridden_in_instance(occurrence, Overridden::Size);
         for binding in &layer.bindings {
             let Target::Field(field) = binding.target else {
                 continue;
@@ -91,7 +88,16 @@ impl Context<'_> {
                     BoundValue::Number(value)
                 }
             };
+            let follower = match value {
+                BoundValue::Number(size) => {
+                    self.size_following_locked_ratio(occurrence, field, size)
+                }
+                _ => None,
+            };
             values.push((binding.target, value));
+            if let Some((follower, size)) = follower {
+                values.push((Target::Field(follower), BoundValue::Number(size)));
+            }
         }
     }
 

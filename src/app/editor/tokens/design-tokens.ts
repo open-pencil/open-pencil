@@ -1,20 +1,29 @@
 import { partition, uniq } from 'es-toolkit/array'
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 
-import type {
-  DesignTokenBundle,
-  DesignTokenIssue,
-  DesignTokenSourceFile
+import {
+  DESIGN_SPEC_NAME,
+  designSystemMarkdown,
+  readTokenSources,
+  writeDesignMarkdown
+} from '@open-pencil/core/io/formats/design-md'
+import {
+  exportDesignTokens,
+  type DesignTokenBundle,
+  type DesignTokenIssue,
+  type DesignTokenSourceFile
 } from '@open-pencil/core/io/formats/design-tokens'
 
 import { saveExportedFile } from '@/app/document/export/files'
 import { downloadBlob } from '@/app/document/io/browser'
 import type { EditorStore } from '@/app/editor/active-store'
+import { pastePoint } from '@/app/editor/clipboard/paste/content'
+import { copyPendingText } from '@/app/editor/clipboard/text'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 
-/** Files a token import reads: JSON token files, or archives of them. */
-export const DESIGN_TOKEN_FILE_ACCEPT = '.json,.tokens,.zip'
+/** Files a token import reads: JSON token files, archives of them, or a DESIGN.md. */
+export const DESIGN_TOKEN_FILE_ACCEPT = '.json,.tokens,.zip,.md'
 
 /**
  * Whether a file is a design token file by its name: the `.tokens` and `.tokens.json` token
@@ -24,8 +33,18 @@ export function isDesignTokenFileName(name: string): boolean {
   return /\.(tokens|tokens\.json|resolver\.json)$/i.test(name)
 }
 
+/** Whether a file is a DESIGN.md, which the format names by its file name, as README.md is. */
+export function isDesignMarkdownFileName(name: string): boolean {
+  return name.toLowerCase() === 'design.md'
+}
+
+/** Whether a path inside a picked folder is outside its hidden folders, such as `.cache/`. */
+function isVisible(path: string): boolean {
+  return !path.split('/').some((part) => part.startsWith('.'))
+}
+
 function isTokenFile(path: string): boolean {
-  return /\.(json|tokens)$/i.test(path) && !path.split('/').some((part) => part.startsWith('.'))
+  return /\.(json|tokens)$/i.test(path) && isVisible(path)
 }
 
 function issueName(issue: DesignTokenIssue): string {
@@ -34,15 +53,11 @@ function issueName(issue: DesignTokenIssue): string {
   return issue.token
 }
 
-/** The W3C token reader and writer load with the first import or export. */
-const loadDesignTokens = () => import('@open-pencil/core/io/formats/design-tokens')
-
 /**
  * Saves the document's variables and styles as W3C design tokens: a zip of one file per
  * collection mode, the styles, and the resolver that combines them.
  */
 export async function exportDesignTokenArchive(store: EditorStore): Promise<void> {
-  const { exportDesignTokens } = await loadDesignTokens()
   const { files, issues } = exportDesignTokens(store.graph)
   const entries: Zippable = {}
   for (const file of files)
@@ -85,6 +100,13 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
       })
       for (const [name, bytes] of Object.entries(archive))
         sources.push({ path: name, text: strFromU8(bytes) })
+    } else if (
+      (isDesignMarkdownFileName(file.name) && isVisible(insidePickedFolder(file))) ||
+      (/\.(md|markdown)$/i.test(file.name) && !file.webkitRelativePath)
+    ) {
+      // Markdown picked on its own is a DESIGN.md, and so is one named so in a folder; other
+      // Markdown in a folder is likely a README.
+      sources.push({ path, text: await file.text() })
     } else if (isTokenFile(insidePickedFolder(file))) {
       sources.push({ path, text: await file.text() })
     }
@@ -96,6 +118,36 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
 export async function readDesignTokenImport(files: readonly File[]): Promise<DesignTokenBundle> {
   // Files that cannot be read leave the reader unloaded.
   const sources = await readDesignTokenFiles(files)
-  const { readDesignTokens } = await loadDesignTokens()
-  return readDesignTokens(sources)
+  return readTokenSources(sources)
+}
+
+/** Copy the document's tokens as a DESIGN.md, and name what it had no place for. */
+export async function copyDesignMarkdown(store: EditorStore): Promise<void> {
+  // The clipboard write starts while the click still allows it, before the Markdown is written.
+  const written = writeDesignMarkdown(store.graph)
+  await copyPendingText(
+    written.then((result) => result.markdown),
+    'DESIGN.md'
+  )
+  const { issues } = await written
+  if (issues.length === 0) return
+  const names = uniq(issues.map((issue) => issue.name)).join(', ')
+  toast.warning(notificationMessages.get().designTokensLeftOut({ names }))
+}
+
+/**
+ * Places a DESIGN.md spec made from the document in view: front matter of its tokens and
+ * DESIGN.md's sections, its tokens showing their values, as one undo step, and closes the window.
+ */
+export async function placeDesignSystemSpec(store: EditorStore): Promise<void> {
+  const { markdown, issues } = await designSystemMarkdown(store.graph, DESIGN_SPEC_NAME)
+  store.state.variablesOpen = false
+  await store.placeSpecMarkdown(store.state.currentPageId, pastePoint(store), markdown, {
+    name: DESIGN_SPEC_NAME,
+    designSystem: true
+  })
+  // What its front matter leaves out, such as other modes, as Copy as DESIGN.md names it.
+  if (issues.length === 0) return
+  const names = uniq(issues.map((issue) => issue.name)).join(', ')
+  toast.warning(notificationMessages.get().designTokensLeftOut({ names }))
 }

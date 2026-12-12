@@ -122,6 +122,15 @@ impl Replay {
         {
             maps::drop_replaced_consumption(&mut patch, &replaced);
         }
+        if layer.only.contains(FieldFilter::REPLACED_MODES) {
+            let replaced = properties
+                .index
+                .find(properties.index.records[layer.record].component)
+                .map(|replaced| properties.prepared(replaced))
+                .transpose()?
+                .flatten();
+            maps::keep_own_modes(&mut patch, replaced.as_deref(), &self.props, claim);
+        }
         if let Some(bound) = self.bound.filter(|_| claim) {
             let assignment_outranks_own_claim =
                 |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);

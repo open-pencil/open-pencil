@@ -145,6 +145,11 @@
       "import": "./dist/io/formats/raster/index.js",
       "default": "./dist/io/formats/raster/index.js"
     },
+    "./io/formats/design-md": {
+      "types": "./dist/io/formats/design-md/index.d.ts",
+      "import": "./dist/io/formats/design-md/index.js",
+      "default": "./dist/io/formats/design-md/index.js"
+    },
     "./io/formats/design-tokens": {
       "types": "./dist/io/formats/design-tokens/index.d.ts",
       "import": "./dist/io/formats/design-tokens/index.js",

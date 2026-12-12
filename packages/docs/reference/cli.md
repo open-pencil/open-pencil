@@ -98,11 +98,11 @@ openpencil tokens [file] [options]
 
 | Option | Description |
 |--------|-------------|
-| `--format` | `css` (default), `tailwind` for a Tailwind v4 `@theme` with a `@custom-variant` per mode, or `dtcg` for W3C design token files |
+| `--format` | `css` (default), `tailwind` for a Tailwind v4 `@theme` with a `@custom-variant` per mode, `design-md` for a [DESIGN.md](https://github.com/google-labs-code/design.md) of default-mode tokens and text styles, or `dtcg` for W3C design token files |
 | `--out`, `-o` | Folder the `dtcg` files are written to; required for that format |
-| `--collection` | Filter by collection name |
-| `--type` | Filter by type: `COLOR`, `FLOAT`, `STRING`, `BOOLEAN` |
-| `--json` | Output `{ css, tokenCount, issues }` as JSON |
+| `--collection` | Filter by collection name; `css` and `tailwind` only |
+| `--type` | Filter by type: `COLOR`, `FLOAT`, `STRING`, `BOOLEAN`; `css` and `tailwind` only |
+| `--json` | Output as JSON: `{ output, tokenCount, issues }`, the stylesheet or DESIGN.md in `output`, or `{ files, issues }` for `dtcg` |
 
 ## export
 

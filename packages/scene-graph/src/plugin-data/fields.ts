@@ -272,6 +272,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
   /**
+   * Marks a spec as a DESIGN.md: its front matter and the document's variables and text styles
+   * are kept in step, each way.
+   */
+  designSystem: jsonPluginDataField('designSystem', 'content', v.literal(true)),
+  /**
    * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
    * its frame; reading the file back removes it.
    */

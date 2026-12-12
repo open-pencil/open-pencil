@@ -316,7 +316,13 @@ export function connectMockBrowser(
         // Wait for the server to confirm browser registration before resolving.
         // Without this, follow-up test traffic can start before the server marks
         // the browser as connected, causing race conditions.
-        void waitForBrowserRegistration(port).then(
+        // The server closes the socket when it refuses the token, so registration can no longer
+        // happen and the wait stops.
+        const registration = new AbortController()
+        ws.once('close', () => {
+          registration.abort(new Error('The server closed the app socket before it registered'))
+        })
+        void waitForBrowserRegistration(port, registration.signal).then(
           () => {
             resolve({ ws, graph, requests, results, close: () => ws.close() })
             return undefined
@@ -338,23 +344,40 @@ export function connectMockBrowser(
   })
 }
 
-export async function waitForBrowserRegistration(port: number, timeoutMs = 5000): Promise<void> {
-  const start = Date.now()
-  let lastStatus = 'unknown'
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const resp = await fetch(`http://127.0.0.1:${port}/health`)
-      const health = await readHealth(resp)
-      lastStatus = health.status
-      if (health.status === 'ok') return
-    } catch {
-      void 0
-    }
-    await new Promise<void>((r) => {
-      setTimeout(r, 100)
-    })
+/** What `/health` says about the server on `port`, or `unreachable` once nothing answers there. */
+export type HealthState = HealthResponse['status'] | 'unreachable'
+
+export async function readHealthState(port: number): Promise<HealthState> {
+  try {
+    return (await readHealth(await fetch(`http://127.0.0.1:${port}/health`))).status
+  } catch {
+    return 'unreachable'
   }
-  throw new Error(
-    `Browser registration not confirmed within ${timeoutMs}ms (last status: ${lastStatus})`
-  )
+}
+
+/**
+ * Waits until `/health` reports `state`. Each poll is a request the server answers, so this waits
+ * on the server rather than on a clock and works under fake timers. It gives up when the server
+ * stops answering before reaching `state`, or when `signal` aborts, so no failed wait keeps
+ * polling after its test.
+ */
+export async function waitForHealthState(
+  port: number,
+  state: HealthState,
+  signal?: AbortSignal
+): Promise<void> {
+  for (;;) {
+    const current = await readHealthState(port)
+    // `/health` answers for the whole server, so a match that arrives after the abort may belong
+    // to another app.
+    signal?.throwIfAborted()
+    if (current === state) return
+    if (current === 'unreachable') {
+      throw new Error(`/health on port ${port} stopped answering while waiting for ${state}`)
+    }
+  }
+}
+
+export function waitForBrowserRegistration(port: number, signal?: AbortSignal): Promise<void> {
+  return waitForHealthState(port, 'ok', signal)
 }

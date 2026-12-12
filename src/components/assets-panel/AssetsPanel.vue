@@ -35,6 +35,7 @@ import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import { useHeldContent } from '@/components/ui/overlay/held'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import type { SegmentedControlOption } from '@/components/ui/select/SegmentedControl.vue'
 import { ASSET_GRID_THUMBNAIL_SIZE, ASSET_LIST_THUMBNAIL_SIZE } from '@/constants'
 
 type AssetView = 'grid' | 'list'
@@ -95,7 +96,7 @@ const insertButton = {
 const primaryButton = { color: 'primary' as const, variant: 'solid' as const, size: 'md' as const }
 const dialog = useDialogUI()
 const contextMenu = useMenuUI({ content: 'min-w-44' })
-const viewOptions = computed(() => [
+const viewOptions = computed((): SegmentedControlOption<AssetView>[] => [
   { value: 'grid', label: libraryMessages.value.gridView },
   { value: 'list', label: libraryMessages.value.listView }
 ])

@@ -87,19 +87,16 @@ impl<'a> Context<'a> {
             .resolve_in(variable, &mode_for, &mut Memo::new())
     }
 
-    /// Whether the nearest instance at or above a layer overrides one of its fields.
+    /// Whether any instance at or above a layer overrides one of its fields (`hasInstanceOverride`).
     pub(super) fn overridden_in_instance(
         &self,
         occurrence: OccurrenceId,
         field: Overridden,
     ) -> bool {
+        let overrides = &self.layer(occurrence).overrides;
         self.ancestry(occurrence)
-            .find(|&at| self.layer(at).instance)
-            .is_some_and(|instance| {
-                self.layer(occurrence)
-                    .overrides
-                    .contains(&(instance, field))
-            })
+            .filter(|&at| self.layer(at).instance)
+            .any(|instance| overrides.contains(&(instance, field)))
     }
 
     /// Whether a layer is an instance, or a layer an instance copies from its component, with
