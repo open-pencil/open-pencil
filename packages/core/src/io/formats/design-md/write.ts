@@ -34,6 +34,7 @@ import {
   DESIGN_MD_SECTIONS,
   DESIGN_MD_VERSION,
   MOTION_FIELDS,
+  hasTokenFields,
   TYPOGRAPHY_FIELDS,
   type DesignSection
 } from './sections'
@@ -425,8 +426,7 @@ const KEPT_TYPOGRAPHY_FIELDS = ['fontFeature', 'fontVariation'] as const
 function keptTypography(written: unknown, given: unknown): unknown {
   if (!isPlainObject(written) || !isPlainObject(given)) return written
   const kept = pick(given, [...KEPT_TYPOGRAPHY_FIELDS])
-  const isToken = Object.keys(written).some((key) => TYPOGRAPHY_FIELDS.has(key))
-  if (isToken) return { ...written, ...kept }
+  if (hasTokenFields(written, TYPOGRAPHY_FIELDS)) return { ...written, ...kept }
   return mapValues(written, (value, key) => keptTypography(value, given[key]))
 }
 

@@ -6,6 +6,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 import { readTokenSources, writeDesignMarkdown } from '#core/io/formats/design-md'
+import { designFrontmatter } from '#core/io/formats/design-md/write'
 import {
   defaultTokenImportOptions,
   importTokensIntoGraph,
@@ -188,6 +189,17 @@ describe('what a DESIGN.md has no place for', () => {
       '---\ncomponents:\n  card: {}\n---\n\n```yaml\ncolors:\n  a: "#000000"\ncomponents:\n  chip: {}\n```\n'
     const written = await writeDesignMarkdown(new SceneGraph(), { markdown })
     expect(frontMatter(written.markdown).components).toEqual({ card: {}, chip: {} })
+  })
+})
+
+describe('rewriting a DESIGN.md front matter', () => {
+  test('a field no text style holds is kept under a group named after a field', () => {
+    const body = { fontFamily: 'Inter', fontSize: '16px' }
+    const front = designFrontmatter(
+      { typography: { fontSize: { body } } },
+      { typography: { fontSize: { body: { ...body, fontFeature: '"tnum"' } } } }
+    )
+    expect(front.typography).toEqual({ fontSize: { body: { ...body, fontFeature: '"tnum"' } } })
   })
 })
 
