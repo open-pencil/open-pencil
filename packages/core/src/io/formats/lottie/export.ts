@@ -60,7 +60,10 @@ export interface LottieExportResult {
 
 interface ExportContext extends ContentContext {
   frameRate: number
+  /** The timeline's length, in seconds. */
   duration: number
+  /** The frame the animation and its layers end before. */
+  outPoint: number
   /** How far a precomposition reaches past its layers' boxes, for motion that leaves them. */
   reach: number
   assets: LottieAsset[]
@@ -192,7 +195,7 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
 }
 
 function baseLayer(ctx: ExportContext, node: SceneNode, ks: LottieTransform) {
-  return { ind: 0, nm: node.name, ip: 0, op: ctx.duration * ctx.frameRate, st: 0 as const, ks }
+  return { ind: 0, nm: node.name, ip: 0, op: ctx.outPoint, st: 0 as const, ks }
 }
 
 /** The layers a layer's own content draws as, top first, in its own space. */
@@ -304,7 +307,11 @@ export function renderNodeToLottie(
   const source = graph.getNode(nodeId)
   if (!source) return null
   const frameRate = options.frameRate ?? LOTTIE_FRAME_RATE
-  const { duration } = motionTimeline(source)
+  const { duration, loop } = motionTimeline(source)
+  // Players stop on the frame before the out point, as After Effects does. A timeline that plays
+  // once ends on its last moment, so it runs a frame longer to show it; one that loops starts
+  // over where it ends, so the end, which is its start again, is left out.
+  const outPoint = duration * frameRate + (loop ? 0 : 1)
   const warnings: ExportWarning[] = []
   const warned = new Set<string>()
   // A layer warns once of each thing left out, however many moments draw it.
@@ -322,6 +329,7 @@ export function renderNodeToLottie(
     graph,
     frameRate,
     duration,
+    outPoint,
     reach: Math.max(source.width, source.height),
     assets,
     nextAssetId,
@@ -360,7 +368,7 @@ export function renderNodeToLottie(
       nm: source.name,
       fr: frameRate,
       ip: 0,
-      op: duration * frameRate,
+      op: outPoint,
       w: source.width,
       h: source.height,
       assets,

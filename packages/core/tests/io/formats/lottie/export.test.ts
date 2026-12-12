@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { dotLottiePixels, lottieSpecErrors } from '#core-tests/helpers/lottie'
 import pixelmatch from 'pixelmatch'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
@@ -55,10 +56,13 @@ function newFrame(graph: SceneGraph, fields: Partial<SceneNode> = {}) {
   })
 }
 
+/** A layer's Lottie export, which must meet the Lottie 1.0 schema. */
 async function lottieOf(graph: SceneGraph, nodeId: string) {
-  return withHeadlessExport(async (renderer) =>
+  const result = await withHeadlessExport(async (renderer) =>
     expectDefined(renderNodeToLottie(renderer, graph, nodeId))
   )
+  expect(lottieSpecErrors(result.animation)).toEqual([])
+  return result
 }
 
 /** Every layer of the animation, its compositions' included, depth first. */
@@ -104,7 +108,8 @@ describe('timing', () => {
     })
     const { animation, warnings } = await lottieOf(graph, frame.id)
     expect(warnings).toEqual([])
-    expect(animation).toMatchObject({ fr: 60, ip: 0, op: 60, w: 120, h: 80 })
+    // A timeline that plays once runs a frame longer, so players stop on its last moment.
+    expect(animation).toMatchObject({ fr: 60, ip: 0, op: 61, w: 120, h: 80 })
     const [start, end, ...rest] = keyframes(layerNamed(animation, 'Square').ks.p)
     expect(rest).toEqual([])
     expect(start).toMatchObject({ t: 0, o: { x: 0.3, y: 0.1 }, i: { x: 0.2, y: 1 } })
@@ -199,6 +204,17 @@ describe('structure', () => {
     expect(root.ty === 0 && root.masksProperties?.[0].mode).toBe('a')
   })
 
+  test('a looping timeline ends where it starts over, without its end frame', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph, {
+      timeline: { duration: 1, autoplay: true, loop: true, muted: false }
+    })
+    graph.createNode('RECTANGLE', frame.id, { width: 10, height: 10, fills: [solid(0, 0, 0)] })
+    const { animation } = await lottieOf(graph, frame.id)
+    expect(animation.op).toBe(60)
+    expect(allLayers(animation).every((layer) => layer.op === 60)).toBe(true)
+  })
+
   test('what Lottie cannot draw is left out and reported', async () => {
     const graph = new SceneGraph()
     const frame = newFrame(graph)
@@ -252,28 +268,50 @@ function skottiePixels(ck: CanvasKit, animation: LottieAnimation, time: number):
   }
 }
 
-/** The share of pixels where Skottie's frame and the canvas's differ, beside anti-aliasing. */
-async function mismatch(graph: SceneGraph, nodeId: string, times: number[]): Promise<number[]> {
+/** How much of a frame two Lottie players draw apart from the canvas, as shares of its pixels. */
+interface Mismatch {
+  skottie: number
+  dotLottie: number
+}
+
+/**
+ * The share of pixels where each player's frame and the canvas's differ, beside anti-aliasing:
+ * Skottie, and the dotLottie player (ThorVG). The export must meet the Lottie 1.0 schema.
+ */
+async function mismatch(graph: SceneGraph, nodeId: string, times: number[]): Promise<Mismatch[]> {
   const pageId = graph.getPages()[0].id
-  return withHeadlessExport(async (renderer, ck) => {
+  const drawn = await withHeadlessExport(async (renderer, ck) => {
     await renderer.prepareForExport(graph, pageId, [nodeId])
     const animation = expectDefined(renderNodeToLottie(renderer, graph, nodeId)).animation
-    return times.map((time) => {
-      const ours = expectDefined(
+    const frames = times.map((time) => ({
+      ours: expectDefined(
         renderNodesToPixels(ck, renderer, graph, pageId, [nodeId], { scale: 1, time }),
         'canvas pixels'
-      )
-      const theirs = skottiePixels(ck, animation, time)
-      // Anti-aliased edges are left out: the two draw a clip's or a scaled stroke's edge apart.
-      const differ = pixelmatch(ours.data, theirs, undefined, ours.width, ours.height, {
-        threshold: 0.1
-      })
-      return differ / (ours.width * ours.height)
-    })
+      ),
+      skottie: skottiePixels(ck, animation, time)
+    }))
+    return { animation, frames }
+  })
+  expect(lottieSpecErrors(drawn.animation)).toEqual([])
+  const thorvg = await dotLottiePixels(drawn.animation, times)
+  return drawn.frames.map(({ ours, skottie }, index) => {
+    // Anti-aliased edges are left out: players draw a clip's or a scaled stroke's edge apart.
+    const share = (theirs: Uint8Array) =>
+      pixelmatch(ours.data, theirs, undefined, ours.width, ours.height, { threshold: 0.1 }) /
+      (ours.width * ours.height)
+    return { skottie: share(skottie), dotLottie: share(thorvg[index]) }
   })
 }
 
-describe('Skottie draws what the canvas draws', () => {
+/** Both players draw every moment as the canvas does, the dotLottie player within `dotLottie`. */
+function expectDrawnAlike(shares: Mismatch[], { dotLottie = 0.001 } = {}) {
+  for (const share of shares) {
+    expect(share.skottie).toBeLessThan(0.001)
+    expect(share.dotLottie).toBeLessThan(dotLottie)
+  }
+}
+
+describe('Lottie players draw what the canvas draws', () => {
   const TIMES = [0, 0.25, 0.5, 0.8, 1]
 
   test('moving, turning, scaling and fading shapes with gradients and strokes', async () => {
@@ -332,7 +370,7 @@ describe('Skottie draws what the canvas draws', () => {
         cornerRadius: track(float(0), float(10))
       }
     })
-    for (const share of await mismatch(graph, frame.id, TIMES)) expect(share).toBeLessThan(0.001)
+    expectDrawnAlike(await mismatch(graph, frame.id, TIMES))
   })
 
   test('a trimmed path and a nested frame that fades with its children', async () => {
@@ -375,7 +413,7 @@ describe('Skottie draws what the canvas draws', () => {
       height: 30,
       fills: [solid(0.3, 0.1, 0.5)]
     })
-    for (const share of await mismatch(graph, frame.id, TIMES)) expect(share).toBeLessThan(0.001)
+    expectDrawnAlike(await mismatch(graph, frame.id, TIMES))
   })
 })
 
@@ -415,7 +453,7 @@ async function shadedPNG(width: number, height: number): Promise<Uint8Array> {
   return bytes
 }
 
-describe('Skottie draws effects as the canvas does', () => {
+describe('Lottie players draw effects as the canvas does', () => {
   test('a drop shadow that moves and a layer blur that grows', async () => {
     const graph = new SceneGraph()
     const frame = newFrame(graph, { width: 160, height: 120 })
@@ -466,12 +504,11 @@ describe('Skottie draws effects as the canvas does', () => {
         .flatMap((layer) => layer.ef ?? [])
         .map((ef) => ef.nm)
     ).toEqual(['Gaussian Blur', 'Drop Shadow'])
-    for (const share of await mismatch(graph, frame.id, [0, 0.5, 1]))
-      expect(share).toBeLessThan(0.001)
+    expectDrawnAlike(await mismatch(graph, frame.id, [0, 0.5, 1]))
   })
 })
 
-describe('Skottie draws text and images as the canvas does', () => {
+describe('Lottie players draw text and images as the canvas does', () => {
   const TIMES = [0, 0.5, 1]
 
   test('text, as outlines, moving and changing colour', async () => {
@@ -500,7 +537,7 @@ describe('Skottie draws text and images as the canvas does', () => {
     const contours = JSON.stringify(title).match(/"ty":"sh"/g) ?? []
     expect(contours.length).toBeGreaterThanOrEqual(6)
     expect(text.type).toBe('TEXT')
-    for (const share of await mismatch(graph, frame.id, TIMES)) expect(share).toBeLessThan(0.001)
+    expectDrawnAlike(await mismatch(graph, frame.id, TIMES))
   })
 
   test('image fills, filling and fitting their layers', async () => {
@@ -534,7 +571,9 @@ describe('Skottie draws text and images as the canvas does', () => {
       fills: [image('FIT')],
       keyframeTracks: { opacity: track(float(1), float(0.5)) }
     })
-    for (const share of await mismatch(graph, frame.id, TIMES)) expect(share).toBeLessThan(0.001)
+    // The player softens a turned image's edge twice, once for the picture and once for the
+    // outline it shows through, so one line of edge pixels is lighter than the canvas draws it.
+    expectDrawnAlike(await mismatch(graph, frame.id, TIMES), { dotLottie: 0.01 })
   })
 })
 
@@ -553,5 +592,5 @@ test('the Lottie format exports a layer as Lottie JSON', async () => {
     mimeType: 'application/json'
   })
   expect(typeof result.data).toBe('string')
-  expect(JSON.parse(String(result.data))).toMatchObject({ w: 120, h: 80, fr: 60, op: 60 })
+  expect(JSON.parse(String(result.data))).toMatchObject({ w: 120, h: 80, fr: 60, op: 61 })
 })
