@@ -7,7 +7,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { EditorStore } from '@/app/editor/session'
 import { useDateFormat } from '@/app/i18n/date'
-import { loadTabPreview, tabPreviewURL } from '@/app/tabs/preview/cover'
+import { loadTabPreview, tabPreviewDocument, tabPreviewURL } from '@/app/tabs/preview/cover'
 import tabPreviewTheme from '@/theme/tabs/preview'
 
 const TAB_PREVIEW_OFFSET = 4
@@ -43,9 +43,11 @@ const edited = computed(() => {
   return time ? files.value.tabEdited({ time }) : ''
 })
 
+// A document opening into the tab gets its file only once it is read, so the file's cover is read
+// again as the file or the document changes.
 watch(
-  () => store,
-  (shown) => void loadTabPreview(shown),
+  () => [store, store.getDocumentFilePath(), tabPreviewDocument(store)] as const,
+  ([shown]) => void loadTabPreview(shown),
   { immediate: true }
 )
 </script>

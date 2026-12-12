@@ -81,6 +81,11 @@ function coverState(store: PreviewDocument): 'pending' | 'empty' | 'shown' {
   return frame ? 'shown' : 'empty'
 }
 
+/** Which of the documents the tab has shown its preview is for, changing as another opens. */
+export function tabPreviewDocument(store: PreviewDocument): number {
+  return previewOf(store)?.value.document ?? 0
+}
+
 /** The picture a tab's preview shows, or null before one is drawn or read. */
 export function tabPreviewURL(store: PreviewDocument): string | null {
   return previewOf(store)?.value.url ?? null
