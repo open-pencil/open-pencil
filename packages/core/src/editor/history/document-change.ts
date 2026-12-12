@@ -12,6 +12,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import { renameKeptOverrides } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSceneMutationImpact,
@@ -106,6 +107,27 @@ export interface DocumentChange {
    * edit changed it; null otherwise.
    */
   collectionOrder: Record<Side, string[]> | null
+  /**
+   * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
+   * Undo and redo move what variant switches kept for them along (`renameKeptOverrides`).
+   */
+  renames: RenameBatch[]
+}
+
+/** One `SceneGraph.renameNodes` call: each renamed layer's old and new id. */
+export type RenameBatch = Array<[from: string, to: string]>
+
+/** Moves what switches kept for the layers renames named, to the ids of `side`. */
+export function followKeptOverrides(
+  graph: SceneGraph,
+  renames: readonly RenameBatch[],
+  side: Side
+): void {
+  const batches = side === 'after' ? renames : renames.toReversed()
+  for (const batch of batches) {
+    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
+    renameKeptOverrides(graph, new Map(pairs))
+  }
 }
 
 function documentSettings(graph: SceneGraph): DocumentSettings {
@@ -247,9 +269,14 @@ function touchedIds(impact: ReturnType<typeof createSceneMutationImpact>): Set<s
  *
  * While the edit waits outside itself (`SceneGraph.waitOutsideEdit`), changes are someone else's:
  * they stay out of the edit, and a layer or record they changed that the edit had not starts
- * from its new state.
+ * from its new state. Layers renamed meanwhile are no longer where the edit's ids name them,
+ * which `lostTrack` is told.
  */
-export function captureDocumentChange(graph: SceneGraph, pageId: string): () => DocumentChange {
+export function captureDocumentChange(
+  graph: SceneGraph,
+  pageId: string,
+  lostTrack?: () => void
+): () => DocumentChange {
   const captured = new Map<string, SceneNode>()
   const created = new Set<string>()
   const variables: RecordCopies<Variable> = new Map()
@@ -259,6 +286,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
   const layersAtPause = new Map<string, SceneNode>()
   const variablesAtPause: RecordCopies<Variable> = new Map()
   const collectionsAtPause: RecordCopies<VariableCollection> = new Map()
+  const renames: RenameBatch[] = []
   const unbindEvents = recordSceneMutations(graph, impact, () => !elsewhere)
   // Document settings and collection order before the edit, rebased like layers and records
   // when someone else changes them while the edit waits outside itself.
@@ -294,6 +322,10 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     before: (node) => {
       if (!elsewhere) copyLineage(node)
       else if (!layersAtPause.has(node.id)) layersAtPause.set(node.id, captureNode(node))
+    },
+    renamed: (renamed) => {
+      if (elsewhere) lostTrack?.()
+      else renames.push([...renamed])
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
@@ -369,6 +401,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     if (!isEqual(collectionsBefore, collectionsAfter)) {
       change.collectionOrder = { before: collectionsBefore, after: collectionsAfter }
     }
+    change.renames = renames
     return change
   }
 }
@@ -426,7 +459,8 @@ export function emptyDocumentChange(pageId: string): DocumentChange {
     variables: [],
     collections: [],
     settings: null,
-    collectionOrder: null
+    collectionOrder: null,
+    renames: []
   }
 }
 
@@ -486,7 +520,8 @@ export function isEmptyDocumentChange(change: DocumentChange): boolean {
     change.variables.length === 0 &&
     change.collections.length === 0 &&
     change.settings === null &&
-    change.collectionOrder === null
+    change.collectionOrder === null &&
+    change.renames.length === 0
   )
 }
 

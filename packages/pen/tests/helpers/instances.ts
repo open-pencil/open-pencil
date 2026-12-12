@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { instanceLayerLineage } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 function layers(graph: SceneGraph, id: string): SceneNode[] {
@@ -13,11 +14,7 @@ function layers(graph: SceneGraph, id: string): SceneNode[] {
 
 /** The copy in an instance made, through copies of copies, from the pen.dev layer `sourceId`. */
 export function copyOf(graph: SceneGraph, instanceId: string, sourceId: string): SceneNode {
-  const madeFrom = (node: SceneNode): boolean => {
-    for (let id = node.componentId; id; id = graph.getNode(id)?.componentId ?? null) {
-      if (id === sourceId) return true
-    }
-    return false
-  }
+  const madeFrom = (node: SceneNode): boolean =>
+    instanceLayerLineage(graph, node).some((source) => source.id === sourceId)
   return expectDefined(layers(graph, instanceId).find(madeFrom), `${sourceId} in ${instanceId}`)
 }

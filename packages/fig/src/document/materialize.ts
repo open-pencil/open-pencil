@@ -9,7 +9,7 @@ import {
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
-import { materializeInstance } from '../instance-overrides/materialize-instance'
+import { materializeInstance, recordOwnedSlots } from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
@@ -17,7 +17,6 @@ import type {
 import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
-  linkInstanceSourceChildren,
   mapMaterializedComponentNodes,
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
@@ -444,7 +443,6 @@ function materializeReaderInto(
     }
     const materialized = { root: built.root, nodes }
     keepSlotContentRecords(item.occurrence, built.nodes)
-    linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
     sources.set(item.sourceId, materialized.root.id)
@@ -471,7 +469,6 @@ function materializeReaderInto(
         })
         rememberDerivedSizes(materialized.nodes)
         keepSlotContentRecords(child, materialized.nodes)
-        linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
           if (materialized.root.componentId) resync.add(materialized.root.id)
@@ -519,6 +516,9 @@ function materializeReaderInto(
   const materialized = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
+  // Once assignments are linked, nested copies' slots that show content of their own are told
+  // apart from those showing their component's.
+  recordOwnedSlots(graph, materialized)
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
     applyDocumentLayoutBindings(

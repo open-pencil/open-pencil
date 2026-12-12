@@ -10,7 +10,12 @@ import {
   storedLibraryRevisionSchema
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  overriddenFields,
+  overridePathKey,
+  parseInstanceLayerId,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 
 /** A library whose button holds an icon instance that overrides its glyph's opacity. */
 function libraryWithOverride(opacity: number) {
@@ -31,6 +36,10 @@ const revisionOf = (graph: SceneGraph) =>
   createLibraryRevision({ libraryId: 'design-system', name: 'Design system', graph })
 
 /** The nested icon instance of a button, and its glyph copy. */
+/** The key the nested icon's overrides use for its glyph copy. */
+const pathKeyOf = (copy: { id: string }) =>
+  overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
+
 function nestedIcon(graph: SceneGraph, buttonId: string) {
   const nested = graph.getChildren(buttonId).find((node) => node.type === 'INSTANCE')
   const glyph = nested ? graph.getChildren(nested.id)[0] : undefined
@@ -51,8 +60,8 @@ describe('instance overrides in library revisions', () => {
     const button = [...restored.getAllNodes()].find((node) => node.componentKey === 'button')
     const { nested, glyph } = nestedIcon(restored, button?.id ?? '')
 
-    expect([...nested.instanceOverrides.descendants.keys()]).toEqual([glyph.id])
-    expect(nested.instanceOverrides.descendants.get(glyph.id)?.has('opacity')).toBe(true)
+    expect([...nested.instanceOverrides.layers.keys()]).toEqual([pathKeyOf(glyph)])
+    expect(overriddenFields(restored, glyph).has('opacity')).toBe(true)
   })
 
   test('keeps them under the IDs of the materialized layers', async () => {
@@ -61,7 +70,7 @@ describe('instance overrides in library revisions', () => {
     const { componentId } = materializeLibraryAsset(consumer, await revisionOf(graph), 'button')
     const { nested, glyph } = nestedIcon(consumer, componentId)
 
-    expect([...nested.instanceOverrides.descendants.keys()]).toEqual([glyph.id])
+    expect([...nested.instanceOverrides.layers.keys()]).toEqual([pathKeyOf(glyph)])
     // A sync, as reopening the file runs, keeps the overridden value.
     consumer.syncInstance(nested.id)
     expect(consumer.getNode(glyph.id)?.opacity).toBe(0.25)

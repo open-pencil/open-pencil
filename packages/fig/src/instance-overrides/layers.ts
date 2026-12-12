@@ -32,6 +32,11 @@ export interface StructuralLayer {
   readonly assignments: readonly ComponentPropAssignment[]
   /** Set when an outer decision replaced a component this layer was written against. */
   readonly boundary?: ReplacedBoundary
+  /**
+   * Set while the layer looks for its next segment in slot content: it goes to every slot frame
+   * that might hold it, and only the one whose content does takes it.
+   */
+  readonly throughSlot?: boolean
 }
 
 export interface PropertyLayer {

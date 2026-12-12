@@ -1,8 +1,11 @@
 import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { INSTANCE_OVERRIDE_FIELDS, overrideTarget } from '@open-pencil/scene-graph/instances'
+import {
+  cloneInstanceOverrideState,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
 
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
 import { propsToOverrides } from '../overrides'
@@ -152,7 +155,7 @@ export async function renderInstanceNode(
     throw new Error(`<Instance> of ${component.name} would put the component inside itself`)
   try {
     for (const [field, value] of Object.entries(overrides)) {
-      setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, field, value)
+      setInstanceOverride(instance.instanceOverrides, [], field, value)
     }
     graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
     applyBindings(graph, instance.id, bindings)
@@ -278,13 +281,16 @@ function applyInstanceOverrides(
       )
     return [{ child, prop, value }]
   })
+  // The instance's copies record their overrides on the outermost instance they sit in, which a
+  // swap above has already recorded its own on.
+  const owner = overrideTarget(graph, instance)?.owner ?? instance
+  const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
   for (const { child, prop, value } of targets) {
     graph.updateNode(child.id, { [prop]: value })
-    setInstanceOverride(instance.instanceOverrides, instance.id, child.id, prop, value)
+    const target = overrideTarget(graph, child)
+    if (target?.owner.id === owner.id) setInstanceOverride(overrides, target.path, prop, value)
   }
-  if (swaps.length > 0 || targets.length > 0) {
-    graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
-  }
+  if (targets.length > 0) graph.updateNode(owner.id, { instanceOverrides: overrides })
 }
 
 /** The component a swap property's default names, by ID or name, as `<Instance of>` finds it. */

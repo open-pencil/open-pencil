@@ -37,7 +37,7 @@ describe('remapCopiedReferences', () => {
     const card = graph.createNode('COMPONENT', page, { name: 'Card' })
     const instance = graph.createNode('INSTANCE', page, {
       componentId: card.id,
-      instanceOverrides: { self: new Map([['name', 'Renamed']]), descendants: new Map() }
+      instanceOverrides: { self: new Map([['name', 'Renamed']]), layers: new Map() }
     })
     const updated: string[] = []
     graph.onNodeEvents({ updated: (nodeId) => updated.push(nodeId) })

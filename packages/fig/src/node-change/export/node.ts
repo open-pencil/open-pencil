@@ -451,12 +451,7 @@ function applyInstancePayload(
         overridableNodeFields(context, target)
       )
     )
-    const ownPath = instanceExportAddress(
-      context.graph,
-      node,
-      node,
-      instanceGuidResolver(context, localIdCounter)
-    )
+    const ownPath = instanceExportAddress(node, node, instanceGuidResolver(context, localIdCounter))
     if (ownPath) writeOwnInstanceName(context.graph, node, ownPath, symbolOverrides)
     if (symbolOverrides.length > 0) symbolData.symbolOverrides = symbolOverrides
     if (!Number.isFinite(node.componentScale) || node.componentScale <= 0)

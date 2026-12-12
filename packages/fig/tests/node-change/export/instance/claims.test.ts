@@ -3,9 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import { symbolDataOf } from '#fig/instance-overrides/types'
 import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { overridePathKey, parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+/** The key an instance's overrides use for its copy `copy`. */
+const pathOf = (copy: SceneNode) => overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
 
 describe('exporting an instance’s claims on its layers', () => {
   test('merges edited text into an existing override path', () => {
@@ -29,7 +33,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([[targetText.id, new Map([['text', 'Edited']])]])
+        layers: new Map([[pathOf(targetText), new Map([['text', 'Edited']])]])
       },
       source: {
         ...instance.source,
@@ -87,7 +91,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([[text.id, new Map<string, unknown>([['styleRuns', text.styleRuns]])]])
+        layers: new Map([[pathOf(text), new Map<string, unknown>([['styleRuns', text.styleRuns]])]])
       }
     })
 
@@ -128,9 +132,9 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([
+        layers: new Map([
           [
-            rect.id,
+            pathOf(rect),
             new Map<string, unknown>([
               ['strokeWeight', 8],
               ['strokeAlign', 'CENTER'],
@@ -138,7 +142,7 @@ describe('exporting an instance’s claims on its layers', () => {
             ])
           ],
           [
-            text.id,
+            pathOf(text),
             new Map<string, unknown>([
               ['lineHeight', null],
               ['letterSpacing', pixelLength(4)]

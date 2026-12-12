@@ -12,6 +12,7 @@ import {
 } from '../node-change/style/lookup'
 import type { ComponentLoops } from './loops'
 import { findWithinBoundary, type TreeShape } from './tree'
+import type { ComponentPropRef } from './types'
 
 /** Archive records indexed by GUID, with children in saved order. */
 export interface SourceIndex {
@@ -117,6 +118,16 @@ export function recordTree({ children }: SourceIndex): TreeShape<NodeChange> {
     childrenOf: (record) => children.get(idOf(record) ?? '') ?? [],
     isInstance: (record) => record.symbolData?.symbolID !== undefined
   }
+}
+
+/** Whether a record is a slot frame: it shows the content a slot property assigns. */
+export function isSlotFrame(record: NodeChange): boolean {
+  const refs = record.componentPropRefs as
+    | (ComponentPropRef & { isDeleted?: boolean })[]
+    | undefined
+  return (refs ?? []).some(
+    (ref) => ref.componentPropNodeField === 'SLOT_CONTENT_ID' && !ref.isDeleted
+  )
 }
 
 /**

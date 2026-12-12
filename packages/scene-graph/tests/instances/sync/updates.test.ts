@@ -2,10 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
-import {
-  copiedComponentLayerId,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+import { instanceLayerId, setLayerOverride } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
@@ -33,7 +30,7 @@ function chipInLargeCard() {
   must(graph.createInstance(chip.id, card.id), 'chip in card')
   const placed = must(graph.createInstance(card.id, page), 'placed card')
   // The placed card sets its own mode, as the editor and the reader record it.
-  setInstanceOverride(placed.instanceOverrides, placed.id, placed.id, 'variableModes')
+  setLayerOverride(graph, placed, 'variableModes')
   graph.updateNode(placed.id, { variableModes: { [collection.id]: large } })
   reconcileVariableBindings(graph)
   const nested = () => must(graph.getChildren(placed.id)[0], 'nested chip')
@@ -85,7 +82,7 @@ test('syncing a component that rebinds a number keeps the value its instance ove
   graph.bindVariable(chip.id, 'opacity', faded.id)
   reconcileVariableBindings(graph)
   const instance = must(graph.createInstance(chip.id, page), 'instance')
-  setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'opacity')
+  setLayerOverride(graph, instance, 'opacity')
   graph.updateNode(instance.id, { opacity: 0.3 })
 
   graph.bindVariable(chip.id, 'opacity', dim.id)
@@ -115,7 +112,7 @@ test('syncing keeps a right-constrained layer at its x as its bound width grows'
   })
   graph.bindVariable(bar.id, 'width', width.id)
   const placed = must(graph.createInstance(box.id, page), 'placed box')
-  setInstanceOverride(placed.instanceOverrides, placed.id, placed.id, 'variableModes')
+  setLayerOverride(graph, placed, 'variableModes')
   graph.updateNode(placed.id, { variableModes: { [collection.id]: large } })
   reconcileVariableBindings(graph)
 
@@ -157,7 +154,7 @@ test('syncing a component keeps a bound number its instance overrides', () => {
   graph.bindVariable(chip.id, 'opacity', faded.id)
   reconcileVariableBindings(graph)
   const instance = must(graph.createInstance(chip.id, page), 'instance')
-  setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'opacity')
+  setLayerOverride(graph, instance, 'opacity')
   graph.updateNode(instance.id, { opacity: 0.3 })
 
   graph.updateNode(chip.id, { width: 60 })
@@ -189,7 +186,7 @@ test.each(['fills', 'strokes'] as const)(
     const literal = [paint({ r: 0.1, g: 0.2, b: 0.3, a: 1 })]
     // The outer instance claims the shape's paints; the shape itself binds nothing.
     graph.updateNode(nested().id, { [list]: literal, boundVariables: {} })
-    setInstanceOverride(placed.instanceOverrides, placed.id, nested().id, list, literal)
+    setLayerOverride(graph, nested(), list, literal)
 
     graph.syncInstance(placed.id)
 
@@ -222,8 +219,7 @@ test('syncing places copies by their constraints, exactly, and keeps them turned
   })
   const resized = (width: number, height: number) => {
     const instance = must(graph.createInstance(box.id, page), 'instance')
-    for (const field of ['width', 'height'])
-      setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, field)
+    for (const field of ['width', 'height']) setLayerOverride(graph, instance, field)
     graph.updateNode(instance.id, { width, height })
     return instance
   }
@@ -258,8 +254,7 @@ test('a boolean in a resized instance keeps its box when its constraints keep it
   graph.createNode('RECTANGLE', boolean.id, { width: 60, height: 60 })
   graph.createNode('RECTANGLE', boolean.id, { x: 30, width: 30, height: 60 })
   const instance = must(graph.createInstance(card.id, page), 'instance')
-  for (const field of ['width', 'height'])
-    setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, field)
+  for (const field of ['width', 'height']) setLayerOverride(graph, instance, field)
   graph.updateNode(instance.id, { width: 400, height: 300 })
 
   graph.updateNode(card.id, { opacity: 0.9 })
@@ -269,10 +264,7 @@ test('a boolean in a resized instance keeps its box when its constraints keep it
   expect([copy.x, copy.y, copy.width, copy.height]).toEqual([40, 40, 30, 60])
 })
 
-/**
- * An instance whose copy of the component's label has the link a file records, with the label
- * then replaced by a namesake showing `text`, before the instances sync.
- */
+/** An instance whose label copy overrides its text, with the label then replaced by a namesake. */
 function replacedLabel(text: string) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
@@ -281,32 +273,26 @@ function replacedLabel(text: string) {
   const instance = graph.createInstance(component.id, page)
   const copy = instance ? graph.getChildren(instance.id)[0] : undefined
   if (!instance || !copy) throw new Error('Expected the instance and its copy')
-  setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'sourceComponentId', old.id)
+  graph.updateNode(copy.id, { text: 'Edited' })
+  setLayerOverride(graph, copy, 'text')
   const label = graph.createNode('TEXT', component.id, { name: 'Label', text })
   graph.deleteNode(old.id)
   return { graph, component, instance, copy, label }
 }
 
+// Copies are matched to their layers by id, never by name: a namesake that replaces a layer is
+// another layer, as in Figma, so the copy of the old one goes with what it overrode.
 describe('instance sync', () => {
-  test('links a copy to the namesake that replaces its layer, over the link a file recorded', () => {
-    const { graph, component, instance, label } = replacedLabel('New')
+  test('gives a namesake that replaces a layer a copy of its own', () => {
+    const { graph, component, instance, copy, label } = replacedLabel('New')
+    const oldId = copy.id
 
     graph.syncInstances(component.id)
 
     const [synced] = graph.getChildren(instance.id)
+    expect(synced?.id).toBe(instanceLayerId(instance.id, [label.id]))
     expect(synced?.text).toBe('New')
-    expect(copiedComponentLayerId(instance.instanceOverrides, instance.id, synced)).toBe(label.id)
-  })
-
-  test('announces the copy and the instance it relinks, as collaboration follows updates', () => {
-    // The namesake looks the same, so only the link changes.
-    const { graph, component, instance, copy } = replacedLabel('Old')
-    const updated = new Set<string>()
-    graph.onNodeEvents({ updated: (id) => updated.add(id) })
-
-    graph.syncInstances(component.id)
-
-    expect(updated).toContain(copy.id)
-    expect(updated).toContain(instance.id)
+    expect(graph.getNode(oldId)).toBeUndefined()
+    expect(instance.instanceOverrides.layers.size).toBe(0)
   })
 })

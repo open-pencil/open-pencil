@@ -15,7 +15,6 @@ import {
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
-import { repairDoubledCopies } from '@open-pencil/scene-graph/instances'
 import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -327,10 +326,8 @@ async function loadComponentUsePages(
   let loaded = false
   for (const pageGuid of await archive.componentPages(components)) {
     const pageId = archived.byGuid.get(pageGuid)
-    if (!pageId || !isReaderPagePending(graph, pageId) || !populateFigPage(graph, pageId)) continue
-    loaded = true
-    // As opening the page does: an instance holding a layer's copy twice cannot be written.
-    graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))
+    if (pageId && isReaderPagePending(graph, pageId))
+      loaded = populateFigPage(graph, pageId) || loaded
   }
   return loaded
 }

@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { hasInstanceOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  getLayerOverride,
+  hasInstanceOverride,
+  instanceLayerId,
+  isInstanceLayerId,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { observeWrites } from '../helpers/observe'
 
@@ -10,7 +17,7 @@ function cardInstance() {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   const tag = graph.createNode('COMPONENT', pageId, { name: 'Tag' })
-  graph.createNode('TEXT', tag.id, { name: 'Label', text: 'Tag' })
+  const tagLabel = graph.createNode('TEXT', tag.id, { name: 'Label', text: 'Tag' })
   const card = graph.createNode('COMPONENT', pageId, { name: 'Card' })
   const nested = graph.createInstance(tag.id, card.id)
   if (!nested) throw new Error('No nested tag')
@@ -21,43 +28,58 @@ function cardInstance() {
   if (!instance) throw new Error('No instance')
   const [tagCopy] = graph.getChildren(instance.id)
   const [label] = graph.getChildren(tagCopy.id)
-  return { graph, pageId, instance, tagCopy, label }
+  return { graph, pageId, instance, tagCopy, label, tagLabel }
 }
 
 describe('detaching an instance', () => {
   test('gives a nested instance its component’s overrides under its own layers', () => {
-    const { graph, instance, tagCopy, label } = cardInstance()
+    const { graph, instance, tagCopy, label, tagLabel } = cardInstance()
 
     graph.detachInstance(instance.id)
 
+    // The nested instance stands on its own now, and its copies are named after it.
+    expect(isInstanceLayerId(tagCopy.id)).toBe(false)
+    expect(label.id).toBe(instanceLayerId(tagCopy.id, [tagLabel.id]))
     expect(hasInstanceOverride(graph, label.id, 'text')).toBe(true)
-    expect([...tagCopy.instanceOverrides.descendants.keys()]).toEqual([label.id])
+    expect([...tagCopy.instanceOverrides.layers.keys()]).toEqual([tagLabel.id])
     expect(label.text).toBe('Práctica guiada')
   })
 
   test('keeps what was changed on a nested layer before detaching', () => {
-    const { graph, instance, tagCopy, label } = cardInstance()
+    const { graph, instance, tagCopy, label, tagLabel } = cardInstance()
     graph.updateNode(label.id, { text: 'Práctica libre', fontSize: 18 })
     recordInstanceOverride(graph, label.id, ['text', 'fontSize'])
 
     graph.detachInstance(instance.id)
 
-    const fields = tagCopy.instanceOverrides.descendants.get(label.id)
+    const fields = tagCopy.instanceOverrides.layers.get(tagLabel.id)
     expect([...(fields?.keys() ?? [])].sort()).toEqual(['fontSize', 'text'])
+    expect(label.text).toBe('Práctica libre')
+    graph.syncInstances(tagCopy.componentId ?? '')
     expect(label.text).toBe('Práctica libre')
   })
 
   test('leaves a swapped nested instance showing its new component, with no swap of its own', () => {
     const { graph, pageId, instance, tagCopy } = cardInstance()
     const badge = graph.createNode('COMPONENT', pageId, { name: 'Badge' })
-    graph.createNode('TEXT', badge.id, { name: 'Label', text: 'Badge' })
+    const badgeLabel = graph.createNode('TEXT', badge.id, { name: 'Label', text: 'Badge' })
     graph.swapInstanceComponent(tagCopy.id, badge.id)
 
     graph.detachInstance(instance.id)
 
-    expect(graph.getNode(tagCopy.id)?.componentId).toBe(badge.id)
+    expect(getNodeOrThrow(graph, tagCopy.id).componentId).toBe(badge.id)
     expect(tagCopy.instanceOverrides.self.has('componentId')).toBe(false)
-    expect(tagCopy.instanceOverrides.self.has('sourceComponentId')).toBe(false)
+    expect(graph.getChildren(tagCopy.id).map((layer) => layer.id)).toEqual([
+      instanceLayerId(tagCopy.id, [badgeLabel.id])
+    ])
+  })
+
+  test('detaching a nested copy detaches the instances it sits in first', () => {
+    const { graph, instance, tagCopy } = cardInstance()
+    const detached = graph.detachInstance(tagCopy.id)
+    expect(detached?.type).toBe('FRAME')
+    expect(graph.getNode(instance.id)?.type).toBe('FRAME')
+    expect(getLayerOverride(graph, instance, 'componentId')).toBeUndefined()
   })
 
   test('reports the instance before rewriting it, and putting it back indexes it again', () => {

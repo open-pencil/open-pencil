@@ -43,7 +43,9 @@ import {
   createInterpreterIndex,
   findStaticSegment,
   idOf,
+  isSlotFrame,
   recordMatches,
+  recordTree,
   resolvesInSourceComponent,
   terminalComponent,
   type InterpreterIndex
@@ -204,21 +206,40 @@ function interpretRoot(
     layers: readonly StructuralLayer[]
   ): Map<string, StructuralLayer[]> => {
     const routed = new Map<string, StructuralLayer[]>()
+    const route = (childId: string, layer: StructuralLayer) => {
+      const bucket = routed.get(childId)
+      if (bucket) bucket.push(layer)
+      else routed.set(childId, [layer])
+    }
     for (const layer of layers) {
       const [segment] = layer.path
       const { count, topChild } = findStaticSegment(index, id, segment)
       if (!topChild?.guid) {
-        unresolvedStructural(layer, new SegmentError(count, segment))
+        // A layer of slot content is found once the slot frame holding it knows its content.
+        const slots = count === 0 ? slotFramesBelow(id) : []
+        for (const childId of slots) route(childId, { ...layer, throughSlot: true })
+        if (slots.length === 0 && !layer.throughSlot)
+          unresolvedStructural(layer, new SegmentError(count, segment))
         continue
       }
-      const childId = guidToString(topChild.guid)
       const direct = recordMatches(topChild, segment)
-      const next = { ...layer, path: direct ? layer.path.slice(1) : layer.path }
-      const bucket = routed.get(childId)
-      if (bucket) bucket.push(next)
-      else routed.set(childId, [next])
+      route(guidToString(topChild.guid), {
+        ...layer,
+        path: direct ? layer.path.slice(1) : layer.path,
+        throughSlot: false
+      })
     }
     return routed
+  }
+
+  /** The direct children of `id` that are, or hold outside any instance, a slot frame. */
+  const slotFramesBelow = (id: string): string[] => {
+    const shape = recordTree(index)
+    const holdsSlot = (record: NodeChange): boolean =>
+      isSlotFrame(record) || (!shape.isInstance(record) && shape.childrenOf(record).some(holdsSlot))
+    return (children.get(id) ?? []).flatMap((child) =>
+      child.guid && holdsSlot(child) ? [guidToString(child.guid)] : []
+    )
   }
 
   /** Bind the record's fields from the enclosing component scope, recording provenance. */
