@@ -8,13 +8,16 @@ import {
   withPluginData
 } from '@open-pencil/scene-graph/plugin-data'
 
+import { ensureLibraryAssetKeys } from './asset-keys'
+import { createLibraryRevision } from './revision'
 import { storedLibraryRevisionSchema } from './schema'
 import {
   deserializeLibraryRevision,
   encodeStoredLibraryValue,
   serializeLibraryRevision
 } from './serialization'
-import type { ComponentLibraryRevision } from './types'
+import { readSourceLibraryPublication, writeSourceLibraryPublication } from './source-publication'
+import type { ComponentLibraryRevision, PublishLibraryInput } from './types'
 import { LibraryRevisionIntegrityError, validateLibraryRevision } from './validation'
 
 const { publishedLibraryRevision } = OPEN_PENCIL_PLUGIN_DATA
@@ -73,5 +76,44 @@ export async function readPublishedLibraryRevision(
     graph: { ...parsed.output.graph, images }
   })
   await validateLibraryRevision(revision)
+  return revision
+}
+
+/**
+ * Records `revision` as what the document publishes: the version itself and the publication the
+ * next one follows.
+ */
+export function keepLibraryPublication(
+  graph: SceneGraph,
+  revision: ComponentLibraryRevision
+): void {
+  writePublishedLibraryRevision(graph, revision)
+  writeSourceLibraryPublication(graph, {
+    libraryId: revision.manifest.libraryId,
+    revisionId: revision.manifest.revisionId,
+    name: revision.manifest.name
+  })
+}
+
+/** A publication of a whole document into itself (`publishLibraryInDocument`). */
+export type DocumentPublicationInput = Omit<
+  PublishLibraryInput,
+  'graph' | 'previousRevisionId' | 'keepLayerIdentities'
+>
+
+/**
+ * Publishes the document as a library into itself, as a library file publishes: every component,
+ * style, and collection it can publish, unless `assetIds` picks some, following the version it
+ * last published of the same library. A component without an asset key takes one from its name.
+ */
+export async function publishLibraryInDocument(
+  graph: SceneGraph,
+  input: DocumentPublicationInput
+): Promise<ComponentLibraryRevision> {
+  ensureLibraryAssetKeys(graph, input.assetIds)
+  const kept = readSourceLibraryPublication(graph)
+  const previousRevisionId = kept?.libraryId === input.libraryId ? kept.revisionId : null
+  const revision = await createLibraryRevision({ ...input, graph, previousRevisionId })
+  keepLibraryPublication(graph, revision)
   return revision
 }

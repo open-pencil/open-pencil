@@ -3,11 +3,11 @@ import {
   createSelectiveLibraryRevision,
   discoverPublishableLibraryChanges,
   ensureLibraryAssetKeys,
+  keepLibraryPublication,
   librarySummary,
   publishableLibraryAssets,
   readPublishedLibraryRevision,
   readSourceLibraryPublication,
-  writePublishedLibraryRevision,
   writeSourceLibraryPublication,
   type ComponentLibraryRevision,
   type LibraryAssetChange,
@@ -148,12 +148,7 @@ export async function publishDocumentLibrary(
   const revision = target
     ? await target.publishRevision(publication)
     : await createLibraryRevision(publication)
-  writePublishedLibraryRevision(editor.graph, revision)
-  writeSourceLibraryPublication(editor.graph, {
-    libraryId: revision.manifest.libraryId,
-    revisionId: revision.manifest.revisionId,
-    name: revision.manifest.name
-  })
+  keepLibraryPublication(editor.graph, revision)
   editor.markDocumentChanged()
   // A document with nowhere to write keeps the version until the person saves it somewhere.
   if (!editor.hasWritableSource() || !(await editor.saveFigFile())) return revision
