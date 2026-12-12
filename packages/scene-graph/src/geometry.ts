@@ -151,6 +151,10 @@ function includeRect(bounds: BoundsAccumulator, rect: Rect): void {
   includePoint(bounds, rect.x + rect.width, rect.y + rect.height)
 }
 
+export function rectToVisualBounds(rect: Rect): VisualBounds {
+  return { minX: rect.x, minY: rect.y, maxX: rect.x + rect.width, maxY: rect.y + rect.height }
+}
+
 /** `bounds` as a rect at its top-left corner. */
 export function visualBoundsToRect(bounds: VisualBounds): Rect {
   return {
