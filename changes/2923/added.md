@@ -1,0 +1,1 @@
+- Export a frame and its timeline as a Lottie animation.
