@@ -379,7 +379,7 @@ export function createYjsGraphSync({
     }
   }
 
-  /** Applies the room's changes; returns whether they brought layers in the shape older rooms shared. */
+  /** Applies the room's changes; true when they brought layers in an older room's shape. */
   function applyYjsToGraph(events: Y.YEvent<Y.Map<unknown>>[]): boolean {
     const editor = getEditor()
     const ydoc = getYdoc()
@@ -395,8 +395,7 @@ export function createYjsGraphSync({
         }
         continue
       }
-      // The path from the nodes map starts with the layer's id, whether its own field changed
-      // or an entry of its nested parents map did.
+      // The path from the nodes map starts with the layer's id, for its fields or its parents map.
       const [nodeId] = event.path
       if (typeof nodeId === 'string') changed.add(nodeId)
     }
@@ -417,9 +416,8 @@ export function createYjsGraphSync({
 
   /**
    * Applies a layer's own fields; `applySharedTree` places it in the tree afterwards. A new layer
-   * on a page this peer has not loaded from its file yet waits for that page, so the file's copy
-   * of it is never built beside it. The room's tree still places it, so it joins where concurrent
-   * moves and deletions leave it.
+   * on a page not loaded from its file yet waits for it, so the file's copy is never built beside
+   * it; the room's tree still places it where concurrent moves and deletions leave it.
    */
   function applyYnodeToGraph(
     graph: SceneGraph,
