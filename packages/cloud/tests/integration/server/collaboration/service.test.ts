@@ -4,6 +4,8 @@ import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import { createCollaborationTicketService, createDocumentSharingService } from '#cloud/server'
 import { decodeJwt } from 'jose'
 
+import { TREE_FORMAT } from '@open-pencil/collab'
+
 const authSecret = 'collaboration-test-secret-at-least-32-characters'
 
 async function seed() {
@@ -85,6 +87,52 @@ describe('collaboration tickets', () => {
         context.documentId
       )
       expect(writing.permission).toBe('edit')
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('lets editors of an older format, or that do not say, only view a room a newer one joined', async () => {
+    const context = await seed()
+    try {
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const viewer = { userId: 'viewer', name: 'Viewer', email: 'viewer@example.com' }
+      const permission = async (actor: typeof owner, treeFormat?: number) =>
+        (await context.tickets.issueUserTicket(actor, context.documentId, { treeFormat }))
+          .permission
+      const older = TREE_FORMAT - 1
+      // A room no editor that says its format joined takes any build.
+      expect(await permission(owner)).toBe('edit')
+      // A viewer converts nothing, so its format is not the room's.
+      expect(await permission(viewer, TREE_FORMAT)).toBe('view')
+      expect(await permission(owner)).toBe('edit')
+      expect(await permission(owner, older)).toBe('edit')
+      expect(await permission(owner)).toBe('view')
+      expect(await permission(owner, older - 1)).toBe('view')
+      expect(await permission(owner, older)).toBe('edit')
+      expect(await permission(owner, TREE_FORMAT)).toBe('edit')
+      expect(await permission(owner, older)).toBe('view')
+      // No released build records a format newer than the server's, so it neither edits nor
+      // leaves the room to it.
+      expect(await permission(owner, TREE_FORMAT + 1000)).toBe('view')
+      expect(await permission(owner, TREE_FORMAT)).toBe('edit')
+
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'edit'
+      })
+      const guest = async (treeFormat?: number) =>
+        await context.tickets.issueShareTicket(link.share.id, {
+          secret: link.secret,
+          guestId: 'stable-guest-identity',
+          treeFormat
+        })
+      expect((await guest()).permission).toBe('view')
+      expect((await guest(older)).permission).toBe('view')
+      expect((await guest(TREE_FORMAT + 1)).permission).toBe('view')
+      const current = await guest(TREE_FORMAT)
+      expect(current.permission).toBe('edit')
+      // The relay holds the room's editors to the format the token names.
+      expect(decodeJwt(current.token).treeFormat).toBe(TREE_FORMAT)
     } finally {
       await context.runtime.close()
     }

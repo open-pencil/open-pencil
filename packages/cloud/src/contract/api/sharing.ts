@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract'
 import * as v from 'valibot'
 
-import { collaborationTicketSchema } from '../collaboration'
+import { collaborationTicketRequestSchema, collaborationTicketSchema } from '../collaboration'
 import { documentDownloadSchema, documentImageLinkSchema } from '../documents'
 import { fileDocumentReportResponseSchema, fileDocumentReportSchema } from '../reports'
 import {
@@ -99,7 +99,12 @@ export const sharingContract = {
     .output(v.object({ accepted: acceptedInvitationSchema })),
   collaborationTicket: route
     .meta(at('POST', '/documents/{documentId}/collaboration-ticket'))
-    .input(v.object({ params: documentParamsSchema }))
+    .input(
+      v.object({
+        params: documentParamsSchema,
+        body: v.optional(collaborationTicketRequestSchema)
+      })
+    )
     .output(ticketResultSchema)
 }
 
@@ -136,7 +141,15 @@ export const publicSharingContract = {
     .output(v.object({ images: v.array(documentImageLinkSchema) })),
   collaborationTicket: route
     .meta(at('POST', '/shares/{shareId}/collaboration-ticket'))
-    .input(v.object({ params: shareParamsSchema, body: resolveDocumentShareSchema }))
+    .input(
+      v.object({
+        params: shareParamsSchema,
+        body: v.object({
+          ...resolveDocumentShareSchema.entries,
+          ...collaborationTicketRequestSchema.entries
+        })
+      })
+    )
     .output(ticketResultSchema),
   fileReport: route
     .meta(at('POST', '/shares/{shareId}/reports', { successStatus: 201 }))
