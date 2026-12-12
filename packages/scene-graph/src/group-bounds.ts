@@ -2,10 +2,16 @@ import { compact, isEqual, uniq } from 'es-toolkit'
 
 import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
 import { copyGeometryPaths } from './copy'
+import {
+  computeBounds,
+  strokeOverflow,
+  transformedRectBounds,
+  visualBoundsToRect
+} from './geometry'
 import type { SceneGraph } from './graph'
 import { isEmptyBoolean } from './layout/flow'
 import { isVisibleMask, maskRuns } from './masks'
-import Matrix from './matrix'
+import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect, Vector } from './primitives'
 import type { SceneNode } from './types'
@@ -270,6 +276,113 @@ export function fitEnclosingGroups(
     else fitGroup(graph, group, children, fit, options)
   }
   return fit.before.size === 0 && fit.removed.length === 0 ? null : fit
+}
+
+/** Where a boolean's operand was when a resize began, and where the resize puts it. */
+export interface OperandPlacement {
+  start: SceneNode
+  placed: SceneNode
+}
+
+function keptShape({ start, placed }: OperandPlacement): boolean {
+  return (
+    unchanged(placed.width, start.width) &&
+    unchanged(placed.height, start.height) &&
+    placed.flipX === start.flipX &&
+    placed.flipY === start.flipY
+  )
+}
+
+/** Files save boxes with float rounding, a few thousandths of a pixel off their operands. */
+const SAVED_BOX_SLACK = 0.01
+
+export type StartLayerReader = (id: string) => SceneNode | undefined
+
+function strokeReach(shape: SceneNode): number {
+  return strokeOverflow(shape.strokes, shape.strokeCap, shape.vectorNetwork, shape)
+}
+
+function widestStrokeReach(layer: SceneNode): number {
+  return Math.max(strokeReach(layer), strokeReach({ ...layer, independentStrokeWeights: false }))
+}
+
+/**
+ * The boxes a layer draws into, in the boolean's space: a layer holding others draws them, wherever
+ * they reach, and a leaf its box grown by its stroke before it turns with the layer.
+ */
+function drawnBoxes(layer: SceneNode, toBoolean: Mat3, startOf: StartLayerReader): Rect[] {
+  const matrix = Matrix.multiply(toBoolean, getNodeLocalMatrix(layer))
+  const layers = layer.childIds.flatMap((id) => startOf(id) ?? []).filter((child) => child.visible)
+  if (layers.length > 0) {
+    return layers.flatMap((child) => drawnBoxes(child, matrix, startOf))
+  }
+  const reach = widestStrokeReach(layer)
+  const grown = {
+    x: -reach,
+    y: -reach,
+    width: layer.width + 2 * reach,
+    height: layer.height + 2 * reach
+  }
+  return [visualBoundsToRect(transformedRectBounds(matrix, grown))]
+}
+
+/**
+ * Whether the boolean's box, in its own space, lies within the boxes its operands draw into, as
+ * every result's box does; one that does not was saved for operands placed elsewhere.
+ */
+function boxFitsOperands(
+  boolean: Rect,
+  operands: readonly SceneNode[],
+  startOf: StartLayerReader
+): boolean {
+  const union = computeBounds(
+    operands.flatMap((operand) => drawnBoxes(operand, Matrix.identity(), startOf))
+  )
+  return (
+    union.x <= SAVED_BOX_SLACK &&
+    union.y <= SAVED_BOX_SLACK &&
+    union.x + union.width >= boolean.width - SAVED_BOX_SLACK &&
+    union.y + union.height >= boolean.height - SAVED_BOX_SLACK
+  )
+}
+
+/**
+ * A boolean's box moved with its operands when every one it shows moved by the same offset and
+ * kept its shape, since its result moved with them; null otherwise, to fit the operands. A box
+ * that does not fit its operands at the start is stale, and moving it would keep it so.
+ */
+export function movedBooleanBox(
+  boolean: Rect,
+  operands: readonly OperandPlacement[],
+  startOf: StartLayerReader
+): Rect | null {
+  const shown = operands.filter(({ start }) => start.visible)
+  if (
+    !shown.every(keptShape) ||
+    !boxFitsOperands(
+      boolean,
+      shown.map(({ start }) => start),
+      startOf
+    )
+  ) {
+    return null
+  }
+  const offsets: Vector[] = shown.map(({ start, placed }) => ({
+    x: placed.x - start.x,
+    y: placed.y - start.y
+  }))
+  const first = offsets.at(0)
+  if (!first) {
+    return null
+  }
+  const movedTogether = offsets.every(
+    (offset) => unchanged(offset.x, first.x) && unchanged(offset.y, first.y)
+  )
+  if (!movedTogether) {
+    return null
+  }
+  const { x, y, width, height } = boolean
+  return { x: x + first.x, y: y + first.y, width, height }
 }
 
 const PLACEMENT_FIELDS = ['x', 'y', 'width', 'height'] as const

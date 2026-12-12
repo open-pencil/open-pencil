@@ -12,7 +12,12 @@ import {
   scaleGeometryPaths
 } from './copy'
 import { computeAccurateBounds } from './cubic'
-import { groupFitChanges, placementChanged } from './group-bounds'
+import {
+  groupFitChanges,
+  movedBooleanBox,
+  placementChanged,
+  type OperandPlacement
+} from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
@@ -505,8 +510,19 @@ function fitPlannedGroup(plan: ResizePlan, groupId: string) {
   if (!moved) return
   const reader = { rootId: plan.graph.rootId, getNode: (id: string) => plannedOf(plan, id) }
   const children = group.childIds.flatMap((id) => reader.getNode(id) ?? [])
-  const fit = groupFitChanges(reader, group, children)
+  const fit = groupFitChanges(reader, group, children, {
+    booleanBounds: (boolean) =>
+      movedBooleanBox(boolean, operandPlacements(plan, boolean), (id) => startOf(plan, id))
+  })
   for (const [id, changes] of fit ?? []) mergeChanges(plan, id, changes)
+}
+
+function operandPlacements(plan: ResizePlan, boolean: SceneNode): OperandPlacement[] {
+  return boolean.childIds.flatMap((id) => {
+    const start = startOf(plan, id)
+    const placed = plannedOf(plan, id)
+    return start && placed ? [{ start, placed }] : []
+  })
 }
 
 /**
