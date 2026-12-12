@@ -271,11 +271,11 @@ export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>
     sizeAutoResizingText(graph, id)
     if (graph.pageOf(id) === null) outsidePages = true
   }
-  // Only the new layers and the auto layouts around them move: laying out their whole page took
-  // up to 140 ms per agent edit on a page of large designs.
+  // Only the new layers and the auto layouts around them move, each laid out once; an imported
+  // instance keeps the layout its file saved, as the page's own layout leaves it.
   const layout = () => {
     if (outsidePages) computeAllLayouts(graph)
-    else for (const id of roots) computeLayoutsAround(graph, id)
+    else graph.withLayoutMutations(() => layOutScopesOnce(graph, roots))
   }
   layout()
   // Layout gives wrapping text its width, which its height follows.

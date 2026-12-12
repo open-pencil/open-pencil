@@ -130,7 +130,7 @@ function withoutCoveredLayers(
   const changed = new Set(changes.map((change) => change.nodeId))
   return changes.filter(({ nodeId }) => {
     const node = graph.getNode(nodeId)
-    if (!node || index.getChunksDependingOnNode(nodeId).length > 0) return true
+    if (!node || index.hasChunksDependingOnNode(nodeId)) return true
     const seen = new Set<string>()
     for (let id = node.parentId; id && !seen.has(id); id = graph.getNode(id)?.parentId ?? null) {
       if (changed.has(id)) return false

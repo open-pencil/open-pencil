@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { layoutAuthoredNodes, setTextMeasurer } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+
+import { layoutAuthoredNodes, setTextMeasurer } from '#core/layout'
 
 afterEach(() => setTextMeasurer(null))
 
@@ -28,6 +29,33 @@ describe('laying out authored content', () => {
     expect(graph.getNode(first.id)?.x).toBe(0)
     expect(graph.getNode(added.id)?.x).toBe(50)
     expect(graph.getNode(untouched.id)?.x).toBe(77)
+  })
+
+  test('a layer added inside an imported instance leaves the instance as its file saved it', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const fig = (id: string) => ({ ...page.source, format: 'fig' as const, id })
+    const instance = graph.createNode('INSTANCE', page.id, {
+      width: 300,
+      height: 40,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'FIXED',
+      source: fig('1:1')
+    })
+    // Where the file saved it, not where laying out the instance would put it.
+    const icon = graph.createNode('RECTANGLE', instance.id, {
+      x: 100,
+      width: 16,
+      height: 16,
+      source: fig('1:2')
+    })
+    const added = graph.createNode('FRAME', instance.id, { x: 200, width: 40, height: 40 })
+
+    layoutAuthoredNodes(graph, [added.id])
+
+    expect(graph.getNode(icon.id)?.x).toBe(100)
+    expect(graph.getNode(added.id)?.x).toBe(200)
   })
 
   test('text that resizes to its content is measured outside auto layout too', () => {
