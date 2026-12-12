@@ -3,6 +3,7 @@ import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from '
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { autoLayoutSizingField } from '@open-pencil/scene-graph/layout'
 
 import { DESIGN_JSX_SUPPORTED_PROPERTIES, designJSXProp } from '../definitions'
 import { explicitSize, propsToOverrides } from '../overrides'
@@ -122,26 +123,18 @@ function authoredSizeOverrides(
 ): void {
   const size = explicitSize(props)
   const sides = [
-    ['w', size.width, 'relativeWidth'],
-    ['h', size.height, 'relativeHeight']
+    ['w', size.width, 'relativeWidth', 'HORIZONTAL'],
+    ['h', size.height, 'relativeHeight', 'VERTICAL']
   ] as const
-  const authored = sides.map(([name, pixels, share]) => {
-    const mode = authoredSizing(designJSXProp(props, name), pixels)
-    if (mode) overrides[share] = null
-    return mode
-  })
   // Instances inherit their container layout, but explicitly authored dimensions
   // must also replace the inherited sizing mode on that axis.
   const layout = overrides.layoutMode ?? component.layoutMode
-  if (layout === 'NONE') return
-  const fields =
-    layout === 'HORIZONTAL'
-      ? (['primaryAxisSizing', 'counterAxisSizing'] as const)
-      : (['counterAxisSizing', 'primaryAxisSizing'] as const)
-  fields.forEach((field, index) => {
-    const mode = authored[index]
-    if (mode) overrides[field] = mode
-  })
+  for (const [name, pixels, share, axis] of sides) {
+    const mode = authoredSizing(designJSXProp(props, name), pixels)
+    if (!mode) continue
+    overrides[share] = null
+    if (layout !== 'NONE') overrides[autoLayoutSizingField(layout, axis)] = mode
+  }
 }
 
 /** The error for an `<Instance>` whose component no name, ID, or ref finds. */

@@ -45,7 +45,7 @@ function ownSizingField(
   axis: LayoutSizingAxis
 ): 'primaryAxisSizing' | 'counterAxisSizing' | undefined {
   if (node.layoutMode === 'NONE') return undefined
-  return axis === primaryAxis(node.layoutMode) ? 'primaryAxisSizing' : 'counterAxisSizing'
+  return autoLayoutSizingField(node.layoutMode, axis)
 }
 
 function textHugs(autoResize: TextAutoResize, axis: LayoutSizingAxis): boolean {
@@ -182,6 +182,14 @@ export function fillSizingFields(
 ): Partial<Pick<SceneNode, 'layoutGrow' | 'layoutAlignSelf'>> {
   if (parentLayout === 'NONE') return { layoutGrow: 1, layoutAlignSelf: 'STRETCH' }
   return axis === primaryAxis(parentLayout) ? { layoutGrow: 1 } : { layoutAlignSelf: 'STRETCH' }
+}
+
+/** The field that holds an auto-layout frame's own hug or fixed sizing along one screen axis. */
+export function autoLayoutSizingField(
+  direction: AutoLayoutMode,
+  axis: LayoutSizingAxis
+): 'primaryAxisSizing' | 'counterAxisSizing' {
+  return axis === primaryAxis(direction) ? 'primaryAxisSizing' : 'counterAxisSizing'
 }
 
 /** An auto-layout frame's own sizing when it hugs or fixes its width and height. */

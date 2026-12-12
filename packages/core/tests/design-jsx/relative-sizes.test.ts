@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { syncInstances } from '@open-pencil/scene-graph/instances'
+import { layoutSizing, type LayoutSizingAxis } from '@open-pencil/scene-graph/layout'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { renderJSX } from '#core/design-jsx'
@@ -142,6 +143,19 @@ describe('an instance with a relative size', () => {
       null,
       'HUG'
     ])
+  })
+
+  it('hug on a grid instance changes the side it was written on', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Cells" grid columns="20px" rows="20px" w={100} h={60}>
+          <Rectangle w={20} h={20} />
+        </Component>
+        <Instance name="Hugging" of="Cells" w="hug" />
+      </Frame>`)
+    const hugging = named('Hugging')
+    const sizing = (axis: LayoutSizingAxis) => layoutSizing(graph, hugging, axis)
+    expect([sizing('HORIZONTAL'), sizing('VERTICAL')]).toEqual(['HUG', 'FIXED'])
   })
 
   it('places what is inside along a side that starts at no size', async () => {
