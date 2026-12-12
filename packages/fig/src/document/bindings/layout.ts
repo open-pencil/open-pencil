@@ -37,7 +37,6 @@ function addSizeField(fields: SizeFieldsById, id: string, field: SizeField) {
 }
 
 interface SizeBindings {
-  resolved: BoundSizes
   leftToConstraints: SizeFieldsById
 }
 
@@ -60,6 +59,12 @@ function depthOf(graph: SceneGraph, node: SceneNode): number {
   return depth
 }
 
+/**
+ * The sides each layer keeps through its parent's resize: all of a size Figma saved, and the sides
+ * a binding sets at the size they had. Figma places a layer by its parent's constraints at its old
+ * size, then its own binding resizes it from its top-left, the side a locked ratio follows included
+ * (Figma desktop 126).
+ */
 function keptSizes(
   graph: SceneGraph,
   originals: ReadonlyMap<string, Pick<SceneNode, 'width' | 'height'>>,
@@ -69,14 +74,11 @@ function keptSizes(
   const kept: BoundSizes = new Map()
   for (const [id, original] of originals) {
     const bound = graph.getNode(id)?.boundVariables ?? {}
-    const resolved = sizeBindings.resolved.get(id)
     const leftToConstraints = sizeBindings.leftToConstraints.get(id)
     const keptFields = savedSizes.has(id)
       ? SIZE_FIELD_NAMES
       : SIZE_FIELD_NAMES.filter((field) => field in bound && !leftToConstraints?.has(field))
-    const size = Object.fromEntries(
-      keptFields.map((field) => [field, resolved?.[field] ?? original[field]])
-    )
+    const size = Object.fromEntries(keptFields.map((field) => [field, original[field]]))
     if (!isEmptyObject(size)) {
       kept.set(id, size)
     }
@@ -141,7 +143,7 @@ export function applyDocumentLayoutBindings(
 ): void {
   const sizesOverridden = sizesOverriddenBy(materialized)
   const bindings: LayoutBinding[] = []
-  const sizeBindings: SizeBindings = { resolved: new Map(), leftToConstraints: new Map() }
+  const sizeBindings: SizeBindings = { leftToConstraints: new Map() }
   for (const node of materialized) {
     const scales = {
       ...numericVariableBindingScales(
@@ -175,7 +177,6 @@ export function applyDocumentLayoutBindings(
           updates,
           sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
         )
-        sizeBindings.resolved.set(node.id, { ...sizeBindings.resolved.get(node.id), ...updates })
       }
       bindings.push({ node, field, updates })
     }

@@ -1,5 +1,6 @@
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 
 /**
  * Which of FigJam's selection toolbars a selection gets: one per kind of layer, a text toolbar for
@@ -40,7 +41,7 @@ const KIND_BY_TYPE: Partial<Record<NodeType, FigJamToolbarKind>> = {
 
 /** Whether a layer shows an image, which FigJam's colour menu leaves alone. */
 export function showsImage(node: Pick<SceneNode, 'fills'>): boolean {
-  return node.fills.some((fill) => fill.type === 'IMAGE' && fill.visible && fill.opacity > 0)
+  return node.fills.some((fill) => fill.type === 'IMAGE' && isVisibleNonZeroPaint(fill))
 }
 
 /**

@@ -13,6 +13,12 @@ function actions(overrides: Partial<FontSettingsActions> = {}): FontSettingsActi
     async downloadedFontCacheSummary() {
       return { count: 2, byteLength: 1_572_864, updatedAt: 1_700_000_000_000 }
     },
+    async downloadedFontsKept() {
+      return false
+    },
+    async keepDownloadedFonts() {
+      return true
+    },
     localFontAccessState() {
       return accessState
     },
@@ -112,5 +118,56 @@ describe('useFontSettings', () => {
 
     expect(settings.status.value).toBe('Local font access was not granted.')
     expect(settings.busyAction.value).toBeNull()
+  })
+
+  test('asks the browser to keep downloaded fonts only when told to', async () => {
+    let asked = 0
+    const settings = useFontSettings(
+      actions({
+        async keepDownloadedFonts() {
+          asked++
+          return true
+        }
+      })
+    )
+
+    await settings.refreshSummary()
+    expect(settings.fontsKept.value).toBe(false)
+    expect(asked).toBe(0)
+
+    await settings.keepFonts()
+    expect(asked).toBe(1)
+    expect(settings.fontsKept.value).toBe(true)
+    expect(settings.busyAction.value).toBeNull()
+  })
+
+  test('says so when the browser will not keep downloaded fonts', async () => {
+    const settings = useFontSettings(
+      actions({
+        async keepDownloadedFonts() {
+          return false
+        }
+      })
+    )
+
+    await settings.keepFonts()
+
+    expect(settings.fontsKept.value).toBe(false)
+    expect(settings.status.value).not.toBe('')
+    expect(settings.busyAction.value).toBeNull()
+  })
+
+  test('hides the choice where the browser cannot be asked', async () => {
+    const settings = useFontSettings(
+      actions({
+        async downloadedFontsKept() {
+          return null
+        }
+      })
+    )
+
+    await settings.refreshSummary()
+
+    expect(settings.fontsKept.value).toBeNull()
   })
 })

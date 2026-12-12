@@ -17,6 +17,7 @@ import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
 import type { ExportOptions } from '@/app/document/export/types'
+import type { ZipEntryFile } from '@/app/document/export/zip'
 import {
   isFileWriteRefused,
   pickBrowserSaveFile,
@@ -28,9 +29,7 @@ type ExportData = string | ArrayBuffer | Uint8Array
 
 type DownloadBlob = (data: Uint8Array, filename: string, mime: string) => void
 
-export interface ExportedFile {
-  bytes: Uint8Array
-  fileName: string
+export interface ExportedFile extends ZipEntryFile {
   format: string
   ext: string
   mime: string

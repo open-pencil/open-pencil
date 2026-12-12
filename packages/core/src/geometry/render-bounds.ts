@@ -5,6 +5,7 @@ import { blurReach, shadowReach, widestBlurRadius } from '@open-pencil/scene-gra
 import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import {
   geometryBlobBounds,
+  rectToVisualBounds,
   shadowSpreadOf,
   intersectVisualBounds,
   strokeOverflow,
@@ -173,12 +174,7 @@ function ownPaint(node: SceneNode, reach: EffectReach): VisualBounds | null {
     ...(outside ? node.strokeGeometry : [])
   ])
   if (!geometry) return drawn
-  const paths: VisualBounds = {
-    minX: geometry.x,
-    minY: geometry.y,
-    maxX: geometry.x + geometry.width,
-    maxY: geometry.y + geometry.height
-  }
+  const paths = rectToVisualBounds(geometry)
   return unionVisualBounds(drawn, strokedWithoutSavedPaths(node, paths, stroke, reach)) ?? drawn
 }
 

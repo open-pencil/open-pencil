@@ -52,5 +52,10 @@
   "providerDisabled": "{provider} désactivé.",
   "fallbackDownloaded": "Polices de secours téléchargées.",
   "fallbackDownloadFailed": "Impossible de télécharger les polices de secours.",
-  "clearCache": "Vider le cache"
+  "clearCache": "Vider le cache",
+  "keepDownloadedFonts": "Conserver les polices téléchargées",
+  "keepDownloadedFontsDescription": "Demande au navigateur de ne pas les supprimer quand l’espace manque. Certains navigateurs vous le demandent d’abord.",
+  "keep": "Conserver",
+  "downloadedFontsKept": "Conservées",
+  "downloadedFontsKeepRefused": "Le navigateur peut encore supprimer les polices téléchargées quand l’espace manque."
 }
