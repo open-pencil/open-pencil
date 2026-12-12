@@ -96,6 +96,22 @@ function numbers(value: LottieValue): { shape: string; values: number[] } {
 
 const close = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance
 
+/** How far apart two numbers may be and still be the same value, such as one turn computed twice. */
+const SAME_VALUE = 1e-9
+
+/**
+ * Whether two values are the same but for rounding: of one shape, each number within
+ * `SAME_VALUE`, so arithmetic that differs in its last bit across platforms writes no keyframes.
+ */
+function same(a: LottieValue, b: LottieValue): boolean {
+  const x = numbers(a)
+  const y = numbers(b)
+  return (
+    x.shape === y.shape &&
+    x.values.every((value, index) => close(value, y.values[index], SAME_VALUE))
+  )
+}
+
 /** How closely an eased value must meet the motion's, for a change of `span`. */
 const toleranceFor = (span: number) => 1e-4 + 1e-3 * Math.abs(span)
 
@@ -225,8 +241,8 @@ export function animateDescription<T>({
     // A stretch is still when its ends and the points inside it agree: tracks that cancel out at
     // its ends may still move the value between them.
     const still = (index: number) =>
-      isEqual(values[index], values[index + 1]) &&
-      CHECKS.every((share) => isEqual(inside(index, share), values[index]))
+      same(values[index], values[index + 1]) &&
+      CHECKS.every((share) => same(inside(index, share), values[index]))
     if (times.slice(0, -1).every((_, index) => still(index))) continue
     const keyframes: LottieKeyframe[] = []
     for (let index = 0; index < times.length - 1; index++) {
@@ -240,6 +256,7 @@ export function animateDescription<T>({
       const b = numbers(to)
       // Contours with different vertices cannot ease into each other: the value changes at the end.
       if (a.shape !== b.shape) {
+        structure.reshaped = true
         keyframes.push(keyframe(frame(start), from, { kind: 'hold' }))
         continue
       }
@@ -255,7 +272,9 @@ export function animateDescription<T>({
         keyframes.push(keyframe(frame(start), from, ease))
         continue
       }
-      appendAll(keyframes, sampledKeyframes({ start, end, from, to, frameRate, valueAt }))
+      const sampled = sampledKeyframes({ start, end, from, to, frameRate, valueAt })
+      if (sampled.some((key) => key.h === 1)) structure.reshaped = true
+      appendAll(keyframes, sampled)
     }
     keyframes.push(keyframe(frame(times[times.length - 1]), values[values.length - 1], null))
     Object.assign(property, { a: 1, k: keyframes })

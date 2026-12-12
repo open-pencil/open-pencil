@@ -231,7 +231,7 @@ function strokeGroup(
   }
   const loose = looseSegments(ctx, node)
   const { shapes, rule } = strokeBandShapes(ctx, node, stroke, plan, loose?.closed)
-  const paint = lottieFill(stroke, node, rule, plan.offset)
+  const paint = lottieFill(drawn, node, rule, plan.offset)
   const band: LottieShape[] =
     paint && shapes.length > 0
       ? [{ ty: 'gr', nm: 'Stroke', it: [...shapes, paint, identityShapeTransform()] }]
@@ -314,17 +314,19 @@ function fillSets(
   const own = { fills: node.fills, outline: () => fillOutline(ctx, node, plan) }
   if (node.type !== 'TEXT' || !node.styleRuns.some((run) => run.style.fills)) return [own]
   const pieces = textOutlinePieces(ctx.r, node) ?? []
-  // Pieces in the layer's own fills come back as that very list; the rest by their fills.
-  const sets = new Map<string, { fills: readonly Fill[]; paths: Path[] }>()
+  // Neighbouring pieces in the same fills share a set, in the order the canvas paints them, so
+  // a later glyph that overlaps an earlier one stays over it. Pieces in the layer's own fills
+  // come back as that very list.
+  const sets: { key: string; fills: readonly Fill[]; paths: Path[] }[] = []
   for (const piece of pieces) {
     const key = piece.fills === node.fills ? '' : JSON.stringify(piece.fills)
-    const set = sets.get(key) ?? { fills: piece.fills, paths: [] }
-    set.paths.push(piece.path)
-    sets.set(key, set)
+    const last = sets.at(-1)
+    if (last?.key === key) last.paths.push(piece.path)
+    else sets.push({ key, fills: piece.fills, paths: [piece.path] })
   }
-  if (!sets.has('')) sets.set('', { fills: node.fills, paths: [] })
   // Every piece's path is turned into contours, and so freed, whether its fills draw or not.
-  return [...sets.values()].map(({ fills, paths }) => {
+  // Lottie lists shapes top first: the last set painted comes first.
+  return sets.toReversed().map(({ fills, paths }) => {
     const outline = contours(ctx, paths, plan.offset)
     return { fills, outline: () => outline }
   })

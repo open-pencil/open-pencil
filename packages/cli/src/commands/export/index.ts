@@ -169,7 +169,8 @@ async function writeExport(output: string, result: ExportResult) {
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
   // What the format could not write is left out of the file; say so beside it.
-  for (const warning of result.warnings ?? []) console.log(warn(warning.message))
+  for (const warning of result.warnings ?? [])
+    console.log(warn(`${warning.nodeName}: ${warning.message}`))
 }
 
 async function prepareGraphForExport(

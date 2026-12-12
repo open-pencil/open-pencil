@@ -86,3 +86,50 @@ test('tells the user what a saved export left out, by the layers it came from', 
     editor.dispose()
   }
 })
+
+test('puts what a batch of exports left out in one notice', async () => {
+  vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(false)
+  const editor = createEditor()
+  const ids = [
+    editor.createShape('RECTANGLE', 0, 0, 30, 20),
+    editor.createShape('ELLIPSE', 40, 0, 30, 20)
+  ]
+  const exportSVG = expectDefined(svgFormat.exportContent)
+  const leaving = {
+    ...svgFormat,
+    exportContent: async (...args: Parameters<typeof exportSVG>) => {
+      const [request] = args
+      const nodeId = request.target.scope === 'node' ? request.target.nodeId : ''
+      return {
+        ...(await exportSVG(...args)),
+        warnings: [
+          {
+            code: 'unsupported-feature' as const,
+            feature: 'blend mode',
+            nodeId,
+            nodeName: nodeId === ids[0] ? 'First' : 'Second',
+            message: 'The MULTIPLY blend mode is drawn as normal.'
+          }
+        ]
+      }
+    }
+  }
+  const actions = createDocumentExportActions(
+    editor,
+    editor.state,
+    new IORegistry([leaving]),
+    vi.fn()
+  )
+
+  try {
+    await actions.exportTargets(
+      ids.map((nodeId) => ({ target: { scope: 'node' as const, nodeId }, formatId: 'svg' }))
+    )
+    const notices = toast.toasts.value.filter((entry) => entry.variant === 'warning')
+    expect(notices).toHaveLength(1)
+    expect(notices[0].message).toContain('First')
+    expect(notices[0].message).toContain('Second')
+  } finally {
+    editor.dispose()
+  }
+})

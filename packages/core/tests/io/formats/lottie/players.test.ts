@@ -354,6 +354,29 @@ describe('Lottie players draw what used to come out wrong', () => {
     expectDrawnAlike(await mismatch(graph, frame.id, TIMES))
   })
 
+  test('a clipping frame whose stroke grows from nothing keeps it outside the clip', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph)
+    const card = graph.createNode('FRAME', frame.id, {
+      x: 30,
+      y: 20,
+      width: 50,
+      height: 40,
+      clipsContent: true,
+      fills: [solid(0.95, 0.9, 0.7)],
+      strokes: [{ ...solid(0.2, 0.2, 0.6), weight: 0, align: 'CENTER' }],
+      keyframeTracks: { strokeWeight: track(float(0), float(6)) }
+    })
+    graph.createNode('ELLIPSE', card.id, {
+      x: 30,
+      y: 20,
+      width: 40,
+      height: 40,
+      fills: [solid(0.8, 0.2, 0.3)]
+    })
+    expectDrawnAlike(await mismatch(graph, frame.id, TIMES))
+  })
+
   test('text whose letters have fills of their own', async () => {
     const graph = new SceneGraph()
     const frame = newFrame(graph, { width: 200, height: 80, clipsContent: true })

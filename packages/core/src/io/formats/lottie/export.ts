@@ -281,18 +281,23 @@ function nodeLayers(
   const children = drawnChildren(ctx.graph, node)
   const clips = clipsChildren(node) && children.length > 0
   // An image is a layer of its own beside the shapes, so a layer with one needs a composition.
-  const drawsImage = node.fills.some((fill) => fill.visible && isImageFill(fill))
+  const drawsImage = [
+    node.fills,
+    ...(node.type === 'TEXT' ? node.styleRuns.map((run) => run.style.fills ?? []) : [])
+  ].some((fills) => fills.some((fill) => fill.visible && isImageFill(fill)))
   const asPrecomp = children.length > 0 || drawsImage
   let offset: LottiePoint = [0, 0]
   let precomp: LayerPlan['precomp'] = null
   if (asPrecomp) {
     // What the layer and its children draw at rest, strokes and shadows included, and the
     // animation's box, where a child that moves away from them may still show.
+    // Lottie sizes a composition in whole pixels: the box grows out to the pixels it touches.
     const bounds = precompBounds(ctx, node, toRoot)
-    offset = [ctx.reach - bounds.minX, ctx.reach - bounds.minY]
+    const [left, top] = [Math.floor(bounds.minX), Math.floor(bounds.minY)]
+    offset = [ctx.reach - left, ctx.reach - top]
     precomp = {
-      w: bounds.maxX - bounds.minX + 2 * ctx.reach,
-      h: bounds.maxY - bounds.minY + 2 * ctx.reach
+      w: Math.ceil(bounds.maxX) - left + 2 * ctx.reach,
+      h: Math.ceil(bounds.maxY) - top + 2 * ctx.reach
     }
   }
   const plan: LayerPlan = {
@@ -302,7 +307,7 @@ function nodeLayers(
     precomp,
     clips,
     strokes: node.strokes.map(
-      (stroke, index) => drawsStroke(node, stroke) || changesStroke(node, index)
+      (stroke, index) => drawsStroke(node, stroke) || (stroke.visible && changesStroke(node, index))
     )
   }
   const { description, reshaped } = animateDescription({
@@ -335,7 +340,8 @@ function nodeLayers(
     description.masks.length > 0
       ? { ...layer, hasMask: true, masksProperties: description.masks }
       : layer
-  const strokesOutside = clips && node.strokes.some((stroke) => drawsStroke(node, stroke))
+  // A stroke drawn at any moment, one that grows from nothing too, stays outside the clip.
+  const strokesOutside = clips && plan.strokes.some(Boolean)
   if (!strokesOutside) {
     const refId = precompAsset(ctx, node, [...childLayers, ...ownLayers])
     return [masked({ ...base, ty: 0, refId, ...precomp })]
@@ -371,7 +377,8 @@ export function renderNodeToLottie(
   // Players stop on the frame before the out point, as After Effects does. A timeline that plays
   // once ends on its last moment, so it runs a frame longer to show it; one that loops starts
   // over where it ends, so the end, which is its start again, is left out.
-  const outPoint = duration * frameRate + (loop ? 0 : 1)
+  // Players count whole frames, so a timeline that ends between two shows its last frame after.
+  const outPoint = loop ? duration * frameRate : Math.ceil(duration * frameRate) + 1
   const warnings: ExportWarning[] = []
   const warned = new Set<string>()
   // A layer warns once of each thing left out, however many moments draw it.
@@ -390,7 +397,7 @@ export function renderNodeToLottie(
     frameRate,
     duration,
     outPoint,
-    reach: Math.max(source.width, source.height),
+    reach: Math.ceil(Math.max(source.width, source.height)),
     viewport: { x: 0, y: 0, width: source.width, height: source.height },
     assets,
     nextAssetId,
@@ -430,8 +437,8 @@ export function renderNodeToLottie(
       fr: frameRate,
       ip: 0,
       op: outPoint,
-      w: source.width,
-      h: source.height,
+      w: Math.ceil(source.width),
+      h: Math.ceil(source.height),
       assets,
       layers
     },

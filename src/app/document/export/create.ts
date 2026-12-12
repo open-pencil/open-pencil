@@ -64,15 +64,16 @@ export function createDocumentExportActions(
     }
   }
 
-  /** Tells the user what each saved file left out, by the layers it came from. */
+  /** Tells the user, in one notice, what each saved file left out, by the layers it came from. */
   function reportLeftOut(files: readonly ExportedFile[]): void {
-    for (const file of files) {
+    const notes = files.flatMap((file) => {
       const layers = uniq((file.warnings ?? []).map((warning) => warning.nodeName))
-      if (layers.length === 0) continue
-      toast.warning(
+      if (layers.length === 0) return []
+      return [
         notificationMessages.get().exportLeftOut({ file: file.fileName, layers: layers.join(', ') })
-      )
-    }
+      ]
+    })
+    if (notes.length > 0) toast.warning(notes.join(' '))
   }
 
   async function saveExportFile(file: ExportedFile): Promise<boolean> {

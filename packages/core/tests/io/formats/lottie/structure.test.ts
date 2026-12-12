@@ -7,16 +7,19 @@ import {
   layerNamed,
   lottieOf,
   newFrame,
+  shadedPNG,
   solid,
   track
 } from '#core-tests/helpers/lottie'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { IORegistry, BUILTIN_IO_FORMATS } from '#core/io'
+import { exportLottieDocument } from '#core/io/formats/lottie'
 
 describe('structure', () => {
   test('a frame with children is a composition clipped to its outline', async () => {
@@ -217,5 +220,106 @@ describe('what used to come out wrong', () => {
     const rotation = layerNamed(animation, 'Square').ks.r
     expect(rotation.a).toBe(0)
     expect(rotation.a === 0 && rotation.k).toBeCloseTo(-45, 6)
+  })
+})
+
+describe('what came out wrong in review, round two', () => {
+  test('a timeline that ends between two frames runs to the frame after', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph, {
+      timeline: { duration: 1.01, autoplay: true, loop: false, muted: false }
+    })
+    graph.createNode('RECTANGLE', frame.id, { width: 10, height: 10, fills: [solid(0, 0, 0)] })
+    const { animation } = await lottieOf(graph, frame.id)
+    expect(animation.op).toBe(62)
+  })
+
+  test('a frame of a fractional size is an animation of whole pixels', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph, { width: 120.5, height: 80.25 })
+    graph.createNode('RECTANGLE', frame.id, {
+      x: 0.5,
+      width: 10.3,
+      height: 10,
+      fills: [solid(0, 0, 0)],
+      strokes: [{ ...solid(0, 0, 1), weight: 1.5, align: 'OUTSIDE' }]
+    })
+    // `lottieOf` holds the export to the Lottie schema, which wants whole-pixel sizes.
+    const { animation } = await lottieOf(graph, frame.id)
+    expect(animation).toMatchObject({ w: 121, h: 81 })
+  })
+
+  test('a hidden stroke stays hidden while a track changes its weight', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph)
+    graph.createNode('RECTANGLE', frame.id, {
+      name: 'Box',
+      width: 20,
+      height: 20,
+      fills: [solid(0.5, 0.5, 0.5)],
+      strokes: [{ ...solid(0, 0, 0), visible: false, weight: 2, align: 'INSIDE' }],
+      keyframeTracks: { strokeWeight: track(float(2), float(6)) }
+    })
+    const { animation } = await lottieOf(graph, frame.id)
+    expect(JSON.stringify(layerNamed(animation, 'Box'))).not.toContain('"nm":"Stroke"')
+  })
+
+  test('a path that gains a vertex as its corner rounds is reported, not eased', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph)
+    const straight = { tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+    graph.createNode('VECTOR', frame.id, {
+      name: 'Elbow',
+      width: 40,
+      height: 40,
+      strokes: [{ ...solid(0, 0, 0), weight: 2, align: 'CENTER' }],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 40 },
+          { x: 0, y: 0 },
+          { x: 40, y: 0 }
+        ],
+        segments: [
+          { start: 0, end: 1, ...straight },
+          { start: 1, end: 2, ...straight }
+        ],
+        regions: []
+      },
+      keyframeTracks: { cornerRadius: track(float(0), float(12)) }
+    })
+    const { warnings } = await lottieOf(graph, frame.id)
+    expect(warnings.map((warning) => 'feature' in warning && warning.feature)).toContain(
+      'shape change'
+    )
+  })
+
+  test('text whose letters show an image is drawn with it', async () => {
+    const graph = new SceneGraph()
+    const bytes = await shadedPNG(20, 20)
+    const hash = computeImageHash(bytes)
+    graph.images.set(hash, bytes)
+    const frame = newFrame(graph, { width: 120, height: 60, clipsContent: true })
+    const image: Fill = {
+      type: 'IMAGE',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      imageHash: hash,
+      imageScaleMode: 'FILL'
+    }
+    graph.createNode('TEXT', frame.id, {
+      name: 'Title',
+      x: 10,
+      y: 10,
+      text: 'AB',
+      fontFamily: 'Inter',
+      fontSize: 32,
+      textAutoResize: 'WIDTH_AND_HEIGHT',
+      fills: [solid(0.1, 0.1, 0.1)],
+      styleRuns: [{ start: 1, length: 1, style: { fills: [image] } }]
+    })
+    const { animation } = expectDefined(await exportLottieDocument(graph, frame.id))
+    expect(layerNamed(animation, 'Title').ty).toBe(0)
+    expect(animation.assets.some((asset) => 'p' in asset)).toBe(true)
   })
 })
