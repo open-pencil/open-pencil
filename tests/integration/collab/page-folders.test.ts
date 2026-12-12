@@ -1,8 +1,46 @@
 import { expect, test } from 'bun:test'
 
-import { createPageFolder, getPageTree, movePageItem } from '@open-pencil/core'
+import { createPageFolder, getPageTree, movePageItem, removePageFolder } from '@open-pencil/core'
 
 import { withRoom } from '#tests/helpers/collab/theme-room'
+
+test('peers keep both folders created at the same position before syncing', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const first = createPageFolder(host.graph, 'First', null, 0)
+    const second = createPageFolder(guest.graph, 'Second', null, 0)
+    guest.setFigCompression('smallest')
+    await settle()
+
+    expect(getPageTree(host.graph).map(({ id }) => id)).toEqual([
+      ...[first, second].sort(),
+      host.graph.getPages()[0].id
+    ])
+    expect(getPageTree(guest.graph)).toEqual(getPageTree(host.graph))
+    expect(host.figCompression()).toBe('smallest')
+
+    movePageItem(host.graph, first, second)
+    movePageItem(guest.graph, second, first)
+    await settle()
+    const folders = getPageTree(host.graph).filter(({ kind }) => kind === 'folder')
+    expect(folders.map(({ id }) => id).sort()).toEqual([first, second].sort())
+    expect(getPageTree(guest.graph)).toEqual(getPageTree(host.graph))
+  })
+})
+
+test('a folder created under a concurrently removed parent survives at the root', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const parent = createPageFolder(host.graph, 'Parent')
+    await settle()
+    removePageFolder(host.graph, parent)
+    const child = createPageFolder(guest.graph, 'Child', parent)
+    await settle()
+
+    expect(getPageTree(host.graph).filter(({ kind }) => kind === 'folder')).toMatchObject([
+      { id: child, parentId: null }
+    ])
+    expect(getPageTree(guest.graph)).toEqual(getPageTree(host.graph))
+  })
+})
 
 test('peers exchange nested page folders and native page order alongside unrelated settings', async () => {
   await withRoom(async ({ host, guest, settle }) => {
