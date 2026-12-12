@@ -18,9 +18,8 @@ export function applyDerivedEntry(target: InstanceOccurrence, entry: DerivedSymb
   }
   if (entry.transform) {
     props.transform = entry.transform
-  }
-  if (entry.size || entry.transform) {
-    target.derivedPlacement = entry.transform !== undefined
+    // A later size-only record for the same layer keeps this transform, so it stays placed.
+    target.derivedPlacement = true
   }
   // These are Kiwi geometry records with blob indexes, not SceneGraph geometry arrays.
   const { fillGeometry, strokeGeometry, vectorData } = entry
