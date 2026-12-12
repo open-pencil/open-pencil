@@ -31,6 +31,19 @@ test('page tools group, nest and promote children in sibling order', () => {
   expect(figma.currentPage.id).toBe(first.id)
 })
 
+test('page tools reject a layer as a folder without changing the outline', () => {
+  const { figma } = setupToolTest()
+  const parent_id = figma.createFrame().id
+  const run = (name: string, args: Record<string, unknown> = {}) =>
+    getTool(name).execute(figma, args)
+  const before = run('list_page_tree')
+  expect(() => run('create_page_folder', { name: 'Drafts', parent_id })).toThrow('folder')
+  expect(() => run('move_page_item', { item_id: figma.currentPage.id, parent_id })).toThrow(
+    'folder'
+  )
+  expect(run('list_page_tree')).toEqual(before)
+})
+
 test('create_page appends by default and refuses invalid placement without adding a page', () => {
   const { figma } = setupToolTest()
   const create = getTool('create_page')

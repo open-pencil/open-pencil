@@ -1,9 +1,16 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 
+const opened: ReturnType<typeof createEditor>[] = []
+
+afterEach(() => {
+  for (const editor of opened.splice(0)) editor.dispose()
+})
+
 function setup() {
   const editor = createEditor({ getViewportSize: () => ({ width: 800, height: 600 }) })
+  opened.push(editor)
   const a = editor.state.currentPageId
   const b = editor.graph.addPage('B').id
   const c = editor.graph.addPage('C').id
