@@ -1,5 +1,5 @@
 import type { Canvas } from '@open-pencil/canvaskit'
-import type { Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode, Stroke, StyleRun } from '@open-pencil/scene-graph'
 import {
   cornerRadii,
   fittedCornerRadii,
@@ -25,16 +25,17 @@ import { paintBooleanOperation } from '#core/canvas/boolean'
 import { renderMaskedChildIds } from '#core/canvas/masks'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
-import { fillsCastShadow } from '#core/geometry/shadows'
+import { fillsCastShadow, fillsShowBackgroundBlur } from '#core/geometry/shadows'
 
 /**
  * What a shadow is cast from (`cast`) or hidden under when it does not show behind the node
  * (`knockout`). Measured on Figma 126: a layer casts from the outline of every paint above 0%
  * opacity, its children included, at full strength; it hides the shadow under every shape it
  * draws, a shape's area included even at 0% fill, but a container's area only when the container
- * paints something itself or clips its content.
+ * paints something itself or clips its content. A background blur shows under what `backdrop` draws:
+ * every fill above 0%, its children's included, but no stroke.
  */
-export type SilhouetteMode = 'cast' | 'knockout'
+export type SilhouetteMode = 'cast' | 'knockout' | 'backdrop'
 
 const SILHOUETTE_PAINT: Fill = {
   type: 'SOLID',
@@ -66,8 +67,9 @@ function silhouetteStroke(stroke: Stroke): Stroke {
 
 /** The node with its shadow-casting paints made opaque and no effects, or null when it draws none. */
 function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | null {
-  const strokes = node.strokes.filter(paintShows).map(silhouetteStroke)
-  const castsFill = fillsCastShadow(node)
+  const backdrop = mode === 'backdrop'
+  const strokes = backdrop ? [] : node.strokes.filter(paintShows).map(silhouetteStroke)
+  const castsFill = backdrop ? fillsShowBackgroundBlur(node) : fillsCastShadow(node)
   const coversArea =
     mode === 'knockout' &&
     (!isLayerContainer(node) || castsFill || strokes.length > 0 || clipsChildren(node))
@@ -88,8 +90,19 @@ function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | nul
           : region
       )
     },
+    styleRuns: backdrop ? node.styleRuns.map(opaqueRunFills) : node.styleRuns,
     effects: [],
     boundVariables: {}
+  }
+}
+
+/** A text run with the fills that show made opaque, so its glyphs draw at full strength. */
+function opaqueRunFills(run: StyleRun): StyleRun {
+  const fills = run.style.fills
+  if (!fills) return run
+  return {
+    ...run,
+    style: { ...run.style, fills: fills.some(paintShows) ? [SILHOUETTE_PAINT] : [] }
   }
 }
 

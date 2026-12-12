@@ -98,6 +98,29 @@ describe('SVG export effects, as Figma exports them', () => {
     }
   })
 
+  test('keeps the backdrop filter of an unfilled frame whose children fill something', () => {
+    const blur = effect('BACKGROUND_BLUR', { radius: 10 })
+    const frame = (child: Partial<SceneNode>) =>
+      svgOf((graph: SceneGraph, pageId: string) => {
+        const node = graph.createNode('FRAME', pageId, {
+          width: 100,
+          height: 100,
+          fills: [],
+          effects: [blur]
+        })
+        graph.createNode('RECTANGLE', node.id, { x: 25, y: 25, width: 50, height: 50, ...child })
+        return [node.id]
+      })
+    const fill = {
+      type: 'SOLID' as const,
+      color: { r: 1, g: 1, b: 1, a: 1 },
+      opacity: 0.3,
+      visible: true
+    }
+    expect(frame({ fills: [fill] })).toContain('backdrop-filter')
+    expect(frame({ fills: [], strokes: [BLACK_STROKE] })).not.toContain('backdrop-filter')
+  })
+
   test('a background blur stays outside the filter of the layer’s shadows', () => {
     const { svg } = exported([
       effect('BACKGROUND_BLUR', { radius: 10 }),

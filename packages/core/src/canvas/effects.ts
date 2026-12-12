@@ -129,7 +129,8 @@ export function applyClippedBlur(
   canvas: Canvas,
   node: SceneNode,
   effect: Pick<Effect, 'radius' | 'progressive'>,
-  shape: Path | null = null
+  shape: Path | null = null,
+  mask?: () => void
 ): void {
   const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
   resetEffectLayerPaint(r)
@@ -144,6 +145,13 @@ export function applyClippedBlur(
     maxY: node.height
   })
   canvas.saveLayer(undefined, rect, filter, undefined, r.ck.TileMode.Clamp)
+  if (mask) {
+    r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
+    canvas.saveLayer(r.effectLayerPaint, rect)
+    resetEffectLayerPaint(r)
+    mask()
+    canvas.restore()
+  }
   canvas.restore()
   resetEffectLayerPaint(r)
   canvas.restore()

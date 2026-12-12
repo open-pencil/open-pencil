@@ -26,9 +26,13 @@ import { renderGlassLight, renderGlassRefraction } from '#core/canvas/glass/rend
 import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
-import { hasBackdropBlurFill } from '#core/geometry/backdrop'
 import { localPaintBounds } from '#core/geometry/render-bounds'
-import { fillsCastShadow, shadowSpread } from '#core/geometry/shadows'
+import {
+  fillsCastShadow,
+  fillsShowBackgroundBlur,
+  shadowSpread,
+  showsBackgroundBlur
+} from '#core/geometry/shadows'
 
 import {
   castsFromOwnShape,
@@ -412,6 +416,30 @@ export function isolatesInnerShadows(node: SceneNode): boolean {
 }
 
 /**
+ * Blurs what lies behind the layer where its fills paint, as Figma does: a filled shape over its
+ * whole outline, text under its glyphs, and an unfilled frame or group under its children's fills,
+ * within its own outline.
+ */
+function renderBackgroundBlur(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  node: SceneNode,
+  effect: Effect
+): void {
+  if (!showsBackgroundBlur(graph, node)) return
+  if (node.type === 'TEXT' || !fillsShowBackgroundBlur(node)) {
+    r.applyClippedBlur(canvas, node, effect, null, () =>
+      drawSilhouette(r, canvas, graph, node, 'backdrop', true)
+    )
+    return
+  }
+  const shape = node.type === 'BOOLEAN_OPERATION' ? makeBooleanOperationPath(r, node, graph) : null
+  r.applyClippedBlur(canvas, node, effect, shape)
+  shape?.delete()
+}
+
+/**
  * Draws a shape's own effects. Frames, groups, and other containers take their shadows from
  * `renderLayerShadows` instead, because Figma casts them from the children as well.
  */
@@ -430,11 +458,8 @@ export function renderEffects(
       renderDropShadow(r, canvas, graph, node, effect, false)
     }
 
-    if (pass === 'behind' && effect.type === 'BACKGROUND_BLUR' && hasBackdropBlurFill(node)) {
-      const shape =
-        node.type === 'BOOLEAN_OPERATION' ? makeBooleanOperationPath(r, node, graph) : null
-      r.applyClippedBlur(canvas, node, effect, shape)
-      shape?.delete()
+    if (pass === 'behind' && effect.type === 'BACKGROUND_BLUR') {
+      renderBackgroundBlur(r, canvas, graph, node, effect)
     }
 
     if (effect.type === 'GLASS') {

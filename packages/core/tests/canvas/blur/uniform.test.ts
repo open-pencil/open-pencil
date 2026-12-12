@@ -17,19 +17,24 @@ function square(graph: SceneGraph, frameId: string, props: Partial<SceneNode>) {
   graph.createNode('RECTANGLE', frameId, { x: 100, y: 100, width: 200, height: 200, ...props })
 }
 
+/** A black-to-white edge at x = 100 for a background blur to soften. */
+function blackToWhite(graph: SceneGraph, frameId: string) {
+  graph.createNode('RECTANGLE', frameId, { width: 100, height: 400, fills: [solid(0, 0, 0)] })
+  graph.createNode('RECTANGLE', frameId, {
+    x: 100,
+    width: 300,
+    height: 400,
+    fills: [solid(1, 1, 1)]
+  })
+}
+
 /** Red across a black-to-white edge at x = 100 under a layer of background blur. */
 function backgroundBlurRow(
   radius: number,
   fills: SceneNode['fills'] = [solid(1, 1, 1, 0.01)]
 ): number[] {
   return edgeRow((graph, frameId) => {
-    graph.createNode('RECTANGLE', frameId, { width: 100, height: 400, fills: [solid(0, 0, 0)] })
-    graph.createNode('RECTANGLE', frameId, {
-      x: 100,
-      width: 300,
-      height: 400,
-      fills: [solid(1, 1, 1)]
-    })
+    blackToWhite(graph, frameId)
     graph.createNode('RECTANGLE', frameId, {
       width: 400,
       height: 400,
@@ -83,6 +88,33 @@ describe('blur effects fall off as in Figma', () => {
     expect(backgroundBlurRow(16, [solid(1, 1, 1, 0)])).toEqual(sharp)
     expect(backgroundBlurRow(16, [{ ...solid(1, 1, 1), visible: false }])).toEqual(sharp)
   })
+
+  for (const type of ['FRAME', 'GROUP'] as const) {
+    test(`background blur on an unfilled ${type.toLowerCase()}, under its children's fills alone`, () => {
+      // The child covers the edge's black half: its 1% fill blurs it, the white beyond stays sharp.
+      const row = (radius: number, child: Partial<SceneNode>) =>
+        edgeRow((graph, frameId) => {
+          blackToWhite(graph, frameId)
+          const holder = graph.createNode(type, frameId, {
+            width: 400,
+            height: 400,
+            fills: [],
+            effects: [effect('BACKGROUND_BLUR', radius)]
+          })
+          graph.createNode('RECTANGLE', holder.id, { width: 100, height: 400, ...child })
+        }, 0)
+      const filled = { fills: [solid(1, 1, 1, 0.01)] }
+      const blurred = row(16, filled)
+      const sharp = row(0, filled)
+      expect(blurred.slice(0, 40)).not.toEqual(sharp.slice(0, 40))
+      expect(blurred.slice(41)).toEqual(sharp.slice(41))
+      const stroked = {
+        fills: [],
+        strokes: [{ ...solid(1, 0, 0), weight: 4, align: 'INSIDE' as const }]
+      }
+      expect(row(16, stroked)).toEqual(row(0, stroked))
+    })
+  }
 
   test('background blur on a boolean, inside its result alone', () => {
     // The row crosses the lower circle from x 103; before it the backdrop stays sharp.

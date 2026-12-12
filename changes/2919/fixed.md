@@ -1,1 +1,1 @@
-- Background blur no longer appears on layers without a visible fill, on the canvas and in SVG exports.
+- Background blur shows only under a layer's visible fills and its children's, as in Figma: a layer without one no longer blurs what is behind it, and text blurs only under its glyphs.
