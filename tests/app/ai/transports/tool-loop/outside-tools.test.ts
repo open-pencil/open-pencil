@@ -170,6 +170,27 @@ test('an MCP call asked before OpenPencil restarted is refused, as nothing says 
   expect(fake.calls).toEqual([])
 })
 
+test('an allowed MCP call whose connection was turned off is not sent and says why', async () => {
+  const fake = fakeMCPConnector()
+  let connections = [mcpConnection('linear')]
+  const source = createMCPToolSource(() => connections, fake.connect)
+  const { call, model } = await allowOutsideCall(
+    'turned-off',
+    (signal) => source.tools(signal),
+    () => {
+      connections = []
+    }
+  )
+  expect(call?.state).toBe('output-error')
+  expect(call?.state === 'output-error' && call.errorText).toContain('no longer available')
+  expect(fake.calls).toEqual([])
+  // The model reads the outcome and is not offered the tool again.
+  expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('no longer available')
+  expect(model.doStreamCalls[1]?.tools?.map((tool) => tool.name)).not.toContain(
+    'mcp__linear__search'
+  )
+})
+
 test('a call with malformed input tells the model why, and the reply goes on', async () => {
   const store = createEditorStore()
   const activeAfterError: boolean[] = []

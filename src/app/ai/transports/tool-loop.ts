@@ -7,7 +7,7 @@ import {
   ToolLoopAgent
 } from 'ai'
 import type { ChatTransport, LanguageModel, ToolExecutionOptions, ToolSet, UIMessage } from 'ai'
-import { compact, toMerged } from 'es-toolkit'
+import { compact, isEmptyObject, toMerged } from 'es-toolkit'
 
 import type { AIProviderID, ReasoningEffort } from '@open-pencil/core/constants'
 
@@ -102,6 +102,22 @@ function callSettings(
   return { reasoning, providerOptions: merged }
 }
 
+/**
+ * An outside tool its connection no longer offers, for a call answered before it went: the call
+ * is not sent, and the model and the card read why. Earlier results still read as the tool's.
+ */
+function unavailableTool(name: string, tool: ToolSet[string]): ToolSet[string] {
+  return {
+    ...tool,
+    needsApproval: undefined,
+    execute: () => {
+      throw new MCPToolError(
+        `${name} is no longer available, as its connection was turned off or no longer lists it, so the call was not sent.`
+      )
+    }
+  }
+}
+
 export function createToolLoopTransport({
   store,
   providerID,
@@ -139,8 +155,17 @@ export function createToolLoopTransport({
     if (!externalTools) return
     const loaded = await externalTools(signal)
     externalNames = Object.keys(loaded).filter((name) => !ownNames.has(name))
+    for (const [name, tool] of Object.entries(tools)) {
+      if (!ownNames.has(name) && !(name in loaded)) tools[name] = unavailableTool(name, tool)
+    }
     for (const name of externalNames) tools[name] = loaded[name]
   }
+  // Outside tools offered before that this message does not: a call the person allowed meanwhile
+  // still gets its result, an error, while the model is not offered them (`activeTools`).
+  const droppedTools = () =>
+    Object.fromEntries(
+      Object.entries(tools).filter(([name]) => !ownNames.has(name) && !externalNames.includes(name))
+    )
   // The Design prompt as it was when the chat started, as an agent's session keeps it; a change in
   // Settings applies to the next chat. The skill catalog is read again for each message.
   const designPrompt = systemPrompt()
@@ -195,11 +220,13 @@ export function createToolLoopTransport({
         )
       )
       recording?.offer(offered)
+      const dropped = droppedTools()
       return {
         ...options,
         instructions,
         stopWhen: [stepCountIs(currentRun(store).maxSteps), () => yieldWhen()],
-        tools: offered,
+        tools: { ...offered, ...dropped },
+        ...(isEmptyObject(dropped) ? {} : { activeTools: Object.keys(offered) }),
         maxOutputTokens,
         ...callSettings(providerID, cacheProviderOptions, thinkingLevel(), minReasoningEffort)
       }
