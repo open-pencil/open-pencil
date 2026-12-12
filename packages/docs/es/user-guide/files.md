@@ -37,6 +37,8 @@ La página se convierte en capas que puedes editar. Una dirección también pued
 
 La app de escritorio abre cualquier dirección y antes ejecuta los scripts de la página. Si eso se detiene en un aviso de cookies o en una página de inicio de sesión, desactiva **Ejecutar los scripts de la página**. En el navegador, solo se pueden abrir los sitios que lo permiten, y sus scripts no se ejecutan.
 
+En la app de escritorio, el texto en las fuentes del sistema las conserva, tal como lo mostraba la página: SF Pro, Helvetica y Times en un Mac, Segoe UI y Arial en Windows, y las fuentes que elige tu sistema Linux.
+
 Para detenerlo, cierra la pestaña.
 
 ## Añadir un archivo a tu diseño

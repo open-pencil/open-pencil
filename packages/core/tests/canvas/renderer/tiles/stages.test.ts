@@ -45,14 +45,14 @@ describe('background tile stages', () => {
     const sized = stillController()
     try {
       sized.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
-      // 1280 × 800 at DPR 1 is 3 × 2 tiles plus one each way; five viewports of those stay
-      // under the 128 MB floor, which a DPR 2 viewport twice as large passes.
-      expect(sized.tileCacheBytes()).toBe(128 * 1024 * 1024)
+      // 1280 × 800 at DPR 1 is 3 × 2 tiles plus one each way, held twelve times over.
+      expect(sized.tileCacheBytes()).toBe(4 * 3 * tileBytes * 12)
+      // A DPR 2 viewport twice as large would want more than the 768 MB ceiling.
       renderer.dpr = 2
       renderer.viewportWidth = 2560
       renderer.viewportHeight = 1600
       sized.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
-      expect(sized.tileCacheBytes()).toBe(11 * 8 * tileBytes * 5)
+      expect(sized.tileCacheBytes()).toBe(768 * 1024 * 1024)
 
       // A device that reports 4 GB lends the tiles a sixteenth of it.
       sized.setMemory({ deviceBytes: 4 * 1024 ** 3 })

@@ -110,27 +110,7 @@ Los ajustes del slot admiten una descripción, los componentes que prefiere y cu
 
 ## Hacer que un componente funcione como un control
 
-Un comportamiento convierte un componente en un botón, un interruptor, un control deslizante, una pestaña o un campo de texto que funcionan cuando previsualizas tu diseño. Los controles proceden de [Reka UI](https://reka-ui.com).
-
-1. Selecciona el componente o el conjunto de componentes.
-2. Haz clic en **+** junto a **Comportamiento** y elige un control.
-3. Rellena las filas que muestra.
-
-<GuideLegend>
-
-<GuideImage name="components/behaviour" alt="La sección Comportamiento de un Switch, marcada como Lista, con Marcado, Encendido, Apagado, Control, Estados y Transición" />
-
-- Las primeras filas indican qué propiedad contiene el valor, como **Marcado** en un interruptor, y qué slot dibuja cada parte, como su **Control**.
-- **Estados** es la propiedad de variante que define el aspecto del control en reposo, bajo el puntero, pulsado, con el foco, desactivado y no válido. **Añadir variantes de estado** las crea por ti.
-- **Transición** suaviza el paso del control entre estados. Su duración y su aceleración pueden seguir [variables de tiempo y aceleración](./variables#variables-de-aceleracion-y-tiempo).
-
-</GuideLegend>
-
-**Listo** aparece cuando el control funciona. Hasta entonces, una línea bajo su nombre indica lo que falta: haz clic en ella para ir allí.
-
-Para probar tus controles, pulsa <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> o haz clic en ▶ junto a **Compartir**. Los interruptores cambian, los controles deslizantes se arrastran, las pestañas se abren y los campos de texto aceptan escritura. La vista previa no cambia tu archivo. **Restablecer** devuelve todos los controles a su estado inicial, y <Keys mac="Esc" other="Esc" /> vuelve a la edición.
-
-Los comportamientos se guardan en los archivos `.fig`, y los componentes exportados de Vue, React y Storybook los conservan, con cada transición escrita como CSS.
+Un [comportamiento](./behaviours) convierte un componente en un botón, interruptor, control deslizante, campo de texto, menú, selector, diálogo u otro control que funciona en la vista previa. Selecciona el componente o el conjunto de componentes, haz clic en **+** junto a **Comportamiento** y elige un control; [Comportamientos](./behaviours) explica el resto.
 
 ## Compartir componentes entre archivos
 

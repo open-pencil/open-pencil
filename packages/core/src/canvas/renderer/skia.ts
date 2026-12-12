@@ -39,6 +39,7 @@ import { releaseDocumentSurface, type DocumentSurface } from './document-surface
 import { createChromeFonts, createTextFontState } from './fonts'
 import * as RendererFonts from './fonts'
 import { destroyRenderer, releaseLiveImages } from './lifecycle'
+import type { PageKey } from './page-key'
 import {
   initializeRendererPaints,
   initializeRulerPaintColors,
@@ -70,6 +71,7 @@ import type {
 } from '@open-pencil/canvaskit'
 import type { PathTrim } from '@open-pencil/scene-graph/motion'
 
+import { drawingScreen } from '#core/canvas/dither/render'
 import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
@@ -157,6 +159,8 @@ export class SkiaRenderer {
   viewportHeight = 0
   worldViewport = { x: 0, y: 0, w: 0, h: 0 }
   pageId: string | null = null
+  /** The page as this frame draws it, which caches built from the page compare by identity. */
+  pageKey: PageKey | null = null
   /** The slide on the stage, outside which nothing of the page is drawn; null shows the page. */
   stagedSlideId: string | null = null
   pageColor = CANVAS_BG_COLOR
@@ -222,6 +226,7 @@ export class SkiaRenderer {
   // Images and the geometry, pictures, and tiles that hold the drawn scene.
   readonly images = createRendererImages()
   viewportImageRendering = false
+  dithering = false
   nodePaths = new NodePathCaches()
   /** Each node's picture of itself with its effects, good for the font generation it was recorded at. */
   readonly nodePictures = new Map<string, SamplingSlots<NodePictureEntry>>()
@@ -709,17 +714,19 @@ export class SkiaRenderer {
     interactive = false
   ): void {
     const dpr = IS_BROWSER ? window.devicePixelRatio || 1 : 1
-    RenderPipeline.renderFromEditorState(
-      this,
-      state,
-      graph,
-      textEditor,
-      viewportWidth,
-      viewportHeight,
-      showRulers,
-      dpr,
-      layer,
-      interactive
+    drawingScreen(this, () =>
+      RenderPipeline.renderFromEditorState(
+        this,
+        state,
+        graph,
+        textEditor,
+        viewportWidth,
+        viewportHeight,
+        showRulers,
+        dpr,
+        layer,
+        interactive
+      )
     )
   }
 
@@ -945,13 +952,12 @@ export class SkiaRenderer {
     return Effects.getCachedDecalBlur(this, sigma)
   }
 
-  getCachedDropShadow(
-    dx: number,
-    dy: number,
-    sigma: number,
-    color: Float32Array
-  ): ImageFilter | null {
-    return Effects.getCachedDropShadow(this, dx, dy, sigma, color)
+  getCachedDropShadow(offset: Vector, sigma: number, color: Color): ImageFilter | null {
+    return Effects.getCachedDropShadow(this, offset, sigma, color)
+  }
+
+  getCachedShadowColoring(color: Color): ImageFilter | null {
+    return Effects.getCachedShadowColoring(this, color)
   }
 
   getCachedMaskBlur(sigma: number): MaskFilter | null {

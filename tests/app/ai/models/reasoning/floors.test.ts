@@ -7,6 +7,7 @@ import {
   resetOpenRouterModelsForTests,
   resolveProviderModel
 } from '@/app/ai/models/reasoning/floors'
+import * as cache from '@/app/cache'
 afterEach(() => resetOpenRouterModelsForTests())
 
 describe('normalizeOpenRouterModel', () => {
@@ -62,6 +63,19 @@ describe('resolveProviderModel', () => {
     expect(await resolveProviderModel('minimax', 'MiniMax-M3')).not.toHaveProperty(
       'minReasoningEffort'
     )
+  })
+
+  test('keeps a curated model’s floor when the cached ChatGPT list predates it', async () => {
+    const read = spyOn(cache, 'readCacheJSON').mockResolvedValue([
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', capabilities: ['tools', 'vision'] }
+    ])
+    try {
+      expect(await resolveProviderModel('chatgpt', 'gpt-6.3-astra')).toMatchObject({
+        minReasoningEffort: 'low'
+      })
+    } finally {
+      read.mockRestore()
+    }
   })
 
   test('reads OpenRouter’s own model metadata', async () => {

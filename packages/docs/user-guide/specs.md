@@ -98,4 +98,4 @@ Blocks copied from a Figma Spec paste onto the canvas as a spec of their Markdow
 
 A comment pinned to a spec stays on the block it was left on as the blocks above it change, and on the spec if that block is removed.
 
-Agents place, read, and edit specs the same way, with the `create_spec`, `get_spec`, `edit_spec`, and `set_spec` tools. See [MCP server](/developers/mcp-server#specs).
+Agents place, read, and edit specs the same way, with the `create_spec`, `get_spec`, `edit_spec`, and `set_spec` tools. See [MCP server](/developers/mcp-server#specs). In the built-in chat, a spec the agent places or rewrites draws on the canvas as its Markdown streams in, for everyone in the room, and becomes real layers when the call runs.

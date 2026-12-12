@@ -16,7 +16,7 @@ export const LEVEL_STEP = 15
 const CELL_VALUE_STEP = 2 ** -32
 
 /** A cell's uniform value from its index and the seed: a 32-bit integer hash. */
-function cellValue(x: number, y: number, seed: number, salt: number): number {
+export function cellValue(x: number, y: number, seed: number, salt: number): number {
   let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(seed + salt, 0x9e3779b9)
   h ^= h >>> 16
   h = Math.imul(h, 0x7feb352d)
@@ -37,21 +37,26 @@ function level(u: number, shares: readonly number[]): number {
  * A tile holds data, not colors, so it is tagged with the space of the surfaces it is drawn into,
  * the document's, and Skia samples its bytes as they are.
  */
-function cached(r: SkiaRenderer, name: string, build: () => Uint8Array): Image | null {
+export function cachedDataTile(
+  r: SkiaRenderer,
+  name: string,
+  cells: number,
+  build: () => Uint8Array
+): Image | null {
   const space = r.documentColorSpace
   const key = `${space}:${name}`
   const kept = r.shaders.tiles.get(key)
   if (kept) return kept
   const image = r.ck.MakeImage(
     {
-      width: NOISE_TILE_CELLS,
-      height: NOISE_TILE_CELLS,
+      width: cells,
+      height: cells,
       alphaType: r.ck.AlphaType.Unpremul,
       colorType: r.ck.ColorType.RGBA_8888,
       colorSpace: skColorSpace(r.ck, space)
     },
     build(),
-    NOISE_TILE_CELLS * 4
+    cells * 4
   )
   if (!image) return null
   if (r.shaders.tiles.set(key, image)) return image
@@ -64,7 +69,7 @@ function cached(r: SkiaRenderer, name: string, build: () => Uint8Array): Image |
  * second colour shows, in green, as multiples of `LEVEL_STEP`.
  */
 export function noiseLevelTile(r: SkiaRenderer, shares: readonly number[], seed: number) {
-  return cached(r, `levels:${seed}:${shares.join(',')}`, () => {
+  return cachedDataTile(r, `levels:${seed}:${shares.join(',')}`, NOISE_TILE_CELLS, () => {
     const pixels = new Uint8Array(NOISE_TILE_CELLS * NOISE_TILE_CELLS * 4)
     for (let y = 0; y < NOISE_TILE_CELLS; y++) {
       for (let x = 0; x < NOISE_TILE_CELLS; x++) {
@@ -82,7 +87,7 @@ export function noiseLevelTile(r: SkiaRenderer, shares: readonly number[], seed:
 
 /** A random colour for each cell of a multitone noise. */
 export function noiseColorTile(r: SkiaRenderer, seed: number) {
-  return cached(r, `colors:${seed}`, () => {
+  return cachedDataTile(r, `colors:${seed}`, NOISE_TILE_CELLS, () => {
     const pixels = new Uint8Array(NOISE_TILE_CELLS * NOISE_TILE_CELLS * 4)
     for (let y = 0; y < NOISE_TILE_CELLS; y++) {
       for (let x = 0; x < NOISE_TILE_CELLS; x++) {

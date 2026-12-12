@@ -288,8 +288,10 @@ test('Canvas markers explain themselves on hover and open Lint on click', async 
   const canvas = await editor.canvas.canvas.boundingBox()
   if (!canvas) throw new Error('Canvas has no bounding box')
   expect(
+    // The tooltip fades in on the page's real clock: the shot takes it once shown.
     await editor.page.screenshot({
-      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 }
+      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 },
+      animations: 'disabled'
     })
   ).toMatchSnapshot('design-check-marker-hover.png')
 
