@@ -75,6 +75,7 @@ export function createDocumentIOActions(
     renameDocument: sourceActions.renameDocument,
     onDocumentRenamed: sourceActions.onDocumentRenamed,
     onAutosaveFailed: sourceActions.onAutosaveFailed,
+    setAutosave: sourceActions.setAutosave,
     downloadBlob,
     fitCurrentPageToViewport,
     getDocumentFilePath: sourceState.getFilePath,

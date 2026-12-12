@@ -1,8 +1,6 @@
 {
   "preserveUnsavedWork": "Conserver automatiquement le travail non enregistré",
-  "preserveUnsavedWorkDescription": "Stockez des copies locales afin de restaurer les documents après un arrêt inattendu.",
-  "autosaveFiles": "Enregistrer les fichiers automatiquement",
-  "autosaveFilesDescription": "Écrit les modifications dans le fichier .fig d’où le document a été ouvert ou où il a été enregistré, quelques secondes après chaque changement. Un fichier modifié par une autre app n’est jamais écrasé.",
+  "preserveUnsavedWorkDescription": "Stockez des copies locales afin de restaurer les documents après un arrêt inattendu. Les copies ne modifient pas le fichier ; Fichier › Enregistrement automatique l’enregistre.",
   "sectionTitle": "Travail non enregistré",
   "sectionDescription": "Modifications non enregistrées de documents fermés sans enregistrer ou ouverts à la fermeture d’OpenPencil. Ouvrez-en un pour continuer à travailler.",
   "crashNote": "Conservé après un plantage",

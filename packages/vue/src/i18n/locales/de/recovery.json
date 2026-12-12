@@ -1,8 +1,6 @@
 {
   "preserveUnsavedWork": "Ungespeicherte Arbeit automatisch sichern",
-  "preserveUnsavedWorkDescription": "Lokale Wiederherstellungskopien speichern, um Dokumente nach einem unerwarteten Beenden wiederherzustellen.",
-  "autosaveFiles": "Dateien automatisch speichern",
-  "autosaveFilesDescription": "Änderungen wenige Sekunden nach jeder Änderung in die .fig-Datei schreiben, aus der das Dokument geöffnet oder in die es gespeichert wurde. Eine von einer anderen App geänderte Datei wird nie überschrieben.",
+  "preserveUnsavedWorkDescription": "Lokale Wiederherstellungskopien speichern, um Dokumente nach einem unerwarteten Beenden wiederherzustellen. Die Kopien ändern die Datei nicht; Datei › Automatisch in Datei speichern speichert sie.",
   "sectionTitle": "Ungespeicherte Arbeit",
   "sectionDescription": "Ungespeicherte Änderungen aus Dokumenten, die ohne Speichern geschlossen wurden oder beim Beenden von OpenPencil geöffnet waren. Öffne eines, um weiterzuarbeiten.",
   "crashNote": "Nach einem Absturz behalten",

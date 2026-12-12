@@ -1,6 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { DEFAULT_APP_PREFERENCES, parseAppPreferences } from '@/app/settings/preferences/store'
+import {
+  appPreferences,
+  DEFAULT_APP_PREFERENCES,
+  parseAppPreferences,
+  updateFileAutosave,
+  updateRecoveryEnabled
+} from '@/app/settings/preferences/store'
 
 describe('parseAppPreferences', () => {
   test('defaults old and invalid interface sizes without discarding other appearance choices', () => {
@@ -28,6 +34,12 @@ describe('parseAppPreferences', () => {
     for (const recentLimit of [undefined, null, '25', 0, -1, 2.5, 1001, Infinity, Number.NaN]) {
       expect(parseAppPreferences({ files: { recentLimit } }).files.recentLimit).toBe(10)
     }
+  })
+
+  test('leaves files unsaved automatically until a document turns autosave on', () => {
+    expect(parseAppPreferences({}).files.autosave).toBe(false)
+    expect(parseAppPreferences({ files: { autosave: true } }).files.autosave).toBe(true)
+    expect(parseAppPreferences({ files: { autosave: 'yes' } }).files.autosave).toBe(false)
   })
 
   test('pings by default and treats an unreadable usage stats answer as never asked', () => {
@@ -157,5 +169,18 @@ describe('parseAppPreferences', () => {
       side: 'bottom',
       align: 'center'
     })
+  })
+})
+
+describe('updating stored preferences', () => {
+  afterEach(() => {
+    appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
+  })
+
+  test('turns recovery copies and file autosave on and off', () => {
+    updateRecoveryEnabled(false)
+    updateFileAutosave(true)
+    expect(appPreferences.value.recovery.enabled).toBe(false)
+    expect(appPreferences.value.files).toEqual({ ...DEFAULT_APP_PREFERENCES.files, autosave: true })
   })
 })

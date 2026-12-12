@@ -180,7 +180,11 @@ export interface AppPreferences {
     /** Whether an empty chat offers example requests. */
     promptSuggestions: boolean
   }
-  files: { recentLimit: number }
+  files: {
+    recentLimit: number
+    /** Whether a document opened from or saved to a .fig file writes its edits back to that file. */
+    autosave: boolean
+  }
   tabs: {
     /** How many document tabs other than the one in front keep their editor mounted. */
     warmEditors: number
@@ -196,8 +200,6 @@ export interface AppPreferences {
   version: 1
   recovery: {
     enabled: boolean
-    /** Whether a document opened from or saved to a .fig file writes its edits back to that file. */
-    autosaveFiles: boolean
   }
   editing: {
     snapping: SnappingPreferences
@@ -240,11 +242,11 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     tokenUsage: 'hover',
     promptSuggestions: true
   },
-  files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT },
+  files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT, autosave: false },
   tabs: { warmEditors: DEFAULT_WARM_TABS },
   import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
   version: 1,
-  recovery: { enabled: true, autosaveFiles: true },
+  recovery: { enabled: true },
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
@@ -315,7 +317,8 @@ const appPreferencesSchema = section({
     promptSuggestions: v.fallback(v.boolean(), defaults.chat.promptSuggestions)
   }),
   files: section({
-    recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit)
+    recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit),
+    autosave: v.fallback(v.boolean(), defaults.files.autosave)
   }),
   tabs: section({
     warmEditors: v.fallback(warmTabsSchema, defaults.tabs.warmEditors)
@@ -326,10 +329,7 @@ const appPreferencesSchema = section({
     runPageScripts: v.fallback(v.boolean(), defaults.import.runPageScripts)
   }),
   version: v.fallback(v.literal(1), 1),
-  recovery: section({
-    enabled: v.fallback(v.boolean(), defaults.recovery.enabled),
-    autosaveFiles: v.fallback(v.boolean(), defaults.recovery.autosaveFiles)
-  }),
+  recovery: section({ enabled: v.fallback(v.boolean(), defaults.recovery.enabled) }),
   editing: section({
     snapping: section({
       geometry: v.fallback(v.boolean(), snapping.geometry),
@@ -459,15 +459,11 @@ export function updateAccentPreference(accent: AccentPreference): void {
 }
 
 export function updateRecoveryEnabled(enabled: boolean): void {
-  const preferences = structuredClone(appPreferences.value)
-  preferences.recovery.enabled = enabled
-  appPreferences.value = preferences
+  appPreferences.value = { ...stored(), recovery: { ...stored().recovery, enabled } }
 }
 
-export function updateAutosaveFiles(enabled: boolean): void {
-  const preferences = structuredClone(appPreferences.value)
-  preferences.recovery.autosaveFiles = enabled
-  appPreferences.value = preferences
+export function updateFileAutosave(autosave: boolean): void {
+  appPreferences.value = { ...stored(), files: { ...stored().files, autosave } }
 }
 
 export function updateAISetupState(aiSetup: AISetupState): void {

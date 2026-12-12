@@ -4,7 +4,6 @@ import { computed } from 'vue'
 
 import { type Locale, useMessages, useLocale } from '@open-pencil/vue/i18n'
 
-import { autosaveFilesEnabled, setAutosaveFilesEnabled } from '@/app/document/autosave/preferences'
 import { recoveryEnabled, setRecoveryEnabled } from '@/app/document/recovery/preferences'
 import { isRightToLeftLocale, mirrorInterfacePreference } from '@/app/i18n/direction'
 import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
@@ -76,11 +75,6 @@ const accentModified = computed(
 const preserveUnsavedWork = computed({
   get: () => recoveryEnabled.value,
   set: setRecoveryEnabled
-})
-const defaultAutosaveFiles = DEFAULT_APP_PREFERENCES.recovery.autosaveFiles
-const autosaveFiles = computed({
-  get: () => autosaveFilesEnabled.value,
-  set: setAutosaveFilesEnabled
 })
 const defaultInterfaceScale = DEFAULT_APP_PREFERENCES.appearance.interfaceScale
 const defaultMirror = DEFAULT_APP_PREFERENCES.appearance.mirrorInterface
@@ -220,19 +214,6 @@ const interfaceScaleOptions = computed(() => {
             v-model="preserveUnsavedWork"
             :label="recovery.preserveUnsavedWork"
             data-test-id="settings-recovery-enabled"
-          />
-        </SettingsRow>
-        <SettingsRow
-          as="label"
-          :label="recovery.autosaveFiles"
-          :description="recovery.autosaveFilesDescription"
-          :modified="autosaveFiles !== defaultAutosaveFiles"
-          @reset="autosaveFiles = defaultAutosaveFiles"
-        >
-          <AppSwitch
-            v-model="autosaveFiles"
-            :label="recovery.autosaveFiles"
-            data-test-id="settings-autosave-files"
           />
         </SettingsRow>
       </SettingsGroup>

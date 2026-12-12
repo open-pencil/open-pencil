@@ -111,34 +111,15 @@ export function createSaveActions({
     if (IS_TAURI) {
       const path = await chooseTauriFigSavePath(state.documentKind)
       if (!path) return false
-      // Until the new file is written, the document still belongs where it was.
-      const previous = {
-        path: getFilePath(),
-        handle: getFileHandle(),
-        storage: getStorageBinding(),
-        keeper: getDocumentKeeper(),
-        name: state.documentName
-      }
       setStorageBinding(null)
       setDocumentKeeper(null)
       setFilePath(path)
       setFileHandle(null)
       state.documentName = documentNameFromFigPath(path)
-      let wrote = false
-      try {
-        wrote = await withProgress(async (progress) => {
-          const { stream, version } = await buildVersionedFigStream()
-          return writeFile(progress.track(stream), version)
-        })
-      } finally {
-        if (!wrote) {
-          setFilePath(previous.path)
-          setFileHandle(previous.handle)
-          setStorageBinding(previous.storage)
-          setDocumentKeeper(previous.keeper)
-          state.documentName = previous.name
-        }
-      }
+      const wrote = await withProgress(async (progress) => {
+        const { stream, version } = await buildVersionedFigStream()
+        return writeFile(progress.track(stream), version)
+      })
       if (wrote) {
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.

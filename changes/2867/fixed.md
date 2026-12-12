@@ -1,1 +1,2 @@
-- A document opened from or saved to a `.fig` file now writes its edits back to that file a few seconds after each change, as Settings › Recovery › Save files automatically says; autosave never overwrites a file another app changed since the document read it, and a failed Save As keeps the document on its previous file (#2867).
+- File › Autosave is remembered for documents opened from or saved to a `.fig` file, in open tabs and those opened later, and it pauses instead of overwriting a file another app changed since the document read it (#2867).
+- Settings › Recovery › Automatically preserve unsaved work turns off again, and its description says recovery copies do not save the file (#2867).

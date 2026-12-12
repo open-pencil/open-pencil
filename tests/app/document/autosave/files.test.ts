@@ -1,79 +1,169 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, jest, test } from 'bun:test'
+
+import { until } from '@vueuse/core'
+import { nextTick } from 'vue'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
+import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
 
-/** Longer than autosave's delay after the last edit, so its save has run. */
-const AFTER_AUTOSAVE_MS = 4_500
+/** Autosave's wait after the last edit. */
+const EDIT_SAVE_DELAY_MS = 3_000
+const CLOUD = { providerId: 'cloud', containerId: 'workspace', documentId: 'document' }
 
-let store: EditorStore
+const stores: EditorStore[] = []
 
-/** A granted file whose time the test sets, counting the writes it is opened for. */
-function fileHandle(modified: () => number, writes: { opened: number }): FileSystemFileHandle {
+interface FileDouble {
+  /** The file's time, which a test changes as another app would. */
+  modified: number
+  /** Whether the file's time can be read, as a handle whose permission was revoked cannot. */
+  readable: boolean
+  writes: number
+  /** Resolves once a write starts; the first write waits for `releaseFirstWrite`. */
+  writing: ReturnType<typeof createDeferred<void>>
+  releaseFirstWrite: ReturnType<typeof createDeferred<void>> | null
+}
+
+function fileDouble(): FileDouble {
+  return {
+    modified: 1,
+    readable: true,
+    writes: 0,
+    writing: createDeferred(),
+    releaseFirstWrite: null
+  }
+}
+
+function fileHandle(file: FileDouble): FileSystemFileHandle {
   return asDouble<FileSystemFileHandle>({
     kind: 'file',
     name: 'Checkout.fig',
-    getFile: async () => new File([new Uint8Array()], 'Checkout.fig', { lastModified: modified() }),
+    getFile: async () => {
+      if (!file.readable) throw new DOMException('Permission revoked', 'NotAllowedError')
+      return new File([new Uint8Array()], 'Checkout.fig', { lastModified: file.modified })
+    },
     createWritable: async () => {
-      writes.opened++
-      throw new Error('This test does not write files')
+      const first = file.writes === 0
+      file.writing.resolve()
+      return new WritableStream({
+        async close() {
+          if (first) await file.releaseFirstWrite?.promise
+          file.modified++
+          file.writes++
+        }
+      })
     }
   })
 }
 
-async function openFileDocument(file: FileSystemFileHandle) {
-  store = createEditorStore(new SceneGraph())
-  store.setDocumentSource('Checkout.fig', 'fig', file)
-  // Lets the file's time be read, without any timer.
+async function openFileDocument(file = fileDouble()) {
+  const store = createEditorStore(new SceneGraph())
+  stores.push(store)
+  store.setDocumentSource('Checkout.fig', 'fig', fileHandle(file))
+  // Lets the file's time be read.
   for (let step = 0; step < 20; step++) await Promise.resolve()
   return store
 }
 
+/** Edits the document and lets autosave's wait after the edit pass. */
+async function editAndWait(store: EditorStore) {
+  jest.useFakeTimers()
+  try {
+    store.markDocumentChanged()
+    await nextTick()
+    jest.advanceTimersByTime(EDIT_SAVE_DELAY_MS)
+  } finally {
+    jest.useRealTimers()
+  }
+}
+
+function nextAutosaveFailure(store: EditorStore) {
+  const failed = createDeferred<unknown>()
+  const listener = store.onAutosaveFailed((error) => failed.resolve(error))
+  return failed.promise.finally(() => listener.off())
+}
+
 afterEach(() => {
-  store.dispose()
+  for (const store of stores.splice(0)) store.dispose()
   appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
-  // The refused autosave's failure notice would be the next test's.
+  // A refused autosave's failure notice would be the next test's.
   for (const entry of toast.toasts.value) toast.remove(entry.id)
 })
 
 // #2825: a document opened from a .fig file never wrote its edits back, whatever the settings.
 describe('autosave of a document opened from a file', () => {
-  test('is on for a file document by default', async () => {
-    const opened = await openFileDocument(fileHandle(() => 1, { opened: 0 }))
-    expect(opened.state.autosaveEnabled).toBe(true)
+  test('is off until File › Autosave turns it on', async () => {
+    expect((await openFileDocument()).state.autosaveEnabled).toBe(false)
   })
 
-  test('stays off when files are not to be saved automatically', async () => {
-    const preferences = structuredClone(DEFAULT_APP_PREFERENCES)
-    preferences.recovery.autosaveFiles = false
-    appPreferences.value = preferences
-    const opened = await openFileDocument(fileHandle(() => 1, { opened: 0 }))
+  test('follows the last choice for a file document, in open tabs and those opened later', async () => {
+    const first = await openFileDocument()
+    const other = await openFileDocument()
+    first.setAutosave(true)
+    await nextTick()
+    expect(other.state.autosaveEnabled).toBe(true)
+    expect((await openFileDocument()).state.autosaveEnabled).toBe(true)
+    other.setAutosave(false)
+    await nextTick()
+    expect(first.state.autosaveEnabled).toBe(false)
+  })
+
+  test('leaves the choice for files alone when a stored document changes its own', async () => {
+    const file = await openFileDocument()
+    const stored = createEditorStore(new SceneGraph())
+    stores.push(stored)
+    stored.setStorageDocumentSource(CLOUD, 'Untitled')
+    stored.setAutosave(false)
+    stored.setAutosave(true)
+    await nextTick()
+    expect(file.state.autosaveEnabled).toBe(false)
+    expect(stored.state.autosaveEnabled).toBe(true)
+  })
+
+  test('saves an edit made during its own write straight after it', async () => {
+    const file = fileDouble()
+    file.releaseFirstWrite = createDeferred()
+    const opened = await openFileDocument(file)
+    opened.setAutosave(true)
+    const errors: unknown[] = []
+    opened.onAutosaveFailed((error) => errors.push(error))
+    await editAndWait(opened)
+    await file.writing.promise
+    // Waits for the write in progress, then starts as soon as it ends, as an agent's edits do.
+    await editAndWait(opened)
+    file.releaseFirstWrite.resolve()
+    await until(() => opened.hasUnsavedChanges()).toBe(false)
+    expect(errors).toEqual([])
+    expect(file.writes).toBe(2)
+  })
+
+  test('pauses instead of writing over a file another app changed since the document read it', async () => {
+    const file = fileDouble()
+    const opened = await openFileDocument(file)
+    opened.setAutosave(true)
+    const failed = nextAutosaveFailure(opened)
+    file.modified = 2
+    await editAndWait(opened)
+    expect(await failed).toBeInstanceOf(FileChangedOnDiskError)
+    expect(file.writes).toBe(0)
+    expect(opened.hasUnsavedChanges()).toBe(true)
     expect(opened.state.autosaveEnabled).toBe(false)
   })
 
-  test(
-    'never writes over a file another app changed since the document read it',
-    async () => {
-      let modified = 1
-      const writes = { opened: 0 }
-      const opened = await openFileDocument(fileHandle(() => modified, writes))
-      const failed = createDeferred<unknown>()
-      opened.onAutosaveFailed((error) => failed.resolve(error))
-      modified = 2
-      opened.markDocumentChanged()
-      const error = await Promise.race([
-        failed.promise,
-        Bun.sleep(AFTER_AUTOSAVE_MS).then(() => null)
-      ])
-      expect(String(error)).toContain('changed on disk')
-      expect(writes.opened).toBe(0)
-      expect(opened.hasUnsavedChanges()).toBe(true)
-    },
-    AFTER_AUTOSAVE_MS + 2_000
-  )
+  test('pauses when it cannot read the file time to compare', async () => {
+    const file = fileDouble()
+    const opened = await openFileDocument(file)
+    opened.setAutosave(true)
+    const failed = nextAutosaveFailure(opened)
+    file.readable = false
+    await editAndWait(opened)
+    expect(await failed).toBeInstanceOf(FileChangedOnDiskError)
+    expect(file.writes).toBe(0)
+    expect(opened.state.autosaveEnabled).toBe(false)
+  })
 })

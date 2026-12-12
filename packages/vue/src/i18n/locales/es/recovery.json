@@ -1,8 +1,6 @@
 {
   "preserveUnsavedWork": "Conservar automáticamente el trabajo no guardado",
-  "preserveUnsavedWorkDescription": "Guarda copias locales para restaurar documentos después de un cierre inesperado.",
-  "autosaveFiles": "Guardar archivos automáticamente",
-  "autosaveFilesDescription": "Escribe los cambios en el archivo .fig desde el que se abrió o en el que se guardó el documento, unos segundos después de cada cambio. Nunca se sobrescribe un archivo que otra aplicación haya cambiado.",
+  "preserveUnsavedWorkDescription": "Guarda copias locales para restaurar documentos después de un cierre inesperado. Las copias no cambian el archivo; Archivo › Guardado automático en archivo lo guarda.",
   "sectionTitle": "Trabajo sin guardar",
   "sectionDescription": "Cambios sin guardar de documentos cerrados sin guardar o abiertos cuando OpenPencil se cerró. Abre uno para seguir trabajando.",
   "crashNote": "Conservado tras un cierre inesperado",
