@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
 
+import { computeAllLayouts } from '@open-pencil/core/layout'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
@@ -75,6 +76,79 @@ describe('an edit to an operand refits its boolean to the result', () => {
     preview.update(cutter.id, { cornerRadius: 10 })
     preview.commit()
     expect(snapshot()).toEqual([20, 20, 30, 40])
+    editor.undo.undo()
+    expect(snapshot()).toEqual([20, 20, 20, 40])
+  })
+})
+
+describe('a boolean in auto layout', () => {
+  test('keeps the box auto layout gives it when it fills', async () => {
+    const { editor } = await createEditorWithRenderer()
+    const row = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 300,
+      height: 40,
+      layoutMode: 'HORIZONTAL'
+    })
+    const boolean = editor.graph.createNode('BOOLEAN_OPERATION', row.id, {
+      width: 60,
+      height: 40,
+      booleanOperation: 'SUBTRACT',
+      layoutGrow: 1
+    })
+    editor.graph.createNode('RECTANGLE', boolean.id, { width: 40, height: 40 })
+    const cutter = editor.graph.createNode('RECTANGLE', boolean.id, {
+      x: 20,
+      width: 40,
+      height: 40
+    })
+    computeAllLayouts(editor.graph)
+    const snapshot = () => box(getNodeOrThrow(editor.graph, boolean.id))
+    const laidOut = snapshot()
+
+    editor.updateNodeWithUndo(cutter.id, { cornerRadius: 10 })
+    expect(snapshot()).toEqual(laidOut)
+  })
+
+  test('in a group it widens the group, and the layers beside it make room', async () => {
+    const { editor } = await createEditorWithRenderer()
+    const row = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 300,
+      height: 80,
+      layoutMode: 'HORIZONTAL',
+      itemSpacing: 10
+    })
+    const group = editor.graph.createNode('GROUP', row.id, { width: 1, height: 1 })
+    const { cutter } = subtraction(editor, group.id, 'RECTANGLE')
+    const beside = editor.graph.createNode('RECTANGLE', row.id, { width: 10, height: 10 })
+    computeAllLayouts(editor.graph)
+    const besideX = () => getNodeOrThrow(editor.graph, beside.id).x
+    const start = besideX()
+    expect(getNodeOrThrow(editor.graph, group.id).width).toBe(20)
+
+    editor.updateNodeWithUndo(cutter.id, { cornerRadius: 10 })
+    expect(getNodeOrThrow(editor.graph, group.id).width).toBeCloseTo(30)
+    expect(besideX()).toBeCloseTo(start + 10)
+    editor.undo.undo()
+    expect(besideX()).toBe(start)
+  })
+})
+
+describe('a frame operand resized', () => {
+  test('by a preset refits the boolean holding it', async () => {
+    const { editor } = await createEditorWithRenderer()
+    const { boolean, cutter } = subtraction(editor, editor.state.currentPageId, 'FRAME')
+    // Pinned right, the layer moves 20 right as the frame widens to 60: the cut starts at 60.
+    editor.graph.createNode('RECTANGLE', cutter.id, {
+      width: 40,
+      height: 40,
+      horizontalConstraint: 'MAX'
+    })
+    editor.fitEnclosingGroups([cutter.id])
+    const snapshot = () => box(getNodeOrThrow(editor.graph, boolean.id))
+    expect(snapshot()).toEqual([20, 20, 20, 40])
+
+    editor.resizeFrameToPreset(cutter.id, { name: 'Wide', width: 60, height: 40 })
+    expect(snapshot()).toEqual([20, 20, 40, 40])
     editor.undo.undo()
     expect(snapshot()).toEqual([20, 20, 20, 40])
   })

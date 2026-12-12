@@ -5,7 +5,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
 import {
   fitEnclosingGroups,
-  liesInBoolean,
+  fitBooleansAroundLayers,
   type GroupFitOptions
 } from '@open-pencil/scene-graph/group-bounds'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
@@ -189,12 +189,10 @@ export function applyLayerChanges(
   )
   g.updateNode(id, edit)
   if (recordOverrides) recordInstanceOverride(g, id, changed)
-  const node = g.getNode(id)
   // A group follows where its layers sit; a boolean's result follows any change to its layers.
-  if (
-    Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key)) ||
-    (node && liesInBoolean(g, node))
-  ) {
-    fitGroupsAround(g, node?.parentId, fitOptions)
+  if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
+    fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)
+  } else {
+    fitBooleansAroundLayers(g, [id], fitOptions)
   }
 }

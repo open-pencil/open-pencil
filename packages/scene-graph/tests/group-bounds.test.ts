@@ -13,6 +13,7 @@ import {
   getAxisAlignedWorldBounds
 } from '@open-pencil/scene-graph/coordinate'
 import {
+  fitBooleansAroundLayers,
   fitEnclosingGroups,
   installBooleanMeasurer,
   undoGroupFit,
@@ -390,4 +391,42 @@ test('a group around a frame keeps its box when the layers inside the frame move
   graph.updateNode(layer.id, { x: 200 })
   expect(fitEnclosingGroups(graph, [frame.id])).toBeNull()
   expect(placementOf(graph, group.id)).toEqual({ x: 0, y: 0, width: 40, height: 40 })
+})
+
+test('an edit inside a frame operand leaves an outer boolean that auto layout sizes', () => {
+  const graph = new SceneGraph()
+  const row = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 300,
+    height: 100,
+    layoutMode: 'HORIZONTAL'
+  })
+  const outer = graph.createNode('BOOLEAN_OPERATION', row.id, {
+    width: 100,
+    height: 60,
+    booleanOperation: 'SUBTRACT',
+    layoutGrow: 1
+  })
+  graph.createNode('RECTANGLE', outer.id, { width: 100, height: 60 })
+  const frame = graph.createNode('FRAME', outer.id, { x: 50, width: 50, height: 60 })
+  const { boolean: inner, cutter } = subtraction(graph, frame.id)
+  const layer = graph.createNode('RECTANGLE', cutter.id, { width: 40, height: 40 })
+  installed(leftHalf)
+
+  graph.updateNode(layer.id, { x: 10 })
+  fitBooleansAroundLayers(graph, [layer.id])
+  expect(placementOf(graph, inner.id)).toEqual({ x: 20, y: 20, width: 30, height: 40 })
+  expect(placementOf(graph, outer.id)).toEqual({ x: 0, y: 0, width: 100, height: 60 })
+})
+
+test('an edit inside a boolean changes nothing with no measurer installed', () => {
+  const graph = new SceneGraph()
+  const { boolean, cutter } = subtraction(graph, graph.getPages()[0].id)
+  graph.updateNode(boolean.id, { x: 20, y: 20, width: 20, height: 40 })
+  for (const child of graph.getChildren(boolean.id)) {
+    graph.updateNode(child.id, { x: child.x - 20, y: child.y - 20 })
+  }
+
+  graph.updateNode(cutter.id, { name: 'Cutter' })
+  expect(fitBooleansAroundLayers(graph, [cutter.id])).toBeNull()
+  expect(placementOf(graph, boolean.id)).toEqual({ x: 20, y: 20, width: 20, height: 40 })
 })

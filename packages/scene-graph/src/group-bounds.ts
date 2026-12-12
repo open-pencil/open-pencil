@@ -10,6 +10,7 @@ import {
 } from './geometry'
 import type { SceneGraph } from './graph'
 import { isEmptyBoolean } from './layout/flow'
+import { layoutSizing } from './layout/sizing'
 import { isVisibleMask, maskRuns } from './masks'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
@@ -107,18 +108,32 @@ function shiftedEnd(
  * The groups and booleans whose box follows the layers in a parent, innermost first: the parent
  * and the groups and booleans holding it, up to a layer that keeps its own box. Past that, a
  * boolean still follows, since a frame it takes as an operand gives it what its layers draw, and
- * so do the groups and booleans holding that boolean.
+ * so do the groups and booleans holding that boolean, unless auto layout places them.
  */
 function fittedChain(graph: SceneGraph, parentId: string): SceneNode[] {
   const chain: SceneNode[] = []
   let follows = true
   graph.closest(parentId, (node) => {
-    if (node.type === 'BOOLEAN_OPERATION') follows = true
-    else if (!FITTED_CONTAINER_TYPES.has(node.type)) follows = false
+    if (!FITTED_CONTAINER_TYPES.has(node.type)) follows = false
+    else if (!follows && node.type === 'BOOLEAN_OPERATION') {
+      follows = !sitsInLayoutFlow(graph, node)
+    }
     if (follows) chain.push(node)
     return false
   })
   return chain
+}
+
+/** The booleans holding `node`, nearest first, past the frames they take as operands too. */
+function booleanAncestorIds(graph: SceneGraph, node: SceneNode): string[] {
+  const ids: string[] = []
+  if (node.parentId) {
+    graph.closest(node.parentId, (holder) => {
+      if (holder.type === 'BOOLEAN_OPERATION') ids.push(holder.id)
+      return false
+    })
+  }
+  return ids
 }
 
 /** Groups and booleans holding the parents, innermost first. */
@@ -461,27 +476,13 @@ export function placementChanged(start: Rect, current: Rect): boolean {
   return PLACEMENT_FIELDS.some((key) => start[key] !== current[key])
 }
 
-function fittedHolderIds(graph: SceneGraph, node: SceneNode): string[] {
-  const holders: string[] = []
-  if (node.parentId) {
-    graph.closest(node.parentId, (holder) => {
-      if (!FITTED_CONTAINER_TYPES.has(holder.type)) {
-        return true
-      }
-      holders.push(holder.id)
-      return false
-    })
-  }
-  return holders
-}
-
 function layersMovedWithHolders(graph: SceneGraph, starts: ReadonlyMap<string, Rect>): string[] {
   return [...starts].flatMap(([id, start]) => {
     const node = graph.getNode(id)
     if (!node || !placementChanged(start, node)) {
       return []
     }
-    return [id, ...fittedHolderIds(graph, node)]
+    return [id, ...booleanAncestorIds(graph, node)]
   })
 }
 
@@ -507,6 +508,27 @@ function isRefittable(graph: SceneGraph, node: SceneNode | undefined): boolean {
   )
 }
 
+function isSizedByLayout(graph: SceneGraph, node: SceneNode): boolean {
+  return (
+    layoutSizing(graph, node, 'HORIZONTAL') === 'FILL' ||
+    layoutSizing(graph, node, 'VERTICAL') === 'FILL'
+  )
+}
+
+/**
+ * Whether an edit inside a boolean refits it: not when auto layout sizes it, itself or through the
+ * groups and booleans holding it. One that layout only places takes its result's box, and the
+ * caller lays it out again.
+ */
+function isRefittableAfterEdit(graph: SceneGraph, node: SceneNode | undefined): boolean {
+  if (node?.type !== 'BOOLEAN_OPERATION' || node.childIds.length === 0) return false
+  const sized = graph.closest(
+    node.id,
+    (layer) => !FITTED_CONTAINER_TYPES.has(layer.type) || isSizedByLayout(graph, layer)
+  )
+  return sized === undefined || !FITTED_CONTAINER_TYPES.has(sized.type)
+}
+
 /**
  * Refits the booleans a resize moved or reshaped from `starts`, and the groups around them, to
  * their results, as only a renderer measures what the operands make: with nothing to measure them,
@@ -530,13 +552,26 @@ export function fitPlacedBooleans(
 }
 
 /**
- * Whether `node` lies in a boolean, whose result, and so its box, any change to the layer can
- * change, as the renderer's caches already treat it (`invalidateBooleanAncestors`): a change to it
- * refits the groups and booleans holding it (`fitEnclosingGroups` on its parent).
+ * Refits the booleans edited layers lie in, and the groups around them, to their results: any
+ * change to a layer inside a boolean can change what it makes, as the renderer's caches already
+ * treat it (`invalidateBooleanAncestors`), past a frame it takes as an operand too. Only a
+ * measurer knows the result, so without one nothing changes; a boolean without operands, or one
+ * that auto layout sizes, keeps its box. The caller lays out again what the fit changed.
  */
-export function liesInBoolean(graph: SceneGraph, node: SceneNode): boolean {
-  if (!node.parentId) return false
-  return graph.closest(node.parentId, (holder) => holder.type === 'BOOLEAN_OPERATION') !== undefined
+export function fitBooleansAroundLayers(
+  graph: SceneGraph,
+  layerIds: Iterable<string>,
+  options: GroupFitOptions = {}
+): GroupFit | null {
+  const measured = graphFitOptions(graph, options)
+  if (!measured.booleanBounds) {
+    return null
+  }
+  const layers = [...layerIds].flatMap((id) => graph.getNode(id) ?? [])
+  const booleans = uniq(layers.flatMap((layer) => booleanAncestorIds(graph, layer))).filter((id) =>
+    isRefittableAfterEdit(graph, graph.getNode(id))
+  )
+  return booleans.length > 0 ? fitEnclosingGroups(graph, booleans, measured) : null
 }
 
 /** Reapplies a fit after `undoGroupFit`. */
