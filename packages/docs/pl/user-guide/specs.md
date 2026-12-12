@@ -99,3 +99,13 @@ Bloki skopiowane ze Spec w Figmie wklejają się na płótno jako specyfikacja z
 Komentarz przypięty do specyfikacji zostaje przy bloku, na którym go zostawiono, gdy bloki nad nim się zmieniają, a przy samej specyfikacji, jeśli ten blok zostanie usunięty.
 
 Agenci umieszczają, odczytują i edytują specyfikacje w ten sam sposób, narzędziami `create_spec`, `get_spec`, `edit_spec` i `set_spec`. Zobacz [Serwer MCP](/developers/mcp-server#specs).
+
+## Prowadzenie systemu projektowego w DESIGN.md
+
+[DESIGN.md](https://github.com/google-labs-code/design.md) opisuje system projektowy dla agentów programistycznych: jego tokeny są w front matter na początku pliku, a po nich następuje tekst o tym, jak ich używać.
+
+1. Otwórz albo upuść plik o nazwie `DESIGN.md`. Staje się specyfikacją, a jego kolory, promienie, odstępy, typografia i ruch stają się zmiennymi i stylami tekstu.
+2. Edytuj zmienne, style i tekst jak zwykle. Front matter jest widoczny jako jeden blok na początku specyfikacji.
+3. W sekcji **Eksport** specyfikacji dodaj eksport i wybierz **DESIGN.md**. Plik zostanie zapisany z bieżącymi tokenami dokumentu w front matter, a po nich z tekstem specyfikacji.
+
+DESIGN.md nie ma trybów, więc dostaje domyślny tryb każdej kolekcji. Zmienne, dla których nie ma w nim miejsca, takie jak teksty czy wartości logiczne, są pomijane.

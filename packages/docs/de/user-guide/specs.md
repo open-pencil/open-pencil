@@ -99,3 +99,13 @@ Aus einer Figma-Spec kopierte Blöcke werden auf der Arbeitsfläche als Spec aus
 Ein Kommentar, der an eine Spec geheftet ist, bleibt an dem Block, an dem er hinterlassen wurde, auch wenn sich die Blöcke darüber ändern, und an der Spec, wenn dieser Block entfernt wird.
 
 Agenten platzieren, lesen und bearbeiten Specs genauso, mit den Werkzeugen `create_spec`, `get_spec`, `edit_spec` und `set_spec`. Siehe [MCP-Server](/developers/mcp-server#specs).
+
+## Ein Designsystem in DESIGN.md pflegen
+
+Eine [DESIGN.md](https://github.com/google-labs-code/design.md) beschreibt ein Designsystem für Coding-Agenten: Ihre Tokens stehen im Front Matter am Anfang der Datei, danach folgt Text dazu, wie man sie verwendet.
+
+1. Öffne eine Datei namens `DESIGN.md` oder ziehe sie hinein. Sie wird zu einer Spec, und ihre Farben, Radien, Abstände, Schrift und Bewegung werden zu Variablen und Textstilen.
+2. Bearbeite Variablen, Stile und Text wie gewohnt. Das Front Matter erscheint als ein Block oben in der Spec.
+3. Füge im Abschnitt **Export** der Spec einen Export hinzu und wähle **DESIGN.md**. Die Datei wird mit den aktuellen Tokens des Dokuments im Front Matter gespeichert, gefolgt vom Text der Spec.
+
+Eine DESIGN.md hat keine Modi, daher erhält sie den Standardmodus jeder Sammlung. Variablen, für die sie keinen Platz hat, etwa Text oder Booleans, werden ausgelassen.

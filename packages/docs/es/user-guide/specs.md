@@ -99,3 +99,13 @@ Los bloques copiados de una Spec de Figma se pegan en el lienzo como una especif
 Un comentario fijado a una especificación se queda en el bloque en el que se dejó aunque cambien los bloques de arriba, y en la especificación si ese bloque se elimina.
 
 Los agentes colocan, leen y editan especificaciones de la misma forma, con las herramientas `create_spec`, `get_spec`, `edit_spec` y `set_spec`. Consulta [Servidor MCP](/developers/mcp-server#specs).
+
+## Mantener un sistema de diseño en DESIGN.md
+
+Un [DESIGN.md](https://github.com/google-labs-code/design.md) describe un sistema de diseño para agentes de programación: sus tokens están en el front matter al principio del archivo, y después viene el texto sobre cómo usarlos.
+
+1. Abre o arrastra un archivo llamado `DESIGN.md`. Se convierte en una especificación, y sus colores, radios, espaciados, tipografía y movimiento pasan a ser variables y estilos de texto.
+2. Edita las variables, los estilos y el texto como siempre. El front matter aparece como un bloque al principio de la especificación.
+3. En la sección **Exportar** de la especificación, añade una exportación y elige **DESIGN.md**. El archivo se guarda con los tokens actuales del documento en su front matter, seguidos del texto de la especificación.
+
+Un DESIGN.md no tiene modos, así que recibe el modo predeterminado de cada colección. Las variables para las que no tiene lugar, como textos o booleanos, se omiten.

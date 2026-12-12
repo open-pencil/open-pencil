@@ -11,6 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { useEditorStore } from '@/app/editor/active-store'
 import { createTokenCopy } from '@/app/editor/tokens/copy'
 import {
+  copyDesignMarkdown,
   DESIGN_TOKEN_FILE_ACCEPT,
   exportDesignTokenArchive,
   readDesignTokenImport
@@ -118,6 +119,10 @@ watch(
 function exportTokens() {
   exportDesignTokenArchive(store).catch(reportFailure)
 }
+
+function copyDesignMarkdownTokens() {
+  copyDesignMarkdown(store).catch(reportFailure)
+}
 </script>
 
 <template>
@@ -130,7 +135,12 @@ function exportTokens() {
     :aria-describedby="undefined"
   >
     <DialogTitle class="sr-only">{{ variables.localVariables }}</DialogTitle>
-    <TokensPanel :focus="focus" @copy="copyTokens" @export="exportTokens">
+    <TokensPanel
+      :focus="focus"
+      @copy="copyTokens"
+      @copy-design-markdown="copyDesignMarkdownTokens"
+      @export="exportTokens"
+    >
       <template #actions>
         <IconButton
           :label="variables.importDesignTokens"

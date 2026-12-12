@@ -4,7 +4,7 @@ import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
 import { placeFiles } from '@/app/document/io/place'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
-import { isDesignTokenFileName } from '@/app/editor/tokens/design-tokens'
+import { isDesignMarkdownFileName, isDesignTokenFileName } from '@/app/editor/tokens/design-tokens'
 import { importTokenFiles } from '@/app/editor/tokens/dialog'
 import {
   isDOMDocumentFile,
@@ -58,8 +58,8 @@ function canvasUnder(event: DragEvent): HTMLCanvasElement | null {
 /**
  * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images and
  * SVG files stay with the canvas, which places them; HTML pages and Markdown dropped on the canvas
- * of an open document are placed there too, as layers and as a spec; design token files open the
- * variables import of the document in view; any other file reports that it cannot be opened
+ * of an open document are placed there too, as layers and as a spec; design token files, and a
+ * DESIGN.md placed that way, open the variables import of the document in view; any other file reports that it cannot be opened
  * instead of being ignored.
  */
 export function useDocumentDrop() {
@@ -77,20 +77,22 @@ export function useDocumentDrop() {
     const dropped = droppedFiles(event.dataTransfer).filter(
       ({ file }) => filterCanvasFiles([file]).length === 0
     )
-    // Token files are imported into the open document's variables, as its Import button does.
     const tokens = dropped.filter(({ file }) => isDesignTokenFileName(file.name))
     const store = getActiveEditorStoreOrNull()
-    if (tokens.length > 0 && store)
-      importTokenFiles(
-        store,
-        tokens.map(({ file }) => file)
-      )
     // HTML and Markdown dropped on an open document's canvas join it, as images and SVG do.
     const canvas = canvasUnder(event)
     const pages =
       store && canvas
         ? dropped.filter(({ file }) => isDOMDocumentFile(file.name) || isMarkdownFile(file.name))
         : []
+    // Token files are imported into the open document's variables, as its Import button does,
+    // and so are the tokens of a DESIGN.md placed on its canvas; elsewhere a DESIGN.md opens.
+    const imported = [...tokens, ...pages.filter(({ file }) => isDesignMarkdownFileName(file.name))]
+    if (imported.length > 0 && store)
+      importTokenFiles(
+        store,
+        imported.map(({ file }) => file)
+      )
     if (store && canvas && pages.length > 0) {
       const bounds = canvas.getBoundingClientRect()
       const point = store.screenToCanvas(event.clientX - bounds.left, event.clientY - bounds.top)
