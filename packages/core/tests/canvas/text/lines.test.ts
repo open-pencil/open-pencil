@@ -469,3 +469,19 @@ describe('horizontal alignment', () => {
     }
   )
 })
+
+describe('words too long for a line', () => {
+  function lineTexts(text: string): string[] {
+    const layout = layOut({ text, fontSize: 48, width: 110, textAutoResize: 'HEIGHT' })
+    const lines = layout
+      .getLineMetrics()
+      .map((line) => text.slice(line.startIndex, line.endExcludingWhitespaces))
+    layout.delete()
+    return lines
+  }
+
+  // Figma starts a word too long for any line on a line of its own before it breaks the word.
+  test('starts a word on a new line before breaking it', () => {
+    expect(lineTexts('dssdds grows')).toEqual(['dssd', 'ds', 'grow', 's'])
+  })
+})
