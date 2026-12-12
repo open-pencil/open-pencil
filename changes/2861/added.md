@@ -1,0 +1,1 @@
+- A component browser (View → Components…) lists the file's and its libraries' components, lays a component set's variants out by property, and tries property values in a playground before inserting the instance; it also opens from the Assets panel, Manage libraries, the page's Components section, and Explore component on a selected instance (#2861).

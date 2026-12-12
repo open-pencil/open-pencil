@@ -38,6 +38,7 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 
 - [Auto-layout](./auto-layout) — capas que se colocan y cambian de tamaño solas
 - [Componentes](./components) — piezas reutilizables, sus instancias, variantes y propiedades
+- [Comportamientos](./behaviours) — haz que los componentes funcionen como controles reales y pruébalos en la vista previa
 - [Bibliotecas de componentes](./component-libraries) — compartir componentes, estilos y variables entre archivos
 - [Variables](./variables) — colores, tamaños y textos que defines una vez y usas en todas partes, con modos como oscuro y claro
 

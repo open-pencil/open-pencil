@@ -77,6 +77,7 @@ export function createEditorStoreModules(
     importDOMText: documentIO.importDOMText,
     fitCurrentPageToViewport: documentIO.fitCurrentPageToViewport,
     hasUnsavedChanges: documentIO.hasUnsavedChanges,
+    lastEditedAt: documentIO.lastEditedAt,
     renameDocument: documentIO.renameDocument,
     /** Calls back with each name the person gives the document. */
     onDocumentRenamed: documentIO.onDocumentRenamed,

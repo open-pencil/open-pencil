@@ -22,6 +22,7 @@ import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
 import { promptCachingOptions } from '@/app/ai/models/caching'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/reasoning/settings'
 import type { ThinkingLevel } from '@/app/ai/models/types'
+import { PREVIEW_TOOLS } from '@/app/ai/preview/input'
 import { createRunPreview } from '@/app/ai/preview/run'
 import { providerTakesWebPImages } from '@/app/ai/providers/tool-images'
 import { skillCatalog } from '@/app/ai/skills/catalog'
@@ -125,15 +126,18 @@ export function createToolLoopTransport({
   const toolDefs = new Map(aiToolDefinitions.map((def) => [def.name, def]))
   // The reply in progress; a transport sends one message at a time.
   let run = currentRun(store)
-  // While JSX streams, the chat's agent moves through the elements as they appear, here and
-  // on the screens of everyone else in the room.
+  // While JSX or a spec's Markdown streams, it draws as it is written, and the chat's agent moves
+  // through what appears, here and on the screens of everyone else in the room.
   const preview = createRunPreview(store)
-  const renderTool = tools.render
-  renderTool.onInputStart = ({ toolCallId, abortSignal }) => preview.start(toolCallId, abortSignal)
-  renderTool.onInputDelta = ({ toolCallId, inputTextDelta }) =>
-    preview.delta(toolCallId, inputTextDelta)
-  renderTool.onInputAvailable = ({ toolCallId }: ToolExecutionOptions<unknown>) =>
-    preview.finish(toolCallId)
+  for (const name of PREVIEW_TOOLS) {
+    const tool = tools[name]
+    tool.onInputStart = ({ toolCallId, abortSignal }) =>
+      preview.start(toolCallId, name, abortSignal)
+    tool.onInputDelta = ({ toolCallId, inputTextDelta }) =>
+      preview.delta(toolCallId, inputTextDelta)
+    tool.onInputAvailable = ({ toolCallId }: ToolExecutionOptions<unknown>) =>
+      preview.finish(toolCallId)
+  }
   const cacheProviderOptions = promptCachingOptions(providerID, effectiveModelID)
   let recording: RunRecording | undefined
   // The last step's tokens: what the reply's final request held, which the next one starts from.

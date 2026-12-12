@@ -31,6 +31,13 @@ import { cubicBezierTokenValue, literalTokenValue, variableTokenType } from './v
 export interface DesignTokenExport {
   files: DesignTokenFile[]
   issues: DesignTokenIssue[]
+  /** The variable each mode file's token was written from, by `exportedTokenKey`. */
+  variables: Map<string, string>
+}
+
+/** A token's key in `DesignTokenExport.variables`: its file's path and its token path. */
+export function exportedTokenKey(file: string, path: readonly string[]): string {
+  return `${file}\u0000${path.join('.')}`
 }
 
 /** The resolver document's file name, as DTCG recommends. */
@@ -281,6 +288,7 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
   }
   const context: ExportContext = { graph, references, collectionOf, issues }
   const files: DesignTokenFile[] = []
+  const variables = new Map<string, string>()
   const styles = styleTokens(graph, references)
   appendAll(issues, styles.issues)
   const stylesPath = styles.tokens.length > 0 ? STYLES_FILE : null
@@ -297,9 +305,9 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
       const tokens = (placedByCollection.get(collection.id) ?? []).flatMap(
         ({ variable, path: tokenAt }) => {
           const token = variableToken(context, collection, mode, variable)
-          return token
-            ? [{ path: tokenAt, token: withOriginalName(token, variable.name, tokenAt) }]
-            : []
+          if (!token) return []
+          variables.set(exportedTokenKey(path, tokenAt), variable.id)
+          return [{ path: tokenAt, token: withOriginalName(token, variable.name, tokenAt) }]
         }
       )
       files.push({
@@ -317,5 +325,5 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
   if (stylesPath) files.push({ path: stylesPath, content: tokenTree(styles.tokens) })
   if (files.length > 0)
     files.push({ path: RESOLVER_FILE, content: resolverDocument(collectionFiles, stylesPath) })
-  return { files, issues }
+  return { files, issues, variables }
 }

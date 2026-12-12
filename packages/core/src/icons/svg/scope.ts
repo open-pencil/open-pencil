@@ -1,5 +1,7 @@
 import type { Element } from '@xmldom/xmldom'
 
+import type { Size } from '@open-pencil/scene-graph/primitives'
+
 import type { SVGClipPathRegion, SVGElementLayer, SVGTextInfo } from '#core/icons/types'
 
 import {
@@ -28,6 +30,11 @@ export interface Scope {
   useStack: ReadonlySet<Element>
   /** Drawn through `<use>` or inside a `<clipPath>`, so ids name the source, not this copy. */
   referenced: boolean
+  /**
+   * The viewport of the nearest nested `<svg>`, which percentages inside it refer to; unset inside
+   * the outermost, whose viewport they refer to.
+   */
+  viewport?: Partial<Size>
 }
 
 export function elementLayer(

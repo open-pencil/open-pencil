@@ -1,0 +1,1 @@
+- Imported web pages repeat SVG background pictures, sized repeated pictures, and repeated masks as the page does, as pattern fills that start where the page's copies do, clip a nested SVG to both its own clip path and its viewport, and keep an SVG mask that crops its picture within that picture (#2902).

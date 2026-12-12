@@ -134,6 +134,14 @@ Each collection's default mode goes in `:root`. Every other mode overrides the v
 
 Tokens that cannot be written, such as boolean variables or a condition that is not a selector or query, are listed on stderr and left out. The command works in file mode and against the running app.
 
+`--format design-md` prints a [DESIGN.md](https://github.com/google-labs-code/design.md), the Markdown that tells a coding agent about a design system. Its front matter holds colors, `rounded` lengths (variables scoped to corner radius), `spacing` (other lengths), typography from text styles, and motion from timings and easings, each in its collection's default mode. Aliases stay `{colors.primary}` references.
+
+```sh
+openpencil tokens design.fig --format design-md > DESIGN.md
+```
+
+`import_design_tokens` and the Variables window read a DESIGN.md back, and a file named `DESIGN.md` opens as a spec with its tokens.
+
 ### W3C design tokens
 
 `--format dtcg` writes the variables and styles as [W3C design tokens](https://www.designtokens.org/tr/2025.10/format/) into a folder:

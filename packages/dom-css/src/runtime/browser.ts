@@ -15,7 +15,7 @@ import type {
 import { showFormText } from './form-text'
 import { showGeneratedContent } from './generated'
 import { recordLayout } from './layout'
-import { attachImages, backgroundImageURLs, canvasBackground, fontFaceRules } from './resources'
+import { attachImages, canvasBackground, fontFaceRules, stylesPictures } from './resources'
 
 export interface BrowserCSSRuntimeOptions {
   document?: Document
@@ -122,7 +122,12 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'margin-left',
   'margin-right',
   'margin-top',
+  'mask-clip',
   'mask-image',
+  'mask-origin',
+  'mask-position',
+  'mask-repeat',
+  'mask-size',
   'max-height',
   'max-width',
   'min-height',
@@ -515,7 +520,7 @@ async function copyComputedStyles(
     // A video shows its poster until it plays, resolved against the page's base as `src` is.
     if (domElement instanceof view.HTMLVideoElement && domElement.poster)
       images.push([designElement, domElement.poster])
-    if (backgroundImageURLs(designElement).length > 0) backgrounds.push(designElement)
+    if (stylesPictures(designElement)) backgrounds.push(designElement)
   }
   // After the styles are copied: reading layout switches transforms off for a moment.
   if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot)

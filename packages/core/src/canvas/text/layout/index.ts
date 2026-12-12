@@ -76,6 +76,8 @@ export class TextLayout {
   private readonly drawing = new Map<number, Map<TextLayoutBlock, BlockDrawing>>()
   /** The text's height when layout placed its lines itself. */
   private placedHeight: number | null = null
+  /** How far leading trim moved the text up, cutting the room above its first cap height. */
+  private topTrim = 0
 
   /** Text laid out as one native paragraph of `length` characters, not yet laid out. */
   static ofParagraph(
@@ -158,7 +160,7 @@ export class TextLayout {
     }
     this.placeLines(width)
     this.alignFirstBaseline()
-    this.trimToCapHeight()
+    this.topTrim = this.trimToCapHeight()
     for (const block of this.visibleBlocks()) this.placeMarker(block)
     this.collectLines()
     this.height = this.measureHeight()
@@ -218,13 +220,16 @@ export class TextLayout {
     for (const block of visible) block.y += shift
   }
 
-  /** Trims the text from its first line's cap height to its last baseline, as Figma does. */
-  private trimToCapHeight(): void {
+  /**
+   * Trims the text from its first line's cap height to its last baseline, as Figma does, and
+   * returns how far that moved the text up.
+   */
+  private trimToCapHeight(): number {
     const visible = this.visibleBlocks()
     const first = visible.at(0)
     const last = visible.at(-1)
     if (this.capHeight === undefined || !first || !last) {
-      return
+      return 0
     }
     const firstBaseline = this.firstBaseline(first)
     const lastLine = last.metrics.at(-1)
@@ -239,6 +244,7 @@ export class TextLayout {
       block.y -= top
     }
     this.placedHeight = Math.round(lastBaseline - top)
+    return top
   }
 
   /** Skia lays an empty paragraph out without lines, but with a baseline. */
@@ -356,6 +362,11 @@ export class TextLayout {
       longest = Math.max(longest, block.inset + block.paragraph.getLongestLine())
     }
     return longest
+  }
+
+  /** How far leading trim moved the laid-out text up; 0 without it. */
+  getTopTrim(): number {
+    return this.topTrim
   }
 
   didExceedMaxLines(): boolean {

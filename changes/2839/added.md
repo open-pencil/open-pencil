@@ -1,0 +1,1 @@
+- Design systems in [DESIGN.md](https://github.com/google-labs-code/design.md) files open as a spec with their colors, radii, spacing, typography, and motion as variables and text styles, import beside design token files, and export from a spec, the Variables window, and `openpencil tokens --format design-md` (#2839).

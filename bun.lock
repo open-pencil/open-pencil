@@ -1096,6 +1096,14 @@
     "tools/dev/dev-server": {
       "name": "@open-pencil/dev-server-tools",
     },
+    "tools/dev/fig-page-load": {
+      "name": "@open-pencil/fig-page-load-tools",
+      "dependencies": {
+        "@open-pencil/fig": "workspace:*",
+        "@open-pencil/kiwi": "workspace:*",
+        "es-toolkit": "^1.53.2",
+      },
+    },
     "tools/dev/navigation-benchmark": {
       "name": "@open-pencil/navigation-benchmark-tools",
     },
@@ -2155,6 +2163,8 @@
     "@open-pencil/feedback": ["@open-pencil/feedback@workspace:packages/feedback"],
 
     "@open-pencil/fig": ["@open-pencil/fig@workspace:packages/fig"],
+
+    "@open-pencil/fig-page-load-tools": ["@open-pencil/fig-page-load-tools@workspace:tools/dev/fig-page-load"],
 
     "@open-pencil/fig-schema-tools": ["@open-pencil/fig-schema-tools@workspace:tools/generate/fig-schema"],
 

@@ -61,6 +61,14 @@ export function ownerAssignedProperties(
     .flatMap((assignment) => (assignment.defID ? [guidToString(assignment.defID)] : []))
 }
 
+export function ownModeClaims(placed: NodeChange): PropertyLayer[] {
+  const component = placed.symbolData?.symbolID
+  if (placed.type !== 'INSTANCE' || !component || !placed.variableModeBySetMap) {
+    return []
+  }
+  return [{ path: [component], props: { variableModeBySetMap: placed.variableModeBySetMap } }]
+}
+
 /** Split an owner's saved overrides into structural layers and property claims. */
 export function ownLayers(
   source: NodeChange,
@@ -68,14 +76,6 @@ export function ownLayers(
 ): { structural: StructuralLayer[]; claims: PropertyLayer[] } {
   const structural: StructuralLayer[] = []
   const claims: PropertyLayer[] = []
-  // A mode on the placed record belongs to this instance, even when it is not repeated
-  // in symbolOverrides. Record that ownership before later component synchronization.
-  if (source.type === 'INSTANCE' && source.symbolData?.symbolID && source.variableModeBySetMap) {
-    claims.push({
-      path: [source.symbolData.symbolID],
-      props: { variableModeBySetMap: source.variableModeBySetMap }
-    })
-  }
   for (const override of symbolOverridesOf(source)) {
     const { guidPath, overriddenSymbolID: swap, componentPropAssignments, ...props } = override
     const path = guidPath?.guids ?? []

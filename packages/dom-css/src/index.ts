@@ -9,7 +9,7 @@ export {
 } from './export/storybook/export'
 export { variantStories, type PointerState, type VariantStory } from './export/storybook/variants'
 export { createBrowserCSSRuntime, createCSSRuntime } from './runtime'
-export { attachImages, backgroundImageURLs } from './runtime/resources'
+export { attachImages, backgroundImageURLs, stylesPictures } from './runtime/resources'
 export { parseHTMLDocument } from './import/markup'
 export {
   htmlToDesignDocument,

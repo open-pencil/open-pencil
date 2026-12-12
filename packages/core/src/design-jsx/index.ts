@@ -6,4 +6,5 @@ export {
   type RenderPlacementInput
 } from './placement'
 export { recordJSXPreview } from './preview/picture'
+export { stageSpecPreview, type NewSpecPreview, type SpecMarkdownPreview } from './preview/spec'
 export { stageJSXPreview, type StagedJSXPreview } from './preview/stage'

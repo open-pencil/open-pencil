@@ -153,4 +153,118 @@ describe('pictures in imported HTML', () => {
 
     expect(before?.fills.map((fill) => fill.type)).toContain('IMAGE')
   })
+
+  test('draws an SVG background as vector layers, keeping only the part of a sprite it shows', async () => {
+    // Two pictures side by side in one SVG, each an `<svg>` of its own, as an icon sprite holds
+    // them; the box shows the right one.
+    const sprite = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+      <svg id="red" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10" fill="#f00"/></svg>
+      <svg id="blue" x="20" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10" fill="#00f"/></svg>
+    </svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: url(sprite.svg) -20px 0 no-repeat }</style><i></i>`,
+      {
+        readAsset: async (path) => (path === 'sprite.svg' ? new TextEncoder().encode(sprite) : null)
+      }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [picture] = graph.getChildren(box.id)
+    // The shapes it draws, not those of the clip each picture's viewport makes.
+    const vectors = graph
+      .flattenTree(picture.id)
+      .flatMap(({ node }) =>
+        node.type === 'VECTOR' && !graph.closest(node.id, (around) => around.isMask) ? [node] : []
+      )
+
+    expect(picture).toMatchObject({ name: 'background image', clipsContent: true, width: 20 })
+    expect(vectors).toHaveLength(1)
+    expect(graph.getAbsolutePosition(vectors[0].id)).toEqual({ x: 0, y: 0 })
+    expect(vectors[0]).toMatchObject({ width: 20, height: 20 })
+    expect(vectors[0].fills[0]?.color).toMatchObject({ r: 0, g: 0, b: 1 })
+  })
+
+  test('keeps a sprite’s shape whose stroke reaches into the box, though its path lies outside', async () => {
+    const sprite = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+      <path d="M-2 0V20" fill="none" stroke="#000" stroke-width="8"/>
+    </svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: url(sprite.svg) no-repeat }</style><i></i>`,
+      {
+        readAsset: async (path) => (path === 'sprite.svg' ? new TextEncoder().encode(sprite) : null)
+      }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const vectors = graph.flattenTree(box.id).filter(({ node }) => node.type === 'VECTOR')
+
+    expect(vectors).toHaveLength(1)
+  })
+
+  test('sizes an SVG background by its width and height in absolute units', async () => {
+    const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="0.25in" height="12pt"><rect width="100%" height="100%"/></svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 100px; height: 100px; background: url(p.svg) no-repeat }</style><i></i>`,
+      { readAsset: async (path) => (path === 'p.svg' ? new TextEncoder().encode(picture) : null) }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [frame] = graph.getChildren(box.id)
+
+    // A quarter inch is 24px; 12pt is 16px.
+    expect(frame).toMatchObject({ name: 'background image', width: 24, height: 16 })
+  })
+
+  test('keeps the colors of gradient stops in an SVG that has a stylesheet', async () => {
+    const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+      <style>.petal { opacity: 0.65 }</style>
+      <linearGradient id="g"><stop offset="0" stop-color="#0a00b2"/><stop offset="1" stop-color="red"/></linearGradient>
+      <rect class="petal" width="20" height="20" fill="url(#g)"/>
+    </svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: url(p.svg) no-repeat }</style><i></i>`,
+      { readAsset: async (path) => (path === 'p.svg' ? new TextEncoder().encode(picture) : null) }
+    )
+    const shape = graph
+      .flattenTree(graph.getPages()[0].id)
+      .find(({ node }) => node.type === 'VECTOR')?.node
+
+    expect(shape?.fills[0]?.gradientStops?.map((stop) => stop.color)).toEqual([
+      { r: 10 / 255, g: 0, b: 178 / 255, a: 1 },
+      { r: 1, g: 0, b: 0, a: 1 }
+    ])
+  })
+
+  test('repeats an SVG background as a pattern of one drawn copy, in step with its position', async () => {
+    const dot = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4" fill="#f00"/></svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 100px; height: 30px; background: url(dot.svg) 5px 0 }</style><i></i>`,
+      { readAsset: async (path) => (path === 'dot.svg' ? new TextEncoder().encode(dot) : null) }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [frame] = graph.getChildren(box.id)
+    const [pattern] = graph.getChildren(frame.id)
+    const [picture] = graph.getChildren(pattern.id)
+    const shapes = graph.flattenTree(picture.id).filter(({ node }) => node.type === 'VECTOR')
+
+    // Copies every 10px from x 5, so the one before starts at -5; down from the top.
+    expect(frame).toMatchObject({ name: 'background image', width: 100, height: 30 })
+    expect(pattern).toMatchObject({ x: -5, y: 0, width: 105, height: 30 })
+    expect(pattern.fills[0]).toMatchObject({ type: 'PATTERN', sourceNodeId: picture.id })
+    expect(picture).toMatchObject({ type: 'FRAME', width: 10, height: 10 })
+    expect(shapes).toHaveLength(1)
+  })
+
+  test('repeats a raster background at the size it is given along the axis it names', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 100px; height: 50px; background: url(photo.png) 0 10px / 20px 10px repeat-x }</style><i></i>`,
+      { readAsset: async (path) => (path === 'photo.png' ? png : null) }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [frame] = graph.getChildren(box.id)
+    const [pattern] = graph.getChildren(frame.id)
+    const [picture] = graph.getChildren(pattern.id)
+
+    expect(pattern).toMatchObject({ x: 0, y: 10, width: 100, height: 10 })
+    expect(picture).toMatchObject({ type: 'RECTANGLE', width: 20, height: 10 })
+    expect(picture.fills[0]).toMatchObject({ type: 'IMAGE', imageHash: expect.any(String) })
+  })
 })
