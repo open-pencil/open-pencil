@@ -1,15 +1,18 @@
 import { expect, test } from 'bun:test'
 
-import { applyDocumentLayoutBindings, type SavedBoxes } from '#fig/document/bindings/layout'
+import {
+  childOfBoundParent,
+  NOTHING_SAVED,
+  type Constraint,
+  type LockedChildCase
+} from '#fig-tests/helpers/bindings/bound-parent'
+import { applyDocumentLayoutBindings } from '#fig/document/bindings/layout'
 import { materializeDocument } from '#fig/document/materialize'
-import { mapValues } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { guid } from '@open-pencil/test-support/fig/guid'
-
-const NOTHING_SAVED: SavedBoxes = { sizes: new Set(), placements: new Set() }
 
 function boundFrame(savedWidth: number, boundWidth: number) {
   const graph = new SceneGraph()
@@ -369,50 +372,6 @@ test('a bound width that resizes a layer still places a nested instance whose si
   expect(placedBox.width).toBe(64)
   expect(placedNested).toMatchObject({ x: 54, width: 10 })
 })
-
-type Constraint = SceneNode['horizontalConstraint']
-
-type BoundSize = { width: number } | { height: number } | { width: number; height: number }
-
-interface LockedChildCase {
-  parent: BoundSize
-  constraints: [Constraint, Constraint]
-  childBinding?: BoundSize
-  locked?: boolean
-  child?: Partial<SceneNode>
-}
-
-function childOfBoundParent({
-  parent,
-  constraints,
-  childBinding = { height: 20 },
-  locked = true,
-  child: props = {}
-}: LockedChildCase) {
-  const graph = new SceneGraph()
-  const collection = graph.createCollection('Sizes')
-  const variable = (name: string, value: number) =>
-    graph.createVariable(name, 'FLOAT', collection.id, value).id
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
-    width: 100,
-    height: 80,
-    boundVariables: mapValues(parent, (value, field) => variable(`Frame ${field}`, value))
-  })
-  const [horizontalConstraint, verticalConstraint] = constraints
-  const child = graph.createNode('RECTANGLE', frame.id, {
-    x: 10,
-    y: 10,
-    width: 40,
-    height: 20,
-    horizontalConstraint,
-    verticalConstraint,
-    targetAspectRatio: locked ? { x: 2, y: 1 } : null,
-    boundVariables: mapValues(childBinding, (value, field) => variable(`Child ${field}`, value)),
-    ...props
-  })
-  applyDocumentLayoutBindings(graph, NOTHING_SAVED, [frame, child])
-  return child
-}
 
 const WIDER = { width: 200 }
 const TALLER = { height: 160 }
