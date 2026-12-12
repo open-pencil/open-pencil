@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 
 import type { LintFixRequest } from '@open-pencil/core/lint'
+import type { LintIgnore } from '@open-pencil/scene-graph'
 
 import type { IssueAction, IssueSwatch } from '@/app/editor/design-check/format'
 import type { DesignIssue, DesignIssueSeverity } from '@/app/editor/design-check/issues'
@@ -16,6 +17,17 @@ export interface IssueRowView {
   missing: boolean
   selected: boolean
   /** The page the layer is on, shown when it is not the current page. */
+  pageLabel: string | null
+  location: string | null
+}
+
+export interface IgnoredRowView {
+  ignore: LintIgnore
+  key: string
+  layerName: string
+  layerIcon: Component
+  ruleTitle: string
+  location: string | null
   pageLabel: string | null
 }
 

@@ -94,11 +94,11 @@ export function groupIssuesByRule(issues: readonly DesignIssue[]): DesignIssueGr
 }
 
 /** Findings on the given layers or anywhere inside them. */
-export function issuesWithin(
-  issues: readonly DesignIssue[],
+export function issuesWithin<T extends { nodeId: string }>(
+  issues: readonly T[],
   graph: Pick<SceneGraph, 'getNode'>,
   rootIds: ReadonlySet<string>
-): DesignIssue[] {
+): T[] {
   if (rootIds.size === 0) return []
   const inside = new Map<string, boolean>()
   function isInside(nodeId: string): boolean {

@@ -20,6 +20,8 @@ import { sceneNodeIcon } from '@/components/icons'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import { issueTooltipTheme } from '@/theme/design-check'
 
+import { layerLocationLabel } from './rows'
+
 const issueTooltip = tv(issueTooltipTheme)
 
 /** Issues listed before the tooltip summarizes the rest. */
@@ -64,19 +66,33 @@ const singleNode = computed(() =>
   marker?.nodeIds.length === 1 ? store.graph.getNode(marker.nodeIds[0]) : undefined
 )
 
+const singleNodeLocation = computed(() => locationLabel(singleNode.value?.id))
+
+function locationLabel(nodeId: string | undefined): string | null {
+  return nodeId
+    ? layerLocationLabel(nodeId, { graph: graphAsItIsNow(), messages: messages.value })
+    : null
+}
+
+function graphAsItIsNow() {
+  void store.state.sceneVersion
+  return store.graph
+}
+
+const headerNamesLayer = computed(() => !!singleNode.value && !marker?.direction)
+
 const items = computed(() =>
   issues.value.slice(0, MAX_ITEMS).map((issue) => {
     const detail = issueDetail(issue, messages.value)
-    // The header names a single layer, except on an edge pin, where it names the direction.
-    const layer =
-      singleNode.value && !marker?.direction
-        ? null
-        : (store.graph.getNode(issue.nodeId)?.name ?? issue.nodeName)
+    const node = store.graph.getNode(issue.nodeId)
+    const layer = headerNamesLayer.value ? null : (node?.name ?? issue.nodeName)
     return {
       id: issue.id,
       severity: issue.severity,
       title: ruleTitle(issue.ruleId, messages.value),
-      detail: compact([layer, detail]).join(' · ')
+      detail: compact([layer, detail]).join(' · '),
+      layerIcon: !headerNamesLayer.value && node ? sceneNodeIcon(node) : null,
+      location: headerNamesLayer.value ? null : locationLabel(node?.id)
     }
   })
 )
@@ -131,7 +147,12 @@ const edgeHeading = computed(() => {
                 :class="styles.headerIcon()"
                 aria-hidden="true"
               />
-              <span :class="styles.headerText()">{{ singleNode.name }}</span>
+              <span :class="styles.headerTitle()">
+                <span :class="styles.headerText()">{{ singleNode.name }}</span>
+                <span v-if="singleNodeLocation" :class="styles.headerLocation()">{{
+                  singleNodeLocation
+                }}</span>
+              </span>
             </template>
             <span v-else :class="styles.headerText()">
               {{ messages.markerLayers({ count: marker?.nodeIds.length ?? 0 }) }}
@@ -141,7 +162,16 @@ const edgeHeading = computed(() => {
             <SeverityIcon :severity="item.severity" :class="styles.itemIcon()" />
             <div :class="styles.itemBody()">
               <div :class="styles.itemTitle()">{{ item.title }}</div>
-              <div v-if="item.detail" :class="styles.itemDetail()">{{ item.detail }}</div>
+              <div v-if="item.detail" :class="styles.itemDetail()">
+                <component
+                  :is="item.layerIcon"
+                  v-if="item.layerIcon"
+                  :class="styles.itemLayerIcon()"
+                  aria-hidden="true"
+                />
+                {{ item.detail }}
+              </div>
+              <div v-if="item.location" :class="styles.itemLocation()">{{ item.location }}</div>
             </div>
           </div>
           <div v-if="remaining > 0" :class="styles.more()">

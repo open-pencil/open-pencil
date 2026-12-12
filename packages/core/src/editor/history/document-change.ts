@@ -20,6 +20,7 @@ import {
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 import { diffFields, type FieldChanges } from './diff'
+import { adoptLayerChanges } from './plugin-data'
 import {
   adoptChanges,
   adoptRecordChanges,
@@ -322,7 +323,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
         // A layer removed meanwhile is no longer the edit's to put back.
         if (!node) captured.delete(id)
         else if (!own.has(id)) captured.set(id, captureNode(node))
-        else if (atPause) captured.set(id, adoptChanges(baseline, atPause, node))
+        else if (atPause) captured.set(id, adoptLayerChanges(baseline, atPause, node))
       }
       layersAtPause.clear()
       adoptRecordChanges(variables, variablesAtPause, graph.variables)

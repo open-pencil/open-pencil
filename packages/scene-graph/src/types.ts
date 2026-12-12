@@ -1,10 +1,13 @@
 /* eslint-disable max-lines -- scene node contracts are kept together as the public graph type surface */
 
+import type * as v from 'valibot'
+
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
 import type { MotionPreset } from './motion/presets'
 import type { KeyframeTrack, MotionTimeline } from './motion/types'
+import type { lintIgnoreSchema } from './plugin-data/schema'
 import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ShapeWithTextType } from './shape-with-text/kinds'
 import type { LayerAnimation, SlideSettings } from './slides/types'
@@ -755,6 +758,8 @@ export interface EnabledLibraryBinding {
   revisionId: string
   enabled: boolean
 }
+
+export type LintIgnore = v.InferOutput<typeof lintIgnoreSchema>
 
 /** The library a document publishes as. */
 export interface SourceLibraryPublication {

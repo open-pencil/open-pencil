@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { openCollabRoom, type RoomEditor } from '#collab/room/session'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
 /** An editor of its own graph that only shows what the room sends, as an embed's is. */
@@ -29,6 +30,17 @@ function viewer(graph = new SceneGraph()): RoomEditor & { name: string } {
     onDocumentRenamed: () => () => undefined
   }
   return editor
+}
+
+function editorOf(graph: SceneGraph): RoomEditor {
+  return {
+    ...viewer(graph),
+    isReadOnly: () => false,
+    onEditorEvent: (event, handler) =>
+      event === 'node:updated'
+        ? graph.onNodeEvents({ updated: handler as (id: string, changes: object) => void })
+        : () => undefined
+  }
 }
 
 describe('openCollabRoom', () => {
@@ -61,5 +73,28 @@ describe('openCollabRoom', () => {
 
     watcher.dispose()
     sharer.dispose()
+  })
+
+  test('an ignored design check finding counts as an edit the room has to save', async () => {
+    const rooms = createMemoryRooms()
+    const graph = new SceneGraph()
+    const room = openCollabRoom({ roomId: 'room', editor: editorOf(graph), joinRoom: rooms.join })
+    room.shareDocument()
+    await rooms.settle()
+    room.saves.markSaved(room.saves.counts())
+
+    const root = graph.getNode(graph.rootId)
+    if (!root) {
+      throw new Error('A document has a root')
+    }
+    graph.updateNode(root.id, {
+      pluginData: withPluginData(root.pluginData, OPEN_PENCIL_PLUGIN_DATA.lintIgnores, [
+        { nodeId: '0:2', ruleId: 'color-contrast' }
+      ])
+    })
+    await rooms.settle()
+
+    expect(room.saves.unsaved()).toBe(true)
+    room.dispose()
   })
 })

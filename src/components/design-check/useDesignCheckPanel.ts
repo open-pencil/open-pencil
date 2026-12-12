@@ -1,8 +1,10 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 
+import type { LintIgnore } from '@open-pencil/scene-graph'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { ignoresOnPages } from '@/app/editor/design-check/ignored'
 import {
   countIssues,
   DESIGN_ISSUE_SEVERITIES,
@@ -15,8 +17,8 @@ import type { DesignCheck } from '@/app/editor/design-check/session'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import { emptyState } from './empty-state'
-import { issueGroupView, type RowContext } from './rows'
-import type { DesignCheckScope, IssueGroupView, IssueRowView } from './types'
+import { ignoredRowView, issueGroupView, type RowContext } from './rows'
+import type { DesignCheckScope, IgnoredRowView, IssueGroupView, IssueRowView } from './types'
 import { usePresetLabels } from './usePresetLabels'
 
 /** Rows an open group shows at first, and how many more each "show more" adds. */
@@ -75,6 +77,27 @@ export function useDesignCheckPanel(options: {
   }
 
   const counts = computed(() => countIssues(scopedIssues.value))
+
+  const ignoredRows = computed<IgnoredRowView[]>(() => {
+    if (!options.active()) {
+      return []
+    }
+    const context = rowContext()
+    return scopedIgnores().flatMap((ignore) => {
+      const node = store.graph.getNode(ignore.nodeId)
+      return node ? [ignoredRowView(ignore, node, context)] : []
+    })
+  })
+
+  function scopedIgnores(): LintIgnore[] {
+    const ignores = check.ignores.value
+    if (scope.value === 'document') {
+      const pageIds = store.graph.getPages().map((page) => page.id)
+      return ignoresOnPages(ignores, store.graph, pageIds)
+    }
+    const withinLayers = scope.value === 'selection' ? store.state.selectedIds : undefined
+    return ignoresOnPages(ignores, store.graph, [store.state.currentPageId], withinLayers)
+  }
 
   // Groups and rows
 
@@ -213,6 +236,7 @@ export function useDesignCheckPanel(options: {
     visibleSeverities,
     counts,
     groups,
+    ignoredRows,
     emptyState: empty,
     documentNote,
     loading,

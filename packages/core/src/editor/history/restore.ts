@@ -7,11 +7,13 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
+import { restoredLintIgnores } from '#core/lint/ignores'
 
 import type { FieldChanges } from './diff'
 import {
@@ -23,6 +25,7 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
+import { lintIgnoresIn, pluginDataByKey } from './plugin-data'
 import { writeRecord, type RecordChange, type Side } from './records'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
@@ -206,14 +209,8 @@ function withChanges<T extends object>(value: T, changes: FieldChanges<T> | null
   return result
 }
 
-/** Plugin data as entries by plugin and key, which is what tells two entries apart. */
 function pluginDataEntries(value: unknown): Entries | null {
-  if (!Array.isArray(value)) return null
-  const entries: Entries = new Map()
-  for (const entry of value as PluginDataEntry[]) {
-    entries.set(`${entry.pluginId}\u0000${entry.key}`, entry)
-  }
-  return entries
+  return Array.isArray(value) ? pluginDataByKey(value as PluginDataEntry[]) : null
 }
 
 /**
@@ -227,6 +224,24 @@ function restoredPluginData(states: FieldStates, side: Side): unknown {
   const after = pluginDataEntries(states.after)
   if (!live || !before || !after) return side === 'before' ? states.before : states.after
   return [...restoredEntries(live, before, after, side, 1).values()]
+}
+
+function withPeersLintIgnores(
+  pluginData: PluginDataEntry[],
+  root: SceneNode,
+  fields: NonNullable<LayerUpdate['fields']>,
+  side: Side
+): PluginDataEntry[] {
+  const ignores = restoredLintIgnores(
+    {
+      live: lintIgnoresIn(root.pluginData),
+      before: lintIgnoresIn(fields.before.pluginData),
+      after: lintIgnoresIn(fields.after.pluginData)
+    },
+    side
+  )
+  const stored = ignores.length > 0 ? ignores : undefined
+  return withPluginData(pluginData, OPEN_PENCIL_PLUGIN_DATA.lintIgnores, stored)
 }
 
 function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
@@ -249,8 +264,12 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
     }
   }
   if (node.id === graph.rootId) {
-    if (changes.pluginData)
+    if (changes.pluginData) {
       changes.pluginData = withLiveComments(changes.pluginData, node.pluginData)
+    }
+    if (changes.pluginData && update.fields) {
+      changes.pluginData = withPeersLintIgnores(changes.pluginData, node, update.fields, side)
+    }
     if (changes.source) {
       changes.source.editedFields = markedLike(changes.source.editedFields, node)
     }

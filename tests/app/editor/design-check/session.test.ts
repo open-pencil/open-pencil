@@ -1,15 +1,19 @@
-import { afterEach, describe, expect, jest, test } from 'bun:test'
+import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test'
 
 import { nextTick, toRaw, watch } from 'vue'
 
+import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { createEditorStore } from '@/app/editor/session'
 import { appPreferences, parseAppPreferences } from '@/app/settings/preferences/store'
 
 const stores: ReturnType<typeof createEditorStore>[] = []
+const teardowns: (() => void)[] = []
 let previousPreferences: typeof appPreferences.value | undefined
 afterEach(() => {
+  for (const teardown of teardowns.splice(0)) teardown()
   for (const store of stores.splice(0)) store.dispose()
   if (previousPreferences) appPreferences.value = previousPreferences
   previousPreferences = undefined
@@ -200,5 +204,102 @@ describe('the focused issue', () => {
     await nextTick()
 
     expect(store.designCheck.focusedIssueId.value).toBeNull()
+  })
+})
+
+describe('an ignored finding', () => {
+  test('leaves the check, the markers and the other pages until restored', async () => {
+    jest.useFakeTimers()
+    const { store, firstText, secondText, second, markedNodes } = twoPagesWithIssues()
+    const pageIssues = () => store.designCheck.snapshot.value?.issues.map(({ nodeId }) => nodeId)
+    expect(pageIssues()).toContain(firstText.id)
+
+    const ignored = [
+      { nodeId: firstText.id, ruleId: 'min-text-size' },
+      { nodeId: secondText.id, ruleId: 'min-text-size' }
+    ]
+    store.designCheck.ignoreIssues(ignored)
+    await nextTick()
+    await settleCheck()
+
+    expect(pageIssues()).not.toContain(firstText.id)
+    expect(markedNodes()).toEqual([])
+    expect(store.designCheck.ignores.value).toEqual(ignored)
+    const secondPage = store.designCheck.pages.results.value.get(second.id) ?? []
+    expect(secondPage.map(({ nodeId }) => nodeId)).not.toContain(secondText.id)
+
+    store.designCheck.restoreIssues([ignored[0]])
+    await nextTick()
+    await settleCheck()
+
+    expect(pageIssues()).toContain(firstText.id)
+    expect(markedNodes()).toEqual([firstText.id])
+  })
+
+  test('comes back when the ignore is undone', async () => {
+    jest.useFakeTimers()
+    const { store, firstText, markedNodes } = twoPagesWithIssues()
+    store.designCheck.ignoreIssues([{ nodeId: firstText.id, ruleId: 'min-text-size' }])
+    await nextTick()
+    expect(markedNodes()).toEqual([])
+
+    store.undo.undo()
+    await nextTick()
+    await settleCheck()
+
+    expect(store.designCheck.ignores.value).toEqual([])
+    expect(markedNodes()).toEqual([firstText.id])
+  })
+})
+
+describe('opening an ignored finding layer', () => {
+  function presentEachPageSwitch(store: ReturnType<typeof createEditorStore>) {
+    store.onPreparationEvent('preparation:updated', (preparation) => {
+      if (preparation.phase === 'preparing-render') {
+        queueMicrotask(() => store.preparationController.acknowledgePresentation(store.state))
+      }
+    })
+  }
+
+  test('on another page switches through a page preparation and selects it', async () => {
+    const { store, second, secondText } = twoPagesWithIssues()
+    presentEachPageSwitch(store)
+    const preparations: string[] = []
+    store.onPreparationEvent('preparation:started', ({ kind }) => preparations.push(kind))
+
+    await store.designCheck.openLayer(secondText.id)
+
+    expect(preparations).toEqual(['page-switch'])
+    expect(store.state.currentPageId).toBe(second.id)
+    expect([...store.state.selectedIds]).toEqual([secondText.id])
+  })
+
+  test('leaves the selection alone when another page switch takes over', async () => {
+    const { store, secondText } = twoPagesWithIssues()
+    presentEachPageSwitch(store)
+    const third = store.graph.addPage('Third').id
+    store.graph.updateNode(secondText.id, { fontFamily: 'Sample Slow' })
+    const fontRequested = createDeferred<undefined>()
+    const releaseFont = createDeferred<null>()
+    const load = spyOn(fontManager, 'loadFont').mockImplementation(async (family) => {
+      if (family !== 'Sample Slow') {
+        return null
+      }
+      fontRequested.resolve(undefined)
+      return releaseFont.promise
+    })
+    teardowns.push(() => {
+      releaseFont.resolve(null)
+      load.mockRestore()
+    })
+
+    const opening = store.designCheck.openLayer(secondText.id)
+    await fontRequested.promise
+    await store.switchPage(third)
+    releaseFont.resolve(null)
+    await opening
+
+    expect(store.state.currentPageId).toBe(third)
+    expect([...store.state.selectedIds]).toEqual([])
   })
 })

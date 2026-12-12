@@ -1,0 +1,1 @@
+- Design check findings can be ignored one at a time from the Lint panel and restored from its Ignored list, and markers and rows name the containers a layer sits in (#2809).

@@ -9,6 +9,7 @@ import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 import DesignCheckRulesMenu from './DesignCheckRulesMenu.vue'
+import IgnoredIssues from './IgnoredIssues.vue'
 import IssueGroup from './IssueGroup.vue'
 import SeverityFilters from './SeverityFilters.vue'
 import type { DesignCheckScope } from './types'
@@ -31,6 +32,7 @@ const {
   visibleSeverities,
   counts,
   groups,
+  ignoredRows,
   emptyState,
   documentNote,
   loading,
@@ -100,10 +102,18 @@ const scopeModel = computed({
         @open-row="(row) => void check.openIssue(row.issue)"
         @hover-row="hoverRow"
         @fix="(row) => row.action && check.applyFixes([row.action.request])"
+        @ignore="(row) => check.ignoreIssues([row.issue])"
         @fix-all="check.applyFixes(group.fixes)"
         @turn-off="turnOffDesignCheckRule(group.ruleId)"
         @show-more="showMoreRows(group.ruleId)"
       />
     </div>
+
+    <IgnoredIssues
+      v-if="!loading && ignoredRows.length > 0"
+      :rows="ignoredRows"
+      @open-row="(row) => void check.openLayer(row.ignore.nodeId)"
+      @restore="(row) => check.restoreIssues([row.ignore])"
+    />
   </section>
 </template>
