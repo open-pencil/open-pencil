@@ -107,11 +107,13 @@ export const automationMessageDefaults = {
     'Where MCP clients connect, from 1024 to 65535. Restart the MCP server to apply changes.',
   fileFolders: 'MCP folders',
   fileFoldersHint:
-    'File tools are limited to these folders. Restart the MCP server to apply changes. At startup, the desktop app asks you to confirm any unattended access.',
+    "Where MCP clients may open, save, and export files. Turn on a folder's switch to let them use its files without asking. Restart the MCP server to apply changes.",
   addFolder: 'Add folder',
   allowUnattended:
-    'Allow opening, creating and saving documents, using images, and exporting images, SVG and PDF without asking',
-  homeFolderDefault: 'Default: home folder. Opening and saving require approval.',
+    'Open, create and save documents, use images, and export images, SVG and PDF in this folder without asking',
+  dontAskIn: params("Don't ask in {folder}"),
+  removeFolder: params('Remove {folder}'),
+  homeFolderDefault: 'No folders: clients may use your home folder and ask before each file.',
   noFileFolders: 'No folders selected. Add a folder before restarting the server.',
   rootDirectory: 'MCP root directory',
   rootDirectoryDefault: 'Server default directory',
