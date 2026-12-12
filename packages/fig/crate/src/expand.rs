@@ -101,7 +101,8 @@ bitflags::bitflags! {
         /// of it does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
         const INHERITED = 1;
         /// Leaves out what a swapped root copied from the component its swap replaced: that
-        /// component's paint and bindings, and its size on an axis the replacement binds.
+        /// component's paint and bindings, its size on an axis the replacement binds, and the
+        /// fields the record holds as that component has them.
         const REPLACED_COPIES = 2;
         /// Only the distances a uniform scale multiplies, which an instance record keeps placed.
         const SCALED = 4;
@@ -767,7 +768,8 @@ impl<'a> Expansion<'a> {
                 record,
                 rank,
                 Source::Record(record),
-                inherited | FieldFilter::SCALED,
+                // A swapped instance restores only the distances it keeps (`unedited`).
+                own | FieldFilter::SCALED,
             );
         }
         if has_base {

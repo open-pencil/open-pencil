@@ -155,15 +155,16 @@ impl Context<'_> {
         }
     }
 
-    /// The colors of bound paints an instance copies from its component, in the instance's own
-    /// modes (`applyDocumentPaintBindings`). Other bound paints keep the colors Figma saved.
+    /// The colors of bound paints of an instance and the layers inside it, overridden ones too,
+    /// in the instance's own modes (`applyDocumentPaintBindings`). Other bound paints keep the
+    /// colors Figma saved.
     fn paints(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
         for binding in &layer.bindings {
             let Target::Paint { list, index } = binding.target else {
                 continue;
             };
-            if !self.copies_component_paints(occurrence, list) {
+            if !self.in_instance(occurrence) {
                 continue;
             }
             let Some(paint) = list.of(&layer.record).and_then(|paints| paints.get(index)) else {

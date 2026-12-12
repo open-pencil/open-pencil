@@ -90,8 +90,139 @@ describe('a swapped layer from the Rust reader', () => {
     (_by, swap) => expectSameFieldsOf(swappedToInstanceRecords(swap, 80))
   )
 
+  test.each(swaps)(
+    'sizes a scaled layer swapped by %s from its replacement once, at its scale',
+    (_by, swap) =>
+      expectSameFieldsOf(
+        swappedLayerRecords(swap).map((record) =>
+          record.guid?.localID === 4 && record.symbolData
+            ? { ...record, symbolData: { ...record.symbolData, uniformScaleFactor: 2 } }
+            : record
+        )
+      )
+  )
+
   test('keeps the size of an instance expanding another instance that swapped its own root', () =>
     expectSameFieldsOf(outerOfSwappedRecords()))
+})
+
+/** A page where an instance of Row swaps the nested instance of Original for Replacement. */
+function swappedNestedRecords(nested: Partial<NodeChange>, original: Partial<NodeChange>) {
+  const onPage = (position: string) => ({ parentIndex: { guid: guid(10), position } })
+  return [
+    { guid: guid(0), type: 'DOCUMENT' },
+    { guid: guid(10), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    {
+      guid: guid(1),
+      type: 'SYMBOL',
+      name: 'Original',
+      ...onPage('!'),
+      cornerRadius: 4,
+      ...original
+    },
+    {
+      guid: guid(2),
+      type: 'SYMBOL',
+      name: 'Replacement',
+      ...onPage('"'),
+      cornerRadius: 12,
+      effects: [
+        { type: 'DROP_SHADOW', visible: true, radius: 16, color: { r: 0, g: 0, b: 0, a: 1 } }
+      ]
+    },
+    { guid: guid(3), type: 'SYMBOL', name: 'Row', ...onPage('#') },
+    {
+      guid: guid(4),
+      type: 'INSTANCE',
+      parentIndex: { guid: guid(3), position: '!' },
+      symbolData: { symbolID: guid(1) },
+      cornerRadius: 4,
+      ...nested
+    },
+    {
+      guid: guid(5),
+      type: 'INSTANCE',
+      ...onPage('$'),
+      symbolData: {
+        symbolID: guid(3),
+        symbolOverrides: [{ guidPath: { guids: [guid(4)] }, overriddenSymbolID: guid(2) }]
+      }
+    }
+  ] as NodeChange[]
+}
+
+/** Effect styles on an internal page: an active one and two Figma deleted. */
+function effectStyles(radius: number): NodeChange[] {
+  const style = (localID: number, deleted: boolean): NodeChange => ({
+    guid: guid(localID),
+    type: 'RECTANGLE',
+    name: `Shadow ${localID}`,
+    styleType: 'EFFECT',
+    ...(deleted ? { isSoftDeleted: true } : {}),
+    parentIndex: { guid: guid(20), position: String.fromCharCode(33 + localID - 70) },
+    effects: [{ type: 'DROP_SHADOW', visible: true, radius, color: { r: 0, g: 0, b: 0, a: 1 } }]
+  })
+  return [
+    {
+      guid: guid(20),
+      type: 'CANVAS',
+      internalOnly: true,
+      parentIndex: { guid: guid(0), position: '"' }
+    },
+    style(70, false),
+    style(71, true),
+    style(72, true)
+  ]
+}
+
+describe('fields a swapped layer keeps from its record, from the Rust reader', () => {
+  test('keeps a length a scaled record saved in placed units', () => {
+    const symbolData = { symbolID: guid(1), uniformScaleFactor: 2 }
+    return expectSameFieldsOf(swappedNestedRecords({ symbolData }, {}))
+  })
+
+  const shadow = {
+    type: 'DROP_SHADOW',
+    visible: true,
+    radius: 4,
+    color: { r: 0, g: 0, b: 0, a: 1 }
+  }
+
+  test('keeps the values of a style the record changed, even equal ones', () =>
+    expectSameFieldsOf(
+      swappedNestedRecords(
+        { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
+        { styleIdForEffect: { guid: guid(70) }, effects: [shadow] } as Partial<NodeChange>
+      )
+    ))
+
+  test('leaves the values of a deleted style the record named to the replacement', () =>
+    expectSameFieldsOf([
+      ...swappedNestedRecords(
+        { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
+        { styleIdForEffect: { guid: guid(70) }, effects: [shadow] } as Partial<NodeChange>
+      ),
+      ...effectStyles(4)
+    ]))
+
+  test('keeps the record detached from a deleted style other than the replaced one', () =>
+    expectSameFieldsOf([
+      ...swappedNestedRecords(
+        { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
+        { styleIdForEffect: { guid: guid(72) }, effects: [shadow] } as Partial<NodeChange>
+      ).map((record) =>
+        record.name === 'Replacement' ? { ...record, styleIdForEffect: { guid: guid(70) } } : record
+      ),
+      ...effectStyles(4)
+    ]))
+
+  test('keeps the value a binding of its own falls back to', () =>
+    expectSameFieldsOf(
+      swappedNestedRecords(
+        { parameterConsumptionMap: { entries: [variableBinding('CORNER_RADIUS', guid(60))] } },
+        {}
+      )
+    ))
 })
 
 describe('the modes of a swapped layer from the Rust reader', () => {

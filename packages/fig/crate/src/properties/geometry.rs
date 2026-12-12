@@ -253,7 +253,10 @@ impl Properties<'_> {
                     }
                     let (replacement_size, scale) = match layer.source {
                         Source::Record(record) => {
-                            if layer.only.contains(FieldFilter::REPLACED_COPIES) {
+                            // The scaled record layer reuses the size captured before scaling.
+                            if layer.only.contains(FieldFilter::REPLACED_COPIES)
+                                && !layer.only.contains(FieldFilter::SCALED)
+                            {
                                 let size = self.bound_replacement_size(
                                     at,
                                     index,
@@ -282,7 +285,8 @@ impl Properties<'_> {
                     }
                     .clone();
                     let (shape, place) = (&mut geometry[at], &mut placement[at]);
-                    let kept = |field| keeps(&layer, field);
+                    let unedited = self.swapped_unedited(&layer)?;
+                    let kept = |field| keeps(&layer, field) && !unedited.contains(&field);
                     if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {
                         shape.size = Some(sized(replacement_size, scale, [size.x, size.y]));
                     }

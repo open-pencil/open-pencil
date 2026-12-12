@@ -11,7 +11,7 @@ use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::{NodeChange, NodeType};
 use open_pencil_fig::properties::Properties;
 
-use super::fields::{Field, PaintList};
+use super::fields::Field;
 use super::read::{Bindings, bindings, declared_units};
 use crate::records::modes_set;
 use crate::variables::Id;
@@ -22,7 +22,6 @@ pub(super) enum Overridden {
     Size,
     Visible,
     Text,
-    Paints(PaintList),
 }
 
 /// What the passes read of one occurrence.
@@ -62,11 +61,6 @@ fn overridden_fields(entry: &NodeChange) -> Vec<Overridden> {
         .is_some_and(|text| text.characters.is_some())
     {
         fields.push(Overridden::Text);
-    }
-    for list in PaintList::ALL {
-        if list.of(entry).is_some() {
-            fields.push(Overridden::Paints(list));
-        }
     }
     fields
 }
