@@ -1,5 +1,8 @@
 import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
 
+import { documentThumbnailSubject } from '@open-pencil/core/io/formats/fig'
+import { thumbnailFrame } from '@open-pencil/core/io/formats/raster'
+
 import type { EditorStore } from '@/app/editor/session'
 import {
   drawHomeCardCover,
@@ -54,6 +57,14 @@ function setPreview(preview: ShallowRef<TabPreview>, next: TabPreview): void {
   preview.value = next
 }
 
+/** Whether the document has anything for its cover to frame. */
+function hasCover(store: PreviewDocument): boolean {
+  const subject = documentThumbnailSubject(store.graph)
+  return (
+    !!subject && !!thumbnailFrame(store.graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
+  )
+}
+
 /** The picture a tab's preview shows, or null before one is drawn or read. */
 export function tabPreviewURL(store: PreviewDocument): string | null {
   return previewOf(store)?.value.url ?? null
@@ -73,6 +84,11 @@ export function refreshTabPreview(
   const preview = previewOf(store)
   const version = store.state.canvasVersion
   if (!preview || preview.value.version === version) return
+  // A document with nothing left to show has no cover, which needs no drawing to know.
+  if (!hasCover(store)) {
+    setPreview(preview, { url: null, version })
+    return
+  }
   const cover = tilesOnly ? homeCardCoverFromTiles(store) : drawHomeCardCover(store, renderer)
   if (cover) setPreview(preview, { url: pngURL(cover), version })
   else if (!tilesOnly) setPreview(preview, { url: null, version })

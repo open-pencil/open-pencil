@@ -13,10 +13,12 @@ import tabPreviewTheme from '@/theme/tabs/preview'
 const TAB_PREVIEW_OFFSET = 4
 const TAB_PREVIEW_VIEWPORT_PADDING = 8
 
-const { anchor, store } = defineProps<{
+const { anchor, store, descriptionId } = defineProps<{
   /** The tab the card hangs from. */
   anchor: HTMLElement
   store: EditorStore
+  /** The id of the edited time, which the tab names as its description. */
+  descriptionId: string
 }>()
 
 const styles = tv(tabPreviewTheme)()
@@ -52,6 +54,7 @@ watch(
 
 <template>
   <Teleport to="body">
+    <!-- The card repeats what the tab says; its edited time reaches screen readers as the tab's description. -->
     <div
       ref="card"
       data-test-id="tabbar-preview"
@@ -65,7 +68,9 @@ watch(
       </span>
       <span :class="styles.body()">
         <span data-slot="name" :class="styles.name()">{{ store.state.documentName }}</span>
-        <span v-if="edited" data-slot="metadata" :class="styles.metadata()">{{ edited }}</span>
+        <span v-if="edited" :id="descriptionId" data-slot="metadata" :class="styles.metadata()">{{
+          edited
+        }}</span>
       </span>
     </div>
   </Teleport>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, useId, useTemplateRef, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -64,6 +64,17 @@ function onTabPointerEnter(event: PointerEvent, tab: (typeof tabRows.value)[numb
   if (event.pointerType === 'touch' || !(event.currentTarget instanceof HTMLElement)) return
   preview.enter(previewId(tab), event.currentTarget)
 }
+
+/** Leaves only when focus goes out of the tabs; moving between them keeps the card warm. */
+function onTabsFocusOut(event: FocusEvent) {
+  const list = event.currentTarget
+  const next = event.relatedTarget
+  if (list instanceof Element && next instanceof Node && list.contains(next)) return
+  preview.leave()
+}
+
+/** The card's edited time, which describes the tab it shows for to screen readers. */
+const previewDescriptionId = useId()
 
 function onTabFocus(event: FocusEvent, tab: (typeof tabRows.value)[number]) {
   const item = event.currentTarget
@@ -146,7 +157,7 @@ function onClose(e: MouseEvent, tabId: string) {
         :class="baseStyles.list()"
         @pointerleave="preview.leave"
         @pointerdown="preview.dismiss"
-        @focusout="preview.leave"
+        @focusout="onTabsFocusOut"
       >
         <div
           v-for="tab in tabRows"
@@ -164,6 +175,9 @@ function onClose(e: MouseEvent, tabId: string) {
             data-test-id="tabbar-tab"
             :class="tabBarStyles({ active: tab.isActive, home: tab.isHome }).trigger()"
             :aria-label="tab.isHome ? files.home : undefined"
+            :aria-describedby="
+              preview.current.value?.id === tab.id ? previewDescriptionId : undefined
+            "
             :data-active="tab.isActive || undefined"
             :data-dirty="tab.isDirty || undefined"
           >
@@ -204,7 +218,12 @@ function onClose(e: MouseEvent, tabId: string) {
         </div>
       </TabsList>
     </div>
-    <TabBarPreview v-if="previewed" :anchor="previewed.anchor" :store="previewed.store" />
+    <TabBarPreview
+      v-if="previewed"
+      :anchor="previewed.anchor"
+      :store="previewed.store"
+      :description-id="previewDescriptionId"
+    />
     <!-- Sits beside the hidden tabs; it keeps its width when it switches sides, so the overflow never flips back.
          Pointer affordance only: arrow keys move between tabs and the active tab scrolls into view. -->
     <button

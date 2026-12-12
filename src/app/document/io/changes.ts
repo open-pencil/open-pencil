@@ -40,8 +40,9 @@ export function createDocumentChanges(editor: Editor) {
   const layoutRevision = ref(0)
   const savedRevision = ref(0)
   /**
-   * When an edit, an undo, or a collaborator last changed the document here; null before one.
-   * Loading a file or a page changes layers too, but is no edit.
+   * When an edit, an undo, or a collaborator last changed the document here; null before one, and
+   * again once another document replaces it. Opening a document, which clears its history, is no
+   * edit.
    */
   const editedAt = ref<number | null>(null)
   /** The revision of the last change to the history, which accounts for the changes before it. */
@@ -76,16 +77,21 @@ export function createDocumentChanges(editor: Editor) {
     revision.value++
     outsideRevision = revision.value
   }
+  /** A new document, opened or reloaded, has no edit here yet; its file's time stands. */
+  const replaced = () => {
+    editedAt.value = null
+    changed()
+  }
   const contentChanged = () => {
-    if (editor.graph.isApplyingImportedState || editor.isSyncingComponents() || adopting > 0) {
-      return
-    }
+    if (editor.graph.isApplyingImportedState || editor.isSyncingComponents()) return
+    // A room's changes, applied as no edit of ours, are still edits to the document.
+    editedAt.value = Date.now()
+    if (adopting > 0) return
     revision.value++
     contentRevision = revision.value
     const at = contentRevision
     if (editor.graph.isWritingOutsideEdits && !editor.undo.isReplaying) {
       outsideRevision = at
-      editedAt.value = Date.now()
       return
     }
     // Text editing, coalesced edits, and edits that await record their step when they end.
@@ -126,7 +132,7 @@ export function createDocumentChanges(editor: Editor) {
     editor.onEditorEvent('node:deleted', contentChanged),
     editor.onEditorEvent('node:reparented', contentChanged),
     editor.onEditorEvent('node:reordered', contentChanged),
-    editor.onEditorEvent('graph:replaced', changed),
+    editor.onEditorEvent('graph:replaced', replaced),
     editor.onEditorEvent('history:changed', historyChanged),
     editor.onEditorEvent('edit:discarded', editDiscarded)
   ]
