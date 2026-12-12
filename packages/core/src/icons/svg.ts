@@ -351,11 +351,17 @@ function collectPaths(
     viewport,
     clip: viewportClip
   } = elementPlacement(element, inherited, traversal)
-  const clipPath = collectClipPath(element.getAttribute('clip-path'), transform, traversal)
+  // A nested `<svg>`'s `clip-path` is in the space it is referenced from, its parent's, before
+  // its viewport moves its content.
+  const clipSpace = nested ? combinedTransform(inherited.transform, element) : transform
+  const clipPath = collectClipPath(element.getAttribute('clip-path'), clipSpace, traversal)
   const ownClipPath = clipPath ?? viewportClip ?? null
   // A nested `<svg>` with a `clip-path` of its own clips to that and, inside it, to its viewport.
   const innerClip = clipPath && viewportClip
-  const clipPaths = compact([...inherited.clipPaths, ownClipPath, innerClip])
+  // The same array where nothing is added, which clip geometry is cached by.
+  const clipPaths = ownClipPath
+    ? compact([...inherited.clipPaths, ownClipPath, innerClip])
+    : inherited.clipPaths
   const clip = ownClipPath ? inherited.clipPaths.length : null
   const scope: Scope = {
     ...inherited,
