@@ -1,1 +1,1 @@
-- Self-hosted Cloud needs Node.js 22.12 or later.
+- The MCP server and self-hosted Cloud need Node.js 22.12 or later.

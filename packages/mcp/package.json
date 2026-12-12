@@ -86,5 +86,8 @@
     "@open-pencil/test-support": "workspace:*",
     "@types/node": "^25.9.12",
     "@types/ws": "^8.18.2"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }
