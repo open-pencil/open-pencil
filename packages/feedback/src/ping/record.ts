@@ -30,9 +30,9 @@ export function requestNetwork(request: Request): PingNetwork {
 }
 
 /**
- * Adds one to today's count for the ping's build and answer, to today's count for its network,
- * and to today's count for its step when it sends one, in one batch; no row ever describes a
- * single install.
+ * Adds one to today's count for the ping's build and answer, to today's count for its network
+ * and step, and to today's count for its step when it sends one, in one batch; no row ever
+ * describes a single install.
  */
 export async function recordPing(
   d1: D1Database,
@@ -64,10 +64,17 @@ export async function recordPing(
       .compile(),
     db
       .insertInto('pingNetworks')
-      .values({ day, ...network, app: ping.app, platform: ping.platform, count: 1 })
+      .values({
+        day,
+        ...network,
+        app: ping.app,
+        platform: ping.platform,
+        step: pingDays ?? '',
+        count: 1
+      })
       .onConflict((conflict) =>
         conflict
-          .columns(['day', 'asn', 'app', 'platform', 'name'])
+          .columns(['day', 'asn', 'app', 'platform', 'name', 'step'])
           .doUpdateSet((eb) => ({ count: eb('pingNetworks.count', '+', 1) }))
       )
       .compile(),

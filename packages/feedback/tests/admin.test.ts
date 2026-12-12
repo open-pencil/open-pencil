@@ -277,14 +277,50 @@ describe('metrics snapshot API', () => {
       .execute()
 
     const { networks } = await snapshot()
+    // These rows predate recorded steps, so no network has new or unchecked pings to show.
+    const none = { new: 0, unchecked: 0 }
     expect(networks).toEqual({
       total: 765,
+      stepsSince: null,
       top: [
-        { asn: 136907, name: 'Huawei Cloud Singapore Region', desktop: 500, web: 150 },
-        { asn: 9299, name: 'PLDT', desktop: 90, web: 20 },
-        { asn: 0, name: '', desktop: 5, web: 0 }
+        { asn: 136907, name: 'Huawei Cloud Singapore Region', desktop: 500, web: 150, ...none },
+        { asn: 9299, name: 'PLDT', desktop: 90, web: 20, ...none },
+        { asn: 0, name: '', desktop: 5, web: 0, ...none }
       ]
     })
+  })
+
+  test('networks count new pings and pings without steps from the day steps were recorded', async () => {
+    const counts = [
+      // Counted before networks recorded steps: in the total only.
+      ['2026-10-14', 136907, null, 'desktop', 40],
+      ['2026-10-17', 136907, '', 'desktop', 300],
+      ['2026-10-18', 136907, '', 'desktop', 280],
+      ['2026-10-18', 9299, '1', 'web', 12],
+      ['2026-10-18', 9299, '1', 'desktop', 3],
+      ['2026-10-19', 9299, '5-8', 'desktop', 30]
+    ] as const
+    await database()
+      .insertInto('pingNetworks')
+      .values(
+        counts.map(([day, asn, step, app, count]) => ({
+          day,
+          asn,
+          name: '',
+          app,
+          platform: 'macos',
+          step,
+          count
+        }))
+      )
+      .execute()
+
+    const { networks } = await snapshot()
+    expect(networks.stepsSince).toBe('2026-10-17')
+    expect(networks.top).toEqual([
+      { asn: 136907, name: '', desktop: 620, web: 0, new: 0, unchecked: 580 },
+      { asn: 9299, name: '', desktop: 33, web: 12, new: 15, unchecked: 0 }
+    ])
   })
 
   test('the network total counts the networks the ranking leaves out', async () => {
@@ -498,9 +534,10 @@ describe('metrics snapshot API', () => {
         { day: '2026-10-14', installs: 30 },
         { day: '2026-10-15', installs: 68 }
       ],
+      // Every finished day since the first one, up to 2026-10-19, zeros included.
       retention: [
-        { cohort: '2026-10-14', values: [28, 9, 0, 3] },
-        { cohort: '2026-10-15', values: [59] }
+        { cohort: '2026-10-14', values: [28, 9, 0, 3, 0, 0] },
+        { cohort: '2026-10-15', values: [59, 0, 0, 0, 0] }
       ],
       documents: [
         { name: 'fig', value: 496 },
@@ -523,6 +560,29 @@ describe('metrics snapshot API', () => {
     })
     const call = service.fetchCalls.findLast((candidate) => candidate.url === POSTHOG_QUERY)
     expect(new Headers(call?.init?.headers).get('Authorization')).toBe('Bearer phx_test')
+  })
+
+  test('retention starts from finished days and watches them past the range to the last one', async () => {
+    await snapshot('2026-10-14', '2026-10-16')
+    const retention = service.fetchCalls
+      .filter((call) => call.url === POSTHOG_QUERY)
+      .map((call) => String(call.init?.body))
+      .findLast((body) => body.includes('INNER JOIN'))
+    expect(retention).toContain("f.first_day <= toDate('2026-10-16')")
+    expect(retention).toContain("toDate(e.timestamp) <= toDate('2026-10-19')")
+    // Any usage counts as coming back, not only a launch.
+    expect(retention).toContain("e.event IN ('app_opened', 'document_opened'")
+  })
+
+  test('a range of only today asks for no retention, as no first day has finished', async () => {
+    const before = service.fetchCalls.length
+    const { usage } = await snapshot('2026-10-20', '2026-10-20')
+    expect(usage?.retention).toEqual([])
+    const bodies = service.fetchCalls
+      .slice(before)
+      .filter((call) => call.url === POSTHOG_QUERY)
+      .map((call) => String(call.init?.body))
+    expect(bodies.some((body) => body.includes('INNER JOIN'))).toBe(false)
   })
 
   test('the answer matches the schema the dashboard parses it with', async () => {

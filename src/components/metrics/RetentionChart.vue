@@ -11,8 +11,8 @@ import { metricsRetentionTheme } from '@/theme/metrics/dashboard'
 const metricsRetention = tv(metricsRetentionTheme)
 
 /**
- * How many installs come back: Day 1, 7, and 30 as numbers, then the whole curve. A day says
- * how long it still needs until some installs are that old.
+ * How many installs come back: Day 1, 7, and 30 as numbers, then the whole curve. A day no first
+ * day in the range is old enough for asks for a range that starts earlier.
  */
 const { cohorts } = defineProps<{ cohorts: RetentionCohort[] }>()
 
@@ -29,7 +29,7 @@ const headline = computed(() =>
     const point = points.value.find((candidate) => candidate.day === day)
     return point
       ? { day, value: formatPercent(point.share), empty: false }
-      : { day, value: day === 1 ? 'needs 1 day' : `needs ${day} days`, empty: true }
+      : { day, value: 'needs an earlier start', empty: true }
   })
 )
 const formatShare = (value: unknown) => (typeof value === 'number' ? formatPercent(value) : '')
