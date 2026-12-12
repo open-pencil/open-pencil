@@ -128,7 +128,7 @@
         "@electric-sql/pglite": "0.4.1",
         "@feature-sliced/steiger-plugin": "^0.8.2",
         "@figma/plugin-typings": "^1.143.0",
-        "@hono/node-server": "^1.19.19",
+        "@hono/node-server": "^2.1.11",
         "@iconify-json/lucide": "^1.2.163",
         "@lobehub/icons-static-svg": "^1.107.0",
         "@modelcontextprotocol/client": "^2.4.0",
@@ -168,7 +168,7 @@
         "fake-indexeddb": "^6.2.8",
         "fast-check": "4.10.2",
         "franc": "^6.2.0",
-        "hono": "^4.13.23",
+        "hono": "^5.0.2",
         "jose": "^6.2.19",
         "jscpd": "^5.4.3",
         "knip": "6.20.0",
@@ -260,7 +260,7 @@
         "@better-auth/oauth-provider": "1.7.27",
         "@better-auth/passkey": "1.7.27",
         "@better-auth/utils": "0.5.1",
-        "@hono/node-server": "^1.19.19",
+        "@hono/node-server": "^2.1.11",
         "@hono/standard-validator": "^0.4.1",
         "@internationalized/date": "^3.12.4",
         "@modelcontextprotocol/server": "^2.0.0",
@@ -288,7 +288,7 @@
         "es-toolkit": "^1.53.2",
         "eventsource-parser": "^4.1.3",
         "fast-xml-builder": "^1.3.1",
-        "hono": "^4.13.23",
+        "hono": "^5.0.2",
         "hono-rate-limiter": "^0.5.3",
         "image-size": "^2.0.4",
         "jose": "^6.2.19",
@@ -637,7 +637,7 @@
         "@vue-email/components": "^0.0.21",
         "@vue-email/render": "^0.0.9",
         "es-toolkit": "^1.53.2",
-        "hono": "^4.13.23",
+        "hono": "^5.0.2",
         "jose": "^6.2.19",
         "kysely": "^0.29.6",
         "kysely-d1": "0.4.0",
@@ -737,7 +737,7 @@
         "openpencil-mcp-http": "./dist/index.mjs",
       },
       "dependencies": {
-        "@hono/node-server": "^1.19.19",
+        "@hono/node-server": "^2.1.11",
         "@modelcontextprotocol/server": "^2.0.0",
         "@noble/hashes": "^2.4.0",
         "@open-pencil/collab": "workspace:*",
@@ -746,7 +746,7 @@
         "@open-pencil/scene-graph": "workspace:*",
         "@open-pencil/std": "workspace:*",
         "es-toolkit": "^1.53.2",
-        "hono": "^4.13.23",
+        "hono": "^5.0.2",
         "js-base64": "^3.9.8",
         "package-manager-detector": "^1.8.0",
         "valibot": "^1.5.0",
@@ -1883,7 +1883,7 @@
 
     "@hexagon/base64": ["@hexagon/base64@1.1.28", "", {}, "sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw=="],
 
-    "@hono/node-server": ["@hono/node-server@1.19.19", "", { "peerDependencies": { "hono": "^4" } }, "sha512-Fy9R7PACOzHU9LDpfnuzVyuVYevKQRcEG2mZhmfc+DRdmayEd3RVfa2XOt2IgGcPNgA77Yk63KBszepcMFK5Ng=="],
+    "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 
     "@hono/standard-validator": ["@hono/standard-validator@0.4.1", "", { "peerDependencies": { "@standard-schema/spec": "^1.0.0", "hono": ">=4.11.2" } }, "sha512-Q0+1dgMKAXEvsmJ5FNoamwnfrf/I5JNnKn7WzfynH8nJlNe1lNOW1+vlKpEQZbrBLEgmxIeys6HjRotDvZzq+A=="],
 
@@ -3989,7 +3989,7 @@
 
     "highlight.js": ["highlight.js@10.7.3", "", {}, "sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A=="],
 
-    "hono": ["hono@4.13.23", "", {}, "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="],
+    "hono": ["hono@5.0.2", "", {}, "sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w=="],
 
     "hono-rate-limiter": ["hono-rate-limiter@0.5.4", "", { "peerDependencies": { "hono": "^4.10.8", "unstorage": "^1.17.3" }, "optionalPeers": ["unstorage"] }, "sha512-P3/cscAmz1hA+MuM+Hn9gP/EyO2zWv2aXIFkVYuLZkPzrPa4oaWdVCS94vyDlsNBgeMnE/Hr2+LznIKQxrF0ng=="],
 
