@@ -42,7 +42,10 @@ import {
   withComputedPaint
 } from '#core/io/formats/svg/styles/computed'
 import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
-import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
+import {
+  parseSVGPreserveAspectRatio,
+  svgViewportAttributes
+} from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
 
@@ -261,8 +264,8 @@ function elementSVGMarkup(
     outer.setAttribute(name, String(value))
   }
   for (const [name, value] of Object.entries(picture)) root.setAttribute(name, String(value))
-  const slices = /\bslice\b/.test(root.getAttribute('preserveAspectRatio') ?? '')
-  if (!slices) root.setAttribute('overflow', 'visible')
+  const { align, slice } = parseSVGPreserveAspectRatio(root.getAttribute('preserveAspectRatio'))
+  if (align === 'none' || !slice) root.setAttribute('overflow', 'visible')
   // Moved out of the document into the new root, which is serialized on its own.
   outer.appendChild(root)
   return new XMLSerializer().serializeToString(outer)
