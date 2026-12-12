@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { acpAgentFor } from '#core/ai/providers'
+import { acpAgentFor } from '#core/ai/agents'
 
 describe('acpAgentFor', () => {
   test('finds the agent an acp: provider ID names', () => {

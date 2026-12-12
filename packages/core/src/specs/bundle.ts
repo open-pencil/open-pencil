@@ -11,14 +11,15 @@ import {
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex8 } from '@open-pencil/scene-graph/color'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
-import { specBlockLayers } from '@open-pencil/scene-graph/specs'
+import { joinSpecBlocks, specBlockLayers } from '@open-pencil/scene-graph/specs'
 import { lookupVariable, resolveVariableForNode } from '@open-pencil/scene-graph/variables'
 
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
 import { blockLayerMarkdown, readSpecMarkdown } from './layers'
-import { parseSpecBlock, parseSpecBlocks } from './parse'
-import { tokenValueOf, type TokenValue } from './tokens/inline'
+import { parseSpecBlock, parseSpecBlocks, rewrittenBlockMarkdown } from './parse'
+import { tokenValueOf, variableTokenName, type TokenValue } from './tokens/inline'
+import { referencedVariable, SPEC_TOKEN_REFERENCE, SPEC_TOKEN_TAG } from './tokens/reference'
 import { SPEC_TOKENS_COMPONENT, tokenTable } from './tokens/table'
 
 /** Draws a layer as a PNG, as the spec bundle shows an instance; null when it cannot. */
@@ -38,6 +39,34 @@ function elementsNamed(nodes: readonly Node[], tag: string): ElementNode[] {
 }
 
 /**
+ * A block's tree with each `{colors.primary}` reference that names a variable written as the
+ * `:token` of that variable, which a page outside the editor reads; the same tree when it holds
+ * none. A reference no variable answers to stays as written.
+ */
+function namedReferences(graph: SceneGraph, node: ElementNode): ElementNode {
+  const variableOf = ([tag, attributes]: ElementNode) => {
+    const reference = attributes[SPEC_TOKEN_REFERENCE]
+    return tag === SPEC_TOKEN_TAG && typeof reference === 'string'
+      ? referencedVariable(graph, reference)
+      : null
+  }
+  const holdsOne = (element: ElementNode): boolean =>
+    variableOf(element) !== null ||
+    markdownChildren(element).some((child) => isMarkdownElement(child) && holdsOne(child))
+  const visit = (element: ElementNode): ElementNode => {
+    const variable = variableOf(element)
+    if (variable) return [element[0], { name: variableTokenName(graph, variable) }]
+    const [tag, attributes, ...children] = element
+    return [
+      tag,
+      attributes,
+      ...children.map((child) => (isMarkdownElement(child) ? visit(child) : child))
+    ]
+  }
+  return holdsOne(node) ? visit(node) : node
+}
+
+/**
  * `spec` as a page outside the editor renders it with `@open-pencil/comark`: its Markdown, the
  * values its tokens show in the spec's mode, its token tables, and each instance block drawn by
  * `image`, as a `data:` URL.
@@ -47,10 +76,16 @@ export async function exportSpecBundle(
   spec: SceneNode,
   image: SpecBundleImage
 ): Promise<SpecBundle> {
-  const markdown = await readSpecMarkdown(graph, spec)
-  const trees = (await parseSpecBlocks(markdown)).flatMap((block) =>
-    block.node ? [block.node] : []
+  // Renderers outside the editor read tokens by name, so references are written as tokens.
+  const blocks = await Promise.all(
+    (await parseSpecBlocks(await readSpecMarkdown(graph, spec))).map(async (block) => {
+      const node = block.node ? namedReferences(graph, block.node) : null
+      if (!node || node === block.node) return block
+      return { ...block, node, source: await rewrittenBlockMarkdown(node, block.source) }
+    })
   )
+  const markdown = joinSpecBlocks(blocks)
+  const trees = blocks.flatMap((block) => (block.node ? [block.node] : []))
 
   // Built as entries, so a name such as `__proto__` is a key like any other.
   const tokens = elementsNamed(trees, 'token').flatMap((token): [string, SpecBundleValue][] => {

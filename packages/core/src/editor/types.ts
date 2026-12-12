@@ -355,6 +355,8 @@ export interface EditorEvents extends SceneGraphEvents {
    */
   'render:progressed': (versions: RenderVersions) => void
   'graph:replaced': (graph: SceneGraph) => void
+  /** Typing into a text ended: the edit was committed, whatever it recorded. */
+  'text:edit-ended': (nodeId: string) => void
   'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:libraries-changed': () => void
   'document:read-only-changed': (readOnly: boolean) => void

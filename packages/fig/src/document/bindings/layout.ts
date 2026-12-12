@@ -13,15 +13,14 @@ import {
   computeConstrainedResizeChanges,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
+import {
+  isSizeField,
+  sizeFollowingLockedRatio,
+  type SizeField
+} from '@open-pencil/scene-graph/variables'
 
-const SIZE_FIELD_NAMES = ['width', 'height'] as const
-type SizeField = (typeof SIZE_FIELD_NAMES)[number]
-const SIZE_FIELDS = new Set<string>(SIZE_FIELD_NAMES)
+const SIZE_FIELD_NAMES: readonly SizeField[] = ['width', 'height']
 const FLOAT32_SIZE_NOISE = 1e-3
-
-function isSizeField(field: string): field is SizeField {
-  return SIZE_FIELDS.has(field)
-}
 
 function sameSize(before: number, after: number | undefined): boolean {
   return after === undefined || Math.abs(after - before) < FLOAT32_SIZE_NOISE
@@ -150,9 +149,11 @@ export function applyDocumentLayoutBindings(
       ...effectBindingScales(node.variableBindingScales)
     }
     graph.updateNode(node.id, { variableBindingScales: scales })
+    const sizes = sizesOverridden.get(node.id)
+    const overridden = (field: SizeField) => sizes?.has(field) ?? false
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
-      if (isSizeField(field) && sizesOverridden.get(node.id)?.has(field)) continue
+      if (isSizeField(field) && overridden(field)) continue
       const variableId = node.boundVariables[field]
       const variable = graph.variables.get(variableId)
       if (!variable) continue
@@ -166,10 +167,14 @@ export function applyDocumentLayoutBindings(
         addSizeField(sizeBindings.leftToConstraints, node.id, field)
         continue
       }
-      bindings.push({ node, field, updates })
       if (isSizeField(field)) {
+        Object.assign(
+          updates,
+          sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
+        )
         sizeBindings.resolved.set(node.id, { ...sizeBindings.resolved.get(node.id), ...updates })
       }
+      bindings.push({ node, field, updates })
     }
   }
   const parentsFirst = sortBy(bindings, [({ node }) => depthOf(graph, node)])

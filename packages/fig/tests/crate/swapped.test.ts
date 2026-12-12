@@ -4,8 +4,15 @@ import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-cra
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   aliasBinding,
+  COPIED_AND_OWN_MODES,
+  COPIED_MODE_CLAIMED_BY_SWAP,
+  COPIED_MODES_REPEATED_ON_ROOT,
+  COPIED_MODE_ONLY_ON_ROOT,
   NARROW_WIDTH,
+  ONLY_COPIED_MODES,
   outerOfSwappedRecords,
+  REPLACEMENT_MODE_CLEARED_ON_ROOT,
+  swappedLayerModeRecords,
   swappedLayerRecords,
   swappedToInstanceRecords,
   variableBinding,
@@ -31,6 +38,11 @@ async function expectSameFieldsOf(records: NodeChange[]) {
   expectSameFields(await readFieldsWithBoth(new Uint8Array(archive)))
 }
 
+const swaps = [
+  ['an override', 'override'],
+  ['a property', 'property']
+] as const
+
 const expectBothReadersAgree = (swap: Swap, bindings?: Partial<SwappedLayerBindings>) =>
   expectSameFieldsOf(swappedLayerRecords(swap, bindings))
 
@@ -53,11 +65,6 @@ describe('a swapped layer from the Rust reader', () => {
         placed: [aliasBinding('OPACITY', aliasOf(60)), aliasBinding('STROKE_WEIGHT', aliasOf(62))]
       })
   )
-
-  const swaps = [
-    ['an override', 'override'],
-    ['a property', 'property']
-  ] as const
 
   test.each(swaps)(
     'sizes a layer swapped by %s from its replacement on the axis the replacement binds',
@@ -204,4 +211,37 @@ describe('fields a swapped layer keeps from its record, from the Rust reader', (
         {}
       )
     ))
+})
+
+describe('the modes of a swapped layer from the Rust reader', () => {
+  test.each(swaps)(
+    "keeps a layer swapped by %s in its replacement's mode under its own",
+    (_by, swap) => expectSameFieldsOf(swappedLayerModeRecords(swap, COPIED_AND_OWN_MODES))
+  )
+
+  test.each(swaps)('leaves a layer swapped by %s without the mode it only copied', (_by, swap) =>
+    expectSameFieldsOf(swappedLayerModeRecords(swap, ONLY_COPIED_MODES))
+  )
+
+  test.each(swaps)(
+    'keeps a layer swapped by %s in the copied mode the outer instance claims',
+    (_by, swap) => expectSameFieldsOf(swappedLayerModeRecords(swap, COPIED_MODE_CLAIMED_BY_SWAP))
+  )
+
+  test.each(swaps)(
+    'leaves a layer swapped by %s without the copied mode its root override repeats',
+    (_by, swap) => expectSameFieldsOf(swappedLayerModeRecords(swap, COPIED_MODES_REPEATED_ON_ROOT))
+  )
+
+  test.each(swaps)(
+    "leaves a layer swapped by %s without the replacement's mode its root override clears",
+    (_by, swap) =>
+      expectSameFieldsOf(swappedLayerModeRecords(swap, REPLACEMENT_MODE_CLEARED_ON_ROOT))
+  )
+
+  test.each(swaps)(
+    'keeps a layer swapped by %s for a missing component in the mode its root override pins',
+    (_by, swap) =>
+      expectSameFieldsOf(swappedLayerModeRecords(swap, COPIED_MODE_ONLY_ON_ROOT, guid(99)))
+  )
 })
