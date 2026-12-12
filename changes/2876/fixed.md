@@ -1,1 +1,1 @@
-- Returning to part of the canvas you already viewed shows it at once instead of redrawing it over blurry or blank tiles after a few pans and zooms elsewhere.
+- The canvas keeps the views you already looked at for longer, so after panning and zooming elsewhere, coming back to one far more often shows it at once instead of redrawing it over blurry or blank tiles.
