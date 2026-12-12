@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test'
 
-import { collectSceneDependencies } from '#fig/document/dependency-closure'
+import { collectSceneDependencies, createSceneDocument } from '#fig/document/dependency-closure'
 import { createSourceIndex } from '#fig/instance-overrides/source-index'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+
+function sceneOf(changes: readonly NodeChange[]) {
+  return createSceneDocument(changes, createSourceIndex(changes))
+}
 
 test('retains external preferred choices separately from required component dependencies', () => {
   const changes = [
@@ -26,7 +30,7 @@ test('retains external preferred choices separately from required component depe
     { guid: guid(3), type: 'SYMBOL', key: 'local', parentIndex: { guid: guid(4), position: '!' } },
     { guid: guid(4), type: 'CANVAS', internalOnly: true }
   ] as NodeChange[]
-  const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
+  const result = collectSceneDependencies(sceneOf(changes), undefined)
   expect(result.contentIds.has('1:3')).toBe(true)
   expect([...result.externalPreferredKeys]).toEqual(['external'])
   expect(result.missingIds.size).toBe(0)
@@ -57,7 +61,7 @@ test('includes component ownership without pulling in unrelated internal definit
       symbolData: { symbolID: guid(5) }
     }
   ]
-  const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
+  const result = collectSceneDependencies(sceneOf(changes), undefined)
   expect([...result.contentIds].sort()).toEqual(['1:2', '1:5', '1:7'])
   expect(result.ancestorIds.has('1:4')).toBe(true)
   expect(result.missingIds.size).toBe(0)
@@ -76,11 +80,7 @@ test('includes component ownership without pulling in unrelated internal definit
       symbolData: { symbolID: guid(99) }
     }
   ] as NodeChange[]
-  const reached = collectSceneDependencies(
-    closureChanges,
-    undefined,
-    createSourceIndex(closureChanges)
-  )
+  const reached = collectSceneDependencies(sceneOf(closureChanges), undefined)
   expect([...reached.missingComponentIds]).toEqual(['1:99'])
   expect(reached.missingIds.size).toBe(0)
 })
@@ -125,7 +125,7 @@ test('includes the other variants of a used variant’s set, not the set’s pag
       symbolData: { symbolID: guid(9) }
     }
   ] as NodeChange[]
-  const result = collectSceneDependencies(changes, new Set(['1:1']), createSourceIndex(changes))
+  const result = collectSceneDependencies(sceneOf(changes), new Set(['1:1']))
   expect(result.contentIds.has('1:4')).toBe(true)
   expect(result.contentIds.has('1:5')).toBe(true)
   expect(result.contentIds.has('1:6')).toBe(false)
@@ -149,7 +149,7 @@ test('includes the other variants of a set its record types as one', () => {
       symbolData: { symbolID: guid(4) }
     }
   ] as NodeChange[]
-  const result = collectSceneDependencies(changes, new Set(['1:1']), createSourceIndex(changes))
+  const result = collectSceneDependencies(sceneOf(changes), new Set(['1:1']))
   expect(result.contentIds.has('1:5')).toBe(true)
 })
 
@@ -179,8 +179,7 @@ test('reads a root record with what it needs, and none of its siblings', () => {
       symbolData: { symbolID: guid(7) }
     }
   ] as NodeChange[]
-  const index = createSourceIndex(changes)
-  const result = collectSceneDependencies(changes, new Set(), index, undefined, ['1:6'])
+  const result = collectSceneDependencies(sceneOf(changes), new Set(), undefined, ['1:6'])
   expect([...result.contentIds].toSorted()).toEqual(['1:6', '1:7', '1:8'])
   expect(result.ancestorIds.has('1:4')).toBe(true)
   expect(result.contentIds.has('1:5')).toBe(false)
@@ -240,7 +239,7 @@ test('reaches the layer a pattern paint tiles, wherever it is kept', () => {
     }
   ] as Partial<NodeChange>[]) {
     const changes = patternDocument(target)
-    const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
+    const result = collectSceneDependencies(sceneOf(changes), undefined)
     expect([...result.contentIds].sort()).toEqual(['1:2', '1:5', '1:6', '1:8'])
     expect(result.ancestorIds.has('1:4')).toBe(true)
     expect(result.missingIds.size).toBe(0)
@@ -262,13 +261,13 @@ test('reaches a pattern source an instance override paints with', () => {
       symbolOverrides: [{ guidPath: { guids: [guid(9)] }, fillPaints: [patternPaint(5)] }]
     }
   } as Partial<NodeChange>)
-  const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
+  const result = collectSceneDependencies(sceneOf(changes), undefined)
   expect(result.contentIds.has('1:5')).toBe(true)
 })
 
 test('leaves a pattern source the archive lacks out of the missing records', () => {
   const changes = patternDocument({ fillPaints: [patternPaint(99)] })
-  const result = collectSceneDependencies(changes, undefined, createSourceIndex(changes))
+  const result = collectSceneDependencies(sceneOf(changes), undefined)
   expect(result.missingIds.size).toBe(0)
   expect(result.contentIds.has('1:99')).toBe(false)
 })
