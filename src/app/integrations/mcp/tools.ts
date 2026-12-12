@@ -147,12 +147,22 @@ export class MCPToolError extends Error {
 type AskedCall = { connection: MCPConnection; tool: string }
 
 /**
- * What each waiting call was asked for, by conversation and call, as providers number calls within
- * a reply; `null` for a call asked before OpenPencil last started, which nothing ties to what the
- * person was shown. An allowed call runs only when its name still means the same tool on the same
- * connection, and is refused otherwise.
+ * What each waiting call was asked for, by conversation and then call, as providers number calls
+ * within a reply; `null` for a call asked before OpenPencil last started, which nothing ties to
+ * what the person was shown. An allowed call runs only when its name still means the same tool on
+ * the same connection, and is refused otherwise. It outlives the chat, which a reopened
+ * conversation makes anew.
  */
-const askedFor = new Map<string, AskedCall | null>()
+const askedFor = new Map<string, Map<string, AskedCall | null>>()
+
+/** The waiting calls of `conversation`, by call ID. */
+function askedIn(conversation: string): Map<string, AskedCall | null> {
+  const known = askedFor.get(conversation)
+  if (known) return known
+  const calls = new Map<string, AskedCall | null>()
+  askedFor.set(conversation, calls)
+  return calls
+}
 
 /**
  * Whether `messages` hold the call still waiting for its result, as when the agent checks an
@@ -187,6 +197,7 @@ export function mcpTools(
   const result: ToolSet = {}
   const taken = { has: (name: string) => name in result }
   const ordered = tools.toSorted((a, b) => compareCodeUnits(a.name, b.name))
+  const calls = askedIn(conversation)
   for (const tool of ordered) {
     const name = uniqueName(mcpToolName(server, tool.name), taken, TOOL_NAME_LIMIT, '_')
     const asked: AskedCall = { connection, tool: tool.name }
@@ -197,15 +208,13 @@ export function mcpTools(
       // is what they were shown, so a later one never replaces it. A new call replaces what a
       // denied call that had its ID left behind.
       needsApproval: (_input, { toolCallId, messages }) => {
-        const key = JSON.stringify([conversation, toolCallId])
-        if (!awaitsCall(messages, toolCallId)) askedFor.set(key, asked)
-        else if (!askedFor.has(key)) askedFor.set(key, null)
+        if (!awaitsCall(messages, toolCallId)) calls.set(toolCallId, asked)
+        else if (!calls.has(toolCallId)) calls.set(toolCallId, null)
         return true
       },
       execute: async (input, { toolCallId, abortSignal }) => {
-        const key = JSON.stringify([conversation, toolCallId])
-        const shown = askedFor.get(key)
-        askedFor.delete(key)
+        const shown = calls.get(toolCallId)
+        calls.delete(toolCallId)
         if (!shown || !isEqual(shown, asked)) {
           throw new MCPToolError(
             `OpenPencil cannot confirm that ${name} on the ${connection.name} connection is what this call was allowed for, as the connection or its tools changed since or OpenPencil restarted, so the call was not sent. Call the tool again to ask the person.`
