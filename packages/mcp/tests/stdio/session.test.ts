@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import type { JSONRPCMessage } from '@modelcontextprotocol/server'
 
 import { createDeferred } from '@open-pencil/std/async'
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { createMCPSession } from '#mcp/stdio/session'
 
@@ -13,6 +14,7 @@ type Call = {
   method: string
   session: string | undefined
   body: unknown
+  version: string | undefined
   resumes: string | undefined
 }
 
@@ -28,10 +30,10 @@ const INITIALIZE: JSONRPCMessage = {
 }
 const LIST: JSONRPCMessage = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
 const RESULT: JSONRPCMessage = { jsonrpc: '2.0', id: 2, result: { tools: [] } }
-const opened = (sessionId: string): Reply => ({
+const opened = (sessionId: string, protocolVersion = '2025-06-18'): Reply => ({
   status: 200,
   sessionId,
-  data: { jsonrpc: '2.0', id: 1, result: {} }
+  data: { jsonrpc: '2.0', id: 1, result: { protocolVersion } }
 })
 
 /** A session whose server answers each request with the next reply the test queued. */
@@ -43,6 +45,7 @@ function scripted(replies: (Reply | Promise<Reply>)[], refreshAuth = async () =>
         method,
         session: headers?.['mcp-session-id'],
         body,
+        version: headers?.['mcp-protocol-version'],
         resumes: headers?.['x-openpencil-resumes']
       })
       const reply = await replies.shift()
@@ -114,6 +117,46 @@ describe('stdio MCP session', () => {
     expect(calls.filter((call) => call.resumes)).toHaveLength(1)
   })
 
+  test('uses the negotiated version of each session through DELETE', async () => {
+    const { session, calls } = scripted([
+      opened('one'),
+      { status: 404 },
+      opened('two', '2025-11-25'),
+      { status: 202 },
+      { status: 200, data: RESULT },
+      { status: 200 }
+    ])
+    await session.forward(INITIALIZE, {})
+    await session.forward(LIST, {})
+    await session.end()
+    expect(calls.map((call) => call.version)).toEqual([
+      undefined,
+      '2025-06-18',
+      undefined,
+      '2025-11-25',
+      '2025-11-25',
+      '2025-11-25'
+    ])
+  })
+
+  test('a refused handshake releases the candidate and retries from the original session', async () => {
+    const { session, calls } = scripted([
+      opened('one'),
+      { status: 404 },
+      opened('two'),
+      { status: 403 },
+      { status: 200 },
+      opened('three'),
+      { status: 202 },
+      { status: 200, data: RESULT }
+    ])
+    await session.forward(INITIALIZE, {})
+    await expect(session.forward(LIST, {})).rejects.toThrow('HTTP 403')
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', session: 'two' })
+    expect(await session.forward(LIST, {})).toEqual(RESULT)
+    expect(calls[5]?.resumes).toBe('one')
+  })
+
   test('gives back a session that opens after the client left', async () => {
     const answer = createDeferred<Reply>()
     const { session, calls } = scripted([answer.promise, { status: 200 }])
@@ -137,7 +180,10 @@ describe('stdio MCP session', () => {
       method: 'notifications/tools/list_changed'
     }
     let streams = 0
-    const server = createServer((_request, response) => {
+    let attempts = 0
+    const versions: unknown[] = []
+    const server = createServer((request, response) => {
+      versions.push(request.headers['mcp-protocol-version'])
       streams++
       if (streams === 1) {
         response.writeHead(503).end()
@@ -155,14 +201,12 @@ describe('stdio MCP session', () => {
     const { port } = server.address() as AddressInfo
     const received = createDeferred<JSONRPCMessage>()
     const session = createMCPSession({
-      httpRequest: async () => ({ ...opened('one'), data: { jsonrpc: '2.0', id: 1, result: {} } }),
-      requestOptions: (method, path, headers) => ({
-        hostname: '127.0.0.1',
-        port,
-        method,
-        path,
-        headers
+      httpRequest: async () => ({
+        ...opened('one'),
+        data: { jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }
       }),
+      requestOptions: (method, path, headers) =>
+        ++attempts === 2 ? null : { hostname: '127.0.0.1', port, method, path, headers },
       refreshAuth: async () => false,
       currentToken: () => null,
       onMessage: received.resolve,
@@ -170,7 +214,8 @@ describe('stdio MCP session', () => {
     })
     try {
       await session.forward(INITIALIZE, {})
-      expect(await received.promise).toEqual(message)
+      expect(await withDeadline(DEADLINE_MS.probe, () => received.promise)).toEqual(message)
+      expect(versions).toEqual(['2025-06-18', '2025-06-18'])
       expect(streams).toBe(2)
     } finally {
       session.close()
