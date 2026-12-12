@@ -24,6 +24,10 @@ export interface ModeScope {
   readonly expandedComponent?: NodeChange
 }
 
+export interface SavedSizeUse {
+  readonly pinsSize: boolean
+}
+
 const NO_MODES: ModesByCollection = new Map()
 const NO_CLAIMS: readonly ModeClaim[] = []
 const extractedModes = new WeakMap<object, ModeLayer>()
@@ -221,7 +225,12 @@ export function createModeScopes(index: InterpreterIndex) {
         expandedComponent
       }
     },
-    applySavedSize(occurrence: InstanceOccurrence, source: NodeChange, scope: ModeScope): void {
+    applySavedSize(
+      occurrence: InstanceOccurrence,
+      source: NodeChange,
+      scope: ModeScope,
+      { pinsSize }: SavedSizeUse
+    ): void {
       if (source.type !== 'INSTANCE' || !source.size) {
         return
       }
@@ -229,7 +238,7 @@ export function createModeScopes(index: InterpreterIndex) {
       // The size the file keeps for the instance is its own content laid out, such as a hug
       // frame around longer text than its component's, which a sync with the component must
       // not replace.
-      if (!differsFromDocument(scope, source, occurrence.sourceId)) {
+      if (pinsSize && !differsFromDocument(scope, source, occurrence.sourceId)) {
         occurrence.derivedSize = structuredClone(source.size)
       }
     }
