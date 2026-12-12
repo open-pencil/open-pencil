@@ -48,4 +48,17 @@ describe('CSS transforms in imported HTML', () => {
     expect(card?.y).toBeCloseTo(20 - 30)
     expect(label?.fontSize).toBe(40)
   })
+
+  test('a parent’s scale scales how far its child’s transform moves it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="width: 100px; height: 100px; transform: scale(2); transform-origin: 0 0">
+        <div class="child" style="width: 20px; height: 20px; background: #f00; transform: translateX(10px)"></div>
+      </div>`
+    )
+    const [parent] = graph.getChildren(graph.getPages()[0].id)
+    const [child] = graph.getChildren(parent.id)
+
+    expect(child).toMatchObject({ x: 20, width: 40, height: 40 })
+  })
 })

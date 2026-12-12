@@ -5,6 +5,7 @@ import type { Matrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primit
 
 import type { ContentInsets } from './box'
 import type { BackgroundPicture } from './image-fills'
+import { liftBackground } from './stacking'
 
 /** A length or percentage of `total`, as one value of `background-size` or `-position` gives. */
 function lengthOf(value: string | undefined, total: number): number | null {
@@ -60,6 +61,15 @@ function pictureOffset(position: string, box: Size, size: Size): Vector {
     x: along(across, box.width - size.width, box.width),
     y: along(down, box.height - size.height, box.height)
   }
+}
+
+/**
+ * Where `background-size` and `background-position`, or their `mask-` twins, put a picture of
+ * `natural` size in `box`, from the box's top left.
+ */
+export function pictureRect(size: string, position: string, box: Size, natural: Size): Rect {
+  const drawn = pictureSize(size, box, natural)
+  return { ...pictureOffset(position, box, drawn), ...drawn }
 }
 
 /** Maps a layer's area onto the part of a picture at `picture` in its parent that the area shows. */
@@ -133,8 +143,8 @@ export interface BackgroundArtwork {
   picture: Rect
 }
 
-/** The size an SVG picture has of its own, read from its markup; null when it has none. */
-export type SVGPictureSize = (markup: string) => Size | null
+/** The size an SVG picture is drawn at in `box` when sized `auto`, read from its markup. */
+export type SVGPictureSize = (markup: string, box: Size) => Size
 
 /**
  * Places background pictures where their `background-size` and `background-position` put them,
@@ -143,14 +153,13 @@ export type SVGPictureSize = (markup: string) => Size | null
  * to it. One that covers part of it, such as an icon or an illustration at one side, is a layer of
  * its own behind the layer's children, as large as the part that shows: a fill cannot leave the
  * rest of the layer empty. An SVG picture, sized by `svgSize`, is a frame of its own there that
- * clips it, for the caller to draw the artwork into; one without a size of its own takes its
- * origin box's, as CSS gives it. A raster `mask-image`, placed as a picture by its `mask-size` and
+ * clips it, for the caller to draw the artwork into. A raster `mask-image`, placed as a picture by its `mask-size` and
  * `mask-position`, is an alpha mask under the layer's background and children. Returns the artwork.
  */
 export function placeBackgroundPictures(
   graph: SceneGraph,
   pictures: readonly BackgroundPicture[],
-  svgSize: SVGPictureSize = () => null
+  svgSize: SVGPictureSize = (_, box) => box
 ): BackgroundArtwork[] {
   const placed = new Map<string, number>()
   const artwork: BackgroundArtwork[] = []
@@ -160,8 +169,13 @@ export function placeBackgroundPictures(
     const placement =
       node &&
       pictureArea(node, picture, (origin) =>
-        image.kind === 'svg' ? (svgSize(image.markup) ?? origin) : image
+        image.kind === 'svg' ? svgSize(image.markup, origin) : image
       )
+    if (node && !placement && image.kind === 'mask') {
+      // A mask that shows nowhere hides the whole box.
+      placeMask(graph, node, null)
+      continue
+    }
     if (!node || !placement) continue
     const { rect, area } = placement
     const index = placed.get(node.id) ?? 0
@@ -172,13 +186,26 @@ export function placeBackgroundPictures(
       placed.set(node.id, index + 1)
       continue
     }
-    const fill = cropFill(image.imageHash, cropTransform(area, rect))
     if (image.kind === 'mask') {
-      placeMask(graph, node, area, fill)
+      placeMask(
+        graph,
+        node,
+        image.tile ? null : { area, fill: cropFill(image.imageHash, cropTransform(area, rect)) },
+        image
+      )
       placed.set(node.id, index + 2)
       continue
     }
-    if (area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height) {
+    if (image.overArtwork?.tile) {
+      const whole = { x: 0, y: 0, width: node.width, height: node.height }
+      placeLayer(graph, node, whole, [tileFill(image.imageHash)], index)
+      placed.set(node.id, index + 1)
+      continue
+    }
+    const fill = cropFill(image.imageHash, cropTransform(area, rect))
+    const covers =
+      area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
+    if (covers && !image.overArtwork) {
       graph.updateNode(node.id, { fills: [...node.fills, fill] })
       continue
     }
@@ -189,16 +216,41 @@ export function placeBackgroundPictures(
 }
 
 /**
- * Masks a layer's background and children with a raster image's alpha, as `mask-image` does: the
- * image becomes an alpha mask under everything the layer holds, its background a layer of its own
- * above the mask, so the mask clips it too.
+ * Masks a layer's background, border, and children with a raster image's alpha, as `mask-image`
+ * does: the image becomes an alpha mask under everything the layer holds, its background and
+ * border a layer of their own above the mask, so the mask clips them too. The mask is the image
+ * cropped to `placed`, or tiled across the layer, as a repeated mask at its own size is; without
+ * an image it shows nothing, and hides the whole layer.
  */
-function placeMask(graph: SceneGraph, node: SceneNode, area: Rect, fill: Fill): void {
+function placeMask(
+  graph: SceneGraph,
+  node: SceneNode,
+  placed: { area: Rect; fill: Fill } | null,
+  image?: { imageHash: string }
+): void {
+  liftBackground(graph, node, 0, true)
   const whole = { x: 0, y: 0, width: node.width, height: node.height }
-  if (node.fills.length > 0) placeLayer(graph, node, whole, node.fills, 0, 'background')
-  graph.updateNode(node.id, { fills: [] })
-  const mask = placeLayer(graph, node, area, [fill], 0, 'mask')
+  const tile = image && !placed ? [tileFill(image.imageHash)] : []
+  const mask = placeLayer(
+    graph,
+    node,
+    placed?.area ?? whole,
+    placed ? [placed.fill] : tile,
+    0,
+    'mask'
+  )
   graph.updateNode(mask.id, { isMask: true, maskType: 'ALPHA' })
+}
+
+function tileFill(imageHash: string): Fill {
+  return {
+    type: 'IMAGE',
+    imageHash,
+    imageScaleMode: 'TILE',
+    color: TRANSPARENT,
+    opacity: 1,
+    visible: true
+  }
 }
 
 /**

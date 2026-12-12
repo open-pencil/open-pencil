@@ -105,16 +105,15 @@ export function capturedTextBox(element: DesignElement): CapturedBox | undefined
  * room the page had across instead, where its lines may break elsewhere but are no more than the
  * page's. Returns whether it widened.
  */
-function widenOverwrapped(node: SceneNode, captured: CapturedBox, boxes: CapturedBoxes): boolean {
+function widenOverwrapped(node: SceneNode, captured: CapturedBox): boolean {
   const { room, lines } = captured
   if (node.type !== 'TEXT' || !room || !lines) return false
   const lineHeight = captured.box.height / lines
   if (node.height <= captured.box.height + lineHeight / 2) return false
-  boxes.set(node.id, {
-    ...captured,
-    box: { ...captured.box, x: room.x, width: room.width },
-    room: undefined
-  })
+  // Moved with its box, which a transform recorded for it reads once placement is done.
+  node.x += room.x - captured.box.x
+  captured.box = { ...captured.box, x: room.x, width: room.width }
+  delete captured.room
   return true
 }
 
@@ -154,7 +153,8 @@ const INDENT_TOLERANCE = 1
 /**
  * An element's children with each run of text split where one text layer could not hold it: a
  * run that starts partway along a line, after an inline box, and wraps onto lines that start
- * further left becomes its first line and the rest, each a run with its own lines.
+ * further left becomes its first line and the rest, each a run with its own lines. Only runs
+ * placed at their own words split: text that takes its element's lines indents its first line.
  */
 export function splitIndentedRuns(children: readonly DesignNode[]): DesignNode[] {
   return children.flatMap((child): DesignNode[] => {
@@ -507,7 +507,7 @@ export function placeLayersFromLayout(graph: SceneGraph, boxes: CapturedBoxes): 
   let resized = 0
   for (const node of layers) {
     const captured = boxes.get(node.id)
-    if (captured && widenOverwrapped(node, captured, boxes)) changed++
+    if (captured && widenOverwrapped(node, captured)) changed++
     const own = boxes.get(node.id)
     if (!own || sizeMatches(node, own, slack.layer(node))) continue
     const sizing = pick(node, SIZING_MODE_FIELDS)

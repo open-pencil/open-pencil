@@ -102,6 +102,24 @@ describe('captured layout in the projection', () => {
     expect(text.width).toBe(400)
   })
 
+  it('moves a widened heading to where its room starts', () => {
+    // Centered lines from x 150 in a 400px heading at x 100.
+    const lines = [rect(150, 0, 300, 40), rect(170, 40, 260, 40)]
+    const heading = element(
+      'h1',
+      { 'text-wrap-style': 'balance', 'text-align': 'center' },
+      { box: rect(100, 0, 400, 80), lines },
+      [{ type: 'text', text: 'A heading the browser balances' }]
+    )
+    const { graph, boxes } = designDocumentToLayers({ type: 'document', children: [heading] })
+    const text = graph.getChildren(graph.getPages()[0].id)[0]
+    placeLayersFromLayout(graph, boxes)
+    graph.updateNode(text.id, { height: 120 })
+    placeLayersFromLayout(graph, boxes)
+
+    expect(text).toMatchObject({ x: 100, width: 400 })
+  })
+
   it('turns a single right-aligned line about its element’s center, from where its words start', () => {
     // Words 400 to 500 at the right of a 400px element at x 100: a half turn takes them to 100 to 200.
     const label = element(

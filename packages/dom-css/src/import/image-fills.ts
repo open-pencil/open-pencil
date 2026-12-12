@@ -68,7 +68,18 @@ function tiles(size: string | undefined, repeat: string | undefined): boolean {
  * which is drawn as artwork, sized by its markup.
  */
 export type BackgroundImage =
-  | { kind: 'raster' | 'mask'; imageHash: string; width: number; height: number }
+  | {
+      kind: 'raster'
+      imageHash: string
+      width: number
+      height: number
+      /**
+       * Whether it paints over SVG artwork below it, which is a layer, so it is a layer too, and
+       * tiles that layer when repeated at its own size: a fill would paint under the artwork.
+       */
+      overArtwork?: { tile: boolean }
+    }
+  | { kind: 'mask'; imageHash: string; width: number; height: number; tile: boolean }
   | { kind: 'svg'; markup: string }
 
 /**
@@ -113,6 +124,7 @@ export function backgroundImageFills(
   const layers = splitCSSLayers(pickStyle(style, 'background-image') ?? '')
   const layerStyle = backgroundLayerStyles(style)
   const fills: Fill[] = []
+  let artworkBelow = false
   // Bottom layer first, as fills stack and as the placed pictures are added.
   for (const [index, layer] of [...layers.entries()].toReversed()) {
     const [url] = parseCSSURLs(layer)
@@ -128,8 +140,12 @@ export function backgroundImageFills(
       origin: boxInsets(origin ?? 'padding-box', style),
       clip: boxInsets(clip ?? 'border-box', style)
     }
-    if (image.kind === 'svg') {
-      pictures.push(placed)
+    if (image.kind === 'svg' || artworkBelow) {
+      const tile = tiles(size, repeat)
+      pictures.push(
+        image.kind === 'raster' ? { ...placed, image: { ...image, overArtwork: { tile } } } : placed
+      )
+      artworkBelow = true
       continue
     }
     const { imageHash } = image
@@ -172,7 +188,13 @@ export function recordRasterMask(
       ?.trim()
   pictures.push({
     nodeId: node.id,
-    image: { kind: 'mask', imageHash, width: header.width, height: header.height },
+    image: {
+      kind: 'mask',
+      imageHash,
+      width: header.width,
+      height: header.height,
+      tile: tiles(first('mask-size'), first('mask-repeat') ?? 'repeat')
+    },
     size: first('mask-size') ?? 'auto',
     position: first('mask-position') ?? '0% 0%',
     origin: boxInsets(first('mask-origin') ?? 'border-box', style),

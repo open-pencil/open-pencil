@@ -96,6 +96,26 @@ test.describe('@open-pencil/dom-css browser layout capture', () => {
     expect(after.text.slice(start)).toMatch(/^\S/)
   })
 
+  test('starts each line of wrapped text without spaces at its first character', async ({
+    page
+  }) => {
+    const document = await captured(
+      page,
+      `<p id="p"><span id="box">box</span> 日本語の文章が次の行まで続いて折り返します</p>`,
+      `body { margin: 0 }
+       p { width: 120px; font: 16px/20px sans-serif }
+       #box { display: inline-block; width: 40px }`
+    )
+    const [, after] = byId(document, 'p').children
+    if (after?.type !== 'text') throw new Error('Expected a run')
+    const start = after.lineStarts?.[1] ?? 0
+
+    // The second line starts inside the words, past the first line's characters.
+    expect(after.lines?.length).toBeGreaterThan(1)
+    expect(start).toBeGreaterThan(after.text.length - after.text.trimStart().length)
+    expect(after.text.slice(start)).toMatch(/^\S/)
+  })
+
   test('places sections after a script where the page laid them out', async ({ page }) => {
     // Text either side of a dropped <script> is two nodes in the parsed page and one in the
     // sandbox, which must not shift the sections after it onto the wrong boxes.

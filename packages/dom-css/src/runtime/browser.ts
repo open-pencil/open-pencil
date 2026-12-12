@@ -126,6 +126,7 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'mask-image',
   'mask-origin',
   'mask-position',
+  'mask-repeat',
   'mask-size',
   'max-height',
   'max-width',

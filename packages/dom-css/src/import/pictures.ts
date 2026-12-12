@@ -1,4 +1,4 @@
-import { parseCSSURLs } from '@open-pencil/scene-graph/css'
+import { parseCSSURLs, splitCSSLayers } from '@open-pencil/scene-graph/css'
 import { imageHeader, parseDataURL } from '@open-pencil/scene-graph/images'
 
 import type { DesignElement } from '../types'
@@ -47,6 +47,8 @@ export interface ElementSVG {
   markup: string
   /** The element's background, which shows through a mask's shapes and nowhere else. */
   paint?: string
+  /** A mask's `mask-size` and `mask-position`, which place its picture in the element's box. */
+  placement?: { size: string; position: string }
 }
 
 /**
@@ -71,7 +73,16 @@ function maskPicture(element: DesignElement): ImagePicture | null {
 export function maskSVG(element: DesignElement): ElementSVG | null {
   const picture = maskPicture(element)
   if (picture?.kind !== 'svg') return null
-  return { markup: picture.markup, paint: pickStyle(mergedStyle(element), 'background-color') }
+  const style = mergedStyle(element)
+  const first = (property: string) =>
+    splitCSSLayers(pickStyle(style, property) ?? '')
+      .at(0)
+      ?.trim()
+  return {
+    markup: picture.markup,
+    paint: pickStyle(style, 'background-color'),
+    placement: { size: first('mask-size') ?? 'auto', position: first('mask-position') ?? '0% 0%' }
+  }
 }
 
 /** The raster image an element's `mask-image` shows, whose alpha the background shows through. */

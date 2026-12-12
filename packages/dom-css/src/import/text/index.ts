@@ -311,7 +311,12 @@ interface Collector {
 
 export function preservesWhitespace(style: DesignStyleDeclaration): boolean {
   const whiteSpace = pickStyle(style, 'white-space')
-  return whiteSpace === 'pre' || whiteSpace === 'pre-wrap' || whiteSpace === 'pre-line'
+  return (
+    whiteSpace === 'pre' ||
+    whiteSpace === 'pre-wrap' ||
+    whiteSpace === 'pre-line' ||
+    whiteSpace === 'break-spaces'
+  )
 }
 
 function appendCharacters(collector: Collector, text: string, style: CharacterOfText): void {

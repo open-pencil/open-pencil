@@ -287,7 +287,8 @@ interface TextLines {
 /**
  * The boxes of a text node's words, one on each line they are on, without the spaces at their
  * ends: each line's glyphs in the line box of the text's font, as `lineRects` boxes a run. Each
- * line's first word is the first whose first character the browser draws on it.
+ * line starts at the first character the browser draws on it, found by halving, as the lines
+ * only move down along the text.
  */
 function textLines(text: Text, origin: DOMRectReadOnly, measure: LineMeasure): TextLines {
   const start = text.data.length - text.data.trimStart().length
@@ -301,15 +302,26 @@ function textLines(text: Text, origin: DOMRectReadOnly, measure: LineMeasure): T
     .filter(hasArea)
     .map((rect) => inlineBox(toRect(rect, origin), font))
   const lines = groupIntoLines(runs).map((line) => computeBounds(line.map((run) => run.box)))
-  const starts = lines.map(() => start)
-  for (const word of text.data.matchAll(/\S+/g)) {
-    range.setStart(text, word.index)
-    range.setEnd(text, word.index + 1)
+  // The line each character that is not a space is drawn on, which only grows along the text.
+  const characters = Array.from(text.data.matchAll(/\S/g), (match) => match.index)
+  const lineOf = (offset: number) => {
+    range.setStart(text, offset)
+    range.setEnd(text, offset + 1)
     const glyph = range.getBoundingClientRect()
     const middle = glyph.top - origin.top + glyph.height / 2
-    const line = lines.findIndex((box) => middle >= box.y && middle <= box.y + box.height)
-    if (line > 0 && starts[line] === start) starts[line] = word.index
+    return lines.findIndex((box) => middle >= box.y && middle <= box.y + box.height)
   }
+  const starts = lines.map((_, line) => {
+    if (line === 0) return start
+    let low = 0
+    let high = characters.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (lineOf(characters[middle]) >= line) high = middle
+      else low = middle + 1
+    }
+    return characters.at(low) ?? start
+  })
   return { lines, starts }
 }
 

@@ -8,6 +8,7 @@ import {
   parseFragmentReference
 } from '@open-pencil/scene-graph/css'
 import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import { parseSVGFragment } from '#core/io/formats/svg/document'
 import { parseSVGGradients, type SVGGradients } from '#core/vector/vectorize/svg/gradients'
@@ -168,25 +169,38 @@ function symbolViewBox(use: Element, target: Element, traversal: Traversal): str
   return `translate(${dx} ${dy}) scale(${scale})`
 }
 
+/** The size of the viewport the outermost `<svg>` sets, which its content's percentages refer to. */
+function outermostViewport(traversal: Traversal): Partial<Size> {
+  const svg = traversal.viewport
+  const viewBox = parseSVGViewBoxValue(svg?.getAttribute('viewBox') ?? null)
+  return {
+    width: viewBox?.width ?? lengthAttribute(svg, 'width') ?? undefined,
+    height: viewBox?.height ?? lengthAttribute(svg, 'height') ?? undefined
+  }
+}
+
+/** Where a nested `<svg>` draws its content, and the viewport its content's percentages refer to. */
+interface NestedViewport {
+  transform: string | null
+  /** Unset inside the outermost `<svg>`, whose viewport percentages refer to. */
+  viewport?: Partial<Size>
+}
+
 /**
- * The transform a nested `<svg>` draws its content with (SVG 2 §8.2): moved to its `x` and `y`,
- * and its viewBox fitted to its `width` and `height` as its `preserveAspectRatio` says. A length
- * left out, or a percentage, takes the viewport the outermost `<svg>` sets. The viewport's clip is
- * left out: content drawn past it shows.
+ * How a nested `<svg>` draws its content (SVG 2 §8.2): moved to its `x` and `y`, and its viewBox
+ * fitted to its `width` and `height` as its `preserveAspectRatio` says. A length left out, or a
+ * percentage, takes the viewport around it, `enclosing`. Its own viewport is its viewBox, or
+ * without one its size. The viewport's clip is left out: content drawn past it shows.
  */
-function nestedSVGTransform(
+function nestedSVGViewport(
   parent: string | null,
   element: Element,
-  traversal: Traversal
-): string | null {
-  const svg = traversal.viewport
-  const outer = parseSVGViewBoxValue(svg?.getAttribute('viewBox') ?? null)
-  const viewportWidth = outer?.width ?? lengthAttribute(svg, 'width') ?? undefined
-  const viewportHeight = outer?.height ?? lengthAttribute(svg, 'height') ?? undefined
-  const x = lengthAttribute(element, 'x', viewportWidth) ?? 0
-  const y = lengthAttribute(element, 'y', viewportHeight) ?? 0
-  const width = lengthAttribute(element, 'width', viewportWidth) ?? viewportWidth
-  const height = lengthAttribute(element, 'height', viewportHeight) ?? viewportHeight
+  enclosing: Partial<Size>
+): NestedViewport {
+  const x = lengthAttribute(element, 'x', enclosing.width) ?? 0
+  const y = lengthAttribute(element, 'y', enclosing.height) ?? 0
+  const width = lengthAttribute(element, 'width', enclosing.width) ?? enclosing.width
+  const height = lengthAttribute(element, 'height', enclosing.height) ?? enclosing.height
   const placed = [parent, x !== 0 || y !== 0 ? `translate(${x} ${y})` : '']
   const viewBox = parseSVGViewBoxValue(element.getAttribute('viewBox'))
   if (viewBox && width && height) {
@@ -200,7 +214,10 @@ function nestedSVGTransform(
       `translate(${-viewBox.x} ${-viewBox.y})`
     )
   }
-  return compact(placed).join(' ') || null
+  return {
+    transform: compact(placed).join(' ') || null,
+    viewport: viewBox ? { width: viewBox.width, height: viewBox.height } : { width, height }
+  }
 }
 
 function collectUsePaths(
@@ -274,17 +291,20 @@ function isNestedSVG(element: Element, traversal: Traversal): boolean {
 }
 
 /**
- * The transform an element draws its content with: the outermost `<svg>`'s is the viewport
- * mapping's, a nested `<svg>` places its own viewport, and any other element adds its own.
+ * Where an element draws its content: the outermost `<svg>` as the viewport mapping places it, a
+ * nested `<svg>` in a viewport of its own, and any other element by its own transform, in the
+ * viewport around it.
  */
-function elementTransform(
+function elementPlacement(
   element: Element,
-  parent: string | null,
+  inherited: Scope,
   traversal: Traversal
-): string | null {
-  if (element === traversal.viewport) return parent
-  if (isNestedSVG(element, traversal)) return nestedSVGTransform(parent, element, traversal)
-  return combinedTransform(parent, element)
+): NestedViewport {
+  const around = { transform: inherited.transform, viewport: inherited.viewport }
+  if (element === traversal.viewport) return around
+  const own = combinedTransform(inherited.transform, element)
+  if (!isNestedSVG(element, traversal)) return { ...around, transform: own }
+  return nestedSVGViewport(own, element, inherited.viewport ?? outermostViewport(traversal))
 }
 
 function collectPaths(
@@ -297,7 +317,7 @@ function collectPaths(
   if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced) return
 
   const nested = isNestedSVG(element, traversal)
-  const transform = elementTransform(element, inherited.transform, traversal)
+  const { transform, viewport } = elementPlacement(element, inherited, traversal)
   const ownClipPath = collectClipPath(element.getAttribute('clip-path'), transform, traversal)
   const clipPaths = ownClipPath ? [...inherited.clipPaths, ownClipPath] : inherited.clipPaths
   const clip = ownClipPath ? clipPaths.length - 1 : null
@@ -305,7 +325,8 @@ function collectPaths(
     ...inherited,
     presentation: presentationFor(element, inherited.presentation),
     transform,
-    clipPaths
+    clipPaths,
+    viewport
   }
 
   if (tagName === 'text') {

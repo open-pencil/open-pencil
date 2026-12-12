@@ -89,4 +89,17 @@ describe('z-index in imported HTML', () => {
       'footer'
     ])
   })
+
+  test('keeps an absolutely positioned box under a box in the flow with a higher z-index', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="position: relative; width: 300px">
+        <div class="card" style="position: relative; z-index: 2; height: 200px"></div>
+        <div class="mascot" style="position: absolute; top: 0; width: 100px; height: 100px"></div>
+      </div>`
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+
+    expect(graph.getChildren(box.id).map((child) => child.name)).toEqual(['mascot', 'card'])
+  })
 })

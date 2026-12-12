@@ -10,7 +10,6 @@ import type {
   DesignStyleDeclaration
 } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { svgDataURL } from '@open-pencil/scene-graph/images'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
@@ -227,6 +226,17 @@ describe('laying out HTML from its captured layout', () => {
     expect(next).toMatchObject({ x: 0, y: 48 })
   })
 
+  test('keeps the spaces at the ends of a run the page keeps them in', async () => {
+    const { graph } = await readHTMLDocument(
+      `<p style="white-space: break-spaces">  tail  <span style="display: inline-block">box</span></p>`
+    )
+    const texts = graph
+      .flattenTree(graph.getPages()[0].id)
+      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+
+    expect(texts).toContain('  tail  ')
+  })
+
   test('gives a run that starts after an inline box and wraps its first line apart', async () => {
     const { graph } = await readHTMLDocument(
       `<style>body { margin: 0; width: 300px; font: 16px/20px Inter }</style>
@@ -395,202 +405,5 @@ describe('fonts of HTML styled in a browser', () => {
       .find(({ node }) => node.type === 'TEXT')?.node
 
     expect(text?.fontFamily).toBe(family)
-  })
-})
-
-describe('CSS mask icons', () => {
-  test('draws the SVG an element is masked with, its shapes in the element’s background', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M0 0h24v24H0z'/><path fill='none' stroke='black' d='M2 2h20'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const shapes = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [node]))
-    const paints = shapes.flatMap((shape) => [...shape.fills, ...shape.strokes])
-
-    // The background shows through the shapes, not across the box.
-    expect(frame).toMatchObject({ width: 16, height: 16, fills: [] })
-    expect(paints.length).toBeGreaterThan(0)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
-  })
-
-  test('keeps a stroked mask icon a line, its root filling nothing', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path stroke='black' d='M2 2h20v20H2z'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const shapes = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [node]))
-
-    expect(shapes.some((shape) => shape.strokes.length > 0)).toBe(true)
-    expect(shapes.flatMap((shape) => shape.fills)).toEqual([])
-  })
-
-  test('paints a mask’s root stroke and inline paints in the element’s background', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black'><path d='M2 2h20'/><rect x='4' y='4' width='8' height='8' style='fill: black'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const paints = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [...node.fills, ...node.strokes]))
-
-    expect(paints.length).toBeGreaterThan(0)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
-  })
-
-  test('paints a mask’s shapes in the element’s background over what its stylesheet gives them', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><style>rect { fill: #0000FF !important } .line { stroke: #0000FF }</style><rect width='8' height='8'/><path class='line' fill='none' d='M2 20h20'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const paints = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [...node.fills, ...node.strokes]))
-
-    expect(paints.length).toBeGreaterThan(1)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.b === 0)).toBe(true)
-  })
-
-  test('keeps a shape the mask hides hidden, and a half-covered one half covered', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' fill='transparent'/><rect width='8' height='8' style='fill: rgba(0, 0, 0, 0.5)'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const fills = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : node.fills))
-      .filter((fill) => fill.visible && (fill.color?.a ?? 1) * fill.opacity > 0)
-
-    // Only the half-covered square shows, in the background color at half strength.
-    expect(fills).toHaveLength(1)
-    expect(fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
-    expect((fills[0]?.color?.a ?? 1) * (fills[0]?.opacity ?? 1)).toBeCloseTo(0.5)
-  })
-
-  test('keeps the content of an element masked over it', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='4' height='4'/></svg>"
-    const masked = element(
-      { ...box(80, 20), 'mask-image': `url("${svgDataURL(icon)}")` },
-      { box: rect(0, 0, 80, 20) },
-      [{ type: 'text', text: 'Masked label' }]
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const texts = graph
-      .flattenTree(graph.getPages()[0].id)
-      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
-
-    expect(texts).toEqual(['Masked label'])
-  })
-
-  test('draws a mask icon its matcher names at its box size, in the element’s background', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='none' stroke='black' stroke-width='2' d='M2 2h20v20H2z'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        color: 'rgb(0, 0, 255)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML(
-      { type: 'document', children: [masked] },
-      { matchIcon: async (svgs) => svgs.map(() => 'lucide:square') }
-    )
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const vectors = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.type === 'VECTOR' ? [node] : []))
-    const bounds = vectors.map((vector) => {
-      const at = graph.getAbsolutePosition(vector.id)
-      return { left: at.x, right: at.x + vector.width }
-    })
-    const paints = vectors.flatMap((vector) => [...vector.fills, ...vector.strokes])
-
-    // The 24-unit icon scales into the 16px box, in red, the background, not the blue text.
-    expect(vectors.length).toBeGreaterThan(0)
-    expect(bounds.every(({ left, right }) => left >= -1 && right <= 17)).toBe(true)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.b === 0)).toBe(true)
-  })
-
-  test('draws a mask the page loads from its address as it draws one in a data URL', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'><path fill='black' d='M0 0h20v10H0z'/></svg>"
-    const { graph } = await readHTMLDocument(
-      `<i style="display: block; width: 40px; height: 20px; background: #f00; mask: url(logo.svg) no-repeat center / contain"></i>`,
-      { readAsset: async (path) => (path === 'logo.svg' ? new TextEncoder().encode(icon) : null) }
-    )
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const [shape] = graph.getChildren(frame.id)
-
-    expect(frame.fills).toEqual([])
-    expect(shape).toMatchObject({ type: 'VECTOR', width: 40, height: 20 })
-    expect(shape?.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
-  })
-
-  test('masks a box with a raster image’s alpha, where its size and position put it', async () => {
-    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
-    const { graph } = await readHTMLDocument(
-      `<i style="display: block; width: 40px; height: 20px; background: #f00; mask: url(logo.png) no-repeat center / contain"><b style="display: block; height: 10px"></b></i>`,
-      { readAsset: async (path) => (path === 'logo.png' ? png : null) }
-    )
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const [mask, background, content] = graph.getChildren(frame.id)
-
-    // The 200 by 120 image fits the box's height, centered; under the background and the content,
-    // which it masks.
-    expect(mask).toMatchObject({ name: 'mask', isMask: true, maskType: 'ALPHA', height: 20 })
-    expect(mask?.width).toBeCloseTo(100 / 3)
-    expect(mask?.x).toBeCloseTo(20 - 50 / 3)
-    expect(mask?.fills[0]).toMatchObject({ type: 'IMAGE', imageScaleMode: 'CROP' })
-    expect(background).toMatchObject({ name: 'background', width: 40, height: 20 })
-    expect(background?.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
-    expect(content?.name).toBe('b')
-    expect(frame.fills).toEqual([])
   })
 })

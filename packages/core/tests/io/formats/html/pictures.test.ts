@@ -179,4 +179,33 @@ describe('pictures in imported HTML', () => {
     expect(vectors[0]).toMatchObject({ width: 20, height: 20 })
     expect(vectors[0].fills[0]?.color).toMatchObject({ r: 0, g: 0, b: 1 })
   })
+
+  test('keeps a sprite’s shape whose stroke reaches into the box, though its path lies outside', async () => {
+    const sprite = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+      <path d="M-2 0V20" fill="none" stroke="#000" stroke-width="8"/>
+    </svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: url(sprite.svg) no-repeat }</style><i></i>`,
+      {
+        readAsset: async (path) => (path === 'sprite.svg' ? new TextEncoder().encode(sprite) : null)
+      }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const vectors = graph.flattenTree(box.id).filter(({ node }) => node.type === 'VECTOR')
+
+    expect(vectors).toHaveLength(1)
+  })
+
+  test('sizes an SVG background by its width and height in absolute units', async () => {
+    const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="0.25in" height="12pt"><rect width="100%" height="100%"/></svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 100px; height: 100px; background: url(p.svg) no-repeat }</style><i></i>`,
+      { readAsset: async (path) => (path === 'p.svg' ? new TextEncoder().encode(picture) : null) }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [frame] = graph.getChildren(box.id)
+
+    // A quarter inch is 24px; 12pt is 16px.
+    expect(frame).toMatchObject({ name: 'background image', width: 24, height: 16 })
+  })
 })

@@ -16,10 +16,23 @@ import type { CapturedBox } from './placement'
 export interface CSSTransform extends CSSTransformStyle {
   origin?: string
   /**
-   * The element's box, from the layer's top left, when the layer is not its element's box, as a
-   * text layer that takes its lines' box: percentages and the origin refer to the element's box.
+   * Where the layer was captured, when its box is not its element's, as a text layer that takes
+   * its lines' box: percentages and the origin refer to the element's box. Read once placement is
+   * done, which may widen a text layer's box.
    */
-  element?: Rect
+  captured?: CapturedBox
+}
+
+/** The element's box from the layer's top left, when the layer's captured box is not the element's. */
+function elementOffset(captured: CapturedBox | undefined): Rect | undefined {
+  const element = captured?.element
+  if (!element) return undefined
+  // A single line sits where its words start, which is where placement puts it.
+  const at =
+    captured.lines === 1 && captured.extent
+      ? { x: captured.extent.x, y: captured.box.y }
+      : captured.box
+  return { ...element, x: element.x - at.x, y: element.y - at.y }
 }
 
 /** Transforms by the id of the layer built for their element. */
@@ -38,24 +51,13 @@ export function recordCSSTransform(
   style: DesignStyleDeclaration,
   captured?: CapturedBox
 ): void {
-  const element = captured?.element
-  // A single line sits where its words start, which is where placement puts it.
-  const at =
-    captured?.lines === 1 && captured.extent
-      ? { x: captured.extent.x, y: captured.box.y }
-      : captured?.box
   const transform: CSSTransform = {
     transform: pickStyle(style, 'transform'),
     translate: pickStyle(style, 'translate'),
     rotate: pickStyle(style, 'rotate'),
     scale: pickStyle(style, 'scale'),
     origin: pickStyle(style, 'transform-origin'),
-    element: element &&
-      at && {
-        ...element,
-        x: element.x - at.x,
-        y: element.y - at.y
-      }
+    captured
   }
   const declared = [transform.transform, transform.translate, transform.rotate, transform.scale]
   if (declared.some((value) => value !== undefined && value.trim() !== 'none')) {
@@ -95,7 +97,12 @@ function scaleLayer(graph: SceneGraph, node: SceneNode, sx: number, sy: number):
  * were laid out.
  */
 function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransform): void {
-  const element = transform.element ?? { x: 0, y: 0, width: node.width, height: node.height }
+  const element = elementOffset(transform.captured) ?? {
+    x: 0,
+    y: 0,
+    width: node.width,
+    height: node.height
+  }
   const box = { width: element.width, height: element.height }
   const matrix = parseCSSTransforms(transform, box)
   if (!matrix) return
@@ -140,10 +147,12 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
 
 /**
  * Applies the elements' transforms to their layers once they are laid out, as CSS transforms
- * elements after it lays them out.
+ * elements after it lays them out, children before their parents.
  */
 export function applyCSSTransforms(graph: SceneGraph, transforms: CSSTransforms): void {
-  for (const [id, transform] of transforms) {
+  // Children first, recorded after their parents: a parent's scale then scales what a child's
+  // transform moved, as CSS composes nested transforms.
+  for (const [id, transform] of [...transforms].toReversed()) {
     const node = graph.getNode(id)
     if (node) applyTransform(graph, node, transform)
   }

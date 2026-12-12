@@ -118,13 +118,13 @@ export async function attachImages(
 }
 
 /**
- * The address an element's computed `mask-image` names, as computed, absolute; a data URL is read
- * where it is used.
+ * The address an element's computed `mask-image` names for its first layer, the one the importer
+ * draws, as computed, absolute; none for a data URL, which is read where it is used.
  */
 export function maskImageURLs(element: DesignElement): string[] {
-  return parseCSSURLs(element.computedStyle?.['mask-image']).filter(
-    (url) => URL.canParse(url) && !url.startsWith('data:')
-  )
+  // The mask the importer draws is the first layer's, which a data URL holds itself.
+  const url = parseCSSURLs(element.computedStyle?.['mask-image']).at(0)
+  return url && URL.canParse(url) && !url.startsWith('data:') ? [url] : []
 }
 
 /** Whether an element's style names pictures to read: its backgrounds' or its mask's. */

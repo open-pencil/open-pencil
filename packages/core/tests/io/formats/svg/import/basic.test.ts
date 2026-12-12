@@ -173,6 +173,24 @@ describe('import_svg', () => {
     expect(shape).toMatchObject({ width: 20, height: 40 })
   })
 
+  test('resolves percentages in a nested <svg> against the viewport around it, with its transform', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+        <svg width="100" height="100" viewBox="0 0 10 10" transform="translate(30 0)">
+          <svg x="50%" width="50%" height="50%" viewBox="0 0 1 1">
+            <rect width="1" height="1" fill="#f00"/>
+          </svg>
+        </svg>
+      </svg>`
+    })) as { id: string }
+    const shape = graph.flattenTree(result.id).find(({ node }) => node.type === 'VECTOR')?.node
+    if (!shape) throw new Error('No shape')
+
+    // 50% of the enclosing 10-unit viewBox is 5 units, 50px at its scale, moved 30px across.
+    expect(graph.getAbsolutePosition(shape.id)).toEqual({ x: 80, y: 0 })
+    expect(shape).toMatchObject({ width: 50, height: 50 })
+  })
+
   test('respects viewBox dimensions', async () => {
     const result = (await importSVG.execute(figma, {
       svg: '<svg viewBox="0 0 200 100"><path d="M0 0 L200 100"/></svg>'

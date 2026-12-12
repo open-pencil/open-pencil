@@ -1,3 +1,5 @@
+import { pick } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 
@@ -92,7 +94,9 @@ export function stackingOf(
     }
     children.push({ id: layer.id, z, index })
   }
-  if (!flowAfter && children.every((child) => child.z === 0)) return null
+  // A positioned box in the flow with a positive `z-index` paints over every moved one at 0.
+  const stacked = inFlow.some((box) => box.z > 0)
+  if (!flowAfter && !stacked && children.every((child) => child.z === 0)) return null
   return { parentId: node.id, isContext: formsStackingContext(style), children, inFlow }
 }
 
@@ -111,9 +115,12 @@ export function applyStacking(graph: SceneGraph, stackings: Stackings): void {
     // Sorted stably, so positioned boxes at the same level keep their tree order.
     const above = children.filter((child) => child.z >= 0).toSorted((a, b) => a.z - b.z)
     const moved = new Set(children.map((child) => child.id))
+    // A mask a picture placed masks everything after it, so it stays first.
+    const masks = parent.childIds.filter((id) => graph.getNode(id)?.isMask)
     const order = [
+      ...masks,
       ...below.map((child) => child.id),
-      ...parent.childIds.filter((id) => !moved.has(id))
+      ...parent.childIds.filter((id) => !moved.has(id) && !masks.includes(id))
     ]
     for (const child of above) {
       // Under the first positioned box in the flow that paints over it, else over every box.
@@ -123,13 +130,33 @@ export function applyStacking(graph: SceneGraph, stackings: Stackings): void {
       else order.splice(at, 0, child.id)
     }
     for (const [index, id] of order.entries()) graph.insertChildAt(id, parentId, index)
-    if (below.length > 0 && !isContext) liftBackground(graph, parent, below.length)
+    if (below.length > 0 && !isContext) liftBackground(graph, parent, masks.length + below.length)
   }
 }
 
-/** Moves a container's fills into a layer of its own at `index`, its size and corners. */
-function liftBackground(graph: SceneGraph, parent: SceneNode, index: number): void {
-  if (!parent.fills.some((fill) => fill.visible)) return
+/** A layer's border: its strokes and the weight of each side. */
+const BORDER_FIELDS = [
+  'strokes',
+  'dashPattern',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'independentStrokeWeights'
+] as const satisfies readonly (keyof SceneNode)[]
+
+/**
+ * Moves a container's fills into a layer of its own at `index`, its size and corners, and with
+ * `withBorder` its border too, as a mask that clips the box's own paint needs.
+ */
+export function liftBackground(
+  graph: SceneGraph,
+  parent: SceneNode,
+  index: number,
+  withBorder = false
+): void {
+  const border = withBorder && parent.strokes.some((stroke) => stroke.visible)
+  if (!border && !parent.fills.some((fill) => fill.visible)) return
   const background = graph.createNode('RECTANGLE', parent.id, {
     name: 'background',
     x: 0,
@@ -143,8 +170,9 @@ function liftBackground(graph: SceneGraph, parent: SceneNode, index: number): vo
     bottomRightRadius: parent.bottomRightRadius,
     bottomLeftRadius: parent.bottomLeftRadius,
     independentCorners: parent.independentCorners,
+    ...(border && pick(parent, BORDER_FIELDS)),
     layoutPositioning: parent.layoutMode === 'NONE' ? 'AUTO' : 'ABSOLUTE'
   })
   graph.insertChildAt(background.id, parent.id, index)
-  graph.updateNode(parent.id, { fills: [] })
+  graph.updateNode(parent.id, { fills: [], ...(border && { strokes: [] }) })
 }

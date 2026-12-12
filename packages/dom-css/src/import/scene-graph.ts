@@ -451,7 +451,7 @@ function createChildLayers(
   const parts: FlowBlock[] = []
   // A box hidden by `visibility` hides the text it holds itself, though a child may show again.
   const textHidden = hiddenByVisibility(style)
-  for (const child of splitIndentedRuns(element.children)) {
+  for (const child of textBox ? element.children : splitIndentedRuns(element.children)) {
     const layer = createDesignNode(graph, node.id, child, flow ?? 'none', recorded, style)
     // Text the element holds directly sits in its lines; an element that became text has its own box.
     if (layer?.type === 'TEXT' && child.type === 'text') {
@@ -590,11 +590,8 @@ export { bindThemeVariables, type LayerSources } from './variables/bindings'
 export type { HTMLTheme, ThemeMode } from './variables/theme'
 export { applyCSSTransforms, type CSSTransform, type CSSTransforms } from './transform'
 export { applyStacking, type Stacking, type Stackings } from './stacking'
-export {
-  placeBackgroundPictures,
-  type BackgroundArtwork,
-  type SVGPictureSize
-} from './background-placement'
+export { pictureRect, placeBackgroundPictures } from './background-placement'
+export type { BackgroundArtwork, SVGPictureSize } from './background-placement'
 export type { BackgroundPicture } from './image-fills'
 
 export type { DesignDocumentToSceneGraphOptions as ToSceneGraphOptions }

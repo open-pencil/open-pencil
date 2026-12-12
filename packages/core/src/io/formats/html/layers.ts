@@ -20,11 +20,12 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { setPageBackgrounds } from '#core/figma-api/page-backgrounds'
 import { subtreeRenderBounds } from '#core/geometry/render-bounds'
 import type { IconMatcher } from '#core/icons/match'
+import { svgPictureSize } from '#core/io/formats/svg/metadata'
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { resolvePageFontFamilies, type GenericFontFamily, type PageFontFamilies } from './fonts'
-import { drawBackgroundArtwork, drawInlineSVGs, svgPictureSize } from './svg'
+import { drawBackgroundArtwork, drawInlineSVGs } from './svg'
 import { applyFontTracking } from './tracking'
 
 /**
