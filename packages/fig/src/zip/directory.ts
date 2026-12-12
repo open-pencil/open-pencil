@@ -21,6 +21,9 @@ export interface ZipEntry {
 export interface ZipDirectoryRange {
   offset: number
   size: number
+  entryCount: number
+  entriesOnDisk: number
+  endRecordOffsetInTail: number
 }
 
 const END_SIGNATURE = 0x06054b50
@@ -42,7 +45,13 @@ export function zipDirectoryRange(tail: Uint8Array): ZipDirectoryRange | null {
   const data = view(tail)
   for (let offset = tail.byteLength - END_RECORD_BYTES; offset >= 0; offset--) {
     if (data.getUint32(offset, true) !== END_SIGNATURE) continue
-    return { size: data.getUint32(offset + 12, true), offset: data.getUint32(offset + 16, true) }
+    return {
+      entriesOnDisk: data.getUint16(offset + 8, true),
+      entryCount: data.getUint16(offset + 10, true),
+      size: data.getUint32(offset + 12, true),
+      offset: data.getUint32(offset + 16, true),
+      endRecordOffsetInTail: offset
+    }
   }
   return null
 }
@@ -85,12 +94,32 @@ export function zipEntryDataOffset(entry: ZipEntry, localHeader: Uint8Array): nu
   )
 }
 
-/** The entries of an archive held in memory; null when the bytes are not a ZIP archive. */
-export function readZipDirectory(bytes: Uint8Array): ZipEntry[] | null {
+export interface ZipDirectory {
+  entries: ZipEntry[]
+  endsAtEndRecordWithEveryCountedEntry: boolean
+}
+
+/** The central directory of an archive held in memory; null when the bytes are not a ZIP archive. */
+export function readZipCentralDirectory(bytes: Uint8Array): ZipDirectory | null {
   const tailStart = Math.max(0, bytes.byteLength - ZIP_TAIL_BYTES)
   const range = zipDirectoryRange(bytes.subarray(tailStart))
   if (!range || range.offset + range.size > bytes.byteLength) return null
-  return zipDirectoryEntries(bytes.subarray(range.offset, range.offset + range.size))
+  const directoryEnd = range.offset + range.size
+  const entries = zipDirectoryEntries(bytes.subarray(range.offset, directoryEnd))
+  if (!entries) return null
+  const endsAtEndRecord = directoryEnd === tailStart + range.endRecordOffsetInTail
+  return {
+    entries,
+    endsAtEndRecordWithEveryCountedEntry:
+      endsAtEndRecord &&
+      entries.length === range.entryCount &&
+      range.entriesOnDisk === range.entryCount
+  }
+}
+
+/** The entries of an archive held in memory; null when the bytes are not a ZIP archive. */
+export function readZipDirectory(bytes: Uint8Array): ZipEntry[] | null {
+  return readZipCentralDirectory(bytes)?.entries ?? null
 }
 
 /**

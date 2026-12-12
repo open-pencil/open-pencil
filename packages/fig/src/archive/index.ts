@@ -16,7 +16,12 @@ import type { Color, Rect, Size } from '@open-pencil/scene-graph/primitives'
 
 import { figArchiveMetaSchema, type FigArchiveMetaJSON } from '../schema'
 import { isPNG } from '../thumbnail'
-import { isZipEntryInPlace, readZipDirectory, zipEntryContents } from '../zip/directory'
+import {
+  isZipEntryInPlace,
+  readZipCentralDirectory,
+  readZipDirectory,
+  zipEntryContents
+} from '../zip/directory'
 import { bytesStream, zipEntryMtime, zipStream, type ZipStreamEntry } from '../zip/stream'
 
 export interface FigImageEntry {
@@ -131,7 +136,7 @@ export function parseFigBuffer(
   const raw = parseRawFigKiwi(bytes, onPages, headers)
   if (raw) return raw
   const archive = zipArchive(bytes)
-  if (!archive?.entriesInPlace()) return unzipFigArchive(bytes, onPages, headers)
+  if (!archive?.readableInPlace()) return unzipFigArchive(bytes, onPages, headers)
   const meta = archive.contents('meta.json')
   return {
     ...decodeFigKiwiCanvas(archive.canvas(), onPages, headers),
@@ -141,10 +146,6 @@ export function parseFigBuffer(
   }
 }
 
-/**
- * An archive unzipped by fflate, which copies every entry: for one whose ZIP directory
- * `readZipDirectory` cannot read or places an entry where it is not, which fflate still opens.
- */
 function unzipFigArchive(
   bytes: Uint8Array,
   onPages?: (pages: FigPageManifestEntry[]) => void,
@@ -206,8 +207,9 @@ function canvasParts(canvasData: Uint8Array) {
  * of `bytes` rather than copies. Null when `bytes` holds no ZIP directory.
  */
 function zipArchive(bytes: Uint8Array) {
-  const entries = readZipDirectory(bytes)
-  if (!entries) return null
+  const directory = readZipCentralDirectory(bytes)
+  if (!directory) return null
+  const { entries, endsAtEndRecordWithEveryCountedEntry } = directory
   const byName = new Map(entries.map((entry) => [entry.name, entry]))
   const contents = (name: string | null) => {
     const entry = name === null ? undefined : byName.get(name)
@@ -215,7 +217,9 @@ function zipArchive(bytes: Uint8Array) {
   }
   return {
     contents,
-    entriesInPlace: () => entries.every((entry) => isZipEntryInPlace(bytes, entry)),
+    readableInPlace: () =>
+      endsAtEndRecordWithEveryCountedEntry &&
+      entries.every((entry) => isZipEntryInPlace(bytes, entry)),
     canvas(): Uint8Array {
       const canvasData = contents(canvasEntryName(entries.map((entry) => [entry.name, entry.size])))
       if (canvasData) return canvasData
