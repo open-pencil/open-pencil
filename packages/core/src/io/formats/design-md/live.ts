@@ -1,6 +1,6 @@
 import { parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
-import { isEqual, mergeWith, pick } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 import { isPlainObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode, Variable, VariableCollection } from '@open-pencil/scene-graph'
@@ -24,7 +24,13 @@ import { parseSpecBlocks } from '#core/specs/parse'
 
 import { readDesignMarkdown } from './read'
 import { DESIGN_MD_MODE, DESIGN_MD_SECTIONS } from './sections'
-import { designFrontmatter, designMarkdownTokens, holdsTokens, withBlockKeys } from './write'
+import {
+  designFrontmatter,
+  designMarkdownTokens,
+  fillEmpty,
+  holdsTokens,
+  withBlockKeys
+} from './write'
 
 /**
  * A spec marked as a DESIGN.md keeps its front matter, its first block, and the document's
@@ -59,9 +65,7 @@ export async function designFrontmatterSource(
   const written = designMarkdownTokens(graph)
   const unheld = tokenTree(await unheldEntries(graph, source, data, written))
   // The document's tokens win; an unheld entry only fills a place they leave empty.
-  const next = mergeWith(designFrontmatter(written.sections, data), unheld, (kept, entry) =>
-    kept === undefined || (isPlainObject(kept) && isPlainObject(entry)) ? undefined : kept
-  )
+  const next = fillEmpty(designFrontmatter(written.sections, data), unheld)
   if (isEqual(next, { ...data, version: next.version })) return null
   return `---\n${renderFrontmatter(next)}\n---`
 }

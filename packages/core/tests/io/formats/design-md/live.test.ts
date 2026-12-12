@@ -116,6 +116,21 @@ describe('a DESIGN.md spec without an editor', () => {
     expect(markdown).toContain('sm: 6px')
   })
 
+  test('tokens set or edited into a yaml block of its body are synced', async () => {
+    const { graph, api, spec } = await designSpec()
+    const block = (body: string) => ['```yaml', body, '```'].join('\n')
+    await api.setSpecMarkdown(spec.id, `# Heritage\n\n${block('colors:\n  accent: "#FF0000"')}\n`)
+    expect(defaultValue(graph, 'colors/accent')).toEqual({ r: 1, g: 0, b: 0, a: 1 })
+    expect(await frontMatter(graph, spec)).toMatchObject({ colors: { accent: '#FF0000' } })
+    await api.editSpecMarkdown(
+      spec.id,
+      '# Heritage',
+      `# Heritage\n\n${block('rounded:\n  lg: 12px')}`
+    )
+    expect(defaultValue(graph, 'rounded/lg')).toBe(12)
+    expect(await readSpecMarkdown(graph, spec)).not.toContain('```yaml')
+  })
+
   test('a spec not marked as one keeps its front matter as written', async () => {
     const { graph, spec } = await designSpec(DESIGN, false)
     const collection = graph.createCollection('Colors')

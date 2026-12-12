@@ -3,7 +3,7 @@ import { isEqual } from 'es-toolkit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import { slotScope } from '@open-pencil/scene-graph/slots'
-import { withDesignSystem } from '@open-pencil/scene-graph/specs'
+import { isDesignSystemSpec, withDesignSystem } from '@open-pencil/scene-graph/specs'
 
 import {
   designFrontmatterImport,
@@ -76,10 +76,18 @@ async function importDesignFrontmatter(
   await redrawSpecTokens(graph, [spec])
 }
 
+/**
+ * Markdown as `spec` keeps it: for a DESIGN.md, its tokens moved into its front matter, as the
+ * editor does when it is turned into one, so `yaml` blocks in the body are synced too.
+ */
+async function specSource(graph: SceneGraph, spec: SceneNode, markdown: string): Promise<string> {
+  return isDesignSystemSpec(spec) ? designSpecMarkdown(graph, markdown, spec.name) : markdown
+}
+
 /** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */
 async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promise<void> {
   const baseline = specDesignFrontmatter(graph, spec)?.source
-  await renderSpecMarkdown(graph, spec.id, markdown)
+  await renderSpecMarkdown(graph, spec.id, await specSource(graph, spec, markdown))
   await importDesignFrontmatter(graph, spec, baseline)
   await layOut(graph, spec)
 }
@@ -145,7 +153,8 @@ export async function replaceSpecMarkdown(
 ): Promise<string> {
   const spec = specOf(graph, ref)
   const typed = blocksState(graph, spec)
-  const markdown = replaceInMarkdown(await readSpecMarkdown(graph, spec), oldText, newText)
+  const replaced = replaceInMarkdown(await readSpecMarkdown(graph, spec), oldText, newText)
+  const markdown = await specSource(graph, spec, replaced)
   assertSpecMarkdownLength(markdown)
   const blocks = await parseSpecBlocks(markdown)
   // Someone typed into the spec while Comark read and parsed it: drawing the replacement would
