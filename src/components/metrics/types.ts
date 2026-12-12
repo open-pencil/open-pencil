@@ -16,3 +16,9 @@ export type DailyCloud = NonNullable<MetricsSnapshot['cloud']>['days'][number]
 export type DailySharing = MetricsSnapshot['sharing'][number]
 export type DailyNpm = MetricsSnapshot['npm']['daily'][number]
 export type CampaignCount = NonNullable<MetricsSnapshot['usage']>['campaigns'][number]
+
+/** One day of a tile's trend; `null` is a day with nothing recorded, drawn as a gap. */
+export interface TrendDay {
+  day: string
+  value: number | null
+}

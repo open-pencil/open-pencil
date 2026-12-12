@@ -43,7 +43,8 @@ import type {
   DailySharing,
   DailyTraffic,
   DailyVersions,
-  DailyVisits
+  DailyVisits,
+  TrendDay
 } from './types'
 
 const metricsDashboard = tv(metricsDashboardTheme)
@@ -108,6 +109,12 @@ const checkedDays = computed(() => {
   return first === -1 ? [] : snapshot.installs.slice(first).filter(isFull)
 })
 const fullDays = computed(() => snapshot.installs.filter(isFull))
+// One slot per full day of the range, so every tile's bars line up by day; a day without a
+// number is a gap rather than a missing bar that shifts the rest.
+function trendOf<T extends { day: string }>(rows: T[], value: (row: T) => number): TrendDay[] {
+  const byDay = new Map(rows.map((row) => [row.day, value(row)]))
+  return fullDays.value.map(({ day }) => ({ day, value: byDay.get(day) ?? null }))
+}
 // The headline is the installs the steps can vouch for: a restored copy of a saved state can't
 // raise it past what earlier steps supplied, and versions without steps can't be told from one.
 const active = computed(() => {
@@ -121,7 +128,7 @@ const active = computed(() => {
       detail: `${formatCount(Math.round(meanBy(days, (day) => day.returning)))} returning · ${formatCount(
         Math.round(meanBy(days, (day) => day.new))
       )} new a day${peakDay ? ` · peak ${formatCount(installs(peakDay))} on ${formatDay(peakDay.day)}` : ''}`,
-      trend: days.map(installs)
+      trend: trendOf(days, installs)
     }
   }
   const all = fullDays.value
@@ -129,7 +136,7 @@ const active = computed(() => {
     value: all.length ? Math.round(meanBy(all, (day) => day.unchecked)) : 0,
     label: 'Daily pings, average',
     detail: 'no version in this range counts its days',
-    trend: all.length ? all.map((day) => day.unchecked) : undefined
+    trend: all.length ? trendOf(all, (day) => day.unchecked) : undefined
   }
 })
 type Growth = MetricsSnapshot['github']['stars']['daily']
@@ -143,7 +150,7 @@ const covered = (rows: { day: string }[]) =>
 // Growth needs two recorded days; until then the tile says so rather than showing a zero.
 const added = (daily: Growth) => (daily.length ? sumBy(daily, (day) => day.added) : undefined)
 const growthDetail = (daily: Growth) => (daily.length ? covered(daily) : 'no daily history yet')
-const fullTrend = (daily: Growth) => daily.filter(isFull).map((day) => day.added)
+const fullTrend = (daily: Growth) => trendOf(daily, (day) => day.added)
 const cloud = computed(() => snapshot.cloud)
 const signUps = computed(() =>
   cloud.value?.days.length ? sumBy(cloud.value.days, (day) => day.signUps) : undefined
@@ -364,7 +371,7 @@ const sharingNote = computed(() => {
                 ? `${covered(cloud.days)} · as of ${cloud.totals ? formatDay(cloud.totals.day) : 'the first snapshot'}`
                 : 'not recorded yet'
             "
-            :trend="cloud?.days.map((day) => day.signUps)"
+            :trend="cloud ? trendOf(cloud.days, (day) => day.signUps) : undefined"
           />
         </div>
 

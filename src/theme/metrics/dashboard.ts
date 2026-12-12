@@ -41,7 +41,9 @@ export const metricsTileTheme = {
     value: 'text-2xl font-semibold tabular-nums',
     detail: 'flex flex-wrap items-center gap-x-1 text-2xs text-muted tabular-nums',
     change: 'font-medium data-[direction=up]:text-success data-[direction=down]:text-error',
-    trend: 'mt-2 h-8'
+    reading: 'font-medium text-surface',
+    // Pinned to the bottom, so a detail that wraps never lifts one tile's bars above the others.
+    trend: 'mt-auto box-content h-8 pt-2'
   }
 } as const
 
