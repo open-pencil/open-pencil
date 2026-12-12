@@ -208,4 +208,25 @@ describe('a boolean in a resized frame', () => {
     frame.resize(260, 190)
     expect(box(getNodeOrThrow(graph, boolean.id))).toEqual([20, 20, 100, 40])
   })
+
+  test('measures an operand after auto layout sizes its layers', () => {
+    const { figma, frame, shape } = scene()
+    const row = figma.createFrame()
+    frame.appendChild(row)
+    row.x = 50
+    row.y = 20
+    row.resize(100, 40)
+    row.layoutMode = 'HORIZONTAL'
+    row.primaryAxisSizingMode = 'FIXED'
+    row.constraints = { horizontal: 'STRETCH', vertical: 'MIN' }
+    const filling = figma.createRectangle()
+    row.appendChild(filling)
+    filling.resize(100, 40)
+    filling.layoutGrow = 1
+    const inside = shape('rect', { x: 50, y: 20, width: 10, height: 10 }, ['MIN', 'MIN'])
+    const boolean = figma.union([row, inside], frame)
+    expect(box(boolean)).toEqual([50, 20, 100, 40])
+    frame.resize(300, 150)
+    expect(box(boolean)).toEqual([50, 20, 200, 40])
+  })
 })
