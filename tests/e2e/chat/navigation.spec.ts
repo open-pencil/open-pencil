@@ -9,6 +9,20 @@ test('Mod+J switches between Design and AI', async ({ chat }) => {
   await expect(chat.designTab).toHaveAttribute('data-state', 'active')
 })
 
+test('a failed chat download offers a reload and chat opens after connectivity returns', async ({
+  chat
+}) => {
+  await chat.page.route(/\/ChatPanel[-.].*js(?:\?.*)?$/, (route) => route.abort(), { times: 1 })
+  await chat.chatTab.click()
+  await expect(chat.page.getByRole('alert')).toContainText('The chat panel could not be loaded')
+  await Promise.all([
+    chat.page.waitForEvent('load'),
+    chat.page.getByRole('button', { name: 'Reload', exact: true }).click()
+  ])
+  await chat.chatTab.click()
+  await expect(chat.page.getByTestId('provider-setup-open-settings')).toBeVisible()
+})
+
 test('AI tab directs provider setup to unified settings', async ({ chat }) => {
   await chat.chatTab.click()
   await expect(chat.page.getByText('Connect an AI provider to start chatting.')).toBeVisible()

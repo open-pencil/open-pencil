@@ -125,6 +125,7 @@ export const aiMessageDefaults = {
   regenerate: 'Regenerate',
   revertAndRegenerate: 'Revert and regenerate',
   retryRequest: 'Retry',
+  chatLoadFailed: 'The chat panel could not be loaded. Check your connection and reload.',
   editMessage: 'Edit message',
   cancelEdit: 'Cancel',
   resendMessage: 'Send again',
