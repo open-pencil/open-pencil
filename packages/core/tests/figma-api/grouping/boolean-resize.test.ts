@@ -209,6 +209,26 @@ describe('a boolean in a resized frame', () => {
     expect(box(getNodeOrThrow(graph, boolean.id))).toEqual([20, 20, 100, 40])
   })
 
+  test('refits when only a layer inside a group operand moves', () => {
+    const { figma, frame, shape, result } = scene()
+    const base = shape('rect', { x: 40, y: 20, width: 60, height: 40 }, ['MIN', 'MIN'])
+    const cutters = figma.group(
+      [
+        shape('rect', { x: 0, y: 20, width: 10, height: 40 }, ['MIN', 'MIN']),
+        shape('rect', { x: 40, y: 20, width: 20, height: 40 }, ['MAX', 'MIN']),
+        shape('rect', { x: 90, y: 20, width: 10, height: 40 }, ['MIN', 'MIN'])
+      ],
+      frame
+    )
+    const boolean = figma.subtract([base, cutters], frame)
+    expect(box(boolean)).toEqual([60, 20, 30, 40])
+    frame.resize(210, 150)
+    expect([box(boolean), result(boolean)]).toEqual([
+      [40, 20, 50, 40],
+      [40, 20, 50, 40]
+    ])
+  })
+
   test('measures an operand after auto layout sizes its layers', () => {
     const { figma, frame, shape } = scene()
     const row = figma.createFrame()

@@ -1,4 +1,4 @@
-import { compact, isEqual, uniq } from 'es-toolkit'
+import { isEqual, uniq } from 'es-toolkit'
 
 import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
 import { copyGeometryPaths } from './copy'
@@ -392,13 +392,25 @@ export function placementChanged(start: Rect, current: Rect): boolean {
   return PLACEMENT_FIELDS.some((key) => start[key] !== current[key])
 }
 
-function layersMovedWithParents(graph: SceneGraph, starts: ReadonlyMap<string, Rect>): string[] {
+function fittedHolderIds(graph: SceneGraph, node: SceneNode): string[] {
+  const holders: string[] = []
+  for (
+    let holder = node.parentId ? graph.getNode(node.parentId) : undefined;
+    holder && FITTED_CONTAINER_TYPES.has(holder.type);
+    holder = holder.parentId ? graph.getNode(holder.parentId) : undefined
+  ) {
+    holders.push(holder.id)
+  }
+  return holders
+}
+
+function layersMovedWithHolders(graph: SceneGraph, starts: ReadonlyMap<string, Rect>): string[] {
   return [...starts].flatMap(([id, start]) => {
     const node = graph.getNode(id)
     if (!node || !placementChanged(start, node)) {
       return []
     }
-    return compact([id, node.parentId])
+    return [id, ...fittedHolderIds(graph, node)]
   })
 }
 
@@ -443,7 +455,7 @@ export function fitPlacedBooleans(
   if (!options.booleanBounds) {
     return null
   }
-  const booleans = uniq(layersMovedWithParents(graph, starts)).filter((id) =>
+  const booleans = uniq(layersMovedWithHolders(graph, starts)).filter((id) =>
     isRefittable(graph, graph.getNode(id))
   )
   return booleans.length > 0 ? fitEnclosingGroups(graph, booleans, options) : null
