@@ -1,12 +1,18 @@
 import { expect, test } from 'bun:test'
 
-import { encodeFigmaClipboard } from '@open-pencil/fig/clipboard'
+import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
+
+import { parseFigBuffer } from '@open-pencil/fig'
+import { encodeFigmaClipboard, parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
+import { buildFigmaClipboardHTML } from '#core/clipboard'
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
 import { createEditor } from '#core/editor'
+import { exportFigFile } from '#core/io/formats/fig'
 
 // Figma keeps an instance's override of a layer deleted from its component, and a paint bound
 // to a variable the copy no longer carries. Opening a file skips and reports both; a paste of
@@ -186,4 +192,124 @@ test('a paste keeps a binding to a deleted variable the copy carries, as Figma d
   expect(variable?.deleted).toBe(true)
   expect(box?.fills[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
   expect(operation.diagnostics).toEqual([])
+})
+
+// A COLOR variable can carry an expression OpenPencil does not model that aliases a PAINT
+// variable, a type it does not read. The reader keeps the COLOR variable and its reference to the
+// PAINT id, and leaves the PAINT variable out. The transfer marks that reference unresolved, as the reader
+// marks one it could not resolve, rather than fail the whole paste on a missing mapping.
+const paintAliasRecords = [
+  ...records.slice(0, 2),
+  { guid: guid(30), type: 'VARIABLE_SET', variableSetModes: [{ id: guid(31), name: 'Default' }] },
+  {
+    guid: guid(32),
+    type: 'VARIABLE',
+    name: 'Brand paint',
+    variableResolvedType: 'PAINT',
+    variableSetID: { guid: guid(30) },
+    variableDataValues: {
+      entries: [{ modeID: guid(31), variableData: { dataType: 'ALIAS', value: {} } }]
+    }
+  },
+  {
+    guid: guid(33),
+    type: 'VARIABLE',
+    name: 'Brand color',
+    variableResolvedType: 'COLOR',
+    variableSetID: { guid: guid(30) },
+    variableDataValues: {
+      entries: [
+        {
+          modeID: guid(31),
+          variableData: {
+            dataType: 'EXPRESSION',
+            resolvedDataType: 'COLOR',
+            value: {
+              expressionValue: {
+                expressionFunction: 'PAINT_TO_COLOR',
+                expressionArguments: [{ dataType: 'ALIAS', value: { alias: { guid: guid(32) } } }]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    guid: guid(34),
+    type: 'RECTANGLE',
+    name: 'Brand box',
+    size: { x: 40, y: 20 },
+    parentIndex: { guid: guid(2), position: '!' },
+    fillPaints: [
+      {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 1, a: 1 },
+        opacity: 1,
+        visible: true,
+        colorVar: { value: { alias: { guid: guid(33) } } }
+      }
+    ]
+  }
+] as NodeChange[]
+
+test('a paste keeps a retained variable that aliases a skipped one, and does not fail whole', () => {
+  const graph = new SceneGraph()
+  const operation = prepareClipboardImport(paintAliasRecords, graph, graph.getPages()[0].id)
+  operation.commit()
+
+  const [box] = operation.plan.rootIds.map((id) => graph.getNode(id))
+  expect(box?.name).toBe('Brand box')
+  // The skipped PAINT variable is reported, so the dropped reference is not silent.
+  expect(operation.diagnostics.map((entry) => entry.kind)).toContain('variable-type')
+})
+
+// Opening a file keeps a binding to a variable the file lacks, so that saving writes it back. A
+// copy of that layer in OpenPencil carries the binding without the variable; pasting it into
+// another document lets the binding go and keeps the layer's value.
+test('pasting an OpenPencil copy bound to a variable its file lacks keeps the value', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const box = source.createNode('RECTANGLE', source.getPages()[0].id, {
+    name: 'Bound box',
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
+  })
+  const collection = source.createCollection('Library')
+  const radius = source.createVariable('Radius', 'FLOAT', collection.id, 8)
+  const tint = source.createVariable('Tint', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+  const editor = createEditor({ graph: source })
+  try {
+    editor.bindVariable(box.id, 'cornerRadius', radius.id)
+    editor.bindVariable(box.id, 'fills/0/color', tint.id)
+  } finally {
+    editor.dispose()
+  }
+  const saved = parseFigBuffer((await exportFigFile(source)).slice().buffer)
+  saved.nodeChanges = saved.nodeChanges.filter((record) => record.type !== 'VARIABLE')
+  const opened = await open(encodeArchive(saved))
+  const layer = expectDefined(
+    [...opened.getAllNodes()].find((node) => node.name === 'Bound box'),
+    'bound box'
+  )
+  expect(Object.keys(layer.boundVariables).toSorted()).toEqual(['cornerRadius', 'fills/0/color'])
+  const clipboard = expectDefined(
+    await parseFigmaClipboard(
+      expectDefined(await buildFigmaClipboardHTML([layer], opened), 'html')
+    ),
+    'clipboard'
+  )
+
+  const target = new SceneGraph()
+  const operation = prepareClipboardImport(
+    clipboard.nodes,
+    target,
+    target.getPages()[0].id,
+    clipboard.blobs
+  )
+  operation.commit()
+
+  const [pasted] = operation.plan.rootIds.map((id) => target.getNode(id))
+  expect(pasted?.boundVariables).toEqual({})
+  expect(pasted?.cornerRadius).toBe(8)
+  expect(pasted?.fills[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
 })

@@ -108,7 +108,8 @@ export function cloneInstanceOverrideState(state: InstanceOverrideState): Instan
 
 export interface InstanceOverrideReferenceMapper {
   node: (id: string) => string
-  variable: (id: string) => string
+  /** A variable renamed to `undefined` is let go, and so is the override binding it. */
+  variable: (id: string) => string | undefined
   collection?: (id: string) => string | undefined
   property?: (id: string) => string | undefined
 }
@@ -148,6 +149,10 @@ export function remapInstanceOverrideState(
     if (overriddenBindingField(field) !== null) return references.variable(value)
     return value
   }
+  const letGo = (field: string, value: unknown) =>
+    typeof value === 'string' &&
+    overriddenBindingField(field) !== null &&
+    references.variable(value) === undefined
   const remapField = (field: string): string | undefined => {
     const property = overriddenAssignmentId(field)
     if (property !== undefined && references.property) {
@@ -165,7 +170,9 @@ export function remapInstanceOverrideState(
     new Map(
       [...entries].flatMap(([field, value]) => {
         const mapped = remapField(field)
-        return mapped === undefined ? [] : [[mapped, remapValue(field, value)] as const]
+        return mapped === undefined || letGo(field, value)
+          ? []
+          : [[mapped, remapValue(field, value)] as const]
       })
     )
   const descendants = new Map<string, Map<string, unknown>>()
