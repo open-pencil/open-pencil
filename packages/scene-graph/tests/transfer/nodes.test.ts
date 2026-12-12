@@ -80,8 +80,12 @@ test('node preparation lets go of bindings to variables the transfer does not ca
     {},
     { fontSize: 'new-token' }
   ])
+  // The released override stays as an unbound claim, as unbinding in the instance leaves one.
   expect(result.instanceOverrides?.self).toEqual(
-    new Map<string, unknown>([[bindingOverrideField('paddingLeft'), 'new-token']])
+    new Map<string, unknown>([
+      [bindingOverrideField('opacity'), null],
+      [bindingOverrideField('paddingLeft'), 'new-token']
+    ])
   )
 })
 
