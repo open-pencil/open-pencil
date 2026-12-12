@@ -115,5 +115,13 @@
   "modelNameHint": "Ein Name, den du in der Modellauswahl wiedererkennst.",
   "modelIDHint": "Verwende die genaue Modell-ID deines Anbieters.",
   "baseURLHint": "Gib den API-Endpunkt einschließlich des erforderlichen Pfads ein.",
-  "designToolsRequired": "Das Design-Modell muss Werkzeuge unterstützen. Wähle ein kompatibles Modell oder aktiviere die Werkzeugunterstützung in den erweiterten Einstellungen."
+  "designToolsRequired": "Das Design-Modell muss Werkzeuge unterstützen. Wähle ein kompatibles Modell oder aktiviere die Werkzeugunterstützung in den erweiterten Einstellungen.",
+  "cache": "Cache",
+  "cacheDescription": "Heruntergeladene Schriften und erzeugte Vorschauen auf diesem Computer. Leeren ist unbedenklich: Sie werden bei Bedarf erneut geladen oder erzeugt.",
+  "cacheFonts": "Heruntergeladene Schriften",
+  "cachePreviews": "Vorschauen zuletzt geöffneter Dateien",
+  "cacheOther": "Sonstiges",
+  "clearCache": "Cache leeren",
+  "cacheClearFailed": "Der Cache konnte nicht geleert werden.",
+  "cacheMeasureFailed": "Der Cache konnte nicht gemessen werden."
 }

@@ -17,9 +17,7 @@ function candidate(source: FontResolutionCandidate['source']): FontResolutionCan
 function faceDemand(): FontResolutionDemand {
   return {
     key: 'face:example:regular',
-    candidates: ['registered', 'local', 'cache', 'remote'].map((source) =>
-      candidate(source as FontResolutionCandidate['source'])
-    )
+    candidates: (['registered', 'local', 'remote'] as const).map(candidate)
   }
 }
 
@@ -63,7 +61,7 @@ describe('FontResolver', () => {
 
     const result = await resolver.demand(faceDemand())
 
-    expect(attempted).toEqual(['registered', 'local', 'cache', 'remote'])
+    expect(attempted).toEqual(['registered', 'local', 'remote'])
     expect(result.state).toBe('loaded')
     expect(result.source).toBe('remote')
   })
@@ -133,7 +131,7 @@ describe('FontResolver', () => {
   })
 
   test('notifies subscribers after each candidate that does not load', async () => {
-    const resolver = new FontResolver(async (item) => item.source === 'cache')
+    const resolver = new FontResolver(async (item) => item.source === 'remote')
     const events: string[] = []
     resolver.subscribe((event, snapshot) => {
       events.push(`${event}:${snapshot.state}:${snapshot.candidate?.source ?? ''}`)
@@ -145,7 +143,7 @@ describe('FontResolver', () => {
       'started:loading:',
       'progressed:loading:registered',
       'progressed:loading:local',
-      'settled:loaded:cache'
+      'settled:loaded:remote'
     ])
   })
 

@@ -115,5 +115,13 @@
   "modelNameHint": "Un nome riconoscibile nel selettore dei modelli.",
   "modelIDHint": "Usa l’identificatore esatto del modello fornito dal provider.",
   "baseURLHint": "Inserisci l’endpoint dell’API, incluso l’eventuale percorso richiesto.",
-  "designToolsRequired": "Il modello di progettazione deve supportare gli strumenti. Scegli un modello compatibile o attiva gli strumenti nelle impostazioni avanzate."
+  "designToolsRequired": "Il modello di progettazione deve supportare gli strumenti. Scegli un modello compatibile o attiva gli strumenti nelle impostazioni avanzate.",
+  "cache": "Cache",
+  "cacheDescription": "Font scaricati e anteprime generate conservati su questo computer. Svuotarla è sicuro: vengono riscaricati o rigenerati quando servono.",
+  "cacheFonts": "Font scaricati",
+  "cachePreviews": "Anteprime dei file recenti",
+  "cacheOther": "Altro",
+  "clearCache": "Svuota cache",
+  "cacheClearFailed": "Impossibile svuotare la cache.",
+  "cacheMeasureFailed": "Impossibile misurare la cache."
 }

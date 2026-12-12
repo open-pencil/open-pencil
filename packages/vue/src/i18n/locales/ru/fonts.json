@@ -56,5 +56,10 @@
   "providerDisabled": "{provider} отключён.",
   "fallbackDownloaded": "Резервные шрифты загружены.",
   "fallbackDownloadFailed": "Не удалось загрузить резервные шрифты.",
-  "clearCache": "Очистить кэш"
+  "clearCache": "Очистить кэш",
+  "keepDownloadedFonts": "Сохранять загруженные шрифты",
+  "keepDownloadedFontsDescription": "Просить браузер не удалять их при нехватке места. Некоторые браузеры сначала спросят вас.",
+  "keep": "Сохранять",
+  "downloadedFontsKept": "Сохраняются",
+  "downloadedFontsKeepRefused": "Браузер всё ещё может удалить загруженные шрифты при нехватке места."
 }

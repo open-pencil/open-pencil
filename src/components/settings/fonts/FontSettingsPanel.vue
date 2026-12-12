@@ -10,6 +10,7 @@ import type { WebFontProviderId } from '@open-pencil/core/text'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { DEFAULT_ONLINE_FONTS } from '@/app/editor/fonts'
+import { keepsDownloadedFonts } from '@/app/editor/fonts/cache'
 import { useFontSettings } from '@/app/settings/fonts/use'
 import { isTauri } from '@/app/tauri/env'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -20,13 +21,14 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 /**
- * Where text gets its fonts: the system's, online providers', and on desktop the downloaded
- * cache and fallback packs.
+ * Where text gets its fonts: the system's, online providers', the downloaded cache wherever
+ * downloads are kept, and on desktop fallback packs.
  */
 const fonts = useMessages('fonts')
 const common = useMessages('common')
-/** Only the desktop app downloads fonts to disk; the browser leaves caching to itself. */
+/** The desktop app reads the system fonts and keeps fallback packs on disk. */
 const desktop = isTauri()
+const keepsDownloads = keepsDownloadedFonts()
 const {
   accessState,
   accessStateLabel,
@@ -39,6 +41,8 @@ const {
   onlineFontsEnabled,
   fontProviderSettings,
   clearCache,
+  fontsKept,
+  keepFonts,
   downloadFallbacks,
   refreshSummary,
   requestAccess,
@@ -121,12 +125,12 @@ onMounted(() => {
         </SettingsGroup>
       </SettingsSection>
 
-      <SettingsSection v-if="desktop">
+      <SettingsSection v-if="keepsDownloads">
         <template #title>{{ fonts.downloadedCache }}</template>
         <SettingsGroup>
           <SettingsRow
             :label="`${fonts.cachedFontCount(cacheCount)} · ${cacheSize}`"
-            :description="`${common.lastUpdated}: ${cacheUpdatedLabel}`"
+            :description="desktop ? `${common.lastUpdated}: ${cacheUpdatedLabel}` : undefined"
           >
             <span class="flex gap-2">
               <AppButton
@@ -149,6 +153,24 @@ onMounted(() => {
             </span>
           </SettingsRow>
           <SettingsRow
+            v-if="fontsKept !== null"
+            :label="fonts.keepDownloadedFonts"
+            :description="fonts.keepDownloadedFontsDescription"
+          >
+            <span v-if="fontsKept" class="text-xs text-muted">{{ fonts.downloadedFontsKept }}</span>
+            <AppButton
+              v-else
+              variant="outline"
+              data-test-id="font-settings-keep-fonts"
+              :loading="busyAction === 'keep'"
+              :disabled="busyAction !== null"
+              @click="keepFonts"
+            >
+              {{ fonts.keep }}
+            </AppButton>
+          </SettingsRow>
+          <SettingsRow
+            v-if="desktop"
             :label="fonts.fallbackPacks"
             :description="fonts.downloadFallbackPacksDescription"
           >

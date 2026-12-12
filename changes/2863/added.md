@@ -1,0 +1,3 @@
+- Settings › General shows what the desktop app keeps in its cache (downloaded fonts, recent file previews, and everything else) and can clear it.
+- The web app keeps downloaded fonts and the font providers' catalogues in the browser between visits, and Settings › Fonts shows their size, clears them, and can ask the browser to keep them when storage runs low.
+- SDK hosts can keep downloaded fonts between visits with `fontManager.setWebFontStore`: `createIndexedDBFontStore` from `@open-pencil/core/text` keeps them in the page's IndexedDB, and any unstorage instance serves as a store.

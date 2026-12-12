@@ -115,5 +115,13 @@
   "modelNameHint": "Nazwa, którą rozpoznasz na liście modeli.",
   "modelIDHint": "Użyj dokładnego identyfikatora modelu podanego przez dostawcę.",
   "baseURLHint": "Wpisz adres API wraz z wymaganą ścieżką.",
-  "designToolsRequired": "Model projektowy musi obsługiwać narzędzia. Wybierz zgodny model lub włącz obsługę narzędzi w ustawieniach zaawansowanych."
+  "designToolsRequired": "Model projektowy musi obsługiwać narzędzia. Wybierz zgodny model lub włącz obsługę narzędzi w ustawieniach zaawansowanych.",
+  "cache": "Pamięć podręczna",
+  "cacheDescription": "Pobrane czcionki i wygenerowane podglądy przechowywane na tym komputerze. Wyczyszczenie jest bezpieczne: zostaną pobrane lub wygenerowane ponownie, gdy będą potrzebne.",
+  "cacheFonts": "Pobrane czcionki",
+  "cachePreviews": "Podglądy ostatnich plików",
+  "cacheOther": "Inne",
+  "clearCache": "Wyczyść pamięć podręczną",
+  "cacheClearFailed": "Nie udało się wyczyścić pamięci podręcznej.",
+  "cacheMeasureFailed": "Nie udało się zmierzyć pamięci podręcznej."
 }

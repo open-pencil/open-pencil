@@ -115,5 +115,13 @@
   "storage": "스토리지",
   "cloud": "클라우드",
   "mobilePanelNavigation": "모바일 패널 탐색",
-  "notifications": "알림"
+  "notifications": "알림",
+  "cache": "캐시",
+  "cacheDescription": "이 컴퓨터에 저장된 다운로드한 글꼴과 생성된 미리보기입니다. 지워도 안전하며, 필요할 때 다시 다운로드하거나 생성합니다.",
+  "cacheFonts": "다운로드한 글꼴",
+  "cachePreviews": "최근 파일 미리보기",
+  "cacheOther": "기타",
+  "clearCache": "캐시 지우기",
+  "cacheClearFailed": "캐시를 지울 수 없습니다.",
+  "cacheMeasureFailed": "캐시 크기를 측정할 수 없습니다."
 }

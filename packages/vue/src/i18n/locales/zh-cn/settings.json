@@ -115,5 +115,13 @@
   "modelNameHint": "设置一个便于在模型选择器中识别的名称。",
   "modelIDHint": "请使用提供商给出的准确模型标识。",
   "baseURLHint": "请输入 API 端点，包括所需的路径。",
-  "designToolsRequired": "设计模型必须支持工具。请选择兼容的模型，或在高级设置中启用工具支持。"
+  "designToolsRequired": "设计模型必须支持工具。请选择兼容的模型，或在高级设置中启用工具支持。",
+  "cache": "缓存",
+  "cacheDescription": "保存在这台电脑上的已下载字体和已生成的预览。可以放心清除：需要时会重新下载或生成。",
+  "cacheFonts": "已下载的字体",
+  "cachePreviews": "最近文件的预览",
+  "cacheOther": "其他",
+  "clearCache": "清除缓存",
+  "cacheClearFailed": "无法清除缓存。",
+  "cacheMeasureFailed": "无法统计缓存大小。"
 }
