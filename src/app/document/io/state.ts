@@ -19,7 +19,8 @@ export interface OpenFileOptions {
     fileName: string,
     sourceFormat: string,
     handle?: FileSystemFileHandle,
-    path?: string
+    path?: string,
+    modified?: number | null
   ) => void
   fitCurrentPageToViewport: (signal?: AbortSignal) => Promise<void>
   preparationController: EditorPreparationController

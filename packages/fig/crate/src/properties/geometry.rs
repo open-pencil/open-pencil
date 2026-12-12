@@ -9,11 +9,12 @@ use std::collections::hash_map::Entry;
 use serde::Deserialize;
 use typed_index_collections::{TiSlice, TiVec};
 
-use super::{Properties, keeps};
+use super::{Properties, Replay, keeps, maps};
 use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
+use crate::index::RecordId;
 use crate::model::{
     ConstraintType, Matrix, NodeField, NodeType, OptionalVector, StackMode, StackPositioning,
-    TextAutoResize, Vector,
+    TextAutoResize, VariableDataMapEntry, VariableField, Vector,
 };
 
 /// A layer's size and position, from its `size` and `transform`.
@@ -200,6 +201,22 @@ fn placed_transform(transform: [f64; 6], x: Axis, y: Axis) -> [f64; 6] {
 
 const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
+type BoundReplacementSize = [Option<f64>; 2];
+
+/// The swapped record a replacement's bound size belongs to, so that only its own layers and
+/// resize take it, not those of an instance expanding it.
+type SwappedSize = Option<(RecordId, BoundReplacementSize)>;
+
+fn replacement_size_for(swapped: SwappedSize, record: RecordId) -> BoundReplacementSize {
+    swapped
+        .filter(|(owner, _)| *owner == record)
+        .map_or([None; 2], |(_, size)| size)
+}
+
+fn sized(replacement: BoundReplacementSize, scale: f64, size: [f64; 2]) -> [f64; 2] {
+    [0, 1].map(|axis| replacement[axis].map_or(size[axis], |own| own * scale))
+}
+
 fn matrix(m: &Matrix) -> [f64; 6] {
     [m.m00, m.m01, m.m02, m.m10, m.m11, m.m12]
 }
@@ -217,7 +234,9 @@ impl Properties<'_> {
             vec![None; occurrences.len()].into();
         // Each entry's placement, read once: a component's records place every instance of it.
         let mut read: HashMap<Source, Placed> = HashMap::new();
-        for step in &self.expansion.steps {
+        let mut replacement_sizes: TiVec<OccurrenceId, SwappedSize> =
+            vec![None; occurrences.len()].into();
+        for (index, step) in self.expansion.steps.iter().enumerate() {
             match *step {
                 Step::Layer(layer) => {
                     if matches!(layer.source, Source::DefaultName(_)) {
@@ -232,15 +251,44 @@ impl Properties<'_> {
                     {
                         before[at] = geometry[at].size;
                     }
+                    let (replacement_size, scale) = match layer.source {
+                        Source::Record(record) => {
+                            // The scaled record layer reuses the size captured before scaling.
+                            if layer.only.contains(FieldFilter::REPLACED_COPIES)
+                                && !layer.only.contains(FieldFilter::SCALED)
+                            {
+                                let size = self.bound_replacement_size(
+                                    at,
+                                    index,
+                                    record,
+                                    geometry[at].size,
+                                )?;
+                                replacement_sizes[at] = Some((record, size));
+                            }
+                            let scaled = layer
+                                .only
+                                .intersects(FieldFilter::SCALED | FieldFilter::SIZE);
+                            (
+                                replacement_size_for(replacement_sizes[at], record),
+                                if scaled {
+                                    self.record_scale(record)
+                                } else {
+                                    1.0
+                                },
+                            )
+                        }
+                        _ => ([None; 2], 1.0),
+                    };
                     let placed = match read.entry(layer.source) {
                         Entry::Occupied(found) => found.into_mut(),
                         Entry::Vacant(slot) => slot.insert(self.decode(span)?),
                     }
                     .clone();
                     let (shape, place) = (&mut geometry[at], &mut placement[at]);
-                    let kept = |field| keeps(&layer, field);
+                    let unedited = self.swapped_unedited(&layer)?;
+                    let kept = |field| keeps(&layer, field) && !unedited.contains(&field);
                     if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {
-                        shape.size = Some([size.x, size.y]);
+                        shape.size = Some(sized(replacement_size, scale, [size.x, size.y]));
                     }
                     if let Some(transform) = placed.transform.filter(|_| kept(NodeField::Transform))
                     {
@@ -311,19 +359,77 @@ impl Properties<'_> {
                     let Some(after) = placed.size else {
                         continue;
                     };
-                    // An invalid scale is none, as expansion treats it.
-                    let scale = f64::from(self.index.records[record].scale);
-                    let scale = if scale.is_finite() && scale > 0.0 {
-                        scale
-                    } else {
-                        1.0
-                    };
+                    let scale = self.record_scale(record);
                     let base = [base[0] * scale, base[1] * scale];
-                    self.resize(&mut geometry, &placement, owner, base, [after.x, after.y]);
+                    let replacement_size = replacement_size_for(replacement_sizes[owner], record);
+                    let after = sized(replacement_size, scale, [after.x, after.y]);
+                    self.resize(&mut geometry, &placement, owner, base, after);
                 }
             }
         }
         Ok(geometry)
+    }
+
+    /// An invalid scale is none, as expansion treats it.
+    fn record_scale(&self, record: RecordId) -> f64 {
+        let scale = f64::from(self.index.records[record].scale);
+        if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        }
+    }
+
+    /// The size a swapped record's replacement binds, from the layers its expansion applied
+    /// to the occurrence before the record's own, on each axis the record leaves to it.
+    fn bound_replacement_size(
+        &self,
+        at: OccurrenceId,
+        before_step: usize,
+        swapped: RecordId,
+        size: Option<[f64; 2]>,
+    ) -> crate::Result<BoundReplacementSize> {
+        let Some(size) = size else {
+            return Ok([None; 2]);
+        };
+        let mut replacement = Replay::new();
+        let target = usize::from(at);
+        let layers =
+            &self.layers[self.layer_start[target] as usize..self.layer_start[target + 1] as usize];
+        for &step in layers
+            .iter()
+            .take_while(|&&step| (step as usize) < before_step)
+        {
+            if let Step::Layer(layer) = self.expansion.steps[step as usize] {
+                replacement.layer(self, layer)?;
+            }
+        }
+        let own = match self.prepared(swapped)? {
+            Some(record) => {
+                let replaced = self
+                    .index
+                    .find(self.index.records[swapped].component)
+                    .map(|replaced| self.prepared(replaced))
+                    .transpose()?
+                    .flatten();
+                maps::own_consumption(&record, replaced.as_deref())
+            }
+            None => Vec::new(),
+        };
+        let bindings = maps::consumption(&replacement.props);
+        let names = |entry: &VariableDataMapEntry, field: &VariableField| {
+            maps::field_of(entry) == Some(field)
+        };
+        let binds = |field: VariableField| {
+            bindings
+                .iter()
+                .any(|entry| names(entry, &field) && maps::references_variable(entry))
+                && !own.iter().any(|entry| names(entry, &field))
+        };
+        Ok([
+            binds(VariableField::Width).then_some(size[0]),
+            binds(VariableField::Height).then_some(size[1]),
+        ])
     }
 
     /// Freeform resize: an instance's layers follow their constraints, each layer's own layers

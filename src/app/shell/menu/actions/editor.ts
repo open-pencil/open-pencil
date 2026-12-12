@@ -10,6 +10,7 @@ import {
 } from '@/app/editor/clipboard/properties'
 import { requestTextLink } from '@/app/editor/text-link'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
+import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import {
   setCommentsOnCanvas,
   setDesignIssuesOnCanvas,
@@ -105,6 +106,7 @@ export function createSharedEditorMenuActions(
       store.state.iconPickerOpen = true
     },
     variables: () => openVariablesDialog(store),
+    components: () => openLibraryBrowser(),
     'theme-light': () => setTheme('light'),
     'theme-dark': () => setTheme('dark'),
     'theme-auto': () => setTheme('auto'),

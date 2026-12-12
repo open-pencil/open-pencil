@@ -3,7 +3,9 @@
 # with the HTML engine's WebAssembly module built first, which needs Rust (the image has none):
 #   bun run --filter @open-pencil/html-engine build:wasm
 #   docker build -f packages/cloud/deploy/Dockerfile -t openpencil-cloud .
-# The image also runs the services server: `docker run … openpencil-cloud node services.mjs`.
+# The image also runs the services server, `docker run … openpencil-cloud node services.mjs`, and
+# the operator commands against the deployment's database, such as
+# `docker run --rm -e DATABASE_URL … openpencil-cloud node server.mjs admin grant <email>`.
 
 # The build's output is JavaScript and static files, so it runs on the builder's own platform
 # once, whichever platforms the image is for, with Bun for that platform too. Playwright's
@@ -20,6 +22,13 @@ RUN bun install --frozen-lockfile
 RUN bun run build:packages
 RUN bun run build:cloud
 RUN bun --filter @open-pencil/cloud build:standalone
+# The bundle must load with no node_modules around it, as it runs in the image; every command is
+# in it, so the help of the server and of one command loads them all.
+RUN cp -R packages/cloud/dist-standalone /tmp/standalone \
+    && node /tmp/standalone/server.mjs --help > /dev/null \
+    && node /tmp/standalone/server.mjs admin --help > /dev/null \
+    && node /tmp/standalone/services.mjs --help > /dev/null \
+    && rm -rf /tmp/standalone
 
 FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
 ENV NODE_ENV=production \

@@ -203,8 +203,6 @@ function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange
       page.source.fig.rawNodeFields.backgroundPaints
     ) as NodeChange['backgroundPaints']
   }
-  if (!page.source.id) return
-  if (!('pageType' in page.source.fig.rawNodeFields)) delete canvasNc.pageType
   if (page.guides.length > 0) {
     const normalized = exportCanvasGuides(page.guides)
     const raw = page.source.fig.rawNodeFields.guides
@@ -213,6 +211,8 @@ function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange
         ? structuredClone(raw)
         : normalized
   }
+  if (!page.source.id) return
+  if (!('pageType' in page.source.fig.rawNodeFields)) delete canvasNc.pageType
   const strokeJoin = page.source.fig.rawNodeFields.strokeJoin
   if (typeof strokeJoin === 'string') canvasNc.strokeJoin = strokeJoin
   const strokeWeight = page.source.fig.rawNodeFields.strokeWeight

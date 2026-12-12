@@ -16,6 +16,7 @@ export type AppMenuIcon =
   | 'settings'
   | 'type'
   | 'variables'
+  | 'component'
   | 'undo'
   | 'zoom-in'
   | 'zoom-out'

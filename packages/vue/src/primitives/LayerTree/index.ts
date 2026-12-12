@@ -8,11 +8,13 @@ export type {
   LayerSelectionMode,
   LayerTreeContext,
   LayerOutline,
+  LayerRole,
   LayerTreeVirtualizer
 } from '#vue/primitives/LayerTree/context'
 export {
   buildLayerTreeModel,
   indexLayerNodes,
+  layerRole,
   layerSelectionForTarget,
   patchLayerNode,
   visibleLayerRows

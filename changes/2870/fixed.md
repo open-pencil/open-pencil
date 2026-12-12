@@ -1,0 +1,1 @@
+- The minimap no longer disappears while a layer's thumbnail redraws, and past the content's edge it widens smoothly with the view instead of zooming out and back in each time the view pauses (#2870).

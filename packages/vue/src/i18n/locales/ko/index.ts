@@ -1,6 +1,7 @@
 import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
+import aiPlan from './ai/plan.json'
 import aiSuggestions from './ai/suggestions.json'
 import automation from './automation.json'
 import cloudEditor from './cloud/editor.json'
@@ -31,6 +32,7 @@ import pages from './pages.json'
 import panels from './panels.json'
 import panelsBehaviours from './panels/behaviours.json'
 import panelsLibraries from './panels/libraries.json'
+import panelsLibrariesBrowser from './panels/libraries/browser.json'
 import panelsMotion from './panels/motion.json'
 import panelsPickers from './panels/pickers.json'
 import panelsTypography from './panels/typography.json'
@@ -50,6 +52,7 @@ import variablesTypes from './variables/types.json'
 
 export default {
   ai,
+  'ai/plan': aiPlan,
   'ai/suggestions': aiSuggestions,
   automation,
   'cloud/editor': cloudEditor,
@@ -80,6 +83,7 @@ export default {
   panels,
   'panels/behaviours': panelsBehaviours,
   'panels/libraries': panelsLibraries,
+  'panels/libraries/browser': panelsLibrariesBrowser,
   'panels/motion': panelsMotion,
   'panels/pickers': panelsPickers,
   'panels/typography': panelsTypography,

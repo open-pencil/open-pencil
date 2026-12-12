@@ -29,6 +29,11 @@ const agentSessionSchema = v.object({
     v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAME_LENGTH))),
     undefined
   ),
+  /** The name the call gave its agent, when several agents share the session. */
+  name: v.fallback(
+    v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_NAME_LENGTH))),
+    undefined
+  ),
   /** The app chat whose agent made the call, and the call's id in that chat. */
   chat: v.fallback(v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{16,64}$/))), undefined),
   call: v.fallback(v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(128))), undefined)
@@ -55,6 +60,8 @@ interface SessionAgent {
   store: EditorStore
   /** The ACP session of the subagent this agent shows, or undefined for the session's own agent. */
   subagent: string | undefined
+  /** The name its calls ask for, which the person may since have changed on the canvas. */
+  name: string | undefined
   handle: AgentHandle
   kind: AgentSession['kind']
   /**
@@ -67,8 +74,9 @@ interface SessionAgent {
 }
 
 /**
- * Each session's agents: its own in every document it works in, and one for each of its
- * subagents in every document they work in; tool calls name their document.
+ * Each session's agents: its own in every document it works in, one for each name its calls
+ * give, and one for each of its subagents in every document they work in; tool calls name their
+ * document.
  */
 const sessionAgents = new Set<SessionAgent>()
 
@@ -83,7 +91,8 @@ function findAgent(store: EditorStore, session: AgentSession): SessionAgent | un
     if (
       agent.session === session.session &&
       agent.store === store &&
-      agent.subagent === session.subagent
+      agent.subagent === session.subagent &&
+      agent.name === session.name
     ) {
       return agent
     }
@@ -99,7 +108,8 @@ function sessionAgent(store: EditorStore, session: AgentSession): SessionAgent {
       chat: session.chat,
       store,
       subagent: session.subagent,
-      handle: addAgent(store, session.kind, session.client || undefined),
+      name: session.name,
+      handle: addAgent(store, session.kind, session.client || undefined, session.name),
       kind: session.kind,
       replies: ++replyTokens
     }

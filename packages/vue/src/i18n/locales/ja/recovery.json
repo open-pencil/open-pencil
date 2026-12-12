@@ -1,6 +1,6 @@
 {
   "preserveUnsavedWork": "未保存の作業を自動的に保持",
-  "preserveUnsavedWorkDescription": "予期しない終了後にドキュメントを復元できるよう、ローカルコピーを保存します。",
+  "preserveUnsavedWorkDescription": "予期しない終了後にドキュメントを復元できるよう、ローカルコピーを保存します。コピーはファイル自体を変更しません。ファイルを自動で保存するには、ファイル › ファイルに自動保存 を使います。",
   "sectionTitle": "未保存の作業",
   "sectionDescription": "保存せずに閉じたドキュメントや、OpenPencil の終了時に開いていたドキュメントの未保存の変更です。開くと作業を続けられます。",
   "crashNote": "クラッシュ後に保持",

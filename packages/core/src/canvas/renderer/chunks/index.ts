@@ -494,6 +494,11 @@ export class RenderChunkIndex {
     })
   }
 
+  /** Whether any chunk draws or depends on `nodeId`, without collecting them. */
+  hasChunksDependingOnNode(nodeId: string): boolean {
+    return (this.chunkIdsByDependency.get(nodeId)?.size ?? 0) > 0
+  }
+
   getChunksDependingOnNode(nodeId: string): RenderChunk[] {
     return [...(this.chunkIdsByDependency.get(nodeId) ?? [])].flatMap((id) => {
       const chunk = this.chunks.get(id)

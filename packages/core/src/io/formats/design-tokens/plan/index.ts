@@ -52,6 +52,11 @@ export interface TokenImportOptions {
   addMissing: boolean
   /** Make text and effect styles from typography and shadow tokens. */
   styles: boolean
+  /**
+   * Variables that tokens left out of the import stand for, by token path joined with `.`: an
+   * alias to such a path points at that variable.
+   */
+  references?: ReadonlyMap<string, string>
 }
 
 /** Why a token or value was left out. */
@@ -177,6 +182,7 @@ interface Planner {
   paths: Array<Map<string, number>>
   existingByCollection: Array<VariableCollection | undefined>
   skipped: ImportSkip[]
+  references: ReadonlyMap<string, string> | undefined
   /** Lookups built once, on first use: large design systems resolve thousands of references. */
   indexes?: PlannerIndexes
 }
@@ -265,6 +271,9 @@ function aliasTarget(
     const variable = planner.paths[index]?.get(key)
     if (variable !== undefined) return planned(index, variable)
   }
+  const referenced = planner.references?.get(key)
+  if (referenced && planner.graph.variables.has(referenced))
+    return { kind: 'variable', variableId: referenced }
   const existing = indexes.variables.get(pathName(value.path))?.at(0)
   return existing ? { kind: 'variable', variableId: existing.id } : undefined
 }
@@ -415,7 +424,8 @@ export function planTokenImport(
     collections: [],
     paths: [],
     existingByCollection: [],
-    skipped: []
+    skipped: [],
+    references: options.references
   }
   const chosen = bundle.collections.flatMap((collection, bundleIndex) => {
     const choice = options.collections.at(bundleIndex)

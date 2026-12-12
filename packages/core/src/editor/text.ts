@@ -257,6 +257,7 @@ export function createTextActions(ctx: EditorContext) {
       if (edited) {
         redrawText(edited)
         ctx.requestRender()
+        ctx.emitEditorEvent('text:edit-ended', edited)
       }
       return
     }
@@ -268,6 +269,7 @@ export function createTextActions(ctx: EditorContext) {
     restore?.()
     if (edited) redrawText(edited)
     ctx.requestRender()
+    if (edited) ctx.emitEditorEvent('text:edit-ended', edited)
   }
 
   /**

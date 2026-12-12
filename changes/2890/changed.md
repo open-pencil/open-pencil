@@ -1,0 +1,1 @@
+- The model pickers offer GPT-6.3 Astra, Gemini 4 Neon and Hydrogen, GLM-5.4, and Kimi K3.1 Pro, and recommend them for the matching roles; profiles saved with Gemini 4 Argon or GPT-6.2 Astra keep working.

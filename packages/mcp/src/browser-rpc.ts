@@ -16,9 +16,8 @@ import type { MCPAccess } from '#mcp/auth'
 import type { RPCJSONObject } from '#mcp/json'
 import type { PendingRequest } from '#mcp/rpc-types'
 import { scopeRPC, type MCPToolScope } from '#mcp/tool/scope'
-import { APP_RPC_DEADLINE_MS, APP_WAIT_DEADLINE_MS } from '#mcp/transport/deadlines'
+import { appRPCDeadline, APP_WAIT_DEADLINE_MS } from '#mcp/transport/deadlines'
 
-const RPC_TIMEOUT = APP_RPC_DEADLINE_MS
 const APP_WAIT_TIMEOUT = APP_WAIT_DEADLINE_MS
 
 const APP_NOT_CONNECTED_MESSAGE =
@@ -34,7 +33,8 @@ type BrowserRPCBridgeOptions = {
   appWaitTimeoutMs?: number
   /**
    * How long an RPC waits for the app's answer. On timeout the app is told to cancel the call, so
-   * a call still waiting for its turn never runs. Defaults to 20 s.
+   * a call still waiting for its turn never runs. Defaults to 20 s, or the tool's own deadline when
+   * it sets a longer one.
    */
   rpcTimeoutMs?: number
 }
@@ -94,7 +94,7 @@ export function createBrowserRPCBridge({
   scope = 'document',
   onConnectionChange,
   appWaitTimeoutMs = APP_WAIT_TIMEOUT,
-  rpcTimeoutMs = RPC_TIMEOUT
+  rpcTimeoutMs
 }: BrowserRPCBridgeOptions) {
   const pending = new Map<string, PendingRequest>()
   const clients = new Set<WebSocket>()
@@ -210,12 +210,13 @@ export function createBrowserRPCBridge({
         }
         const id = randomUUID()
         const settle = createSettler(resolve, reject)
+        const timeout = rpcTimeoutMs ?? appRPCDeadline(body)
         const timer = setTimeout(() => {
           pending.delete(id)
           // The caller has its answer; the app stops the call rather than finish it unseen.
           sendJSON(ws, { type: 'cancel', id })
-          settle.reject(new Error(`RPC timeout (${Math.round(rpcTimeoutMs / 1000)}s)`))
-        }, rpcTimeoutMs)
+          settle.reject(new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`))
+        }, timeout)
         pending.set(id, { resolve: settle.resolve, reject: settle.reject, timer })
         try {
           ws.send(JSON.stringify({ ...body, type: 'request', id }))

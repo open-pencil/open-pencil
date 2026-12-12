@@ -11,6 +11,7 @@ const SOURCES = import.meta.glob([
   '/packages/core/src/text/index.ts',
   '/packages/core/src/text/resolver/index.ts',
   '/packages/dom-css/src/runtime/browser.ts',
+  '/src/app/ai/chat/document.ts',
   '/src/app/ai/chat/history/idb.ts',
   '/src/app/ai/chat/metadata.ts',
   '/src/app/ai/models/index.ts',
@@ -42,6 +43,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/component-sets/scene.ts',
   '/tests/helpers/canvas/constraint-indicators/scene.ts',
   '/tests/helpers/canvas/corners/scene.ts',
+  '/tests/helpers/canvas/dither/scene.ts',
   '/tests/helpers/canvas/effects/scene.ts',
   '/tests/helpers/canvas/figma-shader-paints/scene.ts',
   '/tests/helpers/canvas/gradient/scene.ts',
@@ -49,8 +51,10 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/image-previews/scene.ts',
   '/tests/helpers/canvas/image-upscale/scene.ts',
   '/tests/helpers/canvas/instance-sizing.ts',
+  '/tests/helpers/canvas/junction-miters/scene.ts',
   '/tests/helpers/canvas/layer-bounds/scene.ts',
   '/tests/helpers/canvas/layer-modes/scene.ts',
+  '/tests/helpers/canvas/layout-grids/scene.ts',
   '/tests/helpers/canvas/marquee/scene.ts',
   '/tests/helpers/canvas/masks/scene.ts',
   '/tests/helpers/canvas/mesh/scene.ts',
@@ -67,6 +71,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/section-clicks/scene.ts',
   '/tests/helpers/canvas/shader-effects/scene.ts',
   '/tests/helpers/canvas/stacking/scene.ts',
+  '/tests/helpers/canvas/strokes/one-sided.ts',
   '/tests/helpers/canvas/strokes/scene.ts',
   '/tests/helpers/canvas/text-auto-width/scene.ts',
   '/tests/helpers/canvas/text-decoration/scene.ts',
@@ -77,7 +82,8 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/vector-edit/scene.ts',
   '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
-  '/tests/helpers/collab/agent/browser.ts'
+  '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/libraries/browser/scene.ts'
 ])
 
 const PACKAGES: Record<string, () => Promise<unknown>> = {

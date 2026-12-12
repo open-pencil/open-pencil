@@ -126,7 +126,7 @@ function observedGlyphReadiness(r: TextRenderer, node: SceneNode): NodeFontReadi
     }
   )
   if (missingOccurrences.length === 0) {
-    r.textPreparationCache?.recordGlyphCoverage(node)
+    r.textPreparationCache?.recordGlyphCoverage(node, 'coverage')
     return 'ready'
   }
 

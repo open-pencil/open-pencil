@@ -1,0 +1,23 @@
+{
+  "title": "Componentes",
+  "openBrowser": "Explorar componentes",
+  "exploreComponent": "Explorar componente",
+  "browseLibrary": "Explorar biblioteca",
+  "libraries": "Bibliotecas",
+  "thisFile": "Este arquivo",
+  "stage": "Pré-visualização",
+  "playground": "Área de testes",
+  "variants": "Variantes",
+  "resetProperties": "Redefinir propriedades",
+  "noComponents": "Nenhum componente",
+  "noMatchingComponents": "Nenhum componente corresponde",
+  "loadingLibrary": "Carregando biblioteca…",
+  "componentCount": {
+    "one": "{count} componente",
+    "many": "{count} componentes"
+  },
+  "variantCount": {
+    "one": "{count} variante",
+    "many": "{count} variantes"
+  }
+}

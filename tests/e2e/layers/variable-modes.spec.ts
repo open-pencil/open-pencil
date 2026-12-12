@@ -38,9 +38,6 @@ const badgeFormIn = (row: Row) =>
       element.querySelector('[data-slot="variable-mode-count"]') ? 'count' : 'full'
     )
 
-const nameClipped = (row: Row) =>
-  row.locator('[data-slot="name"]').evaluate((element) => element.scrollWidth > element.clientWidth)
-
 test('a layer with modes in several collections keeps its whole name beside one mode badge', async () => {
   const { frameId, singleId, copyId } = await layers.layersWithModes(LAYER_NAME)
 
@@ -180,41 +177,51 @@ test('a deep layer with a short name keeps its mode badge clear of the buttons o
   editor.canvas.assertNoErrors()
 })
 
-test('locking or hiding a hovered layer remeasures its mode badge for the buttons that stay', async () => {
-  test.slow()
-  const { frameId } = await layers.layersWithModes(LAYER_NAME)
-  const row = editor.page.locator(`[data-node-id="${frameId}"] [data-slot="row"]`)
-  const lock = row.locator('[data-slot="action"]').first()
-  const eye = row.locator('[data-slot="action"]').nth(1)
-  const fullBadgeLeavesNameWhole = async (width: number, state: string) => {
-    await lock.blur()
-    await eye.blur()
-    await editor.page.mouse.move(0, 0)
-    await settled()
-    if ((await badgeFormIn(row)) === 'full') {
-      expect(await nameClipped(row), `${state} row ${width}px wide`).toBe(false)
-    }
-  }
+// Locking and hiding each walk every width in a test of their own, so neither waits on the other's
+// clicks on a busy machine.
+const PERSISTENT_ACTIONS = [
+  { action: 'locking', index: 0, on: 'locked', off: 'unlocked' },
+  { action: 'hiding', index: 1, on: 'hidden', off: 'shown' }
+]
 
-  for (let width = 160; width <= 400; width += 8) {
-    await setRowWidth(row, `${width}px`)
-    await row.hover({ position: { x: 4, y: 4 } })
-    await lock.click()
-    await expect(row.locator('[data-slot="actions"]')).toHaveAttribute('data-persistent', 'true')
-    await fullBadgeLeavesNameWhole(width, 'locked')
-    await lock.click()
-    await expect(row.locator('[data-slot="actions"]')).not.toHaveAttribute('data-persistent')
-    await fullBadgeLeavesNameWhole(width, 'unlocked')
-    await row.hover({ position: { x: 4, y: 4 } })
-    await eye.click()
-    await expect(row.locator('[data-slot="actions"]')).toHaveAttribute('data-persistent', 'true')
-    await fullBadgeLeavesNameWhole(width, 'hidden')
-    await eye.click()
-    await expect(row.locator('[data-slot="actions"]')).not.toHaveAttribute('data-persistent')
-    await fullBadgeLeavesNameWhole(width, 'shown')
-  }
-  editor.canvas.assertNoErrors()
-})
+for (const { action, index, on, off } of PERSISTENT_ACTIONS) {
+  test(`${action} a hovered layer remeasures its mode badge for the buttons that stay`, async () => {
+    test.slow()
+    const { frameId } = await layers.layersWithModes(LAYER_NAME)
+    const row = editor.page.locator(`[data-node-id="${frameId}"] [data-slot="row"]`)
+    const toggle = row.locator('[data-slot="action"]').nth(index)
+    const actions = row.locator('[data-slot="actions"]')
+    // One call to the page a state: the loop makes hundreds of them, which a busy machine slows.
+    const fullBadgeLeavesNameWhole = async (width: number, state: string) => {
+      await editor.page.mouse.move(0, 0)
+      const { form, clipped } = await row.evaluate(async (element) => {
+        for (const button of element.querySelectorAll<HTMLElement>('[data-slot="action"]'))
+          button.blur()
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        })
+        const name = element.querySelector('[data-slot="name"]')
+        return {
+          form: element.querySelector('[data-slot="variable-mode-count"]') ? 'count' : 'full',
+          clipped: name ? name.scrollWidth > name.clientWidth : true
+        }
+      })
+      if (form === 'full') expect(clipped, `${state} row ${width}px wide`).toBe(false)
+    }
+
+    for (let width = 160; width <= 400; width += 8) {
+      await setRowWidth(row, `${width}px`)
+      await row.hover({ position: { x: 4, y: 4 } })
+      await toggle.click()
+      await expect(actions).toHaveAttribute('data-persistent', 'true')
+      await fullBadgeLeavesNameWhole(width, on)
+      await toggle.click()
+      await expect(actions).not.toHaveAttribute('data-persistent')
+      await fullBadgeLeavesNameWhole(width, off)
+    }
+    editor.canvas.assertNoErrors()
+  })
+}
 
 test('the keyboard reaches a layer mode badge and opens its list of modes', async () => {
   const { frameId } = await layers.layersWithModes('Keyboard reach')

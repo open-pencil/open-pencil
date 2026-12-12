@@ -71,17 +71,40 @@ describe('effect program warm-up', () => {
     warmUpEffectPrograms(renderer, graph, 'scene', 0, true)
     expect(made.count).toBe(0)
     warmUpEffectPrograms(renderer, graph, 'scene', 0)
-    expect(renderer.effectProgramsWarm).toBe(true)
+    expect([...renderer.warmEffects]).toEqual(['progressive'])
     expect(made.count).toBe(1)
+    // Warm, it never draws again on this page.
+    warmUpEffectPrograms(renderer, graph, 'scene', 0)
+    expect(made.count).toBe(1)
+  })
+
+  test('warms only the effects a page has, and each of them once', () => {
+    const shiny = pageWith([glass])
+    const { renderer, made } = settledRenderer(shiny.pageId)
+    warmUpEffectPrograms(renderer, shiny.graph, 'full', 0)
+    expect([...renderer.warmEffects]).toEqual(['glass'])
     // Glass over a star draws its geometry map, so that program is built too.
     expect(renderer.shaders.programs.has(GLASS_GEOMETRY_MAP)).toBe(true)
     expect(renderer.glassMaps.size).toBeGreaterThan(0)
-    // Warm, it never draws again, on this page or another.
-    warmUpEffectPrograms(renderer, graph, 'scene', 0)
-    const other = pageWith([glass])
+    // A page with both warms the blurs it still lacks.
+    const both = pageWith([progressive, glass])
+    renderer.pageId = both.pageId
+    warmUpEffectPrograms(renderer, both.graph, 'full', 0)
+    expect(made.count).toBe(2)
+    expect(renderer.warmEffects).toEqual(new Set(['glass', 'progressive']))
+    // Then no page draws again.
+    const other = pageWith([progressive])
     renderer.pageId = other.pageId
     warmUpEffectPrograms(renderer, other.graph, 'full', 0)
-    expect(made.count).toBe(1)
+    expect(made.count).toBe(2)
+  })
+
+  test('leaves glass cold on a page with only progressive blurs', () => {
+    const { graph, pageId } = pageWith([progressive])
+    const { renderer } = settledRenderer(pageId)
+    warmUpEffectPrograms(renderer, graph, 'scene', 0)
+    expect(renderer.shaders.programs.has(GLASS_GEOMETRY_MAP)).toBe(false)
+    expect(renderer.glassMaps.size).toBe(0)
   })
 
   test('skips pages without such effects or with them hidden, then warms on one with glass', () => {
@@ -92,12 +115,12 @@ describe('effect program warm-up', () => {
     renderer.pageId = hidden.pageId
     warmUpEffectPrograms(renderer, hidden.graph, 'full', 0)
     expect(made.count).toBe(0)
-    expect(renderer.effectProgramsWarm).toBe(false)
+    expect(renderer.warmEffects.size).toBe(0)
     const shiny = pageWith([glass])
     renderer.pageId = shiny.pageId
     warmUpEffectPrograms(renderer, shiny.graph, 'full', 0)
     expect(made.count).toBe(1)
-    expect(renderer.effectProgramsWarm).toBe(true)
+    expect([...renderer.warmEffects]).toEqual(['glass'])
   })
 
   test('scans a page found without such effects again once the document changes', () => {
@@ -111,7 +134,7 @@ describe('effect program warm-up', () => {
     expect(made.count).toBe(0)
     warmUpEffectPrograms(renderer, graph, 'scene', 2)
     expect(made.count).toBe(1)
-    expect(renderer.effectProgramsWarm).toBe(true)
+    expect([...renderer.warmEffects]).toEqual(['glass'])
   })
 
   test('stays cold when no surface can be made, and tries again on the next page', () => {
@@ -120,7 +143,7 @@ describe('effect program warm-up', () => {
     warmUpEffectPrograms(renderer, first.graph, 'scene', 0)
     warmUpEffectPrograms(renderer, first.graph, 'scene', 0)
     expect(made.count).toBe(1)
-    expect(renderer.effectProgramsWarm).toBe(false)
+    expect(renderer.warmEffects.size).toBe(0)
     const second = pageWith([glass])
     renderer.pageId = second.pageId
     warmUpEffectPrograms(renderer, second.graph, 'scene', 0)
@@ -140,7 +163,7 @@ describe('effect program warm-up', () => {
       throw new Error('cannot make the blur')
     }
     expect(() => warmUpEffectPrograms(renderer, graph, 'scene', 0)).not.toThrow()
-    expect(renderer.effectProgramsWarm).toBe(false)
+    expect(renderer.warmEffects.size).toBe(0)
     expect(cleared.at(-1)).toBeNull()
     // A failed page stays failed, even once the document changes.
     warmUpEffectPrograms(renderer, graph, 'scene', 1)

@@ -1,0 +1,1 @@
+- Rendering design JSX, as an agent does, lays out only the new layers and the auto layouts around them instead of their whole page, and a render of many new layers in one frame redraws that frame instead of the whole page (#2869).

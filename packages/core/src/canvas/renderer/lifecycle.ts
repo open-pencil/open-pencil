@@ -44,6 +44,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   releaseDocumentSurface(r)
   disposePathCaches(r)
   r.renderedBounds.dispose()
+  r.layoutGrids.release()
   r.fillPaint.delete()
   releaseCompiledShaders(r.shaders)
   r.strokePaint.delete()
