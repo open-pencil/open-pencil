@@ -219,8 +219,7 @@ function siblingPositions(graph: SceneGraph, records: Set<string>): Map<string, 
   const parents = new Set<string>()
   for (const id of records) {
     const node = graph.getNode(id)
-    if (node && node.type !== 'CANVAS' && node.sharedStyleType === null && node.parentId)
-      parents.add(node.parentId)
+    if (node?.sharedStyleType === null && node.parentId) parents.add(node.parentId)
   }
   for (const parentId of parents) {
     // Styles are records of the internal canvas, wherever the document keeps them.

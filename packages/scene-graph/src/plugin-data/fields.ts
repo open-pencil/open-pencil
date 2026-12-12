@@ -209,6 +209,14 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
     'bookkeeping',
     v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
   ),
+  /** Ordered folder and page references on DOCUMENT. Only folders store a name. */
+  pageFolders: jsonPluginDataField(
+    'pageFolders',
+    'bookkeeping',
+    v.array(
+      v.object({ id: v.string(), parentId: v.nullable(v.string()), name: v.optional(v.string()) })
+    )
+  ),
   /** Libraries enabled for the document, on the DOCUMENT node. */
   enabledLibraries: jsonPluginDataField('enabledLibraries', 'bookkeeping', enabledLibrariesSchema),
   /** The library this document publishes as, on the DOCUMENT node. */

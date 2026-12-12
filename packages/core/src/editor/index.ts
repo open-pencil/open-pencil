@@ -123,6 +123,14 @@ export type { ExposableComponentField } from './components/authoring/context'
 export type { VariableTokenFields } from './variables/actions'
 export { reapplyInstanceComponentProperties } from './components/properties'
 export { createGuideActions } from './guides'
+export {
+  createPageFolder,
+  getPageTree,
+  movePageItem,
+  removePageFolder,
+  renamePageFolder,
+  type PageTreeItem
+} from './pages/folders'
 export { createPageLayouts } from './pages/layouts'
 export { createTextActions } from './text'
 export { resizedPathTextGlyphs } from './text/path-edit'

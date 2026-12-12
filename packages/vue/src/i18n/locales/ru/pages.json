@@ -1,5 +1,10 @@
 {
   "newPage": "Новая страница",
+  "newFolder": "Новая папка",
+  "folderNameLabel": "Имя папки",
+  "removeFolder": "Удалить папку, сохранив содержимое",
+  "groupPages": "Сгруппировать выбранные страницы",
+  "searchPages": "Поиск страниц",
   "rename": "Переименовать",
   "delete": "Удалить",
   "pageName": "Страница {number}",

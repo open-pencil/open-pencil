@@ -18,7 +18,6 @@ import {
 import { addComment, getComments, replyToComment, resolveComment } from '#core/tools/comments'
 import {
   createInstance,
-  createPage,
   createConnectorTool,
   createShape,
   createSlice,
@@ -45,6 +44,14 @@ import {
   setImageFill,
   setMinMax
 } from '#core/tools/modify'
+import {
+  createPage,
+  createPageFolder,
+  listPageTree,
+  movePageItem,
+  removePageFolder,
+  renamePageFolder
+} from '#core/tools/pages'
 import {
   diffJSX,
   getComponents,
@@ -111,6 +118,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   getPageTree,
   getCurrentPage,
   listPages,
+  listPageTree,
   selectNodes,
   queryNodes,
   getComponents,
@@ -151,6 +159,10 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   setBehaviour,
   setListingRole,
   createPage,
+  createPageFolder,
+  renamePageFolder,
+  removePageFolder,
+  movePageItem,
   createVector,
   createSlice,
   createConnectorTool,

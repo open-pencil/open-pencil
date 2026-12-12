@@ -185,6 +185,8 @@ Most tools accept optional `document_id` and `page_id` fields. Pass them explici
 
 When several agents share one MCP connection, the editor shows them as one agent under a random name. To tell them apart, have each pass the same `agent_name` with every call (every tool takes it), for example by telling a reviewer subagent to always pass `agent_name: "Reviewer"`. Calls with one name show as one agent, which keeps that name when it comes back after a break; a name already on the canvas gets a number, such as `Reviewer 2`. A name is up to 40 characters and only labels the agent: it grants nothing. A room shows up to 16 of one person's agents to the others, those at work first.
 
+Use `list_page_tree` for the document outline, not `get_page_tree` (layers on one page). The outline lists parents before children, each with a `folder_id` or `page_id`, `parent_id`, `depth` and sibling `index`. Pass an ID as `item_id` to `move_page_item`. For example, `{ "item_id": "12:34", "parent_id": null, "index": 0 }` moves the page to the start of the root list. For a folder, its entire subtree moves. Indices count both pages and folders from zero, **after** removing the item being moved. Omit the index to append.
+
 ## AI Agent Skill
 
 Teach your AI coding agent to use OpenPencil tools:
@@ -264,7 +266,12 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `create_vector`         | Create a vector node from a path string                                                         |
 | `create_slice`          | Create an export slice                                                                          |
 | `create_connector`      | Join two layers, or a layer and a point, with a connector that follows them                     |
-| `create_page`           | Create a new page                                                                               |
+| `create_page` | Create a page with optional `folder_id` and `index` |
+| `list_page_tree` | List pages and folders in document order |
+| `create_page_folder` | Create a folder with optional `parent_id`, `index` and ordered `page_ids` |
+| `rename_page_folder` | Rename a folder by `folder_id` |
+| `remove_page_folder` | Remove a folder, keeping its contents in place |
+| `move_page_item` | Move or reorder a page or folder |
 | `render`                | Render JSX to design nodes — create entire component trees in one call                          |
 | `create_instance`       | Create an instance of a component                                                               |
 | `create_slot`           | Make a frame inside a main component a slot                                                     |
