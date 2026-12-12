@@ -76,7 +76,6 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/text-direction/scene.ts',
   '/tests/helpers/canvas/text-selection/scene.ts',
   '/tests/helpers/canvas/text-stroke-sides/scene.ts',
-  '/tests/helpers/canvas/text-truncation/scene.ts',
   '/tests/helpers/canvas/tiled-edits/scene.ts',
   '/tests/helpers/canvas/vector-edit/scene.ts',
   '/tests/helpers/canvas/zoom-tool/scene.ts',

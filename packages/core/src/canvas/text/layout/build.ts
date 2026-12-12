@@ -430,20 +430,11 @@ export function buildParagraph(
   color?: Float32Array,
   options: ParagraphBuildOptions = {}
 ): TextLayout {
+  const layout = createTextLayout(r, node, color, options)
   const heightTruncation =
     node.textTruncation === 'ENDING' &&
     node.height > 0 &&
     (node.maxLines == null || node.maxLines <= 0)
-  // Skia keeps an ellipsized paragraph with no line limit to its first line, which is what
-  // auto-width text shows; a fixed box counts the lines that fit with the text wrapping freely,
-  // then cuts it to that many.
-  const fixedBox = heightTruncation && node.textAutoResize === 'NONE'
-  const layout = createTextLayout(
-    r,
-    fixedBox ? { ...node, textTruncation: 'DISABLED' } : node,
-    color,
-    options
-  )
   let fittingLines: number | undefined
   try {
     layoutForNode(layout, node)

@@ -1,12 +1,6 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { pageScene } from '#tests/helpers/canvas/page-scene'
-import type * as TruncationScenes from '#tests/helpers/canvas/text-truncation/scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-const truncation = pageScene<typeof TruncationScenes>(
-  () => editor.page,
-  '/tests/helpers/canvas/text-truncation/scene.ts'
-)
 
 test('places and truncates lines of mixed sizes as Figma does', async () => {
   await editor.page.evaluate(() => {
@@ -125,14 +119,6 @@ test('places and truncates lines of mixed sizes as Figma does', async () => {
       })
   )
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('text-lines.png')
-})
-
-test('wraps truncated text into every line its fixed box holds, as Figma does', async () => {
-  await truncation.build('createTruncatedLinesScene')
-  expect(await editor.canvas.screenshotCanvasRegion(420, 100)).toMatchSnapshot(
-    'text-truncated-lines.png',
-    { threshold: 0.1 }
-  )
 })
 
 test('steps lines by a fractional line height as Figma does', async () => {
