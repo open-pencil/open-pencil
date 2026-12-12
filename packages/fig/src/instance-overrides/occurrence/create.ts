@@ -1,5 +1,5 @@
 import { shareVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
-import { isEqual, omit, omitBy } from 'es-toolkit'
+import { omit } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -7,7 +7,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { BoundPropertyClaim } from '../bindings/properties'
 import { UNINHERITED_COMPONENT_FIELDS } from '../fields'
 import { ownerAssignedProperties } from '../layers'
-import { readOverrideKey, sameGuid, type InterpreterIndex } from '../source-index'
+import { readOverrideKey, type InterpreterIndex } from '../source-index'
 import { assignedSlotContent, symbolDataOf, type ComponentPropAssignment } from '../types'
 import { componentKeys, type RootResolution } from './root'
 import type { InstanceOccurrence } from './types'
@@ -70,66 +70,6 @@ export function markEffectsWrittenByInstance(occurrence: InstanceOccurrence): vo
   occurrence.scaleSavedInOwnEffectBindings = symbolDataOf(occurrence.properties)?.uniformScaleFactor
 }
 
-/** Fields that place a layer in its parent, which an instance keeps whatever it shows. */
-const PLACEMENT_FIELDS = new Set<string>([
-  'guid',
-  'parentIndex',
-  'type',
-  'phase',
-  'name',
-  'overrideKey',
-  'symbolData',
-  'transform',
-  'size',
-  'horizontalConstraint',
-  'verticalConstraint',
-  'stackPositioning'
-])
-
-function placesLayer(field: string): boolean {
-  return PLACEMENT_FIELDS.has(field) || field.startsWith('stackChild')
-}
-
-/**
- * The fields a swapped instance keeps from its record. A field its record holds as its first
- * component has it is no edit, so the replacement shows its own value there, as in Figma; a value
- * a property binding gives stays, and the fill goes with its style link whatever it is.
- */
-function swappedRecordFields(
-  source: NodeChange,
-  raw: NodeChange,
-  original: NodeChange | undefined,
-  bound: ReadonlySet<string>
-): NodeChange {
-  const kept = omit(source, ['fillPaints', 'styleIdForFill'])
-  if (!original) return kept
-  const unedited = (value: unknown, field: string) =>
-    !placesLayer(field) &&
-    !bound.has(field) &&
-    isEqual(value, Reflect.get(raw, field)) &&
-    isEqual(Reflect.get(raw, field), Reflect.get(original, field))
-  return omitBy(kept, unedited)
-}
-
-/**
- * The fields a record places over the subtree it expanded: all of them, or a swapped instance's
- * own edits and placement (`swappedRecordFields`).
- */
-export function placedRecordFields(
-  sources: Sources,
-  raw: NodeChange,
-  source: NodeChange,
-  { effective }: RootResolution,
-  { base }: Subtree,
-  bindingClaims: readonly BoundPropertyClaim[]
-): NodeChange {
-  const original = raw.symbolData?.symbolID
-  if (!base || !effective || sameGuid(original, effective) || source.type !== 'INSTANCE')
-    return source
-  const bound = new Set<string>(bindingClaims.map((claim) => claim.field))
-  return swappedRecordFields(source, raw, original && sources.get(guidToString(original)), bound)
-}
-
 /** The occurrence a record places: its own fields over the subtree it expanded. */
 export function createOccurrence(
   sources: Sources,
@@ -138,8 +78,7 @@ export function createOccurrence(
   source: NodeChange,
   { effective, replaced, groups }: RootResolution,
   { base, children: expanded }: Subtree,
-  bindingClaims: BoundPropertyClaim[],
-  placed: NodeChange
+  bindingClaims: BoundPropertyClaim[]
 ): InstanceOccurrence {
   const original = raw.symbolData?.symbolID
   const [, sourceComponentOverrideKey] = componentKeys(sources, original)
@@ -154,11 +93,11 @@ export function createOccurrence(
     properties: {
       // The component's look carries over; its identity and its place in its own parent do not.
       ...(base && omit(base.properties, UNINHERITED_COMPONENT_FIELDS)),
-      ...placed,
+      ...source,
       ...(effective && source.symbolData
         ? { symbolData: { ...source.symbolData, symbolID: effective } }
         : {}),
-      ...shareVariableConsumptionMaps(base?.properties ?? {}, placed)
+      ...shareVariableConsumptionMaps(base?.properties ?? {}, source)
     },
     children: expanded
   }

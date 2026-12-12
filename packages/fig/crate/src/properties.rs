@@ -189,7 +189,7 @@ fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
-        && (!only.contains(FieldFilter::SWAPPED_PAINT)
+        && (!only.contains(FieldFilter::REPLACED_COPIES)
             || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
         && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
         && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
@@ -409,7 +409,7 @@ impl<'a> Properties<'a> {
         let Source::Record(record) = layer.source else {
             return Ok(Vec::new());
         };
-        if !layer.only.contains(FieldFilter::SWAPPED_PAINT) {
+        if !layer.only.contains(FieldFilter::REPLACED_COPIES) {
             return Ok(Vec::new());
         }
         let Some(original) = self.index.find(self.index.records[record].component) else {

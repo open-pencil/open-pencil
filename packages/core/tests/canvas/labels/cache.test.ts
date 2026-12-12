@@ -96,6 +96,28 @@ describe('LabelCache', () => {
     expect(after.length).toBe(before.length + 1)
   })
 
+  it('rebuilds for another document with the same page id at the same version', () => {
+    // Two documents opened from one file share their layer ids.
+    const sameIds = () => {
+      let next = 0
+      return () => `1:${next++}`
+    }
+    const first = new SceneGraph(sameIds())
+    const other = new SceneGraph(sameIds())
+    const pageId = first.getPages()[0].id
+    expect(other.getPages()[0].id).toBe(pageId)
+    other.createNode('FRAME', pageId, { name: 'Elsewhere', width: 100, height: 100 })
+    const cache = new LabelCache()
+
+    cache.update(first, pageId, 1)
+    expect(cache.getAllFrames()).toEqual([])
+    cache.update(other, pageId, 1)
+
+    expect(cache.getAllFrames().map(({ nodeId }) => other.getNode(nodeId)?.name)).toEqual([
+      'Elsewhere'
+    ])
+  })
+
   it('invalidates when pageId changes', () => {
     const { g, pageId } = buildGraph()
     const cache = new LabelCache()

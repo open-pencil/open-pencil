@@ -100,9 +100,10 @@ bitflags::bitflags! {
         /// Leaves out a component's identity and how it sits in its parent, which an instance
         /// of it does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
         const INHERITED = 1;
-        /// Leaves out the paint of a component a swap replaced, and the fields the instance's
-        /// record holds as that component has them.
-        const SWAPPED_PAINT = 2;
+        /// Leaves out what a swapped root copied from the component its swap replaced: that
+        /// component's paint and bindings, its size on an axis the replacement binds, and the
+        /// fields the record holds as that component has them.
+        const REPLACED_COPIES = 2;
         /// Only the distances a uniform scale multiplies, which an instance record keeps placed.
         const SCALED = 4;
         /// Only the size the file keeps for an instance.
@@ -648,7 +649,7 @@ impl<'a> Expansion<'a> {
         };
         let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
         let mut own = inherited;
-        own.set(FieldFilter::SWAPPED_PAINT, swapped_root);
+        own.set(FieldFilter::REPLACED_COPIES, swapped_root);
         self.layer(me, me, record, rank, Source::Record(record), own);
         if merge.is_none() && (bound.visible.is_some() || bound.text.is_some()) {
             self.bound.push(bound);
