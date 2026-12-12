@@ -29,6 +29,8 @@ export interface MockAppLocalDataOptions {
   failRename?: boolean
   /** A path whose removal fails, as a folder another process holds open. */
   unremovable?: string
+  /** Awaited before each file's size is read, so a test can hold a measurement mid-walk. */
+  beforeStat?: (path: string) => Promise<void> | void
 }
 
 /**
@@ -41,7 +43,8 @@ export async function mockAppLocalData(
     vanishBeforeStat = [],
     unreadableFolder,
     failRename = false,
-    unremovable
+    unremovable,
+    beforeStat
   }: MockAppLocalDataOptions = {}
 ): Promise<Map<string, MockFile>> {
   let clock = 0
@@ -92,8 +95,9 @@ export async function mockAppLocalData(
         isSymlink: false
       }))
     },
-    stat: (args) => {
+    stat: async (args) => {
       const path = pathOf(args)
+      await beforeStat?.(path)
       if (vanishBeforeStat.includes(path)) stored.delete(path)
       const found = file(path)
       return {

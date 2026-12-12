@@ -9,15 +9,22 @@ export function useCacheSettings() {
   const usage = ref<CacheUsage | null>(null)
   const busy = ref(false)
   const outcome = ref<CacheClearOutcome | null>(null)
-  /** The last measurement failed; with no sizes yet, the section says so and offers another. */
+  /** The last measurement failed, so the sizes shown, if any, may be out of date. */
   const measureFailed = ref(false)
+  // Only the latest measurement lands: one still walking the folder when Clear starts would
+  // otherwise report files Clear has removed since.
+  let measurement = 0
 
   /** Measures the cache again; a failed measurement keeps the sizes shown before it. */
   async function refresh() {
+    const run = ++measurement
     try {
-      usage.value = await cacheUsage()
+      const measured = await cacheUsage()
+      if (run !== measurement) return
+      usage.value = measured
       measureFailed.value = false
     } catch (error) {
+      if (run !== measurement) return
       console.warn('[Cache] Could not measure the cache', error)
       measureFailed.value = true
     }
@@ -30,6 +37,8 @@ export function useCacheSettings() {
     try {
       await clearCache()
       outcome.value = 'cleared'
+      // The sizes from before are gone; until a measurement lands, none are known.
+      usage.value = null
     } catch (error) {
       console.warn('[Cache] Could not clear the cache', error)
       outcome.value = 'failed'

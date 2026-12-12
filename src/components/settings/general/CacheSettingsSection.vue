@@ -43,7 +43,7 @@ onMounted(refresh)
       <AppButton
         size="sm"
         variant="outline"
-        :disabled="busy || empty"
+        :disabled="busy || empty || (usage === null && !measureFailed)"
         data-test-id="settings-cache-clear"
         @click="clear"
       >
@@ -59,7 +59,7 @@ onMounted(refresh)
         <AppSkeleton v-else class="h-3 w-12" />
       </SettingsRow>
     </SettingsGroup>
-    <AppAlert v-if="unmeasured" tone="error" :heading="settings.cacheMeasureFailed">
+    <AppAlert v-if="measureFailed" tone="error" :heading="settings.cacheMeasureFailed">
       <template #actions>
         <AppButton size="sm" variant="outline" :disabled="busy" @click="refresh">
           {{ common.refresh }}
