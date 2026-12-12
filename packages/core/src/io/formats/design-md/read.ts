@@ -21,6 +21,7 @@ import {
   DESIGN_MD_MODE,
   DESIGN_MD_SECTIONS,
   DIMENSION_SCOPES,
+  hasTokenFields,
   MOTION_FIELDS,
   TYPOGRAPHY_FIELDS,
   type DesignSection
@@ -189,10 +190,8 @@ function timingFunction(value: unknown): unknown {
   return bezier ? [bezier.x1, bezier.y1, bezier.x2, bezier.y2] : value
 }
 
-const isTypography = (value: unknown) =>
-  isPlainObject(value) && Object.keys(value).some((key) => TYPOGRAPHY_FIELDS.has(key))
-const isMotion = (value: unknown) =>
-  isPlainObject(value) && Object.keys(value).some((key) => MOTION_FIELDS.has(key))
+const isTypography = (value: unknown) => hasTokenFields(value, TYPOGRAPHY_FIELDS)
+const isMotion = (value: unknown) => hasTokenFields(value, MOTION_FIELDS)
 
 /** The tokens of one DESIGN.md section, written as DTCG tokens at their paths. */
 function sectionTokens(

@@ -82,6 +82,34 @@ describe('reading a DESIGN.md', () => {
     })
   })
 
+  test('a group named after a field holds tokens, not a value', async () => {
+    const markdown = [
+      '---',
+      'name: Groups',
+      'typography:',
+      '  scale:',
+      '    fontSize:',
+      '      body:',
+      '        fontFamily: Inter',
+      '        fontSize: 16px',
+      'motion:',
+      '  base:',
+      '    duration:',
+      '      fast:',
+      '        duration: 150ms',
+      '---',
+      '',
+      '# Groups',
+      ''
+    ].join('\n')
+    const { style, variable } = await imported(markdown)
+    expect(style('typography/scale/fontSize/body')).toMatchObject({
+      fontFamily: 'Inter',
+      fontSize: 16
+    })
+    expect(variable('motion/base/duration/fast/duration').type).toBe('TIMING')
+  })
+
   test('keys with no variable or style are listed, and yaml blocks of the body are read', async () => {
     const { bundle } = await imported(HERITAGE)
     expect(bundle.issues).toEqual([

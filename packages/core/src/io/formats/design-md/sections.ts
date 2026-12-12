@@ -1,3 +1,5 @@
+import { isPlainObject } from 'es-toolkit/predicate'
+
 import type { VariableScope } from '@open-pencil/scene-graph'
 
 /**
@@ -33,3 +35,18 @@ export const TYPOGRAPHY_FIELDS: ReadonlySet<string> = new Set([
 
 /** The fields of a motion token, each a variable of its own. */
 export const MOTION_FIELDS: ReadonlySet<string> = new Set(['duration', 'delay', 'timingFunction'])
+
+/**
+ * Whether `value` is a token of these fields and not a group: an object one of whose fields holds
+ * a value. A group named after a field, such as `fontSize` for text styles named `fontSize/body`,
+ * holds tokens under it, not a value.
+ */
+export function hasTokenFields(
+  value: unknown,
+  fields: ReadonlySet<string>
+): value is Record<string, unknown> {
+  return (
+    isPlainObject(value) &&
+    Object.entries(value).some(([key, entry]) => fields.has(key) && !isPlainObject(entry))
+  )
+}
