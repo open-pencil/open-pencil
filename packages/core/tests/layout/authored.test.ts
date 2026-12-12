@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { connectorRouteEnds, connectorSublayers } from '@open-pencil/scene-graph/connectors'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import { renderJSX } from '#core/design-jsx'
 import { layoutAuthoredNodes, setTextMeasurer } from '#core/layout'
 
 afterEach(() => setTextMeasurer(null))
@@ -123,5 +126,59 @@ describe('laying out authored content', () => {
 
     expect(graph.getNode(first.id)).toMatchObject({ x: 24, y: 24 })
     expect(graph.getNode(second.id)).toMatchObject({ x: 24, y: 90 })
+  })
+
+  test('routes a connector rendered on its own between layers already there', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const [left] = await renderJSX(graph, '<Frame x={0} y={0} w={100} h={60} />', {
+      parentId: page
+    })
+    const [right] = await renderJSX(graph, '<Frame x={400} y={0} w={100} h={60} />', {
+      parentId: page
+    })
+    const [connector] = await renderJSX(
+      graph,
+      `<Connector from={{ id: "${left.id}" }} to={{ id: "${right.id}" }} />`,
+      { parentId: page }
+    )
+
+    expect(connectorRouteEnds(graph, getNodeOrThrow(graph, connector.id))).toEqual({
+      start: { x: 106, y: 30 },
+      end: { x: 393.5, y: 30 }
+    })
+  })
+
+  test('routes an elbow already on the page around a layer rendered in its way', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const [left] = await renderJSX(graph, '<Frame x={0} y={0} w={100} h={60} />', {
+      parentId: page
+    })
+    const [right] = await renderJSX(graph, '<Frame x={400} y={0} w={100} h={60} />', {
+      parentId: page
+    })
+    const [connector] = await renderJSX(
+      graph,
+      `<Connector from={{ id: "${left.id}" }} to={{ id: "${right.id}" }} line="elbowed" />`,
+      { parentId: page }
+    )
+    await renderJSX(graph, '<Rectangle x={200} y={-10} w={60} h={80} />', { parentId: page })
+
+    const node = getNodeOrThrow(graph, connector.id)
+    const points = (connectorSublayers(graph, node)?.line.vectorNetwork?.vertices ?? []).map(
+      (vertex) => ({ x: node.x + vertex.x, y: node.y + vertex.y })
+    )
+    const crossesWall = points.slice(1).some((to, index) => {
+      const from = points[index]
+      return (
+        Math.max(from.x, to.x) > 200 &&
+        Math.min(from.x, to.x) < 260 &&
+        Math.max(from.y, to.y) > -10 &&
+        Math.min(from.y, to.y) < 70
+      )
+    })
+    expect(points.length).toBeGreaterThan(2)
+    expect(crossesWall).toBe(false)
   })
 })
