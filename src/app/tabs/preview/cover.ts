@@ -2,6 +2,7 @@ import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
 
 import { documentThumbnailSubject } from '@open-pencil/core/io/formats/fig'
 import { thumbnailFrame } from '@open-pencil/core/io/formats/raster'
+import { documentThumbnailId } from '@open-pencil/scene-graph/thumbnail'
 
 import type { EditorStore } from '@/app/editor/session'
 import { drawHomeCardCover, loadRecentFileThumbnail } from '@/app/recent-files'
@@ -70,14 +71,20 @@ function setPreview(preview: ShallowRef<TabPreview>, next: TabPreview): void {
 }
 
 /**
- * What the document's cover shows: `pending` while its page is still in the file, not loaded, so
- * nothing here can draw it; `empty` with nothing on it to frame; otherwise `shown`.
+ * What the document's cover shows: `pending` while what it shows is still in the file, not loaded,
+ * so nothing here can draw it; `empty` with nothing on it to frame; otherwise `shown`. A layer
+ * chosen as the thumbnail that is not found may be on a page not loaded yet, so the cover waits
+ * while any page is; once all are, the layer is gone and the cover page stands in.
  */
 function coverState(store: PreviewDocument): 'pending' | 'empty' | 'shown' {
-  const subject = documentThumbnailSubject(store.graph)
+  const { graph } = store
+  const chosen = documentThumbnailId(graph)
+  const pagesPending = () => graph.getPages().some((page) => store.isPagePending(page.id))
+  if (chosen && !graph.getNode(chosen) && pagesPending()) return 'pending'
+  const subject = documentThumbnailSubject(graph)
   if (!subject) return 'empty'
   if (store.isPagePending(subject.pageId)) return 'pending'
-  const frame = thumbnailFrame(store.graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
+  const frame = thumbnailFrame(graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
   return frame ? 'shown' : 'empty'
 }
 
