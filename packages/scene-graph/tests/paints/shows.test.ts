@@ -1,7 +1,13 @@
 import { expect, test } from 'bun:test'
 
 import type { Fill } from '@open-pencil/scene-graph'
-import { isDrawnPaint, isFigmaShaderPaint, paintShows } from '@open-pencil/scene-graph/paints'
+import {
+  isDrawnPaint,
+  isFigmaShaderPaint,
+  isVisibleNonZeroPaint,
+  paintShows
+} from '@open-pencil/scene-graph/paints'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const red = { r: 1, g: 0, b: 0, a: 1 }
 const solid = (patch: Partial<Fill> = {}): Fill => ({
@@ -36,4 +42,17 @@ test('OpenPencil draws a visible paint unless it is a Figma shader', () => {
   expect(isDrawnPaint(solid())).toBe(true)
   expect(isDrawnPaint(solid({ visible: false }))).toBe(false)
   expect(isDrawnPaint(shader)).toBe(false)
+})
+
+test('a paint is visible and nonzero only when shown at an opacity above 0%', () => {
+  expect(isVisibleNonZeroPaint(solid())).toBe(true)
+  expect(isVisibleNonZeroPaint(solid({ opacity: 0.01 }))).toBe(true)
+  expect(isVisibleNonZeroPaint(solid({ color: { ...red, a: 0 } }))).toBe(true)
+  expect(isVisibleNonZeroPaint(solid({ type: 'CUSTOM' }))).toBe(true)
+  expect(isVisibleNonZeroPaint(solid({ visible: false }))).toBe(false)
+  expect(isVisibleNonZeroPaint(asDouble<Fill>({ ...solid(), visible: undefined }))).toBeFalsy()
+  expect(isVisibleNonZeroPaint(solid({ opacity: 0 }))).toBe(false)
+  expect(isVisibleNonZeroPaint(solid({ opacity: -1 }))).toBe(false)
+  expect(isVisibleNonZeroPaint(solid({ opacity: Number.NaN }))).toBe(false)
+  expect(isVisibleNonZeroPaint(asDouble<Fill>({ ...solid(), opacity: undefined }))).toBe(false)
 })

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
+import { isVisibleNonZeroStroke, strokeOverflow } from '@open-pencil/scene-graph/geometry'
 import {
   straightSegment,
   triangleAroundASplitEdge
@@ -127,4 +127,19 @@ describe('strokeOverflow at a junction of regions', () => {
       strokeOverflow([centred], 'NONE', openY, { strokeJoin: 'MITER', strokeMiterLimit: 4 })
     ).toBe(10)
   })
+})
+
+test('a stroke is visible and nonzero only with a weight above 0 too', () => {
+  const stroke = (weight: number, patch: { visible?: boolean; opacity?: number } = {}) => ({
+    visible: true,
+    opacity: 1,
+    weight,
+    ...patch
+  })
+  expect(isVisibleNonZeroStroke(stroke(1))).toBe(true)
+  expect(isVisibleNonZeroStroke(stroke(0))).toBe(false)
+  expect(isVisibleNonZeroStroke(stroke(-1))).toBe(false)
+  expect(isVisibleNonZeroStroke(stroke(Number.NaN))).toBe(false)
+  expect(isVisibleNonZeroStroke(stroke(1, { opacity: 0 }))).toBe(false)
+  expect(isVisibleNonZeroStroke(stroke(1, { visible: false }))).toBe(false)
 })
