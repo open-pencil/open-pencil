@@ -17,7 +17,7 @@ import {
 } from './fields'
 import { refreshBoundPaints, refreshedRunFills } from './paints'
 import { collectionsResolving } from './resolution'
-import { boundSizeChanges, isSizeField } from './size'
+import { boundSizeChanges, boundSizeValue, isSizeField } from './size'
 import {
   createStyleBindingLookup,
   effectiveBoundVariables,
@@ -47,7 +47,13 @@ export {
   withEffectBindingsShifted,
   type PaintBindingList
 } from './fields'
-export { isSizeField, sizeFollowingLockedRatio, type SizeField } from './size'
+export {
+  BOUND_SIZE_TOLERANCE,
+  boundSizeValue,
+  isSizeField,
+  sizeFollowingLockedRatio,
+  type SizeField
+} from './size'
 
 /** New declarations belong to the outermost occurrence, bounded by a component definition. */
 export function variableBindingOwner(graph: SceneGraph, node: SceneNode): SceneNode {
@@ -127,10 +133,9 @@ function resolvedNumbers(
   const updates: Partial<SceneNode> = {}
   for (const [field, variableId] of Object.entries(bindings)) {
     if (!resolvesToNumber(field)) continue
-    if (isSizeField(field) && hasInstanceOverride(graph, node.id, field)) {
-      continue
-    }
-    const value = graph.resolveNumberVariableForNode(node.id, variableId)
+    const value = isSizeField(field)
+      ? boundSizeValue(graph, node, field)
+      : graph.resolveNumberVariableForNode(node.id, variableId)
     if (value === undefined || !Number.isFinite(value)) continue
     const effective = value * bindingScale(node, field, styleBound)
     if (!Number.isFinite(effective)) continue

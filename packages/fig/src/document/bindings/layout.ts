@@ -14,16 +14,16 @@ import {
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
 import {
+  BOUND_SIZE_TOLERANCE,
   isSizeField,
   sizeFollowingLockedRatio,
   type SizeField
 } from '@open-pencil/scene-graph/variables'
 
 const SIZE_FIELD_NAMES: readonly SizeField[] = ['width', 'height']
-const FLOAT32_SIZE_NOISE = 1e-3
 
 function sameSize(before: number, after: number | undefined): boolean {
-  return after === undefined || Math.abs(after - before) < FLOAT32_SIZE_NOISE
+  return after === undefined || Math.abs(after - before) < BOUND_SIZE_TOLERANCE
 }
 
 type BoundSizes = Map<string, Partial<Pick<SceneNode, 'width' | 'height'>>>

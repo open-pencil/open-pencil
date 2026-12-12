@@ -3,7 +3,8 @@ import type { SceneGraph } from '../graph'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
-  sharedResizeSnapshot
+  sharedResizeSnapshot,
+  writeChanged
 } from '../resize'
 import {
   detachOwnedSlotContent,
@@ -32,7 +33,6 @@ import {
   setInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
-import { writeChanged } from './placement'
 import {
   bindingProtection,
   enclosingInstanceOverrideFields,
@@ -56,7 +56,6 @@ export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from
 export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
 export { copySources, findCopy, resolveCopyPath } from './lookup'
-export { writeChanged }
 export {
   INSTANCE_FOLLOWED_FIELDS,
   INSTANCE_OVERRIDE_FIELDS,
