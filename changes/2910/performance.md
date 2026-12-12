@@ -1,0 +1,1 @@
+- Opening a page with progressive blurs or glass stalls less: the editor prepares only the effects the page uses, each once.
