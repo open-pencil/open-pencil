@@ -9,7 +9,6 @@ import {
   serializeLibraryRevision
 } from '@open-pencil/core/library'
 import type {
-  ComponentLibraryManifest,
   ComponentLibraryRevision,
   LibraryCatalog,
   LibrarySummary,
@@ -68,20 +67,21 @@ function listedSummary(summary: StoredLibrarySummary): LibrarySummary {
 
 /**
  * A revision as this browser keeps it. Sources can publish the same revision, whose ID covers only
- * its content, under their own names, descriptions, and dates: `manifests` keeps each source's, the
- * one this browser published as `local`, and `revision` holds the last one written.
+ * its content, under their own names and dates and from their own snapshot of the components, whose
+ * node IDs its assets name: `sources` keeps each source's copy whole, the one this browser published
+ * as `local`, and `revision` holds the last one written.
  */
 interface StoredLibraryRevision {
   libraryId: string
   revisionId: string
   revision: SerializedComponentLibraryRevision
-  manifests?: Record<string, ComponentLibraryManifest>
+  sources?: Record<string, SerializedComponentLibraryRevision>
 }
 
-/** The source of the libraries this browser publishes, as `manifests` names it. */
+/** The source of the libraries this browser publishes, as `sources` names it. */
 const OWN_SOURCE = 'local'
 
-/** Keeps `revision` as read from or published to `source`, beside the manifests other sources gave it. */
+/** Keeps `revision` as read from or published to `source`, beside the copies other sources gave. */
 async function putRevision(
   revisions: IDBPObjectStore<
     LocalLibraryDatabase,
@@ -98,7 +98,7 @@ async function putRevision(
     libraryId,
     revisionId,
     revision,
-    manifests: { ...kept?.manifests, [source]: revision.manifest }
+    sources: { ...kept?.sources, [source]: revision }
   })
 }
 
@@ -159,8 +159,7 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       : undefined
     if (!stored)
       throw new Error(`Library revision not found: ${libraryId}/${revisionId ?? 'latest'}`)
-    const manifest = stored.manifests?.[source] ?? stored.revision.manifest
-    return deserializeLibraryRevision({ ...stored.revision, manifest })
+    return deserializeLibraryRevision(stored.sources?.[source] ?? stored.revision)
   }
 
   /** The libraries last read from `source`, as it listed them, for while it cannot be reached. */

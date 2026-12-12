@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 
+import { materializeLibraryAsset, type ComponentLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -27,6 +28,13 @@ function widened() {
   if (!button) throw new Error('The graph has no button')
   result.updateNode(button.id, { width: 200 })
   return result
+}
+
+/** Inserts every asset of `revision` into a new document, as placing its components does. */
+function materializesEveryAsset(revision: ComponentLibraryRevision) {
+  const consumer = new SceneGraph()
+  for (const asset of revision.manifest.assets)
+    materializeLibraryAsset(consumer, revision, asset.key)
 }
 
 describe('routed library catalog', () => {
@@ -228,7 +236,9 @@ describe('routed library catalog', () => {
     routed.useRemote('storage', new StorageLibraryCatalog(objects))
     objects.fail = true
 
-    expect((await routed.getRevision('shared')).manifest.name).toBe('Kit')
+    const offline = await routed.getRevision('shared')
+    expect(offline.manifest.name).toBe('Kit')
+    materializesEveryAsset(offline)
     expect((await routed.getRevision('shared', stored.manifest.revisionId)).manifest.name).toBe(
       'Kit'
     )
@@ -241,7 +251,9 @@ describe('routed library catalog', () => {
     await routed.publishRevision({ libraryId: 'shared', name: 'Team kit', graph: graph() })
     routed.useLocal()
 
-    expect((await routed.getRevision('shared', own.manifest.revisionId)).manifest.name).toBe('Kit')
+    const read = await routed.getRevision('shared', own.manifest.revisionId)
+    expect(read.manifest.name).toBe('Kit')
+    materializesEveryAsset(read)
   })
 
   test('does not replace corrupted remote revisions with cached data', async () => {
