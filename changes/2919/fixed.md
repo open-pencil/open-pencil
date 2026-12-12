@@ -1,0 +1,1 @@
+- Background blur no longer appears on layers without a visible fill, on the canvas and in SVG exports.
