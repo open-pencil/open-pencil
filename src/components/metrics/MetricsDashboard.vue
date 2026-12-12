@@ -531,6 +531,17 @@ const sharingNote = computed(() => {
                 </div>
               </div>
             </MetricsCard>
+            <!-- Beside Retention, so the row keeps both columns when PostHog fails. -->
+            <MetricsCard v-else heading="Usage">
+              <AppPlaceholder
+                size="compact"
+                :fill="false"
+                label="PostHog did not answer"
+                description="Usage and the retention curve of installs sharing stats come from PostHog; the rest of the page is current. Refresh to ask again."
+              >
+                <template #icon><icon-lucide-cloud-off class="size-4" /></template>
+              </AppPlaceholder>
+            </MetricsCard>
           </div>
           <div v-if="usage" :class="ui.row()">
             <MetricsCard
@@ -555,16 +566,6 @@ const sharingNote = computed(() => {
               <p v-else :class="ui.sectionLabel()">Not opened in this range</p>
             </MetricsCard>
           </div>
-          <MetricsCard v-else heading="Usage">
-            <AppPlaceholder
-              size="compact"
-              :fill="false"
-              label="PostHog did not answer"
-              description="Usage and the retention curve of installs sharing stats come from PostHog; the rest of the page is current. Refresh to ask again."
-            >
-              <template #icon><icon-lucide-cloud-off class="size-4" /></template>
-            </AppPlaceholder>
-          </MetricsCard>
         </section>
 
         <section :class="ui.section()" aria-labelledby="metrics-growth">
