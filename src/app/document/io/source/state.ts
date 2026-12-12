@@ -16,7 +16,8 @@ export function createDocumentSourceState() {
   let savedVersion = 0
   let lastWriteTime = 0
   // When the file was changed as the document last read or wrote it; see `RecoverySource`.
-  let sourceModified: number | null = null
+  // Reactive too, so a tab's preview follows the time a save or reload reads.
+  const sourceModified = shallowRef<number | null>(null)
 
   return {
     getFileHandle: () => fileHandle.value,
@@ -57,9 +58,9 @@ export function createDocumentSourceState() {
     setSavedVersion: (version: number) => {
       savedVersion = version
     },
-    getSourceModified: () => sourceModified,
+    getSourceModified: () => sourceModified.value,
     setSourceModified: (time: number | null) => {
-      sourceModified = time
+      sourceModified.value = time
     },
     getLastWriteTime: () => lastWriteTime,
     setLastWriteTime: (time: number) => {

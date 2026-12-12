@@ -10,8 +10,8 @@ const PREVIEW_REST_MS = 1000
 
 /**
  * Keeps each tab's preview current: the tab in front draws its cover again once it rests after a
- * change, and draws it from its canvas's tiles as it leaves the front, before it gives its
- * renderer back.
+ * change, and as it leaves the front with a change not drawn yet, before it gives its renderer
+ * back.
  */
 export function useTabPreviews(): void {
   const shownDocument = () => (activeTab.value?.kind === 'document' ? activeTab.value.store : null)
@@ -31,7 +31,7 @@ export function useTabPreviews(): void {
   watch(
     shownDocument,
     (_, left) => {
-      if (left) refreshTabPreview(left, { tilesOnly: true })
+      if (left) refreshTabPreview(left)
     },
     { flush: 'sync' }
   )

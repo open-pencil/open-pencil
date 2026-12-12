@@ -151,7 +151,7 @@ function onClose(e: MouseEvent, tabId: string) {
       :class="baseStyles.scroller()"
       :data-overflow-start="overflowStart || undefined"
       :data-overflow-end="overflowEnd || undefined"
-      @scroll.passive="preview.dismiss"
+      @scroll.passive="preview.scrolled"
     >
       <TabsList
         :class="baseStyles.list()"

@@ -4,11 +4,7 @@ import { documentThumbnailSubject } from '@open-pencil/core/io/formats/fig'
 import { thumbnailFrame } from '@open-pencil/core/io/formats/raster'
 
 import type { EditorStore } from '@/app/editor/session'
-import {
-  drawHomeCardCover,
-  homeCardCoverFromTiles,
-  loadRecentFileThumbnail
-} from '@/app/recent-files'
+import { drawHomeCardCover, loadRecentFileThumbnail } from '@/app/recent-files'
 
 /**
  * A tab's preview: its document's cover as a Home card shows it, drawn while the tab is in front,
@@ -22,7 +18,13 @@ interface TabPreview {
 
 type PreviewDocument = Pick<
   EditorStore,
-  'graph' | 'renderer' | 'canvasRenderers' | 'state' | 'getDocumentFilePath' | 'runInScope'
+  | 'graph'
+  | 'renderer'
+  | 'canvasRenderers'
+  | 'state'
+  | 'getDocumentFilePath'
+  | 'runInScope'
+  | 'isPagePending'
 >
 
 const previews = new WeakMap<PreviewDocument, ShallowRef<TabPreview>>()
@@ -57,12 +59,15 @@ function setPreview(preview: ShallowRef<TabPreview>, next: TabPreview): void {
   preview.value = next
 }
 
-/** Whether the document has anything for its cover to frame. */
-function hasCover(store: PreviewDocument): boolean {
+/**
+ * Whether the document has nothing for its cover to frame. A cover page still in the file, not
+ * loaded yet, may hold artwork, so it is not taken for empty.
+ */
+function coverIsEmpty(store: PreviewDocument): boolean {
   const subject = documentThumbnailSubject(store.graph)
-  return (
-    !!subject && !!thumbnailFrame(store.graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
-  )
+  if (!subject) return true
+  if (store.isPagePending(subject.pageId)) return false
+  return !thumbnailFrame(store.graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
 }
 
 /** The picture a tab's preview shows, or null before one is drawn or read. */
@@ -72,26 +77,21 @@ export function tabPreviewURL(store: PreviewDocument): string | null {
 
 /**
  * Draws the tab's preview again if its document changed since, while its canvas is there to draw
- * with. With `tilesOnly`, only from what the canvas already holds, which is quick enough to do as
- * the tab leaves the front.
+ * with: from the canvas's tiles when they hold the cover, and from the scene otherwise.
  */
-export function refreshTabPreview(
-  store: PreviewDocument,
-  { tilesOnly = false }: { tilesOnly?: boolean } = {}
-): void {
+export function refreshTabPreview(store: PreviewDocument): void {
   const renderer = store.renderer
   if (!renderer || renderer.isDestroyed()) return
   const preview = previewOf(store)
   const version = store.state.canvasVersion
   if (!preview || preview.value.version === version) return
   // A document with nothing left to show has no cover, which needs no drawing to know.
-  if (!hasCover(store)) {
+  if (coverIsEmpty(store)) {
     setPreview(preview, { url: null, version })
     return
   }
-  const cover = tilesOnly ? homeCardCoverFromTiles(store) : drawHomeCardCover(store, renderer)
-  if (cover) setPreview(preview, { url: pngURL(cover), version })
-  else if (!tilesOnly) setPreview(preview, { url: null, version })
+  const cover = drawHomeCardCover(store, renderer)
+  setPreview(preview, { url: cover ? pngURL(cover) : null, version })
 }
 
 /**

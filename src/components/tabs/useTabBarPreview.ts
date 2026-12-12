@@ -11,6 +11,8 @@ const TAB_PREVIEW_OPEN_DELAY_MS = 300
  */
 export function useTabBarPreview() {
   const hovered = shallowRef<{ id: string; anchor: HTMLElement } | null>(null)
+  /** Keyboard focus opened the card, which stays while the tabs scroll to the focused one. */
+  let byFocus = false
   const shown = shallowRef(false)
   /** A card has shown since the pointer came onto the tabs, so the next one needs no wait. */
   let warm = false
@@ -36,6 +38,7 @@ export function useTabBarPreview() {
       return
     }
     hovered.value = { id, anchor }
+    byFocus = at
     if (warm || at) {
       shown.value = true
       warm = true
@@ -51,13 +54,20 @@ export function useTabBarPreview() {
     hovered.value = null
     shown.value = false
     warm = false
+    byFocus = false
     pressedId = null
   }
 
-  /** A press on a tab, or the tabs scrolling, hides the card. */
+  /** The tabs scrolled: a card the pointer opened goes, one keyboard focus opened stays. */
+  function scrolled(): void {
+    if (!byFocus) dismiss()
+  }
+
+  /** A press on a tab hides the card. */
   function dismiss(): void {
     stop()
     pressedId = hovered.value?.id ?? null
+    byFocus = false
     hovered.value = null
     shown.value = false
   }
@@ -67,6 +77,7 @@ export function useTabBarPreview() {
     current: computed(() => (shown.value ? hovered.value : null)),
     enter,
     leave,
-    dismiss
+    dismiss,
+    scrolled
   }
 }

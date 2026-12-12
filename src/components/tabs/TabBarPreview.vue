@@ -39,8 +39,6 @@ const { floatingStyles, isPositioned } = useFloating(reference, card, {
 
 const previewURL = computed(() => tabPreviewURL(store))
 const edited = computed(() => {
-  // An edit to the tab in front moves the time, which the store does not report by itself.
-  void store.state.sceneVersion
   const time = dates.relative(store.lastEditedAt())
   return time ? files.value.tabEdited({ time }) : ''
 })
