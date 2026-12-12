@@ -1,9 +1,21 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { computeAllLayouts, setTextMeasurer } from '@open-pencil/core/layout'
 import { SceneGraph, type SceneNode, type TextAutoResize } from '@open-pencil/scene-graph'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
+
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+})
+
+function tracked(editor: Editor): Editor {
+  editors.push(editor)
+  return editor
+}
 
 function setup() {
   const graph = new SceneGraph()
@@ -24,7 +36,7 @@ function setup() {
     layoutGrow: 1,
     layoutAlignSelf: 'STRETCH'
   })
-  const editor = createEditor({ graph })
+  const editor = tracked(createEditor({ graph }))
   computeAllLayouts(graph, graph.getPages()[0].id)
   return { graph, collection, size, card, editor }
 }
@@ -98,7 +110,7 @@ function textIn(
     textAutoResize,
     ...fields
   })
-  return { size, label, editor: createEditor({ graph }) }
+  return { size, label, editor: tracked(createEditor({ graph })) }
 }
 
 function freeText(textAutoResize: TextAutoResize) {
