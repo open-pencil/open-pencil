@@ -9,8 +9,9 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import { ResourceCache } from '#core/cache/resource'
-import { drawLayoutGrids } from '#core/canvas/layout-grids'
+import { drawLayoutGrids, layoutGridOwners } from '#core/canvas/layout-grids'
 import { clipAncestor } from '#core/canvas/renderer/chunks/record'
+import type { PageKey } from '#core/canvas/renderer/page-key'
 import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import { recordPicture, withWorldViewport } from '#core/canvas/renderer/picture'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -123,22 +124,11 @@ function placeGrids(
   return new RBush<PlacedGrid>().load(page ? visit(page, [], [], 1) : [])
 }
 
-// The label pass replaces its owner list on page, scene or position changes. A pan only queries
-// the visible owners. A rotation preview or the motion playhead also changes where layers cover them.
-const stages = new WeakMap<
-  SkiaRenderer,
-  {
-    owners: SceneNode[]
-    preview: RenderOverlays['rotationPreview']
-    motion: SkiaRenderer['chromeMotion']
-    grids: RBush<PlacedGrid>
-    masks: ResourceCache<PlacedGrid, Shader>
-  }
->()
-
-export function releaseGridOverlay(r: SkiaRenderer): void {
-  stages.get(r)?.masks.clear()
-  stages.delete(r)
+interface GridStage {
+  page: PageKey
+  preview: RenderOverlays['rotationPreview']
+  motion: SkiaRenderer['chromeMotion']
+  grids: RBush<PlacedGrid>
 }
 
 /** White where a guide can show. A picture shader lets Skia reuse the foreground's alpha while
@@ -205,64 +195,87 @@ function coverage(
   }
 }
 
-export function drawPageLayoutGrids(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  graph: SceneGraph,
-  overlays: RenderOverlays
-): void {
-  const owners = r.labelCache.gridOwners
-  if (!owners.length) {
-    releaseGridOverlay(r)
-    return
+/**
+ * The page's layout grids, drawn over the scene in the editor and never recorded into its
+ * pictures. They are placed once per change to the page, rotation preview, or motion playhead;
+ * a pan only queries the visible ones. Each grid's coverage mask is recorded when first drawn.
+ */
+export class LayoutGridOverlay {
+  private stage: GridStage | null = null
+  private readonly masks = new ResourceCache<PlacedGrid, Shader>({
+    maxEntries: 64,
+    dispose: (mask) => mask.delete()
+  })
+
+  /** Lets go of the placement and masks, as when what covers the grids draws differently. */
+  release(): void {
+    this.stage = null
+    this.masks.clear()
   }
-  let stage = stages.get(r)
-  if (
-    stage?.owners !== owners ||
-    stage.preview !== overlays.rotationPreview ||
-    stage.motion !== r.chromeMotion
-  ) {
-    releaseGridOverlay(r)
-    stage = {
-      owners,
-      preview: overlays.rotationPreview,
-      motion: r.chromeMotion,
-      grids: placeGrids(r, graph, owners, overlays),
-      masks: new ResourceCache({ maxEntries: 64, dispose: (mask) => mask.delete() })
-    }
-    stages.set(r, stage)
-  }
-  const { x, y, w, h } = r.worldViewport
-  const visible = stage.grids
-    .search({ minX: x, minY: y, maxX: x + w, maxY: y + h })
-    .sort((a, b) => a.order - b.order)
-  if (!visible.length) return
-  const geometry = r.sceneGeometry(graph, overlays.rotationPreview)
-  canvas.save()
-  canvas.translate(r.panX, r.panY)
-  canvas.scale(r.zoom, r.zoom)
-  for (const grid of visible) {
-    const saves = canvas.save()
-    try {
-      for (const clip of grid.clips) clipAncestor(r, canvas, clip, geometry.worldMatrix(clip))
-      clipAncestor(r, canvas, grid.owner, geometry.worldMatrix(grid.owner))
-      if (grid.opacity < 1) {
+
+  draw(r: SkiaRenderer, canvas: Canvas, page: PageKey, overlays: RenderOverlays): void {
+    const { graph } = page
+    const grids = this.placed(r, page, overlays)
+    const { x, y, w, h } = r.worldViewport
+    const visible = grids
+      .search({ minX: x, minY: y, maxX: x + w, maxY: y + h })
+      .sort((a, b) => a.order - b.order)
+    if (!visible.length) return
+    const geometry = r.sceneGeometry(graph, overlays.rotationPreview)
+    canvas.save()
+    canvas.translate(r.panX, r.panY)
+    canvas.scale(r.zoom, r.zoom)
+    for (const grid of visible) {
+      const saves = canvas.save()
+      try {
+        for (const clip of grid.clips) clipAncestor(r, canvas, clip, geometry.worldMatrix(clip))
+        clipAncestor(r, canvas, grid.owner, geometry.worldMatrix(grid.owner))
+        if (grid.opacity < 1) {
+          resetEffectLayerPaint(r)
+          r.effectLayerPaint.setAlphaf(grid.opacity)
+          canvas.saveLayer(r.effectLayerPaint)
+          r.effectLayerPaint.setAlphaf(1)
+        }
+        canvas.concat(geometry.worldMatrix(grid.owner))
+        drawLayoutGrids(r, canvas, grid.owner, this.mask(r, graph, grid, overlays))
+      } finally {
+        canvas.restoreToCount(saves)
         resetEffectLayerPaint(r)
-        r.effectLayerPaint.setAlphaf(grid.opacity)
-        canvas.saveLayer(r.effectLayerPaint)
-        r.effectLayerPaint.setAlphaf(1)
       }
-      let mask = stage.masks.get(grid)
-      if (!mask && (grid.foreground.length || grid.maskedBy.length)) {
-        mask = coverage(r, graph, grid, overlays)
-        stage.masks.set(grid, mask)
-      }
-      canvas.concat(geometry.worldMatrix(grid.owner))
-      drawLayoutGrids(r, canvas, grid.owner, mask)
-    } finally {
-      canvas.restoreToCount(saves)
-      resetEffectLayerPaint(r)
     }
+    canvas.restore()
   }
-  canvas.restore()
+
+  private placed(r: SkiaRenderer, page: PageKey, overlays: RenderOverlays): RBush<PlacedGrid> {
+    const stage = this.stage
+    if (
+      stage?.page === page &&
+      stage.preview === overlays.rotationPreview &&
+      stage.motion === r.chromeMotion
+    ) {
+      return stage.grids
+    }
+    this.release()
+    const owners = layoutGridOwners(page.graph, page.pageId)
+    const grids = owners.length
+      ? placeGrids(r, page.graph, owners, overlays)
+      : new RBush<PlacedGrid>()
+    this.stage = { page, preview: overlays.rotationPreview, motion: r.chromeMotion, grids }
+    return grids
+  }
+
+  private mask(
+    r: SkiaRenderer,
+    graph: SceneGraph,
+    grid: PlacedGrid,
+    overlays: RenderOverlays
+  ): Shader | undefined {
+    if (!grid.foreground.length && !grid.maskedBy.length) return undefined
+    let mask = this.masks.get(grid)
+    if (!mask) {
+      mask = coverage(r, graph, grid, overlays)
+      this.masks.set(grid, mask)
+    }
+    return mask
+  }
 }

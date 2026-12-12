@@ -1,6 +1,6 @@
 import type { Canvas, Shader } from '@open-pencil/canvaskit'
 import { readEffectiveFigmaRawField } from '@open-pencil/fig'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   hasLayoutGridAlignment,
   layoutGridAlignment,
@@ -118,6 +118,22 @@ export function hasVisibleLayoutGrid(node: SceneNode): boolean {
     GRID_CONTAINER_TYPES.has(node.type) &&
     rawLayoutGrids(node).some((grid) => gridGeometry(grid) !== null)
   )
+}
+
+/** The visible layers of a page that show a layout grid. */
+export function layoutGridOwners(graph: SceneGraph, pageId: string | null): SceneNode[] {
+  const owners: SceneNode[] = []
+  const visit = (parent: SceneNode) => {
+    for (const id of parent.childIds) {
+      const child = graph.getNode(id)
+      if (!child?.visible) continue
+      if (hasVisibleLayoutGrid(child)) owners.push(child)
+      if (child.childIds.length > 0) visit(child)
+    }
+  }
+  const page = graph.getNode(pageId ?? graph.rootId)
+  if (page) visit(page)
+  return owners
 }
 
 export function drawLayoutGrids(

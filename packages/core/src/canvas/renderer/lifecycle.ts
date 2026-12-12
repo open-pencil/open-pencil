@@ -1,5 +1,4 @@
 import { releaseMeshCache } from '#core/canvas/mesh/fill'
-import { releaseGridOverlay } from '#core/canvas/overlays/layout-grids'
 import { disposeNodeEditPaints } from '#core/canvas/overlays/node-edit'
 import { clearPatternTiles } from '#core/canvas/patterns/tiles'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -45,7 +44,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   releaseDocumentSurface(r)
   disposePathCaches(r)
   r.renderedBounds.dispose()
-  releaseGridOverlay(r)
+  r.layoutGrids.release()
   r.fillPaint.delete()
   releaseCompiledShaders(r.shaders)
   r.strokePaint.delete()

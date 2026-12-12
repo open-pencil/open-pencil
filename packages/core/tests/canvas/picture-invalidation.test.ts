@@ -28,7 +28,8 @@ test('full picture invalidation resets tiled font-dependent resources', () => {
     wholeScene: { pictures: slotsHolding(scenePicture), page: null, fontGeneration: 1 },
     nodePictures: new Map([['node', slotsHolding(nodePicture)]]),
     tiledScene: { invalidateStructure: mock() },
-    renderedBounds: { clear: mock() }
+    renderedBounds: { clear: mock() },
+    layoutGrids: { release: mock() }
   })
 
   invalidateAllPictures(renderer)
@@ -38,6 +39,7 @@ test('full picture invalidation resets tiled font-dependent resources', () => {
   expect(scenePicture.delete).toHaveBeenCalledTimes(1)
   expect(nodePicture.delete).toHaveBeenCalledTimes(1)
   expect(renderer.renderedBounds.clear).toHaveBeenCalledTimes(1)
+  expect(renderer.layoutGrids.release).toHaveBeenCalledTimes(1)
 })
 
 test('node picture invalidation removes the changed node picture and keeps its parent', () => {
@@ -52,7 +54,8 @@ test('node picture invalidation removes the changed node picture and keeps its p
       ['parent', slotsHolding(parentPicture)],
       ['child', slotsHolding(childPicture)]
     ]),
-    renderedBounds: { forget: mock() }
+    renderedBounds: { forget: mock() },
+    layoutGrids: { release: mock() }
   })
 
   invalidateNodePicture(renderer, 'child')
@@ -64,6 +67,8 @@ test('node picture invalidation removes the changed node picture and keeps its p
   expect(childPicture.delete).toHaveBeenCalledTimes(1)
   expect([...renderer.nodePictures.keys()]).toEqual(['parent'])
   expect(renderer.renderedBounds.forget).toHaveBeenCalledWith('child')
+  // What the node draws may cover a layout grid.
+  expect(renderer.layoutGrids.release).toHaveBeenCalledTimes(1)
 
   invalidateNodePicture(renderer, 'child', ['width', 'height', 'x'])
   expect(textPreparationCache.deleteNode).toHaveBeenLastCalledWith('child', {

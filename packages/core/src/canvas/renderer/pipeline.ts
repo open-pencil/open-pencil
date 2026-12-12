@@ -4,7 +4,6 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
-import { drawPageLayoutGrids } from '#core/canvas/overlays/layout-grids'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -339,7 +338,7 @@ function drawAboveScene(
   r.labelCache.update(graph, page.pageId, page.sceneVersion, page.positionPreviewVersion)
   r.statusLabels = []
   if (!overlays.playing) {
-    if (overlays.showGuides !== false) drawPageLayoutGrids(r, canvas, graph, overlays)
+    if (overlays.showGuides !== false) r.layoutGrids.draw(r, canvas, page, overlays)
     drawLabelPass(r, canvas, graph, selectedIds, overlays)
   }
   canvas.restore()
