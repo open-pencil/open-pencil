@@ -30,6 +30,8 @@ export function createDocumentChanges(editor: Editor) {
   /** Counts layout's changes to layers, which are no edits. */
   const layoutRevision = ref(0)
   const savedRevision = ref(0)
+  /** When an edit, an undo, or a collaborator last changed the document here; null before one. */
+  const editedAt = ref<number | null>(null)
   /** The revision of the last change to the history, which accounts for the changes before it. */
   let historyRevision = 0
   /** The last edit or batch that ended without a step, undoing what it changed. */
@@ -68,6 +70,7 @@ export function createDocumentChanges(editor: Editor) {
     }
     revision.value++
     contentRevision = revision.value
+    editedAt.value = Date.now()
     const at = contentRevision
     if (editor.graph.isWritingOutsideEdits && !editor.undo.isReplaying) {
       outsideRevision = at
@@ -92,6 +95,7 @@ export function createDocumentChanges(editor: Editor) {
   const historyChanged = () => {
     revision.value++
     historyRevision = revision.value
+    editedAt.value = Date.now()
   }
   // An edit still open, such as an agent's call while the user cancels a drag, has changes no
   // step accounts for yet; its own step, or its own discard, settles them. A discard settles only
@@ -128,6 +132,7 @@ export function createDocumentChanges(editor: Editor) {
     hasUnsavedChanges: () => dirty.value,
     revision: () => revision.value,
     layoutRevision: () => layoutRevision.value,
+    editedAt: () => editedAt.value,
     capture,
     markSaved: (version = capture()) => {
       const captured = capturedHistory.get(version)

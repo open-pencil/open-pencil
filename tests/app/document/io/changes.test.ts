@@ -34,6 +34,25 @@ test('repainting and selection do not dirty a document; content mutations do', (
   }
 })
 
+test('edits and undo note when the document was last edited', () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    editor.requestRender()
+    editor.clearSelection()
+    expect(changes.editedAt()).toBeNull()
+    const before = Date.now()
+    editor.createShape('RECTANGLE', 0, 0, 100, 100)
+    const edited = changes.editedAt()
+    expect(edited).toBeGreaterThanOrEqual(before)
+    editor.undo.undo()
+    expect(changes.editedAt()).toBeGreaterThanOrEqual(edited ?? Infinity)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
 test('saving an earlier revision cannot clear edits made while exporting or picking a file', () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)

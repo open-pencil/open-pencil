@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { autoUpdate, offset, shift, useFloating } from '@floating-ui/vue'
+import { tv } from 'tailwind-variants'
+import { computed, shallowRef, watch } from 'vue'
+
+import { useMessages } from '@open-pencil/vue/i18n'
+
+import type { EditorStore } from '@/app/editor/session'
+import { useDateFormat } from '@/app/i18n/date'
+import { loadTabPreview, tabPreviewURL } from '@/app/tabs/preview/cover'
+import tabPreviewTheme from '@/theme/tabs/preview'
+
+const TAB_PREVIEW_OFFSET = 4
+const TAB_PREVIEW_VIEWPORT_PADDING = 8
+
+const { anchor, store } = defineProps<{
+  /** The tab the card hangs from. */
+  anchor: HTMLElement
+  store: EditorStore
+}>()
+
+const styles = tv(tabPreviewTheme)()
+const files = useMessages('files')
+const dates = useDateFormat()
+
+const card = shallowRef<HTMLElement>()
+const reference = computed(() => anchor)
+const { floatingStyles } = useFloating(reference, card, {
+  placement: 'bottom-start',
+  strategy: 'fixed',
+  middleware: [offset(TAB_PREVIEW_OFFSET), shift({ padding: TAB_PREVIEW_VIEWPORT_PADDING })],
+  whileElementsMounted: autoUpdate
+})
+
+const previewURL = computed(() => tabPreviewURL(store))
+const edited = computed(() => {
+  // An edit to the tab in front moves the time, which the store does not report by itself.
+  void store.state.sceneVersion
+  const time = dates.relative(store.lastEditedAt())
+  return time ? files.value.tabEdited({ time }) : ''
+})
+
+watch(
+  () => store,
+  (shown) => void loadTabPreview(shown),
+  { immediate: true }
+)
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      ref="card"
+      data-test-id="tabbar-preview"
+      aria-hidden="true"
+      :class="styles.root()"
+      :style="floatingStyles"
+    >
+      <span :class="styles.preview()">
+        <img v-if="previewURL" :src="previewURL" alt="" :class="styles.image()" />
+        <icon-lucide-file-image v-else :class="styles.fallback()" />
+      </span>
+      <span :class="styles.body()">
+        <span data-slot="name" :class="styles.name()">{{ store.state.documentName }}</span>
+        <span v-if="edited" data-slot="metadata" :class="styles.metadata()">{{ edited }}</span>
+      </span>
+    </div>
+  </Teleport>
+</template>
