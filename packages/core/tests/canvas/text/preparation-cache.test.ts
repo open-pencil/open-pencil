@@ -103,6 +103,9 @@ describe('text preparation cache', () => {
         )
       }
     }
+    // The first paragraph of a family loaded from several files, as an earlier test may leave Inter,
+    // registers those files with CanvasKit, which starts a new font generation: build it uncounted.
+    buildParagraph({ ...renderer, ck: f.ck }, nodes[0]).delete()
     try {
       draw()
       expect(builds).toBe(12)
