@@ -557,3 +557,25 @@ test('a size-only record after a saved position keeps the child where Figma save
   })
   expect(label).toMatchObject({ y: 10, width: 24, height: 10 })
 })
+
+test.each([
+  ['wider', 'STRETCH', 'MIN', WIDER, { height: 30 }, { x: 10, width: 60, height: 30 }],
+  ['wider', 'MAX', 'MIN', WIDER, { height: 30 }, { x: 90, width: 60, height: 30 }],
+  ['wider', 'CENTER', 'MIN', WIDER, { height: 30 }, { x: 50, width: 60, height: 30 }],
+  ['taller', 'MIN', 'MAX', TALLER, { width: 60 }, { y: 80, width: 60, height: 30 }],
+  ['taller', 'MIN', 'CENTER', TALLER, { width: 60 }, { y: 45, width: 60, height: 30 }],
+  ['taller', 'MAX', 'STRETCH', TALLER, { height: 30 }, { x: -10, y: 10, width: 60, height: 30 }]
+] satisfies [
+  string,
+  Constraint,
+  Constraint,
+  LockedChildCase['parent'],
+  LockedChildCase['childBinding'],
+  object
+][])(
+  'a locked child bound to a new size is placed at its followed size when its bound parent grows %s (%s/%s)',
+  (_growth, horizontal, vertical, parent, childBinding, box) => {
+    const child = childOfBoundParent({ parent, constraints: [horizontal, vertical], childBinding })
+    expect(child).toMatchObject(box)
+  }
+)

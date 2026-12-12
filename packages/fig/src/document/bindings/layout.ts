@@ -70,9 +70,9 @@ function keptSizes(
     const bound = graph.getNode(id)?.boundVariables ?? {}
     const resolved = sizeBindings.resolved.get(id)
     const leftToConstraints = sizeBindings.leftToConstraints.get(id)
-    const keptFields = savedSizes.has(id)
-      ? SIZE_FIELD_NAMES
-      : SIZE_FIELD_NAMES.filter((field) => field in bound && !leftToConstraints?.has(field))
+    const pinned = (field: SizeField) =>
+      resolved?.[field] !== undefined || (field in bound && !leftToConstraints?.has(field))
+    const keptFields = savedSizes.has(id) ? SIZE_FIELD_NAMES : SIZE_FIELD_NAMES.filter(pinned)
     const size = Object.fromEntries(
       keptFields.map((field) => [field, resolved?.[field] ?? original[field]])
     )
