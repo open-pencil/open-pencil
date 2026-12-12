@@ -9,6 +9,11 @@ const CORNERS = [
   'bottomRightRadius'
 ] as const
 
+/** One corner's radius, which a layer draws on its own once its corners are apart. */
+export function isCornerRadiusField(field: string): field is (typeof CORNERS)[number] {
+  return (CORNERS as readonly string[]).includes(field)
+}
+
 /**
  * The changes that draw a layer's radius corner by corner, as Figma keeps it once corners can
  * differ: each corner not bound on its own takes the radius the layer shows, and a binding of the

@@ -59,6 +59,35 @@ describe('bind_variable on a size', () => {
   })
 })
 
+describe('bind_variable on a corner or a stroke side', () => {
+  test('draws the corners apart, the others keeping the radius', async () => {
+    const { graph, figma, rect, variable } = await setup()
+    rect.cornerRadius = 4
+    const field = 'topLeftRadius'
+    await bindVariable.execute(figma, { node_id: rect.id, field, variable_id: variable.id })
+    expect(graph.getNode(rect.id)).toMatchObject({
+      independentCorners: true,
+      topLeftRadius: 8,
+      topRightRadius: 4,
+      bottomLeftRadius: 4
+    })
+  })
+
+  test('draws the stroke sides apart, the others keeping the weight', async () => {
+    const { graph, figma, rect, variable } = await setup()
+    rect.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+    rect.strokeWeight = 2
+    const field = 'borderTopWeight'
+    await bindVariable.execute(figma, { node_id: rect.id, field, variable_id: variable.id })
+    expect(graph.getNode(rect.id)).toMatchObject({
+      independentStrokeWeights: true,
+      borderTopWeight: 8,
+      borderRightWeight: 2,
+      borderLeftWeight: 2
+    })
+  })
+})
+
 describe('list_variables', () => {
   test('a query keeps the variables whose names contain it, in any case', async () => {
     const { figma } = await setup()

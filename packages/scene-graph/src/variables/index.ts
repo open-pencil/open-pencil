@@ -9,6 +9,11 @@ import { bindingOverrideField, setInstanceOverride } from '../instances/override
 import { layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
 import { siblingOrderKeys } from '../order-keys'
 import {
+  independentStrokeWeightChanges,
+  isStrokeSideWeightField,
+  uniformStrokeWeightChanges
+} from '../strokes'
+import {
   TEXT_BINDABLE_FIELDS,
   type Effect,
   type SceneNode,
@@ -24,6 +29,7 @@ import {
   variableBindingOwner,
   assignVariableBindingUnits
 } from './bindings'
+import { independentCornerChanges, isCornerRadiusField } from './corners'
 import {
   BOOLEAN_BINDING_FIELDS,
   effectBindableProperties,
@@ -431,23 +437,39 @@ export function bindVariable(
 }
 
 /**
- * Figma fixes the side a variable sizes when a person or script binds it, and leaves it fixed
- * after unbinding. Bindings a document already holds keep their hug or fill.
+ * What Figma changes on a layer when a person or script binds one of its fields, kept after
+ * unbinding: a bound width or height becomes fixed, a bound corner draws the corners apart, a bound
+ * stroke side draws the sides apart, and a bound stroke weight gives every side that weight.
+ * Bindings a document already holds keep their hug, fill and drawing.
  */
-export function fixSideBoundToVariable(graph: SceneGraph, nodeId: string, field: string): void {
+export function adjustLayerForNewBinding(graph: SceneGraph, nodeId: string, field: string): void {
   const node = graph.nodes.get(nodeId)
-  if (!node || !isSizeField(field)) {
+  if (!node) {
     return
   }
-  const sizing = {
-    ...omit(layoutSizingUpdates(graph, node, SIZE_AXIS[field], 'FIXED'), ['textAutoResize']),
-    ...textSizingFixedBy(node, field)
-  }
-  if (isEmptyObject(sizing)) {
+  const changes = layerChangesForBinding(graph, node, field)
+  if (isEmptyObject(changes)) {
     return
   }
-  graph.updateNode(node.id, sizing)
-  recordInstanceOverride(graph, node.id, Object.keys(sizing))
+  graph.updateNode(node.id, changes)
+  recordInstanceOverride(graph, node.id, Object.keys(changes))
+}
+
+function layerChangesForBinding(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string
+): Partial<SceneNode> {
+  if (isSizeField(field)) {
+    return {
+      ...omit(layoutSizingUpdates(graph, node, SIZE_AXIS[field], 'FIXED'), ['textAutoResize']),
+      ...textSizingFixedBy(node, field)
+    }
+  }
+  if (isCornerRadiusField(field)) return independentCornerChanges(node)
+  if (isStrokeSideWeightField(field)) return independentStrokeWeightChanges(node)
+  if (field === 'strokeWeight') return uniformStrokeWeightChanges(node)
+  return {}
 }
 
 function textSizingFixedBy(

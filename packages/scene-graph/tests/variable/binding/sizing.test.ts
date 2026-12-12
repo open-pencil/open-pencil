@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
-import { fixSideBoundToVariable } from '@open-pencil/scene-graph/variables'
+import { adjustLayerForNewBinding } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 function sizeVariable() {
@@ -24,7 +24,7 @@ function sizeVariable() {
 
 function bindAsAuthored(graph: SceneGraph, nodeId: string, field: string, variableId: string) {
   graph.bindVariable(nodeId, field, variableId)
-  fixSideBoundToVariable(graph, nodeId, field)
+  adjustLayerForNewBinding(graph, nodeId, field)
 }
 
 function sizings(graph: SceneGraph, node: SceneNode) {
