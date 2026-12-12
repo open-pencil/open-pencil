@@ -1,17 +1,22 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ref } from 'vue'
+import { ref, shallowReactive } from 'vue'
 
-import { createEditor } from '@open-pencil/core'
+import { createDefaultEditorState, createEditor } from '@open-pencil/core'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { createGuideInput, selectedTopLevelGuideFrameId } from '#vue/canvas/guides/input'
 import type { DragState } from '#vue/shared/input/types'
 function setup() {
-  const editor = createEditor()
+  // Reactive as the app's, so the input follows the guides being hidden.
+  const graph = new SceneGraph()
+  const state = shallowReactive(createDefaultEditorState(graph.getPages()[0].id))
+  const editor = createEditor({ graph, state })
   Object.assign(editor.state, { showRulers: true })
   let drag: DragState | null = null
+  const cursors: Array<string | null> = []
   const input = createGuideInput({
     canvasRef: ref({ clientWidth: 500, clientHeight: 500 } as HTMLCanvasElement),
     editor,
@@ -27,9 +32,11 @@ function setup() {
       drag = null
       return true
     },
-    setCursor: () => undefined
+    setCursor: (cursor) => {
+      cursors.push(cursor)
+    }
   })
-  return { editor, input, getDrag: () => drag }
+  return { editor, input, getDrag: () => drag, cursors }
 }
 
 describe('guide canvas input', () => {
@@ -138,6 +145,13 @@ describe('guide canvas input', () => {
     expect(input.tryStartFromRuler(80, 5, 80, 5)).toBe(false)
     expect(input.deleteSelected(asDouble<KeyboardEvent>({ code: 'Delete' }))).toBe(false)
     expect(editor.graph.getNode(page)?.guides).toEqual([{ id, axis: 'x', position: 64 }])
+  })
+
+  test('hiding guides clears the cursor a ruler hover offers', () => {
+    const { editor, input, cursors } = setup()
+    expect(input.updateHover(100, 5)).toBe('ns-resize')
+    editor.state.showGuides = false
+    expect(cursors).toEqual([null])
   })
 
   test('ruler hover takes precedence over an intersecting existing guide', () => {

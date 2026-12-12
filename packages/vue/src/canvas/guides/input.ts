@@ -31,12 +31,16 @@ export function createGuideInput({
   cancelGuideDrag,
   setCursor
 }: GuideInputOptions) {
+  /** The pointer is over a ruler strip, whose cursor offers a new guide. */
+  let overRuler = false
+
   // Cancel on hide, not on release: showing guides again mid-drag must not commit the move.
   watch(
     () => editor.state.showGuides,
     (shown) => {
       if (shown !== false) return
-      if (cancelGuideDrag() || editor.state.guides.hovered) setCursor(null)
+      if (cancelGuideDrag() || editor.state.guides.hovered || overRuler) setCursor(null)
+      overRuler = false
       clearHoverAndPreview()
       if (editor.state.guides.selected) editor.setSelectedGuide(null)
     },
@@ -97,6 +101,7 @@ export function createGuideInput({
 
   function updateHover(sx: number, sy: number): string | null {
     const axis = rulerAxis(sx, sy)
+    overRuler = axis !== null
     if (axis) {
       editor.setHoveredGuide(null)
       return cursor(axis)
