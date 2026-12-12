@@ -13,7 +13,7 @@ import {
 import { makeLineSegmentPath } from '#core/canvas/strokes/line'
 import { dashPath } from '#core/canvas/strokes/outlined-dashes'
 import { sideStrokeRingPath } from '#core/canvas/strokes/sides'
-import { isOpenVectorNetwork } from '#core/vector/connectivity'
+import { isOpenVector } from '#core/vector/connectivity'
 
 import { appendVerb, forEachVerb } from './verbs'
 
@@ -31,8 +31,7 @@ export function fillGeometryPaths(r: SkiaRenderer, graph: SceneGraph, node: Scen
     return result ? [result] : []
   }
   if (node.type === 'VECTOR') {
-    const network = node.vectorNetwork
-    if (network && isOpenVectorNetwork(network)) return []
+    if (isOpenVector(node)) return []
     const regions = r.getVectorPaths(node)
     if (regions && regions.length > 0) return regions.map((region) => region.copy())
   }
@@ -83,9 +82,8 @@ export function strokeBand(
   node: SceneNode,
   stroke: Stroke
 ): Path | null {
-  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
   const pattern = normalizeDashPattern(stroke.dashPattern)
-  const centred = stroke.align === 'CENTER' || (network !== null && isOpenVectorNetwork(network))
+  const centred = stroke.align === 'CENTER' || isOpenVector(node)
   const scale = centred ? 1 : 2
   const source = strokeSource(r, graph, node)
   if (!source) return null

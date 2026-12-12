@@ -1,10 +1,9 @@
 import { omit, uniq } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
-import { drawsStroke, transformedRectBounds } from '@open-pencil/scene-graph/geometry'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
-import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import {
   animatedLayer,
   hasMotion,
@@ -17,13 +16,14 @@ import {
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { subtreeVisualBounds } from '#core/canvas/renderer/visual-bounds'
 import type { ExportWarning } from '#core/io/types'
 
 import { animateDescription } from './animate'
 import {
   clipMasks,
   contentParts,
-  imageAssetOf,
+  imageAssets,
   type ContentContext,
   type ContentPart,
   type ContentPlan,
@@ -34,12 +34,12 @@ import type {
   LottieAnimation,
   LottieAsset,
   LottieEffect,
-  LottieImageAsset,
   LottieLayer,
   LottieMask,
   LottiePoint,
   LottieTransform
 } from './model'
+import { isImageFill } from './paints'
 import { identityTransform, layerMatrix, layerTurn, lottieTransformOf } from './transform'
 
 /** The frame rate an export writes unless asked for another. */
@@ -64,8 +64,8 @@ interface ExportContext extends ContentContext {
   /** How far a precomposition reaches past its layers' boxes, for motion that leaves them. */
   reach: number
   assets: LottieAsset[]
-  warnings: ExportWarning[]
   nextAssetId(prefix: string): string
+  warnEffect(node: SceneNode, effect: Effect, reason: string): void
 }
 
 /** A layer at a moment: where it is drawn, the masks it clips its children by, and what it draws. */
@@ -89,7 +89,9 @@ const CORNER_ADDRESSES = new Set([
  * round: a box whose corners animate alike, without smoothing, is written as one.
  */
 function outlineKind(node: SceneNode): OutlineKind {
-  const animatesCorners = layerTracks(node).some(([address]) => CORNER_ADDRESSES.has(address))
+  const corners = layerTracks(node)
+    .map(([address]) => address)
+    .filter((address) => CORNER_ADDRESSES.has(address))
   const box = ['RECTANGLE', 'FRAME', 'COMPONENT', 'INSTANCE'].includes(node.type)
   const uniform =
     !node.independentCorners ||
@@ -99,10 +101,8 @@ function outlineKind(node: SceneNode): OutlineKind {
       node.bottomLeftRadius,
       node.bottomRightRadius
     ]).size === 1
-  const perCorner = layerTracks(node).some(
-    ([address]) => CORNER_ADDRESSES.has(address) && address !== 'cornerRadius'
-  )
-  return animatesCorners && box && uniform && !perCorner && node.cornerSmoothing === 0
+  const perCorner = corners.some((address) => address !== 'cornerRadius')
+  return corners.length > 0 && box && uniform && !perCorner && node.cornerSmoothing === 0
     ? 'rect'
     : 'paths'
 }
@@ -124,34 +124,8 @@ function drawnChildren(graph: SceneGraph, node: SceneNode): SceneNode[] {
   })
 }
 
-/** The box a layer and everything under it covers at rest, in its own coordinates. */
-function subtreeBounds(graph: SceneGraph, node: SceneNode, matrix: Mat3 = Matrix.identity()) {
-  let { minX, minY, maxX, maxY } = transformedRectBounds(matrix, {
-    x: 0,
-    y: 0,
-    width: node.width,
-    height: node.height
-  })
-  for (const child of drawnChildren(graph, node)) {
-    const bounds = subtreeBounds(graph, child, Matrix.multiply(matrix, getNodeLocalMatrix(child)))
-    minX = Math.min(minX, bounds.minX)
-    minY = Math.min(minY, bounds.minY)
-    maxX = Math.max(maxX, bounds.maxX)
-    maxY = Math.max(maxY, bounds.maxY)
-  }
-  return { minX, minY, maxX, maxY }
-}
-
 function warnUnsupported(ctx: ExportContext, node: SceneNode): void {
-  for (const { effect, reason } of lottieEffects(node).left) {
-    ctx.warnings.push({
-      code: 'unsupported-effect',
-      effect: effect.type,
-      nodeId: node.id,
-      nodeName: node.name,
-      message: `${effect.type} ${reason}.`
-    })
-  }
+  for (const { effect, reason } of lottieEffects(node).left) ctx.warnEffect(node, effect, reason)
   if (node.blendMode !== 'NORMAL' && node.blendMode !== 'PASS_THROUGH')
     ctx.warn(node, 'blend mode', `The ${node.blendMode} blend mode is drawn as normal.`)
   if (node.motionPresets.some((preset) => preset.kind === 'text_stagger'))
@@ -265,14 +239,13 @@ function nodeLayers(
   const children = drawnChildren(ctx.graph, node)
   const clips = clipsChildren(node) && children.length > 0
   // An image is a layer of its own beside the shapes, so a layer with one needs a composition.
-  const drawsImage = node.fills.some(
-    (fill) => fill.visible && (fill.type === 'IMAGE' || fill.type === 'VIDEO')
-  )
+  const drawsImage = node.fills.some((fill) => fill.visible && isImageFill(fill))
   const asPrecomp = children.length > 0 || drawsImage
   let offset: LottiePoint = [0, 0]
   let precomp: LayerPlan['precomp'] = null
   if (asPrecomp) {
-    const bounds = subtreeBounds(ctx.graph, node)
+    // What the layer and its children draw at rest, strokes and shadows included.
+    const bounds = subtreeVisualBounds(ctx.graph, node, Matrix.identity())
     offset = [ctx.reach - bounds.minX, ctx.reach - bounds.minY]
     precomp = {
       w: bounds.maxX - bounds.minX + 2 * ctx.reach,
@@ -334,9 +307,16 @@ export function renderNodeToLottie(
   const { duration } = motionTimeline(source)
   const warnings: ExportWarning[] = []
   const warned = new Set<string>()
+  // A layer warns once of each thing left out, however many moments draw it.
+  const report = (warning: ExportWarning) => {
+    const key = `${warning.nodeId}|${warning.message}`
+    if (warned.has(key)) return
+    warned.add(key)
+    warnings.push(warning)
+  }
   const assets: LottieAsset[] = []
-  const images = new Map<string, LottieImageAsset | null>()
   let counter = 0
+  const nextAssetId = (prefix: string) => `${prefix}_${counter++}`
   const ctx: ExportContext = {
     r,
     graph,
@@ -344,28 +324,24 @@ export function renderNodeToLottie(
     duration,
     reach: Math.max(source.width, source.height),
     assets,
-    warnings,
-    nextAssetId: (prefix) => `${prefix}_${counter++}`,
-    imageAsset(hash) {
-      if (images.has(hash)) return images.get(hash) ?? null
-      const bytes = graph.images.get(hash)
-      const asset = bytes ? imageAssetOf(`image_${counter++}`, bytes) : null
-      images.set(hash, asset)
-      if (asset) assets.push(asset)
-      return asset
-    },
-    warn(node, feature, message) {
-      const key = `${node.id}|${feature}`
-      if (warned.has(key)) return
-      warned.add(key)
-      warnings.push({
+    nextAssetId,
+    imageAsset: imageAssets(graph, assets, () => nextAssetId('image')),
+    warn: (node, feature, message) =>
+      report({
         code: 'unsupported-feature',
         feature,
         nodeId: node.id,
         nodeName: node.name,
         message
+      }),
+    warnEffect: (node, effect, reason) =>
+      report({
+        code: 'unsupported-effect',
+        effect: effect.type,
+        nodeId: node.id,
+        nodeName: node.name,
+        message: `${effect.type} ${reason}.`
       })
-    }
   }
   // The exported layer is the animation's frame: at its origin, unturned and unreflected.
   const root: SceneNode = {

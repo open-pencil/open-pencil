@@ -1,3 +1,5 @@
+import { clamp } from 'es-toolkit'
+
 import type { Path } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeCornerRadii } from '@open-pencil/scene-graph/corners'
@@ -9,15 +11,16 @@ import {
   imageSize
 } from '@open-pencil/scene-graph/images'
 import Matrix from '@open-pencil/scene-graph/matrix'
-import type { PathTrim } from '@open-pencil/scene-graph/motion'
+import { trimsStrokes, type PathTrim } from '@open-pencil/scene-graph/motion'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { baseShapePath } from '#core/canvas/boolean'
 import { fillGeometryPaths, strokeBand, strokeSource } from '#core/canvas/paths/saved-geometry'
-import { isOpenVectorNetwork } from '#core/vector/connectivity'
+import { isOpenVector } from '#core/vector/connectivity'
 
 import { pathToLottie } from './bezier'
 import type {
+  LottieAsset,
   LottieBezier,
   LottieFillRule,
   LottieImageAsset,
@@ -28,6 +31,7 @@ import type {
 } from './model'
 import {
   identityShapeTransform,
+  isImageFill,
   lottieDrawsCap,
   lottieFill,
   lottiePaintKind,
@@ -115,25 +119,22 @@ function strokeOutline(ctx: ContentContext, node: SceneNode, plan: ContentPlan):
 }
 
 /** Whether a layer is a line or an open path, which strokes centre on whatever their alignment. */
-function isOpenPath(node: SceneNode): boolean {
-  if (node.type === 'LINE') return true
-  return (
-    node.type === 'VECTOR' && node.vectorNetwork !== null && isOpenVectorNetwork(node.vectorNetwork)
-  )
-}
+const isOpenPath = (node: SceneNode) => node.type === 'LINE' || isOpenVector(node)
 
-/** Only lines and paths draw a trim, as the canvas does. */
-function drawsTrim(node: SceneNode, trim: PathTrim | undefined): trim is PathTrim {
-  return trim !== undefined && (node.type === 'VECTOR' || node.type === 'LINE')
-}
+/**
+ * Only lines and paths draw a trim, as the canvas does. A trim that keeps the whole path stays a
+ * trim here, which draws it whole, so a layer's shapes keep one structure over its timeline.
+ */
+const drawsTrim = (node: SceneNode, trim: PathTrim | undefined): trim is PathTrim =>
+  trim !== undefined && trimsStrokes(node)
 
 /**
  * A trim as Lottie draws it: from 0 for its length, turned to start where Figma's does, so a
  * start past the end wraps round as Figma's does.
  */
 function trimShape(trim: PathTrim): LottieShape {
-  const start = Math.min(1, Math.max(0, trim.start))
-  const end = Math.min(1, Math.max(0, trim.end))
+  const start = clamp(trim.start, 0, 1)
+  const end = clamp(trim.end, 0, 1)
   const length = start <= end ? end - start : 1 - start + end
   return {
     ty: 'tm',
@@ -245,7 +246,7 @@ export function contentParts(
   const outlineOf = () => (outline ??= fillOutline(ctx, node, plan))
   for (const fill of node.fills.toReversed()) {
     if (!fill.visible) continue
-    if (fill.type === 'IMAGE' || fill.type === 'VIDEO') {
+    if (isImageFill(fill)) {
       const image = imagePart(ctx, node, fill, structuredClone(outlineOf().shapes), plan)
       if (!image) continue
       flush()
@@ -285,8 +286,28 @@ export function clipMasks(ctx: ContentContext, node: SceneNode, offset: LottiePo
 }
 
 /** An image asset for a picture in the document, with its size and bytes as a data URL. */
-export function imageAssetOf(id: string, bytes: Uint8Array): LottieImageAsset | null {
+function imageAssetOf(id: string, bytes: Uint8Array): LottieImageAsset | null {
   const size = imageSize(bytes)
   if (!size) return null
   return { id, w: size.width, h: size.height, u: '', p: imageDataURL(bytes), e: 1 }
+}
+
+/**
+ * The asset each of the document's images becomes, made the first time it is drawn and added to
+ * `assets`, or null for an image the document lacks or cannot size.
+ */
+export function imageAssets(
+  graph: SceneGraph,
+  assets: LottieAsset[],
+  nextId: () => string
+): ContentContext['imageAsset'] {
+  const made = new Map<string, LottieImageAsset | null>()
+  return (hash) => {
+    if (made.has(hash)) return made.get(hash) ?? null
+    const bytes = graph.images.get(hash)
+    const asset = bytes ? imageAssetOf(nextId(), bytes) : null
+    made.set(hash, asset)
+    if (asset) assets.push(asset)
+    return asset
+  }
 }

@@ -1,12 +1,14 @@
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
-import { gradientPoint } from '@open-pencil/scene-graph/gradient'
+import { gradientPoint, isGradientFill } from '@open-pencil/scene-graph/gradient'
 
 import { normalizeDashPattern } from '#core/canvas/strokes/draw'
 
 import type {
   LottieDash,
   LottieFillRule,
+  LottieGradient,
   LottieGradientStops,
+  LottieProperty,
   LottieLineCap,
   LottieLineJoin,
   LottiePoint,
@@ -23,16 +25,16 @@ export function identityShapeTransform(): LottieShapeTransform {
 /** The paint kinds the exporter draws as a Lottie fill or stroke. */
 export type DrawnPaintKind = 'solid' | 'gradient'
 
-/** How a paint is drawn in Lottie: a colour or a gradient, or not at all. */
+/** How a paint is drawn in Lottie: a colour or a gradient, or not at all; an angular gradient has none. */
 export function lottiePaintKind(paint: Fill): DrawnPaintKind | null {
   if (paint.type === 'SOLID') return 'solid'
-  if (
-    paint.type === 'GRADIENT_LINEAR' ||
-    paint.type === 'GRADIENT_RADIAL' ||
-    paint.type === 'GRADIENT_DIAMOND'
-  )
-    return 'gradient'
+  if (isGradientFill(paint.type) && paint.type !== 'GRADIENT_ANGULAR') return 'gradient'
   return null
+}
+
+/** Whether a fill draws a picture: an image, or a video's poster frame. */
+export function isImageFill(fill: Fill): boolean {
+  return fill.type === 'IMAGE' || fill.type === 'VIDEO'
 }
 
 function gradientStops(paint: Fill): LottieGradientStops {
@@ -61,6 +63,29 @@ function gradientGeometry(paint: Fill, node: SceneNode, offset: LottiePoint) {
   }
 }
 
+/** What a fill and a stroke of `paint` share: a colour and its opacity, or a gradient. */
+type LottiePaint =
+  | { kind: 'solid'; c: LottieProperty<number[]>; o: LottieProperty<number> }
+  | { kind: 'gradient'; gradient: LottieGradient }
+
+function lottiePaint(paint: Fill, node: SceneNode, offset: LottiePoint): LottiePaint | null {
+  const kind = lottiePaintKind(paint)
+  if (kind === 'solid') {
+    const { r, g, b, a } = paint.color
+    return { kind, c: { a: 0, k: [r, g, b] }, o: { a: 0, k: paint.opacity * a * 100 } }
+  }
+  if (kind === 'gradient')
+    return {
+      kind,
+      gradient: {
+        o: { a: 0, k: paint.opacity * 100 },
+        ...gradientGeometry(paint, node, offset),
+        g: gradientStops(paint)
+      }
+    }
+  return null
+}
+
 /** A paint filling the paths before it in its group. */
 export function lottieFill(
   paint: Fill,
@@ -68,25 +93,10 @@ export function lottieFill(
   rule: LottieFillRule,
   offset: LottiePoint
 ): LottieShape | null {
-  const kind = lottiePaintKind(paint)
-  if (kind === 'solid') {
-    const { r, g, b, a } = paint.color
-    return {
-      ty: 'fl',
-      c: { a: 0, k: [r, g, b] },
-      o: { a: 0, k: paint.opacity * a * 100 },
-      r: rule
-    }
-  }
-  if (kind === 'gradient')
-    return {
-      ty: 'gf',
-      o: { a: 0, k: paint.opacity * 100 },
-      r: rule,
-      ...gradientGeometry(paint, node, offset),
-      g: gradientStops(paint)
-    }
-  return null
+  const drawn = lottiePaint(paint, node, offset)
+  if (!drawn) return null
+  if (drawn.kind === 'solid') return { ty: 'fl', c: drawn.c, o: drawn.o, r: rule }
+  return { ty: 'gf', ...drawn.gradient, r: rule }
 }
 
 const LINE_CAPS: Readonly<Partial<Record<string, LottieLineCap>>> = {
@@ -121,30 +131,16 @@ export function lottieStroke(
   node: SceneNode,
   offset: LottiePoint
 ): LottieShape | null {
+  const drawn = lottiePaint(paint, node, offset)
+  if (!drawn) return null
+  const d = dashes(paint)
   const style = {
     w: { a: 0 as const, k: paint.weight },
     lc: LINE_CAPS[paint.cap ?? node.strokeCap] ?? 1,
     lj: LINE_JOINS[paint.join ?? node.strokeJoin] ?? 1,
     ml: node.strokeMiterLimit,
-    ...(dashes(paint) && { d: dashes(paint) })
+    ...(d && { d })
   }
-  const kind = lottiePaintKind(paint)
-  if (kind === 'solid') {
-    const { r, g, b, a } = paint.color
-    return {
-      ty: 'st',
-      c: { a: 0, k: [r, g, b] },
-      o: { a: 0, k: paint.opacity * a * 100 },
-      ...style
-    }
-  }
-  if (kind === 'gradient')
-    return {
-      ty: 'gs',
-      o: { a: 0, k: paint.opacity * 100 },
-      ...gradientGeometry(paint, node, offset),
-      g: gradientStops(paint),
-      ...style
-    }
-  return null
+  if (drawn.kind === 'solid') return { ty: 'st', c: drawn.c, o: drawn.o, ...style }
+  return { ty: 'gs', ...drawn.gradient, ...style }
 }

@@ -97,7 +97,7 @@ export interface LottieGradientStops {
   k: LottieProperty<number[]>
 }
 
-interface LottieGradient {
+export interface LottieGradient {
   o: LottieProperty<number>
   /** Linear (1) or radial (2). */
   t: 1 | 2

@@ -12,11 +12,14 @@ const near = (a: LottiePoint, b: LottiePoint) =>
   Math.abs(a[0] - b[0]) < SAME_POINT && Math.abs(a[1] - b[1]) < SAME_POINT
 
 /**
- * A sink writing each contour as a Lottie contour into `out`: its vertices, and the control
- * points of the curves either side of each as tangents relative to it. A contour that closes on
- * its start keeps that vertex once.
+ * A sink writing each contour as a Lottie contour into `out`, moved by `offset`: its vertices,
+ * and the control points of the curves either side of each as tangents relative to it. A contour
+ * that closes on its start keeps that vertex once.
  */
-export function lottieBezierSink(out: LottieBezier[]): PathSink & { end(): void } {
+export function lottieBezierSink(
+  out: LottieBezier[],
+  [dx, dy]: LottiePoint = [0, 0]
+): PathSink & { end(): void } {
   let current: LottieBezier | null = null
   const finish = () => {
     if (current && current.v.length > 0) out.push(current)
@@ -27,20 +30,20 @@ export function lottieBezierSink(out: LottieBezier[]): PathSink & { end(): void 
     end: finish,
     moveTo(x, y) {
       finish()
-      current = { c: false, v: [[x, y]], i: [[0, 0]], o: [[0, 0]] }
+      current = { c: false, v: [[x + dx, y + dy]], i: [[0, 0]], o: [[0, 0]] }
     },
     lineTo(x, y) {
       // Every contour a path traces starts with a move.
       if (!current) return
-      current.v.push([x, y])
+      current.v.push([x + dx, y + dy])
       current.i.push([0, 0])
       current.o.push([0, 0])
     },
     cubicTo(x1, y1, x2, y2, x, y) {
       if (!current) return
       const from = current.v[last(current)]
-      current.o[last(current)] = [x1 - from[0], y1 - from[1]]
-      current.v.push([x, y])
+      current.o[last(current)] = [x1 + dx - from[0], y1 + dy - from[1]]
+      current.v.push([x + dx, y + dy])
       current.i.push([x2 - x, y2 - y])
       current.o.push([0, 0])
     },
@@ -67,15 +70,8 @@ export function pathToLottie(
   offset: LottiePoint = [0, 0]
 ): LottieBezier[] {
   const out: LottieBezier[] = []
-  const sink = lottieBezierSink(out)
-  const [dx, dy] = offset
-  tracePath(ck, path, {
-    moveTo: (x, y) => sink.moveTo(x + dx, y + dy),
-    lineTo: (x, y) => sink.lineTo(x + dx, y + dy),
-    cubicTo: (x1, y1, x2, y2, x, y) =>
-      sink.cubicTo(x1 + dx, y1 + dy, x2 + dx, y2 + dy, x + dx, y + dy),
-    close: () => sink.close()
-  })
+  const sink = lottieBezierSink(out, offset)
+  tracePath(ck, path, sink)
   // An open contour ends with the path.
   sink.end()
   return out
