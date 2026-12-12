@@ -512,7 +512,12 @@ function fitPlannedGroup(plan: ResizePlan, groupId: string) {
   const children = group.childIds.flatMap((id) => reader.getNode(id) ?? [])
   const fit = groupFitChanges(reader, group, children, {
     booleanBounds: (boolean) =>
-      movedBooleanBox(boolean, operandPlacements(plan, boolean), (id) => startOf(plan, id))
+      movedBooleanBox(
+        boolean,
+        operandPlacements(plan, boolean),
+        (id) => startOf(plan, id),
+        (id) => plannedOf(plan, id)
+      )
   })
   for (const [id, changes] of fit ?? []) mergeChanges(plan, id, changes)
 }

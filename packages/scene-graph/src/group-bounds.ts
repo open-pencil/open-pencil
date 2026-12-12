@@ -293,10 +293,30 @@ function keptShape({ start, placed }: OperandPlacement): boolean {
   )
 }
 
+function keptPlace(placement: OperandPlacement): boolean {
+  const { start, placed } = placement
+  return unchanged(placed.x, start.x) && unchanged(placed.y, start.y) && keptShape(placement)
+}
+
+function layersKeptTheirPlaces(
+  holder: SceneNode,
+  startOf: LayerReader,
+  placedOf: LayerReader
+): boolean {
+  return holder.childIds.every((id) => {
+    const start = startOf(id)
+    const placed = placedOf(id)
+    if (!start || !placed) {
+      return true
+    }
+    return keptPlace({ start, placed }) && layersKeptTheirPlaces(start, startOf, placedOf)
+  })
+}
+
 /** Files save boxes with float rounding, a few thousandths of a pixel off their operands. */
 const SAVED_BOX_SLACK = 0.01
 
-export type StartLayerReader = (id: string) => SceneNode | undefined
+export type LayerReader = (id: string) => SceneNode | undefined
 
 function strokeReach(shape: SceneNode): number {
   return strokeOverflow(shape.strokes, shape.strokeCap, shape.vectorNetwork, shape)
@@ -310,7 +330,7 @@ function widestStrokeReach(layer: SceneNode): number {
  * The boxes a layer draws into, in the boolean's space: a layer holding others draws them, wherever
  * they reach, and a leaf its box grown by its stroke before it turns with the layer.
  */
-function drawnBoxes(layer: SceneNode, toBoolean: Mat3, startOf: StartLayerReader): Rect[] {
+function drawnBoxes(layer: SceneNode, toBoolean: Mat3, startOf: LayerReader): Rect[] {
   const matrix = Matrix.multiply(toBoolean, getNodeLocalMatrix(layer))
   const layers = layer.childIds.flatMap((id) => startOf(id) ?? []).filter((child) => child.visible)
   if (layers.length > 0) {
@@ -333,7 +353,7 @@ function drawnBoxes(layer: SceneNode, toBoolean: Mat3, startOf: StartLayerReader
 function boxFitsOperands(
   boolean: Rect,
   operands: readonly SceneNode[],
-  startOf: StartLayerReader
+  startOf: LayerReader
 ): boolean {
   const union = computeBounds(
     operands.flatMap((operand) => drawnBoxes(operand, Matrix.identity(), startOf))
@@ -348,17 +368,20 @@ function boxFitsOperands(
 
 /**
  * A boolean's box moved with its operands when every one it shows moved by the same offset and
- * kept its shape, since its result moved with them; null otherwise, to fit the operands. A box
- * that does not fit its operands at the start is stale, and moving it would keep it so.
+ * kept its shape, its layers keeping their places inside it, since its result moved with them;
+ * null otherwise, to fit the operands. A box that does not fit its operands at the start is stale,
+ * and moving it would keep it so.
  */
 export function movedBooleanBox(
   boolean: Rect,
   operands: readonly OperandPlacement[],
-  startOf: StartLayerReader
+  startOf: LayerReader,
+  placedOf: LayerReader
 ): Rect | null {
   const shown = operands.filter(({ start }) => start.visible)
   if (
     !shown.every(keptShape) ||
+    !shown.every(({ start }) => layersKeptTheirPlaces(start, startOf, placedOf)) ||
     !boxFitsOperands(
       boolean,
       shown.map(({ start }) => start),
