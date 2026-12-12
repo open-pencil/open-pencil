@@ -6,19 +6,16 @@ import type { toolCallSchema } from './schema'
 
 export type ToolCall = v.InferOutput<typeof toolCallSchema>
 
-/** One field of a call's input, as text. */
-export interface ToolCallField {
-  name: string
-  value: string
-}
-
 /** What the person is asked about, shown as itself rather than as the call's input. */
 export type ToolCallSubject =
   | { kind: 'command'; command: string }
   | { kind: 'files'; action: 'change' | 'delete' | 'read'; paths: string[] }
   | { kind: 'page'; url: string }
   | { kind: 'plan'; plan: string }
-  | { kind: 'tool'; fields: ToolCallField[] }
+  | { kind: 'tool'; fields: { name: string; value: string }[] }
+
+/** One field of a call's input, as text. */
+export type ToolCallField = Extract<ToolCallSubject, { kind: 'tool' }>['fields'][number]
 
 export interface ToolCallSummary {
   subject: ToolCallSubject
