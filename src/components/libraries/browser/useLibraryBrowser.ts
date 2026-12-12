@@ -57,9 +57,9 @@ export interface LibraryPlayground {
   root: SceneNode
 }
 
-function sourceIdOf(preview: ComponentPreview, previewId: string): string | null {
-  for (const [sourceId, copyId] of preview.copies) if (copyId === previewId) return sourceId
-  return null
+/** The source layer a preview node stands for: the preview keeps its source's IDs. */
+function sourceIdOf(source: SceneGraph, previewId: string): string | null {
+  return source.getNode(previewId) ? previewId : null
 }
 
 export function useLibraryBrowser(editor: EditorStore, service: LibraryService) {
@@ -167,10 +167,10 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
   function applyInstanceValues(next: LibraryPlayground, instanceId: string) {
     for (const definition of editor.getInstanceComponentPropertyDefinitions(instanceId)) {
       if (definition.type === 'SLOT') continue
-      let value = editor.getInstanceComponentPropertyValue(instanceId, definition)
-      if (definition.type === 'INSTANCE_SWAP') value = next.preview.copies.get(value) ?? ''
-      if (value)
-        next.editor.setInstanceComponentProperty(next.preview.instanceId, definition.id, value)
+      const value = editor.getInstanceComponentPropertyValue(instanceId, definition)
+      // A swap choice the preview lacks is left at its default; a cleared text stays cleared.
+      if (definition.type === 'INSTANCE_SWAP' && !next.preview.graph.getNode(value)) continue
+      next.editor.setInstanceComponentProperty(next.preview.instanceId, definition.id, value)
     }
   }
 
@@ -323,7 +323,8 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     const variantId = instance.value?.componentId
     if (!variantId) return null
     const loaded = source.value
-    if (!loaded?.revision || !loaded.libraryId) return sourceIdOf(current.preview, variantId)
+    if (!loaded?.revision || !loaded.libraryId)
+      return sourceIdOf(loaded?.graph ?? editor.graph, variantId)
     const asset = loaded.revision.manifest.assets.find((item) => item.sourceId === current.root.id)
     if (!asset) return null
     const materialized = await service.materialize(
@@ -344,9 +345,9 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
    * A swap choice in the document: the file's own component, or the library's copy of it, which
    * is copied in from the library first when the document has none yet.
    */
-  async function documentSwap(current: LibraryPlayground, previewId: string) {
-    const sourceId = sourceIdOf(current.preview, previewId)
+  async function documentSwap(previewId: string) {
     const loaded = source.value
+    const sourceId = loaded ? sourceIdOf(loaded.graph, previewId) : null
     if (!sourceId || !loaded) return null
     if (!loaded.revision || !loaded.libraryId) return sourceId
     const node = loaded.graph.getNode(sourceId)
@@ -380,7 +381,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     try {
       const componentId = await documentComponent(current)
       if (!componentId) return
-      const values = await changedValues(current, (id) => documentSwap(current, id))
+      const values = await changedValues(current, documentSwap)
       const { parentId, x, y } = instancePlacement(editor, componentId)
       editor.undo.runBatch(`Insert ${current.root.name}`, () => {
         const id = editor.createInstanceFromComponent(componentId, x, y, parentId)

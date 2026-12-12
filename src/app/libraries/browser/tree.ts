@@ -130,7 +130,10 @@ export function variantMatrix(graph: SceneGraph, set: SceneNode): VariantMatrix 
   })
   const cells = new Map<string, SceneNode>()
   for (const variant of variants) {
-    const cell = JSON.stringify([...rowKey(variant), variant.componentPropertyValues[columnName]])
+    const column = variant.componentPropertyValues[columnName]
+    // A variant without a value the columns list has no cell; the set is listed plainly instead.
+    if (!columns.includes(column)) return null
+    const cell = JSON.stringify([...rowKey(variant), column])
     // Two variants with the same values cannot share a cell; the set is listed plainly instead.
     if (cells.has(cell)) return null
     cells.set(cell, variant)

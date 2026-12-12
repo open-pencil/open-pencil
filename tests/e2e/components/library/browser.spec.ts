@@ -3,6 +3,7 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   createButtonSet,
   enabledLibraryStates,
+  layerExists,
   placeInstance,
   selectedInstance
 } from '#tests/helpers/libraries/browser'
@@ -31,9 +32,10 @@ test('explore component starts from the instance and inserts what was tried', as
   expect(inserted?.componentId).toBe(ids.secondaryId)
   expect(inserted?.texts).toEqual(['Shuffle'])
 
-  // One undo takes the whole insert back.
+  // One undo takes the whole insert back: the instance itself, not only its text.
+  expect(inserted?.id).toBeTruthy()
   await page.keyboard.press('ControlOrMeta+KeyZ')
-  await expect.poll(() => selectedInstance(page)).not.toMatchObject({ texts: ['Shuffle'] })
+  await expect.poll(() => layerExists(page, inserted?.id ?? '')).toBe(false)
 
   // The View menu opens it too, on this file's components.
   await page.getByRole('menuitem', { name: 'View' }).click()

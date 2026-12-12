@@ -57,6 +57,7 @@ export async function selectedInstance(page: Page) {
     const component = node?.componentId ? store.graph.getNode(node.componentId) : undefined
     return node
       ? {
+          id: node.id,
           type: node.type,
           componentId: node.componentId,
           componentName: component?.name ?? null,
@@ -95,4 +96,13 @@ export function documentLayerCount(page: Page) {
     if (!store) throw new Error('OpenPencil store not initialized')
     return store.graph.nodes.size
   })
+}
+
+/** Whether the document holds a layer with `id`. */
+export function layerExists(page: Page, id: string) {
+  return page.evaluate((nodeId) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return !!store.graph.getNode(nodeId)
+  }, id)
 }

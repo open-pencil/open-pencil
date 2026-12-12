@@ -61,11 +61,10 @@ describe('component preview', () => {
     expect(names(preview.graph)).toEqual(['Icon', 'Size=Large', 'Size=Small', 'Star'])
     const instance = preview.graph.getNode(preview.instanceId)
     expect(instance?.type).toBe('INSTANCE')
-    expect(preview.graph.getNode(instance?.componentId ?? '')?.name).toBe('Size=Small')
+    expect(instance?.componentId).toBe(variants[0].id)
     expect(instance?.parentId).toBe(preview.pageId)
-    expect(preview.copies.get(variants[1].id)).toBe(
-      [...preview.graph.nodes.values()].find((node) => node.name === 'Size=Large')?.id
-    )
+    // The preview keeps its source's IDs, so a value read there names the same layer.
+    expect(preview.graph.getNode(variants[1].id)?.name).toBe('Size=Large')
   })
 
   test('switches variants on the preview without changing the source', () => {

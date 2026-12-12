@@ -1,9 +1,12 @@
+import { compact, uniq } from 'es-toolkit/array'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
-import { copyImages } from '@open-pencil/scene-graph/images'
-import { layerDependencies } from '@open-pencil/scene-graph/transfer'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { extractPageContext, findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 
 import { isLibraryComponentAsset } from './asset-keys'
 import { libraryDependencyRoots } from './materialize'
@@ -134,49 +137,26 @@ export function createLibraryUpdatePreview(
 }
 
 export interface ComponentPreview {
+  /** The source's page context of the component, under the source's own IDs. */
   graph: SceneGraph
   pageId: string
   instanceId: string
-  /** The preview's copy of each source node it holds, by the source node's ID. */
-  copies: ReadonlyMap<string, string>
 }
 
-function preferredComponents(source: SceneGraph, roots: SceneNode[]): SceneNode[] {
-  const keys = new Set(
-    roots.flatMap((root) =>
-      [root, ...source.getChildren(root.id)].flatMap((node) =>
-        node.componentPropertyDefinitions.flatMap((definition) => definition.preferredValues ?? [])
-      )
-    )
+/** The components the swap properties of `root` and its variants prefer, by node ID or key. */
+function preferredComponents(source: SceneGraph, root: SceneNode): SceneNode[] {
+  const values = [root, ...source.getChildren(root.id)].flatMap((node) =>
+    node.componentPropertyDefinitions.flatMap((definition) => definition.preferredValues ?? [])
   )
-  if (keys.size === 0) return []
-  return [...source.nodes.values()].filter(
-    (node) =>
-      node.type === 'COMPONENT' &&
-      (keys.has(node.componentKey ?? '') || keys.has(node.sourceLibraryKey ?? ''))
-  )
-}
-
-/** Gives `graph` the images and variables the copied layers of `source` use, under the same IDs. */
-function copyPreviewResources(source: SceneGraph, graph: SceneGraph, sourceIds: Iterable<string>) {
-  const layers = [...sourceIds].flatMap((id) => source.getNode(id) ?? [])
-  const dependencies = layerDependencies(source, layers)
-  copyImages(source.images, graph.images, dependencies.images)
-  for (const id of dependencies.collections) {
-    const collection = source.variableCollections.get(id)
-    if (collection) graph.addCollection(structuredClone(collection))
-  }
-  for (const id of dependencies.variables) {
-    const variable = source.variables.get(id)
-    if (variable) graph.addVariable(structuredClone(variable))
-  }
+  return compact(uniq(values).map((value) => resolveComponentPropertyValue(source, value)))
 }
 
 /**
- * A scratch graph holding a component's set, everything its layers use, the components its swap
- * properties prefer, and any `include`d components, such as an instance's current swap choices,
- * with one instance of it at the origin. Property changes on that instance try the component out
- * without touching `source`.
+ * The page context of a component's set, with every variant, everything its layers use, the
+ * components its swap properties prefer, and any `include`d components, such as an instance's
+ * current swap choices, plus one instance of it. Nodes keep their source IDs, so a value read in
+ * the preview names the same layer in `source`; property changes on the instance try the
+ * component out without touching `source`.
  */
 export function createComponentPreview(
   source: SceneGraph,
@@ -187,31 +167,25 @@ export function createComponentPreview(
   if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
   const parent = component.parentId ? source.getNode(component.parentId) : undefined
   const root = parent?.type === 'COMPONENT_SET' ? parent : component
-  const roots = consumerDependencyRoots(source, root)
+  const pageId = findPageId(source, root.id) ?? source.rootId
   const extras = [
-    ...preferredComponents(source, roots),
-    ...[...include].flatMap((id) => {
-      const node = source.getNode(id)
-      return node?.type === 'COMPONENT' ? [node] : []
-    })
+    ...preferredComponents(source, root).map((node) => node.id),
+    ...[...include].filter((id) => source.getNode(id)?.type === 'COMPONENT')
   ]
-  for (const extra of extras)
-    for (const dependency of consumerDependencyRoots(source, extra)) roots.push(dependency)
-
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const mapped = copyPreviewDefinitions(source, graph, roots, page.id)
-  copyPreviewResources(source, graph, mapped.keys())
-  const previewComponentId = mapped.get(component.id)
-  if (!previewComponentId) throw new Error('Preview definition could not be copied')
-  const instance = graph.createInstance(previewComponentId, page.id, { x: 0, y: 0 })
+  // The source's own variables and images serve it: trying properties out never changes them.
+  const graph = extractPageContext(source, pageId, uniq([root.id, ...extras]), {
+    componentSets: true,
+    shareTables: true
+  })
+  const instance = graph.createInstance(component.id, pageId, { x: 0, y: 0 })
   if (!instance) throw new Error('Preview instance could not be created')
-  return { graph, pageId: page.id, instanceId: instance.id, copies: mapped }
+  return { graph, pageId, instanceId: instance.id }
 }
 
 /**
  * Shows another variant of its set on the preview's instance, in one step, so a variant whose
- * values differ in several properties is reached even where no variant lies between them.
+ * values differ in several properties is reached even where no variant lies between them, and
+ * lays the instance out again.
  */
 export function showPreviewVariant(preview: ComponentPreview, variantId: string): boolean {
   const { graph, instanceId } = preview
@@ -223,5 +197,6 @@ export function showPreviewVariant(preview: ComponentPreview, variantId: string)
   if (current.id === variant.id) return false
   graph.swapInstanceComponent(instanceId, variant.id)
   reapplyInstanceComponentProperties({ graph }, instanceId)
+  computeAllLayouts(graph, instanceId)
   return true
 }

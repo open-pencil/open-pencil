@@ -61,6 +61,8 @@ const root = computed(() => playground.value?.root ?? null)
 const hasProperties = computed(() => {
   const current = playground.value
   if (!current) return false
+  // A variant switch can bring other properties; the private editor's version marks it.
+  void current.editor.state.sceneVersion
   return current.editor
     .getInstanceComponentPropertyDefinitions(current.preview.instanceId)
     .some((definition) => definition.type !== 'SLOT')
