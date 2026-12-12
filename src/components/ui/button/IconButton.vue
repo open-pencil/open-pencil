@@ -35,7 +35,11 @@ const {
 }>()
 
 const button = useTemplateRef<HTMLButtonElement>('button')
-defineExpose({ focus: (options?: FocusOptions) => button.value?.focus(options) })
+defineExpose({
+  focus: (options?: FocusOptions) => button.value?.focus(options),
+  /** The button itself, for focus checks; the component's root is its tooltip's fragment. */
+  element: button
+})
 
 defineOptions({ inheritAttrs: false })
 
