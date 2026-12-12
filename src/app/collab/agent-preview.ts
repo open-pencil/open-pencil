@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import type { CollabRoomConnection } from '@open-pencil/collab'
 
 import { createCanvasJSXPreview } from '@/app/ai/preview/canvas'
+import { PREVIEW_TOOLS, type PreviewTool } from '@/app/ai/preview/input'
 import type { EditorStore } from '@/app/editor/active-store'
 import { onAgentPreview, type AgentPreviewEvent } from '@/app/presence/preview-stream'
 
@@ -13,7 +14,14 @@ export const MAX_PREVIEW_DELTA_LENGTH = 16_384
 
 const idSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_ID_LENGTH))
 const agentPreviewEventSchema = v.variant('type', [
-  v.object({ type: v.literal('start'), agentId: idSchema, callId: idSchema, pageId: idSchema }),
+  v.object({
+    type: v.literal('start'),
+    agentId: idSchema,
+    callId: idSchema,
+    // A peer from before spec previews sends only `render` calls, and no tool.
+    tool: v.optional(v.picklist(PREVIEW_TOOLS), 'render'),
+    pageId: idSchema
+  }),
   v.object({
     type: v.literal('delta'),
     agentId: idSchema,
@@ -56,7 +64,7 @@ export function decodeAgentPreview(data: Uint8Array): AgentPreviewEvent | null {
 
 /** What remote previews are drawn with: the same controller the local chat run uses. */
 export interface RemotePreviewController {
-  start(callId: string, signal?: AbortSignal): void
+  start(callId: string, tool: PreviewTool, signal?: AbortSignal): void
   delta(callId: string, text: string): void
   finish(callId: string): void
   clear(): void
@@ -95,7 +103,7 @@ export function createRemotePreviewRouter(
         end(callKey)
         calls.set(callKey, { peerId, agentId: event.agentId })
         setPage(event.pageId)
-        controller.start(callKey)
+        controller.start(callKey, event.tool)
       } else if (event.type === 'delta') {
         // A peer that joined mid-call missed its start; it sees the next call instead.
         if (calls.has(callKey)) controller.delta(callKey, event.text)
