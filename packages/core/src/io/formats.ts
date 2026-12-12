@@ -102,8 +102,7 @@ export const figFormat: IOFormatAdapter<'fig'> = {
     return Object.values<string>(DOCUMENT_EXTENSIONS).includes(ext)
   },
   async readDocument(input) {
-    const data = input.data.slice().buffer
-    const graph = await parseFigFile(data, { populate: 'first-page' })
+    const graph = await parseFigFile(input.data, { populate: 'first-page' })
     return { graph, sourceFormat: 'fig' }
   },
   async writeDocument(graph, options?: FigWriteOptions, context?: IOContext) {
