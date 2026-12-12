@@ -18,6 +18,7 @@ import {
   type ToolCallPart
 } from '@/app/ai/chat/tool-calls/display'
 import { readToolChange } from '@/app/ai/tools/changes/store'
+import { toolCallFields } from '@/app/shell/permission/tool-call'
 import ChatToolChangeView from '@/components/chat/tool/ChatToolChangeView.vue'
 import ChatToolNodeChips from '@/components/chat/tool/ChatToolNodeChips.vue'
 import ChatToolPhotoResults from '@/components/chat/tool/ChatToolPhotoResults.vue'
@@ -26,6 +27,7 @@ import { CHAT_TOOL_APPROVAL } from '@/components/chat/tool/context'
 import { toolCallState } from '@/components/chat/tool/state'
 import { loadCodeViewer } from '@/components/code-editor/lazy'
 import CodeViewer from '@/components/code-editor/LazyCodeViewer.vue'
+import PermissionFields from '@/components/permission/PermissionFields.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
@@ -61,6 +63,8 @@ const approvalId = computed(() =>
     ? part.approval.id
     : null
 )
+/** What a waiting call would send, field by field, as an agent's permission question shows it. */
+const approvalFields = computed(() => (approvalId.value ? toolCallFields(part.input) : []))
 function answer(approved: boolean): void {
   if (approvalId.value) approval?.answer(approvalId.value, approved)
 }
@@ -89,14 +93,6 @@ watch(
     open.value = false
     chosenView.value = null
   }
-)
-// What a waiting call would send shows while the person decides.
-watch(
-  approvalId,
-  (id) => {
-    if (id) open.value = true
-  },
-  { immediate: true }
 )
 // What a call changed is the most useful view; until it exists, its output, then its input.
 const shownView = computed<DetailView | null>(() => {
@@ -165,19 +161,26 @@ function json(value: unknown): string {
       <icon-lucide-chevron-down v-if="expandable" :class="ui.chevron()" aria-hidden="true" />
     </CollapsibleTrigger>
     <div v-if="approvalId" :class="ui.approval()" data-slot="chat-tool-approval">
-      <p :class="ui.question()">{{ ai.toolApprovalQuestion }}</p>
-      <AppButton size="xs" variant="ghost" data-test-id="chat-tool-deny" @click="answer(false)">
-        {{ ai.toolDeny }}
-      </AppButton>
-      <AppButton
-        size="xs"
-        variant="solid"
-        color="primary"
-        data-test-id="chat-tool-allow"
-        @click="answer(true)"
-      >
-        {{ ai.toolAllow }}
-      </AppButton>
+      <PermissionFields
+        v-if="approvalFields.length > 0"
+        :fields="approvalFields"
+        :class="ui.approvalFields()"
+      />
+      <div :class="ui.approvalActions()">
+        <p :class="ui.question()">{{ ai.toolApprovalQuestion }}</p>
+        <AppButton size="xs" variant="ghost" data-test-id="chat-tool-deny" @click="answer(false)">
+          {{ ai.toolDeny }}
+        </AppButton>
+        <AppButton
+          size="xs"
+          variant="solid"
+          color="primary"
+          data-test-id="chat-tool-allow"
+          @click="answer(true)"
+        >
+          {{ ai.toolAllow }}
+        </AppButton>
+      </div>
     </div>
     <CollapsibleContent :class="collapsibleContentMotion">
       <div :class="ui.body()">

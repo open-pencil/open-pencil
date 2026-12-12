@@ -6,13 +6,19 @@ import type { toolCallSchema } from './schema'
 
 export type ToolCall = v.InferOutput<typeof toolCallSchema>
 
+/** One field of a call's input, as text. */
+export interface ToolCallField {
+  name: string
+  value: string
+}
+
 /** What the person is asked about, shown as itself rather than as the call's input. */
 export type ToolCallSubject =
   | { kind: 'command'; command: string }
   | { kind: 'files'; action: 'change' | 'delete' | 'read'; paths: string[] }
   | { kind: 'page'; url: string }
   | { kind: 'plan'; plan: string }
-  | { kind: 'tool'; fields: { name: string; value: string }[] }
+  | { kind: 'tool'; fields: ToolCallField[] }
 
 export interface ToolCallSummary {
   subject: ToolCallSubject
@@ -55,20 +61,23 @@ function reasonOf(call: ToolCall): string | null {
 }
 
 /**
- * The input's fields, as text; the description is shown as the reason instead. An input that is
- * not an object, such as a list or a single value, shows as one field.
+ * A call's input as named fields of text, as the person is asked about it. An input that is not an
+ * object, such as a list or a single value, shows as one field.
  */
-function fieldsOf(input: unknown): { name: string; value: string }[] {
+export function toolCallFields(input: unknown): ToolCallField[] {
   if (input === undefined || input === null) return []
   if (!isRecord(input)) {
     return [{ name: 'input', value: typeof input === 'string' ? input : JSON.stringify(input) }]
   }
-  return Object.entries(input)
-    .filter(([name]) => name !== 'description')
-    .map(([name, value]) => ({
-      name,
-      value: typeof value === 'string' ? value : JSON.stringify(value)
-    }))
+  return Object.entries(input).map(([name, value]) => ({
+    name,
+    value: typeof value === 'string' ? value : JSON.stringify(value)
+  }))
+}
+
+/** The input's fields; the description is shown as the reason instead. */
+function fieldsOf(input: unknown): ToolCallField[] {
+  return toolCallFields(input).filter((field) => !isRecord(input) || field.name !== 'description')
 }
 
 function subjectOf(call: ToolCall): ToolCallSubject {

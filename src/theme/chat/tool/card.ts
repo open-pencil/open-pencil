@@ -15,8 +15,12 @@ export default {
     undone: 'inline-flex shrink-0 items-center gap-1 text-3xs text-muted',
     undoneIcon: 'size-3',
     chevron: toolChevron,
-    // A call that waits for the person asks above its details, so the question never folds away.
-    approval: 'flex flex-wrap items-center gap-2 border-t border-border px-2 py-1.5',
+    // A call that waits for the person asks above its details, so the question never folds away,
+    // with what it would send listed as an agent's permission question lists it.
+    approval: 'space-y-1.5 border-t border-border px-2 py-1.5',
+    approvalFields:
+      'flex max-h-40 flex-col gap-1 overflow-auto rounded border border-border bg-input px-2 py-1.5 select-text',
+    approvalActions: 'flex flex-wrap items-center gap-2',
     question: 'min-w-0 flex-1 text-3xs text-surface',
     body: 'space-y-2 border-t border-border px-2 py-2 text-3xs',
     image:

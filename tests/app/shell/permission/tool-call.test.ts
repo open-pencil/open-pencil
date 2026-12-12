@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { summarizeToolCall } from '@/app/shell/permission/tool-call'
+import { summarizeToolCall, toolCallFields } from '@/app/shell/permission/tool-call'
 
 describe('summarizeToolCall', () => {
   test('shows a command with the reason the agent gave', () => {
@@ -113,5 +113,22 @@ describe('summarizeToolCall', () => {
       kind: 'tool',
       fields: []
     })
+  })
+})
+
+describe('toolCallFields', () => {
+  test('lists every field of the input, its description too, as what the call sends', () => {
+    expect(toolCallFields({ title: 'Overflow', description: 'On mobile', labels: ['ui'] })).toEqual(
+      [
+        { name: 'title', value: 'Overflow' },
+        { name: 'description', value: 'On mobile' },
+        { name: 'labels', value: '["ui"]' }
+      ]
+    )
+  })
+
+  test('shows an input that is not an object as one field, and none for no input', () => {
+    expect(toolCallFields(['a', 'b'])).toEqual([{ name: 'input', value: '["a","b"]' }])
+    expect(toolCallFields(undefined)).toEqual([])
   })
 })

@@ -264,7 +264,7 @@ const denied = part({
   approval: { id: 'approval-2', approved: false }
 })
 
-/** A call to an outside MCP tool waits for the person, with what it would send open. */
+/** A call to an outside MCP tool waits for the person, listing what it would send. */
 export const WaitingForApproval = meta.story({
   render: () => ({
     components: { ChatToolCallGroup },
@@ -298,6 +298,8 @@ export const AnsweringApproval = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Allow this tool call?')).toBeVisible()
+    // What the call would send shows field by field, as an agent's permission question shows it.
+    await expect(canvas.getByText('Pricing page overflows on mobile')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Allow' }))
     await expect(canvas.getByText('approval-1: allowed')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Allow' })).toBeNull()
