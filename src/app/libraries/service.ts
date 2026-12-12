@@ -308,10 +308,12 @@ export class LibraryService implements ComponentCatalog {
       if (!binding.enabled) continue
       const latestId = summariesById.get(binding.libraryId)?.latestRevisionId
       if (!latestId || latestId === binding.revisionId) continue
-      // The version in use is read back only for a document that keeps none of its assets.
+      // The version in use is read back only for a document that keeps none of its assets; one
+      // that can't be read leaves nothing to compare, and the library is offered no update.
       const current =
         heldLibraryVersion(editor.graph, binding) ??
-        (await this.#getRevision(binding.libraryId, binding.revisionId))
+        (await this.#revisions.readKept(this.#catalog, binding))
+      if (!current) continue
       const latest = await this.#getRevision(binding.libraryId, latestId)
       const summary = summarizeLibraryUpdate(current, latest)
       if (summary) {

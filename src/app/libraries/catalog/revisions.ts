@@ -47,15 +47,23 @@ export class LibraryRevisions {
       try {
         return await this.read(catalog, binding.libraryId, revisionId)
       } catch (error) {
-        console.warn(
-          '[Libraries] Library version unavailable',
-          binding.libraryId,
-          revisionId,
-          error
-        )
+        unavailable(binding, revisionId, error)
       }
     }
     return null
+  }
+
+  /** The version of a library a document uses, or null when it can't be read. */
+  async readKept(
+    catalog: LibraryCatalog,
+    binding: EnabledLibraryBinding
+  ): Promise<ComponentLibraryRevision | null> {
+    try {
+      return await this.read(catalog, binding.libraryId, binding.revisionId)
+    } catch (error) {
+      unavailable(binding, binding.revisionId, error)
+      return null
+    }
   }
 
   keep(revision: ComponentLibraryRevision): void {
@@ -65,4 +73,8 @@ export class LibraryRevisions {
 
 function key(libraryId: string, revisionId: string): string {
   return `${libraryId}\u0000${revisionId}`
+}
+
+function unavailable(binding: EnabledLibraryBinding, revisionId: string, error: unknown): void {
+  console.warn('[Libraries] Library version unavailable', binding.libraryId, revisionId, error)
 }

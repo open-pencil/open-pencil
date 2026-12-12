@@ -184,8 +184,10 @@ describe('library styles and variables for pickers', () => {
     graph.enabledLibraries.set('ds', binding)
     const read = [{ ...latest, boundRevisionId: 'unreadable' }]
 
-    expect(stillEnabledRevisions(graph, read)).toEqual(read)
+    const ids = () => stillEnabledRevisions(graph, read).map((item) => item.libraryId)
+
+    expect(ids()).toEqual(['ds'])
     graph.enabledLibraries.set('ds', { ...binding, revisionId: 'another' })
-    expect(stillEnabledRevisions(graph, read)).toEqual([])
+    expect(ids()).toEqual([])
   })
 })

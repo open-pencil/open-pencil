@@ -70,7 +70,7 @@ async function documentBehindItsLibrary() {
   const editor = createEditorStore(graph)
   editors.push(editor)
   const service = new LibraryService(latestOnly(catalog))
-  return { graph, instance, editor, service }
+  return { graph, instance, editor, service, first, catalog }
 }
 
 describe('a document whose library serves only its latest version', () => {
@@ -81,6 +81,23 @@ describe('a document whose library serves only its latest version', () => {
     expect(service.updates.value.map((update) => update.changes.length)).toEqual([1])
     const [group] = await service.getUpdateGroups(editor)
     expect(group?.assetKey).toBe('button')
+  })
+
+  test('lists the latest version for a file that keeps none of the version it uses', async () => {
+    const { first, catalog } = await documentBehindItsLibrary()
+    const graph = new SceneGraph()
+    graph.enabledLibraries.set('library', {
+      libraryId: 'library',
+      revisionId: first.manifest.revisionId,
+      enabled: true
+    })
+    const editor = createEditorStore(graph)
+    editors.push(editor)
+    const service = new LibraryService(latestOnly(catalog))
+
+    expect(await service.refresh(editor)).toBe(true)
+    expect(service.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['button'])
+    expect(service.updates.value).toEqual([])
   })
 
   test('takes the update', async () => {
