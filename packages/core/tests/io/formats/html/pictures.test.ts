@@ -208,4 +208,24 @@ describe('pictures in imported HTML', () => {
     // A quarter inch is 24px; 12pt is 16px.
     expect(frame).toMatchObject({ name: 'background image', width: 24, height: 16 })
   })
+
+  test('keeps the colors of gradient stops in an SVG that has a stylesheet', async () => {
+    const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+      <style>.petal { opacity: 0.65 }</style>
+      <linearGradient id="g"><stop offset="0" stop-color="#0a00b2"/><stop offset="1" stop-color="red"/></linearGradient>
+      <rect class="petal" width="20" height="20" fill="url(#g)"/>
+    </svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: url(p.svg) no-repeat }</style><i></i>`,
+      { readAsset: async (path) => (path === 'p.svg' ? new TextEncoder().encode(picture) : null) }
+    )
+    const shape = graph
+      .flattenTree(graph.getPages()[0].id)
+      .find(({ node }) => node.type === 'VECTOR')?.node
+
+    expect(shape?.fills[0]?.gradientStops?.map((stop) => stop.color)).toEqual([
+      { r: 10 / 255, g: 0, b: 178 / 255, a: 1 },
+      { r: 1, g: 0, b: 0, a: 1 }
+    ])
+  })
 })
