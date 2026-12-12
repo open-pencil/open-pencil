@@ -5,7 +5,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { assertNodeEditable } from './capabilities'
 import { type DocumentChange } from './history/document-change'
@@ -152,7 +152,7 @@ export function createUndoActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const restoredPrevious = { ...previous, ...textAutoResizeChanges(node, previous) }
+    const restoredPrevious = { ...previous, ...textAutoResizeChanges(ctx.graph, node, previous) }
     const current = pick(
       node,
       Object.keys(restoredPrevious) as (keyof SceneNode)[]

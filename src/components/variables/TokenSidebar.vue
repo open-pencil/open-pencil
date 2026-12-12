@@ -54,7 +54,7 @@ const ui = tv(sidebarTheme)()
       >
         <span class="truncate">{{ item.name }}</span>
         <Tip v-if="item.library" :label="variables.libraryCollectionHint">
-          <AppBadge>{{ variables.libraryCollection }}</AppBadge>
+          <AppBadge :ui="{ base: ui.libraryBadge() }">{{ variables.libraryCollection }}</AppBadge>
         </Tip>
         <span :class="ui.count()">{{ item.count }}</span>
       </button>

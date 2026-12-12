@@ -1,3 +1,4 @@
+import { ALL_TOOLS, toolDeadline } from '@open-pencil/core/tools'
 import { SECOND_MS } from '@open-pencil/std/timing'
 
 /**
@@ -11,5 +12,41 @@ export const APP_WAIT_DEADLINE_MS = 10 * SECOND_MS
 export const APP_RPC_DEADLINE_MS = 20 * SECOND_MS
 /** How long the server may take to answer a call over HTTP: waiting for the app, then its answer. */
 export const SERVER_RPC_DEADLINE_MS = APP_WAIT_DEADLINE_MS + APP_RPC_DEADLINE_MS
+/** How much longer a client waits than the server, so the server's answer arrives first. */
+const CLIENT_RPC_MARGIN_MS = 5 * SECOND_MS
 /** How long a client of the server, such as the stdio bridge or the CLI, waits for a call in all. */
-export const CLIENT_RPC_DEADLINE_MS = SERVER_RPC_DEADLINE_MS + 5 * SECOND_MS
+export const CLIENT_RPC_DEADLINE_MS = SERVER_RPC_DEADLINE_MS + CLIENT_RPC_MARGIN_MS
+
+/** The tools that set their own limit, as waiting on a model or rendering a page does. */
+const TOOL_DEADLINES = new Map(
+  ALL_TOOLS.flatMap((def) => {
+    const deadline = toolDeadline(def)
+    return deadline === undefined ? [] : [[def.name, deadline] as const]
+  })
+)
+
+/** The tool a request runs, when it is a tool call. */
+function requestedTool(body: Record<string, unknown>): string | undefined {
+  const { command, args } = body
+  if (command !== 'tool' || typeof args !== 'object' || args === null || !('name' in args)) {
+    return undefined
+  }
+  return typeof args.name === 'string' ? args.name : undefined
+}
+
+/** How long the app may take to answer a request: the tool's own limit when it sets a longer one. */
+export function appRPCDeadline(body: Record<string, unknown>): number {
+  const tool = requestedTool(body)
+  const own = tool === undefined ? undefined : TOOL_DEADLINES.get(tool)
+  return Math.max(APP_RPC_DEADLINE_MS, own ?? 0)
+}
+
+/** `SERVER_RPC_DEADLINE_MS` for a request, with the tool's own limit in place of the app's. */
+export function serverRPCDeadline(body: Record<string, unknown>): number {
+  return APP_WAIT_DEADLINE_MS + appRPCDeadline(body)
+}
+
+/** `CLIENT_RPC_DEADLINE_MS` for a request, with the tool's own limit in place of the app's. */
+export function clientRPCDeadline(body: Record<string, unknown>): number {
+  return serverRPCDeadline(body) + CLIENT_RPC_MARGIN_MS
+}

@@ -258,7 +258,7 @@ export function createDocumentLibraries(
         .execute()
       return rows
         .map((row) => libraryOf(row, row.deletedAt === null && row.disabledAt === null))
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     },
 
     /** A revision of one of the workspace's libraries, its newest by default, and its file. */

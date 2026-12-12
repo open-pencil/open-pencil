@@ -98,11 +98,23 @@ export function appendSkillContext(text: string, skill: InvokedSkill | null): st
   return `${text}${SKILL_CONTEXT_MARKER}<skill name="${escape(skill.name)}">\n${skill.instructions}\n</skill>`
 }
 
+export const PLAN_CONTEXT_MARKER =
+  '\n\n[The plan to build, as its spec reads now, with the person’s edits — follow it]\n'
+
+/**
+ * Gives the model the plan the person asked it to build, read from its spec as they send it, so
+ * their edits on the canvas count and no agent has to look the spec up.
+ */
+export function appendPlanContext(text: string, plan: { id: string; markdown: string }): string {
+  return `${text}${PLAN_CONTEXT_MARKER}<plan spec="${escape(plan.id)}">\n${plan.markdown}\n</plan>`
+}
+
 /** Each note the chat adds to a request for the model only starts with one of these. */
 const MODEL_NOTE_MARKERS = [
   REFERENCED_NODE_CONTEXT_MARKER,
   UNDONE_CALLS_CONTEXT_MARKER,
-  SKILL_CONTEXT_MARKER
+  SKILL_CONTEXT_MARKER,
+  PLAN_CONTEXT_MARKER
 ]
 
 /** What the person wrote, without the notes the chat added for the model after it. */

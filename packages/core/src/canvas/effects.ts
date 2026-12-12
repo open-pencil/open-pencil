@@ -3,11 +3,12 @@ import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { blurSigma } from '@open-pencil/scene-graph/blur'
 import { type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
+import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { ResourceCache } from '#core/cache/resource'
 
 import { isPlainRamp, makeProgressiveBlur, progressiveBlurRamp } from './blur/progressive'
+import { grainCellsPerUnit, makeDitheredShadowFilter, makeDropShadow } from './dither/render'
 import { withNoiseEffects } from './noise/render'
 import { resetEffectLayerPaint } from './renderer/paints'
 import type { SkiaRenderer } from './renderer/skia'
@@ -33,15 +34,28 @@ export function createMaskFilterCache(): MaskFilterCache {
 
 export function getCachedDropShadow(
   r: SkiaRenderer,
-  dx: number,
-  dy: number,
+  offset: Vector,
   sigma: number,
-  color: Float32Array
+  color: Color
 ): ImageFilter | null {
-  const key = `ds:${dx},${dy},${sigma},${color[0]},${color[1]},${color[2]},${color[3]}`
-  return cachedImageFilter(r, key, () =>
-    r.ck.ImageFilter.MakeDropShadowOnly(dx, dy, sigma, sigma, color, null)
+  const shape = `${offset.x},${offset.y},${sigma},${colorKey(color)}`
+  const cells = grainCellsPerUnit(r)
+  const key = cells === null ? `ds:${shape}` : `dds:${shape},${cells}`
+  return cachedImageFilter(r, key, () => makeDropShadow(r, offset, sigma, color, null))
+}
+
+export function getCachedShadowColoring(r: SkiaRenderer, color: Color): ImageFilter | null {
+  const cells = grainCellsPerUnit(r)
+  if (cells === null) {
+    return null
+  }
+  return cachedImageFilter(r, `sc:${colorKey(color)},${cells}`, () =>
+    makeDitheredShadowFilter(r, color, cells, null)
   )
+}
+
+function colorKey(color: Color): string {
+  return `${color.r},${color.g},${color.b},${color.a}`
 }
 
 export function getCachedBlur(r: SkiaRenderer, sigma: number): ImageFilter | null {

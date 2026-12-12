@@ -1,0 +1,1 @@
+- Self-hosted Cloud servers can keep password sign-in off their sign-in pages with `listed = false`, for accounts given a password, such as app reviewers'; the form then shows only at `/auth/sign-in?method=password`.

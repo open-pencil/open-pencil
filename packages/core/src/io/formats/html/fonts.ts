@@ -168,30 +168,75 @@ function textOf(styled: DesignDocument): string {
 }
 
 /**
+ * The family the platform draws a CSS generic family in, given a name of a `font-family` list
+ * that a browser may read as one, such as `sans-serif` or `-apple-system`; null for a family's own
+ * name, and for a generic the platform names no family for. A host whose engine sees the system's
+ * fonts answers it as that engine picks, as the desktop app does through fontique.
+ */
+export type GenericFontFamily = (name: string) => Promise<string | null>
+
+/** Looks families up once each. */
+interface FamilyLookups {
+  available: Map<string, Promise<boolean>>
+  generics: Map<string, Promise<string | null>>
+}
+
+function genericOf(
+  name: string,
+  genericFamily: GenericFontFamily,
+  { generics }: FamilyLookups
+): Promise<string | null> {
+  let family = generics.get(name)
+  if (!family) {
+    family = genericFamily(name)
+    generics.set(name, family)
+  }
+  return family
+}
+
+function hasFace(
+  family: string,
+  { weight, italic }: RequestedFace,
+  characters: string,
+  { available }: FamilyLookups
+): Promise<boolean> {
+  const style = faceStyleName(family, weight, italic)
+  let found = available.get(`${family}|${style}`)
+  if (!found) {
+    found = fontManager.loadFont(family, style, characters).then((face) => face !== null)
+    available.set(`${family}|${style}`, found)
+  }
+  return found
+}
+
+/**
  * The family a `font-family` list sets text in, as a browser picks it: the first one there is a
- * font for, with generic families mapped to the real ones the importer uses, and the default
- * family when none has one. Text then names a font that loads, which the engine lays out in.
+ * font for, the page's own first. With `genericFamily`, generic families are the ones the platform
+ * draws them in, taken as they are, as the engine drew the page in them, and a list with none
+ * there is a font for falls to the platform's `sans-serif`, as Blitz's does. Without it, they
+ * are the importer's own (`CSS_GENERIC_FONT_FAMILIES`), and the last resort the default family,
+ * so text names a font that loads, which the engine lays out in.
  */
 async function availableFamily(
-  { list, weight, italic }: RequestedFace,
+  face: RequestedFace,
   characters: string,
-  available: Map<string, Promise<boolean>>,
-  pageFamilies: PageFontFamilies
+  lookups: FamilyLookups,
+  pageFamilies: PageFontFamilies,
+  genericFamily: GenericFontFamily | undefined
 ): Promise<string> {
-  for (const candidate of parseCSSFontFamilies(list)) {
-    const family = cssFontFamilyName(candidate)
+  for (const candidate of parseCSSFontFamilies(face.list)) {
+    if (genericFamily && !candidate.quoted) {
+      const generic = await genericOf(candidate.name, genericFamily, lookups)
+      if (generic) return generic
+    }
+    const family = genericFamily ? candidate.name : cssFontFamilyName(candidate)
     // CSS matches family names without regard to ASCII case.
     const declared = pageFamilies.get(family.toLowerCase())
     if (declared) return declared
-    const style = faceStyleName(family, weight, italic)
-    let found = available.get(`${family}|${style}`)
-    if (!found) {
-      found = fontManager.loadFont(family, style, characters).then((face) => face !== null)
-      available.set(`${family}|${style}`, found)
-    }
-    if (await found) return family
+    if (await hasFace(family, face, characters, lookups)) return family
   }
-  return DEFAULT_FONT_FAMILY
+  const fallback = genericFamily && (await genericOf('sans-serif', genericFamily, lookups))
+  return fallback || DEFAULT_FONT_FAMILY
 }
 
 /** A text's `font-family` list and the face it asks for from it. */
@@ -224,13 +269,14 @@ function quotedFamily(family: string): string {
  */
 export async function resolvePageFontFamilies(
   styled: DesignDocument,
-  pageFamilies: PageFontFamilies = new Map()
+  pageFamilies: PageFontFamilies = new Map(),
+  genericFamily?: GenericFontFamily
 ): Promise<void> {
   const elements = designElements(styled.children).filter(
     (element) => element.computedStyle?.['font-family'] !== undefined
   )
   const characters = textOf(styled)
-  const available = new Map<string, Promise<boolean>>()
+  const lookups: FamilyLookups = { available: new Map(), generics: new Map() }
   const resolved = new Map<string, Promise<string>>()
   for (const element of elements) {
     const style = element.computedStyle
@@ -240,7 +286,7 @@ export async function resolvePageFontFamilies(
     const key = `${list}|${face.weight}|${face.italic}`
     let family = resolved.get(key)
     if (!family) {
-      family = availableFamily(face, characters, available, pageFamilies)
+      family = availableFamily(face, characters, lookups, pageFamilies, genericFamily)
       resolved.set(key, family)
     }
     style['font-family'] = quotedFamily(await family)

@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { countBy } from 'es-toolkit'
 import { computed, ref, shallowRef } from 'vue'
 
@@ -8,6 +7,8 @@ import type {
   ReportInboxFilter,
   ReportStatus
 } from '@open-pencil/feedback/contract'
+
+import preview from '#storybook/preview'
 
 import ReportInbox from './ReportInbox.vue'
 
@@ -88,13 +89,10 @@ const REPORTS: InboxReport[] = [
   }
 ]
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Metrics/Reports',
   parameters: { layout: 'padded' }
-} satisfies Meta
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 const [PROBLEM, ERROR] = REPORTS
 
@@ -222,7 +220,7 @@ const detailOf = (report: InboxReport | null): ReportDetail | null => {
     : { ...report, steps: [], stepsUnreadable: false, exceptions: [], issueURL: null }
 }
 
-const story = (first: InboxReport | undefined): Story => ({
+const story = (first: InboxReport | undefined) => ({
   render: () => ({
     components: { ReportInbox },
     setup: () => {
@@ -285,7 +283,7 @@ const story = (first: InboxReport | undefined): Story => ({
 })
 
 /** A problem report: what the sender wrote, the document they had open, and the steps before. */
-export const Problem = story(PROBLEM)
+export const Problem = meta.story(story(PROBLEM))
 
 /** An error report: its exception with the app's frames leading and library frames folded. */
-export const Error = story(ERROR)
+export const Error = meta.story(story(ERROR))

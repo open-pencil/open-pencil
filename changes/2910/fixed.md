@@ -1,0 +1,1 @@
+- A word too long for its line starts on a new line before it breaks, as in Figma.

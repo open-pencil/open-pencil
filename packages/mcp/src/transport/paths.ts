@@ -183,6 +183,9 @@ export function platformName(): 'macos' | 'linux' | 'windows' | 'other' {
 export {
   APP_RPC_DEADLINE_MS,
   APP_WAIT_DEADLINE_MS,
+  appRPCDeadline,
   CLIENT_RPC_DEADLINE_MS,
-  SERVER_RPC_DEADLINE_MS
+  clientRPCDeadline,
+  SERVER_RPC_DEADLINE_MS,
+  serverRPCDeadline
 } from './deadlines'

@@ -2,7 +2,7 @@
  * Boundaries of user-perceived characters, which the caret moves over and deletion removes
  * whole: an emoji sequence, a flag, or a surrogate pair is one, never split.
  */
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' })
 
 /** The boundary after the character at `index`, or the text's end. */
 export function nextGraphemeBoundary(text: string, index: number): number {

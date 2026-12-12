@@ -1,0 +1,50 @@
+import { afterEach, expect, test, vi } from 'bun:test'
+
+import { createEditor } from '@open-pencil/core'
+import { IORegistry, svgFormat } from '@open-pencil/core/io'
+import { expectDefined } from '@open-pencil/test-support/assert'
+import { asDouble } from '@open-pencil/test-support/doubles'
+
+import { createDocumentExportActions } from '@/app/document/export/create'
+import * as capability from '@/app/document/io/capability'
+import { toast, toastDuration } from '@/app/shell/ui'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  toast.toasts.value = []
+})
+
+test('keeps an export write failure visible until dismissed', async () => {
+  vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+  const writable = asDouble<FileSystemWritableFileStream>({
+    write: vi.fn(async () => undefined),
+    close: vi.fn(async () => {
+      throw new DOMException('The save did not finish', 'AbortError')
+    })
+  })
+  const handle = asDouble<FileSystemFileHandle>({ createWritable: async () => writable })
+  vi.spyOn(capability, 'pickBrowserSaveFile').mockResolvedValue(handle)
+
+  const editor = createEditor()
+  const nodeId = editor.createShape('RECTANGLE', 0, 0, 30, 20)
+  const download = vi.fn()
+  const actions = createDocumentExportActions(
+    editor,
+    editor.state,
+    new IORegistry([svgFormat]),
+    download
+  )
+
+  try {
+    await actions.exportTarget({ scope: 'node', nodeId }, 'svg')
+    const notice = expectDefined(
+      toast.toasts.value.find((entry) => entry.message.includes('The save did not finish'))
+    )
+    expect(toastDuration(notice)).toBe(0)
+    expect(download).not.toHaveBeenCalled()
+    toast.remove(notice.id)
+    expect(toast.toasts.value).not.toContain(notice)
+  } finally {
+    editor.dispose()
+  }
+})

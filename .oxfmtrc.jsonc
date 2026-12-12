@@ -26,7 +26,16 @@
     "order": "asc",
     "ignoreCase": true,
     "newlinesBetween": true,
-    "internalPattern": ["@open-pencil/", "@/", "#core/", "#vue/", "#cli/", "#mcp/", "#tests/"],
+    "internalPattern": [
+      "@open-pencil/",
+      "@/",
+      "#core/",
+      "#vue/",
+      "#cli/",
+      "#mcp/",
+      "#storybook/",
+      "#tests/"
+    ],
     "customGroups": [
       {
         "groupName": "type-workspace",
@@ -48,12 +57,12 @@
       },
       {
         "groupName": "type-package-alias",
-        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**"],
+        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**", "#storybook/**"],
         "modifiers": ["type"]
       },
       {
         "groupName": "package-alias",
-        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**"]
+        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**", "#storybook/**"]
       },
       {
         "groupName": "type-test-alias",

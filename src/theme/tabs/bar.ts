@@ -3,7 +3,8 @@ import { focusStyles } from '@open-pencil/theme'
 const tabBarTheme = {
   slots: {
     root: 'flex h-9 shrink-0 items-end border-b border-border bg-canvas',
-    // Linux's compact title bar starts with the main menu (`src/app/shell/title-bar`).
+    // A tab bar that is the title bar on Windows and Linux starts with the main menu
+    // (`menusInTabBar` in `src/app/shell/title-bar`).
     mainMenu: 'mx-1 shrink-0 self-center',
     // Sized by its tabs until the bar runs out of room; then it scrolls and fades the clipped side.
     scroller:
@@ -42,9 +43,11 @@ const tabBarTheme = {
       }
     },
     active: {
+      // The item alone paints the selected background: the trigger fades its colours, so a
+      // background of its own lagged the item's and left the old tab half selected after a switch.
       true: {
         item: 'bg-panel text-surface',
-        trigger: 'bg-panel text-surface',
+        trigger: 'text-surface',
         close: 'opacity-100'
       },
       false: {

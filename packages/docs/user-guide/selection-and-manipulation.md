@@ -67,6 +67,20 @@ To type an exact size or angle, use **W**, **H**, and the angle field in the Des
 
 Text copied from a web page pastes as one text layer. When you copy part of a page's layout, such as a card, a notice offers **Paste as layers** to rebuild it as frames and text.
 
+## Paste a Mermaid Flowchart
+
+1. Copy the flowchart source, without the Markdown code fences. For example:
+
+   ```text
+   flowchart TD
+     Menu[Main menu] --> Play[Start game]
+     Menu --> Settings[Settings]
+   ```
+
+2. Click the canvas outside any text you’re editing and press <Keys mac="⌘ V" other="Ctrl V" />.
+
+OpenPencil turns the boxes and arrows into editable layers, not a flat image. This works for Mermaid flowcharts, not other Mermaid diagram types such as sequence diagrams.
+
 ## Copy the Look of a Layer
 
 <Keys mac="⌥ ⌘ C" other="Ctrl Alt C" /> copies how a layer looks, and <Keys mac="⌥ ⌘ V" other="Ctrl Alt V" /> gives that look to every selected layer. It works with layers copied in Figma too.

@@ -115,6 +115,15 @@ async function readFace({ file, face }: SystemFace['handle']) {
 }
 
 /** Forgets the faces read, as after fonts were installed or removed. */
+/**
+ * The family the platform draws a CSS generic family in, as fontique lists it for Blitz
+ * (`css_generic_family`), such as Helvetica for `sans-serif` on macOS; null for a family's own
+ * name, and for a generic the platform names no family for.
+ */
+export function systemGenericFamily(name: string): Promise<string | null> {
+  return invoke<string | null>('css_generic_family', { name }).catch(() => null)
+}
+
 export function forgetSystemFaces(): void {
   fileFaces = new Map()
   everyFace = null

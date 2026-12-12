@@ -92,7 +92,7 @@ export class FileSystemLibraryCatalog implements LibraryCatalog {
       summaries.push(summary)
       await this.#writeJSON(
         'libraries.json',
-        summaries.sort((left, right) => left.name.localeCompare(right.name))
+        summaries.sort((left, right) => left.name.localeCompare(right.name, 'en'))
       )
       return revision
     })

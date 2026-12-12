@@ -1,0 +1,1 @@
+- The font notice tells a missing font whose text still draws from the glyphs saved in the file apart from a substituted one, and turns substituted once that text is edited (#2808).

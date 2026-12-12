@@ -94,6 +94,7 @@ export function applyStructureChanges(
 ): boolean {
   const { index, pageId, pictureCache, tileCache } = page
   if (!graph.getNode(pageId)) return false
+  changes = withoutCoveredLayers(graph, index, changes)
   if (changes.length > MAX_INCREMENTAL_STRUCTURE_CHANGES) return false
   tileCache.advanceGeneration(contentGeneration)
   let reordered = false
@@ -114,6 +115,24 @@ export function applyStructureChanges(
   }
   if (reordered) index.renumber(graph, pageId)
   return true
+}
+
+/**
+ * Drops the layers added under another changed layer: rebuilding that layer builds their chunks,
+ * so a render of hundreds of new layers rebuilds one subtree instead of the whole page. A layer
+ * the index already drew stays, as its old chunks must go.
+ */
+function withoutCoveredLayers(
+  graph: SceneGraph,
+  index: RenderChunkIndex,
+  changes: readonly PendingStructureChange[]
+): readonly PendingStructureChange[] {
+  const changed = new Set(changes.map((change) => change.nodeId))
+  return changes.filter(({ nodeId }) => {
+    const node = graph.getNode(nodeId)
+    if (!node?.parentId || index.hasChunksDependingOnNode(nodeId)) return true
+    return !graph.closest(node.parentId, (ancestor) => changed.has(ancestor.id))
+  })
 }
 
 /**

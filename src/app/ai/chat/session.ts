@@ -8,10 +8,12 @@ import type { AIProviderID } from '@open-pencil/core/constants'
 import { randomHex } from '@open-pencil/std/random'
 
 import { agentOwnChoices, type AgentChoices } from '@/app/ai/agents/acp/options'
+import type { AgentTurnUsage } from '@/app/ai/agents/acp/usage'
 import type { HarnessAuth } from '@/app/ai/agents/pi/process'
 import { readPiAccount } from '@/app/ai/agents/pi/settings'
 import { agentWorkspace } from '@/app/ai/agents/setup/native'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readiness'
+import { noteReplyEnded } from '@/app/ai/chat/attention'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
 import { notifyReplyEnded } from '@/app/ai/chat/notifications'
 import type { ChatQueue } from '@/app/ai/chat/queue'
@@ -30,7 +32,7 @@ import { forgetAgentChat, linkAgentChat } from '@/app/ai/reply/run'
 import { settleMessage } from '@/app/ai/reply/settle'
 import { harnessSkills } from '@/app/ai/skills/harness'
 import { currentRun } from '@/app/ai/tools'
-import { ACPChatTransport, type AgentTurnUsage } from '@/app/ai/transports/acp'
+import { ACPChatTransport } from '@/app/ai/transports/acp'
 import { HarnessChatTransport } from '@/app/ai/transports/pi'
 import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
 import { restAgents } from '@/app/automation/agents'
@@ -351,6 +353,7 @@ export function createChatSessionManager({
       minReasoningEffort: runtime.minReasoningEffort,
       maxOutputTokens: runtime.role.profile.maxOutputTokens,
       thinkingLevel: () => choices.chatThinkingLevel.value,
+      planMode: () => choices.planMode.value,
       onError: captureProviderError,
       diagnosticContext,
       recorder: runRecorder,
@@ -434,6 +437,7 @@ export function createChatSessionManager({
           if (event.isAbort || event.isDisconnect || event.isError) {
             void settleEndedReply(created, store, event.message.id, event.isAbort)
           }
+          noteReplyEnded(store, event)
           // A reply stopped by the person, or cut off with its connection, ends unannounced.
           if (!event.isAbort && !event.isDisconnect)
             void notifyReplyEnded(

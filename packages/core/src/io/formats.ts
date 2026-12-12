@@ -1,16 +1,16 @@
 import { findKey } from 'es-toolkit'
-import { basename } from 'pathe'
 import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
 import { isDrawIOExportFileName } from '@open-pencil/drawio'
-import { SceneGraph, type DocumentKind } from '@open-pencil/scene-graph'
+import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
+import { designMarkdownFormat, markdownFormat, specBundleFormat } from './formats/markdown/adapter'
 import { planExportPDFPages } from './formats/pdf/plan'
 import { readPenDocument } from './formats/pen/read'
 import type { PPTXExportOptions } from './formats/pptx'
@@ -275,88 +275,6 @@ export const mermaidFormat: IOFormatAdapter<'mermaid'> = {
   }
 }
 
-export const markdownFormat: IOFormatAdapter<'md'> = {
-  id: 'md',
-  label: 'Markdown',
-  role: 'interchange-document',
-  category: 'document',
-  extensions: ['md', 'markdown'],
-  mimeTypes: ['text/markdown'],
-  support: {
-    readDocument: true,
-    exportSelection: true,
-    exportNode: true
-  },
-  laysOutOnRead: true,
-  matchesFile(fileName, mimeType) {
-    const ext = lowerExt(fileName)
-    return ext === 'md' || ext === 'markdown' || mimeType === 'text/markdown'
-  },
-  exportsNode: (node) => node.type === 'SPEC',
-  async readDocument(input) {
-    // A Markdown file opens as a spec on a page of its own, named after the file.
-    const graph = new SceneGraph()
-    const page = graph.getPages().at(0)
-    if (!page) throw new Error('A new document has no page')
-    // A command-line tool names the file by its path; only the file's own name is the title.
-    const title = input.name ? basename(input.name).replace(/\.(md|markdown)$/i, '') : undefined
-    if (title) graph.updateNode(page.id, { name: title })
-    // Drawn, its fonts prepared, and laid out, as a script's spec is.
-    const { createSpec } = await import('#core/openpencil-api/specs')
-    const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data))
-    if (title) graph.updateNode(spec.id, { name: title })
-    return { graph, sourceFormat: 'md' }
-  },
-  async exportContent(request): Promise<ExportResult> {
-    const nodeId = singleExportNode(request.target)
-    const node = nodeId ? request.graph.getNode(nodeId) : undefined
-    if (node?.type !== 'SPEC') throw new Error('Only a spec exports as Markdown')
-    const { readSpecMarkdown } = await import('#core/specs')
-    return {
-      format: 'md',
-      mimeType: 'text/markdown',
-      extension: 'md',
-      data: await readSpecMarkdown(request.graph, node),
-      encoding: 'utf8'
-    }
-  }
-}
-
-/**
- * A spec as a bundle `@open-pencil/comark` renders outside the editor: its Markdown with the token
- * values, token tables, and instance images only this document knows.
- */
-export const specBundleFormat: IOFormatAdapter<'spec'> = {
-  id: 'spec',
-  label: 'Spec bundle',
-  role: 'derived-export',
-  category: 'document',
-  extensions: ['spec.json'],
-  mimeTypes: ['application/json'],
-  support: {
-    exportSelection: true,
-    exportNode: true
-  },
-  exportsNode: (node) => node.type === 'SPEC',
-  async exportContent(request, _options, context): Promise<ExportResult> {
-    const nodeId = singleExportNode(request.target)
-    const node = nodeId ? request.graph.getNode(nodeId) : undefined
-    if (node?.type !== 'SPEC') throw new Error('Only a spec exports as a spec bundle')
-    const { exportSpecBundle } = await import('#core/specs/bundle')
-    const { renderNodePNG } = await import('./formats/raster/adapter')
-    const bundle = await exportSpecBundle(request.graph, node, (layerId) =>
-      renderNodePNG(request.graph, layerId, 2, context)
-    )
-    return {
-      format: 'spec',
-      mimeType: 'application/json',
-      extension: 'spec.json',
-      data: `${JSON.stringify(bundle, null, 2)}\n`,
-      encoding: 'utf8'
-    }
-  }
-}
-
 /** Pages or layers as a draw.io file, loading the writer only when one is saved. */
 async function writeDrawIO(graph: SceneGraph, target: DrawIOExportTarget): Promise<ExportResult> {
   const { writeDrawIOFile } = await import('@open-pencil/drawio')
@@ -583,6 +501,8 @@ export const BUILTIN_IO_FORMATS = [
   sketchFormat,
   drawioFormat,
   mermaidFormat,
+  // Before Markdown, whose reader would otherwise take a DESIGN.md as any Markdown file.
+  designMarkdownFormat,
   markdownFormat,
   specBundleFormat,
   pngFormat,

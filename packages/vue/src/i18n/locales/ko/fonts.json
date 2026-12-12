@@ -1,17 +1,27 @@
 {
   "settingsTitle": "글꼴 설정",
   "issueFound": "글꼴 스타일 1개를 사용할 수 없거나 대체되었습니다",
-  "issuesFound": "글꼴 스타일 {count}개를 사용할 수 없거나 대체되었습니다",
+  "issuesFound": {
+    "many": "글꼴 스타일 {count}개를 사용할 수 없거나 대체되었습니다"
+  },
   "selectAffectedLayers": "레이어 선택",
   "retry": "글꼴 다시 시도",
   "retrying": "다시 시도 중…",
   "expandIssues": "글꼴 문제 표시",
   "collapseIssues": "글꼴 문제 숨기기",
   "noSubstitute": "사용 가능한 대체 글꼴 없음",
+  "savedIssueFound": "누락된 글꼴 스타일 1개가 저장된 모양대로 표시됩니다",
+  "savedIssuesFound": {
+    "many": "누락된 글꼴 스타일 {count}개가 저장된 모양대로 표시됩니다"
+  },
+  "drawsAsSaved": "저장된 모양대로 표시됨. 편집하면 {family}(으)로 바뀝니다",
+  "drawsAsSavedNoSubstitute": "저장된 모양대로 표시됨. 편집 시 대체 글꼴이 없습니다",
   "unsupportedFormatShort": "지원되지 않는 형식",
   "unsupportedFormat": "설치되어 있지만 OpenPencil에서 아직 렌더링할 수 없는 형식입니다",
   "affectedLayer": "영향받는 레이어 1개",
-  "affectedLayerCount": "영향받는 레이어 {count}개",
+  "affectedLayerCount": {
+    "many": "영향받는 레이어 {count}개"
+  },
   "settingsDesktopDescription": "시스템 글꼴, 온라인 제공업체, 대체 글꼴 팩 및 캐시된 다운로드에 접근합니다.",
   "settingsBrowserDescription": "로컬 글꼴에 대한 브라우저 접근을 허용하고 온라인 글꼴 제공업체를 관리합니다.",
   "localFonts": "로컬 글꼴",

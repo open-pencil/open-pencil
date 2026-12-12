@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import type { UIMessage } from 'ai'
 import { expect, waitFor, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import ChatMessage from './ChatMessage.vue'
 
@@ -99,7 +100,7 @@ async function shownUsage(canvas: HTMLElement): Promise<string[]> {
     .map((part) => part.textContent.trim())
 }
 
-const meta = {
+const meta = preview.type<{ args: ChatMessageStoryArgs }>().meta({
   title: 'App/Chat/Message',
   component: ChatMessage,
   parameters: { layout: 'centered' },
@@ -109,17 +110,14 @@ const meta = {
     template:
       '<div class="w-96 rounded-xl bg-panel p-4 text-surface"><ChatMessage v-bind="args" /></div>'
   })
-} satisfies Meta<ChatMessageStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<ChatMessageStoryArgs>
+export const User = meta.story({ args: { message: userMessage } })
+export const Assistant = meta.story({ args: { message: assistantMessage } })
+export const Reasoning = meta.story({ args: { message: reasoningMessage } })
+export const Streaming = meta.story({ args: { message: assistantMessage, streaming: true } })
 
-export const User: Story = { args: { message: userMessage } }
-export const Assistant: Story = { args: { message: assistantMessage } }
-export const Reasoning: Story = { args: { message: reasoningMessage } }
-export const Streaming: Story = { args: { message: assistantMessage, streaming: true } }
-
-export const Stopped: Story = {
+export const Stopped = meta.story({
   args: { message: stoppedMessage },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-slot="chat-turn-stopped"]')).toBeVisible()
@@ -128,9 +126,9 @@ export const Stopped: Story = {
       canvasElement.querySelector('[data-slot="chat-reasoning-trigger"]')
     ).not.toHaveAttribute('data-streaming')
   }
-}
+})
 
-export const PartlyUndone: Story = {
+export const PartlyUndone = meta.story({
   args: { message: partlyUndoneMessage },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-slot="chat-turn-undone"]')).toBeVisible()
@@ -139,10 +137,10 @@ export const PartlyUndone: Story = {
     )
     await expect(undone).toHaveLength(1)
   }
-}
+})
 
 /** A finished reply with the tokens it used, which the default setting shows on hover. */
-export const WithUsage: Story = {
+export const WithUsage = meta.story({
   args: {
     message: {
       id: 'usage-message',
@@ -167,7 +165,7 @@ export const WithUsage: Story = {
   play: async ({ canvasElement }) => {
     await expect(await shownUsage(canvasElement)).toEqual(['28.7K in · 609 out'])
   }
-}
+})
 
 /** A reply whose usage has cached tokens too, the longest usage a reply shows. */
 const cachedUsageMessage: UIMessage = {
@@ -190,34 +188,32 @@ const cachedUsageMessage: UIMessage = {
 }
 
 /** A chat as narrow as `width`, a literal width class. */
-const narrowChat =
-  (width: string): Story['render'] =>
-  (args) => ({
-    components: { ChatMessage },
-    setup: () => ({ args }),
-    template: `<div class="${width} rounded-xl bg-panel p-4 text-surface"><ChatMessage v-bind="args" /></div>`
-  })
+const narrowChat = (width: string) => (args: ChatMessageStoryArgs) => ({
+  components: { ChatMessage },
+  setup: () => ({ args }),
+  template: `<div class="${width} rounded-xl bg-panel p-4 text-surface"><ChatMessage v-bind="args" /></div>`
+})
 
 /** In a narrow chat the usage still fits whole before the copy button, over less of the line. */
-export const WithCachedUsageInNarrowChat: Story = {
+export const WithCachedUsageInNarrowChat = meta.story({
   args: { message: cachedUsageMessage, canRegenerate: true },
   render: narrowChat('w-64'),
   play: async ({ canvasElement }) => {
     await expect(await shownUsage(canvasElement)).toEqual(['88K in · 883 out', '· 87.1K cached'])
   }
-}
+})
 
 /** Narrower still, the usage drops its cached tokens whole rather than cutting a number short. */
-export const WithCachedUsageInNarrowerChat: Story = {
+export const WithCachedUsageInNarrowerChat = meta.story({
   args: { message: cachedUsageMessage, canRegenerate: true },
   render: narrowChat('w-48'),
   play: async ({ canvasElement }) => {
     await expect(await shownUsage(canvasElement)).toEqual(['88K in · 883 out'])
   }
-}
+})
 
 /** A reply of two texts around an edit: one copy button, in the last text's corner, copies both. */
-export const TextsAroundAnEdit: Story = {
+export const TextsAroundAnEdit = meta.story({
   args: {
     message: {
       id: 'texts-message',
@@ -246,7 +242,7 @@ export const TextsAroundAnEdit: Story = {
     await expect(first.queryByRole('button', { name: 'Copy response' })).toBeNull()
     await expect(last.getByRole('button', { name: 'Copy response' })).toBeInTheDocument()
   }
-}
+})
 
 /**
  * Whether the copy button's box meets a line of the reply's text, which the button would cover
@@ -276,26 +272,31 @@ async function copyCoversText(canvas: HTMLElement): Promise<boolean> {
 }
 
 /** A reply whose text ends as `text` does, in a chat as narrow as a side panel. */
-const endingStory = (id: string, text: string): Story => ({
-  args: { message: { id, role: 'assistant', parts: [{ type: 'text', text }] } },
+const endingStory = (id: string, text: string) => ({
+  args: { message: { id, role: 'assistant', parts: [{ type: 'text', text }] } satisfies UIMessage },
   render: narrowChat('w-72'),
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     await expect(await copyCoversText(canvasElement)).toBe(false)
   }
 })
 
 /** The copy button keeps clear of a reply's last words, however the reply ends. */
-export const EndsInOneWord = endingStory('one-word', 'Done.')
-export const EndsInFullLine = endingStory(
-  'full-line',
-  'The card is 320px wide now, and its title fits on one line at last.'
+export const EndsInOneWord = meta.story(endingStory('one-word', 'Done.'))
+export const EndsInFullLine = meta.story(
+  endingStory('full-line', 'The card is 320px wide now, and its title fits on one line at last.')
 )
-export const EndsInList = endingStory(
-  'list',
-  'I changed three things:\n\n- Widened the card to 320px\n- Set the title to 20px\n- Raised the gap between the title and the body to 24px'
+export const EndsInList = meta.story(
+  endingStory(
+    'list',
+    'I changed three things:\n\n- Widened the card to 320px\n- Set the title to 20px\n- Raised the gap between the title and the body to 24px'
+  )
 )
-export const EndsInHeading = endingStory('heading', 'All set.\n\n## Next steps for the card')
-export const EndsInCode = endingStory(
-  'code',
-  'Here is the card:\n\n```ts\nconst card = { width: 320, gap: 24, title: 20, radius: 12, padding: 24 }\n```'
+export const EndsInHeading = meta.story(
+  endingStory('heading', 'All set.\n\n## Next steps for the card')
+)
+export const EndsInCode = meta.story(
+  endingStory(
+    'code',
+    'Here is the card:\n\n```ts\nconst card = { width: 320, gap: 24, title: 20, radius: 12, padding: 24 }\n```'
+  )
 )

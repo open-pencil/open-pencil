@@ -1,7 +1,10 @@
 {
   "selectAffectedLayers": "Sélectionner les calques",
   "affectedLayer": "1 calque concerné",
-  "affectedLayerCount": "{count} calques concernés",
+  "affectedLayerCount": {
+    "one": "{count} calque concerné",
+    "many": "{count} calques concernés"
+  },
   "localFonts": "Polices locales",
   "onlineFonts": "Polices en ligne",
   "downloadedCache": "Cache téléchargé",
@@ -25,12 +28,22 @@
   "downloadedFontCacheClearFailed": "Impossible de vider le cache des polices téléchargées.",
   "settingsTitle": "Réglages des polices",
   "issueFound": "Un style de police est indisponible ou remplacé",
-  "issuesFound": "{count} styles de police sont indisponibles ou remplacés",
+  "issuesFound": {
+    "one": "{count} style de police est indisponible ou remplacé",
+    "many": "{count} styles de police sont indisponibles ou remplacés"
+  },
   "retry": "Réessayer les polices",
   "retrying": "Nouvelle tentative…",
   "expandIssues": "Afficher les problèmes de police",
   "collapseIssues": "Masquer les problèmes de police",
   "noSubstitute": "aucun remplacement disponible",
+  "savedIssueFound": "1 style de police manquant s’affiche toujours tel qu’enregistré",
+  "savedIssuesFound": {
+    "one": "{count} style de police manquant s’affiche toujours tel qu’enregistré",
+    "many": "{count} styles de police manquants s’affichent toujours tels qu’enregistrés"
+  },
+  "drawsAsSaved": "s’affiche tel qu’enregistré ; une modification passe à {family}",
+  "drawsAsSavedNoSubstitute": "s’affiche tel qu’enregistré ; aucun remplacement à la modification",
   "unsupportedFormatShort": "format non pris en charge",
   "unsupportedFormat": "Installée, mais dans un format qu’OpenPencil ne peut pas encore afficher",
   "settingsDesktopDescription": "Accédez aux polices système, aux fournisseurs en ligne, aux packs de secours et aux téléchargements en cache.",

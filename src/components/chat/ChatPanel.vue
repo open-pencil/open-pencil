@@ -10,6 +10,7 @@ import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { useChatCompaction } from '@/app/ai/chat/compaction/use'
 import { documentChat, provideDocumentChat } from '@/app/ai/chat/document'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
+import { planBuildSubmission } from '@/app/ai/chat/plan/build'
 import { leadingCommand, type LeadingCommand } from '@/app/ai/chat/references/command'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
@@ -63,6 +64,7 @@ const { ensureChat } = history
 const { compactAgent, failure: chatFailure, clearFailure: clearChatFailure } = session
 const { queuedMessages, removeQueuedMessage, enqueueMessage, takeNextMessage } = queue
 const ai = useMessages('ai')
+const plans = useMessages('ai/plan')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
@@ -210,6 +212,22 @@ function fixReview(messageId: string): void {
   if (!findings) return
   const text = ai.value.reviewFixRequest({ findings })
   void submitMessage({ modelText: text, displayText: text, images: [], nodes: [] })
+}
+
+/**
+ * Builds a plan: leaves Plan mode and sends the plan as the spec reads now, with the person's
+ * edits, as their message.
+ */
+async function buildPlan(specId: string): Promise<void> {
+  const message = await planBuildSubmission(store, specId, (plan) =>
+    plans.value.buildRequest({ plan })
+  )
+  if (!message) {
+    toast.error(plans.value.specMissing)
+    return
+  }
+  documentChatState.choices.planMode.value = false
+  void submitMessage(message)
 }
 
 /** What a review that failed tells the person, by why it failed. */
@@ -566,6 +584,7 @@ function handleStop() {
           @suggest="(text) => chatInput?.writeDraft(text)"
           @remove-queued="removeQueuedMessage"
           @fix-review="fixReview"
+          @build-plan="buildPlan"
           :nodes-live="!history.readOnly.value"
           :interactive="
             chat !== null &&

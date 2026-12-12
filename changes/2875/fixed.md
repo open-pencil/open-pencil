@@ -1,0 +1,1 @@
+- On Windows the app menu opens from a button at the start of the tab bar, so File → Save To… can put a local document in a Cloud workspace.

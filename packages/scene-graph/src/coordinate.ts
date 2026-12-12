@@ -68,6 +68,24 @@ export function getAxisAlignedBoundsInParent(
   return bounds ? visualBoundsToRect(bounds) : { x: 0, y: 0, width: 0, height: 0 }
 }
 
+/** Room left between a parent's content and what is placed beside it. */
+const BESIDE_CONTENT_GAP = 100
+
+/**
+ * Where content added to `parentId` goes beside what the parent already holds: `gap` to the right
+ * of its children, level with their top, or the parent's origin when it holds nothing.
+ */
+export function besideContent(
+  graph: Pick<SceneGraph, 'getNode' | 'rootId'>,
+  parentId: string,
+  gap = BESIDE_CONTENT_GAP
+): Vector {
+  const content = (graph.getNode(parentId)?.childIds ?? []).flatMap((id) => graph.getNode(id) ?? [])
+  if (content.length === 0) return { x: 0, y: 0 }
+  const bounds = getAxisAlignedBoundsInParent(content, parentId, graph)
+  return { x: bounds.x + bounds.width + gap, y: bounds.y }
+}
+
 export function getAbsolutePosition(node: SceneNode, graph: SceneGraph): Vector {
   const matrix = getWorldMatrix(node, graph)
   const p = Matrix.mapPoints(matrix, [0, 0])

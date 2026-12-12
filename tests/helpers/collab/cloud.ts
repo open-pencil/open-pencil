@@ -14,20 +14,27 @@ type RoomOptions = Parameters<typeof openCloudDocumentRoom>[1]
 /** What a test opened, undone in reverse once it ends; `runCleanups` belongs in `afterEach`. */
 export const cleanups: (() => Promise<void> | void)[] = []
 
+/** Counts finished tests, so a wait left over from one stops when it ends. */
+let finishedTests = 0
+
 /** Undoes what the finished test opened, last first. */
 export async function runCleanups() {
+  finishedTests++
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 }
 
-/** Waits until `condition` holds, polling every 2 ms, and fails after `attempts` polls. */
-export async function until(condition: () => boolean, attempts = 500): Promise<void> {
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    if (condition()) return
+/**
+ * Waits until `condition` holds, checking every 2 ms; the test's own timeout ends the wait, so a
+ * busy machine slows the test down instead of failing it.
+ */
+export async function until(condition: () => boolean): Promise<void> {
+  const test = finishedTests
+  while (!condition()) {
+    if (finishedTests !== test) throw new Error('The test ended before the condition held')
     await new Promise((resolve) => {
       setTimeout(resolve, 2)
     })
   }
-  throw new Error('Condition was not met')
 }
 
 /** A Cloud relay that stops once the test ends. */

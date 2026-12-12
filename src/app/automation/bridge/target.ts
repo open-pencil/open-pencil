@@ -2,7 +2,13 @@ import type { AutomationDocumentSummary } from '@open-pencil/core/tools'
 import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import type { EditorStore } from '@/app/editor/active-store'
-import { getTabById, getTabForStore, getTabsSnapshot, type Tab } from '@/app/tabs'
+import {
+  getTabById,
+  getTabForStore,
+  getTabsSnapshot,
+  isTabIdFromAnotherPageLoad,
+  type Tab
+} from '@/app/tabs'
 
 export type AutomationTargetArgs = {
   document_id?: unknown
@@ -85,22 +91,40 @@ function selectedTabNotDocumentError(selected: Tab | undefined): Error {
   return new Error(`${reason}. ${next}`)
 }
 
-export function listAutomationDocuments(activeStore: EditorStore): AutomationDocumentSummary[] {
+function requestedDocumentNotFoundError(documentId: string): Error {
+  if (isTabIdFromAnotherPageLoad(documentId)) {
+    return new Error(
+      `Document "${documentId}" is not open in this app window: it is from another window or tab, or from before the app reloaded. Call list_documents for the documents open here.`
+    )
+  }
+  return new Error(`Document "${documentId}" not found`)
+}
+
+/**
+ * The open documents, with the tab in front marked `active` and, for an app chat's agent, its
+ * chat's document marked `chat`: the one it works on whichever tab the person brings to the front.
+ */
+export function listAutomationDocuments(
+  activeStore: EditorStore,
+  chatStore?: EditorStore
+): AutomationDocumentSummary[] {
   const activeTab = getTabForStore(activeStore)
   return documentTabs().map((tab) => {
     const pages = tab.store.graph.getPages().map((page) => ({ id: page.id, name: page.name }))
     const currentPage = tab.store.graph.getNode(tab.store.state.currentPageId)
-    const path = tab.store.getDocumentFilePath()
-    return {
+    const summary: AutomationDocumentSummary = {
       id: tab.id,
       name: tab.store.state.documentName,
       kind: tab.store.state.documentKind,
-      ...(path ? { path } : {}),
       active: tab.id === activeTab?.id,
       current_page_id: tab.store.state.currentPageId,
       current_page_name: currentPage?.name ?? '',
       pages
     }
+    const path = tab.store.getDocumentFilePath()
+    if (path) summary.path = path
+    if (chatStore) summary.chat = tab.store === chatStore
+    return summary
   })
 }
 
@@ -117,7 +141,7 @@ export function resolveAutomationTarget(
   const tab = documentTab(requestedDocumentId ? getTabById(requestedDocumentId) : selected)
   if (!tab) {
     throw requestedDocumentId
-      ? new Error(`Document "${requestedDocumentId}" not found`)
+      ? requestedDocumentNotFoundError(requestedDocumentId)
       : selectedTabNotDocumentError(selected)
   }
 

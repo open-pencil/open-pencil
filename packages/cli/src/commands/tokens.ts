@@ -13,14 +13,14 @@ import { variableCommandArgs, variableFilters } from './variables'
 export default defineCommand({
   meta: {
     description:
-      'Print design variables as a stylesheet of CSS custom properties or a Tailwind v4 theme, or write them as W3C design token files'
+      'Print design variables as a stylesheet of CSS custom properties, a Tailwind v4 theme, or a DESIGN.md, or write them as W3C design token files'
   },
   args: {
     ...variableCommandArgs,
     format: {
       type: 'string',
       description:
-        'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
+        'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), design-md (a DESIGN.md of default-mode tokens and text styles), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
       default: 'css'
     },
     out: {
@@ -30,15 +30,14 @@ export default defineCommand({
     }
   },
   async run({ args }) {
-    const dtcg = args.format === 'dtcg'
+    // Token files and DESIGN.md carry no collection or type filter, and hold text styles too.
+    const whole = args.format === 'dtcg' || args.format === 'design-md'
     const data = await loadToolResult<DesignTokensResult>(
       args.file,
       'export_design_tokens',
-      // W3C token files carry no collection or type filter.
-      dtcg ? { format: args.format } : { format: args.format, ...variableFilters(args) },
+      whole ? { format: args.format } : { format: args.format, ...variableFilters(args) },
       args,
-      // Token files hold the text and effect styles too; a stylesheet only variables.
-      dtcg ? 'all' : 'none'
+      whole ? 'all' : 'none'
     )
 
     if (args.json) {
@@ -54,10 +53,11 @@ export default defineCommand({
         await writeFile(path, `${JSON.stringify(file.content, null, 2)}\n`)
       }
       console.error(`Wrote ${data.files.length} files to ${args.out}`)
-    } else if (data.tokenCount === 0) {
+    } else if (data.tokenCount === 0 && args.format !== 'design-md') {
       console.error('No variables found.')
       return
     } else {
+      // A DESIGN.md of no tokens is still a DESIGN.md: its front matter and title.
       // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
       process.stdout.write(data.output)
     }

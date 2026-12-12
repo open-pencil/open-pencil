@@ -1,6 +1,6 @@
 import { BOARD_NAME, BOARD_SECTION } from '@open-pencil/demo-tools/board/names'
 import { CHAPTERS, sectionName, type TourChapter } from '@open-pencil/demo-tools/chapters'
-import { DECK_NAME, DECK_STAGE_SLIDE } from '@open-pencil/demo-tools/deck/names'
+import { DECK_NAME, DECK_SECTIONS, DECK_STAGE_SLIDE } from '@open-pencil/demo-tools/deck/names'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { slideRows } from '@open-pencil/scene-graph/slides'
 
@@ -224,10 +224,10 @@ async function board(store: EditorStore, bytes: Uint8Array): Promise<void> {
  */
 async function deck(store: EditorStore, bytes: Uint8Array): Promise<void> {
   await store.openFigFile(new File([Uint8Array.from(bytes)], `${DECK_NAME}.deck`))
-  // By its place in the deck: a layer on a slide can share a slide's name.
-  const node = slideRows(store.graph, store.state.currentPageId)
-    .flat()
-    .find((slide) => slide.name === DECK_STAGE_SLIDE)
+  // By its place in the deck, since slides are named by their numbers, as Figma names them.
+  const place = DECK_SECTIONS.flat().indexOf(DECK_STAGE_SLIDE)
+  const node =
+    place === -1 ? undefined : slideRows(store.graph, store.state.currentPageId).flat()[place]
   if (!node) throw new Error(`"${DECK_NAME}" has no "${DECK_STAGE_SLIDE}" slide`)
   store.focusSlide(node.id)
   store.select([node.id])

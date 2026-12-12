@@ -4,11 +4,10 @@ import { stat, open, SeekMode } from '@tauri-apps/plugin-fs'
 import { isEqual } from 'es-toolkit'
 import * as v from 'valibot'
 
-import type { Editor } from '@open-pencil/core'
+import type { Editor, EditorState } from '@open-pencil/core'
 import { documentThumbnailSubject } from '@open-pencil/core/io/formats/fig'
-import { renderThumbnail } from '@open-pencil/core/io/formats/raster'
+import { renderCachedThumbnail, renderThumbnail } from '@open-pencil/core/io/formats/raster'
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
-import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import {
   readCacheBytes,
@@ -77,26 +76,62 @@ export async function cacheRecentFileThumbnail(path: string, bytes: Uint8Array):
  */
 const RECENT_FILE_COVER = { width: 800, height: 450 }
 
+interface ShownDocument extends Pick<Editor, 'graph' | 'canvasRenderers'> {
+  state: Pick<EditorState, 'canvasVersion'>
+}
+
+export function homeCardCoverFromTiles({
+  graph,
+  canvasRenderers,
+  state
+}: ShownDocument): Uint8Array | null {
+  const subject = documentThumbnailSubject(graph)
+  if (!subject) {
+    return null
+  }
+  const chosenLayerDrawnWithoutNeighbours = subject.nodeIds !== undefined
+  if (chosenLayerDrawnWithoutNeighbours) {
+    return null
+  }
+  for (const renderer of canvasRenderers) {
+    const cover = renderCachedThumbnail(
+      renderer,
+      graph,
+      subject.pageId,
+      { ...RECENT_FILE_COVER, fit: 'letterbox' },
+      state.canvasVersion
+    )
+    if (cover) {
+      return cover
+    }
+  }
+  return null
+}
+
 /**
- * Draws `graph`'s thumbnail as a Home card shows it: the layer chosen with Set as thumbnail, or
- * else its cover page. Null when there is nothing to draw.
+ * Draws the document's thumbnail as a Home card shows it: the layer chosen with Set as thumbnail,
+ * or else its cover page, from a canvas's tiles when they hold it and with `renderer` from the
+ * scene otherwise. Null when there is nothing to draw.
  */
 export function drawHomeCardCover(
-  graph: SceneGraph,
+  document: ShownDocument,
   renderer: NonNullable<Editor['renderer']>
 ): Uint8Array | null {
-  const subject = documentThumbnailSubject(graph)
+  const subject = documentThumbnailSubject(document.graph)
   if (!subject) return null
   const { width, height } = RECENT_FILE_COVER
-  return renderThumbnail(
-    renderer.ck,
-    renderer,
-    graph,
-    subject.pageId,
-    width,
-    height,
-    'letterbox',
-    subject.nodeIds
+  return (
+    homeCardCoverFromTiles(document) ??
+    renderThumbnail(
+      renderer.ck,
+      renderer,
+      document.graph,
+      subject.pageId,
+      width,
+      height,
+      'letterbox',
+      subject.nodeIds
+    )
   )
 }
 
@@ -104,19 +139,12 @@ export function drawHomeCardCover(
 const coverWrites = new Map<string, Promise<void>>()
 
 /**
- * Draws the cover page of the document at `path` for its Home card and caches it for the file
- * as it is now, so call it once the file is written. The file is read and the cover drawn and
- * queued at once; caching waits for the file's earlier covers, so the last one drawn is kept.
- * False when there is no page to draw.
+ * Caches `bytes`, a cover just drawn for the document at `path`, for the file as it is now, so
+ * call it once the file is written. The file is read and the cover queued at once; caching waits
+ * for the file's earlier covers, so the last one drawn is kept.
  */
-export async function cacheRecentFileCover(
-  path: string,
-  graph: SceneGraph,
-  renderer: NonNullable<Editor['renderer']>
-): Promise<boolean> {
-  if (!isTauri()) return false
-  const bytes = drawHomeCardCover(graph, renderer)
-  if (!bytes) return false
+export async function cacheRecentFileCover(path: string, bytes: Uint8Array): Promise<void> {
+  if (!isTauri()) return
   // Read now, for the file this cover was drawn from, but queued at once, so covers keep the
   // order they were drawn in however their reads finish.
   const fingerprint = fileFingerprint(path)
@@ -131,7 +159,6 @@ export async function cacheRecentFileCover(
   } finally {
     if (coverWrites.get(path) === write) coverWrites.delete(path)
   }
-  return true
 }
 
 /** Clears every cover once the writes already queued have landed, so none comes back. */

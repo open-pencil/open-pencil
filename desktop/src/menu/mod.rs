@@ -542,9 +542,10 @@ pub fn set_native_menu_features<R: tauri::Runtime>(
     update_app_menu(&app, |inputs| inputs.features = features)
 }
 
-/// Shows or hides the editor window's menu bar. The compact title bar on Linux shows the menus in
-/// the tab bar instead (`src/app/shell/title-bar`); a hidden bar's accelerators stop with it, so
-/// its keys reach the page's shortcuts. macOS keeps its menu in the system's menu bar.
+/// Shows or hides the editor window's menu bar. On Windows, and in Linux's compact title bar, the
+/// tab bar shows the menus instead (`src/app/shell/title-bar`); on Linux a hidden bar's
+/// accelerators stop with it, so its keys reach the page's shortcuts. macOS keeps its menu in the
+/// system's menu bar.
 #[tauri::command]
 pub fn set_native_menu_bar_shown<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

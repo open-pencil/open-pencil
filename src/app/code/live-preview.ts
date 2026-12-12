@@ -5,6 +5,7 @@ import { Fragment } from '@open-pencil/design-jsx/jsx-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { convertDesignJSXRoots } from '@/app/code/sandbox/convert'
 import { evaluateDesignJSX } from '@/app/code/sandbox/evaluate'
@@ -50,7 +51,7 @@ export function createDesignJSXEditSession(
     .map((id) => store.graph.getNode(id))
     .filter((node) => node !== undefined)
     .sort((left, right) => {
-      if (left.parentId !== right.parentId) return left.id.localeCompare(right.id)
+      if (left.parentId !== right.parentId) return compareCodeUnits(left.id, right.id)
       const parent = left.parentId ? store.graph.getNode(left.parentId) : undefined
       return (parent?.childIds.indexOf(left.id) ?? 0) - (parent?.childIds.indexOf(right.id) ?? 0)
     })

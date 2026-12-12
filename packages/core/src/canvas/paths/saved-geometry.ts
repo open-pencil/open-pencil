@@ -12,7 +12,7 @@ import {
 } from '#core/canvas/strokes/draw'
 import { makeLineSegmentPath } from '#core/canvas/strokes/line'
 import { dashPath } from '#core/canvas/strokes/outlined-dashes'
-import { sideStrokeRRects } from '#core/canvas/strokes/sides'
+import { sideStrokeRingPath } from '#core/canvas/strokes/sides'
 import { isOpenVectorNetwork } from '#core/vector/connectivity'
 
 import { appendVerb, forEachVerb } from './verbs'
@@ -222,16 +222,5 @@ function sidesBand(r: SkiaRenderer, node: SceneNode, scale: number): Path | null
   const [top, right, bottom, left] = borderWeights(node)
   const weights: SideWeights = [top * scale, right * scale, bottom * scale, left * scale]
   if (weights.every((weight) => weight <= 0)) return null
-  const { outer, inner } = sideStrokeRRects(node, 'CENTER', 0, weights)
-  const builder = new r.ck.PathBuilder()
-  builder.addRRect(outer)
-  const outside = builder.detachAndDelete()
-  if (!inner) return outside
-  const hole = new r.ck.PathBuilder()
-  hole.addRRect(inner)
-  const inside = hole.detachAndDelete()
-  const ring = r.ck.Path.MakeFromOp(outside, inside, r.ck.PathOp.Difference)
-  outside.delete()
-  inside.delete()
-  return ring
+  return sideStrokeRingPath(r, node, 'CENTER', 0, weights)
 }

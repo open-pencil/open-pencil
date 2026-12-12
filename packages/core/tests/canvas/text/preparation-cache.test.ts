@@ -104,9 +104,15 @@ describe('text preparation cache', () => {
       }
     }
     try {
+      // The first paragraph of a family loaded from several files, as an earlier test may leave
+      // Inter, registers those files with CanvasKit, which starts a new font generation: build it
+      // uncounted.
+      buildParagraph({ ...renderer, ck: f.ck }, nodes[0]).delete()
       draw()
       expect(builds).toBe(12)
+      // Recorded coverage frees its paragraph, so the six drawn ones fit and none is built again.
       draw()
+      expect(builds).toBe(12)
       const warmBuilds = builds
       draw()
       expect(builds).toBe(warmBuilds)
@@ -129,7 +135,7 @@ describe('text preparation cache', () => {
     const otherProvider = f.ck.TypefaceFontProvider.Make()
     try {
       f.use('coverage', 1)
-      f.cache.recordGlyphCoverage(f.node)
+      f.cache.recordGlyphCoverage(f.node, 'coverage')
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
       expect(f.cache.hasGlyphCoverage(f.node, 2, f.provider)).toBe(false)
       expect(f.cache.hasGlyphCoverage(f.node, 1, otherProvider)).toBe(false)
@@ -142,21 +148,21 @@ describe('text preparation cache', () => {
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
       f.graph.updateNodePreview(f.node.id, { textTruncation: 'ENDING' })
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
-      f.cache.recordGlyphCoverage(f.node)
+      f.cache.recordGlyphCoverage(f.node, 'coverage')
       f.graph.updateNodePreview(f.node.id, { width: 60 })
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
       f.graph.updateNodePreview(f.node.id, { textTruncation: 'DISABLED' })
-      f.cache.recordGlyphCoverage(f.node)
+      f.cache.recordGlyphCoverage(f.node, 'coverage')
       f.cache.deleteNode(f.node.id)
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
       f.use('coverage', 1)
-      f.cache.recordGlyphCoverage(f.node)
+      f.cache.recordGlyphCoverage(f.node, 'coverage')
       f.cache.deleteNode('unrelated')
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(true)
       f.cache.deleteNode('another')
       f.cache.deleteNode('overflow')
       expect(f.cache.hasGlyphCoverage(f.node, 1, f.provider)).toBe(false)
-      f.cache.recordGlyphCoverage(f.node)
+      f.cache.recordGlyphCoverage(f.node, 'coverage')
       f.use('draw', 2)
       expect(f.cache.hasGlyphCoverage(f.node, 2, f.provider)).toBe(false)
     } finally {

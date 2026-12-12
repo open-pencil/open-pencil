@@ -41,6 +41,17 @@ const GENERATORS: Partial<Record<StorybookFramework, ComponentGenerator>> = {
 export interface ExportStorybookOptions {
   framework?: StorybookFramework
   /**
+   * The story format: CSF 3, by default, or CSF 4, whose stories come from the project's
+   * `definePreview()` and so check their args against the component. CSF 4 needs React or Vue:
+   * Storybook's HTML renderer has no `definePreview`.
+   */
+  format?: StoryFormat
+  /**
+   * Where CSF 4 stories import the project's preview from: `#.storybook/preview` by default, the
+   * subpath import Storybook's CSF 4 setup adds to `package.json`.
+   */
+  preview?: string
+  /**
    * How Vue and React components are styled: a stylesheet beside each, by default, or Tailwind
    * utilities in their markup, which needs Tailwind set up in the Storybook project.
    */
@@ -75,6 +86,12 @@ export interface ExportStorybookOptions {
    */
   folder?: string
 }
+
+export const STORY_FORMATS = ['csf3', 'csf4'] as const
+export type StoryFormat = (typeof STORY_FORMATS)[number]
+
+/** The import CSF 4 stories take their preview from unless a caller names another. */
+export const DEFAULT_STORYBOOK_PREVIEW = '#.storybook/preview'
 
 /** How a story file shows its component: every variant, Default alone, a gallery, or not. */
 export const STORY_MODES = ['variants', 'single', 'gallery', 'none'] as const
@@ -117,6 +134,8 @@ function uniqueLayerNames(graph: SceneGraph): Set<string> {
 interface ModuleContext {
   graph: SceneGraph
   framework: StorybookFramework
+  /** Where CSF 4 stories import the project's preview from; CSF 3 without it. */
+  preview?: string
   linkPath?: string
   uniqueNames: Set<string>
   /** Export name of each story, by variant index. */
@@ -183,6 +202,7 @@ function standalone(document: DesignDocument): DesignDocument {
 function storyModule(group: StoryGroup, context: ModuleContext): string {
   return printStoryModule({
     framework: context.framework,
+    preview: context.preview,
     title: group.title,
     tags: fileTags(group.page.name),
     styles: context.styles,
@@ -353,8 +373,23 @@ async function storyTokens(graph: SceneGraph, folder: string): Promise<ExportHTM
   return css ? [{ path: `${folder}/tokens.css`, content: css }] : []
 }
 
+/** Where CSF 4 stories import the project's preview from; none for CSF 3. */
+function storyPreview(
+  framework: StorybookFramework,
+  options: ExportStorybookOptions
+): string | undefined {
+  if (options.format !== 'csf4') return undefined
+  if (framework === 'html') {
+    throw new Error(
+      "CSF 4 stories need React or Vue: Storybook's HTML renderer has no definePreview."
+    )
+  }
+  if (options.preview?.trim() === '') throw new Error('CSF 4 stories need a preview to import.')
+  return options.preview ?? DEFAULT_STORYBOOK_PREVIEW
+}
+
 /**
- * Generate one CSF3 `.stories.ts` file per component or component set, plus a
+ * Generate one CSF 3 or CSF 4 `.stories.ts` file per component or component set, plus a
  * `<Name>.design/` folder of variant images when `renderDesignImage` is given.
  */
 export async function exportStorybook(
@@ -362,6 +397,7 @@ export async function exportStorybook(
   options: ExportStorybookOptions = {}
 ): Promise<StorybookFile[]> {
   const framework = options.framework ?? 'react'
+  const preview = storyPreview(framework, options)
   const uniqueNames = uniqueLayerNames(graph)
   const files: StorybookFile[] = []
   const add = (page: SceneNode, path: string, content: string | Uint8Array) =>
@@ -391,6 +427,7 @@ export async function exportStorybook(
         `${file}.stories.ts`,
         printComponentStories({
           storybook: STORYBOOK_PACKAGES[framework],
+          preview,
           title: group.title,
           tags: fileTags(group.page.name),
           styles,
@@ -418,6 +455,7 @@ export async function exportStorybook(
       ...options,
       graph,
       framework,
+      preview,
       uniqueNames,
       storyNames: names,
       images,

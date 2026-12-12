@@ -4,6 +4,7 @@ import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { SelectionTheme } from '#core/canvas/renderer/types'
 
+export * from './ai/agents'
 export * from './ai/providers'
 
 export const IS_BROWSER = typeof window !== 'undefined'

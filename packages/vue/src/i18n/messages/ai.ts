@@ -15,6 +15,10 @@ export const aiMessageDefaults = {
   notificationsUnsupported: 'This browser cannot show notifications.',
   notificationsSystemHint:
     'If none appear, allow OpenPencil in your system’s notification settings.',
+  tabAgentWorking: 'Agent working',
+  tabAgentFinished: 'Agent finished',
+  tabAgentFailed: 'Agent stopped with an error',
+  tabAgentNeedsYou: 'Agent needs you',
   notifyTitle: params('{agent} · {document}'),
   notifyPermission: 'Asks for permission.',
   notifyPermissionAction: params('Asks for permission: {action}'),
@@ -134,6 +138,8 @@ export const aiMessageDefaults = {
   toolDetails: 'Tool call details',
   webSearchSources: 'Sources',
   webSearchNothingFound: 'The search found nothing.',
+  /** The view of a stock photo search that shows and credits each photo it placed. */
+  stockPhotoResults: 'Photos',
   toolSteps: params('Earlier steps: {count}'),
   toolStepsFailed: params('failed: {count}'),
   showNodeOnCanvas: params('Show {name} on canvas'),

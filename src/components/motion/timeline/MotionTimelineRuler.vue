@@ -17,7 +17,8 @@ const styles = motionTimelineStyles()
 
 const position = computed({
   get: () => [playhead.time.value],
-  set: ([seconds]: number[]) => {
+  set: (values: number[] | undefined) => {
+    const seconds = values?.[0]
     if (seconds !== undefined) playhead.seek(seconds)
   }
 })
