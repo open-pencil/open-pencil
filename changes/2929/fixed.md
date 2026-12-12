@@ -1,0 +1,1 @@
+- The variable mode field in Appearance and the Page section lines up with the panel's other fields, with its label above a full-width select (#2929).
