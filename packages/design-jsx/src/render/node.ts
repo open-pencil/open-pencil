@@ -5,7 +5,13 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
-import { relativeSizeOf, relativeSizeUpdates } from '@open-pencil/scene-graph/layout'
+import {
+  parseRelativeSize,
+  relativeBasisSize,
+  relativeSizeOf,
+  relativeSizeUpdates,
+  resolveRelativeSize
+} from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
   collectResizeDescendants,
@@ -236,6 +242,39 @@ function renderSVGNode<Artwork>(
   return placeArtwork(services, graph, artwork, props, Math.max(box.width, box.height), parentId)
 }
 
+/**
+ * An `<Icon>` or inline `<svg>`'s props with each share of its parent or viewport as the pixels
+ * it gives now, so the artwork is fitted to the box it takes, and the shares the layer keeps.
+ */
+function resolvedArtworkShares(
+  graph: SceneGraph,
+  props: Record<string, unknown>,
+  parentId: string
+): { props: Record<string, unknown>; shares: Partial<SceneNode> } {
+  const sized = { ...props }
+  const shares: Partial<SceneNode> = {}
+  const placed = ['x', 'y', 'top', 'left'].some((key) => props[key] !== undefined)
+  const placement: Pick<SceneNode, 'parentId' | 'layoutPositioning'> = {
+    parentId,
+    layoutPositioning: placed || props.position === 'absolute' ? 'ABSOLUTE' : 'AUTO'
+  }
+  const sides = [
+    ['HORIZONTAL', 'w', 'relativeWidth'],
+    ['VERTICAL', 'h', 'relativeHeight']
+  ] as const
+  for (const [axis, prop, field] of sides) {
+    for (const key of designJSXPropertyNames(prop)) {
+      const value = props[key]
+      const share = typeof value === 'string' ? parseRelativeSize(value, axis) : null
+      const basis = share && relativeBasisSize(graph, placement, axis, share.basis)
+      if (!share || basis === undefined || basis === null) continue
+      sized[key] = resolveRelativeSize(share, basis)
+      shares[field] = share
+    }
+  }
+  return { props: sized, shares }
+}
+
 async function renderArtworkNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -251,12 +290,16 @@ async function renderArtworkNode<Artwork>(
     componentIdNamed(graph),
     context?.properties
   )
-  const artwork = { ...tree, props: bound.props }
+  const { props, shares } = resolvedArtworkShares(graph, bound.props, parentId)
+  const artwork = { ...tree, props }
   const node =
     tree.type === 'icon'
       ? await renderIconNode(services, graph, artwork, parentId)
       : renderSVGNode(services, graph, artwork, parentId)
-  const metadata: Partial<SceneNode> = layerMetadata(undefined, bound.references)
+  const metadata: Partial<SceneNode> = {
+    ...layerMetadata(undefined, bound.references),
+    ...shares
+  }
   if (typeof bound.props.visible === 'boolean') metadata.visible = bound.props.visible
   if (Object.keys(metadata).length > 0) graph.updateNode(node.id, metadata)
   return node

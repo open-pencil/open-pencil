@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 import {
   applyResize,
@@ -86,12 +87,9 @@ describe('dragging a handle of a Hug frame', () => {
 
 describe('a drag that resizes text with a relative size', () => {
   test('lets go of the share on the axis it resized and keeps the other', () => {
-    const editor = createEditor()
-    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
-      width: 400,
-      height: 200
-    })
-    const text = editor.graph.createNode('TEXT', frame.id, {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const text = graph.createNode('TEXT', frame.id, {
       width: 100,
       height: 20,
       textAutoResize: 'NONE',
@@ -99,7 +97,7 @@ describe('a drag that resizes text with a relative size', () => {
       relativeHeight: { percent: 10, basis: 'PARENT' }
     })
     const box = { x: 0, y: 0, width: 100, height: 20 }
-    const sizing = draggedSizing(editor.graph, text, layerSizing(text), box, { ...box, width: 120 })
+    const sizing = draggedSizing(graph, text, layerSizing(text), box, { ...box, width: 120 })
     expect(sizing.relativeWidth).toBeNull()
     expect(sizing.relativeHeight).toEqual({ percent: 10, basis: 'PARENT' })
   })

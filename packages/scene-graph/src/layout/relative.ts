@@ -41,7 +41,10 @@ export function relativeSizeField(axis: LayoutSizingAxis): 'relativeWidth' | 're
 /** Groups and booleans fit their layers, so a layer in one has no box to be a share of. */
 const FITTED_PARENTS: ReadonlySet<SceneNode['type']> = new Set(['GROUP', 'BOOLEAN_OPERATION'])
 
-function parentFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
+/** Where a layer is, or would be: its parent and whether it places itself there. */
+type Placement = Pick<SceneNode, 'parentId' | 'layoutPositioning'>
+
+function parentFrame(graph: SceneGraph, node: Placement): SceneNode | undefined {
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   if (!parent || parent.type === 'CANVAS' || parent.id === graph.rootId) return undefined
   return FITTED_PARENTS.has(parent.type) ? undefined : parent
@@ -51,12 +54,11 @@ function parentFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined 
  * The viewport `vw` and `vh` measure a layer against: the top-level frame it is in, the layer
  * directly on its page, as a breakpoint frame is. A top-level layer is no share of itself.
  */
-export function viewportOf(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  const top = graph.closest(node.id, (candidate) => {
-    const parent = candidate.parentId ? graph.getNode(candidate.parentId) : undefined
-    return parent?.type === 'CANVAS'
-  })
-  return top && top.id !== node.id ? top : undefined
+export function viewportOf(graph: SceneGraph, node: Placement): SceneNode | undefined {
+  return graph.closest(
+    node.parentId ?? '',
+    (candidate) => graph.getNode(candidate.parentId ?? '')?.type === 'CANVAS'
+  )
 }
 
 /**
@@ -68,8 +70,11 @@ export function viewportAfterResize(
   rootId: string,
   rootAfter: Pick<Rect, 'width' | 'height'>
 ): Pick<Rect, 'width' | 'height'> | null {
+  const seen = new Set<string>()
   let node = graph.getNode(rootId)
-  while (node?.parentId) {
+  // A parent cycle, which a damaged document can hold, has no viewport.
+  while (node?.parentId && !seen.has(node.id)) {
+    seen.add(node.id)
     const parent = graph.getNode(node.parentId)
     if (!parent) return null
     if (parent.type === 'CANVAS') return node.id === rootId ? rootAfter : node
@@ -79,7 +84,7 @@ export function viewportAfterResize(
 }
 
 /** Whether a parent lays the node out in its flow, measuring `%` inside its padding. */
-function inParentFlow(parent: SceneNode, node: SceneNode): boolean {
+function inParentFlow(parent: SceneNode, node: Placement): boolean {
   return parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE'
 }
 
@@ -87,7 +92,7 @@ function inParentFlow(parent: SceneNode, node: SceneNode): boolean {
  * The parent's size along `axis` that `%` measures a child against, as CSS does: inside the
  * padding for a child in its flow, the whole box for one it places.
  */
-export function parentBasisSize(parent: SceneNode, node: SceneNode, axis: LayoutSizingAxis) {
+export function parentBasisSize(parent: SceneNode, node: Placement, axis: LayoutSizingAxis) {
   const size = parent[SIZE_FIELD[axis]]
   if (!inParentFlow(parent, node)) return size
   const stroke = includedStrokeWeights(parent)
@@ -98,10 +103,13 @@ export function parentBasisSize(parent: SceneNode, node: SceneNode, axis: Layout
   return Math.max(0, size - inset)
 }
 
-/** The size a relative size is a share of, or undefined when the layer has no such basis. */
+/**
+ * The size a relative size is a share of, or undefined when the layer has no such basis. It
+ * reads only where the layer is, so a layer about to be made can be measured too.
+ */
 export function relativeBasisSize(
   graph: SceneGraph,
-  node: SceneNode,
+  node: Placement,
   axis: LayoutSizingAxis,
   basis: RelativeBasis
 ): number | undefined {
@@ -117,9 +125,7 @@ export function resolveRelativeSize(size: RelativeSize, basisSize: number): numb
 
 /** Whether a layer is inside an instance, whose layers take their sizes from its component. */
 function insideInstance(graph: SceneGraph, node: SceneNode): boolean {
-  for (let at = graph.getNode(node.parentId ?? ''); at; at = graph.getNode(at.parentId ?? ''))
-    if (at.type === 'INSTANCE') return true
-  return false
+  return graph.closest(node.parentId ?? '', (at) => at.type === 'INSTANCE') !== undefined
 }
 
 /**
@@ -256,39 +262,33 @@ export function relativeChildRect(
   parentAfter: Pick<Rect, 'width' | 'height'> | null,
   viewport: Pick<Rect, 'width' | 'height'> | null
 ): ConstrainedRect {
-  const axes = [
-    ['width', 'x', 'flipsX', child.relativeWidth, child.horizontalConstraint],
-    ['height', 'y', 'flipsY', child.relativeHeight, child.verticalConstraint]
-  ] as const
+  const axes = {
+    width: ['x', 'flipsX', child.relativeWidth, child.horizontalConstraint],
+    height: ['y', 'flipsY', child.relativeHeight, child.verticalConstraint]
+  } as const
   const placed: ConstrainedRect = { ...rect }
-  const shared: Array<'width' | 'height'> = []
-  for (const [size, at, flips, relative, constraint] of axes) {
-    if (!relative) continue
-    const basis = (relative.basis === 'VIEWPORT' ? viewport : parentAfter)?.[size]
-    if (basis === undefined) continue
-    // A stretch that turned the layer over ran it back from the edge it was pinned to; a share
-    // is never negative, so it stays pinned there.
+  // An axis resized in place: a stretch that turned the layer over ran it back from the edge it
+  // was pinned to, and a positive size stays pinned there instead.
+  const resize = (size: 'width' | 'height', to: number) => {
+    const [at, flips, , constraint] = axes[size]
     const position = placed[flips] ? placed[at] + placed[size] : placed[at]
     placed[flips] = false
-    const axis = resizedInPlace(
-      { position, size: placed[size] },
-      resolveRelativeSize(relative, basis),
-      constraint
-    )
+    const bounded = Math.min(to, MAX_LAYOUT_LENGTH)
+    const axis = resizedInPlace({ position, size: placed[size] }, bounded, constraint)
     placed[at] = axis.position
     placed[size] = axis.size
+  }
+  const shared: Array<'width' | 'height'> = []
+  for (const size of ['width', 'height'] as const) {
+    const relative = axes[size][2]
+    const basis = relative && (relative.basis === 'VIEWPORT' ? viewport : parentAfter)?.[size]
+    if (!relative || basis === undefined || basis === null) continue
+    resize(size, resolveRelativeSize(relative, basis))
     shared.push(size)
   }
   const ratio = enforcedAspectRatio(child)
   if (ratio === null || shared.length !== 1) return placed
-  const [x, y] = [
-    { position: placed.x, size: placed.width },
-    { position: placed.y, size: placed.height }
-  ]
-  if (shared[0] === 'width') {
-    const height = resizedInPlace(y, placed.width / ratio, child.verticalConstraint)
-    return { ...placed, y: height.position, height: height.size }
-  }
-  const width = resizedInPlace(x, placed.height * ratio, child.horizontalConstraint)
-  return { ...placed, x: width.position, width: width.size }
+  if (shared[0] === 'width') resize('height', placed.width / ratio)
+  else resize('width', placed.height * ratio)
+  return placed
 }

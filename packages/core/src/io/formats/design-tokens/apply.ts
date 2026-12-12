@@ -20,6 +20,7 @@ import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defau
 import {
   effectBindingTarget,
   formulaTokens,
+  MAX_FORMULA_LENGTH,
   parseVariableFormula,
   VariableFormulaError
 } from '@open-pencil/scene-graph/variables'
@@ -146,15 +147,19 @@ function plannedFormulaValue(
   created: ReadonlyArray<ReadonlyArray<Variable>>
 ): VariableValue | undefined {
   const ids = formula.targets.map((reference) => aliasId(reference, created))
-  if (ids.some((id) => !id)) return undefined
+  if (ids.some((id) => !id) || formula.source.length > MAX_FORMULA_LENGTH) return undefined
   // Each `{path}` becomes its variable's ID in place, keeping the gaps that separate words
   // such as `not true`.
-  let source = formula.source
-  const references = formulaTokens(formula.source).filter((token) => token.kind === 'reference')
-  references.reverse().forEach((token, index) => {
-    const id = ids[references.length - 1 - index]
-    source = `${source.slice(0, token.from)}{#${id}}${source.slice(token.to)}`
-  })
+  const parts: string[] = []
+  let from = 0
+  let at = 0
+  for (const token of formulaTokens(formula.source)) {
+    if (token.kind !== 'reference') continue
+    parts.push(formula.source.slice(from, token.from), `{#${ids[at++]}}`)
+    from = token.to
+  }
+  parts.push(formula.source.slice(from))
+  const source = parts.join('')
   try {
     return parseVariableFormula(target.graph, variableId, modeId, source).value
   } catch (error) {

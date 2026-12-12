@@ -64,6 +64,23 @@ describe('set_layout_child relative sizes', () => {
     expect(graph.getNode(child.id)?.width).toBe(200)
   })
 
+  test('a share is checked where the call leaves the layer', () => {
+    const { graph, screen, figma } = row()
+    const grid = graph.createNode('FRAME', screen.id, {
+      width: 400,
+      height: 100,
+      layoutMode: 'GRID'
+    })
+    const cell = graph.createNode('RECTANGLE', grid.id, { width: 50, height: 50 })
+    expect(setLayoutChild.execute(figma, { id: cell.id, relative_width: '50%' })).toMatchObject({
+      error: expect.any(String)
+    })
+    expect(
+      setLayoutChild.execute(figma, { id: cell.id, positioning: 'ABSOLUTE', relative_width: '50%' })
+    ).toMatchObject({ updated: ['layoutPositioning', 'relativeWidth'] })
+    expect(graph.getNode(cell.id)?.width).toBe(200)
+  })
+
   test('a share set on an instance is its override', () => {
     const { graph, frame, figma } = row()
     const component = figma.createComponent()

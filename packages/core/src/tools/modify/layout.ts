@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { RelativeSize, SceneGraph } from '@open-pencil/scene-graph'
+import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   axisSizingUpdates,
   parseRelativeSize,
@@ -186,7 +186,7 @@ export const setLayoutChild = defineTool({
     const shares: Array<[LayoutSizingAxis, RelativeSize | null]> = []
     for (const [axis, share] of relative) {
       if (share === undefined) continue
-      const parsed = parsedShare(graph, args.id, axis, share)
+      const parsed = parsedShare(graph, args.id, axis, share, args.positioning)
       if (parsed && 'error' in parsed) return parsed
       shares.push([axis, parsed])
     }
@@ -227,15 +227,21 @@ export const setLayoutChild = defineTool({
   }
 })
 
-/** The share written for a tool, null to make the axis fixed, or why it cannot be set. */
+/**
+ * The share written for a tool, null to make the axis fixed, or why it cannot be set where the
+ * call's `positioning` leaves the layer.
+ */
 function parsedShare(
   graph: SceneGraph,
   id: string,
   axis: LayoutSizingAxis,
-  share: string
+  share: string,
+  positioning: SceneNode['layoutPositioning'] | undefined
 ): RelativeSize | null | { error: string } {
-  const node = graph.getNode(id)
-  if (!node) return { error: `Node "${id}" not found` }
+  const found = graph.getNode(id)
+  if (!found) return { error: `Node "${id}" not found` }
+  // Checked as the call leaves the layer: positioned absolutely, a grid child takes a share.
+  const node = { ...found, layoutPositioning: positioning ?? found.layoutPositioning }
   if (!share.trim()) return null
   const size = parseRelativeSize(share, axis)
   if (!size) {

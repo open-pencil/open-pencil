@@ -435,6 +435,21 @@ describe('relative sizes in DOM/CSS export', () => {
     expect(styleOf(doc, 'Wide')).toMatchObject({ left: 'calc(50% - 25vw + 200px)' })
   })
 
+  it('a centred share with a maximum centres the width CSS uses', () => {
+    const doc = exportParent({ layoutMode: 'NONE', width: 400 }, [
+      {
+        name: 'Capped',
+        x: 100,
+        width: 200,
+        height: 20,
+        maxWidth: 300,
+        horizontalConstraint: 'CENTER',
+        relativeWidth: { percent: 50, basis: 'PARENT' }
+      }
+    ])
+    expect(styleOf(doc, 'Capped')?.left).toBe('calc(50% - min(25%, 150px))')
+  })
+
   it('preview draws a share of the viewport at its size, as the window is not the design', () => {
     const doc = exportParent(
       { layoutMode: 'HORIZONTAL' },

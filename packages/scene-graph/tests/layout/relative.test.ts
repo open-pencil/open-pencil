@@ -152,6 +152,35 @@ describe('relative sizes as their basis resizes', () => {
     expect(change).toMatchObject({ width: 150, height: 75 })
   })
 
+  test('the axis a locked ratio sizes lets go of a stretch that turned it over', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 200 })
+    const child = graph.createNode('RECTANGLE', frame.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      horizontalConstraint: 'MIN',
+      verticalConstraint: 'STRETCH',
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const change = resized(graph, frame.id, frame, { width: 300, height: 10 }).get(child.id)
+    expect(change).toMatchObject({ y: 0, width: 150, height: 75 })
+    expect(change?.flipY ?? false).toBe(false)
+  })
+
+  test('the axis a locked ratio sizes stays within layout bounds', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 200 })
+    const child = graph.createNode('RECTANGLE', frame.id, {
+      width: 100,
+      height: 12_800,
+      targetAspectRatio: { x: 1, y: 128 },
+      relativeWidth: { percent: 10_000, basis: 'PARENT' }
+    })
+    const change = resized(graph, frame.id, frame, { width: 20_000, height: 200 }).get(child.id)
+    expect(change).toMatchObject({ width: MAX_LAYOUT_LENGTH, height: MAX_LAYOUT_LENGTH })
+  })
+
   test('a share of the viewport keeps its size as a frame inside the viewport resizes', () => {
     const graph = new SceneGraph()
     const viewport = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 400 })

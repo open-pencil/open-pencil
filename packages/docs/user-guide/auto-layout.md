@@ -54,9 +54,11 @@ Select a layer, then open the menu in its **W** or **H** field.
 - **Fixed** keeps the size you set.
 - **Hug** fits the content.
 - **Fill** takes up the room in the parent frame.
-- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative** the menu switches between **Of parent** and **Of viewport**, a share of the top-level frame the layer is in. The field shows the share as CSS writes it: `%`, `vw`, or `vh`. A layer in a grid cell can only be a share of the viewport, as CSS measures `%` against the cell, and a layer inside an instance takes its share from its component.
+- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative** the menu switches between **Of parent** and **Of viewport**, a share of the top-level frame the layer is in. The field shows the share as CSS writes it: `%`, `vw`, or `vh`.
 
 </GuideLegend>
+
+A share of the parent leaves out its padding when the parent's auto layout places the layer: 50% of a 400 px frame with 100 px of padding on each side is 100 px. A layer the parent does not place, such as one positioned absolutely, takes a share of the whole frame. A layer in a grid cell can only be a share of the viewport, as CSS measures `%` against the cell, and a layer inside an instance takes its share from its component.
 
 For a list row, try **Fill** for the width and **Hug** for the height. The same menu adds minimum and maximum sizes. Dragging a handle or typing a size in pixels makes a relative side fixed again. A `.fig` file keeps relative sizes for OpenPencil and opens in Figma at the size they last laid out at.
 

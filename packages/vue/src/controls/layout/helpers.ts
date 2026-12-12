@@ -306,8 +306,13 @@ export function createLayoutActions({
     const { size: before, inside } = relativeEdit
     const share = Math.min(Math.max(percent, 0), MAX_RELATIVE_PERCENT)
     const size: RelativeSize = { percent: share, basis: current.basis }
-    const updates = relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size)
-    const after = { ...before, [axis]: updates[axis] ?? before[axis] }
+    const shared = relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size)
+    // A locked layer keeps its ratio, as a typed size does.
+    const ratio = enforcedAspectRatio(n)
+    const length = shared[axis] ?? before[axis]
+    const sized = ratio === null ? { [axis]: length } : sizeKeepingAspectRatio(ratio, axis, length)
+    const updates = { ...shared, ...sized }
+    const after = { ...before, ...sized }
     const placed =
       inside.size > 0
         ? computeConstrainedResizeChanges(editor.graph, n.id, before, after, inside)

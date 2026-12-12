@@ -44,15 +44,27 @@ export function sharedAlong(
 
 /**
  * Where a share centred `offset` off its parent's centre starts: half of it back from the
- * centre, as `%` of the parent or `vw` and `vh` of the viewport.
+ * centre, as `%` of the parent or `vw` and `vh` of the viewport, within the minimum and maximum
+ * sizes CSS applies to the width it uses.
  */
-function centredShare(size: RelativeSize, axis: 'width' | 'height', offset: number): string {
-  const half = size.percent / 2
-  if (size.basis === 'PARENT') return shifted(`${Number((50 - half).toFixed(4))}%`, offset)
-  const unit = axis === 'width' ? 'vw' : 'vh'
+function centredShare(
+  node: SceneNode,
+  size: RelativeSize,
+  axis: 'width' | 'height',
+  offset: number
+): string {
+  const half = Number((size.percent / 2).toFixed(4))
+  const [min, max] =
+    axis === 'width' ? [node.minWidth, node.maxWidth] : [node.minHeight, node.maxHeight]
+  if (size.basis === 'PARENT' && min === null && max === null)
+    return shifted(`${Number((50 - half).toFixed(4))}%`, offset)
+  const viewportUnit = axis === 'width' ? 'vw' : 'vh'
+  let used = `${half}${size.basis === 'PARENT' ? '%' : viewportUnit}`
+  if (max !== null) used = `min(${used}, ${length(max / 2)})`
+  if (min !== null) used = `max(${used}, ${length(min / 2)})`
   const moved =
     Number(offset.toFixed(3)) === 0 ? '' : ` ${offset < 0 ? '-' : '+'} ${length(Math.abs(offset))}`
-  return `calc(50% - ${Number(half.toFixed(4))}${unit}${moved})`
+  return `calc(50% - ${used}${moved})`
 }
 
 /** A percentage of the containing block moved by a length, as `calc()` when it moves. */
@@ -159,7 +171,7 @@ function addConstrainedPlacement(
       const relative = sharedAlong(node, axis, preview)
       // A share resizes with its basis, so its centre, not its start, keeps the offset.
       style[start] = relative
-        ? centredShare(relative, axis, before + node[axis] / 2 - room / 2)
+        ? centredShare(node, relative, axis, before + node[axis] / 2 - room / 2)
         : shifted('50%', before - room / 2)
     } else if (kind === 'STRETCH') {
       style[start] = length(before)

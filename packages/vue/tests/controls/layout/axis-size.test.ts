@@ -342,6 +342,30 @@ describe('a typed share', () => {
       expect(editor.graph.getNode(frame.id)?.relativeWidth?.percent).toBe(50)
     } finally {
       scope.stop()
+      editor.dispose()
+    }
+  })
+
+  test('a locked layer keeps its ratio', () => {
+    const editor = createEditor()
+    const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 200,
+      height: 200
+    })
+    const locked = editor.graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const { actions, scope } = panelActions(editor, locked.id)
+    try {
+      actions.updateRelativePercent('width', 75)
+      actions.commitAxisSize('width', 75, 50)
+      expect(editor.graph.getNode(locked.id)).toMatchObject({ width: 150, height: 75 })
+    } finally {
+      scope.stop()
+      editor.dispose()
     }
   })
 })

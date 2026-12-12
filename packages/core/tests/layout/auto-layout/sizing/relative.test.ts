@@ -123,6 +123,40 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
     expect(graph.getNode(viewport.id)?.width).toBe(800)
     expect(graph.getNode(share.id)?.width).toBe(200)
   })
+
+  test('a locked share keeps its ratio, and an auto layout share lays out again', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const viewport = graph.createNode('FRAME', pageId, {
+      width: 400,
+      height: 100,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'FIXED'
+    })
+    const box = graph.createNode('FRAME', viewport.id, { width: 100, height: 100 })
+    const filler = graph.createNode('RECTANGLE', viewport.id, { width: 300, height: 10 })
+    const locked = graph.createNode('RECTANGLE', box.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 25, basis: 'VIEWPORT' }
+    })
+    const row = graph.createNode('FRAME', box.id, {
+      width: 100,
+      height: 20,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'FIXED',
+      relativeWidth: { percent: 25, basis: 'VIEWPORT' }
+    })
+    const fill = graph.createNode('RECTANGLE', row.id, { width: 100, height: 10, layoutGrow: 1 })
+    computeAllLayouts(graph, pageId)
+    graph.updateNode(filler.id, { width: 700 })
+    computeAllLayouts(graph, pageId)
+    expect(graph.getNode(locked.id)).toMatchObject({ width: 200, height: 100 })
+    expect(graph.getNode(fill.id)?.width).toBe(200)
+  })
 })
 
 describe('a relative size under a frame without auto layout', () => {

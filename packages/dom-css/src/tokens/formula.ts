@@ -1,7 +1,12 @@
 import valueParser, { type Node } from 'postcss-value-parser'
 
 import type { TokenUnit, Variable, VariableFormulaNode } from '@open-pencil/scene-graph'
-import { foldFormula, tokenNumberFromUnit } from '@open-pencil/scene-graph/variables'
+import {
+  foldFormula,
+  MAX_FORMULA_DEPTH,
+  MAX_FORMULA_LENGTH,
+  tokenNumberFromUnit
+} from '@open-pencil/scene-graph/variables'
 
 import { parseCSSName } from './names'
 import { tokenNumberToCSS, variableUnit } from './values'
@@ -181,7 +186,10 @@ export function cssFormulaSource(
   unit: TokenUnit,
   variableFor: (name: string) => Variable | undefined
 ): string | undefined {
-  const write = (nodes: Node[]): string | undefined => {
+  // CSS longer or deeper than a formula may be has none, and is not walked.
+  if (css.length > MAX_FORMULA_LENGTH) return undefined
+  const write = (nodes: Node[], depth: number): string | undefined => {
+    if (depth > MAX_FORMULA_DEPTH) return undefined
     const parts: string[] = []
     for (const node of nodes) {
       let part: string | undefined
@@ -189,13 +197,13 @@ export function cssFormulaSource(
       else if (node.type === 'div') part = node.value === '/' ? ` ${node.value} ` : undefined
       else if (node.type === 'word')
         part = ARITHMETIC.has(node.value) ? node.value : numberSource(node.value, unit)
-      else if (node.type === 'function') part = functionSource(node)
+      else if (node.type === 'function') part = functionSource(node, depth + 1)
       if (part === undefined) return undefined
       parts.push(part)
     }
     return parts.join('')
   }
-  const functionSource = (node: valueParser.FunctionNode): string | undefined => {
+  const functionSource = (node: valueParser.FunctionNode, depth: number): string | undefined => {
     if (node.unclosed) return undefined
     const property = referencedProperty(node)
     if (property !== undefined) {
@@ -205,10 +213,10 @@ export function cssFormulaSource(
       return stored === 'none' || sameStorage(stored, unit) ? `{#${variable.id}}` : undefined
     }
     if (node.value !== 'calc' && node.value !== '') return undefined
-    const inner = write(node.nodes)
+    const inner = write(node.nodes, depth)
     return inner === undefined ? undefined : `(${inner})`
   }
-  const source = write(valueParser(css.trim()).nodes)?.trim()
+  const source = write(valueParser(css.trim()).nodes, 0)?.trim()
   return source ? source : undefined
 }
 

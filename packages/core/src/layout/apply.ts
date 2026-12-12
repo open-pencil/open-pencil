@@ -1,14 +1,13 @@
 import { compact, isEmptyObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { CONSTRAINT_PARENT_TYPES, resizedInPlace } from '@open-pencil/scene-graph/constraints'
+import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
 import {
   enforcedAspectRatio,
   inLayoutFlow,
   layoutSizingInParent,
   relativeChildRect,
   relativeSizeOf,
-  resolveRelativeSize,
   viewportOf
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
@@ -137,32 +136,11 @@ function followViewport(
     if (shares && inFlow) relayout = true
     // The viewport's own children were placed as it resized.
     else if (shares && parent !== viewport && !FITTED_CONTAINER_TYPES.has(parent.type)) {
-      const x = { position: child.x, size: child.width }
-      const y = { position: child.y, size: child.height }
-      const width =
-        child.relativeWidth?.basis === 'VIEWPORT'
-          ? resizedInPlace(
-              x,
-              resolveRelativeSize(child.relativeWidth, viewport.width),
-              child.horizontalConstraint
-            )
-          : x
-      const height =
-        child.relativeHeight?.basis === 'VIEWPORT'
-          ? resizedInPlace(
-              y,
-              resolveRelativeSize(child.relativeHeight, viewport.height),
-              child.verticalConstraint
-            )
-          : y
-      writeLayoutGeometry(
-        graph,
-        child.id,
-        { x: width.position, y: height.position, width: width.size, height: height.size },
-        computeLayout,
-        undefined,
-        true
-      )
+      const size = { width: child.width, height: child.height }
+      const { x, y, width, height } = relativeChildRect(child, child, null, viewport)
+      writeLayoutGeometry(graph, child.id, { x, y, width, height }, computeLayout, undefined, true)
+      const resized = child.width !== size.width || child.height !== size.height
+      if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
     }
     followViewport(graph, viewport, child, computeLayout)
   }
