@@ -152,6 +152,28 @@ function drawPlaceholder(r: SkiaRenderer, paints: readonly Paint[], node: SceneN
   return true
 }
 
+/**
+ * Sets Figma's placeholder grid on `paint` when `fill`'s pattern has no source in the document,
+ * for a paint of its own, which does not tile a source (`makeFillPaint`).
+ */
+export function applyPatternPlaceholder(
+  r: SkiaRenderer,
+  fill: Fill,
+  node: SceneNode,
+  graph: SceneGraph,
+  paint: Paint
+): boolean {
+  const sourceId = fill.sourceNodeId
+  if (sourceId && sourceId !== NO_PATTERN_SOURCE) {
+    if (sourceId === node.id || sourceId === node.source.id) return false
+    const tiles = patternTilesOf(r)
+    tiles.prepare(graph, r.fontGeneration)
+    if (!tiles.unresolvedSources.has(sourceId) && tiles.resolveSource(graph, sourceId)) return false
+    tiles.addTarget(sourceId, node.id)
+  }
+  return drawPlaceholder(r, [paint], node)
+}
+
 export function applyPatternFill(
   r: SkiaRenderer,
   fill: Fill,

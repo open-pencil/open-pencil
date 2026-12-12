@@ -1,3 +1,4 @@
+import { TEXT_STYLE_FIELDS } from '#fig/node-change/style/lookup'
 import {
   referencesVariable,
   VARIABLE_BINDING_FIELDS,
@@ -12,6 +13,7 @@ import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import type { BoundPropertyClaim } from '../bindings/properties'
+import { SCALED_FIELDS } from '../scale/layout'
 import { sameGuid, type InterpreterIndex } from '../source-index'
 import { uniformScaleOf } from '../types'
 import type { InstanceOccurrence } from './types'
@@ -98,13 +100,25 @@ const PLACEMENT_FIELDS = new Set<string>([
   ...VARIABLE_CONSUMPTION_MAPS
 ])
 
+const SCALED_LENGTHS = new Set<string>(SCALED_FIELDS)
+
+/** The fields each style reference gives a layer, beside the fill, which a swap drops with it. */
+const STYLE_VALUES: Record<string, readonly string[]> = {
+  styleIdForStrokeFill: ['strokePaints'],
+  styleIdForEffect: ['effects'],
+  styleIdForGrid: ['layoutGrids'],
+  styleIdForText: TEXT_STYLE_FIELDS
+}
+
 function placesLayer(field: string): boolean {
   return PLACEMENT_FIELDS.has(field) || field.startsWith('stackChild')
 }
 
 /**
  * Leaves out what a swapped record holds as the component it replaced has it: no edit, so the
- * replacement shows its own value there, as in Figma. A value a property binding gives stays.
+ * replacement shows its own value there, as in Figma. A value a property binding gives stays, and
+ * so does a length of a scaled record, which it saves in placed units rather than the component's,
+ * and a value of a style the record changed, which comes with that style whatever it equals.
  */
 function withoutUneditedCopies(
   placed: NodeChange,
@@ -112,14 +126,20 @@ function withoutUneditedCopies(
   replaced: NodeChange,
   bound: ReadonlySet<string>
 ): NodeChange {
-  return omitBy(
-    placed,
-    (value, field) =>
-      !placesLayer(field) &&
-      !bound.has(field) &&
-      isEqual(value, Reflect.get(raw, field)) &&
-      isEqual(Reflect.get(raw, field), Reflect.get(replaced, field))
+  const scaled = uniformScaleOf(raw) !== 1
+  const copied = (value: unknown, field: string) =>
+    !placesLayer(field) &&
+    !bound.has(field) &&
+    !(scaled && SCALED_LENGTHS.has(field)) &&
+    isEqual(value, Reflect.get(raw, field)) &&
+    isEqual(Reflect.get(raw, field), Reflect.get(replaced, field))
+  const restyled = new Set(
+    Object.entries(STYLE_VALUES).flatMap(([reference, fields]) => {
+      const value: unknown = Reflect.get(placed, reference)
+      return value !== undefined && !copied(value, reference) ? fields : []
+    })
   )
+  return omitBy(placed, (value, field) => !restyled.has(field) && copied(value, field))
 }
 
 interface ExpandedComponent {

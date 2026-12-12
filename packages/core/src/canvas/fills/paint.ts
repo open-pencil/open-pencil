@@ -13,7 +13,7 @@ import { magnifiedImageShader } from '#core/canvas/images/magnified'
 import { previewEdge } from '#core/canvas/images/previews'
 import { imageSampling, makeImageShader } from '#core/canvas/images/sampling'
 import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
-import { applyPatternFill } from '#core/canvas/patterns/fill'
+import { applyPatternFill, applyPatternPlaceholder } from '#core/canvas/patterns/fill'
 import { drawnColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawOutline, makeShapeWithTextFillCut, withNodeOutline } from '#core/canvas/shapes'
@@ -125,8 +125,8 @@ export function applyFill(
 
 /**
  * A paint of its own for `fill` on `node`, set as `paintFills` sets the shared fill paint, or null
- * when the fill has nothing to draw yet. A pattern takes its colour, as `applyFill` draws one
- * whose source is missing. The caller deletes it.
+ * when the fill has nothing to draw yet. A pattern takes its colour, or Figma's placeholder grid
+ * when its source is missing, as `applyFill` draws it. The caller deletes it.
  */
 export function makeFillPaint(
   r: SkiaRenderer,
@@ -141,6 +141,7 @@ export function makeFillPaint(
     paint.delete()
     return null
   }
+  if (fill.type === 'PATTERN') applyPatternPlaceholder(r, fill, node, graph, paint)
   paint.setAlphaf(fill.opacity)
   if (fill.blendMode !== undefined && fill.blendMode !== 'NORMAL') {
     setPaintBlendMode(r, paint, fill.blendMode)

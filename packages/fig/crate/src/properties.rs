@@ -156,6 +156,18 @@ const PLACEMENT_FIELDS: &[NodeField] = &[
     NodeField::StackChildMarginLeft,
 ];
 
+/// The fields a style reference gives a layer, beside the fill, which a swap drops with it
+/// (`STYLE_VALUES` in `occurrence/swapped.ts`).
+fn style_values(reference: NodeField) -> &'static [NodeField] {
+    match reference {
+        NodeField::StyleIdForStrokeFill => &[NodeField::StrokePaints],
+        NodeField::StyleIdForEffect => &[NodeField::Effects],
+        NodeField::StyleIdForGrid => &[NodeField::LayoutGrids],
+        NodeField::StyleIdForText => styles::TEXT_STYLE_FIELDS,
+        _ => &[],
+    }
+}
+
 /// The fields a swapped instance's record holds as its first component has them: they are no
 /// edit, so the replacement shows its own value there, as in Figma.
 fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
@@ -429,6 +441,17 @@ impl<'a> Properties<'a> {
             if saved.is_some() && saved == reference(&original, field) && !fields.contains(&field) {
                 fields.push(field);
             }
+        }
+        // A style the record changed brings its values, whatever they equal.
+        for &field in styles::REFERENCES {
+            if reference(&own, field).is_some() && !fields.contains(&field) {
+                let values = style_values(field);
+                fields.retain(|field| !values.contains(field));
+            }
+        }
+        // A scaled record saves its lengths in placed units, not the component's.
+        if f64::from(self.index.records[record].scale) != 1.0 {
+            fields.retain(|field| !SCALED_FIELDS.contains(field));
         }
         Ok(fields)
     }

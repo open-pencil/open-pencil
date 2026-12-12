@@ -17,7 +17,7 @@ test('tiles pattern sources built from children, strokes, or hidden fills', asyn
 test("draws Figma's placeholder grid for a pattern with no source", async () => {
   await scenes.build('createUnsourcedPatternScene')
   editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(360, 200)).toMatchSnapshot(
+  expect(await editor.canvas.screenshotCanvasRegion(360, 300)).toMatchSnapshot(
     'pattern-unsourced.png',
     { threshold: 0.1 }
   )

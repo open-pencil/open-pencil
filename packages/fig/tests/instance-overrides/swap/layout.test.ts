@@ -125,3 +125,34 @@ test("a swapped instance scales the replacement's bound padding by the replaceme
   const swap = interpretInstance(changes, '1:5').children[0]
   expect(swap.variableBindingScales?.paddingLeft).toBe(3)
 })
+
+test('a scaled swapped instance keeps a length its record saved in placed units', () => {
+  const symbolData = { symbolID: guid(1), uniformScaleFactor: 2 }
+  const scaled = swapped({ cornerRadius: 4, symbolData })
+  expect(interpretInstance(scaled, '1:5').children[0].properties.cornerRadius).toBe(4)
+})
+
+const shadow = (radius: number): NodeChange['effects'] => [
+  {
+    type: 'DROP_SHADOW',
+    visible: true,
+    radius,
+    color: { r: 0, g: 0, b: 0, a: 0.25 },
+    offset: { x: 0, y: 2 }
+  }
+]
+
+test('a swapped instance keeps the values of a style its record changed, even equal ones', () => {
+  const changes = swapped({
+    styleIdForEffect: { guid: guid(71) },
+    effects: shadow(4)
+  } as Partial<NodeChange>)
+  for (const change of changes) {
+    if (change.name === 'Original')
+      Object.assign(change, { styleIdForEffect: { guid: guid(70) }, effects: shadow(4) })
+    if (change.name === 'Replacement') change.effects = shadow(16)
+  }
+  const swap = interpretInstance(changes, '1:5').children[0].properties
+  expect(swap.styleIdForEffect).toEqual({ guid: guid(71) })
+  expect(swap.effects?.[0]?.radius).toBe(4)
+})
