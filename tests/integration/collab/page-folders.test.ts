@@ -1,9 +1,29 @@
 import { expect, test } from 'bun:test'
 
 import { createPageFolder, getPageTree, movePageItem, removePageFolder } from '@open-pencil/core'
+import { OPEN_PENCIL_PLUGIN_DATA, readPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { withRoom } from '#tests/helpers/collab/theme-room'
+
+test('a document setting arriving before a new canvas preserves its folder', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.graph.addPage('Draft')
+    const folder = createPageFolder(host.graph, 'Work', null, 1, [page.id])
+    host.setFigCompression('smallest')
+    await settle()
+
+    expect(guest.figCompression()).toBe('smallest')
+    expect(getPageTree(guest.graph).find((item) => item.id === page.id)?.parentId).toBe(folder)
+    guest.deletePage(page.id)
+    await settle()
+    expect(host.graph.getNode(page.id)).toBeUndefined()
+    const root = host.graph.getNode(host.graph.rootId)
+    const outline = readPluginData(root?.pluginData, OPEN_PENCIL_PLUGIN_DATA.pageFolders)
+    expect(outline?.map((item) => item.id)).toEqual([host.graph.getPages()[0].id, folder])
+    expect(getPageTree(guest.graph)).toEqual(getPageTree(host.graph))
+  })
+})
 
 test('first concurrent grouping keeps each page in the folder chosen by its peer', async () => {
   await withRoom(async ({ host, guest, settle }) => {

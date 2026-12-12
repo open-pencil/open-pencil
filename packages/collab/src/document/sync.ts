@@ -121,14 +121,23 @@ function documentNodeData(pluginData: readonly PluginDataEntry[]): DocumentNodeD
 }
 
 /** What the document holds that the room shares outside its layers. */
-function readDocumentData(editor: CollabEditor): DocumentData {
+function readDocumentData(
+  editor: CollabEditor,
+  roomPages: YRecords,
+  deletedPage?: string
+): DocumentData {
   const { graph } = editor
   const data = documentNodeData(graph.getNode(graph.rootId)?.pluginData ?? [])
   // Seed each page before people start grouping. Creating the same nested Y.Map on two
   // peers would make one peer's entire page record replace the other's.
   const remaining = new Set(graph.getPages().map((page) => page.id))
   data.pageItems = data.pageItems.filter(
-    (item) => item.name !== undefined || remaining.delete(item.id)
+    // A folder assignment may arrive before the canvas. Only an explicit local deletion
+    // should discard a reference still present in the room.
+    (item) =>
+      item.name !== undefined ||
+      remaining.delete(item.id) ||
+      (item.id !== deletedPage && roomPages.has(item.id))
   )
   for (const id of remaining) data.pageItems.push({ id, parentId: null })
   return {
@@ -204,20 +213,20 @@ export function bindDocumentSync({
   comments?: boolean
 }) {
   // What the room holds as this peer last wrote or read it, so only what changed since is sent.
-  let sent = readDocumentData(editor)
+  let sent = readDocumentData(editor, data.pageItems)
   /** Set while the room's data is applied, so applying it is not sent back. */
   let receiving = false
   /** The root the room's document data was last taken in whole for. */
   let followedRoot: string | null = null
 
-  function send() {
+  function send(deletedPage?: string) {
     // A joining tab's own document is not the room's until it follows the room.
     if (receiving || editor.isReadOnly() || !holdsRoomRoot()) return
-    write()
+    write(deletedPage)
   }
 
-  function write() {
-    const next = readDocumentData(editor)
+  function write(deletedPage?: string) {
+    const next = readDocumentData(editor, data.pageItems, deletedPage)
     ydoc.transact(() => {
       if (!isEqual(next.pageItems, sent.pageItems)) writePageItems(data.pageItems, next.pageItems)
       writeChanges(data.entries, next.entries, sent.entries)
@@ -248,7 +257,7 @@ export function bindDocumentSync({
     libraries?: ReadonlySet<string>
     settings?: true
   }) {
-    const next = readDocumentData(editor)
+    const next = readDocumentData(editor, data.pageItems)
     if (!ids || ids.pageItems) next.pageItems = readPageItems(data.pageItems)
     if (!ids || ids.entries) takeRecords(data.entries, next.entries, readEntry, ids?.entries)
     if (syncsComments && (!ids || ids.threads)) {
@@ -326,14 +335,14 @@ export function bindDocumentSync({
       if (node.type === 'CANVAS' && !editor.graph.isApplyingPeerChanges) send()
     }),
     editor.onEditorEvent('node:deleted', (id) => {
-      if (data.pageItems.has(id) && !editor.graph.isApplyingPeerChanges) send()
+      if (data.pageItems.has(id) && !editor.graph.isApplyingPeerChanges) send(id)
     }),
     editor.onEditorEvent('node:updated', (id, changes) => {
       if (id === editor.graph.rootId && 'pluginData' in changes) send()
     }),
     editor.onEditorEvent('document:libraries-changed', send),
-    editor.onEditorEvent('document:color-space-changed', send),
-    editor.onEditorEvent('document:kind-changed', send)
+    editor.onEditorEvent('document:color-space-changed', () => send()),
+    editor.onEditorEvent('document:kind-changed', () => send())
   ]
   data.settings.observe(onSettings)
 
