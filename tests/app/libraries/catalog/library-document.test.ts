@@ -159,4 +159,23 @@ describe('a library a bucket document holds', () => {
     stored.bytes = null
     await expect(catalog.getRevision('design-system')).rejects.toThrow('Document not found')
   })
+
+  test('keeps what it read under the version read with it', async () => {
+    const first = await publishedFile(80)
+    const next = await publishedFile(120, first.revision.manifest.revisionId)
+    // The document is replaced between asking its version and downloading it, then put back.
+    const object = { bytes: next.bytes, etag: '"next"' }
+    const adapter = asDouble<StorageAdapter>({
+      getDocumentRevision: async () => '"first"',
+      getDocumentObject: async () => object
+    })
+    const catalog = new LibraryDocumentCatalog(bucketLibraryDocument(adapter, 'kit-document'))
+    await catalog.getRevision('design-system')
+
+    object.bytes = first.bytes
+    object.etag = '"first"'
+    expect((await catalog.getRevision('design-system')).manifest.revisionId).toBe(
+      first.revision.manifest.revisionId
+    )
+  })
 })

@@ -10,6 +10,7 @@ import {
 } from '@open-pencil/core/library'
 import { errorMessage } from '@open-pencil/std/errors'
 
+import { StorageDocumentNotFoundError } from '@/app/integrations/storage/errors'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 
 /**
@@ -54,6 +55,11 @@ export interface LibraryDocumentSource {
    */
   version(): Promise<string | null>
   read(): Promise<Uint8Array>
+  /**
+   * The bytes with the version of those very bytes, from one read: a source whose version is read
+   * apart from its bytes could pair a version with bytes written after it.
+   */
+  readVersioned?(): Promise<{ bytes: Uint8Array; version: string | null }>
 }
 
 /**
@@ -101,9 +107,11 @@ export class LibraryDocumentCatalog implements LibraryCatalog {
   }
 
   async latest(): Promise<ComponentLibraryRevision> {
-    const version = await this.#source.version()
-    if (version !== null && this.#kept?.version === version) return this.#kept.revision
-    const bytes = await this.#source.read()
+    const asked = await this.#source.version()
+    if (asked !== null && this.#kept?.version === asked) return this.#kept.revision
+    const { bytes, version } = this.#source.readVersioned
+      ? await this.#source.readVersioned()
+      : { bytes: await this.#source.read(), version: asked }
     const graph = await parseFigFile(new Uint8Array(bytes).buffer)
     const revision = await readPublishedLibraryRevision(graph)
     if (!revision) throw new LibraryNotPublishedError()
@@ -189,14 +197,19 @@ export function bucketLibraryDocument(
   adapter: StorageAdapter,
   documentId: string
 ): LibraryDocumentSource {
+  const read = async () => (await adapter.getDocument(documentId)).bytes
   return {
     // The document's own bytes mark its version, not its metadata, which outlives a delete that
     // removed only the document.
     async version() {
       return (await adapter.getDocumentRevision?.(documentId)) ?? null
     },
-    async read() {
-      return (await adapter.getDocument(documentId)).bytes
+    read,
+    async readVersioned() {
+      if (!adapter.getDocumentObject) return { bytes: await read(), version: null }
+      const { bytes, etag } = await adapter.getDocumentObject(documentId)
+      if (!bytes) throw new StorageDocumentNotFoundError(`Document not found: ${documentId}`)
+      return { bytes, version: etag }
     }
   }
 }

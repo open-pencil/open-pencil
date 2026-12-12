@@ -7,7 +7,9 @@ import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 import { libraryResourcesPastedTwice } from '@open-pencil/test-support/library'
 
+import { autosaveFilesEnabled, setAutosaveFilesEnabled } from '@/app/document/autosave/preferences'
 import * as saveTargets from '@/app/document/io/save/targets'
+import * as sourceModified from '@/app/document/io/source/modified'
 import * as documentWrite from '@/app/document/io/write'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import { resetRecoveryStoreForTests } from '@/app/document/recovery/store'
@@ -275,6 +277,42 @@ describe('a first save to a path that succeeds', () => {
       desktop.mockRestore()
       writer.mockRestore()
       resetRecoveryStoreForTests()
+    }
+  })
+
+  test('saves an edit made while the save ran once file autosave turns on', async () => {
+    const wasOn = autosaveFilesEnabled.value
+    setAutosaveFilesEnabled(true)
+    const versions: number[] = []
+    const secondWrite = createDeferred<undefined>()
+    const writer = vi
+      .spyOn(documentWrite, 'createDocumentWriter')
+      .mockImplementation((options) => async (stream, version) => {
+        await stream.cancel()
+        versions.push(version)
+        // The person edits on while the first write runs.
+        if (versions.length === 1) store.markDocumentChanged()
+        else secondWrite.resolve(undefined)
+        options.setSavedVersion(version)
+        await options.onWriteSuccess?.(version)
+        return true
+      })
+    const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+    // The file keeps the time the document last wrote it, so autosave may write over it.
+    const modified = vi.spyOn(sourceModified, 'readFileModified').mockResolvedValue(1)
+    try {
+      store = createEditorStore(new SceneGraph())
+      store.markDocumentChanged()
+      expect(await store.saveFigFileToPath('/work/app/screens.fig')).toBe(true)
+
+      await secondWrite.promise
+      expect(versions).toHaveLength(2)
+      expect(store.state.autosaveEnabled).toBe(true)
+    } finally {
+      desktop.mockRestore()
+      modified.mockRestore()
+      writer.mockRestore()
+      setAutosaveFilesEnabled(wasOn)
     }
   })
 })

@@ -137,6 +137,11 @@ export interface StorageAdapter {
    * when the document is not there.
    */
   getDocumentRevision?(id: string): Promise<string | null>
+  /**
+   * The document's stored bytes with the mark `getDocumentRevision` reports for them, from one
+   * read; null bytes when the document is not there.
+   */
+  getDocumentObject?(id: string): Promise<LibraryObjectValue>
   getUsage(): Promise<StorageUsage>
   getThumbnail?(id: string): Promise<Uint8Array | null>
   libraryObjects?: LibraryObjectStore

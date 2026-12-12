@@ -1,10 +1,12 @@
-import { expect, test } from 'bun:test'
+import { expect, test, vi } from 'bun:test'
 
 import 'fake-indexeddb/auto'
+import { isEqual } from 'es-toolkit'
 
 import { MemoryLibraryCatalog } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   setActiveEditorStore,
@@ -141,6 +143,39 @@ test('an update reads from the document it updates while another document is rea
   for (const { id } of instances) expect(updated.graph.getNode(id)?.width).toBe(120)
   updated.dispose()
   other.dispose()
+})
+
+test('turns on the library file the person picked, though another file publishes the library', async () => {
+  const known = new MemoryLibraryCatalog()
+  const picked = new MemoryLibraryCatalog()
+  const kit = (name: string) => {
+    const graph = new SceneGraph()
+    graph.createNode('COMPONENT', graph.getPages()[0].id, { name, componentKey: name })
+    return graph
+  }
+  await known.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit('known') })
+  const chosen = await picked.publishRevision({
+    libraryId: 'kit',
+    name: 'Kit',
+    graph: kit('picked')
+  })
+  const knownFile = { kind: 'file', path: 'A.fig' } as const
+  const pickedFile = { kind: 'file', path: 'B.fig' } as const
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  // This computer knows A.fig, which publishes the same library.
+  const summary = expectDefined((await known.listLibraries())[0])
+  vi.spyOn(service.places, 'discover').mockResolvedValue([{ summary, location: knownFile }])
+  vi.spyOn(service.places, 'catalogFor').mockImplementation((_editor, location) =>
+    isEqual(location, pickedFile) ? picked : known
+  )
+  const editor = createEditorStore()
+
+  await service.enableRevision(editor, chosen, pickedFile)
+
+  expect(editor.graph.enabledLibraries.get('kit')?.location).toEqual(pickedFile)
+  expect(service.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['picked'])
+  editor.dispose()
+  vi.restoreAllMocks()
 })
 
 test('a document’s catalog stays its own though first asked for through the active tab', () => {

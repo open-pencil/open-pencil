@@ -233,7 +233,7 @@ export function createDocumentSourceActions({
     },
     onDownloadSuccess: (version) => recovery.markProtectedVersion(version),
     onSavedToNewFile: () => {
-      state.autosaveEnabled = autosaveFilesEnabled.value
+      turnAutosave(autosaveFilesEnabled.value)
     }
   })
 
@@ -468,7 +468,8 @@ export function createDocumentSourceActions({
     if (!isTauri()) return false
     const saved = await saveToNewTarget(() => setPlannedFilePath(path))
     if (saved) {
-      state.autosaveEnabled = autosaveFilesEnabled.value
+      // An edit made while the save ran saves now, as autosave turns on.
+      turnAutosave(autosaveFilesEnabled.value)
       void startWatchingFile()
     }
     return saved
@@ -497,7 +498,7 @@ export function createDocumentSourceActions({
     })
     if (saved) {
       setSourceIdentity({ handle: null, path: null })
-      state.autosaveEnabled = true
+      turnAutosave(true)
     }
     return saved
   }

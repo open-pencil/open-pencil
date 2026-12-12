@@ -486,7 +486,19 @@ export class LibraryService implements ComponentCatalog {
 
   async enable(editor: EditorStore, libraryId: string, revisionId?: string): Promise<void> {
     const revision = await this.#getRevision(libraryId, revisionId, this.catalogOf(editor))
-    const location = this.locationOf(editor, libraryId)
+    await this.enableRevision(editor, revision, this.locationOf(editor, libraryId))
+  }
+
+  /**
+   * Turns on `revision` for `editor`, found at `location`: a library file the person picked is the
+   * one the document uses, though another file this computer knows publishes the same library.
+   */
+  async enableRevision(
+    editor: EditorStore,
+    revision: ComponentLibraryRevision,
+    location: LibraryLocation | undefined
+  ): Promise<void> {
+    this.#revisions.keep(revision)
     editor.updateEnabledLibraries(() => bindLibraryRevision(editor.graph, revision, location))
     await this.refresh(editor)
   }

@@ -250,6 +250,10 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
       return parsed.authoritative ? parsed.metadata : null
     },
 
+    async getDocumentObject(id) {
+      return getObjectValue(await resolveConfig(runtime), documentFigKey(id))
+    },
+
     async getDocumentRevision(id) {
       return headObjectETag(await resolveConfig(runtime), documentFigKey(id))
     },

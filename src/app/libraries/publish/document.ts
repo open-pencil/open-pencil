@@ -66,9 +66,10 @@ export interface PublishSelectedInput {
  * which then publishes as a library of its own.
  */
 export async function reconcilePublication(
-  editor: EditorStore,
+  asked: EditorStore,
   target: PublicationTarget | null
 ): Promise<SourceLibraryPublication | null> {
+  const editor = ownEditorStore(asked)
   const publication = readSourceLibraryPublication(editor.graph)
   if (!publication) return null
   if (await takenInBucket(editor, publication.libraryId, publication)) return null
@@ -104,7 +105,7 @@ async function takenInBucket(
   if (!bucket) return false
   const owner = await bucketLibraryOwner(bucket, libraryId).catch(() => null)
   if (owner?.documentId && owner.documentId !== bucket.documentId) return true
-  const saving = savingPublication.has(ownEditorStore(editor))
+  const saving = savingPublication.has(editor)
   if (owner && publication && !saving && owner.revisionId !== publication.revisionId) {
     await noteKeptPublication(editor, bucket, publication)
   }
@@ -151,9 +152,10 @@ export function newPublicationChanges(editor: EditorStore): LibraryAssetChange[]
 }
 
 export async function discoverPublicationChanges(
-  editor: EditorStore,
+  asked: EditorStore,
   target: PublicationTarget | null
 ): Promise<{ publication: SourceLibraryPublication | null; changes: LibraryAssetChange[] }> {
+  const editor = ownEditorStore(asked)
   const publication = await reconcilePublication(editor, target)
   if (!publication) return { publication: null, changes: [] }
   const previous = await previousPublished(editor, target, publication)
@@ -242,10 +244,12 @@ function keepPublicationEntries(editor: EditorStore): () => void {
  * and this computer keeps the library file to offer it in Browse libraries.
  */
 export async function publishDocumentLibrary(
-  editor: EditorStore,
+  asked: EditorStore,
   target: PublicationTarget | null,
   input: PublishSelectedInput
 ): Promise<ComponentLibraryRevision> {
+  // The document itself, which the publication stays with though another tab comes to the front.
+  const editor = ownEditorStore(asked)
   const publication = await publicationInput(editor, target, input)
   const revision = target
     ? await target.publishRevision(publication)
@@ -260,15 +264,14 @@ export async function publishDocumentLibrary(
   const unpublish = () => {
     if (!target) restore()
   }
-  const own = ownEditorStore(editor)
-  savingPublication.add(own)
+  savingPublication.add(editor)
   const saved = await editor
     .saveFigFile()
     .catch((error: unknown) => {
       unpublish()
       throw error
     })
-    .finally(() => savingPublication.delete(own))
+    .finally(() => savingPublication.delete(editor))
   if (!saved) {
     unpublish()
     throw new LibraryNotSavedError()

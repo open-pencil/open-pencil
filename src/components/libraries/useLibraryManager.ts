@@ -11,8 +11,8 @@ import { readLibraryPriority, type LibraryService } from '@/app/libraries'
 import { LibraryNotPublishedError } from '@/app/libraries/catalog/library-document'
 import {
   keepPickedFile,
-  placeLibraryFile,
   pickedFileCatalog,
+  pickedFileLocation,
   pickLibraryFile,
   usesLibraryFiles
 } from '@/app/libraries/places/files'
@@ -114,20 +114,18 @@ export function useLibraryManager(
     loading.value = true
     try {
       await runOperation(async () => {
-        const summaries = await pickedFileCatalog(picked)
-          .listLibraries()
-          .catch((cause: unknown) => {
-            const message = messageStores['panels/libraries'].get().libraryFileNotPublished
-            throw cause instanceof LibraryNotPublishedError ? new Error(message, { cause }) : cause
-          })
+        const catalog = pickedFileCatalog(picked)
+        const summaries = await catalog.listLibraries().catch((cause: unknown) => {
+          const message = messageStores['panels/libraries'].get().libraryFileNotPublished
+          throw cause instanceof LibraryNotPublishedError ? new Error(message, { cause }) : cause
+        })
         const summary = summaries.at(0)
         if (!summary) return
         await keepPickedFile(picked, summary)
-        // The picked file, though the document named another for the library before.
-        placeLibraryFile(target, summary.libraryId, picked)
-        // Listed first, so the document finds the library where the person picked it.
-        await service.catalogOf(target).listLibraries()
-        await service.enable(target, summary.libraryId)
+        // The picked file, though the document named another for the library before, or this
+        // computer knows another file publishing it.
+        const revision = await catalog.getRevision(summary.libraryId)
+        await service.enableRevision(target, revision, pickedFileLocation(target, picked))
         if (inFront()) await refresh()
       })
     } finally {

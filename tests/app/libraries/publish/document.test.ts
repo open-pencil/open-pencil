@@ -11,6 +11,11 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import {
+  setActiveEditorStore,
+  useActiveEditorStoreRef,
+  useEditorStore
+} from '@/app/editor/active-store'
 import { createEditorStore } from '@/app/editor/session'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import * as bucketPlaces from '@/app/libraries/places/bucket'
@@ -167,5 +172,24 @@ describe('publishing a library file', () => {
     await expect(publishing).rejects.toBeInstanceOf(LibraryNotSavedError)
 
     expect(await bucketPlaces.bucketLibraries(bucket)).toEqual([])
+  })
+
+  test('stays with the document it was started in though another tab comes to the front', async () => {
+    const active = useActiveEditorStoreRef()
+    const before = active.value
+    const first = libraryDocument()
+    const second = libraryDocument()
+    try {
+      setActiveEditorStore(first)
+      // Publish is started through the stand-in that follows the tab in front.
+      const publishing = publishDocumentLibrary(useEditorStore(), null, everything)
+      setActiveEditorStore(second)
+      await publishing
+
+      expect(readSourceLibraryPublication(first.graph)?.libraryId).toBe('kit')
+      expect(readSourceLibraryPublication(second.graph)).toBeNull()
+    } finally {
+      active.value = before
+    }
   })
 })
