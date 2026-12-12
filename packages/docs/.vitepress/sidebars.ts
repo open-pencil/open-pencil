@@ -95,6 +95,7 @@ export const docsSidebar = (
     items: [
       { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
       { text: labels.components, link: `${prefix}/user-guide/components` },
+      { text: labels.behaviours, link: `${prefix}/user-guide/behaviours` },
       { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
       { text: labels.variables, link: `${prefix}/user-guide/variables` }
     ]
@@ -111,6 +112,7 @@ export const docsSidebar = (
     text: labels.checkAndShare,
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
+      { text: labels.statuses, link: `${prefix}/user-guide/statuses` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
       { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },

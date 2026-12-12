@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ref } from 'vue'
 import IconImage from '~icons/lucide/image'
 import IconSettings from '~icons/lucide/settings'
+
+import preview from '#storybook/preview'
 
 import AppTabsContent from './AppTabsContent.vue'
 import AppTabsList from './AppTabsList.vue'
@@ -13,7 +14,7 @@ type Args = {
   activationMode: 'automatic' | 'manual'
   constrained: boolean
 }
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'Design System/Navigation/Tabs',
   args: { orientation: 'horizontal', activationMode: 'automatic', constrained: false },
   render: (args: Args) => ({
@@ -45,12 +46,10 @@ const meta = {
       </AppTabsRoot>
     `
   })
-} satisfies Meta<Args>
-
-export default meta
-export const Default: StoryObj<typeof meta> = { name: 'Horizontal' }
-export const Vertical: StoryObj<typeof meta> = { args: { orientation: 'vertical' } }
-export const ConstrainedLabels: StoryObj<typeof meta> = {
+})
+export const Default = meta.story({ name: 'Horizontal' })
+export const Vertical = meta.story({ args: { orientation: 'vertical' } })
+export const ConstrainedLabels = meta.story({
   args: { orientation: 'vertical', constrained: true }
-}
-export const ManualActivation: StoryObj<typeof meta> = { args: { activationMode: 'manual' } }
+})
+export const ManualActivation = meta.story({ args: { activationMode: 'manual' } })

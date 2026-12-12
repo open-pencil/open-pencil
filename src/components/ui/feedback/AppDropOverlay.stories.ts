@@ -1,22 +1,19 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import AppDropOverlay from './AppDropOverlay.vue'
 import type { DropOverlayProps } from './drop-overlay'
 
-const meta = {
+const meta = preview.type<{ args: DropOverlayProps }>().meta({
   title: 'Design System/Feedback/Drop Overlay',
   component: AppDropOverlay,
   parameters: { layout: 'centered' }
-} satisfies Meta<DropOverlayProps>
-
-export default meta
-type Story = StoryObj<DropOverlayProps>
+})
 
 /** A field, such as the chat composer, with images dragged over it. */
-function fieldStory(accepts: boolean, label: string): Story {
+function fieldStory(accepts: boolean, label: string) {
   return {
-    args: { visible: true, shape: 'field', accepts, label },
-    render: (args) => ({
+    args: { visible: true, shape: 'field', accepts, label } satisfies DropOverlayProps,
+    render: (args: DropOverlayProps) => ({
       components: { AppDropOverlay },
       setup: () => ({ args }),
       template: `
@@ -30,14 +27,14 @@ function fieldStory(accepts: boolean, label: string): Story {
   }
 }
 
-export const FieldAccepts = fieldStory(true, 'Drop images to attach')
-export const FieldRefuses = fieldStory(false, 'Up to 4 images per message')
+export const FieldAccepts = meta.story(fieldStory(true, 'Drop images to attach'))
+export const FieldRefuses = meta.story(fieldStory(false, 'Up to 4 images per message'))
 
-export const Surface: Story = {
+export const Surface = meta.story({
   args: { visible: true },
   render: (args) => ({
     components: { AppDropOverlay },
     setup: () => ({ args }),
     template: `<div class="relative h-48 w-80 bg-canvas"><AppDropOverlay v-bind="args" /></div>`
   })
-}
+})

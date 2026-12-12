@@ -17,7 +17,7 @@ export interface ControlState {
   focused: boolean
 }
 
-const TEXT_INPUTS = new Set(['textField', 'textarea', 'numberField'])
+export const TEXT_INPUTS: ReadonlySet<string> = new Set(['textField', 'textarea', 'numberField'])
 
 function initialChoice(control: ControlModel): string {
   if (control.kind === 'tabs') {

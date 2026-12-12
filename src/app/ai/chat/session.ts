@@ -8,6 +8,7 @@ import type { AIProviderID } from '@open-pencil/core/constants'
 import { randomHex } from '@open-pencil/std/random'
 
 import { agentOwnChoices, type AgentChoices } from '@/app/ai/agents/acp/options'
+import type { AgentTurnUsage } from '@/app/ai/agents/acp/usage'
 import type { HarnessAuth } from '@/app/ai/agents/pi/process'
 import { readPiAccount } from '@/app/ai/agents/pi/settings'
 import { agentWorkspace } from '@/app/ai/agents/setup/native'
@@ -31,7 +32,7 @@ import { forgetAgentChat, linkAgentChat } from '@/app/ai/reply/run'
 import { settleMessage } from '@/app/ai/reply/settle'
 import { harnessSkills } from '@/app/ai/skills/harness'
 import { currentRun } from '@/app/ai/tools'
-import { ACPChatTransport, type AgentTurnUsage } from '@/app/ai/transports/acp'
+import { ACPChatTransport } from '@/app/ai/transports/acp'
 import { HarnessChatTransport } from '@/app/ai/transports/pi'
 import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
 import { restAgents } from '@/app/automation/agents'
@@ -352,6 +353,7 @@ export function createChatSessionManager({
       minReasoningEffort: runtime.minReasoningEffort,
       maxOutputTokens: runtime.role.profile.maxOutputTokens,
       thinkingLevel: () => choices.chatThinkingLevel.value,
+      planMode: () => choices.planMode.value,
       onError: captureProviderError,
       diagnosticContext,
       recorder: runRecorder,

@@ -37,6 +37,8 @@ La pagina diventa un insieme di livelli che puoi modificare. Un indirizzo può a
 
 L’app desktop apre qualsiasi indirizzo ed esegue prima gli script della pagina. Se si ferma a un banner dei cookie o a una pagina di accesso, disattiva **Esegui gli script della pagina**. Nel browser si possono aprire solo i siti che lo consentono, e i loro script non vengono eseguiti.
 
+Nell’app desktop, il testo nei font del sistema li mantiene, come lo mostrava la pagina: SF Pro, Helvetica e Times su Mac, Segoe UI e Arial su Windows, e i font scelti dal tuo sistema Linux.
+
 Per interrompere, chiudi la scheda.
 
 ## Aggiungere un file al design

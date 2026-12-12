@@ -5,6 +5,7 @@ import type { CanvasKit, SkPicture } from '@open-pencil/canvaskit'
 import {
   recordJSXPreview,
   stageJSXPreview,
+  stageSpecPreview,
   type StagedJSXPreview
 } from '@open-pencil/core/design-jsx'
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
@@ -19,8 +20,8 @@ import {
 } from '@/app/editor/active-store'
 import { MAX_OUTLINE } from '@/app/presence/schema'
 
-import { createJSXPreviewController, type PreviewArtifact } from './controller'
-import type { RenderPreviewInput } from './input'
+import { createPreviewController, type PreviewArtifact } from './controller'
+import type { PreviewRequest } from './input'
 
 interface PreviewTarget {
   graph: SceneGraph
@@ -147,12 +148,20 @@ export function createCanvasJSXPreview(
 
   async function build(
     target: PreviewTarget,
-    tree: JSXPreviewNode,
-    input: RenderPreviewInput,
+    request: PreviewRequest,
     signal: AbortSignal
   ): Promise<PreviewArtifact | null> {
-    if (countNodes(tree) > MAX_RENDERED_PREVIEW_NODES) return null
-    const staged = await stageJSXPreview(target.graph, tree, input, target.pageId, signal)
+    if (request.kind === 'jsx' && countNodes(request.tree) > MAX_RENDERED_PREVIEW_NODES) return null
+    const staged =
+      request.kind === 'jsx'
+        ? await stageJSXPreview(
+            target.graph,
+            request.tree,
+            request.placement,
+            target.pageId,
+            signal
+          )
+        : await stageSpecPreview(target.graph, request.spec, target.pageId, signal)
     if (!staged) return null
     // Native Skia objects cannot cross CanvasKit instances, even within the same editor.
     const pictures = new Map<CanvasKit, SkPicture>()
@@ -207,6 +216,6 @@ export function createCanvasJSXPreview(
     }
   }
 
-  const controller = createJSXPreviewController({ capture, isCurrent, build, onIdle: unsubscribe })
+  const controller = createPreviewController({ capture, isCurrent, build, onIdle: unsubscribe })
   return controller
 }

@@ -1,0 +1,1 @@
+- Texts that use a text style now take the style's leading trim, including none when the style sets no trim, and an instance text keeps its own leading trim after saving (#2769).

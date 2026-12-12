@@ -9,5 +9,6 @@ export type {
   RecoverySnapshot,
   RecoverySnapshotInput,
   RecoverySnapshotMeta,
+  RecoverySource,
   RecoveryStore
 } from '@/app/document/recovery/types'

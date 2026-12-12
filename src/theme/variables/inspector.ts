@@ -1,7 +1,10 @@
+import { focusStyles } from '@open-pencil/theme'
+
 /** The collection, token, and selection inspectors beside or over the token list. */
 export default {
   slots: {
-    root: 'flex shrink-0 flex-col gap-4 overflow-y-auto p-4',
+    // A scrolling inspector is a tab stop, so the keyboard can scroll it.
+    root: ['flex shrink-0 flex-col gap-4 overflow-y-auto p-4', focusStyles.ringInset],
     section: 'flex flex-col gap-2',
     title: 'text-2xs font-semibold text-muted',
     label: 'text-2xs text-muted',

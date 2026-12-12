@@ -1,5 +1,6 @@
 import { pick } from 'es-toolkit/object'
 
+import { constrainedAxis, keepLockedRatio, resizedInPlace } from './constrained-axis'
 import { CONSTRAINT_PARENT_TYPES } from './constraints'
 import { getNodeLocalMatrix } from './coordinate'
 import {
@@ -57,57 +58,8 @@ const CONSTRAINT_CONTAINER_TYPES = new Set<SceneNode['type']>([
   ...FITTED_CONTAINER_TYPES
 ])
 
-type AxisPlacement = { position: number; size: number; flipped?: boolean }
-
 /** A child's box after its parent resizes, and the axes on which it turned over. */
 export type ConstrainedRect = Rect & { flipsX?: boolean; flipsY?: boolean }
-
-/**
- * Where a constraint places a child on one axis when its parent goes from `parentBefore` to
- * `parentAfter`, as Figma does (live-measured, #1060, #1816): Right and Left & right move or grow
- * it by the change in the parent's size rounded to whole pixels, Center by the change in its
- * rounded half, and Scale by the exact ratio. The child's own box is never rounded, so a resize
- * to the same size changes nothing. Left & right that would leave no size keeps the axis as it
- * was; past zero, the child turns over and its box runs back from the edge it was pinned to, as
- * the layer is mirrored in Figma.
- */
-function constrainedAxis(
-  position: number,
-  size: number,
-  parentBefore: number,
-  parentAfter: number,
-  constraint: ConstraintType
-): AxisPlacement {
-  const delta = Math.round(parentAfter) - Math.round(parentBefore)
-  if (constraint === 'MAX') return { position: position + delta, size }
-  if (constraint === 'CENTER') {
-    return { position: position + Math.round(parentAfter / 2) - Math.round(parentBefore / 2), size }
-  }
-  if (constraint === 'STRETCH') {
-    const stretched = size + delta
-    if (stretched === 0) return { position, size }
-    if (stretched > 0) return { position, size: stretched }
-    return { position: position + stretched, size: -stretched, flipped: true }
-  }
-  if (constraint === 'SCALE' && parentBefore > 0) {
-    const scale = parentAfter / parentBefore
-    return { position: position * scale, size: size * scale }
-  }
-  return { position, size }
-}
-
-const FLEXIBLE_CONSTRAINTS: ReadonlySet<ConstraintType> = new Set(['STRETCH', 'SCALE'])
-
-/** The axis at `size`, keeping the edge or centre its constraint pins where it was placed. */
-function resizedInPlace(
-  placed: AxisPlacement,
-  size: number,
-  constraint: ConstraintType
-): AxisPlacement {
-  if (constraint === 'MAX') return { position: placed.position + placed.size - size, size }
-  if (constraint === 'CENTER') return { position: placed.position + (placed.size - size) / 2, size }
-  return { position: placed.position, size }
-}
 
 /** Keep a placed box's constrained edges or center when its content determines its size. */
 export function resizedChildRect(
@@ -119,24 +71,6 @@ export function resizedChildRect(
   const x = resizedInPlace({ position: placed.x, size: placed.width }, size.width, horizontal)
   const y = resizedInPlace({ position: placed.y, size: placed.height }, size.height, vertical)
   return { x: x.position, y: y.position, width: x.size, height: y.size }
-}
-
-/**
- * A locked aspect ratio holds when exactly one axis follows the parent, as in Figma: that axis
- * sizes the other. With both axes following the parent, or neither, the ratio gives way.
- */
-function keepLockedRatio(
-  x: AxisPlacement,
-  y: AxisPlacement,
-  horizontal: ConstraintType,
-  vertical: ConstraintType,
-  aspectRatio: number | null
-): { x: AxisPlacement; y: AxisPlacement } {
-  const flexibleX = FLEXIBLE_CONSTRAINTS.has(horizontal)
-  if (aspectRatio === null || flexibleX === FLEXIBLE_CONSTRAINTS.has(vertical)) return { x, y }
-  return flexibleX
-    ? { x, y: resizedInPlace(y, x.size / aspectRatio, vertical) }
-    : { x: resizedInPlace(x, y.size * aspectRatio, horizontal), y }
 }
 
 /**
@@ -442,11 +376,34 @@ export function flipChanges(
 
 type Size = Pick<Rect, 'width' | 'height'>
 
+export type KeptSizes = ReadonlyMap<string, Partial<Size>>
+
 /** One constrained resize: the graph, where each layer was when it began, and what it changes. */
 interface ResizePlan {
   graph: ResizeGraph
   originals: ReadonlyMap<string, ResizeSnapshot>
+  keptSizes: KeptSizes
   changes: Map<string, Partial<SceneNode>>
+}
+
+function keptSizeRect(
+  rect: ConstrainedRect,
+  kept: Partial<Size> | undefined,
+  horizontal: ConstraintType,
+  vertical: ConstraintType
+): ConstrainedRect {
+  if (!kept) {
+    return rect
+  }
+  const size = { width: kept.width ?? rect.width, height: kept.height ?? rect.height }
+  const placed: ConstrainedRect = resizedChildRect(rect, size, horizontal, vertical)
+  if (rect.flipsX && kept.width === undefined) {
+    placed.flipsX = true
+  }
+  if (rect.flipsY && kept.height === undefined) {
+    placed.flipsY = true
+  }
+  return placed
 }
 
 /** The layer as the resize found it, or as the resize leaves it with its changes so far. */
@@ -474,7 +431,9 @@ function placeConstrained(
   rect: ConstrainedRect,
   toParent: Mat3 | null
 ) {
-  const { flipsX, flipsY, ...box } = rect
+  const kept = plan.keptSizes.get(child.id)
+  const placed = keptSizeRect(rect, kept, child.horizontalConstraint, child.verticalConstraint)
+  const { flipsX, flipsY, ...box } = placed
   const position = toParent ? Matrix.mapPoint(toParent, box) : box
   plan.changes.set(child.id, {
     ...box,
@@ -482,8 +441,13 @@ function placeConstrained(
     ...flipChanges(original, child, flipsX, flipsY),
     ...constrainedGeometryChanges(original, child, box)
   })
-  // The final pass sees layout containers after layout has resolved HUG/FILL sizing.
-  placeChildren(plan, child.id, original, child.layoutMode === 'NONE' ? box : child)
+  // The final pass sees layout containers after layout has resolved HUG/FILL sizing, except on a
+  // side whose size the resize keeps: that is the size the container ends at.
+  const after =
+    child.layoutMode === 'NONE'
+      ? box
+      : { width: kept?.width ?? child.width, height: kept?.height ?? child.height }
+  placeChildren(plan, child.id, original, after)
 }
 
 /**
@@ -592,9 +556,10 @@ export function computeConstrainedResizeChanges(
   rootId: string,
   rootBefore: Size,
   rootAfter: Size,
-  originals: ReadonlyMap<string, ResizeSnapshot>
+  originals: ReadonlyMap<string, ResizeSnapshot>,
+  keptSizes: KeptSizes = new Map()
 ): Map<string, Partial<SceneNode>> {
-  const plan: ResizePlan = { graph, originals, changes: new Map() }
+  const plan: ResizePlan = { graph, originals, keptSizes, changes: new Map() }
   placeChildren(plan, rootId, rootBefore, rootAfter)
   return plan.changes
 }

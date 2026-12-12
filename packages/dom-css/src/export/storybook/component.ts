@@ -31,10 +31,25 @@ const MODULE = es.parseModule(dedent`
   type Story = StoryObj<typeof meta>
 `)
 
+/** CSF 4: the meta comes from the project's `definePreview()`, which types its stories' args. */
+const FACTORY_MODULE = es.parseModule(dedent`
+  import preview from '$preview'
+
+  const meta = preview.meta({
+    title: $title,
+    tags: $tags,
+    component: $Component,
+    parameters: $parameters,
+    args: $args,
+    argTypes: $argTypes
+  })
+`)
+
 const IMPORT_DEFAULT = es.parseModule(`import $Component from '$path'`)
 const IMPORT_NAMED = es.parseModule(`import { $Component } from '$path'`)
 
 const STORY = es.parseModule(`export const $name: Story = $story`)
+const FACTORY_STORY = es.parseModule(`export const $name = meta.story($story)`)
 
 /**
  * What clicking a control does, as Reka marks it: the role to find it by, the element that
@@ -208,6 +223,8 @@ function playOf(component: ComponentModel): es.SyntaxNode | undefined {
 export interface ComponentStoriesData {
   /** The Storybook renderer package the stories import their types from. */
   storybook: string
+  /** Where CSF 4 stories import the project's `definePreview()` from; CSF 3 without it. */
+  preview?: string
   title: string
   /** Tags on the whole file, which its stories inherit. */
   tags: string[]
@@ -366,7 +383,7 @@ function stories(
   ]
 }
 
-/** CSF3 stories for a generated component, with a play function that operates it. */
+/** CSF 3 or CSF 4 stories for a generated component, with a play function that operates it. */
 export function printComponentStories(data: ComponentStoriesData): string {
   const { component } = data
   const parameters =
@@ -388,8 +405,10 @@ export function printComponentStories(data: ComponentStoriesData): string {
       : es.OMIT
   const { entry, valueArg: model } = data.generated
   const list = data.generated.valueList ?? false
-  const body = es.fill(MODULE, {
-    $storybook: es.string(data.storybook),
+  const { preview } = data
+  const factory = preview !== undefined
+  const body = es.fill(factory ? FACTORY_MODULE : MODULE, {
+    ...(factory ? { $preview: es.string(preview) } : { $storybook: es.string(data.storybook) }),
     $Component: es.identifier(component.name),
     $title: es.string(data.title),
     $tags: es.array(data.tags.map(es.string)),
@@ -403,7 +422,11 @@ export function printComponentStories(data: ComponentStoriesData): string {
   }).body
   const all = stories(component, model, list)
   const exported = (data.single ? all.slice(0, 1) : all).flatMap(
-    (item) => es.fill(STORY, { $name: es.identifier(item.name), $story: item.story }).body
+    (item) =>
+      es.fill(factory ? FACTORY_STORY : STORY, {
+        $name: es.identifier(item.name),
+        $story: item.story
+      }).body
   )
   // Only a control with a play function uses the test library.
   const [types, ...rest] = body

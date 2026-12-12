@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { fn } from 'storybook/test'
 import { ref } from 'vue'
+
+import preview from '#storybook/preview'
 
 import SaveToDialog from './SaveToDialog.vue'
 import type { SaveDestination, SaveToState } from './types'
@@ -45,7 +46,7 @@ const bucket: SaveDestination = {
   place: null
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Save To Dialog',
   tags: ['autodocs'],
   args: {
@@ -62,23 +63,20 @@ const meta = {
         <SaveToDialog :open="true" v-model:name="name" v-model:destination="destination" :destinations="args.destinations" :state="args.state" @save="args.onSave" />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const ChooseWorkspace: Story = {}
-export const TwoServers: Story = { args: { destinations: [...official, ...team] } }
-export const WorkspaceOrBucket: Story = { args: { destinations: [...official, bucket] } }
-export const Uploading: Story = {
+export const ChooseWorkspace = meta.story()
+export const TwoServers = meta.story({ args: { destinations: [...official, ...team] } })
+export const WorkspaceOrBucket = meta.story({ args: { destinations: [...official, bucket] } })
+export const Uploading = meta.story({
   args: { state: { kind: 'saving', sentBytes: 14.2 * 1024 ** 2, totalBytes: 38.5 * 1024 ** 2 } }
-}
-export const TooLarge: Story = {
+})
+export const TooLarge = meta.story({
   args: { state: { kind: 'error', reason: 'too-large', limitBytes: 256 * 1024 ** 2 } }
-}
-export const Offline: Story = { args: { state: { kind: 'error', reason: 'offline' } } }
+})
+export const Offline = meta.story({ args: { state: { kind: 'error', reason: 'offline' } } })
 /** The server's community gallery, chosen on purpose: saving there publishes. */
-export const PublicGallery: Story = {
+export const PublicGallery = meta.story({
   args: {
     destinations: [
       ...official,
@@ -86,4 +84,4 @@ export const PublicGallery: Story = {
     ],
     destination: 'official/community'
   }
-}
+})

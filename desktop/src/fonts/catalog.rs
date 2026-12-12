@@ -2,7 +2,7 @@
 //! reads each file's faces, names, and traits with Core (`readInstalledFaces`), as the CLI reads
 //! the files in its font folders, so every host picks a face by the same code.
 
-use fontique::{Collection, CollectionOptions, FontInfo, SourceKind};
+use fontique::{Collection, CollectionOptions, FontInfo, GenericFamily, SourceKind};
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -109,6 +109,15 @@ pub fn family_files(family: &str, extra: impl IntoIterator<Item = PathBuf>) -> V
             .unwrap_or_default();
         paths.extend(extra);
         list(catalog, paths)
+    })
+}
+
+/// The first family the platform draws `generic` in, by fontique's name for it; none when the
+/// platform names no family for it, as macOS does for the `ui-` generics.
+pub fn generic_family(generic: GenericFamily) -> Option<String> {
+    with_catalog(|catalog| {
+        let id = catalog.collection.generic_families(generic).next()?;
+        catalog.collection.family_name(id).map(String::from)
     })
 }
 

@@ -1,34 +1,31 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import BrandMark from './BrandMark.vue'
 import type { BrandMarkProps } from './types'
 
-const meta = {
+const meta = preview.type<{ args: BrandMarkProps }>().meta({
   title: 'App/Brand/Mark',
   component: BrandMark,
   args: { variant: 'mark', appearance: 'light', class: 'size-32' }
-} satisfies Meta<BrandMarkProps>
+})
 
-export default meta
-type Story = StoryObj<BrandMarkProps>
-
-export const Mark: Story = {}
-export const Micro: Story = { args: { variant: 'micro', class: 'size-4' } }
-export const Monochrome: Story = { args: { variant: 'mono' } }
-export const AppIcon: Story = { args: { variant: 'app-icon' } }
-export const AppIconDark: Story = {
+export const Mark = meta.story()
+export const Micro = meta.story({ args: { variant: 'micro', class: 'size-4' } })
+export const Monochrome = meta.story({ args: { variant: 'mono' } })
+export const AppIcon = meta.story({ args: { variant: 'app-icon' } })
+export const AppIconDark = meta.story({
   args: { variant: 'app-icon', appearance: 'dark' },
   render: (args) => ({
     components: { BrandMark },
     setup: () => ({ args }),
     template: '<div class="bg-panel p-8"><BrandMark v-bind="args" /></div>'
   })
-}
-export const Dark: Story = {
+})
+export const Dark = meta.story({
   args: { appearance: 'dark' },
   render: (args) => ({
     components: { BrandMark },
     setup: () => ({ args }),
     template: '<div class="bg-canvas p-8"><BrandMark v-bind="args" /></div>'
   })
-}
+})

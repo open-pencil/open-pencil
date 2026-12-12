@@ -6,7 +6,8 @@ export const pl: LandingMessages = {
     lede: 'Edytor graficzny open source, który otwiera pliki Figmy, działa na Twoim komputerze i pozwala Tobie lub Twojemu agentowi AI sterować każdą warstwą.',
     open: 'Rozpocznij przewodnik',
     download: 'Pobierz',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Produkt dnia na Product Hunt'
   },
   connect: {
     title: 'Projektuj z Claude, ChatGPT lub swoim agentem programistycznym',

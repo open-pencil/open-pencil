@@ -12,6 +12,8 @@ import { DEFAULT_AGENT_STEPS } from '@/app/ai/reply/step-limit'
 import { readToolChange } from '@/app/ai/tools/changes/store'
 import { runEditorTool } from '@/app/ai/tools/runner'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
+import { DOCUMENT_REPLACED } from '@/app/automation/execution/editor'
+import * as lock from '@/app/automation/execution/lock'
 import * as fonts from '@/app/editor/fonts'
 import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
 let store: EditorStore
@@ -61,6 +63,54 @@ test('a call cancelled while it waits for its turn edits nothing', async () => {
   await first
   expect(store.graph.getChildren(pageId)).toEqual([])
   expect(store.undo.peekUndo()).toBeUndefined()
+})
+
+test('a call whose document was replaced while it waited for its turn edits nothing', async () => {
+  const createShape = expectDefined(
+    ALL_TOOLS.find((tool) => tool.name === 'create_shape'),
+    'create_shape'
+  )
+  const { graph } = store
+  const pageId = store.state.currentPageId
+  const figma = makeFigmaFromStore(store, pageId)
+  // A first edit holds the document's lock, so the second call waits its turn behind it.
+  const entered = createDeferred<undefined>()
+  const held = createDeferred<undefined>()
+  const first = runEditorTool({
+    store,
+    figma,
+    def: {
+      ...createShape,
+      execute: () => {
+        entered.resolve(undefined)
+        return held.promise
+      }
+    },
+    args: {},
+    source: 'MCP'
+  })
+  await entered.promise
+  // The document is replaced only once the second call waits for the lock, not before.
+  const waiting = createDeferred<undefined>()
+  const acquire = lock.acquireDocumentEdit
+  spyOn(lock, 'acquireDocumentEdit').mockImplementation((editStore, signal) => {
+    waiting.resolve(undefined)
+    return acquire(editStore, signal)
+  })
+  const queued = runEditorTool({
+    store,
+    figma,
+    def: createShape,
+    args: { type: 'RECTANGLE', x: 0, y: 0, width: 40, height: 20 },
+    source: 'MCP'
+  })
+  await waiting.promise
+  store.replaceGraph(new SceneGraph())
+  held.resolve(undefined)
+
+  await expect(first).rejects.toThrow(DOCUMENT_REPLACED)
+  expect(await queued).toEqual({ error: DOCUMENT_REPLACED })
+  expect(graph.getChildren(pageId)).toEqual([])
 })
 
 test('a call cancelled while it runs is rolled back once it finishes', async () => {
@@ -260,4 +310,55 @@ test("an edit made while a call downloads stays out of the call's undo step", as
   expect(store.graph.getNode(card.id)?.x).toBe(25)
   expect(store.undo.undo()).toBe('Move')
   expect(store.graph.getNode(card.id)?.x).toBe(0)
+})
+
+test('the layer a slow edit works on pulses until the call ends, even when it fails', async () => {
+  const generateImage = expectDefined(
+    ALL_TOOLS.find((tool) => tool.name === 'generate_image'),
+    'generate_image'
+  )
+  const pageId = store.state.currentPageId
+  const hero = store.graph.createNode('RECTANGLE', pageId, { width: 300, height: 200 })
+  const figma = makeFigmaFromStore(store, pageId)
+  const marked = spyOn(store, 'aiMarkActive')
+  const cleared = spyOn(store, 'aiClearActive')
+  const generated = createDeferred<undefined>()
+  const call = runEditorTool({
+    store,
+    figma,
+    def: {
+      ...generateImage,
+      execute: async () => {
+        await generated.promise
+        throw new Error('The image backend returned no image')
+      }
+    },
+    args: { id: hero.id, prompt: 'a lighthouse' },
+    source: 'MCP'
+  })
+  while (marked.mock.calls.length === 0) await Promise.resolve()
+  expect(marked.mock.calls).toEqual([[[hero.id]]])
+  expect(cleared).not.toHaveBeenCalled()
+
+  generated.resolve(undefined)
+  await expect(call).rejects.toThrow('The image backend returned no image')
+  expect(cleared.mock.calls).toEqual([[[hero.id]]])
+})
+
+test('a quick edit does not pulse', async () => {
+  const setFill = expectDefined(
+    ALL_TOOLS.find((tool) => tool.name === 'set_fill'),
+    'set_fill'
+  )
+  const pageId = store.state.currentPageId
+  const card = store.graph.createNode('RECTANGLE', pageId, { width: 100, height: 70 })
+  const marked = spyOn(store, 'aiMarkActive')
+  await runEditorTool({
+    store,
+    figma: makeFigmaFromStore(store, pageId),
+    def: setFill,
+    args: { id: card.id, color: '#ff0000' },
+    source: 'MCP'
+  })
+  expect(marked).not.toHaveBeenCalled()
 })

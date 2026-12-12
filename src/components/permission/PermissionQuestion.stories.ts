@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { PermissionQuestion as Question } from '@/app/shell/permission/questions'
+
+import preview from '#storybook/preview'
 
 import PermissionQuestion from './PermissionQuestion.vue'
 
@@ -113,6 +114,26 @@ const plan: Question = {
   }
 }
 
+/** Claude Code's answers to its plan, more than a row holds, which stack with their labels whole. */
+const planAnswers: Question = {
+  ...plan,
+  id: 8,
+  params: {
+    ...plan.params,
+    options: [
+      { optionId: 'default', name: 'Yes, manually approve edits', kind: 'allow_once' },
+      {
+        optionId: 'clear-auto',
+        name: 'Yes, clear context (6% used) and use auto mode',
+        kind: 'allow_once'
+      },
+      { optionId: 'auto', name: 'Yes, and use auto mode', kind: 'allow_once' },
+      { optionId: 'accept', name: 'Yes, auto-accept edits', kind: 'allow_once' },
+      { optionId: 'plan', name: 'No, keep planning', kind: 'reject_once' }
+    ]
+  }
+}
+
 /** A switch to a mode that never asks, by the name the agent gives it. */
 const mode: Question = { id: 3, kind: 'mode', agent: 'Codex', mode: 'Full access' }
 
@@ -126,9 +147,8 @@ const file: Question = {
 }
 
 type Args = { question: Question; waiting?: number; onAnswer?: (option: string | null) => void }
-type Story = StoryObj<Args>
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Shell/Permission Question',
   component: PermissionQuestion,
   parameters: { layout: 'centered' },
@@ -140,45 +160,61 @@ const meta = {
     template:
       '<div class="w-115 overflow-hidden rounded-lg border border-border"><PermissionQuestion v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-
-export const Command: Story = {
+export const Command = meta.story({
   args: { question: command, waiting: 2 },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'No' }))
     await expect(args.onAnswer).toHaveBeenCalledWith('reject')
   }
-}
+})
 
-export const LongRule: Story = { args: { question: rule } }
+export const LongRule = meta.story({ args: { question: rule } })
 
-export const Edit: Story = { args: { question: edit } }
+export const Edit = meta.story({ args: { question: edit } })
 
-export const OtherTool: Story = { args: { question: other } }
+export const OtherTool = meta.story({ args: { question: other } })
 
-export const Plan: Story = { args: { question: plan } }
+export const Plan = meta.story({ args: { question: plan } })
 
-export const Mode: Story = {
+/** Every answer reads in full, the main one first and keep planning last. */
+export const PlanManyAnswers = meta.story({
+  args: { question: planAnswers },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const answers = canvas.getAllByRole('button').map((button) => button.textContent.trim())
+    await expect(answers).toEqual([
+      'Yes, manually approve edits',
+      'Yes, clear context (6% used) and use auto mode',
+      'Yes, and use auto mode',
+      'Yes, auto-accept edits',
+      'No, keep planning'
+    ])
+    await userEvent.click(canvas.getByRole('button', { name: 'Yes, and use auto mode' }))
+    await expect(args.onAnswer).toHaveBeenCalledWith('auto')
+  }
+})
+
+export const Mode = meta.story({
   args: { question: mode },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Keep asking' }))
     await expect(args.onAnswer).toHaveBeenCalledWith(null)
   }
-}
+})
 
-export const File: Story = {
+export const File = meta.story({
   args: { question: file },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Allow' }))
     await expect(args.onAnswer).toHaveBeenCalledWith('allow')
   }
-}
+})
 
-export const FileFromUnnamedClient: Story = {
+export const FileFromUnnamedClient = meta.story({
   args: { question: { ...file, client: '', write: false, tool: 'import_image' } }
-}
+})
