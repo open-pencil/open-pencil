@@ -6,6 +6,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 const { pageId, rename } = defineProps<{
   pageId: string
+  folder?: boolean
   name: string
   rename: InlineRenameState<string>
   ui: { row: string; icon: string; input: string }
@@ -22,11 +23,12 @@ watch(input, (element) => {
 
 <template>
   <div :class="ui.row">
-    <icon-lucide-file :class="ui.icon" />
+    <icon-lucide-folder v-if="folder" :class="ui.icon" />
+    <icon-lucide-file v-else :class="ui.icon" />
     <input
       ref="input"
       data-test-id="pages-item-input"
-      :aria-label="pageMessages.pageNameLabel"
+      :aria-label="folder ? pageMessages.folderNameLabel : pageMessages.pageNameLabel"
       :class="ui.input"
       :value="name"
       @blur="rename.commit(pageId, $event)"

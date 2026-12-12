@@ -1,5 +1,10 @@
 {
   "newPage": "Nueva página",
+  "newFolder": "Nueva carpeta",
+  "folderNameLabel": "Nombre de la carpeta",
+  "removeFolder": "Quitar carpeta y conservar el contenido",
+  "groupPages": "Agrupar páginas seleccionadas",
+  "searchPages": "Buscar páginas",
   "rename": "Renombrar",
   "delete": "Eliminar",
   "pageName": "Página {number}",

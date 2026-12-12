@@ -84,21 +84,6 @@ export const createShape = defineTool({
   }
 })
 
-export const createPage = defineTool({
-  name: 'create_page',
-
-  description: 'Create a new page.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    name: v.pipe(v.string(), v.description('Page name'))
-  }),
-  execute: (figma, { name }) => {
-    const page = figma.createPage()
-    page.name = name
-    return { id: page.id, name }
-  }
-})
-
 export const createSlice = defineTool({
   name: 'create_slice',
 

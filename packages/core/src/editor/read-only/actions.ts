@@ -36,6 +36,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'getNode',
   'getNodeEditState',
   'getPages',
+  'getPageTree',
   'getSelectedNode',
   'getSelectedNodes',
   'getShownStatus',

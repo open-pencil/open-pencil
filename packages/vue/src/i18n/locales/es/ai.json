@@ -113,6 +113,7 @@
   "restoreTurn": "Restaurar cambios",
   "regenerate": "Regenerar",
   "revertAndRegenerate": "Revertir y regenerar",
+  "chatLoadFailed": "No se pudo cargar el chat. Comprueba la conexión y vuelve a cargar la página.",
   "retryRequest": "Reintentar",
   "editMessage": "Editar mensaje",
   "cancelEdit": "Cancelar",

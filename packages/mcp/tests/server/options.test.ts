@@ -288,6 +288,27 @@ describe('MCP server', () => {
     }
   })
 
+  test('moves a grouped page to the root without treating it as the RPC target', async () => {
+    const page = graph.getPages()[0]
+    const folder = await client.callTool({
+      name: 'create_page_folder',
+      arguments: { name: 'Drafts', page_ids: [page.id] }
+    })
+    const { folder_id } = v.parse(v.object({ folder_id: v.string() }), parseResult(folder))
+    const moved = await client.callTool({
+      name: 'move_page_item',
+      arguments: { item_id: page.id, parent_id: null, index: 0 }
+    })
+    expect(moved.isError).not.toBe(true)
+    const tree = await client.callTool({ name: 'list_page_tree', arguments: {} })
+    expect(parseResult(tree)).toMatchObject({
+      items: [
+        { page_id: page.id, parent_id: null, index: 0 },
+        { folder_id, parent_id: null, index: 1 }
+      ]
+    })
+  })
+
   test('create_shape creates a node on the live canvas', async () => {
     const result = await client.callTool({
       name: 'create_shape',

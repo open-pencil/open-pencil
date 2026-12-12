@@ -363,7 +363,6 @@ export async function prepareFigExport(
   const documentNc = makeDocumentNodeChange(docGuid, graph.documentColorSpace)
   const rootNode = graph.getNode(graph.rootId)
   if (rootNode) Object.assign(documentNc, rootNode.source.fig.rawNodeFields)
-  applyDocumentPluginData(documentNc, graph, { withoutComments: options.withoutComments })
 
   const pages = graph.getPages(true)
   const nodeIdToGuid = new Map<string, GUID>()
@@ -399,6 +398,9 @@ export async function prepareFigExport(
     sourceOwners,
     !!options.unreadVariables?.length
   )
+  applyDocumentPluginData(documentNc, graph, nodeIdToGuid, {
+    withoutComments: options.withoutComments
+  })
   // Archive records keep their GUIDs: claim them before any copy that kept one can.
   for (const [guid, nodeId] of options.recordOwners ?? []) {
     if (nodeIdToGuid.has(nodeId) || !graph.nodes.has(nodeId)) continue

@@ -113,6 +113,7 @@
   "restoreTurn": "恢复更改",
   "regenerate": "重新生成",
   "revertAndRegenerate": "撤销并重新生成",
+  "chatLoadFailed": "无法加载聊天面板。请检查网络连接并重新加载。",
   "retryRequest": "重试",
   "editMessage": "编辑消息",
   "cancelEdit": "取消",

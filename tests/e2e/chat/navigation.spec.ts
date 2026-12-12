@@ -1,11 +1,24 @@
 import { expect, test } from '#tests/helpers/chat/fixture'
 
-test('⌘J switches between Design and AI', async ({ chat }) => {
+test('Mod+J switches between Design and AI', async ({ chat }) => {
   await chat.designTab.waitFor()
-  await chat.page.keyboard.press('Meta+j')
+  await chat.page.keyboard.press('ControlOrMeta+j')
   await expect(chat.chatTab).toHaveAttribute('data-state', 'active')
-  await chat.page.keyboard.press('Meta+j')
+  await expect(chat.page.getByTestId('provider-setup-open-settings')).toBeVisible()
+  await chat.page.keyboard.press('ControlOrMeta+j')
   await expect(chat.designTab).toHaveAttribute('data-state', 'active')
+})
+
+test('a failed chat download offers a reload and chat opens after connectivity returns', async ({
+  chat
+}) => {
+  await chat.page.route(/\/ChatPanel[-.].*js(?:\?.*)?$/, (route) => route.abort(), { times: 1 })
+  await chat.chatTab.click()
+  const alert = chat.page.getByRole('alert')
+  await expect(alert).toBeVisible()
+  await Promise.all([chat.page.waitForEvent('load'), alert.getByRole('button').click()])
+  await chat.chatTab.click()
+  await expect(chat.page.getByTestId('provider-setup-open-settings')).toBeVisible()
 })
 
 test('AI tab directs provider setup to unified settings', async ({ chat }) => {

@@ -10,7 +10,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useMotionTransition } from '@/app/shell/motion/transitions'
-import ChatPanel from '@/components/chat/ChatPanel.vue'
+import { ChatPanel } from '@/components/chat/lazy'
 import {
   DRAWER_SPRING_DAMPING,
   DRAWER_SPRING_STIFFNESS,

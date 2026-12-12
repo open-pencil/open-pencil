@@ -1,0 +1,1 @@
+- Group pages in nested folders, search the Pages panel, and reorder pages and folders by dragging or through MCP.

@@ -23,8 +23,9 @@ import { compareCodeUnits } from '@open-pencil/std/strings'
 import type { CollabEditor } from '../editor'
 import { changedIds, writeChanges, type YRecords } from '../records'
 import { readRoot, type YMeta } from '../shared-tree/fields'
+import { readPageItems, writePageItems } from './page-items'
 
-const { comments } = OPEN_PENCIL_PLUGIN_DATA
+const { comments, pageFolders } = OPEN_PENCIL_PLUGIN_DATA
 const COLOR_SPACE_KEY = 'colorSpace'
 const KIND_KEY = 'documentKind'
 /** A thread's replies are a map of their own by id, so replies written at once all stay. */
@@ -48,10 +49,11 @@ const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKi
 
 /**
  * The room's maps for what the document holds outside its layers: the document node's plugin
- * data by plugin and key, its comment threads by id, its libraries by id, and its settings,
+ * data by plugin and key, page tree items, comment threads and libraries by id, and settings,
  * such as the color space and whether it is a design or a board, by name.
  */
 export type YDocumentData = {
+  pageItems: YRecords
   entries: YRecords
   threads: YRecords
   libraries: YRecords
@@ -60,6 +62,7 @@ export type YDocumentData = {
 
 export function roomDocumentData(ydoc: Y.Doc): YDocumentData {
   return {
+    pageItems: ydoc.getMap('pageItems'),
     entries: ydoc.getMap('documentEntries'),
     threads: ydoc.getMap('commentThreads'),
     libraries: ydoc.getMap('libraries'),
@@ -73,8 +76,9 @@ type DocumentData = DocumentNodeData & {
   kind: DocumentKind | undefined
 }
 
-/** The document node's plugin data as the room keeps it: entries by plugin and key, threads by id. */
+/** The document node's plugin data as the room keeps it: entries by key, page items and threads by id. */
 type DocumentNodeData = {
+  pageItems: ReturnType<typeof readPageItems>
   entries: Map<string, EntryRecord>
   threads: Map<string, ThreadRecord>
 }
@@ -102,21 +106,42 @@ function byCreatedAt(first: CommentReply, second: CommentReply): number {
 function documentNodeData(pluginData: readonly PluginDataEntry[]): DocumentNodeData {
   const entries = new Map<string, EntryRecord>()
   for (const entry of pluginData) {
-    if (isPluginDataEntry(entry, comments)) continue
+    if (isPluginDataEntry(entry, comments) || isPluginDataEntry(entry, pageFolders)) continue
     const id = entryId(entry.pluginId, entry.key)
     const record = entries.get(id) ?? { pluginId: entry.pluginId, key: entry.key, values: [] }
     record.values.push(entry.value)
     entries.set(id, record)
   }
   const threads = readPluginData(pluginData, comments) ?? []
-  return { entries, threads: new Map(threads.map((thread) => [thread.id, threadRecord(thread)])) }
+  return {
+    pageItems: readPluginData(pluginData, pageFolders) ?? [],
+    entries,
+    threads: new Map(threads.map((thread) => [thread.id, threadRecord(thread)]))
+  }
 }
 
 /** What the document holds that the room shares outside its layers. */
-function readDocumentData(editor: CollabEditor): DocumentData {
+function readDocumentData(
+  editor: CollabEditor,
+  roomPages: YRecords,
+  deletedPage?: string
+): DocumentData {
   const { graph } = editor
+  const data = documentNodeData(graph.getNode(graph.rootId)?.pluginData ?? [])
+  // Seed each page before people start grouping. Creating the same nested Y.Map on two
+  // peers would make one peer's entire page record replace the other's.
+  const remaining = new Set(graph.getPages().map((page) => page.id))
+  data.pageItems = data.pageItems.filter(
+    // A folder assignment may arrive before the canvas. Only an explicit local deletion
+    // should discard a reference still present in the room.
+    (item) =>
+      item.name !== undefined ||
+      remaining.delete(item.id) ||
+      (item.id !== deletedPage && roomPages.has(item.id))
+  )
+  for (const id of remaining) data.pageItems.push({ id, parentId: null })
   return {
-    ...documentNodeData(graph.getNode(graph.rootId)?.pluginData ?? []),
+    ...data,
     libraries: structuredClone(graph.enabledLibraries),
     colorSpace: graph.documentColorSpace,
     kind: graph.documentKind
@@ -130,7 +155,12 @@ function pluginDataOf(data: DocumentData): PluginDataEntry[] {
     )
     .flatMap(({ pluginId, key, values }) => values.map((value) => ({ pluginId, key, value })))
   const threads = [...data.threads.values()].flatMap((record) => readThread(record) ?? [])
-  return withPluginData(entries, comments, threads.length > 0 ? threads : undefined)
+  const withThreads = withPluginData(entries, comments, threads.length > 0 ? threads : undefined)
+  return withPluginData(
+    withThreads,
+    pageFolders,
+    data.pageItems.some((item) => item.name !== undefined) ? data.pageItems : undefined
+  )
 }
 
 /** Takes the room's records with `ids`, or all of them, into `target`. */
@@ -183,21 +213,24 @@ export function bindDocumentSync({
   comments?: boolean
 }) {
   // What the room holds as this peer last wrote or read it, so only what changed since is sent.
-  let sent = readDocumentData(editor)
+  let sent = readDocumentData(editor, data.pageItems)
   /** Set while the room's data is applied, so applying it is not sent back. */
   let receiving = false
   /** The root the room's document data was last taken in whole for. */
   let followedRoot: string | null = null
 
-  function send() {
+  function send(deletedPage?: string) {
     // A joining tab's own document is not the room's until it follows the room.
     if (receiving || editor.isReadOnly() || !holdsRoomRoot()) return
-    write()
+    write(deletedPage)
   }
 
-  function write() {
-    const next = readDocumentData(editor)
-    ydoc.transact(() => {
+  function write(deletedPage?: string) {
+    const next = readDocumentData(editor, data.pageItems, deletedPage)
+    const restoredPages = ydoc.transact(() => {
+      const restored =
+        !isEqual(next.pageItems, sent.pageItems) &&
+        writePageItems(data.pageItems, next.pageItems, deletedPage)
       writeChanges(data.entries, next.entries, sent.entries)
       if (syncsComments) {
         writeChanges(data.threads, next.threads, sent.threads, { nested: BY_REPLY })
@@ -205,8 +238,11 @@ export function bindDocumentSync({
       writeChanges(data.libraries, next.libraries, sent.libraries)
       if (next.colorSpace !== sent.colorSpace) data.settings.set(COLOR_SPACE_KEY, next.colorSpace)
       if (next.kind !== sent.kind) data.settings.set(KIND_KEY, next.kind)
+      return restored
     })
     sent = structuredClone(next)
+    // Local transactions do not trigger receive. Restore the pending placements here too.
+    if (restoredPages) receive({ pageItems: true })
   }
 
   /** Whether this tab shows the room's document, so its document node is the room's. */
@@ -220,12 +256,14 @@ export function bindDocumentSync({
    * before the document changes, so the change is not sent back.
    */
   function receive(ids?: {
+    pageItems?: true
     entries?: ReadonlySet<string>
     threads?: ReadonlySet<string>
     libraries?: ReadonlySet<string>
     settings?: true
   }) {
-    const next = readDocumentData(editor)
+    const next = readDocumentData(editor, data.pageItems)
+    if (!ids || ids.pageItems) next.pageItems = readPageItems(data.pageItems)
     if (!ids || ids.entries) takeRecords(data.entries, next.entries, readEntry, ids?.entries)
     if (syncsComments && (!ids || ids.threads)) {
       takeRecords(data.threads, next.threads, readThreadRecord, ids?.threads)
@@ -242,7 +280,7 @@ export function bindDocumentSync({
     sent = structuredClone(next)
     receiving = true
     try {
-      apply(next)
+      editor.graph.applyPeerChangesDuring(() => apply(next))
     } finally {
       receiving = false
     }
@@ -276,13 +314,13 @@ export function bindDocumentSync({
     receive()
   }
 
-  function observe(key: 'entries' | 'threads' | 'libraries') {
+  function observe(key: 'pageItems' | 'entries' | 'threads' | 'libraries') {
     const records = data[key]
     const handler = (events: Y.YEvent<Y.Map<unknown>>[], transaction: Y.Transaction) => {
       // This peer's own writes are already in its document; the room's document data reaches a
       // tab that shows another document when it follows the room.
       if (transaction.local || !holdsRoomRoot()) return
-      receive({ [key]: changedIds(records, events) })
+      receive(key === 'pageItems' ? { pageItems: true } : { [key]: changedIds(records, events) })
     }
     records.observeDeep(handler)
     return () => records.unobserveDeep(handler)
@@ -295,14 +333,21 @@ export function bindDocumentSync({
 
   const stops = [
     observe('entries'),
+    observe('pageItems'),
     ...(syncsComments ? [observe('threads')] : []),
     observe('libraries'),
+    editor.onEditorEvent('node:created', (node) => {
+      if (node.type === 'CANVAS' && !editor.graph.isApplyingPeerChanges) send()
+    }),
+    editor.onEditorEvent('node:deleted', (id) => {
+      if (data.pageItems.has(id) && !editor.graph.isApplyingPeerChanges) send(id)
+    }),
     editor.onEditorEvent('node:updated', (id, changes) => {
       if (id === editor.graph.rootId && 'pluginData' in changes) send()
     }),
     editor.onEditorEvent('document:libraries-changed', send),
-    editor.onEditorEvent('document:color-space-changed', send),
-    editor.onEditorEvent('document:kind-changed', send)
+    editor.onEditorEvent('document:color-space-changed', () => send()),
+    editor.onEditorEvent('document:kind-changed', () => send())
   ]
   data.settings.observe(onSettings)
 
@@ -315,6 +360,7 @@ export function bindDocumentSync({
       if (editor.isReadOnly()) return
       followedRoot = editor.graph.rootId
       sent = {
+        pageItems: [],
         entries: new Map(),
         threads: new Map(),
         libraries: new Map(),
