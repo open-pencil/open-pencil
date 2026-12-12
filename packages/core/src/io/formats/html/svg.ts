@@ -3,7 +3,12 @@ import { compact, omit } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
 import { serializeNode } from '@open-pencil/dom-css/export'
-import { elementSVG, type ElementSVG } from '@open-pencil/dom-css/scene-graph'
+import {
+  elementSVG,
+  pictureRect,
+  type BackgroundArtwork,
+  type ElementSVG
+} from '@open-pencil/dom-css/scene-graph'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToCSS, tryParseColor } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
@@ -12,14 +17,18 @@ import {
   parseCSSURLReferences,
   parseFragmentReference
 } from '@open-pencil/scene-graph/css'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 import {
   ICON_NAME,
   iconLayerName,
   readIconTint,
   type IconPaint
 } from '@open-pencil/scene-graph/icons'
+import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
 
+import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { drawIcon, parseIconName } from '#core/icons'
 import { svgIconPaths } from '#core/icons/artwork'
 import type { IconMatcher } from '#core/icons/match'
@@ -27,14 +36,17 @@ import { extractSVGContent } from '#core/icons/svg'
 import { inlineStyles } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { createSVGNodes } from '#core/io/formats/svg/import'
-import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
+import { parseSVGSize, parseSVGViewBox, svgPictureSize } from '#core/io/formats/svg/metadata'
 import {
   artworkColor,
   INITIAL_PAINT,
   withComputedPaint
 } from '#core/io/formats/svg/styles/computed'
 import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
-import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
+import {
+  resolveSVGViewportMapping,
+  svgViewportAttributes
+} from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
 
@@ -212,24 +224,89 @@ function paintShapes(root: XMLElement, paint: Color): void {
 
 /**
  * The SVG an element draws, at the size of the layer it became: an image's picture, or a mask's
- * shapes in `paint`. Both scale to the element's box, so an SVG that gives only a size scales from
- * a `viewBox` of that size.
+ * shapes in `paint`. An image scales to the element's box, so an SVG that gives only a size scales
+ * from a `viewBox` of that size; a mask is drawn where its `mask-size` and `mask-position` put it
+ * in the box, its viewBox widened to the whole box around that.
  */
 function elementSVGMarkup(
-  { markup, paint }: ElementSVG,
+  { markup, paint, placement }: ElementSVG,
   box: { width: number; height: number }
 ): string | null {
   const root = parseSVGDocument(markup)?.documentElement
   if (!root) return null
+  // A mask's picture is sized as CSS sizes it, which an image fills its box instead of.
+  const natural = placement ? svgPictureSize(markup, box) : parseSVGSize(markup, box)
   if (!root.hasAttribute('viewBox')) {
-    const { width, height } = parseSVGSize(markup, box)
-    root.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    root.setAttribute('viewBox', `0 0 ${natural.width} ${natural.height}`)
+  }
+  const viewBox = parseSVGViewBoxValue(root.getAttribute('viewBox'))
+  if (placement && viewBox) {
+    const picture = pictureRect(placement.size, placement.position, box, natural)
+    // A picture of no size shows nothing, so the mask hides the whole element.
+    if (picture.width <= 0 || picture.height <= 0) return null
+    // The SVG fits its own viewBox into the picture as its `preserveAspectRatio` says; the root
+    // then takes the whole box, its viewBox widened around the picture at the same scale.
+    const fitted = resolveSVGViewportMapping(viewBox, picture, {
+      preserveAspectRatio: root.getAttribute('preserveAspectRatio')
+    })
+    const x = viewBox.x - (picture.x + fitted.offsetX) / fitted.scaleX
+    const y = viewBox.y - (picture.y + fitted.offsetY) / fitted.scaleY
+    const width = box.width / fitted.scaleX
+    const height = box.height / fitted.scaleY
+    root.setAttribute('viewBox', `${x} ${y} ${width} ${height}`)
+    root.setAttribute('preserveAspectRatio', 'none')
   }
   root.setAttribute('width', String(box.width))
   root.setAttribute('height', String(box.height))
   const color = paint ? tryParseColor(paint) : null
   if (color) paintShapes(root, color)
   return new XMLSerializer().serializeToString(root)
+}
+
+/**
+ * Deletes the layers under `parentId` that draw nothing where the frames around them clip, by
+ * what they paint, strokes and effects included, and groups left with nothing; text stays; returns the groups
+ * that kept some, to fit to what they hold.
+ */
+function pruneClipped(graph: SceneGraph, parentId: string): string[] {
+  const kept: string[] = []
+  for (const layer of graph.getChildren(parentId)) {
+    // Text measures only once its font loads, so until then it draws nothing and stays.
+    if (layer.type !== 'TEXT' && !absoluteRenderBounds(graph, layer)) {
+      graph.deleteNode(layer.id)
+      continue
+    }
+    if (layer.type !== 'GROUP') continue
+    appendAll(kept, pruneClipped(graph, layer.id))
+    if (graph.getChildren(layer.id).length === 0) graph.deleteNode(layer.id)
+    else kept.push(layer.id)
+  }
+  return kept
+}
+
+/**
+ * Draws the SVG backgrounds show into the frames placing them made, as SVG import draws a file:
+ * each picture at the size and place CSS draws it, with its own stylesheets. The frame clips it,
+ * so what lies wholly outside the frame, such as the other icons of a sprite, is left out.
+ */
+export async function drawBackgroundArtwork(
+  graph: SceneGraph,
+  artwork: readonly BackgroundArtwork[]
+): Promise<void> {
+  await Promise.all(artwork.map(({ markup }) => prepareSVGStyles(markup)))
+  for (const { frameId, markup, picture } of artwork) {
+    const frame = graph.getNode(frameId)
+    const fitted = elementSVGMarkup({ markup: withLoadedStylesheets(markup) }, picture)
+    const imported =
+      frame && fitted && createSVGNodes(graph, frameId, fitted, { keepTextWeights: true })
+    if (!frame || !imported) continue
+    // Groups hold the layers of a sprite's other pictures too, so each is pruned to what shows.
+    graph.updateNode(imported.id, { x: picture.x, y: picture.y })
+    fitEnclosingGroups(graph, pruneClipped(graph, imported.id))
+    // Moved to the frame where they are, as reparenting keeps a layer's place.
+    for (const layer of graph.getChildren(imported.id)) graph.reparentNode(layer.id, frameId)
+    graph.deleteNode(imported.id)
+  }
 }
 
 /**

@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit'
+
 import type { DesignDocument, DesignViewport } from '@open-pencil/dom-css'
 import {
   applyCSSTransforms,
@@ -20,11 +22,12 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { setPageBackgrounds } from '#core/figma-api/page-backgrounds'
 import { subtreeRenderBounds } from '#core/geometry/render-bounds'
 import type { IconMatcher } from '#core/icons/match'
+import { svgPictureSize } from '#core/io/formats/svg/metadata'
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { resolvePageFontFamilies, type GenericFontFamily, type PageFontFamilies } from './fonts'
-import { drawInlineSVGs } from './svg'
+import { drawBackgroundArtwork, drawInlineSVGs } from './svg'
 import { applyFontTracking } from './tracking'
 
 /**
@@ -104,8 +107,16 @@ export async function sceneGraphFromStyledHTML(
     layoutAuthoredNodes(graph, pageIds)
   }
   // Once laid out, so each takes its layer's final size.
-  placeBackgroundPictures(graph, backgroundPictures)
+  // Masks go after stacking, which would move children out from above them; a mask over a
+  // stacking context then sits under its background, which sits under its negative layers.
+  const [masks, pictures] = partition(
+    backgroundPictures,
+    (picture) => picture.image.kind === 'mask'
+  )
+  const artwork = placeBackgroundPictures(graph, pictures, svgPictureSize)
+  await drawBackgroundArtwork(graph, artwork)
   applyStacking(graph, stackings)
+  placeBackgroundPictures(graph, masks, svgPictureSize)
   const tinted = await drawInlineSVGs(graph, svgs, styled, options.matchIcon)
   const bindLayer = options.theme && bindThemeVariables(graph, options.theme, sources, svgs, tinted)
   applyCSSTransforms(graph, transforms)
