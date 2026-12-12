@@ -259,8 +259,12 @@ describe('lines of mixed sizes', () => {
       textAutoResize: 'NONE',
       textTruncation: 'ENDING'
     })
-    expect(layout.getLineMetrics()).toHaveLength(2)
-    expect(layout.didExceedMaxLines()).toBe(true)
+    try {
+      expect(layout.getLineMetrics()).toHaveLength(2)
+      expect(layout.didExceedMaxLines()).toBe(true)
+    } finally {
+      layout.delete()
+    }
   })
 
   // Figma keeps truncated auto-width text to one line, whatever height it kept from before.
@@ -275,7 +279,11 @@ describe('lines of mixed sizes', () => {
       textAutoResize: 'WIDTH_AND_HEIGHT',
       textTruncation: 'ENDING'
     })
-    expect(layout.getLineMetrics()).toHaveLength(1)
+    try {
+      expect(layout.getLineMetrics()).toHaveLength(1)
+    } finally {
+      layout.delete()
+    }
   })
 })
 

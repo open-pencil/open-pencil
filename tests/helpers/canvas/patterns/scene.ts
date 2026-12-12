@@ -99,6 +99,15 @@ export function createPatternFillScene(graph: SceneGraph, pageId: string): void 
 
 /** Patterns whose source is not in the document, as a `.fig` saves one with no source. */
 export function createUnsourcedPatternScene(graph: SceneGraph, pageId: string): void {
+  // The placeholder grid is light grey on a transparent fill: a dark backdrop makes it plain.
+  graph.createNode('RECTANGLE', pageId, {
+    name: 'Backdrop',
+    x: 20,
+    y: 20,
+    width: 2 * TARGET + 80,
+    height: TARGET + 40,
+    fills: [solid({ r: 0.1, g: 0.1, b: 0.12, a: 1 })]
+  })
   for (const [index, sourceId] of ['4294967295:4294967295', 'removed:1'].entries()) {
     graph.createNode('RECTANGLE', pageId, {
       name: `Unsourced pattern ${index}`,

@@ -1,6 +1,12 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
+import type * as TruncationScenes from '#tests/helpers/canvas/text-truncation/scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const truncation = pageScene<typeof TruncationScenes>(
+  () => editor.page,
+  '/tests/helpers/canvas/text-truncation/scene.ts'
+)
 
 test('places and truncates lines of mixed sizes as Figma does', async () => {
   await editor.page.evaluate(() => {
@@ -122,30 +128,7 @@ test('places and truncates lines of mixed sizes as Figma does', async () => {
 })
 
 test('wraps truncated text into every line its fixed box holds, as Figma does', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('Missing editor')
-    store.graph.createNode('TEXT', store.state.currentPageId, {
-      name: 'Two wrapped lines, the second truncated',
-      x: 40,
-      y: 40,
-      width: 336,
-      height: 40,
-      text: 'Writing and editing texts, explaining complex topics, generating ideas, answering questions and summarising long documents into short notes',
-      fontFamily: 'Inter',
-      fontSize: 14,
-      lineHeight: { value: 18, unit: 'PIXELS' },
-      textAutoResize: 'NONE',
-      textTruncation: 'ENDING'
-    })
-    store.requestRender()
-  })
-  await editor.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      })
-  )
+  await truncation.build('createTruncatedLinesScene')
   expect(await editor.canvas.screenshotCanvasRegion(420, 100)).toMatchSnapshot(
     'text-truncated-lines.png',
     { threshold: 0.1 }
