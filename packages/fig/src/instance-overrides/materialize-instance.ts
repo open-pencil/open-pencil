@@ -1,4 +1,5 @@
-import { isEqual } from 'es-toolkit/predicate'
+import { omit } from 'es-toolkit/object'
+import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -10,6 +11,7 @@ import {
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 
 import { nodeChangeToProps } from '../node-change'
@@ -95,6 +97,32 @@ function shareUnchanged(node: SceneNode, source: SceneNode): void {
     node.source.fig.layout = originalLayout
 }
 
+function savedSizeStillPlaced(current: InstanceOccurrence): Vector | undefined {
+  const saved = current.derivedSize
+  return saved && isEqual(saved, current.properties.size) ? saved : undefined
+}
+
+function savedLayout(
+  current: InstanceOccurrence,
+  converted: ReturnType<typeof nodeChangeToProps>,
+  savedSize: Vector | undefined
+): Partial<Rect> | null {
+  const sizeOutdated = current.derivedSize !== undefined && !savedSize
+  const convertedLayout: Partial<Rect> = { ...converted.derivedLayout }
+  const layout: Partial<Rect> = sizeOutdated
+    ? omit(convertedLayout, ['width', 'height'])
+    : convertedLayout
+  if (current.derivedPlacement) {
+    layout.x = converted.x
+    layout.y = converted.y
+  }
+  if (savedSize) {
+    layout.width = savedSize.x
+    layout.height = savedSize.y
+  }
+  return isEmptyObject(layout) ? null : layout
+}
+
 export interface MaterializedInstance {
   root: SceneNode
   /** Occurrence object identity distinguishes repeated uses of a source node. */
@@ -171,8 +199,9 @@ export function materializeInstance(
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
     if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
-    if (converted.nodeType === 'TEXT' && current.derivedSize) {
-      converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
+    const savedSize = savedSizeStillPlaced(current)
+    if (current.derivedSize || current.derivedPlacement) {
+      converted.derivedLayout = savedLayout(current, converted, savedSize)
     }
     assertMaterializableType(converted.nodeType)
     const existing = existingNodes.get(current)

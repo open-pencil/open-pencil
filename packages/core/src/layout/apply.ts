@@ -8,7 +8,7 @@ import {
   layoutSizingInParent
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
+import type { Size, Vector } from '@open-pencil/scene-graph/primitives'
 import {
   constrainedChildRect,
   flipChanges,
@@ -17,7 +17,7 @@ import {
 import type { Box, LayoutNode } from '@open-pencil/taffy'
 
 import { ownAxisSizingField } from './axis-sizing'
-import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
+import { keepsSavedLayout, markResizedByLayout, usesDetachedDerivedLayout } from './derived'
 import { laidOutFlowBox } from './flow-edges'
 import { layoutPadding, ratioRoomShift } from './node'
 import { asTurnedInCell, placedInTurnedBox } from './turn/child'
@@ -176,7 +176,10 @@ function constrainChildren(
       true
     )
     const resized = child.width !== size.width || child.height !== size.height
-    if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
+    if (resized && child.layoutMode !== 'NONE') {
+      markResizedByLayout(graph, child.id, size)
+      computeLayout(graph, child.id)
+    }
   }
 }
 
@@ -246,7 +249,7 @@ function computedChildPosition(
 ): number {
   if (preservesImportedGeometry) return child[axis]
   const computed = origin + (axis === 'x' ? placed.left : placed.top)
-  if (child.type === 'INSTANCE' || !keepsSaved || isTurned(child)) {
+  if (!keepsSaved || isTurned(child)) {
     return computed
   }
   return child.derivedLayout?.[axis] ?? computed
@@ -329,6 +332,12 @@ export function resizedSince(
 ): boolean {
   const node = graph.getNode(id)
   return node !== undefined && (node.width !== before.width || node.height !== before.height)
+}
+
+function markIfResizedByLayout(graph: SceneGraph, child: SceneNode, before: Size): void {
+  if (child.layoutMode !== 'NONE' && resizedSince(graph, child.id, before)) {
+    markResizedByLayout(graph, child.id, before)
+  }
 }
 
 function preservesImportedInstanceInternals(child: SceneNode): boolean {
@@ -416,6 +425,9 @@ export function applyComputedLayout(
         : { x: box.origin.x, y: box.origin.y + shift }
     const sizedAlone = { width: child.width, height: child.height }
     updateChildFromLayout(graph, frame, child, item, origin, keepsSaved, computeLayout)
+    if (!keepsSaved) {
+      markIfResizedByLayout(graph, child, sizedAlone)
+    }
 
     if (!child.visible) continue
     if (preservesImportedInstanceInternals(child)) continue
