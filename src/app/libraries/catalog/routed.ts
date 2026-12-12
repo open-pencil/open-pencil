@@ -126,7 +126,7 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
         revisionId ?? (await this.#local.cachedSummary(libraryId, source))?.latestRevisionId
       if (!resolved) throw error
       console.warn('[Libraries] Remote revision unavailable, using cached revision', error)
-      return this.#local.getRevision(libraryId, resolved)
+      return this.#local.getRevision(libraryId, resolved, source)
     }
   }
 

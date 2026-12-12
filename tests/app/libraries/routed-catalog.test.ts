@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 
+import { materializeLibraryAsset, type ComponentLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -27,6 +28,13 @@ function widened() {
   if (!button) throw new Error('The graph has no button')
   result.updateNode(button.id, { width: 200 })
   return result
+}
+
+/** Inserts every asset of `revision` into a new document, as placing its components does. */
+function materializesEveryAsset(revision: ComponentLibraryRevision) {
+  const consumer = new SceneGraph()
+  for (const asset of revision.manifest.assets)
+    materializeLibraryAsset(consumer, revision, asset.key)
 }
 
 describe('routed library catalog', () => {
@@ -206,6 +214,46 @@ describe('routed library catalog', () => {
     expect(await routed.listLibraries()).toMatchObject([
       { libraryId: 'shared', latestRevisionId: stored.manifest.revisionId }
     ])
+  })
+
+  test('reads each source’s own name for a revision two sources publish', async () => {
+    const objects = new MemoryObjects()
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    const stored = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Kit',
+      graph: graph()
+    })
+    routed.useRemote('cloud', new StorageLibraryCatalog(new MemoryObjects()))
+    const clouded = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Team kit',
+      graph: graph()
+    })
+    // A revision's ID covers its content alone, so both sources hold the same one.
+    expect(clouded.manifest.revisionId).toBe(stored.manifest.revisionId)
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    objects.fail = true
+
+    const offline = await routed.getRevision('shared')
+    expect(offline.manifest.name).toBe('Kit')
+    materializesEveryAsset(offline)
+    expect((await routed.getRevision('shared', stored.manifest.revisionId)).manifest.name).toBe(
+      'Kit'
+    )
+  })
+
+  test('reads this browser’s own name for a revision Storage holds too', async () => {
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    const own = await routed.publishRevision({ libraryId: 'shared', name: 'Kit', graph: graph() })
+    routed.useRemote('storage', new StorageLibraryCatalog(new MemoryObjects()))
+    await routed.publishRevision({ libraryId: 'shared', name: 'Team kit', graph: graph() })
+    routed.useLocal()
+
+    const read = await routed.getRevision('shared', own.manifest.revisionId)
+    expect(read.manifest.name).toBe('Kit')
+    materializesEveryAsset(read)
   })
 
   test('does not replace corrupted remote revisions with cached data', async () => {

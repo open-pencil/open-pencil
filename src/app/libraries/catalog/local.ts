@@ -1,5 +1,5 @@
 import { omit } from 'es-toolkit'
-import type { DBSchema } from 'idb'
+import type { DBSchema, IDBPObjectStore } from 'idb'
 
 import {
   assertPublishesOnLatest,
@@ -65,10 +65,41 @@ function listedSummary(summary: StoredLibrarySummary): LibrarySummary {
   return omit(summary, ['cachedFrom', 'cachedSummaries'])
 }
 
+/**
+ * A revision as this browser keeps it. Sources can publish the same revision, whose ID covers only
+ * its content, under their own names and dates and from their own snapshot of the components, whose
+ * node IDs its assets name: `sources` keeps each source's copy whole, the one this browser published
+ * as `local`, and `revision` holds the last one written.
+ */
 interface StoredLibraryRevision {
   libraryId: string
   revisionId: string
   revision: SerializedComponentLibraryRevision
+  sources?: Record<string, SerializedComponentLibraryRevision>
+}
+
+/** The source of the libraries this browser publishes, as `sources` names it. */
+const OWN_SOURCE = 'local'
+
+/** Keeps `revision` as read from or published to `source`, beside the copies other sources gave. */
+async function putRevision(
+  revisions: IDBPObjectStore<
+    LocalLibraryDatabase,
+    ['latest', 'revisions'],
+    'revisions',
+    'readwrite'
+  >,
+  revision: SerializedComponentLibraryRevision,
+  source: string
+): Promise<void> {
+  const { libraryId, revisionId } = revision.manifest
+  const kept = await revisions.get([libraryId, revisionId])
+  await revisions.put({
+    libraryId,
+    revisionId,
+    revision,
+    sources: { ...kept?.sources, [source]: revision }
+  })
 }
 
 interface LocalLibraryDatabase extends DBSchema {
@@ -114,7 +145,12 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     return stored.flatMap((summary) => (summary.cachedFrom ? [] : [listedSummary(summary)]))
   }
 
-  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
+  /** A revision as `source` published it, by default as this browser did. */
+  async getRevision(
+    libraryId: string,
+    revisionId?: string,
+    source: string = OWN_SOURCE
+  ): Promise<ComponentLibraryRevision> {
     const database = await this.#database.open()
     const resolvedRevisionId =
       revisionId ?? (await database.get('latest', libraryId))?.latestRevisionId
@@ -123,7 +159,7 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       : undefined
     if (!stored)
       throw new Error(`Library revision not found: ${libraryId}/${revisionId ?? 'latest'}`)
-    return deserializeLibraryRevision(stored.revision)
+    return deserializeLibraryRevision(stored.sources?.[source] ?? stored.revision)
   }
 
   /** The libraries last read from `source`, as it listed them, for while it cannot be reached. */
@@ -147,11 +183,11 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
     const manifest = revision.manifest
-    await transaction.objectStore('revisions').put({
-      libraryId: manifest.libraryId,
-      revisionId: manifest.revisionId,
-      revision: serializeLibraryRevision(revision)
-    })
+    await putRevision(
+      transaction.objectStore('revisions'),
+      serializeLibraryRevision(revision),
+      cachedFrom
+    )
     if (updateLatest) {
       const latest = transaction.objectStore('latest')
       const kept: StoredLibrarySummary | undefined = await latest.get(manifest.libraryId)
@@ -189,11 +225,7 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       throw error
     }
     const manifest = revision.manifest
-    await transaction.objectStore('revisions').put({
-      libraryId: manifest.libraryId,
-      revisionId: manifest.revisionId,
-      revision: serializedRevision
-    })
+    await putRevision(transaction.objectStore('revisions'), serializedRevision, OWN_SOURCE)
     // What other sources hold stays known, a copy this publish replaces included.
     await transaction
       .objectStore('latest')
