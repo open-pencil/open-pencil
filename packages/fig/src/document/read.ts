@@ -31,7 +31,7 @@ import {
   type KeyframeTrackRecords,
   type MotionPresetRecords
 } from '../node-change/motion'
-import { rememberDetachedStyle } from '../node-change/style/detached'
+import { copyDetachedStyles, rememberDetachedStyle } from '../node-change/style/detached'
 import {
   assetIdsByKey,
   createTextStyleLookup,
@@ -475,7 +475,10 @@ function createScopedReader(
       return (index.children.get(id) ?? []).flatMap((child) => idOf(child) ?? [])
     },
     get sourceRecords() {
-      return structuredClone(changes.map(whole))
+      const records = changes.map(whole)
+      const copies = structuredClone(records)
+      records.forEach((record, index) => copyDetachedStyles(record, copies[index]))
+      return copies
     },
     /** Every live record's GUID, on every page, read or not. */
     get recordIds(): ReadonlySet<string> {

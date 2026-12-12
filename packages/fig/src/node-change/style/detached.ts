@@ -14,3 +14,9 @@ export function rememberDetachedStyle(record: NodeChange, field: string, referen
 export function savedStyleReference(record: NodeChange, field: string): unknown {
   return Reflect.get(record, field) ?? detached.get(record)?.get(field)
 }
+
+/** Gives `copy` the references the reader took off `record`, which a structured clone drops. */
+export function copyDetachedStyles(record: NodeChange, copy: NodeChange): void {
+  const references = detached.get(record)
+  if (references) detached.set(copy, new Map(references))
+}
