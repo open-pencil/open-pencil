@@ -305,6 +305,11 @@
         "feature": "document"
       },
       {
+        "id": "components",
+        "label": "Components…",
+        "feature": "document"
+      },
+      {
         "type": "separator"
       },
       {

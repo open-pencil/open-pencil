@@ -1,7 +1,12 @@
+import { compact, uniq } from 'es-toolkit/array'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { extractPageContext, findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 
 import { isLibraryComponentAsset } from './asset-keys'
 import { libraryDependencyRoots } from './materialize'
@@ -129,4 +134,69 @@ export function createLibraryUpdatePreview(
   graph.updateNode(currentComponentId, { internalOnly: true })
   graph.updateNode(updatedComponentId, { internalOnly: true })
   return { graph, currentNodeId, updatedNodeId, fallback: target.fallback }
+}
+
+export interface ComponentPreview {
+  /** The source's page context of the component, under the source's own IDs. */
+  graph: SceneGraph
+  pageId: string
+  instanceId: string
+}
+
+/** The components the swap properties of `root` and its variants prefer, by node ID or key. */
+function preferredComponents(source: SceneGraph, root: SceneNode): SceneNode[] {
+  const values = [root, ...source.getChildren(root.id)].flatMap((node) =>
+    node.componentPropertyDefinitions.flatMap((definition) => definition.preferredValues ?? [])
+  )
+  return compact(uniq(values).map((value) => resolveComponentPropertyValue(source, value)))
+}
+
+/**
+ * The page context of a component's set, with every variant, everything its layers use, the
+ * components its swap properties prefer, and any `include`d components, such as an instance's
+ * current swap choices, plus one instance of it. Nodes keep their source IDs, so a value read in
+ * the preview names the same layer in `source`; property changes on the instance try the
+ * component out without touching `source`.
+ */
+export function createComponentPreview(
+  source: SceneGraph,
+  componentId: string,
+  include: Iterable<string> = []
+): ComponentPreview {
+  const component = source.getNode(componentId)
+  if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
+  const parent = component.parentId ? source.getNode(component.parentId) : undefined
+  const root = parent?.type === 'COMPONENT_SET' ? parent : component
+  const pageId = findPageId(source, root.id) ?? source.rootId
+  const extras = [
+    ...preferredComponents(source, root).map((node) => node.id),
+    ...[...include].filter((id) => source.getNode(id)?.type === 'COMPONENT')
+  ]
+  // The source's own variables and images serve it: trying properties out never changes them.
+  const graph = extractPageContext(source, pageId, uniq([root.id, ...extras]), {
+    componentSets: true,
+    shareTables: true
+  })
+  const instance = graph.createInstance(component.id, pageId, { x: 0, y: 0 })
+  if (!instance) throw new Error('Preview instance could not be created')
+  return { graph, pageId, instanceId: instance.id }
+}
+
+/**
+ * Shows another variant of its set on the preview's instance, in one step, so a variant whose
+ * values differ in several properties is reached even where no variant lies between them, and
+ * lays the instance out again.
+ */
+export function showPreviewVariant(preview: ComponentPreview, variantId: string): boolean {
+  const { graph, instanceId } = preview
+  const instance = graph.getNode(instanceId)
+  const variant = graph.getNode(variantId)
+  const current = instance?.componentId ? graph.getNode(instance.componentId) : undefined
+  if (variant?.type !== 'COMPONENT' || !current || current.parentId !== variant.parentId)
+    return false
+  if (current.id === variant.id) return false
+  graph.swapInstanceComponent(instanceId, variant.id)
+  reapplyInstanceComponentProperties({ graph }, instanceId)
+  computeAllLayouts(graph, instanceId)
+  return true
 }

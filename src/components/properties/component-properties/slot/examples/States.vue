@@ -3,7 +3,7 @@ import { ref } from 'vue'
 
 import type { SlotInstanceOption, SlotLimit } from '@open-pencil/vue/controls/slots'
 
-import ComponentPropertyTextField from '@/components/properties/component-properties/ComponentPropertyTextField.vue'
+import ComponentPropertyTextField from '@/components/component-props/ComponentPropertyTextField.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 

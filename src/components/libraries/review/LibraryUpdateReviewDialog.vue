@@ -11,7 +11,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { closeLibraryReview, libraryReviewRequest, useLibraryService } from '@/app/libraries'
 import { toast } from '@/app/shell/ui'
-import LibraryComparisonPreview from '@/components/libraries/review/LibraryComparisonPreview.vue'
+import LibraryNodePreview from '@/components/libraries/LibraryNodePreview.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import {
@@ -226,7 +226,7 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
       <section class="flex min-h-0 flex-col border-e border-border p-4">
         <h3 class="text-xs font-semibold text-surface">{{ libraryMessages.currentVersion }}</h3>
         <div class="flex flex-1 items-center justify-center">
-          <LibraryComparisonPreview
+          <LibraryNodePreview
             :graph="preview.graph"
             :node-id="preview.currentNodeId"
             :alt="libraryMessages.currentVersion"
@@ -240,7 +240,7 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
       >
         <h3 class="text-xs font-semibold text-surface">{{ libraryMessages.updatedVersion }}</h3>
         <div class="flex flex-1 items-center justify-center">
-          <LibraryComparisonPreview
+          <LibraryNodePreview
             :graph="preview.graph"
             :node-id="preview.updatedNodeId"
             :alt="libraryMessages.updatedVersion"
