@@ -4,7 +4,7 @@ import { until } from '@vueuse/core'
 import { nextTick } from 'vue'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { createDeferred } from '@open-pencil/std/async'
+import { createDeferred, type Deferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
@@ -25,8 +25,8 @@ interface FileDouble {
   readable: boolean
   writes: number
   /** Resolves once a write starts; the first write waits for `releaseFirstWrite`. */
-  writing: ReturnType<typeof createDeferred<void>>
-  releaseFirstWrite: ReturnType<typeof createDeferred<void>> | null
+  writing: Deferred<void>
+  releaseFirstWrite: Deferred<void> | null
 }
 
 function fileDouble(): FileDouble {
