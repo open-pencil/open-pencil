@@ -160,6 +160,11 @@ export async function publishDocumentLibrary(
   const bucket = documentBucket(editor)
   if (bucket) await noteBucketLibrary(bucket, revision)
   const file = documentLibraryFile(editor)
-  if (file) await keepPickedFile(file, librarySummary(revision.manifest))
+  // Only so Browse libraries offers the file here; the publication stands without it.
+  if (file) {
+    await keepPickedFile(file, librarySummary(revision.manifest)).catch((error: unknown) => {
+      console.warn('[Libraries] Could not keep the library file to offer it', error)
+    })
+  }
   return revision
 }
