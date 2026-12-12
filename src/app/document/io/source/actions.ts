@@ -28,6 +28,7 @@ import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageKeepsComments } from '@/app/integrations/storage/providers'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage/types'
+import { rebaseLibraryFiles } from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
 import { isTauri } from '@/app/tauri/env'
@@ -179,12 +180,22 @@ export function createDocumentSourceActions({
     source: () => (committedSource === undefined ? recoverySource() : committedSource)
   })
 
+  /**
+   * Moves the document to the file at `path` as a save does, so the library files it names from
+   * its folder are still the same files from the new one.
+   */
+  function moveToFilePath(path: string | null) {
+    const from = getFilePath()
+    if (path && path !== from) rebaseLibraryFiles(editor.graph, from, path)
+    setFilePath(path)
+  }
+
   const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
     getFilePath,
-    setFilePath,
+    setFilePath: moveToFilePath,
     getFileHandle,
     setFileHandle,
     getDownloadName,
@@ -360,7 +371,7 @@ export function createDocumentSourceActions({
     setStorageBinding(null)
     setDocumentKeeper(null)
     setFileHandle(null)
-    setFilePath(path)
+    moveToFilePath(path)
     const downloadName = downloadNameFromPath(path)
     setDownloadName(downloadName)
     state.documentName = documentNameFromFigPath(downloadName)
@@ -405,7 +416,7 @@ export function createDocumentSourceActions({
       setStorageBinding(previous.storageBinding)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
-      setFilePath(previous.filePath)
+      moveToFilePath(previous.filePath)
       setDownloadName(previous.downloadName)
       // A rename made while the save waited stays.
       if (state.documentName === plannedName) state.documentName = previous.documentName

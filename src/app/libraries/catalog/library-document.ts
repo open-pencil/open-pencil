@@ -1,0 +1,162 @@
+import { stat, readFile } from '@tauri-apps/plugin-fs'
+
+import { parseFigFile } from '@open-pencil/core/io/formats/fig'
+import {
+  librarySummary,
+  readPublishedLibraryRevision,
+  type ComponentLibraryRevision,
+  type LibraryCatalog,
+  type LibrarySummary
+} from '@open-pencil/core/library'
+import { errorMessage } from '@open-pencil/std/errors'
+
+import type { StorageAdapter } from '@/app/integrations/storage/types'
+
+/** Where a library document's bytes come from: a file on disk, or a document in a bucket. */
+export interface LibraryDocumentSource {
+  /**
+   * A mark that changes whenever the bytes do, such as a file's modification time, read without
+   * the bytes; null when the source can't tell, and the bytes are read each time.
+   */
+  version(): Promise<string | null>
+  read(): Promise<Uint8Array>
+}
+
+/**
+ * The library file is there, but the app may not read it until the person says so: a desktop
+ * file it was never given, or a browser file whose permission lapsed with the session.
+ */
+export class LibraryAccessError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The app may not read the library file yet', options)
+    this.name = 'LibraryAccessError'
+  }
+}
+
+/** There is no library file where the document says, or none the browser was given. */
+export class LibraryFileMissingError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The library file is not where the document says', options)
+    this.name = 'LibraryFileMissingError'
+  }
+}
+
+/** The document is there, but it never published a library. */
+export class LibraryNotPublishedError extends Error {
+  constructor() {
+    super('The document has not published a library')
+    this.name = 'LibraryNotPublishedError'
+  }
+}
+
+/**
+ * A library its own document holds: the version the document last published, read from it, which
+ * is the only version it serves. A document that uses an older one keeps what updates compare.
+ */
+export class LibraryDocumentCatalog implements LibraryCatalog {
+  readonly #source: LibraryDocumentSource
+  #kept: { version: string; revision: ComponentLibraryRevision } | null = null
+
+  constructor(source: LibraryDocumentSource) {
+    this.#source = source
+  }
+
+  async latest(): Promise<ComponentLibraryRevision> {
+    const version = await this.#source.version()
+    if (version !== null && this.#kept?.version === version) return this.#kept.revision
+    const bytes = await this.#source.read()
+    const graph = await parseFigFile(new Uint8Array(bytes).buffer)
+    const revision = await readPublishedLibraryRevision(graph)
+    if (!revision) throw new LibraryNotPublishedError()
+    if (version !== null) this.#kept = { version, revision }
+    return revision
+  }
+
+  async listLibraries(): Promise<LibrarySummary[]> {
+    return [librarySummary((await this.latest()).manifest)]
+  }
+
+  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
+    const revision = await this.latest()
+    if (revision.manifest.libraryId !== libraryId) {
+      throw new Error(`The document holds another library: ${revision.manifest.libraryId}`)
+    }
+    if (revisionId && revisionId !== revision.manifest.revisionId) {
+      throw new Error(`Library revision not found: ${libraryId}/${revisionId}`)
+    }
+    return revision
+  }
+
+  publishRevision(): Promise<ComponentLibraryRevision> {
+    return Promise.reject(new Error('A library publishes from its own document'))
+  }
+}
+
+/** What a desktop file read threw, as the person can act on it: give the file, or find it. */
+function desktopReadError(error: unknown): unknown {
+  const message = errorMessage(error)
+  if (message.startsWith('forbidden path')) return new LibraryAccessError({ cause: error })
+  if (/no such file|not found|os error 2|cannot find/i.test(message)) {
+    return new LibraryFileMissingError({ cause: error })
+  }
+  return error
+}
+
+/** A library file on the desktop, by its absolute path. */
+export function desktopLibraryFile(path: string): LibraryDocumentSource {
+  return {
+    async version() {
+      try {
+        const info = await stat(path)
+        return `${info.mtime?.getTime() ?? 0}:${info.size}`
+      } catch (error) {
+        throw desktopReadError(error)
+      }
+    },
+    async read() {
+      try {
+        return await readFile(path)
+      } catch (error) {
+        throw desktopReadError(error)
+      }
+    }
+  }
+}
+
+/** A library file a browser was given, read while its permission holds. */
+export function browserLibraryFile(handle: FileSystemFileHandle): LibraryDocumentSource {
+  const file = async () => {
+    const permission = await handle.queryPermission?.({ mode: 'read' })
+    if (permission && permission !== 'granted') throw new LibraryAccessError()
+    try {
+      return await handle.getFile()
+    } catch (error) {
+      throw new LibraryFileMissingError({ cause: error })
+    }
+  }
+  return {
+    async version() {
+      const read = await file()
+      return `${read.lastModified}:${read.size}`
+    },
+    async read() {
+      return new Uint8Array(await (await file()).arrayBuffer())
+    }
+  }
+}
+
+/** A library document in a storage bucket. */
+export function bucketLibraryDocument(
+  adapter: StorageAdapter,
+  documentId: string
+): LibraryDocumentSource {
+  return {
+    async version() {
+      const metadata = await adapter.getDocumentMetadata?.(documentId)
+      return metadata?.updatedAt ?? null
+    },
+    async read() {
+      return (await adapter.getDocument(documentId)).bytes
+    }
+  }
+}

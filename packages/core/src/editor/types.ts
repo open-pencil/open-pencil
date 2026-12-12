@@ -361,6 +361,11 @@ export interface EditorEvents extends SceneGraphEvents {
   'text:edit-ended': (nodeId: string) => void
   'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:libraries-changed': () => void
+  /**
+   * Go to main component chose a library's component, which only the library's own file edits;
+   * the host opens that file there. The document holds a read-only copy on a hidden page.
+   */
+  'component:library-main-requested': (componentId: string) => void
   'document:read-only-changed': (readOnly: boolean) => void
   /** The host's restrictions changed (`setHostRestrictions`); read them from the profile. */
   'document:restrictions-changed': () => void

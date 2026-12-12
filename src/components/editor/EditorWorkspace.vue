@@ -32,6 +32,7 @@ import CommentDeleteDialog from '@/components/comments/CommentDeleteDialog.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
 import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
+import LibraryStatusBanner from '@/components/library-status/LibraryStatusBanner.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
 import MotionTimeline from '@/components/motion/timeline/MotionTimeline.vue'
@@ -158,6 +159,8 @@ const { pending: roomPending } = useRoomActions()
 <template>
   <!-- The document's own fonts, so the notice follows its tab and goes with it. -->
   <FontStatusBanner />
+  <!-- Likewise the libraries it uses but can't read. -->
+  <LibraryStatusBanner />
   <div v-if="roomPending" :key="'room-' + tab.id" class="relative flex flex-1 overflow-hidden">
     <ActiveRoomOverlay />
   </div>

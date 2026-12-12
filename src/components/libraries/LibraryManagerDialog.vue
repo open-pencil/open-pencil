@@ -21,7 +21,6 @@ import {
   AppDialogRoot
 } from '@/components/ui/dialog'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { AppTabsContent, AppTabsList, AppTabsRoot, AppTabsTrigger } from '@/components/ui/tabs'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
@@ -50,12 +49,12 @@ const {
   section,
   loading,
   ready,
-  workspaceAvailable,
+  filesAvailable,
   showAllPages,
   applying,
   visibleUpdateGroups,
   libraryUpdates,
-  setSource,
+  addLibraryFile,
   toggleLibrary,
   preferLibrary,
   updateAsset,
@@ -69,7 +68,7 @@ watch(open, (isOpen) => {
 function selectSection(value: string | number) {
   if (value === 'browse' || value === 'updates') section.value = value
 }
-/** The chosen source's libraries, then the community gallery's under a heading of their own. */
+/** The document's own place's libraries, then the community gallery's under a heading of their own. */
 const libraryGroups = computed(() => {
   const community = service.communityLibraryIds.value
   const summaries = service.summaries.value
@@ -86,8 +85,13 @@ const libraryGroups = computed(() => {
     }
   ].filter((group) => group.libraries.length > 0)
 })
-function selectSource(value: string) {
-  if (value === 'local' || value === 'storage' || value === 'cloud') void setSource(value)
+/** Where the document finds a library, under its name: a file's path, its bucket or workspace. */
+function libraryPlace(libraryId: string): string {
+  const location = service.locationOf(editor, libraryId)
+  if (location?.kind === 'file') return location.path
+  if (location?.kind === 'bucket') return libraryMessages.value.libraryInBucket
+  if (location?.kind === 'cloud') return libraryMessages.value.libraryInWorkspace
+  return ''
 }
 
 function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
@@ -142,22 +146,12 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
       </AppTabsList>
       <AppTabsContent value="browse" as-child>
         <AppDialogBody>
-          <SegmentedControl
-            required
-            class="mb-4"
-            :model-value="service.catalogSource"
-            :label="libraryMessages.browseLibraries"
-            :options="[
-              { value: 'local', label: libraryMessages.localLibraries },
-              { value: 'storage', label: libraryMessages.storageLibraries },
-              {
-                value: 'cloud',
-                label: libraryMessages.workspaceLibraries,
-                disabled: !workspaceAvailable
-              }
-            ]"
-            @update:model-value="selectSource"
-          />
+          <div v-if="filesAvailable" class="mb-2 flex justify-end">
+            <AppButton variant="outline" data-test-id="library-add-file" @click="addLibraryFile">
+              <icon-lucide-file-plus class="size-3.5" />
+              {{ libraryMessages.addLibraryFile }}
+            </AppButton>
+          </div>
           <section
             v-for="group in libraryGroups"
             :key="group.id"
@@ -179,6 +173,13 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
               <icon-lucide-library class="size-4 text-component" />
               <div class="min-w-0 flex-1">
                 <p class="truncate text-xs text-surface">{{ library.name }}</p>
+                <p
+                  v-if="libraryPlace(library.libraryId)"
+                  class="truncate text-3xs text-muted"
+                  data-test-id="library-place"
+                >
+                  {{ libraryPlace(library.libraryId) }}
+                </p>
                 <p class="text-3xs text-muted">
                   {{ libraryMessages.libraryAssetCount(library.assetCount) }}
                   <template v-if="library.license">

@@ -5,9 +5,7 @@ import type { EditorStore } from '@/app/editor/session'
 import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
 import { CommunityLibraryCatalog } from '@/app/libraries/catalog/community'
-import type { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
-import { readLibraryCatalogSource } from '@/app/libraries/preferences'
-import type { LibraryService } from '@/app/libraries/service'
+import type { WorkspaceLibraries } from '@/app/libraries/places'
 import { OFFICIAL_CLOUD_URL } from '@/constants'
 
 import { cloudFetch, discoverCloudServer } from './sessions/connection'
@@ -33,39 +31,19 @@ export function workspaceLibraryCatalog(editor: EditorStore): LibraryCatalog | n
   })
 }
 
-/** Each document's own view of the libraries, kept while it stays in the same workspace. */
-const documentViews = new WeakMap<EditorStore, { workspace: string | null; view: LibraryCatalog }>()
-
 /**
- * The catalog `editor`'s own reads go to while Workspace is the chosen source: its workspace's,
- * whichever document the libraries panel follows meanwhile; the chosen source's otherwise. One
- * view serves the document's reads in turn, so a gallery library its listing found is read from
- * the gallery when it is inserted next.
+ * The libraries of the workspace the document is in, and where they are, which a document of the
+ * workspace saves with the libraries it uses; none outside a signed-in Cloud workspace.
  */
-export function documentWorkspaceCatalog(
-  editor: EditorStore,
-  catalog: RoutedLibraryCatalog
-): LibraryCatalog | null {
-  if (readLibraryCatalogSource() !== 'cloud') return null
+export function workspaceLibraries(editor: EditorStore): WorkspaceLibraries | null {
   const binding = editor.getStorageBinding()
-  const workspace = (binding && cloudShareTarget(binding)?.workspaceId) ?? null
-  const kept = documentViews.get(editor)
-  if (kept?.workspace === workspace) return kept.view
-  const view = catalog.forWorkspace(workspaceLibraryCatalog(editor))
-  documentViews.set(editor, { workspace, view })
-  return view
-}
-
-/**
- * Points the libraries at the document's workspace while Workspace is the chosen source, since
- * the service serves every tab; a document outside Cloud reads this browser's libraries instead,
- * and the choice stays for the next Cloud document.
- */
-export function followWorkspaceLibraries(editor: EditorStore, service: LibraryService): void {
-  if (readLibraryCatalogSource() !== 'cloud') return
+  const target = binding && cloudShareTarget(binding)
   const catalog = workspaceLibraryCatalog(editor)
-  if (catalog) service.useRemoteCatalog('cloud', catalog)
-  else service.useLocalCatalog({ remember: false })
+  if (!target?.workspaceId || !catalog) return null
+  return {
+    catalog,
+    location: { kind: 'cloud', origin: target.server.url, workspaceId: target.workspaceId }
+  }
 }
 
 /**

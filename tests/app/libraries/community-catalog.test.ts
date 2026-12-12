@@ -5,13 +5,16 @@ import { noop, uniq } from 'es-toolkit'
 
 import { cloudChecksum } from '@open-pencil/cloud/client'
 import type { CommunityLibrary } from '@open-pencil/cloud/contract'
-import { createLibraryRevision, type ComponentLibraryRevision } from '@open-pencil/core/library'
+import {
+  createLibraryRevision,
+  MemoryLibraryCatalog,
+  type ComponentLibraryRevision
+} from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session'
 import { CommunityLibraryCatalog } from '@/app/libraries/catalog/community'
 import { encodeLibraryRevisionFile } from '@/app/libraries/catalog/file'
-import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { LibraryService } from '@/app/libraries/service'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
@@ -123,49 +126,60 @@ function memoryGallery() {
   }
 }
 
-/** The library catalog as the app composes it: this browser's libraries, and the gallery's. */
-function catalogsWith(gallery: ReturnType<typeof memoryGallery>) {
-  const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
-  routed.useCommunity(gallery.catalog)
-  return routed
+const WORKSPACE = { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'ws' } as const
+
+/**
+ * The libraries as the app composes them for a document of a Cloud workspace: the workspace's,
+ * and the gallery's.
+ */
+function servicesWith(gallery: ReturnType<typeof memoryGallery>, cache = isolatedLibraryCache()) {
+  const workspace = new MemoryLibraryCatalog()
+  const service = new LibraryService(undefined, cache)
+  service.places.useWorkspaces(() => ({ catalog: workspace, location: WORKSPACE }))
+  service.places.useCommunity(gallery.catalog)
+  return { service, workspace, cache }
 }
 
 describe('community libraries', () => {
-  test('are listed after the chosen source’s, which keeps an ID both publish', async () => {
+  test('are listed after the document’s own place’s, which keeps an ID both publish', async () => {
     const gallery = memoryGallery()
     await gallery.publish(kitGraph())
-    const routed = catalogsWith(gallery)
-    await routed.publishRevision({ libraryId: 'brand', name: 'Brand', graph: kitGraph() })
+    const { service, workspace } = servicesWith(gallery)
+    await workspace.publishRevision({ libraryId: 'brand', name: 'Brand', graph: kitGraph() })
+    const editor = createEditorStore(new SceneGraph())
+    await service.refresh(editor)
 
-    expect(await routed.listLibraries()).toMatchObject([
+    expect(service.summaries.value).toMatchObject([
       { libraryId: 'brand' },
       // The gallery's license comes with it, for the manager to show.
       { libraryId: 'shadcn-ui', name: 'shadcn/ui', assetCount: 1, license: 'MIT' }
     ])
-    expect([...routed.communityLibraryIds]).toEqual(['shadcn-ui'])
+    expect([...service.communityLibraryIds.value]).toEqual(['shadcn-ui'])
 
-    await routed.publishRevision({ libraryId: 'shadcn-ui', name: 'Mine', graph: kitGraph() })
-    expect(await routed.listLibraries()).toMatchObject([
+    await workspace.publishRevision({ libraryId: 'shadcn-ui', name: 'Mine', graph: kitGraph() })
+    await service.refresh(editor)
+    expect(service.summaries.value).toMatchObject([
       { libraryId: 'brand' },
       { libraryId: 'shadcn-ui', name: 'Mine' }
     ])
-    expect(routed.communityLibraryIds.size).toBe(0)
+    expect(service.communityLibraryIds.value.size).toBe(0)
   })
 
   test('are used read-only, through the gallery’s route, and offer the next revision', async () => {
     const gallery = memoryGallery()
     const first = await gallery.publish(kitGraph())
-    const service = new LibraryService(catalogsWith(gallery))
+    const { service } = servicesWith(gallery)
     const editor = createEditorStore(new SceneGraph())
     await service.refresh(editor)
     await service.enable(editor, 'shadcn-ui')
 
     expect(editor.graph.enabledLibraries.get('shadcn-ui')).toMatchObject({
       revisionId: first.manifest.revisionId,
-      enabled: true
+      enabled: true,
+      // The document keeps that the library is the gallery's, on any machine.
+      location: { kind: 'community' }
     })
     expect(service.enabledAssets.value.map((asset) => asset.asset.name)).toEqual(['Button'])
-    // Reading a gallery library leaves it the gallery's, not one of this browser's own.
     expect([...service.communityLibraryIds.value]).toEqual(['shadcn-ui'])
     expect(
       gallery.reads.every((url) => url.startsWith(`${API}/community/${GALLERY_DOCUMENT}/objects?`))
@@ -176,7 +190,7 @@ describe('community libraries', () => {
     expect(service.updates.value).toMatchObject([{ libraryId: 'shadcn-ui' }])
   })
 
-  test('read from the gallery after a newer listing, though an older one fails last', async () => {
+  test('are listed as the newest read finds them, though an older read fails last', async () => {
     const gallery = memoryGallery()
     await gallery.publish(kitGraph())
     let release: () => void = noop
@@ -184,8 +198,8 @@ describe('community libraries', () => {
       release = resolve
     })
     let listings = 0
-    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
-    routed.useCommunity({
+    const service = new LibraryService(undefined, isolatedLibraryCache())
+    service.places.useCommunity({
       async listLibraries() {
         if (++listings > 1) return gallery.catalog.listLibraries()
         await held
@@ -194,29 +208,36 @@ describe('community libraries', () => {
       getRevision: (libraryId, revisionId) => gallery.catalog.getRevision(libraryId, revisionId),
       publishRevision: (input) => gallery.catalog.publishRevision(input)
     })
+    const editor = createEditorStore(new SceneGraph())
 
-    const older = routed.listLibraries()
-    await routed.listLibraries()
+    const older = service.refresh(editor)
+    await service.refresh(editor)
     release()
-    await older
-    expect([...routed.communityLibraryIds]).toEqual(['shadcn-ui'])
+    expect(await older).toBe(false)
+    expect([...service.communityLibraryIds.value]).toEqual(['shadcn-ui'])
   })
 
   test('a document uses stay readable from the cache while the gallery is unreachable', async () => {
     const gallery = memoryGallery()
     const first = await gallery.publish(kitGraph())
-    const routed = catalogsWith(gallery)
-    await routed.publishRevision({ libraryId: 'brand', name: 'Brand', graph: kitGraph() })
-    const service = new LibraryService(routed)
+    const { service, workspace, cache } = servicesWith(gallery)
+    await workspace.publishRevision({ libraryId: 'brand', name: 'Brand', graph: kitGraph() })
     const editor = createEditorStore(new SceneGraph())
     await service.refresh(editor)
     await service.enable(editor, 'shadcn-ui')
 
     gallery.goOffline()
-    // A later session, with nothing of the gallery's in memory.
-    const offline = new LibraryService(routed)
+    // A later session, with nothing of the gallery's in memory but the cache.
+    const offline = new LibraryService(undefined, cache)
+    offline.places.useWorkspaces(() => ({ catalog: workspace, location: WORKSPACE }))
+    offline.places.useCommunity(gallery.catalog)
     await offline.refresh(editor)
-    expect(offline.summaries.value.map((library) => library.libraryId)).toEqual(['brand'])
+    // The library is still listed, as the document remembers it, and said to be out of reach.
+    expect(offline.summaries.value.map((library) => library.libraryId)).toEqual([
+      'brand',
+      'shadcn-ui'
+    ])
+    expect([...offline.unreachableLibraries.value.problems]).toEqual([['shadcn-ui', 'unavailable']])
     expect(offline.enabledAssets.value).toMatchObject([
       { libraryId: 'shadcn-ui', revisionId: first.manifest.revisionId }
     ])

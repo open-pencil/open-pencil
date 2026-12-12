@@ -1,0 +1,214 @@
+import { open } from '@tauri-apps/plugin-dialog'
+import { StorageSerializers, useLocalStorage } from '@vueuse/core'
+import { basename } from 'pathe'
+import * as v from 'valibot'
+
+import { librarySummarySchema, type LibrarySummary } from '@open-pencil/core/library'
+import type { LibraryLocation, SceneGraph } from '@open-pencil/scene-graph'
+import { isAbortError } from '@open-pencil/std/errors'
+
+import type { EditorStore } from '@/app/editor/session'
+import {
+  browserLibraryFile,
+  desktopLibraryFile,
+  LibraryDocumentCatalog,
+  LibraryFileMissingError
+} from '@/app/libraries/catalog/library-document'
+import { isTauri } from '@/app/tauri/env'
+import { IS_BROWSER } from '@/constants'
+
+import { keepLibraryFile, keptLibraryFile, keptLibraryFiles } from './handles'
+import { libraryFileReference, rebaseLibraryFile, resolveLibraryFile } from './paths'
+
+export type FileLocation = Extract<LibraryLocation, { kind: 'file' }>
+
+const MAX_KNOWN_FILES = 50
+const LIBRARY_FILE_TYPES = [{ name: 'Library file', extensions: ['fig'] }]
+
+/**
+ * Library files the desktop app has opened or published, newest first, so Browse libraries can
+ * offer them. Only a list to pick from: a document finds its libraries by the paths it keeps.
+ */
+const knownFilesSchema = v.array(v.object({ path: v.string(), summary: librarySummarySchema }))
+
+type KnownLibraryFile = v.InferOutput<typeof knownFilesSchema>[number]
+
+const stored = useLocalStorage<unknown>('open-pencil:library-files', [], {
+  serializer: StorageSerializers.object,
+  writeDefaults: false
+})
+
+function knownLibraryFiles(): KnownLibraryFile[] {
+  const parsed = v.safeParse(knownFilesSchema, stored.value)
+  return parsed.success ? parsed.output : []
+}
+
+/** Remembers the desktop library file at `path`, by its absolute path, as publishing `summary`. */
+export function rememberLibraryFile(path: string, summary: LibrarySummary): void {
+  const others = knownLibraryFiles().filter((file) => file.path !== path)
+  stored.value = [{ path, summary }, ...others].slice(0, MAX_KNOWN_FILES)
+}
+
+/** Whether the browser can be given files to read again, as Chromium can. */
+function browserKeepsFiles(): boolean {
+  return IS_BROWSER && !isTauri() && !!window.showOpenFilePicker
+}
+
+/**
+ * Whether the document can use library files: one kept on this computer, on the desktop or in a
+ * browser that can be given files. A document kept in a bucket or a workspace uses libraries kept
+ * there, which others who open it reach too.
+ */
+export function usesLibraryFiles(editor: EditorStore): boolean {
+  return !editor.getStorageBinding() && (isTauri() || browserKeepsFiles())
+}
+
+/** The absolute path of the library file `location` names for `editor`'s desktop document. */
+export function libraryFilePath(editor: EditorStore, location: FileLocation): string | null {
+  return isTauri() ? resolveLibraryFile(editor.getDocumentFilePath(), location.path) : null
+}
+
+const desktopCatalogs = new Map<string, LibraryDocumentCatalog>()
+const browserCatalogs = new Map<string, LibraryDocumentCatalog>()
+
+function desktopFileCatalog(path: string): LibraryDocumentCatalog {
+  let catalog = desktopCatalogs.get(path)
+  if (!catalog) {
+    catalog = new LibraryDocumentCatalog(desktopLibraryFile(path))
+    desktopCatalogs.set(path, catalog)
+  }
+  return catalog
+}
+
+/** The file the browser was given for `libraryId`, looked up each time it is read. */
+function keptBrowserFile(libraryId: string) {
+  const source = async () => {
+    const kept = await keptLibraryFile(libraryId)
+    if (!kept) throw new LibraryFileMissingError()
+    return browserLibraryFile(kept.handle)
+  }
+  return {
+    version: async () => (await source()).version(),
+    read: async () => (await source()).read()
+  }
+}
+
+/**
+ * The library the file at `location` publishes for `editor`'s document: on the desktop the file
+ * at its path, in a browser the file it was given for `libraryId`. One catalog a file, so its
+ * read is kept.
+ */
+export function libraryFileCatalog(
+  editor: EditorStore,
+  location: FileLocation,
+  libraryId: string
+): LibraryDocumentCatalog | null {
+  if (isTauri()) {
+    const path = libraryFilePath(editor, location)
+    return path ? desktopFileCatalog(path) : null
+  }
+  let catalog = browserCatalogs.get(libraryId)
+  if (!catalog) {
+    catalog = new LibraryDocumentCatalog(keptBrowserFile(libraryId))
+    browserCatalogs.set(libraryId, catalog)
+  }
+  return catalog
+}
+
+/** A library file the person picked: by its path on the desktop, by a handle in a browser. */
+export type PickedLibraryFile = { path: string } | { handle: FileSystemFileHandle }
+
+/**
+ * A library file the person picks, starting at `near` on the desktop, which gives the app that
+ * file as any file picked in an Open dialog is given; null when the person cancels.
+ */
+export async function pickLibraryFile(near?: string): Promise<PickedLibraryFile | null> {
+  if (isTauri()) {
+    const picked = await open({ defaultPath: near, filters: LIBRARY_FILE_TYPES })
+    return typeof picked === 'string' ? { path: picked } : null
+  }
+  if (!window.showOpenFilePicker) return null
+  try {
+    const handles = await window.showOpenFilePicker({
+      types: [{ description: 'Library file', accept: { 'application/octet-stream': ['.fig'] } }]
+    })
+    const handle = handles.at(0)
+    return handle ? { handle } : null
+  } catch (error) {
+    if (isAbortError(error)) return null
+    throw error
+  }
+}
+
+/** The file `editor`'s document is saved in, as a picked library file would be; null for none. */
+export function documentLibraryFile(editor: EditorStore): PickedLibraryFile | null {
+  if (!usesLibraryFiles(editor)) return null
+  const handle = editor.getDocumentFileHandle()
+  if (handle) return { handle }
+  const path = editor.getDocumentFilePath()
+  return isTauri() && path ? { path } : null
+}
+
+/** The library a picked file publishes. */
+export function pickedFileCatalog(picked: PickedLibraryFile): LibraryDocumentCatalog {
+  return 'path' in picked
+    ? desktopFileCatalog(picked.path)
+    : new LibraryDocumentCatalog(browserLibraryFile(picked.handle))
+}
+
+/**
+ * Where `editor`'s document finds a picked file: by its path from the document's folder on the
+ * desktop; in a browser, which knows no paths, by its name, to say which file it was.
+ */
+export function pickedFileLocation(editor: EditorStore, picked: PickedLibraryFile): FileLocation {
+  if ('handle' in picked) return { kind: 'file', path: picked.handle.name }
+  return { kind: 'file', path: libraryFileReference(editor.getDocumentFilePath(), picked.path) }
+}
+
+/** Keeps a picked file to offer it, and in a browser to read it again, as publishing `summary`. */
+export async function keepPickedFile(
+  picked: PickedLibraryFile,
+  summary: LibrarySummary
+): Promise<void> {
+  if ('path' in picked) rememberLibraryFile(picked.path, summary)
+  else await keepLibraryFile({ handle: picked.handle, summary })
+}
+
+/** The library files this computer knows, as `editor`'s document would name each. */
+export async function knownLibraryFilesFor(
+  editor: EditorStore
+): Promise<Array<{ summary: LibrarySummary; location: FileLocation }>> {
+  if (isTauri()) {
+    return knownLibraryFiles().map(({ path, summary }) => ({
+      summary,
+      location: pickedFileLocation(editor, { path })
+    }))
+  }
+  return (await keptLibraryFiles()).map(({ handle, summary }) => ({
+    summary,
+    location: { kind: 'file' as const, path: handle.name }
+  }))
+}
+
+/** The file the person is told to look for: its name, from its path or as kept. */
+export function libraryFileName(location: FileLocation): string {
+  return basename(location.path)
+}
+
+/**
+ * Points the library files a document names by a path from its folder at the same files once the
+ * document is saved at `toPath` instead of `fromPath`.
+ */
+export function rebaseLibraryFiles(
+  graph: SceneGraph,
+  fromPath: string | null,
+  toPath: string
+): void {
+  for (const [libraryId, binding] of graph.enabledLibraries) {
+    if (binding.location?.kind !== 'file') continue
+    const path = rebaseLibraryFile(binding.location.path, fromPath, toPath)
+    if (path !== binding.location.path) {
+      graph.enabledLibraries.set(libraryId, { ...binding, location: { kind: 'file', path } })
+    }
+  }
+}

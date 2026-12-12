@@ -59,7 +59,7 @@ test('storage validates preferences and test credentials without saving', async 
   await expect(
     page.getByText('Configure the connection before opening the workspace.')
   ).toBeVisible()
-  await page.getByRole('button', { name: /S3 storage/ }).click()
+  await page.getByRole('button', { name: /S3 bucket/ }).click()
   const endpoint = page.getByRole('textbox', { name: 'Endpoint', exact: true })
   const bucket = page.getByRole('textbox', { name: 'Bucket', exact: true })
   await page.getByRole('button', { name: 'Save', exact: true }).click()

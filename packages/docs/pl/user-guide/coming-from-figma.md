@@ -31,7 +31,7 @@ Obrazy we wklejonych warstwach są pobierane z Figmy, więc plik Figmy, z które
 
 ## Co działa inaczej
 
-- **Biblioteki.** Biblioteki zespołowe Figmy nie łączą się z OpenPencil. Aby udostępniać komponenty między plikami w OpenPencil, [opublikuj bibliotekę OpenPencil](./component-libraries).
+- **Biblioteki.** Biblioteki zespołowe Figmy nie łączą się z OpenPencil. Aby udostępniać komponenty między plikami w OpenPencil, [opublikuj bibliotekę OpenPencil](/user-guide/component-libraries).
 - **Style.** Możesz stosować i odłączać style, ale nie możesz jeszcze ich tworzyć ani edytować. Do nowych kolorów i rozmiarów używaj [zmiennych](./variables).
 - **Tryby zmiennych** ustawia się w ramce lub na stronie w sekcji **Wygląd**, gdzie każda kolekcja zawsze ma swój wiersz.
 - **Czcionki.** Aplikacja desktopowa używa czcionek zainstalowanych na komputerze. W przeglądarce Chrome i Edge też mogą z nich korzystać, gdy na to zezwolisz. Zobacz [Wybieranie czcionki](./text-editing#wybieranie-czcionki).
