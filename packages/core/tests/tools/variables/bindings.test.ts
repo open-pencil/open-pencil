@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { parseVariableFormula } from '@open-pencil/scene-graph/variables'
 
 import { bindVariable } from '#core/tools/variables/bindings'
@@ -36,6 +37,25 @@ describe('bind_variable', () => {
     expect(
       await bindVariable.execute(figma, { node_id: rect.id, field, variable_id: null })
     ).toEqual({ error: `No binding found for field "${field}" on node "${rect.id}"` })
+  })
+})
+
+describe('bind_variable on a size', () => {
+  test('a hugging height becomes fixed at the bound value', async () => {
+    const { graph, figma, variable } = await setup()
+    const stack = figma.createFrame()
+    stack.layoutMode = 'VERTICAL'
+    stack.layoutSizingVertical = 'HUG'
+
+    await bindVariable.execute(figma, {
+      node_id: stack.id,
+      field: 'height',
+      variable_id: variable.id
+    })
+
+    const bound = graph.getNode(stack.id)
+    expect(bound && layoutSizing(graph, bound, 'VERTICAL')).toBe('FIXED')
+    expect(bound?.height).toBe(8)
   })
 })
 

@@ -16,6 +16,7 @@ import {
   effectBindingField,
   effectBindingTarget,
   effectBindingVariableType,
+  fixSideBoundToVariable,
   independentCornerChanges,
   paintBindingTarget,
   type EffectBindingProperty
@@ -175,8 +176,12 @@ export function setLayerBinding(
   if (field === 'cornerRadius' && !variable) return
   if (isCornerField(field)) separateCorners(graph, node)
   for (const name of documentFields(field)) {
-    if (variable) graph.bindVariable(node.id, name, variable.id)
-    else graph.unbindVariable(node.id, name)
+    if (variable) {
+      graph.bindVariable(node.id, name, variable.id)
+      fixSideBoundToVariable(graph, node.id, name)
+    } else {
+      graph.unbindVariable(node.id, name)
+    }
   }
   reconcileVariableLayouts(graph, { subtrees: [node.id] })
 }

@@ -1,10 +1,12 @@
 import { compact, partition, uniq } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor } from '../instances'
+import { findInstanceAncestor, recordInstanceOverride } from '../instances'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
+import { layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
 import { siblingOrderKeys } from '../order-keys'
 import {
   TEXT_BINDABLE_FIELDS,
@@ -34,6 +36,7 @@ import {
   VISIBILITY_VARIABLE_TYPES
 } from './fields'
 import { applyBoundPaintColor } from './paints'
+import { isSizeField, SIZE_AXIS, type SizeField } from './size'
 
 export * from './resolution'
 
@@ -425,6 +428,40 @@ export function bindVariable(
   })
   // A paint takes its variable's color, alpha as opacity, when it binds, as Figma's does.
   if (paint) applyBoundPaintColor(graph, node, field)
+}
+
+/**
+ * Figma fixes the side a variable sizes when a person or script binds it, and leaves it fixed
+ * after unbinding. Bindings a document already holds keep their hug or fill.
+ */
+export function fixSideBoundToVariable(graph: SceneGraph, nodeId: string, field: string): void {
+  const node = graph.nodes.get(nodeId)
+  if (!node || !isSizeField(field)) {
+    return
+  }
+  const sizing = {
+    ...omit(layoutSizingUpdates(graph, node, SIZE_AXIS[field], 'FIXED'), ['textAutoResize']),
+    ...textSizingFixedBy(node, field)
+  }
+  if (isEmptyObject(sizing)) {
+    return
+  }
+  graph.updateNode(node.id, sizing)
+  recordInstanceOverride(graph, node.id, Object.keys(sizing))
+}
+
+function textSizingFixedBy(
+  node: SceneNode,
+  field: SizeField
+): Pick<Partial<SceneNode>, 'textAutoResize'> {
+  if (node.type !== 'TEXT') {
+    return {}
+  }
+  const autoResize = textAutoResizeFor(
+    field === 'height' && node.textAutoResize === 'WIDTH_AND_HEIGHT',
+    field === 'width' && node.textAutoResize !== 'NONE'
+  )
+  return autoResize === node.textAutoResize ? {} : { textAutoResize: autoResize }
 }
 
 export function unbindVariable(graph: SceneGraph, nodeId: string, field: string): void {
