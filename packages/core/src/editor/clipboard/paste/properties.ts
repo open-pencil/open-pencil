@@ -17,6 +17,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { importClipboardDependenciesWithUndo } from '#core/editor/clipboard/dependencies'
 import type { ClipboardSnapshot } from '#core/editor/clipboard/snapshot'
 import type { EditorContext } from '#core/editor/types'
+import { readerSessionOptions } from '#core/kiwi/fig/session/options'
 
 /**
  * Figma's Paste properties: the look of the one copied layer, applied to others. Position, size,
@@ -154,7 +155,10 @@ interface PastedSource {
 async function sourceFromHTML(html: string): Promise<PastedSource | null> {
   const figma = await parseFigmaClipboard(html)
   if (!figma) return null
+  // What a read skips here is a nested layer's record or a link, which the look of the one
+  // layer does not carry or which `withResolvableLinks` drops anyway, so nothing reads it.
   const fragment = materializeFigFragment(figma.nodes, figma.blobs, {
+    ...readerSessionOptions([]),
     missingComponent: 'detach-empty'
   })
   const { rootIds } = fragment

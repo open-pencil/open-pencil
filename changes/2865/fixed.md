@@ -1,0 +1,1 @@
+- Pasting from Figma no longer fails when the copied layers keep overrides of deleted layers, bindings to variables the copy does not carry, or swaps to components the copy does not carry; those records are skipped, as opening the file skips them.

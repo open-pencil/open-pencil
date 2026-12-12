@@ -99,6 +99,28 @@ test('fragment interpretation does not silently accept missing override dependen
   )
 })
 
+test('fragment interpretation takes the reader handlers a document read takes', () => {
+  const source: NodeChange[] = [
+    { guid: guid(3), type: 'SYMBOL', name: 'Definition' },
+    { guid: guid(4), type: 'RECTANGLE', parentIndex: { guid: guid(3), position: '!' } },
+    {
+      guid: guid(5),
+      type: 'INSTANCE',
+      symbolData: {
+        symbolID: guid(3),
+        symbolOverrides: [{ guidPath: { guids: [guid(100)] }, visible: false }]
+      }
+    } as NodeChange
+  ]
+  expect(() => materializeFigFragment(source)).toThrow('found 0')
+  const skipped: string[] = []
+  const { rootIds } = materializeFigFragment(source, [], {
+    onUnresolvedProperty: (diagnostic) => skipped.push(diagnostic.reason)
+  })
+  expect(rootIds).toHaveLength(2)
+  expect(skipped).toEqual(['missing-target'])
+})
+
 test('synthetic containers never satisfy a missing component reference', () => {
   const source: NodeChange[] = [
     { guid: guid(2), type: 'INSTANCE', symbolData: { symbolID: guid(0) } }
