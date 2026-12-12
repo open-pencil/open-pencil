@@ -52,5 +52,10 @@
   "providerDisabled": "{provider} deaktiviert.",
   "fallbackDownloaded": "Fallback-Schriften heruntergeladen.",
   "fallbackDownloadFailed": "Fallback-Schriften konnten nicht heruntergeladen werden.",
-  "clearCache": "Cache leeren"
+  "clearCache": "Cache leeren",
+  "keepDownloadedFonts": "Heruntergeladene Schriften behalten",
+  "keepDownloadedFontsDescription": "Den Browser bitten, sie bei knappem Speicher nicht zu entfernen. Manche Browser fragen vorher nach.",
+  "keep": "Behalten",
+  "downloadedFontsKept": "Behalten",
+  "downloadedFontsKeepRefused": "Der Browser kann heruntergeladene Schriften bei knappem Speicher weiterhin entfernen."
 }

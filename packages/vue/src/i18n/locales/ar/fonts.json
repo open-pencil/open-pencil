@@ -58,5 +58,10 @@
   "fallbackDownloadFailed": "تعذّر تنزيل الخطوط البديلة.",
   "downloadedFontCacheCleared": "تم مسح ذاكرة الخطوط المنزّلة المؤقتة.",
   "downloadedFontCacheClearFailed": "تعذّر مسح ذاكرة الخطوط المنزّلة المؤقتة.",
-  "clearCache": "مسح ذاكرة التخزين المؤقت"
+  "clearCache": "مسح ذاكرة التخزين المؤقت",
+  "keepDownloadedFonts": "الاحتفاظ بالخطوط التي تم تنزيلها",
+  "keepDownloadedFontsDescription": "يطلب من المتصفح عدم حذفها عند امتلاء التخزين. بعض المتصفحات تسألك أولًا.",
+  "keep": "احتفاظ",
+  "downloadedFontsKept": "محفوظة",
+  "downloadedFontsKeepRefused": "قد يحذف المتصفح الخطوط التي تم تنزيلها عند امتلاء التخزين."
 }

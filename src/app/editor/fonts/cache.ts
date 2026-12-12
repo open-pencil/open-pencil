@@ -79,6 +79,30 @@ export function keepsDownloadedFonts(): boolean {
   return isTauri() || browserWebFontStore() !== null
 }
 
+/** Whether this browser can be asked to keep its stored data, which a script cannot give back. */
+function canAskToKeep(): boolean {
+  return (
+    !isTauri() &&
+    browserWebFontStore() !== null &&
+    typeof navigator !== 'undefined' &&
+    'storage' in navigator &&
+    'persist' in navigator.storage
+  )
+}
+
+/**
+ * Whether the browser keeps downloaded fonts when storage runs low; null where it cannot be
+ * asked, as on desktop, whose files it never removes.
+ */
+export async function downloadedFontsKept(): Promise<boolean | null> {
+  return canAskToKeep() ? navigator.storage.persisted() : null
+}
+
+/** Asks the browser to keep downloaded fonts, which Firefox asks the user; whether it agreed. */
+export async function keepDownloadedFonts(): Promise<boolean> {
+  return canAskToKeep() ? navigator.storage.persist() : false
+}
+
 /** The store the app's font manager keeps downloads in, for this host. */
 export function appWebFontStore(): WebFontStore | null {
   return isTauri() ? createTauriWebFontStore() : browserWebFontStore()

@@ -41,6 +41,8 @@ const {
   onlineFontsEnabled,
   fontProviderSettings,
   clearCache,
+  fontsKept,
+  keepFonts,
   downloadFallbacks,
   refreshSummary,
   requestAccess,
@@ -149,6 +151,23 @@ onMounted(() => {
                 {{ fonts.clearCache }}
               </AppButton>
             </span>
+          </SettingsRow>
+          <SettingsRow
+            v-if="fontsKept !== null"
+            :label="fonts.keepDownloadedFonts"
+            :description="fonts.keepDownloadedFontsDescription"
+          >
+            <span v-if="fontsKept" class="text-xs text-muted">{{ fonts.downloadedFontsKept }}</span>
+            <AppButton
+              v-else
+              variant="outline"
+              data-test-id="font-settings-keep-fonts"
+              :loading="busyAction === 'keep'"
+              :disabled="busyAction !== null"
+              @click="keepFonts"
+            >
+              {{ fonts.keep }}
+            </AppButton>
           </SettingsRow>
           <SettingsRow
             v-if="desktop"

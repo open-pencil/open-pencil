@@ -56,5 +56,10 @@
   "providerDisabled": "Wyłączono {provider}.",
   "fallbackDownloaded": "Pobrano czcionki zapasowe.",
   "fallbackDownloadFailed": "Nie udało się pobrać czcionek zapasowych.",
-  "clearCache": "Wyczyść pamięć podręczną"
+  "clearCache": "Wyczyść pamięć podręczną",
+  "keepDownloadedFonts": "Zachowaj pobrane czcionki",
+  "keepDownloadedFontsDescription": "Prosi przeglądarkę, by nie usuwała ich, gdy brakuje miejsca. Niektóre przeglądarki najpierw pytają.",
+  "keep": "Zachowaj",
+  "downloadedFontsKept": "Zachowane",
+  "downloadedFontsKeepRefused": "Przeglądarka nadal może usunąć pobrane czcionki, gdy zabraknie miejsca."
 }

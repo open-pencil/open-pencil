@@ -48,5 +48,10 @@
   "providerDisabled": "{provider} を無効にしました。",
   "fallbackDownloaded": "フォールバックフォントをダウンロードしました。",
   "fallbackDownloadFailed": "フォールバックフォントをダウンロードできませんでした。",
-  "clearCache": "キャッシュをクリア"
+  "clearCache": "キャッシュをクリア",
+  "keepDownloadedFonts": "ダウンロードしたフォントを保持",
+  "keepDownloadedFontsDescription": "空き容量が少ないときにも削除しないようブラウザーに依頼します。ブラウザーによっては先に確認されます。",
+  "keep": "保持",
+  "downloadedFontsKept": "保持中",
+  "downloadedFontsKeepRefused": "空き容量が少なくなると、ブラウザーがダウンロードしたフォントを削除する場合があります。"
 }

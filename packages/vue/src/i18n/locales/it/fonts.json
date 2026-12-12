@@ -52,5 +52,10 @@
   "providerDisabled": "{provider} disabilitato.",
   "fallbackDownloaded": "Font di fallback scaricati.",
   "fallbackDownloadFailed": "Impossibile scaricare i font di fallback.",
-  "clearCache": "Svuota cache"
+  "clearCache": "Svuota cache",
+  "keepDownloadedFonts": "Conserva i font scaricati",
+  "keepDownloadedFontsDescription": "Chiede al browser di non rimuoverli quando lo spazio scarseggia. Alcuni browser te lo chiedono prima.",
+  "keep": "Conserva",
+  "downloadedFontsKept": "Conservati",
+  "downloadedFontsKeepRefused": "Il browser può ancora rimuovere i font scaricati quando lo spazio scarseggia."
 }

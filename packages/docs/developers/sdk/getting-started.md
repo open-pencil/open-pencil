@@ -65,6 +65,8 @@ const { files, bytes } = await fonts.usage()
 await fonts.clear()
 ```
 
+A browser may still remove the page's storage when the disk runs low. `navigator.storage.persist()` asks it not to; call it from something the user does, such as a settings button, since Firefox asks the user first.
+
 A store is anything with `getItem`, `setItem`, `getItemRaw`, and `setItemRaw`, so an [unstorage](https://unstorage.unjs.io) instance on any driver serves too. Core keeps its entries under keys that start with `fonts:`, so the store can hold your app's own entries as well.
 
 ## Mental model
