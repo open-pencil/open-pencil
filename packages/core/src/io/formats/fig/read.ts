@@ -39,7 +39,9 @@ function parseFigFileSync(buffer: ArrayBuffer, options: ParseFigFileOptions = {}
   const reader = openReaderSession(buffer, options.populate)
   options.onPages?.(reader.pages)
   options.signal?.throwIfAborted()
-  const bytes = buffer.slice(0)
+  // The session reads `buffer` and nothing writes to it, so the archive shares it: a copy holds
+  // the whole file again, which for a large design kit is over a hundred megabytes.
+  const bytes = buffer
   registerReaderSession(bytes, reader.session, reader.diagnostics)
   // Taken now, while the records are decoded: the archive outlives the reader's session.
   const archiveInfo = reader.session.archiveRecordInfo()
@@ -185,7 +187,7 @@ async function parseFigSource(
   return parseFigFileSync(source.buffer, options)
 }
 
-/** Leaves `buffer` whole: the worker reads a copy of it. */
+/** Leaves `buffer` whole: the worker reads a copy of it, and this thread keeps it as the archive. */
 export async function parseFigFile(
   buffer: ArrayBuffer,
   options: ParseFigFileOptions = {}
