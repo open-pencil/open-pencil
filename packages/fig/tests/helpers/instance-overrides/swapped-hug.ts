@@ -137,17 +137,30 @@ interface InFrame {
   row: NodeChange['stackMode']
   frame: NodeChange['stackMode']
   turnedTo?: NodeChange['stackMode']
+  turnedAtKey?: boolean
   fill: Fill
   fills: boolean
 }
 
-function inFrameScene({ row, frame, turnedTo, fill, fills }: InFrame): Partial<SwappedHugScene> {
+const FRAME_OVERRIDE_KEY = guid(142)
+
+function inFrameScene({
+  row,
+  frame,
+  turnedTo,
+  turnedAtKey,
+  fill,
+  fills
+}: InFrame): Partial<SwappedHugScene> {
+  const frameOverrideId = turnedAtKey ? FRAME_OVERRIDE_KEY : guid(42)
   return {
     ...filledInRowScene('HORIZONTAL', fill),
     row: { stackMode: row },
     outer: { stackMode: row },
-    frame: { stackMode: frame },
-    outerOverrides: turnedTo ? [{ guidPath: { guids: [guid(42)] }, stackMode: turnedTo }] : [],
+    frame: { stackMode: frame, ...(turnedAtKey ? { overrideKey: FRAME_OVERRIDE_KEY } : {}) },
+    outerOverrides: turnedTo
+      ? [{ guidPath: { guids: [frameOverrideId] }, stackMode: turnedTo }]
+      : [],
     outerSavesLength: fills ? ROW_LENGTH : HUGGED_LENGTH
   }
 }
@@ -189,6 +202,18 @@ export function inFrameScenes(): [string, Partial<SwappedHugScene>, number, numb
         row: 'HORIZONTAL',
         frame: 'HORIZONTAL',
         turnedTo: 'VERTICAL',
+        fill: 'stretch',
+        fills: true
+      },
+      {}
+    ],
+    [
+      'stretched in a horizontal frame the swapping instance turns vertical at its override key',
+      {
+        row: 'HORIZONTAL',
+        frame: 'HORIZONTAL',
+        turnedTo: 'VERTICAL',
+        turnedAtKey: true,
         fill: 'stretch',
         fills: true
       },
