@@ -1,5 +1,5 @@
 import {
-  heldAssetHash,
+  heldAssetHashes,
   libraryIdentityForComponent,
   type ComponentLibraryRevision,
   type LibrarySummary
@@ -94,9 +94,10 @@ export async function collectLibraryUpdateGroups(
     const assets = new Map(latest.manifest.assets.map((asset) => [asset.key, asset]))
     const previousAssetsByRevision = new Map<string, Map<string, string>>()
     const instancesByAsset = new Map<string, string[]>()
+    const heldHash = heldAssetHashes(editor.graph, summary.libraryId)
     // The hashes a revision's assets had, read back only where the document keeps none.
     const previousHash = async (revisionId: string, assetKey: string) => {
-      const held = heldAssetHash(editor.graph, summary.libraryId, revisionId, assetKey)
+      const held = heldHash(revisionId, assetKey)
       if (held !== undefined) return held
       let previousAssets = previousAssetsByRevision.get(revisionId)
       if (!previousAssets) {

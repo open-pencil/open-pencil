@@ -257,7 +257,8 @@ export class LibraryService implements ComponentCatalog {
       const revision = await this.#revisions.readInUse(this.#catalog, binding, summaries)
       // The document still draws from the copies it holds of a library it can't read.
       if (!revision) continue
-      revisions.push({ libraryId: binding.libraryId, revision })
+      const { libraryId, revisionId: boundRevisionId } = binding
+      revisions.push({ libraryId, revision, boundRevisionId })
       appendAll(
         assets,
         revision.manifest.assets.filter(isLibraryComponentAsset).map((asset) => ({
@@ -573,11 +574,7 @@ export class LibraryService implements ComponentCatalog {
   }
 
   /** Copies a library asset into the document, which enables its library, and announces that. */
-  #materializeAsset(
-    editor: EditorStore,
-    revision: Parameters<typeof materializeLibraryAsset>[1],
-    assetKey: string
-  ) {
+  #materializeAsset(editor: EditorStore, revision: ComponentLibraryRevision, assetKey: string) {
     return editor.updateEnabledLibraries(() =>
       materializeLibraryAsset(editor.graph, revision, assetKey)
     )

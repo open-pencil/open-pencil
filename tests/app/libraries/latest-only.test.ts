@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   materializeLibraryAsset,
@@ -10,6 +10,12 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session'
 import { LibraryService } from '@/app/libraries/service'
+
+const editors: Array<ReturnType<typeof createEditorStore>> = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
 
 /**
  * A library that serves only its latest version, as a library file does, on a machine that never
@@ -62,6 +68,7 @@ async function documentBehindItsLibrary() {
   const instance = graph.createInstance(componentId, graph.getPages()[0].id)
   if (!instance) throw new Error('Expected the instance')
   const editor = createEditorStore(graph)
+  editors.push(editor)
   const service = new LibraryService(latestOnly(catalog))
   return { graph, instance, editor, service }
 }

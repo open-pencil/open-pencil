@@ -12,7 +12,8 @@ import {
   DocumentLibraryAssets,
   type EnabledLibraryRevision,
   type LibraryAssetEditor,
-  type LibraryAssetTarget
+  type LibraryAssetTarget,
+  stillEnabledRevisions
 } from '@/app/libraries/assets'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
@@ -174,5 +175,17 @@ describe('library styles and variables for pickers', () => {
 
     expect(source.styles('fill')).toEqual([])
     expect(source.importStyle(option?.id ?? '')).toBeUndefined()
+  })
+
+  test('offers a latest version standing in for the one the file uses until the file moves on', async () => {
+    const latest = await library()
+    const graph = new SceneGraph()
+    const binding = { libraryId: 'ds', revisionId: 'unreadable', enabled: true }
+    graph.enabledLibraries.set('ds', binding)
+    const read = [{ ...latest, boundRevisionId: 'unreadable' }]
+
+    expect(stillEnabledRevisions(graph, read)).toEqual(read)
+    graph.enabledLibraries.set('ds', { ...binding, revisionId: 'another' })
+    expect(stillEnabledRevisions(graph, read)).toEqual([])
   })
 })

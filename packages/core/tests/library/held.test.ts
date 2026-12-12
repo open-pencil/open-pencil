@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   bindLibraryRevision,
   createLibraryRevision,
-  heldAssetHash,
+  heldAssetHashes,
   heldLibraryVersion,
   materializeLibraryAsset,
   summarizeLibraryUpdate,
@@ -83,12 +83,12 @@ describe('what a document keeps of the library version it uses', () => {
     materializeLibraryAsset(consumer, first, 'button')
     // The document moves on, as when an update leaves this definition behind.
     bindLibraryRevision(consumer, next)
-    expect(heldAssetHash(consumer, LIBRARY, first.manifest.revisionId, 'button')).toBe(
+    expect(heldAssetHashes(consumer, LIBRARY)(first.manifest.revisionId, 'button')).toBe(
       hashOf(first, 'button')
     )
     // Nothing of an asset never copied from that version is kept.
-    expect(heldAssetHash(consumer, LIBRARY, first.manifest.revisionId, 'badge')).toBeUndefined()
-    expect(heldAssetHash(consumer, LIBRARY, next.manifest.revisionId, 'badge')).toBe(
+    expect(heldAssetHashes(consumer, LIBRARY)(first.manifest.revisionId, 'badge')).toBeUndefined()
+    expect(heldAssetHashes(consumer, LIBRARY)(next.manifest.revisionId, 'badge')).toBe(
       hashOf(next, 'badge')
     )
   })

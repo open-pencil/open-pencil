@@ -12,8 +12,16 @@ import type {
 
 import type { EditorStore } from '@/app/editor/session'
 
-/** A library the document uses, at the revision it uses. */
-export type EnabledLibraryRevision = { libraryId: string; revision: ComponentLibraryRevision }
+/**
+ * A library the document uses, at the revision it uses; or, where that one can't be read, at the
+ * latest, which stands in for it until the person takes the update. `boundRevisionId` is then the
+ * revision the document's binding named when it was read.
+ */
+export type EnabledLibraryRevision = {
+  libraryId: string
+  revision: ComponentLibraryRevision
+  boundRevisionId?: string
+}
 
 /** The document a source offers libraries to: its graph and the revisions it uses. */
 export type LibraryAssetTarget = {
@@ -31,9 +39,12 @@ export function stillEnabledRevisions(
   graph: SceneGraph,
   read: readonly EnabledLibraryRevision[]
 ): EnabledLibraryRevision[] {
-  return read.filter(({ libraryId, revision }) => {
+  return read.filter(({ libraryId, revision, boundRevisionId }) => {
     const binding = graph.enabledLibraries.get(libraryId)
-    return binding?.enabled === true && binding.revisionId === revision.manifest.revisionId
+    return (
+      binding?.enabled === true &&
+      binding.revisionId === (boundRevisionId ?? revision.manifest.revisionId)
+    )
   })
 }
 

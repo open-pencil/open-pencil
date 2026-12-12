@@ -1,6 +1,6 @@
 import { reapplyInstanceComponentProperties } from '@open-pencil/core'
 import {
-  heldAssetHash,
+  heldAssetHashes,
   materializeLibraryAsset,
   planOutdatedLibraryInstances,
   updateLibraryDefinitions,
@@ -44,6 +44,7 @@ async function withUnchanged(
 ): Promise<Set<string>> {
   const keys = new Set(assetKeys)
   const hashes = new Map(latest.manifest.assets.map((asset) => [asset.key, asset.contentHash]))
+  const heldHash = heldAssetHashes(editor.graph, latest.manifest.libraryId)
   for (const node of editor.graph.getAllNodes()) {
     const identity = node.librarySource?.identity
     if (identity?.libraryId !== latest.manifest.libraryId || keys.has(identity.assetKey)) continue
@@ -53,12 +54,7 @@ async function withUnchanged(
       keys.add(identity.assetKey)
       continue
     }
-    const held = heldAssetHash(
-      editor.graph,
-      identity.libraryId,
-      identity.revisionId,
-      identity.assetKey
-    )
+    const held = heldHash(identity.revisionId, identity.assetKey)
     const previousHash =
       held ??
       (await getRevision(identity.libraryId, identity.revisionId)).manifest.assets.find(

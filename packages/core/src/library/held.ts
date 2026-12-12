@@ -65,31 +65,27 @@ export function heldLibraryVersion(
     : null
 }
 
+/** The content hash an asset had in a revision of one library, as the document keeps it. */
+export type HeldAssetHashes = (revisionId: string, assetKey: string) => string | undefined
+
 /**
- * The content hash `assetKey` had in `revisionId` of a library, as the document keeps it: in its
- * binding's assets, or on the definition it copied from that revision. Undefined when it keeps
- * neither, and the revision must be read.
+ * The content hashes the document keeps for the assets of a library's revisions: in its binding's
+ * assets, or on the definitions it copied from them. Read once, so asking for many assets walks
+ * the document once. Undefined where it keeps neither, and the revision must be read.
  */
-export function heldAssetHash(
-  graph: SceneGraph,
-  libraryId: string,
-  revisionId: string,
-  assetKey: string
-): string | undefined {
-  const listed = heldLibraryAssets(graph, libraryId, revisionId)?.find(
-    (asset) => asset.key === assetKey
-  )
-  if (listed) return listed.contentHash
+export function heldAssetHashes(graph: SceneGraph, libraryId: string): HeldAssetHashes {
+  const copied = new Map<string, string>()
+  const key = (revisionId: string, assetKey: string) => `${revisionId}\u0000${assetKey}`
   for (const node of graph.getAllNodes()) {
     const source = node.librarySource
-    if (
-      source?.contentHash !== undefined &&
-      source.identity.libraryId === libraryId &&
-      source.identity.revisionId === revisionId &&
-      source.identity.assetKey === assetKey
-    ) {
-      return source.contentHash
-    }
+    if (source?.contentHash === undefined || source.identity.libraryId !== libraryId) continue
+    const at = key(source.identity.revisionId, source.identity.assetKey)
+    if (!copied.has(at)) copied.set(at, source.contentHash)
   }
-  return undefined
+  return (revisionId, assetKey) => {
+    const listed = heldLibraryAssets(graph, libraryId, revisionId)?.find(
+      (asset) => asset.key === assetKey
+    )
+    return listed ? listed.contentHash : copied.get(key(revisionId, assetKey))
+  }
 }
