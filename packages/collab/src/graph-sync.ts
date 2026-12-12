@@ -217,8 +217,13 @@ export function registerYjsObservers({
     } finally {
       setSuppressGraphSync(false)
     }
+    if (!legacy) return
     // Converting them is this peer's edit, which reaches the room.
-    if (legacy) migrateRoomInstanceLayers(editor.graph)
+    try {
+      migrateRoomInstanceLayers(editor.graph)
+    } catch (error) {
+      logCollabSyncError('Failed to convert layers an older room shared', error)
+    }
   }
 
   function onImages(event: Y.YMapEvent<Uint8Array>) {
