@@ -25,7 +25,7 @@ test('full picture invalidation resets tiled font-dependent resources', () => {
   const renderer = asRenderer({
     textPreparationCache,
     textFonts: { readiness: new Map() },
-    wholeScene: { pictures: slotsHolding(scenePicture), version: 1, fontGeneration: 1 },
+    wholeScene: { pictures: slotsHolding(scenePicture), page: null, fontGeneration: 1 },
     nodePictures: new Map([['node', slotsHolding(nodePicture)]]),
     tiledScene: { invalidateStructure: mock() },
     renderedBounds: { clear: mock() }

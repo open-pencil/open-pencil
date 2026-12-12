@@ -3,6 +3,7 @@ import { graphOf } from '@open-pencil/core/figma-api'
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
   isAtomicTool,
+  setWebPageImporter,
   toolChangesDocument,
   toolFailure,
   type ToolDef
@@ -18,13 +19,18 @@ import {
 } from '@/app/ai/reply/run'
 import {
   AUTOMATION_UNDO_LABEL,
+  DOCUMENT_REPLACED,
   loadAtomicToolFonts,
   recordAgentEdit
 } from '@/app/automation/execution/editor'
 import { acquireDocumentEdit } from '@/app/automation/execution/lock'
+import { appWebPageImporter } from '@/app/document/io/url/layers'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import { recordToolChange } from './changes/capture'
+
+// `import_web_page` reads pages as File › Open from URL does, for every client's calls.
+setWebPageImporter(appWebPageImporter)
 
 /** Ends a recorded edit whose tool answered with an error, so the edit is rolled back. */
 class ToolAnsweredError extends Error {
@@ -58,6 +64,16 @@ export interface EditorToolCall {
   signal?: AbortSignal
   /** False once the call's document closed, so a late edit is not drawn. */
   isLive?: () => boolean
+}
+
+/**
+ * The layer a slow edit works on, such as the one an image is generated into, which pulses on
+ * the canvas until the call ends. Quick edits end within a frame, so they get none.
+ */
+function workingLayerId(call: EditorToolCall): string | undefined {
+  const { figma, def, args } = call
+  if (def.execution.kind !== 'async' || !toolChangesDocument(def)) return undefined
+  return typeof args.id === 'string' && figma.getNodeById(args.id) ? args.id : undefined
 }
 
 export const STOPPED_BEFORE_CALL = 'Stopped before this call ran; nothing was changed.'
@@ -198,17 +214,24 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
   const release = await acquireDocumentEdit(store, call.signal)
   // Whatever fails from here, the lock and the reply's count of running tools are released.
   let began = false
+  let working: string | undefined
   try {
     call.signal?.throwIfAborted()
+    // The call's API edits the document it was made for; one replaced while it waited its turn,
+    // as the Code panel's preview does, is no longer the one anyone sees.
+    if (graphOf(figma) !== store.graph) return { error: DOCUMENT_REPLACED }
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
     if (reply && !reply.run.active) return { error: STOPPED_BEFORE_CALL }
     if (reply) {
       reply.run.beginTool()
       began = true
     }
+    working = workingLayerId(call)
+    if (working) store.aiMarkActive([working])
     return await editAndRecord(call, reply, release)
   } finally {
     release()
     if (began) reply?.run.endTool()
+    if (working) store.aiClearActive([working])
   }
 }

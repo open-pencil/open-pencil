@@ -78,7 +78,10 @@ export function appIconMatcher(renderer: SkiaRenderer, signal?: AbortSignal): Ic
  * The matcher HTML brought into `editor` names its icons with, by import, paste, or Place; none
  * when the setting is off or the editor has no renderer yet.
  */
-export function importIconMatcher(editor: Editor, signal?: AbortSignal): IconMatcher | undefined {
+export function importIconMatcher(
+  editor: Pick<Editor, 'renderer'>,
+  signal?: AbortSignal
+): IconMatcher | undefined {
   const { renderer } = editor
   return renderer && appPreferences.value.import.nameIcons
     ? appIconMatcher(renderer, signal)

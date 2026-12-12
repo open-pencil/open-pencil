@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { TooltipProvider } from 'reka-ui'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { CommentThread } from '@open-pencil/scene-graph'
 
 import type { MentionPerson } from '@/app/comments/mentions/links'
+
+import preview from '#storybook/preview'
 
 import CommentComposer from './CommentComposer.vue'
 import CommentThreadCard from './CommentThreadCard.vue'
@@ -17,7 +18,7 @@ type Args = {
   onReply: (threadId: string, text: string) => void
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Editor/Comments/Thread Card',
   component: CommentThreadCard,
   tags: ['autodocs'],
@@ -38,20 +39,17 @@ const meta = {
       </TooltipProvider>
     `
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** Markdown from Figma's formatting: bold, italic, strikethrough, a list and a link. */
-export const Formatted: Story = {}
+export const Formatted = meta.story()
 
-export const Resolved: Story = { args: { thread: resolved } }
+export const Resolved = meta.story({ args: { thread: resolved } })
 
-export const LongThread: Story = { args: { thread: long } }
+export const LongThread = meta.story({ args: { thread: long } })
 
 /** A reply that names someone shows the name as a mention, not as a link. */
-export const Mentioned: Story = { args: { thread: mentioned } }
+export const Mentioned = meta.story({ args: { thread: mentioned } })
 
 const people: MentionPerson[] = [
   { id: 'acc-ada', name: 'Ada Lovelace', image: null },
@@ -60,7 +58,7 @@ const people: MentionPerson[] = [
 ]
 
 /** `@` offers the people who can open the document; the one picked is sent as a mention. */
-export const Mentioning: Story = {
+export const Mentioning = meta.story({
   args: { mentionable: async () => people },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
@@ -76,19 +74,19 @@ export const Mentioning: Story = {
       'Thanks [@Grace Hopper](openpencil://person/acc-grace)'
     )
   }
-}
+})
 
 /** A guest on a link reads the thread and cannot answer, resolve, or delete in it. */
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
   args: { readOnly: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('textbox', { name: 'Reply' })).toBeNull()
     await expect(canvas.queryByRole('button', { name: 'Resolve' })).toBeNull()
   }
-}
+})
 
-export const Replying: Story = {
+export const Replying = meta.story({
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const reply = canvas.getByRole('textbox', { name: 'Reply' })
@@ -99,10 +97,10 @@ export const Replying: Story = {
     await expect(args.onReply).toHaveBeenCalledWith(discussed.id, 'Looks right\nShipping it')
     await expect(reply).toHaveValue('')
   }
-}
+})
 
 /** The composer on its own, as it opens on a new pin: Shift+Enter continues a list, then ends it. */
-export const NewComment: StoryObj<{ onSubmit: (text: string) => void }> = {
+export const NewComment = meta.type<{ args: { onSubmit: (text: string) => void } }>().story({
   args: { onSubmit: fn() },
   render: (args) => ({
     components: { CommentComposer },
@@ -120,4 +118,4 @@ export const NewComment: StoryObj<{ onSubmit: (text: string) => void }> = {
     await userEvent.keyboard('{Enter}')
     await expect(args.onSubmit).toHaveBeenCalledWith('- first')
   }
-}
+})

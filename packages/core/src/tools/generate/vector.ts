@@ -1,11 +1,9 @@
 import * as v from 'valibot'
 
-import { getNodeEditCapability, ReadOnlyLibraryDefinitionError } from '#core/editor/capabilities'
-import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
-import { slotInsertionRefusal } from '#core/figma-api/slots'
+import { frameInsertionInput, insertionRefusal } from '#core/tools/create/parent'
 import { importSVGLayers } from '#core/tools/create/svg'
-import { defineTool, layoutLength, layoutPosition } from '#core/tools/schema'
+import { defineTool, SLOW_TOOL_DEADLINE_MS, layoutLength } from '#core/tools/schema'
 
 import { closestAspectRatio } from './aspect'
 import {
@@ -20,21 +18,6 @@ const DEFAULT_VECTOR_SIZE = 256
 /** The longest name a drawing takes from its prompt. */
 const MAX_NAME_LENGTH = 40
 
-/** Why new layers cannot go under `parentId`, checked before a drawing is paid for. */
-function parentRefusal(figma: FigmaAPI, parentId: string): string | null {
-  const graph = graphOf(figma)
-  const parent = graph.getNode(parentId)
-  if (!parent) return `Parent ${parentId} not found`
-  if (!graph.isContainer(parentId)) {
-    return `Parent ${parentId} (${parent.type}) cannot hold layers; use a frame, group, or page`
-  }
-  const capability = getNodeEditCapability(graph, parentId)
-  if (!capability.editable) {
-    return new ReadOnlyLibraryDefinitionError(capability.libraryId, capability.assetKey).message
-  }
-  return slotInsertionRefusal(graph, parentId, 'generate_vector')
-}
-
 function nameFrom(prompt: string): string {
   return prompt.length > MAX_NAME_LENGTH ? `${prompt.slice(0, MAX_NAME_LENGTH - 1)}…` : prompt
 }
@@ -46,7 +29,7 @@ export const generateVector = defineTool({
     'import_svg does but on a frame without a fill, fitted within width by height in the ' +
     'aspect ratio closest to theirs. Each drawing costs money and takes up to half a minute, ' +
     'so prefer insert_icon for ordinary icons. Describe the subject, style, and colors in English.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: { kind: 'async', mutation: 'document', deadline: SLOW_TOOL_DEADLINE_MS },
   // A page's WebMCP gets document tools only; a drawing spends the person's money.
   exposure: { webmcp: false },
   capabilities: ['document:write', 'network:access'],
@@ -57,14 +40,7 @@ export const generateVector = defineTool({
       v.maxLength(MAX_GENERATION_PROMPT_LENGTH),
       v.description(`What to draw, up to ${MAX_GENERATION_PROMPT_LENGTH} characters`)
     ),
-    name: v.optional(
-      v.pipe(v.string(), v.description('Name for the created frame (default: the prompt)'))
-    ),
-    parent_id: v.optional(
-      v.pipe(v.string(), v.description('Parent node ID (default: the current page)'))
-    ),
-    x: v.optional(layoutPosition('X position')),
-    y: v.optional(layoutPosition('Y position')),
+    ...frameInsertionInput('the prompt'),
     width: v.optional(
       layoutLength(
         `Width to fit the drawing in (default: the height, else ${DEFAULT_VECTOR_SIZE})`,
@@ -83,7 +59,7 @@ export const generateVector = defineTool({
     if (!generator) return generationUnavailable('vectors')
     // Taken now, so a drawing asked for on one page lands there even if the person moves on.
     const parentId = args.parent_id ?? figma.currentPage.id
-    const refusal = parentRefusal(figma, parentId)
+    const refusal = insertionRefusal(graphOf(figma), parentId, 'generate_vector')
     if (refusal) return { error: refusal }
     const width = args.width ?? args.height ?? DEFAULT_VECTOR_SIZE
     const height = args.height ?? args.width ?? DEFAULT_VECTOR_SIZE
@@ -99,7 +75,7 @@ export const generateVector = defineTool({
       return generationFailure(error, 'drawing')
     }
     // The parent may have been removed or changed while the drawing was made.
-    const late = parentRefusal(figma, parentId)
+    const late = insertionRefusal(graphOf(figma), parentId, 'generate_vector')
     if (late) return { error: late }
     const created = await importSVGLayers(figma, svg, {
       name: args.name ?? nameFrom(args.prompt.trim()),

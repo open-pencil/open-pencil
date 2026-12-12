@@ -1,4 +1,4 @@
-import { resizedInPlace } from '../constraints'
+import { resizedInPlace } from '../constrained-axis'
 import { dimension } from '../css/values'
 import type { SceneGraph } from '../graph'
 import type { Rect } from '../primitives'

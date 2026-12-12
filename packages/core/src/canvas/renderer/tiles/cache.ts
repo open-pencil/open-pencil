@@ -26,6 +26,40 @@ export interface CachedTile {
    * is, but keeps drawing until its replacement lands rather than leave a hole.
    */
   outdated?: boolean
+  /**
+   * What the tile showed before the change it was drawn again for, held while the change is
+   * still being drawn elsewhere in the view, so the view shows the change whole or not at all.
+   */
+  previous?: { image: CKImage | null }
+  /**
+   * Whether a frame presented the tile at its own level. A full cache gives up tiles never shown
+   * first: overscan, backdrop, and pyramid around views left behind, and the steps a zoom passed,
+   * so a view returned to finds what it showed.
+   */
+  shown?: boolean
+}
+
+/**
+ * Which tiles a lookup draws from: `current` only those drawn since the last change under them;
+ * `previous` the page as it was before the changes still being drawn, a redrawn tile's held
+ * image and an outdated tile as it is; `latest` the newest image of every tile.
+ */
+export type TileView = 'current' | 'previous' | 'latest'
+
+/** The tile as `view` draws it, or null when the view has no image of it. */
+export function tileInView(tile: CachedTile, view: TileView): CachedTile | null {
+  if (view === 'current') return tile.outdated ? null : tile
+  if (view === 'previous' && tile.previous) return { ...tile, image: tile.previous.image }
+  return tile
+}
+
+/** Whether the previous view draws something else for the tile than the current one. */
+export function differsBeforeChange(tile: CachedTile): boolean {
+  return tile.outdated === true || tile.previous !== undefined
+}
+
+function imageBytes(image: CKImage | null): number {
+  return image ? image.width() * image.height() * 4 : 0
 }
 
 const DEFAULT_MAX_TILE_BYTES = 128 * 1024 * 1024
@@ -33,10 +67,11 @@ const MAXIMUM_TILE_CACHE_BYTES = 768 * 1024 * 1024
 const TILE_BYTES = TILE_DEVICE_SIZE * TILE_DEVICE_SIZE * 4
 /**
  * The budget holds this many viewports' worth of tiles: the visible level with its overscan
- * ring, the level a zoom just left, the pyramid, the backdrop ring, and the page copy, so idle
- * work never evicts what the next frame draws.
+ * ring, the level a zoom just left, the pyramid, the backdrop ring, and the page copy, which a
+ * settled view costs about three viewports for, and what the views left before it showed, so
+ * a view returned to after a few gestures elsewhere finds its tiles.
  */
-const TILE_CACHE_VIEWPORTS = 5
+const TILE_CACHE_VIEWPORTS = 12
 /** The share of a device's memory the tiles may hold, on a device that reports its memory. */
 const DEVICE_MEMORY_SHARE = 1 / 16
 
@@ -92,9 +127,20 @@ export class TileImageCache {
   /** The tiles of each page by level, so fallback lookups and the pyramid walk only what exists. */
   private readonly entriesByLevel = new Map<string, Map<number, Map<string, CachedTile>>>()
   private clock = 0
+  /** The clock when the current frame began: tiles used since belong to it. */
+  private frameStart = 0
   /** Levels whose evictions the controller counts: those its current plan still needs. */
   private watchedLevels: ReadonlySet<number> = new Set()
   private watchedEvictions = 0
+  /** The tiles holding the image they showed before a change that is still being drawn. */
+  private readonly held = new Set<string>()
+  /** Where each page changed since the view last showed every change whole. */
+  private readonly changed = new Map<string, TileWorldBounds>()
+  /**
+   * Whether a frame showed every change whole since the last change began: the next change then
+   * starts from the page with those changes, and what tiles held from before them goes.
+   */
+  private changesShown = false
 
   constructor(maxBytes = DEFAULT_MAX_TILE_BYTES) {
     this.entries = new ResourceCache({
@@ -105,6 +151,8 @@ export class TileImageCache {
         if (reason === 'evict' && this.watchedLevels.has(entry.key.level)) this.watchedEvictions++
         this.forgetLevelEntry(entry)
         entry.image?.delete()
+        entry.previous?.image?.delete()
+        if (entry.previous) this.held.delete(tileKeyString(entry.key))
       }
     })
   }
@@ -128,6 +176,42 @@ export class TileImageCache {
     const count = this.watchedEvictions
     this.watchedEvictions = 0
     return count
+  }
+
+  /** Starts a frame: the tiles it looks up from now on are its own, which `makeRoom` keeps. */
+  beginFrame(): void {
+    this.frameStart = this.clock
+  }
+
+  /** Marks the tile at `key` as presented at its own level. */
+  markShown(key: TileKey): void {
+    const entry = this.entries.peek(tileKeyString(key))
+    if (entry) entry.shown = true
+  }
+
+  /**
+   * Frees `bytes` for a tile about to be installed as `id`, least recently used first, from the
+   * tiles no frame presented, outside the watched levels and unused by the current frame. Past
+   * those, the cache's own order evicts the rest, views shown before included.
+   */
+  private makeRoom(id: string, bytes: number): void {
+    let excess = this.entries.weight + bytes - this.entries.capacity
+    if (excess <= 0) return
+    const victims: string[] = []
+    for (const [candidateId, entry] of this.entries.leastRecentFirst()) {
+      if (excess <= 0) break
+      if (
+        entry.shown ||
+        candidateId === id ||
+        entry.lastUsed > this.frameStart ||
+        this.watchedLevels.has(entry.key.level)
+      ) {
+        continue
+      }
+      victims.push(candidateId)
+      excess -= Math.max(1, entry.bytes)
+    }
+    for (const victim of victims) this.entries.delete(victim)
   }
 
   private rememberLevelEntry(id: string, entry: CachedTile): void {
@@ -191,8 +275,22 @@ export class TileImageCache {
   findFallback(
     key: TileKey,
     levels: number[],
-    content: TileWorldBounds | null = null
+    content: TileWorldBounds | null = null,
+    view: TileView = 'latest'
   ): CachedTile[] | null {
+    return this.fallbackCoverage(key, levels, content, view)?.tiles ?? null
+  }
+
+  /**
+   * `findFallback`'s tiles as `view` draws them, and whether a level covers the whole area; a
+   * partial cover leaves the page colour where its tiles are missing.
+   */
+  fallbackCoverage(
+    key: TileKey,
+    levels: number[],
+    content: TileWorldBounds | null = null,
+    view: TileView = 'latest'
+  ): { tiles: CachedTile[]; complete: boolean; beforeChange: boolean } | null {
     const bounds = tileWorldBounds(key)
     // A tile off the page keeps its own area.
     const area = content ? (intersectVisualBounds(bounds, content) ?? bounds) : bounds
@@ -205,13 +303,17 @@ export class TileImageCache {
     }
     const partial: CachedTile[][] = []
     let base: CachedTile[] | null = null
+    let beforeChange = false
     for (const level of levels) {
       const tiles: CachedTile[] = []
       let complete = true
       for (const candidate of tileKeysForWorldBounds(key.pageId, level, inset)) {
-        const tile = this.get(candidate)
-        if (tile) tiles.push(tile)
-        else complete = false
+        const cached = this.get(candidate)
+        const tile = cached && tileInView(cached, view)
+        if (tile) {
+          tiles.push(tile)
+          if (differsBeforeChange(tile)) beforeChange = true
+        } else complete = false
       }
       if (tiles.length === 0) continue
       if (complete) {
@@ -221,7 +323,11 @@ export class TileImageCache {
       if (partial.length < MAX_PARTIAL_FALLBACK_LAYERS) partial.push(tiles)
     }
     if (!base && partial.length === 0) return null
-    return [...(base ?? []), ...partial.reverse().flat()]
+    return {
+      tiles: [...(base ?? []), ...partial.reverse().flat()],
+      complete: base !== null,
+      beforeChange
+    }
   }
 
   get(key: TileKey): CachedTile | null {
@@ -236,21 +342,100 @@ export class TileImageCache {
     return this.entries.peek(tileKeyString(key)) ?? null
   }
 
+  /**
+   * Caches a rendered tile. One that replaces an outdated tile holds what that tile showed, or
+   * what it held itself, until `releaseHeld`, so the view can go on showing the page from before
+   * the change until all of it is drawn.
+   */
   install(tile: RenderedTile, contentGeneration: number): CachedTile | null {
     const id = tileKeyString(tile.key)
+    const replaced = this.entries.peek(id)
+    const previous =
+      replaced && differsBeforeChange(replaced)
+        ? (replaced.previous ?? { image: replaced.image })
+        : this.firstDrawnInChange(tile.key, replaced)
     const entry: CachedTile = {
       key: tile.key,
       image: tile.image,
       contentGeneration,
       lastUsed: ++this.clock,
-      bytes: tile.image ? tile.image.width() * tile.image.height() * 4 : 0
+      bytes: imageBytes(tile.image) + imageBytes(previous?.image ?? null)
     }
-    if (!this.entries.set(id, entry)) {
+    if (previous) entry.previous = previous
+    // A tile drawn again where a frame showed it keeps its place among the shown ones.
+    if (replaced?.shown) entry.shown = true
+    if (Math.max(1, entry.bytes) > this.entries.capacity) {
       entry.image?.delete()
       return null
     }
+    this.makeRoom(id, Math.max(1, entry.bytes) - (replaced ? Math.max(1, replaced.bytes) : 0))
+    // The replaced tile hands its held image on, so disposing of it must not delete that image.
+    if (replaced && previous) {
+      if (replaced.previous) replaced.previous = undefined
+      else replaced.image = null
+      this.held.delete(id)
+    }
+    if (!this.entries.set(id, entry)) {
+      entry.image?.delete()
+      entry.previous?.image?.delete()
+      return null
+    }
+    if (previous) this.held.add(id)
     this.rememberLevelEntry(id, entry)
     return entry
+  }
+
+  /**
+   * What a tile drawn for the first time inside a change still being drawn showed before it:
+   * nothing, so the view of the page from before the change does not show the change there.
+   */
+  private firstDrawnInChange(
+    key: TileKey,
+    replaced: CachedTile | undefined
+  ): CachedTile['previous'] {
+    const changed = this.changed.get(key.pageId)
+    if (replaced || !changed) return undefined
+    return intersectVisualBounds(tileWorldBounds(key), changed) ? { image: null } : undefined
+  }
+
+  /** Whether any tile still holds what it showed before a change. */
+  holdsPrevious(): boolean {
+    return this.held.size > 0
+  }
+
+  /**
+   * Lets go of the images held by tiles wholly inside `shown`, the world area a frame showed after
+   * every change, or of all of them without it. A tile that reaches beyond what was shown keeps
+   * its image, so a view that moves on to the rest of it still shows the change whole, until
+   * another change begins.
+   */
+  releaseHeld(shown?: TileWorldBounds): void {
+    if (shown) this.changesShown = true
+    for (const id of this.held) {
+      const entry = this.entries.peek(id)
+      if (!entry?.previous) {
+        this.held.delete(id)
+        continue
+      }
+      const bounds = tileWorldBounds(entry.key)
+      if (
+        shown &&
+        (bounds.minX < shown.minX ||
+          bounds.minY < shown.minY ||
+          bounds.maxX > shown.maxX ||
+          bounds.maxY > shown.maxY)
+      ) {
+        continue
+      }
+      entry.previous.image?.delete()
+      entry.previous = undefined
+      entry.bytes = imageBytes(entry.image)
+      // Set again, the same entry is weighed anew without being disposed of.
+      this.entries.set(id, entry)
+      this.held.delete(id)
+    }
+    // Every change is shown whole: tiles drawn from now on show no change in progress.
+    if (this.held.size === 0) this.changed.clear()
   }
 
   markStale(contentGeneration: number): void {
@@ -267,6 +452,23 @@ export class TileImageCache {
    * changes, such as a spec whose text starts or stops being edited.
    */
   invalidateBounds(pageId: string, bounds: TileWorldBounds, contentGeneration: number): number {
+    if (this.changesShown) {
+      this.changesShown = false
+      this.releaseHeld()
+      this.changed.clear()
+    }
+    const changed = this.changed.get(pageId)
+    this.changed.set(
+      pageId,
+      changed
+        ? {
+            minX: Math.min(changed.minX, bounds.minX),
+            minY: Math.min(changed.minY, bounds.minY),
+            maxX: Math.max(changed.maxX, bounds.maxX),
+            maxY: Math.max(changed.maxY, bounds.maxY)
+          }
+        : bounds
+    )
     let invalidated = 0
     for (const entry of this.entries.values()) {
       if (entry.key.pageId !== pageId) continue
@@ -297,6 +499,8 @@ export class TileImageCache {
   }
 
   clear(): void {
+    this.changesShown = false
+    this.changed.clear()
     this.entries.clear()
   }
 

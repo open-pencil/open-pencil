@@ -1,0 +1,1 @@
+- MiniMax models on a direct connection keep their reasoning through tool calls instead of losing it on each follow-up request.

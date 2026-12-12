@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { PendingRoomStatus } from '@open-pencil/collab'
+
+import preview from '#storybook/preview'
 
 import RoomScreen from './RoomScreen.vue'
 
@@ -17,7 +18,7 @@ type Args = {
   onRename: (name: string) => void
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Collaboration/Room Screen',
   component: RoomScreen,
   tags: ['autodocs'],
@@ -37,41 +38,38 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="relative h-120 bg-canvas"><RoomScreen v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Connecting: Story = {
+export const Connecting = meta.story({
   args: { status: 'connecting' }
-}
+})
 
-export const LookingForPeople: Story = {
+export const LookingForPeople = meta.story({
   args: { status: 'looking' }
-}
+})
 
-export const ReceivingTheFile: Story = {
+export const ReceivingTheFile = meta.story({
   args: { status: 'receiving', sender: 'Ana' }
-}
+})
 
-export const Unreachable: Story = {
+export const Unreachable = meta.story({
   args: { status: 'unreachable' }
-}
+})
 
-export const WaitingWithOthers: Story = {
+export const WaitingWithOthers = meta.story({
   args: { othersWaiting: ['Ben', 'Teal Fox'] }
-}
+})
 
-export const Waiting: Story = {}
+export const Waiting = meta.story()
 
-export const WaitingInDesktopBrowser: Story = {
+export const WaitingInDesktopBrowser = meta.story({
   args: {
     desktopLink: 'openpencil://join?room=abcdefghijklmnopqrstuvwxyz012345',
     downloadURL: 'https://github.com/open-pencil/open-pencil/releases/latest'
   }
-}
+})
 
-export const Actions: Story = {
+export const Actions = meta.story({
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Copy link' }))
@@ -80,9 +78,9 @@ export const Actions: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Leave' }))
     await expect(args.onLeave).toHaveBeenCalledOnce()
   }
-}
+})
 
-export const Rename: Story = {
+export const Rename = meta.story({
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Change' }))
@@ -92,4 +90,4 @@ export const Rename: Story = {
     await userEvent.type(input, 'Dana{Enter}')
     await expect(args.onRename).toHaveBeenCalledWith('Dana')
   }
-}
+})

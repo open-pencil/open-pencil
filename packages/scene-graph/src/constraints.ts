@@ -1,3 +1,4 @@
+import { resizedInPlace } from './constrained-axis'
 import type { SceneGraph } from './graph'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect } from './primitives'
@@ -59,23 +60,6 @@ export function sharedConstraint(
   const first = layers.at(0)?.[key]
   if (first === undefined) return null
   return layers.every((layer) => layer[key] === first) ? first : null
-}
-
-/** Where a layer sits along one axis, and its size there. */
-export interface AxisPlacement {
-  position: number
-  size: number
-}
-
-/** The axis at `size`, keeping the edge or centre its constraint pins where it was placed. */
-export function resizedInPlace(
-  placed: AxisPlacement,
-  size: number,
-  constraint: ConstraintType
-): AxisPlacement {
-  if (constraint === 'MAX') return { position: placed.position + placed.size - size, size }
-  if (constraint === 'CENTER') return { position: placed.position + (placed.size - size) / 2, size }
-  return { position: placed.position, size }
 }
 
 /** Keep a placed box's constrained edges or center when its content determines its size. */

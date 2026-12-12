@@ -35,7 +35,7 @@ import { motionOverrides } from '../overrides/motion'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
 import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownReader } from '../services'
+import type { DesignJSXServices, MarkdownReader, NestedRender } from '../services'
 import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
@@ -379,6 +379,8 @@ export interface RenderContext {
   properties: string[]
   /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
   markdown?: MarkdownReader
+  /** Renders into the graph within this render, as a `<Spec>`'s instance blocks do. */
+  nested: NestedRender
 }
 
 /**
@@ -415,7 +417,10 @@ export async function renderNode<Artwork>(
   return node
 }
 
-/** `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service. */
+/**
+ * `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service, its
+ * instance blocks within this render.
+ */
 async function renderSpecElement<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -424,12 +429,13 @@ async function renderSpecElement<Artwork>(
   context?: RenderContext
 ): Promise<SceneNode> {
   if (!services.spec) throw new Error('<Spec> needs an engine that draws Markdown')
+  if (!context) throw new Error('<Spec> renders only within a render')
   const element = elementOwnLayer(SPEC_ELEMENT)
   if (!element) throw new Error('<Spec> is not defined')
   const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
   const { markdown } = readElementProps(specPropsSchema, tree.props)
   try {
-    await services.spec(graph, spec.id, markdown ?? '')
+    await services.spec(graph, spec.id, markdown ?? '', context.nested)
   } catch (error) {
     // A failed render leaves no layers behind, as one whose binding fails.
     graph.deleteNode(spec.id)

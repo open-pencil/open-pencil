@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { FollowTarget } from '@/app/presence/types'
 import { colors, room } from '@/components/presence/examples/room'
 import type { PresencePersonRow } from '@/components/presence/rows'
+
+import preview from '#storybook/preview'
 
 import PresenceAvatars from './PresenceAvatars.vue'
 
@@ -21,37 +22,36 @@ type Args = {
   canLeave: boolean
 }
 
-const meta = {
-  title: 'App/Collaboration/Presence Avatars',
-  component: PresenceAvatars,
-  tags: ['autodocs'],
-  args: {
-    rows: room,
-    following: null,
-    connected: true,
-    canLeave: true,
-    onFollow: fn(),
-    onRename: fn(),
-    onLeave: fn()
-  },
-  render: (args) => ({
-    components: { PresenceAvatars },
-    setup: () => ({ args }),
-    template:
-      '<div class="flex justify-end bg-panel p-3 pb-48"><PresenceAvatars v-bind="args" /></div>'
+const meta = preview
+  .type<{ args: Args & { onFollow: () => void; onRename: () => void; onLeave: () => void } }>()
+  .meta({
+    title: 'App/Collaboration/Presence Avatars',
+    component: PresenceAvatars,
+    tags: ['autodocs'],
+    args: {
+      rows: room,
+      following: null,
+      connected: true,
+      canLeave: true,
+      onFollow: fn(),
+      onRename: fn(),
+      onLeave: fn()
+    },
+    render: (args) => ({
+      components: { PresenceAvatars },
+      setup: () => ({ args }),
+      template:
+        '<div class="flex justify-end bg-panel p-3 pb-48"><PresenceAvatars v-bind="args" /></div>'
+    })
   })
-} satisfies Meta<Args & { onFollow: () => void; onRename: () => void; onLeave: () => void }>
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Room = meta.story()
 
-export const Room: Story = {}
-
-export const FollowingSomeone: Story = {
+export const FollowingSomeone = meta.story({
   args: { following: { kind: 'person', clientId: 2 } }
-}
+})
 
-export const YourMenu: Story = {
+export const YourMenu = meta.story({
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Dana (you)' }))
@@ -59,18 +59,18 @@ export const YourMenu: Story = {
     await userEvent.click(await menu.findByRole('button', { name: 'Leave room' }))
     await expect(args.onLeave).toHaveBeenCalledOnce()
   }
-}
+})
 
-export const ManyPeople: Story = {
+export const ManyPeople = meta.story({
   args: { rows: crowd }
-}
+})
 
-export const Alone: Story = {
+export const Alone = meta.story({
   args: { rows: room.slice(0, 1), connected: false, canLeave: false }
-}
+})
 
 /** You and Ana are in the voice call: Ana is speaking and you are muted. */
-export const InVoiceCall: Story = {
+export const InVoiceCall = meta.story({
   args: {
     rows: room.map((row, index) => {
       if (index === 0) return { ...row, voice: { muted: true, speaking: false } }
@@ -78,4 +78,4 @@ export const InVoiceCall: Story = {
       return row
     })
   }
-}
+})

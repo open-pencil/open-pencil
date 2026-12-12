@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { readWebPage } from '@open-pencil/scene-graph/web-page'
+
 import { readHTMLDocument } from '#core/io/formats/html/import'
 
 const PAGE = `<style>
@@ -22,6 +24,28 @@ describe('a web page in its window', () => {
     // The drawer is kept, past the window's right edge, where the frame clips it as a browser does.
     const drawer = graph.getChildren(window?.id ?? '').find((layer) => layer.name === 'drawer')
     expect(drawer && graph.getAbsolutePosition(drawer.id).x).toBeGreaterThanOrEqual(1440)
+  })
+
+  test('keeps the address a page was read from, with its window', async () => {
+    const { graph } = await readHTMLDocument('<main>Pricing</main>', {
+      pageName: 'Pricing',
+      framed: true,
+      baseURL: 'https://example.com/pricing',
+      viewport: { width: 390, height: 844 }
+    })
+    const [window] = graph.getChildren(graph.getPages()[0].id)
+
+    expect(window && readWebPage(window)).toEqual({
+      url: 'https://example.com/pricing',
+      viewport: { width: 390, height: 844 }
+    })
+  })
+
+  test('marks no address on a page read from disk', async () => {
+    const { graph } = await readHTMLDocument(PAGE, { pageName: 'Shop', framed: true })
+    const [window] = graph.getChildren(graph.getPages()[0].id)
+
+    expect(window && readWebPage(window)).toBeNull()
   })
 
   test('reaches down to content that overflows a short box', async () => {
