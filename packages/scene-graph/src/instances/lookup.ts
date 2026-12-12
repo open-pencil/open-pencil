@@ -37,6 +37,6 @@ export function resolveCopyPath(
 ): SceneNode | undefined {
   if (sourceIds.length === 0) return instance
   const { owner, prefix } = instanceScope(instance)
-  const path = sourceIds.flatMap((id) => layerSegments({ id }))
+  const path = sourceIds.flatMap((id) => layerSegments(graph, { id }))
   return graph.getNode(instanceLayerId(owner, [...prefix, ...path]))
 }
