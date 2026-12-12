@@ -98,8 +98,8 @@ export function formatColor(color: Color, opacity = 1, colors = SRGB_COLORS): st
 
 /**
  * A solid paint's SVG color. The canvas paints `opacity` and drops color alpha: `setAlphaf`
- * replaces it, and `.pen` stores a hex alpha in both fields. Display P3 carries that painted
- * alpha in the color. sRGB hex cannot, so `paintFillOpacity` emits it beside the color.
+ * replaces it. Display P3 carries that painted alpha in the color. sRGB hex cannot, so
+ * `paintFillOpacity` emits it beside the color.
  */
 export function formatSolidColor(color: Color, opacity: number, colors: SVGColorProfiles): string {
   if (colors.to === 'display-p3') {

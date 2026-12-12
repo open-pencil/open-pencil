@@ -21,6 +21,7 @@ import {
   type MeshPoint,
   type MeshSide
 } from '@open-pencil/scene-graph/mesh'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import { OPEN_PENCIL_PLUGIN_DATA, pluginDataEntry } from '@open-pencil/scene-graph/plugin-data'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -183,8 +184,7 @@ function convertPaint(
     if (node) bindIfVar(node, `${field}/${index}/color`, raw, ctx)
     return {
       type: 'SOLID',
-      color,
-      opacity: color.a,
+      ...solidPaintColor(color),
       visible: typeof paint === 'string' || resolveBoolean(paint.enabled, ctx),
       blendMode: typeof paint === 'string' ? undefined : mapBlendMode(paint.blendMode)
     }

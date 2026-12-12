@@ -45,7 +45,7 @@ describe('solid paint opacity exported to SVG', () => {
         fills: [solid(0, 0, 0, 0.5, 0.5)]
       }).id
     ]
-    // `.pen` stores one hex alpha in both fields. The product would export 0.25.
+    // A color alpha beside the opacity, which the canvas replaces. The product would export 0.25.
     expect(rects(svgOf(build))).toEqual([
       '<rect width="40" height="40" fill="#000000" fill-opacity="0.5"/>'
     ])
@@ -222,8 +222,8 @@ describe('solid paint opacity exported to SVG', () => {
     )
     const node = expectDefined(graph.getNode('mark'), 'imported rectangle')
     const alpha = 128 / 255
-    expect(node.fills[0]).toMatchObject({ opacity: alpha, color: { a: alpha } })
-    expect(node.strokes[0]).toMatchObject({ opacity: alpha, color: { a: alpha } })
+    expect(node.fills[0]).toMatchObject({ opacity: alpha, color: { a: 1 } })
+    expect(node.strokes[0]).toMatchObject({ opacity: alpha, color: { a: 1 } })
 
     const pageId = graph.getPages()[0].id
     const svg = expectDefined(
