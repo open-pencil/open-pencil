@@ -1,0 +1,1 @@
+- PNG and PDF exports, presentations, prototype previews, and page thumbnails omit frame layout grids, which stay visible on the canvas being edited.
