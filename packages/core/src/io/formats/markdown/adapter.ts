@@ -2,12 +2,7 @@ import { basename } from 'pathe'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
-import { readTokenSources, writeDesignMarkdown } from '#core/io/formats/design-md'
-import {
-  defaultTokenImportOptions,
-  importTokensIntoGraph,
-  planTokenImport
-} from '#core/io/formats/design-tokens'
+import { writeDesignMarkdown } from '#core/io/formats/design-md'
 import { renderNodePNG } from '#core/io/formats/raster/adapter'
 import { singleExportNode } from '#core/io/targets'
 import type {
@@ -21,7 +16,10 @@ import { readSpecMarkdown } from '#core/specs'
 import { exportSpecBundle } from '#core/specs/bundle'
 
 /** A Markdown file as a document: a spec on a page of its own, both named after the file. */
-async function readMarkdownSpec(input: ReadDocumentInput): Promise<SceneGraph> {
+async function readMarkdownSpec(
+  input: ReadDocumentInput,
+  { designSystem = false } = {}
+): Promise<SceneGraph> {
   const graph = new SceneGraph()
   const page = graph.getPages().at(0)
   if (!page) throw new Error('A new document has no page')
@@ -29,7 +27,9 @@ async function readMarkdownSpec(input: ReadDocumentInput): Promise<SceneGraph> {
   const title = input.name ? basename(input.name).replace(/\.(md|markdown)$/i, '') : undefined
   if (title) graph.updateNode(page.id, { name: title })
   // Drawn, its fonts prepared, and laid out, as a script's spec is.
-  const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data))
+  const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data), {
+    designSystem
+  })
   if (title) graph.updateNode(spec.id, { name: title })
   return graph
 }
@@ -76,8 +76,9 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
 
 /**
  * DESIGN.md: a design system as Markdown whose front matter holds its tokens, named by its file
- * name, as README.md is. It opens as Markdown does, as a spec, with its tokens imported as
- * variables and text styles; a spec exports with the document's tokens in its front matter.
+ * name, as README.md is. It opens as Markdown does, as a spec whose front matter keeps its tokens
+ * and the document's variables and text styles in step; a spec exports with the document's tokens
+ * in its front matter.
  */
 export const designMarkdownFormat: IOFormatAdapter<'design-md'> = {
   id: 'design-md',
@@ -95,14 +96,8 @@ export const designMarkdownFormat: IOFormatAdapter<'design-md'> = {
   matchesFile: (fileName) => basename(fileName).toLowerCase() === 'design.md',
   exportsNode: (node) => node.type === 'SPEC',
   async readDocument(input) {
-    const graph = await readMarkdownSpec(input)
-    const text = new TextDecoder().decode(input.data)
-    const bundle = await readTokenSources([{ path: input.name ?? 'DESIGN.md', text }])
-    const page = graph.getPages().at(0)
-    if (page) {
-      const options = defaultTokenImportOptions(graph, bundle)
-      importTokensIntoGraph(graph, page.id, planTokenImport(graph, bundle, options))
-    }
+    // Its spec is a DESIGN.md, which imports the tokens its front matter holds.
+    const graph = await readMarkdownSpec(input, { designSystem: true })
     return { graph, sourceFormat: 'design-md' }
   },
   async exportContent(request): Promise<ExportResult> {

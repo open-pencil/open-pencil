@@ -13,6 +13,7 @@
   "copyAsCSS": "Alle Variablen als CSS kopieren",
   "copyAsTailwindTheme": "Alle Variablen als Tailwind-Theme kopieren",
   "copyAsDesignMarkdown": "Alle Tokens als DESIGN.md kopieren",
+  "placeDesignMarkdownSpec": "DESIGN.md-Spec platzieren",
   "deleteVariable": "Variable löschen",
   "modeActions": "Aktionen für {mode}",
   "collectionSettings": "Sammlungseinstellungen",

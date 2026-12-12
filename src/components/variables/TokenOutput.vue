@@ -31,6 +31,7 @@ const { collectionId, layout = 'side' } = defineProps<{
 const emit = defineEmits<{
   copy: [format: TokenStylesheetFormat]
   copyDesignMarkdown: []
+  placeDesignSpec: []
   export: []
 }>()
 
@@ -95,6 +96,14 @@ const stylesheet = computedAsync(async () => {
               >
                 <icon-lucide-file-text :class="menu.icon" />
                 {{ variables.copyAsDesignMarkdown }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                :class="menu.item"
+                data-test-id="variables-place-design-md"
+                @select="emit('placeDesignSpec')"
+              >
+                <icon-lucide-file-plus :class="menu.icon" />
+                {{ variables.placeDesignMarkdownSpec }}
               </DropdownMenuItem>
               <DropdownMenuSeparator :class="menu.separator" />
               <DropdownMenuItem

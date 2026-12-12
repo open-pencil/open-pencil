@@ -6,6 +6,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 import { readTokenSources, writeDesignMarkdown } from '#core/io/formats/design-md'
+import { designFrontmatter } from '#core/io/formats/design-md/write'
 import {
   defaultTokenImportOptions,
   importTokensIntoGraph,
@@ -56,7 +57,9 @@ describe('writing a DESIGN.md', () => {
           fontSize: '16px',
           fontWeight: 400,
           lineHeight: 1.2,
-          letterSpacing: '0px'
+          letterSpacing: '0px',
+          // No text style holds it, so it is kept as the file wrote it.
+          fontFeature: '"tnum"'
         }
       },
       rounded: { sm: '4px', md: '8px' },
@@ -189,6 +192,17 @@ describe('what a DESIGN.md has no place for', () => {
   })
 })
 
+describe('rewriting a DESIGN.md front matter', () => {
+  test('a field no text style holds is kept under a group named after a field', () => {
+    const body = { fontFamily: 'Inter', fontSize: '16px' }
+    const front = designFrontmatter(
+      { typography: { fontSize: { body } } },
+      { typography: { fontSize: { body: { ...body, fontFeature: '"tnum"' } } } }
+    )
+    expect(front.typography).toEqual({ fontSize: { body: { ...body, fontFeature: '"tnum"' } } })
+  })
+})
+
 describe('the DESIGN.md format', () => {
   const io = new IORegistry(BUILTIN_IO_FORMATS)
 
@@ -201,7 +215,12 @@ describe('the DESIGN.md format', () => {
     expect(graph.getLiveCollections().map((collection) => collection.name)).toEqual(['Heritage'])
     const [spec] = graph.getChildren(graph.getPages()[0].id)
     expect(spec.type).toBe('SPEC')
-    expect(await readSpecMarkdown(graph, spec)).toBe(HERITAGE)
+    expect(graph.getLiveVariables()).toHaveLength(11)
+    // The spec keeps every token in its front matter: the yaml block's moved up into it.
+    const markdown = await readSpecMarkdown(graph, spec)
+    // Drawn once its tokens are imported, the front matter is written as the document holds them.
+    expect(frontMatter(markdown).rounded).toEqual({ sm: '4px', md: '8px' })
+    expect(parseFrontmatter(markdown).content).not.toContain('```yaml')
   })
 
   test('other Markdown opens as Markdown, with no tokens read', async () => {

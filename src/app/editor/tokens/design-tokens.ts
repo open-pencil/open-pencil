@@ -1,7 +1,12 @@
 import { partition, uniq } from 'es-toolkit/array'
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 
-import { readTokenSources, writeDesignMarkdown } from '@open-pencil/core/io/formats/design-md'
+import {
+  DESIGN_SPEC_NAME,
+  designSystemMarkdown,
+  readTokenSources,
+  writeDesignMarkdown
+} from '@open-pencil/core/io/formats/design-md'
 import {
   exportDesignTokens,
   type DesignTokenBundle,
@@ -12,6 +17,7 @@ import {
 import { saveExportedFile } from '@/app/document/export/files'
 import { downloadBlob } from '@/app/document/io/browser'
 import type { EditorStore } from '@/app/editor/active-store'
+import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { copyPendingText } from '@/app/editor/clipboard/text'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
@@ -124,6 +130,23 @@ export async function copyDesignMarkdown(store: EditorStore): Promise<void> {
     'DESIGN.md'
   )
   const { issues } = await written
+  if (issues.length === 0) return
+  const names = uniq(issues.map((issue) => issue.name)).join(', ')
+  toast.warning(notificationMessages.get().designTokensLeftOut({ names }))
+}
+
+/**
+ * Places a DESIGN.md spec made from the document in view: front matter of its tokens and
+ * DESIGN.md's sections, its tokens showing their values, as one undo step, and closes the window.
+ */
+export async function placeDesignSystemSpec(store: EditorStore): Promise<void> {
+  const { markdown, issues } = await designSystemMarkdown(store.graph, DESIGN_SPEC_NAME)
+  store.state.variablesOpen = false
+  await store.placeSpecMarkdown(store.state.currentPageId, pastePoint(store), markdown, {
+    name: DESIGN_SPEC_NAME,
+    designSystem: true
+  })
+  // What its front matter leaves out, such as other modes, as Copy as DESIGN.md names it.
   if (issues.length === 0) return
   const names = uniq(issues.map((issue) => issue.name)).join(', ')
   toast.warning(notificationMessages.get().designTokensLeftOut({ names }))

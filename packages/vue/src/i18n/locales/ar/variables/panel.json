@@ -13,6 +13,7 @@
   "copyAsCSS": "نسخ جميع المتغيّرات بصيغة CSS",
   "copyAsTailwindTheme": "نسخ جميع المتغيّرات كسمة Tailwind",
   "copyAsDesignMarkdown": "نسخ كل الرموز المميزة بصيغة DESIGN.md",
+  "placeDesignMarkdownSpec": "وضع مواصفة DESIGN.md",
   "deleteVariable": "حذف المتغيّر",
   "modeActions": "إجراءات {mode}",
   "collectionSettings": "إعدادات المجموعة",

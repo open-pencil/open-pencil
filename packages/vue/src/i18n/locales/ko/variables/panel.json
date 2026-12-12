@@ -13,6 +13,7 @@
   "copyAsCSS": "모든 변수를 CSS로 복사",
   "copyAsTailwindTheme": "모든 변수를 Tailwind 테마로 복사",
   "copyAsDesignMarkdown": "모든 토큰을 DESIGN.md로 복사",
+  "placeDesignMarkdownSpec": "DESIGN.md 스펙 배치",
   "deleteVariable": "변수 삭제",
   "modeActions": "{mode} 작업",
   "collectionSettings": "컬렉션 설정",
