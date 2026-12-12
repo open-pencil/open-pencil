@@ -1,6 +1,6 @@
 import { parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
-import { omit } from 'es-toolkit/object'
+import { mergeWith, omit } from 'es-toolkit/object'
 import { isPlainObject } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
@@ -343,24 +343,29 @@ function blockYAML({ kind, node }: ParsedSpecBlock): Record<string, unknown> | n
 }
 
 /**
- * Front matter `given` with the keys of the body's token-holding `yaml` blocks it does not have,
- * as one DESIGN.md takes them: those blocks go when their tokens move into the front matter, and
- * their other keys, such as `components`, go with them, not away.
+ * `target` with the entries of `source` it has no value for, at any depth: where both hold a value
+ * that is not a group, `target`'s stays. `target` is changed in place.
+ */
+export function fillEmpty(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>
+): Record<string, unknown> {
+  return mergeWith(target, source, (kept, entry) =>
+    kept === undefined || (isPlainObject(kept) && isPlainObject(entry)) ? undefined : kept
+  )
+}
+
+/**
+ * Front matter `given` with the entries of the body's token-holding `yaml` blocks it does not
+ * have, at any depth, as one DESIGN.md takes them: those blocks go when their tokens move into the
+ * front matter, and their tokens and other keys, such as `components`, go with them, not away.
  */
 export function withBlockKeys(
   given: Record<string, unknown>,
   blocks: readonly ParsedSpecBlock[]
 ): Record<string, unknown> {
-  const merged = { ...given }
-  for (const block of blocks.filter(holdsTokens))
-    for (const [key, value] of Object.entries(blockYAML(block) ?? {}))
-      if (!Object.hasOwn(merged, key))
-        Object.defineProperty(merged, key, {
-          value,
-          enumerable: true,
-          writable: true,
-          configurable: true
-        })
+  const merged = structuredClone(given)
+  for (const block of blocks.filter(holdsTokens)) fillEmpty(merged, blockYAML(block) ?? {})
   return merged
 }
 

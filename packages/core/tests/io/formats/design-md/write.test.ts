@@ -180,6 +180,13 @@ describe('what a DESIGN.md has no place for', () => {
     expect(frontMatter(written.markdown).components).toEqual({ card: {} })
     expect(written.markdown).not.toContain('```yaml')
   })
+
+  test('a yaml block’s keys join a front matter group of the same name', async () => {
+    const markdown =
+      '---\ncomponents:\n  card: {}\n---\n\n```yaml\ncolors:\n  a: "#000000"\ncomponents:\n  chip: {}\n```\n'
+    const written = await writeDesignMarkdown(new SceneGraph(), { markdown })
+    expect(frontMatter(written.markdown).components).toEqual({ card: {}, chip: {} })
+  })
 })
 
 describe('the DESIGN.md format', () => {
