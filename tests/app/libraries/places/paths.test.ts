@@ -1,0 +1,39 @@
+import { describe, expect, test } from 'bun:test'
+
+import {
+  libraryFileReference,
+  rebaseLibraryFile,
+  resolveLibraryFile
+} from '@/app/libraries/places/paths'
+
+describe('a library file named from the document that uses it', () => {
+  test('is named from the document’s folder, and found from there again', () => {
+    const reference = libraryFileReference('/work/app/screens.fig', '/work/design/system.fig')
+    expect(reference).toBe('../design/system.fig')
+    expect(resolveLibraryFile('/work/app/screens.fig', reference)).toBe('/work/design/system.fig')
+  })
+
+  test('keeps an absolute path where no relative one exists, or the document has no folder', () => {
+    expect(libraryFileReference('C:/work/screens.fig', 'D:/design/system.fig')).toBe(
+      'D:/design/system.fig'
+    )
+    expect(libraryFileReference(null, 'C:\\design\\system.fig')).toBe('C:/design/system.fig')
+    expect(resolveLibraryFile('/elsewhere/doc.fig', 'D:/design/system.fig')).toBe(
+      'D:/design/system.fig'
+    )
+  })
+
+  test('cannot be found from a document with no folder when named relatively', () => {
+    expect(resolveLibraryFile(null, '../design/system.fig')).toBeNull()
+  })
+
+  test('still names the same file once the document is saved elsewhere', () => {
+    expect(
+      rebaseLibraryFile('../design/system.fig', '/work/app/screens.fig', '/work/screens.fig')
+    ).toBe('design/system.fig')
+    // A document saved for the first time names a file it picked before by its absolute path.
+    expect(rebaseLibraryFile('/work/design/system.fig', null, '/work/app/screens.fig')).toBe(
+      '../design/system.fig'
+    )
+  })
+})

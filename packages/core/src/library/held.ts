@@ -1,6 +1,7 @@
 import type {
   EnabledLibraryBinding,
   LibraryAssetRecord,
+  LibraryLocation,
   SceneGraph
 } from '@open-pencil/scene-graph'
 
@@ -22,12 +23,17 @@ export function libraryAssetRecords(manifest: ComponentLibraryManifest): Library
 }
 
 /**
- * Has the document use `revision` of its library: it keeps where the library is, and the
- * revision's assets, so it can tell what a newer revision changed without reading this one.
+ * Has the document use `revision` of its library: it keeps where the library is, `location` or
+ * the place it already kept, and the revision's assets, so it can tell what a newer revision
+ * changed without reading this one.
  */
-export function bindLibraryRevision(graph: SceneGraph, revision: ComponentLibraryRevision): void {
+export function bindLibraryRevision(
+  graph: SceneGraph,
+  revision: ComponentLibraryRevision,
+  location: LibraryLocation | undefined = graph.enabledLibraries.get(revision.manifest.libraryId)
+    ?.location
+): void {
   const { libraryId, revisionId } = revision.manifest
-  const location = graph.enabledLibraries.get(libraryId)?.location
   graph.enabledLibraries.set(libraryId, {
     libraryId,
     revisionId,

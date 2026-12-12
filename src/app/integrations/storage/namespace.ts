@@ -11,6 +11,13 @@ export function documentMetaKey(documentId: string): string {
   return `${STORAGE_DOCUMENTS_PREFIX}${documentId}.meta.json`
 }
 
+/** Where a bucket says which of its documents publishes a library, one small object a library. */
+export const STORAGE_LIBRARIES_PREFIX = `${STORAGE_NAMESPACE}/libraries/`
+
+export function libraryPointerKey(libraryId: string): string {
+  return `${STORAGE_LIBRARIES_PREFIX}${libraryId}.json`
+}
+
 export function documentIdFromFigKey(key: string): string | null {
   if (!key.startsWith(STORAGE_DOCUMENTS_PREFIX) || !key.endsWith('.fig')) return null
   const id = key.slice(STORAGE_DOCUMENTS_PREFIX.length, -'.fig'.length)

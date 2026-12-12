@@ -1,0 +1,109 @@
+import * as v from 'valibot'
+
+import {
+  librarySummary,
+  librarySummarySchema,
+  type ComponentLibraryRevision,
+  type LibrarySummary
+} from '@open-pencil/core/library'
+import type { LibraryLocation } from '@open-pencil/scene-graph'
+
+import type { EditorStore } from '@/app/editor/session'
+import { storageLocationOf } from '@/app/integrations/storage/location'
+import { libraryPointerKey, STORAGE_LIBRARIES_PREFIX } from '@/app/integrations/storage/namespace'
+import { readStoragePreferences } from '@/app/integrations/storage/preferences'
+import { createStorageAdapter } from '@/app/integrations/storage/runtime'
+import type { LibraryObjectStore, StorageAdapter } from '@/app/integrations/storage/types'
+import {
+  bucketLibraryDocument,
+  LibraryDocumentCatalog
+} from '@/app/libraries/catalog/library-document'
+
+const S3_PROVIDER = 's3-compatible'
+const textDecoder = new TextDecoder()
+const textEncoder = new TextEncoder()
+
+export type BucketLocation = Extract<LibraryLocation, { kind: 'bucket' }>
+
+/** A bucket's note of which of its documents publishes a library, and as what. */
+const libraryPointerSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({ documentId: v.string(), summary: librarySummarySchema })
+)
+
+/** The bucket a document is stored in, with what reads it; null outside a bucket. */
+export interface DocumentBucket {
+  endpoint: string
+  bucket: string
+  documentId: string
+  adapter: StorageAdapter
+  objects: LibraryObjectStore
+}
+
+export function documentBucket(editor: EditorStore): DocumentBucket | null {
+  const binding = editor.getStorageBinding()
+  if (binding?.providerId !== S3_PROVIDER) return null
+  const preferences = readStoragePreferences(S3_PROVIDER)
+  const field = (id: string) => (Object.hasOwn(preferences, id) ? preferences[id].trim() : '')
+  const endpoint = field('endpoint')
+  const bucket = field('bucket')
+  if (!endpoint || !bucket) return null
+  const adapter = createStorageAdapter(storageLocationOf(binding))
+  const objects = adapter.libraryObjects
+  if (!objects) return null
+  return { endpoint, bucket, documentId: binding.documentId, adapter, objects }
+}
+
+/** Whether `location` names a document in the bucket `bucket` is. */
+export function inBucket(bucket: DocumentBucket, location: BucketLocation): boolean {
+  return location.endpoint === bucket.endpoint && location.bucket === bucket.bucket
+}
+
+/** The library a document in the bucket publishes, read from that document. */
+export function bucketLibraryCatalog(
+  bucket: DocumentBucket,
+  location: BucketLocation
+): LibraryDocumentCatalog {
+  return new LibraryDocumentCatalog(bucketLibraryDocument(bucket.adapter, location.documentId))
+}
+
+/** The libraries the bucket's documents publish, as the bucket notes them. */
+export async function bucketLibraries(
+  bucket: DocumentBucket
+): Promise<Array<{ summary: LibrarySummary; location: BucketLocation }>> {
+  const objects = await bucket.objects.listObjects(STORAGE_LIBRARIES_PREFIX)
+  const pointers = await Promise.all(
+    objects.map(async ({ key }) => {
+      const bytes = await bucket.objects.getObject(key)
+      const parsed = bytes && v.safeParse(libraryPointerSchema, textDecoder.decode(bytes))
+      return parsed?.success ? [parsed.output] : []
+    })
+  )
+  return pointers.flat().map(({ documentId, summary }) => ({
+    summary,
+    location: { kind: 'bucket', endpoint: bucket.endpoint, bucket: bucket.bucket, documentId }
+  }))
+}
+
+/**
+ * Notes in the bucket that the document publishes `revision`. A library ID belongs to the first
+ * document of the bucket that published it, so another document's is refused.
+ */
+export async function noteBucketLibrary(
+  bucket: DocumentBucket,
+  revision: ComponentLibraryRevision
+): Promise<void> {
+  const key = libraryPointerKey(revision.manifest.libraryId)
+  const kept = await bucket.objects.getObject(key)
+  const parsed = kept && v.safeParse(libraryPointerSchema, textDecoder.decode(kept))
+  if (parsed?.success && parsed.output.documentId !== bucket.documentId) {
+    throw new Error(`Another document in this bucket publishes ${revision.manifest.libraryId}`)
+  }
+  const pointer = { documentId: bucket.documentId, summary: librarySummary(revision.manifest) }
+  await bucket.objects.putObject(
+    key,
+    textEncoder.encode(JSON.stringify(pointer)),
+    'application/json'
+  )
+}
