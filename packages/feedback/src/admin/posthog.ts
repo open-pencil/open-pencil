@@ -121,6 +121,16 @@ export async function queryPostHog<T extends v.GenericSchema>(
   /** Constants the query names as `{placeholder}`, which PostHog binds rather than splices in. */
   values?: Record<string, string | number>
 ): Promise<v.InferOutput<T>[]> {
+  return (await postQuery(env, services, sql, row, values)).rows
+}
+
+async function postQuery<T extends v.GenericSchema>(
+  env: FeedbackBindings,
+  services: FeedbackServices,
+  sql: string,
+  row: T,
+  values?: Record<string, string | number>
+): Promise<{ rows: v.InferOutput<T>[]; hasMore: boolean }> {
   const response = await services.fetch(
     `${env.POSTHOG_APP_HOST}/api/projects/${env.POSTHOG_PROJECT_ID}/query/`,
     {
@@ -136,10 +146,38 @@ export async function queryPostHog<T extends v.GenericSchema>(
     }
   )
   if (!response.ok) throw new Error(`PostHog answered ${response.status}`)
-  const schema = v.pipe(v.string(), v.parseJson(), v.object({ results: v.array(row) }))
+  const schema = v.pipe(
+    v.string(),
+    v.parseJson(),
+    v.object({ results: v.array(row), hasMore: v.optional(v.nullable(v.boolean())) })
+  )
   const parsed = v.safeParse(schema, await response.text())
   if (!parsed.success) throw new Error('PostHog sent an unexpected answer')
-  return parsed.output.results
+  return { rows: parsed.output.results, hasMore: parsed.output.hasMore === true }
+}
+
+/** The most rows PostHog returns for one query, which it applies when a query names more. */
+const MAX_ROWS = 50_000
+
+/**
+ * Runs one HogQL query whose every row counts, such as daily totals that read a missing row as
+ * zero. PostHog returns only 100 rows unless the query names a limit, so the query is wrapped in
+ * the largest one, and an answer PostHog still cut short fails rather than reading as zeros.
+ */
+async function queryAllPostHog<T extends v.GenericSchema>(
+  env: FeedbackBindings,
+  services: FeedbackServices,
+  sql: string,
+  row: T
+): Promise<v.InferOutput<T>[]> {
+  const { rows, hasMore } = await postQuery(
+    env,
+    services,
+    `SELECT * FROM (${sql}) LIMIT ${MAX_ROWS}`,
+    row
+  )
+  if (hasMore) throw new Error('PostHog cut the answer short')
+  return rows
 }
 
 /**
@@ -154,11 +192,11 @@ export async function fetchUsage(
   /** The last finished UTC day, the day before today. */
   lastFinished: CalendarDate
 ): Promise<MetricsUsage> {
-  const usage = await queryPostHog(env, services, usageQuery(range), usageRowSchema)
+  const usage = await queryAllPostHog(env, services, usageQuery(range), usageRowSchema)
   const cohortEnd = minDate(parseDate(range.end), lastFinished)
   const retention =
     cohortEnd.compare(parseDate(range.start)) >= 0
-      ? await queryPostHog(
+      ? await queryAllPostHog(
           env,
           services,
           retentionQuery(

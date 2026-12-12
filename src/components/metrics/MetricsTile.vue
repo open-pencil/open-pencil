@@ -3,6 +3,8 @@ import { tv } from 'tailwind-variants'
 import { Sparkline } from 'vccs'
 import { computed, ref } from 'vue'
 
+import { minOf } from '@open-pencil/std/arrays'
+
 import { formatChange, formatCount, formatDay } from '@/app/metrics/format'
 import { metricsTileTheme } from '@/theme/metrics/dashboard'
 
@@ -30,6 +32,10 @@ const hovered = computed(() =>
   activeIndex.value === null ? undefined : trend?.at(activeIndex.value)
 )
 const hasTrend = computed(() => trend?.some((day) => day.value !== null) ?? false)
+// Bars start at zero, or lower when a day lost some, as stars can.
+const lowest = computed(() =>
+  minOf([0, ...(trend ?? []).flatMap((day) => (day.value === null ? [] : [day.value]))])
+)
 const direction = computed(() => {
   if (!change) return 'flat'
   return change > 0 ? 'up' : 'down'
@@ -61,7 +67,7 @@ const direction = computed(() => {
       name-key="day"
       type="bar"
       :height="32"
-      :min="0"
+      :min="lowest"
       :is-animation-active="false"
       :value-formatter="formatCount"
       :title="`${label}, ${trend.length} days`"

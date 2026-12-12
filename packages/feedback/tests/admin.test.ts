@@ -585,7 +585,15 @@ describe('metrics snapshot API', () => {
     expect(retention).toContain("f.first_day <= toDate('2026-10-16')")
     expect(retention).toContain("toDate(e.timestamp) <= toDate('2026-10-19')")
     // Any usage counts as coming back, not only a launch.
-    expect(retention).toContain("e.event IN ('app_opened', 'document_opened'")
+    for (const event of ['app_opened', 'document_opened', 'ai_reply_finished'])
+      expect(retention).toMatch(new RegExp(`e\\.event IN \\([^)]*'${event}'`))
+    // PostHog returns 100 rows unless the query names more, and every row counts.
+    expect(retention).toContain('LIMIT 50000')
+  })
+
+  test('an answer PostHog cut short leaves usage empty rather than counting zeros', async () => {
+    service.respond(POSTHOG_QUERY, () => Response.json({ results: [], hasMore: true }))
+    expect((await snapshot()).usage).toBeNull()
   })
 
   test('a range of only today asks for no retention, as no first day has finished', async () => {
