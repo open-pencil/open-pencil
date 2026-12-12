@@ -12,6 +12,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 import { commentThreadsSchema } from '@open-pencil/scene-graph/comments'
+import { enabledLibraryBindingSchema } from '@open-pencil/scene-graph/libraries'
 import {
   isPluginDataEntry,
   OPEN_PENCIL_PLUGIN_DATA,
@@ -38,11 +39,6 @@ const entryRecordSchema = v.object({
   pluginId: v.string(),
   key: v.string(),
   values: v.array(v.string())
-})
-const bindingSchema = v.object({
-  libraryId: v.string(),
-  revisionId: v.string(),
-  enabled: v.boolean()
 })
 const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKind[])
 
@@ -152,7 +148,7 @@ const readEntry = (value: unknown) => {
   return parsed.success ? parsed.output : undefined
 }
 const readBinding = (value: unknown) => {
-  const parsed = v.safeParse(bindingSchema, value)
+  const parsed = v.safeParse(enabledLibraryBindingSchema, value)
   return parsed.success ? parsed.output : undefined
 }
 const readThreadRecord = (value: unknown) => {

@@ -1,8 +1,10 @@
 import { markRaw, shallowRef } from 'vue'
 
 import {
+  bindLibraryRevision,
   materializeLibraryAsset,
   ensureLibraryAssetKeys,
+  heldLibraryVersion,
   isLibraryComponentAsset,
   libraryUpdateImpact,
   publishableLibraryAssets,
@@ -252,14 +254,16 @@ export class LibraryService implements ComponentCatalog {
     const revisions: EnabledLibraryRevision[] = []
     for (const binding of editor.graph.enabledLibraries.values()) {
       if (!binding.enabled) continue
-      const revision = await this.#getRevision(binding.libraryId, binding.revisionId)
+      const revision = await this.#revisions.readInUse(this.#catalog, binding, summaries)
+      // The document still draws from the copies it holds of a library it can't read.
+      if (!revision) continue
       revisions.push({ libraryId: binding.libraryId, revision })
       appendAll(
         assets,
         revision.manifest.assets.filter(isLibraryComponentAsset).map((asset) => ({
           libraryId: binding.libraryId,
           libraryName: revision.manifest.name,
-          revisionId: binding.revisionId,
+          revisionId: revision.manifest.revisionId,
           asset,
           enabled: true,
           priority: readLibraryPriority(binding.libraryId)
@@ -303,7 +307,10 @@ export class LibraryService implements ComponentCatalog {
       if (!binding.enabled) continue
       const latestId = summariesById.get(binding.libraryId)?.latestRevisionId
       if (!latestId || latestId === binding.revisionId) continue
-      const current = await this.#getRevision(binding.libraryId, binding.revisionId)
+      // The version in use is read back only for a document that keeps none of its assets.
+      const current =
+        heldLibraryVersion(editor.graph, binding) ??
+        (await this.#getRevision(binding.libraryId, binding.revisionId))
       const latest = await this.#getRevision(binding.libraryId, latestId)
       const summary = summarizeLibraryUpdate(current, latest)
       if (summary) {
@@ -546,13 +553,7 @@ export class LibraryService implements ComponentCatalog {
 
   async enable(editor: EditorStore, libraryId: string, revisionId?: string): Promise<void> {
     const revision = await this.#getRevision(libraryId, revisionId)
-    editor.updateEnabledLibraries((bindings) =>
-      bindings.set(libraryId, {
-        libraryId,
-        revisionId: revision.manifest.revisionId,
-        enabled: true
-      })
-    )
+    editor.updateEnabledLibraries(() => bindLibraryRevision(editor.graph, revision))
     await this.refresh(editor)
   }
 

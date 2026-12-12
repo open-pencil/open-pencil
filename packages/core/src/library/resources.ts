@@ -145,10 +145,12 @@ function importStyle(
       node.librarySource?.identity.libraryId === libraryId &&
       node.librarySource.identity.assetKey === assetKey
   )
+  const contentHash = revision.manifest.assets.find((asset) => asset.key === assetKey)?.contentHash
   const librarySource = {
     identity: { libraryId, assetKey, revisionId },
     sourceNodeId: style.id,
-    readOnly: true
+    readOnly: true,
+    ...(contentHash === undefined ? {} : { contentHash })
   }
   if (existing) {
     const { source: _source, ...fields } = cloneNodeProps(style, null)

@@ -65,6 +65,7 @@ export default defineConfig(
       snap: './src/snap.ts',
       'source-metadata': './src/source-metadata.ts',
       'specs/index': './src/specs/index.ts',
+      'libraries/index': './src/libraries/index.ts',
       'statuses/index': './src/statuses/index.ts',
       strokes: './src/strokes.ts',
       'text/index': './src/text/index.ts',
