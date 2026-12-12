@@ -34,7 +34,8 @@ function drawn(graph: SceneGraph) {
       }),
       'pixels'
     )
-    return (x: number, y: number) => [...pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4)]
+    return (x: number, y: number) =>
+      Array.from(pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4))
   } finally {
     image.delete()
   }
