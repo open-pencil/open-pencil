@@ -60,14 +60,15 @@ function setPreview(preview: ShallowRef<TabPreview>, next: TabPreview): void {
 }
 
 /**
- * Whether the document has nothing for its cover to frame. A cover page still in the file, not
- * loaded yet, may hold artwork, so it is not taken for empty.
+ * What the document's cover shows: `pending` while its page is still in the file, not loaded, so
+ * nothing here can draw it; `empty` with nothing on it to frame; otherwise `shown`.
  */
-function coverIsEmpty(store: PreviewDocument): boolean {
+function coverState(store: PreviewDocument): 'pending' | 'empty' | 'shown' {
   const subject = documentThumbnailSubject(store.graph)
-  if (!subject) return true
-  if (store.isPagePending(subject.pageId)) return false
-  return !thumbnailFrame(store.graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
+  if (!subject) return 'empty'
+  if (store.isPagePending(subject.pageId)) return 'pending'
+  const frame = thumbnailFrame(store.graph, subject.pageId, 1, 1, 'contain', subject.nodeIds)
+  return frame ? 'shown' : 'empty'
 }
 
 /** The picture a tab's preview shows, or null before one is drawn or read. */
@@ -85,8 +86,11 @@ export function refreshTabPreview(store: PreviewDocument): void {
   const preview = previewOf(store)
   const version = store.state.canvasVersion
   if (!preview || preview.value.version === version) return
+  const state = coverState(store)
+  // A cover page not loaded yet keeps whatever the preview has, such as the file's own cover.
+  if (state === 'pending') return
   // A document with nothing left to show has no cover, which needs no drawing to know.
-  if (coverIsEmpty(store)) {
+  if (state === 'empty') {
     setPreview(preview, { url: null, version })
     return
   }
