@@ -1,11 +1,12 @@
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{
-    NodeChange, NodeType, StackAlign, StackCounterAlign, StackMode, StackPositioning, StackSize,
+    NodeChange, StackAlign, StackCounterAlign, StackMode, StackPositioning, StackSize,
     TextAutoResize,
 };
 
 use super::context::Context;
 use super::fields::{Field, Target};
+use super::layers::is_text;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Axis {
@@ -19,10 +20,6 @@ fn auto_layout_axis(record: &NodeChange) -> Option<Axis> {
         StackMode::Vertical => Some(Axis::Vertical),
         _ => None,
     }
-}
-
-fn is_text(record: &NodeChange) -> bool {
-    matches!(record.r#type(), Some(NodeType::Text | NodeType::TextPath))
 }
 
 fn sizes_to_content(record: &NodeChange) -> bool {
