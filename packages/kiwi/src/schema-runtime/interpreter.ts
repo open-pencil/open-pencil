@@ -418,19 +418,27 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
   }
 
   /**
-   * A message writes only the fields it holds, in the schema's order. A message type such as
-   * `NodeChange` has hundreds of fields and a layer sets a few of them, so asking the message for
-   * every field, most of them absent, costs more than the writing.
+   * The fields a message may hold, in the schema's order. A message type such as `NodeChange` has
+   * hundreds of fields and a layer sets a few of them, so asking a message for every field, most
+   * of them absent, costs more than the writing; a plain object names its own, non-enumerable
+   * ones included. Any other object may inherit fields, so it is asked for each.
    */
-  const encodeMessage = (target: CompiledDefinition, message: RuntimeMessage, bb: ByteBuffer) => {
+  const fieldsIn = (
+    target: CompiledDefinition,
+    message: RuntimeMessage
+  ): readonly CompiledField[] => {
+    const prototype: unknown = Object.getPrototypeOf(message)
+    if (prototype !== Object.prototype && prototype !== null) return target.fields
     const present: number[] = []
-    for (const name of Object.keys(message)) {
+    for (const name of Object.getOwnPropertyNames(message)) {
       const position = target.positions.get(name)
       if (position !== undefined) present.push(position)
     }
-    present.sort((a, b) => a - b)
-    for (const position of present) {
-      const field = target.fields[position]
+    return present.sort((a, b) => a - b).map((position) => target.fields[position])
+  }
+
+  const encodeMessage = (target: CompiledDefinition, message: RuntimeMessage, bb: ByteBuffer) => {
+    for (const field of fieldsIn(target, message)) {
       if (field.isDeprecated) continue
       const value = message[field.name]
       if (value == null) continue
