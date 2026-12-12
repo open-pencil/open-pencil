@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { createOffscreenRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import { renderNodesToPixels } from '@open-pencil/core/io/formats/raster'
 import { createSVGNodes } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -10,35 +10,22 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { readHTMLDocument } from '#core/io/formats/html/import'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
+const renderer = expectDefined(await createOffscreenRenderer(ck), 'renderer')
 
 afterAll(() => renderer.destroy())
 
 const encode = (svg: string) => new TextEncoder().encode(svg)
 
-/** The page's first layer as drawn at 1x: a pixel reader by its RGBA, in layer coordinates. */
+/** The page's first layer as drawn at 1x: a reader of its RGBA by pixel, in layer coordinates. */
 function drawn(graph: SceneGraph) {
   const page = graph.getPages()[0].id
   const [layer] = graph.getChildren(page)
-  const png = renderNodesToImage(ck, renderer, graph, page, [layer.id], { scale: 1, format: 'PNG' })
-  const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png, 'png')), 'image')
-  try {
-    const width = image.width()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width,
-        height: image.height(),
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return (x: number, y: number) =>
-      Array.from(pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4))
-  } finally {
-    image.delete()
-  }
+  const { width, data } = expectDefined(
+    renderNodesToPixels(ck, renderer, graph, page, [layer.id], { scale: 1, colorSpace: 'srgb' }),
+    'pixels'
+  )
+  return (x: number, y: number) =>
+    Array.from(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4))
 }
 
 const RED = [255, 0, 0, 255]
@@ -69,8 +56,10 @@ describe('imported pictures as drawn', () => {
     )
     const pixel = drawn(graph)
 
-    // The 20 by 10 picture covers its 10px square, centred; what it crops past x 10 stays hidden.
+    // The 20 by 10 picture covers its 10px square, top to bottom, which fitting it would not;
+    // what it crops past x 10 stays hidden.
     expect(pixel(5, 5)).toEqual(RED)
+    expect(pixel(5, 1)).toEqual(RED)
     expect(pixel(12, 5)[3]).toBe(0)
   })
 
@@ -79,18 +68,18 @@ describe('imported pictures as drawn', () => {
     createSVGNodes(
       graph,
       graph.getPages()[0].id,
-      `<svg width="60" height="20" xmlns="http://www.w3.org/2000/svg">
-        <clipPath id="c"><rect x="0" width="25" height="20"/></clipPath>
-        <svg x="10" width="30" height="20" clip-path="url(#c)"><rect width="50" height="20" fill="#f00"/></svg>
+      `<svg width="60" height="40" xmlns="http://www.w3.org/2000/svg">
+        <clipPath id="c"><rect width="60" height="20"/></clipPath>
+        <svg x="10" width="30" height="40" clip-path="url(#c)"><rect width="50" height="40" fill="#f00"/></svg>
       </svg>`,
       { transparentFrame: true }
     )
     const pixel = drawn(graph)
 
-    // The rectangle runs from x 10 to 60; the viewport keeps 10 to 40, the clip path 0 to 25.
-    expect(pixel(15, 10)).toEqual(RED)
-    expect(pixel(5, 10)[3]).toBe(0)
-    expect(pixel(30, 10)[3]).toBe(0)
-    expect(pixel(45, 10)[3]).toBe(0)
+    // The rectangle covers x 10 to 60 and all 40px down; the clip path keeps the top 20px, the
+    // viewport x 10 to 40.
+    expect(pixel(20, 10)).toEqual(RED)
+    expect(pixel(20, 30)[3]).toBe(0)
+    expect(pixel(50, 10)[3]).toBe(0)
   })
 })
