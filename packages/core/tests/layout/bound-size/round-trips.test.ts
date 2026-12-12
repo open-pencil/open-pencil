@@ -61,21 +61,23 @@ describe('mode switches there and back through a layer a variable resizes', () =
     })
   }
 
-  const oneSideLockedCases: [string, Partial<SceneNode>, 'width' | 'height'][] = [
+  const oneSideLockedCases: [string, Partial<SceneNode>, 'width' | 'height', number[]][] = [
     [
       'height bound and pinned to the bottom, width stretched',
       { x: 5, width: 85, horizontalConstraint: 'STRETCH', verticalConstraint: 'MAX' },
-      'height'
+      'height',
+      [5, -20, 51, 12, 0, 0]
     ],
     [
       'width bound and pinned to the right, height stretched',
       { y: 5, height: 85, horizontalConstraint: 'MAX', verticalConstraint: 'STRETCH' },
-      'width'
+      'width',
+      [0, 5, 12, 51, 0, 0]
     ]
   ]
 
-  for (const [name, constraints, boundSide] of oneSideLockedCases) {
-    test(`places a layer with a locked ratio as its unlocked twin when ${name}`, () => {
+  for (const [name, constraints, boundSide, lockedSmall] of oneSideLockedCases) {
+    test(`sizes the free side of a layer with a locked ratio from the ratio when ${name}`, () => {
       const { graph, tokens, box, setMode } = sizedFrame([100, 60], [100, 40])
       const side = graph.createVariable('Side', 'FLOAT', tokens.id, 20)
       side.valuesByMode.small = 12
@@ -85,7 +87,8 @@ describe('mode switches there and back through a layer a variable resizes', () =
 
       const steps = placedOverSwitches(tokens, setMode, [locked, free])
 
-      expect(steps.map(([lockedBox]) => lockedBox)).toEqual(steps.map(([, freeBox]) => freeBox))
+      expect(steps[0][0]).toEqual(lockedSmall)
+      expect(steps[1][0]).toEqual(steps[1][1])
       expect(steps.slice(2)).toEqual([...steps.slice(0, 2), ...steps.slice(0, 2)])
     })
   }

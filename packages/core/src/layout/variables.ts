@@ -195,8 +195,8 @@ function layersAsBeforeBindings(
 /**
  * The graph as placement sees it: a side a binding sets does not stretch, so a layer stretched on
  * it keeps its place, as Figma keeps it, and never turns over. A locked ratio holds only where the
- * bindings set both sides to it: Figma sizes the side they leave, or the side breaking the ratio,
- * from the ratio, which this document does not, so keeping it would move the layer on every switch.
+ * bindings set both sides to it: the bindings size the side they leave from the ratio afterwards,
+ * and Figma's sizing of a side that breaks the ratio is not followed, so keeping it would drift.
  */
 function asBindingsFixThem(
   graph: SceneGraph,
