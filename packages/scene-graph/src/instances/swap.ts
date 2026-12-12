@@ -178,7 +178,7 @@ function removeCopy(swap: Swap, copy: SceneNode): void {
  */
 function renameCopy(swap: Swap, copy: SceneNode, layer: SceneNode): void {
   const { owner, scope } = swap.context
-  const id = copyLayerId(scope, layer)
+  const id = copyLayerId(swap.graph, scope, layer)
   const from = parseInstanceLayerId(copy.id)
   const to = parseInstanceLayerId(id)
   if (id === copy.id || !from || !to || from.owner !== owner.id) return
