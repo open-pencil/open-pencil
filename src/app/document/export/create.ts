@@ -55,6 +55,7 @@ export function createDocumentExportActions(
     return {
       bytes: getExportBytes(result.data),
       fileName: getExportFileName(baseName, format, result.extension, options),
+      text: result.encoding === 'utf8',
       format: format.label,
       ext: `.${result.extension}`,
       mime: result.mimeType
