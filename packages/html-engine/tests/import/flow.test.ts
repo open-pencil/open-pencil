@@ -217,3 +217,32 @@ describe('HTML flow as auto layout', () => {
     expect(byName('row').counterAxisAlign).toBe('CENTER')
   })
 })
+
+describe('percentage sizes as relative sizes', () => {
+  it('a percentage other than 100% follows the parent; 100% fills', async () => {
+    const { byName, sizing } = await importHTML(
+      `<div id="row" style="display:flex;width:400px;height:100px">
+        <div id="half" style="width:50%;height:40px"></div>
+        <div id="full" style="width:100%"></div>
+      </div>`
+    )
+    expect(byName('half').relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+    expect(byName('half').relativeHeight).toBeNull()
+    expect(byName('full').relativeWidth).toBeNull()
+    expect(sizing(byName('full'))[0]).toBe('FILL')
+  })
+
+  it('a content-box share with padding keeps its size, and a share past the limit is fixed', async () => {
+    const { byName, sizing } = await importHTML(
+      `<div id="column" style="width:400px">
+        <div id="padded" style="width:50%;padding:0 20px;height:40px"></div>
+        <div id="bordered" style="width:50%;padding:0 20px;box-sizing:border-box;height:40px"></div>
+        <div id="huge" style="width:10001%;height:40px"></div>
+      </div>`
+    )
+    expect(byName('padded').relativeWidth).toBeNull()
+    expect(sizing(byName('padded'))[0]).toBe('FIXED')
+    expect(byName('bordered').relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+    expect(byName('huge').relativeWidth).toBeNull()
+  })
+})

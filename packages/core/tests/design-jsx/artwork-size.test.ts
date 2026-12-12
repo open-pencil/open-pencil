@@ -95,6 +95,40 @@ describe('inline SVG size', () => {
 })
 
 describe('<Icon> size', () => {
+  test('a share of the parent sizes the icon as the pixels it gives would', async () => {
+    const icon = async (w: string) => {
+      const graph = new SceneGraph()
+      const [root] = await renderJSX(
+        graph,
+        `<Frame w={400} h={300}><Icon name="test:square" w=${w} h={24} /></Frame>`
+      )
+      const layer = expectDefined(graph.getChildren(root.id)[0], 'icon')
+      const path = expectDefined(graph.getChildren(layer.id)[0], 'path')
+      return { layer, path: [path.x, path.y, path.width, path.height] }
+    }
+    const shared = await icon('"50%"')
+    expect([shared.layer.width, shared.layer.height]).toEqual([200, 24])
+    expect(shared.layer.relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+    expect(shared.path).toEqual((await icon('{200}')).path)
+  })
+
+  test('a share follows the first size name set and only valid coordinates', async () => {
+    const graph = new SceneGraph()
+    const [root] = await renderJSX(
+      graph,
+      `<Frame flex="row" w={400} h={300} p={100}>
+        <Icon name="test:square" w={100} width="50%" h={24} />
+        <Icon name="test:square" w="50%" h={24} x="invalid" />
+      </Frame>`
+    )
+    const [first, second] = graph.getChildren(root.id)
+    expect(first.width).toBe(100)
+    expect(first.relativeWidth).toBeNull()
+    expect(second.width).toBe(100)
+    const path = expectDefined(graph.getChildren(second.id)[0], 'path')
+    expect(path.width).toBe(path.height)
+  })
+
   test('size draws the icon at that size', async () => {
     expect(await drawn('<Icon name="test:square" size={48} />')).toEqual({
       frame: [48, 48],
@@ -145,6 +179,41 @@ describe('<Icon> size', () => {
       swapIcon(graph, frameId, buildIconData(square, 'test', 'square', 24))
     )
     expect(swapped).toEqual(await drawn(jsx))
+  })
+})
+
+describe('an icon sized by a share of its parent', () => {
+  test('fits the box the parent gives once the icon arrives', async () => {
+    const graph = new SceneGraph()
+    const box = graph.createNode('FRAME', expectDefined(graph.getPages()[0], 'page').id, {
+      width: 100,
+      height: 100
+    })
+    const icons = createIconifyProvider(
+      createIconifyAPIClient(
+        fetchStub(async () => Response.json(SET)),
+        'https://icons.test'
+      )
+    )
+    // The parent widens while the icon loads.
+    const widening = designJSXRenderer({
+      ...icons,
+      icons: async (...args) => {
+        graph.updateNode(box.id, { width: 200 })
+        return icons.icons(...args)
+      }
+    })
+    const [icon] = await widening.renderJSX(graph, '<Icon name="test:square" w="50%" h={50} />', {
+      parentId: box.id
+    })
+    const frame = expectDefined(graph.getNode(icon.id), 'icon')
+    const path = expectDefined(graph.getChildren(frame.id)[0], 'path')
+    expect([frame.width, frame.height]).toEqual([100, 50])
+    expect(frame.relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+    // The glyph stays square, at the box's shorter side, centered along its longer one.
+    expect(path.width).toBeCloseTo(path.height, 1)
+    expect(path.width).toBeCloseTo((50 * 20) / 24, 1)
+    expect(path.x + path.width / 2).toBeCloseTo(50, 1)
   })
 })
 

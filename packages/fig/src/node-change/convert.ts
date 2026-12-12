@@ -35,6 +35,7 @@ import {
   extractPluginRelaunchData,
   readNodeChangePluginData
 } from './plugin-data'
+import { extractRelativeSizes } from './relative-size'
 import { extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
@@ -889,6 +890,7 @@ export function nodeChangeToProps(
     variableModes: extractVariableModes(nc),
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
+    ...extractRelativeSizes(nc),
     slide: extractSlideSettings(nc),
     timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),

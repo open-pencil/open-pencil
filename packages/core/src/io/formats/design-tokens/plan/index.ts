@@ -11,6 +11,7 @@ import {
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
+import { formulaTokenName, formulaTokens } from '@open-pencil/scene-graph/variables'
 
 import {
   decodeVariableToken,
@@ -87,6 +88,12 @@ export type PlannedValue =
   | { kind: 'literal'; value: Exclude<DecodedValue, { kind: 'alias' }>['value'] }
   | { kind: 'alias'; target: AliasTarget }
 
+/** A formula to write once its variables exist: its source, and what each `{path}` names. */
+export interface PlannedFormula {
+  source: string
+  targets: AliasTarget[]
+}
+
 export interface PlannedVariable {
   name: string
   type: VariableType
@@ -95,6 +102,8 @@ export interface PlannedVariable {
   /** Values by planned mode; undefined leaves that mode as it is. */
   values: Array<PlannedValue | undefined>
   expressions: Array<string | undefined>
+  /** Formulas by planned mode, each with the variable every reference in it names, in order. */
+  formulas: Array<PlannedFormula | undefined>
   unit?: TokenUnit
   scopes?: VariableScope[]
   codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
@@ -301,6 +310,7 @@ function plannedVariable(
     existingId: existing?.id ?? null,
     values: [],
     expressions: decoded.map((entry) => entry?.expression),
+    formulas: [],
     ...tokenFields(fields, existing),
     description: fields?.description
   }
@@ -405,7 +415,36 @@ function planValues(planner: Planner, index: number, rows: ReturnType<typeof pla
       }
       return { kind: 'alias', target }
     })
+    variable.formulas = decoded.map((entry) =>
+      entry?.formula
+        ? plannedFormula(planner, index, entry.formula, entry.formulaTargets)
+        : undefined
+    )
   }
+}
+
+/**
+ * A formula whose every `{path}` names a token, as the export writes it, or undefined, which
+ * leaves the mode the value the token holds.
+ */
+function plannedFormula(
+  planner: Planner,
+  index: number,
+  source: string,
+  named: DecodedVariable['formulaTargets']
+): PlannedFormula | undefined {
+  const references = formulaTokens(source).filter((token) => token.kind === 'reference')
+  // Names that do not match the references one for one say nothing reliable about them.
+  const remote = named?.length === references.length ? named : undefined
+  const targets: AliasTarget[] = []
+  for (const [at, token] of references.entries()) {
+    const path = formulaTokenName(token)
+    const target =
+      path && aliasTarget(planner, index, { kind: 'alias', path: path.split('.'), ...remote?.[at] })
+    if (!target) return undefined
+    targets.push(target)
+  }
+  return { source, targets }
 }
 
 /**

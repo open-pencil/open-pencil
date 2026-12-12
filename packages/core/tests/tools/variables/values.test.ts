@@ -79,3 +79,57 @@ describe('variable value tools', () => {
     })
   })
 })
+
+describe('set_variable with a formula or CSS', () => {
+  function spacing() {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Spacing')
+    const base = graph.createVariable('base', 'FLOAT', collection.id, 4)
+    const gap = graph.createVariable('gap', 'FLOAT', collection.id, 8)
+    return { graph, base, gap, mode: collection.defaultModeId, figma: new FigmaAPI(graph) }
+  }
+
+  test('a formula is stored and evaluated', () => {
+    const { graph, gap, mode, figma } = spacing()
+    expect(setVariable.execute(figma, { id: gap.id, mode, formula: '{base} * 3' })).toMatchObject({
+      value: 12
+    })
+    expect(graph.resolveVariable(gap.id, mode)).toBe(12)
+    expect(setVariable.execute(figma, { id: gap.id, mode, formula: '{nope} * 3' })).toEqual({
+      error: 'No variable named nope'
+    })
+  })
+
+  test('arithmetic CSS becomes a formula; other CSS is kept for export beside the value', () => {
+    const { graph, gap, mode, figma } = spacing()
+    setVariable.execute(figma, { id: gap.id, mode, css: 'calc(var(--base) * 2 + 0.5rem)' })
+    expect(graph.resolveVariable(gap.id, mode)).toBe(16)
+    expect(gap.expressions).toBeUndefined()
+
+    setVariable.execute(figma, { id: gap.id, mode, css: 'clamp(1rem, 4vw, 1.5rem)' })
+    expect(gap.expressions?.[mode]).toEqual({ css: 'clamp(1rem, 4vw, 1.5rem)' })
+    setVariable.execute(figma, { id: gap.id, mode, value: '10' })
+    setVariable.execute(figma, { id: gap.id, mode, css: 'clamp(1rem, 4vw, 1.5rem)' })
+    expect(gap.expressions?.[mode]).toEqual({ css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 10 })
+    setVariable.execute(figma, { id: gap.id, mode, css: '' })
+    expect(gap.expressions).toBeUndefined()
+  })
+
+  test('CSS that becomes a formula replaces the expression the mode held', () => {
+    const { graph, gap, mode, figma } = spacing()
+    setVariable.execute(figma, { id: gap.id, mode, css: '50vw' })
+    setVariable.execute(figma, { id: gap.id, mode, css: 'calc(var(--base) * 2)' })
+    expect(graph.resolveVariable(gap.id, mode)).toBe(8)
+    expect(gap.expressions).toBeUndefined()
+  })
+
+  test('exactly one of value, formula and css', () => {
+    const { gap, mode, figma } = spacing()
+    expect(setVariable.execute(figma, { id: gap.id, mode })).toEqual({
+      error: 'Give exactly one of value, formula, or css'
+    })
+    expect(setVariable.execute(figma, { id: gap.id, mode, value: '1', css: '2px' })).toEqual({
+      error: 'Give exactly one of value, formula, or css'
+    })
+  })
+})

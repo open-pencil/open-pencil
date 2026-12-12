@@ -9,6 +9,7 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { savedRelativeSizesSchema } from '../layout/schema'
 import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
@@ -180,6 +181,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
   /** An auto-layout frame's direction. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
+  /**
+   * A layer's relative width and height, with the size each laid out at when saved; Figma keeps
+   * the size alone, as fixed.
+   */
+  relativeSize: jsonPluginDataField('relativeSize', 'format', savedRelativeSizesSchema),
   /** Marks a component set or a spec, which Figma would read as a plain frame. */
   nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET', 'SPEC']),
   /** Variable bindings by field path, including those Figma cannot store natively. */

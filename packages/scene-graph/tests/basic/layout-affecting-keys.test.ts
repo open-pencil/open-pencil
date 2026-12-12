@@ -48,7 +48,9 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
       'maxWidth',
       'minHeight',
       'maxHeight',
-      'targetAspectRatio'
+      'targetAspectRatio',
+      'relativeWidth',
+      'relativeHeight'
     ]) {
       expect(keys.has(k)).toBe(true)
     }
@@ -71,7 +73,8 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
     // horizontalConstraint,verticalConstraint = 2
     // gridTemplateColumns,gridTemplateRows,gridColumnGap,gridRowGap,gridPosition = 5
     // minWidth,maxWidth,minHeight,maxHeight,targetAspectRatio = 5
-    // Total: 37
-    expect(LAYOUT_AFFECTING_KEYS.size).toBe(37)
+    // relativeWidth,relativeHeight = 2
+    // Total: 39
+    expect(LAYOUT_AFFECTING_KEYS.size).toBe(39)
   })
 })

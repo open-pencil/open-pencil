@@ -4,7 +4,9 @@ import {
   heldHugAxes,
   includedStrokeWeights,
   layoutSizing,
-  layoutSizingInParent
+  layoutSizingInParent,
+  relativeBasisSize,
+  resolveRelativeSize
 } from '@open-pencil/scene-graph/layout'
 import {
   type AlignContent,
@@ -65,6 +67,29 @@ export function configureAbsoluteChild(item: LayoutNode, child: SceneNode): void
   item.style.inset = { left: child.x, top: child.y }
   item.style.width = child.width
   item.style.height = child.height
+}
+
+/**
+ * Size a child with a relative size on each axis it has one: a share of its parent as CSS `%`,
+ * which layout measures against the parent's box as it lays the parent out, or of the viewport in
+ * pixels. A child turned a quarter lays out across its own axes, so its shares resolve to pixels
+ * against the parent as it is, and its own width sizes the box layout stacks as tall.
+ */
+export function applyRelativeSize(item: LayoutNode, graph: SceneGraph, child: SceneNode): void {
+  const turned = turnOf(child) === 'quarter'
+  const axes = [
+    ['HORIZONTAL', turned ? 'height' : 'width', child.relativeWidth],
+    ['VERTICAL', turned ? 'width' : 'height', child.relativeHeight]
+  ] as const
+  for (const [axis, key, relative] of axes) {
+    if (!relative) continue
+    if (relative.basis === 'PARENT' && !turned) {
+      item.style[key] = `${relative.percent}%`
+      continue
+    }
+    const basis = relativeBasisSize(graph, child, axis, relative.basis)
+    if (basis !== undefined) item.style[key] = resolveRelativeSize(relative, basis)
+  }
 }
 
 export function configureNonTextLeaf(

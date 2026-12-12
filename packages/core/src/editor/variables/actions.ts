@@ -20,6 +20,8 @@ import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
+import { tokenCSSValue } from './css'
+
 /** What a variable means as a design token beyond its values: how CSS and code read it. */
 export type VariableTokenFields = Pick<
   Variable,
@@ -294,6 +296,26 @@ export function createVariableActions(ctx: EditorContext) {
     )
   }
 
+  /**
+   * Write CSS for one mode in one undo step: arithmetic a formula computes becomes the mode's
+   * value, and anything else its CSS expression (`tokenCSSValue`). Gives what it became.
+   */
+  function setVariableCSS(id: string, modeId: string, css: string) {
+    const variable = ctx.graph.variables.get(id)
+    const result = variable && tokenCSSValue(ctx.graph, id, modeId, css)
+    if (!variable || !result) return undefined
+    const next: ModeEntry =
+      result.kind === 'formula'
+        ? { value: result.value, expression: undefined }
+        : { value: modeEntry(variable, modeId).value, expression: result.expression }
+    record('Update variable value', () => {
+      const target = changingVariable(id)
+      if (target) setModeEntry(target, modeId, next)
+      refreshVariables({ variables: [id] })
+    })
+    return result.kind
+  }
+
   /** Change token fields in one undo step; a field set to `undefined` is cleared. */
   function updateVariableToken(id: string, patch: Partial<VariableTokenFields>) {
     const variable = ctx.graph.variables.get(id)
@@ -353,6 +375,7 @@ export function createVariableActions(ctx: EditorContext) {
 
   return {
     refreshVariables,
+    setVariableCSS,
     updateVariableToken,
     setModeCondition,
     duplicateVariable,

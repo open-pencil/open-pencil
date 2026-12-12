@@ -13,6 +13,9 @@ import type { GridTrack } from '../types'
 /** The largest size or position, in pixels, that a layout value may carry. */
 export const MAX_LAYOUT_LENGTH = 1_000_000
 
+/** The largest share of its basis a relative size may take, in percent. */
+export const MAX_RELATIVE_PERCENT = 10_000
+
 /** The largest gap, padding, or stroke a layout value may carry, in pixels. */
 export const MAX_LAYOUT_SPACING = 100_000
 

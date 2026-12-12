@@ -117,8 +117,10 @@ export type StyleProps = {
   alignItems?: 'start' | 'end' | 'center' | 'stretch' | 'baseline'
   grow?: number
 
-  w?: number | 'fill' | 'hug' | DesignVariable
-  h?: number | 'fill' | 'hug' | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vw'` of the viewport. */
+  w?: number | 'fill' | 'hug' | `${number}%` | `${number}vw` | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vh'` of the viewport. */
+  h?: number | 'fill' | 'hug' | `${number}%` | `${number}vh` | DesignVariable
   minW?: number
   maxW?: number
   minH?: number

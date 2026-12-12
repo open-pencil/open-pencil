@@ -5,7 +5,10 @@ import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
 import {
   enforcedAspectRatio,
   inLayoutFlow,
-  layoutSizingInParent
+  layoutSizingInParent,
+  relativeChildRect,
+  relativeSizeOf,
+  viewportOf
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -99,7 +102,50 @@ function writeLayoutGeometry(
   if (from.width !== node.width || from.height !== node.height) {
     constrainChildren(graph, node, from, computeLayout)
     rememberPlacedSize(node)
+    if (isTopLevel(graph, node)) followViewport(graph, node, node, computeLayout)
   }
+}
+
+function isTopLevel(graph: SceneGraph, node: SceneNode): boolean {
+  return graph.getNode(node.parentId ?? '')?.type === 'CANVAS'
+}
+
+/** The size `vw` and `vh` measure inside `frame`: its own when it is top-level. */
+function viewportSize(graph: SceneGraph, frame: SceneNode) {
+  return isTopLevel(graph, frame) ? frame : (viewportOf(graph, frame) ?? null)
+}
+
+/**
+ * Gives the layers deeper in a top-level frame that resized their share of it, where no resize
+ * of their own parent placed them: a layer inside a frame that kept its size, which layout does
+ * not lay out again. A frame in auto layout lays its share-sized children out again; a layer
+ * a frame places keeps the edge or centre its constraints pin.
+ */
+function followViewport(
+  graph: SceneGraph,
+  viewport: SceneNode,
+  parent: SceneNode,
+  computeLayout: ComputeLayoutFn
+): void {
+  let relayout = false
+  for (const child of graph.getChildren(parent.id)) {
+    const shares = (['HORIZONTAL', 'VERTICAL'] as const).some(
+      (axis) => relativeSizeOf(child, axis)?.basis === 'VIEWPORT'
+    )
+    const inFlow = parent.layoutMode !== 'NONE' && child.layoutPositioning !== 'ABSOLUTE'
+    if (shares && inFlow) relayout = true
+    // The viewport's own children were placed as it resized.
+    else if (shares && parent !== viewport && !FITTED_CONTAINER_TYPES.has(parent.type)) {
+      const size = { width: child.width, height: child.height }
+      // The parent kept its size, so a share of it resolves to the size it has.
+      const { x, y, width, height } = relativeChildRect(child, child, parent, viewport)
+      writeLayoutGeometry(graph, child.id, { x, y, width, height }, computeLayout, undefined, true)
+      const resized = child.width !== size.width || child.height !== size.height
+      if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
+    }
+    followViewport(graph, viewport, child, computeLayout)
+  }
+  if (relayout && parent !== viewport) computeLayout(graph, parent.id)
 }
 
 /**
@@ -159,13 +205,18 @@ function constrainChildren(
     // in Figma a Hug frame grows past an absolute group without moving it (live, 2026-11-08).
     if (FITTED_CONTAINER_TYPES.has(child.type)) continue
     const size = { width: child.width, height: child.height }
-    const { flipsX, flipsY, ...box } = constrainedChildRect(
+    const { flipsX, flipsY, ...box } = relativeChildRect(
       child,
-      before,
+      constrainedChildRect(
+        child,
+        before,
+        frame,
+        child.horizontalConstraint,
+        child.verticalConstraint,
+        enforcedAspectRatio(child)
+      ),
       frame,
-      child.horizontalConstraint,
-      child.verticalConstraint,
-      enforcedAspectRatio(child)
+      viewportSize(graph, frame)
     )
     writeLayoutGeometry(
       graph,

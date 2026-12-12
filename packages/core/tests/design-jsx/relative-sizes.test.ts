@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'bun:test'
+
+import { sceneNodeToJSX } from '@open-pencil/design-jsx'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { syncInstances } from '@open-pencil/scene-graph/instances'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+
+import { renderJSX } from '#core/design-jsx'
+import { computeAllLayouts } from '#core/layout'
+
+async function rendered(jsx: string) {
+  const graph = new SceneGraph()
+  const [screen] = await renderJSX(graph, jsx)
+  computeAllLayouts(graph)
+  const named = (name: string) => {
+    const node = [...graph.nodes.values()].find((candidate) => candidate.name === name)
+    if (!node) throw new Error(`No ${name}`)
+    return node
+  }
+  return { graph, screen, named }
+}
+
+describe('relative sizes in design JSX', () => {
+  it('a share of the parent or the viewport sizes the layer and exports as written', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={1200} h={800}>
+        <Frame name="Row" flex="row" w={600} h={200} p={50}>
+          <Rectangle name="Half" w="50%" h={40} bg="#000" />
+          <Text name="Note" w="25vw" size={12}>A note a quarter of the screen wide</Text>
+        </Frame>
+        <Rectangle name="Banner" x={0} y={300} w="100vw" h="10vh" bg="#f00" />
+      </Frame>`)
+    expect(named('Half')).toMatchObject({
+      width: 250,
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    expect(named('Note')).toMatchObject({ width: 300, textAutoResize: 'HEIGHT' })
+    expect(named('Banner')).toMatchObject({ width: 1200, height: 80 })
+
+    const exported = sceneNodeToJSX(named('Row').id, graph)
+    expect(exported).toContain('w="50%"')
+    expect(exported).toContain('w="25vw"')
+    expect(sceneNodeToJSX(named('Banner').id, graph)).toContain('h="10vh"')
+  })
+
+  it('vh is no width and vw no height', async () => {
+    const { graph, named } = await rendered(
+      `<Frame name="Screen" w={400} h={400}><Rectangle name="Odd" w="50vh" h={10} /></Frame>`
+    )
+    expect(getNodeOrThrow(graph, named('Odd').id).relativeWidth).toBeNull()
+  })
+})
+
+describe('an instance with a relative size', () => {
+  it('keeps its share and its size through a sync with its component', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Chip" flex="row" p={4}><Rectangle w={20} h={20} /></Component>
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Instance name="Wide" of="Chip" w="50%" />
+        </Frame>
+      </Frame>`)
+    const wide = named('Wide')
+    expect([wide.width, wide.primaryAxisSizing]).toEqual([200, 'FIXED'])
+    syncInstances(graph, named('Chip').id)
+    computeAllLayouts(graph)
+    const synced = named('Wide')
+    expect([synced.width, synced.primaryAxisSizing, synced.relativeWidth]).toEqual([
+      200,
+      'FIXED',
+      { percent: 50, basis: 'PARENT' }
+    ])
+  })
+
+  it('an inherited share keeps following its component', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Component name="Half" w="50%" h={20} />
+          <Instance name="Copy" of="Half" />
+        </Frame>
+      </Frame>`)
+    expect(named('Copy').width).toBe(200)
+    graph.updateNode(named('Half').id, { relativeWidth: { percent: 75, basis: 'PARENT' } })
+    syncInstances(graph, named('Half').id)
+    expect(named('Copy').relativeWidth).toEqual({ percent: 75, basis: 'PARENT' })
+  })
+
+  it('a number for a side replaces the share it would inherit', async () => {
+    const { named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Frame name="Row" flex="row" x={0} y={100} w={400} h={100}>
+          <Component name="Half" w="50%" h={20} />
+          <Instance name="Narrow" of="Half" w={100} />
+        </Frame>
+      </Frame>`)
+    const narrow = named('Narrow')
+    expect([narrow.width, narrow.relativeWidth]).toEqual([100, null])
+  })
+
+  it('places what is inside along a side that starts at no size', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Rule" w={100} h={0}>
+          <Rectangle name="End" x={80} w={20} h={0} constraints={{ horizontal: 'MAX' }} />
+        </Component>
+        <Frame name="Holder" x={0} y={100} w={400} h={100}>
+          <Instance name="Long" of="Rule" w="50%" />
+        </Frame>
+      </Frame>`)
+    const long = named('Long')
+    expect(long.width).toBe(200)
+    expect(graph.getChildren(long.id)[0]?.x).toBe(180)
+  })
+})

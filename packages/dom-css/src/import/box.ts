@@ -391,7 +391,10 @@ export function contentInsets(style: DesignStyleDeclaration): ContentInsets {
  * What CSS adds outside an explicit size: padding and borders, unless `box-sizing: border-box`
  * puts them inside it as auto layout does.
  */
-function contentBoxExtras(style: DesignStyleDeclaration): { width: number; height: number } {
+export function contentBoxExtras(style: DesignStyleDeclaration): {
+  width: number
+  height: number
+} {
   if (pickStyle(style, 'box-sizing')?.trim() === 'border-box') return { width: 0, height: 0 }
   const insets = contentInsets(style)
   return { width: insets.left + insets.right, height: insets.top + insets.bottom }

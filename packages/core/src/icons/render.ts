@@ -57,7 +57,8 @@ function addPath(graph: SceneGraph, frameId: string, path: IconPath, color: Colo
 
 /**
  * An icon as a frame of vector paths that keeps the icon's name, so it can be swapped,
- * recolored, and exported as an icon rather than as anonymous paths.
+ * recolored, and exported as an icon rather than as anonymous paths. Its paths are drawn at
+ * `size`, whatever size the icon was built at.
  */
 export function placeIcon(
   graph: SceneGraph,
@@ -73,14 +74,18 @@ export function placeIcon(
     fills: [],
     ...overrides
   })
-  for (const path of icon.paths) addPath(graph, frame.id, path, color)
+  for (const path of scaledPaths(icon, size)) addPath(graph, frame.id, path, color)
   if (identity) recordIcon(graph, frame.id, name, icon.options)
   return graph.getNode(frame.id) ?? frame
 }
 
-/** An icon's paths, scaled from the size they were built at to `size`. */
+/**
+ * An icon's paths, scaled from the size they were built at to `size`. Paths built at no size have
+ * nothing to scale from and stay as built.
+ */
 function scaledPaths(icon: IconData, size: number): IconPath[] {
-  const scale = size / Math.max(icon.width, icon.height)
+  const built = Math.max(icon.width, icon.height)
+  const scale = built > 0 ? size / built : 1
   if (scale === 1) return icon.paths
   return icon.paths.map((path) => ({
     ...path,

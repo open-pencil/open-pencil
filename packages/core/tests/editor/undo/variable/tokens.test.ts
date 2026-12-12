@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor } from '#core/editor/create'
 
 function themeEditor() {
   const editor = createEditor()
@@ -196,5 +196,32 @@ describe('variable token undo', () => {
     expect(attribute()).toBe('data-scheme')
     editor.undo.undo()
     expect(attribute()).toBeUndefined()
+  })
+})
+
+describe('CSS written for a token mode', () => {
+  test('arithmetic becomes the formula in one undo step, other CSS the expression', () => {
+    const editor = themeEditor()
+    editor.graph.addVariable({
+      id: 'unit',
+      name: 'Unit',
+      type: 'FLOAT',
+      collectionId: 'theme',
+      valuesByMode: { light: 4, dark: 4 },
+      description: '',
+      hiddenFromPublishing: false
+    })
+    const gutter = () => editor.graph.variables.get('gutter')
+
+    expect(editor.setVariableCSS('gutter', 'light', 'calc(var(--unit) * 8)')).toBe('formula')
+    expect(editor.graph.resolveVariable('gutter', 'light')).toBe(32)
+    editor.undo.undo()
+    expect(gutter()?.valuesByMode.light).toBe(24)
+
+    expect(editor.setVariableCSS('gutter', 'dark', '50vw')).toBe('expression')
+    expect(gutter()?.valuesByMode.dark).toBe(24)
+    expect(gutter()?.expressions).toEqual({ dark: { css: '50vw', resolved: 24 } })
+    editor.undo.undo()
+    expect(gutter()?.expressions).toBeUndefined()
   })
 })

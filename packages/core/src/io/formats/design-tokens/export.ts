@@ -7,7 +7,8 @@ import {
   type SceneGraph,
   type Variable,
   type VariableCollection,
-  type VariableCollectionMode
+  type VariableCollectionMode,
+  type VariableFormulaNode
 } from '@open-pencil/scene-graph'
 import {
   formulaTypeOf,
@@ -71,13 +72,45 @@ interface ExportContext {
   issues: DesignTokenIssue[]
 }
 
+/**
+ * A formula with `{path}` references, and, when one names a token of another collection, the
+ * collection and variable each reference names in order, as `{path}` alone reads in the token's
+ * own collection first.
+ */
+interface PrintedFormula {
+  source: string
+  targets?: Array<{ collection: string; name: string }>
+}
+
+function printedFormula(
+  context: ExportContext,
+  collection: VariableCollection,
+  node: VariableFormulaNode
+): PrintedFormula {
+  const targets: Array<{ collection: string; name: string }> = []
+  const source = printFormula(
+    node,
+    (id) => {
+      targets.push({
+        collection: context.collectionOf.get(id)?.name ?? '',
+        name: context.graph.variables.get(id)?.name ?? ''
+      })
+      return tokenReference(context.references.get(id) ?? [])
+    },
+    { type: (id) => formulaTypeOf(context.graph.variables.get(id)?.type) }
+  )
+  const elsewhere = targets.some((target) => target.collection !== collection.name)
+  return elsewhere ? { source, targets } : { source }
+}
+
 /** OpenPencil's own token fields, which DTCG has no place for. */
-function openPencilFields(variable: Variable, modeId: string, formula?: string) {
+function openPencilFields(variable: Variable, modeId: string, formula?: PrintedFormula) {
   const fields = omitBy(
     {
       unit: variable.unit,
       expression: variable.expressions?.[modeId]?.css,
-      formula,
+      formula: formula?.source,
+      formulaTargets: formula?.targets,
       scopes: variable.scopes,
       codeSyntax: variable.codeSyntax,
       hiddenFromPublishing: isHiddenFromPublishing(variable) || undefined
@@ -169,7 +202,7 @@ function variableToken(
   const value = variable.valuesByMode[mode.modeId]
   const figma: Record<string, unknown> = {}
   let $value: unknown
-  let formula: string | undefined
+  let formula: PrintedFormula | undefined
   if (typeof value === 'object' && 'expression' in value && value.expression === 'FORMULA') {
     // DTCG has no formulas: the token holds this mode's result and keeps the formula beside it.
     const resolved = context.graph.resolveVariable(variable.id, mode.modeId)
@@ -178,9 +211,7 @@ function variableToken(
       context.issues.push({ kind: 'missing-alias', ...where })
       return undefined
     }
-    formula = printFormula(value.value, (id) => tokenReference(context.references.get(id) ?? []), {
-      type: (id) => formulaTypeOf(context.graph.variables.get(id)?.type)
-    })
+    formula = printedFormula(context, collection, value.value)
     $value = literalTokenValue(variable, resolved, context.graph.documentColorSpace)
   } else if (typeof value === 'object' && 'expression' in value) {
     context.issues.push({ kind: 'unsupported-expression', ...where })

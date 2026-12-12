@@ -1,7 +1,8 @@
-import type { ConstraintType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { ConstraintType, RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DesignStyleDeclaration } from '../types'
 import { borderWidths, strokeIsShadows } from './css'
+import type { FieldCSS } from './paint-style'
 
 const AXES = {
   width: { constraint: 'horizontalConstraint', start: 'left', end: 'right', at: 'x' },
@@ -24,6 +25,60 @@ export function becomeContainingBlock(style: DesignStyleDeclaration): void {
 
 const length = (value: number) => `${Number(value.toFixed(3))}px`
 const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
+
+function relativeAlong(node: SceneNode, axis: 'width' | 'height'): boolean {
+  return (axis === 'width' ? node.relativeWidth : node.relativeHeight) !== null
+}
+
+/**
+ * The share CSS sizes a layer by along `axis`. Preview draws inside the editor's window, not
+ * the design's viewport, so it gives a share of the viewport in pixels instead.
+ */
+export function sharedAlong(
+  node: SceneNode,
+  axis: 'width' | 'height',
+  preview: boolean
+): RelativeSize | null {
+  const relative = axis === 'width' ? node.relativeWidth : node.relativeHeight
+  return relative && !(preview && relative.basis === 'VIEWPORT') ? relative : null
+}
+
+const LIMITS = {
+  width: ['minWidth', 'maxWidth'],
+  height: ['minHeight', 'maxHeight']
+} as const
+
+/**
+ * Where a share centred `offset` off its parent's centre starts: half of it back from the
+ * centre, as `%` of the parent or `vw` and `vh` of the viewport, within the minimum and maximum
+ * sizes CSS applies to the width it uses.
+ */
+function centredShare(
+  node: SceneNode,
+  size: RelativeSize,
+  axis: 'width' | 'height',
+  offset: number,
+  css: FieldCSS
+): string {
+  const half = Number((size.percent / 2).toFixed(4))
+  const [minField, maxField] = axis === 'width' ? LIMITS.width : LIMITS.height
+  const min = node[minField]
+  const max = node[maxField]
+  if (size.basis === 'PARENT' && min === null && max === null)
+    return shifted(`${Number((50 - half).toFixed(4))}%`, offset)
+  // Half a limit as size export writes it, so a limit bound to a token stays bound.
+  const halfOf = (field: string, value: number) => {
+    const written = css(field, length(value))
+    return written === length(value) ? length(value / 2) : `${written} / 2`
+  }
+  const viewportUnit = axis === 'width' ? 'vw' : 'vh'
+  let used = `${half}${size.basis === 'PARENT' ? '%' : viewportUnit}`
+  if (max !== null) used = `min(${used}, ${halfOf(maxField, max)})`
+  if (min !== null) used = `max(${used}, ${halfOf(minField, min)})`
+  const moved =
+    Number(offset.toFixed(3)) === 0 ? '' : ` ${offset < 0 ? '-' : '+'} ${length(Math.abs(offset))}`
+  return `calc(50% - ${used}${moved})`
+}
 
 /** A percentage of the containing block moved by a length, as `calc()` when it moves. */
 function shifted(base: string, by: number): string {
@@ -96,12 +151,13 @@ export function addPositioning(
   graph: SceneGraph,
   node: SceneNode,
   parent: SceneNode | undefined,
-  preview: boolean
+  preview: boolean,
+  css: FieldCSS
 ): void {
   const placed = placement(node, parent)
   if (placed) {
     style.position = 'absolute'
-    addConstrainedPlacement(style, node, placed.parent, preview)
+    addConstrainedPlacement(style, node, placed.parent, preview, css)
   } else if (placesChildren(graph, node)) {
     style.position = 'relative'
   }
@@ -118,7 +174,8 @@ function addConstrainedPlacement(
   style: DesignStyleDeclaration,
   node: SceneNode,
   parent: SceneNode | undefined,
-  preview: boolean
+  preview: boolean,
+  css: FieldCSS
 ): void {
   for (const axis of ['width', 'height'] as const) {
     const { start, end } = AXES[axis]
@@ -126,13 +183,18 @@ function addConstrainedPlacement(
     if (kind === 'MAX') {
       style[end] = length(after)
     } else if (kind === 'CENTER') {
-      style[start] = shifted('50%', before - room / 2)
+      const relative = sharedAlong(node, axis, preview)
+      // A share resizes with its basis, so its centre, not its start, keeps the offset.
+      style[start] = relative
+        ? centredShare(node, relative, axis, before + node[axis] / 2 - room / 2, css)
+        : shifted('50%', before - room / 2)
     } else if (kind === 'STRETCH') {
       style[start] = length(before)
-      style[axis] = shifted('100%', node[axis] - room)
+      // A relative size is written as its share (`projection.ts`), which this would replace.
+      if (!relativeAlong(node, axis)) style[axis] = shifted('100%', node[axis] - room)
     } else if (kind === 'SCALE') {
       style[start] = percent(before / room)
-      style[axis] = percent(node[axis] / room)
+      if (!relativeAlong(node, axis)) style[axis] = percent(node[axis] / room)
     } else {
       style[start] = length(before)
     }

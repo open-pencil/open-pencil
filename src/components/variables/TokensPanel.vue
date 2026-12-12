@@ -373,6 +373,7 @@ const tokenInspector = computed(() => {
       id && editor.updateVariableToken(id, patch),
     onUpdateValue: (modeId: string, value: VariableValue, coalesceKey?: string) =>
       id && editor.updateVariableValue(id, modeId, value, coalesceKey),
+    onUpdateCSS: (modeId: string, css: string) => id && editor.setVariableCSS(id, modeId, css),
     onAlias: (modeId: string, aliasId: string) => id && actions.alias(id, modeId, aliasId),
     onDetach: (modeId: string) => id && actions.detach(id, modeId),
     onRemove: () => id && removeTokens([id]),

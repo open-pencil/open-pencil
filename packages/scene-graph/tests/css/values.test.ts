@@ -4,7 +4,8 @@ import {
   parseCSSColor,
   parseCSSNumber,
   parseCSSURLReferences,
-  parseFragmentReference
+  parseFragmentReference,
+  trimCSSWhitespace
 } from '@open-pencil/scene-graph/css'
 
 describe('parseCSSNumber', () => {
@@ -60,5 +61,23 @@ describe('parseCSSURLReferences', () => {
       'clip',
       'mask 1'
     ])
+  })
+})
+
+describe('trimCSSWhitespace', () => {
+  test('drops only the whitespace CSS skips, at either end', () => {
+    expect(trimCSSWhitespace(' \t\n\f\r12px \r\n')).toBe('12px')
+    expect(trimCSSWhitespace(' 12px ')).toBe(' 12px ')
+    expect(trimCSSWhitespace(' \n ')).toBe('')
+  })
+
+  test('keeps a space a backslash escapes, but not one after an escaped backslash', () => {
+    expect(trimCSSWhitespace('a\\  ')).toBe('a\\ ')
+    expect(trimCSSWhitespace('a\\\\ ')).toBe('a\\\\')
+  })
+
+  test('keeps whitespace inside a long value', () => {
+    const inside = `x${' '.repeat(100_000)}x`
+    expect(trimCSSWhitespace(` ${inside} `)).toBe(inside)
   })
 })

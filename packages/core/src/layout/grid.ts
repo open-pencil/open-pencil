@@ -6,6 +6,7 @@ import type { LayoutNode } from '@open-pencil/taffy'
 import { holdFillMinimum } from './axis-sizing'
 import {
   applyMinMaxConstraints,
+  applyRelativeSize,
   configureAbsoluteChild,
   createLayoutNode,
   mapGridTrack,
@@ -61,6 +62,7 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
     } else {
       item.style.height = cell.height
     }
+    applyRelativeSize(item, graph, child)
     if (parent) {
       holdFillMinimum(item, cell, parent)
     }
