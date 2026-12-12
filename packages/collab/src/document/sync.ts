@@ -227,8 +227,10 @@ export function bindDocumentSync({
 
   function write(deletedPage?: string) {
     const next = readDocumentData(editor, data.pageItems, deletedPage)
-    ydoc.transact(() => {
-      if (!isEqual(next.pageItems, sent.pageItems)) writePageItems(data.pageItems, next.pageItems)
+    const restoredPages = ydoc.transact(() => {
+      const restored =
+        !isEqual(next.pageItems, sent.pageItems) &&
+        writePageItems(data.pageItems, next.pageItems, deletedPage)
       writeChanges(data.entries, next.entries, sent.entries)
       if (syncsComments) {
         writeChanges(data.threads, next.threads, sent.threads, { nested: BY_REPLY })
@@ -236,8 +238,11 @@ export function bindDocumentSync({
       writeChanges(data.libraries, next.libraries, sent.libraries)
       if (next.colorSpace !== sent.colorSpace) data.settings.set(COLOR_SPACE_KEY, next.colorSpace)
       if (next.kind !== sent.kind) data.settings.set(KIND_KEY, next.kind)
+      return restored
     })
     sent = structuredClone(next)
+    // Local transactions do not trigger receive. Restore the pending placements here too.
+    if (restoredPages) receive({ pageItems: true })
   }
 
   /** Whether this tab shows the room's document, so its document node is the room's. */
@@ -251,7 +256,7 @@ export function bindDocumentSync({
    * before the document changes, so the change is not sent back.
    */
   function receive(ids?: {
-    pageItems?: ReadonlySet<string>
+    pageItems?: true
     entries?: ReadonlySet<string>
     threads?: ReadonlySet<string>
     libraries?: ReadonlySet<string>
@@ -315,7 +320,7 @@ export function bindDocumentSync({
       // This peer's own writes are already in its document; the room's document data reaches a
       // tab that shows another document when it follows the room.
       if (transaction.local || !holdsRoomRoot()) return
-      receive({ [key]: changedIds(records, events) })
+      receive(key === 'pageItems' ? { pageItems: true } : { [key]: changedIds(records, events) })
     }
     records.observeDeep(handler)
     return () => records.unobserveDeep(handler)

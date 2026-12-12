@@ -23,15 +23,30 @@ function recordsOf(records: YRecords) {
 }
 
 /** Compare against actual room indices: concurrent inserts can share an index in the room. */
-export function writePageItems(records: YRecords, outline: PageItems) {
+export function writePageItems(records: YRecords, outline: PageItems, deletedPage?: string) {
+  const previous = recordsOf(records)
   const items = new Map<string, Item>()
+  // An outline edit omits canvases still in transit. Keep their room records and
+  // reserve their sibling positions until the canvases arrive or are deleted.
+  const known = new Set(outline.map((item) => item.id))
+  const reserved = new Map<string | null, Set<number>>()
+  for (const [id, item] of previous) {
+    if (item.name !== undefined || id === deletedPage || known.has(id)) continue
+    const slots = reserved.get(item.parentId) ?? new Set<number>()
+    slots.add(item.index)
+    reserved.set(item.parentId, slots)
+    items.set(id, item)
+  }
   const counts = new Map<string | null, number>()
   for (const { id, parentId, name } of outline) {
-    const index = counts.get(parentId) ?? 0
+    let index = counts.get(parentId) ?? 0
+    const slots = reserved.get(parentId)
+    while (slots?.has(index)) index++
     counts.set(parentId, index + 1)
     items.set(id, { parentId, name, index })
   }
-  writeChanges(records, items, recordsOf(records))
+  writeChanges(records, items, previous)
+  return reserved.size > 0
 }
 
 /** Rebuild file preorder without depending on the order in which updates reached this peer. */

@@ -6,6 +6,31 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import { withRoom } from '#tests/helpers/collab/theme-room'
 
+test('renaming a folder while its new canvas is in transit keeps the page in place', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const first = host.graph.getPages()[0].id
+    const folder = host.createPageFolder('Work', null, 0, [first])
+    await settle()
+    const page = host.graph.addPage('Draft')
+    host.movePageItem(page.id, folder, 0)
+    // Delivery of the outline is queued immediately; the layer batch is sent on flush.
+    await Promise.resolve()
+    expect(guest.graph.getNode(page.id)).toBeUndefined()
+    const root = guest.graph.getNode(guest.graph.rootId)
+    expect(readPluginData(root?.pluginData, OPEN_PENCIL_PLUGIN_DATA.pageFolders)).toContainEqual({
+      id: page.id,
+      parentId: folder
+    })
+    guest.renamePageFolder(folder, 'Renamed')
+    await settle()
+    for (const peer of [host, guest]) {
+      const tree = peer.getPageTree()
+      expect(tree[0]).toMatchObject({ id: folder, name: 'Renamed' })
+      expect(tree[1]).toMatchObject({ id: page.id, parentId: folder, index: 0 })
+    }
+  })
+})
+
 test('a document setting arriving before a new canvas preserves its folder', async () => {
   await withRoom(async ({ host, guest, settle }) => {
     const page = host.graph.addPage('Draft')
