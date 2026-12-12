@@ -22,6 +22,11 @@ export function computeExportTransform(node: SceneNode): Matrix {
   return { m00, m01, m02, m10, m11, m12 }
 }
 
+/** `.fig` stores numbers as float32, so two numbers meet at that precision, not as doubles. */
+export function sameFloat32(a: number, b: number): boolean {
+  return Math.fround(a) === Math.fround(b)
+}
+
 /**
  * A number a record stored as float32, as the shortest decimal that stores the same: 0.17 rather
  * than 0.17000000178813934, as Figma's panels show it.

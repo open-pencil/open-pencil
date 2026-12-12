@@ -1,3 +1,4 @@
+import { sameFloat32 } from '#fig/node-change/basics'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -16,7 +17,8 @@ function firstCharacterSize(text: SizedText): number {
 function shapedInResolvedMode(node: SceneNode, updates: Partial<SceneNode>): boolean {
   const resolvedSize = firstCharacterSize({ ...node, ...updates })
   const sizeMoved = resolvedSize !== firstCharacterSize(node)
-  return sizeMoved && node.derivedTextGlyphs?.[0]?.fontSize === resolvedSize
+  const glyphSize = node.derivedTextGlyphs?.[0]?.fontSize
+  return sizeMoved && glyphSize !== undefined && sameFloat32(glyphSize, resolvedSize)
 }
 
 function keepingSavedTextLayout(node: SceneNode, updates: Partial<SceneNode>): Partial<SceneNode> {

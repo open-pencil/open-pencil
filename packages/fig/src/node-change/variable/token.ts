@@ -14,6 +14,7 @@ import {
   withoutPluginData
 } from '@open-pencil/scene-graph/plugin-data'
 
+import { sameFloat32 } from '../basics'
 import { readNodeChangePluginData } from '../plugin-data'
 
 const { token, modeConditions, modeAttribute, libraryModes } = OPEN_PENCIL_PLUGIN_DATA
@@ -29,9 +30,8 @@ function nonEmpty<T extends object>(record: T): T | undefined {
   return isEmptyObject(record) ? undefined : record
 }
 
-/** `.fig` stores numbers as float32, so compare at that precision, not the plugin data's double. */
 function sameNumber(a: number, b: number | undefined): boolean {
-  return b !== undefined && Math.fround(a) === Math.fround(b)
+  return b !== undefined && sameFloat32(a, b)
 }
 
 /**
