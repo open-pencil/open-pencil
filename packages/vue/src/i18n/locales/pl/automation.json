@@ -30,7 +30,7 @@
   "fileFolders": "Foldery MCP",
   "fileFoldersHint": "Narzędzia plikowe mają dostęp tylko do tych folderów. Uruchom ponownie serwer MCP, aby zastosować zmiany. Przy uruchamianiu aplikacja poprosi o potwierdzenie dostępu bez nadzoru.",
   "addFolder": "Dodaj folder",
-  "allowUnattended": "Zezwalaj na otwieranie, zapisywanie i eksportowanie obrazów, SVG i PDF bez pytania",
+  "allowUnattended": "Zezwalaj na otwieranie, tworzenie i zapisywanie dokumentów oraz eksport obrazów, SVG i PDF bez pytania",
   "homeFolderDefault": "Domyślnie: folder domowy. Otwieranie i zapisywanie wymaga zgody.",
   "noFileFolders": "Nie wybrano folderów. Dodaj folder przed ponownym uruchomieniem serwera.",
   "rootDirectory": "Katalog główny MCP",

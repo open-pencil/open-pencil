@@ -19,9 +19,9 @@ Restart the MCP server, then reconnect stdio clients, to apply changes. For an e
 
 ### Choose folders for the desktop server
 
-In **Settings → MCP → Local server**, add the folders agents may use. A folder includes its subfolders, not its siblings. For example, add two project folders separately rather than granting access to their common parent.
+In **Settings → MCP → Local server**, add the folders agents may use. A folder includes its subfolders, not its siblings. For example, add two project folders separately rather than granting access to their common parent. Before you configure any folders, the desktop server uses your home directory without trust. Removing the last configured folder prevents the server from starting until you add a folder; it does not restore home access.
 
-Leave the permission switch off to keep file prompts. Turn it on only for a folder where connected agents may open, create, **and overwrite** documents without asking about each file. It also lets `export_image`, `export_svg`, and `export_pdf` write there unasked, but only into a file named for the format written: `.png`, `.jpg` or `.jpeg`, or `.webp` for the image format chosen, `.svg`, or `.pdf`. Other writes, such as `get_jsx` or `export_code` with a path, still ask, so an agent cannot overwrite source code unasked. A folder you approved before exports were included asks for your approval again. An existing root directory stays untrusted when you upgrade. Restart the local server and reconnect stdio clients after changing the list.
+Leave the permission switch off to keep file prompts. Turn it on only for a folder where connected agents may open, create, **and overwrite** documents without asking about each file. It also lets `export_image`, `export_svg`, and `export_pdf` write there unasked, but only into a file named for the format written: `.png`, `.jpg` or `.jpeg`, or `.webp` for the image format chosen, `.svg`, or `.pdf`. Other writes, such as `get_jsx` or `export_code` with a path, require approval unless you already approved that tool and path for this server session. Denials are not remembered. A folder you approved before exports were included asks for your approval again. An existing root directory stays untrusted when you upgrade. Restart the local server and reconnect stdio clients after changing the list.
 
 ## Share only the selection {#selection-scope}
 
@@ -68,7 +68,7 @@ The package is also listed in the [Glama MCP server directory](https://glama.ai/
 
 The stdio server discovers the running OpenPencil app automatically. It prefers the app's Unix domain socket on macOS and Linux and falls back to localhost TCP when needed. Make sure the desktop app is open with a document loaded.
 
-If the connection drops during a file operation, check the document before repeating it: the server may already have applied the change. The stdio client looks for the server again but does not replay a request whose outcome is unknown. A replacement server must support the client's access restrictions.
+If the connection drops during a file operation, check the document and the destination file (for example, the PNG requested from `export_image`) before repeating it: the server may already have applied the change. The stdio client looks for the server again but does not replay a request whose outcome is unknown. A replacement server must support the client's access restrictions. If the bridge reopens a session and the app no longer knows which document it targeted, pass an explicit `document_id` from `list_documents` rather than relying on the active tab.
 
 ### Claude Code
 

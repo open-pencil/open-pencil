@@ -30,7 +30,7 @@
   "fileFolders": "MCP-Ordner",
   "fileFoldersHint": "Dateiwerkzeuge sind auf diese Ordner beschränkt. Starte den MCP-Server neu, um Änderungen anzuwenden. Beim Start fragt die Desktop-App nach einer Bestätigung für Zugriffe ohne Rückfrage.",
   "addFolder": "Ordner hinzufügen",
-  "allowUnattended": "Öffnen, Speichern und Exportieren von Bildern, SVG und PDF ohne Rückfrage erlauben",
+  "allowUnattended": "Dokumente ohne Rückfrage öffnen, erstellen und speichern sowie Bilder, SVG und PDF exportieren",
   "homeFolderDefault": "Standard: persönlicher Ordner. Öffnen und Speichern erfordern eine Bestätigung.",
   "noFileFolders": "Keine Ordner ausgewählt. Füge vor dem Neustart des Servers einen Ordner hinzu.",
   "rootDirectory": "MCP-Stammverzeichnis",

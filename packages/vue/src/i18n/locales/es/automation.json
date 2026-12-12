@@ -30,7 +30,7 @@
   "fileFolders": "Carpetas de MCP",
   "fileFoldersHint": "Las herramientas de archivos solo pueden usar estas carpetas. Reinicia el servidor MCP para aplicar los cambios. Al iniciarse, la aplicación de escritorio te pedirá que confirmes cualquier acceso sin supervisión.",
   "addFolder": "Añadir carpeta",
-  "allowUnattended": "Permitir abrir, guardar y exportar imágenes, SVG y PDF sin preguntar",
+  "allowUnattended": "Permitir abrir, crear y guardar documentos y exportar imágenes, SVG y PDF sin preguntar",
   "homeFolderDefault": "Por defecto se usa la carpeta personal. Abrir y guardar requiere aprobación.",
   "noFileFolders": "No hay carpetas seleccionadas. Añade una antes de reiniciar el servidor.",
   "rootDirectory": "Directorio raíz MCP",
