@@ -50,3 +50,18 @@ test('a DESIGN.md spec placed with no Markdown is made from the document', async
     true
   )
 })
+
+test('a DESIGN.md spec placed on no page keeps the tokens the document lacks', async () => {
+  const graph = new SceneGraph()
+  const markdown = ['---', 'name: Heritage', 'rounded:', '  sm: 4px', '---', '', '# Heritage'].join(
+    '\n'
+  )
+  const proxy = await new OpenPencilAPI(new FigmaAPI(graph)).createSpec(markdown, {
+    designSystem: true,
+    parent: graph.rootId
+  })
+  const spec = graph.getNode(proxy.id)
+  if (!spec) throw new Error('No spec')
+  const { data } = parseFrontmatter(await readSpecMarkdown(graph, spec))
+  expect(data.rounded).toEqual({ sm: '4px' })
+})

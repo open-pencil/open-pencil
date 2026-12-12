@@ -45,12 +45,13 @@ export function referenceText(reference: string): string {
  * `{colors.primary}`, or, as DESIGN.md writes a variable named outside its sections under the
  * section its type goes in, the one named by the path after a section, `Brand/Accent` for
  * `{colors.Brand.Accent}`, tried only when no variable has the whole path. Null when none, or
- * several, answer to it.
+ * several, answer to it, and for a typography token, which is a text style, never a variable.
  */
 export function referencedVariable(graph: SceneGraph, reference: string): Variable | null {
   const segments = reference.split('.')
   const names = [segments.join('/')]
   const [first] = segments
+  if (first === 'typography') return null
   if (DESIGN_MD_SECTIONS.some((section) => section === first))
     names.push(segments.slice(1).join('/'))
   for (const name of names) {

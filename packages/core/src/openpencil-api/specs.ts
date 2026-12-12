@@ -65,12 +65,15 @@ async function importDesignFrontmatter(
   baseline?: string
 ): Promise<void> {
   const front = specDesignFrontmatter(graph, spec)
-  const plan = front && (await designFrontmatterImport(graph, front.source, baseline))
   const pageId = graph.pageOf(spec.id)
-  if (plan && pageId) importTokensIntoGraph(graph, pageId, plan)
+  // A spec on no page has no collection to import into, and a rewrite would drop the tokens the
+  // document lacks, so its front matter stays as written.
+  if (!front || !pageId) return
+  const plan = await designFrontmatterImport(graph, front.source, baseline)
+  if (plan) importTokensIntoGraph(graph, pageId, plan)
   // The front matter follows the document's tokens, imported or not, as the editor's does, and
   // references drawn before their variables existed draw their values now.
-  if (front) await redrawSpecTokens(graph, [spec])
+  await redrawSpecTokens(graph, [spec])
 }
 
 /** Draws a spec's Markdown and lays it out, its DESIGN.md front matter's tokens imported. */

@@ -74,6 +74,15 @@ describe('token references in a spec', () => {
     expect(graph.getChildren(spec.id)[0].text).toBe('Ink is {colors.primary}.')
   })
 
+  test('a typography reference stays as written beside a variable of its name', async () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Heritage')
+    graph.createVariable('body', 'FLOAT', collection.id, 16)
+    const spec = createSpecNode(graph, graph.getPages()[0].id)
+    await renderSpecMarkdown(graph, spec.id, 'Text is {typography.body}.\n')
+    expect(graph.getChildren(spec.id)[0].text).toBe('Text is {typography.body}.')
+  })
+
   test('a DESIGN.md spec keeps a token by name where its path would name several', async () => {
     const graph = new SceneGraph()
     const a = graph.createCollection('A')
