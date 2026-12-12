@@ -7,13 +7,24 @@ import { dirname, isAbsolute, normalize, relative, resolve } from 'pathe'
  */
 export function libraryFileReference(documentPath: string | null, libraryPath: string): string {
   if (!documentPath) return normalize(libraryPath)
+  // No relative path leads from one network share to another, or between a share and a drive.
+  if (uncRoot(documentPath) !== uncRoot(libraryPath)) return normalize(libraryPath)
   return relative(dirname(documentPath), libraryPath)
+}
+
+/** The `//server/share` a Windows network path starts with, which pathe does not keep. */
+function uncRoot(path: string): string | null {
+  return /^\/\/[^/]+\/[^/]+/.exec(normalize(path))?.[0] ?? null
 }
 
 /** The library file a document at `documentPath` names; null for a relative name it can't place. */
 export function resolveLibraryFile(documentPath: string | null, reference: string): string | null {
   if (isAbsolute(reference)) return normalize(reference)
-  return documentPath ? resolve(dirname(documentPath), reference) : null
+  if (!documentPath) return null
+  const root = uncRoot(documentPath)
+  if (!root) return resolve(dirname(documentPath), reference)
+  // Resolved inside the share, which `..` never leaves.
+  return root + resolve(dirname(normalize(documentPath)).slice(root.length) || '/', reference)
 }
 
 /** `reference` as the same document names its library once saved at `toPath` instead. */

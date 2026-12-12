@@ -5,8 +5,13 @@ import 'fake-indexeddb/auto'
 import { MemoryLibraryCatalog } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import {
+  getActiveEditorStoreOrNull,
+  setActiveEditorStore,
+  useEditorStore
+} from '@/app/editor/active-store'
 import { createEditorStore } from '@/app/editor/session/create'
-import { documentCatalog } from '@/app/libraries/catalog/document'
+import { DocumentLibraryCatalog, documentCatalog } from '@/app/libraries/catalog/document'
 import { LibraryService } from '@/app/libraries/service'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
@@ -63,4 +68,24 @@ test('a document’s tools read its own workspace’s libraries while the panels
 
   firstDocument.dispose()
   secondDocument.dispose()
+})
+
+test('a document’s catalog stays its own though first asked for through the active tab', () => {
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const first = createEditorStore()
+  const second = createEditorStore()
+  const before = getActiveEditorStoreOrNull()
+  try {
+    setActiveEditorStore(first)
+    // Manage libraries asks through a stand-in that follows whichever tab is in front.
+    service.catalogOf(useEditorStore())
+    setActiveEditorStore(second)
+    const catalog = service.catalogOf(first)
+    expect(catalog).toBeInstanceOf(DocumentLibraryCatalog)
+    expect(catalog instanceof DocumentLibraryCatalog && catalog.editor).toBe(first)
+  } finally {
+    if (before) setActiveEditorStore(before)
+    first.dispose()
+    second.dispose()
+  }
 })

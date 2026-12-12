@@ -10,6 +10,7 @@ import { readLibraryPriority, type LibraryService } from '@/app/libraries'
 import { LibraryNotPublishedError } from '@/app/libraries/catalog/library-document'
 import {
   keepPickedFile,
+  placeLibraryFile,
   pickedFileCatalog,
   pickLibraryFile,
   usesLibraryFiles
@@ -66,8 +67,8 @@ export function useLibraryManager(
     })
   )
 
-  /** Whether the document can use library files, as a desktop document can. */
-  const filesAvailable = usesLibraryFiles(editor)
+  /** Whether the document can use library files, as a desktop document can; follows its moves. */
+  const filesAvailable = computed(() => usesLibraryFiles(editor))
 
   async function refresh() {
     const request = ++requestId
@@ -116,6 +117,8 @@ export function useLibraryManager(
         const summary = summaries.at(0)
         if (!summary) return
         await keepPickedFile(picked, summary)
+        // The picked file, though the document named another for the library before.
+        placeLibraryFile(editor, summary.libraryId, picked)
         // Listed first, so the document finds the library where the person picked it.
         await refresh()
         await service.enable(editor, summary.libraryId)

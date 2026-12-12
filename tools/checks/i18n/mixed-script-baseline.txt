@@ -237,6 +237,7 @@ ja:settings.modelIDHint
 ja:settings.temporaryDisableSnappingHint
 ja:storage.accessKeyID
 ja:storage.copyCors
+ja:storage.notAServer
 ja:storage.providerS3
 ja:updates.available
 ja:updates.installed
@@ -480,6 +481,7 @@ zh-cn:settings.invalidURL
 zh-cn:settings.temporaryDisableSnappingHint
 zh-cn:storage.accessKeyID
 zh-cn:storage.copyCors
+zh-cn:storage.notAServer
 zh-cn:storage.providerS3
 zh-cn:updates.available
 zh-cn:updates.installed

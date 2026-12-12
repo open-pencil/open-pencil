@@ -19,8 +19,20 @@ import type { SourceLibraryPublication } from '@open-pencil/scene-graph'
 
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
-import { documentBucket, noteBucketLibrary } from '@/app/libraries/places/bucket'
+import {
+  bucketLibraryOwner,
+  documentBucket,
+  noteBucketLibrary
+} from '@/app/libraries/places/bucket'
 import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
+
+/** The library's own file could not be saved, so nothing was published; the save says why. */
+export class LibraryNotSavedError extends Error {
+  constructor() {
+    super('The library file could not be saved')
+    this.name = 'LibraryNotSavedError'
+  }
+}
 
 /**
  * Where a document's publication goes besides the document itself: its Cloud workspace, which
@@ -52,6 +64,7 @@ export async function reconcilePublication(
 ): Promise<SourceLibraryPublication | null> {
   const publication = readSourceLibraryPublication(editor.graph)
   if (!publication) return null
+  if (await takenInBucket(editor, publication.libraryId)) return null
   const state = await target?.publicationState?.(publication.libraryId)
   if (!state) return publication
   if (state.owner === 'other') return null
@@ -63,20 +76,38 @@ export async function reconcilePublication(
 }
 
 /**
+ * Whether another document of the bucket `editor`'s document is kept in publishes `libraryId`;
+ * false outside a bucket, or while the bucket can't be read, whose note then refuses it on publish.
+ */
+async function takenInBucket(editor: EditorStore, libraryId: string): Promise<boolean> {
+  const bucket = documentBucket(editor)
+  if (!bucket) return false
+  const owner = await bucketLibraryOwner(bucket, libraryId).catch(() => null)
+  return !!owner?.documentId && owner.documentId !== bucket.documentId
+}
+
+/**
  * The version the document last published: the one it keeps itself, or, for a document that
- * published before documents kept it, the target's.
+ * published before documents kept it, the target's. Null for such a document with no target, as a
+ * library file is, which then publishes its assets anew under the same ID.
  */
 async function previousPublished(
   editor: EditorStore,
   target: PublicationTarget | null,
   publication: SourceLibraryPublication
-): Promise<ComponentLibraryRevision> {
+): Promise<ComponentLibraryRevision | null> {
   const kept = await readPublishedLibraryRevision(editor.graph)
   if (kept?.manifest.revisionId === publication.revisionId) return kept
-  if (!target) {
-    throw new Error(`The document no longer holds the version it published: ${publication.name}`)
-  }
-  return target.getRevision(publication.libraryId, publication.revisionId)
+  return target ? target.getRevision(publication.libraryId, publication.revisionId) : null
+}
+
+/** Every asset the document can publish, as a first publication offers them. */
+export function newPublicationChanges(editor: EditorStore): LibraryAssetChange[] {
+  ensureLibraryAssetKeys(editor.graph)
+  return publishableLibraryAssets(editor.graph).map((asset) => ({
+    kind: 'added' as const,
+    asset: { ...asset, contentHash: '' }
+  }))
 }
 
 export async function discoverPublicationChanges(
@@ -86,6 +117,7 @@ export async function discoverPublicationChanges(
   const publication = await reconcilePublication(editor, target)
   if (!publication) return { publication: null, changes: [] }
   const previous = await previousPublished(editor, target, publication)
+  if (!previous) return { publication, changes: newPublicationChanges(editor) }
   const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
   return { publication, changes }
 }
@@ -96,10 +128,14 @@ async function publicationInput(
   target: PublicationTarget | null,
   input: PublishSelectedInput
 ): Promise<PublishLibraryInput> {
+  if (await takenInBucket(editor, input.libraryId)) {
+    throw new Error(`Another document in this bucket publishes ${input.libraryId}`)
+  }
   const reconciled = await reconcilePublication(editor, target)
   // Published under another ID, as a copy of a library's file is, the document starts a library.
   const publication = reconciled?.libraryId === input.libraryId ? reconciled : null
-  if (!publication) {
+  const previous = publication && (await previousPublished(editor, target, publication))
+  if (!publication || !previous) {
     const assetIds = publishableLibraryAssets(editor.graph)
       .filter((asset) => input.selectedAssetKeys.has(asset.key))
       .map((asset) => asset.sourceId)
@@ -110,11 +146,13 @@ async function publicationInput(
       graph: editor.graph,
       description: input.description,
       assetIds,
+      // A document that published before it kept its versions follows the one it recorded.
+      previousRevisionId: publication?.revisionId ?? null,
       renderThumbnail: input.renderThumbnail
     }
   }
   const selective = await createSelectiveLibraryRevision({
-    previous: await previousPublished(editor, target, publication),
+    previous,
     sourceGraph: editor.graph,
     selectedAssetKeys: input.selectedAssetKeys,
     name: input.name,
@@ -148,10 +186,25 @@ export async function publishDocumentLibrary(
   const revision = target
     ? await target.publishRevision(publication)
     : await createLibraryRevision(publication)
+  const root = editor.graph.getNode(editor.graph.rootId)
+  const before = root?.pluginData
   keepLibraryPublication(editor.graph, revision)
   editor.markDocumentChanged()
   // A document with nowhere to write keeps the version until the person saves it somewhere.
-  if (!editor.hasWritableSource() || !(await editor.saveFigFile())) return revision
+  if (!editor.hasWritableSource()) return revision
+  // A library file is the library: one that could not be saved goes back to what it published,
+  // so publishing again offers the same changes.
+  const unpublish = () => {
+    if (root && !target) editor.graph.updateNode(root.id, { pluginData: before })
+  }
+  const saved = await editor.saveFigFile().catch((error: unknown) => {
+    unpublish()
+    throw error
+  })
+  if (!saved) {
+    unpublish()
+    throw new LibraryNotSavedError()
+  }
   const bucket = documentBucket(editor)
   if (bucket) await noteBucketLibrary(bucket, revision)
   const file = documentLibraryFile(editor)

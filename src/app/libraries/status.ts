@@ -1,4 +1,3 @@
-import { isEqual } from 'es-toolkit'
 import { computed, ref, watch } from 'vue'
 
 import { errorMessage } from '@open-pencil/std/errors'
@@ -13,7 +12,7 @@ import {
   libraryFileName,
   libraryFilePath,
   pickedFileCatalog,
-  pickedFileLocation,
+  placeLibraryFile,
   pickLibraryFile,
   type PickedLibraryFile
 } from '@/app/libraries/places/files'
@@ -50,13 +49,7 @@ async function useFileFor(
     return false
   }
   await keepPickedFile(picked, summary)
-  const location = pickedFileLocation(editor, picked)
-  editor.updateEnabledLibraries((bindings) => {
-    const binding = bindings.get(libraryId)
-    if (binding && !isEqual(binding.location, location)) {
-      bindings.set(libraryId, { ...binding, location })
-    }
-  })
+  placeLibraryFile(editor, libraryId, picked)
   return true
 }
 
@@ -106,7 +99,8 @@ export function useDocumentLibraryStatus() {
     busy.value = libraryId
     try {
       await action(editor)
-      await service.refresh(editor)
+      // A tab gone to the back meanwhile is read when it comes to the front again.
+      if (getActiveEditorStoreOrNull()?.graph === editor.graph) await service.refresh(editor)
     } catch (cause) {
       toast.error(notificationMessages.get().operationFailed({ error: errorMessage(cause) }))
     } finally {

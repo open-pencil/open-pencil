@@ -10,6 +10,7 @@ import type {
   LibrarySummary,
   SerializedComponentLibraryRevision
 } from '@open-pencil/core/library'
+import type { LibraryLocation } from '@open-pencil/scene-graph'
 
 import {
   APP_DATABASE_NAMES,
@@ -45,8 +46,9 @@ const libraryDatabase = defineAppDatabase<LocalLibraryDatabase>({
 })
 
 /**
- * The newest version of a library this machine has read. Entries written before libraries lived
- * in documents also say which source they came from, which nothing reads now.
+ * The newest version of a library this machine has read from one place, keyed by the place and the
+ * library (`latestKey`). Entries written before libraries lived in documents are keyed by the
+ * library alone and say which source they came from; nothing reads them now.
  */
 type StoredLibrarySummary = LibrarySummary & { cachedFrom?: string }
 
@@ -79,11 +81,20 @@ export class LibraryRevisionCache {
     this.#database = connectAppDatabase({ ...libraryDatabase, name: databaseName })
   }
 
-  /** A version read before, or, without `revisionId`, the newest read of its library. */
-  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
+  /**
+   * A version read before, or, without `revisionId`, the newest read of the library at `place`:
+   * two places can publish libraries of the same ID, and one's newest never stands in for the
+   * other's.
+   */
+  async getRevision(
+    libraryId: string,
+    revisionId?: string,
+    place?: LibraryLocation
+  ): Promise<ComponentLibraryRevision> {
     const database = await this.#database.open()
     const resolvedRevisionId =
-      revisionId ?? (await database.get('latest', libraryId))?.latestRevisionId
+      revisionId ??
+      (place && (await database.get('latest', latestKey(place, libraryId)))?.latestRevisionId)
     const stored = resolvedRevisionId
       ? await database.get('revisions', [libraryId, resolvedRevisionId])
       : undefined
@@ -92,8 +103,11 @@ export class LibraryRevisionCache {
     return deserializeLibraryRevision(stored.revision)
   }
 
-  /** Keeps a version read from its library, and with `updateLatest` as its library's newest. */
-  async cacheRevision(revision: ComponentLibraryRevision, updateLatest = true): Promise<void> {
+  /** Keeps a version read from its library, and with `latestAt` as the newest read there. */
+  async cacheRevision(
+    revision: ComponentLibraryRevision,
+    latestAt: LibraryLocation | null = null
+  ): Promise<void> {
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
     const manifest = revision.manifest
@@ -102,9 +116,23 @@ export class LibraryRevisionCache {
       revisionId: manifest.revisionId,
       revision: serializeLibraryRevision(revision)
     })
-    if (updateLatest) {
-      await transaction.objectStore('latest').put(librarySummary(manifest), manifest.libraryId)
+    if (latestAt) {
+      await transaction
+        .objectStore('latest')
+        .put(librarySummary(manifest), latestKey(latestAt, manifest.libraryId))
     }
     await transaction.done
   }
+}
+
+/** The key of a library's newest version read at `place`, apart from other places'. */
+function latestKey(place: LibraryLocation, libraryId: string): string {
+  return [place.kind, ...placeFields(place), libraryId].join('\u0000')
+}
+
+function placeFields(place: LibraryLocation): string[] {
+  if (place.kind === 'file') return [place.path]
+  if (place.kind === 'bucket') return [place.endpoint, place.bucket, place.documentId]
+  if (place.kind === 'cloud') return [place.origin, place.workspaceId]
+  return []
 }

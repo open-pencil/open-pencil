@@ -60,6 +60,7 @@ const action =
         v-for="issue in issues"
         :key="issue.libraryId"
         data-test-id="library-status-issue"
+        :data-problem="issue.problem"
         class="flex min-w-0 items-center gap-2"
       >
         <span class="min-w-0 flex-1 truncate">

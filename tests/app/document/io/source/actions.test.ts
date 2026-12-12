@@ -10,6 +10,7 @@ import { libraryResourcesPastedTwice } from '@open-pencil/test-support/library'
 import * as saveTargets from '@/app/document/io/save/targets'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import * as storageSync from '@/app/storage/sync/persist'
+import * as tauriEnv from '@/app/tauri/env'
 
 const CLOUD = { providerId: 'cloud', containerId: 'workspace', documentId: 'document' }
 
@@ -173,5 +174,28 @@ describe('a save to storage that fails', () => {
     }
     expect(store.state.documentName).toBe('Checkout')
     expect(store.getStorageBinding()).toBeNull()
+  })
+})
+
+describe('a first save to a path that fails', () => {
+  test('names the library files as it did before', async () => {
+    store = createEditorStore(new SceneGraph())
+    const location = { kind: 'file', path: '/work/design/system.fig' } as const
+    store.graph.enabledLibraries.set('kit', {
+      libraryId: 'kit',
+      revisionId: 'r1',
+      enabled: true,
+      location
+    })
+    store.markDocumentChanged()
+    const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+    try {
+      // The desktop's file system is not there, so the write fails.
+      await store.saveFigFileToPath('/work/app/screens.fig').catch(() => false)
+    } finally {
+      desktop.mockRestore()
+    }
+    expect(store.getDocumentFilePath()).toBeNull()
+    expect(store.graph.enabledLibraries.get('kit')?.location).toEqual(location)
   })
 })

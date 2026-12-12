@@ -1,4 +1,5 @@
 import { createEventHook } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
 import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
@@ -28,7 +29,11 @@ import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageKeepsComments } from '@/app/integrations/storage/providers'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage/types'
-import { rebaseLibraryFiles } from '@/app/libraries/places/files'
+import {
+  libraryFileLocations,
+  rebaseLibraryFiles,
+  restoreLibraryFiles
+} from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
 import { isTauri } from '@/app/tauri/env'
@@ -90,6 +95,11 @@ export function createDocumentSourceActions({
   // While a save goes to a new target, a recovery copy keeps naming the file the document had:
   // until the write succeeds, the new one is not where the document is.
   let committedSource: RecoverySource | null | undefined
+  /**
+   * Whether the save in flight named the document's library files from its new folder, which its
+   * recovery copy, kept with the file it had, must not record.
+   */
+  let librariesMoved = false
 
   // Each reading of the file's time replaces the one before; a time given outright, as a
   // restored copy's, replaces one still being read.
@@ -170,7 +180,7 @@ export function createDocumentSourceActions({
     state,
     version: changes.revision,
     layoutVersion: changes.layoutRevision,
-    isEnabled: () => recoveryEnabled.value,
+    isEnabled: () => recoveryEnabled.value && !librariesMoved,
     buildFigFile: buildRecoveryFigFile,
     buildCover: createRecoveryCover(editor, () => {
       const renderer = getRenderer()
@@ -401,8 +411,11 @@ export function createDocumentSourceActions({
     retargeting = true
     committedSource = recoverySource()
     const previous = { ...currentTarget(), documentName: state.documentName }
+    const librariesBefore = libraryFileLocations(editor.graph)
     planTarget()
     const planned = currentTarget()
+    const librariesPlanned = libraryFileLocations(editor.graph)
+    librariesMoved = !isEqual(librariesBefore, librariesPlanned)
     const plannedName = state.documentName
     const restore = () => {
       const now = currentTarget()
@@ -416,7 +429,9 @@ export function createDocumentSourceActions({
       setStorageBinding(previous.storageBinding)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
-      moveToFilePath(previous.filePath)
+      setFilePath(previous.filePath)
+      // Exactly as they were, which a first save, with no folder to rebase from, can't rebuild.
+      restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned)
       setDownloadName(previous.downloadName)
       // A rename made while the save waited stays.
       if (state.documentName === plannedName) state.documentName = previous.documentName
@@ -431,6 +446,7 @@ export function createDocumentSourceActions({
       throw error
     } finally {
       retargeting = false
+      librariesMoved = false
       committedSource = undefined
     }
   }

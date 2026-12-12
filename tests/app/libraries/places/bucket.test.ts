@@ -2,29 +2,17 @@ import { describe, expect, test } from 'bun:test'
 
 import { createLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { compareCodeUnits } from '@open-pencil/std/strings'
 
-import type { LibraryObjectStore, StorageAdapter } from '@/app/integrations/storage/types'
+import type { StorageAdapter } from '@/app/integrations/storage/types'
 import {
   bucketLibraries,
   noteBucketLibrary,
   type DocumentBucket
 } from '@/app/libraries/places/bucket'
 
-class MemoryObjects implements LibraryObjectStore {
-  readonly values = new Map<string, Uint8Array>()
-  async getObject(key: string) {
-    return this.values.get(key) ?? null
-  }
-  async putObject(key: string, bytes: Uint8Array) {
-    this.values.set(key, new Uint8Array(bytes))
-  }
-  async listObjects(prefix: string) {
-    return [...this.values]
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => ({ key, size: value.byteLength, etag: null }))
-  }
-}
+import { MemoryObjects } from '#tests/helpers/libraries/objects'
 
 /** A document of a bucket, reading and writing the bucket's small objects. */
 function documentIn(objects: MemoryObjects, documentId: string): DocumentBucket {
@@ -82,5 +70,29 @@ describe('the libraries a bucket’s documents publish', () => {
     objects.values.set('open_pencil_storage/libraries/broken.json', new TextEncoder().encode('{'))
     const listed = await bucketLibraries(documentIn(objects, 'consumer'))
     expect(listed.map(({ summary }) => summary.libraryId)).toEqual(['design-system'])
+  })
+
+  test('give a new library ID to one of two documents publishing it at once', async () => {
+    const objects = new MemoryObjects()
+    const [first, second] = [await revision('design-system'), await revision('design-system')]
+    // Both documents find no note before either writes one.
+    const read = objects.getObject.bind(objects)
+    let reads = 0
+    const bothRead = createDeferred<undefined>()
+    objects.getObject = async (key) => {
+      const value = await read(key)
+      if (++reads === 2) bothRead.resolve(undefined)
+      await bothRead.promise
+      return value
+    }
+    const results = await Promise.allSettled([
+      noteBucketLibrary(documentIn(objects, 'doc-1'), first),
+      noteBucketLibrary(documentIn(objects, 'doc-2'), second)
+    ])
+    expect(results.map((result) => result.status).toSorted()).toEqual(['fulfilled', 'rejected'])
+    objects.getObject = read
+    const [listed] = await bucketLibraries(documentIn(objects, 'consumer'))
+    const winner = results[0].status === 'fulfilled' ? 'doc-1' : 'doc-2'
+    expect(listed?.location).toMatchObject({ documentId: winner })
   })
 })

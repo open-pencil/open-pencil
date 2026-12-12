@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import {
-  ensureLibraryAssetKeys,
-  publishableLibraryAssets,
-  readSourceLibraryPublication
-} from '@open-pencil/core/library'
+import { readSourceLibraryPublication } from '@open-pencil/core/library'
 import type { LibraryAssetChange } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
 import { documentBucket } from '@/app/libraries/places/bucket'
+import { LibraryNotSavedError, newPublicationChanges } from '@/app/libraries/publish/document'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
   AppDialogFooter,
@@ -97,11 +94,7 @@ watch(publishLibraryDialogOpen, async (open) => {
         idTaken.value = true
         libraryId.value = ''
       }
-      ensureLibraryAssetKeys(editor.graph)
-      changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
-        kind: 'added' as const,
-        asset: { ...asset, contentHash: '' }
-      }))
+      changes.value = newPublicationChanges(editor)
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
@@ -145,8 +138,11 @@ async function publish() {
     })
     publishLibraryDialogOpen.value = false
   } catch (cause) {
+    // A save that failed has said why itself.
     error.value =
-      cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
+      cause instanceof Error && !(cause instanceof LibraryNotSavedError)
+        ? cause.message
+        : libraryMessages.value.libraryPublishFailed
   } finally {
     publishing.value = false
   }

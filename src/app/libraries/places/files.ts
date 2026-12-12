@@ -1,5 +1,6 @@
 import { open } from '@tauri-apps/plugin-dialog'
 import { StorageSerializers, useLocalStorage } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
 import { basename } from 'pathe'
 import * as v from 'valibot'
 
@@ -170,8 +171,13 @@ export async function keepPickedFile(
   picked: PickedLibraryFile,
   summary: LibrarySummary
 ): Promise<void> {
-  if ('path' in picked) rememberLibraryFile(picked.path, summary)
-  else await keepLibraryFile({ handle: picked.handle, summary })
+  if ('path' in picked) {
+    rememberLibraryFile(picked.path, summary)
+    return
+  }
+  await keepLibraryFile({ handle: picked.handle, summary })
+  // Another file for the library is read anew, though it was changed when the last one was.
+  browserCatalogs.delete(summary.libraryId)
 }
 
 /** The library files this computer knows, as `editor`'s document would name each. */
@@ -211,4 +217,48 @@ export function rebaseLibraryFiles(
       graph.enabledLibraries.set(libraryId, { ...binding, location: { kind: 'file', path } })
     }
   }
+}
+
+/** The library file each library of `graph` names, by library, to put back after a failed save. */
+export function libraryFileLocations(graph: SceneGraph): Map<string, FileLocation> {
+  const locations = new Map<string, FileLocation>()
+  for (const [libraryId, { location }] of graph.enabledLibraries) {
+    if (location?.kind === 'file') locations.set(libraryId, location)
+  }
+  return locations
+}
+
+/**
+ * Puts back the library files `graph` named before a save moved them to `moved`, leaving any the
+ * person changed since, as by Locate….
+ */
+export function restoreLibraryFiles(
+  graph: SceneGraph,
+  before: ReadonlyMap<string, FileLocation>,
+  moved: ReadonlyMap<string, FileLocation>
+): void {
+  for (const [libraryId, location] of before) {
+    const binding = graph.enabledLibraries.get(libraryId)
+    const now = binding?.location
+    if (!binding || now?.kind !== 'file' || now.path !== moved.get(libraryId)?.path) continue
+    if (now.path !== location.path) graph.enabledLibraries.set(libraryId, { ...binding, location })
+  }
+}
+
+/**
+ * Has `editor`'s document find `libraryId` in the file the person picked, where it names the
+ * library already, so turning it on reads that file and not one it named before.
+ */
+export function placeLibraryFile(
+  editor: EditorStore,
+  libraryId: string,
+  picked: PickedLibraryFile
+): void {
+  const location = pickedFileLocation(editor, picked)
+  editor.updateEnabledLibraries((bindings) => {
+    const binding = bindings.get(libraryId)
+    if (binding && !isEqual(binding.location, location)) {
+      bindings.set(libraryId, { ...binding, location })
+    }
+  })
 }

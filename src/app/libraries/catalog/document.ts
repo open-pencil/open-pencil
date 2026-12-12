@@ -53,6 +53,8 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
   #found = new Map<string, LibraryLocation>()
   /** The libraries the document uses that the last listing could not read, and why. */
   #unreachable: ReadonlyMap<string, LibraryProblem> = new Map()
+  /** Counts listings, so one that finishes after a later one leaves what that found. */
+  #listings = 0
 
   constructor(editor: EditorStore, places: LibraryPlaces, cache: LibraryRevisionCache) {
     this.#editor = editor
@@ -76,6 +78,7 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
+    const listing = ++this.#listings
     const located = await this.#places.discover(this.#editor)
     const found = new Map(located.map(({ summary, location }) => [summary.libraryId, location]))
     const summaries = new Map(located.map(({ summary }) => [summary.libraryId, summary]))
@@ -91,8 +94,10 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
       if (typeof read === 'string') unreachable.set(libraryId, read)
       summaries.set(libraryId, typeof read === 'string' ? rememberedSummary(binding) : read)
     }
-    this.#found = found
-    this.#unreachable = unreachable
+    if (listing === this.#listings) {
+      this.#found = found
+      this.#unreachable = unreachable
+    }
     return [...summaries.values()]
   }
 
@@ -115,16 +120,24 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     const location = this.locationOf(libraryId)
     const catalog = location && this.#places.catalogFor(this.#editor, location, libraryId)
     if (catalog) {
+      let revision: ComponentLibraryRevision | undefined
       try {
-        const revision = await catalog.getRevision(libraryId, revisionId)
-        await this.#cache.cacheRevision(revision, revisionId === undefined)
-        return revision
+        revision = await catalog.getRevision(libraryId, revisionId)
       } catch (error) {
         if (isLibraryRevisionIntegrityError(error)) throw error
         console.warn('[Libraries] Library version unavailable, reading a kept one', error)
       }
+      if (revision) {
+        // Keeping it is only for later; a version read stands even when it can't be kept.
+        await this.#cache
+          .cacheRevision(revision, revisionId === undefined ? location : null)
+          .catch((error: unknown) => {
+            console.warn('[Libraries] Could not keep a library version read', error)
+          })
+        return revision
+      }
     }
-    return this.#cache.getRevision(libraryId, revisionId)
+    return this.#cache.getRevision(libraryId, revisionId, location)
   }
 
   publishRevision(): Promise<ComponentLibraryRevision> {

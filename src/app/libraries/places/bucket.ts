@@ -13,7 +13,11 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { libraryPointerKey, STORAGE_LIBRARIES_PREFIX } from '@/app/integrations/storage/namespace'
 import { readStoragePreferences } from '@/app/integrations/storage/preferences'
 import { createStorageAdapter } from '@/app/integrations/storage/runtime'
-import type { LibraryObjectStore, StorageAdapter } from '@/app/integrations/storage/types'
+import type {
+  LibraryObjectStore,
+  LibraryObjectWriteOptions,
+  StorageAdapter
+} from '@/app/integrations/storage/types'
 import {
   bucketLibraryDocument,
   LibraryDocumentCatalog
@@ -86,24 +90,56 @@ export async function bucketLibraries(
   }))
 }
 
+/** The document of the bucket a library ID belongs to, if any, and its note's version. */
+export async function bucketLibraryOwner(
+  bucket: DocumentBucket,
+  libraryId: string
+): Promise<{ documentId: string | null; etag: string | null }> {
+  const key = libraryPointerKey(libraryId)
+  const kept = bucket.objects.getObjectValue
+    ? await bucket.objects.getObjectValue(key)
+    : { bytes: await bucket.objects.getObject(key), etag: null }
+  const parsed = kept.bytes && v.safeParse(libraryPointerSchema, textDecoder.decode(kept.bytes))
+  return { documentId: parsed?.success ? parsed.output.documentId : null, etag: kept.etag }
+}
+
+/** A note is created only while there is none, and updated only as it was read. */
+function writeCondition(owner: {
+  documentId: string | null
+  etag: string | null
+}): LibraryObjectWriteOptions | undefined {
+  if (!owner.documentId) return { ifNoneMatch: '*' }
+  return owner.etag ? { ifMatch: owner.etag } : undefined
+}
+
+function takenError(libraryId: string): Error {
+  return new Error(`Another document in this bucket publishes ${libraryId}`)
+}
+
 /**
  * Notes in the bucket that the document publishes `revision`. A library ID belongs to the first
- * document of the bucket that published it, so another document's is refused.
+ * document of the bucket that published it, so another document's is refused; the first note is
+ * written only while there is none, so of two documents publishing a new ID at once one is.
  */
 export async function noteBucketLibrary(
   bucket: DocumentBucket,
   revision: ComponentLibraryRevision
 ): Promise<void> {
-  const key = libraryPointerKey(revision.manifest.libraryId)
-  const kept = await bucket.objects.getObject(key)
-  const parsed = kept && v.safeParse(libraryPointerSchema, textDecoder.decode(kept))
-  if (parsed?.success && parsed.output.documentId !== bucket.documentId) {
-    throw new Error(`Another document in this bucket publishes ${revision.manifest.libraryId}`)
-  }
+  const { libraryId } = revision.manifest
+  const owner = await bucketLibraryOwner(bucket, libraryId)
+  if (owner.documentId && owner.documentId !== bucket.documentId) throw takenError(libraryId)
   const pointer = { documentId: bucket.documentId, summary: librarySummary(revision.manifest) }
-  await bucket.objects.putObject(
-    key,
-    textEncoder.encode(JSON.stringify(pointer)),
-    'application/json'
-  )
+  const condition = writeCondition(owner)
+  try {
+    await bucket.objects.putObject(
+      libraryPointerKey(libraryId),
+      textEncoder.encode(JSON.stringify(pointer)),
+      'application/json',
+      condition
+    )
+  } catch (error) {
+    const now = await bucketLibraryOwner(bucket, libraryId).catch(() => null)
+    if (now?.documentId && now.documentId !== bucket.documentId) throw takenError(libraryId)
+    throw error
+  }
 }

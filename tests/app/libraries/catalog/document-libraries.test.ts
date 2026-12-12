@@ -73,7 +73,7 @@ describe('a document’s libraries', () => {
     const editor = createEditorStore()
     bindLibraryRevision(editor.graph, revision, WORKSPACE)
     const cache = isolatedLibraryCache()
-    await cache.cacheRevision(revision)
+    await cache.cacheRevision(revision, WORKSPACE)
     const corrupt: LibraryCatalog = {
       listLibraries: () => workspace.listLibraries(),
       getRevision: () => Promise.reject(new LibraryRevisionIntegrityError('Checksum mismatch')),
@@ -154,6 +154,48 @@ describe('a document’s libraries', () => {
 
     await catalog.listLibraries()
     expect([...catalog.unreachable]).toEqual([['kit', 'missing']])
+    editor.dispose()
+  })
+
+  test('turn on a version read though it can’t be kept on this computer', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
+    const editor = createEditorStore()
+    const cache = isolatedLibraryCache()
+    cache.cacheRevision = () => Promise.reject(new Error('QuotaExceededError'))
+    const catalog = new DocumentLibraryCatalog(editor, placesWith(workspace, workspace), cache)
+
+    await catalog.listLibraries()
+    expect((await catalog.getRevision('kit')).manifest.name).toBe('Kit')
+    editor.dispose()
+  })
+
+  test('never take another place’s newest version of the same ID for the one they use', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    const community = new MemoryLibraryCatalog()
+    await workspace.publishRevision({ libraryId: 'kit', name: 'Workspace kit', graph: kit() })
+    const gallery = await community.publishRevision({
+      libraryId: 'kit',
+      name: 'Gallery kit',
+      graph: kit()
+    })
+    const cache = isolatedLibraryCache()
+    await cache.cacheRevision(gallery, { kind: 'community' })
+    const offline: LibraryCatalog = {
+      listLibraries: () => Promise.reject(new Error('offline')),
+      getRevision: () => Promise.reject(new Error('offline')),
+      publishRevision: (input) => workspace.publishRevision(input)
+    }
+    const editor = createEditorStore()
+    editor.graph.enabledLibraries.set('kit', {
+      libraryId: 'kit',
+      revisionId: 'unread',
+      enabled: false,
+      location: WORKSPACE
+    })
+    const catalog = new DocumentLibraryCatalog(editor, placesWith(offline, community), cache)
+
+    await expect(catalog.getRevision('kit')).rejects.toThrow('Library revision not found')
     editor.dispose()
   })
 })

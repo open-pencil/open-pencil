@@ -203,7 +203,8 @@ export class LibraryService implements ComponentCatalog {
     if (this.#fixed) return this.#fixed
     let catalog = this.#catalogs.get(editor.graph)
     if (!catalog) {
-      catalog = markRaw(new DocumentLibraryCatalog(editor, this.places, this.#cache))
+      const own = documentEditor(editor)
+      catalog = markRaw(new DocumentLibraryCatalog(own, this.places, this.#cache))
       this.#catalogs.set(editor.graph, catalog)
     }
     return catalog
@@ -240,7 +241,8 @@ export class LibraryService implements ComponentCatalog {
    * Reads `editor`'s libraries and their updates. Whether this read is the one the service shows:
    * false when a later read, of this document or another, started before it finished.
    */
-  async refresh(editor: EditorStore): Promise<boolean> {
+  async refresh(asked: EditorStore): Promise<boolean> {
+    const editor = documentEditor(asked)
     this.#activeEditor = editor
     this.#watch(editor)
     const read = ++this.#reads
@@ -515,6 +517,16 @@ export class LibraryService implements ComponentCatalog {
   /** `#getRevision` bound to this service, for the update modules that read revisions. */
   readonly #readRevision: LibraryRevisionReader = (libraryId, revisionId) =>
     this.#getRevision(libraryId, revisionId)
+}
+
+/**
+ * The editor of `editor`'s own document: app-level UI such as Manage libraries passes a stand-in
+ * that follows the active tab, which must not be kept for a document, since it reads another once
+ * the tab changes.
+ */
+function documentEditor(editor: EditorStore): EditorStore {
+  const active = getActiveEditorStoreOrNull()
+  return active && active !== editor && active.graph === editor.graph ? active : editor
 }
 
 let service: LibraryService | undefined

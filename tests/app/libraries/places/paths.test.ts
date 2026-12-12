@@ -36,4 +36,17 @@ describe('a library file named from the document that uses it', () => {
       '../design/system.fig'
     )
   })
+
+  test('stays on its network share, and absolute between shares or a share and a drive', () => {
+    const document = '//server/share/work/app/screens.fig'
+    const reference = libraryFileReference(document, '//server/share/work/design/system.fig')
+    expect(reference).toBe('../design/system.fig')
+    expect(resolveLibraryFile(document, reference)).toBe('//server/share/work/design/system.fig')
+    expect(resolveLibraryFile(document, 'kit.fig')).toBe('//server/share/work/app/kit.fig')
+    expect(libraryFileReference(document, '//other/share/kit.fig')).toBe('//other/share/kit.fig')
+    expect(libraryFileReference('C:/work/screens.fig', '//server/share/kit.fig')).toBe(
+      '//server/share/kit.fig'
+    )
+    expect(libraryFileReference(document, 'C:/work/kit.fig')).toBe('C:/work/kit.fig')
+  })
 })

@@ -215,6 +215,9 @@ describe('community libraries', () => {
     release()
     expect(await older).toBe(false)
     expect([...service.communityLibraryIds.value]).toEqual(['shadcn-ui'])
+    // The library listed can be turned on, with nothing of it kept yet.
+    await service.enable(editor, 'shadcn-ui')
+    expect(editor.graph.enabledLibraries.get('shadcn-ui')?.location).toEqual({ kind: 'community' })
   })
 
   test('a document uses stay readable from the cache while the gallery is unreachable', async () => {

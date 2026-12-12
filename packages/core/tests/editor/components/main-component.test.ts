@@ -1,7 +1,13 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
+
+const editors: Array<ReturnType<typeof createEditor>> = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
 
 function documentWith(librarySource: boolean) {
   const graph = new SceneGraph()
@@ -22,6 +28,7 @@ function documentWith(librarySource: boolean) {
   const instance = graph.createInstance(component.id, shown.id)
   if (!instance) throw new Error('Expected instance')
   const editor = createEditor({ graph })
+  editors.push(editor)
   editor.select([instance.id])
   return { editor, component, shown }
 }

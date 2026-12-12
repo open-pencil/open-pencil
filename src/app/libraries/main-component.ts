@@ -5,7 +5,9 @@ import type { LibraryLocation, SceneNode } from '@open-pencil/scene-graph'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import { storageLocationOf } from '@/app/integrations/storage/location'
+import type { StorageDocument } from '@/app/integrations/storage/types'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
+import { documentBucket, inBucket } from '@/app/libraries/places/bucket'
 import { libraryFilePath } from '@/app/libraries/places/files'
 import { keptLibraryFile } from '@/app/libraries/places/handles'
 import { openFileFromPath } from '@/app/shell/menu/files'
@@ -37,13 +39,20 @@ async function openLibraryDocument(
     return openFileInNewTab(await kept.handle.getFile(), { handle: kept.handle })
   }
   if (location?.kind === 'bucket') {
+    // Only the bucket the document is kept in: one it was moved away from is not reachable.
+    const bucket = documentBucket(editor)
     const binding = editor.getStorageBinding()
-    if (!binding) return null
+    if (!bucket || !binding || !inBucket(bucket, location)) return null
+    // The bucket's current metadata, so a copy this device synced earlier opens only while it is
+    // current; offline, or with none, the copy this device keeps opens.
+    const current = await bucket.adapter
+      .getDocumentMetadata?.(location.documentId)
+      .catch(() => null)
     const name = editor.graph.enabledLibraries.get(libraryId)?.name ?? libraryId
-    return openStorageDocumentInNewTab(
-      { id: location.documentId, name, updatedAt: '' },
-      storageLocationOf(binding)
-    )
+    const document: StorageDocument = current
+      ? { id: location.documentId, ...current, metadataAuthoritative: true }
+      : { id: location.documentId, name, updatedAt: '' }
+    return openStorageDocumentInNewTab(document, storageLocationOf(binding))
   }
   return null
 }
