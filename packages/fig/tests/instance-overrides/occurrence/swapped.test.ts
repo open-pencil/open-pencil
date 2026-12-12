@@ -14,6 +14,7 @@ import {
   COPIED_AND_OWN_MODES,
   COPIED_MODE_CLAIMED_BY_SWAP,
   COPIED_MODES_REPEATED_ON_ROOT,
+  COPIED_MODE_ONLY_ON_ROOT,
   DARK_MODE,
   LARGE_MODE,
   ONLY_COPIED_MODES,
@@ -26,6 +27,8 @@ import {
 } from '#fig-tests/helpers/swapped-layer'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
 import { variableModeLayer } from '#fig/node-change/variable/maps'
+
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 function swappedLayer(swap: Swap, bindings?: Partial<SwappedLayerBindings>) {
   return interpretInstance(swappedLayerRecords(swap, bindings), OUTER_INSTANCE_ID).children[0]
@@ -107,5 +110,16 @@ describe.each(swapsBy)('the modes of a layer swapped by %s', (_by, swap) => {
 
   test('are none where the layer only copied them and the replacement pins none', () => {
     expect(modesOf(ONLY_COPIED_MODES).size).toBe(0)
+  })
+
+  test('keep what its root override pins where the replacement is missing', () => {
+    const records = swappedLayerModeRecords(swap, COPIED_MODE_ONLY_ON_ROOT, guid(99))
+    const missing: string[] = []
+    const outer = interpretInstance(records, OUTER_INSTANCE_ID, {
+      onMissingComponent: ({ componentId }) => missing.push(componentId)
+    })
+    const modes = variableModeLayer(outer.children[0]?.properties ?? {})
+    expect(missing).toEqual([key(99)])
+    expect(modes).toEqual(new Map([[key(SIZE_SET), key(SMALL_MODE)]]))
   })
 })

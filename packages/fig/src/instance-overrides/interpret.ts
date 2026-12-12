@@ -364,10 +364,11 @@ function interpretRoot(
       const kept = subtree.dangling
         ? own.claims.filter(({ path }) => path.length === 1 && addressesRoot(path[0]))
         : own.claims
+      // A swap whose replacement did not expand leaves the layer as the file keeps it.
       const overrideClaims = rootClaimsWhereExpanded(
         sources,
         raw,
-        root.effective,
+        expanded?.component,
         kept,
         addressesRoot
       )

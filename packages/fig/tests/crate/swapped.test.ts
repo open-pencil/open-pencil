@@ -7,6 +7,7 @@ import {
   COPIED_AND_OWN_MODES,
   COPIED_MODE_CLAIMED_BY_SWAP,
   COPIED_MODES_REPEATED_ON_ROOT,
+  COPIED_MODE_ONLY_ON_ROOT,
   NARROW_WIDTH,
   ONLY_COPIED_MODES,
   outerOfSwappedRecords,
@@ -117,5 +118,11 @@ describe('the modes of a swapped layer from the Rust reader', () => {
     "leaves a layer swapped by %s without the replacement's mode its root override clears",
     (_by, swap) =>
       expectSameFieldsOf(swappedLayerModeRecords(swap, REPLACEMENT_MODE_CLEARED_ON_ROOT))
+  )
+
+  test.each(swaps)(
+    'keeps a layer swapped by %s for a missing component in the mode its root override pins',
+    (_by, swap) =>
+      expectSameFieldsOf(swappedLayerModeRecords(swap, COPIED_MODE_ONLY_ON_ROOT, guid(99)))
   )
 })

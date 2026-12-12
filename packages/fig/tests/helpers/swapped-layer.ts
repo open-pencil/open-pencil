@@ -219,6 +219,13 @@ export const COPIED_MODES_REPEATED_ON_ROOT: SwappedLayerModes = {
   placedRootOverride: [[SIZE_SET, SMALL_MODE]]
 }
 
+export const COPIED_MODE_ONLY_ON_ROOT: SwappedLayerModes = {
+  replaced: [[SIZE_SET, SMALL_MODE]],
+  replacement: [],
+  placed: [],
+  placedRootOverride: [[SIZE_SET, SMALL_MODE]]
+}
+
 export const REPLACEMENT_MODE_CLEARED_ON_ROOT: SwappedLayerModes = {
   ...COPIED_AND_OWN_MODES,
   placedRootOverride: [[SIZE_SET]]
@@ -262,13 +269,17 @@ function withOuterModeClaim(record: NodeChange, swap: Swap, pins: ModePin[] | un
   return { ...record, symbolData }
 }
 
-export function swappedLayerModeRecords(swap: Swap, modes: SwappedLayerModes): NodeChange[] {
+export function swappedLayerModeRecords(
+  swap: Swap,
+  modes: SwappedLayerModes,
+  replacementId: GUID = WIDE_COMPONENT
+): NodeChange[] {
   const pinned = new Map([
     [REPLACED_COMPONENT.localID, modes.replaced],
     [WIDE_COMPONENT.localID, modes.replacement],
     [PLACED_LAYER, modes.placed]
   ])
-  return swappedLayerRecords(swap).map((record) => {
+  return swappedLayerRecords(swap, {}, replacementId).map((record) => {
     const moded = { ...record, ...modeMap(pinned.get(record.guid?.localID ?? 0) ?? []) }
     const rootOverridden = withRootModeOverride(moded, modes.placedRootOverride)
     return withOuterModeClaim(rootOverridden, swap, modes.outerClaim)
