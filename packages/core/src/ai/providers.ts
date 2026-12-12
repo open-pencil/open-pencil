@@ -267,6 +267,21 @@ export const AI_PROVIDERS: AIProviderDef[] = [
       vision: 'anthropic/claude-sonnet-5.5'
     },
     supportsCustomModel: true,
+    retiredModels: [
+      {
+        id: 'google/gemini-4-argon',
+        name: 'Gemini 4 Argon',
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      { id: 'z-ai/glm-5.3', name: 'GLM-5.3', capabilities: ['tools'] },
+      { id: 'moonshotai/kimi-k3', name: 'Kimi K3', capabilities: ['tools', 'vision'] },
+      {
+        id: 'minimax/minimax-m3.1-flash:free',
+        name: 'MiniMax-M3.1-Flash',
+        capabilities: ['tools', 'vision']
+      }
+    ],
     models: [
       {
         id: 'anthropic/claude-sonnet-5.5',
