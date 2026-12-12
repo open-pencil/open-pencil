@@ -23,30 +23,10 @@ import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
 import * as figmaFactory from '@/app/automation/bridge/figma-factory'
 import { createEditorStore } from '@/app/editor/session/create'
 
+import { replyModel } from '#tests/helpers/chat/models'
 import { skillFixture } from '#tests/helpers/chat/skills'
 import { memoryTraceStore } from '#tests/helpers/chat/trace-store'
 import { MOCK_USAGE } from '#tests/helpers/chat/usage'
-function replyModel() {
-  return new MockLanguageModelV4({
-    doStream: async () => ({
-      stream: simulateReadableStream({
-        initialDelayInMs: null,
-        chunkDelayInMs: null,
-        chunks: [
-          { type: 'text-start', id: 'reply' },
-          { type: 'text-delta', id: 'reply', delta: 'Done' },
-          { type: 'text-end', id: 'reply' },
-          {
-            type: 'finish',
-            finishReason: { unified: 'stop', raw: undefined },
-            usage: MOCK_USAGE
-          }
-        ]
-      })
-    })
-  })
-}
-
 async function send(transport: ReturnType<typeof createToolLoopTransport>): Promise<void> {
   const stream = await transport.sendMessages({
     trigger: 'submit-message',

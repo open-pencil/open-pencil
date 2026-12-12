@@ -116,7 +116,9 @@ L’onglet **Local MCP** règle les outils des [agents de code et autres clients
 
 ## Connecter d’autres outils {#external-mcp-connections}
 
-Dans l’app de bureau, les agents de code peuvent aussi utiliser d’autres serveurs [MCP](https://modelcontextprotocol.io/), comme votre outil de suivi des tickets. Dans **Paramètres → MCP**, sous **Connexions MCP**, ajoutez l’adresse du serveur et, s’il en a besoin, son jeton, puis activez la connexion : les agents n’ont pas accès aux connexions désactivées. N’ajoutez que des serveurs de confiance : leurs outils agissent avec les accès que vous leur donnez.
+L’IA peut aussi utiliser d’autres serveurs [MCP](https://modelcontextprotocol.io/), comme votre outil de suivi des tickets. Dans **Paramètres → MCP**, sous **Connexions MCP**, ajoutez l’adresse du serveur et, s’il en a besoin, son jeton, puis activez la connexion : l’IA n’a pas accès aux connexions désactivées. N’ajoutez que des serveurs de confiance : leurs outils agissent avec les accès que vous leur donnez.
+
+Avec un modèle d’API, le chat demande avant chaque appel aux outils d’un autre serveur : vérifiez ce qu’il enverrait, puis cliquez sur **Autoriser** ou **Refuser**. Quand la réponse attend plusieurs appels, elle reprend une fois que vous avez répondu à chacun. Les agents de code demandent par leurs propres invites d’autorisation. Dans le navigateur, le serveur doit accepter les requêtes de la page ; l’app de bureau n’a pas cette limite.
 
 ## Recevoir des notifications
 

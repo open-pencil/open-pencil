@@ -116,7 +116,9 @@ Karta **Local MCP** ustawia narzędzia dla [agentów programistycznych i innych 
 
 ## Łączenie innych narzędzi {#external-mcp-connections}
 
-W aplikacji desktopowej agenci programistyczni mogą też korzystać z innych serwerów [MCP](https://modelcontextprotocol.io/), na przykład z twojego systemu zgłoszeń. W **Ustawienia → MCP**, w sekcji **Połączenia MCP**, dodaj adres serwera i, jeśli jest wymagany, jego token, a następnie włącz połączenie: agenci nie dostają wyłączonych połączeń. Dodawaj tylko serwery, którym ufasz: ich narzędzia działają z dostępem, który im dajesz.
+AI może też korzystać z innych serwerów [MCP](https://modelcontextprotocol.io/), na przykład z twojego systemu zgłoszeń. W **Ustawienia → MCP**, w sekcji **Połączenia MCP**, dodaj adres serwera i, jeśli jest wymagany, jego token, a następnie włącz połączenie: AI nie dostaje wyłączonych połączeń. Dodawaj tylko serwery, którym ufasz: ich narzędzia działają z dostępem, który im dajesz.
+
+Z modelem przez API czat pyta przed każdym wywołaniem narzędzi innego serwera: sprawdź, co by wysłał, i kliknij **Zezwól** lub **Odmów**. Gdy odpowiedź czeka na kilka wywołań, rusza dalej, gdy odpowiesz na każde. Agenci programistyczni pytają przez własne prośby o zgodę. W przeglądarce serwer musi zezwalać na żądania ze strony; aplikacja desktopowa nie ma tego ograniczenia.
 
 ## Powiadomienia
 

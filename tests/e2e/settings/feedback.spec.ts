@@ -164,7 +164,7 @@ test('MCP requires a token only for enabled bearer connections and preserves fai
   await page
     .getByRole('textbox', { name: 'MCP server URL', exact: true })
     .fill('https://example.com/mcp')
-  await page.getByRole('switch', { name: 'Enable for ACP agents' }).click()
+  await page.getByRole('switch', { name: 'Enable in the AI chat' }).click()
   await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
   const key = page.getByRole('textbox', { name: 'Bearer token', exact: true })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -181,6 +181,8 @@ test('MCP requires a token only for enabled bearer connections and preserves fai
       })
     ).toBeVisible()
     await expect(key).toHaveValue('test-only-replacement')
+    // Says why, not only that the save failed.
+    await expect(page.getByText('Test credential write failure', { exact: false })).toBeVisible()
     await expect(
       page.getByText('Some changes may already be saved. Review the settings and try again.')
     ).toBeVisible()
