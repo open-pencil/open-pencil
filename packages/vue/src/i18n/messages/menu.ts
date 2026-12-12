@@ -54,6 +54,7 @@ export const menuMessageDefaults = {
   language: 'Language',
   settings: 'Settings…',
   variables: 'Variables…',
+  components: 'Components…',
   insertIcon: 'Insert Icon…',
   rulers: 'Rulers',
   minimap: 'Minimap',

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { measureTextNode } from '#core/canvas/text'
@@ -238,6 +239,34 @@ describe('text that sizes its own width', () => {
     expect(lines(wide)).toBe(1)
     expect([narrow.width, narrow.height]).toEqual([100, wide.height])
     expect(lines(narrow)).toBe(1)
+  })
+
+  test('stays one line under ending truncation without a line cap, whatever height it stores', () => {
+    const stored = autoWidthText({
+      ...FIGMA_TEXT,
+      fontSize: 14,
+      lineHeight: pixelLength(18),
+      width: 100,
+      maxWidth: 100,
+      height: 80,
+      textTruncation: 'ENDING',
+      maxLines: null
+    })
+
+    expect(lines(stored)).toBe(1)
+  })
+
+  test('keeps spaced paragraphs to one line under ending truncation without a line cap', () => {
+    const spaced = autoWidthText({
+      text: 'A\nB',
+      paragraphSpacing: 10,
+      width: 20,
+      height: 18,
+      textTruncation: 'ENDING',
+      maxLines: null
+    })
+
+    expect(lines(spaced)).toBe(1)
   })
 
   test('keeps the size it has while its fonts are not prepared', () => {

@@ -461,6 +461,7 @@ export function createDocumentSourceActions({
     saveFigFile: () => saveAndTrack(saveFigFile),
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     hasUnsavedChanges: changes.hasUnsavedChanges,
+    lastEditedAt: changes.editedAt,
     markDocumentSaved,
     /** Notes the file's time once the document is read from it again. */
     /** Notes the file's time the document was read at: `modified` when it was read beforehand. */

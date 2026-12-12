@@ -2,8 +2,8 @@
 //! (`packages/fig/src/node-change/variable/bindings.ts` and `variable/maps.ts`).
 
 use crate::model::{
-    GUID, NodeChange, VariableDataMap, VariableDataMapEntry, VariableField, VariableModeBySetMap,
-    VariableModeBySetMapEntry,
+    GUID, NodeChange, VariableDataMap, VariableDataMapEntry, VariableDataType, VariableField,
+    VariableModeBySetMap, VariableModeBySetMapEntry,
 };
 
 fn entries(map: Option<&VariableDataMap>) -> &[VariableDataMapEntry] {
@@ -17,6 +17,17 @@ pub(super) fn field_of(entry: &VariableDataMapEntry) -> Option<&VariableField> {
         .variable_field
         .as_ref()
         .filter(|field| !matches!(field, VariableField::Unlisted(name) if name.is_empty()))
+}
+
+/// Whether a binding names a variable rather than clearing its field (`referencesVariable`).
+pub(super) fn references_variable(entry: &VariableDataMapEntry) -> bool {
+    matches!(
+        entry
+            .variable_data
+            .as_deref()
+            .and_then(|data| data.data_type.as_ref()),
+        Some(VariableDataType::Alias | VariableDataType::Expression)
+    )
 }
 
 /// Where a binding is kept: in a layer's parameter map or its legacy map, at an entry.
@@ -91,6 +102,27 @@ pub fn merge_consumption(base: &NodeChange, patch: &NodeChange) -> Option<Variab
     })
 }
 
+/// The bindings a swapped layer set itself: those it did not copy from the component it replaced.
+pub fn own_consumption(
+    record: &NodeChange,
+    replaced: Option<&NodeChange>,
+) -> Vec<VariableDataMapEntry> {
+    let copied = replaced.map(consumption).unwrap_or_default();
+    consumption(record)
+        .into_iter()
+        .filter(|entry| !copied.contains(entry))
+        .cloned()
+        .collect()
+}
+
+pub fn drop_replaced_consumption(record: &mut NodeChange, replaced: &NodeChange) {
+    let own = own_consumption(record, Some(replaced));
+    record.set_variable_consumption_map(None);
+    record.set_parameter_consumption_map(
+        (!own.is_empty()).then_some(VariableDataMap { entries: Some(own) }),
+    );
+}
+
 /// The mode map a claim leaves: the modes below it with its own over them per collection, a
 /// claim without a mode clearing its collection, and entries naming no local collection kept
 /// after the rest (`mergeVariableModeMaps`).
@@ -127,4 +159,35 @@ pub fn merge_modes(base: &NodeChange, patch: &NodeChange) -> Option<VariableMode
     Some(VariableModeBySetMap {
         entries: Some(merged),
     })
+}
+
+fn mode_entries(record: &NodeChange) -> &[VariableModeBySetMapEntry] {
+    record
+        .variable_mode_by_set_map()
+        .and_then(|map| map.entries.as_deref())
+        .unwrap_or_default()
+}
+
+pub fn keep_own_modes(
+    record: &mut NodeChange,
+    replaced: Option<&NodeChange>,
+    below: &NodeChange,
+    claim: bool,
+) {
+    let copied = replaced.map(mode_entries).unwrap_or_default();
+    let own: Vec<VariableModeBySetMapEntry> = mode_entries(record)
+        .iter()
+        .filter(|entry| !copied.contains(entry))
+        .cloned()
+        .collect();
+    let own = (!own.is_empty()).then_some(VariableModeBySetMap { entries: Some(own) });
+    let kept = match own {
+        Some(own) if !claim => {
+            let mut patch = NodeChange::default();
+            patch.set_variable_mode_by_set_map(Some(own));
+            merge_modes(below, &patch)
+        }
+        own => own,
+    };
+    record.set_variable_mode_by_set_map(kept);
 }

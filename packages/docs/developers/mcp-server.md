@@ -183,6 +183,8 @@ Each MCP session shows in the app as an agent with a callsign, like the built-in
 
 Most tools accept optional `document_id` and `page_id` fields. Pass them explicitly for agent workflows. A call that names no document works on the one the session last worked on: the active tab at its first call that works on a document, then whichever document it last named, opened, created, or activated, so another tab coming to the front does not move it. `list_documents` does not choose one. Once that document closes, such calls fail until one names a document. An app chat's agent works on the chat's document unless a call names another. `create_page` only creates a page; call `switch_page` separately when the workflow should change the active page.
 
+When several agents share one MCP connection, the editor shows them as one agent under a random name. To tell them apart, have each pass the same `agent_name` with every call (every tool takes it), for example by telling a reviewer subagent to always pass `agent_name: "Reviewer"`. Calls with one name show as one agent, which keeps that name when it comes back after a break; a name already on the canvas gets a number, such as `Reviewer 2`. A name is up to 40 characters and only labels the agent: it grants nothing. A room shows up to 16 of one person's agents to the others, those at work first.
+
 ## AI Agent Skill
 
 Teach your AI coding agent to use OpenPencil tools:
@@ -382,7 +384,7 @@ A spec is a Markdown document on the canvas, drawn as one layer per block. Its M
 
 | Tool          | Description                                                                                         |
 | ------------- | --------------------------------------------------------------------------------------------------- |
-| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent, right of its content unless given x and y; returns its ID |
+| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent, right of its content unless given x and y; `design_system` makes it a DESIGN.md whose front matter and the variables stay in step, made from the document when the Markdown is empty; returns its ID |
 | `get_spec`    | Read a spec's Markdown, with the edits people made in its blocks                                    |
 | `edit_spec`   | Replace `old_string`, which must occur exactly once, with `new_string`, as a file edit does         |
 | `set_spec`    | Replace a spec's whole Markdown; blocks that stay the same keep their layers                        |

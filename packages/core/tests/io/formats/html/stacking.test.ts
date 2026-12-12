@@ -69,4 +69,37 @@ describe('z-index in imported HTML', () => {
       'icon'
     ])
   })
+
+  test('keeps an absolutely positioned box under a positioned box in the flow after it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="position: relative; width: 300px">
+        <div class="mascot" style="position: absolute; top: 0; width: 100px; height: 100px"></div>
+        <div class="card" style="position: relative; height: 200px; margin-top: 50px"></div>
+        <div class="footer" style="height: 20px"></div>
+      </div>`
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+
+    // Both paint at the positioned level in page order, the card over the mascot; the card stays
+    // in the auto layout, so the mascot moves under it.
+    expect(graph.getChildren(box.id).map((child) => child.name)).toEqual([
+      'mascot',
+      'card',
+      'footer'
+    ])
+  })
+
+  test('keeps an absolutely positioned box under a box in the flow with a higher z-index', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="position: relative; width: 300px">
+        <div class="card" style="position: relative; z-index: 2; height: 200px"></div>
+        <div class="mascot" style="position: absolute; top: 0; width: 100px; height: 100px"></div>
+      </div>`
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+
+    expect(graph.getChildren(box.id).map((child) => child.name)).toEqual(['mascot', 'card'])
+  })
 })
