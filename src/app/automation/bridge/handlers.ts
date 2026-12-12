@@ -92,12 +92,13 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
       return { ok: true, result: null }
     }
     if (command === 'agent_session_closed') {
-      const session = isRecord(args) ? args.session : undefined
-      if (typeof session === 'string') {
-        // Only the server's word ends the session's document: a dropped connection may come
-        // back with the same session, which must keep working where it did.
-        forgetSessionDocument(session, isRecord(args) && args.evicted === true)
-        endAgentSession(session)
+      if (isRecord(args) && typeof args.session === 'string') {
+        forgetSessionDocument(
+          args.session,
+          args.evicted === true,
+          typeof args.resumes === 'string' ? args.resumes : undefined
+        )
+        endAgentSession(args.session)
       }
       return { ok: true, result: null }
     }

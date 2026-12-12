@@ -24,11 +24,10 @@ import type { RPCJSONObject } from '#mcp/json'
 import { canonicalRoots, normalizedRoots, type MCPRoots } from '#mcp/root'
 import { registerFileRoutes } from '#mcp/server/files'
 import type { ServerOptions } from '#mcp/server/options'
-import { createMCPSessionManager, sessionOpener, startsSession } from '#mcp/server/sessions'
+import { createMCPSessionManager, checkedOpener, startsSession } from '#mcp/server/sessions'
 import { mcpClientToken } from '#mcp/tool/client-token'
 import { createToolDescriptors } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
-import { resolveSafePath } from '#mcp/tool/output'
 import { applyToolPolicy } from '#mcp/tool/policy'
 import { registerTools, type MCPAgentSession } from '#mcp/tool/registration'
 
@@ -101,6 +100,7 @@ function createHonoApp(options: {
   access: MCPAccess
   authRequired: boolean
   corsOrigin: string | readonly string[] | null
+  mcpRoot: MCPRoots | null
   /** The root `/files` reads and writes inside, or null to leave the route out. */
   fileRoot: MCPRoots | null
   browserRPC: ReturnType<typeof createBrowserRPCBridge>
@@ -202,9 +202,17 @@ function createHonoApp(options: {
     if (c.req.method !== 'POST') {
       return c.json({ error: 'Missing MCP session id' }, 400)
     }
+    const opener = await checkedOpener((name) => c.req.header(name), options.mcpRoot).catch(
+      () => null
+    )
+    if (!opener)
+      return c.json(
+        { error: 'Invalid MCP session restrictions or root outside the allowed roots' },
+        403
+      )
     const transport = await mcpSessions.resolveTransport(
       undefined,
-      sessionOpener((name) => c.req.header(name)),
+      opener,
       await startsSession(c.req.raw)
     )
     if ('error' in transport) {
@@ -310,7 +318,7 @@ async function buildServerContext(options: ServerOptions) {
   const mcpSessions = createMCPSessionManager({
     serverVersion: MCP_VERSION,
     sessionIdleTimeoutMs: options.sessionIdleTimeoutMs,
-    registerTools: async (
+    registerTools: (
       mcpServer: McpServer,
       agentSession: MCPAgentSession,
       onToolSettled,
@@ -324,10 +332,7 @@ async function buildServerContext(options: ServerOptions) {
               disabledTools: [...toolPolicy.disabledTools, ...restrictions.disabledTools]
             }
           : toolPolicy,
-        mcpRoot:
-          restrictions?.root && mcpRoot
-            ? [(await resolveSafePath(restrictions.root, mcpRoot)).realPath]
-            : mcpRoot,
+        mcpRoot: restrictions?.root && mcpRoot ? [restrictions.root] : mcpRoot,
         sendRPC: sendToBrowser,
         agentSession,
         onToolSettled,
@@ -339,11 +344,11 @@ async function buildServerContext(options: ServerOptions) {
         args: { session: id, kind, chat }
       }).catch(() => undefined)
     },
-    onSessionClosed: (sessionId, evicted) => {
+    onSessionClosed: (sessionId, evicted, resumes) => {
       // Best-effort: the app may be gone already, and then it shows no agents anyway.
       sendToBrowser({
         command: 'agent_session_closed',
-        args: { session: sessionId, evicted }
+        args: { session: sessionId, evicted, resumes }
       }).catch(() => undefined)
     }
   })
@@ -362,6 +367,7 @@ async function buildServerContext(options: ServerOptions) {
     authRequired: authToken !== null,
     corsOrigin,
     // A client limited to the selection reaches no files, as the file tools are left out then.
+    mcpRoot,
     fileRoot: mcpRoot !== null && toolPolicy.scope !== 'selection' ? mcpRoot : null,
     browserRPC,
     mcpSessions,

@@ -19,7 +19,9 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { MCP_SERVER_INSTRUCTIONS } from '#mcp/instructions'
+import type { MCPRoots } from '#mcp/root'
 import { createPendingRequests } from '#mcp/server/pending-requests'
+import { resolveSafePath } from '#mcp/tool/output'
 import { parseDisabledTools } from '#mcp/tool/policy'
 import { MCP_AGENT_KINDS, type MCPAgentSession, type MCPToolSettled } from '#mcp/tool/registration'
 
@@ -62,7 +64,7 @@ type MCPSessionManagerOptions = {
    * Told when a session ends, so the app stops showing its agent. `evicted` says the server
    * ended it to make room, and its client opens another and carries on.
    */
-  onSessionClosed?: (sessionId: string, evicted: boolean) => void
+  onSessionClosed?: (sessionId: string, evicted: boolean, resumes?: string) => void
   /** Idle lifetime in ms; 0 disables expiration. Defaults to 15 minutes. */
   sessionIdleTimeoutMs?: number
 }
@@ -135,6 +137,18 @@ async function isInitializeResult(response: Response, id: string): Promise<boole
   return isJSONRPCResultResponse(message)
 }
 
+/** Resolve before allocating: an invalid folder must never cost another client its session. */
+export async function checkedOpener(
+  header: (name: string) => string | undefined,
+  roots: MCPRoots | null
+) {
+  const opener = sessionOpener(header)
+  const restrictions = opener.restrictions
+  if (restrictions?.root && roots)
+    restrictions.root = (await resolveSafePath(restrictions.root, roots)).realPath
+  return opener
+}
+
 export function createMCPSessionManager({
   serverVersion,
   registerTools,
@@ -147,7 +161,7 @@ export function createMCPSessionManager({
 
   function scheduleClose(session: MCPSession, id: string, evicted = false): Promise<void> {
     try {
-      if (session.initialized) onSessionClosed?.(id, evicted)
+      if (session.initialized) onSessionClosed?.(id, evicted, session.agent.resumes)
     } catch (e) {
       // Application notification must not prevent resource cleanup.
       process.stderr.write(`  MCP session: close notification warning (${errorMessage(e)})\n`)

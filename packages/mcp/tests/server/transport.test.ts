@@ -158,6 +158,61 @@ describe('MCP server unified transport', () => {
 // ---------------------------------------------------------------------------
 
 describe('MCP Streamable HTTP transport', () => {
+  const headers = {
+    Authorization: `Bearer ${TEST_AUTH_TOKEN}`,
+    accept: 'application/json, text/event-stream',
+    'content-type': 'application/json'
+  }
+  const init = {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'session-regression', version: '1' }
+    }
+  }
+
+  test('an invalid stdio root cannot evict an idle session', async () => {
+    const handle = await startServer({
+      httpPort: 0,
+      withTcp: true,
+      socketPath: testSocketPath(),
+      authToken: TEST_AUTH_TOKEN,
+      mcpRoot: process.cwd()
+    })
+    const url = 'http://127.0.0.1:' + handle.httpPort + '/mcp'
+    const body = JSON.stringify(init)
+    try {
+      const ids: string[] = []
+      for (let i = 0; i < 10; i++) {
+        const opened = await fetch(url, { method: 'POST', headers, body })
+        ids.push(expectDefined(opened.headers.get('mcp-session-id') ?? undefined, 'session id'))
+        await opened.text()
+      }
+      const denied = await fetch(url, {
+        method: 'POST',
+        body,
+        headers: {
+          ...headers,
+          'x-openpencil-stdio': '1',
+          'x-openpencil-root': encodeURIComponent(join(process.cwd(), '..'))
+        }
+      })
+      expect(denied.status).toBe(403)
+      for (const id of ids) {
+        const removed = await fetch(url, {
+          method: 'DELETE',
+          headers: { ...headers, 'mcp-session-id': id }
+        })
+        expect(removed.status).toBe(200)
+      }
+    } finally {
+      await handle.close()
+    }
+  })
+
   test('failed requests cannot exhaust sessions, and concurrent sessions never exceed the cap', async () => {
     const handle = await startServer({
       httpPort: 0,
@@ -167,21 +222,6 @@ describe('MCP Streamable HTTP transport', () => {
       mcpRoot: null
     })
     const url = `http://127.0.0.1:${handle.httpPort}/mcp`
-    const headers = {
-      Authorization: `Bearer ${TEST_AUTH_TOKEN}`,
-      accept: 'application/json, text/event-stream',
-      'content-type': 'application/json'
-    }
-    const init = {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: {
-        protocolVersion: '2025-06-18',
-        capabilities: {},
-        clientInfo: { name: 'session-regression', version: '1' }
-      }
-    }
     try {
       for (let i = 0; i < 12; i++) {
         for (const method of ['PUT', 'PATCH', 'HEAD']) {

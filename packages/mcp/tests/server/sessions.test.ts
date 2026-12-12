@@ -252,10 +252,10 @@ describe('MCP session lifecycle', () => {
 
   test('tells the app a session ended to make room, and which it replaces', async () => {
     const opened: [string, string | undefined][] = []
-    const closedBy: [string, boolean][] = []
+    const closedBy: [string, boolean, string | undefined][] = []
     const instance = manager({
       onSessionOpened: (agent) => opened.push([agent.id, agent.resumes]),
-      onSessionClosed: (id, evicted) => closedBy.push([id, evicted])
+      onSessionClosed: (id, evicted, resumes) => closedBy.push([id, evicted, resumes])
     })
     const first = await initialized(instance)
     for (let i = 0; i < 9; i++) await initialized(instance)
@@ -267,10 +267,12 @@ describe('MCP session lifecycle', () => {
     const response = await replacement.handleRequest(request(initialize))
     const id = response.headers.get('mcp-session-id')
     if (!id) throw new Error('Missing session id')
-    expect(closedBy).toEqual([[first.id, true]])
+    expect(closedBy).toEqual([[first.id, true, undefined]])
     expect(opened.at(-1)).toEqual([id, first.id])
     await instance.deleteSession(first.id)
     expect(closedBy).toHaveLength(1)
+    await instance.deleteSession(id)
+    expect(closedBy.at(-1)).toEqual([id, false, first.id])
   })
 
   test('a new session is refused while every session is at work', async () => {

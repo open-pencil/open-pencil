@@ -114,6 +114,18 @@ describe("an MCP client's calls that name no document", () => {
     for (const session of ['mcp-1', 'mcp-2']) await request('agent_session_closed', { session })
   })
 
+  test('a second eviction before the first document call keeps the original target', async () => {
+    const first = createTab()
+    await draw({ session: 'mcp-1', kind: 'mcp' })
+    createTab()
+    await request('agent_session_closed', { session: 'mcp-1', evicted: true })
+    await request('list_documents', { agent: { session: 'middle', kind: 'mcp', resumes: 'mcp-1' } })
+    await request('agent_session_closed', { session: 'middle', evicted: true, resumes: 'mcp-1' })
+    expect(
+      (await draw({ session: 'mcp-2', kind: 'mcp', resumes: 'middle' })).target?.documentId
+    ).toBe(first.id)
+  })
+
   test('a lost initialize response and a missing open notice cannot redirect a resumed edit', async () => {
     const first = createTab()
     await draw({ session: 'mcp-1', kind: 'mcp' })

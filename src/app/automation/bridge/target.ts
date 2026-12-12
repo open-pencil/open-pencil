@@ -169,7 +169,7 @@ export function resolveAutomationTarget(
  * person or another agent brings to the front. An app chat's agent has its chat's document
  * instead.
  */
-type SessionDocument = { id: string; name: string }
+type SessionDocument = Pick<AutomationTargetResult, 'documentId' | 'documentName'>
 // null means a replacement whose original target is no longer known.
 const sessionDocuments = new Map<string, SessionDocument | null>()
 
@@ -183,30 +183,36 @@ export function withSessionDocument(
   if (remembered === null)
     throw new Error('The previous session lost its document. Pass document_id from list_documents.')
   if (!remembered) return args
-  if (!documentTab(getTabById(remembered.id))) {
+  if (!documentTab(getTabById(remembered.documentId))) {
     throw new Error(
-      `The document this session worked on, "${remembered.name}", is closed. ` +
+      `The document this session worked on, "${remembered.documentName}", is closed. ` +
         'Pass document_id from list_documents to work on an open document.'
     )
   }
-  return { ...args, document_id: remembered.id }
+  return { ...args, document_id: remembered.documentId }
 }
 
 /** Remembers that the session `session` worked on `target`'s document. */
 export function rememberSessionDocument(
   session: string | undefined,
-  target: Pick<AutomationTargetResult, 'documentId' | 'documentName'>
+  target: SessionDocument
 ): void {
   if (session === undefined) return
-  sessionDocuments.set(session, { id: target.documentId, name: target.documentName })
+  sessionDocuments.set(session, {
+    documentId: target.documentId,
+    documentName: target.documentName
+  })
 }
 
 /**
  * Ends the document of session `session`. With `evicted`, the server ended the session to make
  * room and its client opens another by itself, so the document is set aside for that one.
  */
-export function forgetSessionDocument(session: string, evicted = false): void {
-  const document = sessionDocuments.get(session)
+export function forgetSessionDocument(session: string, evicted = false, resumes?: string): void {
+  // An unclaimed replacement may have lost its initialize reply. Keep the original retryable.
+  const document = sessionDocuments.has(session)
+    ? sessionDocuments.get(session)
+    : resumes && parkedDocuments.get(resumes)
   sessionDocuments.delete(session)
   if (!evicted) parkedDocuments.delete(session)
   if (!evicted || !document) return
@@ -231,6 +237,11 @@ export function resumeSessionDocument({
   resumes?: string
 }): void {
   if (!resumes || sessionDocuments.has(session)) return
-  sessionDocuments.set(session, parkedDocuments.get(resumes) ?? null)
-  parkedDocuments.delete(resumes)
+  const document = parkedDocuments.get(resumes)
+  sessionDocuments.set(session, document ?? null)
+  // All unclaimed replacements share one binding. Claiming any of them consumes it once.
+  if (document) {
+    for (const [id, binding] of parkedDocuments)
+      if (binding === document) parkedDocuments.delete(id)
+  }
 }
