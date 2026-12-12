@@ -12,6 +12,34 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 
+/**
+ * How many library documents a cache keeps read at once. A library read holds its graph and
+ * images, so one used less recently is let go, and read again when asked for.
+ */
+const KEPT_LIBRARY_DOCUMENTS = 16
+
+/** Library document catalogs by key, keeping the most recently used (`KEPT_LIBRARY_DOCUMENTS`). */
+export class LibraryDocumentCatalogs {
+  readonly #catalogs = new Map<string, LibraryDocumentCatalog>()
+
+  /** The catalog kept for `key`, or one of the document `source` gives. */
+  get(key: string, source: () => LibraryDocumentSource): LibraryDocumentCatalog {
+    const catalog = this.#catalogs.get(key) ?? new LibraryDocumentCatalog(source())
+    // Moved last, so the least recently used is first to go.
+    this.#catalogs.delete(key)
+    this.#catalogs.set(key, catalog)
+    for (const oldest of this.#catalogs.keys()) {
+      if (this.#catalogs.size <= KEPT_LIBRARY_DOCUMENTS) break
+      this.#catalogs.delete(oldest)
+    }
+    return catalog
+  }
+
+  delete(key: string): void {
+    this.#catalogs.delete(key)
+  }
+}
+
 /** Where a library document's bytes come from: a file on disk, or a document in a bucket. */
 export interface LibraryDocumentSource {
   /**

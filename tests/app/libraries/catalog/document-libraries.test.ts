@@ -157,6 +157,38 @@ describe('a document’s libraries', () => {
     editor.dispose()
   })
 
+  test('find a bucket document gone though the bucket still notes its library', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    const revision = await workspace.publishRevision({
+      libraryId: 'kit',
+      name: 'Kit',
+      graph: kit()
+    })
+    const editor = createEditorStore()
+    const location = {
+      kind: 'bucket',
+      endpoint: 'https://s3.example.com',
+      bucket: 'team',
+      documentId: 'deleted'
+    } as const
+    bindLibraryRevision(editor.graph, revision, location)
+    const summary = (await workspace.listLibraries())[0]
+    class NotedBucket extends LibraryPlaces {
+      override discover() {
+        return Promise.resolve([{ summary, location }])
+      }
+      override catalogFor(): LibraryCatalog {
+        const gone = () => Promise.reject(new Error('Document not found'))
+        return { listLibraries: gone, getRevision: gone, publishRevision: gone }
+      }
+    }
+    const catalog = new DocumentLibraryCatalog(editor, new NotedBucket(), isolatedLibraryCache())
+
+    await catalog.listLibraries()
+    expect([...catalog.unreachable]).toEqual([['kit', 'unavailable']])
+    editor.dispose()
+  })
+
   test('turn on a version read though it can’t be kept on this computer', async () => {
     const workspace = new MemoryLibraryCatalog()
     await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })

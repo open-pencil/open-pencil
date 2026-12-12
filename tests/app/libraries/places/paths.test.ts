@@ -23,6 +23,12 @@ describe('a library file named from the document that uses it', () => {
     )
   })
 
+  test('stays relative inside a folder named like a Windows drive', () => {
+    const reference = libraryFileReference('/work/screens.fig', '/work/C:/system.fig')
+    expect(reference).toBe('./C:/system.fig')
+    expect(resolveLibraryFile('/work/screens.fig', reference)).toBe('/work/C:/system.fig')
+  })
+
   test('cannot be found from a document with no folder when named relatively', () => {
     expect(resolveLibraryFile(null, '../design/system.fig')).toBeNull()
   })

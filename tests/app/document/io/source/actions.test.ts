@@ -8,6 +8,8 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 import { libraryResourcesPastedTwice } from '@open-pencil/test-support/library'
 
 import * as saveTargets from '@/app/document/io/save/targets'
+import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
+import { resetRecoveryStoreForTests } from '@/app/document/recovery/store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import * as storageSync from '@/app/storage/sync/persist'
 import * as tauriEnv from '@/app/tauri/env'
@@ -197,5 +199,38 @@ describe('a first save to a path that fails', () => {
     }
     expect(store.getDocumentFilePath()).toBeNull()
     expect(store.graph.enabledLibraries.get('kit')?.location).toEqual(location)
+  })
+
+  test('keeps a recovery copy of the edits it held back while the save waited', async () => {
+    const recovery = createMemoryRecoveryStore()
+    resetRecoveryStoreForTests(recovery)
+    const written = createDeferred<undefined>()
+    const write = recovery.write.bind(recovery)
+    recovery.write = async (input) => {
+      const meta = await write(input)
+      written.resolve(undefined)
+      return meta
+    }
+    try {
+      store = createEditorStore(new SceneGraph())
+      store.graph.enabledLibraries.set('kit', {
+        libraryId: 'kit',
+        revisionId: 'r1',
+        enabled: true,
+        location: { kind: 'file', path: '/work/design/system.fig' }
+      })
+      store.markDocumentChanged()
+      const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+      try {
+        await store.saveFigFileToPath('/work/app/screens.fig').catch(() => false)
+      } finally {
+        desktop.mockRestore()
+      }
+
+      await written.promise
+      expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
+    } finally {
+      resetRecoveryStoreForTests()
+    }
   })
 })

@@ -9,7 +9,9 @@ export function libraryFileReference(documentPath: string | null, libraryPath: s
   if (!documentPath) return normalize(libraryPath)
   // No relative path leads from one network share to another, or between a share and a drive.
   if (uncRoot(documentPath) !== uncRoot(libraryPath)) return normalize(libraryPath)
-  return relative(dirname(documentPath), libraryPath)
+  const path = relative(dirname(documentPath), libraryPath)
+  // Between drives the path stays absolute; a folder named like a drive, `C:`, only reads as one.
+  return isAbsolute(path) && path !== normalize(libraryPath) ? `./${path}` : path
 }
 
 /** The `//server/share` a Windows network path starts with, which pathe does not keep. */
@@ -27,11 +29,14 @@ export function resolveLibraryFile(documentPath: string | null, reference: strin
   return root + resolve(dirname(normalize(documentPath)).slice(root.length) || '/', reference)
 }
 
-/** `reference` as the same document names its library once saved at `toPath` instead. */
+/**
+ * `reference` as the same document names its library once at `toPath` instead, or once it has no
+ * path again, which names the file absolutely.
+ */
 export function rebaseLibraryFile(
   reference: string,
   fromPath: string | null,
-  toPath: string
+  toPath: string | null
 ): string {
   const target = resolveLibraryFile(fromPath, reference)
   return target ? libraryFileReference(toPath, target) : reference

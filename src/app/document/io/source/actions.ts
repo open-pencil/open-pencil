@@ -431,14 +431,18 @@ export function createDocumentSourceActions({
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
       // Exactly as they were, which a first save, with no folder to rebase from, can't rebuild.
-      restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned)
+      restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned, {
+        plannedPath: planned.filePath,
+        restoredPath: previous.filePath
+      })
       setDownloadName(previous.downloadName)
       // A rename made while the save waited stays.
       if (state.documentName === plannedName) state.documentName = previous.documentName
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
+    let saved = false
     try {
-      const saved = await saveAndTrack(saveFigFile)
+      saved = await saveAndTrack(saveFigFile)
       if (!saved) restore()
       return saved
     } catch (error) {
@@ -446,8 +450,15 @@ export function createDocumentSourceActions({
       throw error
     } finally {
       retargeting = false
-      librariesMoved = false
       committedSource = undefined
+      // A copy due while the save waited was skipped, so the edits it held get one now.
+      const copySkipped = librariesMoved && !saved
+      librariesMoved = false
+      if (copySkipped) {
+        void recovery.persistNow().catch((error: unknown) => {
+          console.warn('[Recovery] Snapshot failed:', error)
+        })
+      }
     }
   }
 

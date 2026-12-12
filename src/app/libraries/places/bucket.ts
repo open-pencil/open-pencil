@@ -20,7 +20,8 @@ import type {
 } from '@/app/integrations/storage/types'
 import {
   bucketLibraryDocument,
-  LibraryDocumentCatalog
+  LibraryDocumentCatalogs,
+  type LibraryDocumentCatalog
 } from '@/app/libraries/catalog/library-document'
 
 const S3_PROVIDER = 's3-compatible'
@@ -64,12 +65,18 @@ export function inBucket(bucket: DocumentBucket, location: BucketLocation): bool
   return location.endpoint === bucket.endpoint && location.bucket === bucket.bucket
 }
 
-/** The library a document in the bucket publishes, read from that document. */
+const bucketCatalogs = new LibraryDocumentCatalogs()
+
+/**
+ * The library a document in the bucket publishes, read from that document. One catalog a document,
+ * so reading it again asks only whether it changed.
+ */
 export function bucketLibraryCatalog(
   bucket: DocumentBucket,
   location: BucketLocation
 ): LibraryDocumentCatalog {
-  return new LibraryDocumentCatalog(bucketLibraryDocument(bucket.adapter, location.documentId))
+  const key = [bucket.endpoint, bucket.bucket, location.documentId].join('\u0000')
+  return bucketCatalogs.get(key, () => bucketLibraryDocument(bucket.adapter, location.documentId))
 }
 
 /** The libraries the bucket's documents publish, as the bucket notes them. */
@@ -90,24 +97,35 @@ export async function bucketLibraries(
   }))
 }
 
+/** What the bucket notes of a library ID, read with the version of its note to write over. */
+export interface BucketLibraryOwner {
+  /** The document of the bucket the ID belongs to; null while none publishes it. */
+  documentId: string | null
+  /** The version of the library the note names. */
+  revisionId: string | null
+  etag: string | null
+}
+
 /** The document of the bucket a library ID belongs to, if any, and its note's version. */
 export async function bucketLibraryOwner(
   bucket: DocumentBucket,
   libraryId: string
-): Promise<{ documentId: string | null; etag: string | null }> {
+): Promise<BucketLibraryOwner> {
   const key = libraryPointerKey(libraryId)
   const kept = bucket.objects.getObjectValue
     ? await bucket.objects.getObjectValue(key)
     : { bytes: await bucket.objects.getObject(key), etag: null }
   const parsed = kept.bytes && v.safeParse(libraryPointerSchema, textDecoder.decode(kept.bytes))
-  return { documentId: parsed?.success ? parsed.output.documentId : null, etag: kept.etag }
+  const pointer = parsed?.success ? parsed.output : null
+  return {
+    documentId: pointer?.documentId ?? null,
+    revisionId: pointer?.summary.latestRevisionId ?? null,
+    etag: kept.etag
+  }
 }
 
 /** A note is created only while there is none, and updated only as it was read. */
-function writeCondition(owner: {
-  documentId: string | null
-  etag: string | null
-}): LibraryObjectWriteOptions | undefined {
+function writeCondition(owner: BucketLibraryOwner): LibraryObjectWriteOptions | undefined {
   if (!owner.documentId) return { ifNoneMatch: '*' }
   return owner.etag ? { ifMatch: owner.etag } : undefined
 }

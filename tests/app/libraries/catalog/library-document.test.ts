@@ -7,6 +7,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import {
   LibraryDocumentCatalog,
+  LibraryDocumentCatalogs,
   LibraryNotPublishedError,
   type LibraryDocumentSource
 } from '@/app/libraries/catalog/library-document'
@@ -92,5 +93,32 @@ describe('a library its own file holds', () => {
     const { bytes } = await publishedFile(80)
     const catalog = new LibraryDocumentCatalog(fileSource(bytes).source)
     await expect(catalog.getRevision('brand')).rejects.toThrow('another library')
+  })
+})
+
+describe('the library documents kept read', () => {
+  test('let the least recently used go, and read it again when asked', async () => {
+    const { bytes } = await publishedFile(80)
+    const made: string[] = []
+    const catalogs = new LibraryDocumentCatalogs()
+    const read = (key: string) =>
+      catalogs
+        .get(key, () => {
+          made.push(key)
+          return fileSource(bytes).source
+        })
+        .getRevision('design-system')
+
+    await read('first')
+    for (let index = 0; index < 16; index++) {
+      await read(`other-${index}`)
+      // Used again, the first stays among the most recent.
+      if (index === 7) await read('first')
+    }
+    await read('first')
+    await read('other-0')
+    // Sixteen are kept: the oldest other went, and only it is read anew.
+    expect(made.filter((key) => key === 'first')).toEqual(['first'])
+    expect(made.filter((key) => key === 'other-0')).toEqual(['other-0', 'other-0'])
   })
 })

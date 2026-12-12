@@ -86,9 +86,11 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     for (const binding of this.#editor.graph.enabledLibraries.values()) {
       const { libraryId, location: own } = binding
       // A library the document places itself is read there, even where another place lists it. A
-      // library file is read whatever lists it: the files this computer knows are remembered, not
-      // read, so one that moved is only found missing by reading it.
-      const listedThere = own && own.kind !== 'file' && isEqual(own, found.get(libraryId))
+      // library file or bucket document is read whatever lists it: the files this computer knows
+      // and the bucket's notes are remembered, not read, so one moved or deleted is only found
+      // missing by reading it.
+      const remembered = own?.kind === 'file' || own?.kind === 'bucket'
+      const listedThere = own && !remembered && isEqual(own, found.get(libraryId))
       if (own ? listedThere : summaries.has(libraryId)) continue
       const read = own ? await this.#readSummary(libraryId, own) : 'missing'
       if (typeof read === 'string') unreachable.set(libraryId, read)

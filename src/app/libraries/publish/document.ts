@@ -15,14 +15,20 @@ import {
   type LibraryThumbnailRenderer,
   type PublishLibraryInput
 } from '@open-pencil/core/library'
-import type { SourceLibraryPublication } from '@open-pencil/scene-graph'
+import type { PluginDataEntry, SourceLibraryPublication } from '@open-pencil/scene-graph'
+import {
+  isPluginDataEntry,
+  OPEN_PENCIL_PLUGIN_DATA,
+  type PluginDataKey
+} from '@open-pencil/scene-graph/plugin-data'
 
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
 import {
   bucketLibraryOwner,
   documentBucket,
-  noteBucketLibrary
+  noteBucketLibrary,
+  type DocumentBucket
 } from '@/app/libraries/places/bucket'
 import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
 
@@ -64,7 +70,7 @@ export async function reconcilePublication(
 ): Promise<SourceLibraryPublication | null> {
   const publication = readSourceLibraryPublication(editor.graph)
   if (!publication) return null
-  if (await takenInBucket(editor, publication.libraryId)) return null
+  if (await takenInBucket(editor, publication.libraryId, publication)) return null
   const state = await target?.publicationState?.(publication.libraryId)
   if (!state) return publication
   if (state.owner === 'other') return null
@@ -78,12 +84,38 @@ export async function reconcilePublication(
 /**
  * Whether another document of the bucket `editor`'s document is kept in publishes `libraryId`;
  * false outside a bucket, or while the bucket can't be read, whose note then refuses it on publish.
+ * Given the document's own `publication`, a note that names an older version, as after a publish
+ * whose file was saved but whose note could not be written, is written again from the version the
+ * document keeps.
  */
-async function takenInBucket(editor: EditorStore, libraryId: string): Promise<boolean> {
+async function takenInBucket(
+  editor: EditorStore,
+  libraryId: string,
+  publication?: SourceLibraryPublication
+): Promise<boolean> {
   const bucket = documentBucket(editor)
   if (!bucket) return false
   const owner = await bucketLibraryOwner(bucket, libraryId).catch(() => null)
-  return !!owner?.documentId && owner.documentId !== bucket.documentId
+  if (owner?.documentId && owner.documentId !== bucket.documentId) return true
+  if (owner && publication && owner.revisionId !== publication.revisionId) {
+    await noteKeptPublication(editor, bucket, publication)
+  }
+  return false
+}
+
+/** Notes in the bucket the version the document keeps, where it is `publication`'s. */
+async function noteKeptPublication(
+  editor: EditorStore,
+  bucket: DocumentBucket,
+  publication: SourceLibraryPublication
+): Promise<void> {
+  try {
+    const kept = await readPublishedLibraryRevision(editor.graph)
+    if (kept?.manifest.revisionId === publication.revisionId) await noteBucketLibrary(bucket, kept)
+  } catch (error) {
+    // Written on the next try; the document's own file is the library meanwhile.
+    console.warn('[Libraries] Could not note the library in its bucket', error)
+  }
 }
 
 /**
@@ -171,6 +203,30 @@ async function publicationInput(
   }
 }
 
+const PUBLICATION_FIELDS: readonly PluginDataKey[] = [
+  OPEN_PENCIL_PLUGIN_DATA.publishedLibraryRevision,
+  OPEN_PENCIL_PLUGIN_DATA.sourceLibraryPublication
+]
+
+function isPublicationEntry(entry: PluginDataEntry): boolean {
+  return PUBLICATION_FIELDS.some((field) => isPluginDataEntry(entry, field))
+}
+
+/**
+ * Takes the document's publication entries as they are now, and returns what puts them back,
+ * leaving the rest of its root metadata, such as a thumbnail set meanwhile, as it is then.
+ */
+function keepPublicationEntries(editor: EditorStore): () => void {
+  const { graph } = editor
+  const kept = graph.getNode(graph.rootId)?.pluginData.filter(isPublicationEntry) ?? []
+  return () => {
+    const root = graph.getNode(graph.rootId)
+    if (!root) return
+    const others = root.pluginData.filter((entry) => !isPublicationEntry(entry))
+    graph.updateNode(root.id, { pluginData: [...others, ...kept] })
+  }
+}
+
 /**
  * Publishes the document as a library: the version goes into the document itself, and to the
  * target where there is one. A document with somewhere to write is saved, so the file is the
@@ -186,8 +242,7 @@ export async function publishDocumentLibrary(
   const revision = target
     ? await target.publishRevision(publication)
     : await createLibraryRevision(publication)
-  const root = editor.graph.getNode(editor.graph.rootId)
-  const before = root?.pluginData
+  const restore = keepPublicationEntries(editor)
   keepLibraryPublication(editor.graph, revision)
   editor.markDocumentChanged()
   // A document with nowhere to write keeps the version until the person saves it somewhere.
@@ -195,7 +250,7 @@ export async function publishDocumentLibrary(
   // A library file is the library: one that could not be saved goes back to what it published,
   // so publishing again offers the same changes.
   const unpublish = () => {
-    if (root && !target) editor.graph.updateNode(root.id, { pluginData: before })
+    if (!target) restore()
   }
   const saved = await editor.saveFigFile().catch((error: unknown) => {
     unpublish()

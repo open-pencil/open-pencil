@@ -4,10 +4,11 @@ import 'fake-indexeddb/auto'
 
 import { MemoryLibraryCatalog } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 
 import {
-  getActiveEditorStoreOrNull,
   setActiveEditorStore,
+  useActiveEditorStoreRef,
   useEditorStore
 } from '@/app/editor/active-store'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -70,11 +71,84 @@ test('a document’s tools read its own workspace’s libraries while the panels
   secondDocument.dispose()
 })
 
+/** A library with one component, at a first version and a second one changing its width. */
+async function publishTwice(catalog: MemoryLibraryCatalog, libraryId: string) {
+  const version = (width: number) => {
+    const graph = new SceneGraph()
+    graph.createNode('COMPONENT', graph.getPages()[0].id, {
+      name: libraryId,
+      componentKey: libraryId,
+      width
+    })
+    return graph
+  }
+  const first = await catalog.publishRevision({ libraryId, name: libraryId, graph: version(80) })
+  return async () => {
+    await catalog.publishRevision({
+      libraryId,
+      name: libraryId,
+      graph: version(120),
+      previousRevisionId: first.manifest.revisionId
+    })
+  }
+}
+
+test('an update reads from the document it updates while another document is read', async () => {
+  const firstCatalog = new MemoryLibraryCatalog()
+  const later = [await publishTwice(firstCatalog, 'a'), await publishTwice(firstCatalog, 'b')]
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const updated = createEditorStore()
+  const other = createEditorStore()
+  service.places.useWorkspaces((editor) => ({
+    catalog: editor === updated ? firstCatalog : new MemoryLibraryCatalog(),
+    location: {
+      kind: 'cloud',
+      origin: 'https://cloud.example.com',
+      workspaceId: editor === updated ? 'first' : 'second'
+    }
+  }))
+  await service.refresh(updated)
+  const instances = []
+  for (const libraryId of ['a', 'b']) {
+    await service.enable(updated, libraryId)
+    const [asset] = await service.listComponents({ libraryId }, updated)
+    instances.push(
+      await service.insertComponent(
+        { libraryId, revisionId: asset?.revisionId, assetKey: libraryId },
+        updated
+      )
+    )
+  }
+  for (const publish of later) await publish()
+  await service.refresh(updated)
+
+  // The other document is read while the update waits for its first library.
+  const waiting = createDeferred<undefined>()
+  const read = firstCatalog.getRevision.bind(firstCatalog)
+  let held = false
+  firstCatalog.getRevision = async (libraryId, revisionId) => {
+    if (!held && libraryId === 'a') {
+      held = true
+      await waiting.promise
+    }
+    return read(libraryId, revisionId)
+  }
+  const update = service.applyAllUpdates(updated)
+  await service.refresh(other)
+  waiting.resolve(undefined)
+  await update
+
+  for (const { id } of instances) expect(updated.graph.getNode(id)?.width).toBe(120)
+  updated.dispose()
+  other.dispose()
+})
+
 test('a document’s catalog stays its own though first asked for through the active tab', () => {
   const service = new LibraryService(undefined, isolatedLibraryCache())
   const first = createEditorStore()
   const second = createEditorStore()
-  const before = getActiveEditorStoreOrNull()
+  const active = useActiveEditorStoreRef()
+  const before = active.value
   try {
     setActiveEditorStore(first)
     // Manage libraries asks through a stand-in that follows whichever tab is in front.
@@ -84,7 +158,7 @@ test('a document’s catalog stays its own though first asked for through the ac
     expect(catalog).toBeInstanceOf(DocumentLibraryCatalog)
     expect(catalog instanceof DocumentLibraryCatalog && catalog.editor).toBe(first)
   } finally {
-    if (before) setActiveEditorStore(before)
+    active.value = before
     first.dispose()
     second.dispose()
   }

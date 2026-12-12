@@ -13,6 +13,7 @@ import {
   browserLibraryFile,
   desktopLibraryFile,
   LibraryDocumentCatalog,
+  LibraryDocumentCatalogs,
   LibraryFileMissingError
 } from '@/app/libraries/catalog/library-document'
 import { isTauri } from '@/app/tauri/env'
@@ -69,17 +70,8 @@ export function libraryFilePath(editor: EditorStore, location: FileLocation): st
   return isTauri() ? resolveLibraryFile(editor.getDocumentFilePath(), location.path) : null
 }
 
-const desktopCatalogs = new Map<string, LibraryDocumentCatalog>()
-const browserCatalogs = new Map<string, LibraryDocumentCatalog>()
-
-function desktopFileCatalog(path: string): LibraryDocumentCatalog {
-  let catalog = desktopCatalogs.get(path)
-  if (!catalog) {
-    catalog = new LibraryDocumentCatalog(desktopLibraryFile(path))
-    desktopCatalogs.set(path, catalog)
-  }
-  return catalog
-}
+const desktopCatalogs = new LibraryDocumentCatalogs()
+const browserCatalogs = new LibraryDocumentCatalogs()
 
 /** The file the browser was given for `libraryId`, looked up each time it is read. */
 function keptBrowserFile(libraryId: string) {
@@ -106,14 +98,9 @@ export function libraryFileCatalog(
 ): LibraryDocumentCatalog | null {
   if (isTauri()) {
     const path = libraryFilePath(editor, location)
-    return path ? desktopFileCatalog(path) : null
+    return path ? desktopCatalogs.get(path, () => desktopLibraryFile(path)) : null
   }
-  let catalog = browserCatalogs.get(libraryId)
-  if (!catalog) {
-    catalog = new LibraryDocumentCatalog(keptBrowserFile(libraryId))
-    browserCatalogs.set(libraryId, catalog)
-  }
-  return catalog
+  return browserCatalogs.get(libraryId, () => keptBrowserFile(libraryId))
 }
 
 /** A library file the person picked: by its path on the desktop, by a handle in a browser. */
@@ -153,7 +140,7 @@ export function documentLibraryFile(editor: EditorStore): PickedLibraryFile | nu
 /** The library a picked file publishes. */
 export function pickedFileCatalog(picked: PickedLibraryFile): LibraryDocumentCatalog {
   return 'path' in picked
-    ? desktopFileCatalog(picked.path)
+    ? desktopCatalogs.get(picked.path, () => desktopLibraryFile(picked.path))
     : new LibraryDocumentCatalog(browserLibraryFile(picked.handle))
 }
 
@@ -229,19 +216,27 @@ export function libraryFileLocations(graph: SceneGraph): Map<string, FileLocatio
 }
 
 /**
- * Puts back the library files `graph` named before a save moved them to `moved`, leaving any the
- * person changed since, as by Locate….
+ * Puts back the library files `graph` named before a save to `plannedPath` moved them to `moved`,
+ * once the save failed and the document is at `restoredPath` again. Each untouched since is put
+ * back as it was; one the person changed or added meanwhile, as by Locate…, was named from the
+ * planned folder, and is named from the restored one instead.
  */
 export function restoreLibraryFiles(
   graph: SceneGraph,
   before: ReadonlyMap<string, FileLocation>,
-  moved: ReadonlyMap<string, FileLocation>
+  moved: ReadonlyMap<string, FileLocation>,
+  paths: { plannedPath: string | null; restoredPath: string | null }
 ): void {
-  for (const [libraryId, location] of before) {
-    const binding = graph.enabledLibraries.get(libraryId)
-    const now = binding?.location
-    if (!binding || now?.kind !== 'file' || now.path !== moved.get(libraryId)?.path) continue
-    if (now.path !== location.path) graph.enabledLibraries.set(libraryId, { ...binding, location })
+  for (const [libraryId, binding] of graph.enabledLibraries) {
+    const now = binding.location
+    if (now?.kind !== 'file') continue
+    const untouched = moved.get(libraryId)?.path === now.path
+    const path = untouched
+      ? before.get(libraryId)?.path
+      : rebaseLibraryFile(now.path, paths.plannedPath, paths.restoredPath)
+    if (path && path !== now.path) {
+      graph.enabledLibraries.set(libraryId, { ...binding, location: { kind: 'file', path } })
+    }
   }
 }
 

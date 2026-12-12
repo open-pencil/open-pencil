@@ -32,7 +32,7 @@ import type {
 import { appendAll } from '@open-pencil/std/arrays'
 import type { LibraryAssetSource } from '@open-pencil/vue/controls/library-assets'
 
-import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
+import { getActiveEditorStoreOrNull, ownEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import {
   DocumentLibraryAssets,
@@ -203,7 +203,7 @@ export class LibraryService implements ComponentCatalog {
     if (this.#fixed) return this.#fixed
     let catalog = this.#catalogs.get(editor.graph)
     if (!catalog) {
-      const own = documentEditor(editor)
+      const own = ownEditorStore(editor)
       catalog = markRaw(new DocumentLibraryCatalog(own, this.places, this.#cache))
       this.#catalogs.set(editor.graph, catalog)
     }
@@ -242,7 +242,7 @@ export class LibraryService implements ComponentCatalog {
    * false when a later read, of this document or another, started before it finished.
    */
   async refresh(asked: EditorStore): Promise<boolean> {
-    const editor = documentEditor(asked)
+    const editor = ownEditorStore(asked)
     this.#activeEditor = editor
     this.#watch(editor)
     const read = ++this.#reads
@@ -299,6 +299,7 @@ export class LibraryService implements ComponentCatalog {
   /** Reads `editor`'s library updates; whether this read is the one the service shows. */
   async refreshUpdates(editor: EditorStore): Promise<boolean> {
     const read = ++this.#reads
+    const catalog = this.catalogOf(editor)
     const summariesById = new Map(
       this.#summaries.value.map((summary) => [summary.libraryId, summary])
     )
@@ -312,9 +313,9 @@ export class LibraryService implements ComponentCatalog {
       // that can't be read leaves nothing to compare, and the library is offered no update.
       const current =
         heldLibraryVersion(editor.graph, binding) ??
-        (await this.#revisions.readKept(this.#catalog, binding))
+        (await this.#revisions.readKept(catalog, binding))
       if (!current) continue
-      const latest = await this.#getRevision(binding.libraryId, latestId)
+      const latest = await this.#getRevision(binding.libraryId, latestId, catalog)
       const summary = summarizeLibraryUpdate(current, latest)
       if (summary) {
         updates.push(summary)
@@ -352,7 +353,11 @@ export class LibraryService implements ComponentCatalog {
     if (!component || !identity) return
     const summary = this.#summaries.value.find((item) => item.libraryId === identity.libraryId)
     if (!summary || summary.latestRevisionId === identity.revisionId) return
-    const latest = await this.#getRevision(identity.libraryId, summary.latestRevisionId)
+    const latest = await this.#getRevision(
+      identity.libraryId,
+      summary.latestRevisionId,
+      this.catalogOf(editor)
+    )
     await this.#applyOutdated(
       editor,
       latest,
@@ -367,7 +372,7 @@ export class LibraryService implements ComponentCatalog {
   }
 
   async getUpdateGroups(editor: EditorStore): Promise<LibraryAssetUpdateGroup[]> {
-    return collectLibraryUpdateGroups(editor, this.#summaries.value, this.#readRevision)
+    return collectLibraryUpdateGroups(editor, this.#summaries.value, this.#readerFor(editor))
   }
 
   async applyAllUpdates(editor: EditorStore): Promise<void> {
@@ -402,14 +407,18 @@ export class LibraryService implements ComponentCatalog {
     instanceIds: string[],
     label = 'Update library instances'
   ): Promise<void> {
-    const latest = await this.#getRevision(libraryId)
+    const latest = await this.#getRevision(libraryId, undefined, this.catalogOf(editor))
     await this.#applyOutdated(editor, latest, assetKey, new Set(instanceIds), label)
   }
 
   async applyAssetUpdate(editor: EditorStore, libraryId: string, assetKey: string): Promise<void> {
     const summary = this.#summaries.value.find((item) => item.libraryId === libraryId)
     if (!summary) return
-    const latest = await this.#getRevision(libraryId, summary.latestRevisionId)
+    const latest = await this.#getRevision(
+      libraryId,
+      summary.latestRevisionId,
+      this.catalogOf(editor)
+    )
     await this.#applyOutdated(editor, latest, assetKey, undefined, 'Update library asset')
   }
 
@@ -419,7 +428,8 @@ export class LibraryService implements ComponentCatalog {
     libraries: ReadonlyMap<string, ReadonlySet<string> | undefined>,
     label: string
   ): Promise<void> {
-    if (await updateLibraryDefinitionsInPlace(editor, libraries, label, this.#readRevision)) {
+    const read = this.#readerFor(editor)
+    if (await updateLibraryDefinitionsInPlace(editor, libraries, label, read)) {
       await this.refresh(editor)
     }
   }
@@ -514,19 +524,14 @@ export class LibraryService implements ComponentCatalog {
     return this.#revisions.read(catalog, libraryId, revisionId)
   }
 
-  /** `#getRevision` bound to this service, for the update modules that read revisions. */
-  readonly #readRevision: LibraryRevisionReader = (libraryId, revisionId) =>
-    this.#getRevision(libraryId, revisionId)
-}
-
-/**
- * The editor of `editor`'s own document: app-level UI such as Manage libraries passes a stand-in
- * that follows the active tab, which must not be kept for a document, since it reads another once
- * the tab changes.
- */
-function documentEditor(editor: EditorStore): EditorStore {
-  const active = getActiveEditorStoreOrNull()
-  return active && active !== editor && active.graph === editor.graph ? active : editor
+  /**
+   * `#getRevision` bound to `editor`'s catalog, for the update modules that read revisions: an
+   * update reads from the document it updates, whichever document another refresh shows meanwhile.
+   */
+  #readerFor(editor: EditorStore): LibraryRevisionReader {
+    const catalog = this.catalogOf(editor)
+    return (libraryId, revisionId) => this.#getRevision(libraryId, revisionId, catalog)
+  }
 }
 
 let service: LibraryService | undefined

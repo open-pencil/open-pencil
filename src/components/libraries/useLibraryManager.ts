@@ -4,6 +4,7 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
+import { getActiveEditorStoreOrNull, ownEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { readLibraryPriority, type LibraryService } from '@/app/libraries'
@@ -101,8 +102,13 @@ export function useLibraryManager(
     }
   }
 
-  /** Adds a library file the person picks, and turns it on for the document. */
+  /**
+   * Adds a library file the person picks, and turns it on for the document it was started from,
+   * though another tab comes to the front meanwhile; the dialog then shows that tab, not this one.
+   */
   async function addLibraryFile() {
+    const target = ownEditorStore(editor)
+    const inFront = () => getActiveEditorStoreOrNull() === target
     const picked = await pickLibraryFile()
     if (!picked) return
     loading.value = true
@@ -118,11 +124,11 @@ export function useLibraryManager(
         if (!summary) return
         await keepPickedFile(picked, summary)
         // The picked file, though the document named another for the library before.
-        placeLibraryFile(editor, summary.libraryId, picked)
+        placeLibraryFile(target, summary.libraryId, picked)
         // Listed first, so the document finds the library where the person picked it.
-        await refresh()
-        await service.enable(editor, summary.libraryId)
-        await refresh()
+        await service.catalogOf(target).listLibraries()
+        await service.enable(target, summary.libraryId)
+        if (inFront()) await refresh()
       })
     } finally {
       loading.value = false

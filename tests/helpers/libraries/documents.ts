@@ -68,9 +68,9 @@ export function libraryLocation(page: Page, libraryId: string) {
   )
 }
 
-/** Runs Go to main component on the selection. */
+/** Presses Go to main component in the selected instance's panel. */
 export async function goToMainComponent(page: Page): Promise<void> {
-  await page.evaluate(() => window.openPencil?.getStore?.().goToMainComponent())
+  await page.getByTestId('instance-go-to-main').click()
 }
 
 /** The document in front and its selected layer, with whether that layer is a library's copy. */
