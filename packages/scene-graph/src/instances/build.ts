@@ -7,8 +7,8 @@ import { isOwnedSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { resolvedNumericBindings, resolvesToNumber } from '../variables/bindings'
 import { copyAppliedBoundPaints } from '../variables/paints'
-import { boundSizeGeometry } from '../variables/size'
-import { isSwappedAt } from './addressing'
+import { boundSizeChanges } from '../variables/size'
+import { hasLayerOverride, isSwappedAt } from './addressing'
 import { assignedFieldValues, propertyDrivenFields } from './assignments'
 import { remeasureChangedText } from './content-size'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
@@ -142,8 +142,9 @@ export function createCopy(
   if (rebound.length > 0) {
     // Resolved once the copy sits in the graph, whose modes decide the value, as a sync does.
     const resolved = pick(resolvedNumericBindings(graph, copy), rebound)
-    const geometry = boundSizeGeometry(copy, resolved, copy.boundVariables)
-    graph.updateNode(copy.id, { ...resolved, ...geometry })
+    const overridden = (field: string) => hasLayerOverride(graph, copy, field)
+    const sized = boundSizeChanges(graph, copy, resolved, copy.boundVariables, overridden)
+    graph.updateNode(copy.id, { ...resolved, ...sized })
   }
   return copy
 }
