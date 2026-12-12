@@ -26,6 +26,7 @@ import { renderGlassLight, renderGlassRefraction } from '#core/canvas/glass/rend
 import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
+import { hasBackdropBlurFill } from '#core/geometry/backdrop'
 import { localPaintBounds } from '#core/geometry/render-bounds'
 import { fillsCastShadow, shadowSpread } from '#core/geometry/shadows'
 
@@ -429,7 +430,7 @@ export function renderEffects(
       renderDropShadow(r, canvas, graph, node, effect, false)
     }
 
-    if (pass === 'behind' && effect.type === 'BACKGROUND_BLUR') {
+    if (pass === 'behind' && effect.type === 'BACKGROUND_BLUR' && hasBackdropBlurFill(node)) {
       const shape =
         node.type === 'BOOLEAN_OPERATION' ? makeBooleanOperationPath(r, node, graph) : null
       r.applyClippedBlur(canvas, node, effect, shape)

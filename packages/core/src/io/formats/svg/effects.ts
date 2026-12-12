@@ -4,6 +4,7 @@ import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { maxOf } from '@open-pencil/std/arrays'
 
+import { hasBackdropBlurFill } from '#core/geometry/backdrop'
 import { subtreeRenderBounds } from '#core/geometry/render-bounds'
 import { shadowSpread } from '#core/geometry/shadows'
 
@@ -110,7 +111,7 @@ export function withLayerEffects(
  */
 function backdropBlur(node: SceneNode, effects: Effect[], ctx: SVGExportContext): SVGNode | null {
   const blurs = effects.filter((e) => e.type === 'BACKGROUND_BLUR')
-  if (blurs.length === 0) return null
+  if (blurs.length === 0 || !hasBackdropBlurFill(node)) return null
   const blur = maxOf(blurs.map((e) => e.radius))
   if (!(blur > 0)) return null
   const clip = fillClip(node, ctx)

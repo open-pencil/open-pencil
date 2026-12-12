@@ -9,7 +9,7 @@ import { polygonBlob } from '@open-pencil/test-support/geometry'
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 import { noiseDensityTable } from '#core/io/formats/svg/grain'
 
-import { svgOf } from './helpers'
+import { BLACK_STROKE, svgOf } from './helpers'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 
@@ -80,6 +80,22 @@ describe('SVG export effects, as Figma exports them', () => {
     expect(svg).not.toContain('feGaussianBlur')
     expect(svg.indexOf('<foreignObject')).toBeLessThan(svg.indexOf('fill-opacity="0.3"'))
     expect(warnings).toEqual([])
+  })
+
+  test('omits the backdrop filter when the layer has no painted fill', () => {
+    const blur = effect('BACKGROUND_BLUR', { radius: 10 })
+    const strokes = [BLACK_STROKE]
+    expect(exported([blur], { fills: [], strokes }).svg).not.toContain('backdrop-filter')
+    for (const fill of [
+      { opacity: 0, visible: true },
+      { opacity: 1, visible: false }
+    ]) {
+      const { svg } = exported([blur], {
+        strokes,
+        fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, ...fill }]
+      })
+      expect(svg).not.toContain('backdrop-filter')
+    }
   })
 
   test('a background blur stays outside the filter of the layer’s shadows', () => {

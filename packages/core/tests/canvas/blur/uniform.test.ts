@@ -18,7 +18,10 @@ function square(graph: SceneGraph, frameId: string, props: Partial<SceneNode>) {
 }
 
 /** Red across a black-to-white edge at x = 100 under a layer of background blur. */
-function backgroundBlurRow(radius: number): number[] {
+function backgroundBlurRow(
+  radius: number,
+  fills: SceneNode['fills'] = [solid(1, 1, 1, 0.01)]
+): number[] {
   return edgeRow((graph, frameId) => {
     graph.createNode('RECTANGLE', frameId, { width: 100, height: 400, fills: [solid(0, 0, 0)] })
     graph.createNode('RECTANGLE', frameId, {
@@ -30,7 +33,7 @@ function backgroundBlurRow(radius: number): number[] {
     graph.createNode('RECTANGLE', frameId, {
       width: 400,
       height: 400,
-      fills: [solid(1, 1, 1, 0.01)],
+      fills,
       effects: [effect('BACKGROUND_BLUR', radius)]
     })
   }, 0)
@@ -72,6 +75,13 @@ describe('blur effects fall off as in Figma', () => {
 
   test('background blur', () => {
     expectFigmaEdge(backgroundBlurRow(16), FIGMA['BACKGROUND_BLUR 16'])
+  })
+
+  test('leaves the backdrop sharp when the layer has no painted fill', () => {
+    const sharp = backgroundBlurRow(0, [])
+    expect(backgroundBlurRow(16, [])).toEqual(sharp)
+    expect(backgroundBlurRow(16, [solid(1, 1, 1, 0)])).toEqual(sharp)
+    expect(backgroundBlurRow(16, [{ ...solid(1, 1, 1), visible: false }])).toEqual(sharp)
   })
 
   test('background blur on a boolean, inside its result alone', () => {
