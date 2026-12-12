@@ -14,6 +14,8 @@ import { drawHomeCardCover, loadRecentFileThumbnail } from '@/app/recent-files'
 interface TabPreview {
   url: string | null
   version: number | null
+  /** Counts the documents the tab has shown, so a cover read for an earlier one is dropped. */
+  document: number
 }
 
 type PreviewDocument = Pick<
@@ -25,6 +27,7 @@ type PreviewDocument = Pick<
   | 'getDocumentFilePath'
   | 'runInScope'
   | 'isPagePending'
+  | 'onEditorEvent'
 >
 
 const previews = new WeakMap<PreviewDocument, ShallowRef<TabPreview>>()
@@ -33,13 +36,20 @@ function pngURL(bytes: Uint8Array): string {
   return URL.createObjectURL(new Blob([Uint8Array.from(bytes)], { type: 'image/png' }))
 }
 
-/** The store's preview, kept in its scope, so closing the tab lets the picture go. */
+/**
+ * The store's preview, kept in its scope, so closing the tab lets the picture go. Another document
+ * opened into the tab starts it over.
+ */
 function previewOf(store: PreviewDocument): ShallowRef<TabPreview> | null {
   const existing = previews.get(store)
   if (existing) return existing
   const created = store.runInScope(() => {
-    const preview = shallowRef<TabPreview>({ url: null, version: null })
+    const preview = shallowRef<TabPreview>({ url: null, version: null, document: 0 })
+    const stopReplaced = store.onEditorEvent('graph:replaced', () => {
+      setPreview(preview, { url: null, version: null, document: preview.value.document + 1 })
+    })
     onScopeDispose(() => {
+      stopReplaced()
       if (preview.value.url) URL.revokeObjectURL(preview.value.url)
       previews.delete(store)
     })
@@ -91,11 +101,11 @@ export function refreshTabPreview(store: PreviewDocument): void {
   if (state === 'pending') return
   // A document with nothing left to show has no cover, which needs no drawing to know.
   if (state === 'empty') {
-    setPreview(preview, { url: null, version })
+    setPreview(preview, { ...preview.value, url: null, version })
     return
   }
   const cover = drawHomeCardCover(store, renderer)
-  setPreview(preview, { url: cover ? pngURL(cover) : null, version })
+  setPreview(preview, { ...preview.value, url: cover ? pngURL(cover) : null, version })
 }
 
 /**
@@ -106,10 +116,13 @@ export async function loadTabPreview(store: PreviewDocument): Promise<void> {
   const path = store.getDocumentFilePath()
   const preview = previewOf(store)
   if (!path || !preview || !isBlank(preview)) return
+  const { document } = preview.value
   const bytes = await loadRecentFileThumbnail(path).catch(() => null)
-  // Drawn meanwhile, the document's own cover wins over the file's; closed, it keeps nothing.
-  const stillWanted = previews.get(store) === preview && isBlank(preview)
+  // Drawn meanwhile, the document's own cover wins over the file's; replaced by another document
+  // or closed, it keeps nothing.
+  const stillWanted =
+    previews.get(store) === preview && preview.value.document === document && isBlank(preview)
   if (bytes && stillWanted) {
-    setPreview(preview, { url: pngURL(bytes), version: null })
+    setPreview(preview, { url: pngURL(bytes), version: null, document })
   }
 }
