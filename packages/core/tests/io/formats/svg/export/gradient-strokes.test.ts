@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pngHeader } from '#core-tests/helpers/images'
-
 import type { Fill, SceneGraph, Stroke } from '@open-pencil/scene-graph'
+import { pngHeader } from '@open-pencil/test-support/png'
 
 import { BLACK_STROKE, moveTo, paths, rects, svgOf } from './helpers'
 

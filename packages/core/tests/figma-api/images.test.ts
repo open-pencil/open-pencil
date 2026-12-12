@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pngHeader } from '#core-tests/helpers/images'
 import { scriptResult } from '#core-tests/helpers/script'
 import { toUint8Array } from 'js-base64'
 
 import { FigmaAPI, MAX_IMAGE_FETCH_BYTES } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pngHeader } from '@open-pencil/test-support/png'
 
 import { graphOf } from '#core/figma-api/graph'
 
