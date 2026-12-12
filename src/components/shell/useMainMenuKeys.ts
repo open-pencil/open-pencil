@@ -33,11 +33,13 @@ export function useMainMenuKeys(
     returnFocus = active instanceof HTMLElement ? active : null
   }
 
+  /** Where focus cannot go back, such as the page itself when nothing had it, it leaves the button. */
   function restoreFocus() {
     const target = returnFocus
     returnFocus = null
     if (target?.isConnected) target.focus()
-    else buttonElement()?.blur()
+    const element = buttonElement()
+    if (document.activeElement === element) element?.blur()
   }
 
   useEventListener(
