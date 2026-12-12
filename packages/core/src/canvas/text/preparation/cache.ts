@@ -136,12 +136,14 @@ export class TextPreparationCache {
     return this.shapingFor(node).result.covered
   }
 
-  /** Call only after observing complete coverage with this cache's current font scope. */
-  recordGlyphCoverage(node: SceneNode, variant?: string): void {
+  /**
+   * Call only after observing complete coverage with this cache's current font scope, through the
+   * paragraph prepared as `variant`. Recorded coverage is never shaped again, so that paragraph is
+   * freed now rather than hold native memory and the text budget until the LRU reaches it.
+   */
+  recordGlyphCoverage(node: SceneNode, variant: string): void {
     this.shapingFor(node).result.covered = true
-    // Recorded coverage is never shaped again, so free the paragraph that found it now rather than
-    // let it hold native memory and the text budget until the LRU reaches it.
-    if (variant !== undefined) this.entries.delete(`${node.id}\0${variant}`)
+    this.entries.delete(`${node.id}\0${variant}`)
   }
 
   /** The size of `node`'s text laid out at `layoutWidth`, measured once per shaping. */
