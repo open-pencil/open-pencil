@@ -17,9 +17,9 @@ import PropertySectionTitle from '#vue/primitives/PropertySection/PropertySectio
 import SegmentedControlItem from '#vue/primitives/SegmentedControl/SegmentedControlItem.vue'
 import SegmentedControlRoot from '#vue/primitives/SegmentedControl/SegmentedControlRoot.vue'
 
-const alignment = ref('left')
+const alignment = ref<string | undefined>('left')
 function setAlignment(value: string | string[] | undefined) {
-  if (typeof value === 'string') alignment.value = value
+  if (!Array.isArray(value)) alignment.value = value
 }
 const empty = ref(true)
 const lastAction = ref('None')
