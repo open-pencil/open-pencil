@@ -118,7 +118,8 @@ function assignedValue(
 /**
  * The layers an instance writes between its tags: what its only slot holds once the instance
  * owns it, and none while it owns no slot. Null when its own slot content cannot be written that
- * way, in a component with several slots, so the instance is written as the frame it draws.
+ * way, so the instance is written as the frame it draws: in a component with several slots, or
+ * a slot it emptied, which a childless `<Instance>` would give its default content back.
  */
 export function instanceSlotLayers(graph: SceneGraph, instance: SceneNode): SceneNode[] | null {
   const owned = instanceSlotFrames(graph, instance).filter((frame) => ownsSlotContent(graph, frame))
@@ -126,7 +127,9 @@ export function instanceSlotLayers(graph: SceneGraph, instance: SceneNode): Scen
   const slots = componentPropertyDefinitions(graph, instance).filter(
     (definition) => definition.type === 'SLOT'
   )
-  return slots.length === 1 && owned.length === 1 ? graph.getChildren(owned[0].id) : null
+  if (slots.length !== 1 || owned.length !== 1) return null
+  const layers = graph.getChildren(owned[0].id)
+  return layers.length > 0 ? layers : null
 }
 
 /**

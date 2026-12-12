@@ -3,7 +3,7 @@ import { componentPropertyDefinitions } from '@open-pencil/scene-graph/component
 import { instanceSlotFrames, slotPropertyId, type SlotScope } from '@open-pencil/scene-graph/slots'
 
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
-import { FRAGMENT, isTreeNode, resolveToTree, type TreeNode } from '../tree'
+import { FRAGMENT, isTreeNode, slotElements, type TreeNode } from '../tree'
 import { namedDefinition } from './assignments'
 
 /** A slot of a new instance and the layers written for it. */
@@ -12,16 +12,16 @@ export interface SlotFill {
   content: TreeNode[]
 }
 
-/** The layers a slot's value holds: a fragment's children, or the element itself. */
-function slotContent(value: TreeNode): TreeNode[] {
-  return value.type === FRAGMENT ? value.children.filter(isTreeNode) : [value]
+/** The layers in `children`; text there is an error, blank text not. */
+function layersIn(children: TreeNode['children']): TreeNode[] {
+  if (children.some((child) => typeof child === 'string' && child.trim() !== ''))
+    throw new Error('<Instance> holds layers, not text: put the text in a <Text>')
+  return children.filter(isTreeNode)
 }
 
-/** The layers written between an `<Instance>`'s tags; text there is an error, blank text not. */
-function instanceChildren(tree: TreeNode): TreeNode[] {
-  if (tree.children.some((child) => typeof child === 'string' && child.trim() !== ''))
-    throw new Error('<Instance> holds layers, not text: put the text in a <Text>')
-  return tree.children.filter(isTreeNode)
+/** The layers a slot's value holds: a fragment's children, or the element itself. */
+function slotContent(value: TreeNode): TreeNode[] {
+  return value.type === FRAGMENT ? layersIn(value.children) : [value]
 }
 
 /**
@@ -34,12 +34,13 @@ export function instanceSlotFills(
   instance: SceneNode,
   tree: TreeNode
 ): SlotFill[] {
-  const children = instanceChildren(tree)
-  const named = Object.entries(tree.props).flatMap(([name, value]) => {
-    if (DESIGN_JSX_SUPPORTED_PROPERTIES.has(name)) return []
-    const element = resolveToTree(value)
-    return element ? [[name, element] as const] : []
-  })
+  const children = layersIn(tree.children)
+  const named = slotElements(tree)
+  for (const [name] of named)
+    if (DESIGN_JSX_SUPPORTED_PROPERTIES.has(name))
+      throw new Error(
+        `<Instance> cannot fill a slot named ${name} by name, since ${name} is a layer prop: rename the slot`
+      )
   if (children.length === 0 && named.length === 0) return []
   const definitions = componentPropertyDefinitions(graph, instance).filter(
     (definition) => definition.type === 'SLOT'

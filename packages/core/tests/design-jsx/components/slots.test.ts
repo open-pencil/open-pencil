@@ -81,6 +81,38 @@ describe('instance slots', () => {
     )
   })
 
+  test('rejects text in a fragment that fills a slot by name', async () => {
+    const graph = await card('Body', 'Footer')
+    await expect(
+      renderJSX(graph, '<Instance of="Card" Body={<>Lost<Text>Hi</Text></>} />')
+    ).rejects.toThrow('<Instance> holds layers, not text')
+  })
+
+  test('rejects filling by name a slot named like a layer prop', async () => {
+    const graph = await card('Body')
+    await expect(renderJSX(graph, '<Instance of="Card" name={<Text>Hi</Text>} />')).rejects.toThrow(
+      'cannot fill a slot named name by name'
+    )
+  })
+
+  test('renders a component a named fill uses before the fill, wherever it is written', async () => {
+    const graph = await card('Body', 'Footer')
+    const [instance] = await renderJSX(
+      graph,
+      '<><Instance of="Card" Body={<Instance name="Tag" of="Badge" />} /><Component name="Badge" /></>'
+    )
+    expect(slotLayers(graph, instance)).toEqual({ Body: ['Tag'], Footer: [] })
+  })
+
+  test('reads the Markdown of a named fill before rendering it', async () => {
+    const graph = await card('Body', 'Footer')
+    const [instance] = await renderJSX(
+      graph,
+      '<Instance of="Card" Body={<Text name="Copy" markdown>**Hi**</Text>} />'
+    )
+    expect(slotLayers(graph, instance).Body).toEqual(['Copy'])
+  })
+
   test('rejects one slot filled both inside the tags and by name', async () => {
     const graph = await card('Body')
     await expect(
@@ -112,5 +144,14 @@ describe('instance slots', () => {
     expect(copy.type).toBe('INSTANCE')
     expect(slotLayers(graph, copy)).toEqual({ Body: ['Copy'] })
     expect(sceneNodeToJSX(copy.id, graph)).toBe(jsx)
+  })
+
+  test('writes an instance that emptied its slot as the frame it draws', async () => {
+    const graph = await card('Body')
+    const [instance] = await renderJSX(graph, '<Instance of="Card" Body={<></>} />')
+    expect(slotLayers(graph, instance)).toEqual({ Body: [] })
+    const jsx = sceneNodeToJSX(instance.id, graph)
+    expect(jsx).toStartWith('<Frame name="Card"')
+    expect(jsx).not.toContain('Placeholder')
   })
 })
