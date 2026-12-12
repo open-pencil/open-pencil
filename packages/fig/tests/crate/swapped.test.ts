@@ -3,6 +3,15 @@ import { describe, test } from 'bun:test'
 import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
+  filledInRowScene,
+  inFrameScenes,
+  outerOverrideScenes,
+  ownBoundWidthScene,
+  stretchNotFillingLengthScenes,
+  swappedHugRecords,
+  type SwappedHugScene
+} from '#fig-tests/helpers/swapped-hug'
+import {
   aliasBinding,
   COPIED_AND_OWN_MODES,
   COPIED_MODE_CLAIMED_BY_SWAP,
@@ -104,6 +113,50 @@ describe('a swapped layer from the Rust reader', () => {
 
   test('keeps the size of an instance expanding another instance that swapped its own root', () =>
     expectSameFieldsOf(outerOfSwappedRecords()))
+})
+
+describe('a layer swapped for a hugging component, from the Rust reader', () => {
+  const fixed = { stackPrimarySizing: 'FIXED' } as const
+  test.each<[string, Partial<SwappedHugScene>]>([
+    ['takes the length of a horizontally hugging replacement', {}],
+    ['takes the length of a vertically hugging replacement', { direction: 'VERTICAL' }],
+    ['keeps the length the outer instance saves for its scaled bar', { outerSavesBar: true }],
+    ['keeps the length its own record fixes', { placed: fixed }],
+    [
+      'hugs where its record copies the fixed length of the replaced one',
+      { placed: fixed, replaced: fixed }
+    ],
+    ['keeps its length where the replacement fixes it', { replacement: fixed }],
+    [
+      'takes the thickness of a replacement hugging its counter axis',
+      { replacement: { stackCounterSizing: 'RESIZE_TO_FIT' } }
+    ],
+    ['keeps the length its parent stretches', filledInRowScene('HORIZONTAL', 'stretch')],
+    ['keeps the length its parent grows', filledInRowScene('VERTICAL', 'grow')],
+    ['keeps the width its own record binds', ownBoundWidthScene()],
+    [
+      'keeps its length where the replacement has no auto layout',
+      {
+        replacement: {
+          stackMode: 'NONE',
+          stackPrimarySizing: 'RESIZE_TO_FIT',
+          stackCounterSizing: 'RESIZE_TO_FIT'
+        }
+      }
+    ]
+  ])('%s', (_case, scene) => expectSameFieldsOf(swappedHugRecords(scene)))
+
+  test.each(stretchNotFillingLengthScenes())('hugs its length when stretched %s', (_case, scene) =>
+    expectSameFieldsOf(swappedHugRecords(scene))
+  )
+
+  test.each(outerOverrideScenes())('sizes it as the outer instance that %s does', (_case, scene) =>
+    expectSameFieldsOf(swappedHugRecords(scene))
+  )
+
+  test.each(inFrameScenes())('sizes it by its frame when %s', (_case, scene) =>
+    expectSameFieldsOf(swappedHugRecords(scene))
+  )
 })
 
 /** A page where an instance of Row swaps the nested instance of Original for Replacement. */

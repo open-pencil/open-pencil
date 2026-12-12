@@ -1,0 +1,366 @@
+import { variableBinding } from '#fig-tests/helpers/swapped-layer'
+
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+
+export const HUGGED_LENGTH = 188
+export const SAVED_LENGTH = 254
+export const BAR_LENGTH = 164
+export const THICKNESS = 24
+export const ROW_LENGTH = 284
+export const OUTER_ID = '1:50'
+export const WRAPPER_ID = '1:56'
+
+export type Direction = 'HORIZONTAL' | 'VERTICAL'
+
+export interface SwappedHugScene {
+  direction: Direction
+  replacement: Partial<NodeChange>
+  replaced: Partial<NodeChange>
+  placed: Partial<NodeChange>
+  row: Partial<NodeChange>
+  outer: Partial<NodeChange>
+  outerOverrides: Partial<NodeChange>[]
+  outerSavesLength: number
+  outerSavesBar: boolean
+  frame: Partial<NodeChange> | undefined
+  wrapperOverrides: Partial<NodeChange>[] | undefined
+}
+
+const DEFAULT_SCENE: SwappedHugScene = {
+  direction: 'HORIZONTAL',
+  replacement: {},
+  replaced: {},
+  placed: {},
+  row: {},
+  outer: {},
+  outerOverrides: [],
+  outerSavesLength: HUGGED_LENGTH,
+  outerSavesBar: false,
+  frame: undefined,
+  wrapperOverrides: undefined
+}
+
+export const along = (direction: Direction, length: number) =>
+  direction === 'HORIZONTAL' ? { x: length, y: THICKNESS } : { x: THICKNESS, y: length }
+
+const FIXED = { stackPrimarySizing: 'FIXED' } as const
+
+export type Fill = 'stretch' | 'grow'
+
+export function filledInRowScene(direction: Direction, fill: Fill): Partial<SwappedHugScene> {
+  const fills: Partial<NodeChange> =
+    fill === 'grow' ? { stackChildPrimaryGrow: 1 } : { stackChildAlignSelf: 'STRETCH' }
+  return {
+    direction,
+    row: fill === 'grow' ? { stackMode: direction } : {},
+    placed: { ...FIXED, ...fills, size: along(direction, ROW_LENGTH) },
+    replaced: FIXED,
+    outerSavesLength: ROW_LENGTH
+  }
+}
+
+export function stretchNotFillingLengthScenes(): [string, Partial<SwappedHugScene>][] {
+  const stretched = filledInRowScene('HORIZONTAL', 'stretch')
+  return [
+    ['in a parent running its own way', { ...stretched, row: { stackMode: 'HORIZONTAL' } }],
+    [
+      'while placed absolutely',
+      { ...stretched, placed: { ...stretched.placed, stackPositioning: 'ABSOLUTE' } }
+    ],
+    ['in a parent without auto layout', { ...stretched, row: { stackMode: 'NONE' } }]
+  ]
+}
+
+const onSwappedLayer = (fields: Partial<NodeChange>): Partial<NodeChange> => ({
+  guidPath: { guids: [guid(41)] },
+  ...fields
+})
+
+const scaledBar = (length: number) =>
+  Math.round(((BAR_LENGTH * length) / HUGGED_LENGTH) * 100) / 100
+
+export const SCALED_BAR_OF_SAVED_LENGTH = scaledBar(SAVED_LENGTH)
+export const SCALED_BAR_OF_ROW_LENGTH = scaledBar(ROW_LENGTH)
+
+export function outerOverrideScenes(): [string, Partial<SwappedHugScene>, number, number][] {
+  const stretched = filledInRowScene('HORIZONTAL', 'stretch')
+  return [
+    [
+      'fills its parent',
+      {
+        placed: FIXED,
+        replaced: FIXED,
+        outerOverrides: [
+          onSwappedLayer({ stackChildAlignSelf: 'STRETCH', size: along('HORIZONTAL', ROW_LENGTH) })
+        ],
+        outerSavesLength: ROW_LENGTH
+      },
+      ROW_LENGTH,
+      SCALED_BAR_OF_SAVED_LENGTH
+    ],
+    [
+      'fixes its length',
+      {
+        outerOverrides: [onSwappedLayer({ ...FIXED, size: along('HORIZONTAL', 300) })],
+        outerSavesLength: 300
+      },
+      300,
+      SCALED_BAR_OF_SAVED_LENGTH
+    ],
+    [
+      'makes it hug',
+      { placed: FIXED, outerOverrides: [onSwappedLayer({ stackPrimarySizing: 'RESIZE_TO_FIT' })] },
+      HUGGED_LENGTH,
+      BAR_LENGTH
+    ],
+    [
+      'places it absolutely',
+      {
+        ...stretched,
+        outerOverrides: [onSwappedLayer({ stackPositioning: 'ABSOLUTE' })],
+        outerSavesLength: HUGGED_LENGTH
+      },
+      HUGGED_LENGTH,
+      BAR_LENGTH
+    ],
+    [
+      'turns the stretching parent to its own direction',
+      { ...stretched, outer: { stackMode: 'HORIZONTAL' }, outerSavesLength: HUGGED_LENGTH },
+      HUGGED_LENGTH,
+      BAR_LENGTH
+    ]
+  ]
+}
+
+interface InFrame {
+  row: NodeChange['stackMode']
+  frame: NodeChange['stackMode']
+  fill: Fill
+  fills: boolean
+}
+
+function inFrameScene({ row, frame, fill, fills }: InFrame): Partial<SwappedHugScene> {
+  return {
+    ...filledInRowScene('HORIZONTAL', fill),
+    row: { stackMode: row },
+    outer: { stackMode: row },
+    frame: { stackMode: frame },
+    outerSavesLength: fills ? ROW_LENGTH : HUGGED_LENGTH
+  }
+}
+
+const lengthsOf = ({ fills }: InFrame) =>
+  fills ? ([ROW_LENGTH, SCALED_BAR_OF_ROW_LENGTH] as const) : ([HUGGED_LENGTH, BAR_LENGTH] as const)
+
+export function inFrameScenes(): [string, Partial<SwappedHugScene>, number, number][] {
+  const turnsRowHorizontal = [{ guidPath: { guids: [guid(50)] }, stackMode: 'HORIZONTAL' as const }]
+  const cases: [string, InFrame, Partial<SwappedHugScene>][] = [
+    [
+      'stretched in a vertical frame of a horizontal row',
+      { row: 'HORIZONTAL', frame: 'VERTICAL', fill: 'stretch', fills: true },
+      {}
+    ],
+    [
+      'stretched in a vertical frame of a row without auto layout',
+      { row: 'NONE', frame: 'VERTICAL', fill: 'stretch', fills: true },
+      {}
+    ],
+    [
+      'stretched in a frame without auto layout',
+      { row: 'VERTICAL', frame: 'NONE', fill: 'stretch', fills: false },
+      {}
+    ],
+    [
+      'grown in a horizontal frame of a vertical row',
+      { row: 'VERTICAL', frame: 'HORIZONTAL', fill: 'grow', fills: true },
+      {}
+    ],
+    [
+      'stretched in a horizontal frame of a vertical row',
+      { row: 'VERTICAL', frame: 'HORIZONTAL', fill: 'stretch', fills: false },
+      {}
+    ],
+    [
+      'stretched in a vertical frame, swapped by an instance that turns the row horizontal',
+      { row: 'VERTICAL', frame: 'VERTICAL', fill: 'stretch', fills: true },
+      { wrapperOverrides: turnsRowHorizontal }
+    ]
+  ]
+  return cases.map(([name, frame, extra]) => [
+    name,
+    { ...inFrameScene(frame), ...extra },
+    ...lengthsOf(frame)
+  ])
+}
+
+export function ownBoundWidthScene(): Partial<SwappedHugScene> {
+  return {
+    placed: {
+      ...FIXED,
+      variableConsumptionMap: { entries: [variableBinding('WIDTH', guid(99))] }
+    },
+    replaced: FIXED
+  }
+}
+
+const at = (x: number, y = 0) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y })
+const under = (parent: number, position: string) => ({ guid: guid(parent), position })
+
+/**
+ * A page where Row stacks an instance of Label laid out to 254 along its direction, and an
+ * instance of Row swaps it for Meter: a hugging component as long as Label, holding Track, an
+ * absolutely placed instance of Bar that scales with it.
+ */
+export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeChange[] {
+  const {
+    direction,
+    replacement,
+    replaced,
+    placed,
+    row,
+    outer,
+    outerOverrides,
+    outerSavesLength,
+    outerSavesBar,
+    frame,
+    wrapperOverrides
+  } = { ...DEFAULT_SCENE, ...scene }
+  const alongRow = (length: number) => along(direction, length)
+  const savedHere = (path: number[], length: number) => ({
+    guidPath: { guids: path.map((localID) => guid(localID)) },
+    size: alongRow(length)
+  })
+  const swapPath = wrapperOverrides ? [50, 41] : [41]
+  const swap = {
+    guidPath: { guids: swapPath.map((localID) => guid(localID)) },
+    overriddenSymbolID: guid(20)
+  }
+  const saved = [
+    savedHere(swapPath, outerSavesLength),
+    ...(outerSavesBar ? [savedHere([...swapPath, 21], BAR_LENGTH)] : [])
+  ]
+  const frameRecords = frame
+    ? [
+        {
+          guid: guid(42),
+          type: 'FRAME',
+          size: { x: ROW_LENGTH, y: ROW_LENGTH },
+          transform: at(0),
+          parentIndex: under(40, '!'),
+          ...frame
+        }
+      ]
+    : []
+  const wrapperRecords = wrapperOverrides
+    ? [
+        {
+          guid: guid(55),
+          type: 'SYMBOL',
+          name: 'Wrap',
+          size: { x: ROW_LENGTH, y: ROW_LENGTH },
+          parentIndex: under(1, '&')
+        },
+        {
+          guid: guid(56),
+          type: 'INSTANCE',
+          size: { x: ROW_LENGTH, y: ROW_LENGTH },
+          transform: at(0, 800),
+          symbolData: { symbolID: guid(55), symbolOverrides: [...wrapperOverrides, swap] },
+          derivedSymbolData: saved,
+          parentIndex: under(1, '(')
+        }
+      ]
+    : []
+  return [
+    { guid: guid(0), type: 'DOCUMENT' },
+    { guid: guid(1), type: 'CANVAS', parentIndex: under(0, '!') },
+    {
+      guid: guid(10),
+      type: 'SYMBOL',
+      name: 'Bar',
+      size: alongRow(280),
+      parentIndex: under(1, '!')
+    },
+    {
+      guid: guid(11),
+      type: 'ROUNDED_RECTANGLE',
+      size: alongRow(280),
+      transform: at(0),
+      horizontalConstraint: 'STRETCH',
+      verticalConstraint: 'STRETCH',
+      parentIndex: under(10, '!')
+    },
+    {
+      guid: guid(20),
+      type: 'SYMBOL',
+      name: 'Meter',
+      stackMode: direction,
+      size: alongRow(HUGGED_LENGTH),
+      parentIndex: under(1, '"'),
+      ...replacement
+    },
+    {
+      guid: guid(21),
+      type: 'INSTANCE',
+      size: alongRow(BAR_LENGTH),
+      transform: at(0),
+      horizontalConstraint: 'SCALE',
+      verticalConstraint: 'SCALE',
+      stackPositioning: 'ABSOLUTE',
+      symbolData: { symbolID: guid(10) },
+      derivedSymbolData: [savedHere([11], BAR_LENGTH)],
+      parentIndex: under(20, '!')
+    },
+    {
+      guid: guid(30),
+      type: 'SYMBOL',
+      name: 'Label',
+      stackMode: direction,
+      size: alongRow(HUGGED_LENGTH),
+      parentIndex: under(1, '#'),
+      ...replaced
+    },
+    {
+      guid: guid(31),
+      type: 'RECTANGLE',
+      size: alongRow(HUGGED_LENGTH),
+      transform: at(0),
+      parentIndex: under(30, '!')
+    },
+    {
+      guid: guid(40),
+      type: 'SYMBOL',
+      name: 'Row',
+      stackMode: direction === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL',
+      size: { x: ROW_LENGTH, y: ROW_LENGTH },
+      parentIndex: under(1, '$'),
+      ...row
+    },
+    {
+      guid: guid(41),
+      type: 'INSTANCE',
+      stackMode: direction,
+      size: alongRow(SAVED_LENGTH),
+      transform: at(0),
+      symbolData: { symbolID: guid(30) },
+      parentIndex: under(frame ? 42 : 40, '!'),
+      ...placed
+    },
+    ...frameRecords,
+    {
+      guid: guid(50),
+      type: 'INSTANCE',
+      size: { x: ROW_LENGTH, y: ROW_LENGTH },
+      transform: at(0, 400),
+      symbolData: {
+        symbolID: guid(40),
+        symbolOverrides: [...(wrapperOverrides ? [] : [swap]), ...outerOverrides]
+      },
+      derivedSymbolData: wrapperOverrides ? [] : saved,
+      parentIndex: wrapperOverrides ? under(55, '!') : under(1, '%'),
+      ...outer
+    },
+    ...wrapperRecords
+  ] as NodeChange[]
+}

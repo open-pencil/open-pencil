@@ -1,3 +1,4 @@
+import { convertStackSizing } from '#fig/node-change/convert'
 import { savedStyleReference } from '#fig/node-change/style/detached'
 import { TEXT_STYLE_FIELDS } from '#fig/node-change/style/lookup'
 import {
@@ -7,7 +8,7 @@ import {
   variableConsumptionEntries
 } from '#fig/node-change/variable/bindings'
 import { mergeVariableModeMaps, variableModeEntries } from '#fig/node-change/variable/maps'
-import { omit, omitBy } from 'es-toolkit/object'
+import { omit, omitBy, pick, pickBy } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
@@ -18,7 +19,8 @@ import type { BoundPropertyClaim } from '../bindings/properties'
 import type { PropertyLayer } from '../layers'
 import { SCALED_FIELDS } from '../scale/layout'
 import { sameGuid, type InterpreterIndex } from '../source-index'
-import { uniformScaleOf } from '../types'
+import { symbolOverridesOf, uniformScaleOf } from '../types'
+import type { RootResolution } from './root'
 import type { InstanceOccurrence } from './types'
 
 type Sources = InterpreterIndex['sources']
@@ -102,19 +104,103 @@ function ownVariableEntries(source: NodeChange, replaced: NodeChange) {
 
 function boundSizeFields(
   replacement: NodeChange,
-  placedEntries: readonly VariableConsumptionEntry[]
+  ownBound: ReadonlySet<string | undefined>
 ): Set<string | undefined> {
-  const placedFields = new Set(placedEntries.map(({ variableField }) => variableField))
   return new Set(
     variableConsumptionEntries(replacement)
       .filter(({ variableData }) => referencesVariable(variableData?.dataType))
       .map(({ variableField }) => variableField)
-      .filter((field) => !placedFields.has(field))
+      .filter((field) => !ownBound.has(field))
   )
+}
+
+const STACK_SIZING_FIELDS = ['stackMode', 'stackPrimarySizing', 'stackCounterSizing'] as const
+
+function stackSizingAfterSwap(
+  source: NodeChange,
+  replaced: NodeChange | undefined,
+  replacement: NodeChange,
+  swapper: NodeChange
+): NodeChange {
+  const edits = pickBy(
+    pick(source, STACK_SIZING_FIELDS),
+    (value, field) => !(replaced && isEqual(value, replaced[field]))
+  )
+  return {
+    ...pick(replacement, STACK_SIZING_FIELDS),
+    ...edits,
+    ...pick(swapper, STACK_SIZING_FIELDS)
+  }
+}
+
+function huggedAxes(layout: NodeChange): { x: boolean; y: boolean } {
+  const { layoutMode, primaryAxisSizing, counterAxisSizing } = convertStackSizing(layout)
+  if (layoutMode !== 'HORIZONTAL' && layoutMode !== 'VERTICAL') {
+    return { x: false, y: false }
+  }
+  const [width, height] =
+    layoutMode === 'HORIZONTAL'
+      ? [primaryAxisSizing, counterAxisSizing]
+      : [counterAxisSizing, primaryAxisSizing]
+  return { x: width === 'HUG', y: height === 'HUG' }
+}
+
+function filledAxes(
+  placement: NodeChange,
+  direction: NodeChange['stackMode']
+): { x: boolean; y: boolean } {
+  if (
+    placement.stackPositioning === 'ABSOLUTE' ||
+    (direction !== 'HORIZONTAL' && direction !== 'VERTICAL')
+  ) {
+    return { x: false, y: false }
+  }
+  const grows = (placement.stackChildPrimaryGrow ?? 0) > 0
+  const stretches = placement.stackChildAlignSelf === 'STRETCH'
+  return direction === 'HORIZONTAL' ? { x: grows, y: stretches } : { x: stretches, y: grows }
+}
+
+interface SwapperOverrides {
+  layer: NodeChange
+  parentMode: NodeChange['stackMode']
+}
+
+const NO_SWAPPER_OVERRIDES: SwapperOverrides = { layer: {}, parentMode: undefined }
+
+function overridesAt(owner: NodeChange, path: readonly GUID[]): NodeChange {
+  const sameGuids = (guids: readonly GUID[] | undefined) =>
+    guids?.length === path.length && guids.every((segment, at) => sameGuid(segment, path[at]))
+  return Object.assign(
+    {},
+    ...symbolOverridesOf(owner)
+      .filter(({ guidPath }) => sameGuids(guidPath?.guids))
+      .map((override) => omit(override, ['guidPath', 'overriddenSymbolID']))
+  )
+}
+
+function swapperOverrides(
+  sources: Sources,
+  swap: SwapDeclaration | undefined,
+  parent: NodeChange | undefined
+): SwapperOverrides {
+  const owner = swap && sources.get(swap.ownerId)
+  if (!swap || !owner) {
+    return NO_SWAPPER_OVERRIDES
+  }
+  const layer = overridesAt(owner, swap.path)
+  if (parent?.type !== 'SYMBOL') {
+    return { layer, parentMode: undefined }
+  }
+  const rootPath = swap.path.slice(0, -1)
+  const root = rootPath.length ? overridesAt(owner, rootPath) : owner
+  return { layer, parentMode: root.stackMode }
 }
 
 function sizedByReplacement(
   source: NodeChange,
+  parent: NodeChange | undefined,
+  swapper: SwapperOverrides,
+  replaced: NodeChange | undefined,
   replacement: NodeChange,
   placedEntries: readonly VariableConsumptionEntry[]
 ): NodeChange {
@@ -123,15 +209,25 @@ function sizedByReplacement(
   if (!savedSize || !replacementSize) {
     return source
   }
-  const axesReplacementBinds = boundSizeFields(replacement, placedEntries)
+  const ownBound = new Set(placedEntries.map(({ variableField }) => variableField))
+  const axesReplacementBinds = boundSizeFields(replacement, ownBound)
+  const hugged = huggedAxes(stackSizingAfterSwap(source, replaced, replacement, swapper.layer))
+  const filled = filledAxes(
+    { ...source, ...swapper.layer },
+    swapper.parentMode ?? parent?.stackMode
+  )
+  const takesHug = (axis: 'x' | 'y', field: string) =>
+    hugged[axis] && !filled[axis] && !ownBound.has(field)
+  const takesReplacement = (axis: 'x' | 'y', field: string) =>
+    axesReplacementBinds.has(field) || takesHug(axis, field)
   const scale = uniformScaleOf(source)
   return {
     ...source,
     size: {
-      x: axesReplacementBinds.has(VARIABLE_BINDING_FIELDS.width)
+      x: takesReplacement('x', VARIABLE_BINDING_FIELDS.width)
         ? replacementSize.x * scale
         : savedSize.x,
-      y: axesReplacementBinds.has(VARIABLE_BINDING_FIELDS.height)
+      y: takesReplacement('y', VARIABLE_BINDING_FIELDS.height)
         ? replacementSize.y * scale
         : savedSize.y
     }
@@ -140,6 +236,8 @@ function sizedByReplacement(
 
 function swappedRootRecord(
   source: NodeChange,
+  parent: NodeChange | undefined,
+  swapper: SwapperOverrides,
   replaced: NodeChange | undefined,
   replacement: NodeChange
 ): NodeChange {
@@ -148,7 +246,7 @@ function swappedRootRecord(
     : [...variableConsumptionEntries(source)]
   const repainted = omit(source, [...REPLACED_PAINT_FIELDS, 'variableModeBySetMap'])
   const withSwapModes = { ...repainted, ...modesKeptBySwap(source, replaced, replacement) }
-  const placed = sizedByReplacement(withSwapModes, replacement, entries)
+  const placed = sizedByReplacement(withSwapModes, parent, swapper, replaced, replacement, entries)
   if (!replaced) {
     return placed
   }
@@ -275,16 +373,26 @@ function withoutUneditedCopies(
   )
 }
 
+interface SwapDeclaration {
+  ownerId: string
+  path: readonly GUID[]
+}
+
 interface ExpandedComponent {
   component: GUID
   properties: NodeChange
+  swap: SwapDeclaration | undefined
 }
 
 export function expandedComponentOf(
   base: InstanceOccurrence | null,
-  effective: GUID | undefined
+  { effective, swappedBy, swapPath }: RootResolution
 ): ExpandedComponent | undefined {
-  return base && effective ? { component: effective, properties: base.properties } : undefined
+  if (!base || !effective) {
+    return undefined
+  }
+  const swap = swappedBy && swapPath ? { ownerId: swappedBy.id, path: swapPath } : undefined
+  return { component: effective, properties: base.properties, swap }
 }
 
 export function laidOutAround(
@@ -306,7 +414,9 @@ export function placedRootRecord(
   }
   const original = raw.symbolData?.symbolID
   const replaced = original && sources.get(guidToString(original))
-  const placed = swappedRootRecord(source, replaced, expanded.properties)
+  const parent = recordIn(sources, raw.parentIndex?.guid)
+  const swapper = swapperOverrides(sources, expanded.swap, parent)
+  const placed = swappedRootRecord(source, parent, swapper, replaced, expanded.properties)
   if (!replaced) {
     return placed
   }

@@ -11,6 +11,8 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
+use std::collections::HashMap;
+
 use typed_index_collections::TiVec;
 
 use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
@@ -176,6 +178,12 @@ pub struct Unresolved {
     pub swaps_on_non_instances: u32,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SwapDeclaration {
+    pub owner: RecordId,
+    pub entry: u32,
+}
+
 /// A swap or assignment, addressed relative to the expansion that receives it.
 #[derive(Clone, Copy)]
 struct Structural {
@@ -234,6 +242,7 @@ pub struct Expansion<'a> {
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
     /// order: `Source::Record` or `Source::Override`.
     pub assignment_lists: Vec<Vec<Source>>,
+    pub swapped_by: HashMap<OccurrenceId, SwapDeclaration>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
     /// Instances the document's loop repair left out of their definitions (`crate::loops`).
@@ -285,6 +294,7 @@ impl<'a> Expansion<'a> {
             steps: Vec::new(),
             bound: Vec::new(),
             assignment_lists: Vec::new(),
+            swapped_by: HashMap::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
             left_out,
@@ -486,6 +496,7 @@ impl<'a> Expansion<'a> {
         let mut descendant: Vec<Structural> = Vec::new();
         // The rank and record of the owner whose swap chose the component.
         let mut swapped_at: Option<(u32, RecordId)> = None;
+        let mut declared_swap: Option<SwapDeclaration> = None;
         // Whether an outer decision replaced a component on the way to the one it expands.
         let mut replaced = component != r.component && r.component != NO_GUID;
         for layer in structural {
@@ -509,6 +520,13 @@ impl<'a> Expansion<'a> {
                     replaced |= effective != layer.swap;
                     effective = layer.swap;
                     swapped_at = Some((layer.rank, layer.owner));
+                    declared_swap = match layer.entry {
+                        Source::Override(entry) => Some(SwapDeclaration {
+                            owner: layer.owner,
+                            entry,
+                        }),
+                        _ => None,
+                    };
                     self.component_keys(effective, &mut keys);
                 }
             }
@@ -543,6 +561,9 @@ impl<'a> Expansion<'a> {
         let me = merge.unwrap_or_else(|| self.push(record, parent));
         if merge.is_none() {
             self.occurrences[me].expands = effective;
+            if let Some(declared) = declared_swap {
+                self.swapped_by.insert(me, declared);
+            }
         }
         let mut dangling = false;
         let mut has_base = false;
