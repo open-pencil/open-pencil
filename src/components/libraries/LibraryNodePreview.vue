@@ -2,7 +2,11 @@
 import { useObjectUrl } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 
-import { MAX_RASTER_PIXELS, renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import {
+  exportBounds,
+  MAX_RASTER_PIXELS,
+  renderNodesToImage
+} from '@open-pencil/core/io/formats/raster'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -36,6 +40,24 @@ const url = useObjectUrl(blob)
 const width = shallowRef<number | null>(null)
 let requestId = 0
 
+/**
+ * `requested`, lowered until what the layer draws, effects and strokes included, fits the largest
+ * image a raster holds once its edges round up to whole pixels.
+ */
+function rasterDensity(nodeId: string, requested: number): number {
+  const bounds = exportBounds(graph, [nodeId])
+  if (!bounds) return requested
+  const width = Math.max(bounds.maxX - bounds.minX, 1)
+  const height = Math.max(bounds.maxY - bounds.minY, 1)
+  let density = Math.min(requested, Math.sqrt(MAX_RASTER_PIXELS / (width * height)))
+  while (
+    density > 0 &&
+    Math.ceil(width * density) * Math.ceil(height * density) > MAX_RASTER_PIXELS
+  )
+    density *= 0.99
+  return density
+}
+
 watch(
   () => [graph, nodeId, size, scale, version] as const,
   async () => {
@@ -45,9 +67,7 @@ watch(
     const pageId = graph.pageOf(nodeId)
     if (!renderer || !node || !pageId) return
     const maxDimension = Math.max(node.width, node.height, 1)
-    // A large layer draws at a lower density rather than past the largest image a raster holds.
-    const largest = Math.sqrt(MAX_RASTER_PIXELS / Math.max(node.width * node.height, 1))
-    const density = Math.min(scale ?? size / maxDimension, largest)
+    const density = rasterDensity(nodeId, scale ?? size / maxDimension)
     // Text from a library this document has not used yet needs its faces before it draws. Nothing
     // shows the layer meanwhile, and hiding it would announce a change that draws it again.
     const data = await ensureGraphFonts(graph, [nodeId], renderer, { hide: false })

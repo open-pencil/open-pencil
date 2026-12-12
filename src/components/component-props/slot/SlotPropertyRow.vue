@@ -26,7 +26,8 @@ const {
   itemCount,
   limits = [],
   options,
-  preferredOnly = false
+  preferredOnly = false,
+  canSelectLayers = true
 } = defineProps<{
   name: string
   /** Whether the instance owns this slot's content instead of following its component. */
@@ -35,6 +36,8 @@ const {
   limits?: SlotLimit[]
   options: SlotInstanceOption[]
   preferredOnly?: boolean
+  /** Off where the instance's layers cannot be selected, such as a preview's. */
+  canSelectLayers?: boolean
 }>()
 const emit = defineEmits<{
   add: [id: string]
@@ -98,7 +101,11 @@ const item = menuItem({ justify: 'start' })
       </AppDropdownMenuRoot>
     </div>
     <div v-if="limits.length" class="flex">
-      <SlotLimitsPopover :limits="limits" @select-layers="emit('selectLayers')" />
+      <SlotLimitsPopover
+        :limits="limits"
+        :can-select-layers="canSelectLayers"
+        @select-layers="emit('selectLayers')"
+      />
     </div>
   </PanelFieldGroup>
 </template>

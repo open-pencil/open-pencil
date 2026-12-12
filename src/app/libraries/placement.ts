@@ -6,14 +6,19 @@ import type { EditorStore } from '@/app/editor/session'
 
 /**
  * Where an inserted instance of `componentId` goes: centred in the viewport, inside the container
- * the user entered unless that would nest the component in itself.
+ * the user entered unless that would nest the component, or the `nested` components it brings
+ * along, in itself.
  */
-export function instancePlacement(editor: EditorStore, componentId: string) {
+export function instancePlacement(
+  editor: EditorStore,
+  componentId: string,
+  nested: readonly string[] = []
+) {
   const component = editor.graph.getNode(componentId)
   const parentId = cycleSafeParent(
     editor.graph,
     editor.state.enteredContainerId ?? canvasRootId(editor.graph, editor.state),
-    [componentId]
+    [componentId, ...nested]
   )
   const viewportCenter = editor.viewportCanvasCenter()
   const center = editor.screenToCanvas(viewportCenter.x, viewportCenter.y)

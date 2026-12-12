@@ -14,7 +14,11 @@ import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 
 const startSide = useInlineSide('start')
-const { limits } = defineProps<{ limits: SlotLimit[] }>()
+/** With `canSelectLayers` off, as in a preview without layers to select, no Select layers. */
+const { limits, canSelectLayers = true } = defineProps<{
+  limits: SlotLimit[]
+  canSelectLayers?: boolean
+}>()
 const emit = defineEmits<{ selectLayers: [] }>()
 const panels = useMessages('panels')
 const common = useMessages('common')
@@ -82,6 +86,7 @@ function label(limit: SlotLimit): string {
               </span>
               <span />
               <AppButton
+                v-if="canSelectLayers"
                 variant="soft"
                 class="mt-1 justify-self-start"
                 @click="emit('selectLayers')"

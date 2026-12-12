@@ -107,9 +107,26 @@ describe('component preview', () => {
       ]
     })
     const unrelated = [...graph.nodes.values()].find((node) => node.name === 'Unrelated')
-    const preview = createComponentPreview(graph, variants[0].id, [unrelated?.id ?? ''])
+    const preview = createComponentPreview(graph, variants[0].id, {
+      include: [unrelated?.id ?? '']
+    })
     expect([...preview.graph.images.keys()]).toEqual(['hash'])
     expect(names(preview.graph)).toContain('Unrelated')
+  })
+
+  test('tries an existing instance out as it is, values and slot content included', () => {
+    const { graph, variants } = library()
+    const instance = graph.createInstance(variants[1].id, graph.getPages()[0].id, { x: 400 })
+    if (!instance) throw new Error('Instance not created')
+    const before = graph.nodes.size
+    const preview = createComponentPreview(graph, variants[1].id, { instanceId: instance.id })
+    expect(preview.instanceId).toBe(instance.id)
+    expect(preview.graph.getNode(instance.id)?.componentId).toBe(variants[1].id)
+    expect(preview.graph.getChildren(instance.id).map((node) => node.name)).toEqual(['Icon'])
+    // The preview is a copy: changing it leaves the source alone.
+    preview.graph.updateNode(instance.id, { name: 'Changed' })
+    expect(graph.getNode(instance.id)?.name).not.toBe('Changed')
+    expect(graph.nodes.size).toBe(before)
   })
 
   test('shows a variant of a sparse set in one step', () => {

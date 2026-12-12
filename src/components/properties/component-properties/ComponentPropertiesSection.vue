@@ -11,11 +11,11 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import ComponentPropertyControl from '@/components/component-props/ComponentPropertyControl.vue'
 import ComponentPropertyRow from '@/components/component-props/ComponentPropertyRow.vue'
+import SlotPropertyRow from '@/components/component-props/slot/SlotPropertyRow.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import ExposedInstanceGroup from './ExposedInstanceGroup.vue'
-import SlotPropertyRow from './slot/SlotPropertyRow.vue'
 
 /** With `explorable`, the header offers to try the instance's component out in the browser. */
 const { explorable = false } = defineProps<{ explorable?: boolean }>()

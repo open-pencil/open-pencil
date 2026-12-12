@@ -1,18 +1,28 @@
+import type { Page } from '@playwright/test'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
 import {
-  createButtonSet,
   enabledLibraryStates,
+  enterContainer,
+  fillFirstSlot,
   layerExists,
   placeInstance,
-  selectedInstance
-} from '#tests/helpers/libraries/browser'
+  selectedInstance,
+  slotComponentNames,
+  waitForEditor
+} from '#tests/helpers/libraries/browser/driver'
+import type * as BrowserScenes from '#tests/helpers/libraries/browser/scene'
+
+const SCENES = '/tests/helpers/libraries/browser/scene.ts'
+const scenes = (page: Page) => pageScene<typeof BrowserScenes>(() => page, SCENES)
 
 test('explore component starts from the instance and inserts what was tried', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
-  const ids = await createButtonSet(page)
+  const ids = await scenes(page).build('createButtonSet')
   await placeInstance(page, ids.secondaryId)
   await canvas.waitForRender()
 
@@ -47,13 +57,61 @@ test('explore component starts from the instance and inserts what was tried', as
   canvas.assertNoErrors()
 })
 
+test('explore brings the slot content of an instance along and inserts it', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const ids = await scenes(page).build('createSlottedCard')
+  await fillFirstSlot(page, ids.instanceId, ids.starId)
+
+  await page.getByTestId('component-properties-explore').click()
+  const browser = page.getByTestId('library-browser')
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Card')
+  await expect(browser.getByTestId('library-browser-properties')).toContainText('Body')
+  await browser.getByTestId('library-browser-insert').click()
+  await expect(browser).toBeHidden()
+
+  const inserted = await selectedInstance(page)
+  // A new instance, not the explored one, which was selected before.
+  expect(inserted?.id).toBeTruthy()
+  expect(inserted?.id).not.toBe(ids.instanceId)
+  expect(inserted?.componentId).toBe(ids.cardId)
+  expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
+  canvas.assertNoErrors()
+})
+
+test('insert keeps slot content out of the container it would nest in', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const ids = await scenes(page).build('createSlottedCard')
+  await fillFirstSlot(page, ids.instanceId, ids.starId)
+  // Inside Star, a Card holding a Star would make Star contain itself.
+  await enterContainer(page, ids.starId)
+
+  await page.getByTestId('component-properties-explore').click()
+  const browser = page.getByTestId('library-browser')
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Card')
+  await browser.getByTestId('library-browser-insert').click()
+  await expect(browser).toBeHidden()
+
+  const inserted = await selectedInstance(page)
+  // A new instance, not the explored one, which already sits outside Star.
+  expect(inserted?.id).toBeTruthy()
+  expect(inserted?.id).not.toBe(ids.instanceId)
+  expect(inserted?.componentId).toBe(ids.cardId)
+  expect(inserted?.parentId).not.toBe(ids.starId)
+  expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
+  canvas.assertNoErrors()
+})
+
 test('browse library tries a component of a library this file does not use yet', async ({
   page
 }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
-  await createButtonSet(page)
+  await scenes(page).build('createButtonSet')
 
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()
@@ -65,7 +123,7 @@ test('browse library tries a component of a library this file does not use yet',
   await expect(publish.getByLabel('Library ID')).toBeHidden()
   await page.keyboard.press('Escape')
   await page.keyboard.press('ControlOrMeta+KeyN')
-  await expect.poll(() => page.evaluate(() => !!window.openPencil?.getStore?.())).toBe(true)
+  await waitForEditor(page)
 
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()
