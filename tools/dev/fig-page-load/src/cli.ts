@@ -2,6 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 
+import { median } from 'es-toolkit/math'
+
 import { createFigDocumentSession } from '@open-pencil/fig'
 import { loadFigDataDecompressor } from '@open-pencil/kiwi/fig/container'
 
@@ -28,10 +30,9 @@ if (positionals.length === 0) {
   process.exit(1)
 }
 const runs = Number(values.runs)
-
-function median(samples: readonly number[]): number {
-  const sorted = samples.toSorted((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)] ?? 0
+if (!Number.isInteger(runs) || runs < 1) {
+  console.error(`--runs takes a whole number of runs, at least 1; got ${values.runs}`)
+  process.exit(1)
 }
 
 /** Opens the file with no page loaded, then loads its pages one at a time in saved order. */

@@ -1101,6 +1101,7 @@
       "dependencies": {
         "@open-pencil/fig": "workspace:*",
         "@open-pencil/kiwi": "workspace:*",
+        "es-toolkit": "^1.53.2",
       },
     },
     "tools/dev/navigation-benchmark": {
