@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
+import { sharedStylePatch, styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 
 function styledText() {
   const graph = new SceneGraph()
@@ -25,8 +25,25 @@ describe('an edit to a text style field', () => {
     }
   )
 
+  test('of leadingTrim leaves the text style and keeps the fill style', () => {
+    expect(styleDetachmentChanges(styledText(), { leadingTrim: 'CAP_HEIGHT' })).toEqual({
+      leadingTrim: 'CAP_HEIGHT',
+      textStyleId: null
+    })
+  })
+
   test('that names the style too keeps it', () => {
     const changes = { fontSize: 20, textStyleId: 'style:other' }
     expect(styleDetachmentChanges(styledText(), changes)).toEqual(changes)
+  })
+})
+
+test('a text taking a text style takes its leading trim', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const style = graph.createNode('TEXT', page, { leadingTrim: 'CAP_HEIGHT' })
+  const target = graph.createNode('TEXT', page, { text: 'Label' })
+  expect(sharedStylePatch('text', target, 'style:text', style)).toMatchObject({
+    leadingTrim: 'CAP_HEIGHT'
   })
 })

@@ -266,14 +266,17 @@ export function createEditor(options?: EditorOptions) {
   const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
+  /** An undoable update; while text is edited, character styles go to its selection. */
+  const updateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label = 'Update') =>
+    textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
+      nodes.updateNodeWithUndo(target, next, label)
+    )
   const specs = createSpecEditing(ctx, {
     ...text,
+    ...designTokens,
     textSelectionChanged: signals.textSelectionChanged,
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
-    updateNodeWithUndo: (id, changes, label = 'Update') =>
-      textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
-        nodes.updateNodeWithUndo(target, next, label)
-      )
+    updateNodeWithUndo
   })
   const vectorEdit = createVectorEditActions(ctx, {
     updateNodeWithUndo: nodes.updateNodeWithUndo,
@@ -463,10 +466,7 @@ export function createEditor(options?: EditorOptions) {
     ...nodes,
     updateNode: (id: string, changes: Partial<SceneNode>) =>
       textSelectionStyle.updateNode(id, changes, nodes.updateNode),
-    updateNodeWithUndo: (id: string, changes: Partial<SceneNode>, label = 'Update') =>
-      textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
-        nodes.updateNodeWithUndo(target, next, label)
-      ),
+    updateNodeWithUndo,
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
     layerChanges: textSelectionStyle.layerChanges,
     // A variable bound while text is edited binds its selected characters, as a style does.

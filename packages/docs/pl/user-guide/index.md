@@ -38,6 +38,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 
 - [Auto-layout](./auto-layout) — warstwy, które same się rozmieszczają i zmieniają rozmiar
 - [Komponenty](./components) — części wielokrotnego użytku, ich instancje, warianty i właściwości
+- [Zachowania](./behaviours) — komponenty działające jak prawdziwe kontrolki i wypróbowywanie ich w podglądzie
 - [Biblioteki komponentów](./component-libraries) — udostępnianie komponentów, stylów i zmiennych między plikami
 - [Zmienne](./variables) — kolory, rozmiary i teksty, które ustawiasz raz i używasz wszędzie, z trybami takimi jak ciemny i jasny
 

@@ -1,0 +1,3 @@
+- Layers inside instances in imported `.fig` files show their color variables' current values, as in Figma, instead of colors the file saved before the variables changed.
+- Swapped nested instances in imported `.fig` files show their new component's auto layout and styling instead of keeping the old component's.
+- Layers whose pattern fill has no source draw Figma's grey placeholder grid instead of solid black.

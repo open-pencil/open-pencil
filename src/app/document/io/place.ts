@@ -9,6 +9,7 @@ import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
+import { isDesignMarkdownFileName } from '@/app/editor/tokens/design-tokens'
 import { notificationMessages } from '@/app/i18n/notifications'
 import {
   DOM_DOCUMENT_EXTENSIONS,
@@ -53,11 +54,15 @@ export async function placeFiles(
     try {
       const name = file.name.replace(/\.(md|markdown)$/i, '')
       const at = { x, y: point.y }
+      // A DESIGN.md keeps its front matter and the document's tokens in step.
       const spec = await editor.placeSpecMarkdown(
         editor.state.currentPageId,
         at,
         await file.text(),
-        name
+        {
+          name,
+          designSystem: isDesignMarkdownFileName(file.name)
+        }
       )
       x += spec.width + PLACED_SPEC_GAP
     } catch (error) {

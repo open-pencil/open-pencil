@@ -37,15 +37,11 @@ export function viewportBounds(
   }
 }
 
-function overlaps(a: VisualBounds, b: VisualBounds): boolean {
-  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
-}
-
 /**
- * The world the minimap shows: the page's content, which stays put while the view moves over it,
- * and the part on screen too once the view leaves the content, so the map still shows where it
- * is. While the view moves, the world only grows from `previous`, so the map does not shift under
- * each step; once the view settles it fits again.
+ * The world the minimap shows: the page's content and the part on screen, so the map always shows
+ * where the view is. Past the content's edge it widens as the view goes, where showing the content
+ * alone until the view left it made the map jump out, and back in each time the view paused. While
+ * the view moves, the world only grows from `previous`; once the view settles it fits again.
  */
 export function minimapWorld(
   content: VisualBounds | null,
@@ -53,10 +49,7 @@ export function minimapWorld(
   previous: VisualBounds | null,
   settled: boolean
 ): VisualBounds {
-  const fitted =
-    content && overlaps(content, viewport)
-      ? content
-      : (unionVisualBounds(content, viewport) ?? viewport)
+  const fitted = unionVisualBounds(content, viewport) ?? viewport
   return settled || !previous ? fitted : (unionVisualBounds(previous, fitted) ?? fitted)
 }
 

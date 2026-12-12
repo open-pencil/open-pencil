@@ -133,6 +133,24 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
+  test('Shift+G hides guides without editing the document or recording undo', () => {
+    const editor = mountKeyboard()
+    const page = editor.graph.getPages()[0]
+    const id = editor.addGuide(page.id, 'x', 27)
+    if (!id) throw new Error('Missing guide')
+    editor.setSelectedGuide({ ownerId: page.id, guideId: id })
+    editor.undo.clear()
+    const version = editor.state.sceneVersion
+    expect(press('KeyG', { key: 'G', shiftKey: true })).toBe(true)
+    expect(editor.state.showGuides).toBe(false)
+    expect(editor.state.guides.selected).toBeNull()
+    press('KeyG', { key: 'G', shiftKey: true })
+    expect(editor.state.showGuides).toBe(true)
+    expect(page.guides).toEqual([{ id, axis: 'x', position: 27 }])
+    expect(editor.state.sceneVersion).toBe(version)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
   test('Shift+S adds a slide in a deck and picks the Section tool in a design', () => {
     const editor = mountKeyboard()
     press('KeyS', { key: 'S', shiftKey: true })

@@ -121,6 +121,29 @@ describe('thumbnail from cached tiles', () => {
     expect(differenceRatio(fromTiles.data, fromScene.data)).toBeLessThan(0.02)
   })
 
+  test('neither a fresh cover nor a cover from settled tiles contains frame layout guides', () => {
+    function covers(guides: boolean) {
+      const scene = shownGrid()
+      scene.graph.createNode('FRAME', scene.pageId, {
+        width: 1200,
+        height: 400,
+        layoutGrids: guides
+          ? [{ pattern: 'GRID', sectionSize: 2, color: { r: 1, g: 0, b: 0, a: 1 } }]
+          : []
+      })
+      expect(renderUntilSettled(scene.controller, scene).covered).toBe(true)
+      return [
+        sceneCover(scene).data,
+        decode(expectDefined(cachedCover(scene.renderer, scene))).data
+      ]
+    }
+    const reference = covers(false)
+    expect(new Set(reference[0]).size).toBeGreaterThan(2)
+    for (const [i, cover] of covers(true).entries()) {
+      expect(Buffer.from(cover).equals(reference[i])).toBe(true)
+    }
+  })
+
   test('has nothing while the rendered tiles hold only part of the page', () => {
     const scene = shownGrid()
     scene.renderer.zoom = 4

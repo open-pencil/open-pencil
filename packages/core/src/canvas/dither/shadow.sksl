@@ -1,0 +1,11 @@
+uniform shader coverage;
+layout(color) uniform half4 color;
+
+half4 main(float2 p) {
+  float covered = coverage.eval(p).a;
+  float alpha = covered * color.a;
+  if (covered < 1.0) {
+    alpha = dithered(float3(alpha), p).x;
+  }
+  return half4(color.rgb * half(alpha), half(alpha));
+}

@@ -85,7 +85,7 @@ const displayName = computed(() => {
 })
 
 const groups = computed(() => {
-  const result: AppSelectGroup<string>[] = []
+  const result: AppSelectGroup<AIProviderID>[] = []
 
   if (acpAgents.value.length) {
     result.push({

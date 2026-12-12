@@ -100,15 +100,20 @@ bitflags::bitflags! {
         /// Leaves out a component's identity and how it sits in its parent, which an instance
         /// of it does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
         const INHERITED = 1;
-        /// Leaves out the paint of a component a swap replaced.
-        const SWAPPED_PAINT = 2;
+        /// Leaves out what a swapped root copied from the component its swap replaced: that
+        /// component's paint and bindings, its size on an axis the replacement binds, and the
+        /// fields the record holds as that component has them.
+        const REPLACED_COPIES = 2;
         /// Only the distances a uniform scale multiplies, which an instance record keeps placed.
         const SCALED = 4;
         /// Only the size the file keeps for an instance.
         const SIZE = 8;
         /// Only an instance's variable modes, which it claims on its own root as an owner
-        /// claims a layer's fields (`ownLayers` in `instance-overrides/layers.ts`).
+        /// claims a layer's fields (`ownModeClaims` in `instance-overrides/layers.ts`).
         const MODES = 16;
+        /// Leaves out the modes a swapped root copied from the component its swap replaced,
+        /// keeping its own over the replacement's (`modesKeptBySwap` in `occurrence/swapped.ts`).
+        const REPLACED_MODES = 32;
         /// Only what the instance record keeps placed itself, not the component's own fields.
         const PLACED = Self::SCALED.bits() | Self::SIZE.bits() | Self::MODES.bits();
     }
@@ -646,8 +651,10 @@ impl<'a> Expansion<'a> {
             FieldFilter::empty()
         };
         let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
-        let mut own = inherited;
-        own.set(FieldFilter::SWAPPED_PAINT, swapped_root);
+        let mut swapped_modes = FieldFilter::empty();
+        swapped_modes.set(FieldFilter::REPLACED_MODES, swapped_root);
+        let mut own = inherited | swapped_modes;
+        own.set(FieldFilter::REPLACED_COPIES, swapped_root);
         self.layer(me, me, record, rank, Source::Record(record), own);
         if merge.is_none() && (bound.visible.is_some() || bound.text.is_some()) {
             self.bound.push(bound);
@@ -710,7 +717,7 @@ impl<'a> Expansion<'a> {
                 record,
                 rank,
                 Source::Record(record),
-                inherited | FieldFilter::MODES,
+                inherited | FieldFilter::MODES | swapped_modes,
             );
         }
         for at in r.overrides.range() {
@@ -726,7 +733,14 @@ impl<'a> Expansion<'a> {
             match self.resolve(me, path, &root_keys) {
                 // What a component's own layers set on its root is part of the component.
                 Some(target) if target == me => {
-                    self.layer(me, me, record, rank, Source::Override(at as u32), inherited);
+                    self.layer(
+                        me,
+                        me,
+                        record,
+                        rank,
+                        Source::Override(at as u32),
+                        inherited | swapped_modes,
+                    );
                 }
                 Some(target) => {
                     let lands_on = self.occurrences[target].record;
@@ -754,7 +768,8 @@ impl<'a> Expansion<'a> {
                 record,
                 rank,
                 Source::Record(record),
-                inherited | FieldFilter::SCALED,
+                // A swapped instance restores only the distances it keeps (`unedited`).
+                own | FieldFilter::SCALED,
             );
         }
         if has_base {

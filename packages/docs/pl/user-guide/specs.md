@@ -99,3 +99,15 @@ Bloki skopiowane ze Spec w Figmie wklejają się na płótno jako specyfikacja z
 Komentarz przypięty do specyfikacji zostaje przy bloku, na którym go zostawiono, gdy bloki nad nim się zmieniają, a przy samej specyfikacji, jeśli ten blok zostanie usunięty.
 
 Agenci umieszczają, odczytują i edytują specyfikacje w ten sam sposób, narzędziami `create_spec`, `get_spec`, `edit_spec` i `set_spec`. Zobacz [Serwer MCP](/developers/mcp-server#specs).
+
+## Prowadzenie systemu projektowego w DESIGN.md
+
+[DESIGN.md](https://github.com/google-labs-code/design.md) opisuje system projektowy dla agentów programistycznych: jego tokeny są w front matter na początku pliku, a po nich następuje tekst o tym, jak ich używać. Specyfikacja, która jest DESIGN.md, utrzymuje ten front matter oraz zmienne i style tekstu dokumentu w zgodzie.
+
+1. Otwórz albo upuść plik o nazwie `DESIGN.md` lub zaznacz specyfikację i wybierz **Zamień na DESIGN.md** w sekcji Spec; **Zatrzymaj synchronizację** przywraca zwykły Markdown. Aby zacząć od dokumentu, wybierz **Umieść specyfikację DESIGN.md** w menu kopiowania okna zmiennych: wypisuje kolory, długości, ruch, style tekstu i komponenty dokumentu w sekcjach DESIGN.md.
+2. Zmień zmienną albo styl tekstu, a front matter pokaże nową wartość.
+3. Zmień wartość we front matter, na płótnie albo w karcie Code, a zmienna lub styl tekstu, z którego pochodzi, zmieni się razem z nią. Nowy token koloru, długości lub ruchu staje się zmienną w kolekcji nazwanej od systemu projektowego, a nowy token typografii stylem tekstu. Krzywa easingu, która nie jest sześcienną krzywą Béziera, na przykład `steps(4, end)`, zostaje tylko we front matter. **Cofnij** wycofuje zmianę.
+
+Aby zapisać plik, dodaj eksport w sekcji **Eksport** specyfikacji i wybierz **DESIGN.md**. DESIGN.md nie ma trybów, więc zawiera domyślny tryb każdej kolekcji; zmienne, dla których nie ma w nim miejsca, takie jak teksty czy wartości logiczne, są pomijane, a usunięcie tokena z front matter nie rusza jego zmiennej.
+
+W tekście odwołanie takie jak `{colors.primary}` pokazuje wartość zmiennej, którą nazywa, przy kolorze z próbką, i nadąża za jej zmianami. Odwołanie do tokena typografii zostaje tak, jak je zapisano, bo style tekstu nie są zmiennymi.
