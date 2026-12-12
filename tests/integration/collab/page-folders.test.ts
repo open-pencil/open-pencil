@@ -1,8 +1,43 @@
 import { expect, test } from 'bun:test'
 
 import { createPageFolder, getPageTree, movePageItem, removePageFolder } from '@open-pencil/core'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { withRoom } from '#tests/helpers/collab/theme-room'
+
+test('first concurrent grouping keeps each page in the folder chosen by its peer', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const a = host.graph.getPages()[0].id
+    const b = host.graph.addPage('B').id
+    await settle()
+    const f = createPageFolder(host.graph, 'F', null, 0, [a])
+    const g = createPageFolder(guest.graph, 'G', null, 1, [b])
+    await settle()
+    for (const peer of [host, guest]) {
+      const tree = getPageTree(peer.graph)
+      expect(tree.find((item) => item.id === a)?.parentId).toBe(f)
+      expect(tree.find((item) => item.id === b)?.parentId).toBe(g)
+    }
+  })
+})
+
+test('rolling back an open local edit leaves the remote folder on both peers', async () => {
+  await withRoom(async ({ host, guest, settle, ids }) => {
+    const release = createDeferred<undefined>()
+    const edit = host.recordEditAsync({ label: 'Local' }, async () => {
+      host.graph.updateNode(ids.card, { x: 20 })
+      await release.promise
+      throw new Error('Rollback')
+    })
+    const folder = createPageFolder(guest.graph, 'Shared')
+    await settle()
+    release.resolve(undefined)
+    await expect(edit).rejects.toThrow('Rollback')
+    await settle()
+    for (const peer of [host, guest])
+      expect(getPageTree(peer.graph).some((item) => item.id === folder)).toBe(true)
+  })
+})
 
 test('peers keep both folders created at the same position before syncing', async () => {
   await withRoom(async ({ host, guest, settle }) => {

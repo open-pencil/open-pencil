@@ -123,8 +123,16 @@ function documentNodeData(pluginData: readonly PluginDataEntry[]): DocumentNodeD
 /** What the document holds that the room shares outside its layers. */
 function readDocumentData(editor: CollabEditor): DocumentData {
   const { graph } = editor
+  const data = documentNodeData(graph.getNode(graph.rootId)?.pluginData ?? [])
+  // Seed each page before people start grouping. Creating the same nested Y.Map on two
+  // peers would make one peer's entire page record replace the other's.
+  const remaining = new Set(graph.getPages().map((page) => page.id))
+  data.pageItems = data.pageItems.filter(
+    (item) => item.name !== undefined || remaining.delete(item.id)
+  )
+  for (const id of remaining) data.pageItems.push({ id, parentId: null })
   return {
-    ...documentNodeData(graph.getNode(graph.rootId)?.pluginData ?? []),
+    ...data,
     libraries: structuredClone(graph.enabledLibraries),
     colorSpace: graph.documentColorSpace,
     kind: graph.documentKind
@@ -142,7 +150,7 @@ function pluginDataOf(data: DocumentData): PluginDataEntry[] {
   return withPluginData(
     withThreads,
     pageFolders,
-    data.pageItems.length ? data.pageItems : undefined
+    data.pageItems.some((item) => item.name !== undefined) ? data.pageItems : undefined
   )
 }
 
@@ -258,7 +266,7 @@ export function bindDocumentSync({
     sent = structuredClone(next)
     receiving = true
     try {
-      apply(next)
+      editor.graph.applyPeerChangesDuring(() => apply(next))
     } finally {
       receiving = false
     }
@@ -314,6 +322,12 @@ export function bindDocumentSync({
     observe('pageItems'),
     ...(syncsComments ? [observe('threads')] : []),
     observe('libraries'),
+    editor.onEditorEvent('node:created', (node) => {
+      if (node.type === 'CANVAS' && !editor.graph.isApplyingPeerChanges) send()
+    }),
+    editor.onEditorEvent('node:deleted', (id) => {
+      if (data.pageItems.has(id) && !editor.graph.isApplyingPeerChanges) send()
+    }),
     editor.onEditorEvent('node:updated', (id, changes) => {
       if (id === editor.graph.rootId && 'pluginData' in changes) send()
     }),
