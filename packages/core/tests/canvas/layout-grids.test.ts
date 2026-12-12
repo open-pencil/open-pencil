@@ -10,16 +10,16 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { drawLayoutGrids } from '#core/canvas/layout-grids'
-
-import { createMockCanvas, createMockRenderer, mockCalls } from './effects/helpers'
-import { asCanvas } from './helpers'
+import { layoutGridShapes } from '#core/canvas/layout-grids'
 
 function nodeWithLayoutGrids(layoutGrids: unknown[]): SceneNode {
   const node = createDefaultNode(() => 'frame', 'FRAME', { width: 240, height: 160 })
   node.source.fig.rawNodeFields = { layoutGrids }
   return node
 }
+
+/** Every rectangle a frame's grids fill, in its space. */
+const gridRects = (node: SceneNode) => layoutGridShapes(node).flatMap(({ rects }) => rects)
 
 describe('layout grid rendering', () => {
   test('the editor clips a raw grid to its mask and to the ink in front of it', async () => {
@@ -74,8 +74,6 @@ describe('layout grid rendering', () => {
   })
 
   test('renders Figma plugin column grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
         pattern: 'COLUMNS',
@@ -89,30 +87,26 @@ describe('layout grid rendering', () => {
       }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(mockCalls(canvas.drawRect)).toHaveLength(4)
-    expect(mockCalls(r.ck.LTRBRect)[0]).toEqual([16, 0, 64, 160])
-    expect(mockCalls(r.ck.LTRBRect)[3]).toEqual([208, 0, 256, 160])
+    expect(drawn).toHaveLength(4)
+    expect(drawn[0]).toEqual([16, 0, 64, 160])
+    expect(drawn[3]).toEqual([208, 0, 256, 160])
   })
 
   // Figma drops a file's guide without an alignment; the raw records the canvas falls back to
   // still hold it, and follow the same rule.
   test('draws no raw guide that the import dropped for lacking an alignment', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       { pattern: 'COLUMNS', visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 }, count: 3 }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(mockCalls(canvas.drawRect)).toHaveLength(0)
+    expect(drawn).toEqual([])
   })
 
   test('renders stretched column grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
         pattern: 'COLUMNS',
@@ -125,10 +119,9 @@ describe('layout grid rendering', () => {
       }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(mockCalls(canvas.drawRect)).toHaveLength(3)
-    expect(mockCalls(r.ck.LTRBRect)).toEqual([
+    expect(drawn).toEqual([
       [15, 0, 78.33333333333334, 160],
       [88.33333333333334, 0, 151.66666666666669, 160],
       [161.66666666666669, 0, 225.00000000000003, 160]
@@ -136,8 +129,6 @@ describe('layout grid rendering', () => {
   })
 
   test('renders Kiwi row grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
         pattern: 'STRIPES',
@@ -152,44 +143,37 @@ describe('layout grid rendering', () => {
       }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(mockCalls(canvas.drawRect)).toHaveLength(2)
-    expect(mockCalls(r.ck.LTRBRect)).toEqual([
+    expect(drawn).toEqual([
       [0, 5, 240, 25],
       [0, 35, 240, 55]
     ])
   })
 
   test('skips malformed square grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([{ pattern: 'GRID', alignment: 'STRETCH', sectionSize: 0 }])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(canvas.drawRect).not.toHaveBeenCalled()
+    expect(drawn).toEqual([])
   })
 
   test('skips hidden grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([{ visible: false, sectionSize: 20, count: 2 }])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(canvas.drawRect).not.toHaveBeenCalled()
+    expect(drawn).toEqual([])
   })
 
   test('draws a square grid with no more lines than any other guide', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       { pattern: 'GRID', visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 }, sectionSize: 0.001 }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
+    const drawn = gridRects(node)
 
-    expect(mockCalls(canvas.drawRect).length).toBeLessThanOrEqual(20_000)
+    expect(drawn.length).toBeLessThanOrEqual(20_000)
   })
 })

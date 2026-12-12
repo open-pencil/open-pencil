@@ -9,9 +9,15 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import { ResourceCache } from '#core/cache/resource'
-import { drawLayoutGrids, layoutGridOwners } from '#core/canvas/layout-grids'
+import {
+  deleteLayoutGridPaths,
+  drawLayoutGrids,
+  layoutGridOwners,
+  layoutGridPaths,
+  type LayoutGridPaths
+} from '#core/canvas/layout-grids'
 import { clipAncestor } from '#core/canvas/renderer/chunks/record'
-import type { PageKey } from '#core/canvas/renderer/page-key'
+import { type PageKey, samePageVersion } from '#core/canvas/renderer/page-key'
 import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import { recordPicture, withWorldViewport } from '#core/canvas/renderer/picture'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -199,18 +205,29 @@ function coverage(
  * The page's layout grids, drawn over the scene in the editor and never recorded into its
  * pictures. They are placed once per change to the page, rotation preview, or motion playhead;
  * a pan only queries the visible ones. Each grid's coverage mask is recorded when first drawn.
+ * Which frames show grids, and each one's paths, last until the page's version changes, so a
+ * drag does not find or build them again on every frame.
  */
 export class LayoutGridOverlay {
   private stage: GridStage | null = null
+  private owners: { page: PageKey; nodes: SceneNode[] } | null = null
+  private readonly paths = new Map<SceneNode, LayoutGridPaths>()
   private readonly masks = new ResourceCache<PlacedGrid, Shader>({
     maxEntries: 64,
     dispose: (mask) => mask.delete()
   })
 
-  /** Lets go of the placement and masks, as when what covers the grids draws differently. */
+  /** Lets go of everything, as when what covers the grids draws differently. */
   release(): void {
     this.stage = null
+    this.owners = null
+    this.releasePaths()
     this.masks.clear()
+  }
+
+  private releasePaths(): void {
+    for (const paths of this.paths.values()) deleteLayoutGridPaths(paths)
+    this.paths.clear()
   }
 
   draw(r: SkiaRenderer, canvas: Canvas, page: PageKey, overlays: RenderOverlays): void {
@@ -237,7 +254,8 @@ export class LayoutGridOverlay {
           r.effectLayerPaint.setAlphaf(1)
         }
         canvas.concat(geometry.worldMatrix(grid.owner))
-        drawLayoutGrids(r, canvas, grid.owner, this.mask(r, graph, grid, overlays))
+        const paths = this.pathsOf(r, grid.owner)
+        drawLayoutGrids(r, canvas, paths, this.mask(r, graph, grid, overlays))
       } finally {
         canvas.restoreToCount(saves)
         resetEffectLayerPaint(r)
@@ -255,13 +273,32 @@ export class LayoutGridOverlay {
     ) {
       return stage.grids
     }
-    this.release()
-    const owners = layoutGridOwners(page.graph, page.pageId)
+    this.stage = null
+    this.masks.clear()
+    const owners = this.ownersOn(page)
     const grids = owners.length
       ? placeGrids(r, page.graph, owners, overlays)
       : new RBush<PlacedGrid>()
     this.stage = { page, preview: overlays.rotationPreview, motion: r.chromeMotion, grids }
     return grids
+  }
+
+  private ownersOn(page: PageKey): SceneNode[] {
+    if (this.owners && samePageVersion(this.owners.page, page)) return this.owners.nodes
+    this.releasePaths()
+    const nodes = layoutGridOwners(page.graph, page.pageId)
+    this.owners = { page, nodes }
+    return nodes
+  }
+
+  /** The owner's paths, built again only once it is resized. */
+  private pathsOf(r: SkiaRenderer, owner: SceneNode): LayoutGridPaths {
+    const cached = this.paths.get(owner)
+    if (cached?.width === owner.width && cached.height === owner.height) return cached
+    if (cached) deleteLayoutGridPaths(cached)
+    const paths = layoutGridPaths(r, owner)
+    this.paths.set(owner, paths)
+    return paths
   }
 
   private mask(

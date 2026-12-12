@@ -91,6 +91,17 @@ describe('layout grid overlay', () => {
     expect(pixel(50, 40)).toEqual([255, 0, 0, 255])
   })
 
+  test('a frame resized in a preview draws its grid at its new size', () => {
+    const editor = createEditor()
+    const { draw, pixel } = canvasFor(editor)
+    const frame = griddedFrame(editor)
+    draw()
+    expect(pixel(90, 40)[3]).toBe(0)
+    editor.graph.updateNodePreview(frame.id, { width: 80 })
+    draw()
+    expect(pixel(90, 40)).toEqual([255, 0, 0, 255])
+  })
+
   test('a PNG export of a gridded frame has no grid', () => {
     const editor = createEditor()
     const { renderer } = canvasFor(editor)
