@@ -37,7 +37,7 @@ const { choose, run } = useChosenMenuAction()
 const openMenu = ref('')
 const iconButton = useTemplateRef('button')
 const button = computed(() => iconButton.value?.element ?? null)
-const { focusFirstItem, returnFocusOnClose, leaveButton } = useMainMenuKeys(
+const { focusFirstItem, returnFocusOnClose, forgetFocus, leaveButton } = useMainMenuKeys(
   openMenu,
   MAIN_MENU,
   button
@@ -69,6 +69,7 @@ function closed(event: Event) {
           :class="menuCls.content"
           @open-auto-focus="focusFirstItem"
           @close-auto-focus="closed"
+          @interact-outside="forgetFocus"
         >
           <MenuScrollArea>
             <MenubarSub v-for="menu in topMenus" :key="menu.label">

@@ -129,6 +129,10 @@ export function useMainMenuKeys(
       event.preventDefault()
       restoreFocus()
     },
+    /** For the menu's `interact-outside`: a press or focus outside the menu places focus itself. */
+    forgetFocus() {
+      returnFocus = null
+    },
     /** Escape on the button: focus goes back where the keys found it, or leaves the button. */
     leaveButton: restoreFocus
   }
