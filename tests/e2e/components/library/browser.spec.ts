@@ -5,6 +5,7 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import { pageScene } from '#tests/helpers/canvas/page-scene'
 import {
   enabledLibraryStates,
+  enterContainer,
   fillFirstSlot,
   layerExists,
   placeInstance,
@@ -75,6 +76,28 @@ test('explore brings the slot content of an instance along and inserts it', asyn
   expect(inserted?.id).toBeTruthy()
   expect(inserted?.id).not.toBe(ids.instanceId)
   expect(inserted?.componentId).toBe(ids.cardId)
+  expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
+  canvas.assertNoErrors()
+})
+
+test('insert keeps slot content out of the container it would nest in', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const ids = await scenes(page).build('createSlottedCard')
+  await fillFirstSlot(page, ids.instanceId, ids.starId)
+  // Inside Star, a Card holding a Star would make Star contain itself.
+  await enterContainer(page, ids.starId)
+
+  await page.getByTestId('component-properties-explore').click()
+  const browser = page.getByTestId('library-browser')
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Card')
+  await browser.getByTestId('library-browser-insert').click()
+  await expect(browser).toBeHidden()
+
+  const inserted = await selectedInstance(page)
+  expect(inserted?.componentId).toBe(ids.cardId)
+  expect(inserted?.parentId).not.toBe(ids.starId)
   expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
   canvas.assertNoErrors()
 })

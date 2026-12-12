@@ -16,6 +16,7 @@ export async function selectedInstance(page: Page) {
       ? {
           id: node.id,
           type: node.type,
+          parentId: node.parentId,
           componentId: node.componentId,
           componentName: component?.name ?? null,
           texts: store.graph
@@ -99,4 +100,13 @@ export async function fillFirstSlot(
     },
     { instance: instanceId, component: componentId }
   )
+}
+
+/** Enters `containerId`, as double-clicking into it does, so inserts land inside it. */
+export async function enterContainer(page: Page, containerId: string): Promise<void> {
+  await page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.state.enteredContainerId = id
+  }, containerId)
 }

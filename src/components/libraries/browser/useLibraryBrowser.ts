@@ -137,6 +137,19 @@ function slotContent(reader: PropertyReader, instance: SceneNode): Map<string, S
   return content
 }
 
+/** The components an insert nests in the instance it places: slot content and swap choices. */
+function nestedComponents(
+  values: readonly PropertyValue[],
+  slots: ReadonlyMap<string, readonly SlotItem[]>
+): string[] {
+  const swaps = (list: readonly PropertyValue[]) =>
+    list.flatMap((value) => (value.type === 'INSTANCE_SWAP' ? [value.value] : []))
+  return [
+    ...swaps(values),
+    ...[...slots.values()].flat().flatMap((item) => [item.componentId, ...swaps(item.values)])
+  ]
+}
+
 /** Fills the slots of `instanceId` with instances of the components `content` lists, as they were. */
 function fillSlots(
   target: PropertyWriter & Pick<Editor, 'clearSlot' | 'addInstanceToSlot'>,
@@ -457,9 +470,11 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     )
   }
 
-  /** The document's component for the playground's variant. */
-  function documentComponent(current: LibraryPlayground): Promise<string | null> {
-    const variantId = instance.value?.componentId
+  /** The document's component for `variantId`, the playground's variant when Insert began. */
+  function documentComponent(
+    current: LibraryPlayground,
+    variantId: string | null | undefined
+  ): Promise<string | null> {
     const variant = variantId ? current.source.graph.getNode(variantId) : undefined
     return variant ? libraryCopy(current.source, variant) : Promise.resolve(null)
   }
@@ -470,10 +485,11 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     return node?.type === 'COMPONENT' ? libraryCopy(current.source, node) : Promise.resolve(null)
   }
 
-  /** The playground's slot content, with each component and swap choice as the document holds it. */
-  async function documentSlots(current: LibraryPlayground) {
-    const instance = current.preview.graph.getNode(current.preview.instanceId)
-    const content = instance ? slotContent(current.editor, instance) : new Map<string, SlotItem[]>()
+  /** Slot `content`, with each component and swap choice as the document holds it. */
+  async function documentSlots(
+    current: LibraryPlayground,
+    content: ReadonlyMap<string, readonly SlotItem[]>
+  ) {
     const slots = new Map<string, SlotItem[]>()
     for (const [propertyId, items] of content) {
       const mapped: SlotItem[] = []
@@ -492,17 +508,27 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     if (!current || inserting.value) return
     inserting.value = true
     const request = libraryBrowserRequest.value
+    // The playground stays editable while copies load, so what it shows is read before any wait.
+    const { instanceId } = current.preview
+    const variantId = current.preview.graph.getNode(instanceId)?.componentId
+    const shown = shownProperties(current.editor, instanceId)
+    const previewInstance = current.preview.graph.getNode(instanceId)
+    const content = previewInstance
+      ? slotContent(current.editor, previewInstance)
+      : new Map<string, SlotItem[]>()
     try {
-      const componentId = await documentComponent(current)
+      const componentId = await documentComponent(current, variantId)
       if (!componentId) return
-      const values = await documentValues(
-        current,
-        shownProperties(current.editor, current.preview.instanceId)
-      )
-      const slots = await documentSlots(current)
+      const values = await documentValues(current, shown)
+      const slots = await documentSlots(current, content)
       // An insert that finishes after the browser closed or opened anew places nothing.
       if (libraryBrowserRequest.value !== request) return
-      const { parentId, x, y } = instancePlacement(editor, componentId)
+      // Slot content and swaps land inside the instance, so none may nest its own container.
+      const { parentId, x, y } = instancePlacement(
+        editor,
+        componentId,
+        nestedComponents(values, slots)
+      )
       editor.undo.runBatch(`Insert ${current.root.name}`, () => {
         const id = editor.createInstanceFromComponent(componentId, x, y, parentId)
         if (!id) return
