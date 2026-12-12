@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { connectorRouteEnds, connectorSublayers } from '@open-pencil/scene-graph/connectors'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { renderJSX } from '#core/design-jsx'
@@ -14,6 +15,24 @@ function measureByLength() {
     const width = (node.text?.length ?? 0) * 10
     if (maxWidth && width > maxWidth) return { width: maxWidth, height: 40 }
     return { width, height: 20 }
+  })
+}
+
+/** Whether a connector's drawn line runs through the inside of `box`, in page coordinates. */
+function routeCrosses(graph: SceneGraph, connectorId: string, box: Rect): boolean {
+  const node = getNodeOrThrow(graph, connectorId)
+  const points = (connectorSublayers(graph, node)?.line.vectorNetwork?.vertices ?? []).map(
+    (vertex) => ({ x: node.x + vertex.x, y: node.y + vertex.y })
+  )
+  if (points.length < 2) return true
+  return points.slice(1).some((to, index) => {
+    const from = points[index]
+    return (
+      Math.max(from.x, to.x) > box.x &&
+      Math.min(from.x, to.x) < box.x + box.width &&
+      Math.max(from.y, to.y) > box.y &&
+      Math.min(from.y, to.y) < box.y + box.height
+    )
   })
 }
 
@@ -165,20 +184,35 @@ describe('laying out authored content', () => {
     )
     await renderJSX(graph, '<Rectangle x={200} y={-10} w={60} h={80} />', { parentId: page })
 
-    const node = getNodeOrThrow(graph, connector.id)
-    const points = (connectorSublayers(graph, node)?.line.vectorNetwork?.vertices ?? []).map(
-      (vertex) => ({ x: node.x + vertex.x, y: node.y + vertex.y })
-    )
-    const crossesWall = points.slice(1).some((to, index) => {
-      const from = points[index]
-      return (
-        Math.max(from.x, to.x) > 200 &&
-        Math.min(from.x, to.x) < 260 &&
-        Math.max(from.y, to.y) > -10 &&
-        Math.min(from.y, to.y) < 70
-      )
+    expect(routeCrosses(graph, connector.id, { x: 200, y: -10, width: 60, height: 80 })).toBe(false)
+  })
+
+  test('routes an elbow around an auto layout a render grows into its way', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const [left] = await renderJSX(graph, '<Frame x={0} y={0} w={100} h={60} />', {
+      parentId: page
     })
-    expect(points.length).toBeGreaterThan(2)
-    expect(crossesWall).toBe(false)
+    const [right] = await renderJSX(graph, '<Frame x={400} y={0} w={100} h={60} />', {
+      parentId: page
+    })
+    const column = graph.createNode('FRAME', page, {
+      x: 200,
+      y: -10,
+      width: 60,
+      height: 10,
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'FIXED'
+    })
+    const [connector] = await renderJSX(
+      graph,
+      `<Connector from={{ id: "${left.id}" }} to={{ id: "${right.id}" }} line="elbowed" />`,
+      { parentId: page }
+    )
+    await renderJSX(graph, '<Rectangle w={60} h={70} />', { parentId: column.id })
+
+    expect(graph.getNode(column.id)?.height).toBe(70)
+    expect(routeCrosses(graph, connector.id, { x: 200, y: -10, width: 60, height: 70 })).toBe(false)
   })
 })

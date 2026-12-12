@@ -24,6 +24,7 @@ import { derivedMainAxisFitsParent } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
+import { watchPlacementsAround } from './layout/moves'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
 import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
@@ -272,6 +273,7 @@ export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>
     sizeAutoResizingText(graph, id)
     if (graph.pageOf(id) === null) outsidePages = true
   }
+  const movedAround = outsidePages ? null : watchPlacementsAround(graph, roots)
   // Only the new layers and the auto layouts around them move, each laid out once; an imported
   // instance keeps the layout its file saved, as the page's own layout leaves it.
   const layout = () => {
@@ -281,11 +283,10 @@ export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>
   layout()
   // Layout gives wrapping text its width, which its height follows.
   if (roots.map((id) => sizeAutoResizingText(graph, id, true)).some(Boolean)) layout()
-  // Connectors authored with the layers they join route once those layers are in place, and an
-  // elbow already beside them routes around them, as laying out the whole page did.
-  for (const connector of connectorsAffectedBy(graph, new Set(roots))) {
-    layoutConnector(graph, connector)
-  }
+  // Connectors authored with the layers they join route once those layers are in place, and those
+  // joining or beside a layer the layout moved route again, as laying out the whole page did.
+  const moved = new Set([...roots, ...(movedAround?.() ?? [])])
+  for (const connector of connectorsAffectedBy(graph, moved)) layoutConnector(graph, connector)
 }
 
 interface BottomUpPass {
