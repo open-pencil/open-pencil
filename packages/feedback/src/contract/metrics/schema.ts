@@ -129,6 +129,12 @@ export const metricsSnapshotSchema = v.object({
       unchecked: countSchema
     })
   ),
+  /**
+   * Per app, the installs that entered each step in the range, in `PING_STEPS` order, replays
+   * past the counting laws left out: how many reached their first day with a ping, their second,
+   * third, fifth, and so on. Every install pings, so this is retention over all of them.
+   */
+  stepEntries: v.array(v.object({ app: v.string(), entered: v.array(countSchema) })),
   /** Pings in the range from versions that send a step, replayed ones included, by OS, desktop and web. */
   platforms: v.array(v.object({ os: v.string(), desktop: countSchema, web: countSchema })),
   /**

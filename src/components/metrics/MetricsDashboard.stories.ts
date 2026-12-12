@@ -277,6 +277,11 @@ function scope(
     dailyActive: inRange(dailyActive),
     installs: inRange(installs),
     sharing: inRange(sharing),
+    // Illustrative: about half of desktop installs come back a second day, far fewer on the web.
+    stepEntries: [
+      { app: 'desktop', entered: [520, 236, 160, 97, 31, 0, 0, 0] },
+      { app: 'web', entered: [410, 66, 29, 12, 4, 0, 0, 0] }
+    ],
     platforms: [
       { os: 'macos', desktop: 428, web: 356 },
       { os: 'windows', desktop: 386, web: 327 },

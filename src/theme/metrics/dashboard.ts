@@ -58,6 +58,19 @@ export const metricsNetworksTheme = {
   }
 } as const
 
+/** Every install's returns from the pings: one row per app, first days and the share reaching each day. */
+export const metricsStepReturnsTheme = {
+  slots: {
+    root: 'mt-2 flex flex-col gap-1 border-t border-border pt-3',
+    heading: 'text-2xs font-medium text-muted',
+    note: 'text-2xs text-muted',
+    table: 'w-full table-fixed text-xs',
+    row: 'h-9 border-b border-border last:border-b-0 [&>th]:h-7 [&>th]:text-2xs [&>th]:font-normal [&>th]:text-muted',
+    name: 'truncate pe-3 text-start font-medium',
+    number: 'w-18 text-end tabular-nums'
+  }
+} as const
+
 /** Presets as rows beside a month calendar; the trigger shows the preset and its days. */
 export const metricsRangePickerTheme = {
   slots: {

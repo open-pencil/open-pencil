@@ -33,6 +33,7 @@ import MetricsTile from './MetricsTile.vue'
 import NetworksTable from './NetworksTable.vue'
 import PlatformsChart from './PlatformsChart.vue'
 import RetentionChart from './RetentionChart.vue'
+import StepReturns from './StepReturns.vue'
 import type {
   DailyActiveDay,
   DailyCloud,
@@ -496,9 +497,10 @@ const sharingNote = computed(() => {
           <div v-if="usage" :class="ui.row()">
             <MetricsCard
               heading="Retention"
-              note="Share of installs that used the app again N days after their first day in the range, watched through yesterday; only installs sharing stats"
+              note="The curve: installs sharing stats that used the app again N days after their first day in the range, watched through yesterday. The table: every install, from its pings."
             >
               <RetentionChart :cohorts="usage.retention" />
+              <StepReturns :entries="snapshot.stepEntries" />
             </MetricsCard>
             <MetricsCard heading="What people do" :note="sharingNote">
               <div :class="ui.usage()">

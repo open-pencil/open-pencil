@@ -249,6 +249,20 @@ describe('metrics snapshot API', () => {
     ])
   })
 
+  test('step entries add up each app over the range, replays left out', async () => {
+    await steps('2026-10-14', 'desktop', '1', true, 10)
+    await steps('2026-10-15', 'desktop', '2', true, 1006)
+    await steps('2026-10-16', 'desktop', '3-4', true, 4)
+    await steps('2026-10-15', 'web', '1', true, 8)
+
+    const { stepEntries } = await snapshot('2026-10-15', '2026-10-16')
+    // The 14th's ten new installs fall before the range, but still bound the second step.
+    expect(stepEntries).toEqual([
+      { app: 'desktop', entered: [0, 10, 4, 0, 0, 0, 0, 0] },
+      { app: 'web', entered: [8, 0, 0, 0, 0, 0, 0, 0] }
+    ])
+  })
+
   test('networks rank the range by pings under their commonest name', async () => {
     const counts = [
       ['2026-10-18', 9299, 'PLDT', 'desktop', 30],
