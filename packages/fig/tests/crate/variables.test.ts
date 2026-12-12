@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
 
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   readerVariables,
   readVariablesWithCrate,
   variableDifferences
 } from '#fig-tests/helpers/scene-graph-crate/variables'
+import { colorVariableWithModes } from '#fig-tests/helpers/variables'
 import { createArchiveDocumentReader } from '#fig/document/read'
 import { materializeVariableResources } from '#fig/document/variables'
 
@@ -26,5 +28,22 @@ test.each(FIXTURES)(
     )
     expect(differences).toEqual([])
     expect(values).toBeGreaterThan(0)
+  }
+)
+
+// Mode 99 is one the collection no longer has: its value is ignored, and a variable with no other
+// value is refused.
+test.each([[[10, 99]], [[99]]])(
+  'the scene graph crate reads values for modes %p as the reader does',
+  async (modeIds) => {
+    const records = colorVariableWithModes(modeIds)
+    const file = new Uint8Array(await figArchiveOf(records))
+    const expected = readerVariables(records, materializeVariableResources)
+    const { differences } = variableDifferences(
+      expected,
+      await readVariablesWithCrate(file),
+      Infinity
+    )
+    expect(differences).toEqual([])
   }
 )
