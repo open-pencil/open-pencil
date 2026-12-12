@@ -8,15 +8,13 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
+import { remToPx } from '@/app/shell/root-font-size'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogClose, AppDialogFooter, AppDialogRoot } from '@/components/ui/dialog'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
-import {
-  LIBRARY_BROWSER_COMPACT_WIDTH,
-  LIBRARY_BROWSER_SIDE_WIDTH
-} from '@/theme/libraries/browser'
+import { LIBRARY_BROWSER_COMPACT_REM, LIBRARY_BROWSER_SIDE_REM } from '@/theme/libraries/browser'
 import panelTheme from '@/theme/variables/panel'
 
 import LibraryBrowserInspector from './LibraryBrowserInspector.vue'
@@ -61,8 +59,9 @@ const {
 const body = useTemplateRef<HTMLElement>('body')
 const { width } = useElementSize(body)
 const layout = computed(() => {
-  if (width.value > 0 && width.value < LIBRARY_BROWSER_COMPACT_WIDTH) return 'compact'
-  return width.value > 0 && width.value < LIBRARY_BROWSER_SIDE_WIDTH ? 'stacked' : 'wide'
+  // The columns are sized in rem, so the thresholds follow the root font size too.
+  if (width.value > 0 && width.value < remToPx(LIBRARY_BROWSER_COMPACT_REM)) return 'compact'
+  return width.value > 0 && width.value < remToPx(LIBRARY_BROWSER_SIDE_REM) ? 'stacked' : 'wide'
 })
 const detailOpen = ref(false)
 // Each opening starts on the list where the list and the component share one column.

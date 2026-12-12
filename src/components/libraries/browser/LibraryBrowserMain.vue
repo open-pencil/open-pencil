@@ -21,7 +21,7 @@ const emit = defineEmits<{ chooseVariant: [variant: SceneNode] }>()
 </script>
 
 <template>
-  <main class="flex min-w-0 flex-1 flex-col bg-canvas">
+  <main class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
     <LibraryBrowserStage
       v-if="playground"
       :playground="playground"
