@@ -206,12 +206,24 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
   ) {
     fillSlots(next.editor, next.preview.instanceId, slots)
     for (const definition of editor.getInstanceComponentPropertyDefinitions(instanceId)) {
-      if (definition.type === 'SLOT') continue
+      // Slots are filled above, and the playground already shows the instance's own variant.
+      if (definition.type === 'SLOT' || definition.type === 'VARIANT') continue
       const value = editor.getInstanceComponentPropertyValue(instanceId, definition)
       // A swap choice the preview lacks is left at its default; a cleared text stays cleared.
       if (definition.type === 'INSTANCE_SWAP' && !next.preview.graph.getNode(value)) continue
       next.editor.setInstanceComponentProperty(next.preview.instanceId, definition.id, value)
     }
+  }
+
+  /**
+   * The component the playground shows: an explored instance's own variant, which a set without
+   * every combination could not reach one variant property at a time, or else the default one.
+   */
+  function previewComponent(graph: SceneGraph, root: SceneNode, fromInstance: string | null) {
+    if (root.type !== 'COMPONENT_SET') return root
+    const openedVariant = fromInstance ? editor.graph.getNode(fromInstance)?.componentId : undefined
+    const variant = openedVariant ? graph.getNode(openedVariant) : undefined
+    return variant?.parentId === root.id ? variant : defaultVariant(graph, root)
   }
 
   function buildPlayground(fromInstance: string | null = null) {
@@ -220,7 +232,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     const graph = origin?.graph
     const root = selectedId.value && graph ? graph.getNode(selectedId.value) : undefined
     if (!origin || !graph || !root) return
-    const component = root.type === 'COMPONENT_SET' ? defaultVariant(graph, root) : root
+    const component = previewComponent(graph, root, fromInstance)
     if (!component) return
     // The explored instance's swap choices come along, so it starts as it is even when one is
     // neither the component's own nor a preferred one.

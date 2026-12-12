@@ -1,20 +1,27 @@
+import type { Page } from '@playwright/test'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
 import {
-  createButtonSet,
-  createSlottedCard,
   enabledLibraryStates,
+  fillFirstSlot,
   layerExists,
   placeInstance,
   selectedInstance,
-  slotComponentNames
-} from '#tests/helpers/libraries/browser'
+  slotComponentNames,
+  waitForEditor
+} from '#tests/helpers/libraries/browser/driver'
+import type * as BrowserScenes from '#tests/helpers/libraries/browser/scene'
+
+const SCENES = '/tests/helpers/libraries/browser/scene.ts'
+const scenes = (page: Page) => pageScene<typeof BrowserScenes>(() => page, SCENES)
 
 test('explore component starts from the instance and inserts what was tried', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
-  const ids = await createButtonSet(page)
+  const ids = await scenes(page).build('createButtonSet')
   await placeInstance(page, ids.secondaryId)
   await canvas.waitForRender()
 
@@ -53,8 +60,8 @@ test('explore brings the slot content of an instance along and inserts it', asyn
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
-  const ids = await createSlottedCard(page)
-  await canvas.waitForRender()
+  const ids = await scenes(page).build('createSlottedCard')
+  await fillFirstSlot(page, ids.instanceId, ids.starId)
 
   await page.getByTestId('component-properties-explore').click()
   const browser = page.getByTestId('library-browser')
@@ -75,7 +82,7 @@ test('browse library tries a component of a library this file does not use yet',
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
-  await createButtonSet(page)
+  await scenes(page).build('createButtonSet')
 
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()
@@ -87,7 +94,7 @@ test('browse library tries a component of a library this file does not use yet',
   await expect(publish.getByLabel('Library ID')).toBeHidden()
   await page.keyboard.press('Escape')
   await page.keyboard.press('ControlOrMeta+KeyN')
-  await expect.poll(() => page.evaluate(() => !!window.openPencil?.getStore?.())).toBe(true)
+  await waitForEditor(page)
 
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()

@@ -4,7 +4,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { documentLayerCount } from '#tests/helpers/libraries/browser'
+import { documentLayerCount } from '#tests/helpers/libraries/browser/driver'
 
 async function selectedNodeSnapshot(page: Page) {
   return page.evaluate(() => {
