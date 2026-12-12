@@ -59,11 +59,13 @@ test('a JPEG preview decoded at a reduced size keeps its Exif orientation', asyn
 
 test('a few large images that compress well draw previews by their decoded size', async () => {
   await showView(editor.page, HALF_ZOOM)
-  await scenes.build('createDecodedSizePreviewScene')
+  const hash = await scenes.build('createDecodedSizePreviewScene')
   await expect
     .poll(async () => {
       const state = await imagePreviewState(editor.page)
-      return state.enabled && state.idle && state.keys.length > 0
+      return (
+        state.enabled && state.idle && state.keys.some((key) => key.startsWith(`${hash}:preview:`))
+      )
     })
     .toBe(true)
   const state = await imagePreviewState(editor.page)

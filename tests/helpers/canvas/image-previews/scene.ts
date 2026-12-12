@@ -12,11 +12,6 @@ interface QuadrantImage {
 
 const COPIES_OVER_IMAGE_COUNT = 128
 
-/**
- * Stores an image of four coloured quadrants, red, blue, teal and yellow in reading order, and
- * copies of it beside it that switch on the large-document preview policy without a binary
- * fixture in Git. Returns the image's hash.
- */
 async function storeQuadrantImage(
   graph: SceneGraph,
   { width, height, type, orientation, copies = COPIES_OVER_IMAGE_COUNT }: QuadrantImage
@@ -159,4 +154,5 @@ export async function createDecodedSizePreviewScene(graph: SceneGraph, pageId: s
     height: 512,
     fills: [fillWithImage(hash)]
   })
+  return hash
 }
