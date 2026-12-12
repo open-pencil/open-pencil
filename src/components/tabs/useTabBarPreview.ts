@@ -1,8 +1,8 @@
 import { useTimeoutFn } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
 
-/** How long the pointer rests on a tab before the first card shows, as in Figma's desktop app. */
-const TAB_PREVIEW_OPEN_DELAY_MS = 600
+/** How long the pointer rests on a tab before the first card shows. */
+const TAB_PREVIEW_OPEN_DELAY_MS = 300
 
 /**
  * Which tab shows its preview card, and where. The first card waits for the pointer to rest; once

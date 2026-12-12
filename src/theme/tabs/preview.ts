@@ -13,7 +13,7 @@ const tabPreviewTheme = {
   slots: {
     root: [
       floatingSurface,
-      'pointer-events-none fixed z-50 w-67 p-2 transition-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-250 motion-safe:ease-in'
+      'pointer-events-none fixed z-50 w-67 p-2 transition-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150 motion-safe:ease-out'
     ],
     preview:
       'flex aspect-video items-center justify-center overflow-hidden rounded-lg border border-border bg-panel-field',
