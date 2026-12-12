@@ -45,6 +45,14 @@ describe('the document of a session the server ended to make room', () => {
     expect(isBound('other')).toBe(false)
   })
 
+  test('goes to the replacement of a session the app never heard end', () => {
+    // The server stopped, so no eviction reached the app, and its client opens another session.
+    rememberSessionDocument('old', worked)
+    resumeSessionDocument({ session: 'new', resumes: 'old' })
+    expect(isBound('new')).toBe(true)
+    expect(isBound('old')).toBe(false)
+  })
+
   test('is not kept when the session ended for any other reason', () => {
     rememberSessionDocument('old', worked)
     forgetSessionDocument('old')

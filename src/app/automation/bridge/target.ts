@@ -237,7 +237,11 @@ export function resumeSessionDocument({
   resumes?: string
 }): void {
   if (!resumes || sessionDocuments.has(session)) return
-  const document = parkedDocuments.get(resumes)
+  // A session the server ended without telling the app, as when the server itself stopped, still
+  // has its binding where the app left it.
+  const retained = sessionDocuments.get(resumes)
+  if (retained) sessionDocuments.delete(resumes)
+  const document = parkedDocuments.get(resumes) ?? retained
   sessionDocuments.set(session, document ?? null)
   // All unclaimed replacements share one binding. Claiming any of them consumes it once.
   if (document) {
