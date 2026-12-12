@@ -1,4 +1,5 @@
 import type { Tool } from '@open-pencil/core'
+import { IS_WEBKITGTK } from '@open-pencil/core/constants'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
 
 import commentCursorSVG from '#vue/shared/assets/cursors/comment.svg?raw'
@@ -10,7 +11,6 @@ import pencilCursorSVG from '#vue/shared/assets/cursors/pencil.svg?raw'
 import scaleCursorSVG from '#vue/shared/assets/cursors/scale.svg?raw'
 import zoomInCursorSVG from '#vue/shared/assets/cursors/zoom-in.svg?raw'
 import zoomOutCursorSVG from '#vue/shared/assets/cursors/zoom-out.svg?raw'
-import { isWebKitGTK } from '#vue/shared/engine'
 
 function svgCursor(svg: string, x: number, y: number, fallback: string): string {
   return `url("${svgDataURL(svg)}") ${x} ${y}, ${fallback}`
@@ -22,10 +22,8 @@ function svgCursor(svg: string, x: number, y: number, fallback: string): string 
  * the cursor theme has the same cursor, it takes the theme's, which GTK sizes like
  * the arrow.
  */
-const PREFER_THEME_CURSORS = isWebKitGTK()
-
 function themedCursor(svg: string, x: number, y: number, name: string): string {
-  return PREFER_THEME_CURSORS ? name : svgCursor(svg, x, y, name)
+  return IS_WEBKITGTK ? name : svgCursor(svg, x, y, name)
 }
 
 /** The pen nib, pointing at its tip. */

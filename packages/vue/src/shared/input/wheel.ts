@@ -2,9 +2,9 @@ import { useEventListener } from '@vueuse/core'
 import type { Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import { IS_WEBKITGTK } from '@open-pencil/core/constants'
 import { emitNavigationTrace } from '@open-pencil/core/profiler'
 
-import { isWebKitGTK } from '#vue/shared/engine'
 import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
 
@@ -68,7 +68,7 @@ export function currentWheelPlatform(): WheelPlatform {
   if (typeof navigator === 'undefined') return 'other'
   if (/Mac|iPhone|iPad|iPod/.test(navigator.platform)) return 'mac'
   if (/Win/.test(navigator.platform)) return 'windows'
-  if (isWebKitGTK(navigator)) return 'webkitgtk'
+  if (IS_WEBKITGTK) return 'webkitgtk'
   return 'other'
 }
 

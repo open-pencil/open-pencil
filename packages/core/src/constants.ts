@@ -10,6 +10,18 @@ export * from './ai/providers'
 export const IS_BROWSER = typeof window !== 'undefined'
 export const IS_TAURI = IS_BROWSER && '__TAURI_INTERNALS__' in window
 
+/**
+ * Whether a browser is WebKitGTK: the Linux desktop app's webview, and Epiphany. It scrolls
+ * with its own wheel deltas and sizes image cursors in screen pixels.
+ */
+export function isWebKitGTK({ platform, userAgent }: Pick<Navigator, 'platform' | 'userAgent'>) {
+  return (
+    /Linux/.test(platform) && /AppleWebKit\//.test(userAgent) && !/Chrom(?:e|ium)\//.test(userAgent)
+  )
+}
+
+export const IS_WEBKITGTK = typeof navigator !== 'undefined' && isWebKitGTK(navigator)
+
 export const BLACK: Color = { r: 0, g: 0, b: 0, a: 1 }
 export const TRANSPARENT: Color = { r: 0, g: 0, b: 0, a: 0 }
 export const DEFAULT_SHADOW_COLOR: Color = { r: 0, g: 0, b: 0, a: 0.25 }

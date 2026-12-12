@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { isWebKitGTK } from '#vue/shared/engine'
+import { isWebKitGTK } from '#core/constants'
 
 const WEBKITGTK =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
