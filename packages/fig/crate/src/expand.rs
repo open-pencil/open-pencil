@@ -108,8 +108,11 @@ bitflags::bitflags! {
         /// Only the size the file keeps for an instance.
         const SIZE = 8;
         /// Only an instance's variable modes, which it claims on its own root as an owner
-        /// claims a layer's fields (`ownLayers` in `instance-overrides/layers.ts`).
+        /// claims a layer's fields (`ownModeClaims` in `instance-overrides/layers.ts`).
         const MODES = 16;
+        /// Leaves out the modes a swapped root copied from the component its swap replaced,
+        /// keeping its own over the replacement's (`modesKeptBySwap` in `occurrence/swapped.ts`).
+        const REPLACED_MODES = 32;
         /// Only what the instance record keeps placed itself, not the component's own fields.
         const PLACED = Self::SCALED.bits() | Self::SIZE.bits() | Self::MODES.bits();
     }
@@ -647,7 +650,9 @@ impl<'a> Expansion<'a> {
             FieldFilter::empty()
         };
         let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
-        let mut own = inherited;
+        let mut swapped_modes = FieldFilter::empty();
+        swapped_modes.set(FieldFilter::REPLACED_MODES, swapped_root);
+        let mut own = inherited | swapped_modes;
         own.set(FieldFilter::REPLACED_COPIES, swapped_root);
         self.layer(me, me, record, rank, Source::Record(record), own);
         if merge.is_none() && (bound.visible.is_some() || bound.text.is_some()) {
@@ -711,7 +716,7 @@ impl<'a> Expansion<'a> {
                 record,
                 rank,
                 Source::Record(record),
-                inherited | FieldFilter::MODES,
+                inherited | FieldFilter::MODES | swapped_modes,
             );
         }
         for at in r.overrides.range() {
@@ -727,7 +732,14 @@ impl<'a> Expansion<'a> {
             match self.resolve(me, path, &root_keys) {
                 // What a component's own layers set on its root is part of the component.
                 Some(target) if target == me => {
-                    self.layer(me, me, record, rank, Source::Override(at as u32), inherited);
+                    self.layer(
+                        me,
+                        me,
+                        record,
+                        rank,
+                        Source::Override(at as u32),
+                        inherited | swapped_modes,
+                    );
                 }
                 Some(target) => {
                     let lands_on = self.occurrences[target].record;
