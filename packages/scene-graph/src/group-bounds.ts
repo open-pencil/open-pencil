@@ -417,12 +417,14 @@ export function placementChanged(start: Rect, current: Rect): boolean {
 
 function fittedHolderIds(graph: SceneGraph, node: SceneNode): string[] {
   const holders: string[] = []
-  for (
-    let holder = node.parentId ? graph.getNode(node.parentId) : undefined;
-    holder && FITTED_CONTAINER_TYPES.has(holder.type);
-    holder = holder.parentId ? graph.getNode(holder.parentId) : undefined
-  ) {
-    holders.push(holder.id)
+  if (node.parentId) {
+    graph.closest(node.parentId, (holder) => {
+      if (!FITTED_CONTAINER_TYPES.has(holder.type)) {
+        return true
+      }
+      holders.push(holder.id)
+      return false
+    })
   }
   return holders
 }
@@ -446,16 +448,11 @@ function isPlacedByLayout(graph: SceneGraph, node: SceneNode): boolean {
 }
 
 function sitsInLayoutFlow(graph: SceneGraph, node: SceneNode): boolean {
-  for (
-    let layer: SceneNode | undefined = node;
-    layer && FITTED_CONTAINER_TYPES.has(layer.type);
-    layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
-  ) {
-    if (isPlacedByLayout(graph, layer)) {
-      return true
-    }
-  }
-  return false
+  const placedByLayout = graph.closest(
+    node.id,
+    (layer) => !FITTED_CONTAINER_TYPES.has(layer.type) || isPlacedByLayout(graph, layer)
+  )
+  return placedByLayout !== undefined && FITTED_CONTAINER_TYPES.has(placedByLayout.type)
 }
 
 function isRefittable(graph: SceneGraph, node: SceneNode | undefined): boolean {
