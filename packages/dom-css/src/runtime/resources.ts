@@ -68,7 +68,8 @@ const IMAGE_READS_IN_FLIGHT = 6
 
 /**
  * Reads the pictures elements show with `fetch` and puts them on the elements: an `<img>`'s from
- * the address it loaded, and each `background-image` layer's from its computed `url()`. Each
+ * the address it loaded, and each `background-image` layer's and the `mask-image`'s from its
+ * computed `url()`. Each
  * address is read once, a few at a time, and one that cannot be read is left out.
  */
 export async function attachImages(
@@ -107,8 +108,28 @@ export async function attachImages(
       )
       const resources = compact(read)
       if (resources.length > 0) element.backgroundImages = resources
+    }),
+    ...backgrounds.map(async (element) => {
+      const [url] = maskImageURLs(element)
+      const resource = url ? await picture(url) : null
+      if (resource) element.maskImage = { ...resource, url }
     })
   ])
+}
+
+/**
+ * The address an element's computed `mask-image` names, as computed, absolute; a data URL is read
+ * where it is used.
+ */
+export function maskImageURLs(element: DesignElement): string[] {
+  return parseCSSURLs(element.computedStyle?.['mask-image']).filter(
+    (url) => URL.canParse(url) && !url.startsWith('data:')
+  )
+}
+
+/** Whether an element's style names pictures to read: its backgrounds' or its mask's. */
+export function stylesPictures(element: DesignElement): boolean {
+  return backgroundImageURLs(element).length > 0 || maskImageURLs(element).length > 0
 }
 
 /** The addresses an element's computed `background-image` layers name, as computed, absolute. */

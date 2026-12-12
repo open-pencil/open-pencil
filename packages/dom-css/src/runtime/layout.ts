@@ -278,8 +278,67 @@ function measureElement(
   return layout
 }
 
+/** A text node's words on each line they are on, and where in its text each line's first word starts. */
+interface TextLines {
+  lines: Rect[]
+  starts: number[]
+}
+
 /**
- * Records where each element is laid out, relative to `origin`'s top-left. `styleRoot` receives
+ * The boxes of a text node's words, one on each line they are on, without the spaces at their
+ * ends: each line's glyphs in the line box of the text's font, as `lineRects` boxes a run. Each
+ * line's first word is the first whose first character the browser draws on it.
+ */
+function textLines(text: Text, origin: DOMRectReadOnly, measure: LineMeasure): TextLines {
+  const start = text.data.length - text.data.trimStart().length
+  const end = text.data.trimEnd().length
+  if (end <= start || !text.parentElement) return { lines: [], starts: [] }
+  const range = text.ownerDocument.createRange()
+  range.setStart(text, start)
+  range.setEnd(text, end)
+  const font = measure.metrics(text.parentElement, sampleOf(text.data))
+  const runs = Array.from(range.getClientRects())
+    .filter(hasArea)
+    .map((rect) => inlineBox(toRect(rect, origin), font))
+  const lines = groupIntoLines(runs).map((line) => computeBounds(line.map((run) => run.box)))
+  const starts = lines.map(() => start)
+  for (const word of text.data.matchAll(/\S+/g)) {
+    range.setStart(text, word.index)
+    range.setEnd(text, word.index + 1)
+    const glyph = range.getBoundingClientRect()
+    const middle = glyph.top - origin.top + glyph.height / 2
+    const line = lines.findIndex((box) => middle >= box.y && middle <= box.y + box.height)
+    if (line > 0 && starts[line] === start) starts[line] = word.index
+  }
+  return { lines, starts }
+}
+
+/**
+ * Gives each run of text an element holds the boxes its words were laid out in, pairing the
+ * element's text with the DOM's text nodes in order and by their text.
+ */
+function measureTexts(
+  designElement: DesignElement,
+  domElement: Element,
+  origin: DOMRectReadOnly,
+  view: DocumentView,
+  measure: LineMeasure
+): void {
+  const queue = Array.from(domElement.childNodes).filter((node) => node instanceof view.Text)
+  for (const child of designElement.children) {
+    if (child.type !== 'text') continue
+    const text = queue.find((each) => each.data === child.text)
+    if (!text) continue
+    queue.splice(0, queue.indexOf(text) + 1)
+    const { lines, starts } = textLines(text, origin, measure)
+    if (lines.length === 0) continue
+    child.lines = lines
+    child.lineStarts = starts
+  }
+}
+
+/**
+ * Records where each element and the text it holds are laid out, relative to `origin`'s top-left. `styleRoot` receives
  * the stylesheet that switches transforms off while the boxes are read.
  */
 export function recordLayout(
@@ -298,6 +357,7 @@ export function recordLayout(
     const originRect = origin.getBoundingClientRect()
     for (const [designElement, domElement] of pairs) {
       designElement.layout = measureElement(domElement, originRect, view, measure)
+      measureTexts(designElement, domElement, originRect, view, measure)
     }
   } finally {
     measure.remove()

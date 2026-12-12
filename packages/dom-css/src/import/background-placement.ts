@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
 import type { Matrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
@@ -97,53 +97,129 @@ function insetArea(node: Size, insets: ContentInsets): Rect {
 }
 
 /**
+ * Where a picture of `natural` size, given its origin box, sits in its layer, and the part of the
+ * layer it shows in: null when it shows nowhere.
+ */
+function pictureArea(
+  node: SceneNode,
+  picture: BackgroundPicture,
+  naturalSize: (origin: Rect) => Size
+): { rect: Rect; area: Rect } | null {
+  if (node.width <= 0 || node.height <= 0) return null
+  const origin = insetArea(node, picture.origin)
+  const natural = naturalSize(origin)
+  if (natural.width <= 0 || natural.height <= 0) return null
+  const size = pictureSize(picture.size, origin, natural)
+  if (size.width <= 0 || size.height <= 0) return null
+  const offset = pictureOffset(picture.position, origin, size)
+  const rect = { x: origin.x + offset.x, y: origin.y + offset.y, ...size }
+  const clip = insetArea(node, picture.clip)
+  const left = Math.max(clip.x, rect.x)
+  const top = Math.max(clip.y, rect.y)
+  const right = Math.min(clip.x + clip.width, rect.x + rect.width)
+  const bottom = Math.min(clip.y + clip.height, rect.y + rect.height)
+  if (right <= left || bottom <= top) return null
+  return { rect, area: { x: left, y: top, width: right - left, height: bottom - top } }
+}
+
+/**
+ * SVG a background shows, to draw as artwork into the frame `frameId` once placed: the frame is
+ * the part of the box the picture shows in, and `picture` where the whole picture sits, from the
+ * frame's top left, at the size CSS draws it.
+ */
+export interface BackgroundArtwork {
+  frameId: string
+  markup: string
+  picture: Rect
+}
+
+/** The size an SVG picture has of its own, read from its markup; null when it has none. */
+export type SVGPictureSize = (markup: string) => Size | null
+
+/**
  * Places background pictures where their `background-size` and `background-position` put them,
  * once their layers have their final size: in the box `background-origin` names, painted within
- * the one `background-clip` names. A picture that covers the whole layer is a fill cropped to it.
- * One that covers part of it, such as an icon or an illustration at one side, is a layer of its
- * own behind the layer's children, as large as the part that shows: a fill cannot leave the rest
- * of the layer empty.
+ * the one `background-clip` names. A raster picture that covers the whole layer is a fill cropped
+ * to it. One that covers part of it, such as an icon or an illustration at one side, is a layer of
+ * its own behind the layer's children, as large as the part that shows: a fill cannot leave the
+ * rest of the layer empty. An SVG picture, sized by `svgSize`, is a frame of its own there that
+ * clips it, for the caller to draw the artwork into; one without a size of its own takes its
+ * origin box's, as CSS gives it. A raster `mask-image`, placed as a picture by its `mask-size` and
+ * `mask-position`, is an alpha mask under the layer's background and children. Returns the artwork.
  */
-export function placeBackgroundPictures(graph: SceneGraph, pictures: readonly BackgroundPicture[]) {
+export function placeBackgroundPictures(
+  graph: SceneGraph,
+  pictures: readonly BackgroundPicture[],
+  svgSize: SVGPictureSize = () => null
+): BackgroundArtwork[] {
   const placed = new Map<string, number>()
+  const artwork: BackgroundArtwork[] = []
   for (const picture of pictures) {
     const node = graph.getNode(picture.nodeId)
-    if (!node || node.width <= 0 || node.height <= 0) continue
-    const origin = insetArea(node, picture.origin)
-    const size = pictureSize(picture.size, origin, picture)
-    if (size.width <= 0 || size.height <= 0) continue
-    const offset = pictureOffset(picture.position, origin, size)
-    const rect = { x: origin.x + offset.x, y: origin.y + offset.y, ...size }
-    const clip = insetArea(node, picture.clip)
-    const left = Math.max(clip.x, rect.x)
-    const top = Math.max(clip.y, rect.y)
-    const right = Math.min(clip.x + clip.width, rect.x + rect.width)
-    const bottom = Math.min(clip.y + clip.height, rect.y + rect.height)
-    if (right <= left || bottom <= top) continue
-    const area = { x: left, y: top, width: right - left, height: bottom - top }
-    const fill = cropFill(picture.imageHash, cropTransform(area, rect))
+    const { image } = picture
+    const placement =
+      node &&
+      pictureArea(node, picture, (origin) =>
+        image.kind === 'svg' ? (svgSize(image.markup) ?? origin) : image
+      )
+    if (!node || !placement) continue
+    const { rect, area } = placement
+    const index = placed.get(node.id) ?? 0
+    if (image.kind === 'svg') {
+      const frame = placeLayer(graph, node, area, [], index)
+      const at = { ...rect, x: rect.x - area.x, y: rect.y - area.y }
+      artwork.push({ frameId: frame.id, markup: image.markup, picture: at })
+      placed.set(node.id, index + 1)
+      continue
+    }
+    const fill = cropFill(image.imageHash, cropTransform(area, rect))
+    if (image.kind === 'mask') {
+      placeMask(graph, node, area, fill)
+      placed.set(node.id, index + 2)
+      continue
+    }
     if (area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height) {
       graph.updateNode(node.id, { fills: [...node.fills, fill] })
       continue
     }
-    const index = placed.get(node.id) ?? 0
-    placeLayer(graph, node, area, fill, index)
+    placeLayer(graph, node, area, [fill], index)
     placed.set(node.id, index + 1)
   }
+  return artwork
 }
 
+/**
+ * Masks a layer's background and children with a raster image's alpha, as `mask-image` does: the
+ * image becomes an alpha mask under everything the layer holds, its background a layer of its own
+ * above the mask, so the mask clips it too.
+ */
+function placeMask(graph: SceneGraph, node: SceneNode, area: Rect, fill: Fill): void {
+  const whole = { x: 0, y: 0, width: node.width, height: node.height }
+  if (node.fills.length > 0) placeLayer(graph, node, whole, node.fills, 0, 'background')
+  graph.updateNode(node.id, { fills: [] })
+  const mask = placeLayer(graph, node, area, [fill], 0, 'mask')
+  graph.updateNode(mask.id, { isMask: true, maskType: 'ALPHA' })
+}
+
+/**
+ * A layer behind `parent`'s children at `area` for a picture: a rectangle filled with it, or a
+ * frame that clips the artwork drawn into it.
+ */
 function placeLayer(
   graph: SceneGraph,
   parent: SceneNode,
   area: Rect,
-  fill: ReturnType<typeof cropFill>,
-  index: number
-): void {
-  const layer = graph.createNode('RECTANGLE', parent.id, {
-    name: 'background image',
+  fills: Fill[],
+  index: number,
+  name = 'background image'
+): SceneNode {
+  const layer = graph.createNode(fills.length > 0 ? 'RECTANGLE' : 'FRAME', parent.id, {
+    name,
     ...area,
-    fills: [fill],
+    fills,
+    ...(fills.length === 0 && { clipsContent: true }),
     layoutPositioning: parent.layoutMode === 'NONE' ? 'AUTO' : 'ABSOLUTE'
   })
   graph.insertChildAt(layer.id, parent.id, index)
+  return layer
 }

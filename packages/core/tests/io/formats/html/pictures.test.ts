@@ -153,4 +153,30 @@ describe('pictures in imported HTML', () => {
 
     expect(before?.fills.map((fill) => fill.type)).toContain('IMAGE')
   })
+
+  test('draws an SVG background as vector layers, keeping only the part of a sprite it shows', async () => {
+    // Two pictures side by side in one SVG, each an `<svg>` of its own, as an icon sprite holds
+    // them; the box shows the right one.
+    const sprite = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+      <svg id="red" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10" fill="#f00"/></svg>
+      <svg id="blue" x="20" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10" fill="#00f"/></svg>
+    </svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 20px; height: 20px; background: url(sprite.svg) -20px 0 no-repeat }</style><i></i>`,
+      {
+        readAsset: async (path) => (path === 'sprite.svg' ? new TextEncoder().encode(sprite) : null)
+      }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [picture] = graph.getChildren(box.id)
+    const vectors = graph
+      .flattenTree(picture.id)
+      .flatMap(({ node }) => (node.type === 'VECTOR' ? [node] : []))
+
+    expect(picture).toMatchObject({ name: 'background image', clipsContent: true, width: 20 })
+    expect(vectors).toHaveLength(1)
+    expect(graph.getAbsolutePosition(vectors[0].id)).toEqual({ x: 0, y: 0 })
+    expect(vectors[0]).toMatchObject({ width: 20, height: 20 })
+    expect(vectors[0].fills[0]?.color).toMatchObject({ r: 0, g: 0, b: 1 })
+  })
 })

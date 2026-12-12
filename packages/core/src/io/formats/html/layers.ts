@@ -24,7 +24,7 @@ import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { resolvePageFontFamilies, type GenericFontFamily, type PageFontFamilies } from './fonts'
-import { drawInlineSVGs } from './svg'
+import { drawBackgroundArtwork, drawInlineSVGs, svgPictureSize } from './svg'
 import { applyFontTracking } from './tracking'
 
 /**
@@ -104,7 +104,8 @@ export async function sceneGraphFromStyledHTML(
     layoutAuthoredNodes(graph, pageIds)
   }
   // Once laid out, so each takes its layer's final size.
-  placeBackgroundPictures(graph, backgroundPictures)
+  const artwork = placeBackgroundPictures(graph, backgroundPictures, svgPictureSize)
+  await drawBackgroundArtwork(graph, artwork)
   applyStacking(graph, stackings)
   const tinted = await drawInlineSVGs(graph, svgs, styled, options.matchIcon)
   const bindLayer = options.theme && bindThemeVariables(graph, options.theme, sources, svgs, tinted)

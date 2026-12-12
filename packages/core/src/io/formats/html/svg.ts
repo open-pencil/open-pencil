@@ -3,7 +3,11 @@ import { compact, omit } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
 import { serializeNode } from '@open-pencil/dom-css/export'
-import { elementSVG, type ElementSVG } from '@open-pencil/dom-css/scene-graph'
+import {
+  elementSVG,
+  type BackgroundArtwork,
+  type ElementSVG
+} from '@open-pencil/dom-css/scene-graph'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToCSS, tryParseColor } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
@@ -12,13 +16,15 @@ import {
   parseCSSURLReferences,
   parseFragmentReference
 } from '@open-pencil/scene-graph/css'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 import {
   ICON_NAME,
   iconLayerName,
   readIconTint,
   type IconPaint
 } from '@open-pencil/scene-graph/icons'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import type { Color, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { drawIcon, parseIconName } from '#core/icons'
 import { svgIconPaths } from '#core/icons/artwork'
@@ -230,6 +236,70 @@ function elementSVGMarkup(
   const color = paint ? tryParseColor(paint) : null
   if (color) paintShapes(root, color)
   return new XMLSerializer().serializeToString(root)
+}
+
+/** The size an SVG picture has of its own: its `width` and `height`, else its `viewBox`'s. */
+export function svgPictureSize(markup: string): Size | null {
+  const size = parseSVGSize(markup, { width: 0, height: 0 })
+  return size.width > 0 && size.height > 0 ? size : null
+}
+
+/** Whether a rect in a frame of `size` lies wholly outside it, where the frame clips it away. */
+function outside(rect: Rect, size: Size): boolean {
+  return (
+    rect.x >= size.width ||
+    rect.y >= size.height ||
+    rect.x + rect.width <= 0 ||
+    rect.y + rect.height <= 0
+  )
+}
+
+/**
+ * Deletes the layers under `parentId` that lie wholly outside a frame of `size`, whose top left
+ * is at `origin` from the parent's, and those inside groups left with nothing; returns the groups
+ * that kept some, to fit to what they hold.
+ */
+function pruneOutside(graph: SceneGraph, parentId: string, origin: Vector, size: Size): string[] {
+  const kept: string[] = []
+  for (const layer of graph.getChildren(parentId)) {
+    const at = { x: origin.x + layer.x, y: origin.y + layer.y }
+    if (outside({ ...at, width: layer.width, height: layer.height }, size)) {
+      graph.deleteNode(layer.id)
+      continue
+    }
+    if (layer.type !== 'GROUP') continue
+    appendAll(kept, pruneOutside(graph, layer.id, at, size))
+    if (graph.getChildren(layer.id).length === 0) graph.deleteNode(layer.id)
+    else kept.push(layer.id)
+  }
+  return kept
+}
+
+/**
+ * Draws the SVG backgrounds show into the frames placing them made, as SVG import draws a file:
+ * each picture at the size and place CSS draws it, with its own stylesheets. The frame clips it,
+ * so what lies wholly outside the frame, such as the other icons of a sprite, is left out.
+ */
+export async function drawBackgroundArtwork(
+  graph: SceneGraph,
+  artwork: readonly BackgroundArtwork[]
+): Promise<void> {
+  await Promise.all(artwork.map(({ markup }) => prepareSVGStyles(markup)))
+  for (const { frameId, markup, picture } of artwork) {
+    const frame = graph.getNode(frameId)
+    const fitted = elementSVGMarkup({ markup: withLoadedStylesheets(markup) }, picture)
+    const imported =
+      frame && fitted && createSVGNodes(graph, frameId, fitted, { keepTextWeights: true })
+    if (!frame || !imported) continue
+    // Groups hold the layers of a sprite's other pictures too, so each is pruned to what shows.
+    const groups = pruneOutside(graph, imported.id, picture, frame)
+    fitEnclosingGroups(graph, groups)
+    for (const layer of graph.getChildren(imported.id)) {
+      graph.reparentNode(layer.id, frameId)
+      graph.updateNode(layer.id, { x: layer.x + picture.x, y: layer.y + picture.y })
+    }
+    graph.deleteNode(imported.id)
+  }
 }
 
 /**

@@ -206,6 +206,41 @@ describe('laying out HTML from its captured layout', () => {
 
     expect(labelLayer.layoutMode).toBe('VERTICAL')
   })
+
+  test('sets each run of text around an inline box on the line the page set it on', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0; width: 1000px; font: 40px/48px Inter }</style>
+      <h1>Bun is a <span style="display: inline-block">fast</span> JavaScript<br>all-in-one toolkit</h1>`
+    )
+    const heading = graph.getChildren(graph.getPages()[0].id)[0]
+    const [before, fast, after, next, ...rest] = graph.getChildren(heading.id)
+
+    // The line break makes no layer; the run after it is on the next line, at its start.
+    expect(rest).toEqual([])
+    expect([before, after, next].map((text) => text?.text)).toEqual([
+      'Bun is a',
+      'JavaScript',
+      'all-in-one toolkit'
+    ])
+    expect(after?.y).toBe(before?.y)
+    expect(after?.x).toBeGreaterThan((fast?.x ?? 0) + (fast?.width ?? 0) - 1)
+    expect(next).toMatchObject({ x: 0, y: 48 })
+  })
+
+  test('gives a run that starts after an inline box and wraps its first line apart', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0; width: 300px; font: 16px/20px Inter }</style>
+      <p>Swap <code style="display: inline-block; padding: 0 4px">npm run dev</code> for text that wraps onto the next line and on.</p>`
+    )
+    const paragraph = graph.getChildren(graph.getPages()[0].id)[0]
+    const [, code, first, rest] = graph.getChildren(paragraph.id)
+
+    // A text layer cannot start partway along its first line, so that line is a layer of its own.
+    expect(first?.x).toBeGreaterThan((code?.x ?? 0) + (code?.width ?? 0) - 1)
+    expect(rest?.x).toBe(0)
+    expect(rest?.y).toBeGreaterThanOrEqual((first?.y ?? 0) + 20)
+    expect(`${first?.text} ${rest?.text}`).toBe('for text that wraps onto the next line and on.')
+  })
 })
 
 describe('alignment the HTML engine computes', () => {
@@ -521,5 +556,41 @@ describe('CSS mask icons', () => {
     expect(vectors.length).toBeGreaterThan(0)
     expect(bounds.every(({ left, right }) => left >= -1 && right <= 17)).toBe(true)
     expect(paints.every((paint) => paint.color?.r === 1 && paint.color.b === 0)).toBe(true)
+  })
+
+  test('draws a mask the page loads from its address as it draws one in a data URL', async () => {
+    const icon =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'><path fill='black' d='M0 0h20v10H0z'/></svg>"
+    const { graph } = await readHTMLDocument(
+      `<i style="display: block; width: 40px; height: 20px; background: #f00; mask: url(logo.svg) no-repeat center / contain"></i>`,
+      { readAsset: async (path) => (path === 'logo.svg' ? new TextEncoder().encode(icon) : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+    const [shape] = graph.getChildren(frame.id)
+
+    expect(frame.fills).toEqual([])
+    expect(shape).toMatchObject({ type: 'VECTOR', width: 40, height: 20 })
+    expect(shape?.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
+  })
+
+  test('masks a box with a raster image’s alpha, where its size and position put it', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<i style="display: block; width: 40px; height: 20px; background: #f00; mask: url(logo.png) no-repeat center / contain"><b style="display: block; height: 10px"></b></i>`,
+      { readAsset: async (path) => (path === 'logo.png' ? png : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+    const [mask, background, content] = graph.getChildren(frame.id)
+
+    // The 200 by 120 image fits the box's height, centered; under the background and the content,
+    // which it masks.
+    expect(mask).toMatchObject({ name: 'mask', isMask: true, maskType: 'ALPHA', height: 20 })
+    expect(mask?.width).toBeCloseTo(100 / 3)
+    expect(mask?.x).toBeCloseTo(20 - 50 / 3)
+    expect(mask?.fills[0]).toMatchObject({ type: 'IMAGE', imageScaleMode: 'CROP' })
+    expect(background).toMatchObject({ name: 'background', width: 40, height: 20 })
+    expect(background?.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
+    expect(content?.name).toBe('b')
+    expect(frame.fills).toEqual([])
   })
 })

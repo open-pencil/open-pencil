@@ -9,6 +9,8 @@ import type { FlowBlock } from './flow'
 interface StackedChild {
   id: string
   z: number
+  /** Its place in the parent's children as the page has them. */
+  index: number
 }
 
 /**
@@ -20,6 +22,11 @@ export interface Stacking {
   /** Whether the parent is a stacking context, which keeps negative layers above its background. */
   isContext: boolean
   children: StackedChild[]
+  /**
+   * Positioned children that stay in the parent's auto layout, which cannot move without moving
+   * the boxes around them: those that paint over a moved child keep it under them.
+   */
+  inFlow: StackedChild[]
 }
 
 /** Stacking orders by the container each is for. */
@@ -54,11 +61,17 @@ function formsStackingContext(style: DesignStyleDeclaration): boolean {
   )
 }
 
+/** Whether `upper` paints over `lower`: a higher `z-index`, or the same one later in the page. */
+function paintsOver(upper: StackedChild, lower: StackedChild): boolean {
+  return upper.z > lower.z || (upper.z === lower.z && upper.index > lower.index)
+}
+
 /**
  * The paint order a container's children have where CSS paints them out of tree order, or null
  * when none is: positioned boxes paint after the boxes in the flow, a positive `z-index` later
  * still and a negative one first. Only children out of the flow move, absolutely positioned ones
- * or any in a container without auto layout, so the order of the flow is kept.
+ * or any in a container without auto layout, so the order of the flow is kept; a positioned box
+ * that stays in the flow still paints over one that moves before it in the page.
  */
 export function stackingOf(
   node: SceneNode,
@@ -66,19 +79,21 @@ export function stackingOf(
   parts: readonly FlowBlock[]
 ): Stacking | null {
   const children: StackedChild[] = []
+  const inFlow: StackedChild[] = []
   let flowAfter = false
-  for (const { layer, style: childStyle } of parts) {
+  for (const [index, { layer, style: childStyle }] of parts.entries()) {
     const movable = layer.layoutPositioning === 'ABSOLUTE' || node.layoutMode === 'NONE'
+    const z = zIndexOf(childStyle) ?? 0
     if (!isPositioned(childStyle) || !movable) {
       // A positioned box before a box in the flow is painted out of tree order.
       if (children.some((child) => child.z === 0)) flowAfter = true
+      if (isPositioned(childStyle)) inFlow.push({ id: layer.id, z, index })
       continue
     }
-    const z = zIndexOf(childStyle) ?? 0
-    children.push({ id: layer.id, z })
+    children.push({ id: layer.id, z, index })
   }
   if (!flowAfter && children.every((child) => child.z === 0)) return null
-  return { parentId: node.id, isContext: formsStackingContext(style), children }
+  return { parentId: node.id, isContext: formsStackingContext(style), children, inFlow }
 }
 
 /**
@@ -89,7 +104,7 @@ export function stackingOf(
  * cannot go under, so its fills move to a layer of their own above those children.
  */
 export function applyStacking(graph: SceneGraph, stackings: Stackings): void {
-  for (const { parentId, isContext, children } of stackings) {
+  for (const { parentId, isContext, children, inFlow } of stackings) {
     const parent = graph.getNode(parentId)
     if (!parent) continue
     const below = children.filter((child) => child.z < 0).toSorted((a, b) => a.z - b.z)
@@ -98,9 +113,15 @@ export function applyStacking(graph: SceneGraph, stackings: Stackings): void {
     const moved = new Set(children.map((child) => child.id))
     const order = [
       ...below.map((child) => child.id),
-      ...parent.childIds.filter((id) => !moved.has(id)),
-      ...above.map((child) => child.id)
+      ...parent.childIds.filter((id) => !moved.has(id))
     ]
+    for (const child of above) {
+      // Under the first positioned box in the flow that paints over it, else over every box.
+      const over = inFlow.find((box) => paintsOver(box, child))
+      const at = over ? order.indexOf(over.id) : -1
+      if (at < 0) order.push(child.id)
+      else order.splice(at, 0, child.id)
+    }
     for (const [index, id] of order.entries()) graph.insertChildAt(id, parentId, index)
     if (below.length > 0 && !isContext) liftBackground(graph, parent, below.length)
   }

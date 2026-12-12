@@ -7,7 +7,8 @@ import { mergedStyle, pickStyle } from './css-values'
 /** What an `<img>` shows: a raster image's bytes, or an SVG's markup. */
 export type ImagePicture = { kind: 'raster'; bytes: Uint8Array } | { kind: 'svg'; markup: string }
 
-const SVG_TYPE = 'image/svg+xml'
+/** The media type a browser draws as SVG in an image. */
+export const SVG_TYPE = 'image/svg+xml'
 
 /**
  * Whether an element shows a picture of its own: an `<img>`, whose runtime may load it from
@@ -49,18 +50,34 @@ export interface ElementSVG {
 }
 
 /**
- * The SVG an element's `mask-image` holds as a data URL, as CSS icons such as Iconify's and
- * VitePress's draw: the background shows through its shapes. Null for any other mask.
+ * The picture an element's `mask-image` shows: the one its runtime loaded, or the one a data URL
+ * holds, as a raster image by its header or SVG by its media type.
+ */
+function maskPicture(element: DesignElement): ImagePicture | null {
+  const url = parseCSSURLs(pickStyle(mergedStyle(element), 'mask-image')).at(0)
+  const loaded = element.maskImage
+  const data = loaded || !url ? null : parseDataURL(url)
+  const bytes = loaded?.bytes ?? data?.bytes
+  if (!bytes) return null
+  if (imageHeader(bytes)) return { kind: 'raster', bytes }
+  const type = loaded ? loaded.contentType : data?.mimeType
+  return type === SVG_TYPE ? { kind: 'svg', markup: new TextDecoder().decode(bytes) } : null
+}
+
+/**
+ * The SVG an element's `mask-image` shows, as CSS icons such as Iconify's and VitePress's draw:
+ * the background shows through its shapes. Null for any other mask.
  */
 export function maskSVG(element: DesignElement): ElementSVG | null {
-  const style = mergedStyle(element)
-  const url = parseCSSURLs(pickStyle(style, 'mask-image')).at(0)
-  const data = url ? parseDataURL(url) : null
-  if (data?.mimeType !== SVG_TYPE) return null
-  return {
-    markup: new TextDecoder().decode(data.bytes),
-    paint: pickStyle(style, 'background-color')
-  }
+  const picture = maskPicture(element)
+  if (picture?.kind !== 'svg') return null
+  return { markup: picture.markup, paint: pickStyle(mergedStyle(element), 'background-color') }
+}
+
+/** The raster image an element's `mask-image` shows, whose alpha the background shows through. */
+export function maskRaster(element: DesignElement): Uint8Array | null {
+  const picture = maskPicture(element)
+  return picture?.kind === 'raster' ? picture.bytes : null
 }
 
 /** The SVG an element draws: the picture an `<img>` shows, or the mask its background shows through. */

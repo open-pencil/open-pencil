@@ -6,6 +6,7 @@ import {
 } from '@open-pencil/scene-graph/css'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { MIN_RESCALE, rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 
 import type { DesignStyleDeclaration } from '../types'
 import { pickStyle } from './css-values'
@@ -64,12 +65,34 @@ export function recordCSSTransform(
 
 const DEGREE_PRECISION = 1e6
 
+/** Layers that take an uneven scale by their size alone, having no content to keep in proportion. */
+const STRETCHABLE = new Set<SceneNode['type']>(['FRAME', 'RECTANGLE', 'ELLIPSE'])
+
 /**
- * Turns and moves a laid-out layer as its element's transform does. A layer turns and mirrors
- * about its center, so the transform's turn becomes its rotation, a mirror its flip, and how far
- * it moves its center its offset; scaling and skewing, which a layer cannot hold, are left out.
- * CSS draws a transformed element without moving the others, so a layer that moves out of auto
- * layout or a grid takes its parent's layout off, which keeps its siblings where they were laid out.
+ * Scales a layer by `sx` across and `sy` down, from its top left, and says whether it did: an
+ * even scale scales the layer and everything in it, as the Scale tool does; an uneven one only
+ * a box with nothing in it, which it stretches.
+ */
+function scaleLayer(graph: SceneGraph, node: SceneNode, sx: number, sy: number): boolean {
+  if (Math.abs(sx - 1) < EPSILON && Math.abs(sy - 1) < EPSILON) return true
+  if (Math.abs(sx - sy) < EPSILON && sx >= MIN_RESCALE && node.type !== 'GROUP') {
+    rescaleNodeTree(graph, node.id, sx)
+    return true
+  }
+  if (!STRETCHABLE.has(node.type) || node.childIds.length > 0) return false
+  graph.updateNode(node.id, { width: node.width * sx, height: node.height * sy })
+  return true
+}
+
+/**
+ * Turns, scales, and moves a laid-out layer as its element's transform does. A layer turns and
+ * mirrors about its center, so the transform's turn becomes its rotation, a mirror its flip, its
+ * scale the layer's size where `scaleLayer` can give it one, and how far it moves its center its
+ * offset. A skew, which a layer cannot hold, is left out, and so is a scale the layer cannot take:
+ * the layer then keeps its size, centered where the transformed element is.
+ * CSS draws a transformed element without moving the others, so a layer that moves or resizes
+ * out of auto layout or a grid takes its parent's layout off, which keeps its siblings where they
+ * were laid out.
  */
 function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransform): void {
   const element = transform.element ?? { x: 0, y: 0, width: node.width, height: node.height }
@@ -95,11 +118,17 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
     Matrix.translated(-origin.x, -origin.y)
   )
   const moved = Matrix.mapPoint(aboutOrigin, center)
-  const dx = moved.x - center.x
-  const dy = moved.y - center.y
+  const { width, height } = node
+  const resized =
+    square && scaleLayer(graph, node, Math.hypot(a, b), Math.hypot(c, d))
+      ? width !== node.width || height !== node.height
+      : false
+  // The layer's top left moves with its center, and by half of what it grew or shrank.
+  const dx = moved.x - center.x + (width - node.width) / 2
+  const dy = moved.y - center.y + (height - node.height) / 2
   if (Math.abs(rotation) > EPSILON) node.rotation = rotation
   if (square && flipped) node.flipX = !node.flipX
-  if (Math.abs(dx) < EPSILON && Math.abs(dy) < EPSILON) return
+  if (!resized && Math.abs(dx) < EPSILON && Math.abs(dy) < EPSILON) return
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   // Grid and auto layout alike would put the layer back in its place when they lay out again.
   if (parent && parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE') {

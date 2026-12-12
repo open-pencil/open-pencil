@@ -156,6 +156,23 @@ describe('import_svg', () => {
       expect(imported[key]).toBeCloseTo(original[key], 4)
   })
 
+  test('places a nested <svg> by its x and y, its viewBox fitted to its size', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="100" height="60" xmlns="http://www.w3.org/2000/svg">
+        <svg id="icon" x="40" y="10" width="40" height="40" viewBox="0 0 10 20">
+          <rect width="10" height="20" fill="#f00"/>
+        </svg>
+      </svg>`
+    })) as { id: string }
+    const icon = graph.getChildren(result.id)[0]
+    const [shape] = graph.getChildren(icon.id)
+
+    // The 10 by 20 viewBox fits the 40px square at its middle: 20 wide, centered across.
+    expect(icon).toMatchObject({ type: 'GROUP', name: 'icon' })
+    expect(graph.getAbsolutePosition(shape.id)).toEqual({ x: 50, y: 10 })
+    expect(shape).toMatchObject({ width: 20, height: 40 })
+  })
+
   test('respects viewBox dimensions', async () => {
     const result = (await importSVG.execute(figma, {
       svg: '<svg viewBox="0 0 200 100"><path d="M0 0 L200 100"/></svg>'
