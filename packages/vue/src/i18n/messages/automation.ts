@@ -105,6 +105,14 @@ export const automationMessageDefaults = {
     'Let MCP clients read only the layers you select, with get_selection, get_node, get_page_tree, describe, and export_image, and no other tools. Restart the server to apply changes.',
   portDescription:
     'Where MCP clients connect, from 1024 to 65535. Restart the MCP server to apply changes.',
+  fileFolders: 'MCP folders',
+  fileFoldersHint:
+    'File tools are limited to these folders. Restart the MCP server to apply changes. At startup, the desktop app asks you to confirm any unattended access.',
+  addFolder: 'Add folder',
+  allowUnattended:
+    'Allow opening, creating and saving documents, using images, and exporting images, SVG and PDF without asking',
+  homeFolderDefault: 'Default: home folder. Opening and saving require approval.',
+  noFileFolders: 'No folders selected. Add a folder before restarting the server.',
   rootDirectory: 'MCP root directory',
   rootDirectoryDefault: 'Server default directory',
   chooseRootDirectory: 'Choose folder',

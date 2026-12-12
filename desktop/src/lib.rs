@@ -155,6 +155,7 @@ pub fn run() {
             host::host_write,
             host::host_kill,
             host::mcp_tokens,
+            host::directories::mcp_trust_directories,
             host::permission::permission_questions,
             host::permission::permission_answer,
             files::clipboard::clipboard_image_files,

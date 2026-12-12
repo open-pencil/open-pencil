@@ -15,6 +15,11 @@ export interface PathConsentRequest {
   path: string
   /** The MCP client's own name, as it introduced itself, such as `claude-code`. */
   client?: string
+  /**
+   * What the tool writes, when it says: the media type an export's result carries, such as
+   * `image/png`. The app allows an export unasked only into a file named for that type.
+   */
+  mimeType?: string
 }
 
 /**
@@ -28,8 +33,10 @@ export type PathConsent = (request: PathConsentRequest) => Promise<void>
  * client by the name it introduced itself with.
  */
 export function askPath(consent: PathConsent | undefined, client: () => string | undefined) {
-  return (tool: string, access: PathAccess) => async (path: string) => {
-    await consent?.({ tool, access, path, client: client() })
+  return (tool: string, access: PathAccess, mimeType?: string) => async (path: string) => {
+    const request: PathConsentRequest = { tool, access, path, client: client() }
+    if (mimeType) request.mimeType = mimeType
+    await consent?.(request)
   }
 }
 
@@ -64,6 +71,8 @@ export function stdioPathConsent(
 ): PathConsent {
   const waiting = new Map<number, ReturnType<typeof createDeferred<boolean>>>()
   const allowed = new Set<string>()
+  // Paths some tool was allowed to write, which reads of them need not ask about again.
+  const written = new Set<string>()
   let next = 0
   let closed = false
   const closedError = () =>
@@ -83,13 +92,12 @@ export function stdioPathConsent(
     })
   return async (request) => {
     const kind = DOCUMENT_TOOLS.has(request.tool) ? 'document' : 'file'
-    const key = `${kind}:${request.access}:${request.path}`
-    if (
-      allowed.has(key) ||
-      (request.access === 'read' && allowed.has(`${kind}:write:${request.path}`))
-    ) {
-      return
-    }
+    // Another tool, or another format, could write something else to the same file: an answer
+    // the app gave an image export without asking must not let text in there.
+    const what = kind === 'file' ? `${request.tool}:${request.mimeType ?? ''}:` : ''
+    const key = `${kind}:${request.access}:${what}${request.path}`
+    const file = `${kind}:${request.path}`
+    if (allowed.has(key) || (request.access === 'read' && written.has(file))) return
     if (closed) throw closedError()
     const id = next++
     const answer = createDeferred<boolean>()
@@ -100,5 +108,6 @@ export function stdioPathConsent(
       throw new Error(`The person did not allow ${request.tool} to ${verb} ${request.path}.`)
     }
     allowed.add(key)
+    if (request.access === 'write') written.add(file)
   }
 }

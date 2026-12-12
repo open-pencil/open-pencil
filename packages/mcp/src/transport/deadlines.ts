@@ -1,4 +1,5 @@
 import { ALL_TOOLS, toolDeadline } from '@open-pencil/core/tools'
+import { isRecord } from '@open-pencil/std/records'
 import { SECOND_MS } from '@open-pencil/std/timing'
 
 /**
@@ -27,11 +28,16 @@ const TOOL_DEADLINES = new Map(
 
 /** The tool a request runs, when it is a tool call. */
 function requestedTool(body: Record<string, unknown>): string | undefined {
-  const { command, args } = body
-  if (command !== 'tool' || typeof args !== 'object' || args === null || !('name' in args)) {
-    return undefined
-  }
-  return typeof args.name === 'string' ? args.name : undefined
+  if (body.method !== 'tools/call' && body.command !== 'tool') return undefined
+  const call = body.method === 'tools/call' ? body.params : body.args
+  if (!isRecord(call) || typeof call.name !== 'string') return undefined
+  if (
+    call.name === 'call_mcp_tool' &&
+    isRecord(call.arguments) &&
+    typeof call.arguments.toolName === 'string'
+  )
+    return call.arguments.toolName
+  return call.name
 }
 
 /** How long the app may take to answer a request: the tool's own limit when it sets a longer one. */

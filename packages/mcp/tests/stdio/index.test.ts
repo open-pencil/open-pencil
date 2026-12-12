@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdir, rm } from 'node:fs/promises'
+import { chmod, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,100 +11,17 @@ import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import type { PathConsentRequest } from '#mcp/consent'
 import { startServer, type ServerHandle } from '#mcp/server'
 
 import { connectMockBrowser, waitForBrowserRegistration, type MockBrowser } from '../helpers/server'
+import { createStdioClient, waitUntil } from '../helpers/stdio'
 
 const AUTH_TOKEN = 'test-stdio-token'
 const NO_DOCUMENT_AUTH_TOKEN = 'test-stdio-no-document-token'
 const isUnix = process.platform !== 'win32'
 const SOCKET_DIR = join(tmpdir(), `openpencil-test-stdio-${process.pid}`)
 const SOCKET_PATH = isUnix ? join(SOCKET_DIR, 'mcp.sock') : null
-
-async function createStdioClient(socketPath: string, authToken: string | null) {
-  const { Client } = await import('@modelcontextprotocol/client')
-  const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio')
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith('OPENPENCIL_MCP_') && value !== undefined) {
-      env[key] = value
-    }
-  }
-  if (process.env.OPENPENCIL_MCP_DISCOVERY_PATH) {
-    env.OPENPENCIL_MCP_DISCOVERY_PATH = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
-  }
-  env.PATH = process.env.PATH ?? ''
-  // Only set OPENPENCIL_MCP_SOCKET when a socket path exists.
-  // An empty string on Windows would break the stdio bridge's transport
-  // discovery (it would try to connect to an empty socket path).
-  if (socketPath) {
-    env.OPENPENCIL_MCP_SOCKET = socketPath
-  }
-  if (authToken) {
-    env.OPENPENCIL_MCP_AUTH_TOKEN = authToken
-  }
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: ['packages/mcp/src/stdio.ts'],
-    env,
-    stderr: 'pipe'
-  })
-
-  const client = new Client({ name: 'test-stdio-client', version: '0.0.0' })
-
-  let stderrBuffer = ''
-
-  // The bridge must reach the MCP server before tool calls can be sent.
-  // Wait for the stderr readiness marker — this confirms server reachability
-  // and ready=true, but document/browser availability is still checked per
-  // tool call.
-  // Also reject on timeout or stream end so the test fails fast if the
-  // bridge never connects.
-  const BRIDGE_TIMEOUT = 10_000
-  const bridgeConnected = new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('Bridge did not connect within timeout'))
-    }, BRIDGE_TIMEOUT)
-
-    const stderr = transport.stderr
-    if (stderr && 'on' in stderr) {
-      const stream = stderr as NodeJS.ReadableStream
-      stream.on('data', (chunk: Buffer) => {
-        // Buffer stderr so the readiness marker is not missed if it
-        // straddles a chunk boundary.
-        stderrBuffer += chunk.toString()
-        if (stderrBuffer.includes('Connected to OpenPencil')) {
-          clearTimeout(timer)
-          resolve()
-        }
-      })
-      stream.on('end', () => {
-        clearTimeout(timer)
-        reject(new Error('Bridge stderr stream ended before connection'))
-      })
-      stream.on('error', (err: Error) => {
-        clearTimeout(timer)
-        reject(new Error(`Bridge stderr error: ${err.message}`))
-      })
-    } else {
-      clearTimeout(timer)
-      reject(new Error('No stderr stream available'))
-    }
-  })
-
-  // Start the MCP session and wait for the bridge to be ready in parallel.
-  // client.connect() handles the JSON-RPC initialize/handshake;
-  // bridgeConnected confirms the bridge can actually reach the server.
-  try {
-    await Promise.all([client.connect(transport), bridgeConnected])
-  } catch (err) {
-    await client.close().catch(() => undefined)
-    await transport.close().catch(() => undefined)
-    throw err
-  }
-
-  return { client, transport, stderrText: () => stderrBuffer }
-}
 
 function textContent(content: unknown): string {
   const items = content as { type: string; text: string }[]
@@ -126,6 +43,8 @@ describe('MCP stdio transport', () => {
   let client: Client | undefined
   let transport: StdioClientTransport | undefined
   let stderrText: (() => string) | undefined
+  const roots = [join(SOCKET_DIR, 'one'), join(SOCKET_DIR, 'two')]
+  let questions: PathConsentRequest[] = []
 
   beforeEach(async () => {
     // Fail-safe: clean up any leftover state from a failed previous test
@@ -135,6 +54,8 @@ describe('MCP stdio transport', () => {
     if (handle) await handle.close().catch(() => undefined)
 
     graph = new SceneGraph()
+    questions = []
+    await Promise.all(roots.map((root) => mkdir(root, { recursive: true })))
 
     if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
 
@@ -148,7 +69,11 @@ describe('MCP stdio transport', () => {
         authToken: AUTH_TOKEN,
         disabledTools: ['clone_nodes'],
         enableEval: false,
-        mcpRoot: null
+        mcpRoots: roots,
+        pathConsent: async (request) => {
+          questions.push(request)
+          if (request.path.endsWith('denied.fig')) throw new Error('Consent denied')
+        }
       })
 
       if (!handle.httpPort) {
@@ -180,7 +105,7 @@ describe('MCP stdio transport', () => {
     if (browser) browser.close()
     if (transport) await transport.close().catch(() => undefined)
     if (handle) await handle.close().catch(() => undefined)
-    if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
+    await rm(SOCKET_DIR, { recursive: true, force: true })
     handle = undefined
     browser = undefined
     client = undefined
@@ -215,6 +140,54 @@ describe('MCP stdio transport', () => {
     expect(JSON.stringify(createShape.inputSchema)).toContain('page_id')
     expect(tools.length).toBeGreaterThan(30)
   }, 10000)
+
+  test('stdio uses server roots, recent-file filter and server consent, not its own cwd', async () => {
+    const app = expectDefined(browser, 'browser')
+    const first = await realpath(roots[0])
+    const second = await realpath(roots[1])
+    const outside = join(SOCKET_DIR, 'sibling.fig')
+    const allowed = join(second, 'allowed.fig')
+    const denied = join(second, 'denied.fig')
+    const call = (path: string) =>
+      requireClient().callTool({ name: 'open_document', arguments: { path } })
+    expect((await call('relative.fig')).isError).not.toBe(true)
+    expect((await call(allowed)).isError).not.toBe(true)
+    expect((await call(outside)).isError).toBe(true)
+    if (isUnix) {
+      const link = join(second, 'escape.fig')
+      await symlink(outside, link)
+      expect((await call(link)).isError).toBe(true)
+    }
+    expect((await call(denied)).isError).toBe(true)
+    expect(questions.map((q) => q.path)).toEqual([join(first, 'relative.fig'), allowed, denied])
+    expect(questions[1]).toMatchObject({
+      client: 'test-stdio-client',
+      tool: 'open_document',
+      access: 'write'
+    })
+    expect(app.requests.filter((r) => r.command === 'open_document')).toHaveLength(2)
+    const files = [outside, allowed].map((path) => ({
+      name: 'a.fig',
+      path,
+      updated_at: '2026-01-01'
+    }))
+    app.results.set('list_recent_documents', { files })
+    const recent = await requireClient().callTool({ name: 'list_recent_documents', arguments: {} })
+    expect(textContent(recent.content)).toContain('allowed.fig')
+    expect(textContent(recent.content)).not.toContain('sibling.fig')
+  })
+
+  test('an export asks the app with the format it wrote', async () => {
+    const app = expectDefined(browser, 'browser')
+    // A PNG's first bytes; the app's own export answers with the image it drew.
+    app.results.set('tool', { mimeType: 'image/png', base64: 'iVBORw0KGgo=' })
+    const path = join(await realpath(roots[0]), 'shots', 'home.png')
+    const result = await requireClient().callTool({ name: 'export_image', arguments: { path } })
+    expect(result.isError).not.toBe(true)
+    expect(questions).toEqual([
+      expect.objectContaining({ tool: 'export_image', path, mimeType: 'image/png' })
+    ])
+  })
 
   test('create_shape via stdio creates a node', async () => {
     const result = await requireClient().callTool({
@@ -327,6 +300,62 @@ describe('MCP stdio transport', () => {
     expect(requireGraph().getNode(id)).toBeUndefined()
   }, 10000)
 
+  test('gives its session back when the client leaves', async () => {
+    await requireClient().listTools()
+    const closed = () =>
+      expectDefined(browser, 'browser').requests.some(
+        (request) => request.command === 'agent_session_closed'
+      )
+    expect(closed()).toBe(false)
+    await requireClient().close()
+    await waitUntil(closed, 'the session to close')
+  })
+
+  test('passes on what the server sends outside a response', async () => {
+    const changed = new Promise<void>((resolve) => {
+      requireClient().setNotificationHandler('notifications/tools/list_changed', () => resolve())
+    })
+    await requireClient().listTools()
+    // The app leaving changes which tools answer, which the server tells every session.
+    expectDefined(browser, 'browser').close()
+    await changed
+  })
+
+  test('a session the server gave to another client is opened again unnoticed', async () => {
+    const app = expectDefined(browser, 'browser')
+    const port = expectDefined(handle?.httpPort, 'port')
+    await requireClient().listTools()
+    const closed = () =>
+      app.requests.filter((request) => request.command === 'agent_session_closed').length
+    // Ten more clients fill the server, so the bridge's idle session makes room for the tenth.
+    for (let i = 0; i < 10; i++) {
+      const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${AUTH_TOKEN}`,
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-06-18',
+            capabilities: {},
+            clientInfo: { name: `crowd-${i}`, version: '1' }
+          }
+        })
+      })
+      expect(response.status).toBe(200)
+      await response.text()
+    }
+    await waitUntil(() => closed() === 1, 'the bridge session to make room')
+    // The client asks as usual; the bridge opens a session again without a new initialize.
+    const { tools } = await requireClient().listTools()
+    expect(tools.length).toBeGreaterThan(0)
+  })
+
   test('stderr does not contain JSON-RPC', async () => {
     await requireClient().callTool({
       name: 'create_shape',
@@ -375,4 +404,132 @@ describe('MCP stdio readiness without an open document', () => {
       if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
     }
   }, 30000)
+})
+
+describe('MCP stdio session the server gave up', () => {
+  const IDLE_MS = 150
+  const dir = join(tmpdir(), `openpencil-test-stdio-idle-${process.pid}`)
+
+  test('opens another session and answers the request', async () => {
+    let handle: ServerHandle | undefined
+    let browser: MockBrowser | undefined
+    let stdio: Awaited<ReturnType<typeof createStdioClient>> | undefined
+    try {
+      if (isUnix) await mkdir(dir, { recursive: true })
+      handle = await startServer({
+        httpPort: 0,
+        withTcp: true,
+        socketPath: isUnix ? join(dir, 'mcp.sock') : null,
+        authToken: AUTH_TOKEN,
+        enableEval: false,
+        mcpRoot: null,
+        sessionIdleTimeoutMs: IDLE_MS
+      })
+      const app = await connectMockBrowser(
+        expectDefined(handle.httpPort, 'port'),
+        new SceneGraph(),
+        AUTH_TOKEN
+      )
+      browser = app
+      stdio = await createStdioClient(handle.socketPath ?? '', AUTH_TOKEN)
+      const { client } = stdio
+      const before = await client.listTools()
+      await Bun.sleep(IDLE_MS * 4)
+      const opened = () =>
+        app.requests.filter((request) => request.command === 'agent_session_opened').length
+      expect((await client.listTools()).tools.length).toBe(before.tools.length)
+      expect(opened()).toBe(2)
+      // The replacement serves later requests as the first session did.
+      expect((await client.listTools()).tools.length).toBe(before.tools.length)
+    } finally {
+      // Each is closed if it was reached, whichever step failed.
+      await stdio?.client.close().catch(() => undefined)
+      await stdio?.transport.close().catch(() => undefined)
+      browser?.close()
+      await handle?.close().catch(() => undefined)
+      await rm(dir, { recursive: true, force: true })
+    }
+  }, 15000)
+})
+
+// A sandbox may let the bridge read the discovery file but refuse the socket it names, while the
+// server's TCP port stays reachable. The first request has to go through over TCP.
+describe.skipIf(!isUnix)('MCP stdio bridge when the app socket is out of reach', () => {
+  const dir = join(tmpdir(), `openpencil-test-stdio-tcp-${process.pid}`)
+  const isRoot = process.getuid?.() === 0
+
+  /** A socket path that cannot be connected to, and the error a connection gets. */
+  const unreachable: [string, () => Promise<string>, boolean][] = [
+    ['missing (ENOENT)', async () => join(dir, 'missing.sock'), false],
+    [
+      'a regular file',
+      async () => {
+        const path = join(dir, 'plain-file.sock')
+        await writeFile(path, '')
+        return path
+      },
+      false
+    ],
+    [
+      'in a folder the client may not enter (EACCES)',
+      async () => {
+        const locked = join(dir, 'locked')
+        await mkdir(locked, { mode: 0o000 })
+        return join(locked, 'mcp.sock')
+      },
+      isRoot
+    ]
+  ]
+
+  test.each(unreachable)(
+    'answers the first initialize over TCP when the socket is %s',
+    async (_label, socketPath, skip) => {
+      if (skip) return
+      let handle: ServerHandle | undefined
+      let browser: MockBrowser | undefined
+      let stdio: Awaited<ReturnType<typeof createStdioClient>> | undefined
+      const discoveryPath = expectDefined(
+        process.env.OPENPENCIL_MCP_DISCOVERY_PATH,
+        'discovery path from the test preload'
+      )
+      try {
+        await mkdir(dir, { recursive: true })
+        handle = await startServer({
+          httpPort: 0,
+          withTcp: true,
+          socketPath: join(dir, 'mcp.sock'),
+          authToken: AUTH_TOKEN,
+          enableEval: false,
+          mcpRoot: null
+        })
+        browser = await connectMockBrowser(
+          expectDefined(handle.httpPort, 'port'),
+          new SceneGraph(),
+          AUTH_TOKEN
+        )
+        // The server's own socket works; the discovery file now names one the client cannot reach.
+        const discovery = v.parse(
+          v.pipe(v.string(), v.parseJson(), v.looseObject({ socketPath: v.string() })),
+          await readFile(discoveryPath, 'utf-8')
+        )
+        await writeFile(
+          discoveryPath,
+          JSON.stringify({ ...discovery, socketPath: await socketPath() })
+        )
+        // No socket or token from the environment: both come from the discovery file, as in the app.
+        stdio = await createStdioClient('', null)
+        const { tools } = await stdio.client.listTools()
+        expect(tools.length).toBeGreaterThan(0)
+      } finally {
+        await stdio?.client.close().catch(() => undefined)
+        await stdio?.transport.close().catch(() => undefined)
+        browser?.close()
+        await handle?.close().catch(() => undefined)
+        await chmod(join(dir, 'locked'), 0o700).catch(() => undefined)
+        await rm(dir, { recursive: true, force: true })
+        await rm(discoveryPath, { force: true })
+      }
+    },
+    20000
+  )
 })

@@ -841,3 +841,5 @@ ja:panels.specMakeDesignSystem
 zh-cn:panels.specMakeDesignSystem
 ja:variables/panel.placeDesignMarkdownSpec
 zh-cn:variables/panel.placeDesignMarkdownSpec
+ja:automation.allowUnattended
+zh-cn:automation.allowUnattended

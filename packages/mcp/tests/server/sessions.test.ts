@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
 
 import { McpServer } from '@modelcontextprotocol/server'
 
-import { createMCPSessionManager, type MCPTransport } from '#mcp/server/sessions'
+import {
+  createMCPSessionManager,
+  sessionOpener,
+  startsSession,
+  type MCPTransport
+} from '#mcp/server/sessions'
 import { registerTools } from '#mcp/tool/registration'
 
 const managers: ReturnType<typeof createMCPSessionManager>[] = []
@@ -166,14 +171,139 @@ describe('MCP session lifecycle', () => {
     })
     try {
       const closing = instance.deleteSession(first.id)
-      expect(await instance.resolveTransport(undefined)).toEqual({ error: 'too_many' })
+      // The one still closing holds its slot, so a new session needs another to make room.
+      await initialized(instance)
+      const gone = connections
+        .slice(1)
+        .filter(({ id }) => 'error' in instance.getExistingTransport(id))
+      expect(gone).toHaveLength(1)
       release.resolve(undefined)
       await closing
-      await initialized(instance)
     } finally {
       release.resolve(undefined)
       close.mockRestore()
     }
+  })
+
+  test('a new session takes the place of the one idle longest', async () => {
+    const ended: string[] = []
+    const instance = manager({ onSessionClosed: (id) => ended.push(id) })
+    const start = Date.now()
+    try {
+      const sessions = []
+      for (let i = 0; i < 10; i++) {
+        setSystemTime(new Date(start + i * 1000))
+        sessions.push(await initialized(instance))
+      }
+      const [first, second] = sessions
+      if (!first || !second) throw new Error('Missing session')
+      // The first one is used again, so the second has now waited longest.
+      setSystemTime(new Date(start + 20_000))
+      const ping = await first.connection.handleRequest(
+        request({ jsonrpc: '2.0', id: 2, method: 'ping' }, first.id)
+      )
+      expect(ping.status).toBe(200)
+      setSystemTime(new Date(start + 30_000))
+      await initialized(instance)
+      expect(ended).toEqual([second.id])
+      expect(instance.getExistingTransport(second.id)).toEqual({ error: 'not_found' })
+      expect(instance.getExistingTransport(first.id)).toBe(first.connection)
+    } finally {
+      setSystemTime()
+    }
+  })
+
+  test("a request that starts no session takes no other session's place", async () => {
+    const instance = manager()
+    const sessions = await Promise.all(Array.from({ length: 10 }, () => initialized(instance)))
+    expect(await instance.resolveTransport(undefined, { kind: 'mcp' }, false)).toEqual({
+      error: 'too_many'
+    })
+    for (const { connection, id } of sessions) {
+      expect(instance.getExistingTransport(id)).toBe(connection)
+    }
+  })
+
+  test.each([
+    ['an initialize call', initialize, true],
+    ['a bare method', { method: 'initialize' }, false],
+    ['a notification', { ...initialize, id: undefined }, false],
+    ['bad params', { ...initialize, params: { protocolVersion: 42 } }, false],
+    ['a ping', { jsonrpc: '2.0', id: 1, method: 'ping' }, false],
+    ['a batch', [{ jsonrpc: '2.0', id: 1, method: 'initialize' }], false],
+    ['text that is not JSON', '{nope', false]
+  ])('tells whether %s starts a session', async (_name, body, expected) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body)
+    expect(
+      await startsSession(new Request('http://localhost/mcp', { method: 'POST', body: text }))
+    ).toBe(expected)
+  })
+
+  test('says which session a new one replaces, and only a session id', async () => {
+    const instance = manager()
+    const header = (value: string | undefined) => (name: string) =>
+      name === 'x-openpencil-resumes' ? value : undefined
+    const id = '123e4567-e89b-12d3-a456-426614174000'
+    expect(sessionOpener(header(id)).resumes).toBe(id)
+    expect(sessionOpener(header('../etc/passwd')).resumes).toBeUndefined()
+    expect(sessionOpener(header(undefined)).resumes).toBeUndefined()
+    await instance.clear()
+  })
+
+  test('tells the app a session ended to make room, and which it replaces', async () => {
+    const opened: [string, string | undefined][] = []
+    const closedBy: [string, boolean, string | undefined][] = []
+    const instance = manager({
+      onSessionOpened: (agent) => opened.push([agent.id, agent.resumes]),
+      onSessionClosed: (id, evicted, resumes) => closedBy.push([id, evicted, resumes])
+    })
+    const first = await initialized(instance)
+    for (let i = 0; i < 9; i++) await initialized(instance)
+    const replacement = await instance.resolveTransport(undefined, {
+      kind: 'mcp',
+      resumes: first.id
+    })
+    if ('error' in replacement) throw new Error(replacement.error)
+    const response = await replacement.handleRequest(request(initialize))
+    const id = response.headers.get('mcp-session-id')
+    if (!id) throw new Error('Missing session id')
+    expect(closedBy).toEqual([[first.id, true, undefined]])
+    expect(opened.at(-1)).toEqual([id, first.id])
+    await instance.deleteSession(first.id)
+    expect(closedBy).toHaveLength(1)
+    await instance.deleteSession(id)
+    expect(closedBy.at(-1)).toEqual([id, false, first.id])
+  })
+
+  test('a new session is refused while every session is at work', async () => {
+    const started: (() => void)[] = []
+    const finish = deferred<undefined>()
+    const instance = manager({
+      registerTools: (server) => {
+        server.registerTool('wait', {}, async () => {
+          started.shift()?.()
+          await finish.promise
+          return { content: [] }
+        })
+      }
+    })
+    const pending: Promise<Response>[] = []
+    try {
+      for (let i = 0; i < 10; i++) {
+        const { connection, id } = await initialized(instance)
+        const running = deferred<undefined>()
+        started.push(() => running.resolve(undefined))
+        const call = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'wait' } }
+        pending.push(connection.handleRequest(request(call, id)))
+        await running.promise
+      }
+      expect(await instance.resolveTransport(undefined)).toEqual({ error: 'too_many' })
+    } finally {
+      finish.resolve(undefined)
+      await Promise.all(pending)
+    }
+    // Once a call finishes, its session can make room again.
+    await initialized(instance)
   })
 })
 

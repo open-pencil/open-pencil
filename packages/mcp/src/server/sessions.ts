@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
 import {
+  isInitializeRequest,
+  isJSONRPCRequest,
   isJSONRPCResultResponse,
   McpServer,
   WebStandardStreamableHTTPServerTransport
@@ -10,13 +12,17 @@ import { withTimeout } from 'es-toolkit/promise'
 import {
   MCP_AGENT_HEADER,
   MCP_DEFERS_TOOLS_HEADER,
-  MCP_CHAT_HEADER
+  MCP_CHAT_HEADER,
+  MCP_RESUMES_HEADER
 } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
 import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { MCP_SERVER_INSTRUCTIONS } from '#mcp/instructions'
+import type { MCPRoots } from '#mcp/root'
 import { createPendingRequests } from '#mcp/server/pending-requests'
+import { resolveSafePath } from '#mcp/tool/output'
+import { parseDisabledTools } from '#mcp/tool/policy'
 import { MCP_AGENT_KINDS, type MCPAgentSession, type MCPToolSettled } from '#mcp/tool/registration'
 
 export type MCPTransport = {
@@ -35,26 +41,46 @@ type MCPSession = {
 }
 
 /** Who opens a session, as its first request's headers say. */
-export type MCPSessionOpener = Omit<MCPAgentSession, 'id'>
+export type MCPSessionOpener = Omit<MCPAgentSession, 'id'> & {
+  restrictions?: {
+    selection: boolean
+    disableEval: boolean
+    disabledTools: string[]
+    root?: string
+  }
+}
 
 type MCPSessionManagerOptions = {
   serverVersion: string
   registerTools: (
     server: McpServer,
     session: MCPAgentSession,
-    onToolSettled: MCPToolSettled
-  ) => void
+    onToolSettled: MCPToolSettled,
+    restrictions?: MCPSessionOpener['restrictions']
+  ) => void | Promise<void>
   /** Told when a client's initialize succeeds, so an app chat knows its agent reached the tools. */
   onSessionOpened?: (session: MCPAgentSession) => void
-  /** Told when a session ends, so the app stops showing its agent. */
-  onSessionClosed?: (sessionId: string) => void
+  /**
+   * Told when a session ends, so the app stops showing its agent. `evicted` says the server
+   * ended it to make room, and its client opens another and carries on.
+   */
+  onSessionClosed?: (sessionId: string, evicted: boolean, resumes?: string) => void
   /** Idle lifetime in ms; 0 disables expiration. Defaults to 15 minutes. */
   sessionIdleTimeoutMs?: number
 }
 
+/**
+ * How many sessions the server holds at once, those still closing included: each is an McpServer
+ * with every tool registered. Past it, the session idle longest makes room for a new one, so the
+ * limit bounds what the server holds rather than how many clients it serves. A client whose
+ * session made room gets 404 on its next request and opens another; the stdio bridge does that by
+ * itself. Only when every session is at work is a new one refused.
+ */
 const MAX_MCP_SESSIONS = 10
 /** App chat ids are random hex; anything else is ignored rather than forwarded. */
 const CHAT_ID = /^[0-9a-f]{16,64}$/
+/** A session id, as `randomUUID` writes it. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** The opener a session's first request names through the app's agent, chat, and tool headers. */
 export function sessionOpener(header: (name: string) => string | undefined): MCPSessionOpener {
@@ -65,6 +91,17 @@ export function sessionOpener(header: (name: string) => string | undefined): MCP
   const chat = header(MCP_CHAT_HEADER)
   if (chat && CHAT_ID.test(chat)) opener.chat = chat
   if (header(MCP_DEFERS_TOOLS_HEADER) === '1') opener.defersTools = true
+  const resumes = header(MCP_RESUMES_HEADER)
+  if (resumes && SESSION_ID.test(resumes)) opener.resumes = resumes
+  if (header('x-openpencil-stdio') === '1') {
+    const root = header('x-openpencil-root')
+    opener.restrictions = {
+      selection: header('x-openpencil-scope') === 'selection',
+      disableEval: header('x-openpencil-disable-eval') === '1',
+      disabledTools: parseDisabledTools(header('x-openpencil-disabled-tools')),
+      root: root ? decodeURIComponent(root) : undefined
+    }
+  }
   return opener
 }
 const MCP_SESSION_IDLE_TIMEOUT_MS = 15 * MINUTE_MS
@@ -100,6 +137,18 @@ async function isInitializeResult(response: Response, id: string): Promise<boole
   return isJSONRPCResultResponse(message)
 }
 
+/** Resolve before allocating: an invalid folder must never cost another client its session. */
+export async function checkedOpener(
+  header: (name: string) => string | undefined,
+  roots: MCPRoots | null
+) {
+  const opener = sessionOpener(header)
+  const restrictions = opener.restrictions
+  if (restrictions?.root && roots)
+    restrictions.root = (await resolveSafePath(restrictions.root, roots)).realPath
+  return opener
+}
+
 export function createMCPSessionManager({
   serverVersion,
   registerTools,
@@ -110,9 +159,9 @@ export function createMCPSessionManager({
   const sessions = new Map<string, MCPSession>()
   const closing = new Map<string, Promise<void>>()
 
-  function scheduleClose(session: MCPSession, id: string): Promise<void> {
+  function scheduleClose(session: MCPSession, id: string, evicted = false): Promise<void> {
     try {
-      if (session.initialized) onSessionClosed?.(id)
+      if (session.initialized) onSessionClosed?.(id, evicted, session.agent.resumes)
     } catch (e) {
       // Application notification must not prevent resource cleanup.
       process.stderr.write(`  MCP session: close notification warning (${errorMessage(e)})\n`)
@@ -170,7 +219,8 @@ export function createMCPSessionManager({
         { name: 'open-pencil', version: serverVersion },
         { instructions: MCP_SERVER_INSTRUCTIONS }
       )
-      const agent: MCPAgentSession = { id, ...opener }
+      const { restrictions, ...agentDetails } = opener
+      const agent: MCPAgentSession = { id, ...agentDetails }
 
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: () => id,
@@ -181,7 +231,7 @@ export function createMCPSessionManager({
       // InitializeRequest is processed later by handleRequest; connect() alone
       // does not establish a valid MCP session.
       try {
-        registerTools(server, agent, requests.releaseCancelled)
+        await registerTools(server, agent, requests.releaseCancelled, restrictions)
         await server.connect(transport)
       } catch (e) {
         await closeSession({ transport, server })
@@ -257,7 +307,8 @@ export function createMCPSessionManager({
 
   function resolveTransport(
     sessionId: string | undefined,
-    opener: MCPSessionOpener = { kind: 'mcp' }
+    opener: MCPSessionOpener = { kind: 'mcp' },
+    mayEvict = true
   ): Promise<MCPTransport | { error: 'too_many' | 'closed' }> {
     if (closed) return Promise.resolve({ error: 'closed' })
     cleanupExpired()
@@ -276,7 +327,11 @@ export function createMCPSessionManager({
       }
     }
     if (sessions.size + creating.size + closing.size >= MAX_MCP_SESSIONS) {
-      return Promise.resolve({ error: 'too_many' })
+      // Only a request that starts a session may take another's place: a stray one must not.
+      const evicted = mayEvict ? evictLongestIdle() : null
+      if (!evicted) return Promise.resolve({ error: 'too_many' })
+      // The slot is free once the evicted session has closed; another opener may take it first.
+      return evicted.then(() => resolveTransport(sessionId, opener, mayEvict))
     }
     return createSession(sessionId ?? randomUUID(), opener).catch((e) => {
       // If the manager was closed during session creation, return the structured
@@ -284,6 +339,22 @@ export function createMCPSessionManager({
       if (closed) return { error: 'closed' as const }
       throw e
     })
+  }
+
+  /**
+   * Closes the initialized session that has gone longest without a request and has none running,
+   * for a new one to take its place, or answers null when every session is at work. A session
+   * not yet initialized is still opening, so it is never taken.
+   */
+  function evictLongestIdle(): Promise<void> | null {
+    let oldest: { id: string; session: MCPSession } | undefined
+    for (const [id, session] of sessions) {
+      if (!session.initialized || session.activeRequests > 0) continue
+      if (!oldest || session.lastSeen < oldest.session.lastSeen) oldest = { id, session }
+    }
+    if (!oldest) return null
+    sessions.delete(oldest.id)
+    return scheduleClose(oldest.session, oldest.id, true)
   }
 
   /**
@@ -332,4 +403,13 @@ export function createMCPSessionManager({
   }
 
   return { clear, deleteSession, getExistingTransport, notifyToolsChanged, resolveTransport }
+}
+
+/** Whether `request` is an `initialize` call, the only kind that may take another session's place. */
+export async function startsSession(request: Request): Promise<boolean> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => undefined)
+  return isJSONRPCRequest(body) && isInitializeRequest(body)
 }

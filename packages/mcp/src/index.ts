@@ -3,7 +3,7 @@ import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { MAX_TIMER_MS } from '@open-pencil/std/timing'
 
 import { stdioPathConsent } from '#mcp/consent'
-import { resolveMCPRoot } from '#mcp/root'
+import { readMCPRoots } from '#mcp/root'
 import { MCP_VERSION, startServer } from '#mcp/server'
 import { readToolPolicyFromEnv } from '#mcp/tool/policy'
 import { resolveCORSOrigins } from '#mcp/transport/origins'
@@ -29,6 +29,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
       `                               platform path. Parent dir created 0o700. Mainly for test isolation.\n` +
       `  OPENPENCIL_MCP_TCP           Deprecated — TCP is controlled by PORT (>0 = on, 0 = off)\n` +
       `  OPENPENCIL_MCP_AUTH_TOKEN    Bearer token for MCP and RPC auth\n` +
+      `  OPENPENCIL_MCP_ROOTS         JSON array of absolute allowed directories (overrides OPENPENCIL_MCP_ROOT)\n` +
       `  OPENPENCIL_MCP_ROOT          Allowed directory for file-scoped tools (default: home directory on Windows, current working directory elsewhere)\n` +
       `  OPENPENCIL_MCP_EVAL           Set to 1 to enable the eval tool\n` +
       `  OPENPENCIL_MCP_SESSION_IDLE_TIMEOUT_MS\n` +
@@ -91,6 +92,7 @@ const sessionIdleTimeoutMs = readTimeoutEnv('OPENPENCIL_MCP_SESSION_IDLE_TIMEOUT
 
 const toolPolicy = readToolPolicyFromEnv()
 
+const roots = readMCPRoots(process.env)
 const handle = await startServer({
   httpPort: withTcp ? port : 0,
   withTcp,
@@ -98,7 +100,7 @@ const handle = await startServer({
   enableEval: toolPolicy.allowEval,
   disabledTools: toolPolicy.disabledTools,
   scope: toolPolicy.scope,
-  mcpRoot: resolveMCPRoot(process.env.OPENPENCIL_MCP_ROOT),
+  ...(typeof roots === 'string' ? { mcpRoot: roots } : { mcpRoots: roots }),
   // Auth token: undefined → auto-generate, empty string → disable auth,
   // non-empty → use trimmed value. Whitespace-only is rejected to prevent a
   // silent fallback to an auto-generated token when the operator intended to
