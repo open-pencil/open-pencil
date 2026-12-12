@@ -153,8 +153,8 @@ function modeValues(
   const values: Record<string, VariableValue> = {}
   for (const entry of entries) {
     const modeId = guidToString(entry.modeID)
-    // Figma keeps a variable's value for a mode after the mode is deleted from the collection and
-    // ignores it from then on. The record keeps the entry; the graph has no mode to hold it.
+    // A file can hold a value for a mode its collection no longer has; Figma ignores it. The record
+    // keeps the entry; the graph has no mode to hold it.
     if (!modes.includes(modeId)) continue
     let value: VariableValue
     try {
