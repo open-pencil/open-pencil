@@ -20,16 +20,24 @@ function readsBefore(a: SceneNode, b: SceneNode): boolean {
 }
 
 /**
- * A component set's default variant, the one an instance starts as: the first in reading order,
- * and the first in layer order of those at the same place (measured in Figma desktop 126).
+ * The variant Figma reads first: the first in reading order, and the first in layer order of
+ * those at the same place (measured in Figma desktop 126).
  */
-export function defaultVariant(graph: SceneGraph, set: SceneNode): SceneNode | undefined {
+export function firstVariantRead(variants: Iterable<SceneNode>): SceneNode | undefined {
+  const inLayerOrder = [...variants]
   let first: SceneNode | undefined
-  for (const child of graph.getChildren(set.id)) {
-    if (child.type !== 'COMPONENT') continue
-    if (!first || readsBefore(child, first)) first = child
+  for (const variant of inLayerOrder) {
+    if (!first || readsBefore(variant, first)) {
+      first = variant
+    }
   }
-  return first
+  const place = first
+  return place && inLayerOrder.find((variant) => variant.x === place.x && variant.y === place.y)
+}
+
+/** A component set's default variant, the one an instance starts as. */
+export function defaultVariant(graph: SceneGraph, set: SceneNode): SceneNode | undefined {
+  return firstVariantRead(graph.getChildren(set.id).filter((child) => child.type === 'COMPONENT'))
 }
 
 /**
