@@ -1,4 +1,5 @@
 import { isEqual, uniqWith } from 'es-toolkit'
+import * as v from 'valibot'
 
 import type { Easing } from '@open-pencil/scene-graph'
 import {
@@ -7,6 +8,7 @@ import {
   simplifiedSamples
 } from '@open-pencil/scene-graph/motion'
 import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
+import { isRecord } from '@open-pencil/std/records'
 
 import type { LottieBezier, LottieKeyframe, LottieTangent, LottieValue } from './model'
 
@@ -37,49 +39,58 @@ export interface AnimateOptions<T> {
 
 type Path = (string | number)[]
 
-function isProperty(value: unknown): value is { a: 0; k: LottieValue } {
-  return (
-    typeof value === 'object' && value !== null && 'a' in value && value.a === 0 && 'k' in value
-  )
-}
+const bezierSchema = v.object({
+  c: v.boolean(),
+  v: v.array(v.tuple([v.number(), v.number()])),
+  i: v.array(v.tuple([v.number(), v.number()])),
+  o: v.array(v.tuple([v.number(), v.number()]))
+})
 
-/** The paths of every property in `value`, depth first. */
-function propertyPaths(value: unknown, path: Path = [], found: Path[] = []): Path[] {
-  if (isProperty(value)) {
-    found.push(path)
+const valueSchema = v.union([v.number(), v.array(v.number()), bezierSchema])
+
+/** A property that keeps one value, which the timeline may animate. */
+const staticPropertySchema = v.object({ a: v.literal(0), k: valueSchema })
+
+type StaticProperty = v.InferOutput<typeof staticPropertySchema>
+
+/** Every unanimated property in `value`, depth first, with the path that reaches it. */
+function properties(
+  value: unknown,
+  path: Path = [],
+  found: { path: Path; property: StaticProperty }[] = []
+) {
+  if (v.is(staticPropertySchema, value)) {
+    found.push({ path, property: value })
     return found
   }
   if (Array.isArray(value))
-    value.forEach((item, index) => propertyPaths(item, [...path, index], found))
-  else if (typeof value === 'object' && value !== null)
-    for (const [key, item] of Object.entries(value)) propertyPaths(item, [...path, key], found)
+    value.forEach((item, index) => properties(item, [...path, index], found))
+  else if (isRecord(value))
+    for (const [key, item] of Object.entries(value)) properties(item, [...path, key], found)
   return found
 }
 
 function at(value: unknown, path: Path): unknown {
   let current = value
   for (const key of path) {
-    if (typeof current !== 'object' || current === null) return undefined
-    current = (current as Record<string | number, unknown>)[key]
+    if (Array.isArray(current) && typeof key === 'number') current = current[key]
+    else if (isRecord(current) && typeof key === 'string') current = current[key]
+    else return undefined
   }
   return current
 }
 
-function isBezier(value: unknown): value is LottieBezier {
-  return typeof value === 'object' && value !== null && 'v' in value
-}
+const isBezier = (value: LottieValue): value is LottieBezier =>
+  typeof value === 'object' && !Array.isArray(value)
 
 /** A property's value as numbers, and the shape they come in, which values eased together share. */
-function numbers(value: unknown): { shape: string; values: number[] } | null {
+function numbers(value: LottieValue): { shape: string; values: number[] } {
   if (typeof value === 'number') return { shape: 'n', values: [value] }
-  if (Array.isArray(value) && value.every((item) => typeof item === 'number'))
-    return { shape: `a${value.length}`, values: value }
-  if (isBezier(value))
-    return {
-      shape: `b${value.c ? 'c' : 'o'}${value.v.length}`,
-      values: [...value.v.flat(), ...value.i.flat(), ...value.o.flat()]
-    }
-  return null
+  if (!isBezier(value)) return { shape: `a${value.length}`, values: value }
+  return {
+    shape: `b${value.c ? 'c' : 'o'}${value.v.length}`,
+    values: [...value.v.flat(), ...value.i.flat(), ...value.o.flat()]
+  }
 }
 
 const close = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance
@@ -155,12 +166,6 @@ function keyframe(frame: number, value: LottieValue, ease: StretchEase | null): 
   return { t: frame, s, o: tangent(ease.x1, ease.y1), i: tangent(ease.x2, ease.y2) }
 }
 
-function setAt(target: unknown, path: Path, value: unknown): void {
-  const parent = at(target, path.slice(0, -1))
-  if (typeof parent === 'object' && parent !== null)
-    (parent as Record<string | number, unknown>)[path[path.length - 1]] = value
-}
-
 /**
  * A layer's Lottie description over its timeline: described at each moment its motion changes
  * course, with every property whose value changes keyframed. Each stretch between moments eases
@@ -185,8 +190,8 @@ export function animateDescription<T>({
   const result = structuredClone(describeAt(times[0]))
   if (times.length < 2) return result
   const frame = (time: number) => time * frameRate
-  for (const path of propertyPaths(result)) {
-    const valueAt = (time: number) => at(describeAt(time), [...path, 'k']) as LottieValue
+  for (const { path, property } of properties(result)) {
+    const valueAt = (time: number) => v.parse(valueSchema, at(describeAt(time), [...path, 'k']))
     const values = times.map(valueAt)
     if (values.every((value) => isEqual(value, values[0]))) continue
     const keyframes: LottieKeyframe[] = []
@@ -200,13 +205,13 @@ export function animateDescription<T>({
       const a = numbers(from)
       const b = numbers(to)
       // Contours with different vertices cannot ease into each other: the value changes at the end.
-      if (!a || !b || a.shape !== b.shape) {
+      if (a.shape !== b.shape) {
         keyframes.push(keyframe(frame(start), from, { kind: 'hold' }))
         continue
       }
       const checks = CHECKS.map((share) => ({
         share,
-        values: numbers(valueAt(start + (end - start) * share))?.values ?? []
+        values: numbers(valueAt(start + (end - start) * share)).values
       }))
       const candidates = uniqWith(easings(start, end), isEqual)
       const ease =
@@ -223,19 +228,19 @@ export function animateDescription<T>({
         let value = valueAt(time)
         if (step === 0) value = from
         if (step === steps) value = to
-        return { time, value, numbers: numbers(value)?.values ?? [] }
+        return { time, value, numbers: numbers(value).values }
       })
       const sameShape = run.every((sample) => sample.numbers.length === a.values.length)
       const kept = sameShape ? simplifiedSamples(run) : run
       for (const sample of kept.slice(0, -1)) {
-        const shape = numbers(sample.value)?.shape
+        const shape = numbers(sample.value).shape
         keyframes.push(
           keyframe(frame(sample.time), sample.value, shape === a.shape ? LINEAR : { kind: 'hold' })
         )
       }
     }
     keyframes.push(keyframe(frame(times[times.length - 1]), values[values.length - 1], null))
-    setAt(result, path, { a: 1, k: keyframes })
+    Object.assign(property, { a: 1, k: keyframes })
   }
   return result
 }
