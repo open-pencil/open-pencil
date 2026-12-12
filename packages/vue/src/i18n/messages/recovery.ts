@@ -9,6 +9,6 @@ export const recoveryMessageDefaults = {
   settingsDescription: 'Control local crash-recovery copies for unsaved documents.',
   preserveUnsavedWork: 'Automatically preserve unsaved work',
   preserveUnsavedWorkDescription:
-    'Store local recovery copies so documents can be restored after an unexpected shutdown.',
+    'Store local recovery copies so documents can be restored after an unexpected shutdown. Copies do not change the file; File › Auto-save to local file saves it.',
   discard: 'Discard'
 } as const

@@ -38,6 +38,7 @@
   "newTab": "Nova aba",
   "home": "Início",
   "closeTab": "Fechar {name}",
+  "tabEdited": "Última edição: {time}",
   "unsavedChanges": "Alterações não salvas",
   "saveBeforeClosing": "Salvar as alterações em “{name}”?",
   "saveBeforeClosingDescription": "Suas alterações serão descartadas se você fechar sem salvar.",

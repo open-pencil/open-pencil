@@ -26,6 +26,8 @@ type SaveActionsOptions = Omit<
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
   onWriteSuccess?: (version: number) => void | Promise<void>
   onDownloadSuccess?: (version: number) => void | Promise<void>
+  /** After Save As writes the document to a new file, which it now saves to. */
+  onSavedToNewFile?: () => void
 }
 
 export function createSaveActions({
@@ -49,7 +51,8 @@ export function createSaveActions({
   startWatchingFile,
   buildCover,
   onWriteSuccess,
-  onDownloadSuccess
+  onDownloadSuccess,
+  onSavedToNewFile
 }: SaveActionsOptions) {
   const writeFile = createDocumentWriter({
     state,
@@ -121,6 +124,7 @@ export function createSaveActions({
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.
         rememberRecentFile(path, state.documentKind)
+        onSavedToNewFile?.()
       }
       startWatchingFile()
       return wrote
@@ -139,7 +143,10 @@ export function createSaveActions({
           const { stream, version } = await buildVersionedFigStream()
           return writeFile(progress.track(stream), version)
         })
-        if (wrote) setSourceIdentity({ handle, path: null })
+        if (wrote) {
+          setSourceIdentity({ handle, path: null })
+          onSavedToNewFile?.()
+        }
         startWatchingFile()
         return wrote
       } catch (error) {

@@ -9,7 +9,7 @@ import {
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
 import {
-  followNativeCanvasViewMenu,
+  followNativeDocumentMenu,
   syncNativeCommentsMenu,
   syncNativeMinimapMenu,
   syncNativeDesignIssuesMenu,
@@ -61,7 +61,7 @@ export function useShellMenu() {
     }
   )
 
-  followNativeCanvasViewMenu(useActiveEditorStoreRef())
+  followNativeDocumentMenu(useActiveEditorStoreRef())
 
   const { setTheme } = useAppTheme()
   const updates = useMessages('updates')

@@ -352,7 +352,7 @@ function interpretRoot(
         subtree = expandChildren(id, source, bindings, root.groups, root.descendant, rank, modes)
       }
       const expanded = expandedComponentOf(subtree.base, root.effective)
-      const placed = placedRootRecord(sources, raw, source, expanded)
+      const placed = placedRootRecord(sources, raw, source, expanded, record.claims)
       const occurrence = createOccurrence(sources, id, raw, placed, root, subtree, record.claims)
       if (record.slotContent) occurrence.slotContentId = record.slotContent
       claimContext.assignedFields.set(occurrence, record.bound)

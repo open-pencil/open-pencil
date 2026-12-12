@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, useId, useTemplateRef, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -15,12 +15,15 @@ import {
   windowButtonsShown
 } from '@/app/shell/title-bar'
 import { windowButtonLayout } from '@/app/shell/title-bar/controls'
-import { getTabsSnapshot, openNewFileTab, useTabsStore } from '@/app/tabs'
+import { getTabById, getTabsSnapshot, openNewFileTab, useTabsStore } from '@/app/tabs'
+import { useTabPreviews } from '@/app/tabs/preview/use'
 import AgentTabIndicator from '@/components/chat/tab/AgentTabIndicator.vue'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import PreparationIndicator from '@/components/preparation/tab/PreparationIndicator.vue'
 import TitleBarMenu from '@/components/shell/TitleBarMenu.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
+import TabBarPreview from '@/components/tabs/TabBarPreview.vue'
+import { useTabBarPreview } from '@/components/tabs/useTabBarPreview'
 import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import tabBarTheme from '@/theme/tabs/bar'
@@ -42,6 +45,42 @@ const showWindowButtons = computed(
   () => titleBar.value === 'window-controls' && windowButtonsShown.value
 )
 const baseStyles = computed(() => tabBarStyles({ titleBar: tabBarIsTitleBar.value }))
+
+useTabPreviews()
+const preview = useTabBarPreview()
+/** The document whose card shows, with the tab it hangs from. */
+const previewed = computed(() => {
+  const current = preview.current.value
+  const tab = current ? getTabById(current.id) : undefined
+  return current && tab?.kind === 'document' ? { anchor: current.anchor, store: tab.store } : null
+})
+
+/** Home and a New tab hold no document to preview. */
+function previewId(tab: { id: string; isHome: boolean; isNewFile: boolean }): string | null {
+  return tab.isHome || tab.isNewFile ? null : tab.id
+}
+
+function onTabPointerEnter(event: PointerEvent, tab: (typeof tabRows.value)[number]) {
+  if (event.pointerType === 'touch' || !(event.currentTarget instanceof HTMLElement)) return
+  preview.enter(previewId(tab), event.currentTarget)
+}
+
+/** Leaves only when focus goes out of the tabs; moving between them keeps the card warm. */
+function onTabsFocusOut(event: FocusEvent) {
+  const list = event.currentTarget
+  const next = event.relatedTarget
+  if (list instanceof Element && next instanceof Node && list.contains(next)) return
+  preview.leave()
+}
+
+/** The card's edited time, which describes the tab it shows for to screen readers. */
+const previewDescriptionId = useId()
+
+function onTabFocus(event: FocusEvent, tab: (typeof tabRows.value)[number]) {
+  const item = event.currentTarget
+  if (!(item instanceof HTMLElement) || !(event.target instanceof Element)) return
+  if (event.target.matches(':focus-visible')) preview.enter(previewId(tab), item, { at: true })
+}
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const { overflowing, overflowStart, overflowEnd, scrollTowardHidden } = useScrollOverflow(
@@ -112,8 +151,14 @@ function onClose(e: MouseEvent, tabId: string) {
       :class="baseStyles.scroller()"
       :data-overflow-start="overflowStart || undefined"
       :data-overflow-end="overflowEnd || undefined"
+      @scroll.passive="preview.scrolled"
     >
-      <TabsList :class="baseStyles.list()">
+      <TabsList
+        :class="baseStyles.list()"
+        @pointerleave="preview.leave"
+        @pointerdown="preview.dismiss"
+        @focusout="onTabsFocusOut"
+      >
         <div
           v-for="tab in tabRows"
           :key="tab.id"
@@ -122,12 +167,17 @@ function onClose(e: MouseEvent, tabId: string) {
           :data-tauri-drag-region="tabBarIsTitleBar ? 'false' : undefined"
           :class="tabBarStyles({ active: tab.isActive, home: tab.isHome }).item()"
           @mousedown="onMiddleClick($event, tab.id, tab.isHome)"
+          @pointerenter="onTabPointerEnter($event, tab)"
+          @focusin="onTabFocus($event, tab)"
         >
           <TabsTrigger
             :value="tab.id"
             data-test-id="tabbar-tab"
             :class="tabBarStyles({ active: tab.isActive, home: tab.isHome }).trigger()"
             :aria-label="tab.isHome ? files.home : undefined"
+            :aria-describedby="
+              preview.current.value?.id === tab.id ? previewDescriptionId : undefined
+            "
             :data-active="tab.isActive || undefined"
             :data-dirty="tab.isDirty || undefined"
           >
@@ -168,6 +218,12 @@ function onClose(e: MouseEvent, tabId: string) {
         </div>
       </TabsList>
     </div>
+    <TabBarPreview
+      v-if="previewed"
+      :anchor="previewed.anchor"
+      :store="previewed.store"
+      :description-id="previewDescriptionId"
+    />
     <!-- Sits beside the hidden tabs; it keeps its width when it switches sides, so the overflow never flips back.
          Pointer affordance only: arrow keys move between tabs and the active tab scrolls into view. -->
     <button
