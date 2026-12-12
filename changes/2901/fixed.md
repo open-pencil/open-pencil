@@ -1,0 +1,1 @@
+- Saving a document while it is still opening saves it once it is open, rather than an empty copy.
