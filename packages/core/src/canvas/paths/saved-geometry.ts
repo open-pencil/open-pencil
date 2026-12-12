@@ -67,13 +67,17 @@ export function strokeGeometryPath(
 }
 
 /** The path a stroke follows: a line's segment, a boolean's result, or the layer's own edge. */
-function strokeSource(r: SkiaRenderer, graph: SceneGraph, node: SceneNode): Path | null {
+export function strokeSource(r: SkiaRenderer, graph: SceneGraph, node: SceneNode): Path | null {
   if (node.type === 'LINE') return makeLineSegmentPath(r, node)
   if (node.type === 'BOOLEAN_OPERATION') return makeBooleanOperationPath(r, node, graph)
   return strokeSourcePath(r, node)
 }
 
-function strokeBand(
+/**
+ * The band one stroke paints, centred on the layer's edge: as wide as the stroke when centred,
+ * and twice as wide when inside or outside, for the fill to clip. Null when it paints nothing.
+ */
+export function strokeBand(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,

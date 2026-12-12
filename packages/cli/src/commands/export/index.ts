@@ -126,6 +126,7 @@ async function exportViaApp(format: string, args: ExportArgs) {
     format === 'HTML' ||
     format === 'FIG' ||
     format === 'PPTX' ||
+    format === 'LOTTIE' ||
     format === 'STORYBOOK'
   ) {
     printError(`${format} export is only available in file mode right now.`)

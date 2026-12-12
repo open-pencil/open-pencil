@@ -10,6 +10,7 @@ import { prepareGraphFonts } from '#core/text/prepare'
 
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
+import type { LottieExportOptions } from './formats/lottie/export'
 import { designMarkdownFormat, markdownFormat, specBundleFormat } from './formats/markdown/adapter'
 import { planExportPDFPages } from './formats/pdf/plan'
 import { readPenDocument } from './formats/pen/read'
@@ -359,6 +360,40 @@ export const pdfFormat: IOFormatAdapter<'pdf'> = {
   }
 }
 
+export const lottieFormat: IOFormatAdapter<'lottie'> = {
+  id: 'lottie',
+  label: 'Lottie',
+  role: 'derived-export',
+  category: 'vector',
+  extensions: ['json'],
+  mimeTypes: ['application/json'],
+  support: { exportSelection: true, exportNode: true },
+  // Any layer, one at a time: an animation is one layer's timeline, never a page.
+  exportsNode: () => true,
+  exportOptions: FIXED_SIZE_EXPORT,
+  async exportContent(source, options?: LottieExportOptions, context?: IOContext) {
+    // Lottie holds sRGB colors only.
+    const { request, copied } = await inSRGB(source)
+    const nodeId = singleExportNode(request.target)
+    if (!nodeId) throw new Error('Lottie exports one layer at a time')
+    const { exportLottieDocument } = await import('./formats/lottie/document')
+    // A copy is drawn by the headless renderer, not the host's, which drew the original.
+    const result = await exportLottieDocument(request.graph, nodeId, {
+      ...options,
+      renderer: copied ? null : context?.renderer
+    })
+    if (!result) throw new Error('Nothing to export')
+    return {
+      format: 'lottie',
+      mimeType: 'application/json',
+      extension: 'json',
+      data: JSON.stringify(result.animation),
+      encoding: 'utf8',
+      ...(result.warnings.length > 0 ? { warnings: result.warnings } : {})
+    }
+  }
+}
+
 /**
  * Every top-level frame becomes a slide, so a PPTX document export spans all
  * pages — the shared resolver only reaches the first one.
@@ -510,6 +545,7 @@ export const BUILTIN_IO_FORMATS = [
   webpFormat,
   svgFormat,
   pdfFormat,
+  lottieFormat,
   pptxFormat,
   jsxFormat,
   tailwindJSXFormat,
