@@ -60,7 +60,8 @@ function formsStackingContext(style: DesignStyleDeclaration): boolean {
     (value('transform') ?? 'none') !== 'none' ||
     (value('filter') ?? 'none') !== 'none' ||
     value('isolation') === 'isolate' ||
-    (value('mix-blend-mode') ?? 'normal') !== 'normal'
+    (value('mix-blend-mode') ?? 'normal') !== 'normal' ||
+    (value('mask-image') ?? 'none') !== 'none'
   )
 }
 

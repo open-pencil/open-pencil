@@ -5,6 +5,7 @@ import { computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { collapsibleEdges } from '../import/text/elements'
 import type { DesignElement, DesignLayout } from '../types'
 
 /** The window of the sandboxed document, whose `Text` and `Element` its nodes are instances of. */
@@ -307,8 +308,9 @@ function textLines(
 ): TextLines {
   const parent = text.parentElement
   const keeps = parent !== null && keepsSpaces(view.getComputedStyle(parent))
-  const start = keeps ? 0 : text.data.length - text.data.trimStart().length
-  const end = keeps ? text.data.length : text.data.trimEnd().length
+  const edges = keeps ? { start: 0, end: 0 } : collapsibleEdges(text.data)
+  const start = edges.start
+  const end = text.data.length - edges.end
   if (end <= start || !parent) return { lines: [], starts: [] }
   const range = text.ownerDocument.createRange()
   range.setStart(text, start)
@@ -319,8 +321,11 @@ function textLines(
     .map((rect) => inlineBox(toRect(rect, origin), font))
   const lines = groupIntoLines(runs).map((line) => computeBounds(line.map((run) => run.box)))
   // The line each character is drawn on, which only grows along the text: every one where spaces
-  // are kept, else those that are not spaces.
-  const characters = Array.from(text.data.matchAll(keeps ? /./gsu : /\S/gu), (match) => match.index)
+  // are kept, else those that are not white space CSS collapses.
+  const characters = Array.from(
+    text.data.matchAll(keeps ? /./gsu : /[^ \t\n\r\f]/gu),
+    (match) => match.index
+  )
   const lineOf = (offset: number) => {
     range.setStart(text, offset)
     range.setEnd(text, offset + 1)

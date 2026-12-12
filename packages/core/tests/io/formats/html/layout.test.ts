@@ -239,6 +239,18 @@ describe('laying out HTML from its captured layout', () => {
     expect(text?.x).toBe(0)
   })
 
+  test('keeps no-break spaces at the ends of a run whose other spaces collapse', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style><p style="white-space: pre-line">&nbsp;tail&nbsp; <span style="display: inline-block">box</span></p>`
+    )
+    const text = graph
+      .flattenTree(graph.getPages()[0].id)
+      .find(({ node }) => node.type === 'TEXT' && node.text.includes('tail'))?.node
+
+    expect(text?.text).toBe('\u00a0tail\u00a0')
+    expect(text?.x).toBe(0)
+  })
+
   test('gives a run that starts after an inline box and wraps its first line apart', async () => {
     const { graph } = await readHTMLDocument(
       `<style>body { margin: 0; width: 300px; font: 16px/20px Inter }</style>

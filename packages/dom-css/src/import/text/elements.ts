@@ -5,6 +5,24 @@ import type { TextParagraphStyle } from '@open-pencil/scene-graph'
 
 import { pickStyle } from '../css-values'
 
+/**
+ * The white space CSS collapses (CSS Text 3 §4.1): spaces, tabs, and line breaks, but not a
+ * no-break space or other Unicode spaces, which stay as characters.
+ */
+const COLLAPSIBLE_EDGES = /^[ \t\n\r\f]+|[ \t\n\r\f]+$/g
+
+/** `text` without the white space CSS collapses at its ends. */
+export function trimCollapsible(text: string): string {
+  return text.replaceAll(COLLAPSIBLE_EDGES, '')
+}
+
+/** How many characters of white space CSS collapses `text` starts and ends with. */
+export function collapsibleEdges(text: string): { start: number; end: number } {
+  const start = /^[ \t\n\r\f]*/.exec(text)?.[0].length ?? 0
+  const end = /[ \t\n\r\f]*$/.exec(text)?.[0].length ?? 0
+  return { start, end: Math.min(end, text.length - start) }
+}
+
 export function isWhitespace(node: DesignNode): boolean {
   return node.type === 'text' && node.text.trim() === ''
 }

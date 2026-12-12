@@ -344,4 +344,22 @@ describe('CSS mask icons', () => {
 
     expect(frame).toMatchObject({ strokes: [], paddingLeft: 10, paddingTop: 10 })
   })
+
+  test('treats a masked box as a stacking context, its background under its negative layers', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="position: relative; width: 40px; height: 40px; background: #f00; mask: url(logo.png) no-repeat">
+        <b class="under" style="position: absolute; z-index: -1; width: 10px; height: 10px; background: #00f"></b>
+      </div>`,
+      { readAsset: async (path) => (path === 'logo.png' ? png : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+
+    expect(graph.getChildren(frame.id).map((child) => child.name)).toEqual([
+      'mask',
+      'background',
+      'under'
+    ])
+  })
 })

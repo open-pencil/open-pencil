@@ -86,7 +86,7 @@ import {
   type CSSCharacterStyle
 } from './text'
 import { decoratedStyle } from './text/decoration'
-import { isTextLikeElement, textBoxStyle, textContent } from './text/elements'
+import { isTextLikeElement, textBoxStyle, textContent, trimCollapsible } from './text/elements'
 import { recordCSSTransform, type CSSTransforms } from './transform'
 import type { LayerSources } from './variables/bindings'
 
@@ -489,7 +489,7 @@ function createDesignNode(
     const display = parentFlow === 'inline' ? 'inline' : 'block'
     const style = inheritedTextStyle(around)
     // A run placed at its words starts and ends with them, without the spaces CSS collapses there.
-    const text = node.lines && !keepsSpaces(style) ? node.text.trim() : node.text
+    const text = node.lines && !keepsSpaces(style) ? trimCollapsible(node.text) : node.text
     return createTextNode(graph, parentId, text, style, display, parentFlow)
   }
   // A line break moves the text after it to the next line, which its own box places.

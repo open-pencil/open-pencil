@@ -686,7 +686,13 @@ fn words_by_node(doc: &BaseDocument, inline: &TextLayout) -> HashMap<NodeId, Vec
             let mut x = run.offset();
             for cluster in run.run().visual_clusters() {
                 let advance = cluster.advance();
-                let start = cluster.text_range().start;
+                let range = cluster.text_range();
+                let start = range.start;
+                // White space CSS collapses; a no-break space stays a character of the word.
+                let collapsible = inline.text.get(range).is_some_and(|text| {
+                    text.chars()
+                        .all(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c'))
+                });
                 let node = (!cluster.is_hard_line_break())
                     .then(|| {
                         inline
@@ -695,8 +701,7 @@ fn words_by_node(doc: &BaseDocument, inline: &TextLayout) -> HashMap<NodeId, Vec
                     })
                     .flatten()
                     .filter(|&(id, _)| {
-                        !cluster.is_space_or_nbsp()
-                            || *keeps.entry(id).or_insert_with(|| keeps_spaces(doc, id))
+                        !collapsible || *keeps.entry(id).or_insert_with(|| keeps_spaces(doc, id))
                     });
                 if let Some((id, _)) = node {
                     let lines = words.entry(id).or_default();
