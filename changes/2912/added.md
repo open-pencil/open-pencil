@@ -1,0 +1,3 @@
+- **Add library file…** in Manage libraries turns on a library file from your computer, and Chromium-based browsers remember the library files they were given.
+- A line under the tabs says which library a file can't read and why, with **Allow access**, **Locate…**, or **Retry**; its components keep drawing from the copies in the file.
+- **Go to main component** on an instance of a library's component opens the library's own file at that component.
