@@ -338,23 +338,27 @@ export function connectMockBrowser(
   })
 }
 
-export async function waitForBrowserRegistration(port: number, timeoutMs = 5000): Promise<void> {
-  const start = Date.now()
-  let lastStatus = 'unknown'
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const resp = await fetch(`http://127.0.0.1:${port}/health`)
-      const health = await readHealth(resp)
-      lastStatus = health.status
-      if (health.status === 'ok') return
-    } catch {
-      void 0
-    }
-    await new Promise<void>((r) => {
-      setTimeout(r, 100)
-    })
+/** What `/health` says about the server on `port`, or `unreachable` once nothing answers there. */
+export type HealthState = HealthResponse['status'] | 'unreachable'
+
+export async function readHealthState(port: number): Promise<HealthState> {
+  try {
+    return (await readHealth(await fetch(`http://127.0.0.1:${port}/health`))).status
+  } catch {
+    return 'unreachable'
   }
-  throw new Error(
-    `Browser registration not confirmed within ${timeoutMs}ms (last status: ${lastStatus})`
-  )
+}
+
+/**
+ * Waits until `/health` reports `state`. Each poll is a request the server answers, so this waits
+ * on the server rather than on a clock and works under fake timers; the test's timeout bounds it.
+ */
+export async function waitForHealthState(port: number, state: HealthState): Promise<void> {
+  for (;;) {
+    if ((await readHealthState(port)) === state) return
+  }
+}
+
+export function waitForBrowserRegistration(port: number): Promise<void> {
+  return waitForHealthState(port, 'ok')
 }
