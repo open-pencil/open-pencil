@@ -238,6 +238,7 @@ describe('MCP stdio transport', () => {
       arguments: {
         document_id: 'doc-1',
         page_id: 'page-1',
+        agent_name: 'Reviewer',
         type: 'FRAME',
         x: 10,
         y: 20,
@@ -259,6 +260,7 @@ describe('MCP stdio transport', () => {
           name?: string
           document_id?: string
           page_id?: string
+          agent?: { name?: string }
           args?: Record<string, unknown>
         }
       | undefined
@@ -266,6 +268,9 @@ describe('MCP stdio transport', () => {
     expect(requestArgs?.page_id).toBe('page-1')
     expect(requestArgs?.args?.document_id).toBeUndefined()
     expect(requestArgs?.args?.page_id).toBeUndefined()
+    // The name the call gave its agent goes with the session, not to the tool.
+    expect(requestArgs?.agent?.name).toBe('Reviewer')
+    expect(requestArgs?.args?.agent_name).toBeUndefined()
   })
 
   test('list_documents via stdio returns open documents', async () => {

@@ -21,6 +21,7 @@ import {
   tabCount
 } from '@/app/tabs/state'
 
+export { isTabIdFromAnotherPageLoad } from '@/app/tabs/id'
 export { openFileInNewTab } from '@/app/tabs/open/file'
 export { readFigBytes } from '@/app/tabs/open/fig'
 export {
@@ -38,6 +39,7 @@ export {
   createDocumentTabWith,
   createHomeTab,
   createTab,
+  documentStores,
   ensureHomeTab,
   getActiveStore,
   getActiveTabId,

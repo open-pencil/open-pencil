@@ -309,6 +309,7 @@ zh-cn:ai.aiSetupPiSignIn
 zh-cn:ai.aiSetupAgentUpdateMCP
 ja:variables/panel.copyAsCSS
 ja:variables/panel.copyAsTailwindTheme
+ja:variables/panel.copyAsDesignMarkdown
 zh-cn:ai.apiKey
 zh-cn:ai.apiType
 zh-cn:ai.baseURL
@@ -491,6 +492,7 @@ zh-cn:updates.upToDate
 zh-cn:updates.webUpdateReady
 zh-cn:variables/panel.copyAsCSS
 zh-cn:variables/panel.copyAsTailwindTheme
+zh-cn:variables/panel.copyAsDesignMarkdown
 ja:variables/panel.cssName
 ja:variables/panel.expression
 ja:variables/panel.addExpression
@@ -835,3 +837,7 @@ zh-cn:panels/motion.scaleX
 zh-cn:panels/motion.scaleY
 ja:ai/suggestions.writeCodePrompt
 zh-cn:ai/suggestions.writeCodePrompt
+ja:panels.specMakeDesignSystem
+zh-cn:panels.specMakeDesignSystem
+ja:variables/panel.placeDesignMarkdownSpec
+zh-cn:variables/panel.placeDesignMarkdownSpec

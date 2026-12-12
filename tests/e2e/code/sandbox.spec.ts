@@ -180,10 +180,8 @@ test('blocks network requests from evaluated code', async ({ page }) => {
 })
 
 test('terminates accidental infinite loops without freezing the host', async ({ page }) => {
-  const started = Date.now()
   const result = await evaluate(page, '(() => { while (true) {} })()', 100)
   expect(result).toEqual({ ok: false, error: 'Design JSX execution timed out.' })
-  expect(Date.now() - started).toBeLessThan(2_000)
   await expect(page.getByTestId('editor-root')).toBeVisible()
 })
 

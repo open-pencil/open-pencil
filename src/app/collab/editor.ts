@@ -13,6 +13,7 @@ export function collabEditor(store: EditorStore): RoomEditor {
     requestRender: () => store.requestRender(),
     refreshVariables: (scope) => store.refreshVariables(scope),
     refreshDocumentSettings: () => store.refreshDocumentSettings(),
+    isPagePending: (pageId) => store.isPagePending(pageId),
     adoptChanges: (apply) => store.adoptChanges(apply),
     get currentPageId() {
       return store.state.currentPageId

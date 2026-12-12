@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import type { MCPServerSetupState } from '@/app/ai/agents/setup/view'
@@ -7,6 +6,8 @@ import {
   type MCPFailure,
   type MCPFailureCode
 } from '@/app/automation/mcp/failure'
+
+import preview from '#storybook/preview'
 
 import MCPFailureAlert from './MCPFailureAlert.vue'
 
@@ -44,14 +45,22 @@ const oneClick: MCPServerSetupState = {
   error: null
 }
 
-const meta = {
-  title: 'App/Settings/MCP/Failure Alert',
-  component: MCPFailureAlert,
-  args: { failure: reasons.timeout, setup: oneClick, restarting: false },
-  render: (args) => ({
-    components: { MCPFailureAlert },
-    setup: () => ({ args }),
-    template: `
+const meta = preview
+  .type<{
+    args: {
+      failure: MCPFailure
+      setup: MCPServerSetupState
+      restarting: boolean
+    }
+  }>()
+  .meta({
+    title: 'App/Settings/MCP/Failure Alert',
+    component: MCPFailureAlert,
+    args: { failure: reasons.timeout, setup: oneClick, restarting: false },
+    render: (args) => ({
+      components: { MCPFailureAlert },
+      setup: () => ({ args }),
+      template: `
       <div class="max-w-xl bg-panel p-4 text-surface">
         <MCPFailureAlert
           :failure="args.failure"
@@ -59,26 +68,19 @@ const meta = {
           :restarting="args.restarting"
         />
       </div>`
+    })
   })
-} satisfies Meta<{
-  failure: MCPFailure
-  setup: MCPServerSetupState
-  restarting: boolean
-}>
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const StartupTimeout: Story = {}
-export const NotInstalled: Story = {
+export const StartupTimeout = meta.story()
+export const NotInstalled = meta.story({
   args: {
     failure: reasons['not-installed'],
     setup: { ...oneClick, bridge: false, bridgeOutdated: false }
   }
-}
+})
 
 /** An older server with npm available: one click updates it, with no commands to run. */
-export const Outdated: Story = {
+export const Outdated = meta.story({
   args: { failure: reasons.outdated },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -91,14 +93,14 @@ export const Outdated: Story = {
     // The running version is already in the guidance, so it is not repeated under Details.
     await expect(canvas.queryByRole('button', { name: 'Details' })).toBeNull()
   }
-}
+})
 
-export const Updating: Story = {
+export const Updating = meta.story({
   args: { failure: reasons.outdated, setup: { ...oneClick, installingBridge: true } }
-}
+})
 
 /** Without npm the app cannot install, so the command and the agent prompt take over. */
-export const NeedsNode: Story = {
+export const NeedsNode = meta.story({
   args: {
     failure: reasons['not-installed'],
     setup: { ...oneClick, bridge: false, bridgeOutdated: false, npm: false }
@@ -111,10 +113,10 @@ export const NeedsNode: Story = {
     await expect(canvas.getByRole('button', { name: 'Copy prompt for your agent' })).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Check again' })).toBeVisible()
   }
-}
+})
 
 /** npm keeps global packages in a protected folder, so the app offers the admin command instead. */
-export const NeedsAdmin: Story = {
+export const NeedsAdmin = meta.story({
   args: {
     failure: reasons['not-installed'],
     setup: {
@@ -131,27 +133,27 @@ export const NeedsAdmin: Story = {
     await expect(canvas.getByText(/needs administrator rights/)).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Copy prompt for your agent' })).toBeVisible()
   }
-}
+})
 
 /** A failed one-click install keeps the retry and adds the command to run by hand. */
-export const InstallFailed: Story = {
+export const InstallFailed = meta.story({
   args: { failure: reasons.outdated, setup: { ...oneClick, error: 'canvas-install' } }
-}
+})
 
 /** A rejected token is fixed by restarting, so the alert offers Restart as its action. */
-export const RejectedToken: Story = {
+export const RejectedToken = meta.story({
   args: { failure: reasons.rejected },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Restart MCP server' })).toBeVisible()
   }
-}
-export const Restarting: Story = { args: { failure: reasons.rejected, restarting: true } }
-export const Unreachable: Story = { args: { failure: reasons.unreachable } }
-export const PortInUse: Story = { args: { failure: reasons['port-in-use'] } }
+})
+export const Restarting = meta.story({ args: { failure: reasons.rejected, restarting: true } })
+export const Unreachable = meta.story({ args: { failure: reasons.unreachable } })
+export const PortInUse = meta.story({ args: { failure: reasons['port-in-use'] } })
 
 /** Every reason side by side: copy, guidance, and whether detail is offered. */
-export const AllReasons: Story = {
+export const AllReasons = meta.story({
   render: () => ({
     components: { MCPFailureAlert },
     setup: () => ({ failures: Object.values(reasons) }),
@@ -160,9 +162,9 @@ export const AllReasons: Story = {
         <MCPFailureAlert v-for="failure in failures" :key="failure.code" :failure="failure" />
       </div>`
   })
-}
+})
 
-export const DetailsExpandOnDemand: Story = {
+export const DetailsExpandOnDemand = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     // Collapsed payloads stay unmounted, so the alert announces only its summary.
@@ -172,4 +174,4 @@ export const DetailsExpandOnDemand: Story = {
     await userEvent.click(trigger)
     await expect(canvas.getByText(TIMEOUT_DETAIL)).toBeVisible()
   }
-}
+})

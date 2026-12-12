@@ -114,6 +114,7 @@ export const OVERRIDE_FIELDS = {
   stackPrimaryAlignItems: { scene: ['primaryAxisAlign'], kind: 'node' },
   stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
   stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
+  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'scalar' },
   fontName: { scene: ['fontFamily', 'fontWeight', 'italic', 'fontStyle'], kind: 'node' },
   fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
   detachOpticalSizeFromFontSize: {
@@ -126,6 +127,7 @@ export const OVERRIDE_FIELDS = {
   paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', length: true, absent: 0 },
   textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
   textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
+  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
   textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
   textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
   textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },

@@ -1,0 +1,1 @@
+- MCP clients in a separate PID namespace can discover the desktop server through its shared Unix socket.

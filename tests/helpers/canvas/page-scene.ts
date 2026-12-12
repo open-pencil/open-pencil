@@ -4,6 +4,8 @@ import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { expect } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
+import { fontNotice } from '#tests/helpers/fonts/notice'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 /** A scene builder: draws on a graph's page, may take more arguments, and may return what it made. */
@@ -53,6 +55,22 @@ export async function waitForSettledScene(page: Page) {
   await page.waitForFunction(sceneSettledInPage)
 }
 
+/**
+ * The canvas's top-left region with the scene's origin at its top left. A missing face's notice
+ * moves the canvas, and the view pans to keep the drawing in place on screen, so the shot waits for
+ * the notice (`fontNotice`) to show or go as the scene's fonts say, then puts the view back.
+ */
+export async function canvasAtOrigin(
+  canvas: CanvasHelper,
+  missingFace: boolean,
+  size?: { width: number; height: number }
+) {
+  await expect(fontNotice(canvas.page)).toHaveCount(missingFace ? 1 : 0)
+  await canvas.setView({ panX: 0, panY: 0, zoom: 1 })
+  await waitForSettledScene(canvas.page)
+  return canvas.screenshotCanvasRegion(size?.width, size?.height)
+}
+
 function sceneSettledInPage(): boolean {
   const store = window.openPencil?.getStore?.()
   const renderer = store?.canvasRenderers.find((r) => r.tracksSceneSettlement)
@@ -87,6 +105,33 @@ export async function loadSceneFonts(page: Page, ids: string[]) {
     store?.requestRender()
   }, ids)
   await waitForSettledScene(page)
+}
+
+/**
+ * Waits until the canvas has followed its area's size. It follows through a resize observer a
+ * frame after the area changes, as when the window resizes or a notice above it goes, and moves
+ * the view to keep the drawing in place, measures the editor's viewport, and sizes its pixels in
+ * that same step, rounding the area's edges to whole pixels as `sizeCanvas` does.
+ */
+export async function waitForCanvasToFitArea(page: Page) {
+  await page.waitForFunction(() => {
+    const area = document.querySelector<HTMLElement>('[data-test-id="canvas-area"]')
+    const canvas = document.querySelector<HTMLCanvasElement>(
+      '[data-test-id="scene-canvas-element"]'
+    )
+    const viewport = window.openPencil?.getStore?.().getViewportSize()
+    if (!area || !canvas || !viewport) return false
+    const box = area.getBoundingClientRect()
+    const width = Math.round(box.right) - Math.round(box.left)
+    const height = Math.round(box.bottom) - Math.round(box.top)
+    const dpr = window.devicePixelRatio || 1
+    return (
+      viewport.width === width &&
+      viewport.height === height &&
+      canvas.width === Math.round(width * dpr) &&
+      canvas.height === Math.round(height * dpr)
+    )
+  })
 }
 
 /** Shows the open page at `view`: its zoom, and where the canvas origin sits in the canvas. */

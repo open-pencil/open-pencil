@@ -63,6 +63,13 @@ export function deletedVariablesOf(graph: SceneGraph, collectionId: string): Var
   )
 }
 
+export function everyVariableIdOf(graph: SceneGraph, collectionId: string): string[] {
+  return [
+    ...(graph.variableCollections.get(collectionId)?.variableIds ?? []),
+    ...deletedVariablesOf(graph, collectionId).map((variable) => variable.id)
+  ]
+}
+
 export function addVariable(graph: SceneGraph, variable: Variable): void {
   graph.willChangeVariable(variable.id)
   graph.variables.set(variable.id, variable)
@@ -104,6 +111,25 @@ export function removeVariable(graph: SceneGraph, id: string): void {
     })
     markBoundVariablesOverrideOnInstance(graph, node.id)
   }
+}
+
+export function deleteVariable(graph: SceneGraph, id: string): void {
+  const variable = graph.variables.get(id)
+  if (!variable || variable.deleted) {
+    return
+  }
+  addVariable(graph, { ...variable, deleted: true })
+}
+
+export function deleteCollection(graph: SceneGraph, id: string): void {
+  const collection = graph.variableCollections.get(id)
+  if (!collection || collection.deleted) {
+    return
+  }
+  for (const variableId of collection.variableIds) {
+    deleteVariable(graph, variableId)
+  }
+  addCollection(graph, { ...collection, deleted: true })
 }
 
 export function addCollection(graph: SceneGraph, collection: VariableCollection): void {
@@ -193,7 +219,7 @@ export function addMode(
   graph.willChangeCollection(collectionId)
   collection.modes.push({ modeId, name })
   const sourceModeId = sourceMode ?? collection.defaultModeId
-  for (const varId of collection.variableIds) {
+  for (const varId of everyVariableIdOf(graph, collectionId)) {
     const variable = graph.variables.get(varId)
     if (!variable) continue
     graph.willChangeVariable(varId)
@@ -225,7 +251,7 @@ export function removeMode(graph: SceneGraph, collectionId: string, modeId: stri
   if (collection.defaultModeId === modeId) {
     collection.defaultModeId = collection.modes[0].modeId
   }
-  for (const varId of collection.variableIds) {
+  for (const varId of everyVariableIdOf(graph, collectionId)) {
     const variable = graph.variables.get(varId)
     if (!variable) continue
     graph.willChangeVariable(varId)

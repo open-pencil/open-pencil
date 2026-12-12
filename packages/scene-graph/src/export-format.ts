@@ -16,6 +16,7 @@ export const EXPORT_FORMAT_IDS = [
   'pptx',
   'drawio',
   'md',
+  'design-md',
   'spec'
 ] as const
 

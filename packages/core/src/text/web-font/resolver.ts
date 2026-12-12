@@ -482,7 +482,9 @@ export class WebFontResolver {
     try {
       const unifont = await this.unifont(provider)
       const listedFamilies = await this.withFetchProxy(() => unifont.listFonts())
-      const families = listedFamilies ? uniq(listedFamilies).sort((a, b) => a.localeCompare(b)) : []
+      const families = listedFamilies
+        ? uniq(listedFamilies).sort((a, b) => a.localeCompare(b, 'en'))
+        : []
       this.familiesCache.set(provider, families)
       return families
     } catch {

@@ -1,7 +1,9 @@
 {
   "selectAffectedLayers": "該当レイヤーを選択",
   "affectedLayer": "1 個の該当レイヤー",
-  "affectedLayerCount": "{count} 個の該当レイヤー",
+  "affectedLayerCount": {
+    "many": "{count} 個の該当レイヤー"
+  },
   "localFonts": "ローカルフォント",
   "onlineFonts": "オンラインフォント",
   "downloadedCache": "ダウンロード済みキャッシュ",
@@ -24,12 +26,20 @@
   "downloadedFontCacheClearFailed": "ダウンロード済みフォントキャッシュをクリアできませんでした。",
   "settingsTitle": "フォント設定",
   "issueFound": "1 個のフォントスタイルが利用できないか置き換えられています",
-  "issuesFound": "{count} 個のフォントスタイルが利用できないか置き換えられています",
+  "issuesFound": {
+    "many": "{count} 個のフォントスタイルが利用できないか置き換えられています"
+  },
   "retry": "フォントを再試行",
   "retrying": "再試行中…",
   "expandIssues": "フォントの問題を表示",
   "collapseIssues": "フォントの問題を隠す",
   "noSubstitute": "代替フォントなし",
+  "savedIssueFound": "見つからないフォントスタイル 1 件は保存時の見た目で表示されています",
+  "savedIssuesFound": {
+    "many": "見つからないフォントスタイル {count} 件は保存時の見た目で表示されています"
+  },
+  "drawsAsSaved": "保存時の見た目で表示中。編集すると {family} に切り替わります",
+  "drawsAsSavedNoSubstitute": "保存時の見た目で表示中。編集時の代替フォントはありません",
   "unsupportedFormatShort": "未対応の形式",
   "unsupportedFormat": "インストール済みですが、OpenPencil がまだ描画できない形式です",
   "settingsDesktopDescription": "システムフォント、オンラインプロバイダー、フォールバックパック、キャッシュ済みダウンロードにアクセスします。",

@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { insertAll } from '@open-pencil/std/arrays'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import {
   PADDING_FIELDS,
@@ -149,7 +150,9 @@ export function collectBindingProps(
   props: JSXProp[],
   variables: VariableExport
 ): void {
-  const remaining = new Map(writtenBindings(node))
+  const remaining = new Map(
+    writtenBindings(node).filter(([, variableId]) => variables.keepsBinding(variableId))
+  )
   // A variable only `bind` can name, by its ID, is not written in a prop, which reads a string.
   const named = (variableId: string) => typeof variables.variable(variableId) !== 'string'
   const laidOut = node.layoutMode !== 'NONE'
@@ -162,7 +165,7 @@ export function collectBindingProps(
       remaining.delete(field)
   }
   if (remaining.size === 0) return
-  const bindings = [...remaining].toSorted(([a], [b]) => a.localeCompare(b))
+  const bindings = [...remaining].toSorted(([a], [b]) => compareCodeUnits(a, b))
   props.push([
     'bind',
     Object.fromEntries(bindings.map(([field, id]) => [field, variables.variable(id)]))

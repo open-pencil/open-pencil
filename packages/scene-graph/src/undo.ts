@@ -23,10 +23,11 @@ export interface UndoEntry<C = unknown> {
 export type UndoStep<C = unknown> = UndoEntry<C> & { id: string }
 
 /**
- * Why committed history changed: a new step, a change joining the newest step, undo, redo,
- * clearing it, or loading steps kept elsewhere.
+ * Why committed history changed: a new step, a change joining the newest step, a run that came
+ * back to where it started taking its step away, undo, redo, clearing it, or loading steps kept
+ * elsewhere.
  */
-export type HistoryChange = 'record' | 'join' | 'undo' | 'redo' | 'clear' | 'load'
+export type HistoryChange = 'record' | 'join' | 'drop' | 'undo' | 'redo' | 'clear' | 'load'
 
 export interface UndoManagerOptions<C> {
   /** Puts what `change` touched as it was on `side` of it; the owner of the document does this. */
@@ -36,6 +37,11 @@ export interface UndoManagerOptions<C> {
    * run joined into one step, such as a coalesced drag, keeps one change rather than every one.
    */
   merge?: (previous: C, next: C) => C | null
+  /**
+   * Whether a change leaves everything as it found it, as one merged from a run of moves that came
+   * back does; a run whose changes all do is no step.
+   */
+  isEmpty?: (change: C) => boolean
   limit?: number
   /**
    * Called after recording, joining, undoing, redoing, clearing, or loading committed history, with
@@ -67,6 +73,7 @@ export class UndoManager<C = unknown> {
   private readonly limit: number
   private readonly applyChange: (change: C, side: UndoSide) => void
   private readonly merge: ((previous: C, next: C) => C | null) | undefined
+  private readonly isEmpty: ((change: C) => boolean) | undefined
   private readonly onChange: ((change: HistoryChange, step?: UndoStep<C>) => void) | undefined
   private readonly onDiscard: (() => void) | undefined
   private readonly runReplay: (replay: () => void) => void
@@ -75,6 +82,7 @@ export class UndoManager<C = unknown> {
     this.limit = options.limit ?? DEFAULT_HISTORY_LIMIT
     this.applyChange = options.apply
     this.merge = options.merge
+    this.isEmpty = options.isEmpty
     this.onChange = options.onChange
     this.onDiscard = options.onDiscard
     this.runReplay = options.runReplay ?? ((replay) => replay())
@@ -376,6 +384,13 @@ export class UndoManager<C = unknown> {
       // state is not this one.
       const changes = [...previous.changes]
       this.append(changes, entry.changes)
+      if (this.isEmpty && changes.every(this.isEmpty)) {
+        // A run that came back to where it started, such as Right then Left, is no step.
+        this.undoStack.pop()
+        this.redoStack = []
+        this.onChange?.('drop', previous)
+        return
+      }
       this.undoStack[this.undoStack.length - 1] = withId({ ...entry, id: undefined, changes })
     } else {
       this.undoStack.push(withId(entry))

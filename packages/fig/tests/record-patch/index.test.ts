@@ -11,6 +11,7 @@ import {
 } from '#fig/record-patch/index'
 import { deflateSync } from 'fflate'
 
+import { figmaSchema } from '@open-pencil/kiwi/fig'
 import {
   createNodeChangesMessage,
   encodeMessage,
@@ -183,9 +184,7 @@ describe('splicing an encoded message', () => {
       removed: [guid(3)],
       replaceVariables: false
     }
-    const spliced = codec.decodeMessage(
-      patchFigMessage(deflateSync(getSchemaBytes()), data, patch)
-    ) as typeof message
+    const spliced = codec.decodeMessage(patchFigMessage(figmaSchema, data, patch)) as typeof message
     const merged = codec.decodeMessage(
       codec.encodeMessage({
         ...message,

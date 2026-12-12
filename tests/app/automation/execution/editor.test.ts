@@ -5,7 +5,11 @@ import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 
-import { executeWithDocumentUndo } from '@/app/automation/execution/editor'
+import {
+  DOCUMENT_REPLACED,
+  executeWithDocumentUndo,
+  recordAgentEdit
+} from '@/app/automation/execution/editor'
 import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
 
 let store: EditorStore
@@ -76,4 +80,21 @@ test('overlapping agent font loads keep existing artwork visible', async () => {
   for (const node of await Promise.all(calls)) {
     expect(fontManager.isNodeBlocked(graph, node.id)).toBe(false)
   }
+})
+
+test('an agent edit fails and is rolled back when the document is replaced while it waits', async () => {
+  const { graph } = store
+  const pageId = store.state.currentPageId
+  const loaded = createDeferred<undefined>()
+  const edit = recordAgentEdit(store, { label: 'Agent: import', pageId }, async () => {
+    await loaded.promise
+    return graph.createNode('FRAME', pageId).id
+  })
+
+  store.replaceGraph(new SceneGraph())
+  loaded.resolve(undefined)
+
+  await expect(edit).rejects.toThrow(DOCUMENT_REPLACED)
+  expect(graph.getChildren(pageId)).toEqual([])
+  expect(store.undo.canUndo).toBe(false)
 })

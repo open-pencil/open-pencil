@@ -1,14 +1,14 @@
 import { getStockPhotoProvider, type StockPhotoResult } from '@open-pencil/core/tools'
 import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 
-import type { PhotoService } from './search'
+import { PLACED_PHOTO_SIZE, type PhotoService } from './search'
 
 /**
  * Downloads `photo` at the size it is placed at and tells its service it was used, as Unsplash's
  * terms ask; a failed report does not stop the photo.
  */
 export async function downloadPhoto(service: PhotoService, photo: StockPhotoResult) {
-  const response = await fetch(photo.url)
+  const response = await fetch(photo.imageURL(PLACED_PHOTO_SIZE))
   if (!response.ok) throw new Error(`Download ${response.status}`)
   // "image/jpeg; charset=binary" is still a JPEG; anything that cannot be placed fails here,
   // before the service is told the photo was used.

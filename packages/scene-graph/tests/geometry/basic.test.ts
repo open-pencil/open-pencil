@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
+import {
+  straightSegment,
+  triangleAroundASplitEdge
+} from '@open-pencil/test-support/junction-networks'
 
 describe('strokeOverflow at mitered corners', () => {
   const stroke = {
@@ -69,5 +73,58 @@ describe('strokeOverflow at mitered corners', () => {
       20 / Math.sin(Math.atan(0.3)),
       6
     )
+  })
+})
+
+describe('strokeOverflow at a junction of regions', () => {
+  const outside = {
+    type: 'SOLID' as const,
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    weight: 20,
+    opacity: 1,
+    visible: true,
+    align: 'OUTSIDE' as const
+  }
+  const miterAtTheTip = 20 / Math.sin(Math.atan(30 / 100))
+
+  test('reaches the miter of a single region whose loop turns at the junction', () => {
+    expect(
+      strokeOverflow([outside], 'NONE', triangleAroundASplitEdge, {
+        strokeJoin: 'MITER',
+        strokeMiterLimit: 4
+      })
+    ).toBeCloseTo(miterAtTheTip, 6)
+  })
+
+  test('reaches only the corners inside the runs an unfilled centred vector strokes', () => {
+    const centred = { ...outside, align: 'CENTER' as const }
+    const shape = { type: 'VECTOR', strokeJoin: 'MITER' as const, strokeMiterLimit: 4 }
+    const miterAtTheTopCorner = 10 / Math.sin(Math.atan(100 / 30) / 2)
+    expect(
+      strokeOverflow([centred], 'NONE', triangleAroundASplitEdge, { ...shape, fills: [] })
+    ).toBeCloseTo(miterAtTheTopCorner, 6)
+    expect(
+      strokeOverflow([centred], 'NONE', triangleAroundASplitEdge, {
+        ...shape,
+        fills: [{ visible: true }]
+      })
+    ).toBeCloseTo(miterAtTheTip / 2, 6)
+  })
+
+  test('stays at half the weight where open lines meet, as their runs take caps there', () => {
+    const openY = {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 20 },
+        { x: -50, y: -50 }
+      ],
+      segments: [straightSegment(0, 1), straightSegment(0, 2), straightSegment(0, 3)],
+      regions: []
+    }
+    const centred = { ...outside, align: 'CENTER' as const }
+    expect(
+      strokeOverflow([centred], 'NONE', openY, { strokeJoin: 'MITER', strokeMiterLimit: 4 })
+    ).toBe(10)
   })
 })

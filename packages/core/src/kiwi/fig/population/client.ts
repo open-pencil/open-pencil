@@ -140,7 +140,11 @@ export function releaseFigPopulationWorker(graph: SceneGraph): void {
 }
 
 export interface FigPopulationWorker {
-  populate: (pageId: string, signal?: AbortSignal) => Promise<boolean | null>
+  /**
+   * Loads a page in the worker. `onEnd` runs once its layers are all applied here or taken back,
+   * which may be after an aborted call has rejected: the worker loads into its copy all the same.
+   */
+  populate: (pageId: string, signal?: AbortSignal, onEnd?: () => void) => Promise<boolean | null>
   /**
    * Builds components no page brought, such as variants of a set no instance uses, in the
    * worker: false when one needs a layer the user deleted, null when the worker cannot.
@@ -173,7 +177,10 @@ function createRetiredWorker(
     worker.terminate()
   }
   return {
-    populate: () => Promise.resolve(null),
+    populate: (_pageId, _signal, onEnd) => {
+      onEnd?.()
+      return Promise.resolve(null)
+    },
     loadComponents: () => Promise.resolve(null),
     // A worker that also serves the archive stops through the archive, which carries on without it.
     stop: () => (stopWorker ? stopWorker() : terminate()),
@@ -203,6 +210,8 @@ export function createPopulationWorkerClient(
     string,
     {
       resolve: (value: boolean | null) => void
+      /** Runs once the load's layers are all applied or taken back. */
+      end: () => void
       abort?: () => void
       revision: number
       startedAt: number
@@ -220,6 +229,7 @@ export function createPopulationWorkerClient(
       request.abort?.()
       // The page loads again on the main thread, from the start.
       applyLoaded(() => request.population.rollback())
+      request.end()
       request.resolve(null)
     }
     pending.clear()
@@ -289,6 +299,7 @@ export function createPopulationWorkerClient(
       pending.delete(result.requestId)
       emitTelemetry({ event: 'stale', reason: 'graph-mutation' })
       applyLoaded(() => request.population.rollback())
+      request.end()
       return request.resolve(null)
     }
     const applyStartedAt = performance.now()
@@ -307,6 +318,7 @@ export function createPopulationWorkerClient(
     } catch {
       pending.delete(result.requestId)
       applyLoaded(() => request.population.rollback())
+      request.end()
       fail()
       return request.resolve(null)
     }
@@ -317,6 +329,7 @@ export function createPopulationWorkerClient(
     graph.runOutsideEdits(() => {
       for (const id of rebase.staleInstances) graph.syncInstance(id)
     })
+    request.end()
     request.resolve(result.populated)
     emitTelemetry({
       event: 'populate',
@@ -337,8 +350,10 @@ export function createPopulationWorkerClient(
   /** Sends a load whose layers come back as a page's do, and applies them as they arrive. */
   function load(
     request: (requestId: string, baseRevision: number) => FigSessionLoadRequest,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    end: () => void = () => undefined
   ): Promise<boolean | null> {
+    if (signal?.aborted || stale) end()
     signal?.throwIfAborted()
     if (stale) return Promise.resolve(null)
     const requestId = randomHex()
@@ -356,6 +371,7 @@ export function createPopulationWorkerClient(
       signal?.addEventListener('abort', abort, { once: true })
       pending.set(requestId, {
         resolve,
+        end,
         abort: () => signal?.removeEventListener('abort', abort),
         revision: baseRevision,
         startedAt: performance.now(),
@@ -366,10 +382,11 @@ export function createPopulationWorkerClient(
     })
   }
   return {
-    populate: (pageId, signal) =>
+    populate: (pageId, signal, onEnd) =>
       load(
         (requestId, baseRevision) => ({ type: 'populate', requestId, baseRevision, pageId }),
-        signal
+        signal,
+        onEnd
       ),
     loadComponents: (componentIds, signal) =>
       load(

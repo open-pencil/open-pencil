@@ -1,5 +1,4 @@
 import { parseDate } from '@internationalized/date'
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { sumBy } from 'es-toolkit'
 import { computed, ref } from 'vue'
 
@@ -7,6 +6,8 @@ import type { MetricsSnapshot } from '@open-pencil/feedback/contract'
 
 import { presetRange } from '@/app/metrics/range'
 import type { MetricsRange } from '@/app/metrics/range'
+
+import preview from '#storybook/preview'
 
 import MetricsDashboard from './MetricsDashboard.vue'
 
@@ -399,15 +400,12 @@ function scope(
   }
 }
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Metrics/Dashboard',
   parameters: { layout: 'fullscreen' }
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-const story = (frame: string, withUsage = true, withActivity = true, withCloud = true): Story => ({
+const story = (frame: string, withUsage = true, withActivity = true, withCloud = true) => ({
   render: () => ({
     components: { MetricsDashboard },
     setup: () => {
@@ -419,16 +417,16 @@ const story = (frame: string, withUsage = true, withActivity = true, withCloud =
   })
 })
 
-export const Overview = story('h-987.5')
+export const Overview = meta.story(story('h-987.5'))
 
 /** PostHog did not answer: retention and usage give way to a notice, the rest stays. */
-export const WithoutUsage = story('h-887.5', false)
+export const WithoutUsage = meta.story(story('h-887.5', false))
 
 /** Before the first nightly sync, issues and pull requests give way to a notice. */
-export const BeforeIssueSync = story('h-850', true, false)
+export const BeforeIssueSync = meta.story(story('h-850', true, false))
 
 /** Before the first snapshot of Cloud's counts, its card gives way to a notice. */
-export const BeforeCloudSnapshot = story('h-987.5', true, true, false)
+export const BeforeCloudSnapshot = meta.story(story('h-987.5', true, true, false))
 
 /** The dashboard in a phone-width window. */
-export const Narrow = story('h-1612.5 w-97.5')
+export const Narrow = meta.story(story('h-1612.5 w-97.5'))

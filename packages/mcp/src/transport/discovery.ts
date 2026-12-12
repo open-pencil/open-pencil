@@ -91,7 +91,7 @@ export async function writeDiscoveryFile(
  * Reads the discovery file. Returns null if:
  * - The file does not exist
  * - The file cannot be parsed
- * - The recorded PID is no longer running (stale file)
+ * - Neither the recorded PID nor a connected Unix socket confirms a live server
  *
  * On success, returns the parsed DiscoveryInfo.
  */
@@ -109,7 +109,11 @@ export async function readDiscoveryFile(
 
   const info = parseDiscoveryInfo(raw)
   if (!info) return null
-  if (!isProcessAlive(info.pid)) return null
+  // A sandbox may share the server's Unix socket without sharing its PID namespace.
+  if (!isProcessAlive(info.pid)) {
+    if (!platformHasUnixSockets() || !info.socketPath) return null
+    if ((await probeSocket(info.socketPath)) !== 'connected') return null
+  }
 
   return info
 }
@@ -165,11 +169,11 @@ async function isSocketLiveViaTcp(socketPath: string, port: number): Promise<boo
  * connection or timeout means the socket is live; only ECONNREFUSED means
  * no process is listening.
  */
-function probeSocketLive(socketPath: string): Promise<boolean> {
+function probeSocket(socketPath: string): Promise<'connected' | 'refused' | 'unknown'> {
   return new Promise((resolve) => {
     let settled = false
     const socket = new Socket()
-    const finish = (result: boolean) => {
+    const finish = (result: 'connected' | 'refused' | 'unknown') => {
       if (settled) return
       settled = true
       clearTimeout(timer)
@@ -178,13 +182,17 @@ function probeSocketLive(socketPath: string): Promise<boolean> {
       resolve(result)
     }
     // A socket that neither connects nor refuses in this long has something behind it.
-    const timer = setTimeout(() => finish(true), SECOND_MS)
-    socket.once('connect', () => finish(true))
+    const timer = setTimeout(() => finish('unknown'), SECOND_MS)
+    socket.once('connect', () => finish('connected'))
     socket.once('error', (err) => {
       const code = (err as NodeJS.ErrnoException).code
-      finish(code !== 'ECONNREFUSED')
+      finish(code === 'ECONNREFUSED' ? 'refused' : 'unknown')
     })
-    socket.connect(socketPath)
+    try {
+      socket.connect(socketPath)
+    } catch {
+      finish('unknown')
+    }
   })
 }
 
@@ -221,7 +229,7 @@ export async function removeStaleSocket(
     throw new Error(`Refusing to remove non-socket path: ${socketPath}`)
   }
 
-  if (await probeSocketLive(socketPath)) return
+  if ((await probeSocket(socketPath)) !== 'refused') return
   if (await isSocketLiveViaTcp(socketPath, port)) return
 
   // No live server claims this socket — remove the stale file.

@@ -759,9 +759,30 @@ fn confirm_mode<R: Runtime>(
         app.state::<Permissions>()
             .settle(app, question_id, Reply::Cancelled);
     }
+    // The editor hears that the agent waits, as it does for a tool question, so the document's
+    // tab can say so; a mode has no title the person would recognise, so none is given.
+    let events = app
+        .state::<HostProcesses>()
+        .lock()
+        .get(&id)
+        .map(|process| process.events.clone());
+    if let Some(events) = &events {
+        let _ = events.send(HostEvent::Permission {
+            id: question_id,
+            title: String::new(),
+            waiting: true,
+        });
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let reply = wait(&app, question_id, reply).await;
+        if let Some(events) = &events {
+            let _ = events.send(HostEvent::Permission {
+                id: question_id,
+                title: String::new(),
+                waiting: false,
+            });
+        }
         let processes = app.state::<HostProcesses>();
         let running = processes.lock();
         let Some(process) = running.get(&id) else {

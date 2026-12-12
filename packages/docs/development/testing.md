@@ -33,7 +33,7 @@ Run `bun --filter @open-pencil/core build` before unit tests. Files under `tests
 - Browser integration tests cover browser CSS, WebGL, fonts and DOM behavior where that runtime matters. They need not launch the whole app if the contract can be exercised independently.
 - E2E tests exercise application workflows, accessibility and representative visual integration.
 - Native tests answer whether the real WebView or shell delivers an interaction. A CPU CanvasKit test is not native desktop acceptance; synthetic composition is not real IME acceptance.
-- Benchmarks belong to performance tooling and opt-in runs, not ordinary correctness E2E. Bounded assertions about redundant work may accompany a real interaction, but exhaustive cache policy belongs with the owning implementation.
+- Benchmarks belong to performance tooling and opt-in runs, not ordinary correctness E2E: browser benchmarks live in `tests/e2e/perf/` and run alone with `bun run test:perf`. Bounded assertions about redundant work may accompany a real interaction, but exhaustive cache policy belongs with the owning implementation.
 
 Test observable behavior and contracts, not source text. A test claiming a UI update must observe the UI, not merely read a Set after calling an editor action.
 

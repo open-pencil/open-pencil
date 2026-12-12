@@ -1,5 +1,6 @@
 import type { Vector } from '../primitives'
 import type { VectorNetwork, VectorRegion, VectorSegment, VectorVertex } from '../types'
+import { forEachChainStep, sideLeavingDirection, walkLoop } from './loop'
 import type { PathSink } from './sink'
 
 export function addSegmentDirected(
@@ -23,6 +24,20 @@ export function addSegmentDirected(
   }
 }
 
+/** Draws a chain of segments from `start` as one subpath, each leaving where the last arrived. */
+function addChainFrom(
+  path: PathSink,
+  start: number,
+  chain: readonly number[],
+  segments: VectorSegment[],
+  vertices: VectorVertex[]
+): void {
+  path.moveTo(vertices[start].x, vertices[start].y)
+  forEachChainStep(start, chain, segments, (index, forward) =>
+    addSegmentDirected(path, segments[index], vertices, forward)
+  )
+}
+
 /**
  * Draws one region loop. It starts at the end of its first segment away from the second, as a
  * loop's stored order runs; a segment that does not continue from the last starts a new subpath,
@@ -34,28 +49,13 @@ export function addLoopToPath(
   segments: VectorSegment[],
   vertices: VectorVertex[]
 ): void {
-  if (loop.length === 0) return
-  const first = segments[loop[0]]
-  const second = loop.length > 1 ? segments[loop[1]] : null
-  const secondMeetsStart = second?.start === first.start || second?.end === first.start
-  const secondMeetsEnd = second?.start === first.end || second?.end === first.end
-  const start = !second || secondMeetsEnd || !secondMeetsStart ? first.start : first.end
-  let current = start
-  let broken = false
-  path.moveTo(vertices[start].x, vertices[start].y)
-  for (const index of loop) {
-    const segment = segments[index]
-    const connected = segment.start === current || segment.end === current
-    const forward = segment.start === current || !connected
-    if (!connected) {
-      broken = true
-      const from = vertices[segment.start]
-      path.moveTo(from.x, from.y)
-    }
-    addSegmentDirected(path, segment, vertices, forward)
-    current = forward ? segment.end : segment.start
+  const { runs, closed } = walkLoop(loop, segments)
+  for (const run of runs) {
+    addChainFrom(path, run.start, run.segments, segments, vertices)
   }
-  if (!broken && current === start) path.close()
+  if (closed) {
+    path.close()
+  }
 }
 
 /** A region's loops, one after another: the outline its fill rule fills. */
@@ -298,16 +298,11 @@ export function leavingDirection(
   index: number,
   vertex: number
 ): Vector {
-  const segment = network.segments[index]
-  const atStart = segment.start === vertex
-  const handle = atStart ? segment.tangentStart : segment.tangentEnd
-  if (handle.x !== 0 || handle.y !== 0) return handle
-  const from = network.vertices[vertex]
-  const to = network.vertices[atStart ? segment.end : segment.start]
-  const farHandle = atStart ? segment.tangentEnd : segment.tangentStart
-  const control = { x: to.x + farHandle.x - from.x, y: to.y + farHandle.y - from.y }
-  if (control.x !== 0 || control.y !== 0) return control
-  return { x: to.x - from.x, y: to.y - from.y }
+  return sideLeavingDirection(
+    network,
+    index,
+    network.segments[index].start === vertex ? 'start' : 'end'
+  )
 }
 
 /**
@@ -343,51 +338,83 @@ export function joinedSegmentPairs(
 }
 
 /**
+ * Continues a run through each vertex exactly two segments meet at, counted as
+ * {@link segmentsByVertex} counts them.
+ */
+function throughPairs(segments: readonly VectorSegment[]): RunContinuation {
+  let vertexCount = 0
+  for (const { start, end } of segments) {
+    vertexCount = Math.max(vertexCount, start + 1, end + 1)
+  }
+  const meetings = new Int32Array(vertexCount)
+  const firstMet = new Int32Array(vertexCount)
+  const secondMet = new Int32Array(vertexCount)
+  const meet = (vertex: number, index: number) => {
+    const count = meetings[vertex]++
+    if (count === 0) {
+      firstMet[vertex] = index
+    } else if (count === 1) {
+      secondMet[vertex] = index
+    }
+  }
+  for (let index = 0; index < segments.length; index++) {
+    const { start, end } = segments[index]
+    meet(start, index)
+    if (end !== start) {
+      meet(end, index)
+    }
+  }
+  return (vertex, from) => {
+    if (meetings[vertex] !== 2) {
+      return undefined
+    }
+    return firstMet[vertex] === from ? secondMet[vertex] : firstMet[vertex]
+  }
+}
+
+/**
  * Segments chained into runs as Figma strokes a network: by default a run passes through every
  * vertex exactly two segments meet at, so its corners take the stroke's join and only its open
  * ends take caps. Runs stop at open ends and at junctions where three or more segments meet, unless
  * `continuation` names a segment to go on with there.
  */
 export function strokeRuns(segments: VectorSegment[], continuation?: RunContinuation): StrokeRun[] {
-  const incident = segmentsByVertex(segments)
-  const used = new Set<number>()
-  const across = (index: number, vertex: number) =>
-    segments[index].start === vertex ? segments[index].end : segments[index].start
-  const throughPairs: RunContinuation = (vertex, from) => {
-    const meeting = incident.get(vertex)
-    if (meeting?.length !== 2) {
-      return undefined
-    }
-    return meeting[0] === from ? meeting[1] : meeting[0]
-  }
-  const continueAt = continuation ?? throughPairs
-  const extend = (vertex: number, from: number, add: (index: number) => void) => {
+  const used = new Uint8Array(segments.length)
+  const continueAt = continuation ?? throughPairs(segments)
+  const extend = (vertex: number, from: number, chain: number[]) => {
     for (;;) {
       const next = continueAt(vertex, from)
-      if (next === undefined || used.has(next)) {
+      if (next === undefined || used[next] === 1) {
         return vertex
       }
-      used.add(next)
-      add(next)
-      vertex = across(next, vertex)
+      used[next] = 1
+      chain.push(next)
+      const segment = segments[next]
+      vertex = segment.start === vertex ? segment.end : segment.start
       from = next
     }
   }
 
   const runs: StrokeRun[] = []
-  for (const [first, segment] of segments.entries()) {
-    if (used.has(first)) continue
-    used.add(first)
+  const back: number[] = []
+  for (let first = 0; first < segments.length; first++) {
+    if (used[first] === 1) {
+      continue
+    }
+    used[first] = 1
+    const segment = segments[first]
     const run = [first]
-    const end = extend(segment.end, first, (index) => run.push(index))
+    const end = extend(segment.end, first, run)
     if (end === segment.start) {
       runs.push({ start: segment.start, segments: run, closed: true })
       continue
     }
-    const start = extend(segment.start, first, (index) => run.unshift(index))
+    back.length = 0
+    const start = extend(segment.start, first, back)
+    const chain = back.length === 0 ? run : back.reverse().concat(run)
     // A loop through a junction stops at it from both sides; it still closes there, whichever
     // of its segments is stored first.
-    runs.push({ start, segments: run, closed: start === end })
+    runs.push({ start, segments: chain, closed: start === end })
   }
   return runs
 }
@@ -399,13 +426,6 @@ export function addStrokeRunToPath(
   segments: VectorSegment[],
   vertices: VectorVertex[]
 ): void {
-  let current = run.start
-  path.moveTo(vertices[current].x, vertices[current].y)
-  for (const index of run.segments) {
-    const segment = segments[index]
-    const forward = segment.start === current
-    addSegmentDirected(path, segment, vertices, forward)
-    current = forward ? segment.end : segment.start
-  }
+  addChainFrom(path, run.start, run.segments, segments, vertices)
   if (run.closed) path.close()
 }

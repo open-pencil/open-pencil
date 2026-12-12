@@ -64,6 +64,14 @@ export function placeTokens<Key>(
   return { placed, duplicates }
 }
 
+/**
+ * Sets a group's own entry. A token name such as `__proto__` is a key like any other: assigned,
+ * it would set the group's prototype, or, read through, reach `Object.prototype`.
+ */
+function setOwn(group: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(group, key, { value, enumerable: true, writable: true, configurable: true })
+}
+
 /** Nests tokens into groups by their placed paths. */
 export function tokenTree(
   tokens: ReadonlyArray<{ path: readonly string[]; token: unknown }>
@@ -72,12 +80,12 @@ export function tokenTree(
   for (const { path, token } of tokens) {
     let group = root
     for (const segment of path.slice(0, -1)) {
-      const next = group[segment]
+      const next = Object.hasOwn(group, segment) ? group[segment] : undefined
       const child: Record<string, unknown> = isPlainObject(next) ? next : {}
-      group[segment] = child
+      setOwn(group, segment, child)
       group = child
     }
-    group[path.at(-1) ?? 'token'] = token
+    setOwn(group, path.at(-1) ?? 'token', token)
   }
   return root
 }

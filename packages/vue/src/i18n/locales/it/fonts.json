@@ -1,7 +1,10 @@
 {
   "selectAffectedLayers": "Seleziona livelli",
   "affectedLayer": "1 livello interessato",
-  "affectedLayerCount": "{count} livelli interessati",
+  "affectedLayerCount": {
+    "one": "{count} livello interessato",
+    "many": "{count} livelli interessati"
+  },
   "localFonts": "Font locali",
   "onlineFonts": "Font online",
   "downloadedCache": "Cache scaricata",
@@ -25,12 +28,22 @@
   "downloadedFontCacheClearFailed": "Impossibile svuotare la cache dei font scaricati.",
   "settingsTitle": "Impostazioni font",
   "issueFound": "Uno stile di font non è disponibile o è stato sostituito",
-  "issuesFound": "{count} stili di font non sono disponibili o sono stati sostituiti",
+  "issuesFound": {
+    "one": "{count} stile di font non è disponibile o è stato sostituito",
+    "many": "{count} stili di font non sono disponibili o sono stati sostituiti"
+  },
   "retry": "Riprova i font",
   "retrying": "Nuovo tentativo…",
   "expandIssues": "Mostra problemi dei font",
   "collapseIssues": "Nascondi problemi dei font",
   "noSubstitute": "nessun sostituto disponibile",
+  "savedIssueFound": "1 stile di carattere mancante appare ancora come salvato",
+  "savedIssuesFound": {
+    "one": "{count} stile di carattere mancante appare ancora come salvato",
+    "many": "{count} stili di carattere mancanti appaiono ancora come salvati"
+  },
+  "drawsAsSaved": "appare come salvato; modificandolo passa a {family}",
+  "drawsAsSavedNoSubstitute": "appare come salvato; modificandolo non c’è sostituto",
   "unsupportedFormatShort": "formato non supportato",
   "unsupportedFormat": "Installato, ma in un formato che OpenPencil non può ancora disegnare",
   "settingsDesktopDescription": "Accedi ai font di sistema, ai provider online, ai pacchetti di fallback e ai download nella cache.",

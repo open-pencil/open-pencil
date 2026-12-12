@@ -50,6 +50,7 @@ import {
   materializeVariableResources,
   type UnsupportedVariableExpressionDiagnostic
 } from './variables'
+import { recordMapWrites } from './writes'
 
 export interface DocumentAssemblyOptions extends InterpretInstanceOptions {
   /** Restrict scene population to these source pages plus required component ownership. */
@@ -306,16 +307,47 @@ function definitionInstances(
   })
 }
 
+/**
+ * The layers a pass creates, recorded as it creates them: telling them apart by the layers the
+ * graph held before would copy every layer id of the document for each page it loads.
+ */
+interface PassLayers {
+  /** Whether the graph held the layer before this pass, as `mergeSavedOrder` reads it. */
+  has(id: string): boolean
+  /** The layers this pass created, in the order it created them. */
+  created(): SceneNode[]
+}
+
 function materializeReaderInto(
   pages: InstanceOccurrence[],
   plan: ComponentConstruction[],
   blobs: Uint8Array[],
   state: AssemblyState,
-  { edited, onProgress, loadedPageIds }: PageLoad
+  load: PageLoad
+): AssemblyState {
+  const writes = recordMapWrites(state.graph.nodes)
+  const layers: PassLayers = {
+    has: (id) => writes.prior.get(id)?.had !== false,
+    created: () => writes.added().flatMap((id) => state.graph.getNode(id) ?? [])
+  }
+  try {
+    return assembleReader(pages, plan, blobs, state, load, layers)
+  } finally {
+    writes.stop()
+  }
+}
+
+function assembleReader(
+  pages: InstanceOccurrence[],
+  plan: ComponentConstruction[],
+  blobs: Uint8Array[],
+  state: AssemblyState,
+  { edited, onProgress, loadedPageIds }: PageLoad,
+  layers: PassLayers
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
-  const existingNodeIds = new Set(graph.nodes.keys())
   const layoutScales = new Map<string, number>()
+  const savedPlacements = new Set<string>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
   const derivedSizes = new Map<string, { width: number; height: number }>()
   const rememberDerivedSizes = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
@@ -324,6 +356,7 @@ function materializeReaderInto(
         savedSizeNodes.add(node.id)
         derivedSizes.set(node.id, { width: node.width, height: node.height })
       }
+      if (occurrence.derivedPlacement) savedPlacements.add(node.id)
       if (occurrence.layoutScale !== undefined) layoutScales.set(node.id, occurrence.layoutScale)
     }
   }
@@ -483,16 +516,14 @@ function materializeReaderInto(
       if (graph.getNode(id)?.parentId === parentId) ordered.push(id)
     }
     const parent = graph.getNode(parentId)
-    if (parent) parent.childIds = mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
+    if (parent) parent.childIds = mergeSavedOrder(graph, parent.childIds, ordered, layers)
   }
   for (const page of pages) populateInstances(page)
   // Before instances sync, so they bind and assign the set properties their variants' copies
   // stand for.
   const componentSources = new Map([...componentIds].map(([source, node]) => [node, source]))
-  foldVariantPropertyCopies(
-    graph,
-    [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id)),
-    (variant) => state.propertyCopies(componentSources.get(variant.id) ?? variant.id)
+  foldVariantPropertyCopies(graph, layers.created(), (variant) =>
+    state.propertyCopies(componentSources.get(variant.id) ?? variant.id)
   )
   for (const instanceId of resync) graph.syncInstance(instanceId)
   if (resync.size > 0) restoreDerivedSizes(graph, derivedSizes)
@@ -505,8 +536,8 @@ function materializeReaderInto(
   for (const record of slides) linkSlideAnimations(graph, record, layerOf)
   // Layers and ranges name their styles by the styles' own IDs, which the records' GUIDs are,
   // so only links to other layers are renamed to the layers this page added.
-  for (const node of graph.getAllNodes()) {
-    if (existingNodeIds.has(node.id) || node.styleRuns.length === 0) continue
+  for (const node of layers.created()) {
+    if (node.styleRuns.length === 0) continue
     node.styleRuns = remapStyleRunReferences(node.styleRuns, {
       variable: (id) => id,
       style: (id) => id,
@@ -514,12 +545,17 @@ function materializeReaderInto(
     })
   }
   // These passes apply to the nodes this page added, not to the whole graph.
-  const materialized = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
+  const materialized = layers.created()
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
-    applyDocumentLayoutBindings(graph, savedSizeNodes, materialized, layoutScales)
+    applyDocumentLayoutBindings(
+      graph,
+      { sizes: savedSizeNodes, placements: savedPlacements },
+      materialized,
+      layoutScales
+    )
     applyDocumentTextStyleBindings(graph, materialized)
     applyDocumentPaintBindings(graph, materialized)
     applyDocumentEffectBindings(graph, materialized)

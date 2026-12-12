@@ -1,0 +1,1 @@
+- A recovered document keeps the sizes its text took once its fonts loaded, rather than the sizes from before, such as a spec's blocks reopening 100 px tall (#2699).

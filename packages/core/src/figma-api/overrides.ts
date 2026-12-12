@@ -133,7 +133,10 @@ function propertyFields(node: SceneNode): Set<string> {
   return new Set(node.componentPropertyReferences.flatMap(({ field }) => PROPERTY_FIELDS[field]))
 }
 
-/** Figma sorts the names as spelled right, so its misspelled top weight sorts as `strokeTop…`. */
+/**
+ * Figma sorts the names as English does, ignoring case, and as spelled right, so its misspelled
+ * top weight sorts as `strokeTop…`.
+ */
 const sortKey = (name: string) => (name === 'stokeTopWeight' ? 'strokeTopWeight' : name)
 
 function figmaFields(fields: Iterable<string>, skipped: Set<string>): string[] {
@@ -142,7 +145,7 @@ function figmaFields(fields: Iterable<string>, skipped: Set<string>): string[] {
     if (skipped.has(field)) continue
     for (const name of FIGMA_OVERRIDE_FIELDS[field] ?? []) names.add(name)
   }
-  return [...names].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+  return [...names].sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'en'))
 }
 
 /**
