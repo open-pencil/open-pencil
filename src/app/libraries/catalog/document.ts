@@ -119,11 +119,29 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     }
   }
 
+  /** Where the newest version read at `location` is kept: a library file's by the file itself. */
+  #keptAt(location: LibraryLocation | undefined): LibraryLocation | undefined {
+    return location?.kind === 'file' ? libraryFileIdentity(this.#editor, location) : location
+  }
+
+  /**
+   * Keeps `revision`, read at `location` outside this catalog, as a picked library file is, as the
+   * newest read there, so the document finds it on this computer while the place can't be read.
+   */
+  async keepLatest(revision: ComponentLibraryRevision, location: LibraryLocation): Promise<void> {
+    await this.#keep(revision, this.#keptAt(location))
+  }
+
+  /** Keeping a version is only for later; one read stands even when it can't be kept. */
+  async #keep(revision: ComponentLibraryRevision, latestAt: LibraryLocation | null | undefined) {
+    await this.#cache.cacheRevision(revision, latestAt ?? null).catch((error: unknown) => {
+      console.warn('[Libraries] Could not keep a library version read', error)
+    })
+  }
+
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
     const location = this.locationOf(libraryId)
-    // A library file's newest version is kept by the file itself, not by how the document names it.
-    const keptAt =
-      location?.kind === 'file' ? libraryFileIdentity(this.#editor, location) : location
+    const keptAt = this.#keptAt(location)
     const catalog = location && this.#places.catalogFor(this.#editor, location, libraryId)
     if (catalog) {
       let revision: ComponentLibraryRevision | undefined
@@ -134,12 +152,7 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
         console.warn('[Libraries] Library version unavailable, reading a kept one', error)
       }
       if (revision) {
-        // Keeping it is only for later; a version read stands even when it can't be kept.
-        await this.#cache
-          .cacheRevision(revision, revisionId === undefined ? keptAt : null)
-          .catch((error: unknown) => {
-            console.warn('[Libraries] Could not keep a library version read', error)
-          })
+        await this.#keep(revision, revisionId === undefined ? keptAt : null)
         return revision
       }
     }

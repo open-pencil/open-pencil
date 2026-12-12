@@ -499,6 +499,11 @@ export class LibraryService implements ComponentCatalog {
     location: LibraryLocation | undefined
   ): Promise<void> {
     this.#revisions.keep(revision)
+    // Kept on this computer too, as a version read through the document's catalog is.
+    const catalog = this.catalogOf(editor)
+    if (location && catalog instanceof DocumentLibraryCatalog) {
+      await catalog.keepLatest(revision, location)
+    }
     editor.updateEnabledLibraries(() => bindLibraryRevision(editor.graph, revision, location))
     await this.refresh(editor)
   }

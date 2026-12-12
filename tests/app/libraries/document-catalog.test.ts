@@ -161,7 +161,8 @@ test('turns on the library file the person picked, though another file publishes
   })
   const knownFile = { kind: 'file', path: 'A.fig' } as const
   const pickedFile = { kind: 'file', path: 'B.fig' } as const
-  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const cache = isolatedLibraryCache()
+  const service = new LibraryService(undefined, cache)
   // This computer knows A.fig, which publishes the same library.
   const summary = expectDefined((await known.listLibraries())[0])
   vi.spyOn(service.places, 'discover').mockResolvedValue([{ summary, location: knownFile }])
@@ -174,6 +175,19 @@ test('turns on the library file the person picked, though another file publishes
 
   expect(editor.graph.enabledLibraries.get('kit')?.location).toEqual(pickedFile)
   expect(service.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['picked'])
+  vi.restoreAllMocks()
+
+  // Reopened later on this computer, with the picked file not where the document says.
+  const reopened = new LibraryService(undefined, cache)
+  const gone = () => Promise.reject(new Error('The library file is not where the document says'))
+  vi.spyOn(reopened.places, 'discover').mockResolvedValue([])
+  vi.spyOn(reopened.places, 'catalogFor').mockReturnValue({
+    listLibraries: gone,
+    getRevision: gone,
+    publishRevision: gone
+  })
+  await reopened.refresh(editor)
+  expect(reopened.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['picked'])
   editor.dispose()
   vi.restoreAllMocks()
 })
