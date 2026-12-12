@@ -2,10 +2,12 @@ import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import {
   createButtonSet,
+  createSlottedCard,
   enabledLibraryStates,
   layerExists,
   placeInstance,
-  selectedInstance
+  selectedInstance,
+  slotComponentNames
 } from '#tests/helpers/libraries/browser'
 
 test('explore component starts from the instance and inserts what was tried', async ({ page }) => {
@@ -44,6 +46,26 @@ test('explore component starts from the instance and inserts what was tried', as
   await expect(browser.getByTestId('library-browser-component')).toHaveCount(1)
   // Opened on no particular component, it shows the first one.
   await expect(browser.getByTestId('library-browser-name')).toHaveText('Button')
+  canvas.assertNoErrors()
+})
+
+test('explore brings the slot content of an instance along and inserts it', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const ids = await createSlottedCard(page)
+  await canvas.waitForRender()
+
+  await page.getByTestId('component-properties-explore').click()
+  const browser = page.getByTestId('library-browser')
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Card')
+  await expect(browser.getByTestId('library-browser-properties')).toContainText('Body')
+  await browser.getByTestId('library-browser-insert').click()
+  await expect(browser).toBeHidden()
+
+  const inserted = await selectedInstance(page)
+  expect(inserted?.componentId).toBe(ids.cardId)
+  expect(await slotComponentNames(page, inserted?.id ?? '')).toEqual(['Star'])
   canvas.assertNoErrors()
 })
 

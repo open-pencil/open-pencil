@@ -63,9 +63,9 @@ const hasProperties = computed(() => {
   if (!current) return false
   // A variant switch can bring other properties; the private editor's version marks it.
   void current.editor.state.sceneVersion
-  return current.editor
-    .getInstanceComponentPropertyDefinitions(current.preview.instanceId)
-    .some((definition) => definition.type !== 'SLOT')
+  return (
+    current.editor.getInstanceComponentPropertyDefinitions(current.preview.instanceId).length > 0
+  )
 })
 const emptyLabel = computed(() => {
   if (loading.value) return messages.value.loadingLibrary

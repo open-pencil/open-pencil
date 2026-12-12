@@ -12,6 +12,7 @@ import {
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToCSS } from '@open-pencil/scene-graph/color'
 import { defaultVariant } from '@open-pencil/scene-graph/components'
+import { instanceSlotFrames, ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useLocale } from '@open-pencil/vue/i18n'
 
@@ -57,6 +58,43 @@ export interface LibraryPlayground {
   root: SceneNode
   /** Where the component comes from, kept with it so an insert finishes against that source. */
   source: BrowsedSource
+}
+
+/**
+ * The components of the instances in each slot `instance` fills itself, by slot property; other
+ * layers in a slot have no component to bring along.
+ */
+function slotContent(graph: SceneGraph, instance: SceneNode): Map<string, string[]> {
+  const content = new Map<string, string[]>()
+  for (const frame of instanceSlotFrames(graph, instance)) {
+    const propertyId = slotPropertyId(frame)
+    if (!propertyId || !ownsSlotContent(graph, frame, propertyId)) continue
+    content.set(
+      propertyId,
+      graph
+        .getChildren(frame.id)
+        .flatMap((child) =>
+          child.type === 'INSTANCE' && child.componentId ? [child.componentId] : []
+        )
+    )
+  }
+  return content
+}
+
+/** Fills the slots of `instanceId` with instances of the components `content` lists for each. */
+function fillSlots(
+  target: Pick<Editor, 'graph' | 'clearSlot' | 'addInstanceToSlot'>,
+  instanceId: string,
+  content: ReadonlyMap<string, readonly string[]>
+) {
+  const instance = target.graph.getNode(instanceId)
+  if (!instance) return
+  for (const frame of instanceSlotFrames(target.graph, instance)) {
+    const componentIds = content.get(slotPropertyId(frame) ?? '')
+    if (!componentIds) continue
+    target.clearSlot(frame.id)
+    for (const componentId of componentIds) target.addInstanceToSlot(frame.id, componentId)
+  }
 }
 
 export function useLibraryBrowser(editor: EditorStore, service: LibraryService) {
@@ -161,7 +199,12 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
   }
 
   /** The instance's values, so the playground starts as the instance it was opened from. */
-  function applyInstanceValues(next: LibraryPlayground, instanceId: string) {
+  function applyInstanceValues(
+    next: LibraryPlayground,
+    instanceId: string,
+    slots: ReadonlyMap<string, readonly string[]>
+  ) {
+    fillSlots(next.editor, next.preview.instanceId, slots)
     for (const definition of editor.getInstanceComponentPropertyDefinitions(instanceId)) {
       if (definition.type === 'SLOT') continue
       const value = editor.getInstanceComponentPropertyValue(instanceId, definition)
@@ -181,11 +224,18 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     if (!component) return
     // The explored instance's swap choices come along, so it starts as it is even when one is
     // neither the component's own nor a preferred one.
+    const opened = fromInstance ? editor.graph.getNode(fromInstance) : undefined
+    const slots = opened ? slotContent(editor.graph, opened) : new Map<string, string[]>()
     const include = fromInstance
-      ? editor
-          .getInstanceComponentPropertyDefinitions(fromInstance)
-          .filter((definition) => definition.type === 'INSTANCE_SWAP')
-          .map((definition) => editor.getInstanceComponentPropertyValue(fromInstance, definition))
+      ? [
+          ...editor
+            .getInstanceComponentPropertyDefinitions(fromInstance)
+            .filter((definition) => definition.type === 'INSTANCE_SWAP')
+            .map((definition) =>
+              editor.getInstanceComponentPropertyValue(fromInstance, definition)
+            ),
+          ...[...slots.values()].flat()
+        ]
       : []
     try {
       const preview = createComponentPreview(graph, component.id, include)
@@ -196,7 +246,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
         skipInitialGraphSetup: true
       })
       const next = { key: ++playgroundKey, editor: privateEditor, preview, root, source: origin }
-      if (fromInstance) applyInstanceValues(next, fromInstance)
+      if (fromInstance) applyInstanceValues(next, fromInstance, slots)
       playground.value = next
     } catch (cause) {
       toast.error(operationFailed(cause))
@@ -372,6 +422,22 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     return node?.type === 'COMPONENT' ? libraryCopy(current.source, node) : Promise.resolve(null)
   }
 
+  /** The playground's slot content, with each component as the document holds it. */
+  async function documentSlots(current: LibraryPlayground) {
+    const instance = current.preview.graph.getNode(current.preview.instanceId)
+    const content = instance ? slotContent(current.preview.graph, instance) : new Map()
+    const slots = new Map<string, string[]>()
+    for (const [propertyId, componentIds] of content) {
+      const mapped: string[] = []
+      for (const componentId of componentIds) {
+        const copy = await documentSwap(current, componentId)
+        if (copy) mapped.push(copy)
+      }
+      slots.set(propertyId, mapped)
+    }
+    return slots
+  }
+
   async function insert() {
     const current = playground.value
     if (!current || inserting.value) return
@@ -381,6 +447,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
       const componentId = await documentComponent(current)
       if (!componentId) return
       const values = await changedValues(current, (id) => documentSwap(current, id))
+      const slots = await documentSlots(current)
       // An insert that finishes after the browser closed or opened anew places nothing.
       if (libraryBrowserRequest.value !== request) return
       const { parentId, x, y } = instancePlacement(editor, componentId)
@@ -388,6 +455,9 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
         const id = editor.createInstanceFromComponent(componentId, x, y, parentId)
         if (!id) return
         for (const value of values) editor.setInstanceComponentProperty(id, value.id, value.value)
+        fillSlots(editor, id, slots)
+        // Adding to a slot selects what it added; the inserted instance is what stays selected.
+        editor.select([id])
       })
       editor.requestRender()
       closeLibraryBrowser()

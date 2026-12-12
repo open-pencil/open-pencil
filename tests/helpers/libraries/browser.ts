@@ -106,3 +106,57 @@ export function layerExists(page: Page, id: string) {
     return !!store.graph.getNode(nodeId)
   }, id)
 }
+
+/**
+ * A Card component with a Body slot that prefers a Star component, and an instance of Card whose
+ * Body holds a Star, selected.
+ */
+export function createSlottedCard(page: Page) {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const pageId = store.state.currentPageId
+    const star = store.graph.createNode('COMPONENT', pageId, {
+      name: 'Star',
+      componentKey: 'star',
+      width: 24,
+      height: 24
+    })
+    const card = store.graph.createNode('COMPONENT', pageId, {
+      name: 'Card',
+      y: 80,
+      width: 200,
+      height: 120,
+      componentPropertyDefinitions: [
+        { id: 'card:body', name: 'Body', type: 'SLOT', defaultValue: '', preferredValues: ['star'] }
+      ]
+    })
+    store.graph.createNode('FRAME', card.id, {
+      name: 'Body',
+      width: 180,
+      height: 80,
+      componentPropertyReferences: [{ propertyId: 'card:body', field: 'SLOT_CONTENT' }]
+    })
+    const instance = store.graph.createInstance(card.id, pageId, { x: 300, y: 80 })
+    if (!instance) throw new Error('Instance not created')
+    const [body] = store.graph.getChildren(instance.id)
+    store.addInstanceToSlot(body.id, star.id)
+    store.select([instance.id])
+    store.requestRender()
+    return { cardId: card.id, starId: star.id, instanceId: instance.id }
+  })
+}
+
+/** The names of the components whose instances fill an instance's slots, in order. */
+export function slotComponentNames(page: Page, instanceId: string) {
+  return page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return store.graph.getChildren(id).flatMap((frame) =>
+      store.graph.getChildren(frame.id).flatMap((child) => {
+        const component = child.componentId ? store.graph.getNode(child.componentId) : undefined
+        return component ? [component.name] : []
+      })
+    )
+  }, instanceId)
+}
