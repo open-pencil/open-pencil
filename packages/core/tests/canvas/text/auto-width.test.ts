@@ -256,6 +256,19 @@ describe('text that sizes its own width', () => {
     expect(lines(stored)).toBe(1)
   })
 
+  test('keeps spaced paragraphs to one line under ending truncation without a line cap', () => {
+    const spaced = autoWidthText({
+      text: 'A\nB',
+      paragraphSpacing: 10,
+      width: 20,
+      height: 18,
+      textTruncation: 'ENDING',
+      maxLines: null
+    })
+
+    expect(lines(spaced)).toBe(1)
+  })
+
   test('keeps the size it has while its fonts are not prepared', () => {
     const shown = resized(autoWidthText({ ...FIGMA_TEXT }))
     const pending = withTextMeasurer(

@@ -437,13 +437,13 @@ export function buildParagraph(
   color?: Float32Array,
   options: ParagraphBuildOptions = {}
 ): TextLayout {
-  // Only a fixed-size box truncates by its height; text that sizes itself stays one line under
-  // ending truncation without a line cap, as Figma draws it.
-  const heightTruncation =
-    node.textAutoResize === 'NONE' &&
-    node.textTruncation === 'ENDING' &&
-    node.height > 0 &&
-    (node.maxLines == null || node.maxLines <= 0)
+  const uncapped = node.textTruncation === 'ENDING' && (node.maxLines == null || node.maxLines <= 0)
+  // Text that sizes itself stays one line under ending truncation without a line cap, as Figma
+  // draws it, in every paragraph; only a fixed-size box truncates by its height.
+  if (uncapped && node.textAutoResize !== 'NONE') {
+    return buildParagraph(r, { ...node, maxLines: 1 }, color, options)
+  }
+  const heightTruncation = uncapped && node.height > 0
   // Skia ends a paragraph with an ellipsis and no line limit at its first line, so the lines
   // that fit the height are counted on the text without its ellipsis.
   const layout = createTextLayout(
