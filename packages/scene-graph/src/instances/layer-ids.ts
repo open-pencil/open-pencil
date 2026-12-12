@@ -1,3 +1,4 @@
+import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 
 /**
@@ -51,12 +52,22 @@ export function pathStartsWith(path: readonly string[], prefix: readonly string[
 
 /**
  * The path segments that address `source`, a layer of a component, from an instance of that
- * component: its own id when it is the component's own layer, or the nested instance it was
- * copied into followed by its path there.
+ * component, as Figma addresses it: the instances it sits inside, outermost first, then its own
+ * id. A copy names its outermost instance in its id; a layer of an instance's own, such as slot
+ * content it holds, names none, and the instance holding it is found in the graph.
  */
-export function layerSegments(source: Pick<SceneNode, 'id'>): string[] {
+export function layerSegments(graph: SceneGraph, source: Pick<SceneNode, 'id'>): string[] {
   const address = parseInstanceLayerId(source.id)
-  return address ? [address.owner, ...address.path] : [source.id]
+  if (address) {
+    const owner = graph.getNode(address.owner)
+    return [...(owner ? layerSegments(graph, owner) : [address.owner]), ...address.path]
+  }
+  // Only an instance inside the same component can hold the layer.
+  const parentId = graph.getNode(source.id)?.parentId
+  const holder = parentId
+    ? graph.closest(parentId, (node) => node.type === 'INSTANCE' || node.type === 'COMPONENT')
+    : undefined
+  return holder?.type === 'INSTANCE' ? [...layerSegments(graph, holder), source.id] : [source.id]
 }
 
 /**
@@ -76,6 +87,10 @@ export function instanceScope(instance: Pick<SceneNode, 'id'>): InstanceScope {
 }
 
 /** The id of the copy of component layer `source` that an instance with `scope` shows. */
-export function copyLayerId(scope: InstanceScope, source: Pick<SceneNode, 'id'>): string {
-  return instanceLayerId(scope.owner, [...scope.prefix, ...layerSegments(source)])
+export function copyLayerId(
+  graph: SceneGraph,
+  scope: InstanceScope,
+  source: Pick<SceneNode, 'id'>
+): string {
+  return instanceLayerId(scope.owner, [...scope.prefix, ...layerSegments(graph, source)])
 }

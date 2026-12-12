@@ -20,7 +20,7 @@ export function walkInstanceSources(
   const scope = instanceScope(instance)
   const walk = (sourceParent: SceneNode): void => {
     for (const source of graph.getChildren(sourceParent.id)) {
-      const target = graph.getNode(copyLayerId(scope, source))
+      const target = graph.getNode(copyLayerId(graph, scope, source))
       if (target && visit(source, target) && !ownsSlotContent(graph, target)) walk(source)
     }
   }

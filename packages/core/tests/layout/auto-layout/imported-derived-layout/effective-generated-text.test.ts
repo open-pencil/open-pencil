@@ -27,7 +27,7 @@ function copyOf(
   props: Partial<SceneNode>
 ): SceneNode {
   return graph.createNodeWithId(
-    instanceLayerId(parentId, layerSegments(source)),
+    instanceLayerId(parentId, layerSegments(graph, source)),
     'TEXT',
     parentId,
     props

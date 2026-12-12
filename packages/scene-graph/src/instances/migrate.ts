@@ -76,7 +76,7 @@ function pairCopies(
     const source = sources.find(
       (candidate) =>
         !pairedSources.has(candidate) &&
-        (copyLayerId(scope, { id: current(migration, candidate.id) }) === target.id ||
+        (copyLayerId(migration.graph, scope, { id: current(migration, candidate.id) }) === target.id ||
           current(migration, legacySource(migration, target) ?? '') === candidate.id)
     )
     if (source) pair(source, target)
@@ -139,7 +139,7 @@ function migrateCopies(
   for (const [source, target] of pairCopies(migration, sources, targets, scope)) {
     migration.copies.add(target.id)
     // Sources renamed earlier in this migration are named here by their new ids.
-    const id = copyLayerId(scope, { id: current(migration, source.id) })
+    const id = copyLayerId(migration.graph, scope, { id: current(migration, source.id) })
     if (id !== target.id) migration.renames.set(target.id, id)
     if (target.type !== 'INSTANCE') {
       target.componentId = null

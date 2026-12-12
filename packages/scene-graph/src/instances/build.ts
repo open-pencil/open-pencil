@@ -76,7 +76,7 @@ export function createCopy(
   targetParent: SceneNode,
   mode: NodeCloneMode = 'deep'
 ): SceneNode {
-  const id = copyLayerId(context.scope, source)
+  const id = copyLayerId(graph, context.scope, source)
   const existing = graph.getNode(id)
   if (existing) return existing
   const componentScale =

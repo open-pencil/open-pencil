@@ -1,5 +1,15 @@
+import { omit } from 'es-toolkit/object'
+
 import type { SceneGraph } from '../graph'
+import {
+  deleteLayerOverride,
+  isSwappedAt,
+  overrideTarget,
+  setLayerOverride
+} from '../instances/addressing'
+import { isInstanceLayerId } from '../instances/layer-ids'
 import { instanceMainComponent } from '../instances/main-component'
+import { assignmentOverrideField, hasInstanceOverride } from '../instances/overrides'
 import type { SceneNode } from '../types'
 
 /** The slot property a frame holds the content of, if it is a slot. */
@@ -10,7 +20,10 @@ export function slotPropertyId(node: SceneNode): string | undefined {
 
 /**
  * Whether this slot frame's children belong to its instance rather than its component: the
- * nearest enclosing instance assigns the slot. Such content is never synced from the component.
+ * nearest enclosing instance assigned the slot itself, as Figma has it. A copy of a nested
+ * instance carries what its component's layer assigned, which keeps following the component;
+ * only an assignment its owner overrides is the copy's own. Such content is never synced from
+ * the component.
  */
 export function ownsSlotContent(
   graph: SceneGraph,
@@ -18,8 +31,17 @@ export function ownsSlotContent(
   propertyId = slotPropertyId(node)
 ): boolean {
   if (!propertyId || !node.parentId) return false
-  const owner = graph.closest(node.parentId, (ancestor) => ancestor.type === 'INSTANCE')
-  return !!owner && Object.hasOwn(owner.componentPropertyAssignments, propertyId)
+  const holder = graph.closest(node.parentId, (ancestor) => ancestor.type === 'INSTANCE')
+  if (!holder || !Object.hasOwn(holder.componentPropertyAssignments, propertyId)) return false
+  const target = overrideTarget(graph, holder)
+  if (!target || target.path.length === 0) return true
+  // A swapped copy shows a component of its own, whose slots its assignments fill.
+  if (isSwappedAt(target.owner, target.path)) return true
+  return hasInstanceOverride(
+    target.owner.instanceOverrides,
+    target.path,
+    assignmentOverrideField(propertyId)
+  )
 }
 
 /**
@@ -117,7 +139,8 @@ export function detachOwnedSlotContent(graph: SceneGraph, instance: SceneNode): 
     for (const nested of nestedInstances(graph, owner)) visit(nested, [...path, nested.name])
     for (const frame of instanceSlotFrames(graph, owner)) {
       const propertyId = slotPropertyId(frame)
-      if (!propertyId || !Object.hasOwn(owner.componentPropertyAssignments, propertyId)) continue
+      // Content the component assigned is its copies, which the rebuild keeps by their ids.
+      if (!propertyId || !ownsSlotContent(graph, frame, propertyId)) continue
       if (owner.id === instance.id) parked.propertyIds.push(propertyId)
       const name = slotName(graph, owner, propertyId)
       const key = [...path, name].join('\u0000')
@@ -126,6 +149,8 @@ export function detachOwnedSlotContent(graph: SceneGraph, instance: SceneNode): 
       const content = [...frame.childIds]
       for (const id of content) graph.insertChildAt(id, instance.id, instance.childIds.length)
       parked.slots.push({ path, name, content, ownerId: owner.id, propertyId })
+      // A nested copy may be renamed after the layer it copies next; restoring assigns it again.
+      if (owner.id !== instance.id) unassignSlotContent(graph, owner, propertyId)
     }
   }
   visit(instance, [])
@@ -166,8 +191,28 @@ export function restoreOwnedSlotContent(
     }
     for (const id of Array.from(frame.childIds)) graph.deleteNode(id)
     for (const [index, id] of slot.content.entries()) graph.insertChildAt(id, frame.id, index)
-    graph.updateNode(owner.id, {
-      componentPropertyAssignments: { ...owner.componentPropertyAssignments, [propertyId]: '' }
-    })
+    assignOwnSlotContent(graph, owner, propertyId)
   }
+}
+
+/** Stops `holder` assigning the slot `propertyId`, its owner's record of that included. */
+function unassignSlotContent(graph: SceneGraph, holder: SceneNode, propertyId: string) {
+  graph.updateNode(holder.id, {
+    componentPropertyAssignments: omit(holder.componentPropertyAssignments, [propertyId])
+  })
+  const owner = deleteLayerOverride(graph, holder, assignmentOverrideField(propertyId))
+  if (owner) graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+}
+
+/**
+ * Makes the slot `propertyId` of `holder` hold content of its own: the instance assigns it, and
+ * for a copy its owner records that assignment, which is what makes it the copy's own.
+ */
+export function assignOwnSlotContent(graph: SceneGraph, holder: SceneNode, propertyId: string) {
+  graph.updateNode(holder.id, {
+    componentPropertyAssignments: { ...holder.componentPropertyAssignments, [propertyId]: '' }
+  })
+  if (!isInstanceLayerId(holder.id)) return
+  const owner = setLayerOverride(graph, holder, assignmentOverrideField(propertyId), '')
+  if (owner) graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }

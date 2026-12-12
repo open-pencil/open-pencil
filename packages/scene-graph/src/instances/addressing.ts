@@ -1,6 +1,8 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { instanceLayerId, parseInstanceLayerId } from './layer-ids'
+import { instanceLayerId, layerSegments, parseInstanceLayerId } from './layer-ids'
 import {
   deleteInstanceOverride,
   getInstanceOverride,
@@ -114,20 +116,20 @@ export function isSwappedCopy(graph: SceneGraph, instance: SceneNode): boolean {
   return target !== undefined && target.path.length > 0 && isSwappedAt(target.owner, target.path)
 }
 
+/** Where the layers of the component `path` reaches start: after its last swapped instance. */
+function sourcePathStart(owner: SceneNode, path: OverridePath): number {
+  for (let length = path.length - 1; length >= 1; length--)
+    if (isSwappedAt(owner, path.slice(0, length))) return length
+  return 0
+}
+
 /**
  * The id of the component layer `path` copies inside `owner`. Without swaps that is the layer
  * of the owner's component at `path`: its own layer, or the copy inside one of its nested
  * instances. Below a swapped nested instance it is a layer of the component swapped in.
  */
 export function sourceLayerId(owner: SceneNode, path: OverridePath): string {
-  let start = 0
-  for (let length = path.length - 1; length >= 1; length--) {
-    if (isSwappedAt(owner, path.slice(0, length))) {
-      start = length
-      break
-    }
-  }
-  const [first, ...rest] = path.slice(start)
+  const [first, ...rest] = path.slice(sourcePathStart(owner, path))
   return rest.length === 0 ? first : instanceLayerId(first, rest)
 }
 
@@ -135,7 +137,17 @@ export function sourceLayerId(owner: SceneNode, path: OverridePath): string {
 export function instanceLayerSource(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   const target = overrideTarget(graph, node)
   if (!target || target.path.length === 0) return undefined
-  return graph.getNode(sourceLayerId(target.owner, target.path))
+  const source = graph.getNode(sourceLayerId(target.owner, target.path))
+  if (source) return source
+  // A layer of an instance's own inside the component, such as slot content its component gave
+  // it, is not a copy: its path crosses the instances holding it before naming it.
+  const tail = target.path.slice(sourcePathStart(target.owner, target.path))
+  for (let held = 1; held < tail.length; held++) {
+    const [first, ...rest] = tail.slice(held)
+    const candidate = graph.getNode(rest.length === 0 ? first : instanceLayerId(first, rest))
+    if (candidate && isEqual(layerSegments(graph, candidate), tail)) return candidate
+  }
+  return undefined
 }
 
 /**

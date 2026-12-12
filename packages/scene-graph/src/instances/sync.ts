@@ -155,7 +155,7 @@ function placeCopy(
   instParent: SceneNode,
   compChild: SceneNode
 ): { copy: SceneNode; created: boolean } | undefined {
-  const id = copyLayerId(context.scope, compChild)
+  const id = copyLayerId(graph, context.scope, compChild)
   const existing = graph.getNode(id)
   if (existing) {
     if (existing.parentId === instParent.id) return { copy: existing, created: false }
