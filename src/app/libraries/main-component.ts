@@ -1,5 +1,8 @@
+import { watch } from 'vue'
+
 import type { LibraryLocation, SceneNode } from '@open-pencil/scene-graph'
 
+import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
@@ -7,7 +10,6 @@ import { libraryFilePath } from '@/app/libraries/places/files'
 import { keptLibraryFile } from '@/app/libraries/places/handles'
 import { openFileFromPath } from '@/app/shell/menu/files'
 import { openFileInNewTab } from '@/app/tabs/open/file'
-import { onTabDocumentShown } from '@/app/tabs/open/show'
 import { openStorageDocumentInNewTab } from '@/app/tabs/open/storage'
 import { isTauri } from '@/app/tauri/env'
 
@@ -91,14 +93,20 @@ export async function openLibraryMainComponent(
 
 const watched = new WeakSet<EditorStore>()
 
-/** Has every document's Go to main component open a library's own file; returns what stops it. */
+/**
+ * Has every document's Go to main component open a library's own file: each document is watched
+ * once it is first shown, whether opened from a file or created empty. Returns what stops it.
+ */
 export function watchLibraryMainComponents(): () => void {
-  const { off } = onTabDocumentShown((editor) => {
-    if (watched.has(editor)) return
-    watched.add(editor)
-    editor.onEditorEvent('component:library-main-requested', (componentId) => {
-      void openLibraryMainComponent(editor, componentId)
-    })
-  })
-  return off
+  return watch(
+    useActiveEditorStoreRef(),
+    (editor) => {
+      if (!editor || watched.has(editor)) return
+      watched.add(editor)
+      editor.onEditorEvent('component:library-main-requested', (componentId) => {
+        void openLibraryMainComponent(editor, componentId)
+      })
+    },
+    { immediate: true }
+  )
 }

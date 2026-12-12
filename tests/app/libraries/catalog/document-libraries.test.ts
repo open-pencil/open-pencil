@@ -12,7 +12,10 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session/create'
 import { DocumentLibraryCatalog } from '@/app/libraries/catalog/document'
-import { LibraryAccessError } from '@/app/libraries/catalog/library-document'
+import {
+  LibraryAccessError,
+  LibraryFileMissingError
+} from '@/app/libraries/catalog/library-document'
 import { LibraryPlaces } from '@/app/libraries/places'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
@@ -119,6 +122,38 @@ describe('a document’s libraries', () => {
     ])
     // Each is still listed as the document remembers it.
     expect(listed.map((library) => library.name)).toEqual(['Kit', 'Brand'])
+    editor.dispose()
+  })
+
+  test('find a library file missing though this computer remembers it there', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    const revision = await workspace.publishRevision({
+      libraryId: 'kit',
+      name: 'Kit',
+      graph: kit()
+    })
+    const editor = createEditorStore()
+    const location = { kind: 'file', path: '../design-system/kit.fig' } as const
+    bindLibraryRevision(editor.graph, revision, location)
+    // The remembered file is listed where the document says, but it has moved since.
+    const summary = (await workspace.listLibraries())[0]
+    class RememberedFile extends LibraryPlaces {
+      override discover() {
+        return Promise.resolve([{ summary, location }])
+      }
+      override catalogFor(): LibraryCatalog {
+        return {
+          listLibraries: () => Promise.reject(new LibraryFileMissingError()),
+          getRevision: () => Promise.reject(new LibraryFileMissingError()),
+          publishRevision: (input) => workspace.publishRevision(input)
+        }
+      }
+    }
+    const places = new RememberedFile()
+    const catalog = new DocumentLibraryCatalog(editor, places, isolatedLibraryCache())
+
+    await catalog.listLibraries()
+    expect([...catalog.unreachable]).toEqual([['kit', 'missing']])
     editor.dispose()
   })
 })
