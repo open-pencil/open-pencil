@@ -186,18 +186,7 @@ export class TiledSceneController {
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
-    const { r, g, b, a } = renderer.pageColor
-    const pageColor = `${r},${g},${b},${a}`
-    if (
-      renderer.pageDotGrid !== this.dotGrid ||
-      renderer.layoutGrids !== this.layoutGrids ||
-      pageColor !== this.pageColor
-    ) {
-      this.redrawFromScratch()
-      this.dotGrid = renderer.pageDotGrid
-      this.layoutGrids = renderer.layoutGrids
-      this.pageColor = pageColor
-    }
+    this.repaintForPageLook(renderer)
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
     const viewport = {
       minX: -renderer.panX / renderer.zoom,
@@ -359,6 +348,23 @@ export class TiledSceneController {
     this.costs.clear()
     this.pictureCache.clear()
     this.tileCache.clear()
+  }
+
+  /** Redraws every tile when what they were painted with, besides the document, changed. */
+  private repaintForPageLook(renderer: SkiaRenderer): void {
+    const { r, g, b, a } = renderer.pageColor
+    const pageColor = `${r},${g},${b},${a}`
+    if (
+      renderer.pageDotGrid === this.dotGrid &&
+      renderer.layoutGrids === this.layoutGrids &&
+      pageColor === this.pageColor
+    ) {
+      return
+    }
+    this.redrawFromScratch()
+    this.dotGrid = renderer.pageDotGrid
+    this.layoutGrids = renderer.layoutGrids
+    this.pageColor = pageColor
   }
 
   private redrawFromScratch(): void {
