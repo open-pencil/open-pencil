@@ -316,7 +316,13 @@ export function connectMockBrowser(
         // Wait for the server to confirm browser registration before resolving.
         // Without this, follow-up test traffic can start before the server marks
         // the browser as connected, causing race conditions.
-        void waitForBrowserRegistration(port).then(
+        // The server closes the socket when it refuses the token, so registration can no longer
+        // happen and the wait stops.
+        const registration = new AbortController()
+        ws.once('close', () => {
+          registration.abort(new Error('The server closed the app socket before it registered'))
+        })
+        void waitForBrowserRegistration(port, registration.signal).then(
           () => {
             resolve({ ws, graph, requests, results, close: () => ws.close() })
             return undefined
@@ -351,14 +357,25 @@ export async function readHealthState(port: number): Promise<HealthState> {
 
 /**
  * Waits until `/health` reports `state`. Each poll is a request the server answers, so this waits
- * on the server rather than on a clock and works under fake timers; the test's timeout bounds it.
+ * on the server rather than on a clock and works under fake timers. It gives up when the server
+ * stops answering before reaching `state`, or when `signal` aborts, so no failed wait keeps
+ * polling after its test.
  */
-export async function waitForHealthState(port: number, state: HealthState): Promise<void> {
+export async function waitForHealthState(
+  port: number,
+  state: HealthState,
+  signal?: AbortSignal
+): Promise<void> {
   for (;;) {
-    if ((await readHealthState(port)) === state) return
+    const current = await readHealthState(port)
+    if (current === state) return
+    if (current === 'unreachable') {
+      throw new Error(`/health on port ${port} stopped answering while waiting for ${state}`)
+    }
+    signal?.throwIfAborted()
   }
 }
 
-export function waitForBrowserRegistration(port: number): Promise<void> {
-  return waitForHealthState(port, 'ok')
+export function waitForBrowserRegistration(port: number, signal?: AbortSignal): Promise<void> {
+  return waitForHealthState(port, 'ok', signal)
 }
