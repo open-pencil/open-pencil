@@ -7,6 +7,7 @@ import { sortBy } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   collectResizeDescendants,
@@ -112,6 +113,8 @@ function resizeWithConstraints(
   for (const [id, change] of placed) {
     graph.updateNode(id, change)
   }
+  // The booleans placed take their results' boxes where a measurer is installed, as a resize does.
+  fitPlacedBooleans(graph, originals)
 }
 
 function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {

@@ -7,7 +7,6 @@ import {
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 
-import { groupFitOptions } from '#core/canvas/boolean'
 import { recordEdit } from '#core/editor/history/edit'
 import { scaleLayers } from '#core/editor/structure/scale'
 import type { EditorContext } from '#core/editor/types'
@@ -41,7 +40,7 @@ export function createSlideSizeActions(ctx: EditorContext, zoomToFit: () => void
       size,
       computeConstrainedResizeChanges(ctx.graph, slide.id, before, size, originals)
     )
-    fitPlacedBooleans(ctx.graph, originals, groupFitOptions(ctx.getRenderer(), ctx.graph))
+    fitPlacedBooleans(ctx.graph, originals)
   }
 
   /** The slide's layers scaled evenly to fit, centred in the new size. */

@@ -4,7 +4,11 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { TRANSFORM_FIELDS as NODE_TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
-import { fitPlacedBooleans, type GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
+import {
+  fitPlacedBooleans,
+  graphFitOptions,
+  type GroupFitOptions
+} from '@open-pencil/scene-graph/group-bounds'
 import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -441,11 +445,12 @@ function refitPlacedBooleans(
   options: GroupFitOptions
 ): void {
   const placesBoolean = [...placed.values()].some(({ type }) => type === 'BOOLEAN_OPERATION')
-  if (!options.booleanBounds || !placesBoolean) {
+  const measured = graphFitOptions(scene, options)
+  if (!measured.booleanBounds || !placesBoolean) {
     return
   }
   flushPendingLayout(scene)
-  fitPlacedBooleans(scene, placed, options)
+  fitPlacedBooleans(scene, placed, measured)
 }
 
 export type { NodeProxyHost }

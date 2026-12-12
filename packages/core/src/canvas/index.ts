@@ -1,4 +1,9 @@
-export { canMakeBooleanSourceNode, canMakeBooleanSourcePath, nodeHasVisibleStroke } from './boolean'
+export {
+  canMakeBooleanSourceNode,
+  canMakeBooleanSourcePath,
+  measureBooleanResult,
+  nodeHasVisibleStroke
+} from './boolean'
 export { flattenNodesToVectorProps, type VectorFlattenProps } from './flatten'
 export {
   canOutlineStroke,

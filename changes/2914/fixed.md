@@ -1,1 +1,1 @@
-- A subtract or intersect boolean keeps its size when its frame is resized and resized back (#2914).
+- A subtract or intersect boolean keeps its result's size when its frame or instance is resized and resized back, when its component changes, and when one of its layers is edited (#2914).

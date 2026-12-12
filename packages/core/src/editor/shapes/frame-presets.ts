@@ -6,7 +6,6 @@ import {
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 
-import { groupFitOptions } from '#core/canvas/boolean'
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { screenCenterInWorld } from '#core/geometry/viewport'
@@ -106,7 +105,7 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
 
     const final = computeConstrainedResizeChanges(ctx.graph, id, previous, next, originals)
     applyResize(id, next, final)
-    fitPlacedBooleans(ctx.graph, originals, groupFitOptions(ctx.getRenderer(), ctx.graph))
+    fitPlacedBooleans(ctx.graph, originals)
   }
 
   function resizeFrameToPreset(id: string, preset: FramePresetDimensions) {

@@ -4,6 +4,7 @@ import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { addOpenSegmentsToPath } from '@open-pencil/scene-graph/paths'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { getTextOutlineSupport } from '#core/text/outlines'
 import { isOpenVectorNetwork } from '#core/vector/connectivity'
@@ -472,14 +473,21 @@ export function booleanResultBounds(
   r: SkiaRenderer,
   graph: SceneGraph
 ): NonNullable<GroupFitOptions['booleanBounds']> {
-  return (node) => {
-    const path = makeBooleanOperationPath(r, node, graph)
-    if (!path) return null
-    const [left, top, right, bottom] = path.computeTightBounds()
-    path.delete()
-    if (right <= left && bottom <= top) return null
-    return { x: node.x + left, y: node.y + top, width: right - left, height: bottom - top }
-  }
+  return (node) => measureBooleanResult(r, graph, node)
+}
+
+/** `booleanResultBounds` for one boolean, as an installed `BooleanMeasurer` measures it. */
+export function measureBooleanResult(
+  r: SkiaRenderer,
+  graph: SceneGraph,
+  node: SceneNode
+): Rect | null {
+  const path = makeBooleanOperationPath(r, node, graph)
+  if (!path) return null
+  const [left, top, right, bottom] = path.computeTightBounds()
+  path.delete()
+  if (right <= left && bottom <= top) return null
+  return { x: node.x + left, y: node.y + top, width: right - left, height: bottom - top }
 }
 
 /** Group refit options that size booleans to their result when a renderer can measure it. */

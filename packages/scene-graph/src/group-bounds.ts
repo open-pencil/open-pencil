@@ -40,9 +40,40 @@ export interface GroupFit {
 export interface GroupFitOptions {
   /**
    * The box of a boolean operation's result in its parent's space, which Figma sizes a boolean to,
-   * or null to fit its operands. Measuring needs path operations, so the renderer supplies it.
+   * or null to fit its operands. Measuring needs path operations, so the renderer supplies it;
+   * left out, a fit on a graph measures with the installed `BooleanMeasurer`, if any.
    */
   booleanBounds?: (node: SceneNode) => Rect | null
+}
+
+/**
+ * Measures a boolean's result in its parent's space, reading its operands from `graph`, or null
+ * for an empty result, which keeps the operands' box.
+ */
+export type BooleanMeasurer = (graph: SceneGraph, node: SceneNode) => Rect | null
+
+const installedBooleanMeasurers: BooleanMeasurer[] = []
+
+/**
+ * Makes `measurer` size booleans to their results in every fit on a graph that brings no
+ * `booleanBounds` of its own, until the returned function uninstalls it: the instance sync, a
+ * document's load, an import, and the editor's own edits alike. Then the most recent measurer
+ * still installed takes over, as with the text measurer, so a closed host's renderer is never
+ * asked again.
+ */
+export function installBooleanMeasurer(measurer: BooleanMeasurer): () => void {
+  installedBooleanMeasurers.push(measurer)
+  return () => {
+    const index = installedBooleanMeasurers.lastIndexOf(measurer)
+    if (index !== -1) installedBooleanMeasurers.splice(index, 1)
+  }
+}
+
+/** `options` measuring booleans on `graph` with the installed measurer when they bring none. */
+export function graphFitOptions(graph: SceneGraph, options: GroupFitOptions = {}): GroupFitOptions {
+  const measure = installedBooleanMeasurers.at(-1)
+  if (options.booleanBounds || !measure) return options
+  return { ...options, booleanBounds: (node) => measure(graph, node) }
 }
 
 function placement(node: SceneNode): Placement {
@@ -72,15 +103,29 @@ function shiftedEnd(
   return { ...end, position: { x: end.position.x - dx, y: end.position.y - dy } }
 }
 
+/**
+ * The groups and booleans whose box follows the layers in a parent, innermost first: the parent
+ * and the groups and booleans holding it, up to a layer that keeps its own box. Past that, a
+ * boolean still follows, since a frame it takes as an operand gives it what its layers draw, and
+ * so do the groups and booleans holding that boolean.
+ */
+function fittedChain(graph: SceneGraph, parentId: string): SceneNode[] {
+  const chain: SceneNode[] = []
+  let follows = true
+  graph.closest(parentId, (node) => {
+    if (node.type === 'BOOLEAN_OPERATION') follows = true
+    else if (!FITTED_CONTAINER_TYPES.has(node.type)) follows = false
+    if (follows) chain.push(node)
+    return false
+  })
+  return chain
+}
+
 /** Groups and booleans holding the parents, innermost first. */
 function fittedAncestors(graph: SceneGraph, parentIds: Iterable<string>): SceneNode[] {
   const found = new Map<string, { node: SceneNode; depth: number }>()
   for (const parentId of parentIds) {
-    const chain: SceneNode[] = []
-    for (let node = graph.getNode(parentId); node && FITTED_CONTAINER_TYPES.has(node.type);) {
-      chain.push(node)
-      node = node.parentId ? graph.getNode(node.parentId) : undefined
-    }
+    const chain = fittedChain(graph, parentId)
     for (const [index, node] of chain.entries()) {
       found.set(node.id, {
         node,
@@ -270,10 +315,11 @@ export function fitEnclosingGroups(
   options: GroupFitOptions = {}
 ): GroupFit | null {
   const fit: GroupFit = { before: new Map(), after: new Map(), removed: [] }
+  const measured = graphFitOptions(graph, options)
   for (const group of fittedAncestors(graph, parentIds)) {
     const children = graph.getChildren(group.id)
     if (children.length === 0) settleEmptyContainer(graph, group, fit)
-    else fitGroup(graph, group, children, fit, options)
+    else fitGroup(graph, group, children, fit, measured)
   }
   return fit.before.size === 0 && fit.removed.length === 0 ? null : fit
 }
@@ -463,22 +509,34 @@ function isRefittable(graph: SceneGraph, node: SceneNode | undefined): boolean {
 
 /**
  * Refits the booleans a resize moved or reshaped from `starts`, and the groups around them, to
- * their results, as only a renderer measures what the operands make. A boolean without operands
- * keeps its saved shape, and one that auto layout places, itself or through the groups and
- * booleans holding it, keeps the box layout gives them.
+ * their results, as only a renderer measures what the operands make: with nothing to measure them,
+ * they keep the boxes the resize planned. A boolean without operands keeps its saved shape, and one
+ * that auto layout places, itself or through the groups and booleans holding it, keeps the box
+ * layout gives them.
  */
 export function fitPlacedBooleans(
   graph: SceneGraph,
   starts: ReadonlyMap<string, Rect>,
-  options: GroupFitOptions
+  options: GroupFitOptions = {}
 ): GroupFit | null {
-  if (!options.booleanBounds) {
+  const measured = graphFitOptions(graph, options)
+  if (!measured.booleanBounds) {
     return null
   }
   const booleans = uniq(layersMovedWithHolders(graph, starts)).filter((id) =>
     isRefittable(graph, graph.getNode(id))
   )
-  return booleans.length > 0 ? fitEnclosingGroups(graph, booleans, options) : null
+  return booleans.length > 0 ? fitEnclosingGroups(graph, booleans, measured) : null
+}
+
+/**
+ * Whether `node` lies in a boolean, whose result, and so its box, any change to the layer can
+ * change, as the renderer's caches already treat it (`invalidateBooleanAncestors`): a change to it
+ * refits the groups and booleans holding it (`fitEnclosingGroups` on its parent).
+ */
+export function liesInBoolean(graph: SceneGraph, node: SceneNode): boolean {
+  if (!node.parentId) return false
+  return graph.closest(node.parentId, (holder) => holder.type === 'BOOLEAN_OPERATION') !== undefined
 }
 
 /** Reapplies a fit after `undoGroupFit`. */
