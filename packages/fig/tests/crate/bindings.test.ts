@@ -7,6 +7,7 @@ import {
   MODES,
   nestedInstanceRecords
 } from '#fig-tests/helpers/bindings/locked-ratio'
+import { TEXT_PATH_DOCUMENTS } from '#fig-tests/helpers/bindings/text-path'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   bindingDifferences,
@@ -17,6 +18,16 @@ import {
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
+
+async function expectCrateBindsAsReader(records: NodeChange[]) {
+  const file = new Uint8Array(await figArchiveOf(records))
+  const { compared, differences } = bindingDifferences(
+    readerBindings(file),
+    await readBindingsWithCrate(file)
+  )
+  expect(differences).toEqual([])
+  expect(compared).toBeGreaterThan(0)
+}
 
 const FIXTURES = ['gold-preview.fig', 'variable-override-precedence.fig']
 
@@ -36,13 +47,14 @@ test.each(FIXTURES)(
 test.each(Object.entries(LOCKED_RATIO_DOCUMENTS))(
   'the scene graph crate sizes a layer with a locked ratio as the reader does: %s',
   async (_, records) => {
-    const file = new Uint8Array(await figArchiveOf(records))
-    const { compared, differences } = bindingDifferences(
-      readerBindings(file),
-      await readBindingsWithCrate(file)
-    )
-    expect(differences).toEqual([])
-    expect(compared).toBeGreaterThan(0)
+    await expectCrateBindsAsReader(records)
+  }
+)
+
+test.each(Object.entries(TEXT_PATH_DOCUMENTS))(
+  'the scene graph crate gives text on a path what its variables give it, as the reader does: %s',
+  async (_, records) => {
+    await expectCrateBindsAsReader(records)
   }
 )
 
@@ -82,11 +94,5 @@ test('the scene graph crate keeps a layer an outer instance hides hidden, as the
       { visible: false }
     )
   ]
-  const file = new Uint8Array(await figArchiveOf(records))
-  const { compared, differences } = bindingDifferences(
-    readerBindings(file),
-    await readBindingsWithCrate(file)
-  )
-  expect(differences).toEqual([])
-  expect(compared).toBeGreaterThan(0)
+  await expectCrateBindsAsReader(records)
 })

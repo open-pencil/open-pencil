@@ -47,6 +47,10 @@ pub(super) struct Layer {
     pub(super) bindings: Bindings,
 }
 
+pub(super) fn is_text(record: &NodeChange) -> bool {
+    matches!(record.r#type(), Some(NodeType::Text | NodeType::TextPath))
+}
+
 /// The fields an override entry sets that its instance then owns, as materializing records them.
 fn overridden_fields(entry: &NodeChange) -> Vec<Overridden> {
     let mut fields = Vec::new();
@@ -147,7 +151,7 @@ pub(super) fn layers(
         layers.push(Layer {
             modes: modes_set(&record).unwrap_or_default(),
             instance: record.r#type() == Some(&NodeType::Instance),
-            text: record.r#type() == Some(&NodeType::Text),
+            text: is_text(&record),
             bindings: bindings(&record),
             parent: placed.parent,
             record,
