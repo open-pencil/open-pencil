@@ -10,7 +10,7 @@ import {
   stretchNotFillingLengthScenes,
   swappedHugRecords,
   type SwappedHugScene
-} from '#fig-tests/helpers/swapped-hug'
+} from '#fig-tests/helpers/instance-overrides/swapped-hug'
 import {
   aliasBinding,
   COPIED_AND_OWN_MODES,

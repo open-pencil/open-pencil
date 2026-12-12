@@ -18,7 +18,7 @@ import {
   type Direction,
   type SwappedHugScene,
   WRAPPER_ID
-} from '#fig-tests/helpers/swapped-hug'
+} from '#fig-tests/helpers/instance-overrides/swapped-hug'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
 
 import { materializeDocument } from '@open-pencil/fig'
