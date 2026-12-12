@@ -255,6 +255,15 @@ impl ProgramRequest {
                     return Err(format!("{tool:?} is not a tool name."));
                 }
                 // A list as PATH spells one; a folder whose name holds the separator is refused.
+                // Windows quotes such a folder rather than refusing it, and the server does not
+                // undo the quotes, so it is refused there too.
+                let separator = if cfg!(windows) { ';' } else { ':' };
+                if roots
+                    .iter()
+                    .any(|dir| dir.path.to_string_lossy().contains(separator))
+                {
+                    return Err("An MCP folder's name contains the path list separator.".to_owned());
+                }
                 let root_list = std::env::join_paths(roots.iter().map(|dir| &dir.path))
                     .map_err(|_| "An MCP folder's name contains the path list separator.")?
                     .into_string()
