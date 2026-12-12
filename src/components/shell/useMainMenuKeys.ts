@@ -26,9 +26,11 @@ export function useMainMenuKeys(
 
   const buttonElement = () => button.value
 
+  /** On the button an Alt tap already put focus there, and remembered where it came from. */
   function rememberFocus() {
     const active = document.activeElement
-    returnFocus = active instanceof HTMLElement && active !== buttonElement() ? active : null
+    if (active === buttonElement()) return
+    returnFocus = active instanceof HTMLElement ? active : null
   }
 
   function restoreFocus() {
@@ -48,6 +50,7 @@ export function useMainMenuKeys(
       // Handled even where it does nothing: Windows takes an unhandled F10 or Alt+F to its window
       // menu, which then catches the next keys unseen, the Escape that would close a dialog too.
       event.preventDefault()
+      if (event.repeat) return
       if (openMenu.value) {
         if (key === 'toggle') openMenu.value = ''
         return
