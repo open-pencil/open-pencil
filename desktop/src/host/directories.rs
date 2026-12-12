@@ -152,29 +152,56 @@ pub enum Consent {
     Deny,
 }
 
-/// Whether `tool` may use `path` without asking: a document tool in a trusted folder, an image
-/// fill reading a PNG, JPEG, or WebP file, or an export of an image, SVG, or PDF into a file named
-/// for the format it writes, so no export lands unasked in a file that is code. `mime_type` is
-/// what an image export wrote, as the server says.
+/// Whether `tool` may use `path` without asking: a document tool on a document file in a trusted
+/// folder, an image fill reading a PNG, JPEG, or WebP file, or an export of an image, SVG, or PDF
+/// into a file named for the format it writes, so no export lands unasked in a file that is code.
+/// `mime_type` is what an image export wrote, as the server says.
 pub fn consent(roots: &[Directory], mime_type: Option<&str>, tool: &str, path: &Path) -> Consent {
     if super::mcp::editor_opens(tool) {
         // Only opening needs the file to exist; the other document tools may write a new one.
-        return folder_consent(roots, path, tool != "open_document");
+        let decided = folder_consent(roots, path, tool != "open_document");
+        // Allowing gives the editor the file before it checks the name, and the grant outlives a
+        // refused save: trust spares only a document file the question, never a file that is code.
+        let documents = if tool == "open_document" {
+            OPENED_DOCUMENTS
+        } else {
+            SAVED_DOCUMENTS
+        };
+        return if decided == Consent::Allow && !named_for(path, documents) {
+            Consent::Ask
+        } else {
+            decided
+        };
     }
-    let named_for_format = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            unasked_extensions(tool, mime_type)
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(extension))
-        });
     // Trust only spares a file the question: one it does not cover is asked about as before.
-    if named_for_format && folder_consent(roots, path, true) == Consent::Allow {
+    if named_for(path, unasked_extensions(tool, mime_type))
+        && folder_consent(roots, path, true) == Consent::Allow
+    {
         Consent::Allow
     } else {
         Consent::Ask
     }
+}
+
+/// The documents the editor saves, by kind (`DOCUMENT_EXTENSIONS` in
+/// `packages/core/src/io/formats.ts`).
+const SAVED_DOCUMENTS: &[&str] = &["fig", "jam", "deck"];
+
+/// The documents the desktop app opens: those it saves and the files it is associated with
+/// (`fileAssociations` in `desktop/tauri.conf.json`).
+const OPENED_DOCUMENTS: &[&str] = &[
+    "fig", "jam", "deck", "pen", "sketch", "drawio", "dio", "mmd", "mermaid",
+];
+
+/// Whether `path`'s extension is one of `extensions`, in any case.
+fn named_for(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extensions
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+        })
 }
 
 /// The file extensions a tool may use without asking: the images an image fill reads, and what an
@@ -275,6 +302,28 @@ mod tests {
         assert_eq!(
             consent(&roots, None, "open_document", &missing),
             Consent::Deny
+        );
+        // A file that is no document, such as code, is asked about even in a trusted folder.
+        let code = folder.join("src/main.ts");
+        fs::create_dir_all(code.parent().unwrap()).unwrap();
+        fs::write(&code, b"code").unwrap();
+        for tool in [
+            "open_document",
+            "save_document",
+            "create_document",
+            "close_document",
+        ] {
+            assert_eq!(consent(&roots, None, tool, &code), Consent::Ask);
+        }
+        let sketch = folder.join("import.sketch");
+        fs::write(&sketch, b"sketch").unwrap();
+        assert_eq!(
+            consent(&roots, None, "open_document", &sketch),
+            Consent::Allow
+        );
+        assert_eq!(
+            consent(&roots, None, "save_document", &sketch),
+            Consent::Ask
         );
         for path in [
             base.join("work-extra/new.fig"),
