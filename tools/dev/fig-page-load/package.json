@@ -1,0 +1,9 @@
+{
+  "name": "@open-pencil/fig-page-load-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@open-pencil/fig": "workspace:*",
+    "@open-pencil/kiwi": "workspace:*"
+  }
+}
