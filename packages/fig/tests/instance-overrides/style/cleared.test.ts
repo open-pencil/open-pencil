@@ -135,6 +135,12 @@ test("a cleared text style resets the text's paragraph and list spacing too", ()
   expect(layer).toMatchObject(source)
 })
 
+test("a cleared text style gives back the source text's leading trim", () => {
+  const middle: Fields = { styleIdForText: STYLE, leadingTrim: 'CAP_HEIGHT' }
+  const layer = layerOf(nested({}, middle, { styleIdForText: CLEARED_STYLE }))
+  expect(layer.leadingTrim).toBe('NONE')
+})
+
 test("a governed field the source layer leaves out takes Figma's default, or goes away", () => {
   const middle: Partial<NodeChange> = {
     styleIdForText: STYLE,

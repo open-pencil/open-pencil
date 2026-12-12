@@ -7,15 +7,18 @@ description: Run operator commands, track errors, back up, upgrade, and harden a
 
 ## Operator commands
 
-Each runs from a repository checkout with the same `OPENPENCIL_CLOUD_CONFIG` and secrets as the server, except `admin`, which needs only `DATABASE_URL`:
+The server's own command runs them, with the same `OPENPENCIL_CLOUD_CONFIG` and secrets as the server, except `admin`, which needs only `DATABASE_URL`. From the npm package, run `openpencil-cloud <command>`; from the image, a one-off container runs `node server.mjs <command>`, such as `docker compose -f compose.self-hosted.yml run --rm openpencil node server.mjs migrate` beside the example Compose file. `openpencil-cloud <command> --help` lists each one's arguments.
 
-| Command                                           | Purpose                                         |
-| ------------------------------------------------- | ----------------------------------------------- |
-| `bun --filter @open-pencil/cloud migrate`         | Apply database migrations                       |
-| `bun --filter @open-pencil/cloud cleanup`         | Run one cleanup pass outside the server worker  |
-| `bun --filter @open-pencil/cloud quota:reconcile` | Recompute stored usage from committed revisions |
-| `bun --filter @open-pencil/cloud entitlements`    | Inspect or set an account's entitlements        |
-| `bun --filter @open-pencil/cloud admin`           | Approve and grant the first deployment admin    |
+| Command           | Purpose                                                          |
+| ----------------- | ---------------------------------------------------------------- |
+| `serve`           | Run the server, which the command does when given no other       |
+| `migrate`         | Apply database migrations                                        |
+| `cleanup`         | Run one cleanup pass outside the server worker                   |
+| `quota:reconcile` | Recompute stored usage from committed revisions                  |
+| `entitlements`    | Inspect or set an account's entitlements (`get`, `set`, `clear`) |
+| `admin`           | Approve people and grant deployment administrators               |
+
+From a repository checkout, once `bun run build:packages` has built the workspace, `bun --filter @open-pencil/cloud <command>` runs each command but `serve` from source; the server itself runs with `bun --filter @open-pencil/cloud dev`, or `start` after `build:standalone`.
 
 ## Error tracking
 

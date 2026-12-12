@@ -6,7 +6,8 @@ export const es: LandingMessages = {
     lede: 'Un editor de diseño de código abierto que abre tus archivos de Figma, funciona en tu equipo y permite que tú o tu agente de IA controléis cada capa.',
     open: 'Hacer el recorrido',
     download: 'Descargar',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Producto del día en Product Hunt'
   },
   connect: {
     title: 'Diseña desde Claude, ChatGPT o tu agente de programación',

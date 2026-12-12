@@ -33,7 +33,10 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
-    markDocumentSaved: () => sourceActions.markDocumentSaved(),
+    markDocumentSaved: (modified) => {
+      sourceActions.markDocumentSaved()
+      sourceActions.noteSourceRead(modified)
+    },
     preparationController
   })
   const { startWatchingFile, stopWatchingFile } = createFileWatcher({
@@ -91,6 +94,8 @@ export function createDocumentIOActions(
     saveFigFileCopy: sourceActions.saveFigFileCopy,
     saveFigFileToStorage: sourceActions.saveFigFileToStorage,
     startWatchingCurrentFile: sourceActions.startWatchingCurrentFile,
+    /** Reloads the file, or with unsaved changes offers to, as when it changed on disk. */
+    reloadFromDisk: () => void reloadFromDisk(),
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,

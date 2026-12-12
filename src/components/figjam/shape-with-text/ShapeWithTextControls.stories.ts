@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
@@ -11,9 +10,11 @@ import type {
 } from '@open-pencil/scene-graph/figjam'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 
+import preview from '#storybook/preview'
+
 import ShapeWithTextControls from './ShapeWithTextControls.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Shape With Text',
   tags: ['autodocs'],
   parameters: {
@@ -56,13 +57,11 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
-export const Default: Story = {}
+export const Default = meta.story()
 
-export const PickColorsAndToggles: Story = {
+export const PickColorsAndToggles = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const fill = within(canvas.getByRole('radiogroup', { name: 'Fill' }))
@@ -77,4 +76,4 @@ export const PickColorsAndToggles: Story = {
     await userEvent.click(dashed)
     await expect(dashed).toHaveAttribute('aria-pressed', 'true')
   }
-}
+})

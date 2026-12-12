@@ -1,8 +1,10 @@
+import { omit } from 'es-toolkit'
 import { h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
   HEADING_RESET,
+  isShadowCarrier,
   type ControlModel,
   type ControlRole,
   type DesignElement,
@@ -94,8 +96,19 @@ export function renderElement(
   )
   if (element.sourceSceneNodeId && context.hidden?.has(element.sourceSceneNodeId))
     style.visibility = 'hidden'
-  const content =
-    override.children ?? (() => element.children.map((child) => renderNode(context, child, path)))
+  const carriers = () =>
+    element.children.flatMap((child, index) =>
+      child.type === 'element' && isShadowCarrier(child)
+        ? [renderShadowCarrier(context, child, path, index)]
+        : []
+    )
+  const layers =
+    override.children ??
+    (() =>
+      element.children
+        .filter((child) => !isShadowCarrier(child))
+        .map((child) => renderNode(context, child, path)))
+  const content = () => [...carriers(), ...layers()]
   // A shader fill plays behind the content, whatever draws the content, from the canvas's own
   // player for the image its paint shows.
   const image = element.shader ? shaderImage(element) : undefined
@@ -128,6 +141,29 @@ export function renderElement(
     },
     children()
   )
+}
+
+function renderShadowCarrier(
+  context: IslandRenderContext,
+  carrier: DesignElement,
+  layerPath: string,
+  index: number
+): VNode {
+  const key = `${layerPath}\0shadow${index}`
+  const { motion } = carrier
+  const timeline = motion && context.timeline?.playing ? context.timeline : undefined
+  const style = omit(
+    { ...carrier.inlineStyle, ...layerTransition(context.transitions, layerPath) },
+    timeline ? PLAYED_BY_TIMELINE : []
+  )
+  const played =
+    timeline && motion
+      ? {
+          ref: (found: unknown) =>
+            timeline.register(key, found instanceof Element ? found : null, motion)
+        }
+      : {}
+  return h(carrier.tagName, { ...carrier.attrs, key, style, ...played })
 }
 
 /** Render a projected layer: as designed, or as the control it is part of. */

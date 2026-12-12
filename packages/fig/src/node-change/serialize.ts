@@ -273,6 +273,7 @@ function applyEditedLayoutFields(node: SceneNode, nc: KiwiNodeChange): void {
     layoutPositioning: { stackPositioning: node.layoutPositioning },
     layoutWrap: { stackWrap: node.layoutWrap },
     counterAxisSpacing: { stackCounterSpacing: figCounterAxisSpacing(node) },
+    counterAxisAlignContent: { stackCounterAlignContent: node.counterAxisAlignContent },
     strokesIncludedInLayout: { bordersTakeSpace: node.strokesIncludedInLayout },
     itemReverseZIndex: { stackReverseZIndex: node.itemReverseZIndex }
   }
@@ -327,6 +328,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     nc.stackChildPrimaryGrow = figLayout.stackChildPrimaryGrow
     nc.stackChildAlignSelf = figLayout.stackChildAlignSelf
     nc.stackCounterSpacing = figLayout.stackCounterSpacing
+    nc.stackCounterAlignContent = figLayout.stackCounterAlignContent
     nc.bordersTakeSpace = figLayout.bordersTakeSpace
     if (figLayout.stackReverseZIndex) nc.stackReverseZIndex = true
     serializeInheritedCounterAxisStretch(node, nc, graph)
@@ -346,6 +348,8 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     nc.stackPrimaryAlignItems = normalizeStackJustify(node.primaryAxisAlign)
     nc.stackCounterAlignItems = normalizeStackCounterAlignItems(node.counterAxisAlign)
     if (node.layoutWrap === 'WRAP') nc.stackWrap = 'WRAP'
+    if (node.counterAxisAlignContent === 'SPACE_BETWEEN')
+      nc.stackCounterAlignContent = 'SPACE_BETWEEN'
     if (node.counterAxisSpacing === null || node.counterAxisSpacing > 0)
       nc.stackCounterSpacing = figCounterAxisSpacing(node)
     nc.bordersTakeSpace = node.strokesIncludedInLayout

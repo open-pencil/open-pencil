@@ -39,13 +39,12 @@ export const titleBar = computed<TitleBar>(() => {
 })
 
 /**
- * Whether the tab bar starts with the main menu. Linux's compact title bar hides the window's menu
- * bar, which would otherwise sit above the tab bar, as Chrome, Zed, and GNOME's own apps keep
- * their menus behind one button; Windows and macOS keep their native menus.
+ * Whether the tab bar starts with the main menu. A tab bar that is the title bar leaves no room for
+ * the window's menu bar: Windows draws none in a window without decorations, and Linux's compact
+ * frame hides it, so the menus sit behind one button as in Chrome and Zed. macOS keeps its menus in
+ * the system's menu bar.
  */
-export const menusInTabBar = computed(
-  () => PLATFORM === 'linux' && titleBar.value === 'window-controls'
-)
+export const menusInTabBar = computed(() => titleBar.value === 'window-controls')
 
 /** Whether the tab bar is the window's title bar: it drags the window and is as tall as Figma's. */
 export const tabBarIsTitleBar = computed(() => titleBar.value !== 'system')
@@ -86,6 +85,10 @@ if (PLATFORM === 'macos' || PLATFORM === 'windows' || PLATFORM === 'linux') {
       },
       { immediate: true }
     )
+  }
+  // The menus in the tab bar replace the window's menu bar, which is hidden so that it takes no
+  // keys: on Linux its accelerators would beat the page's shortcuts.
+  if (PLATFORM !== 'macos') {
     watch(
       menusInTabBar,
       (inTabBar) => {

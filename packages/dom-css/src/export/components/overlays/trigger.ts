@@ -1,14 +1,15 @@
 import { allElements } from '#dom-css/behaviours/states/layers'
 import type { StateElement, StateRule } from '#dom-css/behaviours/states/types'
+import { isShadowCarrier } from '#dom-css/shadow-carrier'
 
 import { rendersButton, resetButton } from '../buttons'
 import type { GeneratedKind } from '../model'
 import type { ComponentReferences, UsedLayer } from '../references'
 
-/** The one element a layer holds, when it holds nothing else. */
-function soleElement(element: StateElement): StateElement | undefined {
-  const [only] = element.children
-  return element.children.length === 1 && only.type === 'element' ? only : undefined
+function soleElementBesideShadows(element: StateElement): StateElement | undefined {
+  const content = element.children.filter((child) => !isShadowCarrier(child))
+  const [only] = content
+  return content.length === 1 && only.type === 'element' ? only : undefined
 }
 
 /** Whether a rule draws a look the open state shows, perhaps only for some variant props. */
@@ -28,7 +29,7 @@ function focusTarget(
   focusable: (layer: UsedLayer) => boolean
 ): StateElement | undefined {
   for (let current = frame; ;) {
-    const only = soleElement(current)
+    const only = soleElementBesideShadows(current)
     if (!only) return undefined
     const layer = used.get(only)
     if (layer) return focusable(layer) ? only : undefined

@@ -14,6 +14,8 @@ import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 const MESSAGE = 'A sentence long enough that it has to wrap onto a second line.'
 
 test('wrapped text keeps its lines after a .fig is saved and reopened (#914)', async ({ page }) => {
+  // The text is set in bundled Inter: an empty Fontsource catalog keeps reopening off the network.
+  await mockFontsource(page, [])
   await page.goto('/?test&no-chrome&no-rulers')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()

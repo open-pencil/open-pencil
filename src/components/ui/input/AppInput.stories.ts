@@ -1,13 +1,14 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ref } from 'vue'
 import IconSearch from '~icons/lucide/search'
 import IconX from '~icons/lucide/x'
+
+import preview from '#storybook/preview'
 
 import AppButton from '../button/AppButton.vue'
 import IconButton from '../button/IconButton.vue'
 import AppInput from './AppInput.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Inputs/Input',
   render: () => ({
     components: { AppInput, AppButton, IconButton, IconSearch, IconX },
@@ -38,9 +39,8 @@ const meta = {
       <AppInput v-model="text" aria-label="Disabled input" disabled><template #leading><IconSearch class="size-4" /></template></AppInput>
     </div>`
   })
-} satisfies Meta
-export default meta
-export const ConditionalTrailing: StoryObj<typeof meta> = {
+})
+export const ConditionalTrailing = meta.story({
   render: () => ({
     components: { AppInput, IconButton, IconX },
     setup: () => ({ value: ref('') }),
@@ -48,6 +48,6 @@ export const ConditionalTrailing: StoryObj<typeof meta> = {
       <template v-if="value" #trailing><IconButton label="Clear" @click="value = ''"><IconX class="size-4" /></IconButton></template>
     </AppInput>`
   })
-}
+})
 
-export const Default: StoryObj<typeof meta> = {}
+export const Default = meta.story()

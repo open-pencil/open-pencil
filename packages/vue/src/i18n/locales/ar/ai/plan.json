@@ -1,0 +1,11 @@
+{
+  "mode": "الوضع",
+  "modeBuild": "بناء",
+  "modeBuildHint": "يُجري التغييرات التي تطلبها",
+  "modePlan": "تخطيط",
+  "modePlanHint": "يكتب خطة كمواصفة على اللوحة ولا يغيّر شيئًا آخر",
+  "cardTitle": "خطة",
+  "build": "بناء",
+  "buildRequest": "نفّذ الخطة في {plan}.",
+  "specMissing": "حُذفت مواصفة الخطة."
+}
