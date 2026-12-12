@@ -437,7 +437,10 @@ export function buildParagraph(
   color?: Float32Array,
   options: ParagraphBuildOptions = {}
 ): TextLayout {
+  // Only a fixed-size box truncates by its height; text that sizes itself stays one line under
+  // ending truncation without a line cap, as Figma draws it.
   const heightTruncation =
+    node.textAutoResize === 'NONE' &&
     node.textTruncation === 'ENDING' &&
     node.height > 0 &&
     (node.maxLines == null || node.maxLines <= 0)
