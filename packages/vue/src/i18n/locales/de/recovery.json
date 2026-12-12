@@ -1,6 +1,6 @@
 {
   "preserveUnsavedWork": "Ungespeicherte Arbeit automatisch sichern",
-  "preserveUnsavedWorkDescription": "Lokale Wiederherstellungskopien speichern, um Dokumente nach einem unerwarteten Beenden wiederherzustellen.",
+  "preserveUnsavedWorkDescription": "Lokale Wiederherstellungskopien speichern, um Dokumente nach einem unerwarteten Beenden wiederherzustellen. Die Kopien ändern die Datei nicht; Datei › Automatisch in Datei speichern speichert sie.",
   "sectionTitle": "Ungespeicherte Arbeit",
   "sectionDescription": "Ungespeicherte Änderungen aus Dokumenten, die ohne Speichern geschlossen wurden oder beim Beenden von OpenPencil geöffnet waren. Öffne eines, um weiterzuarbeiten.",
   "crashNote": "Nach einem Absturz behalten",

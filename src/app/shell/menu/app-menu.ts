@@ -249,7 +249,7 @@ export function useAppMenu() {
     switch (item.id) {
       case 'autosave':
         return (value: boolean) => {
-          store.state.autosaveEnabled = value
+          store.setAutosave(value)
         }
       case 'profiler':
         return () => store.toggleProfiler()

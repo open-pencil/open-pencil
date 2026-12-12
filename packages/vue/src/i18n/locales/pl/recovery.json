@@ -1,6 +1,6 @@
 {
   "preserveUnsavedWork": "Automatycznie zachowuj niezapisaną pracę",
-  "preserveUnsavedWorkDescription": "Przechowuj lokalne kopie, aby odtworzyć dokumenty po nieoczekiwanym zamknięciu.",
+  "preserveUnsavedWorkDescription": "Przechowuj lokalne kopie, aby odtworzyć dokumenty po nieoczekiwanym zamknięciu. Kopie nie zmieniają pliku; zapisuje go Plik › Automatyczny zapis do pliku.",
   "sectionTitle": "Niezapisana praca",
   "sectionDescription": "Niezapisane zmiany z dokumentów zamkniętych bez zapisywania lub otwartych w chwili zamknięcia OpenPencil. Otwórz jeden, aby kontynuować pracę.",
   "crashNote": "Zachowano po awarii",
