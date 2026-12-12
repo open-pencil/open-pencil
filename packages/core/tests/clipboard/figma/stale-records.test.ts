@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { encodeFigmaClipboard } from '@open-pencil/fig/clipboard'
+import { encodeVectorNetworkBlob } from '@open-pencil/fig/node-change'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -115,10 +116,14 @@ test('a paste keeps an instance swapped to a missing component childless, and re
 test('pasting Figma clipboard HTML returns the records it skipped', async () => {
   await initCodec()
   const editor = createEditor()
-  const diagnostics = await editor.pasteFromHTML(encodeFigmaClipboard(records, [], 1))
+  try {
+    const diagnostics = await editor.pasteFromHTML(encodeFigmaClipboard(records, [], 1))
 
-  expect([...editor.graph.getAllNodes()].some((node) => node.name === 'Pasted button')).toBe(true)
-  expect(diagnostics.map((entry) => entry.kind).toSorted()).toEqual(['binding', 'property'])
+    expect([...editor.graph.getAllNodes()].some((node) => node.name === 'Pasted button')).toBe(true)
+    expect(diagnostics.map((entry) => entry.kind).toSorted()).toEqual(['binding', 'property'])
+  } finally {
+    editor.dispose()
+  }
 })
 
 // A binding by id to a variable the copy does not carry, as Figma keeps one after the variable is
@@ -173,4 +178,159 @@ test('a paste drops bindings to variables the copy lacks, keeps their values, an
       diagnostic: { sourceId: '1:21', field: 'fills/0/color', key: '1:99', path: [] }
     }
   ])
+})
+
+// A COLOR variable can carry an expression OpenPencil does not model that aliases a PAINT
+// variable, a type it does not read. The reader keeps the COLOR variable and its reference to the
+// PAINT id, and leaves the PAINT variable out. A paste must mark that reference unresolved, as the
+// reader marks one it could not resolve, rather than fail the whole paste on a missing mapping.
+const paintAliasRecords = [
+  ...records.slice(0, 2),
+  { guid: guid(30), type: 'VARIABLE_SET', variableSetModes: [{ id: guid(31), name: 'Default' }] },
+  {
+    guid: guid(32),
+    type: 'VARIABLE',
+    name: 'Brand paint',
+    variableResolvedType: 'PAINT',
+    variableSetID: { guid: guid(30) },
+    variableDataValues: {
+      entries: [{ modeID: guid(31), variableData: { dataType: 'ALIAS', value: {} } }]
+    }
+  },
+  {
+    guid: guid(33),
+    type: 'VARIABLE',
+    name: 'Brand color',
+    variableResolvedType: 'COLOR',
+    variableSetID: { guid: guid(30) },
+    variableDataValues: {
+      entries: [
+        {
+          modeID: guid(31),
+          variableData: {
+            dataType: 'EXPRESSION',
+            resolvedDataType: 'COLOR',
+            value: {
+              expressionValue: {
+                expressionFunction: 'PAINT_TO_COLOR',
+                expressionArguments: [{ dataType: 'ALIAS', value: { alias: { guid: guid(32) } } }]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    guid: guid(34),
+    type: 'RECTANGLE',
+    name: 'Brand box',
+    size: { x: 40, y: 20 },
+    parentIndex: { guid: guid(2), position: '!' },
+    fillPaints: [
+      {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 1, a: 1 },
+        opacity: 1,
+        visible: true,
+        colorVar: { value: { alias: { guid: guid(33) } } }
+      }
+    ]
+  }
+] as NodeChange[]
+
+test('a paste keeps a retained variable that aliases a skipped one, and does not fail whole', () => {
+  const graph = new SceneGraph()
+  const operation = prepareClipboardImport(paintAliasRecords, graph, graph.getPages()[0].id)
+  operation.commit()
+
+  const [box] = operation.plan.rootIds.map((id) => graph.getNode(id))
+  expect(box?.name).toBe('Brand box')
+  // The skipped PAINT variable is reported, so the dropped reference is not silent.
+  expect(operation.diagnostics.map((entry) => entry.kind)).toContain('variable-type')
+})
+
+// A text that follows a path carries shaped glyphs and path data. Dropping a style run's binding
+// to a missing variable must keep those: the resolved style does not change, so the text stays on
+// its path rather than straightening.
+function unitSquareBlob(): Uint8Array {
+  const blob = new Uint8Array(1 + 4 * 9)
+  const view = new DataView(blob.buffer)
+  for (const [index, [cmd, x, y]] of (
+    [
+      [1, 0, 0],
+      [2, 1, 0],
+      [2, 1, 1],
+      [2, 0, 1]
+    ] as const
+  ).entries()) {
+    blob[index * 9] = cmd
+    view.setFloat32(index * 9 + 1, x, true)
+    view.setFloat32(index * 9 + 5, y, true)
+  }
+  return blob
+}
+
+const pathTextNetwork = encodeVectorNetworkBlob({
+  vertices: [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 }
+  ],
+  segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+  regions: []
+})
+const pathTextRecords = [
+  ...records.slice(0, 2),
+  {
+    guid: guid(40),
+    type: 'TEXT_PATH',
+    name: 'Along path',
+    fontSize: 18,
+    textData: {
+      characters: 'AB',
+      characterStyleIDs: [0, 1],
+      styleOverrideTable: [{ styleID: 1, fillPaints: [deletedRed] }]
+    },
+    size: { x: 100, y: 100 },
+    parentIndex: { guid: guid(2), position: '!' },
+    transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+    vectorData: { vectorNetworkBlob: 0, normalizedSize: { x: 100, y: 100 } },
+    textPathStart: { tValue: 0.5, forward: true },
+    derivedTextData: {
+      glyphs: [
+        {
+          position: { x: 50, y: 0 },
+          fontSize: 18,
+          firstCharacter: 0,
+          advance: 0.6,
+          commandsBlob: 1
+        },
+        {
+          position: { x: 61, y: 0 },
+          fontSize: 18,
+          firstCharacter: 1,
+          advance: 0.6,
+          commandsBlob: 1
+        }
+      ]
+    }
+  }
+] as NodeChange[]
+
+test('a paste that drops a path text binding keeps the shaped glyphs and path', () => {
+  const graph = new SceneGraph()
+  const operation = prepareClipboardImport(pathTextRecords, graph, graph.getPages()[0].id, [
+    pathTextNetwork,
+    unitSquareBlob()
+  ])
+  operation.commit()
+
+  const [text] = operation.plan.rootIds.map((id) => graph.getNode(id))
+  expect(text?.type).toBe('TEXT')
+  expect(text?.textPathData).not.toBeNull()
+  expect(text?.derivedTextGlyphs?.length).toBeGreaterThan(0)
+  // The run's binding to the missing variable is dropped, reported, and its value kept.
+  const bound = text?.styleRuns.flatMap((run) => Object.keys(run.style.boundVariables ?? {}))
+  expect(bound).toEqual([])
+  expect(operation.diagnostics.map((entry) => entry.kind)).toContain('binding')
 })
