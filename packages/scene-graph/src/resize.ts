@@ -441,8 +441,13 @@ function placeConstrained(
     ...flipChanges(original, child, flipsX, flipsY),
     ...constrainedGeometryChanges(original, child, box)
   })
-  // The final pass sees layout containers after layout has resolved HUG/FILL sizing.
-  placeChildren(plan, child.id, original, child.layoutMode === 'NONE' ? box : child)
+  // The final pass sees layout containers after layout has resolved HUG/FILL sizing, except on a
+  // side whose size the resize keeps: that is the size the container ends at.
+  const after =
+    child.layoutMode === 'NONE'
+      ? box
+      : { width: kept?.width ?? child.width, height: kept?.height ?? child.height }
+  placeChildren(plan, child.id, original, after)
 }
 
 /**

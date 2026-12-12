@@ -208,6 +208,31 @@ test('a bound height that resizes a layer stretches a child bound only on its wi
   expect(bar).toMatchObject({ y: 0, width: 10, height: 40 })
 })
 
+test('a bound auto layout child places its own absolute children at its bound size', () => {
+  const { graph, page, variables } = sizeVariables(200, 80)
+  const [parentWidth, rowWidth] = variables
+  const parent = graph.createNode('FRAME', page, {
+    width: 100,
+    height: 40,
+    boundVariables: { width: parentWidth.id }
+  })
+  const row = graph.createNode('FRAME', parent.id, {
+    width: 50,
+    height: 20,
+    layoutMode: 'HORIZONTAL',
+    boundVariables: { width: rowWidth.id }
+  })
+  const glyph = graph.createNode('RECTANGLE', row.id, {
+    width: 10,
+    height: 10,
+    layoutPositioning: 'ABSOLUTE',
+    horizontalConstraint: 'SCALE'
+  })
+  applyDocumentLayoutBindings(graph, NOTHING_SAVED, [parent, row, glyph])
+  expect(row.width).toBe(80)
+  expect(glyph.width).toBe(16)
+})
+
 test('a bound child placed before its own binding applies takes its bound size at its pinned edge', () => {
   const { graph, page, variables } = sizeVariables(40, 30)
   const [frameWidth, edgeWidth] = variables
@@ -474,7 +499,9 @@ test('a bound child keeps the size its instance overrides when a bound parent re
   expect(bar.width).toBe(44)
 })
 
-test('a bound height that resizes a layer leaves a child where Figma saved its position alone', () => {
+function labelUnderBoundBox(
+  saved: (box: number, label: number) => NodeChange['derivedSymbolData']
+) {
   const [sizes, regular, compact, height, card, box, label, outer] = [3, 10, 11, 4, 5, 6, 7, 8]
   const at = (y: number) => ({ m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: y })
   const under = (parent: number, position: string) => ({
@@ -541,13 +568,33 @@ test('a bound height that resizes a layer leaves a child where Figma saved its p
       variableModeBySetMap: {
         entries: [{ variableSetID: { guid: guid(sizes) }, variableModeID: guid(compact) }]
       },
-      // Figma saves only what changed: the label kept its width, so its position alone.
-      derivedSymbolData: [{ guidPath: { guids: [guid(box), guid(label)] }, transform: at(10) }]
+      derivedSymbolData: saved(box, label)
     }
   ] as NodeChange[]
   const { graph, sources } = materializeDocument(changes, [], { derivedBounds: true })
   const [placedBox] = graph.getChildren(sources.get(`1:${outer}`) ?? '')
   const [placedLabel] = graph.getChildren(placedBox.id)
-  expect(placedBox.height).toBe(20)
-  expect(placedLabel).toMatchObject({ y: 10, width: 24, height: 10 })
+  return { box: placedBox, label: placedLabel }
+}
+
+const LABEL_SAVED_AT_10 = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 10 }
+
+test('a bound height that resizes a layer leaves a child where Figma saved its position alone', () => {
+  // Figma saves only what changed: the label kept its width, so its position alone.
+  const { box, label } = labelUnderBoundBox((boxId, labelId) => [
+    { guidPath: { guids: [guid(boxId), guid(labelId)] }, transform: LABEL_SAVED_AT_10 }
+  ])
+  expect(box.height).toBe(20)
+  expect(label).toMatchObject({ y: 10, width: 24, height: 10 })
+})
+
+test('a size-only record after a saved position keeps the child where Figma saved it', () => {
+  const { label } = labelUnderBoundBox((boxId, labelId) => {
+    const guidPath = { guids: [guid(boxId), guid(labelId)] }
+    return [
+      { guidPath, transform: LABEL_SAVED_AT_10 },
+      { guidPath, size: { x: 24, y: 10 } }
+    ]
+  })
+  expect(label).toMatchObject({ y: 10, width: 24, height: 10 })
 })
