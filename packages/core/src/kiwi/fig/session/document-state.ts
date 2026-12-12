@@ -59,13 +59,15 @@ export function readerDiagnostics(graph: SceneGraph): readonly FigReaderDiagnost
 export function isReaderPagePending(graph: SceneGraph, pageId: string): boolean {
   const state = states.get(graph)
   if (!state || state.complete) return false
-  const checkpoint = state.session?.checkpoint() ?? state.checkpoint
-  const sourceId = checkpoint?.sources.find(([, graphId]) => graphId === pageId)?.[0]
-  if (!sourceId) return false
   const session = state.session
-  return session
-    ? session.pages.some((page) => page.id === sourceId) && !session.loadedPageIds.has(sourceId)
-    : !checkpoint.loadedPageIds.includes(sourceId)
+  // A session answers from its pages; its checkpoint copies every record's layer and component.
+  if (session) {
+    const page = session.pages.find((candidate) => session.graphPageId(candidate.id) === pageId)
+    return page !== undefined && !session.loadedPageIds.has(page.id)
+  }
+  const checkpoint = state.checkpoint
+  const sourceId = checkpoint?.sources.find(([, graphId]) => graphId === pageId)?.[0]
+  return sourceId !== undefined && !checkpoint?.loadedPageIds.includes(sourceId)
 }
 
 /**
