@@ -1,0 +1,1 @@
+- A subtract or intersect boolean keeps its size when its frame is resized and resized back (#2914).
