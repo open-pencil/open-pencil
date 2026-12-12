@@ -209,7 +209,7 @@ function canvasParts(canvasData: Uint8Array) {
 function zipArchive(bytes: Uint8Array) {
   const directory = readZipCentralDirectory(bytes)
   if (!directory) return null
-  const { entries, endsAtEndRecordWithEveryCountedEntry } = directory
+  const { entries, complete } = directory
   const byName = new Map(entries.map((entry) => [entry.name, entry]))
   const contents = (name: string | null) => {
     const entry = name === null ? undefined : byName.get(name)
@@ -217,9 +217,7 @@ function zipArchive(bytes: Uint8Array) {
   }
   return {
     contents,
-    readableInPlace: () =>
-      endsAtEndRecordWithEveryCountedEntry &&
-      entries.every((entry) => isZipEntryInPlace(bytes, entry)),
+    readableInPlace: () => complete && entries.every((entry) => isZipEntryInPlace(bytes, entry)),
     canvas(): Uint8Array {
       const canvasData = contents(canvasEntryName(entries.map((entry) => [entry.name, entry.size])))
       if (canvasData) return canvasData

@@ -54,7 +54,7 @@ describe('readZipCentralDirectory', () => {
   }
 
   test('finds a directory that ends at its end record and holds every counted entry', () => {
-    expect(readZipCentralDirectory(archive)?.endsAtEndRecordWithEveryCountedEntry).toBe(true)
+    expect(readZipCentralDirectory(archive)?.complete).toBe(true)
   })
 
   test.each([
@@ -71,8 +71,6 @@ describe('readZipCentralDirectory', () => {
       (end: DataView) => end.setUint32(END_DIRECTORY_SIZE, 0, true)
     ]
   ])('flags a directory whose end record %s', (_, edit) => {
-    expect(readZipCentralDirectory(withEndRecord(edit))?.endsAtEndRecordWithEveryCountedEntry).toBe(
-      false
-    )
+    expect(readZipCentralDirectory(withEndRecord(edit))?.complete).toBe(false)
   })
 })

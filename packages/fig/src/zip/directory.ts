@@ -96,7 +96,8 @@ export function zipEntryDataOffset(entry: ZipEntry, localHeader: Uint8Array): nu
 
 export interface ZipDirectory {
   entries: ZipEntry[]
-  endsAtEndRecordWithEveryCountedEntry: boolean
+  /** Whether the directory ends where the end record starts and holds every entry it counts. */
+  complete: boolean
 }
 
 /** The central directory of an archive held in memory; null when the bytes are not a ZIP archive. */
@@ -110,7 +111,7 @@ export function readZipCentralDirectory(bytes: Uint8Array): ZipDirectory | null 
   const endsAtEndRecord = directoryEnd === tailStart + range.endRecordOffsetInTail
   return {
     entries,
-    endsAtEndRecordWithEveryCountedEntry:
+    complete:
       endsAtEndRecord &&
       entries.length === range.entryCount &&
       range.entriesOnDisk === range.entryCount
