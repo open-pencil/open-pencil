@@ -1,4 +1,4 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 
 interface QuadrantImage {
@@ -7,7 +7,6 @@ interface QuadrantImage {
   type: 'image/png' | 'image/jpeg'
   /** An Exif orientation written into a JPEG right after its start marker. */
   orientation?: number
-  /** Copies stored under other keys, so the document crosses a preview threshold. */
   copies?: number
 }
 
@@ -82,6 +81,17 @@ async function storeQuadrantImage(
   return hash
 }
 
+function fillWithImage(hash: string): Fill {
+  return {
+    type: 'IMAGE',
+    imageHash: hash,
+    imageScaleMode: 'FILL',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    visible: true,
+    opacity: 1
+  }
+}
+
 /** One layer per image scale mode, each filled and outlined with the same image. */
 export async function createImagePreviewScene(graph: SceneGraph, pageId: string) {
   const hash = await storeQuadrantImage(graph, { width: 512, height: 256, type: 'image/png' })
@@ -125,16 +135,7 @@ export async function createRotatedJpegPreviewScene(graph: SceneGraph, pageId: s
     y: 80,
     width: 256,
     height: 512,
-    fills: [
-      {
-        type: 'IMAGE',
-        imageHash: hash,
-        imageScaleMode: 'FILL',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        visible: true,
-        opacity: 1
-      }
-    ]
+    fills: [fillWithImage(hash)]
   })
 }
 
@@ -155,15 +156,6 @@ export async function createDecodedSizePreviewScene(graph: SceneGraph, pageId: s
     y: 80,
     width: 512,
     height: 512,
-    fills: [
-      {
-        type: 'IMAGE',
-        imageHash: hash,
-        imageScaleMode: 'FILL',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        visible: true,
-        opacity: 1
-      }
-    ]
+    fills: [fillWithImage(hash)]
   })
 }
