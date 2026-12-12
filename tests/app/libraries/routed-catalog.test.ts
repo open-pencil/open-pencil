@@ -208,6 +208,42 @@ describe('routed library catalog', () => {
     ])
   })
 
+  test('reads each source’s own name for a revision two sources publish', async () => {
+    const objects = new MemoryObjects()
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    const stored = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Kit',
+      graph: graph()
+    })
+    routed.useRemote('cloud', new StorageLibraryCatalog(new MemoryObjects()))
+    const clouded = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Team kit',
+      graph: graph()
+    })
+    // A revision's ID covers its content alone, so both sources hold the same one.
+    expect(clouded.manifest.revisionId).toBe(stored.manifest.revisionId)
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    objects.fail = true
+
+    expect((await routed.getRevision('shared')).manifest.name).toBe('Kit')
+    expect((await routed.getRevision('shared', stored.manifest.revisionId)).manifest.name).toBe(
+      'Kit'
+    )
+  })
+
+  test('reads this browser’s own name for a revision Storage holds too', async () => {
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    const own = await routed.publishRevision({ libraryId: 'shared', name: 'Kit', graph: graph() })
+    routed.useRemote('storage', new StorageLibraryCatalog(new MemoryObjects()))
+    await routed.publishRevision({ libraryId: 'shared', name: 'Team kit', graph: graph() })
+    routed.useLocal()
+
+    expect((await routed.getRevision('shared', own.manifest.revisionId)).manifest.name).toBe('Kit')
+  })
+
   test('does not replace corrupted remote revisions with cached data', async () => {
     const objects = new MemoryObjects()
     const remote = new StorageLibraryCatalog(objects)
