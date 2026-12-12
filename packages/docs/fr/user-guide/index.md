@@ -39,7 +39,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 - [Mise en page auto](./auto-layout) — des calques qui s’organisent et se redimensionnent d’eux-mêmes
 - [Composants](./components) — des éléments réutilisables, leurs instances, variantes et propriétés
 - [Comportements](./behaviours) — faire fonctionner les composants comme de vraies commandes et les essayer dans l’aperçu
-- [Bibliothèques de composants](./component-libraries) — partager des composants, des styles et des variables entre fichiers
+- [Bibliothèques de composants](/user-guide/component-libraries) — partager des composants, des styles et des variables entre fichiers
 - [Variables](./variables) — des couleurs, tailles et textes définis une fois et utilisés partout, avec des modes comme sombre et clair
 
 ## Concevoir avec l’IA
@@ -56,7 +56,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 - [Diapositives](./slides) — créer une présentation, l’animer et la présenter avec des notes
 - [Collaboration](./collaboration) — modifier un fichier à plusieurs
 - [OpenPencil Cloud](/cloud/) — des fichiers sur OpenPencil Cloud ou sur le serveur de votre équipe
-- [Stockage cloud](./cloud-storage) — des fichiers et des bibliothèques dans votre propre bucket compatible S3
+- [Stockage cloud](/user-guide/cloud-storage) — des fichiers et des bibliothèques dans votre propre bucket compatible S3
 
 ## À propos d’OpenPencil
 

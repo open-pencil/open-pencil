@@ -39,7 +39,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 - [Auto-layout](./auto-layout) — warstwy, które same się rozmieszczają i zmieniają rozmiar
 - [Komponenty](./components) — części wielokrotnego użytku, ich instancje, warianty i właściwości
 - [Zachowania](./behaviours) — komponenty działające jak prawdziwe kontrolki i wypróbowywanie ich w podglądzie
-- [Biblioteki komponentów](./component-libraries) — udostępnianie komponentów, stylów i zmiennych między plikami
+- [Biblioteki komponentów](/user-guide/component-libraries) — udostępnianie komponentów, stylów i zmiennych między plikami
 - [Zmienne](./variables) — kolory, rozmiary i teksty, które ustawiasz raz i używasz wszędzie, z trybami takimi jak ciemny i jasny
 
 ## Projektowanie z AI
@@ -56,7 +56,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 - [Slajdy](./slides) — tworzenie prezentacji, animowanie jej i prezentowanie z notatkami prelegenta
 - [Współpraca](./collaboration) — wspólna edycja pliku z innymi osobami
 - [OpenPencil Cloud](/cloud/) — pliki w OpenPencil Cloud lub na serwerze Twojego zespołu
-- [Przechowywanie w chmurze](./cloud-storage) — pliki i biblioteki we własnym zasobniku zgodnym z S3
+- [Przechowywanie w chmurze](/user-guide/cloud-storage) — pliki i biblioteki we własnym zasobniku zgodnym z S3
 
 ## O OpenPencil
 

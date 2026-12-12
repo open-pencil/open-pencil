@@ -39,7 +39,7 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 - [Auto-layout](./auto-layout) — capas que se colocan y cambian de tamaño solas
 - [Componentes](./components) — piezas reutilizables, sus instancias, variantes y propiedades
 - [Comportamientos](./behaviours) — haz que los componentes funcionen como controles reales y pruébalos en la vista previa
-- [Bibliotecas de componentes](./component-libraries) — compartir componentes, estilos y variables entre archivos
+- [Bibliotecas de componentes](/user-guide/component-libraries) — compartir componentes, estilos y variables entre archivos
 - [Variables](./variables) — colores, tamaños y textos que defines una vez y usas en todas partes, con modos como oscuro y claro
 
 ## Diseñar con IA
@@ -56,7 +56,7 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 - [Diapositivas](./slides) — crea una presentación, anímala y preséntala con notas del orador
 - [Colaboración](./collaboration) — edita un archivo junto con otras personas
 - [OpenPencil Cloud](/cloud/) — archivos en OpenPencil Cloud o en el servidor de tu equipo
-- [Almacenamiento en la nube](./cloud-storage) — archivos y bibliotecas en tu propio bucket compatible con S3
+- [Almacenamiento en la nube](/user-guide/cloud-storage) — archivos y bibliotecas en tu propio bucket compatible con S3
 
 ## Acerca de OpenPencil
 

@@ -32,7 +32,7 @@ Po prawej stronie możesz też ustawić:
 - **Nazwa CSS**, której używa arkusz stylów. Jeśli zostawisz ją pustą, powstanie z nazwy, na przykład `--color-brand-primary`.
 - **Jednostka** dla liczb: `px`, `rem`, `%`, `ms`, `s`, `deg` albo brak.
 - **Zakresy**, czyli ustawienia, w których zmienna jest dostępna.
-- **Opis** oraz **Ukryj przy publikowaniu**, żeby zmienna nie trafiła do [bibliotek](./component-libraries).
+- **Opis** oraz **Ukryj przy publikowaniu**, żeby zmienna nie trafiła do [bibliotek](/user-guide/component-libraries).
 
 Aby zmienna przejmowała wartość innej zmiennej, kliknij przycisk zmiennej obok jej wartości i wybierz tę drugą. **Odłącz zmienną** zamienia ją z powrotem w zwykłą wartość.
 

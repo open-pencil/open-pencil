@@ -35,7 +35,7 @@ Ouvrez **Ressources** en haut du panneau de gauche. Il liste les composants de v
 
 - Cliquez sur un composant pour le placer, ou faites-le glisser sur le canevas.
 - Saisissez du texte dans le champ de recherche pour en trouver un par son nom.
-- Les boutons à côté de la recherche basculent entre une grille et une liste, et ouvrent les [bibliothèques](./component-libraries).
+- Les boutons à côté de la recherche basculent entre une grille et une liste, et ouvrent les [bibliothèques](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -114,4 +114,4 @@ Un [comportement](./behaviours) fait d’un composant un bouton, interrupteur, c
 
 ## Partager des composants entre fichiers
 
-Pour utiliser les mêmes composants dans plusieurs fichiers, publiez-les sous forme de [bibliothèque de composants](./component-libraries).
+Pour utiliser les mêmes composants dans plusieurs fichiers, publiez-les sous forme de [bibliothèque de composants](/user-guide/component-libraries).

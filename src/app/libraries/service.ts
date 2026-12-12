@@ -24,7 +24,11 @@ import type {
   ComponentCatalogInsertInput,
   ComponentCatalogLibraryAsset
 } from '@open-pencil/core/tools'
-import type { LibraryLocation, SourceLibraryPublication } from '@open-pencil/scene-graph'
+import type {
+  LibraryLocation,
+  SceneGraph,
+  SourceLibraryPublication
+} from '@open-pencil/scene-graph'
 import { appendAll } from '@open-pencil/std/arrays'
 import type { LibraryAssetSource } from '@open-pencil/vue/controls/library-assets'
 
@@ -76,7 +80,8 @@ export class LibraryService implements ComponentCatalog {
   /** One catalog for every document, as a test supplies; each document has its own otherwise. */
   readonly #fixed: LibraryCatalog | null
   readonly #cache: LibraryRevisionCache
-  readonly #catalogs = new WeakMap<EditorStore, DocumentLibraryCatalog>()
+  /** By graph: the active store may stand in for a tab's, and both are one document. */
+  readonly #catalogs = new WeakMap<SceneGraph, DocumentLibraryCatalog>()
   readonly #summaries = shallowRef<LibrarySummary[]>([])
   /** Which of the listed libraries come from the community gallery. */
   readonly #communityIds = shallowRef<ReadonlySet<string>>(new Set())
@@ -196,10 +201,10 @@ export class LibraryService implements ComponentCatalog {
   /** The catalog `editor`'s reads go to, whichever document the panels follow meanwhile. */
   catalogOf(editor: EditorStore): LibraryCatalog {
     if (this.#fixed) return this.#fixed
-    let catalog = this.#catalogs.get(editor)
+    let catalog = this.#catalogs.get(editor.graph)
     if (!catalog) {
       catalog = markRaw(new DocumentLibraryCatalog(editor, this.places, this.#cache))
-      this.#catalogs.set(editor, catalog)
+      this.#catalogs.set(editor.graph, catalog)
     }
     return catalog
   }

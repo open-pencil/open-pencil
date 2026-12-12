@@ -32,7 +32,7 @@ Rechts kannst du außerdem einstellen:
 - **CSS-Name**, den das Stylesheet verwendet. Bleibt er leer, ergibt er sich aus dem Namen, etwa `--color-brand-primary`.
 - **Einheit** für Zahlen: `px`, `rem`, `%`, `ms`, `s`, `deg` oder keine.
 - **Geltungsbereiche**, also die Einstellungen, die die Variable anbieten.
-- **Beschreibung** und **Von Veröffentlichung ausblenden**, um sie aus [Bibliotheken](./component-libraries) herauszuhalten.
+- **Beschreibung** und **Von Veröffentlichung ausblenden**, um sie aus [Bibliotheken](/user-guide/component-libraries) herauszuhalten.
 
 Damit eine Variable einer anderen folgt, klicke auf den Variablen-Button neben ihrem Wert und wähle die andere aus. **Variable lösen** macht daraus wieder einen einfachen Wert.
 
