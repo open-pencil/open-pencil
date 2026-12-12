@@ -105,17 +105,12 @@ transport.onmessage = (message) => {
 }
 
 // The SDK's transport does not report its client leaving, so the session is given back here:
-// when the input ends, or when the client stops this process.
-let ending = false
+// when the input ends, or when the client stops this process. The session ends once; a signal
+// still exits after it, even when the input ended first.
+let ended: Promise<unknown> | undefined
 function end(exit: boolean) {
-  if (ending) return
-  ending = true
-  void bridge
-    .endMCP()
-    .catch(() => undefined)
-    .finally(() => {
-      if (exit) process.exit(0)
-    })
+  ended ??= bridge.endMCP().catch(() => undefined)
+  if (exit) void ended.finally(() => process.exit(0))
 }
 process.stdin.once('end', () => end(false))
 process.stdin.once('close', () => end(false))
