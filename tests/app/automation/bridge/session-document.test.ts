@@ -25,6 +25,15 @@ function isBound(session: string): boolean {
 }
 
 describe('the document of a session the server ended to make room', () => {
+  test('a missing handoff never silently targets the active document', () => {
+    resumeSessionDocument({ session: 'new', resumes: 'missing' })
+    expect(() => withSessionDocument('new', {})).toThrow('document_id')
+    expect(withSessionDocument('new', { document_id: 'chosen' })).toEqual({ document_id: 'chosen' })
+    rememberSessionDocument('new', worked)
+    resumeSessionDocument({ session: 'new', resumes: 'missing' })
+    expect(isBound('new')).toBe(true)
+  })
+
   test('goes to the session its client opens in its place', () => {
     rememberSessionDocument('old', worked)
     forgetSessionDocument('old', true)

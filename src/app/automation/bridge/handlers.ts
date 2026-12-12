@@ -89,7 +89,6 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
     if (command === 'list_recent_documents') return handleListRecentFiles()
     if (command === 'agent_session_opened') {
       agentSessionOpened(args)
-      resumeSessionDocument(args)
       return { ok: true, result: null }
     }
     if (command === 'agent_session_closed') {
@@ -144,7 +143,8 @@ function sessionOf(args: UnknownRecord): string | undefined {
 function resolveAgentTarget(store: EditorStore, args: UnknownRecord): AutomationTarget {
   // Once an app chat is gone, a late call from its agent must name a document rather than land
   // in whatever tab is in front.
-  const chat = readAgentSession(args.agent)?.chat
+  const agent = readAgentSession(args.agent)
+  const chat = agent?.chat
   const chatStore = agentChatStore(chat)
   const namesDocument = typeof args.document_id === 'string' && args.document_id.length > 0
   if (chat !== undefined && !chatStore && !namesDocument) {
@@ -153,6 +153,8 @@ function resolveAgentTarget(store: EditorStore, args: UnknownRecord): Automation
     )
   }
   const session = sessionOf(args)
+  // Only a real call claims a parked document. Initialization and its reply can be lost.
+  if (session && agent?.resumes) resumeSessionDocument(agent)
   const target = resolveAutomationTarget(chatStore ?? store, withSessionDocument(session, args))
   rememberSessionDocument(session, target)
   return target

@@ -333,10 +333,10 @@ async function buildServerContext(options: ServerOptions) {
         onToolSettled,
         pathConsent: options.pathConsent
       }),
-    onSessionOpened: ({ id, kind, chat }, resumes) => {
+    onSessionOpened: ({ id, kind, chat }) => {
       sendToBrowser({
         command: 'agent_session_opened',
-        args: { session: id, kind, chat, resumes }
+        args: { session: id, kind, chat }
       }).catch(() => undefined)
     },
     onSessionClosed: (sessionId, evicted) => {

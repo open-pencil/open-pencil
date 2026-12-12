@@ -225,7 +225,10 @@ describe('MCP session lifecycle', () => {
   })
 
   test.each([
-    ['an initialize call', { jsonrpc: '2.0', id: 1, method: 'initialize' }, true],
+    ['an initialize call', initialize, true],
+    ['a bare method', { method: 'initialize' }, false],
+    ['a notification', { ...initialize, id: undefined }, false],
+    ['bad params', { ...initialize, params: { protocolVersion: 42 } }, false],
     ['a ping', { jsonrpc: '2.0', id: 1, method: 'ping' }, false],
     ['a batch', [{ jsonrpc: '2.0', id: 1, method: 'initialize' }], false],
     ['text that is not JSON', '{nope', false]
@@ -251,7 +254,7 @@ describe('MCP session lifecycle', () => {
     const opened: [string, string | undefined][] = []
     const closedBy: [string, boolean][] = []
     const instance = manager({
-      onSessionOpened: (agent, resumes) => opened.push([agent.id, resumes]),
+      onSessionOpened: (agent) => opened.push([agent.id, agent.resumes]),
       onSessionClosed: (id, evicted) => closedBy.push([id, evicted])
     })
     const first = await initialized(instance)

@@ -472,12 +472,12 @@ describe('MCP server sharing only the selection', () => {
       expect(
         await request('delete', 'tool', { name: 'delete_nodes', args: { ids: ['0:1'] } })
       ).toMatchObject({ ok: false })
-      expect(browser.requests).toEqual([])
+      expect(browser.requests.map((item) => item.command)).toEqual(['agent_session_opened'])
 
       // What the selection allows goes through, marked with the scope whatever the caller wrote.
       await request('read', 'tool', { name: 'get_node', args: { id: '0:1' }, scope: 'document' })
-      expect(browser.requests).toHaveLength(1)
-      expect(browser.requests[0]).toMatchObject({
+      expect(browser.requests).toHaveLength(2)
+      expect(browser.requests[1]).toMatchObject({
         command: 'tool',
         args: { name: 'get_node', scope: 'selection' }
       })
@@ -1025,6 +1025,14 @@ describe('MCP sessions as agents', () => {
     const request = browser.requests.find((item) => item.command === 'tool')
     return (request?.args as { agent?: unknown } | undefined)?.agent
   }
+
+  test('every resumed call carries its predecessor even if the open notice is lost', async () => {
+    const resumes = '123e4567-e89b-12d3-a456-426614174000'
+    await withAgentClient({ 'x-openpencil-resumes': resumes }, async (client, browser) => {
+      await client.callTool({ name: 'get_page_tree', arguments: {} })
+      expect(agentOf(browser)).toMatchObject({ resumes })
+    })
+  })
 
   test('a tool call names its session and client, so the app can show it as an agent', async () => {
     await withAgentClient({}, async (client, browser) => {

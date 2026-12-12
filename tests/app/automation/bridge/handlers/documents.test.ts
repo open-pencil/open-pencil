@@ -114,6 +114,18 @@ describe("an MCP client's calls that name no document", () => {
     for (const session of ['mcp-1', 'mcp-2']) await request('agent_session_closed', { session })
   })
 
+  test('a lost initialize response and a missing open notice cannot redirect a resumed edit', async () => {
+    const first = createTab()
+    await draw({ session: 'mcp-1', kind: 'mcp' })
+    const second = createTab()
+    await request('agent_session_closed', { session: 'mcp-1', evicted: true })
+    await request('agent_session_opened', { session: 'lost', kind: 'mcp', resumes: 'mcp-1' })
+    const agent = { session: 'mcp-2', kind: 'mcp', resumes: 'mcp-1' }
+    expect((await draw(agent)).target?.documentId).toBe(first.id)
+    await draw(agent, { document_id: second.id })
+    expect((await draw(agent)).target?.documentId).toBe(second.id)
+  })
+
   test('stay on the document the session last worked on when another tab comes to the front', async () => {
     const first = createTab()
     const agent = { session: 'mcp-1', kind: 'mcp' }

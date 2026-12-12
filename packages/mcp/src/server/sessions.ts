@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
 import {
+  isInitializeRequest,
+  isJSONRPCRequest,
   isJSONRPCResultResponse,
   McpServer,
   WebStandardStreamableHTTPServerTransport
@@ -14,7 +16,6 @@ import {
   MCP_RESUMES_HEADER
 } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
-import { isRecord } from '@open-pencil/std/records'
 import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { MCP_SERVER_INSTRUCTIONS } from '#mcp/instructions'
@@ -35,14 +36,10 @@ type MCPSession = {
   activeRequests: number
   initialized: boolean
   agent: MCPAgentSession
-  /** The session this one replaces, as the client asked. */
-  resumes?: string
 }
 
 /** Who opens a session, as its first request's headers say. */
 export type MCPSessionOpener = Omit<MCPAgentSession, 'id'> & {
-  /** The session of the same client the server gave up, from `x-openpencil-resumes`. */
-  resumes?: string
   restrictions?: {
     selection: boolean
     disableEval: boolean
@@ -60,7 +57,7 @@ type MCPSessionManagerOptions = {
     restrictions?: MCPSessionOpener['restrictions']
   ) => void | Promise<void>
   /** Told when a client's initialize succeeds, so an app chat knows its agent reached the tools. */
-  onSessionOpened?: (session: MCPAgentSession, resumes?: string) => void
+  onSessionOpened?: (session: MCPAgentSession) => void
   /**
    * Told when a session ends, so the app stops showing its agent. `evicted` says the server
    * ended it to make room, and its client opens another and carries on.
@@ -160,9 +157,9 @@ export function createMCPSessionManager({
     return task
   }
 
-  function notifyOpened(agent: MCPAgentSession, resumes?: string) {
+  function notifyOpened(agent: MCPAgentSession) {
     try {
-      onSessionOpened?.(agent, resumes)
+      onSessionOpened?.(agent)
     } catch (e) {
       // Application notification must not fail the client's initialize.
       process.stderr.write(`  MCP session: open notification warning (${errorMessage(e)})\n`)
@@ -208,7 +205,7 @@ export function createMCPSessionManager({
         { name: 'open-pencil', version: serverVersion },
         { instructions: MCP_SERVER_INSTRUCTIONS }
       )
-      const { restrictions, resumes, ...agentDetails } = opener
+      const { restrictions, ...agentDetails } = opener
       const agent: MCPAgentSession = { id, ...agentDetails }
 
       const transport = new WebStandardStreamableHTTPServerTransport({
@@ -241,7 +238,6 @@ export function createMCPSessionManager({
         activeRequests: 0,
         initialized: false,
         agent,
-        resumes,
         transport: {
           close: () => transport.close(),
           handleRequest: (request) => handleSessionRequest(id, session, request)
@@ -283,7 +279,7 @@ export function createMCPSessionManager({
       if (!session.initialized) {
         session.initialized = await isInitializeResult(response, id)
         if (!session.initialized) await deleteSession(id)
-        else notifyOpened(session.agent, session.resumes)
+        else notifyOpened(session.agent)
       }
       return response
     } catch (error) {
@@ -401,5 +397,5 @@ export async function startsSession(request: Request): Promise<boolean> {
     .clone()
     .json()
     .catch(() => undefined)
-  return isRecord(body) && body.method === 'initialize'
+  return isJSONRPCRequest(body) && isInitializeRequest(body)
 }

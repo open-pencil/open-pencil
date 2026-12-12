@@ -55,6 +55,7 @@ export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
 export interface MCPAgentSession {
   id: string
   kind: MCPAgentKind
+  resumes?: string
   /** The app chat the session belongs to, from its `x-openpencil-chat` header. */
   chat?: string
   /**
@@ -100,6 +101,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     if (!agentSession) return undefined
     const session = {
       session: agentSession.id,
+      resumes: agentSession.resumes,
       kind: agentSession.kind,
       client: mcpServer.server.getClientVersion()?.name,
       name: typeof args.agent_name === 'string' ? args.agent_name : undefined

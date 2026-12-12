@@ -169,7 +169,9 @@ export function resolveAutomationTarget(
  * person or another agent brings to the front. An app chat's agent has its chat's document
  * instead.
  */
-const sessionDocuments = new Map<string, { id: string; name: string }>()
+type SessionDocument = { id: string; name: string }
+// null means a replacement whose original target is no longer known.
+const sessionDocuments = new Map<string, SessionDocument | null>()
 
 /** `args` with the document the session `session` last worked on, when they name none. */
 export function withSessionDocument(
@@ -178,6 +180,8 @@ export function withSessionDocument(
 ): UnknownRecord {
   if (session === undefined || readString(args.document_id)) return args
   const remembered = sessionDocuments.get(session)
+  if (remembered === null)
+    throw new Error('The previous session lost its document. Pass document_id from list_documents.')
   if (!remembered) return args
   if (!documentTab(getTabById(remembered.id))) {
     throw new Error(
@@ -204,6 +208,7 @@ export function rememberSessionDocument(
 export function forgetSessionDocument(session: string, evicted = false): void {
   const document = sessionDocuments.get(session)
   sessionDocuments.delete(session)
+  if (!evicted) parkedDocuments.delete(session)
   if (!evicted || !document) return
   parkedDocuments.set(session, document)
   const oldest = parkedDocuments.keys().next()
@@ -215,14 +220,17 @@ export function forgetSessionDocument(session: string, evicted = false): void {
 /** How many documents of sessions the server ended to make room are kept for their clients. */
 const PARKED_DOCUMENTS_MAX = 32
 
-const parkedDocuments = new Map<string, { id: string; name: string }>()
+const parkedDocuments = new Map<string, SessionDocument>()
 
-/** `agent_session_opened`'s session takes the document parked for the session it `resumes`. */
-export function resumeSessionDocument(args: unknown): void {
-  if (!isRecord(args) || typeof args.session !== 'string') return
-  if (typeof args.resumes !== 'string') return
-  const document = parkedDocuments.get(args.resumes)
-  if (!document) return
-  parkedDocuments.delete(args.resumes)
-  sessionDocuments.set(args.session, document)
+/** Claim once, without overwriting an explicit target chosen on a later call. */
+export function resumeSessionDocument({
+  session,
+  resumes
+}: {
+  session: string
+  resumes?: string
+}): void {
+  if (!resumes || sessionDocuments.has(session)) return
+  sessionDocuments.set(session, parkedDocuments.get(resumes) ?? null)
+  parkedDocuments.delete(resumes)
 }
