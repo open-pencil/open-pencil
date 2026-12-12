@@ -306,11 +306,15 @@ async function confirmTrust(directories: MCPDirectory[]): Promise<MCPDirectory[]
   const answer = await invoke<unknown>('mcp_trust_directories', { directories })
   const refused = new Set(v.parse(v.array(v.string()), answer))
   if (refused.size === 0) return directories
-  const kept = directories.map((directory) =>
-    refused.has(directory.path) ? { ...directory, trusted: false } : directory
-  )
-  if (mcpDirectories.value) mcpDirectories.value = kept
-  return kept
+  const untrust = (list: MCPDirectory[]) =>
+    list.map((directory) =>
+      refused.has(directory.path) ? { ...directory, trusted: false } : directory
+    )
+  // Settings changed while the person answered keep the change, so a folder turned off meanwhile
+  // stays off; only the refused folders change. This start uses the folders that were asked
+  // about, and later changes apply from the next one, as any change in Settings does.
+  if (mcpDirectories.value) mcpDirectories.value = untrust(mcpDirectories.value)
+  return untrust(directories)
 }
 
 async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServerHandle | null> {
@@ -410,7 +414,8 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
       // The manager that installed this copy updates it; another would install a second copy.
       assertCompatibleMCPVersion(
         health,
-        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path))
+        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path)),
+        confirmed.length
       )
       runtimeAutomationAuthToken = tokens.appToken
       runtimeClientToken = tokens.clientToken

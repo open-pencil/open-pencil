@@ -22,6 +22,7 @@ import { createBrowserRPCBridge } from '#mcp/browser-rpc'
 import { MCP_CORS_HEADERS, MCP_CORS_METHODS, MCP_EXPOSED_HEADERS } from '#mcp/http-options'
 import type { RPCJSONObject } from '#mcp/json'
 import { canonicalRoots, normalizedRoots, type MCPRoots } from '#mcp/root'
+import { HEALTH_CAPABILITIES } from '#mcp/server/capabilities'
 import { registerFileRoutes } from '#mcp/server/files'
 import type { ServerOptions } from '#mcp/server/options'
 import { createMCPSessionManager, checkedOpener, startsSession } from '#mcp/server/sessions'
@@ -133,11 +134,7 @@ function createHonoApp(options: {
       version: MCP_VERSION,
       installCommand: await mcpInstallCommand(),
       authRequired,
-      // Tells the app it reports agent_session_opened, so a chat may wait for its agent.
-      agentSessionEvents: true,
-      // Tells the app `/mcp` takes the client token; a server without it predates the token.
-      clientTokens: true,
-      stdioSessionPolicy: true,
+      ...HEALTH_CAPABILITIES,
       ...(canInspectConfiguration ? { tools: toolDescriptors } : {})
     })
   })
