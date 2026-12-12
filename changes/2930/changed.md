@@ -1,0 +1,1 @@
+- Self-hosted Cloud needs Node.js 22.12 or later.
