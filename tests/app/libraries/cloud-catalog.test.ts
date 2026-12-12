@@ -8,6 +8,7 @@ import type { CloudLibrary } from '@open-pencil/cloud/contract'
 import {
   LibraryRevisionConflictError,
   LibraryRevisionIntegrityError,
+  readPublishedLibraryRevision,
   readSourceLibraryPublication,
   writeSourceLibraryPublication
 } from '@open-pencil/core/library'
@@ -19,7 +20,6 @@ import {
   CloudLibraryTakenError,
   type CloudLibraryCatalogTarget
 } from '@/app/libraries/catalog/cloud'
-import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { LibraryService } from '@/app/libraries/service'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
@@ -214,10 +214,13 @@ describe('Cloud library catalog', () => {
 
 /** The library service publishing to the workspace from `documentId`, with a cache of its own. */
 function serviceFor(workspace: ReturnType<typeof memoryWorkspace>, documentId: string) {
-  const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
   const { catalog } = catalogFor(workspace, documentId)
-  routed.useRemote('cloud', catalog)
-  return { service: new LibraryService(routed), catalog }
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  service.places.useWorkspaces(() => ({
+    catalog,
+    location: { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'workspace' }
+  }))
+  return { service, catalog }
 }
 
 const library = { libraryId: 'design-system', name: 'Design system' }
@@ -299,10 +302,12 @@ describe('publishing from a Cloud document', () => {
 
   test('keeps the recorded publication where libraries are not kept per document', async () => {
     const editor = createEditorStore(sourceGraph())
-    const service = new LibraryService(new RoutedLibraryCatalog(isolatedLibraryCache()))
+    const service = new LibraryService(undefined, isolatedLibraryCache())
     const published = await service.publishSelected(editor, everything)
     expect((await service.reconcilePublication(editor))?.revisionId).toBe(
       published.manifest.revisionId
     )
+    // The document itself holds the version it published.
+    expect((await readPublishedLibraryRevision(editor.graph))?.manifest).toEqual(published.manifest)
   })
 })

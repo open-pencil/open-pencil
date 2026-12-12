@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import { readSourceLibraryPublication } from '@open-pencil/core/library'
+import {
+  ensureLibraryAssetKeys,
+  publishableLibraryAssets,
+  readSourceLibraryPublication
+} from '@open-pencil/core/library'
 import type { LibraryAssetChange } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
-import {
-  publishLibraryDialogOpen,
-  unpublishedLibraryChanges,
-  useLibraryService,
-  type LibraryPublication
-} from '@/app/libraries'
+import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
+import { documentBucket } from '@/app/libraries/places/bucket'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
   AppDialogFooter,
@@ -46,17 +45,15 @@ const changeLabels = computed(() => ({
 }))
 const publication = computed(() => readSourceLibraryPublication(editor.graph))
 /** The library this file publishes, once checked against the catalog; its ID can't change. */
-const ownPublication = shallowRef<LibraryPublication | null>(null)
+const ownPublication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
 /** The file holds the ID of a library another file publishes, as a copy of that file does. */
 const idTaken = ref(false)
-const destinationLabel = computed(
-  () =>
-    ({
-      local: libraryMessages.value.localLibraries,
-      storage: libraryMessages.value.storageLibraries,
-      cloud: libraryMessages.value.workspaceLibraries
-    })[service.catalogSource]
-)
+/** Where the library lives once published: always the file, which its workspace or bucket lists. */
+const destinationLabel = computed(() => {
+  if (service.places.workspaceOf(editor)) return libraryMessages.value.libraryDestinationWorkspace
+  if (documentBucket(editor)) return libraryMessages.value.libraryDestinationBucket
+  return libraryMessages.value.libraryDestinationFile
+})
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
@@ -76,8 +73,6 @@ let opening = 0
 watch(publishLibraryDialogOpen, async (open) => {
   if (!open) return
   const request = ++opening
-  // Publishing to a workspace goes to the document open now, whichever tab chose Workspace.
-  followWorkspaceLibraries(editor, service)
   error.value = ''
   query.value = ''
   // A read that fails shows no rows, so nothing from an earlier opening can be published.
@@ -102,7 +97,11 @@ watch(publishLibraryDialogOpen, async (open) => {
         idTaken.value = true
         libraryId.value = ''
       }
-      changes.value = unpublishedLibraryChanges(editor)
+      ensureLibraryAssetKeys(editor.graph)
+      changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
+        kind: 'added' as const,
+        asset: { ...asset, contentHash: '' }
+      }))
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
