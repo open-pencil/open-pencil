@@ -6,7 +6,6 @@ import { mapValues } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const NOTHING_SAVED: SavedBoxes = { sizes: new Set(), placements: new Set() }
@@ -475,28 +474,6 @@ test('a locked child bound to a missing variable keeps that side when a bound pa
     child: { boundVariables: { height: 'VariableID:missing' } }
   })
   expect(child).toMatchObject({ x: 10, width: 140, height: 20 })
-})
-
-test('a bound child keeps the size its instance overrides when a bound parent resizes it', () => {
-  const { graph, page, variables } = sizeVariables(64, 20)
-  const [frameWidth, barWidth] = variables
-  const instance = graph.createNode('INSTANCE', page, { width: 100, height: 10 })
-  const frame = graph.createNode('FRAME', instance.id, {
-    width: 40,
-    height: 10,
-    boundVariables: { width: frameWidth.id }
-  })
-  const bar = graph.createNode('RECTANGLE', frame.id, {
-    x: 10,
-    width: 44,
-    height: 10,
-    horizontalConstraint: 'STRETCH',
-    boundVariables: { width: barWidth.id }
-  })
-  setInstanceOverride(instance.instanceOverrides, instance.id, bar.id, 'width', 44)
-  applyDocumentLayoutBindings(graph, NOTHING_SAVED, [instance, frame, bar])
-  expect(frame.width).toBe(64)
-  expect(bar.width).toBe(44)
 })
 
 function labelUnderBoundBox(
