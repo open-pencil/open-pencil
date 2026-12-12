@@ -61,6 +61,7 @@ export function createStdioRPCBridge({
   let resolvedHttpPort: number | null = null
   let transportMode: TransportMode | null = null
   let ready = false
+  let generation = 0
   // A token rotation or transport reset invalidates the server's policy advertisement.
   let policyToken: string | null | undefined
   let wasConnected = false
@@ -209,12 +210,7 @@ export function createStdioRPCBridge({
       })
 
       req.on('error', reject)
-      // Socket-level idle timeout to prevent indefinite hangs on
-      // unresponsive connections: the server's own deadline, shorter than
-      // the outer client deadline, so this fires deterministically first,
-      // producing a clear "server unreachable" signal rather than racing
-      // with the outer timer. If the outer sendRPC timer already rejected,
-      // the error handler is a no-op (settled guard in attempt()).
+      // Leave the outer client deadline room to report the server's own timeout.
       req.setTimeout(serverRPCDeadline(body ?? {}), () => {
         req.destroy(new Error('Socket timeout'))
       })
@@ -345,7 +341,9 @@ export function createStdioRPCBridge({
     reconnectTimer.unref()
   }
 
-  function transportFailed() {
+  function transportFailed(sent: number) {
+    if (sent !== generation || closed) return
+    generation++
     if (!hasExplicitSocketPath && transportMode === 'socket') socketFailed = true
     transportMode = null
     if (!hasExplicitSocketPath) resolvedSocketPath = null
@@ -362,11 +360,12 @@ export function createStdioRPCBridge({
   }
 
   async function sessionRequest(...args: Parameters<typeof httpRequest>) {
+    const sent = generation
     try {
       return await httpRequest(...args)
     } catch (error) {
       // The server might have executed this request. Rediscover for the next one only.
-      transportFailed()
+      transportFailed(sent)
       throw error
     }
   }
@@ -376,23 +375,31 @@ export function createStdioRPCBridge({
   const session = createMCPSession({
     async httpRequest(method, path, body, headers) {
       // A replacement may ignore the restriction headers that its predecessor honored.
-      if (
-        method === 'POST' &&
-        (body?.method === 'initialize' || policyToken !== resolvedAuthToken)
-      ) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (
+          method !== 'POST' ||
+          (body?.method !== 'initialize' && policyToken === resolvedAuthToken)
+        )
+          break
         const token = resolvedAuthToken
+        const sent = generation
         const health = await sessionRequest('GET', '/health')
+        if (!ready) throw new Error(DISCONNECTED_MESSAGE)
+        if (sent !== generation || token !== resolvedAuthToken) {
+          if (attempt === 1) throw new Error('MCP connection changed again during the policy check')
+          continue
+        }
         if (health.status >= 400) return health
         if (
           health.status !== 200 ||
           !isRecord(health.data) ||
-          health.data.stdioSessionPolicy !== true ||
-          token !== resolvedAuthToken
+          health.data.stdioSessionPolicy !== true
         ) {
           policyToken = undefined
           throw new Error('Update the OpenPencil MCP HTTP server to use the stdio bridge')
         }
         policyToken = token
+        break
       }
       return sessionRequest(method, path, body, headers)
     },
@@ -410,7 +417,9 @@ export function createStdioRPCBridge({
   async function refreshAuth(refused: string | null): Promise<boolean> {
     if (hasExplicitAuth) return false
     const token = (await readDiscoveryFile().catch(() => null))?.authToken
+    if (resolvedAuthToken !== refused) return resolvedAuthToken !== null
     if (!token || token === refused) return false
+    generation++
     resolvedAuthToken = token
     return true
   }
@@ -462,6 +471,7 @@ export function createStdioRPCBridge({
            * It is set to `false` for the second attempt to prevent infinite loops.
            */
           function attempt(allowAuthRetry: boolean) {
+            const sent = generation
             httpRequest('POST', '/rpc', body)
               .then(({ status, data, req }) => {
                 // If the overall RPC timeout fired while the request was in-flight,
@@ -554,7 +564,7 @@ export function createStdioRPCBridge({
                 if (settled) return
                 clearTimeout(timer)
                 settled = true
-                transportFailed()
+                transportFailed(sent)
                 reject(new Error(DISCONNECTED_MESSAGE))
               })
           }

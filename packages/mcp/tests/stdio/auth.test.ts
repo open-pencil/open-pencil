@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile, unlink } from 'node:fs/promises'
-import { createServer, type RequestListener, type Server } from 'node:http'
+import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+import { createDeferred } from '@open-pencil/std/async'
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { createStdioRPCBridge } from '#mcp/stdio/bridge'
 
@@ -48,6 +51,7 @@ function createMockMCPServer(
     authToken?: string | null
     /** When true, the first /rpc request returns 401 regardless of auth. */
     firstRPCFailsWith401?: boolean
+    interceptHealth?: (res: ServerResponse) => boolean
     sessionPolicy?: () => boolean | undefined
     mcp?: RequestListener
   } = {}
@@ -59,6 +63,7 @@ function createMockMCPServer(
     const server = createServer((req, res) => {
       // Health check — always succeeds
       if (req.url === '/health' && req.method === 'GET') {
+        if (options.interceptHealth?.(res)) return
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(
           JSON.stringify({
@@ -235,6 +240,109 @@ describe.skipIf(!isUnix)('MCP stdio authentication', () => {
     const result = await bridge.sendRPC({ command: 'test' })
     expect(result).toEqual({ result: 'ok-2' })
   }, 10_000)
+
+  test('a late failure from a previous connection leaves the new transport ready', async () => {
+    await mkdir(TEST_DIR, { recursive: true })
+    const held = createDeferred<ServerResponse>()
+    const connected = createDeferred<boolean>()
+    let posts = 0
+    httpServer = await createMockMCPServer(TEST_SOCKET, {
+      mcp(_req, res) {
+        posts++
+        if (posts === 2) {
+          held.resolve(res)
+          return
+        }
+        if (posts === 3) {
+          res.destroy()
+          return
+        }
+        res.setHeader('mcp-session-id', 'session')
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }))
+      }
+    })
+    const bridge = await createBridgeAndWaitForReady({
+      socketPath: TEST_SOCKET,
+      authToken: AUTH_TOKEN,
+      reconnectDelayMs: 20,
+      onReconnect: () => connected.resolve(true)
+    })
+    bridges.push(bridge)
+    await bridge.forwardMCP(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'test', version: '1' }
+        }
+      },
+      {}
+    )
+    const list = (id: number) => bridge.forwardMCP({ jsonrpc: '2.0', id, method: 'tools/list' }, {})
+    const pending = list(2)
+    const response = await withDeadline(DEADLINE_MS.probe, () => held.promise)
+    try {
+      await expect(list(3)).rejects.toThrow()
+      await withDeadline(DEADLINE_MS.probe, () => connected.promise)
+    } finally {
+      response.destroy()
+      await expect(pending).rejects.toThrow()
+    }
+    await list(4)
+    expect(posts).toBe(4)
+  })
+
+  test('rechecks the policy when a concurrent request rotates the token mid-probe', async () => {
+    await mkdir(TEST_DIR, { recursive: true })
+    await writeMockDiscovery(TEST_SOCKET, AUTH_TOKEN)
+    const held = createDeferred<ServerResponse>()
+    let probes = 0
+    httpServer = await createMockMCPServer(TEST_SOCKET, {
+      interceptHealth(res) {
+        if (++probes !== 3) return false
+        held.resolve(res)
+        return true
+      },
+      mcp(req, res) {
+        if (!req.headers['mcp-session-id']) res.setHeader('mcp-session-id', 'session')
+        else if (req.headers.authorization === 'Bearer ' + AUTH_TOKEN) {
+          res.writeHead(401).end()
+          return
+        }
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }))
+      }
+    })
+    const bridge = await createBridgeAndWaitForReady({ socketPath: TEST_SOCKET })
+    bridges.push(bridge)
+    const init = () =>
+      bridge.forwardMCP(
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-06-18',
+            capabilities: {},
+            clientInfo: { name: 'test', version: '1' }
+          }
+        },
+        {}
+      )
+    await init()
+    await writeMockDiscovery(TEST_SOCKET, 'rotated')
+    const checking = init()
+    const response = await withDeadline(DEADLINE_MS.probe, () => held.promise)
+    try {
+      await bridge.forwardMCP({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, {})
+    } finally {
+      response.end('{}')
+    }
+    await checking
+    expect(probes).toBe(5)
+  })
 
   test('both in-flight requests retry when their shared token rotates', async () => {
     await mkdir(TEST_DIR, { recursive: true })

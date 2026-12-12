@@ -63,8 +63,8 @@ function desktop() {
     },
     /** Ends both streams, which the test that opened them is to do. */
     dispose() {
-      input.destroy()
-      output.destroy()
+      if (!input.writableEnded) input.end()
+      output.end()
     }
   }
   openDesktops.push(app)

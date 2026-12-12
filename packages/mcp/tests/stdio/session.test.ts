@@ -118,10 +118,16 @@ describe('stdio MCP session', () => {
     const answer = createDeferred<Reply>()
     const { session, calls } = scripted([answer.promise, { status: 200 }])
     const opening = session.forward(INITIALIZE, {})
-    await session.end()
+    let ended = false
+    const ending = session.end().then(() => {
+      ended = true
+      return undefined
+    })
+    await Promise.resolve()
+    expect(ended).toBe(false)
     answer.resolve(opened('late'))
-    expect(opening).rejects.toThrow('MCP session closed')
-    await opening.catch(() => undefined)
+    await expect(opening).rejects.toThrow('MCP session closed')
+    await ending
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE', session: 'late' })
   })
 

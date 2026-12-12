@@ -10,6 +10,7 @@ import { createParser, type EventSourceMessage } from 'eventsource-parser'
 
 import { MCP_RESUMES_HEADER } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
+import { withDeadline, DEADLINE_MS } from '@open-pencil/std/timing'
 
 const MCP_ACCEPT = 'application/json, text/event-stream'
 /** The server's answer for a session it gave up or never had. */
@@ -51,6 +52,7 @@ export function createMCPSession({
   reconnectDelayMs
 }: MCPSessionOptions) {
   let closed = false
+  const initializing = new Set<Promise<unknown>>()
   let mcpSession: string | undefined
   // What opened the session, kept to open another once the server gives this one up.
   let mcpOpening: { message: JSONRPCMessage; restrictions: Record<string, string> } | undefined
@@ -192,8 +194,15 @@ export function createMCPSession({
   }
 
   async function forward(message: JSONRPCMessage, restrictions: Record<string, string>) {
+    if (closed) throw new Error('MCP session closed')
     if (isInitializeRequest(message)) {
-      return parseJSONRPCMessage((await openMCP(message, restrictions)).data)
+      const pending = openMCP(message, restrictions)
+      initializing.add(pending)
+      try {
+        return parseJSONRPCMessage((await pending).data)
+      } finally {
+        initializing.delete(pending)
+      }
     }
     const data = await sendMCP(message, true)
     return data === null ? null : parseJSONRPCMessage(data)
@@ -204,7 +213,10 @@ export function createMCPSession({
     const session = mcpSession
     mcpSession = undefined
     close()
-    if (session) await deleteMCP(session)
+    await withDeadline(DEADLINE_MS.slowRequest, async () => {
+      await Promise.allSettled([...initializing, mcpRecovery])
+      if (session) await deleteMCP(session)
+    })
   }
 
   function close(): void {
