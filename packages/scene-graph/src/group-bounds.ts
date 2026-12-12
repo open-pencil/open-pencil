@@ -306,7 +306,7 @@ function layersKeptTheirPlaces(
   return holder.childIds.every((id) => {
     const start = startOf(id)
     const placed = placedOf(id)
-    if (!start || !placed) {
+    if (!start?.visible || !placed) {
       return true
     }
     return keptPlace({ start, placed }) && layersKeptTheirPlaces(start, startOf, placedOf)

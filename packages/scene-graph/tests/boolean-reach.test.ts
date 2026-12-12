@@ -134,4 +134,39 @@ describe('a boolean whose group operand keeps its box while its layers move apar
     )
     expect(changes.get(boolean.id)).toMatchObject({ x: 10, width: 100 })
   })
+
+  test('moves its box when only a hidden layer of the group moves apart', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 100 })
+    const boolean = graph.createNode('BOOLEAN_OPERATION', frame.id, {
+      x: 40,
+      y: 20,
+      width: 50,
+      height: 40,
+      booleanOperation: 'SUBTRACT'
+    })
+    const centred = { horizontalConstraint: 'CENTER', verticalConstraint: 'MIN' } as const
+    graph.createNode('RECTANGLE', boolean.id, { width: 60, height: 40, ...centred })
+    const cutters = graph.createNode('GROUP', boolean.id, { x: -40, width: 100, height: 40 })
+    graph.createNode('RECTANGLE', cutters.id, { width: 10, height: 40, ...centred })
+    graph.createNode('RECTANGLE', cutters.id, {
+      x: 40,
+      width: 20,
+      height: 40,
+      visible: false,
+      horizontalConstraint: 'MAX',
+      verticalConstraint: 'MIN'
+    })
+    graph.createNode('RECTANGLE', cutters.id, { x: 90, width: 10, height: 40, ...centred })
+    const originals = collectResizeDescendants(graph, frame.id)
+    if (!originals) throw new Error('Expected the boolean')
+    const changes = computeConstrainedResizeChanges(
+      graph,
+      frame.id,
+      { width: 200, height: 100 },
+      { width: 220, height: 100 },
+      originals
+    )
+    expect(changes.get(boolean.id)).toMatchObject({ x: 50, width: 50 })
+  })
 })
