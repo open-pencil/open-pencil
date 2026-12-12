@@ -40,18 +40,20 @@ export async function syncNativeDesignIssuesMenu(showOnCanvas: boolean): Promise
  */
 export async function syncNativeCanvasViewMenu(view: {
   rulers: boolean
+  guides: boolean
   pixelGrid: boolean
 }): Promise<void> {
   if (!isTauri()) return
   await Promise.all([
     invoke('set_native_menu_checked', { id: RULERS_MENU_ID, checked: view.rulers }),
+    invoke('set_native_menu_checked', { id: 'view.toggleGuides', checked: view.guides }),
     invoke('set_native_menu_checked', { id: PIXEL_GRID_MENU_ID, checked: view.pixelGrid })
   ])
 }
 
 /** What {@link followNativeCanvasViewMenu} reads of a document. */
 interface CanvasViewSource {
-  state: { showRulers: boolean; showPixelGrid?: boolean }
+  state: { showRulers: boolean; showGuides?: boolean; showPixelGrid?: boolean }
 }
 
 /**
@@ -64,14 +66,20 @@ export function followNativeCanvasViewMenu(store: Ref<CanvasViewSource | undefin
   return watch(
     () => {
       const state = store.value?.state
-      return state ? { rulers: state.showRulers, pixelGrid: state.showPixelGrid !== false } : null
+      return state
+        ? {
+            rulers: state.showRulers,
+            guides: state.showGuides !== false,
+            pixelGrid: state.showPixelGrid !== false
+          }
+        : null
     },
     (view) => {
       if (!view) return
       pending = pending
         .then(() => syncNativeCanvasViewMenu(view))
         .catch((error: unknown) => {
-          console.error('[Menu] Failed to synchronize the native rulers and pixel grid:', error)
+          console.error('[Menu] Failed to synchronize the native canvas view menu:', error)
         })
     },
     { immediate: true, deep: true }

@@ -73,6 +73,13 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       shortcut: 'Shift+R'
     },
     {
+      id: 'view.toggleGuides',
+      feature: 'document',
+      label: 'Layout Guides',
+      checkbox: true,
+      command: 'view.toggleGuides'
+    },
+    {
       id: 'view-minimap',
       feature: 'minimap',
       label: 'Minimap',

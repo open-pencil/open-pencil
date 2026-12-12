@@ -77,6 +77,7 @@ import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
+import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
 import * as Sections from '#core/canvas/sections'
@@ -219,6 +220,8 @@ export class SkiaRenderer {
   /** Label widths by font and text, so chrome measures a label once. */
   readonly glyphWidths = new WeakMap<Font, Map<string, number>>()
   readonly labelCache = new LabelCache()
+  /** The page's layout grids, drawn over the scene only in the editor. */
+  readonly layoutGrids = new LayoutGridOverlay()
   readonly labelParagraphCache = new LabelParagraphCache(undefined, undefined, {
     onMissingGlyphs: (missing) => RendererFonts.resolveLabelFontCoverage(this, missing)
   })

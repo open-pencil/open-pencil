@@ -177,6 +177,11 @@ export function useCanvasInput(
     editor,
     canvasToLocal,
     setDrag,
+    cancelGuideDrag() {
+      if (drag.value?.type !== 'guide') return false
+      drag.value = null
+      return true
+    },
     setCursor: (cursor) => {
       cursorOverride.value = cursor
     }

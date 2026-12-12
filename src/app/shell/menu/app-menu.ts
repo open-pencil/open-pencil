@@ -336,8 +336,15 @@ export function useAppMenu() {
     }
 
     if (entry.command) {
+      const item = commandMenuItem(entry.command, appMenuShortcut(entry.id))
+      if (entry.command === 'view.toggleGuides') {
+        item.checked = store.state.showGuides !== false
+        item.onCheckedChange = (value) => {
+          if (value !== (store.state.showGuides !== false)) item.action?.()
+        }
+      }
       return {
-        ...commandMenuItem(entry.command, appMenuShortcut(entry.id)),
+        ...item,
         menuId: entry.id,
         palette: resolvePalette(entry),
         paletteShortcut: appMenuShortcut(entry.id)

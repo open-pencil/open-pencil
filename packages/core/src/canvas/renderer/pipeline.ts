@@ -189,6 +189,7 @@ export function renderFromEditorState(
       textEditor: textEditor as RenderOverlays['textEditor'],
       marquee: state.marquee,
       snapGuides: state.snapGuides,
+      showGuides: state.showGuides,
       guides: state.guides,
       rotationPreview: state.rotationPreview,
       dropTargetId: state.dropTargetId,
@@ -336,7 +337,10 @@ function drawAboveScene(
   clipToStage(r, canvas, graph)
   r.labelCache.update(graph, page.pageId, page.sceneVersion, page.positionPreviewVersion)
   r.statusLabels = []
-  if (!overlays.playing) drawLabelPass(r, canvas, graph, selectedIds, overlays)
+  if (!overlays.playing) {
+    if (overlays.showGuides !== false) r.layoutGrids.draw(r, canvas, page, overlays)
+    drawLabelPass(r, canvas, graph, selectedIds, overlays)
+  }
   canvas.restore()
 
   canvas.save()

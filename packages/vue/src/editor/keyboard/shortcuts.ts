@@ -67,6 +67,7 @@ const KEY_COMMANDS: readonly EditorCommandId[] = [
   'selection.duplicate',
   'selection.selectAll',
   'selection.selectInverse',
+  'view.toggleGuides',
   'view.zoom100',
   'view.zoomFit',
   'view.zoomSelection',

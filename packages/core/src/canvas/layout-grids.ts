@@ -1,4 +1,4 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, Path } from '@open-pencil/canvaskit'
 import { readEffectiveFigmaRawField } from '@open-pencil/fig'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -71,37 +71,34 @@ function gridGeometry(grid: RawLayoutGrid): GridGeometry | null {
   }
 }
 
-function drawColumnGrid(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  grid: GridGeometry
-): void {
-  for (const section of layoutGuideSections(node, grid)) {
-    canvas.drawRect(r.ck.LTRBRect(section.start, 0, section.end, node.height), r.auxFill)
-  }
+type GridRect = [left: number, top: number, right: number, bottom: number]
+
+/** One colour of a frame's layout grids: the rectangles it fills, in the frame's space. */
+export interface LayoutGridShape {
+  color: Color
+  rects: GridRect[]
 }
 
-function drawRowGrid(r: SkiaRenderer, canvas: Canvas, node: SceneNode, grid: GridGeometry): void {
-  for (const section of layoutGuideSections(node, grid)) {
-    canvas.drawRect(r.ck.LTRBRect(0, section.start, node.width, section.end), r.auxFill)
-  }
+function columnRects(node: SceneNode, grid: GridGeometry): GridRect[] {
+  return layoutGuideSections(node, grid).map(({ start, end }) => [start, 0, end, node.height])
 }
 
-function drawSquareGrid(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  grid: GridGeometry
-): void {
+function rowRects(node: SceneNode, grid: GridGeometry): GridRect[] {
+  return layoutGuideSections(node, grid).map(({ start, end }) => [0, start, node.width, end])
+}
+
+/** A square grid's lines, one shape per direction, so its crossings overlap as two lines do. */
+function squareGridShapes(node: SceneNode, grid: GridGeometry): LayoutGridShape[] {
+  const across: GridRect[] = []
+  const down: GridRect[] = []
   for (const { axis, position } of layoutGuideLines(node, grid)) {
-    if (position >= (axis === 'x' ? node.width : node.height)) continue
-    const line =
-      axis === 'x'
-        ? r.ck.LTRBRect(position, 0, position + 1, node.height)
-        : r.ck.LTRBRect(0, position, node.width, position + 1)
-    canvas.drawRect(line, r.auxFill)
+    if (axis === 'x' && position < node.width) across.push([position, 0, position + 1, node.height])
+    if (axis === 'y' && position < node.height) down.push([0, position, node.width, position + 1])
   }
+  return [
+    { color: grid.color, rects: across },
+    { color: grid.color, rects: down }
+  ]
 }
 
 const GRID_CONTAINER_TYPES = new Set([
@@ -113,16 +110,53 @@ const GRID_CONTAINER_TYPES = new Set([
   'SLIDE'
 ])
 
-export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
+export function hasVisibleLayoutGrid(node: SceneNode): boolean {
+  return (
+    GRID_CONTAINER_TYPES.has(node.type) &&
+    rawLayoutGrids(node).some((grid) => gridGeometry(grid) !== null)
+  )
+}
+
+/** What a frame's visible layout grids fill, in the frame's space. */
+export function layoutGridShapes(node: SceneNode): LayoutGridShape[] {
   // Only containers carry grids; every other layer skips the raw field read.
-  if (!GRID_CONTAINER_TYPES.has(node.type)) return
-  for (const rawGrid of rawLayoutGrids(node)) {
+  if (!GRID_CONTAINER_TYPES.has(node.type)) return []
+  return rawLayoutGrids(node).flatMap((rawGrid): LayoutGridShape[] => {
     const grid = gridGeometry(rawGrid)
-    if (!grid) continue
-    const color = r.renderColor(grid.color)
-    r.auxFill.setColorComponents(color.r, color.g, color.b, color.a)
-    if (grid.pattern === 'GRID') drawSquareGrid(r, canvas, node, grid)
-    else if (grid.pattern === 'ROWS') drawRowGrid(r, canvas, node, grid)
-    else drawColumnGrid(r, canvas, node, grid)
+    if (!grid) return []
+    if (grid.pattern === 'GRID') return squareGridShapes(node, grid)
+    const rects = grid.pattern === 'ROWS' ? rowRects(node, grid) : columnRects(node, grid)
+    return [{ color: grid.color, rects }]
+  })
+}
+
+/** A frame's layout grids as paths, good while the frame keeps its size and its grids. */
+export interface LayoutGridPaths {
+  readonly width: number
+  readonly height: number
+  readonly shapes: ReadonlyArray<{ color: Color; path: Path }>
+}
+
+export function layoutGridPaths(r: SkiaRenderer, node: SceneNode): LayoutGridPaths {
+  const shapes = layoutGridShapes(node).map(({ color, rects }) => {
+    const builder = new r.ck.PathBuilder()
+    for (const [left, top, right, bottom] of rects) {
+      builder.addRect(r.ck.LTRBRect(left, top, right, bottom))
+    }
+    return { color, path: builder.detachAndDelete() }
+  })
+  return { width: node.width, height: node.height, shapes }
+}
+
+export function deleteLayoutGridPaths(paths: LayoutGridPaths): void {
+  for (const { path } of paths.shapes) path.delete()
+}
+
+/** Draws a frame's grids in its space. */
+export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, paths: LayoutGridPaths): void {
+  for (const { color, path } of paths.shapes) {
+    const { r: red, g, b, a } = r.renderColor(color)
+    r.auxFill.setColorComponents(red, g, b, a)
+    canvas.drawPath(path, r.auxFill)
   }
 }
