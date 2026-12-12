@@ -50,6 +50,12 @@ const NAVIGATION_FIRST_TILE_LIMIT_MS = 4
 const MAXIMUM_TILE_JOBS_PER_FRAME = 128
 const TILE_OVERSCAN = 1
 /**
+ * How long a zoom must hold its scale before the exact level renders under the moving budget;
+ * until then the frame renders the quantized step, as wheel and pinch input leave frames with no
+ * scale change between their events.
+ */
+const ZOOM_PAUSE_MS = 100
+/**
  * How long after a content change the background stages wait: an edit in progress, such as
  * typing, invalidates the page copy and the backdrop under it at every keystroke, and a coarse
  * tile over thousands of chunks costs a frame or more to render from the scene, so they are
@@ -88,6 +94,8 @@ export class TiledSceneController {
   private cancelledJobs = 0
   private lastCoveredGeneration = ''
   private lastLevel: number | null = null
+  /** When the visible level last changed, on the controller's clock. */
+  private levelChangedAt = Number.NEGATIVE_INFINITY
   private readonly levels = new LevelPresentation()
   /**
    * Set when a frame of background work evicted a tile its own plan needs: the cache cannot hold
@@ -182,6 +190,7 @@ export class TiledSceneController {
     contentGeneration: number,
     navigationGeneration: number
   ): TiledSceneFrameResult {
+    this.tileCache.beginFrame()
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
@@ -206,12 +215,7 @@ export class TiledSceneController {
     // above the scale instead: its tiles serve every frame until the zoom crosses the next step,
     // and then stand in for the exact level, scaled down by a fifth at most. A zoom that pauses,
     // and a pan, render the exact level under the moving budget.
-    const scale = renderer.zoom * renderer.dpr
-    const level = exactTileLevel(scale)
-    const zooming = renderer.navigationPhase === 'zoom' && level !== this.lastLevel
-    const renderLevel = zooming ? tileLevel(scale) : level
-    if (level !== this.lastLevel || this.navigationActive) this.backgroundSaturated = false
-    this.lastLevel = level
+    const { level, renderLevel } = this.frameLevels(renderer)
     this.viewportBytes = viewportTileBytes(
       renderer.viewportWidth * renderer.dpr,
       renderer.viewportHeight * renderer.dpr
@@ -277,6 +281,7 @@ export class TiledSceneController {
     canvas.scale(renderer.zoom, renderer.zoom)
     drawPresentation(renderer, canvas, presentation)
     canvas.restore()
+    for (const { key } of presentation.exact) this.tileCache.markShown(key)
 
     emitTileFrameTrace({
       contentGeneration,
@@ -314,6 +319,20 @@ export class TiledSceneController {
       uncoveredAreaCount: presentation.uncovered,
       uncoveredContentAreaCount: presentation.uncoveredContent
     }
+  }
+
+  /** The level the frame shows, the exact device scale, and the level it renders tiles at. */
+  private frameLevels(renderer: SkiaRenderer): { level: number; renderLevel: number } {
+    const scale = renderer.zoom * renderer.dpr
+    const level = exactTileLevel(scale)
+    const now = this.now()
+    if (level !== this.lastLevel) this.levelChangedAt = now
+    // A frame between two wheel events sees the level unchanged; only a level held for a while
+    // is a pause, or every such frame renders tiles at a scale the zoom leaves at the next one.
+    const zooming = renderer.navigationPhase === 'zoom' && now - this.levelChangedAt < ZOOM_PAUSE_MS
+    if (level !== this.lastLevel || this.navigationActive) this.backgroundSaturated = false
+    this.lastLevel = level
+    return { level, renderLevel: zooming ? tileLevel(scale) : level }
   }
 
   /** The visible tiles as the frame presents them: each level, view, and change whole. */

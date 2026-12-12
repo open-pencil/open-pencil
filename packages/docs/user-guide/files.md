@@ -39,6 +39,8 @@ The page's layers sit in one frame, shown with a globe in the Layers panel, whic
 
 The desktop app opens any address and runs the page's scripts first. If that stops at a cookie banner or a sign-in page, turn off **Run the page's scripts**. In the browser, only sites that allow it can be opened, and their scripts don't run.
 
+In the desktop app, text set in the system's own fonts keeps them, as the page showed it: SF Pro, Helvetica, and Times on a Mac, Segoe UI and Arial on Windows, and the fonts your Linux system picks.
+
 To stop, close the tab.
 
 ## Add a File to Your Design
