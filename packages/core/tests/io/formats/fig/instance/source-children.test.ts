@@ -48,8 +48,8 @@ test('derives repeated nested child correspondence from materialized component o
   const mapping = mapInstanceSourceChildren(occurrence, components)
   const result = materializeInstance(graph, page.id, occurrence, ids, { sourceChildren: mapping })
   const [first, second] = occurrence.children
-  expect(mapping.get(first)).not.toBe(mapping.get(second))
-  expect(mapping.get(first.children[0])).toBe(mapping.get(second.children[0]))
+  expect(mapping.get(first)?.id).not.toBe(mapping.get(second)?.id)
+  expect(mapping.get(first.children[0])?.id).toBe(mapping.get(second.children[0])?.id)
   const before = graph.getChildren(result.root.id).map((node) => node.id)
   graph.syncInstances(outerGraph.root.id)
   expect(graph.getChildren(result.root.id).map((node) => node.id)).toEqual(before)

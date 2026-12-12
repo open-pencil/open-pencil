@@ -9,7 +9,7 @@ import {
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
-import { materializeInstance } from '../instance-overrides/materialize-instance'
+import { materializeInstance, recordOwnedSlots } from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
@@ -516,6 +516,9 @@ function materializeReaderInto(
   const materialized = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
+  // Once assignments are linked, nested copies' slots that show content of their own are told
+  // apart from those showing their component's.
+  recordOwnedSlots(graph, materialized)
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
     applyDocumentLayoutBindings(

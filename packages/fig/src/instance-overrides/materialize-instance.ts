@@ -8,6 +8,7 @@ import {
   instanceLayerSource,
   instanceScope,
   isInstanceLayerId,
+  parseInstanceLayerId,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 import {
@@ -16,6 +17,7 @@ import {
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 
 import { nodeChangeToProps } from '../node-change'
@@ -31,6 +33,7 @@ import {
 import { OVERRIDE_FIELDS, type OverrideField, type RawOverrideField } from './fields'
 import { resolveOccurrencePath } from './interpret'
 import type { InstanceOccurrence } from './occurrence/types'
+import type { SourceChild } from './source-children'
 import { isClearedStyle } from './style/cleared'
 import { symbolDataOf } from './types'
 
@@ -135,7 +138,7 @@ function scaleInheritedOutlines(
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
   /** Graph ids for occurrences a component definition already materialized. */
-  sourceChildren?: ReadonlyMap<InstanceOccurrence, string>
+  sourceChildren?: ReadonlyMap<InstanceOccurrence, SourceChild>
   /** Nodes to update in place rather than create, keyed by occurrence. */
   existingNodes?: ReadonlyMap<InstanceOccurrence, SceneNode>
   /**
@@ -189,7 +192,7 @@ export function materializeInstance(
       throw new Error(`Invalid preallocated occurrence ${current.sourceId}`)
     }
     prepared.set(current, converted)
-    const sourceChildId = sourceChildren.get(current)
+    const sourceChildId = sourceChildren.get(current)?.id
     if (sourceChildId && graph.getNode(sourceChildId)?.type !== converted.nodeType) {
       throw new Error(`Invalid source child for ${current.sourceId}`)
     }
@@ -210,28 +213,39 @@ export function materializeInstance(
   }
   /**
    * A copy inside an instance is named after the instance it sits in and the component layer it
-   * copies, the path Figma addresses it by; a record of its own takes its saved GUID, and
-   * anything else, such as slot content an instance holds, a fresh id.
+   * copies, the path Figma addresses it by. A record of its own, slot content an instance holds
+   * included, takes its saved GUID, so every reading of the file names it alike; anything else
+   * gets a fresh id.
    */
+  const layerId = (
+    current: InstanceOccurrence,
+    container: SceneNode | undefined,
+    inContent: boolean
+  ): string | undefined => {
+    const source = sourceChildren.get(current)
+    const scope = source && (nodes.get(source.scope) ?? container)
+    if (container && source && scope) return copyLayerId(graph, instanceScope(scope), source)
+    return !container || inContent ? recordId?.(current) : undefined
+  }
   const createLayer = (
     current: InstanceOccurrence,
     nodeType: SceneNode['type'],
     parent: string,
     props: Partial<SceneNode>,
-    container: SceneNode | undefined
+    container: SceneNode | undefined,
+    inContent: boolean
   ): SceneNode => {
-    const source = sourceChildren.get(current)
-    const id = container
-      ? source && copyLayerId(instanceScope(container), { id: source })
-      : recordId?.(current)
+    const id = layerId(current, container, inContent)
     return id
       ? graph.createNodeWithId(id, nodeType, parent, props)
       : graph.createNode(nodeType, parent, props)
   }
+  /** `inContent` for a layer of slot content, a record of its own down to any instance in it. */
   const create = (
     current: InstanceOccurrence,
     parent: string,
-    container?: SceneNode
+    container?: SceneNode,
+    inContent = false
   ): SceneNode => {
     const converted = prepared.get(current)
     if (!converted) throw new Error('Missing prepared occurrence')
@@ -259,22 +273,20 @@ export function materializeInstance(
     if (existing && existing.parentId !== parent) {
       throw new Error(`Preallocated occurrence has wrong parent ${current.sourceId}`)
     }
-    const node = existing ?? createLayer(current, nodeType, parent, propsWithIdentity, container)
+    const node =
+      existing ?? createLayer(current, nodeType, parent, propsWithIdentity, container, inContent)
     if (existing) graph.updateNode(existing.id, propsWithIdentity)
-    const sharedSource = graph.getNode(sourceChildren.get(current) ?? '')
+    const sharedSource = graph.getNode(sourceChildren.get(current)?.id ?? '')
     if (sharedSource) shareUnchanged(node, sharedSource)
     nodes.set(current, node)
     if (existing && current !== occurrence && node.type === 'COMPONENT') return node
     applyBindingClaims(current, node)
     recordOwnerAssignments(graph, node, current)
-    // A nested instance showing another component than the layer it copies is swapped.
-    if (node.type === 'INSTANCE' && isInstanceLayerId(node.id)) {
-      const source = instanceLayerSource(graph, node)
-      if (source && source.componentId !== node.componentId)
-        setLayerOverride(graph, node, 'componentId', node.componentId)
-    }
+    recordSwappedCopy(graph, node)
+    const contentBelow = holdsSlotContent(current, node, inContent)
     const children = current.children.map(
-      (child) => create(child, node.id, node.type === 'INSTANCE' ? node : container).id
+      (child) =>
+        create(child, node.id, node.type === 'INSTANCE' ? node : container, contentBelow).id
     )
     node.childIds = children
     return node
@@ -282,6 +294,52 @@ export function materializeInstance(
   const root = create(occurrence, parentId)
   recordPropertyClaims(graph, nodes)
   return { root, nodes }
+}
+
+/** A nested instance showing another component than the layer it copies is swapped. */
+function recordSwappedCopy(graph: SceneGraph, node: SceneNode): void {
+  if (node.type !== 'INSTANCE' || !isInstanceLayerId(node.id)) return
+  const source = instanceLayerSource(graph, node)
+  if (source && source.componentId !== node.componentId)
+    setLayerOverride(graph, node, 'componentId', node.componentId)
+}
+
+/**
+ * Slot frames in nested copies that show content of the instance's own, as built: layers that are
+ * not copies, or nothing where the component's layer assigns content. The owner records each
+ * such assignment, which is what makes the content the copy's rather than its component's.
+ */
+export function recordOwnedSlots(graph: SceneGraph, nodes: Iterable<SceneNode>): void {
+  for (const frame of nodes) {
+    const propertyId = slotPropertyId(frame)
+    const holder =
+      propertyId && frame.parentId
+        ? graph.closest(frame.parentId, (node) => node.type === 'INSTANCE')
+        : undefined
+    const address = holder && parseInstanceLayerId(holder.id)
+    if (!propertyId || !holder || !address) continue
+    if (!Object.hasOwn(holder.componentPropertyAssignments, propertyId)) continue
+    const children = graph.getChildren(frame.id)
+    const inherited =
+      children.length > 0
+        ? children.every((child) => parseInstanceLayerId(child.id)?.owner === address.owner)
+        : Object.hasOwn(
+            instanceLayerSource(graph, holder)?.componentPropertyAssignments ?? {},
+            propertyId
+          )
+    if (inherited) continue
+    const value = holder.componentPropertyAssignments[propertyId]
+    setLayerOverride(graph, holder, assignmentOverrideField(propertyId), value)
+  }
+}
+
+/** Whether the layers below `node` are slot content: records of their own down to an instance. */
+function holdsSlotContent(
+  current: InstanceOccurrence,
+  node: SceneNode,
+  inContent: boolean
+): boolean {
+  return current.slotContentId !== undefined || (inContent && node.type !== 'INSTANCE')
 }
 
 /** Property values outer instances give a nested instance, recorded on its outermost one. */
