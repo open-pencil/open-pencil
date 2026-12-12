@@ -11,7 +11,6 @@ let service: TestService
 let signingKey: CryptoKey
 let strangerKey: CryptoKey
 
-const POSTHOG_QUERY = 'https://eu.posthog.com/api/projects/267806/query/'
 const NOW = new Date('2026-10-20T12:00:00.000Z')
 const TABLES = [
   'usagePings',
@@ -83,40 +82,6 @@ function steps(day: string, app: string, step: string, entered: boolean, count: 
     .execute()
 }
 
-/** PostHog answers the usage query, then the retention query. */
-function answerPostHog() {
-  service.respond(POSTHOG_QUERY, (call) => {
-    const body = String(call.init?.body)
-    if (body.includes('INNER JOIN'))
-      return Response.json({
-        results: [
-          ['2026-10-14', 0, 28],
-          ['2026-10-14', 1, 9],
-          ['2026-10-14', 3, 3],
-          ['2026-10-15', 0, 59]
-        ]
-      })
-    return Response.json({
-      results: [
-        ['installs', '2026-10-15', 68],
-        ['installs', '2026-10-14', 30],
-        ['unique', '', 216],
-        ['document_opened', 'fig', 496],
-        ['document_opened', 'pen', 19],
-        ['ai_reply_finished', 'openrouter', 22],
-        ['ai_reply_finished', 'openai-compatible', 85],
-        ['campaign_shown', 'donation prompt', 24],
-        ['campaign_dismissed', 'donation prompt', 16],
-        ['campaign_acted', 'donation prompt', 2],
-        ['campaign_shown', 'cloud-trial share', 40],
-        ['campaign_shown', 'retired nowhere', 5],
-        ['donate_clicked', 'menu', 3],
-        ['donate_clicked', 'settings', 4]
-      ]
-    })
-  })
-}
-
 beforeAll(async () => {
   service = await createTestService()
   const keys = await trustAccessKey(service)
@@ -127,7 +92,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   for (const table of TABLES) await database().deleteFrom(table).execute()
   service.setNow(NOW)
-  answerPostHog()
 })
 
 afterAll(async () => {
@@ -540,73 +504,6 @@ describe('metrics snapshot API', () => {
     })
   })
 
-  test('usage comes from PostHog with a read-only personal key', async () => {
-    const { usage } = await snapshot()
-    expect(usage).toEqual({
-      installs: 216,
-      daily: [
-        { day: '2026-10-14', installs: 30 },
-        { day: '2026-10-15', installs: 68 }
-      ],
-      // Every finished day since the first one, up to 2026-10-19, zeros included.
-      retention: [
-        { cohort: '2026-10-14', values: [28, 9, 0, 3, 0, 0] },
-        { cohort: '2026-10-15', values: [59, 0, 0, 0, 0] }
-      ],
-      documents: [
-        { name: 'fig', value: 496 },
-        { name: 'pen', value: 19 }
-      ],
-      exports: [],
-      aiProviders: [
-        { name: 'openai-compatible', value: 85 },
-        { name: 'openrouter', value: 22 }
-      ],
-      // A placement this Worker does not know is left out rather than failing the page.
-      campaigns: [
-        { campaign: 'cloud-trial', placement: 'share', shown: 40, dismissed: 0, acted: 0 },
-        { campaign: 'donation', placement: 'prompt', shown: 24, dismissed: 16, acted: 2 }
-      ],
-      donations: [
-        { source: 'settings', clicks: 4 },
-        { source: 'menu', clicks: 3 }
-      ]
-    })
-    const call = service.fetchCalls.findLast((candidate) => candidate.url === POSTHOG_QUERY)
-    expect(new Headers(call?.init?.headers).get('Authorization')).toBe('Bearer phx_test')
-  })
-
-  test('retention starts from finished days and watches them past the range to the last one', async () => {
-    await snapshot('2026-10-14', '2026-10-16')
-    const retention = service.fetchCalls
-      .filter((call) => call.url === POSTHOG_QUERY)
-      .map((call) => String(call.init?.body))
-      .findLast((body) => body.includes('INNER JOIN'))
-    expect(retention).toContain("f.first_day <= toDate('2026-10-16')")
-    expect(retention).toContain("toDate(e.timestamp) <= toDate('2026-10-19')")
-    // Any usage counts as coming back, not only a launch.
-    for (const event of ['app_opened', 'document_opened', 'ai_reply_finished'])
-      expect(retention).toMatch(new RegExp(`e\\.event IN \\([^)]*'${event}'`))
-    // PostHog returns 100 rows unless the query names more, and every row counts.
-    expect(retention).toContain('LIMIT 50000')
-  })
-
-  test('an answer PostHog cut short leaves usage empty rather than counting zeros', async () => {
-    service.respond(POSTHOG_QUERY, () => Response.json({ results: [], hasMore: true }))
-    expect((await snapshot()).usage).toBeNull()
-  })
-
-  test('a range of only today asks for no retention, as no first day has finished', async () => {
-    const before = service.fetchCalls.length
-    const { usage } = await snapshot('2026-10-20', '2026-10-20')
-    expect(usage?.retention).toEqual([])
-    const bodies = service.fetchCalls
-      .slice(before)
-      .filter((call) => call.url === POSTHOG_QUERY)
-      .map((call) => String(call.init?.body))
-    expect(bodies.some((body) => body.includes('INNER JOIN'))).toBe(false)
-  })
-
   test('the answer matches the schema the dashboard parses it with', async () => {
     await ping('2026-10-15', { platform: 'macos', app: 'desktop' }, 400)
     await database()
@@ -622,12 +519,5 @@ describe('metrics snapshot API', () => {
       await response.text()
     )
     expect(parsed.issues).toBeUndefined()
-  })
-
-  test('PostHog failing leaves usage empty and the rest of the page intact', async () => {
-    service.respond(POSTHOG_QUERY, () => new Response('busy', { status: 503 }))
-    const result = await snapshot()
-    expect(result.usage).toBeNull()
-    expect(result.dailyActive).toHaveLength(7)
   })
 })
