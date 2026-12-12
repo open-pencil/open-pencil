@@ -55,11 +55,8 @@ export interface LibraryPlayground {
   preview: ComponentPreview
   /** The selected component or set, in the source's graph. */
   root: SceneNode
-}
-
-/** The source layer a preview node stands for: the preview keeps its source's IDs. */
-function sourceIdOf(source: SceneGraph, previewId: string): string | null {
-  return source.getNode(previewId) ? previewId : null
+  /** Where the component comes from, kept with it so an insert finishes against that source. */
+  source: BrowsedSource
 }
 
 export function useLibraryBrowser(editor: EditorStore, service: LibraryService) {
@@ -176,9 +173,10 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
 
   function buildPlayground(fromInstance: string | null = null) {
     disposePlayground()
-    const graph = source.value?.graph
+    const origin = source.value
+    const graph = origin?.graph
     const root = selectedId.value && graph ? graph.getNode(selectedId.value) : undefined
-    if (!graph || !root) return
+    if (!origin || !graph || !root) return
     const component = root.type === 'COMPONENT_SET' ? defaultVariant(graph, root) : root
     if (!component) return
     // The explored instance's swap choices come along, so it starts as it is even when one is
@@ -197,7 +195,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
         loadFont,
         skipInitialGraphSetup: true
       })
-      const next = { key: ++playgroundKey, editor: privateEditor, preview, root }
+      const next = { key: ++playgroundKey, editor: privateEditor, preview, root, source: origin }
       if (fromInstance) applyInstanceValues(next, fromInstance)
       playground.value = next
     } catch (cause) {
@@ -318,55 +316,42 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     return values
   }
 
-  /** The document's component for the playground's variant, copied in from its library first. */
-  async function documentComponent(current: LibraryPlayground): Promise<string | null> {
-    const variantId = instance.value?.componentId
-    if (!variantId) return null
-    const loaded = source.value
-    if (!loaded?.revision || !loaded.libraryId)
-      return sourceIdOf(loaded?.graph ?? editor.graph, variantId)
-    const asset = loaded.revision.manifest.assets.find((item) => item.sourceId === current.root.id)
-    if (!asset) return null
-    const materialized = await service.materialize(
-      editor,
-      loaded.libraryId,
-      loaded.revision.manifest.revisionId,
-      asset.key
-    )
-    const values = current.preview.graph.getNode(variantId)?.componentPropertyValues ?? {}
-    if (!materialized.componentSetId) return materialized.componentId
-    return (
-      editor.findVariantByValues(materialized.componentSetId, values)?.id ??
-      materialized.componentId
-    )
+  /** This document's copy of a library node, found by the library node it was copied from. */
+  function documentCopyOf(libraryId: string, sourceNodeId: string): string | null {
+    for (const node of editor.graph.nodes.values()) {
+      const origin = node.librarySource
+      if (
+        node.type === 'COMPONENT' &&
+        origin?.sourceNodeId === sourceNodeId &&
+        origin.identity.libraryId === libraryId
+      )
+        return node.id
+    }
+    return null
   }
 
   /**
-   * A swap choice in the document: the file's own component, or the library's copy of it, which
-   * is copied in from the library first when the document has none yet.
+   * This document's copy of a library component, copied in from its library when the document
+   * has none: the very variant chosen, by the library node it came from, or by its values when
+   * the copy does not record one.
    */
-  async function documentSwap(previewId: string) {
-    const loaded = source.value
-    const sourceId = loaded ? sourceIdOf(loaded.graph, previewId) : null
-    if (!sourceId || !loaded) return null
-    if (!loaded.revision || !loaded.libraryId) return sourceId
-    const node = loaded.graph.getNode(sourceId)
-    const key = node?.componentKey
-    if (!node || !key) return null
-    for (const existing of editor.graph.nodes.values())
-      if (existing.type === 'COMPONENT' && existing.sourceLibraryKey === key) return existing.id
-    const rootId =
-      node.parentId && loaded.graph.getNode(node.parentId)?.type === 'COMPONENT_SET'
-        ? node.parentId
-        : node.id
-    const asset = loaded.revision.manifest.assets.find((item) => item.sourceId === rootId)
+  async function libraryCopy(origin: BrowsedSource, node: SceneNode): Promise<string | null> {
+    const { revision, libraryId, graph } = origin
+    if (!revision || !libraryId) return node.id
+    const existing = documentCopyOf(libraryId, node.id)
+    if (existing) return existing
+    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+    const rootId = parent?.type === 'COMPONENT_SET' ? parent.id : node.id
+    const asset = revision.manifest.assets.find((item) => item.sourceId === rootId)
     if (!asset) return null
     const materialized = await service.materialize(
       editor,
-      loaded.libraryId,
-      loaded.revision.manifest.revisionId,
+      libraryId,
+      revision.manifest.revisionId,
       asset.key
     )
+    const copied = documentCopyOf(libraryId, node.id)
+    if (copied) return copied
     if (!materialized.componentSetId) return materialized.componentId
     return (
       editor.findVariantByValues(materialized.componentSetId, node.componentPropertyValues)?.id ??
@@ -374,14 +359,30 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     )
   }
 
+  /** The document's component for the playground's variant. */
+  function documentComponent(current: LibraryPlayground): Promise<string | null> {
+    const variantId = instance.value?.componentId
+    const variant = variantId ? current.source.graph.getNode(variantId) : undefined
+    return variant ? libraryCopy(current.source, variant) : Promise.resolve(null)
+  }
+
+  /** A swap choice in the document: the file's own component, or the library's copy of it. */
+  function documentSwap(current: LibraryPlayground, previewId: string): Promise<string | null> {
+    const node = current.source.graph.getNode(previewId)
+    return node?.type === 'COMPONENT' ? libraryCopy(current.source, node) : Promise.resolve(null)
+  }
+
   async function insert() {
     const current = playground.value
     if (!current || inserting.value) return
     inserting.value = true
+    const request = libraryBrowserRequest.value
     try {
       const componentId = await documentComponent(current)
       if (!componentId) return
-      const values = await changedValues(current, documentSwap)
+      const values = await changedValues(current, (id) => documentSwap(current, id))
+      // An insert that finishes after the browser closed or opened anew places nothing.
+      if (libraryBrowserRequest.value !== request) return
       const { parentId, x, y } = instancePlacement(editor, componentId)
       editor.undo.runBatch(`Insert ${current.root.name}`, () => {
         const id = editor.createInstanceFromComponent(componentId, x, y, parentId)
