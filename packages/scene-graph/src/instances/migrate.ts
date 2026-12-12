@@ -76,7 +76,8 @@ function pairCopies(
     const source = sources.find(
       (candidate) =>
         !pairedSources.has(candidate) &&
-        (copyLayerId(migration.graph, scope, { id: current(migration, candidate.id) }) === target.id ||
+        (copyLayerId(migration.graph, scope, { id: current(migration, candidate.id) }) ===
+          target.id ||
           current(migration, legacySource(migration, target) ?? '') === candidate.id)
     )
     if (source) pair(source, target)

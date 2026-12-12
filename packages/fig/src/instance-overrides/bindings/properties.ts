@@ -1,13 +1,8 @@
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
-import { sameGuid } from '../source-index'
-import type {
-  ComponentPropAssignment,
-  ComponentPropDef,
-  ComponentPropRef,
-  ComponentPropValue
-} from '../types'
+import { propRefsOf, sameGuid } from '../source-index'
+import type { ComponentPropAssignment, ComponentPropDef, ComponentPropValue } from '../types'
 
 /** Values belong to one component expansion, never a document-wide property map. */
 export interface PropertyBinding {
@@ -103,10 +98,7 @@ export function bindSourceProperties(
 ): NodeChange {
   // Bindings replace whole fields, never write into one, so the record's values are shared.
   const result = { ...source }
-  const refs = source.componentPropRefs as
-    | (ComponentPropRef & { isDeleted?: boolean })[]
-    | undefined
-  for (const ref of refs ?? []) {
+  for (const ref of propRefsOf(source)) {
     if (!ref.defID || ref.isDeleted) continue
     const binding = bindings.find((entry) => sameGuid(entry.id, ref.defID as GUID))
     if (!binding) continue
