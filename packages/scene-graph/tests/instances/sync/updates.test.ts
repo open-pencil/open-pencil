@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { instanceMainComponent, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   copiedComponentLayerId,
   setInstanceOverride
@@ -309,4 +310,88 @@ describe('instance sync', () => {
     expect(updated).toContain(copy.id)
     expect(updated).toContain(instance.id)
   })
+})
+
+test('a frame in an instance follows the auto layout version of its component', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { width: 100, height: 40 })
+  const row = graph.createNode('FRAME', component.id, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding: true
+  })
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  const copy = () => must(graph.getChildren(instance.id)[0], 'copy')
+  expect(copy().shrinksPastPadding).toBe(true)
+
+  graph.updateNode(copy().id, { shrinksPastPadding: true })
+  recordInstanceOverride(graph, copy().id, ['shrinksPastPadding'])
+  graph.updateNode(row.id, { shrinksPastPadding: false })
+  graph.syncInstances(component.id)
+
+  expect(copy().shrinksPastPadding).toBe(false)
+})
+
+function legacyRowComponent(shrinksPastPadding: boolean) {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding
+  })
+  return { graph, page, component }
+}
+
+test('an instance takes the auto layout version of its component', () => {
+  const { graph, page, component } = legacyRowComponent(true)
+  expect(must(graph.createInstance(component.id, page), 'instance').shrinksPastPadding).toBe(true)
+})
+
+test('syncing gives an instance the auto layout version its component changed to', () => {
+  const { graph, page, component } = legacyRowComponent(false)
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  graph.updateNode(component.id, { shrinksPastPadding: true })
+  graph.syncInstances(component.id)
+  expect(instance.shrinksPastPadding).toBe(true)
+})
+
+test('a swapped nested instance keeps the auto layout version of the component it shows', () => {
+  const { graph, page, component: legacy } = legacyRowComponent(true)
+  const current = graph.createNode('COMPONENT', page, { layoutMode: 'HORIZONTAL' })
+  const card = graph.createNode('COMPONENT', page, { width: 200, height: 80 })
+  must(graph.createInstance(legacy.id, card.id), 'nested')
+  const instance = must(graph.createInstance(card.id, page), 'instance')
+  const copy = must(graph.getChildren(instance.id)[0], 'copy')
+  graph.swapInstanceComponent(copy.id, current.id)
+  expect(must(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
+
+  graph.syncInstances(card.id)
+
+  expect(must(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
+})
+
+test('swapping the outer instance gives its nested row the auto layout version of the new row', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const legacy = graph.createNode('COMPONENT', page, {
+    layoutMode: 'HORIZONTAL',
+    shrinksPastPadding: true
+  })
+  const current = graph.createNode('COMPONENT', page, { layoutMode: 'HORIZONTAL' })
+  const first = graph.createNode('COMPONENT', page, { name: 'First' })
+  const second = graph.createNode('COMPONENT', page, { name: 'Second' })
+  graph.updateNode(must(graph.createInstance(legacy.id, first.id), 'legacy row').id, {
+    name: 'Row'
+  })
+  graph.updateNode(must(graph.createInstance(current.id, second.id), 'current row').id, {
+    name: 'Row'
+  })
+  const instance = must(graph.createInstance(first.id, page), 'instance')
+  const row = () => must(graph.getChildren(instance.id)[0], 'row')
+  expect(row().shrinksPastPadding).toBe(true)
+
+  graph.swapInstanceComponent(instance.id, second.id)
+
+  expect(instanceMainComponent(graph, row())?.id).toBe(current.id)
+  expect(row().shrinksPastPadding).toBe(false)
 })

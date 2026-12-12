@@ -1,6 +1,9 @@
+import { pick } from 'es-toolkit/object'
+
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { paintBindingTarget } from '../variables/fields'
+import { INSTANCE_ROOT_FOLLOWED_FIELDS } from './fields'
 import { overriddenBindingField } from './overrides'
 
 /**
@@ -33,8 +36,11 @@ export function ownsSelfFillField(target: SceneNode, field: string): boolean {
   )
 }
 
-/** A swapped nested root takes its fill from what it shows, not its template's old component. */
-export function sourceWithEffectiveFill(
+/**
+ * A swapped nested root takes its fill and the fields an instance root follows from what it
+ * shows, not its template's old component.
+ */
+export function sourceWithEffectiveComponent(
   graph: SceneGraph,
   source: SceneNode,
   target: SceneNode
@@ -50,6 +56,7 @@ export function sourceWithEffectiveFill(
     ])
   return {
     ...source,
+    ...pick(effective, INSTANCE_ROOT_FOLLOWED_FIELDS),
     fills: effective.fills,
     fillStyleId: effective.fillStyleId,
     boundVariables: fillBindings(source.boundVariables, effective.boundVariables),

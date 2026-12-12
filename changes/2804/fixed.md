@@ -1,0 +1,1 @@
+- Auto layout frames from older Figma files shrink past their padding and share Fill room equally, as Figma lays them out (#2804).

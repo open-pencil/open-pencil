@@ -22,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
@@ -628,6 +629,7 @@ function convertLayoutProps(
   | 'counterAxisAlignContent'
   | 'itemReverseZIndex'
   | 'strokesIncludedInLayout'
+  | 'shrinksPastPadding'
   | 'layoutDirection'
 > &
   Partial<Pick<SceneNode, 'derivedLayout'>> {
@@ -663,6 +665,7 @@ function convertLayoutProps(
       nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
     itemReverseZIndex: nc.stackReverseZIndex ?? false,
     strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
+    shrinksPastPadding: shrinksPastPaddingAt(nc.stackLayoutVersion, layoutMode),
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})

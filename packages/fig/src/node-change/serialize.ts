@@ -26,6 +26,7 @@ import {
 import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/runtime'
 import { applyFontFeaturesToKiwi } from './font/features'
 import { figmaStyleName } from './font/style'
+import { layoutVersionOf } from './layout-version'
 import { fillToKiwiPaint, safeColor } from './paint'
 import { exportTextData, fontVariationToKiwi } from './text/data-export'
 import { figmaLetterSpacing, figmaLineHeight } from './text/values'
@@ -331,6 +332,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     nc.stackCounterAlignContent = figLayout.stackCounterAlignContent
     nc.bordersTakeSpace = figLayout.bordersTakeSpace
     if (figLayout.stackReverseZIndex) nc.stackReverseZIndex = true
+    nc.stackLayoutVersion = layoutVersionOf(node)
     serializeInheritedCounterAxisStretch(node, nc, graph)
     applyEditedLayoutFields(node, nc)
     fixFilledOwnSizing(node, nc, graph)
@@ -353,6 +355,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     if (node.counterAxisSpacing === null || node.counterAxisSpacing > 0)
       nc.stackCounterSpacing = figCounterAxisSpacing(node)
     nc.bordersTakeSpace = node.strokesIncludedInLayout
+    nc.stackLayoutVersion = layoutVersionOf(node)
   }
   if (node.itemReverseZIndex) nc.stackReverseZIndex = true
   if (node.layoutPositioning === 'ABSOLUTE') nc.stackPositioning = 'ABSOLUTE'
