@@ -140,10 +140,11 @@ export async function createRotatedJpegPreviewScene(graph: SceneGraph, pageId: s
 }
 
 /**
- * Five flat 4096 px squares: 320 MB once decoded, yet far under the image count and encoded
- * byte thresholds, so only the decoded size turns previews on.
+ * Only five flat 4096 px squares, dropping images earlier scenes stored: 320 MB once decoded, yet
+ * far under the image count and encoded byte thresholds, so only the decoded size turns previews on.
  */
 export async function createDecodedSizePreviewScene(graph: SceneGraph, pageId: string) {
+  graph.images.clear()
   const hash = await storeQuadrantImage(graph, {
     width: 4096,
     height: 4096,
