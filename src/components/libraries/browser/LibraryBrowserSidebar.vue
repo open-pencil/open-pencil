@@ -7,21 +7,40 @@ import type { ComponentTreePage } from '@/app/libraries'
 import { nodeIcon } from '@/components/icons'
 import sidebarTheme from '@/theme/variables/sidebar'
 
-/** The libraries the browser can show, then the chosen one's components by page and group. */
-const { libraries, fileCount, libraryId, pages } = defineProps<{
+/**
+ * The libraries the browser can show, then the chosen one's components by page and group: a
+ * column beside the stage, or with `layout="full"` the whole of a narrow browser.
+ */
+const {
+  libraries,
+  fileCount,
+  libraryId,
+  pages,
+  layout = 'side'
+} = defineProps<{
   libraries: Array<{ id: string; name: string; count: number | null }>
   fileCount: number
   libraryId: string | null
   pages: ComponentTreePage[]
+  layout?: 'side' | 'full'
 }>()
 const selectedId = defineModel<string | null>('selectedId', { required: true })
-const emit = defineEmits<{ selectLibrary: [libraryId: string | null] }>()
+const emit = defineEmits<{ selectLibrary: [libraryId: string | null]; pick: [nodeId: string] }>()
 const messages = useMessages('panels/libraries/browser')
 const ui = tv(sidebarTheme)()
+
+function pick(nodeId: string) {
+  selectedId.value = nodeId
+  emit('pick', nodeId)
+}
 </script>
 
 <template>
-  <nav :class="ui.root()" :aria-label="messages.title" data-test-id="library-browser-sidebar">
+  <nav
+    :class="ui.root({ class: layout === 'full' ? 'w-full flex-1 border-e-0' : undefined })"
+    :aria-label="messages.title"
+    data-test-id="library-browser-sidebar"
+  >
     <section :class="ui.section()">
       <h3 :class="[ui.title(), ui.heading()]">{{ messages.libraries }}</h3>
       <button
@@ -65,7 +84,7 @@ const ui = tv(sidebarTheme)()
           :data-active="item.node.id === selectedId || undefined"
           :aria-current="item.node.id === selectedId ? 'true' : undefined"
           data-test-id="library-browser-component"
-          @click="selectedId = item.node.id"
+          @click="pick(item.node.id)"
         >
           <component :is="nodeIcon(item.node)" class="size-3 shrink-0 text-component" />
           <span :class="ui.groupLabel()">{{ item.label }}</span>

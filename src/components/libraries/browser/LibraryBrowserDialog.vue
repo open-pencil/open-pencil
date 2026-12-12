@@ -1,26 +1,27 @@
 <script setup lang="ts">
+import { useElementSize } from '@vueuse/core'
 import { DialogTitle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
-import { openExternalLink } from '@/app/shell/ui'
-import { nodeIcon } from '@/components/icons'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppDialogClose, AppDialogFooter, AppDialogRoot } from '@/components/ui/dialog'
-import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
-import inspectorTheme from '@/theme/variables/inspector'
+import {
+  LIBRARY_BROWSER_COMPACT_WIDTH,
+  LIBRARY_BROWSER_SIDE_WIDTH
+} from '@/theme/libraries/browser'
 import panelTheme from '@/theme/variables/panel'
 
-import LibraryBrowserProperties from './LibraryBrowserProperties.vue'
+import LibraryBrowserInspector from './LibraryBrowserInspector.vue'
+import LibraryBrowserMain from './LibraryBrowserMain.vue'
 import LibraryBrowserSidebar from './LibraryBrowserSidebar.vue'
-import LibraryBrowserStage from './LibraryBrowserStage.vue'
 import { useLibraryBrowser } from './useLibraryBrowser'
 
 const editor = useEditorStore()
@@ -29,7 +30,6 @@ const messages = useMessages('panels/libraries/browser')
 const panels = useMessages('panels')
 const common = useMessages('common')
 const panel = tv(panelTheme)()
-const inspector = tv(inspectorTheme)()
 const {
   open,
   libraryId,
@@ -53,24 +53,52 @@ const {
   goToMainComponent
 } = useLibraryBrowser(editor, service)
 
+/**
+ * The browser lays out by the room the dialog gives it, as the variables panel does: the list,
+ * stage, and inspector side by side; the inspector under the stage; or, narrowest, the list with
+ * the picked component sliding in over it.
+ */
+const body = useTemplateRef<HTMLElement>('body')
+const { width } = useElementSize(body)
+const layout = computed(() => {
+  if (width.value > 0 && width.value < LIBRARY_BROWSER_COMPACT_WIDTH) return 'compact'
+  return width.value > 0 && width.value < LIBRARY_BROWSER_SIDE_WIDTH ? 'stacked' : 'wide'
+})
+const detailOpen = ref(false)
+// Each opening starts on the list where the list and the component share one column.
+watch(open, (isOpen) => {
+  if (isOpen) detailOpen.value = false
+})
+
 const stageOptions = computed(() => [
   { value: 'playground', label: messages.value.playground },
   { value: 'variants', label: messages.value.variants }
 ])
 const root = computed(() => playground.value?.root ?? null)
-const hasProperties = computed(() => {
-  const current = playground.value
-  if (!current) return false
-  // A variant switch can bring other properties; the private editor's version marks it.
-  void current.editor.state.sceneVersion
-  return (
-    current.editor.getInstanceComponentPropertyDefinitions(current.preview.instanceId).length > 0
-  )
-})
+const sourceName = computed(
+  () =>
+    libraries.value.find((library) => library.id === libraryId.value)?.name ??
+    messages.value.thisFile
+)
 const emptyLabel = computed(() => {
   if (loading.value) return messages.value.loadingLibrary
   return query.value.trim() ? messages.value.noMatchingComponents : messages.value.noComponents
 })
+const sidebarProps = computed(() => ({
+  libraries: libraries.value,
+  fileCount: fileComponentCount.value,
+  libraryId: libraryId.value,
+  pages: tree.value
+}))
+const mainProps = computed(() => ({
+  playground: playground.value,
+  stage: stage.value,
+  matrix: matrix.value,
+  variants: variants.value,
+  color: stageColor.value,
+  emptyLabel: emptyLabel.value,
+  busy: loading.value || !source.value
+}))
 </script>
 
 <template>
@@ -85,7 +113,7 @@ const emptyLabel = computed(() => {
     <div :class="panel.root()">
       <div :class="panel.toolbar()">
         <SegmentedControl
-          v-if="variants.length > 0"
+          v-if="variants.length > 0 && (layout !== 'compact' || detailOpen)"
           v-model="stage"
           data-test-id="library-browser-stage"
           :options="stageOptions"
@@ -94,10 +122,11 @@ const emptyLabel = computed(() => {
         />
         <span class="flex-1" />
         <AppInput
+          v-if="layout !== 'compact' || !detailOpen"
           v-model="query"
           type="search"
           size="sm"
-          class="w-48"
+          :class="layout === 'compact' ? 'min-w-0 flex-1' : 'w-48'"
           data-test-id="library-browser-search"
           :placeholder="common.search"
           :aria-label="common.search"
@@ -105,105 +134,59 @@ const emptyLabel = computed(() => {
         <AppDialogClose :ariaLabel="common.close" />
       </div>
 
-      <div :class="panel.body()">
-        <LibraryBrowserSidebar
-          v-model:selected-id="selectedId"
-          :libraries="libraries"
-          :file-count="fileComponentCount"
-          :library-id="libraryId"
-          :pages="tree"
-          @select-library="selectLibrary"
-        />
-
-        <main class="flex min-w-0 flex-1 flex-col bg-canvas">
-          <LibraryBrowserStage
-            v-if="playground"
-            :playground="playground"
-            :stage="stage"
-            :matrix="matrix"
-            :variants="variants"
-            :color="stageColor"
-            @choose-variant="chooseVariant"
-          />
-          <AppPlaceholder
-            v-else
-            data-test-id="library-browser-empty"
-            :label="emptyLabel"
-            class="flex-1"
-          >
-            <template #icon>
-              <icon-lucide-loader-2
-                v-if="loading || !source"
-                class="size-5 animate-spin motion-reduce:animate-none"
+      <div ref="body" :class="panel.body()">
+        <!-- Narrow: the list fills the browser, and the component picked slides in over it. -->
+        <PanelDrillIn
+          v-if="layout === 'compact'"
+          :open="detailOpen"
+          :back="common.back"
+          :parent="sourceName"
+          @back="detailOpen = false"
+        >
+          <template #detail>
+            <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              <LibraryBrowserMain
+                v-bind="mainProps"
+                class="h-64 flex-none"
+                @choose-variant="chooseVariant"
               />
-              <icon-lucide-component v-else class="size-5" />
-            </template>
-          </AppPlaceholder>
-        </main>
-
-        <aside v-if="playground && root" :class="inspector.root()">
-          <section :class="inspector.section()">
-            <div class="flex min-w-0 items-center gap-2">
-              <component :is="nodeIcon(root)" class="size-4 shrink-0 text-component" />
-              <div class="min-w-0">
-                <h2
-                  data-test-id="library-browser-name"
-                  class="truncate text-sm font-semibold text-surface"
-                >
-                  {{ root.name }}
-                </h2>
-                <p class="text-2xs text-muted">
-                  {{ root.type === 'COMPONENT_SET' ? panels.componentSet : panels.component }}
-                  <span v-if="root.type === 'COMPONENT_SET'">
-                    · {{ messages.variantCount(root.childIds.length) }}
-                  </span>
-                </p>
-              </div>
+              <LibraryBrowserInspector
+                v-if="playground && root"
+                :playground="playground"
+                :root="root"
+                layout="full"
+                class="flex-none border-t border-border"
+                @reset="reset"
+              />
             </div>
-            <p
-              v-if="root.symbolDescription"
-              data-test-id="library-browser-description"
-              class="text-xs leading-5 text-surface"
-            >
-              {{ root.symbolDescription }}
-            </p>
-          </section>
-
-          <section v-if="hasProperties" :class="inspector.section()">
-            <div class="flex items-center justify-between">
-              <h3 :class="inspector.title()">{{ panels.properties }}</h3>
-              <IconButton
-                :label="messages.resetProperties"
-                data-test-id="library-browser-reset"
-                @click="reset"
-              >
-                <icon-lucide-rotate-ccw class="size-3.5" />
-              </IconButton>
-            </div>
-            <LibraryBrowserProperties
-              :key="playground.key"
-              :editor="playground.editor"
-              :instance-id="playground.preview.instanceId"
+          </template>
+          <LibraryBrowserSidebar
+            v-model:selected-id="selectedId"
+            v-bind="sidebarProps"
+            layout="full"
+            @select-library="selectLibrary"
+            @pick="detailOpen = true"
+          />
+        </PanelDrillIn>
+        <template v-else>
+          <LibraryBrowserSidebar
+            v-model:selected-id="selectedId"
+            v-bind="sidebarProps"
+            @select-library="selectLibrary"
+          />
+          <!-- Medium: the inspector goes under the stage; wide: beside it. -->
+          <div :class="['flex min-w-0 flex-1', layout === 'stacked' && 'flex-col']">
+            <LibraryBrowserMain v-bind="mainProps" @choose-variant="chooseVariant" />
+            <LibraryBrowserInspector
+              v-if="playground && root"
+              :playground="playground"
+              :root="root"
+              :layout="layout === 'stacked' ? 'full' : 'side'"
+              :class="layout === 'stacked' && 'max-h-[45%] flex-none border-t border-border'"
+              @reset="reset"
             />
-          </section>
-
-          <section v-if="root.symbolLinks.length > 0" :class="inspector.section()">
-            <h3 :class="inspector.title()">{{ panels.documentation }}</h3>
-            <AppButton
-              v-for="link in root.symbolLinks"
-              :key="link.uri"
-              color="primary"
-              variant="link"
-              size="xs"
-              class="justify-start"
-              data-test-id="library-browser-docs"
-              @click="openExternalLink(link.uri)"
-            >
-              <icon-lucide-book-open class="size-3" />
-              {{ link.displayName || panels.openDocs }}
-            </AppButton>
-          </section>
-        </aside>
+          </div>
+        </template>
       </div>
     </div>
     <AppDialogFooter>
