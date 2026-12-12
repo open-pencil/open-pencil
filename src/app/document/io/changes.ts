@@ -105,9 +105,10 @@ export function createDocumentChanges(editor: Editor) {
     })
   }
   // Layout derives sizes and positions from the document; opening a page or loading a font
-  // relays it out without an edit, and an edit that relays it out has already counted.
+  // relays it out without an edit, and an edit that relays it out has already counted. A shader's
+  // still frame follows its preset and size the same way, drawn again as a document opens.
   const updated = () => {
-    if (editor.graph.isApplyingLayout) layoutRevision.value++
+    if (editor.graph.isApplyingLayout || editor.isStoringShaderFrame()) layoutRevision.value++
     else contentChanged()
   }
   const historyChanged = (change: HistoryChange) => {

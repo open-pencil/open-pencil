@@ -2,6 +2,7 @@ import { expect, setSystemTime, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createShaderPaint, withShaderPaints } from '@open-pencil/scene-graph/shaders'
 
 import { createDocumentChanges } from '@/app/document/io/changes'
 
@@ -44,6 +45,35 @@ test('edits, undo, renames, and a room note when the document was edited; openin
     expect(changes.editedAt()).toBeNull()
   } finally {
     setSystemTime()
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
+test('a shader frame drawn as a document opens is no edit, and leaves it saved', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const node = graph.createNode('RECTANGLE', page.id, { width: 40, height: 20 })
+  const { paint, shader } = createShaderPaint({ components: [{ type: 'Aurora' }] })
+  graph.updateNode(node.id, {
+    fills: [paint],
+    pluginData: withShaderPaints(node, [paint], [shader])
+  })
+  const editor = createEditor({
+    shaderRasterizer: { render: () => Promise.resolve(new Uint8Array([1])) }
+  })
+  const changes = createDocumentChanges(editor)
+  try {
+    editor.replaceGraph(graph)
+    changes.markSaved()
+    const layout = changes.layoutRevision()
+    await editor.drawPageShaderFrames(page.id)
+    expect(editor.graph.images.get(shader.image)).toEqual(new Uint8Array([1]))
+    expect(changes.editedAt()).toBeNull()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+    // A recovery copy still follows it, as it follows layout.
+    expect(changes.layoutRevision()).toBeGreaterThan(layout)
+  } finally {
     changes.dispose()
     editor.dispose()
   }
