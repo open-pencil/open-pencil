@@ -1,10 +1,11 @@
 import { expect, spyOn, test } from 'bun:test'
 
 import * as archiveModule from '#fig/archive/index'
-import { writeFigArchive } from '#fig/archive/index'
+import { parseFigBuffer, writeFigArchive } from '#fig/archive/index'
 import { materializeFigArchive } from '#fig/document/materialize'
 import { createFigDocumentSession } from '#fig/document/session'
-import { deflateSync } from 'fflate'
+import { isEqual } from 'es-toolkit'
+import { deflateSync, unzipSync } from 'fflate'
 
 import {
   createNodeChangesMessage,
@@ -90,7 +91,7 @@ test.each([
     const image = graph.images.get(hash)
     expect(image).toEqual(data)
     expect(image?.buffer).toBe(unzipped.get(hash)?.buffer)
-    expect(image?.byteLength).toBe(image?.buffer.byteLength)
+    expect(image?.buffer).toBe(bytes)
   }
 })
 
@@ -117,4 +118,38 @@ test.each([
   for (const { name } of images) {
     expect(graph.images.has(name.slice('images/'.length))).toBe(false)
   }
+})
+
+const CENTRAL_SIGNATURE = 0x02014b50
+const CENTRAL_COMPRESSED_SIZE = 20
+const CENTRAL_LOCAL_OFFSET = 42
+
+function centralHeaderOf(archive: Uint8Array, name: string): number {
+  const data = new DataView(archive.buffer, archive.byteOffset, archive.byteLength)
+  const encoded = new TextEncoder().encode(name)
+  for (let offset = 0; offset + encoded.byteLength <= archive.byteLength; offset++) {
+    const named = archive.subarray(offset + 46, offset + 46 + encoded.byteLength)
+    if (data.getUint32(offset, true) === CENTRAL_SIGNATURE && isEqual(named, encoded)) {
+      return offset
+    }
+  }
+  throw new Error(`No central header names ${name}`)
+}
+
+test.each([
+  ['a local header the directory misplaces', CENTRAL_LOCAL_OFFSET, (value: number) => value + 1],
+  ['a size that runs past the end of the file', CENTRAL_COMPRESSED_SIZE, () => 1 << 30]
+])('an archive with %s on one image still opens, as fflate reads it', async (_, field, broken) => {
+  const archive = new Uint8Array(await archiveWithImages())
+  const header = centralHeaderOf(archive, images[0].name)
+  const data = new DataView(archive.buffer)
+  data.setUint32(header + field, broken(data.getUint32(header + field, true)), true)
+  const unzipped = unzipSync(archive)
+
+  const parsed = parseFigBuffer(archive.slice().buffer)
+
+  expect(new Map(parsed.images)).toEqual(
+    new Map(images.map(({ name }) => [name.slice('images/'.length), unzipped[name]]))
+  )
+  expect(parsed.images[1][1]).toEqual(images[1].data)
 })

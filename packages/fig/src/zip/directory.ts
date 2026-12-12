@@ -98,14 +98,24 @@ export function readZipDirectory(bytes: Uint8Array): ZipEntry[] | null {
  * a stored entry's are its contents, a deflated entry's its compressed stream.
  */
 export function zipEntryStoredBytes(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
+  const start = zipEntryStoredStart(bytes, entry)
+  if (start === null) {
+    throw new Error(`ZIP entry ${entry.name} is not where the central directory places it`)
+  }
+  return bytes.subarray(start, start + entry.compressedSize)
+}
+
+/** Whether an entry's local header and stored bytes lie where the central directory places them. */
+export function isZipEntryInPlace(bytes: Uint8Array, entry: ZipEntry): boolean {
+  return zipEntryStoredStart(bytes, entry) !== null
+}
+
+function zipEntryStoredStart(bytes: Uint8Array, entry: ZipEntry): number | null {
   const start = zipEntryDataOffset(
     entry,
     bytes.subarray(entry.localOffset, entry.localOffset + LOCAL_HEADER_BYTES)
   )
-  if (start === null || start + entry.compressedSize > bytes.byteLength) {
-    throw new Error(`ZIP entry ${entry.name} is not where the central directory places it`)
-  }
-  return bytes.subarray(start, start + entry.compressedSize)
+  return start === null || start + entry.compressedSize > bytes.byteLength ? null : start
 }
 
 /** An entry's contents: a view of the archive when it is stored, inflated when it is deflated. */
