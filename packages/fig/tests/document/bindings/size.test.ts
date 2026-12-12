@@ -1,15 +1,13 @@
 import { expect, test } from 'bun:test'
 
-import { applyDocumentLayoutBindings, type SavedBoxes } from '#fig/document/bindings/layout'
+import { NOTHING_SAVED } from '#fig-tests/helpers/bindings/bound-parent'
+import { applyDocumentLayoutBindings } from '#fig/document/bindings/layout'
 import { materializeDocument } from '#fig/document/materialize'
-import { mapValues } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { guid } from '@open-pencil/test-support/fig/guid'
-
-const NOTHING_SAVED: SavedBoxes = { sizes: new Set(), placements: new Set() }
 
 function boundFrame(savedWidth: number, boundWidth: number) {
   const graph = new SceneGraph()
@@ -233,7 +231,7 @@ test('a bound auto layout child places its own absolute children at its bound si
   expect(glyph.width).toBe(16)
 })
 
-test('a bound child placed before its own binding applies takes its bound size at its pinned edge', () => {
+test('a bound child moves with its bound parent at its old size, then takes its bound size from its left', () => {
   const { graph, page, variables } = sizeVariables(40, 30)
   const [frameWidth, edgeWidth] = variables
   const frame = graph.createNode('FRAME', page, {
@@ -248,10 +246,10 @@ test('a bound child placed before its own binding applies takes its bound size a
     boundVariables: { width: edgeWidth.id }
   })
   applyDocumentLayoutBindings(graph, NOTHING_SAVED, [frame, edge])
-  expect(edge).toMatchObject({ x: 5, width: 30 })
+  expect(edge).toMatchObject({ x: -10, width: 30 })
 })
 
-test('a bound child listed before its bound parent still ends at its pinned edge', () => {
+test('a bound child listed before its bound parent still moves at its old size first', () => {
   const { graph, page, variables } = sizeVariables(40, 30)
   const [frameWidth, edgeWidth] = variables
   const frame = graph.createNode('FRAME', page, {
@@ -266,7 +264,7 @@ test('a bound child listed before its bound parent still ends at its pinned edge
     boundVariables: { width: edgeWidth.id }
   })
   applyDocumentLayoutBindings(graph, NOTHING_SAVED, [edge, frame])
-  expect(edge).toMatchObject({ x: 5, width: 30 })
+  expect(edge).toMatchObject({ x: -10, width: 30 })
 })
 
 test('a bound size that resizes a layer still places a child whose size alone Figma saved', () => {
@@ -368,113 +366,6 @@ test('a bound width that resizes a layer still places a nested instance whose si
   const [placedNested] = graph.getChildren(placedBox.id)
   expect(placedBox.width).toBe(64)
   expect(placedNested).toMatchObject({ x: 54, width: 10 })
-})
-
-type Constraint = SceneNode['horizontalConstraint']
-
-type BoundSize = { width: number } | { height: number } | { width: number; height: number }
-
-interface LockedChildCase {
-  parent: BoundSize
-  constraints: [Constraint, Constraint]
-  childBinding?: BoundSize
-  locked?: boolean
-  child?: Partial<SceneNode>
-}
-
-function childOfBoundParent({
-  parent,
-  constraints,
-  childBinding = { height: 20 },
-  locked = true,
-  child: props = {}
-}: LockedChildCase) {
-  const graph = new SceneGraph()
-  const collection = graph.createCollection('Sizes')
-  const variable = (name: string, value: number) =>
-    graph.createVariable(name, 'FLOAT', collection.id, value).id
-  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
-    width: 100,
-    height: 80,
-    boundVariables: mapValues(parent, (value, field) => variable(`Frame ${field}`, value))
-  })
-  const [horizontalConstraint, verticalConstraint] = constraints
-  const child = graph.createNode('RECTANGLE', frame.id, {
-    x: 10,
-    y: 10,
-    width: 40,
-    height: 20,
-    horizontalConstraint,
-    verticalConstraint,
-    targetAspectRatio: locked ? { x: 2, y: 1 } : null,
-    boundVariables: mapValues(childBinding, (value, field) => variable(`Child ${field}`, value)),
-    ...props
-  })
-  applyDocumentLayoutBindings(graph, NOTHING_SAVED, [frame, child])
-  return child
-}
-
-const WIDER = { width: 200 }
-const TALLER = { height: 160 }
-const BOTH = { ...WIDER, ...TALLER }
-
-test.each([
-  ['wider', 'STRETCH', 'MIN', WIDER, { height: 20 }, { x: 10, y: 10, width: 140, height: 70 }],
-  ['wider', 'SCALE', 'MIN', WIDER, { height: 20 }, { x: 20, y: 10, width: 80, height: 40 }],
-  ['taller', 'MIN', 'STRETCH', TALLER, { width: 40 }, { x: 10, y: 10, width: 200, height: 100 }],
-  ['taller', 'MIN', 'SCALE', TALLER, { width: 40 }, { x: 10, y: 20, width: 80, height: 40 }],
-  ['both', 'STRETCH', 'MIN', BOTH, { height: 20 }, { width: 140, height: 70 }],
-  ['both', 'MIN', 'SCALE', BOTH, { width: 40 }, { width: 80, height: 40 }]
-] satisfies [
-  string,
-  Constraint,
-  Constraint,
-  LockedChildCase['parent'],
-  LockedChildCase['childBinding'],
-  object
-][])(
-  'a locked child bound to its own size keeps its ratio when its bound parent grows %s (%s/%s)',
-  (_growth, horizontal, vertical, parent, childBinding, box) => {
-    const child = childOfBoundParent({ parent, constraints: [horizontal, vertical], childBinding })
-    expect(child).toMatchObject(box)
-  }
-)
-
-test('a locked child bound to a new size takes it when a bound parent resizes it', () => {
-  const child = childOfBoundParent({
-    parent: WIDER,
-    constraints: ['STRETCH', 'MIN'],
-    childBinding: { height: 30 }
-  })
-  expect(child.height).toBe(30)
-})
-
-test('a child bound to its own width stretches with a bound parent', () => {
-  const child = childOfBoundParent({
-    parent: WIDER,
-    constraints: ['STRETCH', 'MIN'],
-    childBinding: { width: 40 },
-    locked: false
-  })
-  expect(child).toMatchObject({ x: 10, width: 140, height: 20 })
-})
-
-test('a locked child bound within float noise of its own size keeps its ratio', () => {
-  const child = childOfBoundParent({
-    parent: WIDER,
-    constraints: ['STRETCH', 'MIN'],
-    child: { height: Math.fround(20.000001) }
-  })
-  expect(child).toMatchObject({ width: 140, height: 70 })
-})
-
-test('a locked child bound to a missing variable keeps that side when a bound parent resizes it', () => {
-  const child = childOfBoundParent({
-    parent: WIDER,
-    constraints: ['STRETCH', 'MIN'],
-    child: { boundVariables: { height: 'VariableID:missing' } }
-  })
-  expect(child).toMatchObject({ x: 10, width: 140, height: 20 })
 })
 
 test('a bound child keeps the size its instance overrides when a bound parent resizes it', () => {
