@@ -8,6 +8,7 @@ import { drawAtDetail, smallestSingularValue } from '#core/canvas/images/samplin
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { documentImageInfo, skColorSpace } from '#core/canvas/renderer/colors'
+import { withHalfFloatLayers } from '#core/canvas/renderer/precision'
 import type { RenderOverlays } from '#core/canvas/renderer/types'
 
 import { ckImageFormat, type RGBAImage } from './pixels'
@@ -134,7 +135,9 @@ function drawRaster<T>(
     drawAtDetail(renderer, smallestSingularValue(output.outputFromWorld), () =>
       withExportPatternTiles(renderer, graph, () =>
         drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
-          renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
+          withHalfFloatLayers(renderer, () =>
+            renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
+          )
         )
       )
     )
