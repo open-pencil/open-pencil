@@ -7,12 +7,13 @@ const entry = documentEntryTheme.slots
  * The card a tab shows while the pointer rests on it, as Figma's desktop app does: its document's
  * cover as a Home card shows it, with the name and when it was last edited. It fades in once; as
  * the pointer moves along the tabs, the same card follows and swaps what it shows at once.
+ * `transition-none` keeps the fade's duration off its position, which would slide it between tabs.
  */
 const tabPreviewTheme = {
   slots: {
     root: [
       floatingSurface,
-      'pointer-events-none fixed z-50 w-67 p-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-250 motion-safe:ease-in'
+      'pointer-events-none fixed z-50 w-67 p-2 transition-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-250 motion-safe:ease-in'
     ],
     preview:
       'flex aspect-video items-center justify-center overflow-hidden rounded-lg border border-border bg-panel-field',

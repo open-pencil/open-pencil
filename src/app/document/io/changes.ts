@@ -1,12 +1,21 @@
 import { computed, ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 /**
  * Stands for the history of a save whose state was not captured, which history never returns
  * to: no step has an empty id.
  */
 const UNKNOWN_HISTORY = ''
+
+/** History changes that edit the document: a step recorded, joined, undone, or redone. */
+const EDITING_HISTORY_CHANGES: ReadonlySet<HistoryChange> = new Set([
+  'record',
+  'join',
+  'undo',
+  'redo'
+])
 
 /**
  * Content-only revisions: viewport repainting, layout, loading a page's layers, and recovery
@@ -30,7 +39,10 @@ export function createDocumentChanges(editor: Editor) {
   /** Counts layout's changes to layers, which are no edits. */
   const layoutRevision = ref(0)
   const savedRevision = ref(0)
-  /** When an edit, an undo, or a collaborator last changed the document here; null before one. */
+  /**
+   * When an edit, an undo, or a collaborator last changed the document here; null before one.
+   * Loading a file or a page changes layers too, but is no edit.
+   */
   const editedAt = ref<number | null>(null)
   /** The revision of the last change to the history, which accounts for the changes before it. */
   let historyRevision = 0
@@ -70,10 +82,10 @@ export function createDocumentChanges(editor: Editor) {
     }
     revision.value++
     contentRevision = revision.value
-    editedAt.value = Date.now()
     const at = contentRevision
     if (editor.graph.isWritingOutsideEdits && !editor.undo.isReplaying) {
       outsideRevision = at
+      editedAt.value = Date.now()
       return
     }
     // Text editing, coalesced edits, and edits that await record their step when they end.
@@ -92,10 +104,12 @@ export function createDocumentChanges(editor: Editor) {
     if (editor.graph.isApplyingLayout) layoutRevision.value++
     else contentChanged()
   }
-  const historyChanged = () => {
+  const historyChanged = (change: HistoryChange) => {
     revision.value++
     historyRevision = revision.value
-    editedAt.value = Date.now()
+    // Clearing or loading the history, as opening a document does, edits nothing, and neither
+    // does a run that came back to where it started.
+    if (EDITING_HISTORY_CHANGES.has(change)) editedAt.value = Date.now()
   }
   // An edit still open, such as an agent's call while the user cancels a drag, has changes no
   // step accounts for yet; its own step, or its own discard, settles them. A discard settles only

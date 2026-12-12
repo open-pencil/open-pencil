@@ -34,17 +34,24 @@ test('repainting and selection do not dirty a document; content mutations do', (
   }
 })
 
-test('edits and undo note when the document was last edited', () => {
+test('edits, undo, and collaborators note when the document was edited; other changes do not', () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)
   try {
     editor.requestRender()
     editor.clearSelection()
+    // A layer that appears outside any edit or room, as a page's layers do while it loads.
+    const page = editor.graph.getPages()[0]
+    editor.graph.createNode('RECTANGLE', page.id, { name: 'Loaded' })
+    editor.undo.clear()
     expect(changes.editedAt()).toBeNull()
     const before = Date.now()
+    editor.graph.runOutsideEdits(() => editor.graph.createNode('ELLIPSE', page.id))
+    const byPeer = changes.editedAt()
+    expect(byPeer).toBeGreaterThanOrEqual(before)
     editor.createShape('RECTANGLE', 0, 0, 100, 100)
     const edited = changes.editedAt()
-    expect(edited).toBeGreaterThanOrEqual(before)
+    expect(edited).toBeGreaterThanOrEqual(byPeer ?? Infinity)
     editor.undo.undo()
     expect(changes.editedAt()).toBeGreaterThanOrEqual(edited ?? Infinity)
   } finally {

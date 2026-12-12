@@ -25,9 +25,12 @@ const dates = useDateFormat()
 
 const card = shallowRef<HTMLElement>()
 const reference = computed(() => anchor)
-const { floatingStyles } = useFloating(reference, card, {
+const { floatingStyles, isPositioned } = useFloating(reference, card, {
   placement: 'bottom-start',
   strategy: 'fixed',
+  // Position with left and top: the fade-in animation owns transform, and would otherwise slide
+  // the card in from the corner it starts at.
+  transform: false,
   middleware: [offset(TAB_PREVIEW_OFFSET), shift({ padding: TAB_PREVIEW_VIEWPORT_PADDING })],
   whileElementsMounted: autoUpdate
 })
@@ -54,7 +57,7 @@ watch(
       data-test-id="tabbar-preview"
       aria-hidden="true"
       :class="styles.root()"
-      :style="floatingStyles"
+      :style="[floatingStyles, isPositioned ? undefined : { visibility: 'hidden' }]"
     >
       <span :class="styles.preview()">
         <img v-if="previewURL" :src="previewURL" alt="" :class="styles.image()" />
