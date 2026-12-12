@@ -16,7 +16,8 @@ import {
   instanceLayerSource,
   instanceMainComponent,
   isSwappedCopy,
-  overrideTarget
+  overrideTarget,
+  pathStartsWith
 } from '@open-pencil/scene-graph/instances'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
@@ -74,8 +75,7 @@ function layerOverrides(
   const overridden = new Map<string, Set<string>>()
   if (target)
     forEachInstanceOverride(target.owner.instanceOverrides, (path, field) => {
-      if (path.length <= target.path.length) return
-      if (!target.path.every((segment, index) => path[index] === segment)) return
+      if (path.length <= target.path.length || !pathStartsWith(path, target.path)) return
       const id = instanceLayerId(target.owner.id, path)
       overridden.set(id, (overridden.get(id) ?? new Set()).add(field))
     })

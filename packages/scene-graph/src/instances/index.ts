@@ -23,7 +23,7 @@ import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
 import { groupCopyRemovals, type CopyRemovals } from './copies'
 import { canCreateInstance } from './cycles'
-import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './fields'
+import { INSTANCE_SYNC_PROPS, isOverridableField } from './fields'
 import { parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import {
@@ -78,6 +78,7 @@ export {
   isInstanceLayerId,
   layerSegments,
   overridePathKey,
+  ownLayerId,
   parseInstanceLayerId,
   parseOverridePathKey,
   pathStartsWith,
@@ -93,11 +94,20 @@ export {
 } from './overrides/values'
 export { walkInstanceSources } from './source-walk'
 export {
+  appliesRecordedValue,
+  INSTANCE_FIELDS,
   INSTANCE_FOLLOWED_FIELDS,
   INSTANCE_OVERRIDE_FIELDS,
   INSTANCE_SYNC_FIELDS,
   INSTANCE_SYNC_PROPS,
-  INSTANCE_SYNC_TEXT_PROPS
+  instanceFieldOwner,
+  instanceFieldSpec,
+  isOverridableField,
+  overrideClaim,
+  type InstanceField,
+  type InstanceFieldSpec,
+  type OverridableField,
+  type OverrideClaim
 } from './fields'
 
 export function copyInstanceComponentProps(component: SceneNode): Partial<SceneNode> {
@@ -206,10 +216,7 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
 
 /** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
 function isAdoptedField(field: string): boolean {
-  return (
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
-    overriddenBindingField(field) !== null
-  )
+  return isOverridableField(field) || overriddenBindingField(field) !== null
 }
 
 /**
@@ -491,7 +498,7 @@ export function recordInstanceOverride(
 
   const changed: [string, unknown][] = []
   for (const field of uniq([...fields])) {
-    if (!(INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)) continue
+    if (!isOverridableField(field)) continue
     const value = layerOverrideValue(node, field)
     const recorded = getOverrideAt(owner.instanceOverrides, path, field)
     if (!hasOverrideAt(owner.instanceOverrides, path, field) || !isEqual(recorded, value))

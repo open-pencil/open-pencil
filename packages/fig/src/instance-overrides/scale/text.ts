@@ -6,13 +6,37 @@ const scaledVector = (value: Vector, factor: number): Vector => ({
   y: value.y * factor
 })
 
-/** Scale positional text data, not font identity or normalized glyph outlines. */
-export function scaleTextLayout(props: NodeChange, factor: number): void {
-  if (props.fontSize !== undefined) props.fontSize *= factor
-  for (const field of ['lineHeight', 'letterSpacing'] as const) {
+/** Paragraph lengths in pixels. */
+export const TEXT_NUMBER_LENGTHS = ['paragraphSpacing', 'paragraphIndent', 'listSpacing'] as const
+
+/** Lengths that are pixels or a share of the font size; only pixels scale. */
+const TEXT_SPACING_LENGTHS = ['lineHeight', 'letterSpacing'] as const
+
+/** Decoration lengths, which are pixels, a share of the font size, or Figma's Auto. */
+const DECORATION_LENGTHS = ['textDecorationThickness', 'textUnderlineOffset'] as const
+
+export const TEXT_UNIT_LENGTHS = [...TEXT_SPACING_LENGTHS, ...DECORATION_LENGTHS] as const
+
+function scaleTextLengths(props: NodeChange, factor: number): void {
+  for (const field of TEXT_NUMBER_LENGTHS) {
+    const value = props[field]
+    if (value !== undefined) props[field] = value * factor
+  }
+  for (const field of TEXT_SPACING_LENGTHS) {
     const value = props[field]
     if (value?.units === 'PIXELS') props[field] = { ...value, value: value.value * factor }
   }
+  for (const field of DECORATION_LENGTHS) {
+    const value = props[field]
+    if (value?.units === 'PIXELS' && value.value !== undefined)
+      props[field] = { ...value, value: value.value * factor }
+  }
+}
+
+/** Scale positional text data, not font identity or normalized glyph outlines. */
+export function scaleTextLayout(props: NodeChange, factor: number): void {
+  if (props.fontSize !== undefined) props.fontSize *= factor
+  scaleTextLengths(props, factor)
   if (props.textData?.styleOverrideTable) {
     props.textData = structuredClone(props.textData)
     for (const style of props.textData.styleOverrideTable ?? []) scaleTextLayout(style, factor)

@@ -31,8 +31,8 @@ import {
 } from './copies'
 import { copyLayerId, instanceLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField, sourceWithEffectiveFill } from './main-component'
-import { instanceOverridesAt } from './overrides'
-import { overrideValueChanges } from './overrides/values'
+import { bindingOverrideField, instanceOverridesAt } from './overrides'
+import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { fitCopiedGroup } from './placement'
 import {
   copyProtection,
@@ -93,10 +93,18 @@ export function syncCopy(
   protectedField: (field: string) => boolean
 ): boolean {
   const driven = propertyDrivenFields(graph, instChild, compChild)
+  const overridden = recordedAt(context, instChild)
+  // A field its owner rebinds, as a record that arrived without the copy does, shows what the
+  // recorded variable resolves to; a binding the copy holds already keeps the value it shows.
+  const rebound = (key: string) => {
+    const variable = overridden.get(bindingOverrideField(key))
+    return typeof variable === 'string' && variable !== instChild.boundVariables[key]
+  }
   const kept =
     driven.size === 0 && protectedField === NOTHING_PROTECTED
       ? NOTHING_PROTECTED
-      : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
+      : (key: string) =>
+          driven.has(key) || (isProtectedSyncField(instChild, key, protectedField) && !rebound(key))
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
   const effectiveSource = sourceWithEffectiveFill(graph, compChild, instChild)
@@ -115,9 +123,23 @@ export function syncCopy(
     if (shown !== instChild.componentId) updates.componentId = shown
   }
   syncBindingFields(instChild, source, updates, protectedField)
+  // The bindings its owner records, which may have arrived without the copy, as from a
+  // collaborator or an undo, as a new copy shows them.
+  const bindings = recordedBindingChanges(
+    overridden,
+    source,
+    componentScale,
+    updates.boundVariables && updates.variableBindingScales
+      ? {
+          boundVariables: updates.boundVariables,
+          variableBindingScales: updates.variableBindingScales
+        }
+      : instChild
+  )
+  if (bindings) Object.assign(updates, bindings)
   // The copy shows what its owner records for it, except where a property or a variable decides.
   const recorded = overrideValueChanges(
-    recordedAt(context, instChild),
+    overridden,
     componentScale,
     updates.boundVariables ?? instChild.boundVariables,
     (key) => driven.has(key)

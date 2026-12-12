@@ -17,8 +17,9 @@ import {
   type FileLoad,
   type FileLoadOutcome
 } from './file-pages'
-import { hasLegacyInstanceLayers, migrateRoomInstanceLayers } from './instance-layers'
+import { hasLegacyInstanceLayers } from './instance-layers'
 import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
+import type { YImages } from './remote-changes'
 import { FILE_LOAD_ORIGIN } from './saves'
 import {
   claimRoot,
@@ -46,8 +47,7 @@ import {
   type LocalEdit,
   type SharedTree
 } from './shared-tree/sync'
-
-type YImages = Y.Map<Uint8Array>
+import { logCollabSyncError } from './sync-errors'
 
 type GraphBindingOptions = {
   editor: CollabEditor
@@ -60,18 +60,6 @@ type GraphBindingOptions = {
    * it, a load reaches the room as any edit does.
    */
   syncFileLoad?: (load: FileLoad) => void
-}
-
-type YjsObserverOptions = {
-  editor: CollabEditor
-  ynodes: YNodes
-  yimages: YImages
-  /** Whether the room names an image by reference, which keeps it when its bytes leave. */
-  hasImageRef?: (name: string) => boolean
-  getSuppressYjsEvents: () => boolean
-  setSuppressGraphSync: (value: boolean) => void
-  /** Returns whether the changes brought layers in the shape older rooms shared. */
-  applyYjsToGraph: (events: Y.YEvent<Y.Map<unknown>>[]) => boolean
 }
 
 type YjsGraphSyncOptions = {
@@ -87,10 +75,6 @@ type YjsGraphSyncOptions = {
    * the editor shows.
    */
   onApplied?: () => void
-}
-
-function logCollabSyncError(context: string, error: unknown) {
-  console.error(`[Collab] ${context}:`, error)
 }
 
 /**
@@ -191,58 +175,6 @@ export function bindCollabGraphEvents({
     loading = 0
     bound = false
     for (const unbind of unbinds) unbind()
-  }
-}
-
-export function registerYjsObservers({
-  editor,
-  ynodes,
-  yimages,
-  hasImageRef,
-  getSuppressYjsEvents,
-  setSuppressGraphSync,
-  applyYjsToGraph
-}: YjsObserverOptions): () => void {
-  function onNodes(events: Y.YEvent<Y.Map<unknown>>[]) {
-    if (getSuppressYjsEvents()) return
-    setSuppressGraphSync(true)
-    let legacy = false
-    try {
-      // A collaborator's change is never an edit in progress here, such as an agent's, and it
-      // carries what its edit derived, such as the layers instances gained from a component.
-      legacy = editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
-      editor.requestRender()
-    } catch (error) {
-      logCollabSyncError('Failed to apply remote graph changes', error)
-    } finally {
-      setSuppressGraphSync(false)
-    }
-    // Converting them is this peer's edit, which reaches the room.
-    if (legacy) migrateRoomInstanceLayers(editor.graph)
-  }
-
-  function onImages(event: Y.YMapEvent<Uint8Array>) {
-    if (getSuppressYjsEvents()) return
-    try {
-      for (const [key, change] of event.changes.keys) {
-        if (change.action === 'add' || change.action === 'update') {
-          const data = yimages.get(key)
-          if (data) editor.graph.images.set(key, new Uint8Array(data))
-        } else if (!hasImageRef?.(key)) {
-          editor.graph.images.delete(key)
-        }
-      }
-      editor.requestRender()
-    } catch (error) {
-      logCollabSyncError('Failed to apply remote image changes', error)
-    }
-  }
-
-  ynodes.observeDeep(onNodes)
-  yimages.observe(onImages)
-  return () => {
-    ynodes.unobserveDeep(onNodes)
-    yimages.unobserve(onImages)
   }
 }
 

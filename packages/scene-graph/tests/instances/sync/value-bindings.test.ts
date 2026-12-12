@@ -2,6 +2,11 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  bindingOverrideField,
+  cloneInstanceOverrideState,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -25,7 +30,7 @@ function instanceInAnotherMode() {
   recordInstanceOverride(graph, placed.id, ['variableModes'])
   reconcileVariableBindings(graph)
   const layer = expectDefined(graph.getNode(placed.childIds[0]))
-  return { graph, header, text, layer, viewport, wide, label }
+  return { graph, header, text, layer, viewport, wide, label, placed }
 }
 
 test('a component sync keeps bound text and visibility in the mode of the instance', () => {
@@ -83,4 +88,22 @@ test('a nested instance keeps the mode of the instance around it', () => {
   graph.syncInstancesTogether([header.id, screen.id])
 
   expect(layer.visible).toBe(false)
+})
+
+// A binding record that reaches the instance without its copy, as from a collaborator or an undo,
+// shows in the copy once it syncs, as a new copy shows it.
+test('a sync gives a copy the bindings its owner records', () => {
+  const { graph, header, text, layer, viewport, placed } = instanceInAnotherMode()
+  const title = graph.createVariable('Title', 'STRING', viewport.id, 'Title')
+  const mobile = expectDefined(viewport.modes.find((mode) => mode.name === 'Mobile')).modeId
+  title.valuesByMode[mobile] = 'Mobile title'
+  const overrides = cloneInstanceOverrideState(placed.instanceOverrides)
+  setInstanceOverride(overrides, [text.id], bindingOverrideField('text'), title.id)
+  setInstanceOverride(overrides, [text.id], bindingOverrideField('visible'), null)
+  graph.updateNode(placed.id, { instanceOverrides: overrides })
+
+  graph.syncInstances(header.id)
+
+  expect(layer.boundVariables).toEqual({ text: title.id })
+  expect(layer.text).toBe('Mobile title')
 })

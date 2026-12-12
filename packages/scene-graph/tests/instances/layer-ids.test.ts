@@ -8,6 +8,7 @@ import {
   copyLayerTrees,
   hasLayerOverride,
   instanceLayerId,
+  ownLayerId,
   instanceLayerSource,
   isLegacyInstanceLayer,
   migrateInstanceLayers,
@@ -86,6 +87,16 @@ describe('ids of the layers inside instances', () => {
     expect(overriddenFields(graph, copy)).toEqual(new Set(['opacity']))
     const nestedCopy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id])))
     expect(nestedCopy.instanceOverrides.layers.size).toBe(0)
+  })
+})
+
+describe('ids from outside the graph', () => {
+  test('never read as a copy or split a path, and stay apart', () => {
+    expect(ownLayerId('16:25')).toBe('16:25')
+    expect(parseInstanceLayerId(ownLayerId('Ia;b'))).toBeNull()
+    expect(ownLayerId('a;b')).not.toBe(ownLayerId('a%3Bb'))
+    const id = instanceLayerId('owner', [ownLayerId('a;b'), 'c'])
+    expect(parseInstanceLayerId(id)?.path).toEqual([ownLayerId('a;b'), 'c'])
   })
 })
 
@@ -267,6 +278,32 @@ describe('cloning and detaching', () => {
     expect(graph.getInstances(badge.id).map((node) => node.id)).toContain(
       instanceLayerId(instance.id, [nested.id])
     )
+  })
+
+  test('migrating leaves a graph already in this shape as it is', () => {
+    const { graph, nested, instance } = kit()
+    const copy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id])))
+    const state = copy.instanceOverrides
+    migrateInstanceLayers(graph)
+    expect(copy.instanceOverrides).toBe(state)
+  })
+
+  test('a copy that matches no component layer is converted once, as the instance’s own', () => {
+    const { graph, page, rect, instance } = kit()
+    const removed = graph.createNode('RECTANGLE', page, { name: 'Removed' })
+    graph.createNode('RECTANGLE', instance.id, { name: 'Rect', componentId: rect.id })
+    // Its layer was deleted from the component after the copy was made.
+    const orphan = graph.createNode('RECTANGLE', instance.id, {
+      name: 'Footer',
+      componentId: removed.id
+    })
+    graph.deleteNode(removed.id)
+
+    migrateInstanceLayers(graph)
+
+    expect(parseInstanceLayerId(orphan.id)).toBeNull()
+    expect(orphan.componentId).toBeNull()
+    expect(isLegacyInstanceLayer(graph, orphan)).toBe(false)
   })
 
   test('migrating keeps a nested instance its owner swapped by path', () => {

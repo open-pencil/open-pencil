@@ -342,6 +342,25 @@ describe('content an instance claimed', () => {
 })
 
 describe('slot content saved before copies were named by their paths', () => {
+  test('a layer added in place of a removed default keeps its id when the graph loads again', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const instance = graph.createInstance(small.id, page.id)
+    if (!instance) throw new Error('No instance')
+    const slot = graph.getChildren(instance.id)[0]
+    for (const id of Array.from(slot.childIds)) graph.deleteNode(id)
+    const mine = graph.createNode('TEXT', slot.id, { name: 'Default', text: 'Mine' })
+    graph.updateNode(instance.id, { componentPropertyAssignments: { 'small:content': '' } })
+    const id = mine.id
+
+    migrateInstanceLayers(graph)
+
+    expect(mine.id).toBe(id)
+    expect(isInstanceLayerId(mine.id)).toBe(false)
+    expect(slotChildren(graph, instance)).toEqual(['Default'])
+  })
+
   test('an instance placed in a slot names its copies too, so a sync does not copy them again', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

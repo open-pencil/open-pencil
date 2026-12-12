@@ -1,1 +1,1 @@
-- Documents whose instances held two copies of one component layer save again; opening the page removes the extra copy (#2773).
+- Documents whose instances held two copies of one component layer save again, without the extra copy (#2773).

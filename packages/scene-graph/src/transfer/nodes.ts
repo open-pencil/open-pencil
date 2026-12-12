@@ -78,6 +78,10 @@ export function prepareNodeTransfer(
     variable,
     collection: (id) => refs.collections.get(id),
     property: (id) => refs.properties.get(id),
+    swapProperty: (id) => refs.propertyTypes.get(id) === 'INSTANCE_SWAP',
+    // A value kept for a layer a variant switch removed may name a component nothing brings
+    // along; it keeps naming it, as a text link to a layer left behind does.
+    swapValue: (id) => refs.nodes.get(id) ?? id,
     style: (id) => refs.styles.get(id) ?? id,
     mode: (id) => refs.modes.get(id) ?? id,
     link

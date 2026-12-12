@@ -43,6 +43,7 @@ import { importParagraphStyles } from './text/lines'
 import {
   convertLetterSpacing,
   convertLineHeight,
+  decorationLength,
   isFigmaAutoLineHeight,
   mapTextDecoration
 } from './text/values'
@@ -433,10 +434,10 @@ function convertTextDecorationProps(
   return {
     textDecoration: mapTextDecoration(nc.textDecoration),
     textDecorationStyle: (nc.textDecorationStyle ?? 'SOLID') as SceneNode['textDecorationStyle'],
-    textDecorationThickness: nc.textDecorationThickness?.value ?? null,
+    textDecorationThickness: decorationLength(nc.textDecorationThickness),
     textDecorationFills: convertFills(nc.textDecorationFillPaints),
     textDecorationSkipInk: nc.textDecorationSkipInk ?? true,
-    textUnderlineOffset: nc.textUnderlineOffset?.value ?? null
+    textUnderlineOffset: decorationLength(nc.textUnderlineOffset)
   }
 }
 
