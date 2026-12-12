@@ -242,7 +242,7 @@ pub struct Expansion<'a> {
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
     /// order: `Source::Record` or `Source::Override`.
     pub assignment_lists: Vec<Vec<Source>>,
-    pub swapped_by: HashMap<OccurrenceId, SwapDeclaration>,
+    pub swapped_by: HashMap<(OccurrenceId, RecordId), SwapDeclaration>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
     /// Instances the document's loop repair left out of their definitions (`crate::loops`).
@@ -559,11 +559,11 @@ impl<'a> Expansion<'a> {
         }
 
         let me = merge.unwrap_or_else(|| self.push(record, parent));
+        if let Some(declared) = declared_swap {
+            self.swapped_by.insert((me, record), declared);
+        }
         if merge.is_none() {
             self.occurrences[me].expands = effective;
-            if let Some(declared) = declared_swap {
-                self.swapped_by.insert(me, declared);
-            }
         }
         let mut dangling = false;
         let mut has_base = false;

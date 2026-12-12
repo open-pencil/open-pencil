@@ -528,7 +528,7 @@ impl Properties<'_> {
             .flatten();
         let parent_is_component_root =
             parent_id.is_some_and(|parent| self.index.records[parent].ty == self.index.ids.symbol);
-        let swapper = self.swapper_overrides(at, parent_is_component_root)?;
+        let swapper = self.swapper_overrides(at, swapped, parent_is_component_root)?;
         let hugged = hugged_after_swap(
             record.as_deref(),
             replaced.as_deref(),
@@ -561,9 +561,10 @@ impl Properties<'_> {
     fn swapper_overrides(
         &self,
         at: OccurrenceId,
+        swapped: RecordId,
         parent_is_component_root: bool,
     ) -> crate::Result<SwapperOverrides> {
-        let Some(declared) = self.expansion.swapped_by.get(&at) else {
+        let Some(declared) = self.expansion.swapped_by.get(&(at, swapped)) else {
             return Ok(SwapperOverrides::default());
         };
         let index = self.index;

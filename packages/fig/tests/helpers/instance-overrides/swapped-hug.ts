@@ -364,3 +364,35 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
     ...wrapperRecords
   ] as NodeChange[]
 }
+
+const MERGED_SWAP_RECORDS = new Set([0, 1, 10, 11, 20, 21, 30, 31])
+export const MERGED_OUTER_ID = '1:71'
+
+/**
+ * A page where an instance of Label swaps its own root for Meter and fixes its length, and an
+ * outer instance that saves no size of its own expands that instance as its component.
+ */
+export function mergedSwapRecords(): NodeChange[] {
+  return [
+    ...swappedHugRecords().filter(({ guid: id }) => MERGED_SWAP_RECORDS.has(id?.localID ?? -1)),
+    {
+      guid: guid(70),
+      type: 'INSTANCE',
+      stackMode: 'HORIZONTAL',
+      size: along('HORIZONTAL', SAVED_LENGTH),
+      symbolData: {
+        symbolID: guid(30),
+        symbolOverrides: [
+          { guidPath: { guids: [guid(30)] }, overriddenSymbolID: guid(20), ...FIXED }
+        ]
+      },
+      parentIndex: under(1, '(')
+    },
+    {
+      guid: guid(71),
+      type: 'INSTANCE',
+      symbolData: { symbolID: guid(70) },
+      parentIndex: under(1, ')')
+    }
+  ] as NodeChange[]
+}

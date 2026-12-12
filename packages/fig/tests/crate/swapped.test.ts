@@ -5,6 +5,7 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   filledInRowScene,
   inFrameScenes,
+  mergedSwapRecords,
   outerOverrideScenes,
   ownBoundWidthScene,
   stretchNotFillingLengthScenes,
@@ -157,6 +158,9 @@ describe('a layer swapped for a hugging component, from the Rust reader', () => 
   test.each(inFrameScenes())('sizes it by its frame when %s', (_case, scene) =>
     expectSameFieldsOf(swappedHugRecords(scene))
   )
+
+  test('keeps the length the swap fixes when an outer instance expands the swapping one', () =>
+    expectSameFieldsOf(mergedSwapRecords()))
 })
 
 /** A page where an instance of Row swaps the nested instance of Original for Replacement. */

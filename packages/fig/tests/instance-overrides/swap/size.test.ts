@@ -6,6 +6,8 @@ import {
   filledInRowScene,
   HUGGED_LENGTH,
   inFrameScenes,
+  MERGED_OUTER_ID,
+  mergedSwapRecords,
   OUTER_ID,
   outerOverrideScenes,
   ownBoundWidthScene,
@@ -159,3 +161,9 @@ test.each(inFrameScenes())(
     expect([layer?.length, bar?.length]).toEqual([length, barLength])
   }
 )
+
+test('a layer that swaps its own root keeps the length the swap fixes inside an outer instance', () => {
+  expect(interpretInstance(mergedSwapRecords(), MERGED_OUTER_ID).properties.size).toEqual(
+    along('HORIZONTAL', SAVED_LENGTH)
+  )
+})
