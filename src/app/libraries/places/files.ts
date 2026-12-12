@@ -65,6 +65,15 @@ export function usesLibraryFiles(editor: EditorStore): boolean {
   return !editor.getStorageBinding() && (isTauri() || browserKeepsFiles())
 }
 
+/**
+ * The file `location` names for `editor`'s document, as this computer tells it from others: by its
+ * absolute path on the desktop, where two documents name different files `kit.fig`; as named in a
+ * browser, which keeps files by name.
+ */
+export function libraryFileIdentity(editor: EditorStore, location: FileLocation): FileLocation {
+  return { kind: 'file', path: libraryFilePath(editor, location) ?? location.path }
+}
+
 /** The absolute path of the library file `location` names for `editor`'s desktop document. */
 export function libraryFilePath(editor: EditorStore, location: FileLocation): string | null {
   return isTauri() ? resolveLibraryFile(editor.getDocumentFilePath(), location.path) : null
@@ -73,10 +82,22 @@ export function libraryFilePath(editor: EditorStore, location: FileLocation): st
 const desktopCatalogs = new LibraryDocumentCatalogs()
 const browserCatalogs = new LibraryDocumentCatalogs()
 
-/** The file the browser was given for `libraryId`, looked up each time it is read. */
-function keptBrowserFile(libraryId: string) {
+/**
+ * The file a browser was given for `libraryId` that `location` names, by its name, which is all a
+ * browser keeps of where a file is.
+ */
+export function keptFileFor(libraryId: string, location: FileLocation) {
+  return keptLibraryFile(libraryId, basename(location.path))
+}
+
+function browserFileKey(libraryId: string, name: string): string {
+  return `${libraryId}\u0000${name}`
+}
+
+/** The file the browser was given for `libraryId` at `location`, looked up each time it is read. */
+function keptBrowserFile(libraryId: string, location: FileLocation) {
   const source = async () => {
-    const kept = await keptLibraryFile(libraryId)
+    const kept = await keptFileFor(libraryId, location)
     if (!kept) throw new LibraryFileMissingError()
     return browserLibraryFile(kept.handle)
   }
@@ -100,7 +121,8 @@ export function libraryFileCatalog(
     const path = libraryFilePath(editor, location)
     return path ? desktopCatalogs.get(path, () => desktopLibraryFile(path)) : null
   }
-  return browserCatalogs.get(libraryId, () => keptBrowserFile(libraryId))
+  const key = browserFileKey(libraryId, basename(location.path))
+  return browserCatalogs.get(key, () => keptBrowserFile(libraryId, location))
 }
 
 /** A library file the person picked: by its path on the desktop, by a handle in a browser. */
@@ -163,8 +185,8 @@ export async function keepPickedFile(
     return
   }
   await keepLibraryFile({ handle: picked.handle, summary })
-  // Another file for the library is read anew, though it was changed when the last one was.
-  browserCatalogs.delete(summary.libraryId)
+  // The file given again is read anew, though it was changed when it was last read.
+  browserCatalogs.delete(browserFileKey(summary.libraryId, picked.handle.name))
 }
 
 /** The library files this computer knows, as `editor`'s document would name each. */

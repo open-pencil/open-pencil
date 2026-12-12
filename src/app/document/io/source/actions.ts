@@ -440,9 +440,8 @@ export function createDocumentSourceActions({
       if (state.documentName === plannedName) state.documentName = previous.documentName
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
-    let saved = false
     try {
-      saved = await saveAndTrack(saveFigFile)
+      const saved = await saveAndTrack(saveFigFile)
       if (!saved) restore()
       return saved
     } catch (error) {
@@ -451,8 +450,10 @@ export function createDocumentSourceActions({
     } finally {
       retargeting = false
       committedSource = undefined
-      // A copy due while the save waited was skipped, so the edits it held get one now.
-      const copySkipped = librariesMoved && !saved
+      // A copy due while the save waited was skipped, so edits it would have held, made after
+      // the save took its copy or kept by a save that failed, get one now; none is written where
+      // the save holds them all.
+      const copySkipped = librariesMoved
       librariesMoved = false
       if (copySkipped) {
         void recovery.persistNow().catch((error: unknown) => {

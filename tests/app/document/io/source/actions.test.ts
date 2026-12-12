@@ -8,6 +8,7 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 import { libraryResourcesPastedTwice } from '@open-pencil/test-support/library'
 
 import * as saveTargets from '@/app/document/io/save/targets'
+import * as documentWrite from '@/app/document/io/write'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import { resetRecoveryStoreForTests } from '@/app/document/recovery/store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
@@ -230,6 +231,49 @@ describe('a first save to a path that fails', () => {
       await written.promise
       expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
     } finally {
+      resetRecoveryStoreForTests()
+    }
+  })
+})
+
+describe('a first save to a path that succeeds', () => {
+  test('keeps a recovery copy of an edit made while the save waited', async () => {
+    const recovery = createMemoryRecoveryStore()
+    resetRecoveryStoreForTests(recovery)
+    const written = createDeferred<undefined>()
+    const write = recovery.write.bind(recovery)
+    recovery.write = async (input) => {
+      const meta = await write(input)
+      written.resolve(undefined)
+      return meta
+    }
+    // The file is written, and the person edits on before the write ends.
+    const writer = vi
+      .spyOn(documentWrite, 'createDocumentWriter')
+      .mockImplementation((options) => async (stream, version) => {
+        await stream.cancel()
+        store.markDocumentChanged()
+        options.setSavedVersion(version)
+        await options.onWriteSuccess?.(version)
+        return true
+      })
+    const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+    try {
+      store = createEditorStore(new SceneGraph())
+      store.graph.enabledLibraries.set('kit', {
+        libraryId: 'kit',
+        revisionId: 'r1',
+        enabled: true,
+        location: { kind: 'file', path: '/work/design/system.fig' }
+      })
+      store.markDocumentChanged()
+      expect(await store.saveFigFileToPath('/work/app/screens.fig')).toBe(true)
+
+      await written.promise
+      expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
+    } finally {
+      desktop.mockRestore()
+      writer.mockRestore()
       resetRecoveryStoreForTests()
     }
   })

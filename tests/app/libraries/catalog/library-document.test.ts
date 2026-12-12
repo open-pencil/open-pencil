@@ -4,8 +4,11 @@ import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { createLibraryRevision, writePublishedLibraryRevision } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
+import type { StorageAdapter } from '@/app/integrations/storage/types'
 import {
+  bucketLibraryDocument,
   LibraryDocumentCatalog,
   LibraryDocumentCatalogs,
   LibraryNotPublishedError,
@@ -99,14 +102,17 @@ describe('a library its own file holds', () => {
 describe('the library documents kept read', () => {
   test('let the least recently used go, and read it again when asked', async () => {
     const { bytes } = await publishedFile(80)
-    const made: string[] = []
+    const reads = new Map<string, number>()
     const catalogs = new LibraryDocumentCatalogs()
     const read = (key: string) =>
       catalogs
-        .get(key, () => {
-          made.push(key)
-          return fileSource(bytes).source
-        })
+        .get(key, () => ({
+          version: async () => 'v1',
+          read: async () => {
+            reads.set(key, (reads.get(key) ?? 0) + 1)
+            return bytes
+          }
+        }))
         .getRevision('design-system')
 
     await read('first')
@@ -118,7 +124,39 @@ describe('the library documents kept read', () => {
     await read('first')
     await read('other-0')
     // Sixteen are kept: the oldest other went, and only it is read anew.
-    expect(made.filter((key) => key === 'first')).toEqual(['first'])
-    expect(made.filter((key) => key === 'other-0')).toEqual(['other-0', 'other-0'])
+    expect(reads.get('first')).toBe(1)
+    expect(reads.get('other-0')).toBe(2)
+  })
+
+  test('read through the source given last, as a bucket’s settings are now', async () => {
+    const first = await publishedFile(80)
+    const next = await publishedFile(120, first.revision.manifest.revisionId)
+    const catalogs = new LibraryDocumentCatalogs()
+    await catalogs.get('kit', () => fileSource(first.bytes).source).getRevision('design-system')
+
+    const revision = await catalogs
+      .get('kit', () => fileSource(next.bytes, 'v2').source)
+      .getRevision('design-system')
+    expect(revision.manifest.revisionId).toBe(next.revision.manifest.revisionId)
+  })
+})
+
+describe('a library a bucket document holds', () => {
+  test('is gone once the document is, though its metadata is left', async () => {
+    const { bytes } = await publishedFile(80)
+    const stored = { bytes: bytes as Uint8Array | null }
+    const adapter = asDouble<StorageAdapter>({
+      getDocumentMetadata: async () => ({ name: 'Kit', updatedAt: '2026-01-01T00:00:00.000Z' }),
+      getDocumentRevision: async () => (stored.bytes ? '"etag-1"' : null),
+      getDocument: async () => {
+        if (!stored.bytes) throw new Error('Document not found')
+        return { bytes: stored.bytes, metadata: { name: 'Kit', updatedAt: '' } }
+      }
+    })
+    const catalog = new LibraryDocumentCatalog(bucketLibraryDocument(adapter, 'kit-document'))
+    await catalog.getRevision('design-system')
+
+    stored.bytes = null
+    await expect(catalog.getRevision('design-system')).rejects.toThrow('Document not found')
   })
 })

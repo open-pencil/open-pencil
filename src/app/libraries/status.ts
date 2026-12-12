@@ -9,6 +9,7 @@ import { notificationMessages } from '@/app/i18n/notifications'
 import type { LibraryProblem } from '@/app/libraries/catalog/document'
 import {
   keepPickedFile,
+  keptFileFor,
   libraryFileName,
   libraryFilePath,
   pickedFileCatalog,
@@ -16,7 +17,6 @@ import {
   pickLibraryFile,
   type PickedLibraryFile
 } from '@/app/libraries/places/files'
-import { keptLibraryFile } from '@/app/libraries/places/handles'
 import { useLibraryService } from '@/app/libraries/service'
 import { toast } from '@/app/shell/ui'
 import { isTauri } from '@/app/tauri/env'
@@ -118,7 +118,7 @@ export function useDocumentLibraryStatus() {
       const location = editor.graph.enabledLibraries.get(libraryId)?.location
       if (location?.kind !== 'file') return
       if (!isTauri()) {
-        const kept = await keptLibraryFile(libraryId)
+        const kept = await keptFileFor(libraryId, location)
         if (kept) await kept.handle.requestPermission?.({ mode: 'read' })
         return
       }

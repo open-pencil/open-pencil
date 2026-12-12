@@ -8,8 +8,7 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import type { StorageDocument } from '@/app/integrations/storage/types'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import { documentBucket, inBucket } from '@/app/libraries/places/bucket'
-import { libraryFilePath } from '@/app/libraries/places/files'
-import { keptLibraryFile } from '@/app/libraries/places/handles'
+import { keptFileFor, libraryFilePath } from '@/app/libraries/places/files'
 import { openFileFromPath } from '@/app/shell/menu/files'
 import { openFileInNewTab } from '@/app/tabs/open/file'
 import { openStorageDocumentInNewTab } from '@/app/tabs/open/storage'
@@ -31,7 +30,7 @@ async function openLibraryDocument(
       // A file the app was not given yet is asked for in the Open dialog, starting at it.
       return path ? ((await openFileFromPath(path, { askAgain: true })) ?? null) : null
     }
-    const kept = await keptLibraryFile(libraryId)
+    const kept = await keptFileFor(libraryId, location)
     if (!kept) return null
     if ((await kept.handle.queryPermission?.({ mode: 'read' })) === 'prompt') {
       await kept.handle.requestPermission?.({ mode: 'read' })

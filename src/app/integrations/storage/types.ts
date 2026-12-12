@@ -132,6 +132,11 @@ export interface StorageAdapter {
   ): Promise<StoragePutResult>
   deleteDocument(id: string): Promise<void>
   getDocumentMetadata?(id: string): Promise<StorageDocumentMetadata | null>
+  /**
+   * A mark of the document's stored bytes that changes whenever they do, read without them; null
+   * when the document is not there.
+   */
+  getDocumentRevision?(id: string): Promise<string | null>
   getUsage(): Promise<StorageUsage>
   getThumbnail?(id: string): Promise<Uint8Array | null>
   libraryObjects?: LibraryObjectStore

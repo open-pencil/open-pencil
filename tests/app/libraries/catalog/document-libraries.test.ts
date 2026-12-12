@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test, vi } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 
@@ -10,6 +10,7 @@ import {
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import type { EditorStore } from '@/app/editor/session'
 import { createEditorStore } from '@/app/editor/session/create'
 import { DocumentLibraryCatalog } from '@/app/libraries/catalog/document'
 import {
@@ -17,6 +18,7 @@ import {
   LibraryFileMissingError
 } from '@/app/libraries/catalog/library-document'
 import { LibraryPlaces } from '@/app/libraries/places'
+import * as tauriEnv from '@/app/tauri/env'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
 
@@ -187,6 +189,43 @@ describe('a document’s libraries', () => {
     await catalog.listLibraries()
     expect([...catalog.unreachable]).toEqual([['kit', 'unavailable']])
     editor.dispose()
+  })
+
+  test('never take the newest version of another folder’s file of the same name', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    const theirs = await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
+    const location = { kind: 'file', path: 'kit.fig' } as const
+    const documentAt = (path: string) => {
+      const editor = createEditorStore()
+      editor.getDocumentFilePath = () => path
+      bindLibraryRevision(editor.graph, theirs, location)
+      return editor
+    }
+    const ours = documentAt('/a/doc.fig')
+    const other = documentAt('/b/doc.fig')
+    // The other folder's kit.fig can be read; this one's can't.
+    class TwoFolders extends LibraryPlaces {
+      override catalogFor(editor: EditorStore): LibraryCatalog {
+        const gone = () => Promise.reject(new LibraryFileMissingError())
+        return editor === other
+          ? workspace
+          : { listLibraries: gone, getRevision: gone, publishRevision: gone }
+      }
+    }
+    const places = new TwoFolders()
+    const cache = isolatedLibraryCache()
+    const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+    try {
+      await new DocumentLibraryCatalog(other, places, cache).getRevision('kit')
+
+      await expect(
+        new DocumentLibraryCatalog(ours, places, cache).getRevision('kit')
+      ).rejects.toThrow('Library revision not found')
+    } finally {
+      desktop.mockRestore()
+      ours.dispose()
+      other.dispose()
+    }
   })
 
   test('turn on a version read though it can’t be kept on this computer', async () => {

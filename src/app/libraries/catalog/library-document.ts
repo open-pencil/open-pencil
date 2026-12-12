@@ -22,9 +22,15 @@ const KEPT_LIBRARY_DOCUMENTS = 16
 export class LibraryDocumentCatalogs {
   readonly #catalogs = new Map<string, LibraryDocumentCatalog>()
 
-  /** The catalog kept for `key`, or one of the document `source` gives. */
+  /**
+   * The catalog kept for `key`, reading through the source `source` gives now, so a bucket whose
+   * settings changed, such as its region, is read as they are; its read is kept while the source
+   * reports the same version.
+   */
   get(key: string, source: () => LibraryDocumentSource): LibraryDocumentCatalog {
-    const catalog = this.#catalogs.get(key) ?? new LibraryDocumentCatalog(source())
+    const kept = this.#catalogs.get(key)
+    kept?.readThrough(source())
+    const catalog = kept ?? new LibraryDocumentCatalog(source())
     // Moved last, so the least recently used is first to go.
     this.#catalogs.delete(key)
     this.#catalogs.set(key, catalog)
@@ -82,10 +88,15 @@ export class LibraryNotPublishedError extends Error {
  * is the only version it serves. A document that uses an older one keeps what updates compare.
  */
 export class LibraryDocumentCatalog implements LibraryCatalog {
-  readonly #source: LibraryDocumentSource
+  #source: LibraryDocumentSource
   #kept: { version: string; revision: ComponentLibraryRevision } | null = null
 
   constructor(source: LibraryDocumentSource) {
+    this.#source = source
+  }
+
+  /** Reads the same document through `source` from now on. */
+  readThrough(source: LibraryDocumentSource): void {
     this.#source = source
   }
 
@@ -179,9 +190,10 @@ export function bucketLibraryDocument(
   documentId: string
 ): LibraryDocumentSource {
   return {
+    // The document's own bytes mark its version, not its metadata, which outlives a delete that
+    // removed only the document.
     async version() {
-      const metadata = await adapter.getDocumentMetadata?.(documentId)
-      return metadata?.updatedAt ?? null
+      return (await adapter.getDocumentRevision?.(documentId)) ?? null
     },
     async read() {
       return (await adapter.getDocument(documentId)).bytes

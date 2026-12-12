@@ -13,6 +13,7 @@ import type { EditorStore } from '@/app/editor/session'
 import type { LibraryService } from '@/app/libraries/service'
 
 import type { LibraryPlaces } from '../places'
+import { libraryFileIdentity } from '../places/files'
 import type { LibraryRevisionCache } from './cache'
 import { LibraryAccessError, LibraryFileMissingError } from './library-document'
 
@@ -120,6 +121,9 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
     const location = this.locationOf(libraryId)
+    // A library file's newest version is kept by the file itself, not by how the document names it.
+    const keptAt =
+      location?.kind === 'file' ? libraryFileIdentity(this.#editor, location) : location
     const catalog = location && this.#places.catalogFor(this.#editor, location, libraryId)
     if (catalog) {
       let revision: ComponentLibraryRevision | undefined
@@ -132,14 +136,14 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
       if (revision) {
         // Keeping it is only for later; a version read stands even when it can't be kept.
         await this.#cache
-          .cacheRevision(revision, revisionId === undefined ? location : null)
+          .cacheRevision(revision, revisionId === undefined ? keptAt : null)
           .catch((error: unknown) => {
             console.warn('[Libraries] Could not keep a library version read', error)
           })
         return revision
       }
     }
-    return this.#cache.getRevision(libraryId, revisionId, location)
+    return this.#cache.getRevision(libraryId, revisionId, keptAt)
   }
 
   publishRevision(): Promise<ComponentLibraryRevision> {

@@ -22,6 +22,7 @@ import {
   type PluginDataKey
 } from '@open-pencil/scene-graph/plugin-data'
 
+import { ownEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
 import {
@@ -82,6 +83,12 @@ export async function reconcilePublication(
 }
 
 /**
+ * The documents whose publication is being saved: until the save ends, the version a document
+ * keeps may still go back, so no note is written from it.
+ */
+const savingPublication = new WeakSet<EditorStore>()
+
+/**
  * Whether another document of the bucket `editor`'s document is kept in publishes `libraryId`;
  * false outside a bucket, or while the bucket can't be read, whose note then refuses it on publish.
  * Given the document's own `publication`, a note that names an older version, as after a publish
@@ -97,7 +104,8 @@ async function takenInBucket(
   if (!bucket) return false
   const owner = await bucketLibraryOwner(bucket, libraryId).catch(() => null)
   if (owner?.documentId && owner.documentId !== bucket.documentId) return true
-  if (owner && publication && owner.revisionId !== publication.revisionId) {
+  const saving = savingPublication.has(ownEditorStore(editor))
+  if (owner && publication && !saving && owner.revisionId !== publication.revisionId) {
     await noteKeptPublication(editor, bucket, publication)
   }
   return false
@@ -252,10 +260,15 @@ export async function publishDocumentLibrary(
   const unpublish = () => {
     if (!target) restore()
   }
-  const saved = await editor.saveFigFile().catch((error: unknown) => {
-    unpublish()
-    throw error
-  })
+  const own = ownEditorStore(editor)
+  savingPublication.add(own)
+  const saved = await editor
+    .saveFigFile()
+    .catch((error: unknown) => {
+      unpublish()
+      throw error
+    })
+    .finally(() => savingPublication.delete(own))
   if (!saved) {
     unpublish()
     throw new LibraryNotSavedError()

@@ -8,6 +8,7 @@ import {
   writeSourceLibraryPublication
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { createEditorStore } from '@/app/editor/session'
@@ -137,5 +138,34 @@ describe('publishing a library file', () => {
       bucket: 'team',
       documentId: 'kit-document'
     })
+  })
+
+  test('notes nothing in its bucket from a publication still being saved', async () => {
+    const editor = libraryDocument()
+    const objects = new MemoryObjects()
+    const bucket = {
+      endpoint: 'https://s3.example.com',
+      bucket: 'team',
+      documentId: 'kit-document',
+      objects,
+      adapter: {} as StorageAdapter
+    }
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
+    editor.hasWritableSource = () => true
+    const started = createDeferred<undefined>()
+    const saving = createDeferred<boolean>()
+    editor.saveFigFile = () => {
+      started.resolve(undefined)
+      return saving.promise
+    }
+    const publishing = publishDocumentLibrary(editor, null, everything)
+    await started.promise
+
+    // Publish is opened again while the save waits, which then fails.
+    await discoverPublicationChanges(editor, null)
+    saving.resolve(false)
+    await expect(publishing).rejects.toBeInstanceOf(LibraryNotSavedError)
+
+    expect(await bucketPlaces.bucketLibraries(bucket)).toEqual([])
   })
 })

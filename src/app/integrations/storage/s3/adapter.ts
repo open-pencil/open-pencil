@@ -32,6 +32,7 @@ import {
   getObjectValue,
   getObjectRange,
   headObject,
+  headObjectETag,
   headObjectSize,
   listObjects,
   putObject
@@ -247,6 +248,10 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
         updatedAt: new Date(0).toISOString()
       })
       return parsed.authoritative ? parsed.metadata : null
+    },
+
+    async getDocumentRevision(id) {
+      return headObjectETag(await resolveConfig(runtime), documentFigKey(id))
     },
 
     async deleteDocument(id) {
