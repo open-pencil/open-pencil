@@ -29,6 +29,11 @@ const FILE_INPUTS: Partial<Record<string, FileInput>> = {
   }
 }
 
+/** Whether a tool also takes a file to read in place of inline data. */
+export function readsFileInput(toolName: string): boolean {
+  return FILE_INPUTS[toolName] !== undefined
+}
+
 /** A tool's input with its file argument beside the data it replaces, both then optional. */
 export function withFileInput(toolName: string, entries: v.ObjectEntries): v.ObjectEntries {
   const input = FILE_INPUTS[toolName]

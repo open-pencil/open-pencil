@@ -7,6 +7,7 @@ import {
   appRPCDeadline,
   CLIENT_RPC_DEADLINE_MS,
   clientRPCDeadline,
+  PERSON_WAIT_DEADLINE_MS,
   SERVER_RPC_DEADLINE_MS,
   serverRPCDeadline
 } from '#mcp/transport/deadlines'
@@ -42,6 +43,21 @@ describe('RPC deadlines', () => {
       expect(serverRPCDeadline(body)).toBe(SERVER_RPC_DEADLINE_MS)
       expect(clientRPCDeadline(body)).toBe(CLIENT_RPC_DEADLINE_MS)
     }
+  })
+
+  test('waits for the person on an MCP call that may ask about a file', () => {
+    for (const name of ['set_image_fill', 'export_image', 'export_pdf', 'open_document']) {
+      const call = { method: 'tools/call', params: { name } }
+      expect(serverRPCDeadline(call)).toBe(
+        serverRPCDeadline(toolCall(name)) + PERSON_WAIT_DEADLINE_MS
+      )
+      expect(clientRPCDeadline(call)).toBeGreaterThan(serverRPCDeadline(call))
+    }
+    // The app's own commands and tools that touch no file never ask.
+    expect(serverRPCDeadline({ method: 'tools/call', params: { name: 'get_page_tree' } })).toBe(
+      SERVER_RPC_DEADLINE_MS
+    )
+    expect(serverRPCDeadline(toolCall('export_image'))).toBe(SERVER_RPC_DEADLINE_MS)
   })
 
   test('lets only async tools set their own deadline', () => {

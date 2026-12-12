@@ -4,6 +4,9 @@ import * as v from 'valibot'
 
 import { createDeferred } from '@open-pencil/std/async'
 
+import { readsFileInput } from '#mcp/tool/input'
+import { writesFileOutput } from '#mcp/tool/output'
+
 /** Whether a tool reads a file or writes one. */
 export type PathAccess = 'read' | 'write'
 
@@ -51,6 +54,11 @@ const DOCUMENT_TOOLS = new Set([
   'create_document',
   'close_document'
 ])
+
+/** Whether a call to the tool may stop to ask the person about a file it reads or writes. */
+export function asksAboutFiles(toolName: string): boolean {
+  return DOCUMENT_TOOLS.has(toolName) || readsFileInput(toolName) || writesFileOutput(toolName)
+}
 
 const answerSchema = v.pipe(
   v.string(),
