@@ -13,7 +13,7 @@ import {
   pageOptions,
   requestedPage
 } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
+import { ok, printError, warn } from '#cli/format'
 import {
   cliIO as io,
   loadDocument,
@@ -168,6 +168,8 @@ async function writeExport(output: string, result: ExportResult) {
     await writeFile(assetPath, asset.content)
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
+  // What the format could not write is left out of the file; say so beside it.
+  for (const warning of result.warnings ?? []) console.log(warn(warning.message))
 }
 
 async function prepareGraphForExport(

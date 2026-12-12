@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit'
+
 import type { Editor, EditorState } from '@open-pencil/core'
 import type { BuiltinIOFormatId, ExportRequest, IORegistry } from '@open-pencil/core/io'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -57,7 +59,19 @@ export function createDocumentExportActions(
       fileName: getExportFileName(baseName, format, result.extension, options),
       format: format.label,
       ext: `.${result.extension}`,
-      mime: result.mimeType
+      mime: result.mimeType,
+      warnings: result.warnings
+    }
+  }
+
+  /** Tells the user what each saved file left out, by the layers it came from. */
+  function reportLeftOut(files: readonly ExportedFile[]): void {
+    for (const file of files) {
+      const layers = uniq((file.warnings ?? []).map((warning) => warning.nodeName))
+      if (layers.length === 0) continue
+      toast.warning(
+        notificationMessages.get().exportLeftOut({ file: file.fileName, layers: layers.join(', ') })
+      )
     }
   }
 
@@ -88,7 +102,9 @@ export function createDocumentExportActions(
     formatId: string,
     options?: ExportOptions
   ) {
-    if (await saveExportFile(await renderExportFile(target, formatId, options))) {
+    const file = await renderExportFile(target, formatId, options)
+    if (await saveExportFile(file)) {
+      reportLeftOut([file])
       trackDocumentFormat('document_exported', formatId)
     }
   }
@@ -116,8 +132,9 @@ export function createDocumentExportActions(
             mime: 'application/zip'
           })
     // Counted once delivered, so a failed render or a cancelled save is not an export.
-    if (saved)
-      for (const { formatId } of requests) trackDocumentFormat('document_exported', formatId)
+    if (!saved) return
+    reportLeftOut(files)
+    for (const { formatId } of requests) trackDocumentFormat('document_exported', formatId)
   }
 
   async function exportSelection(scale: number, formatId: BuiltinIOFormatId) {

@@ -5,6 +5,7 @@ import type { Editor, EditorState } from '@open-pencil/core'
 import {
   findPageId,
   type ExportRequest,
+  type ExportWarning,
   type IOFormatAdapter,
   type IORegistry
 } from '@open-pencil/core/io'
@@ -34,6 +35,8 @@ export interface ExportedFile {
   format: string
   ext: string
   mime: string
+  /** What the format left out of the file, such as an effect it cannot write. */
+  warnings?: readonly ExportWarning[]
 }
 
 export function getExportBaseName(graph: SceneGraph, target: ExportRequest['target']): string {

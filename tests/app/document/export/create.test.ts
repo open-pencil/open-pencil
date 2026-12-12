@@ -48,3 +48,41 @@ test('keeps an export write failure visible until dismissed', async () => {
     editor.dispose()
   }
 })
+
+test('tells the user what a saved export left out, by the layers it came from', async () => {
+  vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(false)
+  const editor = createEditor()
+  const nodeId = editor.createShape('RECTANGLE', 0, 0, 30, 20)
+  const exportSVG = expectDefined(svgFormat.exportContent)
+  const leaving = {
+    ...svgFormat,
+    exportContent: async (...args: Parameters<typeof exportSVG>) => ({
+      ...(await exportSVG(...args)),
+      warnings: [
+        {
+          code: 'unsupported-feature' as const,
+          feature: 'blend mode',
+          nodeId,
+          nodeName: 'Card',
+          message: 'The MULTIPLY blend mode is drawn as normal.'
+        }
+      ]
+    })
+  }
+  const download = vi.fn()
+  const actions = createDocumentExportActions(
+    editor,
+    editor.state,
+    new IORegistry([leaving]),
+    download
+  )
+
+  try {
+    await actions.exportTarget({ scope: 'node', nodeId }, 'svg')
+    expect(download).toHaveBeenCalled()
+    const notice = expectDefined(toast.toasts.value.find((entry) => entry.variant === 'warning'))
+    expect(notice.message).toContain('Card')
+  } finally {
+    editor.dispose()
+  }
+})

@@ -1,1 +1,2 @@
-- Export a frame and its timeline as a Lottie animation.
+- A frame and its timeline export as a Lottie animation, from the export panel and `openpencil export -f lottie`.
+- The export panel and `openpencil export` name the layers an export left something out of, such as an effect SVG or Lottie cannot write.
