@@ -36,7 +36,7 @@ use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
-    StyleId, Vector,
+    StyleId, VariableField, Vector,
 };
 pub use geometry::Geometry;
 use replay::Replay;
@@ -164,6 +164,51 @@ fn style_values(reference: NodeField) -> &'static [NodeField] {
         NodeField::StyleIdForEffect => &[NodeField::Effects],
         NodeField::StyleIdForGrid => &[NodeField::LayoutGrids],
         NodeField::StyleIdForText => styles::TEXT_STYLE_FIELDS,
+        _ => &[],
+    }
+}
+
+/// The record fields a variable binding gives a value, which the record saves as its fallback
+/// (`BOUND_FIELDS` in `occurrence/swapped.ts`).
+fn bound_fields(field: &VariableField) -> &'static [NodeField] {
+    match field {
+        VariableField::CornerRadius => &[NodeField::CornerRadius],
+        VariableField::RectangleTopLeftCornerRadius => &[NodeField::RectangleTopLeftCornerRadius],
+        VariableField::RectangleTopRightCornerRadius => &[NodeField::RectangleTopRightCornerRadius],
+        VariableField::RectangleBottomLeftCornerRadius => {
+            &[NodeField::RectangleBottomLeftCornerRadius]
+        }
+        VariableField::RectangleBottomRightCornerRadius => {
+            &[NodeField::RectangleBottomRightCornerRadius]
+        }
+        VariableField::StrokeWeight => &[NodeField::StrokeWeight],
+        VariableField::BorderTopWeight => &[NodeField::BorderTopWeight],
+        VariableField::BorderBottomWeight => &[NodeField::BorderBottomWeight],
+        VariableField::BorderLeftWeight => &[NodeField::BorderLeftWeight],
+        VariableField::BorderRightWeight => &[NodeField::BorderRightWeight],
+        VariableField::StackSpacing => &[NodeField::StackSpacing],
+        VariableField::StackCounterSpacing => &[NodeField::StackCounterSpacing],
+        VariableField::StackPaddingLeft => {
+            &[NodeField::StackHorizontalPadding, NodeField::StackPadding]
+        }
+        VariableField::StackPaddingTop => {
+            &[NodeField::StackVerticalPadding, NodeField::StackPadding]
+        }
+        VariableField::StackPaddingRight => &[NodeField::StackPaddingRight],
+        VariableField::StackPaddingBottom => &[NodeField::StackPaddingBottom],
+        VariableField::GridRowGap => &[NodeField::GridRowGap],
+        VariableField::GridColumnGap => &[NodeField::GridColumnGap],
+        VariableField::MinWidth | VariableField::MinHeight => &[NodeField::MinSize],
+        VariableField::MaxWidth | VariableField::MaxHeight => &[NodeField::MaxSize],
+        VariableField::Visible => &[NodeField::Visible],
+        VariableField::Opacity => &[NodeField::Opacity],
+        VariableField::TextData => &[NodeField::TextData],
+        VariableField::FontFamily | VariableField::FontStyle => &[NodeField::FontName],
+        VariableField::FontSize => &[NodeField::FontSize],
+        VariableField::LetterSpacing => &[NodeField::LetterSpacing],
+        VariableField::LineHeight => &[NodeField::LineHeight],
+        VariableField::ParagraphSpacing => &[NodeField::ParagraphSpacing],
+        VariableField::ParagraphIndent => &[NodeField::ParagraphIndent],
         _ => &[],
     }
 }
@@ -427,8 +472,9 @@ impl<'a> Properties<'a> {
         let Some(original) = self.index.find(self.index.records[record].component) else {
             return Ok(Vec::new());
         };
-        let mut fields = match (self.prepared(record)?, self.prepared(original)?) {
-            (Some(own), Some(original)) => unedited(&own, &original),
+        let (prepared, prepared_original) = (self.prepared(record)?, self.prepared(original)?);
+        let mut fields = match (&prepared, &prepared_original) {
+            (Some(own), Some(original)) => unedited(own, original),
             _ => Vec::new(),
         };
         // Preparing drops a reference to a deleted style, so references compare as saved.
@@ -442,11 +488,19 @@ impl<'a> Properties<'a> {
                 fields.push(field);
             }
         }
-        // A style the record changed brings its values, whatever they equal.
-        for &field in styles::REFERENCES {
-            if reference(&own, field).is_some() && !fields.contains(&field) {
-                let values = style_values(field);
-                fields.retain(|field| !values.contains(field));
+        if let Some(prepared) = prepared.as_deref() {
+            // A style the record changed brings its values, whatever they equal; a deleted one
+            // is detached, as the reader detaches it.
+            for &field in styles::REFERENCES {
+                if reference(prepared, field).is_some() && !fields.contains(&field) {
+                    let values = style_values(field);
+                    fields.retain(|field| !values.contains(field));
+                }
+            }
+            // A binding the record keeps falls back to the value it saved.
+            for entry in maps::own_consumption(prepared, prepared_original.as_deref()) {
+                let bound = maps::field_of(&entry).map_or(&[][..], bound_fields);
+                fields.retain(|field| !bound.contains(field));
             }
         }
         // A scaled record saves its lengths in placed units, not the component's.

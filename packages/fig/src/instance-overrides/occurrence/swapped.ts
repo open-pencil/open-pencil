@@ -102,6 +102,45 @@ const PLACEMENT_FIELDS = new Set<string>([
 
 const SCALED_LENGTHS = new Set<string>(SCALED_FIELDS)
 
+/**
+ * The record fields a variable binding gives a value, which the record saves as its fallback
+ * (`bound_fields` in the Rust reader).
+ */
+const BOUND_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  CORNER_RADIUS: ['cornerRadius'],
+  RECTANGLE_TOP_LEFT_CORNER_RADIUS: ['rectangleTopLeftCornerRadius'],
+  RECTANGLE_TOP_RIGHT_CORNER_RADIUS: ['rectangleTopRightCornerRadius'],
+  RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS: ['rectangleBottomLeftCornerRadius'],
+  RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS: ['rectangleBottomRightCornerRadius'],
+  STROKE_WEIGHT: ['strokeWeight'],
+  BORDER_TOP_WEIGHT: ['borderTopWeight'],
+  BORDER_BOTTOM_WEIGHT: ['borderBottomWeight'],
+  BORDER_LEFT_WEIGHT: ['borderLeftWeight'],
+  BORDER_RIGHT_WEIGHT: ['borderRightWeight'],
+  STACK_SPACING: ['stackSpacing'],
+  STACK_COUNTER_SPACING: ['stackCounterSpacing'],
+  STACK_PADDING_LEFT: ['stackHorizontalPadding', 'stackPadding'],
+  STACK_PADDING_TOP: ['stackVerticalPadding', 'stackPadding'],
+  STACK_PADDING_RIGHT: ['stackPaddingRight'],
+  STACK_PADDING_BOTTOM: ['stackPaddingBottom'],
+  GRID_ROW_GAP: ['gridRowGap'],
+  GRID_COLUMN_GAP: ['gridColumnGap'],
+  MIN_WIDTH: ['minSize'],
+  MIN_HEIGHT: ['minSize'],
+  MAX_WIDTH: ['maxSize'],
+  MAX_HEIGHT: ['maxSize'],
+  VISIBLE: ['visible'],
+  OPACITY: ['opacity'],
+  TEXT_DATA: ['textData'],
+  FONT_FAMILY: ['fontName'],
+  FONT_STYLE: ['fontName'],
+  FONT_SIZE: ['fontSize'],
+  LETTER_SPACING: ['letterSpacing'],
+  LINE_HEIGHT: ['lineHeight'],
+  PARAGRAPH_SPACING: ['paragraphSpacing'],
+  PARAGRAPH_INDENT: ['paragraphIndent']
+}
+
 /** The fields each style reference gives a layer, beside the fill, which a swap drops with it. */
 const STYLE_VALUES: Record<string, readonly string[]> = {
   styleIdForStrokeFill: ['strokePaints'],
@@ -118,7 +157,8 @@ function placesLayer(field: string): boolean {
  * Leaves out what a swapped record holds as the component it replaced has it: no edit, so the
  * replacement shows its own value there, as in Figma. A value a property binding gives stays, and
  * so does a length of a scaled record, which it saves in placed units rather than the component's,
- * and a value of a style the record changed, which comes with that style whatever it equals.
+ * a value of a style the record changed, which comes with that style whatever it equals, and the
+ * value a binding the record keeps falls back to.
  */
 function withoutUneditedCopies(
   placed: NodeChange,
@@ -139,7 +179,16 @@ function withoutUneditedCopies(
       return value !== undefined && !copied(value, reference) ? fields : []
     })
   )
-  return omitBy(placed, (value, field) => !restyled.has(field) && copied(value, field))
+  // A binding the record keeps falls back to the value it saved.
+  const fallbacks = new Set(
+    variableConsumptionEntries(placed).flatMap(
+      ({ variableField }) => (variableField && BOUND_FIELDS[variableField]) || []
+    )
+  )
+  return omitBy(
+    placed,
+    (value, field) => !restyled.has(field) && !fallbacks.has(field) && copied(value, field)
+  )
 }
 
 interface ExpandedComponent {

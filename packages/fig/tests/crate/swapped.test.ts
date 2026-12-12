@@ -144,6 +144,29 @@ function swappedNestedRecords(nested: Partial<NodeChange>, original: Partial<Nod
   ] as NodeChange[]
 }
 
+/** Effect styles on an internal page: an active one and one Figma deleted. */
+function effectStyles(radius: number): NodeChange[] {
+  const style = (localID: number, deleted: boolean): NodeChange => ({
+    guid: guid(localID),
+    type: 'RECTANGLE',
+    name: `Shadow ${localID}`,
+    styleType: 'EFFECT',
+    ...(deleted ? { isSoftDeleted: true } : {}),
+    parentIndex: { guid: guid(20), position: localID === 70 ? '!' : '"' },
+    effects: [{ type: 'DROP_SHADOW', visible: true, radius, color: { r: 0, g: 0, b: 0, a: 1 } }]
+  })
+  return [
+    {
+      guid: guid(20),
+      type: 'CANVAS',
+      internalOnly: true,
+      parentIndex: { guid: guid(0), position: '"' }
+    },
+    style(70, false),
+    style(71, true)
+  ]
+}
+
 describe('fields a swapped layer keeps from its record, from the Rust reader', () => {
   test('keeps a length a scaled record saved in placed units', () => {
     const symbolData = { symbolID: guid(1), uniformScaleFactor: 2 }
@@ -162,6 +185,23 @@ describe('fields a swapped layer keeps from its record, from the Rust reader', (
       swappedNestedRecords(
         { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
         { styleIdForEffect: { guid: guid(70) }, effects: [shadow] } as Partial<NodeChange>
+      )
+    ))
+
+  test('leaves the values of a deleted style the record named to the replacement', () =>
+    expectSameFieldsOf([
+      ...swappedNestedRecords(
+        { styleIdForEffect: { guid: guid(71) }, effects: [shadow] } as Partial<NodeChange>,
+        { styleIdForEffect: { guid: guid(70) }, effects: [shadow] } as Partial<NodeChange>
+      ),
+      ...effectStyles(4)
+    ]))
+
+  test('keeps the value a binding of its own falls back to', () =>
+    expectSameFieldsOf(
+      swappedNestedRecords(
+        { parameterConsumptionMap: { entries: [variableBinding('CORNER_RADIUS', guid(60))] } },
+        {}
       )
     ))
 })

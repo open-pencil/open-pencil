@@ -156,3 +156,19 @@ test('a swapped instance keeps the values of a style its record changed, even eq
   expect(swap.styleIdForEffect).toEqual({ guid: guid(71) })
   expect(swap.effects?.[0]?.radius).toBe(4)
 })
+
+test('a swapped instance keeps the value a variable binding of its own falls back to', () => {
+  const binding = {
+    entries: [
+      {
+        variableField: 'CORNER_RADIUS',
+        variableData: { dataType: 'ALIAS', value: { alias: { guid: guid(9) } } }
+      }
+    ]
+  }
+  const swap = interpretInstance(
+    swapped({ parameterConsumptionMap: binding } as Partial<NodeChange>),
+    '1:5'
+  ).children[0].properties
+  expect(swap.cornerRadius).toBe(4)
+})
