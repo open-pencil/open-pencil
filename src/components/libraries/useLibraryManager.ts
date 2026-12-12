@@ -9,9 +9,9 @@ import { notificationMessages } from '@/app/i18n/notifications'
 import { readLibraryPriority, type LibraryService } from '@/app/libraries'
 import { LibraryNotPublishedError } from '@/app/libraries/catalog/library-document'
 import {
-  libraryFileCatalog,
+  keepPickedFile,
+  pickedFileCatalog,
   pickLibraryFile,
-  rememberLibraryFile,
   usesLibraryFiles
 } from '@/app/libraries/places/files'
 import { scopeLibraryUpdateGroups } from '@/app/libraries/updates/groups'
@@ -102,12 +102,12 @@ export function useLibraryManager(
 
   /** Adds a library file the person picks, and turns it on for the document. */
   async function addLibraryFile() {
-    const path = await pickLibraryFile()
-    if (!path) return
+    const picked = await pickLibraryFile()
+    if (!picked) return
     loading.value = true
     try {
       await runOperation(async () => {
-        const summaries = await libraryFileCatalog(path)
+        const summaries = await pickedFileCatalog(picked)
           .listLibraries()
           .catch((cause: unknown) => {
             const message = messageStores['panels/libraries'].get().libraryFileNotPublished
@@ -115,7 +115,7 @@ export function useLibraryManager(
           })
         const summary = summaries.at(0)
         if (!summary) return
-        rememberLibraryFile(path, summary)
+        await keepPickedFile(picked, summary)
         // Listed first, so the document finds the library where the person picked it.
         await refresh()
         await service.enable(editor, summary.libraryId)

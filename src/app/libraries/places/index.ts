@@ -5,13 +5,7 @@ import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 import type { EditorStore } from '@/app/editor/session'
 
 import { bucketLibraries, bucketLibraryCatalog, documentBucket, inBucket } from './bucket'
-import {
-  fileLocation,
-  knownLibraryFiles,
-  libraryFileCatalog,
-  libraryFilePath,
-  usesLibraryFiles
-} from './files'
+import { knownLibraryFilesFor, libraryFileCatalog, usesLibraryFiles } from './files'
 
 /** A library and where a document finds it. */
 export interface LocatedLibrary {
@@ -54,8 +48,15 @@ export class LibraryPlaces {
     return this.#workspace(editor)
   }
 
-  /** The catalog a library at `location` is read from for `editor`'s document; null out of reach. */
-  catalogFor(editor: EditorStore, location: LibraryLocation): LibraryCatalog | null {
+  /**
+   * The catalog `libraryId`, at `location`, is read from for `editor`'s document; null where the
+   * document can't reach that place.
+   */
+  catalogFor(
+    editor: EditorStore,
+    location: LibraryLocation,
+    libraryId: string
+  ): LibraryCatalog | null {
     if (location.kind === 'community') return this.#community
     if (location.kind === 'cloud') {
       const workspace = this.#workspace(editor)
@@ -65,9 +66,7 @@ export class LibraryPlaces {
       const bucket = documentBucket(editor)
       return bucket && inBucket(bucket, location) ? bucketLibraryCatalog(bucket, location) : null
     }
-    if (!usesLibraryFiles(editor)) return null
-    const path = libraryFilePath(editor, location)
-    return path ? libraryFileCatalog(path) : null
+    return usesLibraryFiles(editor) ? libraryFileCatalog(editor, location, libraryId) : null
   }
 
   /**
@@ -89,14 +88,7 @@ export class LibraryPlaces {
           : []
       ),
       listed('bucket', async () => (bucket ? bucketLibraries(bucket) : [])),
-      listed('files', async () =>
-        usesLibraryFiles(editor)
-          ? knownLibraryFiles().map(({ path, summary }) => ({
-              summary,
-              location: fileLocation(editor, path)
-            }))
-          : []
-      ),
+      listed('files', async () => (usesLibraryFiles(editor) ? knownLibraryFilesFor(editor) : [])),
       listed('community', async () =>
         community
           ? (await withDeadline(DEADLINE_MS.request, () => community.listLibraries())).map(

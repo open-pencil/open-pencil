@@ -237,7 +237,7 @@ describe('community libraries', () => {
       'brand',
       'shadcn-ui'
     ])
-    expect([...offline.unreachableLibraryIds.value]).toEqual(['shadcn-ui'])
+    expect([...offline.unreachableLibraries.value.problems]).toEqual([['shadcn-ui', 'unavailable']])
     expect(offline.enabledAssets.value).toMatchObject([
       { libraryId: 'shadcn-ui', revisionId: first.manifest.revisionId }
     ])

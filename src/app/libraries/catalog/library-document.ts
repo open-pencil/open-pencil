@@ -8,6 +8,7 @@ import {
   type LibraryCatalog,
   type LibrarySummary
 } from '@open-pencil/core/library'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 
@@ -19,6 +20,25 @@ export interface LibraryDocumentSource {
    */
   version(): Promise<string | null>
   read(): Promise<Uint8Array>
+}
+
+/**
+ * The library file is there, but the app may not read it until the person says so: a desktop
+ * file it was never given, or a browser file whose permission lapsed with the session.
+ */
+export class LibraryAccessError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The app may not read the library file yet', options)
+    this.name = 'LibraryAccessError'
+  }
+}
+
+/** There is no library file where the document says, or none the browser was given. */
+export class LibraryFileMissingError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The library file is not where the document says', options)
+    this.name = 'LibraryFileMissingError'
+  }
 }
 
 /** The document is there, but it never published a library. */
@@ -72,14 +92,56 @@ export class LibraryDocumentCatalog implements LibraryCatalog {
   }
 }
 
+/** What a desktop file read threw, as the person can act on it: give the file, or find it. */
+function desktopReadError(error: unknown): unknown {
+  const message = errorMessage(error)
+  if (message.startsWith('forbidden path')) return new LibraryAccessError({ cause: error })
+  if (/no such file|not found|os error 2|cannot find/i.test(message)) {
+    return new LibraryFileMissingError({ cause: error })
+  }
+  return error
+}
+
 /** A library file on the desktop, by its absolute path. */
 export function desktopLibraryFile(path: string): LibraryDocumentSource {
   return {
     async version() {
-      const info = await stat(path)
-      return `${info.mtime?.getTime() ?? 0}:${info.size}`
+      try {
+        const info = await stat(path)
+        return `${info.mtime?.getTime() ?? 0}:${info.size}`
+      } catch (error) {
+        throw desktopReadError(error)
+      }
     },
-    read: () => readFile(path)
+    async read() {
+      try {
+        return await readFile(path)
+      } catch (error) {
+        throw desktopReadError(error)
+      }
+    }
+  }
+}
+
+/** A library file a browser was given, read while its permission holds. */
+export function browserLibraryFile(handle: FileSystemFileHandle): LibraryDocumentSource {
+  const file = async () => {
+    const permission = await handle.queryPermission?.({ mode: 'read' })
+    if (permission && permission !== 'granted') throw new LibraryAccessError()
+    try {
+      return await handle.getFile()
+    } catch (error) {
+      throw new LibraryFileMissingError({ cause: error })
+    }
+  }
+  return {
+    async version() {
+      const read = await file()
+      return `${read.lastModified}:${read.size}`
+    },
+    async read() {
+      return new Uint8Array(await (await file()).arrayBuffer())
+    }
   }
 }
 
