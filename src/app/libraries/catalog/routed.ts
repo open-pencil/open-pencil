@@ -153,9 +153,12 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
   }
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
-    if (this.#source === 'local' || !this.#remote) return this.#local.publishRevision(input)
-    const revision = await this.#remote.publishRevision(input)
-    await this.#local.cacheRevision(revision, this.#source)
+    // Taken before the wait, so a switch meanwhile does not file the revision under another source.
+    const source = this.#source
+    const remote = this.#chosenRemote()
+    if (!remote) return this.#local.publishRevision(input)
+    const revision = await remote.publishRevision(input)
+    await this.#local.cacheRevision(revision, source)
     return revision
   }
 }

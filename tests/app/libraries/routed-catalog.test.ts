@@ -5,30 +5,11 @@ import 'fake-indexeddb/auto'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 
-import type { LibraryObjectStore } from '@/app/integrations/storage'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { StorageLibraryCatalog } from '@/app/libraries/catalog/storage'
 
 import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
-
-class MemoryObjects implements LibraryObjectStore {
-  readonly values = new Map<string, Uint8Array>()
-  fail = false
-  async getObject(key: string) {
-    if (this.fail) throw new Error('offline')
-    return this.values.get(key) ?? null
-  }
-  async putObject(key: string, bytes: Uint8Array) {
-    if (this.fail) throw new Error('offline')
-    this.values.set(key, new Uint8Array(bytes))
-  }
-  async listObjects(prefix: string) {
-    if (this.fail) throw new Error('offline')
-    return [...this.values]
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => ({ key, size: value.byteLength, etag: null }))
-  }
-}
+import { MemoryObjects } from '#tests/helpers/libraries/objects'
 
 function graph() {
   const result = new SceneGraph()
@@ -173,6 +154,58 @@ describe('routed library catalog', () => {
     routed.useLocal()
     answered.resolve(undefined)
     expect((await read).manifest.revisionId).toBe(stored.manifest.revisionId)
+  })
+
+  test('keeps a source’s copy offline after another source’s copy replaces it', async () => {
+    const objects = new MemoryObjects()
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    const stored = await routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Shared',
+      graph: graph()
+    })
+    routed.useRemote('cloud', new StorageLibraryCatalog(new MemoryObjects()))
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: widened() })
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    objects.fail = true
+
+    expect(await routed.listLibraries()).toMatchObject([
+      { libraryId: 'shared', latestRevisionId: stored.manifest.revisionId }
+    ])
+    expect((await routed.getRevision('shared')).manifest.revisionId).toBe(
+      stored.manifest.revisionId
+    )
+  })
+
+  test('files a publication under the source it went to, after a switch', async () => {
+    const objects = new MemoryObjects()
+    const storage = new StorageLibraryCatalog(objects)
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    const sent = createDeferred<undefined>()
+    routed.useRemote('storage', {
+      listLibraries: () => storage.listLibraries(),
+      getRevision: (libraryId, revisionId) => storage.getRevision(libraryId, revisionId),
+      async publishRevision(input) {
+        await sent.promise
+        return storage.publishRevision(input)
+      }
+    })
+
+    const publishing = routed.publishRevision({
+      libraryId: 'shared',
+      name: 'Shared',
+      graph: graph()
+    })
+    routed.useLocal()
+    sent.resolve(undefined)
+    const stored = await publishing
+    expect(await routed.listLibraries()).toEqual([])
+    routed.useRemote('storage', storage)
+    objects.fail = true
+    expect(await routed.listLibraries()).toMatchObject([
+      { libraryId: 'shared', latestRevisionId: stored.manifest.revisionId }
+    ])
   })
 
   test('does not replace corrupted remote revisions with cached data', async () => {

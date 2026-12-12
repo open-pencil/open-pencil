@@ -52,8 +52,8 @@ const libraryDatabase = defineAppDatabase<LocalLibraryDatabase>({
 /**
  * A library's latest revision as this browser keeps it. `cachedFrom` names the source a library
  * published elsewhere was read from, kept so it opens offline but not listed as this browser's.
- * `cachedSummaries` holds, for a library published here, the summary last read from each other
- * source, which that source lists and reads while it cannot be reached.
+ * `cachedSummaries` holds the summary last read from each other source, which that source lists
+ * and reads while it cannot be reached.
  */
 type StoredLibrarySummary = LibrarySummary & {
   cachedFrom?: string
@@ -83,10 +83,15 @@ interface LocalLibraryDatabase extends DBSchema {
   }
 }
 
+/** The summaries `summary` keeps of other sources, the copy it holds itself included. */
+function otherSources(summary: StoredLibrarySummary | undefined): Record<string, LibrarySummary> {
+  if (summary?.cachedFrom === undefined) return { ...summary?.cachedSummaries }
+  return { ...summary.cachedSummaries, [summary.cachedFrom]: listedSummary(summary) }
+}
+
 /** What `summary` says `source` held when last read, or nothing when it was never read from there. */
 function summaryFrom(summary: StoredLibrarySummary, source: string): LibrarySummary | undefined {
-  if (summary.cachedFrom !== undefined)
-    return summary.cachedFrom === source ? listedSummary(summary) : undefined
+  if (summary.cachedFrom === source) return listedSummary(summary)
   return summary.cachedSummaries?.[source]
 }
 
@@ -152,9 +157,14 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       const kept: StoredLibrarySummary | undefined = await latest.get(manifest.libraryId)
       // A library published here keeps the revision published here as its latest, so publishing
       // here again follows it, never what another source holds.
+      // A copy from another source replaces the one held, whose summary stays for its source.
       const next: StoredLibrarySummary =
         kept === undefined || kept.cachedFrom !== undefined
-          ? { ...librarySummary(manifest), cachedFrom }
+          ? {
+              ...librarySummary(manifest),
+              cachedFrom,
+              cachedSummaries: omit(otherSources(kept), [cachedFrom])
+            }
           : {
               ...kept,
               cachedSummaries: { ...kept.cachedSummaries, [cachedFrom]: librarySummary(manifest) }
@@ -185,15 +195,10 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       revision: serializedRevision
     })
     // What other sources hold stays known, a copy this publish replaces included.
-    const cachedSummaries = own
-      ? own.cachedSummaries
-      : latest?.cachedFrom && { [latest.cachedFrom]: listedSummary(latest) }
     await transaction
       .objectStore('latest')
       .put(
-        cachedSummaries
-          ? { ...librarySummary(manifest), cachedSummaries }
-          : librarySummary(manifest),
+        { ...librarySummary(manifest), cachedSummaries: otherSources(latest) },
         manifest.libraryId
       )
     await transaction.done
