@@ -2,7 +2,7 @@ import { clamp } from 'es-toolkit'
 
 import type { Path } from '@open-pencil/canvaskit'
 import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
-import { isVisibleNonZeroStroke } from '@open-pencil/scene-graph/paints'
+import { isVisibleNonZeroStroke } from '@open-pencil/scene-graph/geometry'
 import {
   addStrokeRunToPath,
   leavingDirection,

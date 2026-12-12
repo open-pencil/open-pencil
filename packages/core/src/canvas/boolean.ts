@@ -1,8 +1,9 @@
 import type { Canvas, Path, PathOp } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, Stroke, WindingRule } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { isVisibleNonZeroStroke } from '@open-pencil/scene-graph/geometry'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { isVisibleNonZeroPaint, isVisibleNonZeroStroke } from '@open-pencil/scene-graph/paints'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { addOpenSegmentsToPath } from '@open-pencil/scene-graph/paths'
 
@@ -205,6 +206,7 @@ function addVisibleStrokeOutlines(
   vectorSides: VectorStrokeSides | null
 ): void {
   for (const stroke of node.strokes) {
+    // Not isVisibleNonZeroStroke: a NaN weight passes this check and is cut as before.
     if (!isVisibleNonZeroPaint(stroke) || stroke.weight <= 0) continue
     const side = strokeSide(node, stroke)
     if (vectorSides && side !== 'CENTER') {

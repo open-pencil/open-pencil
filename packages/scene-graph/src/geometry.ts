@@ -1,6 +1,7 @@
 import { arrowCapOverflow, hasTrimmedShaft } from './arrow-caps'
 import { drawnBlurRadius, widestBlurRadius } from './blur'
 import Matrix, { type Mat3 } from './matrix'
+import { isVisibleNonZeroPaint } from './paints/shows'
 import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
 import type {
@@ -151,6 +152,7 @@ function includeRect(bounds: BoundsAccumulator, rect: Rect): void {
   includePoint(bounds, rect.x + rect.width, rect.y + rect.height)
 }
 
+/** `rect` as the bounds of its corners. */
 export function rectToVisualBounds(rect: Rect): VisualBounds {
   return { minX: rect.x, minY: rect.y, maxX: rect.x + rect.width, maxY: rect.y + rect.height }
 }
@@ -280,6 +282,16 @@ export function drawsStroke(
   stroke: Pick<Stroke, 'visible' | 'weight'>
 ): boolean {
   return stroke.visible && (stroke.weight > 0 || drawsStrokeSides(node))
+}
+
+/**
+ * Whether `stroke` is visible, above 0% opacity, and has a weight above 0. Unlike
+ * {@link drawsStroke}, a node that strokes each side by its own weight gets no exception.
+ */
+export function isVisibleNonZeroStroke(
+  stroke: Pick<Stroke, 'visible' | 'opacity' | 'weight'>
+): boolean {
+  return isVisibleNonZeroPaint(stroke) && stroke.weight > 0
 }
 
 /** The share of a stroke's weight that lies outside the shape it outlines. */

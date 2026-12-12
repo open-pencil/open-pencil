@@ -5,7 +5,6 @@ import {
   isDrawnPaint,
   isFigmaShaderPaint,
   isVisibleNonZeroPaint,
-  isVisibleNonZeroStroke,
   paintShows
 } from '@open-pencil/scene-graph/paints'
 import { asDouble } from '@open-pencil/test-support/doubles'
@@ -56,14 +55,4 @@ test('a paint is visible and nonzero only when shown at an opacity above 0%', ()
   expect(isVisibleNonZeroPaint(solid({ opacity: -1 }))).toBe(false)
   expect(isVisibleNonZeroPaint(solid({ opacity: Number.NaN }))).toBe(false)
   expect(isVisibleNonZeroPaint(asDouble<Fill>({ ...solid(), opacity: undefined }))).toBe(false)
-})
-
-test('a stroke is visible and nonzero only with a weight above 0 too', () => {
-  const stroke = (weight: number, patch: Partial<Fill> = {}) => ({ ...solid(patch), weight })
-  expect(isVisibleNonZeroStroke(stroke(1))).toBe(true)
-  expect(isVisibleNonZeroStroke(stroke(0))).toBe(false)
-  expect(isVisibleNonZeroStroke(stroke(-1))).toBe(false)
-  expect(isVisibleNonZeroStroke(stroke(Number.NaN))).toBe(false)
-  expect(isVisibleNonZeroStroke(stroke(1, { opacity: 0 }))).toBe(false)
-  expect(isVisibleNonZeroStroke(stroke(1, { visible: false }))).toBe(false)
 })

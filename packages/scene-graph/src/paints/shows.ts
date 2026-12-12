@@ -1,13 +1,11 @@
-import type { Fill, Stroke } from '../types'
+import type { Fill } from '../types'
 
+/**
+ * Whether a paint is visible and above 0% opacity, whatever its colour. Unlike {@link paintShows},
+ * a wholly transparent colour still counts.
+ */
 export function isVisibleNonZeroPaint(paint: Pick<Fill, 'visible' | 'opacity'>): boolean {
   return paint.visible && paint.opacity > 0
-}
-
-export function isVisibleNonZeroStroke(
-  stroke: Pick<Stroke, 'visible' | 'opacity' | 'weight'>
-): boolean {
-  return isVisibleNonZeroPaint(stroke) && stroke.weight > 0
 }
 
 /**
