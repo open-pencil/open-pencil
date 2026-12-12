@@ -219,7 +219,7 @@ describe('CSS mask icons', () => {
     expect(frame.fills).toEqual([])
   })
 
-  test('hides a box whose raster mask shows nowhere, and tiles a repeated one', async () => {
+  test('hides a box whose raster mask shows nowhere, and draws one copy of a repeated one that covers it', async () => {
     const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
     const { graph } = await readHTMLDocument(
       `<style>body { margin: 0 } i { display: block; width: 100px; height: 100px; background: #f00 }</style>
@@ -233,8 +233,9 @@ describe('CSS mask icons', () => {
 
     // An alpha mask with nothing in it hides everything above it.
     expect(emptyMask).toMatchObject({ isMask: true, fills: [], width: 100, height: 100 })
+    // One 200 by 120 copy covers the 100px box, so the mask repeats nothing.
     expect(tileMask?.isMask).toBe(true)
-    expect(tileMask?.fills[0]).toMatchObject({ type: 'IMAGE', imageScaleMode: 'TILE' })
+    expect(tileMask?.fills[0]).toMatchObject({ type: 'IMAGE', imageScaleMode: 'CROP' })
   })
 
   test('masks a box’s rounded background and its border with a raster mask', async () => {
@@ -301,7 +302,7 @@ describe('CSS mask icons', () => {
     expect(shape.width).toBe(10)
   })
 
-  test('tiles a raster mask repeated at its own size wherever it starts, within its clip box', async () => {
+  test('repeats a raster mask as a pattern in step with its first copy, within its clip box', async () => {
     const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
     const { graph } = await readHTMLDocument(
       `<style>body { margin: 0 } i { display: block; box-sizing: border-box; width: 100px; height: 100px; padding: 10px; background: #f00 }</style>
@@ -310,9 +311,15 @@ describe('CSS mask icons', () => {
     )
     const frame = graph.getChildren(graph.getPages()[0].id)[0]
     const [mask] = graph.getChildren(frame.id)
+    const [pattern] = mask ? graph.getChildren(mask.id) : []
+    const [picture] = pattern ? graph.getChildren(pattern.id) : []
 
+    // The first 200px-wide copy starts at x 200, so the copies before it start at 0, 10px left
+    // of the content box; one copy spans the box down, so it repeats only across.
     expect(mask).toMatchObject({ isMask: true, x: 10, y: 10, width: 80, height: 80 })
-    expect(mask?.fills[0]).toMatchObject({ imageScaleMode: 'TILE' })
+    expect(pattern).toMatchObject({ name: 'pattern', x: -10, y: -10, width: 90, height: 120 })
+    expect(pattern?.fills[0]).toMatchObject({ type: 'PATTERN', sourceNodeId: picture?.id })
+    expect(picture).toMatchObject({ name: 'picture', width: 200, height: 120, x: -200 })
   })
 
   test('keeps a masked stacking context’s background under its negative layers', async () => {
@@ -361,5 +368,20 @@ describe('CSS mask icons', () => {
       'background',
       'under'
     ])
+  })
+
+  test('clips an SVG mask that slices its viewBox to its picture', async () => {
+    const wide =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' preserveAspectRatio='xMidYMid slice'><path fill='black' d='M0 0h20v10H0z'/></svg>"
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style><i style="display: block; width: 100px; height: 100px; background: #f00; mask: url(wide.svg) no-repeat 0 0 / 10px 10px"></i>`,
+      { readAsset: async (path) => (path === 'wide.svg' ? new TextEncoder().encode(wide) : null) }
+    )
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+    const clips = graph.flattenTree(frame.id).filter(({ node }) => node.isMask)
+
+    // The 2:1 picture slices to fill its 10px square, which clips what it crops.
+    expect(clips).toHaveLength(1)
+    expect(clips[0]?.node).toMatchObject({ width: 10, height: 10 })
   })
 })
