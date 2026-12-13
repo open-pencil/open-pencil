@@ -1,6 +1,5 @@
 import { createApp, nextTick, type Component } from 'vue'
 
-import { imagesLoading } from '../dom/globals'
 import { settleMarkup, type MountAttributes } from '../dom/markup'
 
 /** The comments Vue writes where a teleport's content would be, had it stayed in place. */
@@ -28,7 +27,12 @@ function dropEmptyTeleportHosts(container: Element): void {
 export async function mountedMarkup(
   page: Component,
   props: Record<string, unknown>,
-  attributes: MountAttributes
+  attributes: MountAttributes,
+  /**
+   * The image loads the page started, from the registry of the `Image` the worker installed: the
+   * mount loads through Vite, as a module of its own, so it is handed the worker's.
+   */
+  imagesLoading: () => Promise<void>[]
 ): Promise<string> {
   const container = document.createElement('div')
   document.body.append(container)

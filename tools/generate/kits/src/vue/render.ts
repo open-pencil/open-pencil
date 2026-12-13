@@ -7,6 +7,7 @@ import { createServer, type Plugin } from 'vite'
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
+import { imagesLoading } from '../dom/globals'
 import { createKitMarks, type RenderRequest } from '../kit'
 import type { mountedMarkup } from './mount'
 import { markedRekaPlugin } from './reka'
@@ -72,7 +73,8 @@ export async function render({ page, sources, about }: RenderRequest): Promise<s
         instance: COMPONENT_ATTRIBUTES.instance,
         variant: COMPONENT_ATTRIBUTES.variant,
         hidden: COMPONENT_ATTRIBUTES.hidden
-      }
+      },
+      imagesLoading
     )
   } finally {
     await server.close()

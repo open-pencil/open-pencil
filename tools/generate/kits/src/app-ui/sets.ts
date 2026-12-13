@@ -3,6 +3,7 @@
  * its columns draw, and how one variant is drawn from the app's own component, with the marks
  * the page gives it on its root.
  */
+import { cartesianProduct } from 'es-toolkit/array'
 import { capitalize } from 'es-toolkit/string'
 import { h, type Component, type VNodeChild } from 'vue'
 
@@ -47,12 +48,10 @@ function rows(
   axes: Record<string, readonly string[]>,
   props: (values: Record<string, string>) => Record<string, unknown>
 ): KitRow[] {
-  let combinations: Record<string, string>[] = [{}]
-  for (const [property, values] of Object.entries(axes)) {
-    combinations = combinations.flatMap((combination) =>
-      values.map((value) => ({ ...combination, [property]: value }))
-    )
-  }
+  const properties = Object.keys(axes)
+  const combinations = cartesianProduct(...Object.values(axes)).map((combination) =>
+    Object.fromEntries(combination.map((value, index) => [properties[index], value]))
+  )
   return combinations.map((values) => ({
     label: Object.values(values).map(capitalize).join(' · '),
     properties: Object.fromEntries(
