@@ -1,3 +1,5 @@
+import { mapValues } from 'es-toolkit'
+
 import type { Effect, Fill } from '@open-pencil/scene-graph'
 import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene-graph/motion'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -76,10 +78,41 @@ export function resolveToTree(element: unknown, depth = 0): TreeNode | null {
       }
     }
     const { children: _, ...props } = element.props
-    return { type: element.type, props, children: inlineFragments(children) }
+    return {
+      type: element.type,
+      props: withSlotTrees(element.type, props),
+      children: inlineFragments(children)
+    }
   }
 
   return null
+}
+
+/** The tree type `<Instance>` renders as. */
+const INSTANCE = 'instance'
+
+/**
+ * Props with each element an `<Instance>` gives a slot by name, `Body={<Text />}`, resolved to
+ * its tree, as children are: every pass that walks the tree then sees it.
+ */
+function withSlotTrees(type: string, props: Record<string, unknown>): Record<string, unknown> {
+  if (type !== INSTANCE) return props
+  return mapValues(props, (value) =>
+    isReactElement(value) ? (resolveToTree(value) ?? value) : value
+  )
+}
+
+/** The elements an `<Instance>` gives its slots by name, as `Body={<Text />}` does. */
+export function slotElements(tree: TreeNode): Array<[name: string, element: TreeNode]> {
+  if (tree.type !== INSTANCE) return []
+  return Object.entries(tree.props).filter((entry): entry is [string, TreeNode] =>
+    isTreeNode(entry[1])
+  )
+}
+
+/** The elements written under `tree`: its children, and those it gives slots by name. */
+export function childElements(tree: TreeNode): TreeNode[] {
+  return [...tree.children.filter(isTreeNode), ...slotElements(tree).map(([, element]) => element)]
 }
 
 function resolveChild(child: unknown): TreeNode | string | null {
@@ -97,7 +130,7 @@ export function node(
     .flat(Infinity)
     .map(resolveChild)
     .filter((c): c is TreeNode | string => c !== null)
-  return { type, props: rest, children: inlineFragments(processed) }
+  return { type, props: withSlotTrees(type, rest), children: inlineFragments(processed) }
 }
 
 export type PaintProp = string | Color | Fill | DesignVariable

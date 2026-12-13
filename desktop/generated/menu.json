@@ -305,6 +305,11 @@
         "feature": "document"
       },
       {
+        "id": "components",
+        "label": "Components…",
+        "feature": "document"
+      },
+      {
         "type": "separator"
       },
       {
@@ -313,6 +318,13 @@
         "accelerator": "Shift+R",
         "checkbox": true,
         "feature": "rulers"
+      },
+      {
+        "id": "view.toggleGuides",
+        "label": "Layout Guides",
+        "accelerator": "Shift+G",
+        "checkbox": true,
+        "feature": "document"
       },
       {
         "id": "view-minimap",

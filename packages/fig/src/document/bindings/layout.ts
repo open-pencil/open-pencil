@@ -7,21 +7,21 @@ import { sortBy } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
+import {
+  isSizeField,
+  sizeFollowingLockedRatio,
+  type SizeField
+} from '@open-pencil/scene-graph/variables'
 
-const SIZE_FIELD_NAMES = ['width', 'height'] as const
-type SizeField = (typeof SIZE_FIELD_NAMES)[number]
-const SIZE_FIELDS = new Set<string>(SIZE_FIELD_NAMES)
+const SIZE_FIELD_NAMES: readonly SizeField[] = ['width', 'height']
 const FLOAT32_SIZE_NOISE = 1e-3
-
-function isSizeField(field: string): field is SizeField {
-  return SIZE_FIELDS.has(field)
-}
 
 function sameSize(before: number, after: number | undefined): boolean {
   return after === undefined || Math.abs(after - before) < FLOAT32_SIZE_NOISE
@@ -37,7 +37,6 @@ function addSizeField(fields: SizeFieldsById, id: string, field: SizeField) {
 }
 
 interface SizeBindings {
-  resolved: BoundSizes
   leftToConstraints: SizeFieldsById
 }
 
@@ -60,6 +59,12 @@ function depthOf(graph: SceneGraph, node: SceneNode): number {
   return depth
 }
 
+/**
+ * The sides each layer keeps through its parent's resize: all of a size Figma saved, and the sides
+ * a binding sets at the size they had. Figma places a layer by its parent's constraints at its old
+ * size, then its own binding resizes it from its top-left, the side a locked ratio follows included
+ * (Figma desktop 126).
+ */
 function keptSizes(
   graph: SceneGraph,
   originals: ReadonlyMap<string, Pick<SceneNode, 'width' | 'height'>>,
@@ -69,14 +74,11 @@ function keptSizes(
   const kept: BoundSizes = new Map()
   for (const [id, original] of originals) {
     const bound = graph.getNode(id)?.boundVariables ?? {}
-    const resolved = sizeBindings.resolved.get(id)
     const leftToConstraints = sizeBindings.leftToConstraints.get(id)
     const keptFields = savedSizes.has(id)
       ? SIZE_FIELD_NAMES
       : SIZE_FIELD_NAMES.filter((field) => field in bound && !leftToConstraints?.has(field))
-    const size = Object.fromEntries(
-      keptFields.map((field) => [field, resolved?.[field] ?? original[field]])
-    )
+    const size = Object.fromEntries(keptFields.map((field) => [field, original[field]]))
     if (!isEmptyObject(size)) {
       kept.set(id, size)
     }
@@ -113,6 +115,8 @@ function resizeWithConstraints(
   for (const [id, change] of placed) {
     graph.updateNode(id, change)
   }
+  // The booleans placed take their results' boxes where a measurer is installed, as a resize does.
+  fitPlacedBooleans(graph, originals)
 }
 
 function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
@@ -139,7 +143,7 @@ export function applyDocumentLayoutBindings(
 ): void {
   const sizesOverridden = sizesOverriddenBy(materialized)
   const bindings: LayoutBinding[] = []
-  const sizeBindings: SizeBindings = { resolved: new Map(), leftToConstraints: new Map() }
+  const sizeBindings: SizeBindings = { leftToConstraints: new Map() }
   for (const node of materialized) {
     const scales = {
       ...numericVariableBindingScales(
@@ -150,9 +154,11 @@ export function applyDocumentLayoutBindings(
       ...effectBindingScales(node.variableBindingScales)
     }
     graph.updateNode(node.id, { variableBindingScales: scales })
+    const sizes = sizesOverridden.get(node.id)
+    const overridden = (field: SizeField) => sizes?.has(field) ?? false
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
-      if (isSizeField(field) && sizesOverridden.get(node.id)?.has(field)) continue
+      if (isSizeField(field) && overridden(field)) continue
       const variableId = node.boundVariables[field]
       const variable = graph.variables.get(variableId)
       if (!variable) continue
@@ -166,10 +172,13 @@ export function applyDocumentLayoutBindings(
         addSizeField(sizeBindings.leftToConstraints, node.id, field)
         continue
       }
-      bindings.push({ node, field, updates })
       if (isSizeField(field)) {
-        sizeBindings.resolved.set(node.id, { ...sizeBindings.resolved.get(node.id), ...updates })
+        Object.assign(
+          updates,
+          sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
+        )
       }
+      bindings.push({ node, field, updates })
     }
   }
   const parentsFirst = sortBy(bindings, [({ node }) => depthOf(graph, node)])

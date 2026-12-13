@@ -4,6 +4,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { documentLayerCount } from '#tests/helpers/libraries/browser/driver'
 
 async function selectedNodeSnapshot(page: Page) {
   return page.evaluate(() => {
@@ -134,20 +135,39 @@ test('assets panel groups component sets and inserts the default variant', async
     'Duplicate variant values'
   )
 
+  const sizeBefore = await documentLayerCount(page)
+
   await buttonAsset.click()
-  const details = page.getByTestId('asset-details-dialog')
-  await expect(details).toBeVisible()
-  await expect(details).toContainText('Button')
-  await expect(details.getByTestId('asset-details-preview')).toBeVisible()
-  await expect(details.getByTestId('asset-details-preview-image')).toBeVisible()
-  await expect(details.getByTestId('asset-details-description')).toContainText(
+  const browser = page.getByTestId('library-browser')
+  await expect(browser).toBeVisible()
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Button')
+  await expect(browser.getByTestId('library-browser-description')).toContainText(
     'Reusable button component'
   )
-  await expect(details.getByTestId('asset-details-library')).toContainText('lk-test-library')
-  await expect(details.getByTestId('asset-details-docs')).toBeVisible()
-  await expect(details.getByTestId('asset-details-property')).toContainText('Type')
-  await page.getByTestId('asset-details-close').click()
-  await expect(details).toBeHidden()
+  await expect(browser.getByTestId('library-browser-docs')).toContainText('Button docs')
+  await expect(browser.getByTestId('library-browser-playground').getByRole('img')).toBeVisible()
+
+  // Two variants share Type=Secondary, so the variants stage lists every variant rather than lay
+  // the set out by its property; a variant switches the playground to it.
+  await browser.getByTestId('library-browser-stage').getByText('Variants').click()
+  const variantCells = browser.getByTestId('library-browser-variant')
+  await expect(variantCells).toHaveCount(3)
+  await variantCells.nth(1).click()
+  await expect(browser.getByRole('combobox', { name: 'Type' })).toContainText('Secondary')
+  await browser.getByRole('combobox', { name: 'Type' }).click()
+  await page.getByRole('option', { name: 'Primary' }).click()
+  await expect(browser.getByRole('combobox', { name: 'Type' })).toContainText('Primary')
+  await browser.getByRole('combobox', { name: 'Type' }).click()
+  await page.getByRole('option', { name: 'Secondary' }).click()
+  // Trying values happens on a private copy: the document is unchanged until Insert.
+  expect(await documentLayerCount(page)).toBe(sizeBefore)
+
+  await browser.getByTestId('library-browser-insert').click()
+  await expect(browser).toBeHidden()
+  const fromBrowser = await selectedNodeSnapshot(page)
+  expect(fromBrowser?.type).toBe('INSTANCE')
+  expect(fromBrowser?.componentId).toBe(ids.secondaryId)
+  expect(fromBrowser?.childTexts).toEqual(['Secondary'])
 
   await page.getByTestId('assets-search').fill('card')
   await expect(assetItems).toHaveCount(1)
@@ -222,7 +242,9 @@ test('assets panel supports Figma-style views, component actions, and canvas dra
 
   await page.getByTestId('left-panel-assets-tab').click()
   const asset = page.locator(`[data-asset-id="${setup.componentId}"]`)
-  await expect(page.getByRole('heading', { name: 'Components' })).toBeVisible()
+  await expect(
+    page.getByTestId('assets-panel').getByRole('heading', { name: 'Components' })
+  ).toBeVisible()
   await expect(asset.locator('[data-slot="asset-thumbnail"]')).toHaveClass(/size-24/)
 
   await page.getByRole('button', { name: 'List view' }).click()

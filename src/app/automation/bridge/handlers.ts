@@ -19,6 +19,7 @@ import { createFileHandlers, type AutomationFiles } from '@/app/automation/bridg
 import { handleSelection } from '@/app/automation/bridge/selection-handler'
 import {
   forgetSessionDocument,
+  resumeSessionDocument,
   listAutomationDocuments,
   prepareAutomationTarget,
   rememberSessionDocument,
@@ -91,12 +92,13 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
       return { ok: true, result: null }
     }
     if (command === 'agent_session_closed') {
-      const session = isRecord(args) ? args.session : undefined
-      if (typeof session === 'string') {
-        // Only the server's word ends the session's document: a dropped connection may come
-        // back with the same session, which must keep working where it did.
-        forgetSessionDocument(session)
-        endAgentSession(session)
+      if (isRecord(args) && typeof args.session === 'string') {
+        forgetSessionDocument(
+          args.session,
+          args.evicted === true,
+          typeof args.resumes === 'string' ? args.resumes : undefined
+        )
+        endAgentSession(args.session)
       }
       return { ok: true, result: null }
     }
@@ -142,7 +144,8 @@ function sessionOf(args: UnknownRecord): string | undefined {
 function resolveAgentTarget(store: EditorStore, args: UnknownRecord): AutomationTarget {
   // Once an app chat is gone, a late call from its agent must name a document rather than land
   // in whatever tab is in front.
-  const chat = readAgentSession(args.agent)?.chat
+  const agent = readAgentSession(args.agent)
+  const chat = agent?.chat
   const chatStore = agentChatStore(chat)
   const namesDocument = typeof args.document_id === 'string' && args.document_id.length > 0
   if (chat !== undefined && !chatStore && !namesDocument) {
@@ -151,6 +154,8 @@ function resolveAgentTarget(store: EditorStore, args: UnknownRecord): Automation
     )
   }
   const session = sessionOf(args)
+  // Only a real call claims a parked document. Initialization and its reply can be lost.
+  if (session && agent?.resumes) resumeSessionDocument(agent)
   const target = resolveAutomationTarget(chatStore ?? store, withSessionDocument(session, args))
   rememberSessionDocument(session, target)
   return target

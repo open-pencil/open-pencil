@@ -4,6 +4,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
+import { fitPlacedBooleans } from '../group-bounds'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
@@ -58,6 +59,7 @@ import {
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
 export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
+export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
 export { copySources, findCopy, resolveCopyPath } from './lookup'
 export {
@@ -128,8 +130,10 @@ function placeCopiedChildrenForSize(
     const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
     const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
     for (const [id, change] of changes) writeChanged(graph, id, change)
-    if (!resizesLayout) return
+    if (!resizesLayout) break
   }
+  // The booleans placed take their results' boxes, as a resize of the instance gives them.
+  fitPlacedBooleans(graph, originals)
 }
 
 /** Writes only what differs: the plan places every layer, most of them where they already are. */
@@ -500,21 +504,6 @@ export function getInstances(graph: SceneGraph, componentId: string): SceneNode[
     if (node) instances.push(node)
   }
   return instances
-}
-
-/**
- * True when a node field is protected from instance synchronization: recorded by the nearest
- * instance above it, or by an outer one, as a swap keeps a template's override on the copy.
- */
-export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: string): boolean {
-  return (
-    graph.closest(
-      nodeId,
-      (owner) =>
-        owner.type === 'INSTANCE' &&
-        hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
-    ) !== undefined
-  )
 }
 
 /**

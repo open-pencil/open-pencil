@@ -6,11 +6,13 @@ import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
 import type { Size } from '@open-pencil/scene-graph/primitives'
+import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
 import { componentIdNamed, renderInstanceNode } from '../components/instances'
 import { bindProperties, inferComponentSetProperties } from '../components/properties'
+import { instanceSlotFills } from '../components/slots'
 import { designJSXPropertyNames } from '../definitions'
 import { elementNodeType, elementOwnLayer, type OwnLayerRenderer } from '../elements'
 import {
@@ -363,6 +365,32 @@ async function renderChildren(
   return rendered
 }
 
+/**
+ * `<Instance>`: the instance, with the layers written for its slots in place of the component's.
+ * A slot that fails to render takes the instance with it, as a failed binding does.
+ */
+async function renderInstanceElement(
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context: RenderContext | undefined,
+  render: (child: TreeNode, slotId: string) => Promise<SceneNode>
+): Promise<SceneNode> {
+  const instance = await renderInstanceNode(graph, tree, parentId, context)
+  try {
+    for (const { slot, content } of instanceSlotFills(graph, instance, tree)) {
+      clearSlotContent(graph, slot)
+      await renderChildren(graph, content, slot.frame.id, context, (child) =>
+        render(child, slot.frame.id)
+      )
+    }
+  } catch (error) {
+    graph.deleteNode(instance.id)
+    throw error
+  }
+  return instance
+}
+
 export async function renderNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -413,14 +441,17 @@ function renderOwnElement<Artwork>(
   graph: SceneGraph,
   tree: TreeNode,
   parentId: string,
-  context?: RenderContext
+  context?: RenderContext,
+  onNode?: RenderOptions['onNode']
 ): Promise<SceneNode> | null {
   switch (tree.type) {
     case 'icon':
     case 'svg':
       return renderArtworkNode(services, graph, tree, parentId, context)
     case 'instance':
-      return renderInstanceNode(graph, tree, parentId, context)
+      return renderInstanceElement(graph, tree, parentId, context, (child, slotId) =>
+        renderNode(services, graph, child, slotId, onNode, undefined, context)
+      )
     case SPEC_ELEMENT:
       return renderSpecElement(services, graph, tree, parentId, context)
     default: {
@@ -441,7 +472,7 @@ async function renderNodeContent<Artwork>(
   scope?: RekaScope,
   context?: RenderContext
 ): Promise<SceneNode> {
-  const own = renderOwnElement(services, graph, tree, parentId, context)
+  const own = renderOwnElement(services, graph, tree, parentId, context, onNode)
   if (own) {
     const node = sizedToShares(graph, await own)
     context?.created.push(node.id)
@@ -468,7 +499,13 @@ async function renderNodeContent<Artwork>(
       return created
     },
     instance: async (element, elementParentId) => {
-      const instance = await renderInstanceNode(graph, element, elementParentId, context)
+      const instance = await renderInstanceElement(
+        graph,
+        element,
+        elementParentId,
+        context,
+        (child, slotId) => renderNode(services, graph, child, slotId, onNode, scope, context)
+      )
       context?.created.push(instance.id)
       return instance
     },

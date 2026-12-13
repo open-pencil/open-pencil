@@ -16,6 +16,7 @@ import {
   solid
 } from '#core-tests/helpers/patterns'
 
+import { createDefaultEditorState } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -136,6 +137,39 @@ describe('pattern fills', () => {
     expect(darkPixels(channel(ck, exported(graph, page, target), 0))).toEqual(tiled)
   })
 
+  test('export the artwork after the editor has drawn a blurred pattern with guides', () => {
+    function warmExport(guides: boolean) {
+      const graph = new SceneGraph()
+      const page = graph.getPages()[0].id
+      const source = addOutlineSource(graph, graph.addPage('Tiles').id, {
+        layoutGrids: guides ? [{ pattern: 'GRID', sectionSize: 1, color: RED }] : []
+      })
+      const target = addTarget(graph, page, source, [
+        {
+          type: 'LAYER_BLUR',
+          color: BLACK,
+          radius: 1,
+          offset: { x: 0, y: 0 },
+          spread: 0,
+          visible: true
+        }
+      ])
+      const state = createDefaultEditorState(page)
+      const snapshots = []
+      for (const shown of [true, false, true]) {
+        state.showGuides = shown
+        renderer.renderFromEditorState(state, graph, null, SURFACE, SURFACE, false)
+        snapshots.push(channel(ck, exported(graph, page, target), 1))
+      }
+      return snapshots
+    }
+    const control = warmExport(false)
+    expect(new Set(control[0]).size).toBeGreaterThan(1)
+    for (const [i, green] of warmExport(true).entries()) {
+      expect(green.every((value, px) => value === control[i][px])).toBe(true)
+    }
+  })
+
   test('draw a source that tiles itself without recursing', () => {
     const { graph, page, source, target } = outlinedScene(false)
     const outline = tiledSourceCoverage(graph, page, source)
@@ -170,6 +204,29 @@ describe('pattern fills', () => {
     const green = channel(ck, exported(graph, page, target), 1)
     expect(red.every((value) => value > 250)).toBe(true)
     expect(green.every((value) => value < 5)).toBe(true)
+  })
+
+  test("draw Figma's placeholder grid when the pattern has no source in the document", () => {
+    const size = 50
+    for (const sourceId of ['4294967295:4294967295', 'removed:1']) {
+      const graph = new SceneGraph()
+      const page = graph.getPages()[0].id
+      const target = graph.createNode('RECTANGLE', page, {
+        width: size,
+        height: size,
+        fills: [patternOf(sourceId, BLACK)]
+      })
+      const pixels = exported(graph, page, target)
+      const red = channel(ck, pixels, 0)
+      const alpha = channel(ck, pixels, 3)
+      const at = (x: number, y: number) => [red[y * size + x], alpha[y * size + x]]
+      // A 4 px square at the center, then one every 24 px; nothing between them.
+      expect(at(24, 24)).toEqual([235, 255])
+      expect(at(48, 24)).toEqual([235, 255])
+      expect(at(24, 1)).toEqual([235, 255])
+      expect(at(12, 12)[1]).toBe(0)
+      expect(at(28, 24)[1]).toBe(0)
+    }
   })
 
   test('tile the own fills of a source the canvas does not draw as a layer', () => {

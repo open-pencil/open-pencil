@@ -54,6 +54,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/junction-miters/scene.ts',
   '/tests/helpers/canvas/layer-bounds/scene.ts',
   '/tests/helpers/canvas/layer-modes/scene.ts',
+  '/tests/helpers/canvas/layout-grids/scene.ts',
   '/tests/helpers/canvas/marquee/scene.ts',
   '/tests/helpers/canvas/masks/scene.ts',
   '/tests/helpers/canvas/mesh/scene.ts',
@@ -81,7 +82,8 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/vector-edit/scene.ts',
   '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
-  '/tests/helpers/collab/agent/browser.ts'
+  '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/libraries/browser/scene.ts'
 ])
 
 const PACKAGES: Record<string, () => Promise<unknown>> = {

@@ -77,11 +77,17 @@ export function createEditorStoreModules(
     importDOMText: documentIO.importDOMText,
     fitCurrentPageToViewport: documentIO.fitCurrentPageToViewport,
     hasUnsavedChanges: documentIO.hasUnsavedChanges,
+    lastEditedAt: documentIO.lastEditedAt,
     renameDocument: documentIO.renameDocument,
     /** Calls back with each name the person gives the document. */
     onDocumentRenamed: documentIO.onDocumentRenamed,
     /** Calls back with the error of each automatic save that failed. */
     onAutosaveFailed: documentIO.onAutosaveFailed,
+    /**
+     * Turns autosave on or off; for a document that saves to a file, as the choice for every file
+     * document, open or opened later.
+     */
+    setAutosave: documentIO.setAutosave,
     /** Takes the document as it is now as its saved state, so closing it asks nothing. */
     markDocumentSaved: documentIO.markDocumentSaved,
     /** Counts the document changed by something outside its history, so it gets saved. */
