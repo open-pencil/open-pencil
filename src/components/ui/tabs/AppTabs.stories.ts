@@ -3,6 +3,7 @@ import IconImage from '~icons/lucide/image'
 import IconSettings from '~icons/lucide/settings'
 
 import preview from '#storybook/preview'
+import { useArgModel } from '#storybook/stories'
 
 import AppTabsContent from './AppTabsContent.vue'
 import AppTabsList from './AppTabsList.vue'
@@ -87,7 +88,10 @@ export const Tab = meta.type<{ args: TabArgs }>().story({
   },
   render: (args: TabArgs) => ({
     components: { AppTabsRoot, AppTabsList, AppTabsTrigger },
-    setup: () => ({ args, selected: ref(args.selected ? 'design' : 'other') }),
+    setup: () => ({
+      args,
+      selected: useArgModel(() => (args.selected ? 'design' : 'other'))
+    }),
     template: `
       <AppTabsRoot v-model="selected" class="contents">
         <AppTabsList label="Mode" class="contents">

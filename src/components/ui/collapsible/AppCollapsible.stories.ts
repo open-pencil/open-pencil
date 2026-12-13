@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 
 import preview from '#storybook/preview'
+import { useArgModel } from '#storybook/stories'
 
 import AppCollapsible from './AppCollapsible.vue'
 
@@ -78,7 +79,7 @@ export const Variants = meta.type<{ args: { open: boolean } }>().story({
   },
   render: (args) => ({
     components: { AppCollapsible },
-    setup: () => ({ args, open: ref(args.open) }),
+    setup: () => ({ args, open: useArgModel(() => args.open) }),
     template: `
       <AppCollapsible v-model:open="open" :label="args.label" class="w-64">
         <template #label>{{ args.label }}</template>

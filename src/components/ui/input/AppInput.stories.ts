@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import IconSearch from '~icons/lucide/search'
 import IconX from '~icons/lucide/x'
 
@@ -89,7 +89,7 @@ export const Variants = meta
     render: (args) => ({
       components: { AppInput },
       // A drawn field shows its value as written; the page never edits it.
-      setup: () => ({ args, value: args.filled ? 'Frame 1' : '' }),
+      setup: () => ({ args, value: computed(() => (args.filled ? 'Frame 1' : '')) }),
       template: `<AppInput :model-value="value" :size="args.size" :disabled="args.disabled"
         placeholder="Frame 1" aria-label="Layer name" readonly class="w-48" />`
     })
