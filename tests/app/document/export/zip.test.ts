@@ -79,3 +79,16 @@ test('names entries Windows refuses or would merge so each extracts as its own f
     ['_.env', 5]
   ])
 })
+
+test('keeps long names and their duplicates within what every file system holds', () => {
+  const long = `${'界'.repeat(100)}.png`
+  const names = [long, long, 'q' + '\u0301'.repeat(255), '\u03a3.svg', '\u03c2.svg']
+  const entries = Object.keys(
+    unzipSync(bundleExportFiles(names.map((fileName) => ({ fileName, bytes: Uint8Array.of(0) }))))
+  )
+  const encoder = new TextEncoder()
+
+  expect(entries.slice(2)).toEqual(['export', '\u03a3.svg', '\u03c2 (2).svg'])
+  expect(entries[1]).toBe(entries[0].replace(/\.png$/, ' (2).png'))
+  for (const entry of entries) expect(encoder.encode(entry).byteLength).toBeLessThanOrEqual(255)
+})

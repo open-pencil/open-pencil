@@ -248,6 +248,8 @@ describe('design token export', () => {
     graph.createVariable('Gap', 'FLOAT', device.id, 4)
     const dotted = graph.createCollection('Draft?.')
     graph.createVariable('Gap', 'FLOAT', dotted.id, 4)
+    const resolverLike = graph.createCollection('tokens.resolver.json.')
+    graph.createVariable('Gap', 'FLOAT', resolverLike.id, 4)
 
     expect(exportDesignTokens(graph).files.map((entry) => entry.path)).toEqual([
       'Theme/Light.tokens.json',
@@ -255,6 +257,7 @@ describe('design token export', () => {
       'theme 2/Mode 1.tokens.json',
       'CON-/Mode 1.tokens.json',
       'Draft-/Mode 1.tokens.json',
+      'tokens.resolver.json 2/Mode 1.tokens.json',
       RESOLVER_FILE
     ])
   })

@@ -303,9 +303,10 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
   const styles = styleTokens(graph, references)
   appendAll(issues, styles.issues)
   const stylesPath = styles.tokens.length > 0 ? STYLES_FILE : null
+  // A folder named like a file at the root would make one path both.
   const folders = distinct(
     collections.map((collection) => fileSegment(collection.name)),
-    [],
+    [RESOLVER_FILE, STYLES_FILE],
     fileSegmentKey
   )
   const collectionNames = distinct(

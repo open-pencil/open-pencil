@@ -21,8 +21,11 @@ export function pathName(path: readonly string[]): string {
   return path.filter((segment) => segment !== '$root').join('/')
 }
 
-/** The longest name NTFS, APFS, and ext4 keep, so a name is only shortened where none could hold it. */
-const MAX_FILE_NAME_LENGTH = 255
+/**
+ * How long a name may get, in UTF-16 units. ext4 keeps 255 bytes and a unit takes at most three
+ * in UTF-8, so 80 stays under it with room for a ` (2)` or `.tokens.json` added afterwards.
+ */
+const MAX_FILE_NAME_LENGTH = 80
 
 /**
  * A name as a file name every desktop system accepts: separators and characters Windows refuses
@@ -31,14 +34,17 @@ const MAX_FILE_NAME_LENGTH = 255
  */
 export function fileSegment(name: string): string {
   const visible = name.replace(/^[.\s]+/, '')
-  return visible
-    ? filenamify(visible, { replacement: '-', maxLength: MAX_FILE_NAME_LENGTH })
-    : 'Untitled'
+  // A name can come out empty, as one grapheme longer than the limit does.
+  const safe = visible && filenamify(visible, { replacement: '-', maxLength: MAX_FILE_NAME_LENGTH })
+  return safe || 'Untitled'
 }
 
-/** The key two file names share when a case-insensitive system, as Windows' and macOS's are by default, takes them for one. */
+/**
+ * The key two file names share when a case-insensitive system, as Windows' and macOS's are by
+ * default, takes them for one. Upper case, as NTFS compares, also gives `ς` and `σ` one key.
+ */
 export function fileSegmentKey(name: string): string {
-  return name.normalize('NFC').toLowerCase()
+  return name.normalize('NFC').toUpperCase()
 }
 
 /** Where each entry sits in the tree, by key: a path that is also a group's sits at `$root`. */
