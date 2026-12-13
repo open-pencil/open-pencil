@@ -199,6 +199,13 @@ function shapeInputs({ fields, trim }: AnimatedLayer) {
   return { fields: omit(fields, ['opacity', 'effects']), trim }
 }
 
+/**
+ * How many of the shapes drawn last a moment is checked against. A moment repeats a recent one,
+ * as a still stretch or a sample next to it does; one that repeats an older one draws its shapes
+ * again, so a long sampled stretch costs no more per moment than a short one.
+ */
+const RECENT_SHAPES = 8
+
 interface DrawnShapes extends Pick<Description, 'parts' | 'masks'> {
   inputs: ReturnType<typeof shapeInputs>
 }
@@ -227,7 +234,9 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
       ctx.warn(node, 'shear', 'A turned layer scaled along other axes is drawn without its shear.')
     // A moment that changes neither the outline nor a paint draws what an earlier one did.
     const inputs = shapeInputs(layer)
-    let cached = drawnShapes.find((shapes) => isEqual(shapes.inputs, inputs))
+    let cached = drawnShapes
+      .slice(-RECENT_SHAPES)
+      .findLast((shapes) => isEqual(shapes.inputs, inputs))
     if (!cached) {
       // The renderer keeps a layer's paths by its ID, as it draws it at rest: a moment that
       // changes its geometry builds its own, and leaves none of them behind for the canvas.
@@ -239,6 +248,7 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
       }
       ctx.r.nodePaths.invalidate(node.id)
       drawnShapes.push(cached)
+      if (drawnShapes.length > RECENT_SHAPES) drawnShapes.shift()
     }
     const effects = lottieEffects(drawn, node)
     for (const { effect, reason } of effects.left) ctx.warnEffect(node, effect, reason)
