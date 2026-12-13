@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { animatesUnder, motionTimeline } from '@open-pencil/scene-graph/motion'
+import { hasMotion, motionTimeline } from '@open-pencil/scene-graph/motion'
 
+import { playIslandRoots } from '#core/editor/play/islands'
 import { motionAtMoments, type MotionView } from '#core/geometry/motion'
 import { timelinePosition } from '#core/present/player'
 
@@ -11,12 +12,36 @@ export function previewSeconds(): number {
   return performance.now() / 1000
 }
 
-/** The frames on a page whose timelines move something: its top-level layers that animate. */
-export function previewFrames(graph: SceneGraph, pageId: string): string[] {
-  return graph
-    .getChildren(pageId)
-    .filter((node) => animatesUnder(graph, node.id))
-    .map((node) => node.id)
+interface PreviewFrame {
+  frameId: string
+  layerIds: readonly string[]
+}
+
+interface PreviewPage {
+  pageId: string
+  sceneVersion: number
+  frames: readonly PreviewFrame[]
+  islands: ReadonlySet<string>
+}
+
+const pages = new WeakMap<SceneGraph, PreviewPage>()
+
+/** Repaints advance the clock without changing which layers animate or host controls. */
+export function previewPage(graph: SceneGraph, pageId: string, sceneVersion: number): PreviewPage {
+  const known = pages.get(graph)
+  if (known?.pageId === pageId && known.sceneVersion === sceneVersion) return known
+  const frames: PreviewFrame[] = []
+  for (const frame of graph.getChildren(pageId)) {
+    const layerIds = graph
+      .flattenTree(frame.id)
+      .filter(({ node }) => hasMotion(node))
+      .map(({ node }) => node.id)
+    if (hasMotion(frame)) layerIds.unshift(frame.id)
+    if (layerIds.length > 0) frames.push({ frameId: frame.id, layerIds })
+  }
+  const page = { pageId, sceneVersion, frames, islands: new Set(playIslandRoots(graph, pageId)) }
+  pages.set(graph, page)
+  return page
 }
 
 /**
@@ -45,12 +70,12 @@ export function previewTimelineTime(
  */
 export function previewMoving(
   graph: SceneGraph,
-  pageId: string,
+  frames: readonly PreviewFrame[],
   motion: PreviewMotion,
   now: number
 ): boolean {
   const elapsed = (motion.pausedAt ?? now) - motion.startedAt
-  return previewFrames(graph, pageId).some((frameId) => {
+  return frames.some(({ frameId }) => {
     const frame = graph.getNode(frameId)
     if (!frame) return false
     const timeline = motionTimeline(frame)
@@ -62,14 +87,15 @@ export function previewMoving(
 /** How preview draws a page's animated frames at `now`, each at its own timeline's moment. */
 export function previewMotionAt(
   graph: SceneGraph,
-  pageId: string,
+  frames: readonly PreviewFrame[],
   motion: PreviewMotion,
   now: number
 ): MotionView {
   return motionAtMoments(
     graph,
-    previewFrames(graph, pageId).map((frameId) => ({
+    frames.map(({ frameId, layerIds }) => ({
       frameId,
+      layerIds,
       time: previewTimelineTime(graph, frameId, motion, now)
     }))
   )

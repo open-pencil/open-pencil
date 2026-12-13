@@ -2,7 +2,9 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import {
+  animatedLayer,
   animatedLayersAt,
+  layerMotionAt,
   type AnimatedLayer,
   type MotionTransform
 } from '@open-pencil/scene-graph/motion'
@@ -114,11 +116,15 @@ function timelineMotion(graph: SceneGraph, moment: PlayheadMoment): MotionView {
  */
 export function motionAtMoments(
   graph: SceneGraph,
-  moments: readonly { frameId: string; time: number }[]
+  moments: readonly { frameId: string; layerIds: readonly string[]; time: number }[]
 ): MotionView {
   const layers = new Map<string, AnimatedLayer>()
-  for (const { frameId, time } of moments)
-    for (const [id, layer] of animatedLayersAt(graph, frameId, time)) layers.set(id, layer)
+  for (const { layerIds, time } of moments) {
+    for (const id of layerIds) {
+      const node = graph.getNode(id)
+      if (node) layers.set(id, animatedLayer(node, layerMotionAt(node, time, graph), time))
+    }
+  }
   return withMotionLayout(
     graph,
     moments.map(({ frameId }) => frameId),

@@ -1,4 +1,3 @@
-import { uniq } from 'es-toolkit/array'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -57,8 +56,8 @@ function chainUpTo(graph: SceneGraph, id: string, top: string): string[] {
  * The animated layers under `rootIds` with the places and sizes layout gives every layer once
  * the animated sizes, padding and gaps are applied, as Figma lays an auto layout out again as
  * its keyframes play (live 2026-12-01: animated padding and spacing move the children), an
- * imported instance's included. Layout runs once, on one copy of the roots and the auto layouts
- * around them, so roots that share a layout move each other and the document is left as it is.
+ * imported instance's included. Layout runs once, on one copy of the affected layout contexts
+ * only, so roots that share a layout move each other and the document is left as it is.
  * The auto layouts around a root that layout moves are given too, for an export that draws the
  * root apart from them.
  */
@@ -70,10 +69,23 @@ export function withMotionLayout(
   const result = new Map(layers)
   const moving = [...layers].filter(([, layer]) => laysOut(layer))
   if (moving.length === 0) return result
-  const contexts = new Map(rootIds.map((id) => [id, layoutContext(graph, id)]))
+  // A timeline can span an entire section. A free-positioned parent isolates its
+  // children, so a reveal inside one cannot change the layout of the rest of the section.
+  const boundaries = new Set(moving.map(([id]) => layoutContext(graph, id)))
+  const contexts = new Map<string, string>()
+  // An export can select several siblings from the same layout. Report all
+  // selected subtrees, including those moved only by another layer's tracks.
+  const selected = new Set<string>()
+  for (const id of rootIds) {
+    const context = layoutContext(graph, id)
+    if (!boundaries.has(context)) continue
+    contexts.set(id, context)
+    selected.add(context)
+  }
+  for (const id of boundaries) if (!selected.has(id)) contexts.set(id, id)
   const { graph: copy } = extractExportGraph(graph, {
     scope: 'selection',
-    nodeIds: uniq([...contexts.values()])
+    nodeIds: [...boundaries]
   })
   for (const [id, layer] of moving) copy.updateNode(id, pick(layer.fields, LAYOUT_FIELDS))
   // The motion pass lays out the instances it changes, which a load leaves as their file saved.
@@ -81,7 +93,8 @@ export function withMotionLayout(
   layOutScopesOnce(
     copy,
     moving.map(([id]) => id),
-    relaid
+    relaid,
+    boundaries
   )
   const record = (id: string) => {
     const before = graph.getNode(id)
