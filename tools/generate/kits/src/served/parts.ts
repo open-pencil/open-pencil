@@ -2,7 +2,7 @@ import { REKA_ELEMENTS, type RekaRole } from '@open-pencil/design-jsx'
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 import { isOverlayKind } from '@open-pencil/scene-graph/behaviours'
 
-import { REVEALED } from './kit'
+import { REVEALED } from '../kit'
 
 /** The attributes a marked part writes: the element it is, and the one that opts a root in. */
 export interface MarkAttributes {

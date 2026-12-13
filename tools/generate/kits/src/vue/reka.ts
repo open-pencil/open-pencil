@@ -2,8 +2,8 @@ import { join } from 'node:path'
 
 import type { Plugin } from 'vite'
 
-import { MARK_ATTRIBUTES, rekaPartMarks } from '../parts'
-import { servedModule } from '../served'
+import { MARK_ATTRIBUTES, rekaPartMarks } from '../served/parts'
+import { servedModule } from '../served/primitives'
 
 /** The module the app's components import Reka UI from. */
 const REKA = 'reka-ui'

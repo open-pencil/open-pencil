@@ -9,7 +9,7 @@ import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { imagesLoading } from '../dom/globals'
 import { createKitMarks, type RenderRequest } from '../kit'
-import { kitModulesPlugin } from '../modules'
+import { kitModulesPlugin } from '../served/modules'
 import type { mountedMarkup } from './mount'
 import { markedRekaPlugin } from './reka'
 

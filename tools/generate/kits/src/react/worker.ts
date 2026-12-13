@@ -22,7 +22,7 @@ import {
   type RenderReply,
   type RenderRequest
 } from '../kit'
-import { kitModulesPlugin } from '../modules'
+import { kitModulesPlugin } from '../served/modules'
 import { kitInstancesPlugin } from './instances'
 import { mountedMarkup } from './mount'
 import { markedRadixPlugin } from './radix'

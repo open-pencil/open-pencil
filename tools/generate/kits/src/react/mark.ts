@@ -12,7 +12,7 @@ import {
   type ReactNode
 } from 'react'
 
-import type { MarkAttributes, PartMark } from '../parts'
+import type { MarkAttributes, PartMark } from '../served/parts'
 
 type Props = Record<string, unknown>
 type Namespace = Record<string, unknown>

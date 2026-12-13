@@ -4,7 +4,7 @@
  */
 import { defineComponent, h, inject, provide, type Component, type InjectionKey } from 'vue'
 
-import type { MarkAttributes, PartMark } from '../parts'
+import type { MarkAttributes, PartMark } from '../served/parts'
 
 type Exports = Record<string, unknown>
 

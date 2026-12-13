@@ -2,8 +2,8 @@ import { join } from 'node:path'
 
 import type { Plugin } from 'vite'
 
-import { MARK_ATTRIBUTES, rekaPartMarks } from '../parts'
-import { servedModule } from '../served'
+import { MARK_ATTRIBUTES, rekaPartMarks } from '../served/parts'
+import { servedModule } from '../served/primitives'
 
 /** Whether a Radix export is a namespace of parts that has `part`, as an overlay's has `Portal`. */
 function isNamespace(value: unknown, part: string): boolean {
