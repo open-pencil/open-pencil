@@ -244,10 +244,10 @@ export function getOrCreateNodeGuid(
 }
 
 /**
- * Component property IDs ("prop:abc123") never match the Figma GUID shape,
- * so parseGuidOrNull always rejects them — mint a stable synthetic GUID from
- * the shared node-id counter instead, memoized so every def/ref/assignment/
- * variantPropSpec pointing at the same property ID round-trips consistently.
+ * A property read from a file keeps its GUID, past 31 bits too (`parseGuidOrNull`). One made
+ * in OpenPencil ("prop:abc123") spells none, so it gets a stable synthetic GUID from the shared
+ * node-id counter, memoized so every def/ref/assignment/variantPropSpec pointing at the same
+ * property ID round-trips consistently.
  */
 export function getOrCreatePropertyGuid(
   context: SceneNodeToKiwiContext,
@@ -256,7 +256,7 @@ export function getOrCreatePropertyGuid(
 ): GUID {
   const existing = context.propertyIdToGuid.get(propertyId)
   if (existing) return existing
-  const parsed = parseGuidOrNull(propertyId)
+  const parsed = parseGuidOrNull(propertyId, { wholeParts: true })
   if (parsed) return parsed
   const guid = { sessionID: 1, localID: localIdCounter.value++ }
   context.propertyIdToGuid.set(propertyId, guid)

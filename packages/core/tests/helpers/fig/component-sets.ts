@@ -115,6 +115,22 @@ export async function dotSet(): Promise<SceneGraph> {
   return graph
 }
 
+/** `dotSet` saved with its Show dot boolean under a GUID past 31 bits, as Figma makes them. */
+export async function wideBooleanArchive(): Promise<Uint8Array> {
+  const parsed = parseFigBuffer((await exportFigFile(await dotSet())).slice().buffer)
+  const set = setRecord(parsed.nodeChanges)
+  const property = expectDefined(
+    definitionsOf(set).find((definition) => definition.type === 'BOOL'),
+    'boolean property'
+  )
+  const saved = guidOf(property.id)
+  property.id = KIT_PROPERTY
+  for (const variant of variantRecords(parsed.nodeChanges, set))
+    for (const copy of (variant.componentPropDefs ?? []) as SavedCopy[])
+      if (guidOf(copy.parentPropDefId) === saved) copy.parentPropDefId = KIT_PROPERTY
+  return encodeArchive(parsed)
+}
+
 /** Each variant's copies, by the name of the set property each copies, and its dot's binding. */
 export function savedCopies(records: NodeChange[]) {
   const set = setRecord(records)

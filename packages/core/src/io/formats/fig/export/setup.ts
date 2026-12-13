@@ -138,20 +138,20 @@ export function collectComponentPropertyIds(graph: SceneGraph): string[] {
 }
 
 /**
- * Writing into an archive, a property keeps the GUID it was read with, however large: the
- * records left as they were name it by that GUID. Otherwise a GUID past 31 bits, which Figma
- * drops from a paste, is replaced.
+ * A property keeps the GUID it was read with, however large: Figma gives properties GUIDs past
+ * 31 bits and reads them from a file or a paste, unlike a layer's. Records a save copies
+ * unchanged, such as a set's saved definitions, name the property by that GUID. One that spells
+ * no GUID, or that a layer or an earlier record already has, gets a new one.
  */
 function assignComponentPropertyGuids(
   propertyIds: readonly string[],
   localIdCounter: { value: number },
   propertyIdToGuid: Map<string, GUID>,
   assignedGuidValues: Set<string>,
-  nodeSourceGuidValues: Set<string>,
-  intoArchive: boolean
+  nodeSourceGuidValues: Set<string>
 ): void {
   for (const propertyId of propertyIds) {
-    const kept = intoArchive ? parseGuidOrNull(propertyId, { wholeParts: true }) : null
+    const kept = parseGuidOrNull(propertyId, { wholeParts: true })
     if (kept && !assignedGuidValues.has(propertyId) && !nodeSourceGuidValues.has(propertyId)) {
       assignedGuidValues.add(propertyId)
       propertyIdToGuid.set(propertyId, kept)
@@ -428,8 +428,7 @@ export async function prepareFigExport(
     localIdCounter,
     propertyIdToGuid,
     assignedGuidValues,
-    nodeSourceGuidValues,
-    archived !== undefined
+    nodeSourceGuidValues
   )
   // Pages set modes as layers do, through the collection and mode GUIDs just assigned.
   for (const { page, canvasNc } of canvasEntries) {
