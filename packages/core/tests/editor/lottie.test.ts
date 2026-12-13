@@ -6,6 +6,8 @@ import { createEditor, type Editor } from '@open-pencil/core'
 import { isLottieModified, readLottie } from '@open-pencil/scene-graph/lottie'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { importLottie } from '#core/io/formats/lottie/import'
+
 const editors: Editor[] = []
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
@@ -60,5 +62,31 @@ describe('Lottie frames', () => {
     expect(editor.resetLottie(frame.id)).toBe(false)
     editor.undoAction()
     expect(readLottie(expectDefined(editor.graph.getNode(frame.id)))).not.toBeNull()
+  })
+
+  test('detach in an instance stays when the component changes', () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const graph = editor.graph
+    const pageId = editor.state.currentPageId
+    const component = graph.createNode('COMPONENT', pageId, {
+      name: 'Badge',
+      width: 100,
+      height: 50
+    })
+    const { nodeId } = importLottie(graph, component.id, SLIDE_ANIMATION, {
+      name: 'Slide',
+      x: 0,
+      y: 0
+    })
+    const instance = graph.createInstance(component.id, pageId)
+    const copy = expectDefined(graph.getChildren(expectDefined(instance).id)[0])
+    expect(readLottie(copy)).not.toBeNull()
+    editor.detachLottie(copy.id)
+    const layer = expectDefined(graph.getChildren(nodeId)[0])
+    editor.updateNodeWithUndo(layer.id, { opacity: 0.5 }, 'Change opacity')
+    graph.syncInstances(component.id)
+    expect(readLottie(expectDefined(graph.getNode(copy.id)))).toBeNull()
+    expect(readLottie(expectDefined(graph.getNode(nodeId)))).not.toBeNull()
   })
 })

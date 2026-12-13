@@ -15,7 +15,8 @@ interface LottieGraph {
 
 /** The Lottie animation a frame was imported from, or null when it is not one. */
 export function readLottie(node: SceneNode): Lottie | null {
-  return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.lottie) ?? null
+  const lottie = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.lottie)
+  return lottie && !lottie.detached ? lottie : null
 }
 
 /** The node's plugin data with the Lottie mark set, or removed when null. */
@@ -84,10 +85,12 @@ function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
     strokeJoin: node.strokeJoin,
     dashPattern: node.dashPattern,
     effects: node.effects,
+    blendMode: node.blendMode,
     cornerRadius: node.cornerRadius,
     vectorNetwork: node.vectorNetwork && pathDescription(node.vectorNetwork),
     // A shape keyframe is read back onto the path, so it is described by its points alone.
     keyframeTracks: tracksDescription(node.keyframeTracks),
+    motionPresets: node.motionPresets,
     timeline: node.timeline,
     children: graph.getChildren(node.id).map((child) => describe(graph, child, false))
   }
