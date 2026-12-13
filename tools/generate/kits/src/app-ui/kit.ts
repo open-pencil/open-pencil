@@ -5,20 +5,20 @@ import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools/works
 
 import type { KitDefinition, KitSources } from '../kit'
 
-/** The app's own components the page draws, by module name, as files under `src`. */
-const MODULES: Record<string, string> = {
-  button: 'components/ui/button/AppButton.vue',
-  input: 'components/ui/input/AppInput.vue',
-  alert: 'components/ui/feedback/AppAlert.vue',
-  checkbox: 'components/ui/toggle/AppCheckbox.vue',
-  switch: 'components/ui/toggle/AppSwitch.vue',
-  'tabs-root': 'components/ui/tabs/AppTabsRoot.vue',
-  'tabs-list': 'components/ui/tabs/AppTabsList.vue',
-  'tabs-trigger': 'components/ui/tabs/AppTabsTrigger.vue',
-  'tabs-content': 'components/ui/tabs/AppTabsContent.vue',
-  collapsible: 'components/ui/collapsible/AppCollapsible.vue',
-  select: 'components/ui/select/AppSelect.vue',
-  dialog: 'components/ui/dialog/AppDialog.vue'
+/**
+ * The app's stories the kit draws its sets from, a page each in this order, by name, as files
+ * under `src/components/ui`; each set is a story that declares `parameters.openpencil`.
+ */
+const STORIES: Record<string, string> = {
+  button: 'button/AppButton.stories.ts',
+  input: 'input/AppInput.stories.ts',
+  alert: 'feedback/AppAlert.stories.ts',
+  checkbox: 'toggle/AppCheckbox.stories.ts',
+  switch: 'toggle/AppSwitch.stories.ts',
+  tabs: 'tabs/AppTabs.stories.ts',
+  collapsible: 'collapsible/AppCollapsible.stories.ts',
+  select: 'select/AppSelect.stories.ts',
+  dialog: 'dialog/Dialog.stories.ts'
 }
 
 async function appSources(): Promise<KitSources> {
@@ -33,13 +33,13 @@ async function appSources(): Promise<KitSources> {
     root,
     stylesheet: join(src, 'app.css'),
     modules: Object.fromEntries(
-      Object.entries(MODULES).map(([name, path]) => [name, join(src, path)])
+      Object.entries(STORIES).map(([name, path]) => [name, join(src, 'components/ui', path)])
     ),
     // The worker takes the app's own aliases from its Vite source config.
     aliases: {},
     standIns: {},
     installer: `OpenPencil ${version}`,
-    // The page describes each component itself (`sets.ts`).
+    // Each story's meta describes its component, which its page shows.
     docs: {}
   }
 }

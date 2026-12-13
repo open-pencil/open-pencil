@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
- * OpenPencil's interface as a document: a page per component, with each of its sets drawn in rows
- * of its variants in every interaction state it shows, and its variants again at rest in the
- * Light mode of the variables, as instances.
+ * OpenPencil's interface as a document, drawn from its Storybook stories: a page per component,
+ * each set a story declares drawn in rows of its variants in every interaction state it shows,
+ * and again at rest in the Light mode of the variables, as instances.
  */
-import { defineComponent, type VNodeChild } from 'vue'
+import { omit } from 'es-toolkit/object'
+import { defineComponent, h, type PropType } from 'vue'
 
-import type { KitAbout, KitMarks, KitModules } from '../kit'
-import { appPages, type AppSet, type KitRow } from './sets'
+import type { KitAbout, KitMarks, KitModules, KitState } from '../kit'
+import { KitHost, type HostMarks } from '../vue/host'
+import { KIT_STATES, storyPages, type KitRow, type StorySet } from '../vue/stories'
 
 const { marks, modules } = defineProps<{
   marks: KitMarks
@@ -15,46 +17,64 @@ const { marks, modules } = defineProps<{
   about: KitAbout
 }>()
 
-const pages = appPages(modules)
+const pages = storyPages(modules)
 const ROW_LABEL_WIDTH = 200
 
-/** Renders what a set's `draw` returns, so the template can place it. */
-const Drawn = defineComponent({
-  props: { draw: { type: Function, required: true } },
-  setup: (props) => () => (props.draw as () => VNodeChild)()
+const columns = (set: StorySet): readonly (KitState | null)[] =>
+  set.spec.states ? KIT_STATES : [null]
+
+/** A variant's marks: what it is, its state and control, and its text properties and instances. */
+function variantMarks(set: StorySet, row: KitRow, state: KitState | null): HostMarks {
+  const { spec } = set
+  const root = marks.variant(
+    { ...row.properties, ...(state ? { State: state } : {}) },
+    { state: state ?? undefined, behaviour: spec.behaviour, element: spec.element }
+  )
+  return {
+    root: spec.root,
+    // A disabled variant is drawn from its `disabled` arg, which the story renders.
+    attributes: omit(root, ['disabled']),
+    parts: [
+      ...Object.entries(spec.text).map(([name, selector]) => ({
+        selector,
+        attributes: marks.text(name)
+      })),
+      ...spec.instances.map(({ selector, of, variant }) => ({
+        selector,
+        attributes: marks.instance(of, variant)
+      }))
+    ]
+  }
+}
+
+/** An instance takes its layers from the variant it is of, so its parts mark nothing of their own. */
+function instanceMarks(set: StorySet, row: KitRow): HostMarks {
+  return {
+    root: set.spec.root,
+    attributes: marks.instance(set.name, {
+      ...row.properties,
+      ...(set.spec.states ? { State: 'Default' } : {})
+    }),
+    parts: []
+  }
+}
+
+function argsOf(set: StorySet, row: KitRow, state: KitState | null): Record<string, unknown> {
+  return { ...set.args, ...row.args, ...(state === 'Disabled' ? { disabled: true } : {}) }
+}
+
+/** One variant or instance: the story's render with its args, hosted with its marks. */
+const Variant = defineComponent({
+  props: {
+    set: { type: Object as PropType<StorySet>, required: true },
+    args: { type: Object as PropType<Record<string, unknown>>, required: true },
+    hostMarks: { type: Object as PropType<HostMarks>, required: true }
+  },
+  setup: (props) => () =>
+    h(KitHost, { marks: props.hostMarks, reka: props.set.spec.reka }, () =>
+      h(props.set.draw(props.args))
+    )
 })
-
-function variant(set: AppSet, row: KitRow, state?: (typeof set.states & {})[number]) {
-  return () =>
-    set.draw(
-      row,
-      marks.variant(
-        { ...row.properties, ...(state ? { State: state } : {}) },
-        { state, behaviour: set.behaviour, element: set.element }
-      ),
-      marks
-    )
-}
-
-/**
- * An instance takes its layers from the component it is of, so its parts mark nothing of their
- * own: no text property and no instance inside it.
- */
-const partsOfInstance = (): KitMarks => ({ ...marks, text: () => ({}), instance: () => ({}) })
-
-function instance(set: AppSet, row: KitRow) {
-  return () =>
-    set.draw(
-      row,
-      marks.instance(set.name, {
-        ...row.properties,
-        ...(set.states ? { State: 'Default' } : {})
-      }),
-      partsOfInstance()
-    )
-}
-
-const columns = (set: AppSet) => set.states ?? ['']
 </script>
 
 <template>
@@ -67,19 +87,23 @@ const columns = (set: AppSet) => set.states ?? ['']
     >
       <header class="flex max-w-2xl flex-col gap-3">
         <h1 class="text-4xl font-semibold tracking-tight">{{ page.title }}</h1>
-        <p class="text-lg text-muted">{{ page.description }}</p>
+        <p v-if="page.description" class="text-lg text-muted">{{ page.description }}</p>
       </header>
       <div v-for="set in page.sets" :key="set.name" class="flex flex-col gap-8">
         <h2 v-if="page.sets.length > 1" class="text-sm font-medium text-muted">{{ set.name }}</h2>
         <div class="flex items-start gap-8">
           <div class="flex flex-col gap-2 rounded-xl bg-panel p-6">
             <h3 class="text-xs font-medium text-muted">Dark</h3>
-            <div v-if="set.states" class="flex" :style="{ paddingLeft: `${ROW_LABEL_WIDTH}px` }">
+            <div
+              v-if="set.spec.states"
+              class="flex"
+              :style="{ paddingLeft: `${ROW_LABEL_WIDTH}px` }"
+            >
               <div
-                v-for="state in set.states"
+                v-for="state in KIT_STATES"
                 :key="state"
                 class="flex shrink-0 items-center text-xs text-muted"
-                :style="{ width: `${set.cell.width}px` }"
+                :style="{ width: `${set.spec.cell.width}px` }"
               >
                 {{ state }}
               </div>
@@ -90,23 +114,21 @@ const columns = (set: AppSet) => set.states ?? ['']
                   v-for="row in set.rows"
                   :key="row.label"
                   class="flex items-center text-xs text-muted"
-                  :style="{ height: `${set.cell.height}px` }"
+                  :style="{ height: `${set.spec.cell.height}px` }"
                 >
                   {{ row.label }}
                 </div>
               </div>
-              <div v-bind="marks.set(set.name, { columns: columns(set).length, cell: set.cell })">
+              <div
+                v-bind="marks.set(set.name, { columns: columns(set).length, cell: set.spec.cell })"
+              >
                 <template v-for="row in set.rows" :key="row.label">
-                  <Drawn
+                  <Variant
                     v-for="state in columns(set)"
-                    :key="state"
-                    :draw="
-                      variant(
-                        set,
-                        row,
-                        set.states ? (state as (typeof set.states)[number]) : undefined
-                      )
-                    "
+                    :key="state ?? 'only'"
+                    :set="set"
+                    :args="argsOf(set, row, state)"
+                    :host-marks="variantMarks(set, row, state)"
                   />
                 </template>
               </div>
@@ -115,16 +137,22 @@ const columns = (set: AppSet) => set.states ?? ['']
           <!-- Light draws the dark set's instances at rest, in the Light mode of the variables. -->
           <div v-bind="marks.mode('Light')" class="flex flex-col gap-2 rounded-xl bg-panel p-6">
             <h3 class="text-xs font-medium text-muted">Light</h3>
-            <div v-if="set.states" class="text-xs text-muted">Default</div>
+            <div v-if="set.spec.states" class="text-xs text-muted">Default</div>
             <div
               class="grid justify-items-start"
               :style="{
-                gridTemplateColumns: `${set.cell.width}px`,
-                gridAutoRows: `${set.cell.height}px`,
+                gridTemplateColumns: `${set.spec.cell.width}px`,
+                gridAutoRows: `${set.spec.cell.height}px`,
                 alignItems: 'center'
               }"
             >
-              <Drawn v-for="row in set.rows" :key="row.label" :draw="instance(set, row)" />
+              <Variant
+                v-for="row in set.rows"
+                :key="row.label"
+                :set="set"
+                :args="argsOf(set, row, null)"
+                :host-marks="instanceMarks(set, row)"
+              />
             </div>
           </div>
         </div>

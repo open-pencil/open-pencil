@@ -4,7 +4,7 @@ import { normalizePath, type Plugin } from 'vite'
 
 import { es } from '@open-pencil/emit'
 
-import type { InstanceAttributes } from './instance'
+import type { InstanceAttributes } from '../kit'
 
 const PREFIX = '\0kit-instance:'
 

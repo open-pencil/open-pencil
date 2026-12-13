@@ -9,7 +9,7 @@ import type { MarkAttributes, PartMark } from '../parts'
 type Exports = Record<string, unknown>
 
 /** The Reka namespace of the marked root a part renders inside, if any. */
-const MARKED_ROOT: InjectionKey<string | null> = Symbol('marked-root')
+export const MARKED_ROOT: InjectionKey<string | null> = Symbol('marked-root')
 
 function isComponent(value: unknown): value is Component {
   return (typeof value === 'object' && value !== null) || typeof value === 'function'

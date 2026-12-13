@@ -1,6 +1,7 @@
 import { createApp, nextTick, type Component } from 'vue'
 
 import { settleMarkup, type MountAttributes } from '../dom/markup'
+import { placeHostMarks } from './host'
 
 /** The comments Vue writes where a teleport's content would be, had it stayed in place. */
 const TELEPORT_MARKERS = new Set(['teleport start', 'teleport end'])
@@ -48,6 +49,7 @@ export async function mountedMarkup(
     await nextTick()
   }
   dropEmptyTeleportHosts(container)
+  placeHostMarks(container)
   settleMarkup(container, attributes)
   const html = container.innerHTML
   app.unmount()

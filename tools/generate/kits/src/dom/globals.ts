@@ -29,12 +29,52 @@ export function installBrowserGlobals(): void {
   const window = new Window({ url: 'http://localhost/' })
   // Before the globals take the window's, so `new Image()` loads as `new window.Image()` does.
   Object.defineProperty(window, 'Image', { value: loadingImage(window), configurable: true })
+  installFontFaces(window)
   for (const name of Object.getOwnPropertyNames(window)) {
     if (name in globalThis && !BROWSER_OWNED.has(name)) continue
     const value = name === 'window' || name === 'self' ? window : Reflect.get(window, name)
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
   }
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, writable: true })
+}
+
+/**
+ * A face a page registers from script, as `new FontFace(family, source)`: happy-dom has none.
+ * The kit's stylesheet declares the faces its page draws with, so a registered face only needs to
+ * be held, and loads at once.
+ */
+class RegisteredFontFace {
+  readonly status = 'loaded'
+  readonly loaded: Promise<this>
+  constructor(
+    readonly family: string,
+    readonly source: string | ArrayBuffer,
+    readonly descriptors: Record<string, string> = {}
+  ) {
+    this.loaded = Promise.resolve(this)
+  }
+  load(): Promise<this> {
+    return this.loaded
+  }
+}
+
+/**
+ * Gives the window the `FontFace` and `document.fonts` a browser has, which happy-dom lacks, as an
+ * app's setup registers its interface font through them.
+ */
+function installFontFaces(window: Window): void {
+  if (!('FontFace' in window)) {
+    Object.defineProperty(window, 'FontFace', { value: RegisteredFontFace, configurable: true })
+  }
+  if ('fonts' in window.document) return
+  const faces = new Set<unknown>()
+  const fonts = Object.assign(faces, {
+    status: 'loaded',
+    ready: Promise.resolve(faces),
+    check: () => true,
+    load: () => Promise.resolve([])
+  })
+  Object.defineProperty(window.document, 'fonts', { value: fonts, configurable: true })
 }
 
 /** The image loads a page started and has not seen end, which its markup waits for. */

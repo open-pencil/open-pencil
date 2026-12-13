@@ -2,8 +2,13 @@ import * as v from 'valibot'
 
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 
-import { REVEALED, VARIANT_FROM, variantName, type KitVariantValue } from '../kit'
-import type { InstanceAttributes } from '../react/instance'
+import {
+  REVEALED,
+  VARIANT_FROM,
+  variantName,
+  type InstanceAttributes,
+  type KitVariantValue
+} from '../kit'
 
 const variantTemplateSchema = v.record(
   v.string(),

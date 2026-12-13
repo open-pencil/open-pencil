@@ -55,6 +55,29 @@ export const REVEALED = 'data-kit-revealed'
 /** The attribute a use writes its variant in while it depends on what the use renders. */
 export const VARIANT_FROM = 'data-kit-variant-from'
 
+/** The attributes an instance is marked with: what it is an instance of, and which variant. */
+export interface InstanceAttributes {
+  instance: string
+  variant: string
+}
+
+/** Whether every value of a variant is fixed, rather than read from what the use renders. */
+function isFixed(variant: KitInstance['variant']): variant is Record<string, string> {
+  return variant !== undefined && Object.values(variant).every((value) => typeof value === 'string')
+}
+
+/**
+ * The marks of a use that is `instance`: what it is an instance of, and its variant, or, where an
+ * attribute of what it renders decides the variant, what to read once it has mounted.
+ */
+export function instanceMarks(instance: KitInstance, attributes: InstanceAttributes) {
+  const marks: Record<string, string> = { [attributes.instance]: instance.of }
+  const { variant } = instance
+  if (isFixed(variant)) marks[attributes.variant] = variantName(variant)
+  else if (variant) marks[VARIANT_FROM] = JSON.stringify(variant)
+  return marks
+}
+
 /** For each of the kit's modules, which instance a use of each export is, if any, by its props. */
 export type KitInstances = Record<
   string,
@@ -87,8 +110,11 @@ export interface SetProps {
 export interface KitMarks {
   /** Props for an element that becomes a page of the document of its own, named `name`. */
   page: (name: string) => { id: string }
-  /** Props that make a component an instance of the page's component or set `of`, of `variant`. */
-  instance: (of: string, variant?: Readonly<Record<string, string>>) => VariantProps
+  /**
+   * Props that make a component an instance of the page's component or set `of`, of `variant`,
+   * whose values may be read from an attribute of what it renders once mounted.
+   */
+  instance: (of: string, variant?: Readonly<Record<string, KitVariantValue>>) => VariantProps
   /** Props for an element whose layer shows the mode `name` of the kit's variables. */
   mode: (name: string) => { id: string }
   /**
@@ -242,10 +268,8 @@ export function createKitMarks(attributes: {
   return {
     text: (name) => ({ [attributes.text]: name }),
     marksParts: () => ({ [attributes.behaviour]: '{}' }),
-    instance: (of, variant) => ({
-      [attributes.instance]: of,
-      ...(variant ? { [attributes.variant]: variantName(variant) } : {})
-    }),
+    instance: (of, variant) =>
+      instanceMarks({ of, variant: variant && { ...variant } }, attributes),
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
     thumbnail: (page) => ({ id: `${THUMBNAIL_PREFIX}${page}` }),
