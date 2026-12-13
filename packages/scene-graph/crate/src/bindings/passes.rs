@@ -11,11 +11,11 @@ use open_pencil_fig::properties::Properties;
 use serde::Serialize;
 
 use super::context::Context;
-use super::fields::{EffectProperty, Field, Target};
+use super::fields::{EffectProperty, Field, PaintList, Target};
 use super::layers::{Overridden, layers};
-use super::read::text_style_bindings;
+use super::read::{bindings, text_style_bindings};
 use crate::variables::text::{variable_text, variable_truthy};
-use crate::variables::{Color, Literal, Variables};
+use crate::variables::{Color, Literal, Memo, Variables};
 
 /// A value a binding gives its target, as the scene graph holds it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -156,17 +156,24 @@ impl Context<'_> {
     }
 
     /// The colors of bound paints of an instance and the layers inside it, overridden ones too,
-    /// in the instance's own modes (`applyDocumentPaintBindings`). Other bound paints keep the
-    /// colors Figma saved.
+    /// in the instance's own modes (`applyDocumentPaintBindings`). A style's cached color
+    /// also needs refreshing if its variable resolves differently on the placed layer.
     fn paints(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
         for binding in &layer.bindings {
             let Target::Paint { list, index } = binding.target else {
                 continue;
             };
-            if !self.in_instance(occurrence) {
-                continue;
-            }
+            let style_color = if self.in_instance(occurrence) {
+                None
+            } else {
+                let Some(original) =
+                    self.style_paint_color(occurrence, list, index, &binding.variable)
+                else {
+                    continue;
+                };
+                Some(original)
+            };
             let Some(paint) = list.of(&layer.record).and_then(|paints| paints.get(index)) else {
                 continue;
             };
@@ -174,6 +181,9 @@ impl Context<'_> {
             else {
                 continue;
             };
+            if style_color == Some(color) {
+                continue;
+            }
             values.push((
                 binding.target,
                 shown_color(paint, color).unwrap_or(BoundValue::Paint {
@@ -181,6 +191,49 @@ impl Context<'_> {
                     opacity: color.a,
                 }),
             ));
+        }
+    }
+
+    /// Only the matching fill of the referenced style supplies this paint's cache.
+    fn style_paint_color(
+        &self,
+        occurrence: OccurrenceId,
+        list: PaintList,
+        index: usize,
+        variable: &str,
+    ) -> Option<Color> {
+        let record = &self.layer(occurrence).record;
+        let reference = match list {
+            PaintList::Fills => record.style_id_for_fill(),
+            PaintList::Strokes => record.style_id_for_stroke_fill(),
+        }?;
+        let id = self.document.index.find_guid(reference.guid.as_ref()?)?;
+        let style = self.record(id);
+        let target = Target::Paint {
+            list: PaintList::Fills,
+            index,
+        };
+        if style.style_type() != Some(&StyleType::Fill)
+            || !bindings(&style)
+                .iter()
+                .any(|b| b.target == target && b.variable == variable)
+        {
+            return None;
+        }
+        let modes = self.laid_out_modes(id);
+        let mode_for = |set: &str| {
+            modes
+                .get(set)
+                .filter(|mode| self.variables.holds_mode(set, mode))
+                .cloned()
+                .unwrap_or_else(|| self.variables.default_mode(set).to_owned())
+        };
+        match self
+            .variables
+            .resolve_in(variable, &mode_for, &mut Memo::new())?
+        {
+            Literal::Color(color) => Some(color),
+            _ => None,
         }
     }
 
