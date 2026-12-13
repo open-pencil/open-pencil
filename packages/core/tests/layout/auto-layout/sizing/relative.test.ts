@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { MAX_LAYOUT_LENGTH } from '@open-pencil/scene-graph/layout'
 import {
   computeConstrainedResizeChanges,
   createResizeSnapshot
@@ -172,6 +173,22 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
       graph.updateNode(parent.id, { width: 600 })
       lay()
       expect(graph.getNode(child.id)).toMatchObject({ width: 300, height: 150 })
+    }
+  )
+
+  test.each([undefined, 500_000])(
+    'a locked layer whose ratio outgrows the layout bound stops at it, or its own maximum %p',
+    (maxHeight) => {
+      const { graph, parent, lay } = page('HORIZONTAL', { width: 20_000 })
+      const child = graph.createNode('RECTANGLE', parent.id, {
+        width: 100,
+        height: 12_800,
+        targetAspectRatio: { x: 1, y: 128 },
+        relativeWidth: { percent: 50, basis: 'PARENT' },
+        maxHeight: maxHeight ?? null
+      })
+      lay()
+      expect(graph.getNode(child.id)?.height).toBe(maxHeight ?? MAX_LAYOUT_LENGTH)
     }
   )
 

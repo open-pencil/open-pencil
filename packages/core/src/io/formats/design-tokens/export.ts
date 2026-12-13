@@ -103,7 +103,7 @@ function printedFormula(
       targets.push({
         collection: name,
         name: context.graph.variables.get(id)?.name ?? '',
-        ...(resolverName && resolverName !== name ? { resolverName } : {})
+        ...(resolverName ? { resolverName } : {})
       })
       return tokenReference(context.references.get(id) ?? [])
     },

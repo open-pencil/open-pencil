@@ -21,12 +21,14 @@ function spacing() {
   return { graph, base, large }
 }
 
-function reimport(files: Array<{ path: string; content: unknown }>) {
+function reimport(files: Array<{ path: string; content: unknown }>, skip: number[] = []) {
   const target = new SceneGraph()
   const bundle = readDesignTokens(
     files.map((entry) => ({ path: entry.path, text: JSON.stringify(entry.content) }))
   )
-  const plan = planTokenImport(target, bundle, defaultTokenImportOptions(target, bundle))
+  const options = defaultTokenImportOptions(target, bundle)
+  for (const index of skip) options.collections[index].target = { kind: 'skip' }
+  const plan = planTokenImport(target, bundle, options)
   importTokensIntoGraph(target, target.getPages()[0].id, plan)
   const named = (name: string) => {
     const variable = target.getLiveVariables().find((candidate) => candidate.name === name)
@@ -192,6 +194,67 @@ describe('formulas in token files', () => {
       expect(target.resolveVariable(variable.id, read)).toBe(20)
     }
   )
+
+  test.each([false, true])(
+    'a reference to a collection left out stays out, though another shares its name, it first: %p',
+    (remoteFirst) => {
+      const graph = new SceneGraph()
+      const first = graph.createCollection('Tokens')
+      const second = graph.createCollection('Tokens')
+      const [local, remote] = remoteFirst ? [second, first] : [first, second]
+      graph.createVariable('base', 'FLOAT', local.id, 4)
+      const far = graph.createVariable('base', 'FLOAT', remote.id, 10)
+      const double = graph.createVariable('double', 'FLOAT', local.id, 0)
+      const mode = local.defaultModeId
+      double.valuesByMode[mode] = parseVariableFormula(
+        graph,
+        double.id,
+        mode,
+        `{#${far.id}} * 2`
+      ).value
+      const files = exportDesignTokens(graph).files
+      const { target, variable, mode: read } = reimport(files, [remoteFirst ? 0 : 1])('double')
+      expect(target.resolveVariable(variable.id, read)).toBe(20)
+    }
+  )
+
+  test('a resolver name finds its collection in the resolver file that read the reference', () => {
+    const set = (collection: string, base: number, extra: Record<string, unknown> = {}) => ({
+      path: `${collection}/Mode 1.tokens.json`,
+      content: {
+        base: { $type: 'number', $value: base },
+        ...extra,
+        $extensions: { 'dev.openpencil': { collection, mode: 'Mode 1', default: true } }
+      }
+    })
+    const resolver = (folder: string, collection: string) => ({
+      path: `${folder}/tokens.resolver.json`,
+      content: {
+        version: '2025-11-01',
+        sets: { Shared: { sources: [{ $ref: `../${collection}/Mode 1.tokens.json` }] } },
+        resolutionOrder: [{ $ref: '#/sets/Shared' }]
+      }
+    })
+    const double = {
+      $type: 'number',
+      $value: 20,
+      $extensions: {
+        'dev.openpencil': {
+          formula: '{base} * 2',
+          formulaTargets: [{ collection: 'Beta', name: 'base', resolverName: 'Shared' }]
+        }
+      }
+    }
+    const named = reimport([
+      set('Alpha', 4),
+      set('Beta', 10, { double }),
+      resolver('alpha', 'Alpha'),
+      resolver('beta', 'Beta')
+    ])
+    const { target, variable, mode } = named('double')
+    expect(target.variableCollections.get(variable.collectionId)?.name).toBe('Beta')
+    expect(target.resolveVariable(variable.id, mode)).toBe(20)
+  })
 
   test('a formula of long token names reads back when its IDs fit', () => {
     const graph = new SceneGraph()
