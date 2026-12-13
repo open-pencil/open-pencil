@@ -19,19 +19,19 @@ test('touch cancellation discards a rectangle in progress', async ({ browser, ba
     const end = { ...point, x: point.x + 80, y: point.y + 60 }
 
     const layers = layerDriver(() => page)
-    expect(await layers.rootLayerTypes()).toEqual([])
+    expect(await layers.types()).toEqual([])
     expect(await getUndoLabel(page)).toBeNull()
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-    expect(await layers.rootLayerTypes()).toEqual([])
+    expect(await layers.types()).toEqual([])
     expect(await getUndoLabel(page)).toBeNull()
 
     await page.keyboard.press('r')
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    expect(await layers.rootLayerTypes()).toEqual(['RECTANGLE'])
+    expect(await layers.types()).toEqual(['RECTANGLE'])
     expect(await getUndoLabel(page)).not.toBeNull()
   } finally {
     await context.close()

@@ -58,20 +58,21 @@ export function layerDriver(page: () => Page) {
   )
 
   return {
-    /** Probe: the kinds of layers at the root of the active page. */
-    rootLayerTypes() {
-      return page().evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        if (!store) throw new Error('OpenPencil store not initialized')
-        return store.graph.getChildren(store.state.currentPageId).map((node) => node.type)
-      })
-    },
     /** Probe: the names of the current page's top-level layers, in order. */
     names(): Promise<string[]> {
       return page().evaluate(() => {
         const store = window.openPencil?.getStore?.()
         if (!store) throw new Error('OpenPencil store not initialized')
         return store.graph.getChildren(store.state.currentPageId).map((node) => node.name)
+      })
+    },
+
+    /** Probe: the types of the current page's top-level layers, in order. */
+    types(): Promise<string[]> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.graph.getChildren(store.state.currentPageId).map((node) => node.type)
       })
     },
 
