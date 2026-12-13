@@ -148,7 +148,23 @@ pub enum Step {
     Resize {
         owner: OccurrenceId,
         record: RecordId,
+        /// Whether a `Step::Fit` follows for the owner, as a swapped instance.
+        swapped: bool,
     },
+    /// A swapped instance, once the owner that chose its replacement placed its layers,
+    /// takes the replacement's size on each axis it hugs (`fitSwappedLayer`).
+    Fit {
+        swapped: OccurrenceId,
+        record: RecordId,
+    },
+}
+
+/// A swapped instance waiting for the layers of the owner that chose its replacement.
+#[derive(Clone, Copy)]
+struct PendingFit {
+    owner_rank: u32,
+    swapped: OccurrenceId,
+    record: RecordId,
 }
 
 /// Values an occurrence takes from the component properties its record binds, each with the rank
@@ -236,6 +252,7 @@ pub struct Expansion<'a> {
     pub assignment_lists: Vec<Vec<Source>>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
+    fits: Vec<PendingFit>,
     /// Instances the document's loop repair left out of their definitions (`crate::loops`).
     left_out: &'a GuidSet,
     /// Every component chosen, while a repair discovers a definition's choices.
@@ -287,6 +304,7 @@ impl<'a> Expansion<'a> {
             assignment_lists: Vec::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
+            fits: Vec::new(),
             left_out,
             choices: discover.then(Vec::new),
         };
@@ -410,6 +428,8 @@ impl<'a> Expansion<'a> {
         let index = self.index;
         let r = &index.records[record];
         let ids = &index.ids;
+        // The swapped instances this record's subtree queues come after this mark.
+        let fits_from = self.fits.len();
 
         // The component and slot content the enclosing scope's properties bind.
         let mut component = r.component;
@@ -756,6 +776,20 @@ impl<'a> Expansion<'a> {
                 None => self.unresolved.properties += 1,
             }
         }
+        // The swapped instances below whose swapping owner is this record or one it expands; a
+        // component standing in as an instance's base leaves them to that instance.
+        if merge.is_none() {
+            let queued = self.fits.split_off(fits_from);
+            let (due, waiting): (Vec<PendingFit>, _) =
+                queued.into_iter().partition(|fit| fit.owner_rank >= rank);
+            self.fits.extend(waiting);
+            // Outer instances first: a fit resizes the layers below it, whose own fits start there.
+            self.steps
+                .extend(due.into_iter().rev().map(|fit| Step::Fit {
+                    swapped: fit.swapped,
+                    record: fit.record,
+                }));
+        }
         // Expansion is in component space; the record's own distances are already placed.
         if r.scale != 1.0 && r.scale.is_finite() && r.scale > 0.0 {
             self.steps.push(Step::Scale {
@@ -773,7 +807,11 @@ impl<'a> Expansion<'a> {
             );
         }
         if has_base {
-            self.steps.push(Step::Resize { owner: me, record });
+            self.steps.push(Step::Resize {
+                owner: me,
+                record,
+                swapped: swapped_root && merge.is_none(),
+            });
         }
         // The size the file keeps for an instance is its own content laid out.
         if r.ty == ids.instance {
@@ -808,6 +846,23 @@ impl<'a> Expansion<'a> {
             }
         }
 
+        // A component expanded as an instance's base is fitted, if at all, as that instance. One
+        // its own record or a property's default chose waits for its parent at least, whose
+        // layout it fills in, not for a sibling finishing at the same rank; a read's root fits
+        // now, since no owner above it is read.
+        if swapped_root && merge.is_none() {
+            match rank.checked_sub(1) {
+                Some(parent_rank) => self.fits.push(PendingFit {
+                    owner_rank: choice_rank.min(parent_rank),
+                    swapped: me,
+                    record,
+                }),
+                None => self.steps.push(Step::Fit {
+                    swapped: me,
+                    record,
+                }),
+            }
+        }
         if merge.is_none() {
             self.occurrences[me].end = self.occurrences.next_key();
         }

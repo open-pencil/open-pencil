@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { getNodeEditCapability, resolveEditorProfile } from '@open-pencil/core'
 import { isGeneratedFrame, layerMoves, layerResizes } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
+import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
@@ -13,6 +14,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
+import { instanceCommunityLibrary } from '@/app/libraries/main-component'
 import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
@@ -107,6 +109,16 @@ const freeStyle = useSceneComputed(() =>
 const filmstrip = computed(() => resolveEditorProfile(store.state).filmstrip)
 const selectionMoves = useSceneComputed(() => store.getSelectedNodes().every(layerMoves))
 const panels = useMessages('panels')
+const libraryMessages = useMessages('panels/libraries')
+// Library bindings are no reactive state, so a change to them, such as a file located for the
+// library, is counted here for what reads them.
+const librariesChanged = ref(0)
+useEditorEvent('document:libraries-changed', () => librariesChanged.value++)
+/** A community library's instance views its library, which has no file to go to. */
+const communityLibrary = computed(() => {
+  void librariesChanged.value
+  return node.value?.type === 'INSTANCE' ? instanceCommunityLibrary(store, node.value.id) : null
+})
 </script>
 
 <template>
@@ -200,6 +212,15 @@ const panels = useMessages('panels')
           <SelectionActionsControl />
           <template v-if="node.type === 'INSTANCE'">
             <IconButton
+              v-if="communityLibrary"
+              :label="libraryMessages.viewLibraryInCommunity"
+              data-test-id="instance-view-library"
+              @click="openLibraryBrowser({ libraryId: communityLibrary })"
+            >
+              <icon-lucide-library class="size-3.5" />
+            </IconButton>
+            <IconButton
+              v-else
               :label="goToMainComponent.label"
               data-test-id="instance-go-to-main"
               @click="goToMainComponent.run()"

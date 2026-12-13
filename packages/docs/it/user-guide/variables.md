@@ -32,7 +32,7 @@ A destra puoi anche impostare:
 - **Nome CSS**, usato dal foglio di stile. Se lo lasci vuoto, viene ricavato dal nome, come `--color-brand-primary`.
 - **Unità** per i numeri: `px`, `rem`, `%`, `ms`, `s`, `deg` o nessuna.
 - **Ambiti**, le impostazioni che propongono la variabile.
-- **Descrizione**, e **Nascondi dalla pubblicazione** per tenerla fuori dalle [librerie](./component-libraries).
+- **Descrizione**, e **Nascondi dalla pubblicazione** per tenerla fuori dalle [librerie](/user-guide/component-libraries).
 
 Per far seguire a una variabile un’altra variabile, fai clic sul pulsante della variabile accanto al suo valore e sceglila. **Scollega variabile** la riporta a un valore semplice.
 

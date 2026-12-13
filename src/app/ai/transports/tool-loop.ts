@@ -31,6 +31,7 @@ import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/r
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { PREVIEW_TOOLS } from '@/app/ai/preview/input'
 import { createRunPreview } from '@/app/ai/preview/run'
+import { conversationHeaders } from '@/app/ai/providers/opencode/session'
 import { providerTakesWebPImages } from '@/app/ai/providers/tool-images'
 import { skillCatalog } from '@/app/ai/skills/catalog'
 import { appSkillLibrary, type SkillLibrary } from '@/app/ai/skills/library'
@@ -188,6 +189,8 @@ export function createToolLoopTransport({
       preview.finish(toolCallId)
   }
   const cacheProviderOptions = promptCachingOptions(providerID, effectiveModelID)
+  // A reopened conversation keeps its ID, so a provider that caches by it keeps the cache.
+  const headers = conversationHeaders(providerID, diagnosticContext.sessionId)
   let recording: RunRecording | undefined
   // The last step's tokens: what the reply's final request held, which the next one starts from.
   let lastStep: { inputTokens: number; outputTokens: number } | null = null
@@ -228,6 +231,7 @@ export function createToolLoopTransport({
         tools: { ...offered, ...dropped },
         ...(isEmptyObject(dropped) ? {} : { activeTools: Object.keys(offered) }),
         maxOutputTokens,
+        ...(headers && { headers }),
         ...callSettings(providerID, cacheProviderOptions, thinkingLevel(), minReasoningEffort)
       }
     },

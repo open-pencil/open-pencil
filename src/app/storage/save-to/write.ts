@@ -1,5 +1,6 @@
 import type { EditorStore } from '@/app/editor/session'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage'
+import { noteKeptPublicationOnceUploaded } from '@/app/libraries/publish/bucket'
 import { rememberRecentStorageDocument } from '@/app/recent-files'
 
 /**
@@ -22,5 +23,10 @@ export async function writeDocumentTo(
     return null
   }
   rememberRecentStorageDocument(binding, name, store.state.documentKind)
+  // A library the document already publishes, as one published before it was saved anywhere,
+  // is noted in a bucket once it is uploaded there, so the bucket's documents find it.
+  noteKeptPublicationOnceUploaded(store).catch((error: unknown) => {
+    console.warn('[Libraries] Could not note the library in its new bucket', error)
+  })
   return binding
 }

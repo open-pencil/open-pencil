@@ -28,9 +28,7 @@ describe('instance-path interpretation', () => {
     expect(third?.properties.textData?.characters).toBe('Is it animated?')
     expect(second?.properties.fontSize).toBe(16)
     expect(third?.properties.fontSize).toBe(16)
-    // Expansion retains occurrence bounds. Figma's 92px final height is a
-    // subsequent Hug-layout result, not the structural swap operation.
-    expect(result.children[0].properties.size).toEqual({ x: 440, y: 56 })
+    expect(result.children[0].properties.size).toEqual({ x: 440, y: 92 })
     expect(result.children[0].properties.name).toBe('AccordionItem')
     expect(second).not.toBe(third)
     expect(descendants(result.children[0]).some((node) => node.sourceId === '7:254')).toBe(true)

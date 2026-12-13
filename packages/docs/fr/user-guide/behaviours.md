@@ -89,7 +89,7 @@ L’aperçu ne modifie jamais votre fichier. Les cadres animés avec [Motion](./
 
 Sélectionnez le composant et ouvrez l’onglet **Code** pour le voir comme un composant Vue fondé sur Reka UI, ou un composant React fondé sur Radix. Ses états deviennent du CSS pour le survol, l’appui, le focus et l’état désactivé, et sa transition est elle aussi écrite en CSS. Les composants Vue et React [exportés](/developers/cli/exporting) fonctionnent de la même façon, tout comme les stories Storybook pour Vue ou React ; les stories HTML montrent chaque variante mais ne réagissent pas aux clics.
 
-Les comportements sont enregistrés avec le composant dans les fichiers `.fig`, et le suivent quand vous le copiez ou le publiez dans une [bibliothèque](./component-libraries).
+Les comportements sont enregistrés avec le composant dans les fichiers `.fig`, et le suivent quand vous le copiez ou le publiez dans une [bibliothèque](/user-guide/component-libraries).
 
 ## Demander à un agent
 
