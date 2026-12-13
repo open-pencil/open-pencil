@@ -195,6 +195,8 @@ function renamedBehaviourPluginData(
 }
 
 function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange): void {
+  const savedModes = page.source.fig.rawNodeFields.variableModeBySetMap
+  if (savedModes) canvasNc.variableModeBySetMap = structuredClone(savedModes)
   if ('backgroundColor' in page.source.fig.rawNodeFields) {
     canvasNc.backgroundColor = structuredClone(page.source.fig.rawNodeFields.backgroundColor)
   }

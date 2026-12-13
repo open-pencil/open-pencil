@@ -129,6 +129,36 @@ test('clearing an absent collection leaves the original archive intact', async (
 })
 
 for (const path of ['patch', 'full'] as const) {
+  test(`${path}: editing a page mode keeps its external collection`, async () => {
+    const bytes = archiveOfRecords([
+      { guid: guid(0), type: 'DOCUMENT' },
+      {
+        guid: guid(1),
+        type: 'CANVAS',
+        parentIndex: { guid: guid(0), position: 'a' },
+        variableModeBySetMap: { entries: [...mode(14).entries, ...unresolved.entries] }
+      },
+      {
+        guid: guid(11),
+        type: 'VARIABLE_SET',
+        name: 'Theme',
+        variableSetModes: [
+          { id: guid(13), name: 'Light' },
+          { id: guid(14), name: 'Dark' }
+        ]
+      }
+    ])
+    const graph = await open(new Uint8Array(bytes))
+    const page = new FigmaAPI(graph).wrapNode('1:1')
+    expect(page.explicitVariableModes).toEqual({ '1:11': '1:14' })
+    page.setExplicitVariableModeForCollection('1:11', '1:13')
+    const saved = await save(graph, path)
+    expect(recordsOf(saved).get('1:1')?.variableModeBySetMap).toEqual({
+      entries: [...mode(13).entries, ...unresolved.entries]
+    })
+    expect((await open(saved)).getNode('1:1')?.variableModes).toEqual({ '1:11': '1:13' })
+  })
+
   for (const [action, color] of [
     ['clear', red],
     ['change', green],
