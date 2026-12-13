@@ -3,6 +3,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
+import { fitPlacedBooleans } from '../group-bounds'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
@@ -17,13 +18,19 @@ import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
 import { keepOwnContentSize } from './content-size'
-import { createInstanceSyncContext, groupCopyRemovals, removeLeftoverCopies } from './copies'
+import {
+  createInstanceSyncContext,
+  groupCopyRemovals,
+  hasDoubledCopies,
+  removeLeftoverCopies
+} from './copies'
 import { canCreateInstance } from './cycles'
 import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './fields'
 import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
+  deleteInstanceOverride,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   overriddenBindingField,
@@ -50,6 +57,7 @@ import {
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
 export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
+export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
 export { copySources, findCopy, resolveCopyPath } from './lookup'
 export {
@@ -120,8 +128,10 @@ function placeCopiedChildrenForSize(
     const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
     const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
     for (const [id, change] of changes) writeChanged(graph, id, change)
-    if (!resizesLayout) return
+    if (!resizesLayout) break
   }
+  // The booleans placed take their results' boxes, as a resize of the instance gives them.
+  fitPlacedBooleans(graph, originals)
 }
 
 /** Writes only what differs: the plan places every layer, most of them where they already are. */
@@ -359,6 +369,32 @@ export function syncInstance(graph: SceneGraph, instanceId: string): void {
   syncInstancesOf(graph, instance.componentId, [instance])
 }
 
+/**
+ * Syncs each instance under `rootId` that holds two copies of one component layer, which removes
+ * the later copies. Outer instances go first: their sync reaches the copies of the instances they
+ * hold, whose own link is to a layer of the component, not to a component.
+ * Returns how many instances it synced.
+ */
+export function repairDoubledCopies(graph: SceneGraph, rootId: string): number {
+  let repaired = 0
+  const visit = (id: string): void => {
+    const node = graph.nodes.get(id)
+    if (!node) return
+    if (
+      node.type === 'INSTANCE' &&
+      getMainComponent(graph, node.id)?.type === 'COMPONENT' &&
+      hasDoubledCopies(graph, node)
+    ) {
+      syncInstance(graph, node.id)
+      repaired++
+    }
+    // A list of its own: the sync above can remove copies from the instance.
+    for (const child of graph.getChildren(node.id)) visit(child.id)
+  }
+  visit(rootId)
+  return repaired
+}
+
 function syncInstancesOf(
   graph: SceneGraph,
   componentId: string,
@@ -396,6 +432,7 @@ function syncInstancesOf(
 export function detachInstance(graph: SceneGraph, instanceId: string): void {
   const node = graph.nodes.get(instanceId)
   if (node?.type !== 'INSTANCE') return
+  graph.willChangeNode(node)
   for (const nested of outermostNestedInstances(graph, node))
     adoptNestedOverrides(graph, node, nested)
   if (node.componentId) {
@@ -467,21 +504,6 @@ export function getInstances(graph: SceneGraph, componentId: string): SceneNode[
 }
 
 /**
- * True when a node field is protected from instance synchronization: recorded by the nearest
- * instance above it, or by an outer one, as a swap keeps a template's override on the copy.
- */
-export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: string): boolean {
-  return (
-    graph.closest(
-      nodeId,
-      (owner) =>
-        owner.type === 'INSTANCE' &&
-        hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
-    ) !== undefined
-  )
-}
-
-/**
  * The fields `changes` overrides on an instance layer. New strokes that change only what the
  * layer's line fields say override those fields, not the paints (`changesMoreThanStrokeLines`).
  */
@@ -489,6 +511,24 @@ export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNo
   const fields = Object.keys(changes)
   if (!changes.strokes || changesMoreThanStrokeLines(node, changes)) return fields
   return fields.filter((field) => field !== 'strokes')
+}
+
+/**
+ * Drops `field` from every instance that claims it for the layer, as a binding authored on the
+ * layer takes over from a literal value its instance kept.
+ */
+export function forgetInstanceOverride(graph: SceneGraph, nodeId: string, field: string): void {
+  graph.closest(nodeId, (owner) => {
+    if (
+      owner.type === 'INSTANCE' &&
+      hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
+    ) {
+      const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
+      deleteInstanceOverride(overrides, owner.id, nodeId, field)
+      graph.updateNode(owner.id, { instanceOverrides: overrides })
+    }
+    return false
+  })
 }
 
 export function recordInstanceOverride(

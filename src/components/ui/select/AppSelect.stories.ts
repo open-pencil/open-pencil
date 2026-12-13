@@ -1,14 +1,19 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { computed, ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import selectTheme from '@/theme/select/app'
+
+import preview from '#storybook/preview'
 
 import AppCombobox from './AppCombobox.vue'
 import AppSelect from './AppSelect.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Selection/Select',
+  parameters: {
+    docs: { description: { component: 'A choice among options, in each size and state.' } }
+  },
   render: () => ({
     components: { AppSelect, AppButton },
     setup() {
@@ -26,14 +31,11 @@ const meta = {
         <AppButton variant="outline" @click="russian = !russian">Switch language</AppButton>
       </div>`
   })
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const ReactiveLabels = meta.story()
 
-export const ReactiveLabels: Story = {}
-
-export const Grouped: Story = {
+export const Grouped = meta.story({
   render: () => ({
     components: { AppSelect },
     setup() {
@@ -61,10 +63,10 @@ export const Grouped: Story = {
         <AppSelect v-model="value" :groups="groups" label="Blend mode" />
       </div>`
   })
-}
+})
 
 /** An action under the options, such as opening where they are managed; `close` shuts the menu. */
-export const WithFooter: Story = {
+export const WithFooter = meta.story({
   render: () => ({
     components: { AppSelect },
     setup() {
@@ -96,10 +98,10 @@ export const WithFooter: Story = {
         </AppSelect>
       </div>`
   })
-}
+})
 
 /** Each row is one step of the control scale: the input, select, combobox, and button line up. */
-export const ControlSizes: Story = {
+export const ControlSizes = meta.story({
   render: () => ({
     components: { AppSelect, AppButton, AppCombobox, AppInput },
     setup() {
@@ -127,4 +129,29 @@ export const ControlSizes: Story = {
         </div>
       </div>`
   })
-}
+})
+
+type SelectArgs = { size: keyof typeof selectTheme.variants.size; disabled: boolean }
+
+/** A closed select in each size, as OpenPencil's own UI kit draws it (`parameters.openpencil`). */
+export const Variants = meta.type<{ args: SelectArgs }>().story({
+  args: { size: 'xs', disabled: false },
+  argTypes: { size: { control: 'select', options: Object.keys(selectTheme.variants.size) } },
+  parameters: {
+    openpencil: { variants: { size: 'Size' }, states: true, cell: { width: 176, height: 52 } }
+  },
+  render: (args: SelectArgs) => ({
+    components: { AppSelect },
+    setup: () => ({
+      args,
+      value: ref('center'),
+      options: [
+        { value: 'left', label: 'Left' },
+        { value: 'center', label: 'Center' },
+        { value: 'right', label: 'Right' }
+      ]
+    }),
+    template: `<AppSelect v-model="value" :options="options" :size="args.size"
+      :disabled="args.disabled" label="Alignment" class="w-40" />`
+  })
+})

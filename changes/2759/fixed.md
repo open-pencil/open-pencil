@@ -1,0 +1,1 @@
+- Saving a `.fig` document keeps a wrapping auto layout frame's lines spread across the frame instead of reopening them packed together (#2759).

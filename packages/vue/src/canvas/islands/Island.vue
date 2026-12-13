@@ -8,6 +8,7 @@ import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/ex
 
 import { useEditor } from '#vue/editor/context'
 
+import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { islandModel } from './model'
 import { renderNode } from './render'
@@ -70,9 +71,12 @@ watch(
 const projection = computed(() => {
   void editor.state.sceneVersion
   const graph = resolvePlayState(editor.graph, rootId, instanceStates(controls.value, state.value))
+  const transformedIslandRoot = new Set([rootId])
   // The island is laid where the layer is, so the layer is not placed in its parent again.
   const [root] = sceneNodeToDesignDocument(graph, rootId, {
     placeRoots: false,
+    ownStackingContexts: transformedIslandRoot,
+    plainShadowLayers: fieldInputLayers(graph, rootId, roles.value),
     vectorElement,
     canvasMetrics: { autoLineHeight }
   }).children

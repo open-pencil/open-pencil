@@ -18,5 +18,6 @@
   "comment": "コメント",
   "eyedropper": "スポイト",
   "eyedropperSample": "キャンバスから色を取得",
-  "scale": "拡大縮小"
+  "scale": "拡大縮小",
+  "zoom": "ズーム"
 }

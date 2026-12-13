@@ -2,10 +2,11 @@ import { isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { assertNodeEditable } from './capabilities'
 import { type DocumentChange } from './history/document-change'
@@ -142,9 +143,13 @@ export function createUndoActions(ctx: EditorContext) {
     for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
+    const fit = fitPlacedBooleans(ctx.graph, origChildren)
+    const fittedAround = [...(fit?.before ?? [])].filter(
+      ([id]) => id !== nodeId && !origChildren.has(id)
+    )
     recordFieldEdits(ctx, { label: 'Resize' }, [
       { id: nodeId, before: origRect },
-      ...[...origChildren].map(([id, before]) => ({ id, before }))
+      ...[...origChildren, ...fittedAround].map(([id, before]) => ({ id, before }))
     ])
   }
 
@@ -152,7 +157,7 @@ export function createUndoActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const restoredPrevious = { ...previous, ...textAutoResizeChanges(node, previous) }
+    const restoredPrevious = { ...previous, ...textAutoResizeChanges(ctx.graph, node, previous) }
     const current = pick(
       node,
       Object.keys(restoredPrevious) as (keyof SceneNode)[]

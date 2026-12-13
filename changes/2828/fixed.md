@@ -1,0 +1,2 @@
+- Cloud documents no longer gain a copy of each visited page every time they are reopened (#2821).
+- Looking through the pages of a Cloud document no longer marks it as changed or asks to save it on closing.

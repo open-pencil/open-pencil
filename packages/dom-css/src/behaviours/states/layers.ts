@@ -2,6 +2,7 @@ import {
   sceneNodeToDesignDocument,
   type SceneGraphToDesignOptions
 } from '#dom-css/export/projection'
+import { isShadowCarrier } from '#dom-css/shadow-carrier'
 import type { DesignElement, DesignNode, DesignText } from '#dom-css/types'
 import { omit } from 'es-toolkit/object'
 
@@ -61,16 +62,57 @@ export function layerKind(graph: SceneGraph, node: SceneNode | undefined): strin
   return icon ? `icon ${icon.name}` : undefined
 }
 
+interface LayerPlace {
+  segment: string
+  name?: string
+}
+
+function shadowCarrierName(variant: SceneNode, owner: DesignElement): string {
+  const layer = owner.sourceSceneNodeId === variant.id ? undefined : owner.sourceSceneNode
+  return layer ? `${layer.name} shadow` : 'shadow'
+}
+
+function placesAmongTheirKind(
+  variant: SceneNode,
+  owner: DesignElement
+): [DesignNode, LayerPlace][] {
+  let layers = 0
+  let shadows = 0
+  return owner.children.map((child) => {
+    if (isShadowCarrier(child)) {
+      return [
+        child,
+        {
+          segment: `#shadow${shadows++}`,
+          name: shadowCarrierName(variant, owner)
+        }
+      ]
+    }
+    return [child, { segment: `~${layers++}` }]
+  })
+}
+
+function variantLayers(
+  graph: SceneGraph,
+  variant: SceneNode,
+  element: DesignElement,
+  key: string
+): Array<VariantLayer | DesignText> {
+  return placesAmongTheirKind(variant, element).map(([child, place]) =>
+    variantLayer(graph, variant, child, key, place)
+  )
+}
+
 function variantLayer(
   graph: SceneGraph,
   variant: SceneNode,
   node: DesignNode,
   parentKey: string,
-  index: number
+  { segment, name }: LayerPlace
 ): VariantLayer | DesignText {
   if (node.type === 'text') return node
   const source = node.sourceSceneNodeId
-  const path = source ? layerPath(graph, variant.id, source) : `${parentKey}/~${index}`
+  const path = source ? layerPath(graph, variant.id, source) : `${parentKey}/${segment}`
   const text = textContent(node)
   const kind = layerKind(graph, node.sourceSceneNode)
   // A label that reads differently in a variant is a different layer, shown by its state, and
@@ -80,9 +122,9 @@ function variantLayer(
     type: 'element',
     key,
     kind,
-    name: node.sourceSceneNode?.name ?? node.tagName,
+    name: node.sourceSceneNode?.name ?? name ?? node.tagName,
     element: node,
-    children: node.children.map((child, i) => variantLayer(graph, variant, child, key, i))
+    children: variantLayers(graph, variant, node, key)
   }
 }
 
@@ -121,11 +163,20 @@ function visibilityBound(graph: SceneGraph, variant: SceneNode): Set<string> {
 export function projectVariant(
   graph: SceneGraph,
   variant: SceneNode,
-  { vectorElement }: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
+  {
+    vectorElement,
+    ownStackingContexts,
+    plainShadowLayers
+  }: Pick<
+    SceneGraphToDesignOptions,
+    'vectorElement' | 'ownStackingContexts' | 'plainShadowLayers'
+  > = {}
 ): VariantLayer | null {
   const document = sceneNodeToDesignDocument(graph, variant.id, {
     includeSourceIds: false,
     vectorElement,
+    ownStackingContexts,
+    plainShadowLayers,
     shown: new Set([...tabPanels(graph, variant), ...visibilityBound(graph, variant)])
   })
   const root = document.children.at(0)
@@ -142,7 +193,7 @@ export function projectVariant(
     kind: undefined,
     name: variant.name,
     element: root,
-    children: root.children.map((child, i) => variantLayer(graph, variant, child, '', i))
+    children: variantLayers(graph, variant, root, '')
   }
 }
 

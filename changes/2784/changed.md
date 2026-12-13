@@ -1,0 +1,1 @@
+- The AI finds stock photos with `search_stock_photos`, which shows the photos with their descriptions and credits and changes nothing, then fills layers with the ones it picks using `place_stock_photos`, each sized for its layer (#2784).

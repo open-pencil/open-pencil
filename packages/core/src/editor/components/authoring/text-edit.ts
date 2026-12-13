@@ -1,4 +1,4 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   applyComponentPropertyValue,
   componentPropertyDefinitions,
@@ -28,10 +28,10 @@ export function applyBoundTextEdit(ctx: EditorContext, nodeId: string, text: str
 }
 
 /** What showing `text` changes on each layer, resizing included. */
-function layerTextChanges(layers: SceneNode[], text: string) {
+function layerTextChanges(graph: SceneGraph, layers: SceneNode[], text: string) {
   return layers.map((layer) => ({
     id: layer.id,
-    changes: componentPropertyTextChanges(layer, text)
+    changes: componentPropertyTextChanges(graph, layer, text)
   }))
 }
 
@@ -51,7 +51,7 @@ function setDefault(ctx: EditorContext, node: SceneNode, propertyId: string, tex
   )
   recordEdit(ctx, { label: 'Edit text', selection: 'keep' }, () => {
     ctx.graph.updateNode(owner.id, { componentPropertyDefinitions: definitions })
-    for (const layer of layerTextChanges(others, text)) {
+    for (const layer of layerTextChanges(ctx.graph, others, text)) {
       ctx.graph.updateNode(layer.id, layer.changes)
       ctx.runLayoutForNode(layer.id)
     }
@@ -78,7 +78,7 @@ function setInstanceValue(ctx: EditorContext, node: SceneNode, propertyId: strin
   const others = findComponentPropertyTargets(ctx.graph, instance, propertyId).flatMap((target) =>
     target.node.id !== node.id && target.node.type === 'TEXT' ? [target.node] : []
   )
-  const changes = layerTextChanges(others, text)
+  const changes = layerTextChanges(ctx.graph, others, text)
   recordEdit(ctx, { label: 'Edit text', selection: 'keep' }, () => {
     applyComponentPropertyValue(ctx.graph, instance.id, definition, text)
     recordAssignmentOverride(ctx.graph, instance.id, propertyId)

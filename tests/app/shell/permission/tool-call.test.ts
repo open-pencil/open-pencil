@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { summarizeToolCall } from '@/app/shell/permission/tool-call'
+import { summarizeToolCall, toolCallFields } from '@/app/shell/permission/tool-call'
 
 describe('summarizeToolCall', () => {
   test('shows a command with the reason the agent gave', () => {
@@ -42,6 +42,27 @@ describe('summarizeToolCall', () => {
     expect(
       summarizeToolCall({ kind: 'switch_mode', rawInput: { plan: '1. Draw' } }).subject
     ).toEqual({ kind: 'plan', plan: '1. Draw' })
+  })
+
+  test('shows a plan once, not again as the text Claude Code sends with it', () => {
+    const plan = '# Plan\n\n1. Draw'
+    expect(
+      summarizeToolCall({
+        kind: 'switch_mode',
+        rawInput: { plan },
+        content: [{ type: 'content', content: { type: 'text', text: plan } }]
+      })
+    ).toEqual({ subject: { kind: 'plan', plan }, reason: null })
+  })
+
+  test('keeps an explanation that differs from the plan', () => {
+    expect(
+      summarizeToolCall({
+        kind: 'switch_mode',
+        rawInput: { plan: '1. Draw' },
+        content: [{ type: 'content', content: { type: 'text', text: 'Ready to build' } }]
+      }).reason
+    ).toBe('Ready to build')
   })
 
   test('shows a command ahead of a plan the call also carries', () => {
@@ -92,5 +113,22 @@ describe('summarizeToolCall', () => {
       kind: 'tool',
       fields: []
     })
+  })
+})
+
+describe('toolCallFields', () => {
+  test('lists every field of the input, its description too, as what the call sends', () => {
+    expect(toolCallFields({ title: 'Overflow', description: 'On mobile', labels: ['ui'] })).toEqual(
+      [
+        { name: 'title', value: 'Overflow' },
+        { name: 'description', value: 'On mobile' },
+        { name: 'labels', value: '["ui"]' }
+      ]
+    )
+  })
+
+  test('shows an input that is not an object as one field, and none for no input', () => {
+    expect(toolCallFields(['a', 'b'])).toEqual([{ name: 'input', value: '["a","b"]' }])
+    expect(toolCallFields(undefined)).toEqual([])
   })
 })

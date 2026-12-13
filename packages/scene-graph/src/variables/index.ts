@@ -1,11 +1,18 @@
 import { compact, partition, uniq } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor } from '../instances'
+import { findInstanceAncestor, forgetInstanceOverride, recordInstanceOverride } from '../instances'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
+import { layoutSizingFields, layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
 import { siblingOrderKeys } from '../order-keys'
+import {
+  independentStrokeWeightChanges,
+  isStrokeSideWeightField,
+  uniformStrokeWeightChanges
+} from '../strokes'
 import {
   TEXT_BINDABLE_FIELDS,
   type Effect,
@@ -22,6 +29,7 @@ import {
   variableBindingOwner,
   assignVariableBindingUnits
 } from './bindings'
+import { independentCornerChanges, isCornerRadiusField } from './corners'
 import {
   BOOLEAN_BINDING_FIELDS,
   effectBindableProperties,
@@ -34,6 +42,7 @@ import {
   VISIBILITY_VARIABLE_TYPES
 } from './fields'
 import { applyBoundPaintColor } from './paints'
+import { isSizeField, SIZE_AXIS, type SizeField } from './size'
 
 export * from './resolution'
 
@@ -61,6 +70,13 @@ export function deletedVariablesOf(graph: SceneGraph, collectionId: string): Var
   return [...graph.variables.values()].filter(
     (variable) => variable.collectionId === collectionId && variable.deleted
   )
+}
+
+export function everyVariableIdOf(graph: SceneGraph, collectionId: string): string[] {
+  return [
+    ...(graph.variableCollections.get(collectionId)?.variableIds ?? []),
+    ...deletedVariablesOf(graph, collectionId).map((variable) => variable.id)
+  ]
 }
 
 export function addVariable(graph: SceneGraph, variable: Variable): void {
@@ -104,6 +120,25 @@ export function removeVariable(graph: SceneGraph, id: string): void {
     })
     markBoundVariablesOverrideOnInstance(graph, node.id)
   }
+}
+
+export function deleteVariable(graph: SceneGraph, id: string): void {
+  const variable = graph.variables.get(id)
+  if (!variable || variable.deleted) {
+    return
+  }
+  addVariable(graph, { ...variable, deleted: true })
+}
+
+export function deleteCollection(graph: SceneGraph, id: string): void {
+  const collection = graph.variableCollections.get(id)
+  if (!collection || collection.deleted) {
+    return
+  }
+  for (const variableId of collection.variableIds) {
+    deleteVariable(graph, variableId)
+  }
+  addCollection(graph, { ...collection, deleted: true })
 }
 
 export function addCollection(graph: SceneGraph, collection: VariableCollection): void {
@@ -193,7 +228,7 @@ export function addMode(
   graph.willChangeCollection(collectionId)
   collection.modes.push({ modeId, name })
   const sourceModeId = sourceMode ?? collection.defaultModeId
-  for (const varId of collection.variableIds) {
+  for (const varId of everyVariableIdOf(graph, collectionId)) {
     const variable = graph.variables.get(varId)
     if (!variable) continue
     graph.willChangeVariable(varId)
@@ -225,7 +260,7 @@ export function removeMode(graph: SceneGraph, collectionId: string, modeId: stri
   if (collection.defaultModeId === modeId) {
     collection.defaultModeId = collection.modes[0].modeId
   }
-  for (const varId of collection.variableIds) {
+  for (const varId of everyVariableIdOf(graph, collectionId)) {
     const variable = graph.variables.get(varId)
     if (!variable) continue
     graph.willChangeVariable(varId)
@@ -399,6 +434,59 @@ export function bindVariable(
   })
   // A paint takes its variable's color, alpha as opacity, when it binds, as Figma's does.
   if (paint) applyBoundPaintColor(graph, node, field)
+}
+
+/**
+ * What Figma changes on a layer when a person or script binds one of its fields, kept after
+ * unbinding: a bound width or height becomes fixed, a bound corner draws the corners apart, a bound
+ * stroke side draws the sides apart, and a bound stroke weight gives every side that weight.
+ * A bound size also replaces a size the layer's instance kept. Bindings a document already holds
+ * keep their hug, fill and drawing.
+ */
+export function adjustLayerForNewBinding(graph: SceneGraph, nodeId: string, field: string): void {
+  const node = graph.nodes.get(nodeId)
+  if (!node) {
+    return
+  }
+  // The binding sets the size from now on, not a size the layer's instance kept.
+  if (isSizeField(field)) forgetInstanceOverride(graph, node.id, field)
+  const changes = layerChangesForBinding(graph, node, field)
+  if (!isEmptyObject(changes)) graph.updateNode(node.id, changes)
+  // A bound size claims its fixed sizing even when it was fixed already, so an instance keeps it
+  // if its component starts to hug or fill.
+  const sizing = isSizeField(field) ? layoutSizingFields(graph, node, SIZE_AXIS[field]) : []
+  recordInstanceOverride(graph, node.id, uniq([...Object.keys(changes), ...sizing]))
+}
+
+function layerChangesForBinding(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string
+): Partial<SceneNode> {
+  if (isSizeField(field)) {
+    return {
+      ...omit(layoutSizingUpdates(graph, node, SIZE_AXIS[field], 'FIXED'), ['textAutoResize']),
+      ...textSizingFixedBy(node, field)
+    }
+  }
+  if (isCornerRadiusField(field)) return independentCornerChanges(node)
+  if (isStrokeSideWeightField(field)) return independentStrokeWeightChanges(node)
+  if (field === 'strokeWeight') return uniformStrokeWeightChanges(node)
+  return {}
+}
+
+function textSizingFixedBy(
+  node: SceneNode,
+  field: SizeField
+): Pick<Partial<SceneNode>, 'textAutoResize'> {
+  if (node.type !== 'TEXT') {
+    return {}
+  }
+  const autoResize = textAutoResizeFor(
+    field === 'height' && node.textAutoResize === 'WIDTH_AND_HEIGHT',
+    field === 'width' && node.textAutoResize !== 'NONE'
+  )
+  return autoResize === node.textAutoResize ? {} : { textAutoResize: autoResize }
 }
 
 export function unbindVariable(graph: SceneGraph, nodeId: string, field: string): void {

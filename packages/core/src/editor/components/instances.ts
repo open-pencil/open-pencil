@@ -91,11 +91,9 @@ export function createComponentInstanceActions(ctx: EditorContext) {
   function detachInstance(selectedNode: SceneNode | undefined) {
     if (selectedNode?.type !== 'INSTANCE') return
 
-    recordEdit(ctx, { label: 'Detach instance', selection: 'keep' }, () => {
-      // Detaching rewrites the instance in place, so it is reported first to be recorded.
-      ctx.graph.willChangeNode(ctx.graph.getNode(selectedNode.id))
+    recordEdit(ctx, { label: 'Detach instance', selection: 'keep' }, () =>
       ctx.graph.detachInstance(selectedNode.id)
-    })
+    )
     ctx.setSelectedIds(new Set([selectedNode.id]))
     ctx.requestRender()
   }

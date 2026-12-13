@@ -1,4 +1,4 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 
 interface QuadrantImage {
@@ -7,16 +7,14 @@ interface QuadrantImage {
   type: 'image/png' | 'image/jpeg'
   /** An Exif orientation written into a JPEG right after its start marker. */
   orientation?: number
+  copies?: number
 }
 
-/**
- * Stores an image of four coloured quadrants, red, blue, teal and yellow in reading order, and
- * 128 placeholders beside it that switch on the large-document preview policy without a binary
- * fixture in Git. Returns the image's hash.
- */
+const COPIES_OVER_IMAGE_COUNT = 128
+
 async function storeQuadrantImage(
   graph: SceneGraph,
-  { width, height, type, orientation }: QuadrantImage
+  { width, height, type, orientation, copies = COPIES_OVER_IMAGE_COUNT }: QuadrantImage
 ): Promise<string> {
   const canvas = new OffscreenCanvas(width, height)
   const context = canvas.getContext('2d')
@@ -74,8 +72,19 @@ async function storeQuadrantImage(
   }
   const hash = computeImageHash(bytes)
   graph.images.set(hash, bytes)
-  for (let i = 0; i < 128; i++) graph.images.set(`unused-preview-fixture-${i}`, bytes)
+  for (let i = 0; i < copies; i++) graph.images.set(`unused-preview-fixture-${i}`, bytes)
   return hash
+}
+
+function fillWithImage(hash: string): Fill {
+  return {
+    type: 'IMAGE',
+    imageHash: hash,
+    imageScaleMode: 'FILL',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    visible: true,
+    opacity: 1
+  }
 }
 
 /** One layer per image scale mode, each filled and outlined with the same image. */
@@ -121,15 +130,29 @@ export async function createRotatedJpegPreviewScene(graph: SceneGraph, pageId: s
     y: 80,
     width: 256,
     height: 512,
-    fills: [
-      {
-        type: 'IMAGE',
-        imageHash: hash,
-        imageScaleMode: 'FILL',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        visible: true,
-        opacity: 1
-      }
-    ]
+    fills: [fillWithImage(hash)]
   })
+}
+
+/**
+ * Only five flat 4096 px squares, dropping images earlier scenes stored: 320 MB once decoded, yet
+ * far under the image count and encoded byte thresholds, so only the decoded size turns previews on.
+ */
+export async function createDecodedSizePreviewScene(graph: SceneGraph, pageId: string) {
+  graph.images.clear()
+  const hash = await storeQuadrantImage(graph, {
+    width: 4096,
+    height: 4096,
+    type: 'image/png',
+    copies: 4
+  })
+  graph.createNode('RECTANGLE', pageId, {
+    name: 'Decoded size preview',
+    x: 80,
+    y: 80,
+    width: 512,
+    height: 512,
+    fills: [fillWithImage(hash)]
+  })
+  return hash
 }

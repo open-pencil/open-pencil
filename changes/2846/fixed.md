@@ -1,0 +1,3 @@
+- Calendar days outside the shown month and the chat's typing indicator meet text contrast, and the Library badge stays readable on the active variable collection.
+- Screen readers no longer hear an empty heading on untitled settings sections, and loading placeholders on Cloud Home and Trash are announced as statuses.
+- Scrolling tables and the variable collection inspector can be reached and scrolled with the keyboard.

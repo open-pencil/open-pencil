@@ -32,7 +32,7 @@ Rechts kannst du außerdem einstellen:
 - **CSS-Name**, den das Stylesheet verwendet. Bleibt er leer, ergibt er sich aus dem Namen, etwa `--color-brand-primary`.
 - **Einheit** für Zahlen: `px`, `rem`, `%`, `ms`, `s`, `deg` oder keine.
 - **Geltungsbereiche**, also die Einstellungen, die die Variable anbieten.
-- **Beschreibung** und **Von Veröffentlichung ausblenden**, um sie aus [Bibliotheken](./component-libraries) herauszuhalten.
+- **Beschreibung** und **Von Veröffentlichung ausblenden**, um sie aus [Bibliotheken](/user-guide/component-libraries) herauszuhalten.
 
 Damit eine Variable einer anderen folgt, klicke auf den Variablen-Button neben ihrem Wert und wähle die andere aus. **Variable lösen** macht daraus wieder einen einfachen Wert.
 
@@ -129,6 +129,7 @@ Der Kopieren-Button über dem Stylesheet kopiert jede Sammlung als CSS oder als 
 Variablen und Stile wandern als [Design-Tokens](https://www.designtokens.org/) zwischen OpenPencil, Figma und Code.
 
 - **Export:** Wähle im Kopieren-Menü des Stylesheets **Als Design-Tokens exportieren**. Du bekommst ein ZIP mit einer Datei pro Modus, die Figma jeweils als Modus importiert, sowie den Text- und Effektstilen.
-- **Import:** Klicke oben im Fenster auf **Design-Tokens importieren** und wähle Token-Dateien oder ein ZIP. Dateien aus Figma und Tokens Studio funktionieren.
+- **Import:** Klicke oben im Fenster auf **Design-Tokens importieren** und wähle Token-Dateien oder ein ZIP. Dateien aus Figma und Tokens Studio funktionieren, ebenso eine [DESIGN.md](https://github.com/google-labs-code/design.md), deren Farben, Radien, Abstände, Schrift und Bewegung eine Sammlung nach ihrem Designsystem ergeben, die Schrift als Textstile.
+- **DESIGN.md:** Wähle im Kopieren-Menü des Stylesheets **Alle Tokens als DESIGN.md kopieren**, um den Standardmodus jeder Sammlung und die Textstile als Front Matter einer DESIGN.md zu kopieren, bereit für ein Repository oder einen Coding-Agenten.
 
 Vor dem Import zeigt das Fenster, wohin jede Sammlung und jeder Modus geht: in eine neue, in eine bestehende oder nirgendwohin. Variablen mit demselben Namen werden aktualisiert, die übrigen hinzugefügt, und nichts wird gelöscht. **Rückgängig** nimmt den ganzen Import zurück.

@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import { ACP_AGENTS, type ACPAgentID } from '@open-pencil/core/constants'
@@ -6,6 +5,8 @@ import { ACP_AGENTS, type ACPAgentID } from '@open-pencil/core/constants'
 import type { AgentAccount } from '@/app/ai/agents/setup/accounts'
 import type { DetectedAgent } from '@/app/ai/agents/setup/discovery'
 import type { AgentSetupState, PiSetupState } from '@/app/ai/agents/setup/view'
+
+import preview from '#storybook/preview'
 
 import AISetupConnection from './AISetupConnection.vue'
 
@@ -82,7 +83,7 @@ function piSetup(overrides: Partial<PiSetupState>): PiSetupState {
   }
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/AI Setup/Connection',
   args: {
     providerID: 'openrouter',
@@ -107,28 +108,25 @@ const meta = {
     template:
       '<div class="w-[30rem] max-w-full"><AISetupConnection v-bind="args" :state="state" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const OpenRouterSignIn: Story = {
+export const OpenRouterSignIn = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Sign in with OpenRouter' })).toBeVisible()
     await expect(canvas.getByLabelText('API Key')).toBeVisible()
   }
-}
-export const OpenRouterWaiting: Story = {
+})
+export const OpenRouterWaiting = meta.story({
   args: { signInStatus: 'waiting' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('status')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Sign in with OpenRouter' })).toBeNull()
   }
-}
-export const OpenRouterVerifying: Story = { args: { signInStatus: 'verifying' } }
-export const OpenRouterSignedIn: Story = {
+})
+export const OpenRouterVerifying = meta.story({ args: { signInStatus: 'verifying' } })
+export const OpenRouterSignedIn = meta.story({
   args: { account: { label: 'OpenPencil', freeTier: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -136,32 +134,34 @@ export const OpenRouterSignedIn: Story = {
     await expect(canvas.queryByLabelText('API Key')).toBeNull()
     await expect(canvas.queryByRole('button', { name: 'Test connection' })).toBeNull()
   }
-}
-export const OpenRouterSignedInWithoutCredits: Story = {
+})
+export const OpenRouterSignedInWithoutCredits = meta.story({
   args: { account: { label: 'OpenPencil', freeTier: true } }
-}
-export const OpenRouterPopupBlocked: Story = { args: { signInStatus: 'blocked' } }
-export const OpenRouterFailed: Story = { args: { signInStatus: 'failed' } }
-export const OpenRouterExpired: Story = { args: { signInStatus: 'expired' } }
-export const SavedAPIKey: Story = {
+})
+export const OpenRouterPopupBlocked = meta.story({ args: { signInStatus: 'blocked' } })
+export const OpenRouterFailed = meta.story({ args: { signInStatus: 'failed' } })
+export const OpenRouterExpired = meta.story({ args: { signInStatus: 'expired' } })
+export const SavedAPIKey = meta.story({
   args: { providerID: 'anthropic', hasSavedKey: true, recommended: false }
-}
-export const LocalServer: Story = { args: { providerID: 'openai-compatible', recommended: false } }
-export const CodingAgentInBrowser: Story = {
+})
+export const LocalServer = meta.story({
+  args: { providerID: 'openai-compatible', recommended: false }
+})
+export const CodingAgentInBrowser = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
     agentSetup: agentSetup({ supported: false })
   }
-}
-export const CodingAgentChecking: Story = {
+})
+export const CodingAgentChecking = meta.story({
   args: {
     providerID: 'acp:codex',
     recommended: false,
     agentSetup: agentSetup({ scanning: true, checked: false })
   }
-}
-export const CodingAgentInstalled: Story = {
+})
+export const CodingAgentInstalled = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
@@ -173,8 +173,8 @@ export const CodingAgentInstalled: Story = {
     await expect(canvas.queryByText(/npm i -g/)).toBeNull()
     await expect(canvas.getByRole('button', { name: 'Check again' })).toBeVisible()
   }
-}
-export const CodingAgentNeedsAdapter: Story = {
+})
+export const CodingAgentNeedsAdapter = meta.story({
   args: {
     providerID: 'acp:codex',
     recommended: false,
@@ -192,8 +192,8 @@ export const CodingAgentNeedsAdapter: Story = {
       'https://openpencil.dev/programmable/coding-agents#codex'
     )
   }
-}
-export const CodingAgentNeedsNpm: Story = {
+})
+export const CodingAgentNeedsNpm = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
@@ -205,8 +205,8 @@ export const CodingAgentNeedsNpm: Story = {
     await expect(canvas.queryByRole('button', { name: 'Install adapter' })).toBeNull()
     await expect(canvas.getByText(/npm i -g @open-pencil\/mcp@/)).toBeVisible()
   }
-}
-export const CodingAgentSignedIn: Story = {
+})
+export const CodingAgentSignedIn = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
@@ -225,8 +225,8 @@ export const CodingAgentSignedIn: Story = {
     await expect(canvas.getByText(/OpenPencil tools · connected/)).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Sign in' })).toBeNull()
   }
-}
-export const CodingAgentToolsUnreachable: Story = {
+})
+export const CodingAgentToolsUnreachable = meta.story({
   args: {
     providerID: 'acp:codex',
     recommended: false,
@@ -254,8 +254,8 @@ export const CodingAgentToolsUnreachable: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
     await expect(canvas.getByText(/already defines an MCP server/).tagName).toBe('PRE')
   }
-}
-export const CodingAgentToolsUnreachableOutdatedMCP: Story = {
+})
+export const CodingAgentToolsUnreachableOutdatedMCP = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
@@ -283,8 +283,8 @@ export const CodingAgentToolsUnreachableOutdatedMCP: Story = {
     await expect(canvas.queryByText(/major\.minor compatibility/)).toBeNull()
     await expect(canvas.queryByRole('button', { name: 'Details' })).toBeNull()
   }
-}
-export const CodingAgentSignedOut: Story = {
+})
+export const CodingAgentSignedOut = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
@@ -299,8 +299,8 @@ export const CodingAgentSignedOut: Story = {
     await expect(canvas.getByText(/not signed in/)).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Sign in' })).toBeVisible()
   }
-}
-export const CodingAgentSigningIn: Story = {
+})
+export const CodingAgentSigningIn = meta.story({
   args: {
     providerID: 'acp:claude-code',
     recommended: false,
@@ -321,8 +321,8 @@ export const CodingAgentSigningIn: Story = {
     await expect(canvas.getByRole('button', { name: 'Submit code' })).toBeDisabled()
     await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeVisible()
   }
-}
-export const CodingAgentOtherAdapter: Story = {
+})
+export const CodingAgentOtherAdapter = meta.story({
   args: {
     providerID: 'acp:codex',
     recommended: false,
@@ -340,8 +340,8 @@ export const CodingAgentOtherAdapter: Story = {
     await expect(canvas.getByText('npm i -g @agentclientprotocol/codex-acp')).toBeVisible()
     await expect(canvas.queryByText(/Account/)).toBeNull()
   }
-}
-export const PiNeedsCompanion: Story = {
+})
+export const PiNeedsCompanion = meta.story({
   args: {
     providerID: 'harness:pi',
     recommended: false,
@@ -353,8 +353,8 @@ export const PiNeedsCompanion: Story = {
     await expect(canvas.getByText(/openai-codex\/gpt-5\.6/)).toBeVisible()
     await expect(canvas.queryByLabelText('API Key')).toBeNull()
   }
-}
-export const PiReady: Story = {
+})
+export const PiReady = meta.story({
   args: {
     providerID: 'harness:pi',
     recommended: false,
@@ -365,15 +365,15 @@ export const PiReady: Story = {
     await expect(canvas.queryByRole('button', { name: 'Install companion' })).toBeNull()
     await expect(canvas.queryByText(/npm i -g/)).toBeNull()
   }
-}
-export const PiNeedsNpm: Story = {
+})
+export const PiNeedsNpm = meta.story({
   args: { providerID: 'harness:pi', recommended: false, piSetup: piSetup({ npm: false }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(/npm i -g @open-pencil\/harness@/)).toBeVisible()
   }
-}
-export const PiOutdatedMCPFromBun: Story = {
+})
+export const PiOutdatedMCPFromBun = meta.story({
   args: {
     providerID: 'harness:pi',
     recommended: false,
@@ -392,4 +392,4 @@ export const PiOutdatedMCPFromBun: Story = {
     await expect(canvas.getByRole('button', { name: 'Update MCP server' })).toBeVisible()
     await expect(canvas.getByText('bun add -g @open-pencil/mcp@0.15.1')).toBeVisible()
   }
-}
+})

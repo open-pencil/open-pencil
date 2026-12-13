@@ -1,0 +1,1 @@
+- Markdown with front matter opens as a spec whose front matter is one block, kept as written, instead of a divider and a heading (#2839).

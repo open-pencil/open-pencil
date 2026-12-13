@@ -63,6 +63,7 @@
   "selectPreviousSibling": "تحديد العنصر الشقيق السابق",
   "zoomToNextFrame": "تكبير/تصغير إلى الإطار التالي",
   "zoomToPreviousFrame": "تكبير/تصغير إلى الإطار السابق",
+  "layoutGuides": "أدلة التخطيط",
   "nextPage": "الصفحة التالية",
   "previousPage": "الصفحة السابقة",
   "paletteSearchPlaceholder": "اكتب أمرًا أو ابحث…",

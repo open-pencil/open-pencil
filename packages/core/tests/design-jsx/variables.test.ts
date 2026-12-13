@@ -97,6 +97,21 @@ describe('Design JSX variable definitions', () => {
     })
   })
 
+  test('a side bound in bind keeps filling, as a document holding that binding does', async () => {
+    const graph = new SceneGraph()
+    const [row] = await renderJSX(
+      graph,
+      `const s = defineVars("Space", { M: 8 })
+return <Frame name="Row" flex="row" w={200} h={50}>
+  <Frame name="Bar" w={20} h="fill" bind={{ height: s.M }} />
+</Frame>`
+    )
+    const bar = expectDefined(graph.getChildren(row.id)[0])
+
+    expect(bar.boundVariables.height).toBeDefined()
+    expect([bar.layoutAlignSelf, bar.height]).toEqual(['STRETCH', 50])
+  })
+
   test('reject values the variables cannot hold, and modes and names that do not exist', async () => {
     const graph = new SceneGraph()
     const invalid = defineVars('Broken', { Ink: 'not a color' })
@@ -434,4 +449,21 @@ test('a shadow bound to variables exports its bindings and renders them back', a
     'effects/0/color': tint.id,
     'effects/0/radius': blur.id
   })
+})
+
+test('a layer bound to a deleted variable exports its value, which renders in another file', async () => {
+  const graph = new SceneGraph()
+  const collection = graph.createCollection('Ink')
+  const brand = graph.createVariable('Brand', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+  const [frame] = await renderJSX(graph, '<Frame bg="#FF0000" />')
+  graph.bindVariable(frame.id, 'fills/0/color', brand.id)
+  graph.deleteVariable(brand.id)
+  for (const declarations of [true, false]) {
+    const code = selectionToJSXWithLayers([frame.id], graph, { declarations }).code
+    expect(code).not.toContain(brand.id)
+    expect(code).toContain('bg="#FF0000"')
+    const target = new SceneGraph()
+    const [copy] = await renderJSX(target, code)
+    expect(target.getNode(copy.id)?.fills[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
+  }
 })

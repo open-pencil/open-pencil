@@ -95,7 +95,7 @@ export function sameImages(
   prepared: readonly { name: string; checksum: string }[]
 ): boolean {
   const pairs = (images: readonly { name: string; checksum: string }[]) =>
-    images.map((image) => `${image.name}\n${image.checksum}`).sort((a, b) => a.localeCompare(b))
+    images.map((image) => `${image.name}\n${image.checksum}`).sort()
   return isEqual(pairs(stored), pairs(prepared))
 }
 

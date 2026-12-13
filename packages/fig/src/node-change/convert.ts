@@ -606,6 +606,18 @@ export function recordAspectRatio(nc: NodeChange): number | null {
   })
 }
 
+export function convertStackSizing(
+  nc: NodeChange
+): Pick<SceneNode, 'layoutMode' | 'primaryAxisSizing' | 'counterAxisSizing'> {
+  const layoutMode = mapStackMode(nc.stackMode)
+  const primaryAxisSizing =
+    nc.stackPrimarySizing === undefined &&
+    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
+      ? 'HUG'
+      : mapStackSizing(nc.stackPrimarySizing)
+  return { layoutMode, primaryAxisSizing, counterAxisSizing: mapStackSizing(nc.stackCounterSizing) }
+}
+
 function convertLayoutProps(
   nc: NodeChange
 ): Pick<
@@ -631,13 +643,7 @@ function convertLayoutProps(
   | 'layoutDirection'
 > &
   Partial<Pick<SceneNode, 'derivedLayout'>> {
-  const layoutMode = mapStackMode(nc.stackMode)
-  const primaryAxisSizing =
-    nc.stackPrimarySizing === undefined &&
-    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
-      ? 'HUG'
-      : mapStackSizing(nc.stackPrimarySizing)
-  const counterAxisSizing = mapStackSizing(nc.stackCounterSizing)
+  const { layoutMode, primaryAxisSizing, counterAxisSizing } = convertStackSizing(nc)
   const derivedLayout = visibleContainerDerivedLayout(
     nc,
     layoutMode,
@@ -660,9 +666,9 @@ function convertLayoutProps(
     layoutGrow: nc.stackChildPrimaryGrow ?? 0,
     layoutAlignSelf: mapAlignSelf(nc.stackChildAlignSelf),
     counterAxisAlignContent:
-      (nc.stackCounterAlignContent as string) === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
-    itemReverseZIndex: (nc.stackReverseZIndex ?? false) as boolean,
-    strokesIncludedInLayout: (nc.strokesIncludedInLayout ?? false) as boolean,
+      nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
+    itemReverseZIndex: nc.stackReverseZIndex ?? false,
+    strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})
@@ -1195,6 +1201,7 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackCounterAlign: nc.stackCounterAlign,
     stackJustify: nc.stackJustify,
     stackCounterAlignItems: nc.stackCounterAlignItems,
+    stackCounterAlignContent: nc.stackCounterAlignContent,
     stackPrimaryAlignItems: nc.stackPrimaryAlignItems,
     stackPrimarySizing: nc.stackPrimarySizing,
     stackCounterSizing: nc.stackCounterSizing,
@@ -1205,8 +1212,8 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackChildPrimaryGrow: nc.stackChildPrimaryGrow,
     stackChildAlignSelf: nc.stackChildAlignSelf,
     stackCounterSpacing: nc.stackCounterSpacing,
-    bordersTakeSpace: nc.bordersTakeSpace as boolean | undefined,
-    stackReverseZIndex: nc.stackReverseZIndex as boolean | undefined
+    bordersTakeSpace: nc.bordersTakeSpace,
+    stackReverseZIndex: nc.stackReverseZIndex
   }
 }
 

@@ -55,7 +55,7 @@ export function createEditorStoreModules(
   io: IORegistry,
   preparationController: EditorPreparationController
 ) {
-  const flash = createFlashActions(editor, state)
+  const flash = createFlashActions(editor)
   const documentIO = createDocumentIOActions(editor, state, preparationController)
   const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
   const mobileClipboard = createMobileClipboardActions(editor)
@@ -77,11 +77,19 @@ export function createEditorStoreModules(
     importDOMText: documentIO.importDOMText,
     fitCurrentPageToViewport: documentIO.fitCurrentPageToViewport,
     hasUnsavedChanges: documentIO.hasUnsavedChanges,
+    /** Unsaved edits to the visible graph, excluding the installation of imported layers. */
+    hasUnsavedDocumentEdits: documentIO.hasUnsavedDocumentEdits,
+    lastEditedAt: documentIO.lastEditedAt,
     renameDocument: documentIO.renameDocument,
     /** Calls back with each name the person gives the document. */
     onDocumentRenamed: documentIO.onDocumentRenamed,
     /** Calls back with the error of each automatic save that failed. */
     onAutosaveFailed: documentIO.onAutosaveFailed,
+    /**
+     * Turns autosave on or off; for a document that saves to a file, as the choice for every file
+     * document, open or opened later.
+     */
+    setAutosave: documentIO.setAutosave,
     /** Takes the document as it is now as its saved state, so closing it asks nothing. */
     markDocumentSaved: documentIO.markDocumentSaved,
     /** Counts the document changed by something outside its history, so it gets saved. */
@@ -107,6 +115,7 @@ export function createEditorStoreModules(
     saveFigFileCopy: documentIO.saveFigFileCopy,
     saveFigFileToStorage: documentIO.saveFigFileToStorage,
     startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
+    reloadFromDisk: documentIO.reloadFromDisk,
     designCheck,
     dispose: () => {
       designCheck.dispose()

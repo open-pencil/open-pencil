@@ -1,7 +1,7 @@
-import type { ComponentLibraryManifest, LibraryAssetChange } from './types'
+import type { ComponentLibraryManifest, LibraryAssetChange, LibraryVersionAssets } from './types'
 
 export function diffLibraryManifests(
-  previous: ComponentLibraryManifest,
+  previous: Pick<LibraryVersionAssets, 'libraryId' | 'assets'>,
   next: ComponentLibraryManifest
 ): LibraryAssetChange[] {
   if (previous.libraryId !== next.libraryId) {

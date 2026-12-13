@@ -3,6 +3,7 @@ import { mapValues } from 'es-toolkit'
 
 import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
+import { planMessageDefaults } from '#vue/i18n/messages/ai/plan'
 import { suggestionMessageDefaults } from '#vue/i18n/messages/ai/suggestions'
 import { automationMessageDefaults } from '#vue/i18n/messages/automation'
 import { cloudMessageDefaults } from '#vue/i18n/messages/cloud/editor'
@@ -33,6 +34,7 @@ import { pageMessageDefaults } from '#vue/i18n/messages/pages'
 import { panelMessageDefaults } from '#vue/i18n/messages/panels'
 import { behaviourPanelMessageDefaults } from '#vue/i18n/messages/panels/behaviours'
 import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries'
+import { libraryBrowserMessageDefaults } from '#vue/i18n/messages/panels/libraries/browser'
 import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
 import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
@@ -56,6 +58,7 @@ import { variableTypeMessageDefaults } from '#vue/i18n/messages/variables/types'
  */
 export const messageDefaults = {
   ai: aiMessageDefaults,
+  'ai/plan': planMessageDefaults,
   'ai/suggestions': suggestionMessageDefaults,
   automation: automationMessageDefaults,
   'cloud/editor': cloudMessageDefaults,
@@ -87,6 +90,7 @@ export const messageDefaults = {
   'panels/behaviours': behaviourPanelMessageDefaults,
   'panels/motion': motionPanelMessageDefaults,
   'panels/libraries': libraryPanelMessageDefaults,
+  'panels/libraries/browser': libraryBrowserMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,
   permission: permissionMessageDefaults,

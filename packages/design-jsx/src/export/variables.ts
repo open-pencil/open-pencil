@@ -20,6 +20,7 @@ import { helperCall, Reference, valueSyntax, type JSXValue } from './value'
 /** How an export writes the variables its layers bind and the modes they pin. */
 export interface VariableExport {
   variable(variableId: string): JSXValue
+  keepsBinding: (variableId: string) => boolean
   mode(collectionId: string, modeId: string): JSXValue
   /** The `defineVars` and `defineMode` statements the JSX refers to, if it declares any. */
   declarations(): string
@@ -59,6 +60,7 @@ export function variableReferences(graph: SceneGraph): VariableExport {
         ? helperCall('designVar', collection.name, variable.name)
         : variableId
     },
+    keepsBinding: (variableId) => graph.variables.get(variableId)?.deleted !== true,
     mode(collectionId, modeId) {
       const collection = graph.variableCollections.get(collectionId)
       const mode = collection?.modes.find((item) => item.modeId === modeId)
@@ -349,6 +351,7 @@ function definitionExport(graph: SceneGraph, rootIds: readonly string[]): Variab
   return {
     names: new Set([...defined.values()].flatMap((entry) => [entry.name, ...entry.modes.values()])),
     variable,
+    keepsBinding: references.keepsBinding,
     mode(collectionId, modeId) {
       const name = defined.get(collectionId)?.modes.get(modeId)
       return name ? new Reference(name) : references.mode(collectionId, modeId)

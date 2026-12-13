@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, waitFor, within } from 'storybook/test'
 
 import { svgDataURL } from '@open-pencil/scene-graph/images'
+
+import preview from '#storybook/preview'
 
 import PortalAccountSecurity from '../account/PortalAccountSecurity.vue'
 import PortalPlan from '../account/PortalPlan.vue'
@@ -406,22 +407,13 @@ const components = {
   PortalStatus
 }
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Cloud/Portal/Console',
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' }
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-const story = (
-  active: string,
-  heading: string,
-  description: string,
-  body: string,
-  extra = {}
-): Story => ({
+const story = (active: string, heading: string, description: string, body: string, extra = {}) => ({
   render: () => ({
     components,
     setup: () => ({
@@ -449,91 +441,110 @@ const story = (
   })
 })
 
-export const Profile = story(
-  'profile',
-  'Profile',
-  'How you appear to people on cloud.studio.example.',
-  `<PortalProfile :profile="{ id: 'user-ana', name: 'Ana Duarte', email: 'ana@studio.example', image: null, memberSince: 'Mar 3, 2026' }" />`
+export const Profile = meta.story(
+  story(
+    'profile',
+    'Profile',
+    'How you appear to people on cloud.studio.example.',
+    `<PortalProfile :profile="{ id: 'user-ana', name: 'Ana Duarte', email: 'ana@studio.example', image: null, memberSince: 'Mar 3, 2026' }" />`
+  )
 )
-export const PlanFree = story(
-  'plan',
-  'Plan',
-  'What your account includes, and what you pay for.',
-  `<PortalPlan :plan="freePlan" sells />`
+export const PlanFree = meta.story(
+  story(
+    'plan',
+    'Plan',
+    'What your account includes, and what you pay for.',
+    `<PortalPlan :plan="freePlan" sells />`
+  )
 )
-export const PlanPaid = story(
-  'plan',
-  'Plan',
-  'What your account includes, and what you pay for.',
-  `<PortalPlan :plan="paidPlan" sells />`
+export const PlanPaid = meta.story(
+  story(
+    'plan',
+    'Plan',
+    'What your account includes, and what you pay for.',
+    `<PortalPlan :plan="paidPlan" sells />`
+  )
 )
-export const Sessions = story(
-  'sessions',
-  'Sessions',
-  'Where your account is signed in, and when it was.',
-  `<PortalSessions manage :sessions="sessions" :sign-ins="signIns" />`
+export const Sessions = meta.story(
+  story(
+    'sessions',
+    'Sessions',
+    'Where your account is signed in, and when it was.',
+    `<PortalSessions manage :sessions="sessions" :sign-ins="signIns" />`
+  )
 )
-export const SignInAndSecurity = story(
-  'security',
-  'Sign-in and security',
-  'How you sign in to cloud.studio.example.',
-  `<PortalAccountSecurity
+export const SignInAndSecurity = meta.story(
+  story(
+    'security',
+    'Sign-in and security',
+    'How you sign in to cloud.studio.example.',
+    `<PortalAccountSecurity
     :methods="[{ id: 'm1', provider: 'google', linkedOn: 'in March', canUnlink: true }, { id: 'm2', provider: 'credential', linkedOn: 'in March', canUnlink: true }]"
     :linkable="['apple', 'github']"
     :authenticator="{ available: true, on: true }"
     :passkeys="[{ id: 'p1', name: 'MacBook Pro', addedOn: 'in July' }]"
   />`
+  )
 )
-export const AdministratorWithoutTwoStep = story(
-  'security',
-  'Sign-in and security',
-  'How you sign in to cloud.studio.example.',
-  `<PortalAccountSecurity
+export const AdministratorWithoutTwoStep = meta.story(
+  story(
+    'security',
+    'Sign-in and security',
+    'How you sign in to cloud.studio.example.',
+    `<PortalAccountSecurity
     two-step-required
     :methods="[{ id: 'm1', provider: 'google', linkedOn: 'in March', canUnlink: false }]"
     :linkable="[]"
     :authenticator="{ available: true, on: false }"
     :passkeys="[]"
   />`
+  )
 )
-export const Overview = story(
-  'status',
-  'Overview',
-  'cloud.studio.example',
-  `<PortalStatus :status="{ deployment: 'self-hosted', enrollmentMode: 'approval', emailTransport: 'smtp', pendingEnrollment: 3, pendingEmail: 0, failedEmail: 1, accounts: 24, workspaces: 11, documents: 186, storedBytes: 4831838208 }" />`
+export const Overview = meta.story(
+  story(
+    'status',
+    'Overview',
+    'cloud.studio.example',
+    `<PortalStatus :status="{ deployment: 'self-hosted', enrollmentMode: 'approval', emailTransport: 'smtp', pendingEnrollment: 3, pendingEmail: 0, failedEmail: 1, accounts: 24, workspaces: 11, documents: 186, storedBytes: 4831838208 }" />`
+  )
 )
-export const AccessRequests = story(
-  'requests',
-  'Access requests',
-  'People asking to join. Approving lets them sign in; each gets an email either way.',
-  `<PortalAccessRequests :load="loadRequests" />`
+export const AccessRequests = meta.story(
+  story(
+    'requests',
+    'Access requests',
+    'People asking to join. Approving lets them sign in; each gets an email either way.',
+    `<PortalAccessRequests :load="loadRequests" />`
+  )
 )
-export const NoAccessRequests = story(
-  'requests',
-  'Access requests',
-  'People asking to join. Approving lets them sign in; each gets an email either way.',
-  `<PortalAccessRequests :load="loadNoRequests" />`
+export const NoAccessRequests = meta.story(
+  story(
+    'requests',
+    'Access requests',
+    'People asking to join. Approving lets them sign in; each gets an email either way.',
+    `<PortalAccessRequests :load="loadNoRequests" />`
+  )
 )
-export const People = story(
-  'people',
-  'People',
-  '24 accounts on this server.',
-  `<PortalPeople :load="loadPeople" />`
+export const People = meta.story(
+  story('people', 'People', '24 accounts on this server.', `<PortalPeople :load="loadPeople" />`)
 )
-export const Person = story('people', 'People', '', `<PortalPerson :detail="person" />`)
-export const EmailDelivery = story(
-  'email',
-  'Email delivery',
-  'Invitations, sign-in links, and access decisions the server sends.',
-  `<PortalEmailDelivery :load="loadEmails" />`
+export const Person = meta.story(story('people', 'People', '', `<PortalPerson :detail="person" />`))
+export const EmailDelivery = meta.story(
+  story(
+    'email',
+    'Email delivery',
+    'Invitations, sign-in links, and access decisions the server sends.',
+    `<PortalEmailDelivery :load="loadEmails" />`
+  )
 )
-export const Activity = story(
-  'activity',
-  'Activity',
-  'What administrators did on this server.',
-  `<PortalActivity :load="loadActivity" />`
+export const Activity = meta.story(
+  story(
+    'activity',
+    'Activity',
+    'What administrators did on this server.',
+    `<PortalActivity :load="loadActivity" />`
+  )
 )
-export const Documents: Story = {
+export const Documents = meta.story({
   ...story(
     'documents',
     'Documents',
@@ -542,10 +553,11 @@ export const Documents: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // Each document says who beyond its workspace can open it, private ones included.
-    await expect(await canvas.findByText('In community')).toBeVisible()
-    await expect(canvas.getByText('Editable by link')).toBeVisible()
-    await expect(canvas.getByText('Private')).toBeVisible()
+    // Each document says who beyond its workspace can open it, private ones included; the column
+    // hides when the table is narrow, as it is in the 800-pixel test viewport.
+    await expect(await canvas.findByText('In community')).toBeInTheDocument()
+    await expect(canvas.getByText('Editable by link')).toBeInTheDocument()
+    await expect(canvas.getByText('Private')).toBeInTheDocument()
     const miniature = canvasElement.querySelector('[data-test-id="document-miniature"]')
     if (!(miniature instanceof HTMLElement)) throw new Error('No document shows a miniature')
     // The preview opens in a portal, outside the story's canvas.
@@ -555,4 +567,4 @@ export const Documents: Story = {
     miniature.focus()
     await waitFor(() => expect(preview()).toHaveAttribute('alt', 'Preview of Spring campaign'))
   }
-}
+})

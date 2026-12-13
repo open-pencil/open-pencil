@@ -81,6 +81,14 @@ describe('planOnboarding', () => {
     expect(plan.design).toMatchObject({ providerID: 'openai' })
   })
 
+  test('offers OpenCode Go only in the desktop app, which reaches it without CORS', () => {
+    expect(planOnboarding(answers({ access: ['opencode-go'] }), browser).design).toBeNull()
+    expect(planOnboarding(answers({ access: ['opencode-go'] }), sandboxed).design).toMatchObject({
+      providerID: 'opencode-go',
+      modelID: defaultModel('opencode-go')
+    })
+  })
+
   test('reuses a vision-capable design model for visual review', () => {
     const plan = planOnboarding(
       answers({ goals: ['design', 'vision'], access: ['anthropic'] }),

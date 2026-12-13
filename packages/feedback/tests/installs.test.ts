@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { countInstalls, type StepCount } from '#feedback/admin/installs'
+import { countInstalls, countInstallsByApp, type StepCount } from '#feedback/admin/installs'
 import { pingStepOf } from '#feedback/contract'
 import { parseDate } from '@internationalized/date'
 
@@ -46,6 +46,26 @@ describe('install steps', () => {
       { day: '2026-10-15', new: 0, returning: 10, replayed: 996 },
       // Its ten are used up; the third step holds at most the ten that entered the second.
       { day: '2026-10-16', new: 0, returning: 4, replayed: 1000 }
+    ])
+  })
+
+  test('entries into each step leave out replays, so they read as how many reached each day', () => {
+    const rows = desktop([
+      ['2026-10-14', '1', 1, 10],
+      // Six real installs reach their second day beside a thousand restored copies of one.
+      ['2026-10-15', '2', 1, 6 + 1000],
+      ['2026-10-16', '3-4', 1, 4]
+    ])
+
+    const entered = countInstallsByApp(rows, parseDate('2026-10-16')).desktop?.map((day) =>
+      day.entered.slice(0, 3)
+    )
+    // The second step can hold no more than the ten that started, and the third no more than
+    // entered the second.
+    expect(entered).toEqual([
+      [10, 0, 0],
+      [0, 10, 0],
+      [0, 0, 4]
     ])
   })
 

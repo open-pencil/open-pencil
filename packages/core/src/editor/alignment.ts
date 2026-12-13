@@ -5,6 +5,7 @@ import { getAbsolutePositionFull, getWorldMatrix } from '@open-pencil/scene-grap
 import { computeAbsoluteBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { createArrangeActions } from '#core/editor/alignment/arrange'
 import { createFlipRotateActions } from '#core/editor/alignment/flip-rotate'
@@ -97,7 +98,7 @@ function distributeMultipleNodes(
   const size = axis === 'horizontal' ? 'width' : 'height'
   const sorted = [...nodes].sort((a, b) => {
     const delta = (bounds.get(a.id)?.[coordinate] ?? 0) - (bounds.get(b.id)?.[coordinate] ?? 0)
-    return delta || a.id.localeCompare(b.id)
+    return delta || compareCodeUnits(a.id, b.id)
   })
   const first = sorted[0]
   const last = sorted.at(-1)
@@ -149,7 +150,7 @@ function axisSpans(ctx: EditorContext, nodes: SceneNode[], axis: Axis) {
         crossMax: bounds[crossStart] + bounds[crossSize]
       }
     })
-    .sort((a, b) => a.min - b.min || a.node.id.localeCompare(b.node.id))
+    .sort((a, b) => a.min - b.min || compareCodeUnits(a.node.id, b.node.id))
 }
 
 /**

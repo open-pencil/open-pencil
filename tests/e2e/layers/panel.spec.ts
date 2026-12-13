@@ -110,16 +110,21 @@ test('clicking a node inside a frame does not reparent it', async () => {
 })
 
 test('creating a shape updates layers', async () => {
-  const before = await getLayerNames()
   await editor.canvas.drawRect(600, 500, 50, 50)
-  const names = await getLayerNames()
-  expect(names).toContain('Rectangle 1')
-  expect(names.length).toBe(before.length + 1)
+  // Drawing inside a frame of the tour also expands that frame, so the new layer's own row is what
+  // appears, not one row more.
+  const id = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const [selected] = store.state.selectedIds
+    return selected
+  })
+  const row = editor.page.locator(`[data-node-id="${id}"]`)
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Rectangle')
 
   await editor.canvas.undo()
-  const after = await getLayerNames()
-  expect(after.length).toBe(before.length)
-  expect(after).not.toContain('Rectangle 1')
+  await expect(row).toHaveCount(0)
 })
 
 test('Shift+A wraps selection in auto-layout frame', async () => {

@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import LayerTreeStateMatrix from './examples/States.vue'
 import LayerTreeVirtualized from './examples/Virtualized.vue'
 
-const meta = {
+const meta = preview.type<{ args: { adjacent?: boolean } }>().meta({
   title: 'App/Editor/Layer Tree',
   component: LayerTreeStateMatrix,
   tags: ['autodocs'],
@@ -16,21 +17,18 @@ const meta = {
       }
     }
   }
-} satisfies Meta<{ adjacent?: boolean }>
+})
 
-export default meta
-type Story = StoryObj<{ adjacent?: boolean }>
-
-export const Virtualized: Story = {
+export const Virtualized = meta.story({
   render: () => ({
     components: { LayerTreeVirtualized },
     template: '<LayerTreeVirtualized />'
   })
-}
+})
 
-export const AdjacentRows: Story = { args: { adjacent: true } }
+export const AdjacentRows = meta.story({ args: { adjacent: true } })
 
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     // Each row's disclosure is named after its layer.
@@ -42,4 +40,4 @@ export const StateMatrix: Story = {
     await expect(row('Dragging')).toHaveAttribute('data-dragging')
     await expect(row('Child drop')).toHaveAttribute('data-drop-position', 'child')
   }
-}
+})

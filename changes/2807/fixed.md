@@ -1,0 +1,1 @@
+- Faint drop shadows and shape gradients on the editor canvas draw with fine grain like Figma instead of visible bands, where the canvas draws with WebGL; text gradients and exports draw as before (#2807).

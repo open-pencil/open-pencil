@@ -49,6 +49,10 @@ export class TilePageContent {
     return this.chunkIndex
   }
 
+  indexFor(pageId: string): RenderChunkIndex | null {
+    return this.page === pageId ? this.chunkIndex : null
+  }
+
   /** The content generation the index and the tiles reflect. */
   get generation(): number {
     return this.contentGeneration
