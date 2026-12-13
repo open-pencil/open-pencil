@@ -84,37 +84,50 @@ export function sharesInPixels(child: SceneNode): boolean {
   )
 }
 
+/** The own size each layer turned at an angle took as its layout node was built. */
+const obliqueSizes = new WeakMap<LayoutNode, Pick<SceneNode, 'width' | 'height'>>()
+
 /**
  * A layer turned at an angle with its relative sizes resolved on its own axes, so the box layout
- * stacks is the bounds of the size it takes; a locked ratio carries one share to the other side.
- * Any other layer is returned as it is.
+ * stacks is the bounds of the size it takes; a locked ratio carries one share, within its limits,
+ * to the other side. `item` keeps the size for placement (`obliqueSizeOf`), as the basis may
+ * change before layout writes back. Any other layer is returned as it is.
  */
-export function atObliqueShares(graph: SceneGraph, child: SceneNode): SceneNode {
+export function atObliqueShares(item: LayoutNode, graph: SceneGraph, child: SceneNode): SceneNode {
   if (turnOf(child) !== 'oblique' || (!child.relativeWidth && !child.relativeHeight)) return child
-  const share = (axis: 'HORIZONTAL' | 'VERTICAL', own: number) => {
-    const relative = axis === 'HORIZONTAL' ? child.relativeWidth : child.relativeHeight
-    if (!relative) return own
-    const basis = relativeBasisSize(graph, child, axis, relative.basis)
-    return basis === undefined ? own : resolveRelativeSize(relative, basis)
+  const bounded = (value: number, min: number | null, max: number | null) =>
+    clampLayoutLength(Math.max(min ?? 0, Math.min(max ?? MAX_LAYOUT_LENGTH, value)))
+  const share = (axis: 'HORIZONTAL' | 'VERTICAL') => {
+    const [relative, own, min, max] =
+      axis === 'HORIZONTAL'
+        ? [child.relativeWidth, child.width, child.minWidth, child.maxWidth]
+        : [child.relativeHeight, child.height, child.minHeight, child.maxHeight]
+    const basis = relative ? relativeBasisSize(graph, child, axis, relative.basis) : undefined
+    return bounded(
+      relative && basis !== undefined ? resolveRelativeSize(relative, basis) : own,
+      min,
+      max
+    )
   }
-  let width = share('HORIZONTAL', child.width)
-  let height = share('VERTICAL', child.height)
+  let width = share('HORIZONTAL')
+  let height = share('VERTICAL')
   const ratio = enforcedAspectRatio(child)
   const parent = child.parentId ? graph.getNode(child.parentId) : undefined
   if (ratio !== null && parent && Boolean(child.relativeWidth) !== Boolean(child.relativeHeight)) {
     const follower = child.relativeWidth ? 'VERTICAL' : 'HORIZONTAL'
     if (layoutSizingInParent(parent, child, follower) === 'FIXED') {
-      if (follower === 'VERTICAL') height = width / ratio
-      else width = height * ratio
+      if (follower === 'VERTICAL') height = bounded(width / ratio, child.minHeight, child.maxHeight)
+      else width = bounded(height * ratio, child.minWidth, child.maxWidth)
     }
   }
-  const bounded = (value: number, min: number | null, max: number | null) =>
-    clampLayoutLength(Math.max(min ?? 0, Math.min(max ?? MAX_LAYOUT_LENGTH, value)))
-  return {
-    ...child,
-    width: bounded(width, child.minWidth, child.maxWidth),
-    height: bounded(height, child.minHeight, child.maxHeight)
-  }
+  obliqueSizes.set(item, { width, height })
+  return { ...child, width, height }
+}
+
+/** A layer as its layout node was built: one turned at an angle at the size it took then. */
+export function obliqueSizeOf(item: LayoutNode, child: SceneNode): SceneNode {
+  const size = obliqueSizes.get(item)
+  return size ? { ...child, ...size } : child
 }
 
 /**

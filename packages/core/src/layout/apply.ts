@@ -23,7 +23,7 @@ import type { Box, LayoutNode } from '@open-pencil/taffy'
 import { ownAxisSizingField } from './axis-sizing'
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
 import { laidOutFlowBox } from './flow-edges'
-import { atObliqueShares, layoutPadding, ratioRoomShift, sharesInPixels } from './node'
+import { layoutPadding, obliqueSizeOf, ratioRoomShift, sharesInPixels } from './node'
 import { asTurnedInCell, placedInTurnedBox } from './turn/child'
 import { isTurned, keepsOwnAxes, ownAxisAlong } from './turn/kind'
 
@@ -351,7 +351,7 @@ function updateChildFromLayout(
   const preservesImportedFrameGeometry =
     savedFig && frame.source.format === 'fig' && (child.type === 'FRAME' || child.type === 'LINE')
   const preservesImportedPosition = preservesImportedFrameGeometry || (savedFig && isTurned(child))
-  const placed = placedInTurnedBox(atObliqueShares(graph, child), item.layout)
+  const placed = placedInTurnedBox(obliqueSizeOf(item, child), item.layout)
   writeLayoutGeometry(
     graph,
     child.id,

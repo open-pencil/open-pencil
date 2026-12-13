@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { getNodeWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { MAX_LAYOUT_LENGTH } from '@open-pencil/scene-graph/layout'
 import {
   computeConstrainedResizeChanges,
@@ -125,6 +126,79 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
     })
     lay()
     expect(graph.getNode(child.id)).toMatchObject({ width: 200, height: 100 })
+  })
+
+  test('a locked child turned at an angle carries its share within its maximum', () => {
+    const { graph, parent, lay } = page('HORIZONTAL')
+    const child = graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      rotation: 30,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' },
+      maxWidth: 100
+    })
+    lay()
+    expect(graph.getNode(child.id)).toMatchObject({ width: 100, height: 50 })
+  })
+
+  test('a child turned at an angle is placed at the size its row made room for', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const viewport = graph.createNode('FRAME', pageId, {
+      width: 400,
+      height: 300,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'FIXED'
+    })
+    const child = graph.createNode('RECTANGLE', viewport.id, {
+      width: 100,
+      height: 100,
+      rotation: 45,
+      relativeWidth: { percent: 25, basis: 'VIEWPORT' }
+    })
+    const next = graph.createNode('RECTANGLE', viewport.id, { width: 700, height: 10 })
+    computeAllLayouts(graph, pageId)
+    const laid = graph.getNode(child.id)
+    if (!laid) throw new Error('No child')
+    const bounds = getNodeWorldBounds({ ...laid, x: 0, y: 0 })
+    expect(graph.getNode(next.id)?.x).toBeCloseTo(bounds.width, 2)
+  })
+
+  test('a share in a grid cell sizes the cell as the size it takes', () => {
+    const grid = (shared: boolean) => {
+      const graph = new SceneGraph()
+      const pageId = graph.getPages()[0].id
+      const viewport = graph.createNode('FRAME', pageId, { width: 1200, height: 800 })
+      const frame = graph.createNode('FRAME', viewport.id, {
+        width: 1000,
+        height: 400,
+        layoutMode: 'GRID',
+        gridTemplateColumns: [
+          { sizing: 'AUTO', value: 0 },
+          { sizing: 'AUTO', value: 0 }
+        ],
+        gridTemplateRows: [{ sizing: 'AUTO', value: 0 }]
+      })
+      graph.createNode('RECTANGLE', frame.id, {
+        width: shared ? 100 : 300,
+        height: 100,
+        rotation: 45,
+        relativeWidth: shared ? { percent: 25, basis: 'VIEWPORT' } : null,
+        gridPosition: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 }
+      })
+      const next = graph.createNode('RECTANGLE', frame.id, {
+        width: 50,
+        height: 50,
+        gridPosition: { column: 2, row: 1, columnSpan: 1, rowSpan: 1 }
+      })
+      computeAllLayouts(graph, pageId)
+      const x = graph.getNode(next.id)?.x
+      if (x === undefined) throw new Error('No next cell')
+      return x
+    }
+    expect(grid(true)).toBeCloseTo(grid(false), 2)
   })
 
   test('a child turned a quarter follows a parent layout resizes in the same pass', () => {

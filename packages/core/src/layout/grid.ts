@@ -7,6 +7,7 @@ import { holdFillMinimum } from './axis-sizing'
 import {
   applyMinMaxConstraints,
   applyRelativeSize,
+  atObliqueShares,
   configureAbsoluteChild,
   createLayoutNode,
   mapGridTrack,
@@ -51,7 +52,7 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
     }
     // Each axis fills its cell on its own, as in Figma: grow for width, stretch for height.
     const parent = child.parentId ? graph.getNode(child.parentId) : undefined
-    const cell = asTurnedInCell(child)
+    const cell = asTurnedInCell(atObliqueShares(item, graph, child))
     if (layoutSizingInParent(parent, cell, 'HORIZONTAL') === 'FILL') {
       item.style.justifySelf = 'stretch'
     } else {
