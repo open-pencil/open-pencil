@@ -31,7 +31,13 @@ export function occurrenceText(context: SceneNodeToKiwiContext, child: SceneNode
         )
   if (!ownsGlyphs) return undefined
   const record: KiwiNodeChange = {}
-  context.serializeTextProps(child, record, context.graph, context.fontDigestMap, context.blobs)
+  context.serializeTextProps(
+    { ...child },
+    record,
+    context.graph,
+    context.fontDigestMap,
+    context.blobs
+  )
   return record.derivedTextData ? { derivedTextData: record.derivedTextData } : undefined
 }
 

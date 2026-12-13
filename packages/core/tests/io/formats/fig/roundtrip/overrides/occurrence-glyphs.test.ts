@@ -79,6 +79,18 @@ function authored() {
   return { graph, edited, neighbor, inherited, source }
 }
 
+test('saving instance glyphs does not write text direction into the live layer', async () => {
+  const { graph, edited } = authored()
+  const child = label(graph, edited.id)
+  const glyphs = child.derivedTextGlyphs
+  graph.updateNode(child.id, { textDirection: 'RTL' })
+  graph.updateNode(child.id, { derivedTextGlyphs: glyphs })
+  expect(shape(child)).toHaveLength(2)
+  const before = structuredClone(child.pluginData)
+  await exportFigFile(graph)
+  expect(child.pluginData).toEqual(before)
+})
+
 for (const replacement of ['!', '']) {
   test(`instance text keeps its own glyphs until its property changes to ${JSON.stringify(replacement)}`, async () => {
     const { graph, edited, neighbor, inherited, source } = authored()
