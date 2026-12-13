@@ -241,6 +241,8 @@ describe('design token export', () => {
     const themes = graph.createCollection('Theme')
     graph.renameMode(themes.id, themes.defaultModeId, 'Light')
     graph.createMode(themes.id, 'light')
+    graph.createMode(themes.id, '\u1e9e')
+    graph.createMode(themes.id, '\u00df')
     graph.createVariable('Gap', 'FLOAT', themes.id, 4)
     const lower = graph.createCollection('theme')
     graph.createVariable('Gap', 'FLOAT', lower.id, 4)
@@ -254,6 +256,8 @@ describe('design token export', () => {
     expect(exportDesignTokens(graph).files.map((entry) => entry.path)).toEqual([
       'Theme/Light.tokens.json',
       'Theme/light 2.tokens.json',
+      'Theme/\u1e9e.tokens.json',
+      'Theme/\u00df 2.tokens.json',
       'theme 2/Mode 1.tokens.json',
       'CON-/Mode 1.tokens.json',
       'Draft-/Mode 1.tokens.json',

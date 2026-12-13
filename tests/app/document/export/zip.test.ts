@@ -80,15 +80,26 @@ test('names entries Windows refuses or would merge so each extracts as its own f
   ])
 })
 
-test('keeps long names and their duplicates within what every file system holds', () => {
-  const long = `${'界'.repeat(100)}.png`
-  const names = [long, long, 'q' + '\u0301'.repeat(255), '\u03a3.svg', '\u03c2.svg']
+test('keeps the scale of names already shortened, and joins names that differ only in case folding', () => {
+  const base = 'A'.repeat(80)
+  const names = [
+    `${base}@1x.png`,
+    `${base}@2x.png`,
+    '\u03a3.svg',
+    '\u03c2.svg',
+    '\u1e9e.svg',
+    'ss.svg'
+  ]
   const entries = Object.keys(
     unzipSync(bundleExportFiles(names.map((fileName) => ({ fileName, bytes: Uint8Array.of(0) }))))
   )
-  const encoder = new TextEncoder()
 
-  expect(entries.slice(2)).toEqual(['export', '\u03a3.svg', '\u03c2 (2).svg'])
-  expect(entries[1]).toBe(entries[0].replace(/\.png$/, ' (2).png'))
-  for (const entry of entries) expect(encoder.encode(entry).byteLength).toBeLessThanOrEqual(255)
+  expect(entries).toEqual([
+    `${base}@1x.png`,
+    `${base}@2x.png`,
+    '\u03a3.svg',
+    '\u03c2 (2).svg',
+    '\u1e9e.svg',
+    'ss (2).svg'
+  ])
 })

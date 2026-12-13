@@ -5,14 +5,16 @@ import { fileNameKey, safeFileName } from '@/app/document/io/file-name'
 
 /**
  * Names zip entries as `bundleExportFiles` does: each a safe single segment, with ` (2)`, ` (3)`,
- * and on added to names already taken, such as two layers both producing "Frame@1x.png".
+ * and on added to names already taken, such as two layers both producing "Frame@1x.png". Names
+ * are not shortened here: they are built from layer and document names `safeFileName` already
+ * shortened, and shortening again would cut what was added, such as the `@2x` of a scale.
  */
 export function createZipEntryNamer(): (fileName: string) => string {
   // Names are taken whatever their case, so the archive extracts on case-insensitive systems.
   const used = new Set<string>()
   const isUsed = (name: string) => used.has(fileNameKey(name))
   return (fileName) => {
-    let name = safeFileName(fileName, 'export')
+    let name = safeFileName(fileName, 'export', Number.POSITIVE_INFINITY)
     if (isUsed(name)) {
       const { name: stem, ext } = parse(name)
       let i = 2

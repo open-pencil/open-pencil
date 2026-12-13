@@ -33,4 +33,12 @@ describe('document file names', () => {
     expect(documentFileName('Retro.', 'slides')).toBe('Retro.deck')
     expect(documentFileName('...', 'design')).toBe('Untitled.fig')
   })
+
+  test('shorten a long name to what every file system holds, and never hide it', () => {
+    const long = documentFileName('\u754c'.repeat(100), 'design')
+    expect(new TextEncoder().encode(long).byteLength).toBeLessThanOrEqual(255)
+    expect(long).toEndWith('.fig')
+    expect(documentFileName(`Report.${'a'.repeat(80)}`, 'design')).not.toStartWith('.')
+    expect(documentFileName(`q${'\u0301'.repeat(255)}`, 'design')).toBe('Untitled.fig')
+  })
 })
