@@ -1,5 +1,3 @@
-import { remove } from 'es-toolkit/array'
-
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -29,18 +27,16 @@ import {
 import { loopReferences } from './loops/references'
 import { applyDerivedBounds, applyPropertyClaims, createClaimContext } from './occurrence/claims'
 import { createOccurrence, type Subtree } from './occurrence/create'
+import { createFitQueue } from './occurrence/fit'
 import { createModeScopes, type ModeScope, type SavedSizeUse } from './occurrence/modes'
-import { isRootGuid, occurrences, pathError, SegmentError } from './occurrence/path'
+import { isRootGuid, pathError, SegmentError } from './occurrence/path'
 import { resolveRoot, type RootResolution } from './occurrence/root'
 import {
   expandedComponentOf,
-  fitSwappedLayer,
-  followWaitingFits,
   laidOutAround,
   placedRootRecord,
   rootClaimsWhereExpanded,
-  swappedFit,
-  type SwappedFit
+  swappedFit
 } from './occurrence/swapped'
 import type { InstanceOccurrence, InterpretInstanceOptions } from './occurrence/types'
 import { applyPlacedConstraints } from './resize'
@@ -54,7 +50,7 @@ import {
   terminalComponent,
   type InterpreterIndex
 } from './source-index'
-import { assignedSlotContent } from './types'
+import { assignedSlotContent, uniformScaleOf } from './types'
 
 /**
  * Figma's instance model reduces to three things: an instance expands its component's
@@ -116,17 +112,6 @@ export function createDocumentComponentLoops(
   return createComponentLoops({ ...sources, discover: discoverChoices })
 }
 
-/** The occurrence below `root` that holds `child`. */
-function parentWithin(
-  root: InstanceOccurrence,
-  child: InstanceOccurrence
-): InstanceOccurrence | undefined {
-  for (const node of occurrences(root)) {
-    if (node.children.includes(child)) return node
-  }
-  return undefined
-}
-
 /** A value computed the first time it is asked for. */
 function lazily<T>(compute: () => T): () => T {
   let value: { readonly current: T } | undefined
@@ -169,6 +154,12 @@ function discoverChoices(
 }
 
 /** The record whose layer or default chose a component, and its rank in the read. */
+/** Where the swapped layers an occurrence's subtree queued begin, and whether it fits them. */
+interface FitsBelow {
+  fitsFrom: number
+  fits: boolean
+}
+
 interface Choice {
   ownerId: string
   rank: number
@@ -194,14 +185,7 @@ function interpretRoot(
   const modeScopes = createModeScopes(index)
   const claimContext = createClaimContext(index, options, handling.dropped)
   /** Swapped layers waiting for the claims of the owner that chose their replacement. */
-  const pendingFits: SwappedFit[] = []
-
-  /** Fit the swapped layers whose swapping owner is `owner` or one it expands. */
-  const fitSwappedLayers = (owner: InstanceOccurrence, rank: number): void => {
-    for (const fit of remove(pendingFits, ({ ownerRank }) => ownerRank >= rank)) {
-      fitSwappedLayer(fit, parentWithin(owner, fit.occurrence))
-    }
-  }
+  const fits = createFitQueue()
 
   /** Leave a swapped layer's size to the owner that chose its replacement. */
   const awaitSwappingOwner = (swapped: {
@@ -220,7 +204,7 @@ function interpretRoot(
     // whose layout it fills in, not for a sibling finishing at the same rank.
     const ownerRank = Math.min(choice?.rank ?? rank, rank - 1)
     const fit = swappedFit(sources, raw, source, occurrence, expanded, ownerRank)
-    if (fit) pendingFits.push(fit)
+    if (fit) fits.wait(fit)
   }
 
   /** A layer written against a component that an outer decision replaced is stale, not wrong. */
@@ -371,6 +355,7 @@ function interpretRoot(
     // is checked as it is entered: an instance read on its own can reach a loop through the slot
     // content it assigns, whose layers are listed before any choice inside them is made.
     if (chosenAt === undefined) handling.loops?.ensure(id, reportLeftOut)
+    const fitsFrom = fits.mark()
     const record = bindRecord(raw, bindings)
     const { source } = record
     const entered = raw.type === 'SYMBOL' || chosenAt !== undefined
@@ -421,7 +406,10 @@ function interpretRoot(
       const claims = [...ownModeClaims(placed), ...overrideClaims]
       const pinsSize = laidOutAround(raw, expanded)
       finishOccurrence(occurrence, subtree.base, placed, claims, rank, !subtree.dangling, modes, {
-        pinsSize
+        pinsSize,
+        fitsFrom,
+        // A component standing in as an instance's base leaves its layers to that instance.
+        fits: chosenAt === undefined
       })
       awaitSwappingOwner({ raw, source: placed, occurrence, expanded, choice, rank, chosenAt })
       for (const diagnostic of owner.unresolved)
@@ -533,16 +521,12 @@ function interpretRoot(
     rank: number,
     derived: boolean,
     modes: ModeScope,
-    savedSize: SavedSizeUse
+    { fitsFrom, fits: fitsLayers, ...savedSize }: SavedSizeUse & FitsBelow
   ): void => {
     applyPropertyClaims(claimContext, occurrence, rank, claims)
-    fitSwappedLayers(occurrence, rank)
-    followWaitingFits(pendingFits, () => applyInstanceLayoutScale(occurrence, source), {
-      scales: true
-    })
-    followWaitingFits(pendingFits, () => applyPlacedConstraints(occurrence, base, source), {
-      scales: false
-    })
+    if (fitsLayers) fits.fit(occurrence, rank, fitsFrom)
+    fits.scale(fitsFrom, uniformScaleOf(source), () => applyInstanceLayoutScale(occurrence, source))
+    fits.resize(fitsFrom, () => applyPlacedConstraints(occurrence, base, source))
     modeScopes.applySavedSize(occurrence, source, modes, savedSize)
     if (derived) {
       applyDerivedBounds(claimContext, occurrence, source)

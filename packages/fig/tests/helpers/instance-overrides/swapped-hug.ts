@@ -37,6 +37,10 @@ export interface SwappedHugScene {
   sibling: boolean
   /** The uniform scale the outer instance is placed at. */
   outerScale: number | undefined
+  /** Whether the wrapping instance also swaps the bar inside Meter for Pill, which hugs. */
+  swapsBar: boolean
+  /** Whether the outer instance swaps Label for Meter where the wrapping one swaps the bar. */
+  outerSwapsLayer: boolean
 }
 
 const DEFAULT_SCENE: SwappedHugScene = {
@@ -53,7 +57,9 @@ const DEFAULT_SCENE: SwappedHugScene = {
   wrapperOverrides: undefined,
   swapBy: 'override',
   sibling: false,
-  outerScale: undefined
+  outerScale: undefined,
+  swapsBar: false,
+  outerSwapsLayer: false
 }
 
 export const along = (direction: Direction, length: number) =>
@@ -93,8 +99,13 @@ const onSwappedLayer = (fields: Partial<NodeChange>): Partial<NodeChange> => ({
   ...fields
 })
 
-const scaledBar = (length: number) =>
-  Math.round(((BAR_LENGTH * length) / HUGGED_LENGTH) * 100) / 100
+const rounded = (length: number) => Math.round(length * 100) / 100
+
+const scaledBar = (length: number) => rounded((BAR_LENGTH * length) / HUGGED_LENGTH)
+
+/** A length and a scale whose product a ratio of the two does not give back exactly. */
+const UNEVEN_LENGTH = 100.3
+const UNEVEN_SCALE = 1.1
 
 export const SCALED_BAR_OF_ROW_LENGTH = scaledBar(ROW_LENGTH)
 
@@ -308,6 +319,17 @@ export function chosenAndScaledScenes(): [string, Partial<SwappedHugScene>, numb
       SCALED_BAR_OF_ROW_LENGTH
     ],
     [
+      "chosen by its property's default, stretched in a placed row turned the other way",
+      {
+        ...filledInRowScene('HORIZONTAL', 'stretch'),
+        swapBy: 'default',
+        row: { stackMode: 'HORIZONTAL' },
+        outer: { stackMode: 'VERTICAL' }
+      },
+      ROW_LENGTH,
+      SCALED_BAR_OF_ROW_LENGTH
+    ],
+    [
       'fixed, inside an instance scaled between it and the swapping one',
       scaled({ placed: FIXED, outerSavesLength: SAVED_LENGTH * 2 }),
       SAVED_LENGTH * 2,
@@ -318,6 +340,34 @@ export function chosenAndScaledScenes(): [string, Partial<SwappedHugScene>, numb
       scaled({ outerSavesLength: HUGGED_LENGTH * 2 }),
       HUGGED_LENGTH * 2,
       BAR_LENGTH * 2
+    ],
+    [
+      'hugging from an uneven length, inside an instance scaled unevenly between it and the swapping one',
+      scaled({
+        outerScale: UNEVEN_SCALE,
+        placed: { size: along('HORIZONTAL', UNEVEN_LENGTH) },
+        outerSavesLength: rounded(HUGGED_LENGTH * UNEVEN_SCALE)
+      }),
+      rounded(HUGGED_LENGTH * UNEVEN_SCALE),
+      rounded(BAR_LENGTH * UNEVEN_SCALE)
+    ]
+  ]
+}
+
+/** Pill's length, and that of the rectangle it holds. */
+export const PILL_LENGTH = 120
+export const PILL_CONTENT_LENGTH = 100
+
+/**
+ * Meter's bar swapped for Pill by the wrapping instance, as Label is for Meter by that instance or
+ * by the outer one.
+ */
+export function swappedBarScenes(): [string, Partial<SwappedHugScene>][] {
+  return [
+    ['the instance swapping the layer', { wrapperOverrides: [], swapsBar: true }],
+    [
+      'an instance outside the one swapping the layer',
+      { wrapperOverrides: [], swapsBar: true, outerSwapsLayer: true }
     ]
   ]
 }
@@ -355,7 +405,9 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
     wrapperOverrides,
     swapBy,
     sibling,
-    outerScale
+    outerScale,
+    swapsBar,
+    outerSwapsLayer
   } = { ...DEFAULT_SCENE, ...scene }
   const alongRow = (length: number) => along(direction, length)
   const savedHere = (path: number[], length: number) => ({
@@ -385,6 +437,32 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
     ...propertyBinding(SWAP_PROPERTY, 'OVERRIDDEN_SYMBOL_ID'),
     componentPropRefs: [{ defID: SWAP_PROPERTY, componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID' }]
   }
+  const barSwap = {
+    guidPath: { guids: [...swapPath, 21].map((localID) => guid(localID)) },
+    overriddenSymbolID: guid(12)
+  }
+  const pillRecords = swapsBar
+    ? [
+        {
+          guid: guid(12),
+          type: 'SYMBOL',
+          name: 'Pill',
+          stackMode: direction,
+          size: alongRow(PILL_LENGTH),
+          parentIndex: under(1, "'")
+        },
+        {
+          guid: guid(13),
+          type: 'RECTANGLE',
+          size: alongRow(PILL_CONTENT_LENGTH),
+          transform: at(10),
+          horizontalConstraint: 'SCALE',
+          verticalConstraint: 'SCALE',
+          stackPositioning: 'ABSOLUTE',
+          parentIndex: under(12, '!')
+        }
+      ]
+    : []
   const siblingRecords = sibling
     ? [
         {
@@ -422,7 +500,14 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
           type: 'INSTANCE',
           size: { x: ROW_LENGTH, y: ROW_LENGTH },
           transform: at(0, 800),
-          symbolData: { symbolID: guid(55), symbolOverrides: [...wrapperOverrides, swap] },
+          symbolData: {
+            symbolID: guid(55),
+            symbolOverrides: [
+              ...wrapperOverrides,
+              ...(outerSwapsLayer ? [] : [swap]),
+              ...(swapsBar ? [barSwap] : [])
+            ]
+          },
           derivedSymbolData: saved,
           parentIndex: under(1, '(')
         }
@@ -514,7 +599,12 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
       transform: at(0, 400),
       symbolData: {
         symbolID: guid(40),
-        symbolOverrides: [...(wrapperOverrides || byProperty ? [] : [swap]), ...outerOverrides],
+        symbolOverrides: [
+          ...((wrapperOverrides && !outerSwapsLayer) || byProperty
+            ? []
+            : [{ ...swap, guidPath: { guids: [guid(41)] } }]),
+          ...outerOverrides
+        ],
         ...(outerScale ? { uniformScaleFactor: outerScale } : {})
       },
       ...(swapBy === 'assignment'
@@ -524,18 +614,21 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
       parentIndex: wrapperOverrides ? under(55, '!') : under(1, '%'),
       ...outer
     },
-    ...wrapperRecords
+    ...wrapperRecords,
+    ...pillRecords
   ] as NodeChange[]
 }
 
 const MERGED_SWAP_RECORDS = new Set([0, 1, 10, 11, 20, 21, 30, 31])
 export const MERGED_OUTER_ID = '1:71'
+export const MERGED_SWAPPING_ID = '1:70'
 
 /**
- * A page where an instance of Label swaps its own root for Meter and fixes its length, and an
- * outer instance that saves no size of its own expands that instance as its component.
+ * A page where an instance of Label swaps its own root for Meter, fixing its length unless told
+ * not to, and an outer instance that saves no size of its own expands that instance as its
+ * component.
  */
-export function mergedSwapRecords(): NodeChange[] {
+export function mergedSwapRecords({ fixed = true } = {}): NodeChange[] {
   return [
     ...swappedHugRecords().filter(({ guid: id }) => MERGED_SWAP_RECORDS.has(id?.localID ?? -1)),
     {
@@ -546,7 +639,7 @@ export function mergedSwapRecords(): NodeChange[] {
       symbolData: {
         symbolID: guid(30),
         symbolOverrides: [
-          { guidPath: { guids: [guid(30)] }, overriddenSymbolID: guid(20), ...FIXED }
+          { guidPath: { guids: [guid(30)] }, overriddenSymbolID: guid(20), ...(fixed ? FIXED : {}) }
         ]
       },
       parentIndex: under(1, '(')

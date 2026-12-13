@@ -1,15 +1,23 @@
-import { describe, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
+import {
+  compareLayers,
+  expectSameFields,
+  openWithCrate,
+  readFieldsWithBoth
+} from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   chosenAndScaledScenes,
   filledInRowScene,
+  HUGGED_LENGTH,
   inFrameScenes,
+  MERGED_SWAPPING_ID,
   mergedSwapRecords,
   outerOverrideScenes,
   ownBoundWidthScene,
   stretchNotFillingLengthScenes,
+  swappedBarScenes,
   swappedHugRecords,
   type SwappedHugScene
 } from '#fig-tests/helpers/instance-overrides/swapped-hug'
@@ -30,6 +38,7 @@ import {
   type Swap,
   type SwappedLayerBindings
 } from '#fig-tests/helpers/swapped-layer'
+import { interpretInstance } from '#fig/instance-overrides/interpret'
 
 import type { NodeChange, VariableAliasValue } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -131,7 +140,7 @@ describe('a layer swapped for a hugging component, from the Rust reader', () => 
     ['keeps its length where the replacement fixes it', { replacement: fixed }],
     [
       'takes the thickness of a replacement hugging its counter axis',
-      { replacement: { stackCounterSizing: 'RESIZE_TO_FIT' } }
+      { replacement: { stackCounterSizing: 'RESIZE_TO_FIT', size: { x: HUGGED_LENGTH, y: 32 } } }
     ],
     ['keeps the length its parent stretches', filledInRowScene('HORIZONTAL', 'stretch')],
     ['keeps the length its parent grows', filledInRowScene('VERTICAL', 'grow')],
@@ -174,6 +183,18 @@ describe('a layer swapped for a hugging component, from the Rust reader', () => 
 
   test('keeps the length the swap fixes when an outer instance expands the swapping one', () =>
     expectSameFieldsOf(mergedSwapRecords()))
+
+  test.each(swappedBarScenes())(
+    'keeps in place the layers of a bar the wrapping instance swaps, as is the layer by %s',
+    (_case, scene) => expectSameFieldsOf(swappedHugRecords(scene))
+  )
+
+  test('hugs as an instance swapping its own root, read on its own', async () => {
+    const records = mergedSwapRecords({ fixed: false })
+    const crate = await openWithCrate(new Uint8Array(await figArchiveOf(records)))
+    const read = interpretInstance(records, MERGED_SWAPPING_ID)
+    expect(compareLayers(read, crate, MERGED_SWAPPING_ID).differences).toEqual([])
+  })
 })
 
 /** A page where an instance of Row swaps the nested instance of Original for Replacement. */

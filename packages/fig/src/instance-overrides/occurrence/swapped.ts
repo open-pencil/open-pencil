@@ -1,4 +1,3 @@
-import { convertStackSizing } from '#fig/node-change/convert'
 import { savedStyleReference } from '#fig/node-change/style/detached'
 import { TEXT_STYLE_FIELDS } from '#fig/node-change/style/lookup'
 import {
@@ -17,7 +16,6 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import type { BoundPropertyClaim } from '../bindings/properties'
 import type { PropertyLayer } from '../layers'
-import { resizeFreeformOccurrence } from '../resize'
 import { SCALED_FIELDS } from '../scale/layout'
 import { sameGuid, type InterpreterIndex } from '../source-index'
 import { uniformScaleOf } from '../types'
@@ -316,34 +314,6 @@ export function placedRootRecord(
   return withoutUneditedCopies(placed, raw, replaced, bound)
 }
 
-type Axes = { x: boolean; y: boolean }
-
-const NO_AXES: Axes = { x: false, y: false }
-
-function huggedAxes(layer: NodeChange): Axes {
-  const { layoutMode, primaryAxisSizing, counterAxisSizing } = convertStackSizing(layer)
-  if (layoutMode !== 'HORIZONTAL' && layoutMode !== 'VERTICAL') {
-    return NO_AXES
-  }
-  const [width, height] =
-    layoutMode === 'HORIZONTAL'
-      ? [primaryAxisSizing, counterAxisSizing]
-      : [counterAxisSizing, primaryAxisSizing]
-  return { x: width === 'HUG', y: height === 'HUG' }
-}
-
-function filledAxes(layer: NodeChange, direction: NodeChange['stackMode']): Axes {
-  if (
-    layer.stackPositioning === 'ABSOLUTE' ||
-    (direction !== 'HORIZONTAL' && direction !== 'VERTICAL')
-  ) {
-    return NO_AXES
-  }
-  const grows = (layer.stackChildPrimaryGrow ?? 0) > 0
-  const stretches = layer.stackChildAlignSelf === 'STRETCH'
-  return direction === 'HORIZONTAL' ? { x: grows, y: stretches } : { x: stretches, y: grows }
-}
-
 /**
  * A swapped layer whose size waits for the owner that chose its replacement: that owner's
  * claims, which apply after the layer is built, can make it fill, fix or hug.
@@ -393,52 +363,4 @@ export function swappedFit(
     laidOutAt: structuredClone(laidOutAt),
     childrenAt: structuredClone(laidOutAt)
   }
-}
-
-/**
- * Run an owner's geometry step over the layers waiting for their fit, and follow it: a step that
- * resizes a layer resizes its own layers with it. A scale also rescales what the fit compares,
- * since it changes no owner's choice; a resize by constraints leaves the layer as an owner sized it.
- */
-export function followWaitingFits(
-  fits: readonly SwappedFit[],
-  step: () => void,
-  { scales }: { scales: boolean }
-): void {
-  const before = fits.map(({ occurrence }) => occurrence.properties.size)
-  step()
-  fits.forEach((fit, at) => {
-    const from = before[at]
-    const to = fit.occurrence.properties.size
-    if (!from || !to || (from.x === to.x && from.y === to.y)) return
-    const follow = ({ x, y }: Vector): Vector => ({
-      x: from.x > 0 ? (x * to.x) / from.x : x,
-      y: from.y > 0 ? (y * to.y) / from.y : y
-    })
-    fit.childrenAt = follow(fit.childrenAt)
-    if (!scales) return
-    fit.laidOutAt = follow(fit.laidOutAt)
-    fit.replacementSize = follow(fit.replacementSize)
-  })
-}
-
-/**
- * Size a swapped layer once its owners' claims are in: on an axis it hugs, does not fill in its
- * parent, binds to no variable of its own and keeps no size an owner saved, it takes its
- * replacement's size, as Figma lays it out; its own layers follow by their constraints.
- */
-export function fitSwappedLayer(fit: SwappedFit, parent: InstanceOccurrence | undefined): void {
-  const { occurrence, replacementSize, ownBound, laidOutAt, childrenAt } = fit
-  const props = occurrence.properties
-  const current = props.size ?? laidOutAt
-  const hugged = huggedAxes(props)
-  const filled = filledAxes(props, parent?.properties.stackMode)
-  const takes = (axis: 'x' | 'y', field: string) =>
-    hugged[axis] && !filled[axis] && !ownBound.has(field) && current[axis] === laidOutAt[axis]
-  const size = {
-    x: takes('x', VARIABLE_BINDING_FIELDS.width) ? replacementSize.x : current.x,
-    y: takes('y', VARIABLE_BINDING_FIELDS.height) ? replacementSize.y : current.y
-  }
-  resizeFreeformOccurrence(occurrence, childrenAt, size)
-  props.size = size
 }

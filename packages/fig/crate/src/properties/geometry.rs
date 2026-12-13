@@ -3,8 +3,9 @@
 //! (`packages/fig/src/instance-overrides/resize.ts`), and a uniform scale multiplies them
 //! (`scale/layout.ts`).
 
-use std::collections::HashMap;
+use core::ops::Range;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 use typed_index_collections::{TiSlice, TiVec};
@@ -256,7 +257,6 @@ type SwappedSize = Option<(RecordId, BoundReplacementSize)>;
 /// A swapped instance waiting for its `Step::Fit` (`SwappedFit`).
 #[derive(Debug, Clone, Copy)]
 struct Fitted {
-    swapped: OccurrenceId,
     /// The replacement's size, at the instance's scale.
     replacement: [f64; 2],
     /// The size it had once laid out, at its owners' scale: one an owner's layer changed.
@@ -265,40 +265,38 @@ struct Fitted {
     children_at: [f64; 2],
 }
 
-/// Runs an owner's geometry step over the instances waiting for their fit, and follows it
-/// (`followWaitingFits`): a step that resizes one resizes its layers with it. A scale also
-/// rescales what the fit compares; a resize by constraints leaves it as an owner sized it.
-fn follow_waiting(
-    waiting: &mut [Fitted],
+/// The swapped instances waiting for their fit, by occurrence: an owner's subtree is a range.
+type Waiting = BTreeMap<OccurrenceId, Fitted>;
+
+/// Runs a step that resizes layers by their constraints, and follows it for the waiting
+/// instances in `range` (`followResize`): one it resizes has its own layers resized with it,
+/// while the size an owner left it is what the fit compares.
+fn follow_resize(
+    waiting: &mut Waiting,
+    range: Range<OccurrenceId>,
     geometry: &mut TiVec<OccurrenceId, Geometry>,
-    scales: bool,
     step: impl FnOnce(&mut TiVec<OccurrenceId, Geometry>),
 ) {
-    let before: Vec<Option<[f64; 2]>> = waiting
-        .iter()
-        .map(|fit| geometry[fit.swapped].size)
+    let before: Vec<(OccurrenceId, Option<[f64; 2]>)> = waiting
+        .range(range.clone())
+        .map(|(&at, _)| (at, geometry[at].size))
         .collect();
     step(geometry);
-    for (fit, from) in waiting.iter_mut().zip(before) {
-        let (Some(from), Some(to)) = (from, geometry[fit.swapped].size) else {
+    for (at, from) in before {
+        let (Some(from), Some(to)) = (from, geometry[at].size) else {
             continue;
         };
         if from == to {
             continue;
         }
-        let follow = |value: [f64; 2]| {
-            [0, 1].map(|axis| {
+        if let Some(fit) = waiting.get_mut(&at) {
+            fit.children_at = [0, 1].map(|axis| {
                 if from[axis] > 0.0 {
-                    value[axis] * to[axis] / from[axis]
+                    fit.children_at[axis] * to[axis] / from[axis]
                 } else {
-                    value[axis]
+                    fit.children_at[axis]
                 }
-            })
-        };
-        fit.children_at = follow(fit.children_at);
-        if scales {
-            fit.laid_out = follow(fit.laid_out);
-            fit.replacement = follow(fit.replacement);
+            });
         }
     }
 }
@@ -332,7 +330,7 @@ impl Properties<'_> {
         let mut read: HashMap<Source, Placed> = HashMap::new();
         let mut replacement_sizes: TiVec<OccurrenceId, SwappedSize> =
             vec![None; occurrences.len()].into();
-        let mut waiting: Vec<Fitted> = Vec::new();
+        let mut waiting = Waiting::new();
         for (index, step) in self.expansion.steps.iter().enumerate() {
             match *step {
                 Step::Layer(layer) => {
@@ -462,18 +460,27 @@ impl Properties<'_> {
                 }
                 Step::Scale { owner, factor } => {
                     let end = occurrences[owner].end;
-                    follow_waiting(&mut waiting, &mut geometry, true, |geometry| {
-                        for shape in &mut geometry[owner..end] {
-                            if let Some(size) = &mut shape.size {
-                                size[0] *= factor;
-                                size[1] *= factor;
-                            }
-                            if let Some(transform) = &mut shape.transform {
-                                transform[2] *= factor;
-                                transform[5] *= factor;
-                            }
+                    for shape in &mut geometry[owner..end] {
+                        if let Some(size) = &mut shape.size {
+                            size[0] *= factor;
+                            size[1] *= factor;
                         }
-                    });
+                        if let Some(transform) = &mut shape.transform {
+                            transform[2] *= factor;
+                            transform[5] *= factor;
+                        }
+                    }
+                    // A scale changes what a waiting fit compares, as it does the layers.
+                    for fit in waiting.range_mut(owner..end).map(|(_, fit)| fit) {
+                        for size in [
+                            &mut fit.replacement,
+                            &mut fit.laid_out,
+                            &mut fit.children_at,
+                        ] {
+                            size[0] *= factor;
+                            size[1] *= factor;
+                        }
+                    }
                 }
                 Step::Resize {
                     owner,
@@ -491,7 +498,8 @@ impl Properties<'_> {
                             let replacement =
                                 replacement_size_for(replacement_sizes[owner], record);
                             let after = sized(replacement, scale, [after.x, after.y]);
-                            follow_waiting(&mut waiting, &mut geometry, false, |geometry| {
+                            let range = owner..occurrences[owner].end;
+                            follow_resize(&mut waiting, range, &mut geometry, |geometry| {
                                 self.resize(geometry, &placement, owner, base, after);
                             });
                             after
@@ -500,24 +508,25 @@ impl Properties<'_> {
                         None => geometry[owner].size.unwrap_or(base),
                     };
                     if swapped {
-                        waiting.push(Fitted {
-                            swapped: owner,
-                            replacement: base,
-                            laid_out,
-                            children_at: laid_out,
-                        });
+                        waiting.insert(
+                            owner,
+                            Fitted {
+                                replacement: base,
+                                laid_out,
+                                children_at: laid_out,
+                            },
+                        );
                     }
                 }
                 Step::Fit { swapped, record } => {
-                    let Some(at) = waiting.iter().position(|fit| fit.swapped == swapped) else {
-                        continue;
-                    };
-                    let Fitted {
+                    let Some(Fitted {
                         replacement,
                         laid_out,
                         children_at,
-                        ..
-                    } = waiting.swap_remove(at);
+                    }) = waiting.remove(&swapped)
+                    else {
+                        continue;
+                    };
                     let current = geometry[swapped].size.unwrap_or(laid_out);
                     let place = &placement[swapped];
                     let parent = occurrences[swapped].parent;
@@ -538,7 +547,10 @@ impl Properties<'_> {
                             current[axis]
                         }
                     });
-                    self.resize(&mut geometry, &placement, swapped, children_at, size);
+                    let range = swapped..occurrences[swapped].end;
+                    follow_resize(&mut waiting, range, &mut geometry, |geometry| {
+                        self.resize(geometry, &placement, swapped, children_at, size);
+                    });
                     geometry[swapped].size = Some(size);
                 }
             }

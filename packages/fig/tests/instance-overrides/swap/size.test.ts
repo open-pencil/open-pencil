@@ -8,14 +8,18 @@ import {
   HUGGED_LENGTH,
   inFrameScenes,
   MERGED_OUTER_ID,
+  MERGED_SWAPPING_ID,
   mergedSwapRecords,
   OUTER_ID,
   outerOverrideScenes,
   ownBoundWidthScene,
+  PILL_CONTENT_LENGTH,
+  PILL_LENGTH,
   ROW_LENGTH,
   SAVED_LENGTH,
   SCALED_BAR_OF_ROW_LENGTH,
   stretchNotFillingLengthScenes,
+  swappedBarScenes,
   swappedHugRecords,
   THICKNESS,
   type Direction,
@@ -170,6 +174,22 @@ test.each(chosenAndScaledScenes())(
     expect([layer?.length, bar?.length]).toEqual([length, barLength])
   }
 )
+
+test.each(swappedBarScenes())(
+  'a bar the wrapping instance swaps inside a layer swapped by %s keeps its own layers in place',
+  (_case, scene) => {
+    expect(lengthsBelowOuter(scene).map(({ length }) => length)).toEqual([
+      HUGGED_LENGTH,
+      PILL_LENGTH,
+      PILL_CONTENT_LENGTH
+    ])
+  }
+)
+
+test('an instance that swaps its own root for a hugging component hugs when read on its own', () => {
+  const read = interpretInstance(mergedSwapRecords({ fixed: false }), MERGED_SWAPPING_ID)
+  expect(read.properties.size).toEqual(along('HORIZONTAL', HUGGED_LENGTH))
+})
 
 test('a layer that swaps its own root keeps the length the swap fixes inside an outer instance', () => {
   expect(interpretInstance(mergedSwapRecords(), MERGED_OUTER_ID).properties.size).toEqual(
