@@ -136,7 +136,15 @@ const ownFieldsSchema = v.object({
   unit: v.optional(v.picklist(TOKEN_UNITS)),
   expression: v.optional(v.string()),
   formula: v.optional(v.string()),
-  formulaTargets: v.optional(v.array(v.object({ collection: v.string(), name: v.string() }))),
+  formulaTargets: v.optional(
+    v.array(
+      v.object({
+        collection: v.string(),
+        name: v.string(),
+        resolverName: v.optional(v.string())
+      })
+    )
+  ),
   scopes: v.optional(v.array(v.picklist(VARIABLE_SCOPES))),
   codeSyntax: v.optional(v.record(v.picklist(CODE_SYNTAX_PLATFORMS), v.string())),
   hiddenFromPublishing: v.optional(v.boolean())
@@ -146,10 +154,22 @@ const figmaAliasSchema = v.object({
   targetVariableSetName: v.optional(v.string())
 })
 
+/** The token a formula reference names in another collection. */
+export type FormulaTarget = NonNullable<
+  v.InferOutput<typeof ownFieldsSchema>['formulaTargets']
+>[number]
+
 /** A value that is the variable's own, or one it points at in another token. */
 export type DecodedValue =
   | { kind: 'literal'; value: Color | number | string | boolean | Easing }
-  | { kind: 'alias'; path: readonly string[]; collection?: string; name?: string }
+  | {
+      kind: 'alias'
+      path: readonly string[]
+      collection?: string
+      name?: string
+      /** The resolver's name for the collection, which tells apart two that share a name. */
+      resolverName?: string
+    }
 
 /** What a token makes of a variable. An alias without a type takes its target's. */
 export interface DecodedVariable {
@@ -159,8 +179,11 @@ export interface DecodedVariable {
   expression?: string
   /** OpenPencil's formula for the mode, with `{path}` naming tokens; the value is its result. */
   formula?: string
-  /** The collection and variable each formula reference names, in order, when one is remote. */
-  formulaTargets?: Array<{ collection: string; name: string }>
+  /**
+   * The collection and variable each formula reference names, in order, when one is remote, with
+   * the resolver's name for a collection that shares its name with another.
+   */
+  formulaTargets?: FormulaTarget[]
   scopes?: VariableScope[]
   codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
   hiddenFromPublishing?: boolean

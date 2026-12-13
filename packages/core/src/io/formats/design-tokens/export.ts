@@ -18,6 +18,7 @@ import {
 } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import type { FormulaTarget } from './decode'
 import { fileSegment, placeTokens, tokenPath, tokenReference, tokenTree } from './paths'
 import { styleTokens, withOriginalName, type TokenReferences } from './styles'
 import {
@@ -69,17 +70,20 @@ interface ExportContext {
   graph: SceneGraph
   references: TokenReferences
   collectionOf: ReadonlyMap<string, VariableCollection>
+  /** Each collection's name in the resolver, by id: its own, numbered where two share it. */
+  resolverNames: ReadonlyMap<string, string>
   issues: DesignTokenIssue[]
 }
 
 /**
  * A formula with `{path}` references, and, when one names a token of another collection, the
  * collection and variable each reference names in order, as `{path}` alone reads in the token's
- * own collection first.
+ * own collection first. A collection that shares its name with another is also named as the
+ * resolver names it, which tells the two apart.
  */
 interface PrintedFormula {
   source: string
-  targets?: Array<{ collection: string; name: string }>
+  targets?: FormulaTarget[]
 }
 
 function printedFormula(
@@ -87,19 +91,25 @@ function printedFormula(
   collection: VariableCollection,
   node: VariableFormulaNode
 ): PrintedFormula {
-  const targets: Array<{ collection: string; name: string }> = []
+  const targets: FormulaTarget[] = []
+  const collectionIds: Array<string | undefined> = []
   const source = printFormula(
     node,
     (id) => {
+      const target = context.collectionOf.get(id)
+      const name = target?.name ?? ''
+      const resolverName = target && context.resolverNames.get(target.id)
+      collectionIds.push(target?.id)
       targets.push({
-        collection: context.collectionOf.get(id)?.name ?? '',
-        name: context.graph.variables.get(id)?.name ?? ''
+        collection: name,
+        name: context.graph.variables.get(id)?.name ?? '',
+        ...(resolverName && resolverName !== name ? { resolverName } : {})
       })
       return tokenReference(context.references.get(id) ?? [])
     },
     { type: (id) => formulaTypeOf(context.graph.variables.get(id)?.type) }
   )
-  const elsewhere = targets.some((target) => target.collection !== collection.name)
+  const elsewhere = collectionIds.some((id) => id !== collection.id)
   return elsewhere ? { source, targets } : { source }
 }
 
@@ -317,7 +327,6 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
       collectionOf.set(variable.id, collection)
     }
   }
-  const context: ExportContext = { graph, references, collectionOf, issues }
   const files: DesignTokenFile[] = []
   const variables = new Map<string, string>()
   const styles = styleTokens(graph, references)
@@ -328,6 +337,10 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
     collections.map((collection) => collection.name),
     stylesPath ? [STYLES_SET] : []
   )
+  const resolverNames = new Map(
+    collections.map((collection, index) => [collection.id, collectionNames[index]])
+  )
+  const context: ExportContext = { graph, references, collectionOf, resolverNames, issues }
   const collectionFiles = collections.map((collection, index): CollectionFiles => {
     const fileNames = distinct(collection.modes.map((mode) => fileSegment(mode.name)))
     const modeNames = distinct(collection.modes.map((mode) => mode.name))

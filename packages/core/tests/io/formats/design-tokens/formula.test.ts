@@ -169,23 +169,29 @@ describe('formulas in token files', () => {
     expect(wide.expressions).toBeUndefined()
   })
 
-  test('a reference to a token of the same name in another collection keeps its collection', () => {
-    const graph = new SceneGraph()
-    const local = graph.createCollection('A')
-    const remote = graph.createCollection('B')
-    graph.createVariable('base', 'FLOAT', local.id, 4)
-    const far = graph.createVariable('base', 'FLOAT', remote.id, 10)
-    const double = graph.createVariable('double', 'FLOAT', local.id, 0)
-    const mode = local.defaultModeId
-    double.valuesByMode[mode] = parseVariableFormula(
-      graph,
-      double.id,
-      mode,
-      `{#${far.id}} * 2`
-    ).value
-    const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('double')
-    expect(target.resolveVariable(variable.id, read)).toBe(20)
-  })
+  test.each([
+    ['A', 'B'],
+    ['Tokens', 'Tokens']
+  ])(
+    'a reference to a token of the same name in another collection keeps it, from %p to %p',
+    (localName, remoteName) => {
+      const graph = new SceneGraph()
+      const local = graph.createCollection(localName)
+      const remote = graph.createCollection(remoteName)
+      graph.createVariable('base', 'FLOAT', local.id, 4)
+      const far = graph.createVariable('base', 'FLOAT', remote.id, 10)
+      const double = graph.createVariable('double', 'FLOAT', local.id, 0)
+      const mode = local.defaultModeId
+      double.valuesByMode[mode] = parseVariableFormula(
+        graph,
+        double.id,
+        mode,
+        `{#${far.id}} * 2`
+      ).value
+      const { target, variable, mode: read } = reimport(exportDesignTokens(graph).files)('double')
+      expect(target.resolveVariable(variable.id, read)).toBe(20)
+    }
+  )
 
   test('a formula of long token names reads back when its IDs fit', () => {
     const graph = new SceneGraph()

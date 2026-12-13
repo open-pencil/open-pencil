@@ -154,7 +154,10 @@ async function renderIconNode<Artwork>(
   const options = v.safeParse(iconOptionsSchema, written ?? {})
   if (!options.success)
     throw new Error('<Icon> options map option names to numbers or strings (e.g. { wght: 600 })')
-  const asked = artworkSide(resolvedArtworkShares(graph, tree.props, parentId).props)
+  // A box that starts empty asks at the default size: artwork built at nothing cannot scale to
+  // the box a share gives it once the parent has room.
+  const side = artworkSide(resolvedArtworkShares(graph, tree.props, parentId).props)
+  const asked = side > 0 ? side : DEFAULT_ARTWORK_SIZE
   const artwork = await graph.waitOutsideEdit(services.icon(iconName, asked, options.output))
   if (!artwork) throw new Error(`Icon "${iconName}" not found`)
   const { props, shares } = resolvedArtworkShares(graph, tree.props, parentId)

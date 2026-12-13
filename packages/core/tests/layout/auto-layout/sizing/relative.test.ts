@@ -158,6 +158,23 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
     expect(graph.getNode(fill.id)?.width).toBe(200)
   })
 
+  test.each(['HORIZONTAL', 'VERTICAL'] as const)(
+    'a locked layer in a %s row keeps its ratio as its one share follows the parent',
+    (layoutMode) => {
+      const { graph, parent, lay } = page(layoutMode)
+      const child = graph.createNode('RECTANGLE', parent.id, {
+        width: 200,
+        height: 100,
+        targetAspectRatio: { x: 2, y: 1 },
+        relativeWidth: { percent: 50, basis: 'PARENT' }
+      })
+      lay()
+      graph.updateNode(parent.id, { width: 600 })
+      lay()
+      expect(graph.getNode(child.id)).toMatchObject({ width: 300, height: 150 })
+    }
+  )
+
   test('a locked layer with a share on each side keeps both as the viewport grows', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id

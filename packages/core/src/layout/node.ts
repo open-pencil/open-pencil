@@ -90,6 +90,30 @@ export function applyRelativeSize(item: LayoutNode, graph: SceneGraph, child: Sc
     const basis = relativeBasisSize(graph, child, axis, relative.basis)
     if (basis !== undefined) item.style[key] = resolveRelativeSize(relative, basis)
   }
+  keepRatioToShare(item, graph, child, turned)
+}
+
+/**
+ * A locked ratio follows a layer's one relative side, as it follows Fill: the fixed side takes
+ * the ratio. A layer relative on both sides keeps them apart, and one hugging or filling its
+ * other side keeps that sizing.
+ */
+function keepRatioToShare(
+  item: LayoutNode,
+  graph: SceneGraph,
+  child: SceneNode,
+  turned: boolean
+): void {
+  if (Boolean(child.relativeWidth) === Boolean(child.relativeHeight)) return
+  const ratio = enforcedAspectRatio(child)
+  const parent = child.parentId ? graph.getNode(child.parentId) : undefined
+  if (ratio === null || !parent) return
+  const follower = child.relativeWidth ? 'VERTICAL' : 'HORIZONTAL'
+  if (layoutSizingInParent(parent, child, follower) !== 'FIXED') return
+  // A child turned a quarter lays its own width out as the box's height.
+  item.style.aspectRatio = turned ? 1 / ratio : ratio
+  const followsWidth = (follower === 'HORIZONTAL') !== turned
+  item.style[followsWidth ? 'width' : 'height'] = 'auto'
 }
 
 export function configureNonTextLeaf(
