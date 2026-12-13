@@ -177,7 +177,9 @@ async function postQuery<T extends v.GenericSchema>(
 
 /**
  * Runs one HogQL query whose every row counts, such as daily totals that read a missing row as
- * zero; an answer PostHog cut short fails rather than reading as zeros.
+ * zero; an answer PostHog cut short fails rather than reading as zeros. PostHog reports `hasMore`
+ * only for queries without a limit of their own, so an answer that fills `MAX_ROWS` counts as
+ * cut short too.
  */
 async function queryAllPostHog<T extends v.GenericSchema>(
   env: FeedbackBindings,
@@ -186,7 +188,7 @@ async function queryAllPostHog<T extends v.GenericSchema>(
   row: T
 ): Promise<v.InferOutput<T>[]> {
   const { rows, hasMore } = await postQuery(env, services, sql, row)
-  if (hasMore) throw new Error('PostHog cut the answer short')
+  if (hasMore || rows.length >= MAX_ROWS) throw new Error('PostHog cut the answer short')
   return rows
 }
 

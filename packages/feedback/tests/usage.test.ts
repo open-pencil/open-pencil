@@ -138,6 +138,16 @@ describe('metrics usage from PostHog', () => {
     expect((await snapshot()).usage).toBeNull()
   })
 
+  test('an answer that fills the row limit counts as cut short', async () => {
+    const full = Array.from({ length: 50_000 }, (_, index) => ['2026-10-14', index, 1])
+    service.respond(POSTHOG_QUERY, (call) =>
+      String(call.init?.body).includes('INNER JOIN')
+        ? Response.json({ results: full })
+        : Response.json({ results: [] })
+    )
+    expect((await snapshot()).usage).toBeNull()
+  })
+
   test('a range of only today asks for no retention, as no first day has finished', async () => {
     const before = service.fetchCalls.length
     const { usage } = await snapshot('2026-10-20', '2026-10-20')
