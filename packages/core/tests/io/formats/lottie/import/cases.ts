@@ -154,6 +154,12 @@ export const PARENTING: Record<string, Composition> = {
     boxLayer(2, RED, { p: fixed([10, 5]), r: fixed(90) }, { parent: 1 }, [30, 10]),
     nullLayer(1, { p: fixed([80, 60]), s: fixed([200, 100]) })
   ]),
+  'a follower listed apart from its parent, in a family all follow one layer': composition([
+    nullLayer(1, { p: fixed([0, 0]) }),
+    boxLayer(3, RED, { p: fixed([10, 0]) }, { parent: 4 }),
+    boxLayer(2, [0.2, 0.8, 0.3], { p: fixed([80, 60]) }, { parent: 1 }, [60, 30]),
+    boxLayer(4, BLUE, { p: fixed([70, 60]) }, { parent: 1 })
+  ]),
   'followers stacked apart from their parent': composition([
     boxLayer(3, RED, { p: fixed([10, 0]) }, { parent: 1 }),
     boxLayer(2, [0.2, 0.8, 0.3], { p: fixed([70, 60]) }, {}, [60, 30]),
