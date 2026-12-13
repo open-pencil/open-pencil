@@ -11,6 +11,7 @@ import {
   applyBoxSizing,
   applyCornerRadii,
   applyRing,
+  spreadsByClipping,
   applyFlexGap,
   clipsOverflow,
   applyPadding,
@@ -60,7 +61,7 @@ import {
   type CapturedBox,
   type CapturedBoxes
 } from './placement'
-import { cssShadows, foldShadowCarriers, type CarriedShadows } from './shadow-carriers'
+import { boxShadows, cssShadows, foldShadowCarriers, type CarriedShadows } from './shadow-carriers'
 import { stackingOf, type Stackings } from './stacking'
 import { applySVGSize, isInlineSVG } from './svg'
 import {
@@ -115,11 +116,12 @@ function applyElementStyle(
   applyImageFill(graph, node, element, style)
   recordRasterMask(graph, node, element, style, pictures)
 
-  const bordered = applyBorder(node, element, style)
+  applyBorder(node, element, style)
 
-  const shadows = [...cssShadows(pickStyle(style, 'box-shadow')), ...carried]
-  const effects = applyRing(node, shadows, bordered)
+  const shadows = [...boxShadows(pickStyle(style, 'box-shadow')), ...carried]
+  const effects = applyRing(node, element, style, shadows)
   if (effects.length > 0) node.effects = effects
+  if (spreadsByClipping(element, style, effects)) node.clipsContent = true
 
   const opacity = parseCSSNumber(pickStyle(style, 'opacity'))
   if (opacity !== null) node.opacity = opacity

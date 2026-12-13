@@ -8,7 +8,7 @@ import {
   splitCSSValue
 } from '@open-pencil/scene-graph/css'
 import { solidPaintColor } from '@open-pencil/scene-graph/paints'
-import type { Size } from '@open-pencil/scene-graph/primitives'
+import type { Rect, Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignElement, DesignStyleDeclaration } from '../types'
@@ -152,13 +152,31 @@ export function isRing(effect: Effect): boolean {
 }
 
 /**
- * The shadow of a box that is only a ring, which becomes its outside stroke when the box draws no
- * border; none when it has other shadows, which an outside stroke would grow, as Figma casts a
- * shadow from the strokes too.
+ * The shadow of a box that is only a ring, which becomes its outside stroke when `asStroke` says
+ * the box takes it so (`ringBecomesStroke`); none when it has other shadows, which an outside
+ * stroke would grow, as Figma casts a shadow from the strokes too.
  */
-export function ringOf(shadows: readonly Effect[], bordered: boolean): Effect | null {
+export function ringOf(shadows: readonly Effect[], asStroke: boolean): Effect | null {
   const [ring] = shadows
-  return shadows.length === 1 && isRing(ring) && !bordered ? ring : null
+  return shadows.length === 1 && isRing(ring) && asStroke ? ring : null
+}
+
+/** Whether a box paints a background of its own: a color that shows, or an image. */
+export function paintsBackground(style: DesignStyleDeclaration): boolean {
+  return (
+    fillsFromStyle(style, 'background-color').length > 0 ||
+    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none'
+  )
+}
+
+/**
+ * Whether a ring around the box becomes its outside stroke. Figma spreads a shadow only from a
+ * filled frame that clips, so a box without a border takes its ring as a stroke, and so does a
+ * bordered box with no background, whose ring takes the border's place while it shows; a bordered
+ * box with a background keeps the ring a shadow and clips (`spreadsByClipping`).
+ */
+export function ringBecomesStroke(element: DesignElement, style: DesignStyleDeclaration): boolean {
+  return !drawsBorder(element, style) || !paintsBackground(style)
 }
 
 /** CSS's `medium` border width, which a border with a style and no width has. */
@@ -204,17 +222,81 @@ function padForBorder(node: SceneNode, style: DesignStyleDeclaration): void {
 }
 
 /**
- * Makes the one ring around a box without a border, as a focus ring is, its outside stroke,
- * since Figma spreads a shadow only on a filled frame that clips; returns the shadows left.
+ * Makes the one ring around a box its outside stroke where the box takes it so
+ * (`ringBecomesStroke`); returns the shadows left. A ring in a border's place keeps the room the
+ * border takes as padding, since an outside stroke takes none.
  */
-export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean): Effect[] {
-  const ring = ringOf(shadows, bordered)
+export function applyRing(
+  node: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration,
+  shadows: Effect[]
+): Effect[] {
+  const ring = ringOf(shadows, ringBecomesStroke(element, style))
   if (!ring) return shadows
   const { color, spread: weight } = ring
+  if (drawsBorder(element, style)) {
+    padForBorder(node, style)
+    node.strokesIncludedInLayout = false
+    node.independentStrokeWeights = false
+    node.dashPattern = []
+  }
   node.strokes = [
     { type: 'SOLID', ...solidPaintColor(color), weight, visible: true, align: 'OUTSIDE' }
   ]
+  node.strokeWeight = weight
   return shadows.filter((shadow) => shadow !== ring)
+}
+
+/** How far a box's content may reach past its edges and still count as held, in pixels. */
+const HELD_TOLERANCE = 0.5
+
+function holds(box: Rect, inner: Rect): boolean {
+  return (
+    inner.x >= box.x - HELD_TOLERANCE &&
+    inner.y >= box.y - HELD_TOLERANCE &&
+    inner.x + inner.width <= box.x + box.width + HELD_TOLERANCE &&
+    inner.y + inner.height <= box.y + box.height + HELD_TOLERANCE
+  )
+}
+
+/**
+ * Whether everything a box holds is drawn inside it, as laid out: every descendant's box and line
+ * of text, none of them casting a shadow or outline past its own box. Without a layout, nothing
+ * counts as held.
+ */
+function holdsItsContent(element: DesignElement): boolean {
+  const box = element.layout?.box
+  if (!box) return false
+  const within = (each: DesignElement): boolean =>
+    each.children.every((child) => {
+      if (child.type !== 'element') return true
+      const style = child.computedStyle ?? {}
+      const layout = child.layout
+      if (!layout) return false
+      if (parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0) return false
+      if ((pickStyle(style, 'outline-style') ?? 'none') !== 'none') return false
+      const drawn = [layout.box, ...(layout.fragments ?? []), ...(layout.lines ?? [])]
+      return drawn.every((rect) => holds(box, rect)) && within(child)
+    })
+  return (element.layout?.lines ?? []).every((line) => holds(box, line)) && within(element)
+}
+
+/**
+ * Whether a box spreads its shadows only by clipping, as Figma spreads a shadow only from a filled
+ * frame that clips: it paints a background, casts a drop shadow with a spread, such as a focus
+ * ring around a border, and draws everything it holds inside itself, so clipping hides nothing.
+ */
+export function spreadsByClipping(
+  element: DesignElement,
+  style: DesignStyleDeclaration,
+  effects: readonly Effect[]
+): boolean {
+  return (
+    paintsBackground(style) &&
+    effects.some((effect) => effect.type === 'DROP_SHADOW' && effect.spread > 0) &&
+    holdsItsContent(element)
+  )
 }
 
 /** Whether a style gives a side of its box a border of a color that shows. */
@@ -227,8 +309,7 @@ function paintsBorder(style: DesignStyleDeclaration): boolean {
 /** Whether a box draws anything of its own: a background, a border, or a shadow. */
 export function paintsBox(style: DesignStyleDeclaration): boolean {
   return (
-    fillsFromStyle(style, 'background-color').length > 0 ||
-    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none' ||
+    paintsBackground(style) ||
     paintsBorder(style) ||
     parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0
   )
