@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Plugin } from 'vite'
 
 import { MARK_ATTRIBUTES, rekaPartMarks } from '../parts'
+import { servedModule } from '../served'
 
 /** The module the app's components import Reka UI from. */
 const REKA = 'reka-ui'
@@ -34,13 +35,14 @@ export function markedRekaPlugin(): Plugin {
             Object.keys(roots).some((part) => `${namespace}${part}` === name)
           )
       )
-      return [
-        `import * as Reka from '${REKA}'`,
-        `import { markReka } from ${JSON.stringify(join(import.meta.dir, 'mark.ts'))}`,
-        `const marked = markReka(Reka, ${JSON.stringify(parts)}, ${JSON.stringify(MARK_ATTRIBUTES)})`,
-        `export * from '${REKA}'`,
-        ...served.map((name) => `export const ${name} = marked.${name} ?? Reka.${name}`)
-      ].join('\n')
+      return servedModule({
+        module: REKA,
+        marker: join(import.meta.dir, 'mark.ts'),
+        mark: 'markReka',
+        parts,
+        marks: MARK_ATTRIBUTES,
+        exports: served
+      })
     }
   }
 }

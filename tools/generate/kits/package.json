@@ -17,6 +17,7 @@
     "@open-pencil/core": "workspace:*",
     "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
+    "@open-pencil/emit": "workspace:*",
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/html-engine": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",

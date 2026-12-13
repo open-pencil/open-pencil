@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Plugin } from 'vite'
 
 import { MARK_ATTRIBUTES, rekaPartMarks } from '../parts'
+import { servedModule } from '../served'
 
 /** Whether a Radix export is a namespace of parts that has `part`, as an overlay's has `Portal`. */
 function isNamespace(value: unknown, part: string): boolean {
@@ -36,13 +37,14 @@ export function markedRadixPlugin(): Plugin {
       const served = Object.keys(radix).filter(
         (name) => name in parts || isNamespace(radix[name], 'Portal')
       )
-      return [
-        `import * as Radix from '${RADIX}'`,
-        `import { markRadix } from ${JSON.stringify(join(import.meta.dir, 'mark.ts'))}`,
-        `const marked = markRadix(Radix, ${JSON.stringify(parts)}, ${JSON.stringify(marks)})`,
-        `export * from '${RADIX}'`,
-        ...served.map((name) => `export const ${name} = marked.${name} ?? Radix.${name}`)
-      ].join('\n')
+      return servedModule({
+        module: RADIX,
+        marker: join(import.meta.dir, 'mark.ts'),
+        mark: 'markRadix',
+        parts,
+        marks,
+        exports: served
+      })
     }
   }
 }
