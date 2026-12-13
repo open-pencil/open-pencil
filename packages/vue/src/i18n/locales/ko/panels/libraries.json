@@ -85,5 +85,6 @@
   "libraryFileIsAnother": "해당 파일은 다른 라이브러리를 게시합니다: {name}",
   "communityLibraries": "커뮤니티",
   "communityLibrariesDescription": "OpenPencil Cloud 갤러리에서 게시하여 모든 문서에서 사용할 수 있습니다. 갤러리에 새 버전이 게시되면 업데이트로 표시됩니다.",
-  "preferLibrary": "이 라이브러리 우선 사용"
+  "preferLibrary": "이 라이브러리 우선 사용",
+  "viewLibraryInCommunity": "커뮤니티에서 라이브러리 보기"
 }

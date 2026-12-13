@@ -41,7 +41,7 @@ A component brings the styles and variables it uses. A library's styles and vari
 
 Pick a component to see it in the **Playground**, with its description, documentation links, and property controls, slots included. Changing a property changes only the preview, never the file. A component set also has a **Variants** view that lays every variant out by its properties; click one to try it in the playground. **Insert instance** places the component as you set it up in the middle of the view, and **Go to main component** shows this file's own component on its page.
 
-**Go to main component** on an instance of a library's component opens the library's own file at that component, where you change it and publish again. A community library has no file to open, so the component browser shows it.
+**Go to main component** on an instance of a library's component opens the library's own file at that component, where you change it and publish again. A community library has no file to open, so its instances offer **View library in Community** instead, which shows the library in the component browser.
 
 ## Update to a New Version
 

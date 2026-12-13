@@ -93,5 +93,6 @@ export const libraryPanelMessageDefaults = {
   communityLibraries: 'Community',
   communityLibrariesDescription:
     'Published by the OpenPencil Cloud gallery for any document to use. New versions the gallery publishes show up as updates.',
-  preferLibrary: 'Prefer this library'
+  preferLibrary: 'Prefer this library',
+  viewLibraryInCommunity: 'View library in Community'
 } as const

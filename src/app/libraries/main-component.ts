@@ -98,6 +98,18 @@ async function openLibraryDocument(
   return openKeptDocument(editor, bucket.adapter, location.documentId, libraryId)
 }
 
+/**
+ * The community library the selected instance's main component comes from; null for any other
+ * instance. Such a library has no file to open, so the instance offers to view the library, as
+ * Figma offers to view a UI kit in its Community.
+ */
+export function instanceCommunityLibrary(editor: EditorStore, instanceId: string): string | null {
+  const libraryId = editor.graph.getMainComponent(instanceId)?.librarySource?.identity.libraryId
+  if (!libraryId) return null
+  const location = editor.graph.enabledLibraries.get(libraryId)?.location
+  return location?.kind === 'community' ? libraryId : null
+}
+
 /** The component in the library's document that `copy` is a copy of, loading pages to find it. */
 async function findOriginal(library: EditorStore, copy: SceneNode): Promise<SceneNode | null> {
   const layerId = copy.libraryLayerId

@@ -88,5 +88,6 @@
   "libraryFileIsAnother": "Diese Datei veröffentlicht eine andere Bibliothek: {name}",
   "communityLibraries": "Community",
   "communityLibrariesDescription": "Von der OpenPencil-Cloud-Galerie für jedes Dokument veröffentlicht. Neue Versionen, die die Galerie veröffentlicht, erscheinen als Aktualisierungen.",
-  "preferLibrary": "Diese Bibliothek bevorzugen"
+  "preferLibrary": "Diese Bibliothek bevorzugen",
+  "viewLibraryInCommunity": "Bibliothek in der Community ansehen"
 }

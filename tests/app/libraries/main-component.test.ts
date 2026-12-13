@@ -15,7 +15,7 @@ import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import * as storageRuntime from '@/app/integrations/storage/runtime'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import { CloudLibraryCatalog, type CloudLibraryCatalogTarget } from '@/app/libraries/catalog/cloud'
-import { openLibraryMainComponent } from '@/app/libraries/main-component'
+import { instanceCommunityLibrary, openLibraryMainComponent } from '@/app/libraries/main-component'
 import { useLibraryService } from '@/app/libraries/service'
 import * as storageTabs from '@/app/tabs/open/storage'
 
@@ -69,4 +69,23 @@ test('goes to a workspace library’s main component in the document that publis
   expect(opened.mock.calls.map(([document, location]) => [document.id, location])).toEqual([
     ['kit-document', { providerId: 'cloud', containerId: 'ws' }]
   ])
+})
+
+test('offers to view a community library from its instance, and no other', async () => {
+  const library = new SceneGraph()
+  library.createNode('COMPONENT', library.getPages()[0].id, {
+    name: 'Button',
+    componentKey: 'button'
+  })
+  const revision = await createLibraryRevision({ libraryId: 'kit', name: 'Kit', graph: library })
+  const editor = createEditorStore()
+  editors.push(editor)
+  const { componentId } = materializeLibraryAsset(editor.graph, revision, 'button')
+  const instance = editor.graph.createInstance(componentId, editor.graph.getPages()[0].id)
+  if (!instance) throw new Error('Expected the instance')
+
+  bindLibraryRevision(editor.graph, revision, { kind: 'community' })
+  expect(instanceCommunityLibrary(editor, instance.id)).toBe('kit')
+  bindLibraryRevision(editor.graph, revision, WORKSPACE)
+  expect(instanceCommunityLibrary(editor, instance.id)).toBeNull()
 })

@@ -13,6 +13,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
+import { instanceCommunityLibrary } from '@/app/libraries/main-component'
 import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
@@ -107,6 +108,11 @@ const freeStyle = useSceneComputed(() =>
 const filmstrip = computed(() => resolveEditorProfile(store.state).filmstrip)
 const selectionMoves = useSceneComputed(() => store.getSelectedNodes().every(layerMoves))
 const panels = useMessages('panels')
+const libraryMessages = useMessages('panels/libraries')
+/** A community library's instance views its library, which has no file to go to. */
+const communityLibrary = computed(() =>
+  node.value?.type === 'INSTANCE' ? instanceCommunityLibrary(store, node.value.id) : null
+)
 </script>
 
 <template>
@@ -200,6 +206,15 @@ const panels = useMessages('panels')
           <SelectionActionsControl />
           <template v-if="node.type === 'INSTANCE'">
             <IconButton
+              v-if="communityLibrary"
+              :label="libraryMessages.viewLibraryInCommunity"
+              data-test-id="instance-view-library"
+              @click="openLibraryBrowser({ libraryId: communityLibrary })"
+            >
+              <icon-lucide-library class="size-3.5" />
+            </IconButton>
+            <IconButton
+              v-else
               :label="goToMainComponent.label"
               data-test-id="instance-go-to-main"
               @click="goToMainComponent.run()"

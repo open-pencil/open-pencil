@@ -91,5 +91,6 @@
   "libraryFileIsAnother": "Этот файл публикует другую библиотеку: {name}",
   "communityLibraries": "Сообщество",
   "communityLibrariesDescription": "Публикуются галереей OpenPencil Cloud для любого документа. Новые версии, которые публикует галерея, появляются как обновления.",
-  "preferLibrary": "Предпочитать эту библиотеку"
+  "preferLibrary": "Предпочитать эту библиотеку",
+  "viewLibraryInCommunity": "Открыть библиотеку в сообществе"
 }

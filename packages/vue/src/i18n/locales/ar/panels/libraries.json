@@ -100,5 +100,6 @@
   "libraryFileIsAnother": "ينشر ذلك الملف مكتبة أخرى: {name}",
   "communityLibraries": "المجتمع",
   "communityLibrariesDescription": "ينشرها معرض OpenPencil Cloud ليستخدمها أي مستند. تظهر الإصدارات الجديدة التي ينشرها المعرض كتحديثات.",
-  "preferLibrary": "تفضيل هذه المكتبة"
+  "preferLibrary": "تفضيل هذه المكتبة",
+  "viewLibraryInCommunity": "عرض المكتبة في المجتمع"
 }

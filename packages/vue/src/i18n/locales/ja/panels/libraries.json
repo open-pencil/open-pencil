@@ -85,5 +85,6 @@
   "libraryFileIsAnother": "そのファイルは別のライブラリを公開しています: {name}",
   "communityLibraries": "コミュニティ",
   "communityLibrariesDescription": "OpenPencil Cloud のギャラリーが公開し、どのドキュメントでも使えます。ギャラリーが公開した新しいバージョンは更新として表示されます。",
-  "preferLibrary": "このライブラリを優先"
+  "preferLibrary": "このライブラリを優先",
+  "viewLibraryInCommunity": "コミュニティでライブラリを表示"
 }
