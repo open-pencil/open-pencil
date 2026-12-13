@@ -2,11 +2,16 @@
 
 use std::path::{Path, PathBuf};
 
-/// The resolved path of a document the launch names. On Windows it is spelled the way Tauri's
-/// Open dialog spells it, without the verbatim `\\?\` prefix unless the path needs it, so the
-/// editor finds the tab the document is already open in.
+use tauri_plugin_fs::FilePath;
+
+/// The resolved path of a document the launch names. It goes through `FilePath::simplified`, as
+/// the paths Tauri's Open dialog returns do, so on Windows it drops the verbatim `\\?\` prefix
+/// unless the path needs it, and the editor finds the tab the document is already open in.
 pub fn file_association_path(path: &Path) -> Option<PathBuf> {
-    let path = dunce::canonicalize(path).ok()?;
+    let path = FilePath::Path(path.canonicalize().ok()?)
+        .simplified()
+        .into_path()
+        .ok()?;
     if !path.is_file() {
         return None;
     }
@@ -81,7 +86,7 @@ mod tests {
             url.to_string(),
         ];
 
-        let design = dunce::canonicalize(design).expect("the design exists");
+        let design = file_association_path(&design).expect("a design file");
         assert_eq!(
             open_paths_from_args(args, tree.path()),
             vec![design.clone(), design]
