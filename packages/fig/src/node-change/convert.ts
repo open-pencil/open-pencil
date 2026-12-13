@@ -17,7 +17,6 @@ import { pixelLength } from '@open-pencil/scene-graph/text'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 /* eslint-disable max-lines -- kiwi↔scene conversion helpers are tightly coupled */
 
-import { isBlobIndexField } from './blobs'
 import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
@@ -25,6 +24,7 @@ import { convertFontVariations } from './font/variations'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
+import { preserveFigmaPayloadBlobs } from './payload'
 import {
   extractBoundVariables,
   extractExportSettings,
@@ -1266,35 +1266,6 @@ export function sortChildren(
 
     return 0
   })
-}
-
-interface PreservedFigmaBlob {
-  __openPencilFigmaBlob: Uint8Array
-}
-
-function preserveFigmaPayloadBlobs(value: unknown, blobs: Uint8Array[]): unknown {
-  if (value instanceof Uint8Array) return value
-  if (Array.isArray(value)) return value.map((item) => preserveFigmaPayloadBlobs(item, blobs))
-  if (!value || typeof value !== 'object') return value
-  const result: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value)) {
-    if (isBlobIndexField(key) && typeof child === 'number') {
-      const blob: unknown = blobs[child]
-      if (blob == null) {
-        result[key] = child
-      } else {
-        result[key] = {
-          __openPencilFigmaBlob:
-            blob instanceof Uint8Array
-              ? blob
-              : new Uint8Array(Object.values(blob as Record<string, number>))
-        } satisfies PreservedFigmaBlob
-      }
-    } else {
-      result[key] = preserveFigmaPayloadBlobs(child, blobs)
-    }
-  }
-  return result
 }
 
 export const FIGMA_RAW_NODE_FIELD_KEYS = [
