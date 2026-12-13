@@ -34,7 +34,6 @@ export interface NodePictureEntry extends SampledPicture {
   picture: SkPicture
   fontGeneration: number
   dithered: boolean
-  halfFloatLayers: boolean
 }
 
 export interface ScenePicture extends SampledPicture {

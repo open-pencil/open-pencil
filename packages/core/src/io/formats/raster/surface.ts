@@ -8,7 +8,6 @@ import { drawAtDetail, smallestSingularValue } from '#core/canvas/images/samplin
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { documentImageInfo, skColorSpace } from '#core/canvas/renderer/colors'
-import { withHalfFloatLayers } from '#core/canvas/renderer/precision'
 import type { RenderOverlays } from '#core/canvas/renderer/types'
 
 import { ckImageFormat, type RGBAImage } from './pixels'
@@ -126,6 +125,9 @@ function drawRaster<T>(
   }
 
   const drawnFor = renderer.images.supersampledOutput
+  // Skia's legacy blitters draw a faded layer back with their own rounding, darker by up to a
+  // level per nested layer; through the raster pipeline each layer rounds once.
+  ck.setForceRasterPipelineBlitter(true)
   try {
     const canvas = surface.getCanvas()
     canvas.scale(renderScale, renderScale)
@@ -135,9 +137,7 @@ function drawRaster<T>(
     drawAtDetail(renderer, smallestSingularValue(output.outputFromWorld), () =>
       withExportPatternTiles(renderer, graph, () =>
         drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
-          withHalfFloatLayers(renderer, () =>
-            renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
-          )
+          renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
         )
       )
     )
@@ -175,6 +175,7 @@ function drawRaster<T>(
       ck.Free(downsamplePixels)
     }
   } finally {
+    ck.setForceRasterPipelineBlitter(false)
     renderer.images.supersampledOutput = drawnFor
     surface.dispose()
     ck.Free(pixels)
