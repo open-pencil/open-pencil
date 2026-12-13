@@ -147,6 +147,39 @@ export function keepPastedBoundPaints(
   }
 }
 
+/**
+ * Merges snapshot applied-paint metadata onto `node` only for paint lists copied from the
+ * snapshot, keeping live creation metadata for lists left untouched, then refreshes bound paints.
+ */
+export function keepRestoredBoundPaints(
+  graph: SceneGraph,
+  node: SceneNode,
+  sourceEntries: ReadonlyMap<string, AppliedColor> | undefined,
+  restored: { readonly fills?: boolean; readonly strokes?: boolean }
+): void {
+  if (!hasBoundPaints(node)) return
+  if (restored.fills || restored.strokes) {
+    if (!sourceEntries) {
+      const written: PaintLists = {}
+      if (restored.fills) written.fills = node.fills
+      if (restored.strokes) written.strokes = node.strokes
+      recordWrittenBoundPaints(graph, node, written)
+    } else {
+      const merged = new Map(appliedColors.get(node))
+      for (const field of merged.keys()) {
+        const target = paintBindingTarget(field)
+        if (target && restored[target.list]) merged.delete(field)
+      }
+      for (const [field, entry] of sourceEntries) {
+        const target = paintBindingTarget(field)
+        if (target && restored[target.list]) merged.set(field, entry)
+      }
+      appliedColors.set(node, merged)
+    }
+  }
+  refresh(graph, node, NONE_FORCED)
+}
+
 function recordApplied(
   node: SceneNode,
   bound: BoundPaint,

@@ -10,7 +10,11 @@ import {
   variableModeOverrideField,
   type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
-import type { AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
+import {
+  keepRestoredBoundPaints,
+  refreshBoundPaintsIn,
+  type AppliedBoundPaints
+} from '@open-pencil/scene-graph/variables'
 
 import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 
@@ -176,14 +180,20 @@ function applySnapshotOverrides(
   instance: SceneNode,
   source: ClipboardNodeTree,
   live: SceneNode,
-  applied: AppliedBoundPaints,
-  restoredBoundPaintIds: Map<string, string>
+  applied: AppliedBoundPaints
 ): void {
   let overrides: InstanceOverrideState | undefined
   const recordOverride = (targetId: string, field: string, value: unknown = true) => {
     overrides ??= cloneInstanceOverrideState(instance.instanceOverrides)
     setInstanceOverride(overrides, instance.id, targetId, field, value)
   }
+  const restoredPaints: Array<{
+    snapshotId: string
+    target: SceneNode
+    fills: boolean
+    strokes: boolean
+  }> = []
+  const modeChangedRootIds: string[] = []
 
   const diffTree = (
     snapshotNode: ClipboardNodeTree,
@@ -243,9 +253,15 @@ function applySnapshotOverrides(
 
     if (Object.keys(updates).length > 0) {
       graph.updateNode(targetNode.id, updates)
-      if (updates.fills || updates.strokes || updates.boundVariables || updates.variableModes) {
-        restoredBoundPaintIds.set(snapshotNode.id, targetNode.id)
+      if (updates.fills || updates.strokes || updates.boundVariables) {
+        restoredPaints.push({
+          snapshotId: snapshotNode.id,
+          target: targetNode,
+          fills: Boolean(updates.fills),
+          strokes: Boolean(updates.strokes)
+        })
       }
+      if (updates.variableModes) modeChangedRootIds.push(targetNode.id)
     }
 
     const targetBySourceId = new Map<string, SceneNode>()
@@ -261,6 +277,13 @@ function applySnapshotOverrides(
 
   diffTree(source, live, instance)
   if (overrides) graph.updateNode(instance.id, { instanceOverrides: overrides })
+  for (const item of restoredPaints) {
+    keepRestoredBoundPaints(graph, item.target, applied.get(item.snapshotId), {
+      fills: item.fills,
+      strokes: item.strokes
+    })
+  }
+  for (const rootId of modeChangedRootIds) refreshBoundPaintsIn(graph, rootId)
 }
 
 /**
@@ -271,8 +294,7 @@ export function pasteComponentAsInstance(
   graph: SceneGraph,
   source: ClipboardNodeTree,
   parentId: string,
-  applied: AppliedBoundPaints,
-  restoredBoundPaintIds: Map<string, string>
+  applied: AppliedBoundPaints
 ): SceneNode | null {
   const live = graph.getNode(source.id)
   if (live?.type !== 'COMPONENT') return null
@@ -284,6 +306,6 @@ export function pasteComponentAsInstance(
   const instance = graph.createInstance(source.id, parentId, sizeOverrides)
   if (!instance) return null
 
-  applySnapshotOverrides(graph, instance, source, live, applied, restoredBoundPaintIds)
+  applySnapshotOverrides(graph, instance, source, live, applied)
   return instance
 }

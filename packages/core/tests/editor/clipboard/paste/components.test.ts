@@ -272,12 +272,7 @@ describe('pasting components and variants', () => {
 
   test('pasting a variant with a bound fill into another mode resolves that mode without recording a fill override', async () => {
     const { editor, graph, page, variant } = variantSetup()
-    const collection = graph.createCollection('Theme')
-    const light = collection.defaultModeId
-    const dark = expectDefined(graph.createMode(collection.id, 'Dark'), 'dark mode')
-    const tone = graph.createVariable('Tone', 'COLOR', collection.id)
-    tone.valuesByMode[light] = BLUE
-    tone.valuesByMode[dark] = RED
+    const { collection, dark, tone } = themeSetup(graph)
     editor.bindVariable(variant.id, 'fills/0/color', tone.id)
 
     const darkFrame = graph.createNode('FRAME', page, {
@@ -334,10 +329,7 @@ describe('pasting components and variants', () => {
 
   test('pasting a variant after its bound variable changes takes the updated color without a fill override', async () => {
     const { editor, graph, variant, frame } = variantSetup()
-    const collection = graph.createCollection('Theme')
-    const light = collection.defaultModeId
-    const tone = graph.createVariable('Tone', 'COLOR', collection.id)
-    tone.valuesByMode[light] = BLUE
+    const { light, tone } = themeSetup(graph)
     editor.bindVariable(variant.id, 'fills/0/color', tone.id)
 
     const snapshot = await copyNodes(editor, [variant.id])
@@ -443,11 +435,19 @@ describe('pasting components and variants', () => {
     expect(graph.getNode(card.id)?.parentId).toBe(page)
   })
 
-  test('changing a bound color variable alpha after copy does not record a spurious fill override', async () => {
-    const { editor, graph, variant, frame } = variantSetup()
+  function themeSetup(graph: SceneGraph) {
     const collection = graph.createCollection('Theme')
     const light = collection.defaultModeId
+    const dark = expectDefined(graph.createMode(collection.id, 'Dark'), 'dark mode')
     const tone = graph.createVariable('Tone', 'COLOR', collection.id)
+    tone.valuesByMode[light] = BLUE
+    tone.valuesByMode[dark] = RED
+    return { collection, light, dark, tone }
+  }
+
+  test('changing a bound color variable alpha after copy does not record a spurious fill override', async () => {
+    const { editor, graph, variant, frame } = variantSetup()
+    const { light, tone } = themeSetup(graph)
     tone.valuesByMode[light] = { ...BLUE, a: 0.5 }
     editor.bindVariable(variant.id, 'fills/0/color', tone.id)
 
@@ -497,15 +497,8 @@ describe('pasting components and variants', () => {
 
   test('restoring a rebound color variable resolves the snapshot binding in the destination mode', async () => {
     const { editor, graph, page, variant } = variantSetup()
-    const collection = graph.createCollection('Theme')
-    const light = collection.defaultModeId
-    const dark = expectDefined(graph.createMode(collection.id, 'Dark'), 'dark mode')
-    const varA = graph.createVariable('ToneA', 'COLOR', collection.id)
-    varA.valuesByMode[light] = BLUE
-    varA.valuesByMode[dark] = RED
-    const varB = graph.createVariable('ToneB', 'COLOR', collection.id)
-    varB.valuesByMode[light] = GREEN
-    varB.valuesByMode[dark] = GREEN
+    const { collection, dark, tone: varA } = themeSetup(graph)
+    const varB = graph.createVariable('ToneB', 'COLOR', collection.id, GREEN)
     editor.bindVariable(variant.id, 'fills/0/color', varA.id)
 
     const darkFrame = graph.createNode('FRAME', page, {
@@ -527,5 +520,76 @@ describe('pasting components and variants', () => {
     expect(pasted.type).toBe('INSTANCE')
     expect(pasted.boundVariables['fills/0/color']).toBe(varA.id)
     expect(pasted.fills[0]?.color).toEqual(RED)
+  })
+
+  test('restoring only variableModes repaints unchanged bound fills on the instance and its children', async () => {
+    const { editor, graph, page, variant } = variantSetup()
+    const { collection, light, dark, tone } = themeSetup(graph)
+
+    const child = graph.createNode('RECTANGLE', variant.id, {
+      name: 'Badge',
+      width: 20,
+      height: 20,
+      fills: [{ type: 'SOLID', color: BLUE, opacity: 1, visible: true }]
+    })
+    editor.updateNodeWithUndo(
+      variant.id,
+      { variableModes: { [collection.id]: light } },
+      'Set light'
+    )
+    editor.bindVariable(variant.id, 'fills/0/color', tone.id)
+    editor.bindVariable(child.id, 'fills/0/color', tone.id)
+
+    const snapshot = await copyNodes(editor, [variant.id])
+    editor.updateNodeWithUndo(variant.id, { variableModes: { [collection.id]: dark } }, 'Set dark')
+    expect(variant.fills[0]?.color).toEqual(RED)
+    expect(child.fills[0]?.color).toEqual(RED)
+
+    editor.select([page])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.variableModes[collection.id]).toBe(light)
+    expect(pasted.fills[0]?.color).toEqual(BLUE)
+    expect(pasted.instanceOverrides.self.has('fills')).toBe(false)
+    const pastedChild = graph.getChildren(pasted.id).find((node) => node.name === 'Badge')
+    expect(pastedChild?.fills[0]?.color).toEqual(BLUE)
+  })
+
+  test('restoring fills and modes keeps snapshot fill edits while repainting unchanged bound strokes', async () => {
+    const { editor, graph, page, variant } = variantSetup()
+    const { collection, light, dark, tone } = themeSetup(graph)
+
+    graph.updateNode(variant.id, {
+      strokes: [{ color: BLUE, weight: 2, opacity: 1, visible: true, align: 'INSIDE' }]
+    })
+    editor.updateNodeWithUndo(
+      variant.id,
+      { variableModes: { [collection.id]: light } },
+      'Set light'
+    )
+    editor.bindVariable(variant.id, 'fills/0/color', tone.id)
+    editor.bindVariable(variant.id, 'strokes/0/color', tone.id)
+    editor.updateNodeWithUndo(
+      variant.id,
+      { fills: [{ type: 'SOLID', color: BLUE, opacity: 0.4, visible: true }] },
+      'Edit fill opacity'
+    )
+
+    const snapshot = await copyNodes(editor, [variant.id])
+    editor.updateNodeWithUndo(variant.id, { variableModes: { [collection.id]: dark } }, 'Set dark')
+    expect(variant.fills[0]?.color).toEqual(RED)
+    expect(variant.strokes[0]?.color).toEqual(RED)
+
+    editor.select([page])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.variableModes[collection.id]).toBe(light)
+    expect(pasted.fills[0]?.opacity).toBeCloseTo(0.4, 5)
+    expect(pasted.fills[0]?.color).toEqual(BLUE)
+    expect(pasted.strokes[0]?.color).toEqual(BLUE)
   })
 })

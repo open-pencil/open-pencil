@@ -269,11 +269,10 @@ export function createClipboardActions(ctx: EditorContext) {
       for (const dependency of dependencies)
         dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
       const pasteAsInstance = ctx.graph.getNode(pasteTarget)?.type !== 'COMPONENT_SET'
-      const restoredBoundPaintIds = new Map<string, string>()
       for (const node of nodes) {
         const instance =
           pasteAsInstance && instantiatedIds.has(node.id)
-            ? pasteComponentAsInstance(ctx.graph, node, pasteTarget, applied, restoredBoundPaintIds)
+            ? pasteComponentAsInstance(ctx.graph, node, pasteTarget, applied)
             : null
         created.push(instance ? instance.id : createNodeTree(node, pasteTarget))
       }
@@ -296,7 +295,6 @@ export function createClipboardActions(ctx: EditorContext) {
         })
       }
       keepPastedBoundPaints(ctx.graph, copiedIds, applied)
-      keepPastedBoundPaints(ctx.graph, restoredBoundPaintIds, applied)
       if (created.length === 0) return created
       placementActions.keepCanvasTransforms(created, placement.transforms)
 
