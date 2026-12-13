@@ -217,6 +217,17 @@ describe('icon glyphs', () => {
     }
   })
 
+  test('showing a tinted paint drawn at no opacity of its own is an edit', () => {
+    const body =
+      '<path fill="currentColor" fill-opacity="0" stroke="currentColor" d="M4 4h16v16H4z"/>'
+    const { graph, frame, modified } = placed(body)
+    recolorIcon(graph, frame.id, parseColor('#4f46e500'))
+    expect(modified()).toBe(false)
+    const [path] = graph.getChildren(frame.id)
+    graph.updateNode(path.id, { fills: path.fills.map((fill) => ({ ...fill, opacity: 0.5 })) })
+    expect(modified()).toBe(true)
+  })
+
   test('rotating or fading a path is an edit', () => {
     for (const change of [{ rotation: 15 }, { opacity: 0.5 }]) {
       const { graph, frame, modified } = placed(OUTLINE)

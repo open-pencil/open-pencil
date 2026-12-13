@@ -90,13 +90,16 @@ function paint(fill: Fill | Stroke, tinted: TintedPaint | undefined) {
 
 /**
  * Whether the tinted paints of an icon's paths draw at one share of their own opacity, as the
- * icon's color gives them; a paint faded on its own draws at another.
+ * icon's color gives them; a paint faded on its own draws at another, and one with no opacity of
+ * its own draws at none.
  */
 function sharesOneTint(paths: readonly SceneNode[]): boolean {
   const shares = new Set<number>()
   for (const path of paths)
-    for (const { paint: tinted, own } of tintedPaints(path))
+    for (const { paint: tinted, own } of tintedPaints(path)) {
       if (own > 0) shares.add(round(Math.fround(tinted.opacity) / Math.fround(own)))
+      else if (tinted.opacity > 0) return false
+    }
   return shares.size <= 1
 }
 
