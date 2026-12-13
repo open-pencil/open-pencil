@@ -2,7 +2,11 @@ import { renderTree } from '@open-pencil/core/design-jsx'
 import { Component, Frame, Instance, Text, property } from '@open-pencil/design-jsx'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-export async function createInstanceSizingScene(graph: SceneGraph, parentId: string) {
+export async function createInstanceSizingScene(
+  graph: SceneGraph,
+  parentId: string,
+  inherited = false
+) {
   const library = graph.addPage('Sizing component')
   const component = await renderTree(
     graph,
@@ -21,7 +25,7 @@ export async function createInstanceSizingScene(graph: SceneGraph, parentId: str
         size: 14,
         lineHeight: 20,
         color: '#252A31',
-        text: property('Message', 'A short note.')
+        text: inherited ? 'A short note.' : property('Message', 'A short note.')
       })
     }),
     { parentId: library.id }
@@ -48,10 +52,12 @@ export async function createInstanceSizingScene(graph: SceneGraph, parentId: str
             Instance({
               of: component.id,
               w: 'fill',
-              properties: {
-                Message:
-                  'The blue feels right. Give the date a little more room at the bottom, and keep the quieter version for the print edition.'
-              }
+              properties: inherited
+                ? undefined
+                : {
+                    Message:
+                      'The blue feels right. Give the date a little more room at the bottom, and keep the quieter version for the print edition.'
+                  }
             })
           ]
         })
