@@ -41,6 +41,7 @@ use crate::model::{
 pub use geometry::Geometry;
 use replay::Replay;
 use scale::scale;
+pub use scale::scaled_length;
 
 /// A component's identity and how it sits in its parent, which an instance does not take from
 /// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).

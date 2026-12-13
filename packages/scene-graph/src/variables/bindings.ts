@@ -6,7 +6,7 @@ import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import type { Color } from '../primitives'
 import { isTextStyleLength, scaledTextStyleLengths } from '../scaling/node'
-import { sameAtFloat32 } from '../scaling/precision'
+import { sameAtFloat32, scaledAtFloat32 } from '../scaling/precision'
 import { pixelLength } from '../text/lengths'
 import type { CharacterStyleOverride, Effect, SceneNode, StyleRun, TextLength } from '../types'
 import {
@@ -133,7 +133,8 @@ function resolvedNumbers(
     }
     const value = graph.resolveNumberVariableForNode(node.id, variableId)
     if (value === undefined || !Number.isFinite(value)) continue
-    const effective = value * bindingScale(node, field, styleBound)
+    const scale = bindingScale(node, field, styleBound)
+    const effective = field === 'opacity' ? value * scale : scaledAtFloat32(value, scale)
     if (!Number.isFinite(effective)) continue
     const next = boundNumberValue(
       field,
@@ -205,7 +206,8 @@ function resolvedRuns(
       if (!variableId) continue
       const value = graph.resolveNumberVariableForNode(node.id, variableId)
       if (value === undefined || !Number.isFinite(value)) continue
-      const next = boundNumberValue(field, value * lengthScale(field, node.componentScale))
+      const scaled = scaledAtFloat32(value, lengthScale(field, node.componentScale))
+      const next = boundNumberValue(field, scaled)
       if (sameAtFloat32(style[field], next)) continue
       style = { ...style, [field]: next }
     }
@@ -260,7 +262,7 @@ function scaledLength(
   if (length === undefined) {
     return undefined
   }
-  return length * (node.variableBindingScales[field] ?? 1) * node.componentScale
+  return scaledAtFloat32(length, (node.variableBindingScales[field] ?? 1) * node.componentScale)
 }
 
 /**

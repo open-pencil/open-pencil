@@ -7,7 +7,7 @@
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId};
 use open_pencil_fig::model::{Paint, StyleType};
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::properties::{Properties, scaled_length};
 use serde::Serialize;
 
 use super::context::Context;
@@ -78,7 +78,7 @@ impl Context<'_> {
                     Field::Rotation => 1.0,
                     _ => layer.layout_scale,
                 });
-                let value = value * scale;
+                let value = scaled_length(value, scale);
                 if field.is_text_length() {
                     BoundValue::Length {
                         value,
@@ -138,7 +138,7 @@ impl Context<'_> {
             } else {
                 1.0
             };
-            let value = value * scale;
+            let value = scaled_length(value, scale);
             if !value.is_finite() {
                 continue;
             }
@@ -197,7 +197,7 @@ impl Context<'_> {
                 (EffectProperty::Color, Some(Literal::Color(color))) => BoundValue::Color(color),
                 (EffectProperty::Color, _) | (_, None) => continue,
                 (_, Some(Literal::Number(length))) => {
-                    let length = length * layer.layout_scale;
+                    let length = scaled_length(length, layer.layout_scale);
                     if !length.is_finite() {
                         continue;
                     }

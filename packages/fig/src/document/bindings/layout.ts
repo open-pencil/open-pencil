@@ -14,7 +14,7 @@ import {
   computeConstrainedResizeChanges,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
-import { sameAtFloat32 } from '@open-pencil/scene-graph/scaling'
+import { sameAtFloat32, scaledAtFloat32 } from '@open-pencil/scene-graph/scaling'
 import {
   isSizeField,
   sizeFollowingLockedRatio,
@@ -148,7 +148,7 @@ function boundNumber(
   const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
   const value = graph.resolveVariable(variableId, modeId)
   if (typeof value !== 'number') return undefined
-  return field === 'opacity' ? value : value * (scales[field] ?? 1)
+  return field === 'opacity' ? value : scaledAtFloat32(value, scales[field] ?? 1)
 }
 
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */

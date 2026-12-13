@@ -1,7 +1,7 @@
 import { pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
-import { scaledTextLength } from '../text/lengths'
+import { pixelLength, scaledTextLength } from '../text/lengths'
 import { TEXT_PARAGRAPH_SPACING_FIELDS } from '../text/paragraphs'
 import { followsPath } from '../text/path'
 import {
@@ -15,6 +15,7 @@ import {
   type TextLength,
   type TextParagraphStyle
 } from '../types'
+import { scaledAtFloat32 } from './precision'
 
 function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
@@ -80,9 +81,12 @@ function isTextLength(value: unknown): value is TextLength {
 
 function lengthAtScale(value: unknown, scale: number): unknown {
   if (typeof value === 'number') {
-    return value * scale
+    return scaledAtFloat32(value, scale)
   }
-  return isTextLength(value) ? scaledTextLength(value, scale) : value
+  if (isTextLength(value) && value.unit === 'PIXELS') {
+    return pixelLength(scaledAtFloat32(value.value, scale))
+  }
+  return value
 }
 
 export function scaledTextStyleLengths<Values extends object>(
