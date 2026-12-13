@@ -145,7 +145,8 @@ test('assets panel groups component sets and inserts the default variant', async
     'Reusable button component'
   )
   await expect(browser.getByTestId('library-browser-docs')).toContainText('Button docs')
-  await expect(browser.getByTestId('library-browser-playground').getByRole('img')).toBeVisible()
+  await expect(browser.getByTestId('library-browser-playground')).toBeVisible()
+  await expect(browser.getByRole('img', { name: 'Button' })).toBeVisible()
 
   // Two variants share Type=Secondary, so the variants stage lists every variant rather than lay
   // the set out by its property; a variant switches the playground to it.

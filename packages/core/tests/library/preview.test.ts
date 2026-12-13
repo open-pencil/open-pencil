@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { getPageColor, setPageBackgrounds } from '@open-pencil/core/figma-api'
 import { createComponentPreview, showPreviewVariant } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -127,6 +128,39 @@ describe('component preview', () => {
     preview.graph.updateNode(instance.id, { name: 'Changed' })
     expect(graph.getNode(instance.id)?.name).not.toBe('Changed')
     expect(graph.nodes.size).toBe(before)
+  })
+
+  test('puts the instance alone on a page of its own, on its page’s color and in its modes', () => {
+    const { graph, variants } = library()
+    const page = graph.getPages()[0]
+    const dark = { r: 0.17, g: 0.17, b: 0.17 }
+    setPageBackgrounds(graph, page, [
+      { type: 'SOLID', color: { ...dark, a: 1 }, opacity: 1, visible: true, blendMode: 'NORMAL' }
+    ])
+    graph.updateNode(page.id, { variableModes: { theme: 'dark' } })
+    const frame = graph.createNode('FRAME', page.id, { variableModes: { density: 'compact' } })
+    const instance = graph.createInstance(variants[1].id, frame.id, { x: 40, y: 24 })
+    if (!instance) throw new Error('Instance not created')
+
+    for (const preview of [
+      createComponentPreview(graph, variants[0].id),
+      createComponentPreview(graph, variants[1].id, { instanceId: instance.id })
+    ]) {
+      const stage = preview.graph.getNode(preview.pageId)
+      if (!stage) throw new Error('No stage page')
+      expect(preview.graph.getChildren(stage.id).map((node) => node.id)).toEqual([
+        preview.instanceId
+      ])
+      expect(getPageColor(stage)).toEqual({ ...dark, a: 1 })
+      const { x, y } = preview.graph.getNode(preview.instanceId) ?? {}
+      expect([x, y]).toEqual([0, 0])
+    }
+    // An instance tried out from where it is keeps the modes its frame put it in.
+    const explored = createComponentPreview(graph, variants[1].id, { instanceId: instance.id })
+    expect(explored.graph.getNode(explored.pageId)?.variableModes).toEqual({
+      theme: 'dark',
+      density: 'compact'
+    })
   })
 
   test('shows a variant of a sparse set in one step', () => {

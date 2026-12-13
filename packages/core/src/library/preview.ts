@@ -5,6 +5,7 @@ import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/componen
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { getPageBackgrounds, setPageBackgrounds } from '#core/figma-api/page-backgrounds'
 import { extractPageContext, findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
@@ -139,8 +140,35 @@ export function createLibraryUpdatePreview(
 export interface ComponentPreview {
   /** The source's page context of the component, under the source's own IDs. */
   graph: SceneGraph
+  /**
+   * The page the instance is alone on, so a canvas shows it and nothing else, drawn on the color
+   * and in the variable modes of the page it comes from.
+   */
   pageId: string
   instanceId: string
+}
+
+/** What the page a preview's instance is alone on is called. */
+const STAGE_PAGE_NAME = 'Preview'
+
+/**
+ * Adds the page a preview's instance is shown alone on: the color of the source page, and the
+ * variable modes the instance is in there, from its page and each of its ancestors, outermost
+ * first, so it draws as it does where it is.
+ */
+function addStagePage(source: SceneGraph, graph: SceneGraph, placeId: string): SceneNode {
+  const stage = graph.addPage(STAGE_PAGE_NAME)
+  const pageId = findPageId(source, placeId)
+  const page = pageId ? source.getNode(pageId) : undefined
+  if (page) setPageBackgrounds(graph, stage, getPageBackgrounds(page))
+  const chain: SceneNode[] = []
+  for (let node = source.getNode(placeId); node; node = source.getNode(node.parentId ?? '')) {
+    chain.unshift(node)
+    if (node.type === 'CANVAS') break
+  }
+  const variableModes = Object.assign({}, ...chain.map((node) => node.variableModes))
+  graph.updateNode(stage.id, { variableModes })
+  return stage
 }
 
 /** The components the swap properties of `root` and its variants prefer, by node ID or key. */
@@ -195,12 +223,17 @@ export function createComponentPreview(
     { componentSets: true, shareTables: true }
   )
   if (explored) {
-    const explorePage = findPageId(source, explored.id) ?? pageId
-    return { graph, pageId: explorePage, instanceId: explored.id }
+    // The copy is the preview's own, so it moves onto the stage as it is, values and content
+    // included, at the size it has where it is.
+    const stage = addStagePage(source, graph, explored.parentId ?? explored.id)
+    graph.reparentNode(explored.id, stage.id)
+    graph.updateNode(explored.id, { x: 0, y: 0 })
+    return { graph, pageId: stage.id, instanceId: explored.id }
   }
-  const instance = graph.createInstance(component.id, pageId, { x: 0, y: 0 })
+  const stage = addStagePage(source, graph, root.id)
+  const instance = graph.createInstance(component.id, stage.id, { x: 0, y: 0 })
   if (!instance) throw new Error('Preview instance could not be created')
-  return { graph, pageId, instanceId: instance.id }
+  return { graph, pageId: stage.id, instanceId: instance.id }
 }
 
 /**
