@@ -473,17 +473,13 @@ export function useCanvasInput(
     activeWindow,
     'keydown',
     (event: KeyboardEvent) => holdParentsDuringMove(event, true),
-    {
-      capture: true
-    }
+    { capture: true }
   )
   useEventListener(
     activeWindow,
     'keyup',
     (event: KeyboardEvent) => holdParentsDuringMove(event, false),
-    {
-      capture: true
-    }
+    { capture: true }
   )
   useEventListener(activeWindow, 'blur', () => {
     resetMeasurementModifiers()
