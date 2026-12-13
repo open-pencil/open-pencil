@@ -78,7 +78,10 @@ export function capturedBox(element: DesignElement): CapturedBox | undefined {
 function textLines(element: DesignElement): Rect[] {
   const own = element.layout?.lines
   if (own && own.length > 0) return own
-  return element.children.flatMap((child) => (child.type === 'element' ? textLines(child) : []))
+  // A block taken out of the flow becomes a layer of its own, not part of this text.
+  return element.children.flatMap((child) =>
+    child.type === 'element' && !isOutOfFlow(child) ? textLines(child) : []
+  )
 }
 
 /**
@@ -103,19 +106,20 @@ export function capturedTextBox(element: DesignElement): CapturedBox | undefined
   // The engine rounds boxes to the nearest whole pixel but not the lines it sets in them, and the
   // editor sizes text up to the next whole pixel: where that leaves the widest line up to a pixel
   // past the box, the box takes it, or a line that fit on the page wraps. Lines further past it,
-  // as with a wrapped line's trailing space, stay as the page has them.
-  const lineEnd = Math.ceil(extent.x + extent.width)
+  // as with a wrapped line's trailing space, stay as the page has them. The editor measures the
+  // lines from where the text starts, which may lie between pixels.
   const x = layout.box.x + insets.left
   const content = layout.box.width - insets.left - insets.right
-  const rounded = lineEnd - x - content <= ROUNDING
+  const reach = Math.ceil(extent.x + extent.width - x)
+  const rounded = reach - content <= ROUNDING
   const room = {
     x,
     y: extent.y,
-    width: rounded ? Math.max(content, lineEnd - x) : content,
+    width: rounded ? Math.max(content, reach) : content,
     height: extent.height
   }
   return {
-    box: narrowed ? { ...room, x: extent.x, width: lineEnd - extent.x } : room,
+    box: narrowed ? { ...room, x: extent.x, width: Math.ceil(extent.width) } : room,
     lines: layout.lines.length,
     extent,
     ...(narrowed && { room })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
+import { capturedTextBox } from '#dom-css/import/placement'
 import {
   applyCSSTransforms,
   designDocumentToLayers,
@@ -79,15 +80,41 @@ describe('captured layout in the projection', () => {
       { box: rect(0, 80, 384, 32), lines: [rect(0, 80, 387.6, 16), rect(0, 96, 200, 16)] },
       [{ type: 'text', text: 'You have not created any projects yet. Get started now.' }]
     )
+    // The editor measures from where the text starts, between pixels or not.
+    const shifted = element(
+      'p',
+      {},
+      {
+        box: rect(0.6, 120, 311, 32),
+        lines: [rect(0.6, 120, 311.43, 16), rect(0.6, 136, 120, 16)]
+      },
+      [{ type: 'text', text: 'Files that use it get the update the next time they open. Soon.' }]
+    )
     const { graph, boxes } = designDocumentToLayers({
       type: 'document',
-      children: [description, balanced, overrun]
+      children: [description, balanced, overrun, shifted]
     })
-    const [wrapped, narrowed, kept] = graph.getChildren(graph.getPages()[0].id)
+    const [wrapped, narrowed, kept, moved] = graph.getChildren(graph.getPages()[0].id)
 
     expect(boxes.get(wrapped.id)?.box.width).toBe(312)
+    expect(boxes.get(moved.id)?.box.width).toBe(312)
     expect(boxes.get(narrowed.id)?.box).toMatchObject({ x: 40, width: 312 })
     expect(boxes.get(kept.id)?.box.width).toBe(384)
+  })
+
+  it('leaves the lines of a block taken out of the flow out of the text it sits in', () => {
+    const inFlow = element('p', {}, { box: rect(0, 0, 300, 16), lines: [rect(0, 0, 10, 16)] })
+    const outOfFlow = element(
+      'p',
+      { position: 'absolute' },
+      { box: rect(1000, 0, 300, 16), lines: [rect(1000, 0, 10, 16)] }
+    )
+    const block = element('div', { 'text-wrap-style': 'balance' }, { box: rect(0, 0, 300, 16) }, [
+      inFlow,
+      outOfFlow
+    ])
+
+    expect(capturedTextBox(block)).toMatchObject({ lines: 1, extent: rect(0, 0, 10, 16) })
   })
 
   it('moves a balanced heading’s narrower text layer by its element’s width', () => {

@@ -1,4 +1,4 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { installBooleanMeasurer } from '@open-pencil/scene-graph/group-bounds'
 
 import { measureBooleanResult, type SkiaRenderer } from '#core/canvas'
@@ -10,8 +10,11 @@ import { prepareGraphFonts } from '#core/text/prepare'
 import { headlessRenderer } from './headless'
 
 let textMeasurer: Promise<SkiaRenderer> | null = null
-/** Text laid out before its fonts were prepared, which `measureDocumentText` lays out again. */
-const unmeasuredText = new Set<string>()
+/**
+ * Text laid out before its fonts were prepared, which `measureDocumentText` lays out again, by
+ * id: a layer deleted before then is let go once nothing else holds it.
+ */
+const unmeasuredText = new Map<string, WeakRef<SceneNode>>()
 
 /**
  * Measure text with CanvasKit and the fonts it loads, as the app does, instead of the estimate
@@ -30,7 +33,7 @@ export function measureTextHeadlessly(): Promise<SkiaRenderer> {
           ? renderer.nodeFontReadiness(node) === 'substituted'
           : node.type === 'TEXT' && node.text
       )
-        unmeasuredText.add(node.id)
+        unmeasuredText.set(node.id, new WeakRef(node))
       return size
     })
     // Bounds take a text by its ink, as the app's do, for exports and absoluteRenderBounds.
@@ -59,8 +62,12 @@ export async function measureDocumentText(
   const renderer = await measureTextHeadlessly()
   const status = await prepareGraphFonts(graph, pageIds)
   renderer.syncFontGeneration()
-  const texts = [...unmeasuredText].filter((id) => graph.getNode(id))
-  for (const id of texts) unmeasuredText.delete(id)
+  const texts: string[] = []
+  for (const [id, node] of unmeasuredText) {
+    if (graph.getNode(id)) texts.push(id)
+    // Another document's text waits for its own call; a deleted layer's is dropped.
+    if (graph.getNode(id) || !node.deref()) unmeasuredText.delete(id)
+  }
   graph.applyDerivedLayoutDuring(() => layOutPreparedText(graph, texts))
   return status
 }
