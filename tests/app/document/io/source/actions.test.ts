@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'bun:test'
+import { afterEach, describe, expect, jest, test, vi } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -12,10 +12,13 @@ import * as saveTargets from '@/app/document/io/save/targets'
 import * as sourceModified from '@/app/document/io/source/modified'
 import * as documentWrite from '@/app/document/io/write'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
+import { RECOVERY_COPY_TIMING } from '@/app/document/recovery/schedule'
 import { resetRecoveryStoreForTests } from '@/app/document/recovery/store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import * as storageSync from '@/app/storage/sync/persist'
 import * as tauriEnv from '@/app/tauri/env'
+
+import { settle } from '#tests/helpers/async'
 
 const CLOUD = { providerId: 'cloud', containerId: 'workspace', documentId: 'document' }
 
@@ -182,6 +185,63 @@ describe('a save to storage that fails', () => {
   })
 })
 
+/**
+ * A first save to a path, which names its library files from the new folder while it waits: an
+ * edit is made and its recovery copy falls due before the save `ends`. Resolves once recovery has
+ * written a copy, with no timer let run after the save ended.
+ */
+async function editWhileFirstSaveWaits(ends: 'saved' | 'failed') {
+  const recovery = createMemoryRecoveryStore()
+  resetRecoveryStoreForTests(recovery)
+  const written = createDeferred<undefined>()
+  const write = recovery.write.bind(recovery)
+  recovery.write = async (input) => {
+    const meta = await write(input)
+    written.resolve(undefined)
+    return meta
+  }
+  const release = createDeferred<undefined>()
+  const writer = vi
+    .spyOn(documentWrite, 'createDocumentWriter')
+    .mockImplementation((options) => async (stream, version) => {
+      await stream.cancel()
+      await release.promise
+      if (ends === 'failed') throw new Error('The disk is full')
+      options.setSavedVersion(version)
+      await options.onWriteSuccess?.(version)
+      return true
+    })
+  const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+  jest.useFakeTimers()
+  try {
+    store = createEditorStore(new SceneGraph())
+    store.graph.enabledLibraries.set('kit', {
+      libraryId: 'kit',
+      revisionId: 'r1',
+      enabled: true,
+      location: { kind: 'file', path: '/work/design/system.fig' }
+    })
+    store.markDocumentChanged()
+    const saving = store.saveFigFileToPath('/work/app/screens.fig').catch(() => false)
+    await settle()
+    // Edited while the write waits, and its copy falls due, which waits for the save.
+    store.markDocumentChanged()
+    jest.advanceTimersByTime(RECOVERY_COPY_TIMING.maxWaitMs)
+    await settle()
+    expect(await recovery.list()).toEqual([])
+
+    release.resolve(undefined)
+    await saving
+    await written.promise
+    expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
+  } finally {
+    jest.useRealTimers()
+    desktop.mockRestore()
+    writer.mockRestore()
+    resetRecoveryStoreForTests()
+  }
+}
+
 describe('a first save to a path that fails', () => {
   test('names the library files as it did before', async () => {
     store = createEditorStore(new SceneGraph())
@@ -193,6 +253,9 @@ describe('a first save to a path that fails', () => {
       location
     })
     store.markDocumentChanged()
+    // What follows the document's libraries, as a room does, hears of each move.
+    let announced = 0
+    store.onEditorEvent('document:libraries-changed', () => announced++)
     const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
     try {
       // The desktop's file system is not there, so the write fails.
@@ -202,82 +265,17 @@ describe('a first save to a path that fails', () => {
     }
     expect(store.getDocumentFilePath()).toBeNull()
     expect(store.graph.enabledLibraries.get('kit')?.location).toEqual(location)
+    expect(announced).toBe(2)
   })
 
   test('keeps a recovery copy of the edits it held back while the save waited', async () => {
-    const recovery = createMemoryRecoveryStore()
-    resetRecoveryStoreForTests(recovery)
-    const written = createDeferred<undefined>()
-    const write = recovery.write.bind(recovery)
-    recovery.write = async (input) => {
-      const meta = await write(input)
-      written.resolve(undefined)
-      return meta
-    }
-    try {
-      store = createEditorStore(new SceneGraph())
-      store.graph.enabledLibraries.set('kit', {
-        libraryId: 'kit',
-        revisionId: 'r1',
-        enabled: true,
-        location: { kind: 'file', path: '/work/design/system.fig' }
-      })
-      store.markDocumentChanged()
-      const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
-      try {
-        await store.saveFigFileToPath('/work/app/screens.fig').catch(() => false)
-      } finally {
-        desktop.mockRestore()
-      }
-
-      await written.promise
-      expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
-    } finally {
-      resetRecoveryStoreForTests()
-    }
+    await editWhileFirstSaveWaits('failed')
   })
 })
 
 describe('a first save to a path that succeeds', () => {
   test('keeps a recovery copy of an edit made while the save waited', async () => {
-    const recovery = createMemoryRecoveryStore()
-    resetRecoveryStoreForTests(recovery)
-    const written = createDeferred<undefined>()
-    const write = recovery.write.bind(recovery)
-    recovery.write = async (input) => {
-      const meta = await write(input)
-      written.resolve(undefined)
-      return meta
-    }
-    // The file is written, and the person edits on before the write ends.
-    const writer = vi
-      .spyOn(documentWrite, 'createDocumentWriter')
-      .mockImplementation((options) => async (stream, version) => {
-        await stream.cancel()
-        store.markDocumentChanged()
-        options.setSavedVersion(version)
-        await options.onWriteSuccess?.(version)
-        return true
-      })
-    const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
-    try {
-      store = createEditorStore(new SceneGraph())
-      store.graph.enabledLibraries.set('kit', {
-        libraryId: 'kit',
-        revisionId: 'r1',
-        enabled: true,
-        location: { kind: 'file', path: '/work/design/system.fig' }
-      })
-      store.markDocumentChanged()
-      expect(await store.saveFigFileToPath('/work/app/screens.fig')).toBe(true)
-
-      await written.promise
-      expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
-    } finally {
-      desktop.mockRestore()
-      writer.mockRestore()
-      resetRecoveryStoreForTests()
-    }
+    await editWhileFirstSaveWaits('saved')
   })
 
   test('saves an edit made while the save ran once file autosave turns on', async () => {

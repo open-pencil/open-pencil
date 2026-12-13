@@ -196,8 +196,16 @@ function writeCondition(owner: BucketLibraryOwner): LibraryObjectWriteOptions | 
   return owner.etag ? { ifMatch: owner.etag } : undefined
 }
 
+/** Another document of the bucket publishes the library ID, which stays that document's. */
+export class BucketLibraryTakenError extends Error {
+  constructor(libraryId: string) {
+    super(`Another document in this bucket publishes ${libraryId}`)
+    this.name = 'BucketLibraryTakenError'
+  }
+}
+
 function takenError(libraryId: string): Error {
-  return new Error(`Another document in this bucket publishes ${libraryId}`)
+  return new BucketLibraryTakenError(libraryId)
 }
 
 /**

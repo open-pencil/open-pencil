@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 import { noop, uniq } from 'es-toolkit'
@@ -12,12 +12,25 @@ import {
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import { createEditorStore } from '@/app/editor/session'
+import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { CommunityLibraryCatalog } from '@/app/libraries/catalog/community'
 import { encodeLibraryRevisionFile } from '@/app/libraries/catalog/file'
 import { LibraryService } from '@/app/libraries/service'
 
-import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+import { closeLibraryCaches, isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+
+const editors: EditorStore[] = []
+
+/** `editor`, disposed after the test. */
+function keep(editor: EditorStore): EditorStore {
+  editors.push(editor)
+  return editor
+}
+
+afterEach(async () => {
+  for (const editor of editors.splice(0)) editor.dispose()
+  await closeLibraryCaches()
+})
 
 const API = 'https://cloud.example.com/api'
 const GALLERY_DOCUMENT = '6f1c2e0a-4b7d-4e8a-9c3f-2d1b0a9e8f7c'
@@ -146,7 +159,7 @@ describe('community libraries', () => {
     await gallery.publish(kitGraph())
     const { service, workspace } = servicesWith(gallery)
     await workspace.publishRevision({ libraryId: 'brand', name: 'Brand', graph: kitGraph() })
-    const editor = createEditorStore(new SceneGraph())
+    const editor = keep(createEditorStore(new SceneGraph()))
     await service.refresh(editor)
 
     expect(service.summaries.value).toMatchObject([
@@ -169,7 +182,7 @@ describe('community libraries', () => {
     const gallery = memoryGallery()
     const first = await gallery.publish(kitGraph())
     const { service } = servicesWith(gallery)
-    const editor = createEditorStore(new SceneGraph())
+    const editor = keep(createEditorStore(new SceneGraph()))
     await service.refresh(editor)
     await service.enable(editor, 'shadcn-ui')
 
@@ -208,7 +221,7 @@ describe('community libraries', () => {
       getRevision: (libraryId, revisionId) => gallery.catalog.getRevision(libraryId, revisionId),
       publishRevision: (input) => gallery.catalog.publishRevision(input)
     })
-    const editor = createEditorStore(new SceneGraph())
+    const editor = keep(createEditorStore(new SceneGraph()))
 
     const older = service.refresh(editor)
     await service.refresh(editor)
@@ -225,7 +238,7 @@ describe('community libraries', () => {
     const first = await gallery.publish(kitGraph())
     const { service, workspace, cache } = servicesWith(gallery)
     await workspace.publishRevision({ libraryId: 'brand', name: 'Brand', graph: kitGraph() })
-    const editor = createEditorStore(new SceneGraph())
+    const editor = keep(createEditorStore(new SceneGraph()))
     await service.refresh(editor)
     await service.enable(editor, 'shadcn-ui')
 

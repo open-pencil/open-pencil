@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 import { uniq } from 'es-toolkit'
@@ -22,7 +22,9 @@ import {
 } from '@/app/libraries/catalog/cloud'
 import { LibraryService } from '@/app/libraries/service'
 
-import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+import { closeLibraryCaches, isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+
+afterEach(closeLibraryCaches)
 
 const WORKSPACE = 'workspace'
 const EXPIRES = '2027-01-01T00:00:00.000Z'

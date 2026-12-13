@@ -20,6 +20,7 @@ import {
 import { createEditorStore } from '@/app/editor/session'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import * as bucketPlaces from '@/app/libraries/places/bucket'
+import { noteKeptPublicationOnceUploaded } from '@/app/libraries/publish/bucket'
 import {
   discoverPublicationChanges,
   LibraryNotSavedError,
@@ -212,8 +213,10 @@ describe('publishing a library file', () => {
     objects.fail = false
 
     // Opening Publish again, with nothing new to publish, writes the note.
+    const noted = objects.written()
     const { changes } = await discoverPublicationChanges(editor, null)
     expect(changes).toEqual([])
+    await noted
     const [listed] = await bucketPlaces.bucketLibraries(bucket)
     expect(listed?.summary.latestRevisionId).toBe(revision.manifest.revisionId)
     expect(listed?.location.documentId).toBe('kit-document')
@@ -266,5 +269,78 @@ describe('publishing a library file', () => {
     } finally {
       active.value = before
     }
+  })
+
+  test('notes a library published before its document was saved, once saved to a bucket', async () => {
+    const editor = libraryDocument()
+    // Published while the document was saved nowhere, so it only keeps the version.
+    const revision = await publishDocumentLibrary(editor, null, everything)
+    const objects = new MemoryObjects()
+    const bucket = bucketDocument(objects, 'kit-document')
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
+    vi.spyOn(bucketPlaces, 'bucketDocumentSave').mockResolvedValue({ revision: 1, uploaded: true })
+    const noted = objects.written()
+
+    await noteKeptPublicationOnceUploaded(editor)
+    await noted
+
+    const [listed] = await bucketPlaces.bucketLibraries(bucket)
+    expect(listed?.summary.latestRevisionId).toBe(revision.manifest.revisionId)
+  })
+
+  test('never lets an earlier publication’s note land after a later one’s', async () => {
+    const editor = libraryDocument()
+    const objects = new MemoryObjects()
+    const bucket = bucketDocument(objects, 'kit-document')
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
+    vi.spyOn(bucketPlaces, 'bucketDocumentSave').mockResolvedValue({ revision: 1, uploaded: true })
+    editor.hasWritableSource = () => true
+    editor.saveFigFile = () => Promise.resolve(true)
+    // The first note stops before reading the bucket, until the second publication is made.
+    const gate = createDeferred<undefined>()
+    const read = objects.getObjectValue.bind(objects)
+    let reads = 0
+    objects.getObjectValue = async (key) => {
+      if (++reads === 2) await gate.promise
+      return read(key)
+    }
+    await publishDocumentLibrary(editor, null, everything)
+    await settle()
+    editor.graph.createNode('COMPONENT', editor.graph.getPages()[0].id, {
+      name: 'Card',
+      componentKey: 'card'
+    })
+    const later = await publishDocumentLibrary(editor, null, {
+      ...everything,
+      selectedAssetKeys: new Set(['card'])
+    })
+    await settle()
+    gate.resolve(undefined)
+    await settle()
+    await settle()
+
+    const [listed] = await bucketPlaces.bucketLibraries(bucket)
+    expect(listed?.summary.latestRevisionId).toBe(later.manifest.revisionId)
+  })
+
+  test('says when reopening Publish can’t repair its bucket note', async () => {
+    const editor = libraryDocument()
+    const objects = new MemoryObjects()
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(
+      bucketDocument(objects, 'kit-document')
+    )
+    vi.spyOn(bucketPlaces, 'bucketDocumentSave').mockResolvedValue({ revision: 1, uploaded: true })
+    // Published while the document was saved nowhere, so its bucket has no note of it yet.
+    await publishDocumentLibrary(editor, null, everything)
+    objects.putObject = () => Promise.reject(new Error('The bucket refuses writes'))
+    const said = createDeferred<string>()
+    vi.spyOn(toast, 'error').mockImplementation((message) => {
+      said.resolve(message)
+      return 1
+    })
+
+    await discoverPublicationChanges(editor, null)
+
+    expect(await said.promise).toContain('Kit')
   })
 })

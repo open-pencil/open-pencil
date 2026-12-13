@@ -29,6 +29,8 @@ export interface LibraryIssue {
   problem: LibraryProblem
   /** The library file the document expects, by name, for a library kept in a file. */
   fileName: string | null
+  /** Whether the document says where the library is, as a gallery library it names but can't find. */
+  placed: boolean
   /**
    * Whether the person can find the library's file: the document can use library files, as one
    * kept on this computer can, but not one kept in a bucket or a workspace.
@@ -95,6 +97,7 @@ export function useDocumentLibraryStatus() {
           name: binding.name ?? libraryId,
           problem,
           fileName: location?.kind === 'file' ? libraryFileName(location) : null,
+          placed: !!location,
           locatable: (problem === 'access' || problem === 'missing') && usesLibraryFiles(editor)
         }
       ]

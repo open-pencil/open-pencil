@@ -84,12 +84,16 @@ export const libraryPanelMessageDefaults = {
   libraryProblemAccess: params('OpenPencil needs your permission to read {file}'),
   libraryProblemMissing: params('{file} isn’t where this file expects it'),
   libraryProblemUnplaced: 'This file doesn’t say where the library is',
+  libraryProblemGone: 'The library isn’t where this file expects it any more',
   libraryProblemElsewhere: 'This file is kept where it can’t reach that library',
   libraryProblemUnavailable: 'The library can’t be reached right now',
   allowLibraryAccess: 'Allow access',
   locateLibrary: 'Locate…',
   retryLibrary: 'Retry',
   libraryFileIsAnother: params('That file publishes another library: {name}'),
+  libraryFileNameTaken: params(
+    'This browser already uses another {name} for this library. Rename one of them and try again.'
+  ),
   communityLibraries: 'Community',
   communityLibrariesDescription:
     'Published by the OpenPencil Cloud gallery for any document to use. New versions the gallery publishes show up as updates.',

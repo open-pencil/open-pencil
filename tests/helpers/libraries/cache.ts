@@ -10,5 +10,14 @@ type CacheDatabaseName = NonNullable<ConstructorParameters<typeof LibraryRevisio
  */
 export function isolatedLibraryCache(): LibraryRevisionCache {
   const databaseName: string = `library-cache-${crypto.randomUUID()}`
-  return new LibraryRevisionCache(databaseName as CacheDatabaseName)
+  const cache = new LibraryRevisionCache(databaseName as CacheDatabaseName)
+  opened.push(cache)
+  return cache
+}
+
+const opened: LibraryRevisionCache[] = []
+
+/** Closes every cache `isolatedLibraryCache` made since the last call; run it after each test. */
+export async function closeLibraryCaches(): Promise<void> {
+  await Promise.all(opened.splice(0).map((cache) => cache.close()))
 }

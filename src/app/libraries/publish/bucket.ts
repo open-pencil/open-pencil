@@ -6,10 +6,13 @@ import {
   type ComponentLibraryRevision
 } from '@open-pencil/core/library'
 import type { SourceLibraryPublication } from '@open-pencil/scene-graph'
+import { createKeyedMutex } from '@open-pencil/std/async'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import type { EditorStore } from '@/app/editor/session'
+import { libraryKey } from '@/app/libraries/keys'
 import {
+  BucketLibraryTakenError,
   bucketDocumentUploaded,
   bucketLibraryOwner,
   documentBucket,
@@ -57,10 +60,47 @@ export async function takenInBucket(
   if (!owner || !publication || owner.revisionId === publication.revisionId) return false
   // Only once the save has ended and the bucket holds it, so the note names what it holds.
   if (savingPublication.has(editor)) return false
+  // Written in its turn, behind any note of the library still being written, which Publish does
+  // not wait for.
   if (await bucketDocumentUploaded(bucket).catch(() => false)) {
-    await noteKeptPublication(editor, bucket, publication)
+    void noteKeptPublication(editor, bucket, publication)
   }
   return false
+}
+
+/** One note of a library at a time, per bucket, so an older one never lands after a newer one. */
+const noting = createKeyedMutex<string>()
+
+/**
+ * Notes `revision` in the bucket in its turn among the notes of its library, while `editor`'s
+ * document still publishes it: one queued behind a later publication's leaves that one. A note
+ * that can't be written says so, with Retry; one refused because another document of the bucket
+ * publishes the ID is that document's, and is left.
+ */
+async function noteCurrent(
+  editor: EditorStore,
+  bucket: DocumentBucket,
+  revision: ComponentLibraryRevision
+): Promise<void> {
+  const key = libraryKey(bucket.endpoint, bucket.bucket, revision.manifest.libraryId)
+  try {
+    await noting.run(key, async () => {
+      const current = readSourceLibraryPublication(editor.graph)
+      if (current?.revisionId !== revision.manifest.revisionId) return
+      await noteBucketLibrary(bucket, revision)
+    })
+  } catch (error) {
+    console.warn('[Libraries] Could not note the library in its bucket', error)
+    if (error instanceof BucketLibraryTakenError) return
+    const messages = messageStores['panels/libraries'].get()
+    toast.error(messages.libraryNotNoted({ name: revision.manifest.name }), {
+      label: messages.retryLibrary,
+      run: (toastId) => {
+        toast.remove(toastId)
+        void noteCurrent(editor, bucket, revision)
+      }
+    })
+  }
 }
 
 /** Notes in the bucket the version the document keeps, where it is `publication`'s. */
@@ -69,21 +109,15 @@ async function noteKeptPublication(
   bucket: DocumentBucket,
   publication: SourceLibraryPublication
 ): Promise<void> {
-  try {
-    const kept = await readPublishedLibraryRevision(editor.graph)
-    if (kept?.manifest.revisionId === publication.revisionId) await noteBucketLibrary(bucket, kept)
-  } catch (error) {
-    // Written on the next try; the document's own file is the library meanwhile.
-    console.warn('[Libraries] Could not note the library in its bucket', error)
-  }
+  const kept = await readPublishedLibraryRevision(editor.graph).catch(() => null)
+  if (kept?.manifest.revisionId === publication.revisionId) await noteCurrent(editor, bucket, kept)
 }
 
 /**
  * Notes `revision` in the bucket of `editor`'s document, if it is kept in one, once the bucket
- * holds the document that publishes it and while the document still publishes it: a note never
- * names a version the bucket's document does not hold, and an upload that fails leaves the note
- * as it was, for the next Publish to bring up to date. A note that can't be written says so, with
- * Retry.
+ * holds the document that publishes it: a note never names a version the bucket's document does
+ * not hold, and an upload that fails leaves the note as it was, for the next Publish to bring up
+ * to date.
  */
 export function noteInBucketOnceUploaded(
   editor: EditorStore,
@@ -91,26 +125,24 @@ export function noteInBucketOnceUploaded(
 ): void {
   const bucket = documentBucket(editor)
   if (!bucket) return
-  const note = () => {
-    const current = readSourceLibraryPublication(editor.graph)
-    if (current?.revisionId !== revision.manifest.revisionId) return
-    noteBucketLibrary(bucket, revision).catch((error: unknown) => {
-      console.warn('[Libraries] Could not note the library in its bucket', error)
-      const messages = messageStores['panels/libraries'].get()
-      toast.error(messages.libraryNotNoted({ name: revision.manifest.name }), {
-        label: messages.retryLibrary,
-        run: (toastId) => {
-          toast.remove(toastId)
-          note()
-        }
-      })
-    })
-  }
-  const stopWaiting = onceBucketDocumentUploaded(bucket, note)
+  const stopWaiting = onceBucketDocumentUploaded(bucket, () => {
+    void noteCurrent(editor, bucket, revision)
+  })
   // A closed document waits no more, and keeps neither itself nor the revision alive.
   const registered = editor.runInScope(() => {
     onScopeDispose(stopWaiting)
     return true
   })
   if (!registered) stopWaiting()
+}
+
+/**
+ * Notes in its new bucket the library a document already publishes, once saved there, as a
+ * document published before it was saved anywhere is: its bucket lists libraries by their notes.
+ */
+export async function noteKeptPublicationOnceUploaded(editor: EditorStore): Promise<void> {
+  const publication = readSourceLibraryPublication(editor.graph)
+  if (!publication || !documentBucket(editor)) return
+  const kept = await readPublishedLibraryRevision(editor.graph).catch(() => null)
+  if (kept?.manifest.revisionId === publication.revisionId) noteInBucketOnceUploaded(editor, kept)
 }

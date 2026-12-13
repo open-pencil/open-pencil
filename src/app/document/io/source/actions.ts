@@ -196,8 +196,11 @@ export function createDocumentSourceActions({
    */
   function moveToFilePath(path: string | null) {
     const from = getFilePath()
-    if (path && path !== from) rebaseLibraryFiles(editor.graph, from, path)
     setFilePath(path)
+    // Announced once the document's path and the files it names agree, as a room follows them.
+    if (path && path !== from) {
+      editor.updateEnabledLibraries(() => rebaseLibraryFiles(editor.graph, from, path))
+    }
   }
 
   const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
@@ -431,10 +434,12 @@ export function createDocumentSourceActions({
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
       // Exactly as they were, which a first save, with no folder to rebase from, can't rebuild.
-      restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned, {
-        plannedPath: planned.filePath,
-        restoredPath: previous.filePath
-      })
+      editor.updateEnabledLibraries(() =>
+        restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned, {
+          plannedPath: planned.filePath,
+          restoredPath: previous.filePath
+        })
+      )
       setDownloadName(previous.downloadName)
       // A rename made while the save waited stays.
       if (state.documentName === plannedName) state.documentName = previous.documentName

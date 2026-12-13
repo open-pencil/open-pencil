@@ -31,8 +31,9 @@ function problemText(issue: LibraryIssue): string {
     case 'access':
       return file ? libraries.value.libraryProblemAccess({ file }) : ''
     case 'missing':
-      return file
-        ? libraries.value.libraryProblemMissing({ file })
+      if (file) return libraries.value.libraryProblemMissing({ file })
+      return issue.placed
+        ? libraries.value.libraryProblemGone
         : libraries.value.libraryProblemUnplaced
     case 'elsewhere':
       return libraries.value.libraryProblemElsewhere

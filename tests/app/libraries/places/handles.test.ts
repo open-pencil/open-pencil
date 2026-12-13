@@ -27,4 +27,5 @@ test('a library file and its copy given to a browser are kept apart', async () =
   expect((await handles.kept('kit', 'kit.fig'))?.handle.name).toBe('kit.fig')
   expect((await handles.kept('kit', 'kit copy.fig'))?.handle.name).toBe('kit copy.fig')
   expect(await handles.kept('kit', 'other.fig')).toBeNull()
+  await handles.close()
 })

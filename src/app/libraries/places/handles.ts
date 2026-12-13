@@ -52,6 +52,11 @@ export class LibraryFileHandles {
     return (await this.#database.open()).getAll('handles')
   }
 
+  /** Closes the connection to the kept files; the next read opens it again. */
+  close(): Promise<void> {
+    return this.#database.close()
+  }
+
   async keep(file: KeptLibraryFile): Promise<void> {
     // Its library and its name, which is all a browser tells of where it is, so two files of one
     // library, as a library file and its copy, are kept apart.

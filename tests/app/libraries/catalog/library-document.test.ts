@@ -215,4 +215,33 @@ describe('a library file on the desktop', () => {
       vi.restoreAllMocks()
     }
   })
+
+  test('lets go of an earlier read once a read finds the file changing', async () => {
+    const first = await publishedFile(80)
+    const next = await publishedFile(120, first.revision.manifest.revisionId)
+    const file = { bytes: first.bytes, mtime: 1, changing: false }
+    vi.spyOn(tauriFs, 'stat').mockImplementation(async () =>
+      asDouble<Awaited<ReturnType<typeof tauriFs.stat>>>({ mtime: new Date(file.mtime), size: 100 })
+    )
+    vi.spyOn(tauriFs, 'readFile').mockImplementation(async () => {
+      const bytes = new Uint8Array(file.bytes)
+      if (file.changing) file.mtime++
+      return bytes
+    })
+    try {
+      const catalog = new LibraryDocumentCatalog(desktopLibraryFile('/work/kit.fig'))
+      // Read once and kept, then replaced while it is read.
+      await catalog.getRevision('design-system')
+      Object.assign(file, { bytes: next.bytes, mtime: 2, changing: true })
+      await catalog.getRevision('design-system')
+      // The replacement keeps the first file's time and size.
+      Object.assign(file, { mtime: 1, changing: false })
+
+      expect((await catalog.getRevision('design-system')).manifest.revisionId).toBe(
+        next.revision.manifest.revisionId
+      )
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
 })

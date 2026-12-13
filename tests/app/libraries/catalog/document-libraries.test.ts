@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 
@@ -20,7 +20,9 @@ import {
 import { LibraryPlaces } from '@/app/libraries/places'
 import * as tauriEnv from '@/app/tauri/env'
 
-import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+import { closeLibraryCaches, isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+
+afterEach(closeLibraryCaches)
 
 const WORKSPACE = { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'ws' } as const
 

@@ -44,6 +44,7 @@ import { LibraryRevisionCache } from '@/app/libraries/catalog/cache'
 import { DocumentLibraryCatalog, type LibraryProblem } from '@/app/libraries/catalog/document'
 import { LibraryRevisions } from '@/app/libraries/catalog/revisions'
 import { LibraryPlaces } from '@/app/libraries/places'
+import { usesLibraryFiles } from '@/app/libraries/places/files'
 import { readLibraryPriority, writeLibraryPriority } from '@/app/libraries/preferences'
 import {
   discoverPublicationChanges,
@@ -515,6 +516,8 @@ export class LibraryService implements ComponentCatalog {
     if (location && catalog instanceof DocumentLibraryCatalog) {
       await catalog.keepLatest(revision, location)
     }
+    // A library file is no place for a document saved to a bucket or a workspace meanwhile.
+    if (location?.kind === 'file' && !usesLibraryFiles(editor)) return
     changeLibraryBindings(editor, () => bindLibraryRevision(editor.graph, revision, location))
     await this.#refreshIfShown(editor)
   }

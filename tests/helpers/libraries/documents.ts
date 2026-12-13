@@ -1,21 +1,42 @@
 import type { Page } from '@playwright/test'
 
+import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
+
 import { expect } from '#tests/e2e/fixtures'
 import { saveToOriginFile } from '#tests/helpers/libraries/files'
 import { getSelectedNode } from '#tests/helpers/store'
 
-/** Adds a component named `name` to the page in view. */
-export async function addComponent(page: Page, name: string): Promise<void> {
-  await page.evaluate((componentName) => {
+/** Adds a component named `name` to the page in view, painted `fill` where given. */
+export async function addComponent(page: Page, name: string, fill?: Color): Promise<void> {
+  await page.evaluate(
+    ({ componentName, color }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      store.graph.createNode('COMPONENT', store.state.currentPageId, {
+        name: componentName,
+        componentKey: componentName.toLowerCase().replaceAll(' ', '-'),
+        width: 80,
+        height: 32,
+        fills: color ? [{ type: 'SOLID', color, opacity: 1, visible: true }] : []
+      })
+    },
+    { componentName: name, color: fill }
+  )
+}
+
+/** Where the middle of the layer `id` is on the canvas, in CSS pixels from its corner. */
+export async function layerCentre(page: Page, id: string): Promise<Vector> {
+  return page.evaluate((layerId) => {
     const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    store.graph.createNode('COMPONENT', store.state.currentPageId, {
-      name: componentName,
-      componentKey: componentName.toLowerCase().replaceAll(' ', '-'),
-      width: 80,
-      height: 32
-    })
-  }, name)
+    const node = store?.graph.getNode(layerId)
+    if (!store || !node) throw new Error(`No layer ${layerId}`)
+    const at = store.graph.getAbsolutePosition(node.id)
+    const { zoom, panX, panY } = store.state
+    return {
+      x: (at.x + node.width / 2) * zoom + panX,
+      y: (at.y + node.height / 2) * zoom + panY
+    }
+  }, id)
 }
 
 /** Opens a new empty document in a tab of its own. */

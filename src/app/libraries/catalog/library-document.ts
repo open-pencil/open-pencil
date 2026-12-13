@@ -1,5 +1,6 @@
 import { stat, readFile } from '@tauri-apps/plugin-fs'
 
+import { ResourceCache } from '@open-pencil/core/cache/resource'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   librarySummary,
@@ -21,7 +22,9 @@ const KEPT_LIBRARY_DOCUMENTS = 16
 
 /** Library document catalogs by key, keeping the most recently used (`KEPT_LIBRARY_DOCUMENTS`). */
 export class LibraryDocumentCatalogs {
-  readonly #catalogs = new Map<string, LibraryDocumentCatalog>()
+  readonly #catalogs = new ResourceCache<string, LibraryDocumentCatalog>({
+    maxEntries: KEPT_LIBRARY_DOCUMENTS
+  })
 
   /**
    * The catalog kept for `key`, reading through the source `source` gives now, so a bucket whose
@@ -30,15 +33,12 @@ export class LibraryDocumentCatalogs {
    */
   get(key: string, source: () => LibraryDocumentSource): LibraryDocumentCatalog {
     const kept = this.#catalogs.get(key)
-    kept?.readThrough(source())
-    const catalog = kept ?? new LibraryDocumentCatalog(source())
-    // Moved last, so the least recently used is first to go.
-    this.#catalogs.delete(key)
-    this.#catalogs.set(key, catalog)
-    for (const oldest of this.#catalogs.keys()) {
-      if (this.#catalogs.size <= KEPT_LIBRARY_DOCUMENTS) break
-      this.#catalogs.delete(oldest)
+    if (kept) {
+      kept.readThrough(source())
+      return kept
     }
+    const catalog = new LibraryDocumentCatalog(source())
+    this.#catalogs.set(key, catalog)
     return catalog
   }
 
@@ -115,7 +115,9 @@ export class LibraryDocumentCatalog implements LibraryCatalog {
     const graph = await parseFigFile(new Uint8Array(bytes).buffer)
     const revision = await readPublishedLibraryRevision(graph)
     if (!revision) throw new LibraryNotPublishedError()
-    if (version !== null) this.#kept = { version, revision }
+    // A read whose version can't be told keeps nothing, not even the read before it, which the
+    // file no longer holds.
+    this.#kept = version === null ? null : { version, revision }
     return revision
   }
 

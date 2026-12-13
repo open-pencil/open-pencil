@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'bun:test'
+import { afterEach, expect, test, vi } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 import { isEqual } from 'es-toolkit'
@@ -16,8 +16,11 @@ import {
 import { createEditorStore } from '@/app/editor/session/create'
 import { DocumentLibraryCatalog, documentCatalog } from '@/app/libraries/catalog/document'
 import { LibraryService } from '@/app/libraries/service'
+import * as tauriEnv from '@/app/tauri/env'
 
-import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+import { closeLibraryCaches, isolatedLibraryCache } from '#tests/helpers/libraries/cache'
+
+afterEach(closeLibraryCaches)
 
 /** A workspace's catalog holding one library with one component. */
 async function workspace(libraryId: string) {
@@ -166,6 +169,8 @@ test('turns on the library file the person picked, though another file publishes
   // This computer knows A.fig, which publishes the same library.
   const summary = expectDefined((await known.listLibraries())[0])
   vi.spyOn(service.places, 'discover').mockResolvedValue([{ summary, location: knownFile }])
+  // On the desktop, where a document kept on this computer uses library files.
+  vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
   vi.spyOn(service.places, 'catalogFor').mockImplementation((_editor, location) =>
     isEqual(location, pickedFile) ? picked : known
   )
@@ -276,4 +281,25 @@ test('a library turned on in a document gone to the back leaves the panels on th
   expect(service.summaries.value.map((library) => library.libraryId)).toEqual(['second-library'])
   firstDocument.dispose()
   secondDocument.dispose()
+})
+
+test('turns no library file on in a document saved to a bucket meanwhile', async () => {
+  const known = new MemoryLibraryCatalog()
+  const revision = await known.publishRevision({
+    libraryId: 'kit',
+    name: 'Kit',
+    graph: new SceneGraph()
+  })
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const editor = createEditorStore()
+  // Add library file was started on this computer, and the document went to a bucket since.
+  editor.setStorageDocumentSource(
+    { providerId: 's3', containerId: 'team', documentId: 'doc' },
+    'Doc'
+  )
+
+  await service.enableRevision(editor, revision, { kind: 'file', path: 'kit.fig' })
+
+  expect(editor.graph.enabledLibraries.size).toBe(0)
+  editor.dispose()
 })

@@ -7,6 +7,7 @@ import * as v from 'valibot'
 import { librarySummarySchema, type LibrarySummary } from '@open-pencil/core/library'
 import type { LibraryLocation, SceneGraph } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import type { EditorStore } from '@/app/editor/session'
 import { changeLibraryBindings } from '@/app/libraries/bindings'
@@ -18,6 +19,7 @@ import {
   LibraryFileMissingError
 } from '@/app/libraries/catalog/library-document'
 import { libraryKey } from '@/app/libraries/keys'
+import { handlesMatch } from '@/app/tabs/open/identity'
 import { isTauri } from '@/app/tauri/env'
 import { IS_BROWSER } from '@/constants'
 
@@ -101,7 +103,11 @@ function keptBrowserFile(libraryId: string, location: FileLocation) {
   }
   return {
     version: async () => (await source()).version(),
-    read: async () => (await source()).read()
+    read: async () => (await source()).read(),
+    readVersioned: async () => {
+      const file = await source()
+      return file.readVersioned ? file.readVersioned() : { bytes: await file.read(), version: null }
+    }
   }
 }
 
@@ -173,6 +179,20 @@ export function pickedFileLocation(editor: EditorStore, picked: PickedLibraryFil
   return { kind: 'file', path: libraryFileReference(editor.getDocumentFilePath(), picked.path) }
 }
 
+/**
+ * Whether a browser keeps another file of `handle`'s name for the library, which it still reads: a
+ * browser tells files apart only by name, so it would replace that one for every document that
+ * uses it. A kept file it can't read any more, moved or no longer allowed, is replaced.
+ */
+async function anotherFileKept(libraryId: string, handle: FileSystemFileHandle): Promise<boolean> {
+  const kept = await keptLibraryFile(libraryId, handle.name)
+  if (!kept || (await handlesMatch(kept.handle, handle))) return false
+  return kept.handle.getFile().then(
+    () => true,
+    () => false
+  )
+}
+
 /** Keeps a picked file to offer it, and in a browser to read it again, as publishing `summary`. */
 export async function keepPickedFile(
   picked: PickedLibraryFile,
@@ -181,6 +201,10 @@ export async function keepPickedFile(
   if ('path' in picked) {
     rememberLibraryFile(picked.path, summary)
     return
+  }
+  if (await anotherFileKept(summary.libraryId, picked.handle)) {
+    const message = messageStores['panels/libraries'].get().libraryFileNameTaken
+    throw new Error(message({ name: picked.handle.name }))
   }
   await keepLibraryFile({ handle: picked.handle, summary })
   // The file given again is read anew, though it was changed when it was last read.

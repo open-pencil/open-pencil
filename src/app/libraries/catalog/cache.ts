@@ -104,6 +104,11 @@ export class LibraryRevisionCache {
     return deserializeLibraryRevision(stored.revision)
   }
 
+  /** Closes this machine's connection to the cache; the next read opens it again. */
+  close(): Promise<void> {
+    return this.#database.close()
+  }
+
   /** Keeps a version read from its library, and with `latestAt` as the newest read there. */
   async cacheRevision(
     revision: ComponentLibraryRevision,
