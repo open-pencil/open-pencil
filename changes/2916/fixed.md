@@ -1,1 +1,1 @@
-- Texts in scaled instances whose text style binds the font size keep the layout Figma saved instead of being measured again (#2916).
+- Texts in scaled instances whose font size, line height, or letter spacing is bound to a variable keep the layout Figma saved instead of being measured again.
