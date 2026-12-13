@@ -1,0 +1,1 @@
+- Nested instances follow changes to inherited labels, visibility and icons while keeping local choices across saves and variant switches.
