@@ -155,27 +155,27 @@ export function transformedFrame(
 ): { frame: SceneNode; host: string; inner: Space; centre: () => void } {
   const parts = transformParts(raw)
   const anchor = restOf(parts.anchor, asPair, [0, 0])
-  if (asNumber(restOf(parts.skew, asNumber, 0)) !== 0 || isAnimated(parts.skew))
+  if (restOf(parts.skew, asNumber, 0) !== 0 || isAnimated(parts.skew))
     ctx.warn(parent.layerName, 'skew', 'Skew is left out.')
-
-  const scaleProperty = readProperty(parts.scale)
-  const scaleMoves = scaleProperty?.animated === true
-  const restScale = restOf(parts.scale, asPair, [100, 100]).map((value) => value / 100)
-  const rotationProperty = readProperty(parts.rotation)
-  const restTurn = restOf(parts.rotation, asNumber, 0)
-  // A turn goes on its track with a moving scale, as Motion scales in its parent's axes.
-  const turnOnTrack = scaleMoves && (rotationProperty?.animated === true || restTurn !== 0)
-
-  const restPosition = parts.position
-    ? restOf(parts.position, asPair, [0, 0])
-    : [restOf(parts.positionX, asNumber, 0), restOf(parts.positionY, asNumber, 0)]
+  const inherited = parent.space.scale
+  const {
+    scaleProperty,
+    scaleMoves,
+    restScale,
+    rotationProperty,
+    restTurn,
+    liftsScale,
+    turnOnTrack
+  } = turnAndScale(parts, inherited)
+  const restPosition = restPositionOf(parts)
   const centre = placeIn(parent.space, restPosition)
   const restOpacity = restOf(parts.opacity, asNumber, 100) / 100
 
+  const turn = turnTrack(rotationProperty, restTurn, turnOnTrack, parent)
   const tracks: Record<string, KeyframeTrack> = {
     ...positionTracks(parts, restPosition, parent),
     ...(scaleProperty?.animated && scaleTracks(scaleProperty, parent)),
-    ...turnTrack(rotationProperty, restTurn, turnOnTrack, parent)
+    ...(liftsScale ? heldScaleTracks(inherited) : turn)
   }
   const add = (address: string, track: KeyframeTrack | null) => {
     if (track) tracks[address] = track
@@ -190,20 +190,33 @@ export function transformedFrame(
     height: 0,
     fills: [],
     clipsContent: false,
-    rotation: turnOnTrack ? 0 : layerAngle(restTurn),
+    rotation: turnOnTrack || liftsScale ? 0 : layerAngle(restTurn),
     opacity: opacity ? restOpacity : 1,
     ...(Object.keys(tracks).length > 0 && { keyframeTracks: tracks }),
     ...extra
   })
+  // Inside the frame that stretches, the one that turns.
+  const turning = liftsScale
+    ? ctx.graph.createNode('FRAME', frame.id, {
+        name: 'Turn',
+        width: 0,
+        height: 0,
+        fills: [],
+        clipsContent: false,
+        rotation: layerAngle(restTurn),
+        ...(Object.keys(turn).length > 0 && { keyframeTracks: turn })
+      })
+    : frame
   // The content's own space, its anchor at the frame's origin until the frame is centred on it,
   // scaled by every scale around it that never changes.
   const own = scaleMoves ? { x: 1, y: 1 } : { x: restScale[0], y: restScale[1] }
-  const scale = { x: parent.space.scale.x * own.x, y: parent.space.scale.y * own.y }
+  const around = liftsScale ? { x: 1, y: 1 } : inherited
+  const scale = { x: around.x * own.x, y: around.y * own.y }
   const inner: Space = { origin: { x: -scale.x * anchor[0], y: -scale.y * anchor[1] }, scale }
   // A moving anchor moves what the layer holds the other way, inside the frame that turns.
   const anchorTracks = anchorShift(anchorProperty(parts.anchor), anchor, scale, parent)
   const host = anchorTracks
-    ? ctx.graph.createNode('FRAME', frame.id, {
+    ? ctx.graph.createNode('FRAME', turning.id, {
         name: 'Anchor',
         width: 0,
         height: 0,
@@ -211,7 +224,7 @@ export function transformedFrame(
         clipsContent: false,
         keyframeTracks: anchorTracks
       }).id
-    : frame.id
+    : turning.id
   return {
     frame,
     host,
@@ -223,8 +236,9 @@ export function transformedFrame(
         y: bounds ? Math.max(Math.abs(bounds.minY), Math.abs(bounds.maxY), 0.5) : 0.5
       }
       shiftChildren(ctx.graph, host, half)
-      if (host !== frame.id)
-        ctx.graph.updateNode(host, { x: 0, y: 0, width: half.x * 2, height: half.y * 2 })
+      for (const inside of new Set([host, turning.id]))
+        if (inside !== frame.id)
+          ctx.graph.updateNode(inside, { x: 0, y: 0, width: half.x * 2, height: half.y * 2 })
       // What is written into the frame later, such as a layer parented to this one, lands with it.
       inner.origin = { x: inner.origin.x + half.x, y: inner.origin.y + half.y }
       ctx.graph.updateNode(frame.id, {
@@ -273,6 +287,51 @@ export function opacityTrack(raw: unknown, container: Container): KeyframeTrack 
     const reached = asNumber(value)
     return reached === null ? null : float(reached / 100)
   })
+}
+
+/** Where a transform places its layer at rest: its position whole or split in two. */
+const restPositionOf = (parts: LottieTransformParts) =>
+  parts.position
+    ? restOf(parts.position, asPair, [0, 0])
+    : [restOf(parts.positionX, asNumber, 0), restOf(parts.positionY, asNumber, 0)]
+
+/** How a transform scales and turns, and on which frame and track each goes. */
+function turnAndScale(parts: LottieTransformParts, inherited: Vector) {
+  const scaleProperty = readProperty(parts.scale)
+  const scaleMoves = scaleProperty?.animated === true
+  const restScale = restOf(parts.scale, asPair, [100, 100]).map((value) => value / 100)
+  const rotationProperty = readProperty(parts.rotation)
+  const restTurn = restOf(parts.rotation, asNumber, 0)
+  const turns = rotationProperty?.animated === true || restTurn !== 0
+  return {
+    scaleProperty,
+    scaleMoves,
+    restScale,
+    rotationProperty,
+    restTurn,
+    // An uneven scale from the layers around this one stretches it after it turns, which a frame
+    // that turns cannot, as Motion scales a layer in its own axes: a frame around it takes it on.
+    liftsScale: turns && !scaleMoves && Math.abs(inherited.x - inherited.y) > SAME_SCALE,
+    // A turn goes on its track with a moving scale.
+    turnOnTrack: scaleMoves && turns
+  }
+}
+
+/** How far apart two axes' scales may be and still count as one even scale. */
+const SAME_SCALE = 1e-9
+
+/** Scale tracks that hold `scale` throughout. */
+function heldScaleTracks(scale: Vector): Record<string, KeyframeTrack> {
+  return {
+    [motionAddress({ kind: 'motion', field: 'scaleX' })]: {
+      operation: 'SET',
+      keyframes: [constantKeyframe(scale.x)]
+    },
+    [motionAddress({ kind: 'motion', field: 'scaleY' })]: {
+      operation: 'SET',
+      keyframes: [constantKeyframe(scale.y)]
+    }
+  }
 }
 
 /** A keyframe holding `value` from the timeline's start, as a track that never changes. */

@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { Fill, Stroke, StrokeCap, StrokeJoin, WindingRule } from '@open-pencil/scene-graph'
 import {
   ellipticalGradientTransform,
@@ -11,7 +13,7 @@ import { isRecord } from '@open-pencil/std/records'
 import { BLACK } from '#core/constants'
 
 import type { Container, ImportContext } from './context'
-import { asNumber, asNumbers, isAnimated, readProperty, restOf, asPair } from './read'
+import { asNumber, asNumberList, asNumbers, isAnimated, readProperty, restOf, asPair } from './read'
 import { float, trackOf } from './tracks'
 
 /** A Lottie colour, channels from 0 to 1, or 0 to 255 as some files write them. */
@@ -34,6 +36,11 @@ export interface Paint {
   tracks: (index: number) => Record<string, KeyframeTrack>
   /** A gradient's points, in the layer, placed in the vector's box once it is known. */
   gradient?: { linear: boolean; start: Vector; end: Vector }
+  /**
+   * Whether a stroke's width changes, which Motion moves for every stroke of a layer, so such a
+   * stroke draws on a layer of its own.
+   */
+  widthMoves?: boolean
 }
 
 /** Tracks of a paint's opacity, and of its colour for a solid one, as its item animates them. */
@@ -60,28 +67,90 @@ function paintTracks(
   return tracks
 }
 
-/** The stops of a Lottie gradient: colours at their places, then alphas at theirs. */
+/** Where along a gradient a value is, and the value there. */
+type Stop<T> = { position: number; value: T }
+
+/** The value a run of stops has at `position`: between the two around it, or the nearest end. */
+function stopAt<T>(stops: readonly Stop<T>[], position: number, mix: (a: T, b: T, t: number) => T) {
+  const after = stops.findIndex((stop) => stop.position >= position)
+  if (after <= 0) return stops[after === 0 ? 0 : stops.length - 1].value
+  const from = stops[after - 1]
+  const to = stops[after]
+  const span = to.position - from.position
+  return mix(from.value, to.value, span > 0 ? (position - from.position) / span : 0)
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/**
+ * The stops of a Lottie gradient: colours at their places, then any alphas at theirs, merged so
+ * each place either names keeps its colour and alpha; null for stops the file does not hold.
+ */
 function gradientStops(item: Record<string, unknown>) {
   const g = isRecord(item.g) ? item.g : {}
   const count = asNumber(g.p) ?? 0
-  const values = restOf(g.k, (value) => asNumbers(value, count * 4), [])
-  const stops = Array.from({ length: count }, (_, index) => ({
-    position: values[index * 4],
-    color: { r: values[index * 4 + 1], g: values[index * 4 + 2], b: values[index * 4 + 3], a: 1 }
+  const values = restOf(g.k, asNumberList, [])
+  if (!Number.isInteger(count) || count < 1 || values.length < count * 4) return null
+  const colors = Array.from({ length: count }, (_, index) => ({
+    position: values[index * 4] ?? 0,
+    value: values.slice(index * 4 + 1, index * 4 + 4)
   }))
-  const alphas = values.slice(count * 4)
-  for (const stop of stops) {
-    // An alpha stop at the colour's place, or the nearest one.
-    let best = -1
-    for (let index = 0; index + 1 < alphas.length; index += 2)
-      if (
-        best < 0 ||
-        Math.abs(alphas[index] - stop.position) < Math.abs(alphas[best] - stop.position)
-      )
-        best = index
-    if (best >= 0) stop.color.a = alphas[best + 1]
-  }
-  return stops
+  const rest = values.slice(count * 4)
+  const alphas = Array.from({ length: Math.floor(rest.length / 2) }, (_, index) => ({
+    position: rest[index * 2] ?? 0,
+    value: rest[index * 2 + 1] ?? 1
+  }))
+  const positions = uniq([...colors, ...alphas].map((stop) => stop.position)).toSorted(
+    (a, b) => a - b
+  )
+  return positions.map((position) => {
+    const [r = 0, g = 0, b = 0] = stopAt(colors, position, (from, to, t) =>
+      from.map((channel, index) => lerp(channel, to[index] ?? channel, t))
+    )
+    const a = alphas.length > 0 ? stopAt(alphas, position, lerp) : 1
+    return { position, color: { r, g, b, a } }
+  })
+}
+
+/**
+ * How much `matrix` scales lengths, such as a stroke's width and dashes: the mean of its two
+ * axes' scales, exact when it scales evenly.
+ */
+function lengthScale(matrix: Mat3): number {
+  const [a, b, , c, d] = matrix
+  return Math.sqrt(Math.abs(a * d - b * c))
+}
+
+/** A stroke's width track, scaled as its path is; null when its width stays. */
+function widthTrack(container: Container, item: Record<string, unknown>, scale: number) {
+  return trackOf(readProperty(item.w), container.timeOf, (value) => {
+    const reached = asNumber(value)
+    return reached === null ? null : float(reached * scale)
+  })
+}
+
+/** A stroke's dashes and gaps, scaled as its path is. */
+function dashPattern(item: Record<string, unknown>, scale: number): number[] {
+  if (!Array.isArray(item.d)) return []
+  return item.d.flatMap((dash) =>
+    isRecord(dash) && (dash.n === 'd' || dash.n === 'g')
+      ? [restOf(dash.v, asNumber, 0) * scale]
+      : []
+  )
+}
+
+/** Tracks of a stroke's paint and of its width. */
+function strokeTracks(
+  container: Container,
+  item: Record<string, unknown>,
+  list: 'strokes',
+  index: number,
+  scale: number
+): Record<string, KeyframeTrack> {
+  const tracks = paintTracks(container, item, list, index)
+  const width = widthTrack(container, item, scale)
+  if (width) tracks.strokeWeight = width
+  return tracks
 }
 
 /** The paint a style item adds, in the layer it lands in, or null for an item that is no paint. */
@@ -104,12 +173,9 @@ export function itemPaint(
         winding,
         tracks: (index) => paintTracks(container, item, list, index)
       }
-    const weight = restOf(item.w, asNumber, 1) * Math.abs(container.space.scale.x)
-    const dashes = Array.isArray(item.d)
-      ? item.d.flatMap((dash) =>
-          isRecord(dash) && (dash.n === 'd' || dash.n === 'g') ? [restOf(dash.v, asNumber, 0)] : []
-        )
-      : []
+    const scale = lengthScale(matrix)
+    const weight = restOf(item.w, asNumber, 1) * scale
+    const dashes = dashPattern(item, scale)
     return {
       kind: 'stroke',
       paint: {
@@ -123,15 +189,8 @@ export function itemPaint(
         ...(dashes.length > 0 && { dashPattern: dashes })
       },
       winding,
-      tracks: (index) => {
-        const tracks = paintTracks(container, item, list, index)
-        const width = trackOf(readProperty(item.w), container.timeOf, (value) => {
-          const reached = asNumber(value)
-          return reached === null ? null : float(reached * Math.abs(container.space.scale.x))
-        })
-        if (width) tracks.strokeWeight = width
-        return tracks
-      }
+      widthMoves: isAnimated(item.w),
+      tracks: (index) => strokeTracks(container, item, 'strokes', index, scale)
     }
   }
   if (item.ty === 'gf' || item.ty === 'gs') {
@@ -147,10 +206,19 @@ export function itemPaint(
       return Matrix.mapPoint(matrix, { x: point[0], y: point[1] })
     }
     const gradient = { linear, start: at(item.s), end: at(item.e) }
+    const stops = gradientStops(item)
+    if (!stops) {
+      ctx.warn(
+        container.layerName,
+        'gradient',
+        'A gradient whose stops are not all there is left out.'
+      )
+      return null
+    }
     const fill: Fill = {
       type: linear ? 'GRADIENT_LINEAR' : 'GRADIENT_RADIAL',
       color: BLACK,
-      gradientStops: gradientStops(item),
+      gradientStops: stops,
       ...base
     }
     if (item.ty === 'gf')
@@ -161,16 +229,14 @@ export function itemPaint(
         gradient,
         tracks: (index) => paintTracks(container, item, 'fills', index)
       }
+    const scale = lengthScale(matrix)
     return {
       kind: 'stroke',
-      paint: {
-        ...fill,
-        weight: restOf(item.w, asNumber, 1) * Math.abs(container.space.scale.x),
-        align: 'CENTER'
-      },
+      paint: { ...fill, weight: restOf(item.w, asNumber, 1) * scale, align: 'CENTER' },
       winding,
       gradient,
-      tracks: (index) => paintTracks(container, item, 'strokes', index)
+      widthMoves: isAnimated(item.w),
+      tracks: (index) => strokeTracks(container, item, 'strokes', index, scale)
     }
   }
   return null
@@ -190,7 +256,8 @@ export function trimTracks(
     const whole = restOf(item.s, asNumber, 0) === 0 && restOf(item.e, asNumber, 100) === 100
     if (whole) return null
   }
-  const track = (raw: unknown) =>
+  // Left out, a trim starts at the path's start and ends at its end.
+  const track = (raw: unknown, fallback: number) =>
     trackOf(readProperty(raw), container.timeOf, (value) => {
       const reached = asNumber(value)
       return reached === null ? null : float(reached / 100)
@@ -199,14 +266,14 @@ export function trimTracks(
       keyframes: [
         {
           time: 0,
-          value: float(restOf(raw, asNumber, 0) / 100),
+          value: float(restOf(raw, asNumber, fallback) / 100),
           easing: { easing: 'LINEAR' as const }
         }
       ]
     }
   return {
-    [motionAddress({ kind: 'motion', field: 'trimStart' })]: track(item.s),
-    [motionAddress({ kind: 'motion', field: 'trimEnd' })]: track(item.e)
+    [motionAddress({ kind: 'motion', field: 'trimStart' })]: track(item.s, 0),
+    [motionAddress({ kind: 'motion', field: 'trimEnd' })]: track(item.e, 100)
   }
 }
 

@@ -31,7 +31,7 @@ export const lottieSchema = v.object({
   /** How that file is stored: Lottie JSON, or a dotLottie archive. */
   format: v.picklist(['json', 'lottie']),
   /** The animation's own frames a second, which a file written from its layers keeps. */
-  frameRate: v.pipe(v.number(), v.minValue(1), v.maxValue(1000)),
+  frameRate: v.pipe(v.number(), v.finite(), v.gtValue(0)),
   /** A fingerprint of the layers and tracks as imported, to tell when they were edited. */
   fingerprint: v.string(),
   /** What the import left out, each once. */

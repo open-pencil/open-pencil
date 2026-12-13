@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { Easing } from '@open-pencil/scene-graph'
 import { segmentProgress } from '@open-pencil/scene-graph/motion'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from '@open-pencil/scene-graph/motion'
@@ -96,20 +98,43 @@ const COMBINED_SAMPLES_PER_SECOND = 30
 export function sampledTrack(
   frames: { start: number; end: number; rate: number },
   timeOf: TimeOf,
-  value: (frame: number) => number
+  value: (frame: number) => number,
+  jumps: readonly number[] = []
 ): KeyframeTrack {
-  const steps = Math.max(
-    1,
-    Math.ceil(((frames.end - frames.start) / frames.rate) * COMBINED_SAMPLES_PER_SECOND)
+  const steps = Math.min(
+    MAX_COMBINED_SAMPLES,
+    Math.max(
+      1,
+      Math.ceil(((frames.end - frames.start) / frames.rate) * COMBINED_SAMPLES_PER_SECOND)
+    )
   )
-  const keyframes: Keyframe[] = []
-  for (let step = 0; step <= steps; step++) {
-    const frame = frames.start + ((frames.end - frames.start) * step) / steps
-    keyframes.push({
-      time: timeOf(frame),
-      value: float(value(frame)),
-      easing: easingPreset('LINEAR')
-    })
-  }
+  const sampled = Array.from(
+    { length: steps + 1 },
+    (_, step) => frames.start + ((frames.end - frames.start) * step) / steps
+  )
+  // A held value jumps at the next keyframe: it is sampled just before, and holds until then.
+  const inside = jumps.filter((frame) => frame > frames.start && frame <= frames.end)
+  const before = inside.map((frame) => frame - JUMP_FRAMES)
+  const at = uniq([...sampled, ...before, ...inside]).toSorted((a, b) => a - b)
+  const jumping = new Set(inside)
+  const keyframes: Keyframe[] = at.map((frame) => ({
+    time: timeOf(frame),
+    value: float(value(frame)),
+    easing: easingPreset(jumping.has(frame) ? 'HOLD' : 'LINEAR')
+  }))
   return { operation: 'SET', keyframes }
 }
+
+/** The frames where a property's held values jump: each keyframe after one that holds. */
+export function holdEnds(property: Property): number[] {
+  if (!property.animated) return []
+  return property.keys.flatMap((key, index) =>
+    key.hold && index + 1 < property.keys.length ? [property.keys[index + 1].frame] : []
+  )
+}
+
+/** How soon before a jump, in frames, a sampled track takes the held value last. */
+const JUMP_FRAMES = 1e-3
+
+/** The most samples one combined track takes, however long its keyframes run. */
+const MAX_COMBINED_SAMPLES = 1200

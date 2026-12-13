@@ -101,6 +101,11 @@ export function asNumbers(value: unknown, length: number): number[] | null {
   return value.slice(0, length)
 }
 
+/** A value as a list of numbers, however many it holds. */
+export function asNumberList(value: unknown): number[] | null {
+  return v.is(numbersSchema, value) ? value : null
+}
+
 /** A value as a contour: a bare one, or the first of a list, as keyframes wrap them. */
 export function asBezier(value: unknown): Bezier | null {
   if (v.is(bezierSchema, value)) return value
