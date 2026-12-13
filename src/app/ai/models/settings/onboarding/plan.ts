@@ -31,7 +31,7 @@ export const ONBOARDING_SUBSCRIPTIONS = ['chatgpt'] as const
 /** API accounts, in the order onboarding prefers them when several are available. */
 export const ONBOARDING_API_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter'] as const
 /** Further API accounts the catalog supports, offered behind "More providers". */
-export const ONBOARDING_MORE_API_PROVIDERS = ['deepseek', 'zai', 'minimax'] as const
+export const ONBOARDING_MORE_API_PROVIDERS = ['deepseek', 'zai', 'minimax', 'opencode-go'] as const
 /** A local model server or a company proxy that speaks the OpenAI API. */
 export const ONBOARDING_SERVER_PROVIDER = 'openai-compatible'
 /** One account for models from several vendors, recommended when no API account exists yet. */
@@ -128,10 +128,21 @@ export function isOnboardingAgent(providerID: string): boolean {
   return providerKind(providerID) !== 'api'
 }
 
-/** Whether this app can use an access: agents and subscriptions each need the desktop app. */
+/** A provider that answers no browser requests, which only the desktop app can reach. */
+export function isDesktopOnlyProvider(providerID: string): boolean {
+  return AI_PROVIDERS.some((provider) => provider.id === providerID && provider.desktopOnly)
+}
+
+/**
+ * Whether this app can use an access: agents, subscriptions, and providers that answer no browser
+ * requests each need the desktop app.
+ */
 function accessAvailable(providerID: string, options: PlanOptions): boolean {
   if (isOnboardingAgent(providerID)) return options.agentsAvailable
-  if ((ONBOARDING_SUBSCRIPTIONS as readonly string[]).includes(providerID)) {
+  if (
+    (ONBOARDING_SUBSCRIPTIONS as readonly string[]).includes(providerID) ||
+    isDesktopOnlyProvider(providerID)
+  ) {
     return options.subscriptionsAvailable ?? options.agentsAvailable
   }
   return true
