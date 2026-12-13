@@ -102,6 +102,7 @@ export function createDocumentIOActions(
     openDOMFile,
     importDOMText,
     hasUnsavedChanges: sourceActions.hasUnsavedChanges,
+    hasUnsavedDocumentEdits: sourceActions.hasUnsavedDocumentEdits,
     /**
      * When the document was last changed: by an edit here, or else as its file last was. Null for
      * a document nothing changed since it was made or opened from storage.
