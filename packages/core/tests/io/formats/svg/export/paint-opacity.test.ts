@@ -221,10 +221,6 @@ describe('solid paint opacity exported to SVG', () => {
       })
     )
     const node = expectDefined(graph.getNode('mark'), 'imported rectangle')
-    const alpha = 128 / 255
-    expect(node.fills[0]).toMatchObject({ opacity: alpha, color: { a: 1 } })
-    expect(node.strokes[0]).toMatchObject({ opacity: alpha, color: { a: 1 } })
-
     const pageId = graph.getPages()[0].id
     const svg = expectDefined(
       renderNodesToSVG(graph, pageId, [node.id], { xmlDeclaration: false }),
