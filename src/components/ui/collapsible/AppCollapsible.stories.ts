@@ -9,6 +9,9 @@ import AppCollapsible from './AppCollapsible.vue'
 
 const meta = preview.type<{ args: { label: string } }>().meta({
   title: 'Design System/Layout/Collapsible',
+  parameters: {
+    docs: { description: { component: 'A section that opens to show what it holds.' } }
+  },
   args: { label: 'Advanced settings' },
   render: (args) => ({
     components: { AppCollapsible, AppButton },
@@ -57,4 +60,29 @@ export const Toggles = meta.story({
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await expect(canvas.getByText('Content inside the animated height wrapper.')).toBeVisible()
   }
+})
+
+/**
+ * A section closed and open, as OpenPencil's own UI kit draws it, which behaves as a Reka
+ * collapsible (`parameters.openpencil`).
+ */
+export const Variants = meta.type<{ args: { open: boolean } }>().story({
+  args: { label: 'Layout', open: false },
+  parameters: {
+    openpencil: {
+      variants: { open: 'Open' },
+      behaviour: { values: { open: { property: 'Open', on: 'On', off: 'Off' } } },
+      reka: 'Collapsible',
+      cell: { width: 280, height: 120 }
+    }
+  },
+  render: (args) => ({
+    components: { AppCollapsible },
+    setup: () => ({ args, open: ref(args.open) }),
+    template: `
+      <AppCollapsible v-model:open="open" :label="args.label" class="w-64">
+        <template #label>{{ args.label }}</template>
+        <p class="p-2 text-xs text-muted">Auto layout, gap 8</p>
+      </AppCollapsible>`
+  })
 })
