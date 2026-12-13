@@ -386,13 +386,13 @@ describe('Figma Kiwi schema coverage', () => {
       modeled: 132,
       schemaTag: 60,
       internalBookkeeping: 15,
-      rawPreserved: 51,
+      rawPreserved: 55,
       styleLibraryMetadata: 39,
       componentInstanceMetadata: 33,
       textMetadata: 20,
       slideFigjamMetadata: 40,
       visualGeometryMetadata: 45,
-      layoutMetadata: 34,
+      layoutMetadata: 30,
       prototypeConnectorMetadata: 34,
       variableDevMetadata: 14,
       widgetMetadata: 11,
@@ -427,6 +427,10 @@ describe('Figma Kiwi schema coverage', () => {
     expect(covered('maskType')).toBe(true)
     expect(covered('maskIsOutline')).toBe(true)
     expect(covered('layoutGrids')).toBe(true)
+    expect(covered('gridColumnGap')).toBe(true)
+    expect(covered('gridRowGap')).toBe(true)
+    expect(covered('gridColumnSpan')).toBe(true)
+    expect(covered('gridRowSpan')).toBe(true)
     expect(covered('gridChildVerticalAlign')).toBe(true)
     expect(covered('gridChildHorizontalAlign')).toBe(true)
     expect(covered('slideThemeMap')).toBe(true)
