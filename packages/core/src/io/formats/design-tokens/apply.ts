@@ -223,7 +223,7 @@ function applyVariables(target: TokenImportTarget, plan: TokenImportPlan) {
       if (!modeId || !variable.values[modeIndex]) return
       const formula = variable.formulas[modeIndex]
       const value = formula && plannedFormulaValue(target, made.id, modeId, formula, created)
-      if (value) target.setValue(made.id, modeId, value)
+      if (value !== undefined) target.setValue(made.id, modeId, value)
       const css = variable.expressions[modeIndex]
       if (!css) return
       // Arithmetic CSS becomes the formula it computes, unless the token keeps a formula of its

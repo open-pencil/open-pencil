@@ -100,6 +100,21 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
     expect(graph.getNode(child.id)?.width).toBe(200)
   })
 
+  test('a locked child turned a quarter stops its ratio side at its own maximum', () => {
+    const { graph, parent, lay } = page('HORIZONTAL')
+    const child = graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      rotation: 90,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' },
+      maxWidth: 300,
+      maxHeight: 40
+    })
+    lay()
+    expect(graph.getNode(child.id)?.height).toBe(40)
+  })
+
   test('a share of the viewport inside a frame that keeps its size follows a hugging viewport', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id

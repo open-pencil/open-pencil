@@ -115,10 +115,13 @@ function keepRatioToShare(
   item.style.aspectRatio = turned ? 1 / ratio : ratio
   const followsWidth = (follower === 'HORIZONTAL') !== turned
   item.style[followsWidth ? 'width' : 'height'] = 'auto'
-  // The ratio may stretch the follower past what a layout value carries, or past the layer's
-  // own maximum, which bounds it as min/max constraints bound any style key.
-  const cap = followsWidth ? 'maxWidth' : 'maxHeight'
-  item.style[cap] = Math.min(child[cap] ?? MAX_LAYOUT_LENGTH, MAX_LAYOUT_LENGTH)
+  // The ratio may stretch the follower past what a layout value carries, or past the maximum
+  // the layer sets on that side of its own.
+  const own = follower === 'HORIZONTAL' ? child.maxWidth : child.maxHeight
+  item.style[followsWidth ? 'maxWidth' : 'maxHeight'] = Math.min(
+    own ?? MAX_LAYOUT_LENGTH,
+    MAX_LAYOUT_LENGTH
+  )
 }
 
 export function configureNonTextLeaf(

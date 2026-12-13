@@ -65,6 +65,26 @@ describe('formulas in token files', () => {
     expect(variable.valuesByMode[mode]).toBe(18)
   })
 
+  test.each([
+    ['number', 8, '0', 0],
+    ['boolean', true, 'false', false],
+    ['string', 'Inter', '""', '']
+  ])(
+    'a %s formula of %p replaces the value the token holds, though its result is falsy',
+    (type, saved, formula, expected) => {
+      const named = reimport([
+        {
+          path: 'Tokens.tokens.json',
+          content: {
+            token: { $type: type, $value: saved, $extensions: { 'dev.openpencil': { formula } } }
+          }
+        }
+      ])
+      const { target, variable, mode } = named('token')
+      expect(target.resolveVariable(variable.id, mode)).toBe(expected)
+    }
+  )
+
   test('arithmetic CSS becomes a formula and other CSS stays beside the value', () => {
     const named = reimport([
       {
