@@ -12,28 +12,20 @@ import {
   type ReactNode
 } from 'react'
 
-/** The attributes a marked part writes: the element it is, and the one that opts a root in. */
-export interface MarkAttributes {
-  reka: string
-  behaviour: string
-  /** The attribute a part Radix hides while closed is marked with, to keep it, hidden. */
-  revealed: string
-}
-
-/**
- * How a Radix part is marked: whether it is a root, and whether its control shows and hides it,
- * everywhere or only inside a marked root, as an overlay's content is.
- */
-export interface PartMark {
-  isRoot: boolean
-  reveals: boolean | 'marked'
-}
+import type { MarkAttributes, PartMark } from '../served/parts'
 
 type Props = Record<string, unknown>
 type Namespace = Record<string, unknown>
 
 /** The Radix namespace of the marked root a part renders inside, if any. */
 const MarkedRoot = createContext<string | null>(null)
+
+/**
+ * The Reka UI element a kit's variant is, such as `RadioGroup.Item`, which a story renders
+ * without knowing it: that root marks itself as one given a behaviour does, and the parts inside
+ * it follow, while the primitives around it, such as a group that draws no box, stay as they are.
+ */
+export const KitRoot = createContext<string | null>(null)
 
 /**
  * A Radix part that writes the Reka UI element it is, `Switch.Thumb`. A root, a control of its
@@ -56,9 +48,11 @@ function markedPart(
   const type = `${namespace}.${part}`
   return forwardRef<unknown, Props>((props, ref) => {
     const inside = useContext(MarkedRoot)
+    const kitRoot = useContext(KitRoot)
     // A use that names its element, such as a tab trigger drawn as a `Tabs.Tab`, keeps it.
     const marked =
-      !(marks.reka in props) && (inside === namespace || (isRoot && marks.behaviour in props))
+      !(marks.reka in props) &&
+      (inside === namespace || (isRoot && (marks.behaviour in props || kitRoot === type)))
     const ownProps = (given: Props, ref: unknown): Props => {
       const result: Props = {}
       if (reveals === true || (reveals === 'marked' && marked)) {

@@ -1,0 +1,1 @@
+- Avoid repeated scans of long paragraphs when matching shaped text to canvas lines.

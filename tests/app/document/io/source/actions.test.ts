@@ -66,6 +66,21 @@ describe('opening a document', () => {
     store.setStorageDocumentSource(CLOUD, 'Nuxt UI v4')
     expect(store.hasUnsavedChanges()).toBe(true)
   })
+
+  test('keeps an edit made after the document went in for saving', () => {
+    store = createEditorStore(new SceneGraph())
+    store.replaceGraph(new SceneGraph())
+    store.recordEdit({ label: 'Add collection' }, () => store.graph.createCollection('Tokens'))
+    store.setDocumentSource('page.html', 'html')
+    expect(store.hasUnsavedChanges()).toBe(true)
+  })
+
+  test('opens a document with no edit since it went in saved', () => {
+    store = createEditorStore(new SceneGraph())
+    store.replaceGraph(new SceneGraph())
+    store.setDocumentSource('page.html', 'html')
+    expect(store.hasUnsavedChanges()).toBe(false)
+  })
 })
 
 describe('a document a keeper keeps', () => {
