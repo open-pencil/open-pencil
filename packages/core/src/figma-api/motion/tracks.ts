@@ -12,13 +12,14 @@ import type {
 import { omit } from 'es-toolkit/object'
 import * as v from 'valibot'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   defaultKeyframeEasing,
   motionAddress,
   motionBaseValue,
   motionTarget,
   motionTimeline,
+  timelineFrame,
   type EffectMotionField,
   type Keyframe,
   type KeyframeTrack,
@@ -205,14 +206,6 @@ function place<B>(bindings: Bindings<B>, target: MotionTarget, address: string, 
   }
   const property = PROPERTY_BY_ADDRESS.get(address)
   if (property) bindings[property] = binding
-}
-
-/** The frame whose timeline a layer plays in: the top-level frame it is in, itself included. */
-function timelineFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  return graph.closest(node.id, (layer) => {
-    const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
-    return layer.type !== 'CANVAS' && parent?.type === 'CANVAS'
-  })
 }
 
 /** Refuses a keyframe whose value is of another kind than the field it animates. */

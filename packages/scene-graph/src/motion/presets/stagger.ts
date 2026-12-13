@@ -81,7 +81,7 @@ export function staggerClips(preset: MotionPreset): boolean {
 }
 
 const isSpace = (text: string) => /^\s+$/u.test(text)
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' })
 
 /**
  * The piece each code unit of `text` belongs to when a text stagger moves `grouping` pieces, and

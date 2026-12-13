@@ -51,6 +51,14 @@ test('C picks the Comment tool, which turns the sidebar into the comments list',
   await expect(thread().getByRole('textbox', { name: 'Reply' })).toBeFocused()
 })
 
+test('Mod+K in a reply adds a link, not the command palette', async () => {
+  const reply = thread().getByRole('textbox', { name: 'Reply' })
+  await reply.press('ControlOrMeta+KeyK')
+  await expect(reply).toHaveValue('<url>')
+  await expect(editor.page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0)
+  await reply.fill('')
+})
+
 test('replies keep line breaks and Escape closes the thread before leaving the tool', async () => {
   const reply = thread().getByRole('textbox', { name: 'Reply' })
   await reply.fill('one')

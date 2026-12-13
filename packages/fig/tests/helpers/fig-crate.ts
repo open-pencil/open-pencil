@@ -1,3 +1,5 @@
+import { expect } from 'bun:test'
+
 import { createArchiveDocumentReader } from '#fig/document/read'
 import type {
   InstanceOccurrence,
@@ -313,4 +315,10 @@ export async function readFieldsWithBoth(file: Uint8Array, limit = 5): Promise<F
     const { values, differences } = compareLayers(read, crate, page, limit)
     return { id, values, differences }
   })
+}
+
+export function expectSameFields(pages: Awaited<ReturnType<typeof readFieldsWithBoth>>): void {
+  for (const { id, differences } of pages)
+    expect({ id, differences }).toEqual({ id, differences: [] })
+  expect(pages.reduce((sum, page) => sum + page.values, 0)).toBeGreaterThan(0)
 }

@@ -38,6 +38,7 @@
   "newTab": "علامة تبويب جديدة",
   "home": "الرئيسية",
   "closeTab": "إغلاق {name}",
+  "tabEdited": "آخر تعديل: {time}",
   "unsavedChanges": "تغييرات غير محفوظة",
   "saveBeforeClosing": "هل تريد حفظ التغييرات في «{name}»؟",
   "saveBeforeClosingDescription": "ستُفقد تغييراتك إذا أغلقت دون حفظ.",

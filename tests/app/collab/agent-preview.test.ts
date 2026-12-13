@@ -25,7 +25,7 @@ const ROOM = 'cccccccccccccccccccccccccccccccc'
 function recordingController() {
   const log: string[] = []
   const controller: RemotePreviewController = {
-    start: (callId) => log.push(`start ${callId}`),
+    start: (callId, tool) => log.push(`start ${callId}${tool === 'render' ? '' : ` ${tool}`}`),
     delta: (callId, text) => log.push(`delta ${callId} ${text}`),
     finish: (callId) => log.push(`finish ${callId}`),
     clear: () => log.push('clear')
@@ -40,7 +40,7 @@ const callKey = (peerId: string, agentId: string, callId: string) =>
 describe('agent preview messages', () => {
   test('carry every event kind through encoding', () => {
     const events: AgentPreviewEvent[] = [
-      { type: 'start', agentId: 'a1', callId: 'c1', pageId: '0:1' },
+      { type: 'start', agentId: 'a1', callId: 'c1', tool: 'render', pageId: '0:1' },
       { type: 'delta', agentId: 'a1', callId: 'c1', text: '{"jsx":"<Frame' },
       { type: 'finish', agentId: 'a1', callId: 'c1' },
       { type: 'clear', agentId: 'a1' }
@@ -48,11 +48,23 @@ describe('agent preview messages', () => {
     for (const event of events) expect(decodeAgentPreview(encodeAgentPreview(event))).toEqual(event)
   })
 
+  test('read a start without a tool, from a peer before spec previews, as render', () => {
+    const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+    expect(
+      decodeAgentPreview(encode({ type: 'start', agentId: 'a1', callId: 'c1', pageId: '0:1' }))
+    ).toEqual({ type: 'start', agentId: 'a1', callId: 'c1', tool: 'render', pageId: '0:1' })
+  })
+
   test('reject what a broken or hostile peer could send', () => {
     const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
     expect(decodeAgentPreview(new TextEncoder().encode('not json'))).toBeNull()
     expect(decodeAgentPreview(encode({ type: 'start', agentId: 'a1', callId: 'c1' }))).toBeNull()
     expect(decodeAgentPreview(encode({ type: 'run', agentId: 'a1' }))).toBeNull()
+    expect(
+      decodeAgentPreview(
+        encode({ type: 'start', agentId: 'a1', callId: 'c1', tool: 'run_script', pageId: '0:1' })
+      )
+    ).toBeNull()
     expect(decodeAgentPreview(encode({ type: 'clear', agentId: 'x'.repeat(65) }))).toBeNull()
     expect(
       decodeAgentPreview(
@@ -84,16 +96,22 @@ describe('remote preview routing', () => {
     const pages: string[] = []
     const router = createRemotePreviewRouter(controller, (pageId) => pages.push(pageId))
 
-    router.receive({ type: 'start', agentId: 'a1', callId: 'c1', pageId: '0:1' }, 'peer-1')
-    router.receive({ type: 'start', agentId: 'a1', callId: 'c1', pageId: '0:2' }, 'peer-2')
-    router.receive({ type: 'delta', agentId: 'a1', callId: 'c1', text: '<Frame' }, 'peer-2')
+    router.receive(
+      { type: 'start', agentId: 'a1', callId: 'c1', tool: 'render', pageId: '0:1' },
+      'peer-1'
+    )
+    router.receive(
+      { type: 'start', agentId: 'a1', callId: 'c1', tool: 'create_spec', pageId: '0:2' },
+      'peer-2'
+    )
+    router.receive({ type: 'delta', agentId: 'a1', callId: 'c1', text: '{"markdown":"#' }, 'peer-2')
     router.receive({ type: 'finish', agentId: 'a1', callId: 'c1' }, 'peer-1')
 
     expect(pages).toEqual(['0:1', '0:2'])
     expect(log).toEqual([
       `start ${callKey('peer-1', 'a1', 'c1')}`,
-      `start ${callKey('peer-2', 'a1', 'c1')}`,
-      `delta ${callKey('peer-2', 'a1', 'c1')} <Frame`,
+      `start ${callKey('peer-2', 'a1', 'c1')} create_spec`,
+      `delta ${callKey('peer-2', 'a1', 'c1')} {"markdown":"#`,
       `finish ${callKey('peer-1', 'a1', 'c1')}`
     ])
   })
@@ -103,8 +121,14 @@ describe('remote preview routing', () => {
     const router = createRemotePreviewRouter(controller, () => undefined)
 
     router.receive({ type: 'delta', agentId: 'a1', callId: 'missed', text: 'x' }, 'peer-1')
-    router.receive({ type: 'start', agentId: 'a1', callId: 'c1', pageId: '0:1' }, 'peer-1')
-    router.receive({ type: 'start', agentId: 'a2', callId: 'c2', pageId: '0:1' }, 'peer-1')
+    router.receive(
+      { type: 'start', agentId: 'a1', callId: 'c1', tool: 'render', pageId: '0:1' },
+      'peer-1'
+    )
+    router.receive(
+      { type: 'start', agentId: 'a2', callId: 'c2', tool: 'render', pageId: '0:1' },
+      'peer-1'
+    )
     router.receive({ type: 'clear', agentId: 'a1' }, 'peer-1')
     router.peerLeft('peer-1')
 
@@ -156,7 +180,13 @@ describe('agent previews in a room', () => {
     cleanups.push(stopHost, stopGuest)
     await rooms.settle()
 
-    publishAgentPreview(host.store, { type: 'start', agentId: 'a1', callId: 'c1', pageId: '0:1' })
+    publishAgentPreview(host.store, {
+      type: 'start',
+      agentId: 'a1',
+      callId: 'c1',
+      tool: 'render',
+      pageId: '0:1'
+    })
     publishAgentPreview(host.store, { type: 'delta', agentId: 'a1', callId: 'c1', text: '<Frame' })
     await rooms.settle()
     expect(log).toHaveLength(2)

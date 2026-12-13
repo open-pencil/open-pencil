@@ -4,6 +4,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type {
   CharacterStyleOverride,
+  Fill,
   FontVariation,
   HyperlinkTarget,
   SceneNode,
@@ -18,11 +19,12 @@ import {
   parseCSSLineHeight,
   parseCSSNumber
 } from '@open-pencil/scene-graph/css'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import { appendStyleRun } from '@open-pencil/scene-graph/text'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { colorToFillFromCSS, mergedStyle, pickStyle } from '../css-values'
-import { elementDisplay } from '../flow'
+import { anyCSSColor, colorToFillFromCSS, mergedStyle, pickStyle } from '../css-values'
+import { CHARACTER_PROPERTIES, elementDisplay } from '../flow'
 import { isWhitespace, listItemParagraph } from './elements'
 
 /** The character styles a text layer and its runs take from CSS. */
@@ -76,31 +78,6 @@ function cssFontWeight(
 /** A character's style and the link it is part of. */
 type CharacterOfText = CSSCharacterStyle & { hyperlink?: HyperlinkTarget }
 
-/**
- * What characters take from the elements around them: the properties CSS inherits, and the
- * decoration, which CSS draws through descendants.
- */
-const CHARACTER_PROPERTIES = [
-  'color',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
-  'font-stretch',
-  'font-optical-sizing',
-  'letter-spacing',
-  'line-height',
-  'white-space',
-  'text-transform',
-  'font-variant-caps',
-  'text-decoration-line',
-  'text-decoration-style',
-  'text-decoration-color',
-  'text-decoration-thickness',
-  'text-underline-offset',
-  'text-decoration-skip-ink'
-]
-
 export const DECORATION_PROPERTIES = new Set(
   CHARACTER_PROPERTIES.filter((property) => /^text-(decoration|underline)-/.test(property))
 )
@@ -145,13 +122,22 @@ function textCaseFromCSS(
   return 'ORIGINAL'
 }
 
+/**
+ * The paint of a CSS text color. One that draws nothing, as `transparent` does, is a paint of no
+ * opacity, since a run with no fills draws in the layer's.
+ */
+function textFills(color: string | undefined): Fill[] {
+  const parsed = anyCSSColor(color)
+  return parsed ? [{ type: 'SOLID', ...solidPaintColor(parsed), visible: true }] : []
+}
+
 /** The character style of CSS declarations, over `base` for what they leave out. */
 export function characterStyleFromCSS(
   style: DesignStyleDeclaration,
   base: CSSCharacterStyle
 ): CSSCharacterStyle {
   const color = pickStyle(style, 'color')
-  const fills = colorToFillFromCSS(color)
+  const fills = textFills(color)
   const family = resolveCSSFontFamily(pickStyle(style, 'font-family'))
   const decorationColor = pickStyle(style, 'text-decoration-color')
   const decoration = parseCSSColor(decorationColor)
@@ -323,9 +309,23 @@ interface Collector {
   hangingList: boolean | undefined
 }
 
-function preservesWhitespace(style: DesignStyleDeclaration): boolean {
+/**
+ * Whether text keeps its spaces, at the ends of its lines too, so they take room as its words do,
+ * as `pre`, `pre-wrap`, and `break-spaces` keep them; `pre-line` keeps only line breaks.
+ */
+export function keepsSpaces(style: DesignStyleDeclaration): boolean {
   const whiteSpace = pickStyle(style, 'white-space')
-  return whiteSpace === 'pre' || whiteSpace === 'pre-wrap' || whiteSpace === 'pre-line'
+  return whiteSpace === 'pre' || whiteSpace === 'pre-wrap' || whiteSpace === 'break-spaces'
+}
+
+export function preservesWhitespace(style: DesignStyleDeclaration): boolean {
+  const whiteSpace = pickStyle(style, 'white-space')
+  return (
+    whiteSpace === 'pre' ||
+    whiteSpace === 'pre-wrap' ||
+    whiteSpace === 'pre-line' ||
+    whiteSpace === 'break-spaces'
+  )
 }
 
 function appendCharacters(collector: Collector, text: string, style: CharacterOfText): void {
@@ -342,6 +342,14 @@ export function elementLink(element: DesignElement): HyperlinkTarget | null {
   if (element.tagName.toLowerCase() !== 'a' || !Object.hasOwn(element.attrs, 'href')) return null
   const href = element.attrs.href.trim()
   return href ? { type: 'URL', value: href } : null
+}
+
+/** A link of text alone links all of it. */
+export function linkText(node: SceneNode, element: DesignElement): void {
+  const hyperlink = elementLink(element)
+  if (hyperlink && node.text.length > 0) {
+    node.styleRuns = [{ start: 0, length: node.text.length, style: { hyperlink } }]
+  }
 }
 
 /**

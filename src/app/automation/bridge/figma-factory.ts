@@ -9,7 +9,6 @@ import { createCanvasKitRasterCodec } from '@open-pencil/core/io/formats/raster'
 import { renderAutomationImage } from '@/app/automation/bridge/export-handlers'
 import type { EditorStore } from '@/app/editor/active-store'
 import { listFonts } from '@/app/editor/fonts'
-import { activeTab } from '@/app/tabs'
 import { createTauriFetch } from '@/app/tauri/http'
 import { IS_TAURI } from '@/constants'
 
@@ -21,15 +20,16 @@ const imageFetch = IS_TAURI
 
 /**
  * `figma.viewport` as the editor's view: reading it reads the canvas, and moving it moves the
- * canvas the person sees. Only the page on screen can move; another page or a document in a
- * background tab has no view to scroll, so the call says how to show it first.
+ * view of the page the document shows. A document in a background tab keeps its view, so moving
+ * it there is what the person finds when they switch back; another page of the document has no
+ * view until it is shown, so the call says how to show it first.
  */
 function editorViewport(store: EditorStore): FigmaViewportHost {
-  function assertOnScreen(pageId: string) {
-    if (activeTab.value?.store === store && store.state.currentPageId === pageId) return
+  function assertShown(pageId: string) {
+    if (store.state.currentPageId === pageId) return
     const page = store.graph.getNode(pageId)?.name ?? pageId
     throw new Error(
-      `Page "${page}" is not on screen, so its view cannot move. ` +
+      `Page "${page}" is not the page this document shows, so its view cannot move. ` +
         'Show it with activate_document (document_id and page_id) first.'
     )
   }
@@ -45,11 +45,11 @@ function editorViewport(store: EditorStore): FigmaViewportHost {
       }
     },
     set: (pageId, center, zoom) => {
-      assertOnScreen(pageId)
+      assertShown(pageId)
       store.centerOn(center.x, center.y, zoom)
     },
     fit: (pageId, bounds) => {
-      assertOnScreen(pageId)
+      assertShown(pageId)
       // Figma's `scrollAndZoomIntoView` fits as Zoom to selection does but stops at 100%.
       const { x, y, width, height } = bounds
       store.zoomToBounds(x, y, x + width, y + height, { maxZoom: 1 })

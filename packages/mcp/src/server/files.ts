@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { MAX_REMOTE_FILE_BYTES } from '@open-pencil/core/io/remote'
 import { errorMessage } from '@open-pencil/std/errors'
 
+import type { MCPRoots } from '#mcp/root'
 import { readInsideRoot, writeInsideRoot } from '#mcp/tool/output'
 
 /**
@@ -25,7 +26,7 @@ function failure(c: Context, e: unknown) {
  * `/files/`, inside the same root the tools resolve them in. The caller guards the route with the
  * server's token.
  */
-export function registerFileRoutes(app: Hono, root: string): void {
+export function registerFileRoutes(app: Hono, root: MCPRoots): void {
   app.get('/files/*', async (c) => {
     try {
       const bytes = await readInsideRoot(filePath(c), root)

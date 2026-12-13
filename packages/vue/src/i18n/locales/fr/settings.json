@@ -115,5 +115,13 @@
   "modelNameHint": "Un nom que vous reconnaîtrez dans le sélecteur de modèles.",
   "modelIDHint": "Utilisez l’identifiant exact du modèle fourni par votre fournisseur.",
   "baseURLHint": "Saisissez le point d’accès de l’API, y compris le chemin requis.",
-  "designToolsRequired": "Le modèle de conception doit prendre en charge les outils. Choisissez un modèle compatible ou activez les outils dans les paramètres avancés."
+  "designToolsRequired": "Le modèle de conception doit prendre en charge les outils. Choisissez un modèle compatible ou activez les outils dans les paramètres avancés.",
+  "cache": "Cache",
+  "cacheDescription": "Polices téléchargées et aperçus générés conservés sur cet ordinateur. Les effacer est sans risque : ils sont retéléchargés ou régénérés au besoin.",
+  "cacheFonts": "Polices téléchargées",
+  "cachePreviews": "Aperçus des fichiers récents",
+  "cacheOther": "Autres",
+  "clearCache": "Vider le cache",
+  "cacheClearFailed": "Impossible de vider le cache.",
+  "cacheMeasureFailed": "Impossible de mesurer le cache."
 }

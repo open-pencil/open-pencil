@@ -3,7 +3,7 @@ import { useElementSize } from '@vueuse/core'
 import { clamp } from 'es-toolkit'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 import { formatShortcut } from '@open-pencil/vue/editor/commands'
@@ -14,7 +14,12 @@ import { floatingChatOpen, propertiesTab } from '@/app/ai/chat/panel'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { interfaceScaleFactor } from '@/app/shell/interface-scale'
-import { loadEditorLayout, saveEditorLayout } from '@/app/shell/layout-storage'
+import {
+  defaultEditorLayout,
+  loadEditorLayout,
+  saveEditorLayout,
+  type SavedEditorLayout
+} from '@/app/shell/layout-storage'
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import { remToPx } from '@/app/shell/root-font-size'
 import type { Tab } from '@/app/tabs'
@@ -70,14 +75,22 @@ const sidebarMinimum = computed(() =>
     : 10
 )
 const sidebarMaximum = computed(() => (interfaceScale.value > 1 ? MAX_SCALED_SIDEBAR_PERCENT : 30))
-// Constraints may temporarily widen either sidebar without changing the user's preference.
-const preferredLayout = ref(loadEditorLayout())
+// Constraints may temporarily widen either sidebar without changing the user's preference. A
+// sidebar never resized follows the default for the interface size.
+const savedLayout = ref(loadEditorLayout())
+const defaultLayout = computed(defaultEditorLayout)
 const leftSize = computed(() =>
-  clamp(preferredLayout.value[0], sidebarMinimum.value, sidebarMaximum.value)
+  clamp(savedLayout.value[0] ?? defaultLayout.value[0], sidebarMinimum.value, sidebarMaximum.value)
 )
 const rightSize = computed(() =>
-  clamp(preferredLayout.value[2], sidebarMinimum.value, sidebarMaximum.value)
+  clamp(savedLayout.value[1] ?? defaultLayout.value[2], sidebarMinimum.value, sidebarMaximum.value)
 )
+// The splitter takes a panel's default size only as it mounts, and afterwards only keeps it
+// within its limits; a preference or limit that changes later is applied here.
+const leftPanel = useTemplateRef('leftPanel')
+const rightPanel = useTemplateRef('rightPanel')
+watch(leftSize, (size) => leftPanel.value?.resize(size))
+watch(rightSize, (size) => rightPanel.value?.resize(size))
 let displayedLayout: number[] = []
 let resizing: { sidebar: 0 | 2; startSize: number } | undefined
 /** How far apart two sizes, in percent, still count as one; the splitter rounds sizes finer. */
@@ -92,11 +105,11 @@ function finishResize() {
   if (!interaction) return
   const size = displayedLayout[interaction.sidebar]
   if (size === undefined || Math.abs(size - interaction.startSize) < LAYOUT_TOLERANCE) return
-  // The opposite sidebar may be constrained; do not save its temporary width too.
-  const layout: [number, number, number] = [preferredLayout.value[0], 0, preferredLayout.value[2]]
-  layout[interaction.sidebar] = size
-  layout[1] = 100 - layout[0] - layout[2]
-  preferredLayout.value = layout
+  // Only the resized sidebar is saved: the other keeps its own preference, not a width its
+  // limits or the interface size gave it for now.
+  const layout: SavedEditorLayout = [...savedLayout.value]
+  layout[interaction.sidebar === 0 ? 0 : 1] = size
+  savedLayout.value = layout
   saveEditorLayout(layout)
 }
 function onDragging(sidebar: 0 | 2, dragging: boolean) {
@@ -162,6 +175,7 @@ const { pending: roomPending } = useRoomActions()
     <template v-if="showPanels">
       <SplitterPanel
         id="layers"
+        ref="leftPanel"
         :order="0"
         :default-size="leftSize"
         :min-size="sidebarMinimum"
@@ -261,6 +275,7 @@ const { pending: roomPending } = useRoomActions()
       </SplitterResizeHandle>
       <SplitterPanel
         id="properties"
+        ref="rightPanel"
         :order="2"
         :default-size="rightSize"
         :min-size="sidebarMinimum"

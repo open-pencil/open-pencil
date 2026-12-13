@@ -32,6 +32,14 @@ export function defaultKeyframeEasing(): Easing {
   return { easing: 'CUSTOM_CUBIC', bezier: { x1: 0.5, y1: 0, x2: 0.5, y2: 1 } }
 }
 
+/** The frame whose timeline a layer plays in: the top-level frame it is in, itself included. */
+export function timelineFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
+  return graph.closest(node.id, (layer) => {
+    const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
+    return layer.type !== 'CANVAS' && parent?.type === 'CANVAS'
+  })
+}
+
 /** Whether any layer under `rootId`, its own included, has a keyframe or a preset to play. */
 export function animatesUnder(graph: SceneGraph, rootId: string): boolean {
   const seen = new Set<string>()

@@ -200,7 +200,11 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
       id: mapped(node.id),
       type: node.type,
       parentId: destinationParent(node),
-      props: withStyleId(node, prepareNodeTransfer(node, references), styles)
+      props: withStyleId(
+        node,
+        prepareNodeTransfer(node, references, { releaseUncarriedVariables: true }),
+        styles
+      )
     })),
     ...resources,
     images: new Map([...source.images].map(([hash, bytes]) => [hash, bytes.slice()]))

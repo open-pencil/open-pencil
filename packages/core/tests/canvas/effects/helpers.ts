@@ -164,6 +164,7 @@ export function createMockRenderer(overrides: Partial<SkiaRenderer> = {}): SkiaR
     ltrb: mock((l, t, r, b) => new Float32Array([l, t, r, b])),
     getCachedMaskBlur: mock(() => ({})),
     getCachedDropShadow: mock(() => ({})),
+    getCachedShadowColoring: mock(() => ({})),
     getCachedDecalBlur: mock(() => ({})),
     getCachedBlur: mock(() => ({})),
     getCachedLayerBlur: mock(() => ({})),

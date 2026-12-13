@@ -2,6 +2,7 @@ import { expect } from 'bun:test'
 
 import { createEditor, type Editor, type EditorUndoEntry } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 type Stacks = { undo: readonly EditorUndoEntry[]; redo: readonly EditorUndoEntry[] }
 
@@ -60,7 +61,7 @@ export function documentState(graph: SceneGraph) {
   const { rootId, variables, collections, colorSpace, libraries } = stored
   const nodes = stored.nodes.map(([id, node]): [string, SceneNode] => [id, withoutEditMarks(node)])
   const byId = <T>(entries: [string, T][]) =>
-    Object.fromEntries(entries.toSorted(([a], [b]) => a.localeCompare(b)))
+    Object.fromEntries(entries.toSorted(([a], [b]) => compareCodeUnits(a, b)))
   return {
     rootId,
     nodes: byId<SceneNode>(nodes),

@@ -66,7 +66,7 @@ export class StorageLibraryCatalog implements LibraryCatalog {
       const latest = bytes ? decodeLatest(bytes) : null
       if (latest) summaries.push(latest.summary)
     }
-    return summaries.sort((left, right) => left.name.localeCompare(right.name))
+    return summaries.sort((left, right) => left.name.localeCompare(right.name, 'en'))
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {

@@ -7,6 +7,6 @@
   "settingsTitle": "복구",
   "settingsDescription": "저장하지 않은 문서의 로컬 충돌 복구 사본을 관리합니다.",
   "preserveUnsavedWork": "저장하지 않은 작업 자동 보관",
-  "preserveUnsavedWorkDescription": "예기치 않게 종료된 후 문서를 복원할 수 있도록 로컬 복구 사본을 저장합니다.",
+  "preserveUnsavedWorkDescription": "예기치 않게 종료된 후 문서를 복원할 수 있도록 로컬 복구 사본을 저장합니다. 사본은 파일 자체를 바꾸지 않습니다. 파일을 자동으로 저장하려면 파일 › 로컬 파일에 자동 저장을 사용하세요.",
   "discard": "버리기"
 }

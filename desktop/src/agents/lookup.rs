@@ -218,12 +218,11 @@ mod tests {
 
     #[test]
     fn reports_the_adapter_missing_when_only_the_agent_cli_is_installed() {
+        let agent_dir = Path::new("/agents/bin");
         let result = lookup_with(
-            "/agents/bin".to_owned(),
+            agent_dir.to_string_lossy().into_owned(),
             |command| match command {
-                "claude" | "npm" | "openpencil-mcp-http" => {
-                    Some(PathBuf::from("/agents/bin").join(command))
-                }
+                "claude" | "npm" | "openpencil-mcp-http" => Some(agent_dir.join(command)),
                 _ => None,
             },
             |_| Some("0.15.1".to_owned()),
@@ -232,7 +231,7 @@ mod tests {
         assert_eq!(result.npm_global_writable, Some(false));
         assert_eq!(
             result.executables["claude"],
-            Some("/agents/bin/claude".to_owned())
+            Some(agent_dir.join("claude").to_string_lossy().into_owned())
         );
         assert_eq!(result.executables["claude-agent-acp"], None);
         assert_eq!(

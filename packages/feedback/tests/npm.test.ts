@@ -124,6 +124,41 @@ describe('npm downloads', () => {
     ])
   })
 
+  test('requests npm refuses as too many are retried until it answers', async () => {
+    let refused = 0
+    service.respond(`${DOWNLOADS}2025-04-28:2026-10-19/@open-pencil/vue`, (call) => {
+      if (refused < 3) {
+        refused++
+        return new Response(null, { status: 429, headers: { 'Retry-After': '0' } })
+      }
+      const { start, end, name } = askedFor(call)
+      const days = eachDay(parseDate(start), parseDate(end))
+      return Response.json({
+        start,
+        end,
+        package: name,
+        downloads: days.map((day) => ({ day: day.toString(), downloads: 7 }))
+      })
+    })
+    const { failed } = await runSnapshot(service.env, service.services)
+    expect(failed).not.toContain('npm')
+    const recorded = await database()
+      .selectFrom('npmDownloads')
+      .select((eb) => eb.fn.countAll<number>().as('rows'))
+      .executeTakeFirst()
+    expect(recorded?.rows).toBe(1080)
+  })
+
+  test('npm refusing every retry records nothing, so the next run asks again', async () => {
+    service.respond(
+      `${DOWNLOADS}2025-04-28:2026-10-19/@open-pencil/vue`,
+      () => new Response(null, { status: 429 })
+    )
+    const { failed } = await runSnapshot(service.env, service.services)
+    expect(failed).toContain('npm')
+    expect(await database().selectFrom('npmDownloads').selectAll().execute()).toEqual([])
+  })
+
   test('npm failing for one package records nothing, so the next run asks again', async () => {
     service.respond(`${DOWNLOADS}2025-04-28:2026-10-19/@open-pencil/vue`, () =>
       Response.json({ error: 'busy' }, { status: 503 })

@@ -49,6 +49,40 @@ jobs:
         with:
           packages: 'true'
 
+  npm-consumers:
+    name: npm consumer downloads
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup/workspace
+        with:
+          packages: 'true'
+          cache-save: 'false'
+
+      # What CI's package integrity job restores; the packages' Node and Bun consumers fill it.
+      - name: Restore npm consumer downloads
+        id: npm-consumers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-consumers-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: npm-consumers-${{ runner.os }}-
+
+      - name: Validate installed package artifacts with Node and Bun
+        run: bun run test:packages
+
+      # A run dispatched on another branch would save a copy only that branch can read.
+      - name: Save npm consumer downloads
+        if: github.ref == 'refs/heads/master' && steps.npm-consumers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm-consumers.outputs.cache-primary-key }}
+
   rust-crates:
     name: Rust crates
     runs-on: ubuntu-latest

@@ -96,3 +96,40 @@ export function createPatternFillScene(graph: SceneGraph, pageId: string): void 
     })
   }
 }
+
+/** Patterns whose source is not in the document, as a `.fig` saves one with no source. */
+export function createUnsourcedPatternScene(graph: SceneGraph, pageId: string): void {
+  // The placeholder grid is light grey on a transparent fill: a dark backdrop makes it plain.
+  graph.createNode('RECTANGLE', pageId, {
+    name: 'Backdrop',
+    x: 20,
+    y: 20,
+    width: 2 * TARGET + 80,
+    height: TARGET + 140,
+    fills: [solid({ r: 0.1, g: 0.1, b: 0.12, a: 1 })]
+  })
+  for (const [index, sourceId] of ['4294967295:4294967295', 'removed:1'].entries()) {
+    graph.createNode('RECTANGLE', pageId, {
+      name: `Unsourced pattern ${index}`,
+      x: 40 + index * (TARGET + 40),
+      y: 40,
+      width: TARGET,
+      height: TARGET,
+      fills: [patternOf(sourceId)]
+    })
+  }
+  // A text range's own pattern fill draws the grid too, beside characters in the layer's fill.
+  graph.createNode('TEXT', pageId, {
+    name: 'Unsourced pattern range',
+    x: 40,
+    y: TARGET + 60,
+    width: 2 * TARGET + 40,
+    height: 80,
+    text: 'MM MM',
+    fontFamily: 'Inter',
+    fontWeight: 900,
+    fontSize: 72,
+    fills: [solid({ r: 1, g: 1, b: 1, a: 1 })],
+    styleRuns: [{ start: 3, length: 2, style: { fills: [patternOf('4294967295:4294967295')] } }]
+  })
+}

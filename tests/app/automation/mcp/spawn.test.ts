@@ -4,6 +4,7 @@ import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { automationWebSocketURL, getAutomationHealthFailure } from '@/app/automation/mcp/health'
+import { mcpDirectories, mcpRootDirectory } from '@/app/automation/mcp/preferences'
 import {
   getAutomationAuthToken,
   getAutomationStartupFailure,
@@ -46,10 +47,11 @@ function forbidHostProcesses() {
 }
 
 /** Answers the commands a desktop MCP launch makes besides the host's own. */
-function desktopLaunch(tokens: unknown = DESKTOP_TOKENS) {
+function desktopLaunch(tokens: unknown = DESKTOP_TOKENS, refusedTrust: string[] = []) {
   return (cmd: string) => {
     if (cmd === 'mcp_lookup') return MCP_LOOKUP
     if (cmd === 'mcp_tokens') return tokens
+    if (cmd === 'mcp_trust_directories') return refusedTrust
     if (cmd === 'plugin:path|resolve_directory') return '/mock/home'
     if (cmd === 'plugin:fs|exists') return false
     return null
@@ -62,7 +64,8 @@ function healthyResponse() {
     version: '0.0.0-test',
     authRequired: true,
     discoveryPath: DISCOVERY_PATH,
-    clientTokens: true
+    clientTokens: true,
+    rootList: true
   })
 }
 
@@ -222,6 +225,31 @@ describe('Tauri MCP spawning', () => {
     expect(String(error)).toContain('npm i -g @open-pencil/mcp@0.0.0-test')
   })
 
+  test('reports a server of the same minor as outdated when it would read several folders as one', async () => {
+    installDesktop('MacIntel', 'Macintosh')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fetchStub(async () =>
+        Response.json({ status: 'ok', version: '0.0.0-test', clientTokens: true })
+      )
+    )
+    const host = await mockHost({ otherwise: desktopLaunch() })
+    try {
+      mcpDirectories.value = [
+        { path: '/work', trusted: false },
+        { path: '/other', trusted: false }
+      ]
+      expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).toBeNull()
+      expect(host.calls).toContainEqual({ cmd: 'host_kill', args: { id: 1 } })
+      expect(getAutomationStartupFailure()).toEqual({ code: 'outdated', detail: '0.0.0-test' })
+      // One folder is all such a server needs to read.
+      mcpDirectories.value = [{ path: '/work', trusted: false }]
+      expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).not.toBeNull()
+      expect(getAutomationStartupFailure()).toBeNull()
+    } finally {
+      mcpDirectories.value = null
+    }
+  })
+
   test('names the package manager that installed an outdated server it launched', async () => {
     installDesktop('MacIntel', 'Macintosh')
     let serverRuns = true
@@ -270,6 +298,7 @@ describe('Tauri MCP spawning', () => {
         port: 7600,
         tokenlessClients: expect.any(Boolean),
         root: '/mock/home',
+        directories: [{ path: '/mock/home', trusted: false }],
         disabledTools: expect.any(Array),
         scope: expect.stringMatching(/^(document|selection)$/)
       }
@@ -287,6 +316,105 @@ describe('Tauri MCP spawning', () => {
     host.emit({ type: 'stderr', data: 'warn' })
     await handle?.disconnect()
     expect(host.calls.at(-1)).toEqual({ cmd: 'host_kill', args: { id: 1 } })
+  })
+
+  test('never widens an edited folder list back to home or to the old root', async () => {
+    installDesktop('MacIntel')
+    const host = await mockHost({ otherwise: desktopLaunch(null) })
+    mcpRootDirectory.value = '/legacy'
+    try {
+      expect(mcpDirectories.value).toEqual([{ path: '/legacy', trusted: false }])
+      const directories = [
+        { path: '/work', trusted: false },
+        { path: '/other', trusted: true }
+      ]
+      mcpDirectories.value = directories
+      await spawnMCPIfNeeded()
+      expect(host.started[0]?.program).toMatchObject({ root: '/work', directories })
+      mcpDirectories.value = []
+      expect(await spawnMCPIfNeeded()).toBeNull()
+      expect(host.started).toHaveLength(1)
+    } finally {
+      mcpRootDirectory.value = ''
+      mcpDirectories.value = null
+    }
+  })
+
+  test('turns off the trust the person refused and starts the server without it', async () => {
+    installDesktop('MacIntel')
+    const host = await mockHost({ otherwise: desktopLaunch(null, ['/other']) })
+    try {
+      mcpDirectories.value = [
+        { path: '/work', trusted: true },
+        { path: '/other', trusted: true }
+      ]
+      await spawnMCPIfNeeded()
+      const kept = [
+        { path: '/work', trusted: true },
+        { path: '/other', trusted: false }
+      ]
+      expect(host.calls).toContainEqual({
+        cmd: 'mcp_trust_directories',
+        args: {
+          directories: [
+            { path: '/work', trusted: true },
+            { path: '/other', trusted: true }
+          ]
+        }
+      })
+      expect(host.started[0]?.program).toMatchObject({ directories: kept })
+      expect(mcpDirectories.value).toEqual(kept)
+    } finally {
+      mcpDirectories.value = null
+    }
+  })
+
+  test('keeps a folder change made while the person answered about trust', async () => {
+    installDesktop('MacIntel')
+    const launch = desktopLaunch(null, ['/other'])
+    const host = await mockHost({
+      otherwise: (cmd) => {
+        // The person turns /work off in Settings while the question is open.
+        if (cmd === 'mcp_trust_directories')
+          mcpDirectories.value = [
+            { path: '/work', trusted: false },
+            { path: '/other', trusted: true }
+          ]
+        return launch(cmd)
+      }
+    })
+    try {
+      mcpDirectories.value = [
+        { path: '/work', trusted: true },
+        { path: '/other', trusted: true }
+      ]
+      await spawnMCPIfNeeded()
+      expect(mcpDirectories.value).toEqual([
+        { path: '/work', trusted: false },
+        { path: '/other', trusted: false }
+      ])
+      // This start runs with what was asked about, less the refusal.
+      expect(host.started[0]?.program).toMatchObject({
+        directories: [
+          { path: '/work', trusted: true },
+          { path: '/other', trusted: false }
+        ]
+      })
+    } finally {
+      mcpDirectories.value = null
+    }
+  })
+
+  test('asks the app about trust only when a folder is trusted', async () => {
+    installDesktop('MacIntel')
+    const host = await mockHost({ otherwise: desktopLaunch(null) })
+    try {
+      mcpDirectories.value = [{ path: '/work', trusted: false }]
+      await spawnMCPIfNeeded()
+      expect(host.calls.some((call) => call.cmd === 'mcp_trust_directories')).toBe(false)
+    } finally {
+      mcpDirectories.value = null
+    }
   })
 
   test('stops the server and reports a failure when the desktop app hands over no tokens', async () => {

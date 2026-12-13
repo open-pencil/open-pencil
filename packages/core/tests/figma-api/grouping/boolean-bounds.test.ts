@@ -7,6 +7,7 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { makeBooleanOperationPath } from '#core/canvas/boolean'
 
@@ -60,6 +61,28 @@ describe('boolean operation bounds', () => {
     ])
     expect(box(combine('subtract', square(0, 0), square(25, -10, 50, 70)))).toEqual([0, 0, 25, 50])
     expect(box(combine('intersect', square(0, 0), square(100, 0)))).toEqual([0, 0, 150, 50])
+  })
+
+  test('renaming an operand with nothing to measure keeps the result box', () => {
+    const graph = new SceneGraph()
+    const measured = new FigmaAPI(graph)
+    measured.setRenderer(renderer)
+    const [base, cutter] = [0, 25].map((x) => {
+      const rect = measured.createRectangle()
+      rect.x = x
+      rect.resize(50, 50)
+      return rect
+    })
+    const subtract = measured.subtract(
+      [expectDefined(base), expectDefined(cutter)],
+      measured.currentPage
+    )
+    expect(box(subtract)).toEqual([0, 0, 25, 50])
+
+    const unmeasured = new FigmaAPI(graph)
+    const renamed = expectDefined(unmeasured.getNodeById(expectDefined(cutter).id))
+    renamed.name = 'Cutter'
+    expect(box(subtract)).toEqual([0, 0, 25, 50])
   })
 
   test('moving an operand refits the boolean to its new result', () => {

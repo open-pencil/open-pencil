@@ -5,7 +5,12 @@ import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { openLibraryReview, openPublishLibraryDialog, useLibraryService } from '@/app/libraries'
+import {
+  openLibraryBrowser,
+  openLibraryReview,
+  openPublishLibraryDialog,
+  useLibraryService
+} from '@/app/libraries'
 import { useLibraryManager } from '@/components/libraries/useLibraryManager'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -28,6 +33,13 @@ const editor = useEditorStore()
 const service = useLibraryService()
 const { isMobile } = useViewportKind()
 const libraryMessages = useMessages('panels/libraries')
+const browserMessages = useMessages('panels/libraries/browser')
+
+async function browseLibrary(libraryId: string) {
+  open.value = false
+  await nextTick()
+  openLibraryBrowser({ libraryId })
+}
 
 async function openPublish() {
   open.value = false
@@ -54,6 +66,9 @@ const updateCount = computed(() => visibleUpdateGroups.value.length + libraryUpd
 watch(open, (isOpen) => {
   if (isOpen) section.value = initialSection
 })
+function selectSection(value: string | number) {
+  if (value === 'browse' || value === 'updates') section.value = value
+}
 /** The chosen source's libraries, then the community gallery's under a heading of their own. */
 const libraryGroups = computed(() => {
   const community = service.communityLibraryIds.value
@@ -105,7 +120,11 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
         </AppButton>
       </template>
     </AppDialogHeader>
-    <AppTabsRoot v-model="section" :orientation="isMobile ? 'horizontal' : 'vertical'">
+    <AppTabsRoot
+      :model-value="section"
+      :orientation="isMobile ? 'horizontal' : 'vertical'"
+      @update:model-value="selectSection"
+    >
       <AppTabsList :label="libraryMessages.manageLibraries">
         <AppTabsTrigger value="browse">
           <template #leading><icon-lucide-library class="size-3.5" /></template>
@@ -167,6 +186,13 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
                   </template>
                 </p>
               </div>
+              <IconButton
+                :label="browserMessages.browseLibrary"
+                data-test-id="library-browse"
+                @click="browseLibrary(library.libraryId)"
+              >
+                <icon-lucide-square-arrow-out-up-right class="size-4" />
+              </IconButton>
               <IconButton
                 v-if="editor.graph.enabledLibraries.get(library.libraryId)?.enabled"
                 :label="libraryMessages.preferLibrary"

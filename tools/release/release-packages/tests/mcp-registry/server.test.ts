@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import {
   MCP_PACKAGE_DIRECTORY,
+  npmVersionURL,
   releaseServer,
   serverVersionURL
 } from '#release/mcp-registry/server'
@@ -61,5 +62,11 @@ describe('releaseServer', () => {
 test('serverVersionURL escapes the slash in the entry name', () => {
   expect(serverVersionURL('dev.openpencil/mcp', '1.2.3')).toBe(
     'https://registry.modelcontextprotocol.io/v0.1/servers/dev.openpencil%2Fmcp/versions/1.2.3'
+  )
+})
+
+test('npmVersionURL names the version npm serves for a scoped package', () => {
+  expect(npmVersionURL('@open-pencil/mcp', '0.18.0')).toBe(
+    'https://registry.npmjs.org/@open-pencil/mcp/0.18.0'
   )
 })

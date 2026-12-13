@@ -1,0 +1,1 @@
+- Saving `.fig` files and copying layers for Figma encode the document several times faster.

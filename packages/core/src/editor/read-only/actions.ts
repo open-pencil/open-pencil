@@ -49,6 +49,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'getVariantOptions',
   'hitTestAtPoint',
   'isInteractiveEditing',
+  'isStoringShaderFrame',
   'isSyncingComponents',
   'isTopLevel',
   'pageSwitchCount',

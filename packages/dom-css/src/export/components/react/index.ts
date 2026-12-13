@@ -1,8 +1,10 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { reactAttribute } from '#dom-css/export/attributes'
+import { claimName } from '#dom-css/export/storybook/names'
+import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
-import { compact } from 'es-toolkit/array'
+import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import { camelCase } from 'es-toolkit/string'
 
@@ -45,7 +47,14 @@ import {
   STEPPERS
 } from './fields'
 import { contentPlacement, inOverlayParts, itemText, overlayDepth, selectValue } from './overlays'
-import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
+import {
+  PRIMITIVE,
+  RADIX,
+  radixImport,
+  radixNamespaceImport,
+  ROOT_ATTRIBUTES,
+  SINGLE_PROPS
+} from './radix'
 import {
   classValue,
   drawing,
@@ -347,7 +356,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ...(root && !INPUT_PROPS[kind] ? [jsx.spread(es.identifier('props'))] : []),
     ...(node.value === undefined ? [] : [jsx.attribute('value', jsx.stringValue(node.value))]),
     ...(node.disabled ? [jsx.attribute('disabled', null)] : []),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
+    ...Object.entries(omit(node.attrs, ['class', SHADOW_CARRIER_ATTRIBUTE])).map(([name, value]) =>
       jsx.attribute(reactAttribute(name), jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
@@ -361,29 +370,12 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
   const inline = wordsOnly(node)
   // An overlay's Radix parts that render no element go around the design's.
   const at = depth + overlayDepth(node, uses.component)
-  const wrapsText = holdsItemText(node, uses.component)
-  const childDepth = at + (wrapsText ? 2 : 1)
-  // Radix puts an accordion item's trigger in a header, which carries the heading level: the
-  // header the design draws, or one put around it where the design draws none.
-  const content = node.children.map((child) =>
-    needsOwnHeader(child, kind, uses.component.tree)
-      ? jsx.element(
-          `${PRIMITIVE('Accordion')}.Header`,
-          [jsx.attribute('style', HEADING_STYLE)],
-          [element(child, uses, childDepth + 1)],
-          childDepth
-        )
-      : element(child, uses, childDepth)
-  )
   const shader = node.shader ? [shaderCanvas(node.shader, uses, at + 1)] : []
-  // A select item's content goes in Radix's item text, a level deeper.
-  const items = wrapsText ? [itemText(content, at + 1)] : content
-  const body = node.slot ? [slotContent(node.slot, content, childDepth)] : items
   const drawn = drawing(
     jsx.element(
       played.tag,
       [...attributes, ...played.attributes],
-      [...shader, ...body],
+      [...shader, ...designChildren(node, uses, at)],
       at,
       inline
     ),
@@ -395,6 +387,50 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
   const shown = node.swap ? LOGICAL('??', es.identifier(node.swap), wrapped) : wrapped
   if (node.shownBy) return whenShown(node.shownBy, shown)
   return node.swap ? jsx.container(shown) : wrapped
+}
+
+function designChildren(node: ComponentElement, uses: MarkupUses, at: number): es.SyntaxNode[] {
+  const kind = uses.kind
+  const wrapsText = holdsItemText(node, uses.component)
+  const [carriers, layers] = partition(node.children, isShadowCarrier)
+  const slotted =
+    node.part === 'root' && isPrimitive(node, kind) && !INPUT_PROPS[kind] && carriers.length > 0
+  const childDepth = at + (wrapsText ? 2 : 1) + (slotted ? 1 : 0)
+  const drawnCarriers = carriers.map((child) => element(child, uses, at + 1))
+  // Radix puts an accordion item's trigger in a header, which carries the heading level: the
+  // header the design draws, or one put around it where the design draws none.
+  const content = layers.map((child) =>
+    needsOwnHeader(child, kind, uses.component.tree)
+      ? jsx.element(
+          `${PRIMITIVE('Accordion')}.Header`,
+          [jsx.attribute('style', HEADING_STYLE)],
+          [element(child, uses, childDepth + 1)],
+          childDepth
+        )
+      : element(child, uses, childDepth)
+  )
+  // A select item's content goes in Radix's item text, a level deeper.
+  const items = wrapsText ? [itemText(content, at + 1)] : content
+  const drawnLayers = [
+    ...(node.slot ? [slotContent(node.slot, content, childDepth)] : items),
+    ...callerChildren(node, kind)
+  ]
+  return [...drawnCarriers, ...(slotted ? [slottable(drawnLayers, uses, at + 1)] : drawnLayers)]
+}
+
+// Radix's `asChild` takes one child; a `Slottable` names it, and the shadows join its children.
+function slottable(children: es.SyntaxNode[], uses: MarkupUses, depth: number): es.SyntaxNode {
+  uses.slotAlias ??= claimName(PRIMITIVE('Slot'), uses.taken)
+  return jsx.element(`${uses.slotAlias}.Slottable`, [], children, depth)
+}
+
+function callerChildren(node: ComponentElement, kind: GeneratedKind): es.SyntaxNode[] {
+  const passesProps = node.part === 'root' && !INPUT_PROPS[kind]
+  const holdsOnlyCarriers =
+    node.children.length > 0 && node.children.every(isShadowCarrier) && !node.slot && !node.shader
+  return passesProps && holdsOnlyCarriers
+    ? [jsx.container(es.member(es.identifier('props'), 'children'))]
+    : []
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({
@@ -432,6 +468,14 @@ const MOTION_IMPORT = es.parseModule(
 ).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
+function referencedComponents(node: ComponentNode): string[] {
+  if (node.type === 'reference') {
+    const swapped = (node.swaps ?? []).flatMap((swap) => swap.content)
+    return [node.component, ...swapped.flatMap(referencedComponents)]
+  }
+  return node.type === 'element' ? node.children.flatMap(referencedComponents) : []
+}
+
 /** The names a component's module declares: itself, its props' type, imports, and its props. */
 function declaredNames(component: ComponentModel): Set<string> {
   return new Set([
@@ -440,6 +484,7 @@ function declaredNames(component: ComponentModel): Set<string> {
     'styles',
     'motion',
     'props',
+    ...referencedComponents(component.tree),
     ...component.props.map((prop) => prop.name),
     ...component.texts.map((text) => text.name),
     ...component.booleans.map((prop) => prop.name),
@@ -467,6 +512,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     components: new Set(),
     layers: new WeakMap(),
     icons: false,
+    slotAlias: undefined,
     shaders: new Set(),
     motions: [],
     // The component, its props' type, what it imports, and the props it takes apart.
@@ -478,6 +524,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     ...(uses.icons ? ICONIFY_IMPORT : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/react', uses.shaders)] : []),
     ...radixImport(component.kind),
+    ...(uses.slotAlias ? radixNamespaceImport('Slot', uses.slotAlias) : []),
     ...[...uses.components].sort().flatMap(
       (name) =>
         es.fill(IMPORT_COMPONENT, {

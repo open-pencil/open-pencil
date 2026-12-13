@@ -6,6 +6,7 @@ import {
 } from '@open-pencil/core/canvas'
 import type { LintMessage } from '@open-pencil/core/lint'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 export type { DesignIssueSeverity }
 
@@ -88,7 +89,7 @@ export function groupIssuesByRule(issues: readonly DesignIssue[]): DesignIssueGr
     (a, b) =>
       compareIssueSeverity(a, b) ||
       b.issues.length - a.issues.length ||
-      a.ruleId.localeCompare(b.ruleId)
+      compareCodeUnits(a.ruleId, b.ruleId)
   )
 }
 

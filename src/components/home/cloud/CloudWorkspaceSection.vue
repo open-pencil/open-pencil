@@ -2,8 +2,9 @@
 import { computedAsync, useLocalStorage, useOnline } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 
+import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
-import { useMessages, useLocale } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { cloudSyncState } from '@/app/cloud/documents/status'
 import { refreshHomeCloud } from '@/app/cloud/home'
@@ -36,11 +37,10 @@ const {
 } = defineProps<{
   serverId: string
   workspace: { id: string; name: string; role: 'viewer' | 'editor' | 'admin' }
-  /** Home's search, already lowercased in the app's locale. */
+  /** Home's search, already folded with `searchFold`. */
   query?: string
 }>()
 
-const { locale } = useLocale()
 const t = useMessages('cloud/editor')
 const dates = useDateFormat()
 const online = useOnline()
@@ -132,9 +132,7 @@ const roles = computed(() => ({
 }))
 
 const matching = computed(() =>
-  query
-    ? rows.value.filter((row) => row.name.toLocaleLowerCase(locale.value).includes(query))
-    : rows.value
+  query ? rows.value.filter((row) => searchFold(row.name).includes(query)) : rows.value
 )
 
 /** Conflicts are resolved in the document, so Review opens the first one. */

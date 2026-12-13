@@ -1,7 +1,7 @@
 import type { Canvas, SkPicture } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import { recordWorldPicture, withWorldViewport } from '#core/canvas/renderer/picture'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -19,8 +19,7 @@ export interface RecordedRenderChunk {
  * case, clips its box or rounded box moved into place, one call; a rotated, flipped, or scaled
  * one clips under its matrix and restores it.
  */
-function clipAncestor(r: SkiaRenderer, canvas: Canvas, graph: SceneGraph, node: SceneNode): void {
-  const world = getWorldMatrix(node, graph)
+export function clipAncestor(r: SkiaRenderer, canvas: Canvas, node: SceneNode, world: Mat3): void {
   const translated = world[0] === 1 && world[1] === 0 && world[3] === 0 && world[4] === 1
   if (translated) {
     const tx = world[2]
@@ -70,7 +69,7 @@ function drawChunkContent(
   }
   for (const ancestorId of chunk.context.ancestorClipIds) {
     const ancestor = graph.getNode(ancestorId)
-    if (ancestor) clipAncestor(r, canvas, graph, ancestor)
+    if (ancestor) clipAncestor(r, canvas, ancestor, getWorldMatrix(ancestor, graph))
   }
   canvas.concat(chunk.context.parentTransform)
   if (chunk.kind === 'self') r.renderNodeSelf(canvas, graph, chunk.nodeId)

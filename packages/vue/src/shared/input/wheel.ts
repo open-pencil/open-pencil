@@ -2,6 +2,7 @@ import { useEventListener } from '@vueuse/core'
 import type { Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import { IS_WEBKITGTK } from '@open-pencil/core/constants'
 import { emitNavigationTrace } from '@open-pencil/core/profiler'
 
 import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
@@ -67,14 +68,7 @@ export function currentWheelPlatform(): WheelPlatform {
   if (typeof navigator === 'undefined') return 'other'
   if (/Mac|iPhone|iPad|iPod/.test(navigator.platform)) return 'mac'
   if (/Win/.test(navigator.platform)) return 'windows'
-  const { platform, userAgent } = navigator
-  if (
-    /Linux/.test(platform) &&
-    /AppleWebKit\//.test(userAgent) &&
-    !/Chrom(?:e|ium)\//.test(userAgent)
-  ) {
-    return 'webkitgtk'
-  }
+  if (IS_WEBKITGTK) return 'webkitgtk'
   return 'other'
 }
 
