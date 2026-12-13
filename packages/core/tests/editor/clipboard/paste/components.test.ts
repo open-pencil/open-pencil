@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
-import type { Fill } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -562,7 +562,9 @@ describe('pasting components and variants', () => {
     const { collection, light, dark, tone } = themeSetup(graph)
 
     graph.updateNode(variant.id, {
-      strokes: [{ color: BLUE, weight: 2, opacity: 1, visible: true, align: 'INSIDE' }]
+      strokes: [
+        { type: 'SOLID', color: BLUE, weight: 2, opacity: 1, visible: true, align: 'INSIDE' }
+      ]
     })
     editor.updateNodeWithUndo(
       variant.id,
