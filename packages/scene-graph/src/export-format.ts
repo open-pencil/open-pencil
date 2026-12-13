@@ -13,6 +13,8 @@ export const EXPORT_FORMAT_IDS = [
   'webp',
   'svg',
   'pdf',
+  'lottie',
+  'dotlottie',
   'pptx',
   'drawio',
   'md',

@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import {
   collectResizeDescendants,
@@ -39,6 +40,7 @@ export function createSlideSizeActions(ctx: EditorContext, zoomToFit: () => void
       size,
       computeConstrainedResizeChanges(ctx.graph, slide.id, before, size, originals)
     )
+    fitPlacedBooleans(ctx.graph, originals)
   }
 
   /** The slide's layers scaled evenly to fit, centred in the new size. */

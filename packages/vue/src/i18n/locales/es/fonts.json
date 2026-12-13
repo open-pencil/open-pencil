@@ -52,5 +52,10 @@
   "providerDisabled": "{provider} desactivado.",
   "fallbackDownloaded": "Fuentes de respaldo descargadas.",
   "fallbackDownloadFailed": "No se pudieron descargar las fuentes de respaldo.",
-  "clearCache": "Borrar caché"
+  "clearCache": "Borrar caché",
+  "keepDownloadedFonts": "Conservar las fuentes descargadas",
+  "keepDownloadedFontsDescription": "Pide al navegador que no las elimine cuando falte espacio. Algunos navegadores te preguntan antes.",
+  "keep": "Conservar",
+  "downloadedFontsKept": "Conservadas",
+  "downloadedFontsKeepRefused": "El navegador aún puede eliminar las fuentes descargadas cuando falte espacio."
 }

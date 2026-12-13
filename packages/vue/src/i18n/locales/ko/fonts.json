@@ -48,5 +48,10 @@
   "fallbackDownloadFailed": "대체 글꼴을 다운로드할 수 없습니다.",
   "downloadedFontCacheCleared": "다운로드된 글꼴 캐시를 지웠습니다.",
   "downloadedFontCacheClearFailed": "다운로드된 글꼴 캐시를 지울 수 없습니다.",
-  "clearCache": "캐시 지우기"
+  "clearCache": "캐시 지우기",
+  "keepDownloadedFonts": "다운로드한 글꼴 보관",
+  "keepDownloadedFontsDescription": "저장 공간이 부족해도 삭제하지 않도록 브라우저에 요청합니다. 일부 브라우저는 먼저 묻습니다.",
+  "keep": "보관",
+  "downloadedFontsKept": "보관됨",
+  "downloadedFontsKeepRefused": "저장 공간이 부족하면 브라우저가 다운로드한 글꼴을 삭제할 수 있습니다."
 }

@@ -25,6 +25,7 @@ const NODE_LIST_FIELDS = ['results', 'selection', 'nodes']
 const agentSessionSchema = v.object({
   session: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SESSION_ID)),
   kind: v.picklist(['mcp', 'acp', 'harness']),
+  resumes: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SESSION_ID))),
   client: v.fallback(
     v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAME_LENGTH))),
     undefined

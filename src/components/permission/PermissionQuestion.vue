@@ -9,6 +9,7 @@ import { ALLOW_MODE, type PermissionQuestion } from '@/app/shell/permission/ques
 import { summarizeToolCall } from '@/app/shell/permission/tool-call'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
+import PermissionFields from '@/components/permission/PermissionFields.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import permissionStyles from '@/theme/permission'
@@ -91,12 +92,11 @@ const ui = computed(() => permissionTheme({ stacked: stacked.value }))
           <div v-else-if="summary.subject.kind === 'page'" :class="ui.detail()">
             <code dir="ltr" :class="ui.code()">{{ summary.subject.url }}</code>
           </div>
-          <dl v-else-if="summary.subject.fields.length > 0" :class="ui.detail()">
-            <div v-for="field in summary.subject.fields" :key="field.name" :class="ui.field()">
-              <dt :class="ui.fieldName()">{{ field.name }}</dt>
-              <dd dir="ltr" :class="ui.fieldValue()">{{ field.value }}</dd>
-            </div>
-          </dl>
+          <PermissionFields
+            v-else-if="summary.subject.fields.length > 0"
+            :fields="summary.subject.fields"
+            :class="ui.detail()"
+          />
         </template>
         <template v-else-if="question.kind === 'file'">
           <h1 :class="ui.title()">{{ t.fileTitle }}</h1>

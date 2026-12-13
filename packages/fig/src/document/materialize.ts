@@ -77,7 +77,10 @@ export function materializeDocument(
   return materializeReader(createDocumentReader(changes, options.pageIds), blobs, options)
 }
 
-/** Own parsed archive records; do not create a second full source tree. */
+/**
+ * Own parsed archive records; do not create a second full source tree. The graph's images are
+ * views of `bytes`, which nothing may write to afterwards.
+ */
 export function materializeFigArchive(
   bytes: ArrayBuffer,
   options: DocumentAssemblyOptions = {}

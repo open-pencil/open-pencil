@@ -1,47 +1,22 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import { sumBy } from 'es-toolkit'
 import * as v from 'valibot'
 
-import type { DownloadedFontCache } from '@open-pencil/core/text'
-import { maxOf } from '@open-pencil/std/arrays'
+import {
+  createIndexedDBFontStore,
+  type IndexedDBFontStore,
+  type WebFontStore
+} from '@open-pencil/core/text'
 
 import {
   readCacheBytes,
-  readCacheJSON,
+  readCacheText,
   removeCachePrefix,
   writeCacheBytes,
-  writeCacheJSON
+  writeCacheText
 } from '@/app/cache'
-
-type FontCacheEntry = {
-  family: string
-  style: string
-  file: string
-  byteLength: number
-  sha256: string
-  updatedAt: number
-}
-
-type FontCacheManifest = {
-  version: 1
-  entries: Partial<Record<string, FontCacheEntry>>
-}
-
-const cachedFontManifestSchema = v.object({
-  version: v.literal(1),
-  entries: v.record(
-    v.string(),
-    v.object({
-      family: v.string(),
-      style: v.string(),
-      file: v.string(),
-      byteLength: v.number(),
-      sha256: v.string(),
-      updatedAt: v.number()
-    })
-  )
-}) satisfies v.GenericSchema<unknown, FontCacheManifest>
+import { cacheFolderUsage } from '@/app/cache/usage'
+import { isTauri } from '@/app/tauri/env'
 
 export interface DownloadedFontCacheSummary {
   count: number
@@ -49,71 +24,104 @@ export interface DownloadedFontCacheSummary {
   updatedAt: number | null
 }
 
-const CACHE_DIR = 'font-cache/v1'
-const MANIFEST_PATH = `${CACHE_DIR}/manifest`
+/** Clearing removes the whole root, so stores left by older formats go with it. */
+const CACHE_ROOT = 'font-cache'
+const CACHE_DIR = `${CACHE_ROOT}/v2`
 const FILE_DIR = `${CACHE_DIR}/files`
-const EMPTY_MANIFEST: FontCacheManifest = { version: 1, entries: {} }
+const METADATA_DIR = `${CACHE_DIR}/metadata`
+/** Core's keys for font files end in a digest of the URL already, which names the file. */
+const FILE_KEY = 'fonts:files:'
 
-async function cacheKey(family: string, style: string, characters = '') {
-  return bytesToHex(
-    sha256(utf8ToBytes(`${family}\0${style}\0${Array.from(new Set(characters)).sort().join('')}`))
-  )
+const storedJSONSchema = v.pipe(v.string(), v.parseJson())
+
+function metadataPath(key: string): string {
+  return `${METADATA_DIR}/${bytesToHex(sha256(utf8ToBytes(key)))}`
 }
 
-async function readManifest(): Promise<FontCacheManifest> {
-  return (await readCacheJSON(MANIFEST_PATH, cachedFontManifestSchema)) ?? EMPTY_MANIFEST
+function filePath(key: string): string {
+  return key.startsWith(FILE_KEY)
+    ? `${FILE_DIR}/${key.slice(FILE_KEY.length)}`
+    : `${FILE_DIR}/${bytesToHex(sha256(utf8ToBytes(key)))}`
 }
 
-async function writeManifest(manifest: FontCacheManifest) {
-  await writeCacheJSON(MANIFEST_PATH, manifest)
-}
-
-export async function downloadedFontCacheSummary(): Promise<DownloadedFontCacheSummary> {
-  const manifest = await readManifest()
-  const entries = Object.values(manifest.entries).filter(
-    (entry): entry is FontCacheEntry => !!entry
-  )
+/** Font files on disk and provider answers beside them, under the app's cache folder. */
+function createTauriWebFontStore(): WebFontStore {
   return {
-    count: entries.length,
-    byteLength: sumBy(entries, (entry) => entry.byteLength),
-    updatedAt: entries.length > 0 ? maxOf(entries.map((entry) => entry.updatedAt)) : null
+    async getItem(key) {
+      const text = await readCacheText(metadataPath(key))
+      if (text === null) return null
+      const parsed = v.safeParse(storedJSONSchema, text)
+      return parsed.success ? parsed.output : null
+    },
+    setItem: (key, value) => writeCacheText(metadataPath(key), JSON.stringify(value)),
+    getItemRaw: (key) => readCacheBytes(filePath(key)),
+    setItemRaw: (key, value) => writeCacheBytes(filePath(key), value.slice().buffer)
   }
+}
+
+let browserStore: IndexedDBFontStore | null | undefined
+
+/** The page's IndexedDB keeps fonts in a browser; none where it is missing. */
+function browserWebFontStore(): IndexedDBFontStore | null {
+  if (browserStore !== undefined) return browserStore
+  if (typeof indexedDB === 'undefined') return (browserStore = null)
+  try {
+    browserStore = createIndexedDBFontStore()
+  } catch (error) {
+    console.warn('[fonts] Downloaded fonts are kept for this session only:', error)
+    browserStore = null
+  }
+  return browserStore
+}
+
+/** Whether downloaded fonts outlast the session here: always on desktop, with IndexedDB in a page. */
+export function keepsDownloadedFonts(): boolean {
+  return isTauri() || browserWebFontStore() !== null
+}
+
+/** Whether this browser can be asked to keep its stored data, which a script cannot give back. */
+function canAskToKeep(): boolean {
+  return (
+    !isTauri() &&
+    browserWebFontStore() !== null &&
+    typeof navigator !== 'undefined' &&
+    'storage' in navigator &&
+    'persist' in navigator.storage
+  )
+}
+
+/**
+ * Whether the browser keeps downloaded fonts when storage runs low; null where it cannot be
+ * asked, as on desktop, whose files it never removes.
+ */
+export async function downloadedFontsKept(): Promise<boolean | null> {
+  return canAskToKeep() ? navigator.storage.persisted() : null
+}
+
+/** Asks the browser to keep downloaded fonts, which Firefox asks the user; whether it agreed. */
+export async function keepDownloadedFonts(): Promise<boolean> {
+  return canAskToKeep() ? navigator.storage.persist() : false
+}
+
+/** The store the app's font manager keeps downloads in, for this host. */
+export function appWebFontStore(): WebFontStore | null {
+  return isTauri() ? createTauriWebFontStore() : browserWebFontStore()
+}
+
+/** Downloaded font files: what the font settings list as the downloaded cache. */
+export async function downloadedFontCacheSummary(): Promise<DownloadedFontCacheSummary> {
+  if (!isTauri()) {
+    const usage = (await browserWebFontStore()?.usage()) ?? { files: 0, bytes: 0 }
+    return { count: usage.files, byteLength: usage.bytes, updatedAt: null }
+  }
+  const usage = await cacheFolderUsage(FILE_DIR)
+  return { count: usage.files, byteLength: usage.bytes, updatedAt: usage.updatedAt }
 }
 
 export async function clearDownloadedFontCache(): Promise<void> {
-  await removeCachePrefix(CACHE_DIR)
-}
-
-export function createTauriDownloadedFontCache(): DownloadedFontCache {
-  return {
-    async read(family, style, characters) {
-      const manifest = await readManifest()
-      const entry = manifest.entries[await cacheKey(family, style, characters)]
-      if (!entry) return null
-
-      const buffer = await readCacheBytes(`${FILE_DIR}/${entry.file}`)
-      if (!buffer) return null
-      if (buffer.byteLength !== entry.byteLength) return null
-      if (bytesToHex(sha256(new Uint8Array(buffer))) !== entry.sha256) return null
-      return buffer
-    },
-
-    async write(family, style, data, characters) {
-      const key = await cacheKey(family, style, characters)
-      const digest = bytesToHex(sha256(new Uint8Array(data)))
-      const file = `${key}.ttf`
-      await writeCacheBytes(`${FILE_DIR}/${file}`, data)
-
-      const manifest = await readManifest()
-      manifest.entries[key] = {
-        family,
-        style,
-        file,
-        byteLength: data.byteLength,
-        sha256: digest,
-        updatedAt: Date.now()
-      }
-      await writeManifest(manifest)
-    }
+  if (!isTauri()) {
+    await browserWebFontStore()?.clear()
+    return
   }
+  await removeCachePrefix(CACHE_ROOT)
 }

@@ -36,7 +36,10 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 import type { ComponentLibraryRevision } from './types'
 
 /** A revision's variables, collections, modes, and styles, as the document now names them. */
-export type LibraryResourceReferences = Omit<ResourceReferences, 'layer'>
+export type LibraryResourceReferences = Omit<ResourceReferences, 'layer' | 'variable'> & {
+  /** A library revision carries every variable its layers bind. */
+  variable: (id: string) => string
+}
 
 function lookup(ids: ReadonlyMap<string, string>): (id: string) => string {
   return (id) => ids.get(id) ?? id

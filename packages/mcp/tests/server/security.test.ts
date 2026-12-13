@@ -8,6 +8,7 @@ import * as v from 'valibot'
 
 import { toolNumber } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { startServer } from '#mcp/server'
@@ -379,11 +380,11 @@ describe('MCP auth boundary', () => {
 })
 
 // ---------------------------------------------------------------------------
-// GAP-05: MCP session limits — MAX_MCP_SESSIONS=10
+// GAP-05: MCP session limits — MAX_MCP_SESSIONS=10, an idle one makes room
 // ---------------------------------------------------------------------------
 
 describe('MCP session limits', () => {
-  test('server returns 503 when MAX_MCP_SESSIONS is exceeded', async () => {
+  test('an 11th client gets a session, and the one idle longest starts over', async () => {
     if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
@@ -414,24 +415,20 @@ describe('MCP session limits', () => {
       // Open MAX_MCP_SESSIONS (10) sessions successfully
       for (let i = 0; i < 10; i++) await openSession()
 
-      // The 11th must be rejected with 503. The MCP SDK wraps non-2xx
-      // responses in StreamableHTTPError, so we assert on the error text
-      // rather than on a successful return.
-      const overflow = new Client({ name: 'overflow', version: '0.0.0' })
-      const overflowTransport = new StreamableHTTPClientTransport(
-        new URL(`http://127.0.0.1:${httpPort}/mcp`),
-        { requestInit: { headers: { Authorization: `Bearer ${TEST_AUTH_TOKEN}` } } }
-      )
+      // Every session is idle, so the 11th takes the place of the first.
+      const latest = await openSession()
+      expect((await latest.listTools()).tools.length).toBeGreaterThan(0)
+      // The first one's session is gone: the server answers 404, and the client opens another.
+      const first = sessions[0]
+      if (!first) throw new Error('Missing session')
       let caught: unknown = null
       try {
-        await overflow.connect(overflowTransport)
-        await overflow.listTools()
+        await first.listTools()
       } catch (e) {
         caught = e
       }
       expect(caught).toBeInstanceOf(Error)
-      expect((caught as Error).message).toContain('Too many active MCP sessions')
-      await overflow.close().catch(() => undefined)
+      expect(errorMessage(caught)).toContain('MCP session not found')
     } finally {
       for (const s of sessions) await s.close().catch(() => undefined)
       await handle.close()

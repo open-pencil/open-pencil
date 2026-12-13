@@ -407,7 +407,14 @@ describe('MCP path consent', () => {
     expect((await call('export_pdf', { path: 'doc.pdf' })).isError).toBeFalsy()
     expect(asked).toEqual([
       { tool: 'set_image_fill', access: 'read', path: join(real, 'photo.png'), client: 'test' },
-      { tool: 'export_pdf', access: 'write', path: join(real, 'doc.pdf'), client: 'test' }
+      {
+        tool: 'export_pdf',
+        access: 'write',
+        path: join(real, 'doc.pdf'),
+        client: 'test',
+        // What the export wrote, which the app checks the file's name against.
+        mimeType: 'application/pdf'
+      }
     ])
   })
 
