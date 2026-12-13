@@ -39,6 +39,8 @@ const editors: Array<ReturnType<typeof createEditorStore>> = []
 
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
+  // A test that says something leaves it in the app's toast list.
+  for (const entry of toast.toasts.value) toast.remove(entry.id)
   vi.restoreAllMocks()
 })
 
