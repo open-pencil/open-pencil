@@ -15,6 +15,8 @@ export {
   requireNode,
   NodeNotFoundError,
   toolChangesDocument,
+  toolDeadline,
+  SLOW_TOOL_DEADLINE_MS,
   toolFailure
 } from './schema'
 export type { ToolDef, ToolExecution, ToolCapability } from './schema'
@@ -113,7 +115,14 @@ export {
   type WebSearchProvider,
   type WebSearchResult
 } from './web-search'
-export { importMermaid, importSVG } from './create'
+export {
+  importMermaid,
+  importSVG,
+  importWebPage,
+  setWebPageImporter,
+  type WebPageImporter,
+  type WebPageImportRequest
+} from './create'
 export { arrangeNodes } from './structure'
 export {
   checkStockPhotoKey,

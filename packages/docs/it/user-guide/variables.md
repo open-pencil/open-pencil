@@ -129,6 +129,7 @@ Il pulsante di copia sopra il foglio di stile copia tutte le raccolte come CSS, 
 Variabili e stili passano tra OpenPencil, Figma e il codice come [design token](https://www.designtokens.org/).
 
 - **Esportare:** nel menu di copia del foglio di stile, scegli **Esporta come design token**. Ottieni un file zip con un file per ogni modalità, che Figma importa come modalità, e gli stili di testo e di effetto.
-- **Importare:** fai clic su **Importa design token** in cima alla finestra e scegli file di token o uno zip. Funzionano i file di Figma e di Tokens Studio.
+- **Importare:** fai clic su **Importa design token** in cima alla finestra e scegli file di token o uno zip. Funzionano i file di Figma e di Tokens Studio, e anche un [DESIGN.md](https://github.com/google-labs-code/design.md), i cui colori, raggi, spaziature, tipografia e movimento diventano una collezione con il nome del suo design system, con la tipografia come stili di testo.
+- **DESIGN.md:** nel menu di copia del foglio di stile, scegli **Copia tutti i token come DESIGN.md** per copiare la modalità predefinita di ogni collezione e gli stili di testo come front matter di un DESIGN.md, pronto per un repository o un agente di programmazione.
 
 Prima dell’importazione, la finestra mostra dove va ogni raccolta e ogni modalità: in una nuova, in una esistente o da nessuna parte. Le variabili con lo stesso nome vengono aggiornate, le altre vengono aggiunte, e nulla viene eliminato. **Annulla** annulla l’intera importazione.

@@ -4,6 +4,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { testPath } from '#tests/helpers/paths'
 // This size exceeds the 3x overscan budget and previously produced fractional
 // raster offsets, even though the live scene itself was pixel-aligned.
@@ -76,7 +77,11 @@ for (const imported of [false, true]) {
     page
   }) => {
     if (imported) {
-      test.setTimeout(45_000)
+      // On top of the startup budget `beforeEach` already added: opening the design system takes
+      // its own time.
+      test.setTimeout(test.info().timeout + 30_000)
+      // The fill's pixels are all that is read, so the design system's fonts stay off the network.
+      await mockFontsource(page, [])
       await page.route('**/__fixtures/gold-preview.fig', (route) =>
         route.fulfill({
           path: testPath('fixtures/gold-preview.fig'),

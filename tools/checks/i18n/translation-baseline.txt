@@ -92,6 +92,7 @@ es:ai.responses
 es:ai.toolError
 es:ai.notifyTitle
 es:ai.subagentBack
+es:ai/plan.cardTitle
 es:automation.statusError
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
@@ -310,6 +311,7 @@ pl:ai.modelAgentConnection
 pl:ai.modelConfiguration
 pl:ai.responses
 pl:ai.notifyTitle
+pl:ai/plan.cardTitle
 pl:automation.port
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
@@ -549,8 +551,11 @@ de:ai.chatReferenceSkills
 de:ai.notifyTitle
 de:ai.subagent
 de:ai.subagentBack
+de:ai/plan.cardTitle
 fr:ai.chatReferencePages
 fr:ai.notifyTitle
+fr:ai/plan.mode
+fr:ai/plan.cardTitle
 de:settings.groupApp
 de:settings.editor
 es:settings.editor
@@ -925,16 +930,19 @@ de:ai/suggestions.dashboardTitle
 de:ai/suggestions.logoTitle
 de:ai/suggestions.motionTitle
 de:ai/suggestions.wireframesTitle
+de:settings.cache
 es:ai/suggestions.wireframesTitle
 fr:ai/suggestions.logoTitle
 fr:ai/suggestions.motionTitle
 fr:ai/suggestions.wireframesTitle
 fr:ai/suggestions.pitchDeckTitle
+fr:settings.cache
 it:ai/suggestions.landingPageTitle
 it:ai/suggestions.dashboardTitle
 it:ai/suggestions.logoTitle
 it:ai/suggestions.posterTitle
 it:ai/suggestions.pitchDeckTitle
+it:settings.cache
 pl:ai/suggestions.landingPageTitle
 pl:ai/suggestions.dashboardTitle
 pl:ai/suggestions.logoTitle
@@ -942,6 +950,7 @@ pt-br:ai/suggestions.landingPageTitle
 pt-br:ai/suggestions.dashboardTitle
 pt-br:ai/suggestions.wireframesTitle
 pt-br:ai/suggestions.pitchDeckTitle
+pt-br:settings.cache
 de:tools.zoom
 es:tools.zoom
 fr:tools.zoom

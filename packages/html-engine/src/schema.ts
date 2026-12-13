@@ -60,6 +60,11 @@ const capturedNodeSchema = v.object({
   references: v.optional(v.record(v.string(), v.string())),
   /** An inline element's box on each line it spans, in page pixels. */
   fragments: v.optional(v.array(rectSchema)),
+  /**
+   * A text node's words on each line they are on, in page pixels, without the spaces at their
+   * ends, each with where in the node's text the line's first word starts, in UTF-16 code units.
+   */
+  rects: v.optional(v.array(v.tuple([v.number(), v.number(), v.number(), v.number(), v.number()]))),
   /** The lines of the inline formatting context the element holds, in page pixels. */
   lines: v.optional(v.array(lineSchema))
 })

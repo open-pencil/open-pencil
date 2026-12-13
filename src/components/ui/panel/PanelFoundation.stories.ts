@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { TooltipProvider } from 'reka-ui'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
@@ -15,12 +14,14 @@ import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
+import preview from '#storybook/preview'
+
 import PanelFieldGroup from './PanelFieldGroup.vue'
 import PanelGrid from './PanelGrid.vue'
 import PanelHeader from './PanelHeader.vue'
 import PanelSection from './PanelSection.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Layout/Panel Foundation',
   tags: ['autodocs'],
   parameters: {
@@ -31,12 +32,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof PanelSection>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const SelectionTransition: Story = {
+export const SelectionTransition = meta.story({
   render: () => ({
     components: { AppButton, IconButton, LayoutPanelTopIcon, PanelSection },
     setup() {
@@ -59,9 +57,9 @@ export const SelectionTransition: Story = {
       </div>
     `
   })
-}
+})
 
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   render: () => ({
     components: {
       AppInput,
@@ -176,4 +174,4 @@ export const StateMatrix: Story = {
     await userEvent.click(canvas.getByLabelText('Height'))
     await userEvent.hover(canvas.getByLabelText('Width'))
   }
-}
+})

@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "blitz-dom"
 version = "0.3.0-beta.6"
-source = "git+https://github.com/open-pencil/blitz?rev=ee168e6ee433cb485c31b4325500f26f12965c2b#ee168e6ee433cb485c31b4325500f26f12965c2b"
+source = "git+https://github.com/open-pencil/blitz?rev=a9e4dfc8434367f9b2c5f1ad1d833f321c434526#a9e4dfc8434367f9b2c5f1ad1d833f321c434526"
 dependencies = [
  "app_units",
  "atomic_refcell",
@@ -463,7 +463,7 @@ dependencies = [
 [[package]]
 name = "blitz-html"
 version = "0.3.0-beta.6"
-source = "git+https://github.com/open-pencil/blitz?rev=ee168e6ee433cb485c31b4325500f26f12965c2b#ee168e6ee433cb485c31b4325500f26f12965c2b"
+source = "git+https://github.com/open-pencil/blitz?rev=a9e4dfc8434367f9b2c5f1ad1d833f321c434526#a9e4dfc8434367f9b2c5f1ad1d833f321c434526"
 dependencies = [
  "blitz-dom",
  "blitz-traits",
@@ -474,7 +474,7 @@ dependencies = [
 [[package]]
 name = "blitz-traits"
 version = "0.3.0-beta.6"
-source = "git+https://github.com/open-pencil/blitz?rev=ee168e6ee433cb485c31b4325500f26f12965c2b#ee168e6ee433cb485c31b4325500f26f12965c2b"
+source = "git+https://github.com/open-pencil/blitz?rev=a9e4dfc8434367f9b2c5f1ad1d833f321c434526#a9e4dfc8434367f9b2c5f1ad1d833f321c434526"
 dependencies = [
  "atomic_refcell",
  "bitflags 2.13.2",
@@ -1184,7 +1184,7 @@ dependencies = [
 [[package]]
 name = "debug_timer"
 version = "0.1.3"
-source = "git+https://github.com/open-pencil/blitz?rev=ee168e6ee433cb485c31b4325500f26f12965c2b#ee168e6ee433cb485c31b4325500f26f12965c2b"
+source = "git+https://github.com/open-pencil/blitz?rev=a9e4dfc8434367f9b2c5f1ad1d833f321c434526#a9e4dfc8434367f9b2c5f1ad1d833f321c434526"
 
 [[package]]
 name = "deranged"
@@ -4192,7 +4192,7 @@ dependencies = [
 [[package]]
 name = "parley_web"
 version = "0.1.0"
-source = "git+https://github.com/open-pencil/blitz?rev=ee168e6ee433cb485c31b4325500f26f12965c2b#ee168e6ee433cb485c31b4325500f26f12965c2b"
+source = "git+https://github.com/open-pencil/blitz?rev=a9e4dfc8434367f9b2c5f1ad1d833f321c434526#a9e4dfc8434367f9b2c5f1ad1d833f321c434526"
 dependencies = [
  "icu_locale_core",
  "icu_properties",
@@ -5756,7 +5756,7 @@ dependencies = [
 [[package]]
 name = "stylo_taffy"
 version = "0.3.0-beta.6"
-source = "git+https://github.com/open-pencil/blitz?rev=ee168e6ee433cb485c31b4325500f26f12965c2b#ee168e6ee433cb485c31b4325500f26f12965c2b"
+source = "git+https://github.com/open-pencil/blitz?rev=a9e4dfc8434367f9b2c5f1ad1d833f321c434526#a9e4dfc8434367f9b2c5f1ad1d833f321c434526"
 dependencies = [
  "bitflags 2.13.2",
  "stylo",

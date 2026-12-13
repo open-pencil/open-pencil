@@ -5,7 +5,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
 import { imageTarget } from '#core/tools/image-target'
-import { defineTool } from '#core/tools/schema'
+import { defineTool, SLOW_TOOL_DEADLINE_MS } from '#core/tools/schema'
 
 import { closestAspectRatio } from './aspect'
 import {
@@ -26,7 +26,7 @@ export const generateImage = defineTool({
     'provide, such as an illustration or a specific scene. Describe the subject, style, ' +
     'composition, and colors in English. Layers in reference_ids steer the look where the ' +
     'provider takes references. Text, open lines, and containers with children are rejected.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: { kind: 'async', mutation: 'document', deadline: SLOW_TOOL_DEADLINE_MS },
   // A page's WebMCP gets document tools only; a generation spends the person's money.
   exposure: { webmcp: false },
   capabilities: ['document:write', 'network:access'],

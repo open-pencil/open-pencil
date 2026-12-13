@@ -52,5 +52,10 @@
   "fallbackDownloadFailed": "Não foi possível baixar as fontes de fallback.",
   "downloadedFontCacheCleared": "Cache de fontes baixadas limpo.",
   "downloadedFontCacheClearFailed": "Não foi possível limpar o cache de fontes baixadas.",
-  "clearCache": "Limpar cache"
+  "clearCache": "Limpar cache",
+  "keepDownloadedFonts": "Manter fontes baixadas",
+  "keepDownloadedFontsDescription": "Pede ao navegador que não as remova quando faltar espaço. Alguns navegadores perguntam antes.",
+  "keep": "Manter",
+  "downloadedFontsKept": "Mantidas",
+  "downloadedFontsKeepRefused": "O navegador ainda pode remover as fontes baixadas quando faltar espaço."
 }

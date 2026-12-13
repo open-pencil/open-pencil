@@ -127,6 +127,7 @@ export const OVERRIDE_FIELDS = {
   paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', length: true, absent: 0 },
   textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
   textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
+  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
   textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
   textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
   textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },

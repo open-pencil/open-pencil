@@ -125,6 +125,9 @@ function drawRaster<T>(
   }
 
   const drawnFor = renderer.images.supersampledOutput
+  // Skia's legacy blitters draw a faded layer back with their own rounding, darker by up to a
+  // level per nested layer; through the raster pipeline each layer rounds once.
+  ck.setForceRasterPipelineBlitter(true)
   try {
     const canvas = surface.getCanvas()
     canvas.scale(renderScale, renderScale)
@@ -172,6 +175,7 @@ function drawRaster<T>(
       ck.Free(downsamplePixels)
     }
   } finally {
+    ck.setForceRasterPipelineBlitter(false)
     renderer.images.supersampledOutput = drawnFor
     surface.dispose()
     ck.Free(pixels)

@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
-import { ALL_TOOLS, setVectorGenerator, type ToolDef } from '@open-pencil/core/tools'
+import {
+  ALL_TOOLS,
+  setVectorGenerator,
+  setWebPageImporter,
+  type ToolDef
+} from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -46,6 +51,7 @@ const ARGS: Partial<Record<string, ArgsFor>> = {
   }),
   generate_vector: (parent) => ({ prompt: 'a square', parent_id: parent, width: 10, height: 10 }),
   import_mermaid: (parent) => ({ mermaid: 'graph TD; A-->B', parent_id: parent }),
+  import_web_page: (parent) => ({ url: 'example.com', parent_id: parent }),
   insert_icon: (parent) => ({ name: 'lucide:heart', parent_id: parent }),
   insert_library_component: (parent) => ({
     library_id: 'library',
@@ -89,7 +95,7 @@ async function run(def: ToolDef, figma: FigmaAPI, args: Record<string, unknown>)
   }
 }
 
-/** Drawings `generate_vector` was asked for; a refused parent must not cost one. */
+/** Drawings and pages the tools were asked for; a refused parent must not cost one. */
 let drawings = 0
 
 beforeAll(() =>
@@ -102,6 +108,18 @@ beforeAll(() =>
   })
 )
 afterAll(() => setVectorGenerator(null))
+
+beforeAll(() =>
+  setWebPageImporter({
+    async import() {
+      drawings += 1
+      const page = new SceneGraph()
+      page.createNode('FRAME', page.getPages()[0].id, { name: 'Example', width: 10, height: 10 })
+      return page
+    }
+  })
+)
+afterAll(() => setWebPageImporter(null))
 
 describe('tools that take a parent', () => {
   test('every tool that takes a parent has arguments here', () => {

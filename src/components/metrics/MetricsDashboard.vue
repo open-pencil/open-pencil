@@ -15,7 +15,7 @@ import {
   formatShare,
   formatTime
 } from '@/app/metrics/format'
-import { rangePhrase } from '@/app/metrics/range'
+import { coveredPhrase, rangePhrase } from '@/app/metrics/range'
 import type { MetricsRange } from '@/app/metrics/range'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -33,6 +33,7 @@ import MetricsTile from './MetricsTile.vue'
 import NetworksTable from './NetworksTable.vue'
 import PlatformsChart from './PlatformsChart.vue'
 import RetentionChart from './RetentionChart.vue'
+import StepReturns from './StepReturns.vue'
 import type {
   DailyActiveDay,
   DailyCloud,
@@ -43,7 +44,8 @@ import type {
   DailySharing,
   DailyTraffic,
   DailyVersions,
-  DailyVisits
+  DailyVisits,
+  TrendDay
 } from './types'
 
 const metricsDashboard = tv(metricsDashboardTheme)
@@ -108,6 +110,12 @@ const checkedDays = computed(() => {
   return first === -1 ? [] : snapshot.installs.slice(first).filter(isFull)
 })
 const fullDays = computed(() => snapshot.installs.filter(isFull))
+// One slot per full day of the range, so every tile's bars line up by day; a day without a
+// number is a gap rather than a missing bar that shifts the rest.
+function trendOf<T extends { day: string }>(rows: T[], value: (row: T) => number): TrendDay[] {
+  const byDay = new Map(rows.map((row) => [row.day, value(row)]))
+  return fullDays.value.map(({ day }) => ({ day, value: byDay.get(day) ?? null }))
+}
 // The headline is the installs the steps can vouch for: a restored copy of a saved state can't
 // raise it past what earlier steps supplied, and versions without steps can't be told from one.
 const active = computed(() => {
@@ -121,7 +129,7 @@ const active = computed(() => {
       detail: `${formatCount(Math.round(meanBy(days, (day) => day.returning)))} returning · ${formatCount(
         Math.round(meanBy(days, (day) => day.new))
       )} new a day${peakDay ? ` · peak ${formatCount(installs(peakDay))} on ${formatDay(peakDay.day)}` : ''}`,
-      trend: days.map(installs)
+      trend: trendOf(days, installs)
     }
   }
   const all = fullDays.value
@@ -129,21 +137,29 @@ const active = computed(() => {
     value: all.length ? Math.round(meanBy(all, (day) => day.unchecked)) : 0,
     label: 'Daily pings, average',
     detail: 'no version in this range counts its days',
-    trend: all.length ? all.map((day) => day.unchecked) : undefined
+    trend: all.length ? trendOf(all, (day) => day.unchecked) : undefined
   }
 })
 type Growth = MetricsSnapshot['github']['stars']['daily']
+// A tile's change names the days it adds up, which stop at the last recorded one.
+const covered = (rows: { day: string }[]) =>
+  coveredPhrase(
+    range.value,
+    snapshot.installs.length,
+    rows.map((row) => row.day)
+  )
 // Growth needs two recorded days; until then the tile says so rather than showing a zero.
 const added = (daily: Growth) => (daily.length ? sumBy(daily, (day) => day.added) : undefined)
-const growthDetail = (daily: Growth) => (daily.length ? phrase.value : 'no daily history yet')
-const fullTrend = (daily: Growth) => daily.filter(isFull).map((day) => day.added)
+const growthDetail = (daily: Growth) => (daily.length ? covered(daily) : 'no daily history yet')
+const fullTrend = (daily: Growth) => trendOf(daily, (day) => day.added)
 const cloud = computed(() => snapshot.cloud)
 const signUps = computed(() =>
   cloud.value?.days.length ? sumBy(cloud.value.days, (day) => day.signUps) : undefined
 )
 
-// What the steps can't vouch for recedes: replayed pings and pings from versions without steps.
-const UNCHECKED_COLOR = 'color-mix(in oklab, var(--color-muted) 40%, transparent)'
+// What the steps can't vouch for: replayed pings recede, and pings from versions without steps,
+// which nothing can check, take a faint warning color so the two never read as one grey.
+const UNCHECKED_COLOR = 'color-mix(in oklab, var(--color-warning) 25%, transparent)'
 const STEP_SERIES: DailySeries<Exclude<keyof DailyInstalls, 'day'>>[] = [
   { key: 'returning', name: 'Returning', color: 'var(--color-chart-1)' },
   { key: 'new', name: 'New', color: 'var(--color-chart-3)' },
@@ -233,10 +249,11 @@ const versionSeries = computed<DailySeries<keyof DailyVersions & string>[]>(() =
   { key: 'unchecked', name: 'Without steps', color: UNCHECKED_COLOR }
 ])
 const latestShare = computed(() => {
-  // Every ping counts toward the whole, unchecked ones too: they are installs not yet updated.
+  // Checked pings only: versions without steps can't be told from automation replaying an old
+  // build, and one such fleet would otherwise decide how far an update has spread.
   const day = snapshot.versions.daily.findLast(isFull)
-  const all = day ? day.latest + day.other + day.unchecked : 0
-  return day && all ? day.latest / all : undefined
+  const checkedPings = day ? day.latest + day.other : 0
+  return day && checkedPings ? day.latest / checkedPings : undefined
 })
 
 // Pings and visits count different things, so this is a rough share, over full days only.
@@ -274,6 +291,15 @@ const npmTotal = computed(() =>
 const countries = computed(() =>
   snapshot.website.countries.map((country) => ({ ...country, name: formatCountry(country.name) }))
 )
+// New and unchecked pings per network are known only from the first day networks recorded steps.
+const networksNote = computed(() => {
+  const note = 'Every daily ping, checked or not, added up by the network Cloudflare reports'
+  const since = snapshot.networks.stepsSince
+  if (since && since <= snapshot.start) return note
+  return since
+    ? `${note}; new and unchecked counted from ${formatDay(since)}`
+    : `${note}; new and unchecked not recorded yet`
+})
 // How much of the daily pings PostHog sees, so its numbers are read as the share they are.
 const sharingNote = computed(() => {
   if (!usage.value) return undefined
@@ -282,8 +308,10 @@ const sharingNote = computed(() => {
     (day) => day.installs
   )
   const pinged = sumBy(fullDays.value, (day) => day.new + day.returning)
-  const share = pinged ? `, about ${formatPercent(shared / pinged)} of daily active installs` : ''
-  return `${formatCount(usage.value.installs)} installs sharing stats${share}`
+  const share = pinged
+    ? `; on an average day, about ${formatPercent(shared / pinged)} of daily active installs`
+    : ''
+  return `${formatCount(usage.value.installs)} installs shared stats ${phrase.value}${share}`
 })
 </script>
 
@@ -341,10 +369,10 @@ const sharingNote = computed(() => {
             :change="signUps"
             :detail="
               cloud
-                ? `${phrase} · as of ${cloud.totals ? formatDay(cloud.totals.day) : 'the first snapshot'}`
+                ? `${covered(cloud.days)} · as of ${cloud.totals ? formatDay(cloud.totals.day) : 'the first snapshot'}`
                 : 'not recorded yet'
             "
-            :trend="cloud?.days.map((day) => day.signUps)"
+            :trend="cloud ? trendOf(cloud.days, (day) => day.signUps) : undefined"
           />
         </div>
 
@@ -397,10 +425,7 @@ const sharingNote = computed(() => {
             >
               <PlatformsChart :platforms="snapshot.platforms" />
             </MetricsCard>
-            <MetricsCard
-              heading="Networks"
-              note="Every daily ping, checked or not, added up by the network Cloudflare reports"
-            >
+            <MetricsCard heading="Networks" :note="networksNote">
               <NetworksTable
                 v-if="snapshot.networks.top.length"
                 :networks="snapshot.networks.top"
@@ -411,10 +436,10 @@ const sharingNote = computed(() => {
           </div>
           <MetricsCard
             heading="Versions"
-            note="Daily pings by version. Versions before 0.16.0 send no pings, and versions before 0.17.0 send no step, so their pings are counted apart."
+            note="Daily pings by version. Versions before 0.16.0 send no pings, and versions before 0.17.0 send no step, so their pings are counted apart and left out of the latest version's share."
           >
             <template v-if="latestShare !== undefined && snapshot.versions.latest" #aside>
-              {{ formatShare(latestShare) }} of pings on {{ snapshot.versions.latest }}
+              {{ formatShare(latestShare) }} of checked pings on {{ snapshot.versions.latest }}
             </template>
             <DailyChart
               label="Daily pings on the latest version and on others"
@@ -469,14 +494,13 @@ const sharingNote = computed(() => {
               stacked
             />
           </MetricsCard>
-          <div v-if="usage" :class="ui.row()">
-            <MetricsCard
-              heading="Retention"
-              note="Share of installs that came back N days after their first day; only installs sharing stats"
-            >
-              <RetentionChart :cohorts="usage.retention" />
+          <!-- The pings' retention stands without PostHog, so the card stays when it fails. -->
+          <div :class="ui.row()">
+            <MetricsCard heading="Retention" note="How many installs keep using OpenPencil">
+              <StepReturns :entries="snapshot.stepEntries" :end="snapshot.end" />
+              <RetentionChart v-if="usage" :cohorts="usage.retention" />
             </MetricsCard>
-            <MetricsCard heading="What people do" :note="sharingNote">
+            <MetricsCard v-if="usage" heading="What people do" :note="sharingNote">
               <div :class="ui.usage()">
                 <div>
                   <h4 :class="ui.sectionLabel()">Documents opened</h4>
@@ -507,6 +531,17 @@ const sharingNote = computed(() => {
                 </div>
               </div>
             </MetricsCard>
+            <!-- Beside Retention, so the row keeps both columns when PostHog fails. -->
+            <MetricsCard v-else heading="Usage">
+              <AppPlaceholder
+                size="compact"
+                :fill="false"
+                label="PostHog did not answer"
+                description="Usage and the retention curve of installs sharing stats come from PostHog; the rest of the page is current. Refresh to ask again."
+              >
+                <template #icon><icon-lucide-cloud-off class="size-4" /></template>
+              </AppPlaceholder>
+            </MetricsCard>
           </div>
           <div v-if="usage" :class="ui.row()">
             <MetricsCard
@@ -531,16 +566,6 @@ const sharingNote = computed(() => {
               <p v-else :class="ui.sectionLabel()">Not opened in this range</p>
             </MetricsCard>
           </div>
-          <MetricsCard v-else heading="Usage">
-            <AppPlaceholder
-              size="compact"
-              :fill="false"
-              label="PostHog did not answer"
-              description="Retention and usage come from PostHog; the rest of the page is current. Refresh to ask again."
-            >
-              <template #icon><icon-lucide-cloud-off class="size-4" /></template>
-            </AppPlaceholder>
-          </MetricsCard>
         </section>
 
         <section :class="ui.section()" aria-labelledby="metrics-growth">

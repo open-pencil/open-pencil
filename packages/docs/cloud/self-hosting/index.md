@@ -5,7 +5,7 @@ description: Run your own OpenPencil Cloud server with PostgreSQL and an S3-comp
 
 # Self-hosting OpenPencil Cloud
 
-OpenPencil Cloud is one Node 22+ process in front of PostgreSQL 15 or later and an S3-compatible object store, with optional SMTP for email. The same process serves the API, the collaboration relay, the editor, and the server's own pages for signing in, account security, and administration. It also runs on [Cloudflare Workers](./cloudflare) with the same configuration. People connect to it from the editor as described in [OpenPencil Cloud](/cloud/).
+OpenPencil Cloud is one Node.js 22.12+ process in front of PostgreSQL 15 or later and an S3-compatible object store, with optional SMTP for email. The same process serves the API, the collaboration relay, the editor, and the server's own pages for signing in, account security, and administration. It also runs on [Cloudflare Workers](./cloudflare) with the same configuration. People connect to it from the editor as described in [OpenPencil Cloud](/cloud/).
 
 ## Install
 
@@ -30,7 +30,7 @@ BETTER_AUTH_SECRET=$(openssl rand -hex 32) docker compose -f compose.self-hosted
 
 Open `http://localhost:8787` and sign up; the confirmation email is at `http://localhost:8025`. Its storage keys and passwords are fixed development values, and it answers only on this machine, so set up your own database, storage, and email for a server other people use.
 
-The server alone is also published to npm as `@open-pencil/cloud` and runs on Node 22 or later. It does not include the editor and pages, `dist-cloud/`, which are built from a checkout as below; without them the server runs its API alone.
+The server alone is also published to npm as `@open-pencil/cloud` and runs on Node.js 22.12 or later. It does not include the editor and pages, `dist-cloud/`, which are built from a checkout as below; without them the server runs its API alone.
 
 ```sh
 npm install -g @open-pencil/cloud

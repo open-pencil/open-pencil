@@ -69,6 +69,53 @@ test.describe('@open-pencil/dom-css browser layout capture', () => {
     expect(byId(document, 'd').layout?.box).toEqual({ x: 438, y: 70, width: 30, height: 30 })
   })
 
+  test('records the words of each run of text on each line, and where each line starts', async ({
+    page
+  }) => {
+    const document = await captured(
+      page,
+      `<p id="p">Swap <span id="box">box</span> for text that runs on to the next line</p>`,
+      `body { margin: 0 }
+       p { width: 220px; font: 16px/20px sans-serif }
+       #box { display: inline-block; width: 60px }`
+    )
+    const paragraph = byId(document, 'p')
+    const [before, , after] = paragraph.children
+    const box = byId(document, 'box').layout?.box
+    if (before?.type !== 'text' || after?.type !== 'text' || !box) throw new Error('Expected runs')
+    const [first, second] = after.lines ?? []
+
+    // One line before the box; the run after it starts past the box and wraps from the left.
+    expect(before.lines).toHaveLength(1)
+    expect(before.lineStarts).toEqual([0])
+    expect(first?.x).toBeGreaterThanOrEqual(box.x + box.width - 1)
+    expect(first?.y).toBe(before.lines?.[0]?.y)
+    expect(second?.x).toBe(0)
+    const start = after.lineStarts?.[1] ?? 0
+    expect(after.text.slice(0, start).trim().length).toBeGreaterThan(0)
+    expect(after.text.slice(start)).toMatch(/^\S/)
+  })
+
+  test('starts each line of wrapped text without spaces at its first character', async ({
+    page
+  }) => {
+    const document = await captured(
+      page,
+      `<p id="p"><span id="box">box</span> 日本語の文章が次の行まで続いて折り返します</p>`,
+      `body { margin: 0 }
+       p { width: 120px; font: 16px/20px sans-serif }
+       #box { display: inline-block; width: 40px }`
+    )
+    const [, after] = byId(document, 'p').children
+    if (after?.type !== 'text') throw new Error('Expected a run')
+    const start = after.lineStarts?.[1] ?? 0
+
+    // The second line starts inside the words, past the first line's characters.
+    expect(after.lines?.length).toBeGreaterThan(1)
+    expect(start).toBeGreaterThan(after.text.length - after.text.trimStart().length)
+    expect(after.text.slice(start)).toMatch(/^\S/)
+  })
+
   test('places sections after a script where the page laid them out', async ({ page }) => {
     // Text either side of a dropped <script> is two nodes in the parsed page and one in the
     // sandbox, which must not shift the sections after it onto the wrong boxes.

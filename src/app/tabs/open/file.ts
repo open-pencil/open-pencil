@@ -9,6 +9,7 @@ import { nextFrame } from '@open-pencil/vue/shared/frame'
 import { documentAssetReader } from '@/app/document/io/assets'
 import { readFigDocument } from '@/app/document/io/fig'
 import { isFigArchiveName } from '@/app/document/io/names'
+import { readFileModified } from '@/app/document/io/source/modified'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { appIcons } from '@/app/editor/icons/provider'
 import type { EditorStore } from '@/app/editor/session'
@@ -124,6 +125,8 @@ export async function openFileInNewTab(
 
     await nextFrame()
     load.update({ phase: 'reading', detail: file.name })
+    // Read before the bytes, a time is never newer than what the document holds.
+    const modified = await readFileModified({ path, handle })
     const isFig = isFigArchiveName(file.name)
     let imported: SceneGraph
     let sourceFormat: string
@@ -149,7 +152,7 @@ export async function openFileInNewTab(
       store,
       imported,
       () => {
-        store.setDocumentSource(file.name, sourceFormat, handle, path)
+        store.setDocumentSource(file.name, sourceFormat, handle, path, modified)
         if (isFig && path) watchOpenedFigCover(path, store)
       },
       load

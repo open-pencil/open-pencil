@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test'
+
+import * as figModule from '@open-pencil/core/io/formats/fig'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery'
+import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
+import { toast } from '@/app/shell/ui'
+import {
+  closeTab,
+  createHomeTab,
+  createTab,
+  getActiveStore,
+  getTabsSnapshot,
+  openFileInNewTab,
+  restoreRecoverySnapshot,
+  tabCount
+} from '@/app/tabs'
+
+import { settle, useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
+
+useAutomationHandlerGlobals()
+
+describe('restoring a recovery copy', () => {
+  beforeEach(() => {
+    vi.spyOn(figModule, 'readFigFile').mockResolvedValue(new SceneGraph())
+    createTab()
+  })
+
+  afterEach(() => {
+    toast.toasts.value = []
+    resetRecoveryStoreForTests()
+  })
+
+  test('a failed recovery restore closes its tab and keeps the snapshot', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'broken',
+      sessionId: 'crashed-session',
+      documentName: 'Broken',
+      figBytes: new Uint8Array([1])
+    })
+    ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('read failed')
+    )
+    const home = createHomeTab()
+    const count = tabCount()
+
+    await expect(restoreRecoverySnapshot('broken')).rejects.toThrow('read failed')
+
+    expect(tabCount()).toBe(count)
+    expect(getActiveStore()).toBe(home.store)
+    expect(await getRecoveryStore().read('broken')).not.toBeNull()
+    resetRecoveryStoreForTests()
+  })
+
+  test('opens a file beside a restored Untitled copy, never over it', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'draft',
+      sessionId: 'left-to-sign-up',
+      documentName: 'Untitled',
+      figBytes: new Uint8Array([1])
+    })
+    await settle(restoreRecoverySnapshot('draft'))
+    const draft = getActiveStore()
+    const count = tabCount()
+
+    await settle(openFileInNewTab(new File([], 'design.fig'), { path: '/tmp/after-draft.fig' }))
+
+    expect(tabCount()).toBe(count + 1)
+    expect(getActiveStore() === draft).toBe(false)
+    expect(draft.getRecoveryId()).toBe('draft')
+    resetRecoveryStoreForTests()
+  })
+
+  /** A copy of `file`, a browser file changed at `modified`, as an earlier session left it. */
+  async function leaveCopyOf(file: FileSystemFileHandle, modified: number): Promise<void> {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'draft',
+      sessionId: 'closed',
+      documentName: 'Design',
+      source: { path: null, handle: file, modified },
+      figBytes: new Uint8Array([1])
+    })
+  }
+
+  function fileHandle(name: string, modified: () => number): FileSystemFileHandle {
+    const handle = {
+      kind: 'file',
+      name,
+      isSameEntry: async (other: FileSystemFileHandle) => other === handle,
+      getFile: async () => new File([], name, { lastModified: modified() })
+    } as FileSystemFileHandle
+    return handle
+  }
+
+  test('restores a copy of a saved document to its file, unsaved', async () => {
+    const file = fileHandle('design.fig', () => 1000)
+    await leaveCopyOf(file, 1000)
+
+    await settle(restoreRecoverySnapshot('draft'))
+    const draft = getActiveStore()
+    const count = tabCount()
+
+    expect(draft.getSourceIdentity().handle).toBe(file)
+    expect(draft.state.documentName).toBe('Design')
+    expect(draft.hasUnsavedChanges()).toBe(true)
+    expect(draft.getRecoveryId()).toBe('draft')
+    expect(await getRecoveryStore().read('draft')).not.toBeNull()
+    expect(toast.toasts.value).toEqual([])
+
+    // The file opened again is the restored tab.
+    await settle(openFileInNewTab(new File([], 'design.fig'), { handle: file }))
+    expect(tabCount()).toBe(count)
+    expect(getActiveStore()).toBe(draft)
+    await closeTab(expectDefined(getTabsSnapshot().at(-1), 'draft tab').id, 'discard')
+    resetRecoveryStoreForTests()
+  })
+
+  test('offers to reload a restored copy whose file changed since', async () => {
+    const file = fileHandle('design.fig', () => 2000)
+    await leaveCopyOf(file, 1000)
+
+    await settle(restoreRecoverySnapshot('draft'))
+
+    expect(getActiveStore().getSourceIdentity().handle).toBe(file)
+    expect(getActiveStore().hasUnsavedChanges()).toBe(true)
+    expect(toast.toasts.value.map((shown) => shown.variant)).toEqual(['warning'])
+    await closeTab(expectDefined(getTabsSnapshot().at(-1), 'draft tab').id, 'discard')
+    resetRecoveryStoreForTests()
+  })
+
+  test('restores a copy whose file is gone as a document of its own', async () => {
+    const gone = fileHandle('design.fig', () => {
+      throw new DOMException('gone', 'NotFoundError')
+    })
+    await leaveCopyOf(gone, 1000)
+
+    await settle(restoreRecoverySnapshot('draft'))
+
+    expect(getActiveStore().getSourceIdentity()).toEqual({ handle: null, path: null })
+    expect(getActiveStore().hasUnsavedChanges()).toBe(true)
+    resetRecoveryStoreForTests()
+  })
+})

@@ -32,6 +32,7 @@
   "deepLinkNodeNotFound": "No se encontró la capa «{node}» en «{file}».",
   "openQueuedFilesFailed": "No se pudieron abrir los archivos entregados a OpenPencil: {error}",
   "tokensLeftOut": "No incluido en la hoja de estilos: {names}.",
+  "exportLeftOut": "Omitido en {file}: partes de {layers}.",
   "designTokensLeftOut": "No incluidos en los design tokens: {names}.",
   "designTokensAmbiguous": "Estos estilos remiten a una variable cuya ruta también tiene otra colección, así que otras herramientas pueden leer la equivocada: {names}.",
   "designTokensImported": "Se importaron {count} design tokens.",

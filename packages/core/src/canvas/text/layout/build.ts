@@ -413,14 +413,21 @@ function shownToSourceIndex(node: ParagraphNode): (shownIndex: number) => number
   }
 }
 
-/** How many laid-out line boxes fit the fixed height, preserving the first line. */
+/**
+ * How many lines fit the fixed height, as Figma counts them: the line boxes stacked from the top,
+ * less the leading trimmed above the first line to the nearest pixel, may end a pixel past the
+ * box. Paragraph spacing is not counted, and the first line is always kept (Figma desktop 126).
+ */
 function linesWithinHeight(layout: TextLayout, node: ParagraphNode): number {
-  const lines = layout.getLineMetrics()
-  const trimmed = node.leadingTrim === 'CAP_HEIGHT'
-  const firstOverflow = lines.findIndex(
-    (line) => line.baseline + (trimmed ? 0 : line.descent) > node.height
-  )
-  return Math.max(1, firstOverflow === -1 ? lines.length : firstOverflow)
+  const limit = node.height + 1 + Math.round(layout.getTopTrim())
+  let bottom = 0
+  let fitting = 0
+  for (const line of layout.getLineMetrics()) {
+    bottom += line.height
+    if (bottom > limit) break
+    fitting++
+  }
+  return Math.max(1, fitting)
 }
 
 /** Lay a text node out as the renderer draws it, at its own width. */
@@ -430,11 +437,21 @@ export function buildParagraph(
   color?: Float32Array,
   options: ParagraphBuildOptions = {}
 ): TextLayout {
-  const layout = createTextLayout(r, node, color, options)
-  const heightTruncation =
-    node.textTruncation === 'ENDING' &&
-    node.height > 0 &&
-    (node.maxLines == null || node.maxLines <= 0)
+  const uncapped = node.textTruncation === 'ENDING' && (node.maxLines == null || node.maxLines <= 0)
+  // Text that sizes itself stays one line under ending truncation without a line cap, as Figma
+  // draws it, in every paragraph; only a fixed-size box truncates by its height.
+  if (uncapped && node.textAutoResize !== 'NONE') {
+    return buildParagraph(r, { ...node, maxLines: 1 }, color, options)
+  }
+  const heightTruncation = uncapped && node.height > 0
+  // Skia ends a paragraph with an ellipsis and no line limit at its first line, so the lines
+  // that fit the height are counted on the text without its ellipsis.
+  const layout = createTextLayout(
+    r,
+    heightTruncation ? { ...node, textTruncation: 'DISABLED' } : node,
+    color,
+    options
+  )
   let fittingLines: number | undefined
   try {
     layoutForNode(layout, node)

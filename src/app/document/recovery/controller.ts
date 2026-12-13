@@ -9,7 +9,7 @@ import {
 } from '@/app/document/recovery/schedule'
 import { recoverySessionId } from '@/app/document/recovery/session'
 import { getRecoveryStore } from '@/app/document/recovery/store'
-import type { RecoveryStore } from '@/app/document/recovery/types'
+import type { RecoverySource, RecoveryStore } from '@/app/document/recovery/types'
 import { createCanvasId } from '@/app/storage/id'
 
 interface DocumentRecoveryOptions {
@@ -29,6 +29,8 @@ interface DocumentRecoveryOptions {
    * saved only by hand still needs a recovery copy of what is unsaved.
    */
   autosaves: () => boolean
+  /** The file the document is saved to, which a restored copy goes back to; null when none. */
+  source?: () => RecoverySource | null
   isEnabled?: () => boolean
   store?: RecoveryStore
   recoveryId?: string
@@ -54,6 +56,7 @@ export function createDocumentRecovery({
   buildFigFile,
   buildCover,
   autosaves,
+  source = () => null,
   isEnabled = () => true,
   store = getRecoveryStore(),
   recoveryId = createCanvasId(),
@@ -111,6 +114,7 @@ export function createDocumentRecovery({
       id,
       sessionId: recoverySessionId,
       documentName: state.documentName,
+      source: source(),
       figBytes: bytes,
       cover
     })

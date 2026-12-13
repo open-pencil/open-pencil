@@ -1,6 +1,6 @@
 {
   "preserveUnsavedWork": "Conserver automatiquement le travail non enregistré",
-  "preserveUnsavedWorkDescription": "Stockez des copies locales afin de restaurer les documents après un arrêt inattendu.",
+  "preserveUnsavedWorkDescription": "Stockez des copies locales afin de restaurer les documents après un arrêt inattendu. Les copies ne modifient pas le fichier ; Fichier › Enregistrement automatique l’enregistre.",
   "sectionTitle": "Travail non enregistré",
   "sectionDescription": "Modifications non enregistrées de documents fermés sans enregistrer ou ouverts à la fermeture d’OpenPencil. Ouvrez-en un pour continuer à travailler.",
   "crashNote": "Conservé après un plantage",

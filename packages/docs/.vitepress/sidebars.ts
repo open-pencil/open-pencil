@@ -95,6 +95,7 @@ export const docsSidebar = (
     items: [
       { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
       { text: labels.components, link: `${prefix}/user-guide/components` },
+      { text: labels.behaviours, link: `${prefix}/user-guide/behaviours` },
       { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
       { text: labels.variables, link: `${prefix}/user-guide/variables` }
     ]

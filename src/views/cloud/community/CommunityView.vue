@@ -19,6 +19,7 @@ import AppSkeleton from '@/components/ui/feedback/AppSkeleton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import type { AppSelectOption } from '@/components/ui/select/select'
 
 /**
  * The server's community gallery, laid out as Home's files: a search, the file type and grid or
@@ -37,7 +38,7 @@ const { state, reload } = useCommunityDocuments(portal.discovery)
 const query = ref('')
 const kind = ref<DocumentKindFilter>('all')
 const view = ref<'grid' | 'list'>('grid')
-const kindOptions = computed(() => [
+const kindOptions = computed((): AppSelectOption<DocumentKindFilter>[] => [
   { value: 'all', label: files.value.allFiles },
   { value: 'design', label: files.value.createDesign },
   { value: 'board', label: files.value.createBoard },

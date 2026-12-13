@@ -1,6 +1,8 @@
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { installBooleanMeasurer } from '@open-pencil/scene-graph/group-bounds'
 
+import { measureBooleanResult } from '#core/canvas/boolean'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   installTextBaselineMeasurer,
@@ -76,6 +78,14 @@ function anyRenderer(): SkiaRenderer | null {
   return null
 }
 
+/** The renderer measuring `graph`: its own editor's canvas, or another while it has none. */
+function rendererForGraph(graph: SceneGraph): SkiaRenderer | null {
+  for (const editor of openEditors()) {
+    if (editor.graph() === graph) return editor.renderer() ?? anyRenderer()
+  }
+  return anyRenderer()
+}
+
 /** The renderer measuring `node`: its own document's canvas, or another while it has none. */
 function rendererFor(node: SceneNode): SkiaRenderer | null {
   return ownerOf(node)?.renderer() ?? anyRenderer()
@@ -92,7 +102,10 @@ function measureInOwner(node: SceneNode, maxWidth?: number): ReturnType<TextMeas
   return owner ? owner.measure(renderer, node, maxWidth) : renderer.measureTextNode(node, maxWidth)
 }
 
-/** Layout measures text while any canvas can, and estimates it while none is open. */
+/**
+ * Layout measures text, and group fits booleans' results, while any canvas can; while none is
+ * open, text is estimated and booleans fit their operands.
+ */
 function installMeasurersWhileACanvasCanMeasure() {
   const canMeasure = anyRenderer() !== null
   if (canMeasure && !uninstallMeasurers) {
@@ -109,6 +122,12 @@ function installMeasurersWhileACanvasCanMeasure() {
         return typeof renderer?.measureTextBaseline === 'function'
           ? renderer.measureTextBaseline(node)
           : undefined
+      }),
+      // Group fits anywhere, the instance sync and document loads included, size booleans to
+      // their results, as the canvas draws them.
+      installBooleanMeasurer((graph, node) => {
+        const renderer = rendererForGraph(graph)
+        return renderer ? measureBooleanResult(renderer, graph, node) : null
       })
     ]
     uninstallMeasurers = () => uninstall.forEach((release) => release())

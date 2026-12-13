@@ -3,7 +3,7 @@ import { diffArrays } from 'diff'
 import { compact, isEqual, pick } from 'es-toolkit'
 
 import { elementProps } from '@open-pencil/comark'
-import { Instance, instanceElementProps } from '@open-pencil/design-jsx'
+import { Instance, instanceElementProps, type NestedRender } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   specCodeFrameFields,
@@ -27,12 +27,11 @@ import { markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
 import {
-  blockDefinitions,
-  blockMarkdown,
   markdownDefinitions,
   parseSpecBlock,
   parseSpecBlocks,
   recordedBlockTree,
+  rewrittenBlockMarkdown,
   type ParsedSpecBlock
 } from './parse'
 import { codeBlock, textBlock } from './text'
@@ -82,11 +81,12 @@ function rawLayer(graph: SceneGraph, spec: SceneNode, block: SpecBlock): SceneNo
 async function instanceLayer(
   graph: SceneGraph,
   spec: SceneNode,
-  block: ParsedSpecBlock
+  block: ParsedSpecBlock,
+  render: NestedRender = (tree, options) => renderTree(graph, tree, options)
 ): Promise<SceneNode> {
   if (!block.node) return rawLayer(graph, spec, block)
   try {
-    const result = await renderTree(graph, Instance(elementProps(block.node)), {
+    const result = await render(Instance(elementProps(block.node)), {
       parentId: spec.id,
       deferLayout: true
     })
@@ -164,9 +164,11 @@ function marked(graph: SceneGraph, layer: SceneNode, block: SpecBlock): SceneNod
 async function createBlockLayer(
   graph: SceneGraph,
   spec: SceneNode,
-  block: ParsedSpecBlock
+  block: ParsedSpecBlock,
+  render?: NestedRender
 ): Promise<SceneNode> {
-  const layer = staticBlockLayer(graph, spec, block) ?? (await instanceLayer(graph, spec, block))
+  const layer =
+    staticBlockLayer(graph, spec, block) ?? (await instanceLayer(graph, spec, block, render))
   return marked(graph, layer, block)
 }
 
@@ -228,7 +230,8 @@ function takeOver(
 export async function drawSpecBlocks(
   graph: SceneGraph,
   specId: string,
-  blocks: readonly ParsedSpecBlock[]
+  blocks: readonly ParsedSpecBlock[],
+  render?: NestedRender
 ): Promise<void> {
   const spec = graph.getNode(specId)
   if (spec?.type !== 'SPEC') return
@@ -253,7 +256,9 @@ export async function drawSpecBlocks(
         order.push(layers[oldIndex++])
         continue
       }
-      order.push(takeOver(graph, removed, block) ?? (await createBlockLayer(graph, spec, block)))
+      order.push(
+        takeOver(graph, removed, block) ?? (await createBlockLayer(graph, spec, block, render))
+      )
     }
   }
   for (const layer of removed) graph.deleteNode(layer.id)
@@ -267,15 +272,18 @@ const rendering = new WeakMap<SceneGraph, Map<string, Promise<unknown>>>()
 
 /**
  * Draws a spec's Markdown as its sublayers (`drawSpecBlocks`). Renders of one spec run one after
- * another, as each reads the layers the last one left.
+ * another, as each reads the layers the last one left. Instance blocks render through `render`,
+ * which a design JSX render drawing a `<Spec>` gives so they render within it.
  */
 export async function renderSpecMarkdown(
   graph: SceneGraph,
   specId: string,
-  markdown: string
+  markdown: string,
+  render?: NestedRender
 ): Promise<void> {
   assertSpecMarkdownLength(markdown)
-  await queueSpecBlocks(graph, specId, await parseSpecBlocks(markdown))
+  const blocks = await parseSpecBlocks(markdown)
+  await queueDrawing(graph, specId, () => drawSpecBlocks(graph, specId, blocks, render))
 }
 
 /** Refuses Markdown longer than a spec keeps, before anything is parsed or drawn from it. */
@@ -482,14 +490,11 @@ async function writtenMarkdown(
   block: SpecBlock,
   node: ElementNode | null
 ): Promise<string> {
+  // A raw block shows its Markdown as written, so what is typed into it is its Markdown.
+  if (block.kind === 'raw' && layer.type === 'TEXT') return layer.text
   const edited = node ? editedTree(graph, layer, block, node) : null
   if (!edited) return block.source
-  // The link definitions the block carried stay with it, as other blocks may refer to them.
-  const [markdown, { before, after }] = await Promise.all([
-    blockMarkdown(edited),
-    blockDefinitions(block.source)
-  ])
-  return compact([before, markdown, after]).join('\n\n')
+  return rewrittenBlockMarkdown(edited, block.source)
 }
 
 /**

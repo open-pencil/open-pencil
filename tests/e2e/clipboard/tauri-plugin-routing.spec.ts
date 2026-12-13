@@ -103,11 +103,10 @@ test('Tauri paste restores copied design data from plugin clipboard text', async
   expect(await pageChildren(page)).toHaveLength(0)
 
   await dispatchClipboardEvent(page, 'paste')
+  // A paste reads the plugin clipboard and loads the layer's fonts before it adds the layer.
+  await expect.poll(() => pageChildren(page)).toEqual([{ name: 'Rectangle 1', type: 'RECTANGLE' }])
+  await expect.poll(() => selectedCount(page)).toBe(1)
   await canvas.waitForRender()
-
-  const children = await pageChildren(page)
-  expect(children).toEqual([{ name: 'Rectangle 1', type: 'RECTANGLE' }])
-  expect(await selectedCount(page)).toBe(1)
   await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
   canvas.assertNoErrors()
 })

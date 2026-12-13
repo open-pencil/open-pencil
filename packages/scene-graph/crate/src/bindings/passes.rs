@@ -50,10 +50,7 @@ impl Context<'_> {
     /// (`applyDocumentLayoutBindings`).
     fn numbers(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
-        let sizes_overridden = layer
-            .overrides
-            .iter()
-            .any(|(_, field)| *field == Overridden::Size);
+        let sizes_overridden = self.overridden_in_instance(occurrence, Overridden::Size);
         for binding in &layer.bindings {
             let Target::Field(field) = binding.target else {
                 continue;
@@ -91,7 +88,16 @@ impl Context<'_> {
                     BoundValue::Number(value)
                 }
             };
+            let follower = match value {
+                BoundValue::Number(size) => {
+                    self.size_following_locked_ratio(occurrence, field, size)
+                }
+                _ => None,
+            };
             values.push((binding.target, value));
+            if let Some((follower, size)) = follower {
+                values.push((Target::Field(follower), BoundValue::Number(size)));
+            }
         }
     }
 
@@ -149,15 +155,16 @@ impl Context<'_> {
         }
     }
 
-    /// The colors of bound paints an instance copies from its component, in the instance's own
-    /// modes (`applyDocumentPaintBindings`). Other bound paints keep the colors Figma saved.
+    /// The colors of bound paints of an instance and the layers inside it, overridden ones too,
+    /// in the instance's own modes (`applyDocumentPaintBindings`). Other bound paints keep the
+    /// colors Figma saved.
     fn paints(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
         for binding in &layer.bindings {
             let Target::Paint { list, index } = binding.target else {
                 continue;
             };
-            if !self.copies_component_paints(occurrence, list) {
+            if !self.in_instance(occurrence) {
                 continue;
             }
             let Some(paint) = list.of(&layer.record).and_then(|paints| paints.get(index)) else {

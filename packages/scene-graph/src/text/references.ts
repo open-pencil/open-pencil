@@ -20,12 +20,13 @@ export function styleRunReferences(runs: readonly StyleRun[]): StyleRunReference
 
 /**
  * Runs whose variables, styles, and linked layers are renamed, as a copy into another document
- * renames them. Layers are renamed only when given, since a link may name a layer left behind.
+ * renames them. Layers are renamed only when given, since a link may name a layer left behind; a
+ * variable renamed to `undefined` is let go, and the run keeps its own value.
  */
 export function remapStyleRunReferences(
   runs: readonly StyleRun[],
   rename: {
-    variable: (id: string) => string
+    variable: (id: string) => string | undefined
     style: (id: string) => string
     node?: (id: string) => string
   }
@@ -40,7 +41,10 @@ export function remapStyleRunReferences(
     }
     if (boundVariables) {
       style.boundVariables = Object.fromEntries(
-        Object.entries(boundVariables).map(([field, id]) => [field, rename.variable(id)])
+        Object.entries(boundVariables).flatMap(([field, id]) => {
+          const renamed = rename.variable(id)
+          return renamed === undefined ? [] : [[field, renamed]]
+        })
       )
     }
     if (textStyleId) style.textStyleId = rename.style(textStyleId)

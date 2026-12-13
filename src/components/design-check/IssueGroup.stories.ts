@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconCircle from '~icons/lucide/circle'
 import IconFrame from '~icons/lucide/frame'
 import IconSquare from '~icons/lucide/square'
@@ -8,6 +7,8 @@ import type { LintFix } from '@open-pencil/core/lint'
 
 import type { IssueAction } from '@/app/editor/design-check/format'
 import type { DesignIssue } from '@/app/editor/design-check/issues'
+
+import preview from '#storybook/preview'
 
 import IssueGroup from './IssueGroup.vue'
 import type { IssueGroupView, IssueRowView } from './types'
@@ -135,7 +136,7 @@ interface IssueGroupStoryArgs {
   open?: boolean
 }
 
-const meta = {
+const meta = preview.type<{ args: IssueGroupStoryArgs }>().meta({
   title: 'App/Editor/Design Check/Issue Group',
   component: IssueGroup,
   args: { group: contrast },
@@ -148,15 +149,12 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<IssueGroupStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const ContrastError = meta.story()
 
-export const ContrastError: Story = {}
+export const FixableColors = meta.story({ args: { group: colors } })
 
-export const FixableColors: Story = { args: { group: colors } }
+export const Collapsed = meta.story({ args: { group: colors, open: false } })
 
-export const Collapsed: Story = { args: { group: colors, open: false } }
-
-export const Suggestion: Story = { args: { group: radius } }
+export const Suggestion = meta.story({ args: { group: radius } })

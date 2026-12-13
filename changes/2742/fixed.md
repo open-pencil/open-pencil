@@ -1,0 +1,1 @@
+- `.fig` import gives a layer swapped by an outer instance the replacement component's variable bindings and bound width or height (#2742).

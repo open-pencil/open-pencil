@@ -161,6 +161,8 @@ export interface EditorSharedState {
   snappingPreferences: SnappingPreferences
   /** Draw the pixel grid once zoomed in far enough, as Figma's View › Pixel grid; shown unless false. */
   showPixelGrid?: boolean
+  /** Show ruler guides and each frame's locally visible layout guides in the editor. */
+  showGuides?: boolean
   /** Draw the selection's width × height under it, as Figma does; shown unless false. */
   showSizeLabels?: boolean
   /** The gradient being edited, whose handles the canvas draws and drags. */
@@ -355,6 +357,8 @@ export interface EditorEvents extends SceneGraphEvents {
    */
   'render:progressed': (versions: RenderVersions) => void
   'graph:replaced': (graph: SceneGraph) => void
+  /** Typing into a text ended: the edit was committed, whatever it recorded. */
+  'text:edit-ended': (nodeId: string) => void
   'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:libraries-changed': () => void
   'document:read-only-changed': (readOnly: boolean) => void

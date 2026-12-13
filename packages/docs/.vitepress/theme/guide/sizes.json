@@ -39,6 +39,34 @@
     "width": 452,
     "height": 216
   },
+  "behaviours/closed": {
+    "width": 396,
+    "height": 338
+  },
+  "behaviours/missing": {
+    "width": 284,
+    "height": 208
+  },
+  "behaviours/open": {
+    "width": 396,
+    "height": 338
+  },
+  "behaviours/open-variant": {
+    "width": 622,
+    "height": 322
+  },
+  "behaviours/picker": {
+    "width": 286,
+    "height": 402
+  },
+  "behaviours/ready": {
+    "width": 284,
+    "height": 527
+  },
+  "behaviours/role": {
+    "width": 284,
+    "height": 162
+  },
   "canvas-navigation/guide": {
     "width": 822,
     "height": 389
@@ -106,10 +134,6 @@
   "components/assets": {
     "width": 262,
     "height": 221
-  },
-  "components/behaviour": {
-    "width": 284,
-    "height": 525
   },
   "components/instance": {
     "width": 284,
