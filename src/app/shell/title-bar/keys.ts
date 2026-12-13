@@ -5,6 +5,7 @@ import {
   type HotkeyChord,
   type HotkeyPlatform
 } from '@tanstack/hotkeys'
+import { isEqual } from 'es-toolkit'
 
 /** Opens the main menu in the tab bar and closes it again, as F10 does in Zed and GNOME's apps. */
 export const MAIN_MENU_SHORTCUT: HotkeyChord = 'F10'
@@ -20,7 +21,7 @@ export const MAIN_MENU_ACCESS_KEY: HotkeyChord = 'Alt+F'
 function altAlone(event: KeyboardEvent, platform: HotkeyPlatform): boolean {
   const { key, modifiers } = parseKeyboardEvent(event, platform)
   const held = event.type === 'keydown' ? ['Alt'] : []
-  return key === 'Alt' && modifiers.join('+') === held.join('+')
+  return key === 'Alt' && isEqual(modifiers, held)
 }
 
 /** What a key press asks of the main menu: to open or close (F10), or to open (Alt+F). */

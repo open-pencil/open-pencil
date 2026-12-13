@@ -20,26 +20,38 @@ export function useMainMenuKeys(
 ) {
   const overlays = useOpenOverlays()
   const altTap = createAltTap()
+  /**
+   * Where the keys found focus, kept only while the button has focus or the menu is open: Tab or a
+   * click that moves focus anywhere else places it themselves, so the saved place is dropped.
+   */
   let returnFocus: HTMLElement | null = null
   /** Set while a menu the keys opened mounts, so its first item takes focus, as F10 selects File. */
   let openedByKeys = false
 
-  const buttonElement = () => button.value
-
-  /** On the button an Alt tap already put focus there, and remembered where it came from. */
   function rememberFocus() {
     const active = document.activeElement
-    if (active === buttonElement()) return
+    // On the button, an Alt tap already saved where focus came from.
+    if (active === button.value) return
     returnFocus = active instanceof HTMLElement ? active : null
   }
 
-  /** Where focus cannot go back, such as the page itself when nothing had it, it leaves the button. */
+  /** Focus goes back to the saved place; the button lets go of it even when there is none. */
   function restoreFocus() {
     const target = returnFocus
     returnFocus = null
     if (target?.isConnected) target.focus()
-    const element = buttonElement()
-    if (document.activeElement === element) element?.blur()
+    if (document.activeElement === button.value) button.value?.blur()
+  }
+
+  function toggleButtonFocus() {
+    const element = button.value
+    if (!element) return
+    if (document.activeElement === element) {
+      restoreFocus()
+      return
+    }
+    rememberFocus()
+    element.focus()
   }
 
   useEventListener(
@@ -72,19 +84,8 @@ export function useMainMenuKeys(
       const release = altTap.keyup(event)
       if (release) event.preventDefault()
       if (release !== 'tap') return
-      if (openMenu.value) {
-        openMenu.value = ''
-        return
-      }
-      if (overlays?.holdsKeys()) return
-      const element = buttonElement()
-      if (!element) return
-      if (document.activeElement === element) {
-        restoreFocus()
-        return
-      }
-      rememberFocus()
-      element.focus()
+      if (openMenu.value) openMenu.value = ''
+      else if (!overlays?.holdsKeys()) toggleButtonFocus()
     },
     { capture: true }
   )
@@ -94,31 +95,18 @@ export function useMainMenuKeys(
     passive: true
   })
   useEventListener(window, 'blur', altTap.cancel)
-  // Focus that leaves the button for anything but its menu was placed by Tab or a click, not the keys.
   useEventListener(button, 'focusout', () => {
+    // Into the open menu, focus is still the keys'; anywhere else, Tab or a click put it there.
     if (!openMenu.value) returnFocus = null
   })
-  // A click elsewhere places focus itself, so the menu returns it to its button as after any click.
-  useEventListener(
-    window,
-    'pointerdown',
-    (event) => {
-      const target = event.target
-      if (openMenu.value || (target instanceof Node && buttonElement()?.contains(target))) return
-      returnFocus = null
-    },
-    { capture: true, passive: true }
-  )
 
   return {
     /** For the menu's `open-auto-focus`, whose target is the menu: the keys select its first item. */
     focusFirstItem(event: Event) {
-      const keys = openedByKeys
+      if (!openedByKeys) return
       openedByKeys = false
-      const first =
-        keys && event.target instanceof HTMLElement
-          ? event.target.querySelector<HTMLElement>('[role="menuitem"]')
-          : null
+      if (!(event.target instanceof HTMLElement)) return
+      const first = event.target.querySelector<HTMLElement>('[role="menuitem"]')
       if (!first) return
       event.preventDefault()
       first.focus()
