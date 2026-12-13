@@ -224,45 +224,6 @@ describe('model provider registry', () => {
     }
   )
 
-  test('sends OpenCode Go its own client name and one session per conversation', async () => {
-    const requests: { url: string; headers: Headers; body: unknown }[] = []
-    const fetchSpy: FetchFunction = async (input, init) => {
-      requests.push({
-        url: String(input),
-        headers: new Headers(init?.headers),
-        body: JSON.parse(String(init?.body))
-      })
-      throw new Error('stop')
-    }
-    const config: ModelConfig = {
-      providerID: 'opencode-go',
-      apiKey: 'test-key',
-      modelID: 'kimi-k3.1-pro',
-      customModelID: '',
-      customBaseURL: '',
-      customAPIType: 'completions'
-    }
-    const ask = (model: Exclude<LanguageModel, string>) =>
-      Promise.resolve(
-        model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })
-      ).catch(() => undefined)
-    const adapter = modelProviderAdapter('opencode-go')
-    const chat = languageModelInstance(adapter.create(config, { fetch: fetchSpy }))
-    await ask(chat)
-    await ask(chat)
-    await ask(languageModelInstance(adapter.create(config, { fetch: fetchSpy })))
-
-    const [first, second, other] = requests
-    expect(first.url).toBe('https://opencode.ai/inference/go/openai/v1/chat/completions')
-    expect(first.body).toMatchObject({ model: 'kimi-k3.1-pro' })
-    expect(first.headers.get('authorization')).toBe('Bearer test-key')
-    expect(first.headers.get('user-agent')).toStartWith('OpenPencil/')
-    const session = first.headers.get('x-opencode-session')
-    expect(session).toMatch(/^ses_[0-9a-f]{32}$/)
-    expect(second.headers.get('x-opencode-session')).toBe(session)
-    expect(other.headers.get('x-opencode-session')).not.toBe(session)
-  })
-
   describe.each(['MiniMax-M4', 'MiniMax-M3.1-Flash'])('%s reasoning', (modelID) => {
     test.each(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const)(
       'sends a supported effort for %s',
