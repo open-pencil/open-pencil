@@ -27,10 +27,11 @@ export const TOKEN_FILE_EXTENSION = '.tokens.json'
 
 /**
  * A name as one segment of a token file's path: a name every desktop system accepts, `-` in
- * place of characters it cannot hold, with room for the `.tokens.json` a file adds.
+ * place of characters it cannot hold, with room for the `.tokens.json` a file adds. `shorten`
+ * is off for a path that only names a document in memory, so long names stay apart.
  */
-export function fileSegment(name: string): string {
-  return fileNameStem(name, { tail: TOKEN_FILE_EXTENSION, replacement: '-' })
+export function fileSegment(name: string, { shorten = true }: { shorten?: boolean } = {}): string {
+  return fileNameStem(name, { tail: TOKEN_FILE_EXTENSION, replacement: '-', shorten })
 }
 
 /** Where each entry sits in the tree, by key: a path that is also a group's sits at `$root`. */

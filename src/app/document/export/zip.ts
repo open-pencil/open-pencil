@@ -1,13 +1,13 @@
 import { zipSync, type Zippable } from 'fflate'
 import { extname } from 'pathe'
 
-import { fileName, fileNameKey, fileNameStem } from '@open-pencil/core/io/file-names'
+import { fileName, fileNameFits, fileNameKey, fileNameStem } from '@open-pencil/core/io/file-names'
 
 /**
  * Names zip entries as `bundleExportFiles` does: each a safe single segment, with ` (2)`, ` (3)`,
- * and on added to names already taken, such as two layers both producing "Frame@1x.png". Names
- * come from `fileName`, which leaves room for the suffix, so naming them again here keeps them as
- * they are; it only guards an entry from a name made otherwise.
+ * and on added to names already taken, such as two layers both producing "Frame@1x.png". A clean
+ * name that fits is kept whole, so a name it gave, such as the export notice's, stays the same
+ * when `bundleExportFiles` names it again; only a name too long is shortened.
  */
 export function createZipEntryNamer(): (fileName: string) => string {
   // Names are taken whatever their case, so the archive extracts on case-insensitive systems.
@@ -16,7 +16,8 @@ export function createZipEntryNamer(): (fileName: string) => string {
   return (entryName) => {
     const ext = splitExtension(entryName)
     const stem = entryName.slice(0, entryName.length - ext.length)
-    let name = fileName(stem, { tail: ext, fallback: 'export' })
+    const whole = fileName(stem, { tail: ext, fallback: 'export', shorten: false })
+    let name = fileNameFits(whole) ? whole : fileName(stem, { tail: ext, fallback: 'export' })
     if (isUsed(name)) {
       const taken = fileNameStem(stem, { tail: ext, fallback: 'export' })
       let i = 2

@@ -25,6 +25,8 @@ export interface FileNameOptions {
   fallback?: string
   /** What takes the place of each character a file name cannot hold. */
   replacement?: string
+  /** Whether to shorten the name to fit in 255 bytes; off for a name never written to disk. */
+  shorten?: boolean
 }
 
 /**
@@ -34,7 +36,7 @@ export interface FileNameOptions {
  * shortened, whole graphemes at a time, so that it, `tail`, and a ` (2)` fit in 255 UTF-8 bytes.
  */
 export function fileNameStem(name: string, options: FileNameOptions = {}): string {
-  const { tail = '', fallback = 'Untitled', replacement = '_' } = options
+  const { tail = '', fallback = 'Untitled', replacement = '_', shorten = true } = options
   // filenamify shortens by UTF-16 length and keeps whatever follows the last dot whole, so it
   // only replaces characters here and the stem is shortened by bytes below.
   // filenamify names an empty text, or one of only dots, after `replacement`, so those are left
@@ -46,6 +48,7 @@ export function fileNameStem(name: string, options: FileNameOptions = {}): strin
       .replace(LEADING_DOTS, '')
       .replace(TRAILING_DOTS, '')
   }
+  if (!shorten) return clean(name) || fallback
   const budget = MAX_FILE_NAME_BYTES - byteLength(tail) - DUPLICATE_SUFFIX_BYTES
   // Cleaning again catches what shortening exposes, such as a device name; it adds at most
   // `replacement`, which the duplicate suffix's room covers.
@@ -56,6 +59,11 @@ export function fileNameStem(name: string, options: FileNameOptions = {}): strin
 /** `name` as a whole file name, `fileNameStem` followed by `tail`. */
 export function fileName(name: string, options: FileNameOptions = {}): string {
   return fileNameStem(name, options) + (options.tail ?? '')
+}
+
+/** Whether `name` is short enough for every desktop file system: 255 UTF-8 bytes. */
+export function fileNameFits(name: string): boolean {
+  return byteLength(name) <= MAX_FILE_NAME_BYTES
 }
 
 /**

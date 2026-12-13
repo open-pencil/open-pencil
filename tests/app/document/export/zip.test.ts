@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { unzipSync } from 'fflate'
 import { toUint8Array } from 'js-base64'
 
-import { bundleExportFiles } from '@/app/document/export/zip'
+import { bundleExportFiles, createZipEntryNamer } from '@/app/document/export/zip'
 
 const STORED = 0
 const DEFLATED = 8
@@ -102,4 +102,16 @@ test('keeps the scale of names already shortened, and joins names that differ on
     '\u1e9e.svg',
     'ss (2).svg'
   ])
+})
+
+test('keeps the names it gave when the bundle names them again, as the export notice shows them', () => {
+  const name = createZipEntryNamer()
+  const layer = `${'A'.repeat(237)}@1x.png`
+  const named = [name(layer), name(layer)]
+  const archive = unzipSync(
+    bundleExportFiles(named.map((fileName) => ({ fileName, bytes: Uint8Array.of(0) })))
+  )
+
+  expect(named[1]).toEndWith('@1x (2).png')
+  expect(Object.keys(archive)).toEqual(named)
 })
