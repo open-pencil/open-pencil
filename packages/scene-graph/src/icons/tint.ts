@@ -105,7 +105,7 @@ export function iconTintAlpha(paths: readonly SceneNode[]): number {
  */
 export function iconTintColor(paths: readonly SceneNode[]): Color | null {
   for (const path of paths) {
-    const [first] = tintedPaints(path)
+    const first = tintedPaints(path).at(0)
     if (first) return { ...first.paint.color, a: first.paint.color.a * iconTintAlpha(paths) }
   }
   return null
