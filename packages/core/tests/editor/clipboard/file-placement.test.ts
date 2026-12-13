@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { SLIDE_ANIMATION } from '#core-tests/helpers/lottie'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -70,8 +70,18 @@ describe('dropped file placement', () => {
 })
 
 describe('dropped Lottie animations', () => {
-  test('a Lottie file becomes a frame of layers that Motion plays, as one undo step', async () => {
+  const editors: Editor[] = []
+  afterEach(() => {
+    for (const editor of editors.splice(0)) editor.dispose()
+  })
+  const lottieEditor = () => {
     const editor = createEditor()
+    editors.push(editor)
+    return editor
+  }
+
+  test('a Lottie file becomes a frame of layers that Motion plays, as one undo step', async () => {
+    const editor = lottieEditor()
     await editor.placeFiles([new File([JSON.stringify(SLIDE_ANIMATION)], 'slide.json')], 200, 100)
     const [frame] = editor.graph.getChildren(editor.state.currentPageId)
     expect(frame).toMatchObject({ type: 'FRAME', name: 'slide', width: 100, height: 50 })
@@ -86,7 +96,7 @@ describe('dropped Lottie animations', () => {
   })
 
   test('a .lottie archive imports the animation it holds', async () => {
-    const editor = createEditor()
+    const editor = lottieEditor()
     const archive = dotLottieArchive(SLIDE_ANIMATION)
     await editor.placeFiles([new File([archive.slice()], 'slide.lottie')], 200, 100)
     const [frame] = editor.graph.getChildren(editor.state.currentPageId)
@@ -98,7 +108,7 @@ describe('dropped Lottie animations', () => {
   })
 
   test('JSON that is no animation places nothing', async () => {
-    const editor = createEditor()
+    const editor = lottieEditor()
     expect(await editor.placeFiles([new File(['{"name":"x"}'], 'data.json')], 0, 0)).toBe(false)
     expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(0)
   })

@@ -146,6 +146,20 @@ export const PARENTING: Record<string, Composition> = {
       })
     }
   ]),
+  'a parent listed above the layer that follows it': composition([
+    boxLayer(1, BLUE, { p: fixed([80, 60]) }, {}, [60, 40]),
+    boxLayer(2, RED, { p: fixed([10, 0]) }, { parent: 1 })
+  ]),
+  'a parent stretched unevenly around a turned child': composition([
+    boxLayer(2, RED, { p: fixed([10, 5]), r: fixed(90) }, { parent: 1 }, [30, 10]),
+    nullLayer(1, { p: fixed([80, 60]), s: fixed([200, 100]) })
+  ]),
+  'a follower listed apart from its parent, in a family all follow one layer': composition([
+    nullLayer(1, { p: fixed([0, 0]) }),
+    boxLayer(3, RED, { p: fixed([10, 0]) }, { parent: 4 }),
+    boxLayer(2, [0.2, 0.8, 0.3], { p: fixed([80, 60]) }, { parent: 1 }, [60, 30]),
+    boxLayer(4, BLUE, { p: fixed([70, 60]) }, { parent: 1 })
+  ]),
   'followers stacked apart from their parent': composition([
     boxLayer(3, RED, { p: fixed([10, 0]) }, { parent: 1 }),
     boxLayer(2, [0.2, 0.8, 0.3], { p: fixed([70, 60]) }, {}, [60, 30]),
@@ -189,6 +203,13 @@ export const TIMING: Record<string, Composition> = {
   ]),
   'a layer that fades between its in and out points': composition([
     boxLayer(1, BLUE, { p: fixed([80, 60]), o: moving([100], [20]) }, { ip: 12, op: 48 })
+  ]),
+  'a layer that fades out as the composition ends': composition([
+    boxLayer(1, BLUE, { p: fixed([80, 60]), o: moving([100], [0]) }, { ip: 12, op: 60 })
+  ]),
+  'a layer gone before the composition starts': composition([
+    boxLayer(2, RED, { p: fixed([40, 60]) }, { ip: -30, op: 0 }),
+    boxLayer(1, BLUE, { p: fixed([120, 60]) })
   ]),
   'a precomposition starting late': composition(
     [
@@ -349,6 +370,152 @@ export const SHAPES: Record<string, Composition> = {
           ]
         },
         { ty: 'tm', s: fixed(0), e: moving([10], [90]), o: fixed(0), m: 1 }
+      ]
+    }
+  ]),
+  'an ellipse that holds its place while it grows': composition([
+    {
+      ...boxLayer(1, RED, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            {
+              ty: 'el',
+              p: {
+                a: 1,
+                k: [
+                  { t: 0, s: [-30, 0], h: 1 },
+                  { t: 30, s: [30, 0] }
+                ]
+              },
+              s: moving([20, 20], [50, 30])
+            },
+            { ty: 'fl', c: fixed(RED), o: fixed(100), r: 1 },
+            { ty: 'tr', ...transform() }
+          ]
+        }
+      ]
+    }
+  ]),
+  'a gradient that fades out along its length': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            { ty: 'rc', p: fixed([0, 0]), s: fixed([120, 60]), r: fixed(0) },
+            {
+              ty: 'gf',
+              t: 1,
+              s: fixed([-60, 0]),
+              e: fixed([60, 0]),
+              o: fixed(100),
+              r: 1,
+              g: { p: 2, k: fixed([0, 0.9, 0.2, 0.2, 1, 0.2, 0.3, 0.9, 0, 1, 1, 0]) }
+            },
+            { ty: 'tr', ...transform() }
+          ]
+        }
+      ]
+    }
+  ]),
+  'two strokes on one path, one of them growing': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            { ty: 'el', p: fixed([0, 0]), s: fixed([70, 70]) },
+            { ty: 'st', c: fixed(RED), o: fixed(100), w: fixed(3), lc: 2, lj: 2 },
+            { ty: 'st', c: fixed(BLUE), o: fixed(100), w: moving([4], [16]), lc: 2, lj: 2 },
+            { ty: 'tr', ...transform() }
+          ]
+        }
+      ]
+    }
+  ]),
+  'a stroke scaled with its group': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            { ty: 'el', p: fixed([0, 0]), s: fixed([30, 30]) },
+            { ty: 'st', c: fixed(BLUE), o: fixed(100), w: fixed(3), lc: 1, lj: 1 },
+            { ty: 'tr', ...transform({ s: fixed([200, 200]) }) }
+          ]
+        }
+      ]
+    }
+  ]),
+  'a moving group inside a still one that moves and fades it': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([60, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            {
+              ty: 'gr',
+              it: [
+                { ty: 'rc', p: fixed([0, 0]), s: fixed([30, 16]), r: fixed(0) },
+                { ty: 'fl', c: fixed(RED), o: fixed(100), r: 1 },
+                { ty: 'tr', ...transform({ r: moving([0], [90]) }) }
+              ]
+            },
+            { ty: 'tr', ...transform({ p: fixed([40, 0]), o: fixed(50) }) }
+          ]
+        }
+      ]
+    }
+  ]),
+  'paths in a moving group painted by the group around it': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            {
+              ty: 'gr',
+              it: [
+                { ty: 'rc', p: fixed([0, 0]), s: fixed([30, 16]), r: fixed(0) },
+                { ty: 'tr', ...transform({ r: moving([0], [90]) }) }
+              ]
+            },
+            { ty: 'fl', c: fixed(BLUE), o: fixed(100), r: 1 },
+            { ty: 'tr', ...transform() }
+          ]
+        }
+      ]
+    }
+  ]),
+  'a star that turns about its centre': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            {
+              ty: 'sr',
+              sy: 1,
+              pt: fixed(5),
+              p: fixed([0, 0]),
+              r: moving([0], [144]),
+              or: fixed(40),
+              ir: fixed(18),
+              os: fixed(0),
+              is: fixed(0)
+            },
+            { ty: 'fl', c: fixed(BLUE), o: fixed(100), r: 1 },
+            { ty: 'tr', ...transform() }
+          ]
+        }
       ]
     }
   ])

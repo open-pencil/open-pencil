@@ -118,7 +118,8 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
       })),
       strokes: copyStrokes(text.strokes),
       textPathData: null,
-      textPathBox: null
+      textPathBox: null,
+      keyframeTracks: {}
     }
 
     const drag: DragResize = {
@@ -210,7 +211,8 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
       })),
       strokes: copyStrokes(text.strokes),
       textPathData: null,
-      textPathBox: null
+      textPathBox: null,
+      keyframeTracks: {}
     }
     const drag: DragResize = reactive({
       type: 'resize',

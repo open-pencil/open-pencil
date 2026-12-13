@@ -36,6 +36,10 @@ async function exportLottieAnimation(
 const LOTTIE_JSON = { mimeType: 'application/json', extension: 'json' } as const
 const DOTLOTTIE_FILE = { mimeType: DOTLOTTIE_MIME_TYPE, extension: 'lottie' } as const
 
+/** Whether an export may be the file the animation came from: not when it asks for a frame rate. */
+const reusesOriginal = (options: LottieExportOptions | undefined) =>
+  options?.frameRate === undefined
+
 /** Lottie and dotLottie: any layer, one at a time, as an animation is one layer's timeline. */
 const LOTTIE_EXPORT = {
   role: 'derived-export',
@@ -55,7 +59,9 @@ export const lottieFormat: IOFormatAdapter<'lottie'> = {
   async exportContent(source, options?: LottieExportOptions, context?: IOContext) {
     const { originalLottieJSON } = await import('./original')
     // An animation as it was imported exports as the file it came from.
-    const original = originalLottieJSON(source.graph, singleExportNode(source.target) ?? '')
+    const original = reusesOriginal(options)
+      ? originalLottieJSON(source.graph, singleExportNode(source.target) ?? '')
+      : null
     if (original !== null)
       return { format: 'lottie', ...LOTTIE_JSON, data: original, encoding: 'utf8' }
     const { animation, ...rest } = await exportLottieAnimation(source, options, context)
@@ -80,7 +86,9 @@ export async function dotLottieFile(
 ): Promise<{ data: Uint8Array; warnings?: ExportWarning[] }> {
   const { dotLottieArchive } = await import('./dotlottie')
   const { originalDotLottie } = await import('./original')
-  const original = originalDotLottie(source.graph, singleExportNode(source.target) ?? '')
+  const original = reusesOriginal(options)
+    ? originalDotLottie(source.graph, singleExportNode(source.target) ?? '')
+    : null
   if (original) return { data: original }
   const { animation, ...rest } = await exportLottieAnimation(source, options, context)
   return { data: dotLottieArchive(animation), ...rest }

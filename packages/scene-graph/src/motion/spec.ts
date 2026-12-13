@@ -3,7 +3,7 @@ import * as v from 'valibot'
 
 import { colorToHex8, parseColor } from '../color'
 import type { SceneGraph } from '../graph'
-import { parseSVGPath } from '../parse-path'
+import { parseSVGPathData } from '../parse-path'
 import type { Easing, SceneNode } from '../types'
 import { motionFromSpec, motionToSpec, type Motion } from '../variables/motion'
 import { vectorNetworkToSVGPaths } from '../vector-network'
@@ -51,11 +51,15 @@ function valueOfSpec(
   graph: SceneGraph,
   key: string
 ): KeyframeValue {
+  // A shape is path data and nothing else, read as a <Vector>'s is.
+  if (target.kind === 'shape') {
+    if (typeof value !== 'string') throw new Error(`"${key}" takes SVG path data`)
+    const parsed = parseSVGPathData(value, 'NONZERO', { includeOpenRegions: true })
+    if (!parsed.ok) throw new Error(`"${key}" has invalid path data: ${parsed.error}`)
+    return { type: 'PATH', value: parsed.network }
+  }
   if (typeof value === 'number') return { type: 'FLOAT', value }
   if (typeof value === 'boolean') return { type: 'BOOLEAN', value }
-  if (typeof value === 'string' && target.kind === 'shape')
-    return { type: 'PATH', value: parseSVGPath(value, 'NONZERO', { includeOpenRegions: true }) }
-  if (target.kind === 'shape') throw new Error(`"${key}" takes SVG path data`)
   if (typeof value === 'string') {
     if (target.kind === 'node' || target.kind === 'motion' || target.field !== 'color')
       throw new Error(`"${key}" takes numbers, not "${value}"`)

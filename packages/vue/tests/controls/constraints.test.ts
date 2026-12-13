@@ -43,7 +43,8 @@ function original(node: {
     derivedTextGlyphs: null,
     strokes: [],
     textPathData: null,
-    textPathBox: null
+    textPathBox: null,
+    keyframeTracks: {}
   }
 }
 
@@ -72,7 +73,8 @@ describe('constraint resize geometry', () => {
     derivedTextGlyphs: null,
     strokes: [],
     textPathData: null,
-    textPathBox: null
+    textPathBox: null,
+    keyframeTracks: {}
   }
   const expectedX: Record<ConstraintType, [number, number]> = {
     MIN: [20, 40],

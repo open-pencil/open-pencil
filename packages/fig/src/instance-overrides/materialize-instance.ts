@@ -9,8 +9,10 @@ import {
   setInstanceOverride,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToProps } from '../node-change'
 import { modeledEffectIndexes } from '../node-change/paint'
@@ -122,6 +124,28 @@ function scaleInheritedOutlines(
       scale.stroke.x,
       scale.stroke.y
     )
+  }
+  // A path that changes shape plays at the instance's size, as its outline is drawn.
+  const shape = converted.keyframeTracks?.[SHAPE_ADDRESS]
+  if (shape && converted.keyframeTracks) {
+    const scaled = [scale.fill.x, 0, 0, 0, scale.fill.y, 0, 0, 0, 1] as const
+    converted.keyframeTracks = {
+      ...converted.keyframeTracks,
+      [SHAPE_ADDRESS]: {
+        ...shape,
+        keyframes: shape.keyframes.map((keyframe) =>
+          keyframe.value.type === 'PATH'
+            ? {
+                ...keyframe,
+                value: {
+                  type: 'PATH',
+                  value: transformVectorNetwork([...scaled], keyframe.value.value)
+                }
+              }
+            : keyframe
+        )
+      }
+    }
   }
 }
 

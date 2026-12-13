@@ -210,9 +210,12 @@ function ellipseBezier(centre: number[], size: number[]): Bezier {
   }
 }
 
+/** The most points a star or polygon is drawn with, past what any drawing tells apart. */
+const MAX_POLYSTAR_POINTS = 1000
+
 /** A Lottie star (`sy` 1) or polygon (`sy` 2), its points straight, from its top. */
 function polystarBezier(item: Record<string, unknown>, read: Reading): Bezier {
-  const points = Math.max(3, Math.round(read.number(item.pt, 5)))
+  const points = Math.min(MAX_POLYSTAR_POINTS, Math.max(3, Math.round(read.number(item.pt, 5))))
   const centre = read.pair(item.p, [0, 0])
   const outer = read.number(item.or, 0)
   const inner = read.number(item.ir, 0)
@@ -261,6 +264,12 @@ const SHAPE_PROPERTIES: Record<string, readonly string[]> = {
   sr: ['p', 'r', 'pt', 'ir', 'or', 'is', 'os']
 }
 
+/**
+ * Properties whose change moves a path's points along curves, not straight: a star's turn. Motion
+ * moves each point straight between keyframes, so their paths are sampled.
+ */
+const CURVING_PROPERTIES: Record<string, readonly string[]> = { sr: ['r'] }
+
 /** Whether every keyframe eases each axis alike, so one easing serves them all. */
 function easesAxesAlike(keys: readonly Key[]): boolean {
   const alike = (value: number | number[] | undefined) =>
@@ -276,11 +285,16 @@ function shapeChange(
   place: (bezier: Bezier) => Contour,
   rest: Contour
 ): ShapeChange | undefined {
-  const moving = (SHAPE_PROPERTIES[String(item.ty)] ?? []).flatMap((key) => {
+  const kind = String(item.ty)
+  const changed = (SHAPE_PROPERTIES[kind] ?? []).filter(
+    (key) => readProperty(item[key])?.animated === true
+  )
+  const moving = changed.flatMap((key) => {
     const property = readProperty(item[key])
     return property?.animated ? [property.keys] : []
   })
   if (moving.length === 0) return undefined
+  const straight = !changed.some((key) => CURVING_PROPERTIES[kind]?.includes(key))
   const [only] = moving
   const frames = moving.flat().map((key) => key.frame)
   return {
@@ -288,7 +302,7 @@ function shapeChange(
       const bezier = itemBezier(item, readingAt(frame))
       return bezier && bezier.v.length > 0 ? place(bezier) : rest
     },
-    keys: moving.length === 1 && easesAxesAlike(only) ? only : null,
+    keys: straight && moving.length === 1 && easesAxesAlike(only) ? only : null,
     span: { start: minOf(frames), end: maxOf(frames) }
   }
 }

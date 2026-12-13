@@ -1,3 +1,5 @@
+import { noop } from 'es-toolkit/function'
+
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import type { LottieLeftOut } from '@open-pencil/scene-graph/lottie'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -99,7 +101,18 @@ type Step =
       trim: Record<string, KeyframeTrack> | null
       opacity: number
     }
-  | { kind: 'group'; transform: Record<string, unknown>; items: unknown[]; name: string }
+  | {
+      kind: 'group'
+      transform: Record<string, unknown>
+      items: unknown[]
+      name: string
+      /** The transform of the still groups around it, in its container's space. */
+      around: Mat3
+      /** The opacity of the still groups around it. */
+      opacity: number
+      /** Paint items listed after it, which paint its paths too, top first. */
+      inherited: Record<string, unknown>[]
+    }
 
 /**
  * What a Lottie group draws, top first, and the contours it holds, for the paints of the groups
@@ -111,6 +124,7 @@ class GroupPlan {
   readonly steps: Step[] = []
   readonly contours: Contour[] = []
   private run: Paint[] = []
+  private runItems: Record<string, unknown>[] = []
   private trim: Record<string, KeyframeTrack> | null = null
 
   constructor(
@@ -130,7 +144,11 @@ class GroupPlan {
         trim: this.trim,
         opacity: this.opacity
       })
+    // A paint paints every path above it, a moving group's too.
+    for (const step of this.steps)
+      if (step.kind === 'group') appendAll(step.inherited, this.runItems)
     this.run = []
+    this.runItems = []
   }
 
   /** A nested group: folded into its paths, or a moving step of its own. */
@@ -142,9 +160,22 @@ class GroupPlan {
     // Paints listed above a group paint only the paths above them.
     this.finish()
     if (transform && changes(transform)) {
-      this.steps.push({ kind: 'group', transform, items, name: nameOf(item.nm, 'Group') })
+      this.steps.push({
+        kind: 'group',
+        transform,
+        items,
+        name: nameOf(item.nm, 'Group'),
+        around: Matrix.multiply(
+          Matrix.invert(spaceMatrix(this.container)) ?? Matrix.identity(),
+          this.matrix
+        ),
+        opacity: this.opacity,
+        inherited: []
+      })
       return
     }
+    if (transform && restOf(transform.sk, asNumber, 0) !== 0)
+      this.ctx.warn(this.container.layerName, 'skew', 'Skew is left out.')
     const groupOpacity = transform ? restOf(transform.o, asNumber, 100) / 100 : 1
     const inner = transform ? Matrix.multiply(this.matrix, groupMatrix(transform)) : this.matrix
     const nested = planGroup(this.ctx, this.container, items, inner, this.opacity * groupOpacity)
@@ -179,8 +210,16 @@ class GroupPlan {
     const paint = itemPaint(ctx, container, item, this.matrix)
     if (paint) {
       // A stroke under a fill paints below it, which one layer cannot: it starts a layer of its own.
-      if (paint.kind === 'stroke' && this.run.some((other) => other.kind === 'fill')) this.finish()
+      // So does a stroke beside another when either's width changes, as Motion moves one width.
+      const strokes = this.run.filter((other) => other.kind === 'stroke')
+      if (
+        paint.kind === 'stroke' &&
+        (this.run.some((other) => other.kind === 'fill') ||
+          (strokes.length > 0 && (paint.widthMoves || strokes.some((other) => other.widthMoves))))
+      )
+        this.finish()
       this.run.push(paint)
+      this.runItems.push(item)
       return
     }
     const unsupported = typeof item.ty === 'string' ? UNSUPPORTED[item.ty] : undefined
@@ -220,6 +259,37 @@ function spaceMatrix(container: Container): Mat3 {
   return [scale.x, 0, origin.x, 0, scale.y, origin.y, 0, 0, 1]
 }
 
+/** How far a matrix may be from doing nothing and still count as nothing. */
+const STILL = 1e-9
+
+/**
+ * A frame placed, turned, scaled, and faded as the still groups around a moving one are, which
+ * the moving group's own frame goes into; the container itself when they change nothing.
+ */
+function stillFrame(ctx: ImportContext, container: Container, around: Mat3, opacity: number) {
+  const [a, b, tx, c, d, ty] = around
+  const plain =
+    Math.abs(a - 1) < STILL &&
+    Math.abs(d - 1) < STILL &&
+    Math.abs(b) < STILL &&
+    Math.abs(c) < STILL &&
+    Math.abs(tx) < STILL &&
+    Math.abs(ty) < STILL
+  if (plain && opacity === 1) return { container, centre: noop }
+  const sx = Math.hypot(a, c)
+  const sy = sx > 0 ? (a * d - b * c) / sx : 0
+  const held = (k: unknown) => ({ a: 0, k })
+  const transform = {
+    a: held([0, 0]),
+    p: held([tx, ty]),
+    s: held([sx * 100, sy * 100]),
+    r: held((Math.atan2(c, a) * 180) / Math.PI),
+    o: held(opacity * 100)
+  }
+  const { host, inner, centre } = transformedFrame(ctx, container, transform, 'Group')
+  return { container: { ...container, nodeId: host, space: inner }, centre }
+}
+
 /**
  * Writes a Lottie layer's or group's shape items into `container` as vector layers, each
  * stacked as Lottie stacks it: the first item on top, so layers are made bottom first.
@@ -235,8 +305,19 @@ export function writeShapes(
       paintedVector(ctx, container, step.contours, step.paints, step.trim, step.opacity)
       continue
     }
-    const { host, inner, centre } = transformedFrame(ctx, container, step.transform, step.name)
-    writeShapes(ctx, { ...container, nodeId: host, space: inner }, step.items)
+    const outside = stillFrame(ctx, container, step.around, step.opacity)
+    const { host, inner, centre } = transformedFrame(
+      ctx,
+      outside.container,
+      step.transform,
+      step.name
+    )
+    // The paints after the group paint its paths below what it paints itself.
+    writeShapes(ctx, { ...outside.container, nodeId: host, space: inner }, [
+      ...step.items,
+      ...step.inherited
+    ])
     centre()
+    outside.centre()
   }
 }

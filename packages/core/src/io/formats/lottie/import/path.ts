@@ -1,3 +1,4 @@
+import { cubicPoint } from '@open-pencil/scene-graph/geometry'
 import { segmentProgress } from '@open-pencil/scene-graph/motion'
 
 import { asNumbers, type Key, type Property } from './read'
@@ -6,22 +7,23 @@ import { stretchEasing } from './tracks'
 /** How many points a curved stretch is sampled at a second of its timeline, its ends included. */
 const PATH_SAMPLES_PER_SECOND = 30
 
+/**
+ * The most points one curved stretch is sampled at, however long it lasts: a file can time a
+ * stretch far past the composition's end, where nothing of it shows.
+ */
+const MAX_STRETCH_SAMPLES = 1200
+
 /** How finely a curve is measured to find a point a given share of the way along it. */
 const ARC_STEPS = 64
 
 type Point = [number, number]
 
+const vector = ([x, y]: Point) => ({ x, y })
+
 function cubicAt(points: Point[], t: number): Point {
-  const [p0, p1, p2, p3] = points
-  const u = 1 - t
-  const a = u * u * u
-  const b = 3 * u * u * t
-  const c = 3 * u * t * t
-  const d = t * t * t
-  return [
-    a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
-    a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]
-  ]
+  const [p0, p1, p2, p3] = points.map(vector)
+  const { x, y } = cubicPoint(p0, p1, p2, p3, t)
+  return [x, y]
 }
 
 /** The point `share` of the curve's length along it, as Lottie moves a layer along a path. */
@@ -71,7 +73,10 @@ export function straightenedPath(property: Property, frameRate: number): Propert
     }
     const easing = stretchEasing(key, 0)
     const frames = next.frame - key.frame
-    const steps = Math.max(4, Math.ceil((frames / frameRate) * PATH_SAMPLES_PER_SECOND))
+    const steps = Math.min(
+      MAX_STRETCH_SAMPLES,
+      Math.max(4, Math.ceil((frames / frameRate) * PATH_SAMPLES_PER_SECOND))
+    )
     for (let step = 0; step < steps; step++) {
       const share = segmentProgress(easing, step, steps)
       keys.push({

@@ -34,6 +34,12 @@ export function contoursNetwork(contours: Contour[], drawing: PathDrawing): Vect
   return transformVectorNetwork([1, 0, -x, 0, 1, -y, 0, 0, 1], network)
 }
 
+/**
+ * The most paths a shape track is sampled at, however long its keyframes run: each keeps a whole
+ * path, and a file can time a change far past the composition's end.
+ */
+const MAX_SHAPE_SAMPLES = 600
+
 /** The frames a shape track has keyframes at, and how the stretch arriving at each eases. */
 function shapeFrames(
   changing: Contour[],
@@ -49,7 +55,10 @@ function shapeFrames(
   // Properties that change at their own times make one path, sampled and joined straight.
   const start = minOf(changing.map((contour) => contour.changes?.span.start ?? 0))
   const end = maxOf(changing.map((contour) => contour.changes?.span.end ?? 0))
-  const steps = Math.max(1, Math.ceil(((end - start) / frameRate) * SHAPE_SAMPLES_PER_SECOND))
+  const steps = Math.min(
+    MAX_SHAPE_SAMPLES,
+    Math.max(1, Math.ceil(((end - start) / frameRate) * SHAPE_SAMPLES_PER_SECOND))
+  )
   return Array.from({ length: steps + 1 }, (_, step) => ({
     frame: start + ((end - start) * step) / steps
   }))
@@ -78,7 +87,7 @@ export function shapeTrack(
       ctx.warn(
         container.layerName,
         'shape-morph',
-        'A path whose number of points changes keeps its first shape.'
+        'A path that gains or loses points, or opens or closes, keeps the layer at its first shape.'
       )
       return null
     }

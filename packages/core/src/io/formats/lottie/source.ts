@@ -1,4 +1,4 @@
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, unzipSync, type UnzipFileInfo } from 'fflate'
 import * as v from 'valibot'
 
 import { imageDataURL } from '@open-pencil/scene-graph/images'
@@ -49,6 +49,22 @@ function parsed<T extends v.GenericSchema>(schema: T, text: string): v.InferOutp
   return result.success ? result.output : null
 }
 
+/** The most a file in a `.lottie` archive is unpacked to, past any animation or picture's size. */
+const MAX_ENTRY_BYTES = 256 * 1024 * 1024
+
+/** The folders of a `.lottie` archive the import reads: animations and pictures, either version. */
+const READ_FOLDERS = ['a/', 'animations/', 'i/', 'images/']
+
+/**
+ * Whether reading an archive unpacks this file: its manifest, an animation, or a picture, each
+ * within the size any of them needs, stored or deflated as the format allows. The rest, such as
+ * themes and state machines, stays packed.
+ */
+const readsEntry = (file: UnzipFileInfo) =>
+  (file.name === 'manifest.json' || READ_FOLDERS.some((folder) => file.name.startsWith(folder))) &&
+  file.originalSize <= MAX_ENTRY_BYTES &&
+  (file.compression === 0 || file.compression === 8)
+
 /**
  * The animation a `.lottie` archive plays first, with each picture it keeps as a file in the
  * archive put back in as a data URL: version 2 keeps them in `i/`, version 1 in `images/`.
@@ -56,7 +72,7 @@ function parsed<T extends v.GenericSchema>(schema: T, text: string): v.InferOutp
 function archiveAnimation(bytes: Uint8Array): Animation | null {
   let files: Record<string, Uint8Array>
   try {
-    files = unzipSync(bytes)
+    files = unzipSync(bytes, { filter: readsEntry })
   } catch {
     return null
   }

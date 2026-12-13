@@ -1,0 +1,1 @@
+- A layer that a playing timeline turns, scales, or moves inside a faded frame is no longer cut off at that frame's edge.

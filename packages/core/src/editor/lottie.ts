@@ -1,9 +1,30 @@
+import { pick } from 'es-toolkit/object'
+
 import { readLottie, withLottie } from '@open-pencil/scene-graph/lottie'
 
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { importLottie } from '#core/io/formats/lottie/import'
 import { readLottieSource } from '#core/io/formats/lottie/source'
+
+/** What a reset puts back on the frame itself: all it draws and plays, not where it is placed. */
+const RESET_FIELDS = [
+  'width',
+  'height',
+  'opacity',
+  'visible',
+  'clipsContent',
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'strokeCap',
+  'strokeJoin',
+  'dashPattern',
+  'effects',
+  'cornerRadius',
+  'timeline',
+  'keyframeTracks'
+] as const
 
 /**
  * Lottie commands, each one undo step: put a frame's layers back as its animation's file has
@@ -31,15 +52,15 @@ export function createLottieActions(ctx: EditorContext) {
         y: frame.y,
         source
       })
-      // The layers move into the frame as they are, as both frames start at their own origin.
-      for (const child of graph.getChildren(nodeId)) graph.reparentNode(child.id, frameId)
+      // The layers move into the frame as they are, in order, whatever turns the frame: both
+      // frames start at their own origin.
+      for (const [index, child] of graph.getChildren(nodeId).entries())
+        graph.insertChildAt(child.id, frameId, index)
       const fresh = graph.getNode(nodeId)
       if (fresh)
         graph.updateNode(frameId, {
-          width: fresh.width,
-          height: fresh.height,
-          timeline: fresh.timeline,
-          keyframeTracks: fresh.keyframeTracks,
+          // How the file draws the frame comes back; where it is placed stays.
+          ...pick(fresh, RESET_FIELDS),
           pluginData: withLottie(frame, readLottie(fresh))
         })
       graph.deleteNode(nodeId)
