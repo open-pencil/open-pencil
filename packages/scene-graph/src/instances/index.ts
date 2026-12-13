@@ -515,14 +515,17 @@ export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNo
  * layer takes over from a literal value its instance kept.
  */
 export function forgetInstanceOverride(graph: SceneGraph, nodeId: string, field: string): void {
-  let owner = graph.nodes.get(nodeId)
-  for (; owner; owner = owner.parentId ? graph.nodes.get(owner.parentId) : undefined) {
-    if (owner.type !== 'INSTANCE') continue
-    if (!hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)) continue
-    const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
-    deleteInstanceOverride(overrides, owner.id, nodeId, field)
-    graph.updateNode(owner.id, { instanceOverrides: overrides })
-  }
+  graph.closest(nodeId, (owner) => {
+    if (
+      owner.type === 'INSTANCE' &&
+      hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
+    ) {
+      const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
+      deleteInstanceOverride(overrides, owner.id, nodeId, field)
+      graph.updateNode(owner.id, { instanceOverrides: overrides })
+    }
+    return false
+  })
 }
 
 export function recordInstanceOverride(

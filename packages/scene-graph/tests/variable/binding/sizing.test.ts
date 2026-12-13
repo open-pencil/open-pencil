@@ -170,4 +170,22 @@ describe('binding a size to a variable fixes that side, as Figma does', () => {
       hasInstanceOverride(instance.instanceOverrides, instance.id, slot.id, 'layoutGrow')
     ).toBe(true)
   })
+
+  test('a fixed layer inside an instance claims its fixed sizing when bound', () => {
+    const { graph, size, page } = sizeVariable()
+    const component = graph.createNode('COMPONENT', page, { name: 'Card' })
+    graph.createNode('FRAME', component.id, {
+      name: 'Body',
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'FIXED'
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
+    const body = graph.getChildren(instance.id)[0]
+
+    bindAsAuthored(graph, body.id, 'width', size.id)
+
+    const overrides = expectDefined(graph.getNode(instance.id), 'instance').instanceOverrides
+    expect(hasInstanceOverride(overrides, instance.id, body.id, 'primaryAxisSizing')).toBe(true)
+  })
 })

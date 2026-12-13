@@ -6,7 +6,7 @@ import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
 import { findInstanceAncestor, forgetInstanceOverride, recordInstanceOverride } from '../instances'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
-import { layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
+import { layoutSizingFields, layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
 import { siblingOrderKeys } from '../order-keys'
 import {
   independentStrokeWeightChanges,
@@ -451,11 +451,11 @@ export function adjustLayerForNewBinding(graph: SceneGraph, nodeId: string, fiel
   // The binding sets the size from now on, not a size the layer's instance kept.
   if (isSizeField(field)) forgetInstanceOverride(graph, node.id, field)
   const changes = layerChangesForBinding(graph, node, field)
-  if (isEmptyObject(changes)) {
-    return
-  }
-  graph.updateNode(node.id, changes)
-  recordInstanceOverride(graph, node.id, Object.keys(changes))
+  if (!isEmptyObject(changes)) graph.updateNode(node.id, changes)
+  // A bound size claims its fixed sizing even when it was fixed already, so an instance keeps it
+  // if its component starts to hug or fill.
+  const sizing = isSizeField(field) ? layoutSizingFields(graph, node, SIZE_AXIS[field]) : []
+  recordInstanceOverride(graph, node.id, uniq([...Object.keys(changes), ...sizing]))
 }
 
 function layerChangesForBinding(
