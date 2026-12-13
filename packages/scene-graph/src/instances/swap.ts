@@ -2,12 +2,11 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { reapplyComponentPropertyAssignments } from '../components/properties'
 import type { SceneGraph } from '../graph'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, refreshBoundPaintsIn } from '../variables/paints'
-import { applyEnclosingAssignments, followAssignments } from './assignments'
+import { applyChangedSwaps, applyEnclosingAssignments, followAssignments } from './assignments'
 import { keepOverrides, restoreOverrides, type OverrideScope } from './kept-overrides'
 import { ownsSelfFillField } from './main-component'
 import { hasInstanceOverride, overriddenBindingField, setInstanceOverride } from './overrides'
@@ -384,12 +383,10 @@ function followCopy(swap: Swap, match: MatchedCopy): void {
   if (swapped || ownsSlotContent(swap.graph, copy, slotPropertyId(layer))) {
     return
   }
-  const reassigned =
-    copy.type === 'INSTANCE' && followAssignments(swap.graph, copy, layer, protection, 'swap')
+  const before = copy.componentPropertyAssignments
+  if (copy.type === 'INSTANCE') followAssignments(swap.graph, copy, layer, protection, 'swap')
   followInside(swap, layer, copy)
-  if (reassigned) {
-    reapplyComponentPropertyAssignments(swap.graph, copy.id)
-  }
+  applyChangedSwaps(swap.graph, copy, before)
 }
 
 function enclosingInstances(graph: SceneGraph, instance: SceneNode): SceneNode[] {

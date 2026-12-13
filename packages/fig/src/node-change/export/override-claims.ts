@@ -45,12 +45,19 @@ function unscaledRootSize(instance: SceneNode, target: SceneNode): Vector {
 }
 
 function exportedSwapOverride(
-  context: SceneNodeToKiwiContext,
-  target: SceneNode,
-  path: GUID[] | undefined,
+  { context, owner, target }: ClaimInput,
+  path: GUID[],
   counter: { value: number }
 ): KiwiSymbolOverridePayload | undefined {
-  if (!path || target.type !== 'INSTANCE' || !target.componentId) return undefined
+  if (target.type !== 'INSTANCE' || !target.componentId) return undefined
+  // A structural swap would take precedence over a nested instance's own assignment.
+  const ref = target.componentPropertyReferences.find((item) => item.field === 'INSTANCE_SWAP')
+  if (
+    ref &&
+    owner.componentPropertyAssignments[ref.propertyId] === target.componentId &&
+    context.componentPropertyDefinitionsById.get(ref.propertyId)?.type === 'INSTANCE_SWAP'
+  )
+    return undefined
   const component = getOrCreateNodeGuid(context, target.componentId, counter)
   return component ? { guidPath: { guids: path }, overriddenSymbolID: component } : undefined
 }
@@ -278,8 +285,7 @@ function overrideClaim(
     return record
   }
   const input: ClaimInput = { ...claimed, target, nodeFields }
-  if (field === 'componentId')
-    return exportedSwapOverride(input.context, input.target, path, counter)
+  if (field === 'componentId') return exportedSwapOverride(input, path, counter)
   const assignedPropertyId = overriddenAssignmentId(field)
   if (assignedPropertyId !== undefined) {
     return assignmentOverride(input.context, input.target, assignedPropertyId, path, counter)

@@ -9,6 +9,7 @@ import type {
   ComponentPropertyReferenceField,
   SceneNode
 } from '../types'
+import { applyInstanceSwapProperty } from './swap'
 
 export interface ComponentPropertyTarget {
   node: SceneNode
@@ -127,28 +128,6 @@ function applyBooleanProperty(
         value === 'true'
       )
     }
-  }
-}
-
-function applyInstanceSwapProperty(
-  graph: SceneGraph,
-  owner: SceneNode,
-  targets: ComponentPropertyTarget[],
-  target: SceneNode
-): void {
-  for (const item of targets) {
-    if (item.field !== 'INSTANCE_SWAP' || item.node.type !== 'INSTANCE') continue
-    graph.swapInstanceComponent(item.node.id, target.id)
-    setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'name', target.name)
-    setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'componentId', target.id)
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      item.node.id,
-      'sourceComponentId',
-      item.source.id
-    )
-    graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
 }
 

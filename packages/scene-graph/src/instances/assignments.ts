@@ -1,24 +1,29 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
 import { isEqual } from 'es-toolkit/predicate'
 
-import { componentPropertyDefinitions } from '../components/properties'
+import {
+  componentPropertyDefinitions,
+  findComponentPropertyTargets,
+  resolveComponentPropertyValue
+} from '../components/properties'
+import { applyInstanceSwapProperty } from '../components/swap'
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReferenceField, SceneNode } from '../types'
 import { instanceMainComponent } from './main-component'
 import { assignmentOverrideField } from './overrides'
 
-/** A variant replaces the whole set of assignments. Ordinary sync follows only text and
- * visibility on the same component. Both keep explicit assignments, even equal ones. */
+/** A variant replaces all assignments; sync follows properties of the same component.
+ * Both keep explicit assignments, even equal ones. */
 export function followAssignments(
   graph: SceneGraph,
   copy: SceneNode,
   layer: SceneNode,
   protectedField: (field: string) => boolean,
   operation: 'sync' | 'swap'
-): boolean {
+): void {
   const current = copy.componentPropertyAssignments
   const source = layer.componentPropertyAssignments
-  if (isEqual(current, source)) return false
+  if (isEqual(current, source)) return
   const assigned = (id: string) => protectedField(assignmentOverrideField(id))
   let next: Record<string, string>
   if (operation === 'swap') {
@@ -27,17 +32,33 @@ export function followAssignments(
       if (assigned(id)) next[id] = value
     }
   } else {
-    if (instanceMainComponent(graph, copy) !== instanceMainComponent(graph, layer)) return false
+    if (instanceMainComponent(graph, copy) !== instanceMainComponent(graph, layer)) return
     next = { ...current }
     for (const { id, type } of componentPropertyDefinitions(graph, layer)) {
-      if ((type !== 'TEXT' && type !== 'BOOLEAN') || assigned(id)) continue
+      if ((type !== 'TEXT' && type !== 'BOOLEAN' && type !== 'INSTANCE_SWAP') || assigned(id))
+        continue
       if (Object.hasOwn(source, id)) next[id] = source[id]
       else Reflect.deleteProperty(next, id)
     }
   }
-  if (isEqual(current, next)) return false
-  graph.updateNode(copy.id, { componentPropertyAssignments: next })
-  return true
+  if (!isEqual(current, next)) graph.updateNode(copy.id, { componentPropertyAssignments: next })
+}
+
+/** Text and visibility follow in syncCopy. Swaps replace a subtree, so apply only changed
+ * targets, once the copy is linked to the right layers. */
+export function applyChangedSwaps(
+  graph: SceneGraph,
+  copy: SceneNode,
+  before: Record<string, string>
+): void {
+  const after = copy.componentPropertyAssignments
+  if (before === after) return
+  for (const { id, type, defaultValue } of componentPropertyDefinitions(graph, copy)) {
+    if (type !== 'INSTANCE_SWAP' || before[id] === after[id]) continue
+    const target = resolveComponentPropertyValue(graph, after[id] ?? defaultValue)
+    if (target)
+      applyInstanceSwapProperty(graph, copy, findComponentPropertyTargets(graph, copy, id), target)
+  }
 }
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
