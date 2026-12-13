@@ -3934,6 +3934,7 @@ name = "open_pencil"
 version = "0.18.0"
 dependencies = [
  "arboard",
+ "dunce",
  "fix-path-env",
  "fontique",
  "getrandom 0.4.3",
