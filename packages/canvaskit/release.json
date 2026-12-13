@@ -1,10 +1,10 @@
 {
   "repository": "open-pencil/skia",
-  "tag": "canvaskit-5d57f8b9201e95c6f3e9abdf1a7c7460d8376b51",
+  "tag": "canvaskit-cb04f72e34b671ee3afa072c420818055e48f94c",
   "files": {
-    "canvaskit.js": "6e346c49184ca9ecf4d2729c4308828411985b8016918d9f6f3da723cfc9b8c2",
-    "canvaskit.wasm": "6149fc377c81a54224271d9126383878eee55caf6fae450c632be8fff288c9ed",
-    "index.d.ts": "6d83024c5ec10a8167226f2575af39cfb7312a1bc8aabedd5f0e8e7799b25b24",
+    "canvaskit.js": "7f9deaf9b724f7cd466a7a36dcf028aa770f80c678fed52add4701c784b60a9d",
+    "canvaskit.wasm": "9d04ec18791640dee7ddb02836bebdf4c16a4cd2ce30117d4908905e27f45f7d",
+    "index.d.ts": "e6c26f727b3f21ba1acaa887cee756e5c469e122495d95ef9a6d5ea3e5ee17cb",
     "THIRD-PARTY-NOTICES.md": "885ec03e9feafe74d061056775fee670a8859389317fa60ee91d6bb678822128"
   }
 }
