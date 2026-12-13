@@ -1,34 +1,50 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
+import { isEqual } from 'es-toolkit/predicate'
+
+import { componentPropertyDefinitions } from '../components/properties'
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReferenceField, SceneNode } from '../types'
+import { instanceMainComponent } from './main-component'
 import { assignmentOverrideField } from './overrides'
+
+/** A variant replaces the whole set of assignments. Ordinary sync follows only text and
+ * visibility on the same component. Both keep explicit assignments, even equal ones. */
+export function followAssignments(
+  graph: SceneGraph,
+  copy: SceneNode,
+  layer: SceneNode,
+  protectedField: (field: string) => boolean,
+  operation: 'sync' | 'swap'
+): boolean {
+  const current = copy.componentPropertyAssignments
+  const source = layer.componentPropertyAssignments
+  if (isEqual(current, source)) return false
+  const assigned = (id: string) => protectedField(assignmentOverrideField(id))
+  let next: Record<string, string>
+  if (operation === 'swap') {
+    next = { ...source }
+    for (const [id, value] of Object.entries(current)) {
+      if (assigned(id)) next[id] = value
+    }
+  } else {
+    if (instanceMainComponent(graph, copy) !== instanceMainComponent(graph, layer)) return false
+    next = { ...current }
+    for (const { id, type } of componentPropertyDefinitions(graph, layer)) {
+      if ((type !== 'TEXT' && type !== 'BOOLEAN') || assigned(id)) continue
+      if (Object.hasOwn(source, id)) next[id] = source[id]
+      else Reflect.deleteProperty(next, id)
+    }
+  }
+  if (isEqual(current, next)) return false
+  graph.updateNode(copy.id, { componentPropertyAssignments: next })
+  return true
+}
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
 const PROPERTY_REFERENCE_FIELDS: Partial<Record<ComponentPropertyReferenceField, string>> = {
   VISIBLE: 'visible',
   TEXT: 'text',
   INSTANCE_SWAP: 'componentId'
-}
-
-/** Instance links are expected to be shallow; the cap only stops a cycle from hanging sync. */
-const INSTANCE_CHAIN_LIMIT = 16
-
-/**
- * Whether this instance's component, or the set it is a variant of, is where `propertyId` is
- * defined. Only a set counts: a component nested in an ordinary component defines its own
- * properties, not the outer one's.
- */
-function definesProperty(graph: SceneGraph, instance: SceneNode, propertyId: string): boolean {
-  // An instance of an instance links through to the component, so follow the chain to it.
-  let component = instance.componentId ? graph.nodes.get(instance.componentId) : undefined
-  for (let hops = 0; component?.type === 'INSTANCE' && hops < INSTANCE_CHAIN_LIMIT; hops++) {
-    component = component.componentId ? graph.nodes.get(component.componentId) : undefined
-  }
-  const parent = component?.parentId ? graph.nodes.get(component.parentId) : undefined
-  const set = parent?.type === 'COMPONENT_SET' ? parent : undefined
-  return [component, set]
-    .flatMap((node) => node?.componentPropertyDefinitions ?? [])
-    .some((definition) => definition.id === propertyId)
 }
 
 interface Assignment {
@@ -48,24 +64,17 @@ function findEnclosingAssignment(
   node: SceneNode,
   propertyId: string
 ): Assignment | undefined {
-  let current = node.parentId ? graph.nodes.get(node.parentId) : undefined
-  while (current) {
-    if (current.type === 'INSTANCE') {
-      if (Object.hasOwn(current.componentPropertyAssignments, propertyId))
-        return { instance: current, value: current.componentPropertyAssignments[propertyId] }
-      if (definesProperty(graph, current, propertyId)) return undefined
-    }
-    current = current.parentId ? graph.nodes.get(current.parentId) : undefined
-  }
-  return undefined
-}
-
-function enclosingAssignment(
-  graph: SceneGraph,
-  node: SceneNode,
-  propertyId: string
-): string | undefined {
-  return findEnclosingAssignment(graph, node, propertyId)?.value
+  if (!node.parentId) return undefined
+  const instance = graph.closest(
+    node.parentId,
+    (ancestor) =>
+      ancestor.type === 'INSTANCE' &&
+      (Object.hasOwn(ancestor.componentPropertyAssignments, propertyId) ||
+        componentPropertyDefinitions(graph, ancestor).some(({ id }) => id === propertyId))
+  )
+  if (!instance || !Object.hasOwn(instance.componentPropertyAssignments, propertyId))
+    return undefined
+  return { instance, value: instance.componentPropertyAssignments[propertyId] }
 }
 
 /** The instances around `node`, nearest first. */
@@ -109,10 +118,6 @@ function textEditOutranks(
   return textLevel > assignmentLevel
 }
 
-function hasEnclosingAssignment(graph: SceneGraph, node: SceneNode, propertyId: string): boolean {
-  return enclosingAssignment(graph, node, propertyId) !== undefined
-}
-
 /**
  * A component can gain a property-driven layer after an instance of it exists. Pass 4 leaves a
  * driven field alone, so the fresh clone has to take the enclosing instance's assignment here or
@@ -122,7 +127,7 @@ export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): 
   for (const reference of clone.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
     if (!field) continue
-    const value = enclosingAssignment(graph, clone, reference.propertyId)
+    const value = findEnclosingAssignment(graph, clone, reference.propertyId)?.value
     if (value === undefined) continue
     if (field === 'visible') graph.updateNode(clone.id, { visible: value === 'true' })
     else if (field === 'text') graph.updateNode(clone.id, { text: value })
@@ -142,33 +147,19 @@ export function propertyDrivenFields(
   graph: SceneGraph,
   instChild: SceneNode,
   compChild: SceneNode
-): Set<string> {
+) {
   const driven = new Set<string>()
-  for (const reference of compChild.componentPropertyReferences) {
-    const field = PROPERTY_REFERENCE_FIELDS[reference.field]
-    if (field && hasEnclosingAssignment(graph, instChild, reference.propertyId)) driven.add(field)
-  }
-  return driven
-}
-
-/**
- * The text and visibility enclosing assignments give an existing child whose layer a property
- * drives. A layer linked to a property after the instance was made would otherwise keep what it
- * showed before, since synchronising leaves driven fields alone.
- */
-export function assignedFieldValues(
-  graph: SceneGraph,
-  instChild: SceneNode,
-  compChild: SceneNode
-): Partial<SceneNode> {
   const values: Partial<SceneNode> = {}
   for (const reference of compChild.componentPropertyReferences) {
+    const field = PROPERTY_REFERENCE_FIELDS[reference.field]
+    if (!field) continue
     const assignment = findEnclosingAssignment(graph, instChild, reference.propertyId)
     if (!assignment) continue
+    driven.add(field)
     if (reference.field === 'TEXT' && instChild.type === 'TEXT') {
       if (!textEditOutranks(graph, instChild, reference.propertyId, assignment))
         values.text = assignment.value
     } else if (reference.field === 'VISIBLE') values.visible = assignment.value === 'true'
   }
-  return values
+  return { driven, values }
 }

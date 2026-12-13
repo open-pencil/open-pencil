@@ -34,7 +34,7 @@ import {
   type TextStyleLookup
 } from '../variables/style-bindings'
 import { scaleVariableBindingUnits } from '../variables/units'
-import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import { applyEnclosingAssignments, followAssignments, propertyDrivenFields } from './assignments'
 import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
 import {
@@ -415,7 +415,7 @@ export function syncCopy(
   protectedField: (field: string) => boolean,
   linkedLayerId?: string
 ): boolean {
-  const driven = propertyDrivenFields(graph, instChild, compChild)
+  const { driven, values } = propertyDrivenFields(graph, instChild, compChild)
   const kept =
     driven.size === 0 && protectedField === NOTHING_PROTECTED
       ? NOTHING_PROTECTED
@@ -457,7 +457,7 @@ export function syncCopy(
     swapped: effectiveSource !== compChild
   })
   if (pluginData) updates.pluginData = pluginData
-  Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
+  Object.assign(updates, values)
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)
@@ -566,6 +566,13 @@ export function syncChildren(
 
     const match = { compParent, instParent, compChild, instChild }
     const protection = childBindingProtection(graph, instChild, overrides)
+    if (
+      instChild.type === 'INSTANCE' &&
+      compChild.type === 'INSTANCE' &&
+      !protection('componentId')
+    ) {
+      followAssignments(graph, instChild, compChild, protection, 'sync')
+    }
     // True when its constraints placed the copy elsewhere than the component's layer.
     if (syncCopy(graph, match, protection)) constrained = true
     if (

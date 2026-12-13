@@ -8,6 +8,7 @@ import type {
   Stroke
 } from '@open-pencil/scene-graph'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import { overriddenAssignmentId } from '@open-pencil/scene-graph/instances/overrides'
 import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -218,7 +219,12 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
     const driven = node ? propertyFields(node) : new Set<string>()
     // A nested copy's source identifies its layer, not an edit to that layer.
     return new Map(
-      [...fields].filter(([field]) => field === 'sourceComponentId' || driven.has(field))
+      [...fields].filter(
+        ([field]) =>
+          field === 'sourceComponentId' ||
+          driven.has(field) ||
+          overriddenAssignmentId(field) !== undefined
+      )
     )
   }
   const descendants = new Map(

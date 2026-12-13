@@ -4,10 +4,12 @@ import {
   SCENE_OVERRIDE_FIELDS
 } from '#fig/instance-overrides/fields'
 import { compact } from 'es-toolkit'
+import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   forEachInstanceOverride,
+  getInstanceOverride,
   overriddenAssignmentId,
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
@@ -153,13 +155,35 @@ function unscaledNodeFields(
   )
 }
 
+/** A nested instance also records the layers its properties drive. Writing an inherited
+ * value again on the outer instance would turn it into a higher-priority layer edit. */
+function inheritedPropertyLayer(
+  { context, instance, owner, target }: ClaimInput,
+  { kind, scene }: OverrideField
+): boolean {
+  if (owner.id === instance.id || (kind !== 'text' && kind !== 'visible')) return false
+  const field = kind === 'text' ? 'TEXT' : 'VISIBLE'
+  const ref = target.componentPropertyReferences.find((item) => item.field === field)
+  if (!ref || !Object.hasOwn(owner.componentPropertyAssignments, ref.propertyId)) return false
+  const sourceId = getInstanceOverride(
+    instance.instanceOverrides,
+    instance.id,
+    target.id,
+    'sourceComponentId'
+  )
+  const source = typeof sourceId === 'string' && context.graph.getNode(sourceId)
+  return !!source && scene.every((key) => isEqual(target[key], source[key]))
+}
+
 /** One raw field of a claim, serialized by the kind of its scene field. */
 function rawClaim(
   raw: string,
   definition: OverrideField,
   field: keyof SceneNode,
-  { context, instance, owner, target, value, nodeFields }: ClaimInput
+  input: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
+  if (inheritedPropertyLayer(input, definition)) return undefined
+  const { context, instance, owner, target, value, nodeFields } = input
   switch (definition.kind) {
     case 'node': {
       const record = nodeFields()

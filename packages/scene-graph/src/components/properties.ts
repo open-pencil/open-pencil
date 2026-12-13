@@ -165,6 +165,8 @@ export function applyComponentPropertyValue(
   const target =
     definition.type === 'INSTANCE_SWAP' ? resolveComponentPropertyValue(graph, value) : null
   if (definition.type === 'INSTANCE_SWAP' && !target) return null
+  // Applying the value writes layer overrides before the assignment itself changes.
+  graph.willChangeNode(instance)
   if (definition.type === 'TEXT') {
     applyTextProperty(graph, instance, targets, value)
   } else if (definition.type === 'BOOLEAN') {
@@ -213,6 +215,7 @@ export function recordAssignmentOverride(
   if (!instance || !owner) {
     return
   }
+  graph.willChangeNode(owner)
   setInstanceOverride(
     owner.instanceOverrides,
     owner.id,
