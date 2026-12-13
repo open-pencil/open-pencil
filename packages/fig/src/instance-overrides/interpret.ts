@@ -1,3 +1,5 @@
+import { remove } from 'es-toolkit/array'
+
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -28,13 +30,16 @@ import { loopReferences } from './loops/references'
 import { applyDerivedBounds, applyPropertyClaims, createClaimContext } from './occurrence/claims'
 import { createOccurrence, type Subtree } from './occurrence/create'
 import { createModeScopes, type ModeScope, type SavedSizeUse } from './occurrence/modes'
-import { isRootGuid, pathError, SegmentError } from './occurrence/path'
+import { isRootGuid, occurrences, pathError, SegmentError } from './occurrence/path'
 import { resolveRoot, type RootResolution } from './occurrence/root'
 import {
   expandedComponentOf,
+  fitSwappedLayer,
   laidOutAround,
   placedRootRecord,
-  rootClaimsWhereExpanded
+  rootClaimsWhereExpanded,
+  swappedFit,
+  type SwappedFit
 } from './occurrence/swapped'
 import type { InstanceOccurrence, InterpretInstanceOptions } from './occurrence/types'
 import { applyPlacedConstraints } from './resize'
@@ -110,6 +115,17 @@ export function createDocumentComponentLoops(
   return createComponentLoops({ ...sources, discover: discoverChoices })
 }
 
+/** The occurrence below `root` that holds `child`. */
+function parentWithin(
+  root: InstanceOccurrence,
+  child: InstanceOccurrence
+): InstanceOccurrence | undefined {
+  for (const node of occurrences(root)) {
+    if (node.children.includes(child)) return node
+  }
+  return undefined
+}
+
 /** A value computed the first time it is asked for. */
 function lazily<T>(compute: () => T): () => T {
   let value: { readonly current: T } | undefined
@@ -176,6 +192,33 @@ function interpretRoot(
   const entries: Entry[] = []
   const modeScopes = createModeScopes(index)
   const claimContext = createClaimContext(index, options, handling.dropped)
+  /** Swapped layers waiting for the claims of the owner whose swap chose their replacement. */
+  const pendingFits: SwappedFit[] = []
+
+  /** Fit the swapped layers whose swapping owner is `owner` or one it expands. */
+  const fitSwappedLayers = (owner: InstanceOccurrence, rank: number): void => {
+    for (const fit of remove(pendingFits, ({ ownerRank }) => ownerRank >= rank)) {
+      fitSwappedLayer(fit, parentWithin(owner, fit.occurrence))
+    }
+  }
+
+  /** Leave a swapped layer's size to the owner whose swap chose its replacement. */
+  const awaitSwappingOwner = (swapped: {
+    raw: NodeChange
+    source: NodeChange
+    occurrence: InstanceOccurrence
+    expanded: ReturnType<typeof expandedComponentOf>
+    root: RootResolution
+    rank: number
+    chosenAt: number | undefined
+  }): void => {
+    const { raw, source, occurrence, expanded, root, rank, chosenAt } = swapped
+    // A component expanded as an instance's base is fitted, if at all, as that instance.
+    if (chosenAt !== undefined) return
+    const ownerRank = root.swappedBy?.rank ?? rank
+    const fit = swappedFit(sources, raw, source, occurrence, expanded, ownerRank)
+    if (fit) pendingFits.push(fit)
+  }
 
   /** A layer written against a component that an outer decision replaced is stale, not wrong. */
   const isStaleLayer = ({ boundary }: StructuralLayer): boolean =>
@@ -351,7 +394,7 @@ function interpretRoot(
       } else {
         subtree = expandChildren(id, source, bindings, root.groups, root.descendant, rank, modes)
       }
-      const expanded = expandedComponentOf(subtree.base, root)
+      const expanded = expandedComponentOf(subtree.base, root.effective)
       const placed = placedRootRecord(sources, raw, source, expanded, record.claims)
       const occurrence = createOccurrence(sources, id, raw, placed, root, subtree, record.claims)
       if (record.slotContent) occurrence.slotContentId = record.slotContent
@@ -377,6 +420,7 @@ function interpretRoot(
       finishOccurrence(occurrence, subtree.base, placed, claims, rank, !subtree.dangling, modes, {
         pinsSize
       })
+      awaitSwappingOwner({ raw, source: placed, occurrence, expanded, root, rank, chosenAt })
       for (const diagnostic of owner.unresolved)
         options.onUnresolvedAssignment?.({
           ...diagnostic,
@@ -489,6 +533,7 @@ function interpretRoot(
     savedSize: SavedSizeUse
   ): void => {
     applyPropertyClaims(claimContext, occurrence, rank, claims)
+    fitSwappedLayers(occurrence, rank)
     applyInstanceLayoutScale(occurrence, source)
     applyPlacedConstraints(occurrence, base, source)
     modeScopes.applySavedSize(occurrence, source, modes, savedSize)

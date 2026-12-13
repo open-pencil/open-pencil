@@ -80,7 +80,6 @@ const onSwappedLayer = (fields: Partial<NodeChange>): Partial<NodeChange> => ({
 const scaledBar = (length: number) =>
   Math.round(((BAR_LENGTH * length) / HUGGED_LENGTH) * 100) / 100
 
-export const SCALED_BAR_OF_SAVED_LENGTH = scaledBar(SAVED_LENGTH)
 export const SCALED_BAR_OF_ROW_LENGTH = scaledBar(ROW_LENGTH)
 
 export function outerOverrideScenes(): [string, Partial<SwappedHugScene>, number, number][] {
@@ -97,7 +96,7 @@ export function outerOverrideScenes(): [string, Partial<SwappedHugScene>, number
         outerSavesLength: ROW_LENGTH
       },
       ROW_LENGTH,
-      SCALED_BAR_OF_SAVED_LENGTH
+      SCALED_BAR_OF_ROW_LENGTH
     ],
     [
       'fixes its length',
@@ -106,7 +105,7 @@ export function outerOverrideScenes(): [string, Partial<SwappedHugScene>, number
         outerSavesLength: 300
       },
       300,
-      SCALED_BAR_OF_SAVED_LENGTH
+      scaledBar(300)
     ],
     [
       'makes it hug',
@@ -138,6 +137,8 @@ interface InFrame {
   frame: NodeChange['stackMode']
   turnedTo?: NodeChange['stackMode']
   turnedAtKey?: boolean
+  /** Turned once more, after `turnedTo`, by an override at the frame's override key. */
+  thenAtKey?: NodeChange['stackMode']
   fill: Fill
   fills: boolean
 }
@@ -149,18 +150,21 @@ function inFrameScene({
   frame,
   turnedTo,
   turnedAtKey,
+  thenAtKey,
   fill,
   fills
 }: InFrame): Partial<SwappedHugScene> {
   const frameOverrideId = turnedAtKey ? FRAME_OVERRIDE_KEY : guid(42)
+  const keyed = turnedAtKey || thenAtKey !== undefined
   return {
     ...filledInRowScene('HORIZONTAL', fill),
     row: { stackMode: row },
     outer: { stackMode: row },
-    frame: { stackMode: frame, ...(turnedAtKey ? { overrideKey: FRAME_OVERRIDE_KEY } : {}) },
-    outerOverrides: turnedTo
-      ? [{ guidPath: { guids: [frameOverrideId] }, stackMode: turnedTo }]
-      : [],
+    frame: { stackMode: frame, ...(keyed ? { overrideKey: FRAME_OVERRIDE_KEY } : {}) },
+    outerOverrides: [
+      ...(turnedTo ? [{ guidPath: { guids: [frameOverrideId] }, stackMode: turnedTo }] : []),
+      ...(thenAtKey ? [{ guidPath: { guids: [FRAME_OVERRIDE_KEY] }, stackMode: thenAtKey }] : [])
+    ],
     outerSavesLength: fills ? ROW_LENGTH : HUGGED_LENGTH
   }
 }
@@ -232,6 +236,18 @@ export function inFrameScenes(): [string, Partial<SwappedHugScene>, number, numb
         turnedTo: 'HORIZONTAL',
         fill: 'stretch',
         fills: false
+      },
+      {}
+    ],
+    [
+      'stretched in a vertical frame the swapping instance turns horizontal, then back at its override key',
+      {
+        row: 'HORIZONTAL',
+        frame: 'VERTICAL',
+        turnedTo: 'HORIZONTAL',
+        thenAtKey: 'VERTICAL',
+        fill: 'stretch',
+        fills: true
       },
       {}
     ],

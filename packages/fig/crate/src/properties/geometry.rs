@@ -11,11 +11,10 @@ use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, Replay, keeps, maps};
 use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
-use crate::index::{NO_GUID, RecordId};
+use crate::index::RecordId;
 use crate::model::{
-    ConstraintType, Matrix, NodeChange, NodeField, NodeType, OptionalVector, StackCounterAlign,
-    StackMode, StackPositioning, StackSize, TextAutoResize, VariableDataMapEntry, VariableField,
-    Vector,
+    ConstraintType, Matrix, NodeField, NodeType, OptionalVector, StackCounterAlign, StackMode,
+    StackPositioning, StackSize, TextAutoResize, VariableDataMapEntry, VariableField, Vector,
 };
 
 /// A layer's size and position, from its `size` and `transform`.
@@ -36,6 +35,14 @@ struct Placed {
     stack_mode: Option<StackMode>,
     #[serde(rename = "stackPositioning")]
     stack_positioning: Option<StackPositioning>,
+    #[serde(rename = "stackPrimarySizing")]
+    stack_primary_sizing: Option<StackSize>,
+    #[serde(rename = "stackCounterSizing")]
+    stack_counter_sizing: Option<StackSize>,
+    #[serde(rename = "stackChildPrimaryGrow")]
+    stack_child_primary_grow: Option<f64>,
+    #[serde(rename = "stackChildAlignSelf")]
+    stack_child_align_self: Option<StackCounterAlign>,
     #[serde(rename = "horizontalConstraint")]
     horizontal: Option<ConstraintType>,
     #[serde(rename = "verticalConstraint")]
@@ -53,6 +60,11 @@ struct Placed {
 #[derive(Clone, Default)]
 struct Placement {
     auto_layout: bool,
+    stack_mode: Option<StackMode>,
+    primary_sizing: Option<StackSize>,
+    counter_sizing: Option<StackSize>,
+    grow: Option<f64>,
+    align_self: Option<StackCounterAlign>,
     absolute: bool,
     horizontal: Option<ConstraintType>,
     vertical: Option<ConstraintType>,
@@ -79,6 +91,39 @@ impl Placement {
 
     fn is_frame_stored_group(&self) -> bool {
         self.resize_to_fit && !self.auto_layout
+    }
+
+    /// The axes, x then y, its auto layout hugs (`huggedAxes`).
+    fn hugged_axes(&self) -> [bool; 2] {
+        let hugs = |sizing: Option<&StackSize>, when_unset: bool| {
+            sizing.map_or(when_unset, |sizing| {
+                matches!(
+                    sizing,
+                    StackSize::ResizeToFit | StackSize::ResizeToFitWithImplicitSize
+                )
+            })
+        };
+        let primary = hugs(self.primary_sizing.as_ref(), true);
+        let counter = hugs(self.counter_sizing.as_ref(), false);
+        match self.stack_mode {
+            Some(StackMode::Horizontal) => [primary, counter],
+            Some(StackMode::Vertical) => [counter, primary],
+            _ => [false; 2],
+        }
+    }
+
+    /// The axes, x then y, it fills in a parent stacking in `direction` (`filledAxes`).
+    fn filled_axes(&self, direction: Option<&StackMode>) -> [bool; 2] {
+        if self.absolute {
+            return [false; 2];
+        }
+        let grows = self.grow.is_some_and(|grow| grow > 0.0);
+        let stretches = self.align_self == Some(StackCounterAlign::Stretch);
+        match direction {
+            Some(StackMode::Horizontal) => [grows, stretches],
+            Some(StackMode::Vertical) => [stretches, grows],
+            _ => [false; 2],
+        }
     }
 }
 
@@ -202,127 +247,24 @@ fn placed_transform(transform: [f64; 6], x: Axis, y: Axis) -> [f64; 6] {
 
 const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
-type ReplacementSize = [Option<f64>; 2];
+type BoundReplacementSize = [Option<f64>; 2];
 
-/// The swapped record a replacement's size belongs to, so that only its own layers and resize
-/// take it, not those of an instance expanding it.
-type SwappedSize = Option<(RecordId, ReplacementSize)>;
+/// The swapped record a replacement's bound size belongs to, so that only its own layers and
+/// resize take it, not those of an instance expanding it.
+type SwappedSize = Option<(RecordId, BoundReplacementSize)>;
 
-fn replacement_size_for(swapped: SwappedSize, record: RecordId) -> ReplacementSize {
+/// A swapped instance's component size and the size its layers were resized to, which
+/// `Step::Fit` resizes them from.
+type Fitted = ([f64; 2], [f64; 2]);
+
+fn replacement_size_for(swapped: SwappedSize, record: RecordId) -> BoundReplacementSize {
     swapped
         .filter(|(owner, _)| *owner == record)
         .map_or([None; 2], |(_, size)| size)
 }
 
-fn sized(replacement: ReplacementSize, scale: f64, size: [f64; 2]) -> [f64; 2] {
+fn sized(replacement: BoundReplacementSize, scale: f64, size: [f64; 2]) -> [f64; 2] {
     [0, 1].map(|axis| replacement[axis].map_or(size[axis], |own| own * scale))
-}
-
-fn hugs(sizing: Option<&StackSize>, when_unset: bool) -> bool {
-    sizing.map_or(when_unset, |sizing| {
-        matches!(
-            sizing,
-            StackSize::ResizeToFit | StackSize::ResizeToFitWithImplicitSize
-        )
-    })
-}
-
-fn hugged_axes(
-    mode: Option<&StackMode>,
-    primary: Option<&StackSize>,
-    counter: Option<&StackSize>,
-) -> [bool; 2] {
-    let (primary, counter) = (hugs(primary, true), hugs(counter, false));
-    match mode {
-        Some(StackMode::Horizontal) => [primary, counter],
-        Some(StackMode::Vertical) => [counter, primary],
-        _ => [false; 2],
-    }
-}
-
-#[derive(Default)]
-struct SwapperOverrides {
-    layer: Vec<NodeChange>,
-    parent_mode: Option<StackMode>,
-}
-
-impl SwapperOverrides {
-    fn read<T>(&self, field: fn(&NodeChange) -> Option<&T>) -> Option<&T> {
-        self.layer.iter().rev().find_map(field)
-    }
-}
-
-fn hugged_after_swap(
-    own: Option<&NodeChange>,
-    replaced: Option<&NodeChange>,
-    replacement: &NodeChange,
-    swapper: &SwapperOverrides,
-) -> [bool; 2] {
-    fn after<'a, T: PartialEq>(
-        read: fn(&NodeChange) -> Option<&T>,
-        own: Option<&'a NodeChange>,
-        replaced: Option<&NodeChange>,
-        replacement: &'a NodeChange,
-        swapper: &'a SwapperOverrides,
-    ) -> Option<&'a T> {
-        swapper
-            .read(read)
-            .or_else(|| {
-                own.and_then(read)
-                    .filter(|value| replaced.and_then(read) != Some(*value))
-            })
-            .or_else(|| read(replacement))
-    }
-    hugged_axes(
-        after(NodeChange::stack_mode, own, replaced, replacement, swapper),
-        after(
-            NodeChange::stack_primary_sizing,
-            own,
-            replaced,
-            replacement,
-            swapper,
-        ),
-        after(
-            NodeChange::stack_counter_sizing,
-            own,
-            replaced,
-            replacement,
-            swapper,
-        ),
-    )
-}
-
-fn filled_axes(
-    record: &NodeChange,
-    parent: Option<&NodeChange>,
-    swapper: &SwapperOverrides,
-) -> [bool; 2] {
-    let positioning = swapper
-        .read(NodeChange::stack_positioning)
-        .or_else(|| record.stack_positioning());
-    if positioning == Some(&StackPositioning::Absolute) {
-        return [false; 2];
-    }
-    let grows = swapper
-        .layer
-        .iter()
-        .rev()
-        .find_map(NodeChange::stack_child_primary_grow)
-        .or_else(|| record.stack_child_primary_grow())
-        .is_some_and(|grow| grow > 0.0);
-    let stretches = swapper
-        .read(NodeChange::stack_child_align_self)
-        .or_else(|| record.stack_child_align_self())
-        == Some(&StackCounterAlign::Stretch);
-    let direction = swapper
-        .parent_mode
-        .as_ref()
-        .or_else(|| parent.and_then(NodeChange::stack_mode));
-    match direction {
-        Some(StackMode::Horizontal) => [grows, stretches],
-        Some(StackMode::Vertical) => [stretches, grows],
-        _ => [false; 2],
-    }
 }
 
 fn matrix(m: &Matrix) -> [f64; 6] {
@@ -344,6 +286,7 @@ impl Properties<'_> {
         let mut read: HashMap<Source, Placed> = HashMap::new();
         let mut replacement_sizes: TiVec<OccurrenceId, SwappedSize> =
             vec![None; occurrences.len()].into();
+        let mut fitted: TiVec<OccurrenceId, Option<Fitted>> = vec![None; occurrences.len()].into();
         for (index, step) in self.expansion.steps.iter().enumerate() {
             match *step {
                 Step::Layer(layer) => {
@@ -365,8 +308,12 @@ impl Properties<'_> {
                             if layer.only.contains(FieldFilter::REPLACED_COPIES)
                                 && !layer.only.contains(FieldFilter::SCALED)
                             {
-                                let size =
-                                    self.replacement_size(at, index, record, geometry[at].size)?;
+                                let size = self.bound_replacement_size(
+                                    at,
+                                    index,
+                                    record,
+                                    geometry[at].size,
+                                )?;
                                 replacement_sizes[at] = Some((record, size));
                             }
                             let scaled = layer
@@ -401,6 +348,31 @@ impl Properties<'_> {
                     if let Some(mode) = placed.stack_mode.filter(|_| kept(NodeField::StackMode)) {
                         place.auto_layout =
                             !matches!(mode, StackMode::None | StackMode::Unlisted(_));
+                        place.stack_mode = Some(mode);
+                    }
+                    if let Some(sizing) = placed
+                        .stack_primary_sizing
+                        .filter(|_| kept(NodeField::StackPrimarySizing))
+                    {
+                        place.primary_sizing = Some(sizing);
+                    }
+                    if let Some(sizing) = placed
+                        .stack_counter_sizing
+                        .filter(|_| kept(NodeField::StackCounterSizing))
+                    {
+                        place.counter_sizing = Some(sizing);
+                    }
+                    if let Some(grow) = placed
+                        .stack_child_primary_grow
+                        .filter(|_| kept(NodeField::StackChildPrimaryGrow))
+                    {
+                        place.grow = Some(grow);
+                    }
+                    if let Some(align) = placed
+                        .stack_child_align_self
+                        .filter(|_| kept(NodeField::StackChildAlignSelf))
+                    {
+                        place.align_self = Some(align);
                     }
                     if let Some(mode) = placed
                         .stack_positioning
@@ -468,6 +440,34 @@ impl Properties<'_> {
                     let replacement_size = replacement_size_for(replacement_sizes[owner], record);
                     let after = sized(replacement_size, scale, [after.x, after.y]);
                     self.resize(&mut geometry, &placement, owner, base, after);
+                    fitted[owner] = Some((base, after));
+                }
+                Step::Fit { swapped, record } => {
+                    let Some((replacement, laid_out)) = fitted[swapped] else {
+                        continue;
+                    };
+                    let current = geometry[swapped].size.unwrap_or(laid_out);
+                    let place = &placement[swapped];
+                    let parent = occurrences[swapped].parent;
+                    let direction = (parent != OccurrenceId::NONE)
+                        .then(|| placement[parent].stack_mode.as_ref())
+                        .flatten();
+                    let hugged = place.hugged_axes();
+                    let filled = place.filled_axes(direction);
+                    let own = self.own_size_bindings(record)?;
+                    let size = [0, 1].map(|axis| {
+                        let takes = hugged[axis]
+                            && !filled[axis]
+                            && !own[axis]
+                            && current[axis] == laid_out[axis];
+                        if takes {
+                            replacement[axis]
+                        } else {
+                            current[axis]
+                        }
+                    });
+                    self.resize(&mut geometry, &placement, swapped, laid_out, size);
+                    geometry[swapped].size = Some(size);
                 }
             }
         }
@@ -484,15 +484,15 @@ impl Properties<'_> {
         }
     }
 
-    /// The size a swapped record's replacement binds or hugs to, from the layers its expansion
-    /// applied to the occurrence before the record's own, on each axis the record leaves to it.
-    fn replacement_size(
+    /// The size a swapped record's replacement binds, from the layers its expansion applied
+    /// to the occurrence before the record's own, on each axis the record leaves to it.
+    fn bound_replacement_size(
         &self,
         at: OccurrenceId,
         before_step: usize,
         swapped: RecordId,
         size: Option<[f64; 2]>,
-    ) -> crate::Result<ReplacementSize> {
+    ) -> crate::Result<BoundReplacementSize> {
         let Some(size) = size else {
             return Ok([None; 2]);
         };
@@ -508,100 +508,46 @@ impl Properties<'_> {
                 replacement.layer(self, layer)?;
             }
         }
-        let record = self.prepared(swapped)?;
-        let replaced = match record {
-            Some(_) => self
-                .index
-                .find(self.index.records[swapped].component)
-                .map(|replaced| self.prepared(replaced))
-                .transpose()?
-                .flatten(),
-            None => None,
-        };
-        let own = record.as_deref().map_or_else(Vec::new, |record| {
-            maps::own_consumption(record, replaced.as_deref())
-        });
-        let parent_id = self.index.find(self.index.records[swapped].parent);
-        let parent = parent_id
-            .map(|parent| self.prepared(parent))
-            .transpose()?
-            .flatten();
-        let swapper = self.swapper_overrides(at, swapped, parent_id)?;
-        let hugged = hugged_after_swap(
-            record.as_deref(),
-            replaced.as_deref(),
-            &replacement.props,
-            &swapper,
-        );
-        let filled = record.as_deref().map_or([false; 2], |record| {
-            filled_axes(record, parent.as_deref(), &swapper)
-        });
+        let own = self.own_consumption(swapped)?;
         let bindings = maps::consumption(&replacement.props);
         let names = |entry: &VariableDataMapEntry, field: &VariableField| {
             maps::field_of(entry) == Some(field)
         };
-        let own_binds = |field: &VariableField| own.iter().any(|entry| names(entry, field));
-        let binds = |field: &VariableField| {
+        let binds = |field: VariableField| {
             bindings
                 .iter()
-                .any(|entry| names(entry, field) && maps::references_variable(entry))
-                && !own_binds(field)
-        };
-        let takes = |axis: usize, field: VariableField| {
-            binds(&field) || (hugged[axis] && !filled[axis] && !own_binds(&field))
+                .any(|entry| names(entry, &field) && maps::references_variable(entry))
+                && !own.iter().any(|entry| names(entry, &field))
         };
         Ok([
-            takes(0, VariableField::Width).then_some(size[0]),
-            takes(1, VariableField::Height).then_some(size[1]),
+            binds(VariableField::Width).then_some(size[0]),
+            binds(VariableField::Height).then_some(size[1]),
         ])
     }
 
-    fn swapper_overrides(
-        &self,
-        at: OccurrenceId,
-        swapped: RecordId,
-        parent: Option<RecordId>,
-    ) -> crate::Result<SwapperOverrides> {
-        let Some(declared) = self.expansion.swapped_by.get(&(at, swapped)) else {
-            return Ok(SwapperOverrides::default());
+    /// The variable bindings a swapped record holds beside those it copies from the component it
+    /// replaced.
+    fn own_consumption(&self, swapped: RecordId) -> crate::Result<Vec<VariableDataMapEntry>> {
+        let Some(record) = self.prepared(swapped)? else {
+            return Ok(Vec::new());
         };
-        let index = self.index;
-        let path = &index.guids[index.overrides[declared.entry as usize].path.range()];
-        let Some((_, instance_path)) = path.split_last() else {
-            return Ok(SwapperOverrides::default());
+        let replaced = self
+            .index
+            .find(self.index.records[swapped].component)
+            .map(|replaced| self.prepared(replaced))
+            .transpose()?
+            .flatten();
+        Ok(maps::own_consumption(&record, replaced.as_deref()))
+    }
+
+    /// Whether a swapped record binds its width and its height to variables of its own.
+    fn own_size_bindings(&self, swapped: RecordId) -> crate::Result<[bool; 2]> {
+        let own = self.own_consumption(swapped)?;
+        let binds = |field: VariableField| {
+            own.iter()
+                .any(|entry| maps::field_of(entry) == Some(&field))
         };
-        let overrides_at = |at_path: &[u64]| -> crate::Result<Vec<NodeChange>> {
-            index.records[declared.owner]
-                .overrides
-                .range()
-                .map(|entry| &index.overrides[entry])
-                .filter(|entry| entry.has_properties && index.guids[entry.path.range()] == *at_path)
-                .map(|entry| self.decode(entry.span))
-                .collect()
-        };
-        let mode_at = |at_path: &[u64]| -> crate::Result<Option<StackMode>> {
-            Ok(overrides_at(at_path)?
-                .iter()
-                .rev()
-                .find_map(|entry| entry.stack_mode().cloned()))
-        };
-        let parent_mode = match parent.map(|parent| &index.records[parent]) {
-            None => None,
-            Some(root) if root.ty == index.ids.symbol && instance_path.is_empty() => self
-                .prepared(declared.owner)?
-                .and_then(|owner| owner.stack_mode().cloned()),
-            Some(root) if root.ty == index.ids.symbol => mode_at(instance_path)?,
-            Some(frame) => [frame.guid, frame.override_key]
-                .into_iter()
-                .filter(|&key| key != NO_GUID)
-                .map(|key| mode_at(&[instance_path, &[key]].concat()))
-                .find_map(Result::transpose)
-                .transpose()?,
-        };
-        Ok(SwapperOverrides {
-            layer: overrides_at(path)?,
-            parent_mode,
-        })
+        Ok([binds(VariableField::Width), binds(VariableField::Height)])
     }
 
     /// Freeform resize: an instance's layers follow their constraints, each layer's own layers

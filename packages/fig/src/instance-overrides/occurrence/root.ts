@@ -21,7 +21,6 @@ export interface RootResolution {
   replaced: GUID[]
   /** The owner whose swap chose `effective`, when a swap chose it. */
   swappedBy: Owner | undefined
-  swapPath: readonly GUID[] | undefined
   groups: AssignmentGroup[]
   descendant: StructuralLayer[]
 }
@@ -67,13 +66,11 @@ export function resolveRoot(
   ]
   const descendant: StructuralLayer[] = []
   let swappedBy: Owner | undefined
-  let swapPath: readonly GUID[] | undefined
-  const swapRoot = (swap: GUID, owner: Owner, declaredPath: readonly GUID[]): void => {
+  const swapRoot = (swap: GUID, owner: Owner): void => {
     if (!effective) throw new Error('Swap target is not an instance')
     if (!sameGuid(effective, swap)) replaced.push(effective)
     effective = swap
     swappedBy = owner
-    swapPath = declaredPath
     // Later layers may address the root through the replacement's identity.
     for (const key of componentKeys(sources, effective)) if (!isKey(key)) keys.push(key)
   }
@@ -83,7 +80,7 @@ export function resolveRoot(
       descendant.push(addressesRoot ? { ...layer, path: layer.path.slice(1) } : layer)
       continue
     }
-    if (layer.swap) swapRoot(layer.swap, layer.owner, layer.declaredPath)
+    if (layer.swap) swapRoot(layer.swap, layer.owner)
     if (layer.assignments.length)
       groups.push({
         assignments: layer.assignments,
@@ -91,5 +88,5 @@ export function resolveRoot(
         ownerId: layer.owner.id
       })
   }
-  return { effective, replaced, swappedBy, swapPath, groups, descendant }
+  return { effective, replaced, swappedBy, groups, descendant }
 }
