@@ -110,6 +110,11 @@ export function motionDriver(page: () => Page) {
       )
     },
 
+    /** Leaves the Motion timeline, the frames kept, so the canvas draws them at rest. */
+    async clearPlayhead(): Promise<void> {
+      await page().evaluate(() => window.openPencil?.getStore?.().clearMotionPlayhead())
+    },
+
     /** Takes the last step back. */
     async undo(): Promise<void> {
       await page().evaluate(() => window.openPencil?.getStore?.().undo.undo())

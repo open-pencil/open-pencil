@@ -16,6 +16,7 @@ import {
   type TextLength,
   type TextParagraphStyle
 } from '../types'
+import { transformVectorNetwork } from '../vector-network'
 
 function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
@@ -144,19 +145,9 @@ function scaledGridTracks(tracks: readonly GridTrack[], scale: number): GridTrac
 }
 
 function scaledKeyframeTracks(node: SceneNode, scale: number): Partial<SceneNode> {
-  const tracks = scaledShapeTracks(node.keyframeTracks, (network) => ({
-    ...network,
-    vertices: network.vertices.map((vertex) => ({
-      ...vertex,
-      x: vertex.x * scale,
-      y: vertex.y * scale
-    })),
-    segments: network.segments.map((segment) => ({
-      ...segment,
-      tangentStart: { x: segment.tangentStart.x * scale, y: segment.tangentStart.y * scale },
-      tangentEnd: { x: segment.tangentEnd.x * scale, y: segment.tangentEnd.y * scale }
-    }))
-  }))
+  const tracks = scaledShapeTracks(node.keyframeTracks, (network) =>
+    transformVectorNetwork([scale, 0, 0, 0, scale, 0, 0, 0, 1], network)
+  )
   return tracks ? { keyframeTracks: tracks } : {}
 }
 

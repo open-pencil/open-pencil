@@ -222,4 +222,43 @@ describe('what a Lottie file leaves to defaults', () => {
     })
     expect(readLottieSource(archive)?.animation).toMatchObject({ w: 160, h: 120 })
   })
+
+  test('a sampled shape keeps a turn between its samples, and jumps where a turn is held', () => {
+    const star = (turn: unknown) => ({
+      ty: 'sr',
+      sy: 1,
+      pt: fixed(5),
+      p: fixed([0, 0]),
+      r: turn,
+      or: fixed(40),
+      ir: fixed(18)
+    })
+    const quick = {
+      a: 1,
+      k: [
+        { t: 0, s: [0] },
+        { t: 1, s: [180] },
+        { t: 2, s: [0] },
+        { t: 60, s: [0] }
+      ]
+    }
+    const held = {
+      a: 1,
+      k: [
+        { t: 0, s: [0], h: 1 },
+        { t: 30, s: [180] },
+        { t: 60, s: [180] }
+      ]
+    }
+    const fill = { ty: 'fl', c: fixed(BLUE), o: fixed(100) }
+    const shapeOf = (turn: unknown) => {
+      const { layers } = imported(composition([shapeLayer([star(turn), fill])]))
+      return expectDefined(layers.find((layer) => layer.keyframeTracks.shape)?.keyframeTracks.shape)
+    }
+    expect(shapeOf(quick).keyframes.some((key) => Math.abs(key.time - 1 / 60) < 1e-9)).toBe(true)
+    const jump = expectDefined(
+      shapeOf(held).keyframes.find((key) => Math.abs(key.time - 0.5) < 1e-9)
+    )
+    expect(jump.easing).toMatchObject({ easing: 'HOLD' })
+  })
 })

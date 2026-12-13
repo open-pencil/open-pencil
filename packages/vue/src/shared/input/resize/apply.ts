@@ -24,6 +24,7 @@ import {
   type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import {
@@ -179,7 +180,8 @@ export function scaledChanges(
         derivedTextGlyphs: d.origDerivedTextGlyphs,
         strokes: d.origStrokes,
         textPathData: d.origTextPathData,
-        textPathBox: d.origTextPathBox
+        textPathBox: d.origTextPathBox,
+        keyframeTracks: d.origKeyframeTracks
       },
       d.origRect.width,
       d.origRect.height,
@@ -235,7 +237,8 @@ function startingGeometry(d: DragResize): Partial<SceneNode> {
     derivedTextGlyphs: d.origDerivedTextGlyphs,
     strokes: d.origStrokes,
     textPathData: d.origTextPathData,
-    textPathBox: d.origTextPathBox
+    textPathBox: d.origTextPathBox,
+    keyframeTracks: d.origKeyframeTracks
   }
 }
 
@@ -339,6 +342,8 @@ function snapshotResizeFinal(node: SceneNode, hadStrokeGeometry: boolean): Parti
   if (node.textPathBox) final.textPathBox = { ...node.textPathBox }
   if (node.textPathData) final.textPathData = structuredClone(node.textPathData)
   if (node.strokes.length > 0) final.strokes = copyStrokes(node.strokes)
+  // Shapes a track changes between scale with the path.
+  if (SHAPE_ADDRESS in node.keyframeTracks) final.keyframeTracks = node.keyframeTracks
   return final
 }
 
@@ -406,7 +411,8 @@ function restoreResizePreview(d: DragResize, editor: Editor) {
       derivedTextGlyphs: orig.derivedTextGlyphs,
       strokes: orig.strokes,
       textPathData: orig.textPathData,
-      textPathBox: orig.textPathBox
+      textPathBox: orig.textPathBox,
+      keyframeTracks: orig.keyframeTracks
     })
   }
 }
@@ -558,6 +564,7 @@ function commitResizeGeometry(d: DragResize, editor: Editor) {
     if (d.origStrokes.length > 0) original.strokes = d.origStrokes
     if (d.origTextPathData) original.textPathData = d.origTextPathData
     if (d.origTextPathBox) original.textPathBox = d.origTextPathBox
+    if (SHAPE_ADDRESS in d.origKeyframeTracks) original.keyframeTracks = d.origKeyframeTracks
     editor.commitResize(d.nodeId, original)
   }
 }

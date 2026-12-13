@@ -65,6 +65,24 @@ export const float = (value: number): KeyframeValue => ({ type: 'FLOAT', value }
  * A property's value along `dimension` at `frame`, read by `read`, eased between its keyframes
  * as Lottie eases it: what Motion needs when two properties make one track.
  */
+/**
+ * The index of the keyframe whose stretch holds `frame`: the last at or before it, found by
+ * halves, as a long property is read at many frames. -1 before the first keyframe.
+ */
+export function stretchIndex(keys: readonly Key[], frame: number): number {
+  let low = 0
+  let high = keys.length - 1
+  let found = -1
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if (keys[middle].frame <= frame) {
+      found = middle
+      low = middle + 1
+    } else high = middle - 1
+  }
+  return found
+}
+
 export function valueAt(
   property: Property,
   frame: number,
@@ -75,17 +93,18 @@ export function valueAt(
   const keys = property.keys
   const first = keys[0]
   if (frame <= first.frame) return read(first.value) ?? 0
-  for (let index = 0; index + 1 < keys.length; index++) {
-    const key = keys[index]
-    const next = keys[index + 1]
-    if (frame >= next.frame) continue
-    const from = read(key.value) ?? 0
-    const to = read(next.value) ?? 0
-    const span = next.frame - key.frame
-    const share = segmentProgress(stretchEasing(key, dimension), frame - key.frame, span)
-    return from + (to - from) * share
-  }
-  return read(keys[keys.length - 1].value) ?? 0
+  const index = stretchIndex(keys, frame)
+  const key = keys[index]
+  if (index + 1 >= keys.length) return read(key.value) ?? 0
+  const next = keys[index + 1]
+  const from = read(key.value) ?? 0
+  const to = read(next.value) ?? 0
+  const share = segmentProgress(
+    stretchEasing(key, dimension),
+    frame - key.frame,
+    next.frame - key.frame
+  )
+  return from + (to - from) * share
 }
 
 /** How many samples a second a track two properties make is drawn by, joined straight. */
