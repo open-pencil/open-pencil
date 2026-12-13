@@ -331,11 +331,8 @@ async function loadComponentUsePages(
   })
   // A visible slot owner can restore a deleted main component to hidden storage before the
   // internal canvas itself needs to read the saved slot content.
-  pages.sort(
-    (left, right) =>
-      Number(graph.getNode(left)?.internalOnly ?? false) -
-      Number(graph.getNode(right)?.internalOnly ?? false)
-  )
+  const internalPageRank = (id: string) => Number(graph.getNode(id)?.internalOnly ?? false)
+  pages.sort((left, right) => internalPageRank(left) - internalPageRank(right))
   for (const pageId of pages) {
     if (!populateFigPage(graph, pageId)) continue
     loaded = true
