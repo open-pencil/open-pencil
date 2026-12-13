@@ -21,9 +21,9 @@ export function isCornerRadiusField(field: string): field is (typeof CORNERS)[nu
  * corner can then change or be unbound alone.
  */
 export function independentCornerChanges(node: SceneNode): Partial<SceneNode> {
-  const changes: Partial<SceneNode> = {}
+  // Claimed even when already on, so an instance keeps its corners if its component joins them.
+  const changes: Partial<SceneNode> = { independentCorners: true }
   if (!node.independentCorners) {
-    changes.independentCorners = true
     // A corner bound on its own keeps the value its variable gave it.
     for (const corner of CORNERS)
       if (!node.boundVariables[corner]) changes[corner] = node.cornerRadius

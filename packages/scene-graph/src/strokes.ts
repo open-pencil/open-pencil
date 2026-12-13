@@ -140,7 +140,8 @@ export function isStrokeSideWeightField(field: string): field is StrokeSideWeigh
  * 1px on the other three).
  */
 export function independentStrokeWeightChanges(node: SceneNode): Partial<SceneNode> {
-  if (node.independentStrokeWeights) return {}
+  // Claimed even when already on, so an instance keeps its sides if its component goes uniform.
+  if (node.independentStrokeWeights) return { independentStrokeWeights: true }
   return {
     independentStrokeWeights: true,
     ...Object.fromEntries(STROKE_SIDE_WEIGHT_FIELDS.map((side) => [side, node.strokeWeight]))

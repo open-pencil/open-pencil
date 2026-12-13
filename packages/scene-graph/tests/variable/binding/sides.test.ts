@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { adjustLayerForNewBinding } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -61,19 +62,49 @@ describe('binding a corner or a stroke side draws them apart, as Figma does', ()
   })
 
   test('a stroke side bound inside an instance records the sides as its override', () => {
-    const graph = new SceneGraph()
-    const collection = graph.createCollection('Sizes')
-    const size = graph.createVariable('Size', 'FLOAT', collection.id, 7)
-    const page = graph.getPages()[0].id
-    const component = graph.createNode('COMPONENT', page, {})
-    graph.createNode('FRAME', component.id, UNIFORM_STROKE)
-    const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
-    const copy = expectDefined(graph.getNode(instance.childIds[0]), 'copy')
-    graph.bindVariable(copy.id, 'borderTopWeight', size.id)
-    adjustLayerForNewBinding(graph, copy.id, 'borderTopWeight')
-    const overrides = instance.instanceOverrides
-    expect(hasInstanceOverride(overrides, instance.id, copy.id, 'independentStrokeWeights')).toBe(
-      true
-    )
+    const { instance, copy } = boundCopy(UNIFORM_STROKE, 'borderTopWeight')
+    expect(overridden(instance, copy, 'independentStrokeWeights')).toBe(true)
+  })
+
+  test('a stroke side bound on sides an instance copies apart still claims them', () => {
+    const { instance, copy } = boundCopy(SIDES_APART, 'borderTopWeight')
+    expect(overridden(instance, copy, 'independentStrokeWeights')).toBe(true)
+  })
+
+  test('a corner bound on corners an instance copies apart still claims them', () => {
+    const corners = { independentCorners: true, topLeftRadius: 2, topRightRadius: 4 }
+    const { instance, copy } = boundCopy(corners, 'topLeftRadius')
+    expect(overridden(instance, copy, 'independentCorners')).toBe(true)
+  })
+
+  test('a size bound inside an instance replaces the size the instance kept', () => {
+    const { instance, copy } = boundCopy({ width: 50 }, 'width', (graph, copy) => {
+      graph.updateNode(copy.id, { width: 200 })
+      recordInstanceOverride(graph, copy.id, ['width'])
+    })
+    expect(overridden(instance, copy, 'width')).toBe(false)
   })
 })
+
+function boundCopy(
+  props: Partial<SceneNode>,
+  field: string,
+  before?: (graph: SceneGraph, copy: SceneNode) => void
+) {
+  const graph = new SceneGraph()
+  const collection = graph.createCollection('Sizes')
+  const size = graph.createVariable('Size', 'FLOAT', collection.id, 7)
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, {})
+  graph.createNode('FRAME', component.id, props)
+  const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
+  const copy = expectDefined(graph.getNode(instance.childIds[0]), 'copy')
+  before?.(graph, copy)
+  graph.bindVariable(copy.id, field, size.id)
+  adjustLayerForNewBinding(graph, copy.id, field)
+  return { instance: expectDefined(graph.getNode(instance.id), 'instance'), copy }
+}
+
+function overridden(instance: SceneNode, copy: SceneNode, field: string) {
+  return hasInstanceOverride(instance.instanceOverrides, instance.id, copy.id, field)
+}
