@@ -76,7 +76,7 @@ openpencil import https://example.com            # example.com.fig
 
 ## Missing fonts
 
-A file names its fonts but does not always carry them. When a font is not installed, the CLI can download it from Google Fonts or Fontsource, asking for it by name; your file and its text are never sent. When no provider has the font, the CLI draws the text in a substitute and tells you which faces it replaced. Pass `--font-policy strict` to stop instead, and run `openpencil fonts design.fig` first to see what a file needs. See [Font Substitution Policy](../exporting#font-substitution-policy).
+A file names its fonts but does not always carry them. When a font is not installed, the CLI can download it from Google Fonts or Fontsource, asking for it by name. Your file is never sent, but when Google's language files do not cover some characters the text uses, such as rare symbols, the request names those characters so Google can send a font cut to them. When no provider has the font, the CLI draws the text in a substitute and tells you which faces it replaced. For PNG, JPG, WEBP, PDF, and Lottie exports and for `convert`, pass `--font-policy strict` to stop instead, and run `openpencil fonts design.fig` first to see what a file needs. See [Font Substitution Policy](../exporting#font-substitution-policy).
 
 ## More export options
 

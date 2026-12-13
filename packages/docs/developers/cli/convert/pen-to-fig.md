@@ -36,7 +36,7 @@ openpencil export design.pen -f react -o src/components
 - Themes, as collections of variables.
 - Icons and images saved next to the file.
 
-Components the document uses from other `.pen` files it imports come along too, kept on an internal page as Figma keeps library components; the rest of those files does not. Script, browser, shader, note, and context layers are not carried over yet.
+Components the document uses from other `.pen` files it imports come along too, kept on an internal page as Figma keeps library components; the rest of those files does not. The CLI reads imported files only from inside the folder you run it in, so for a library in a sibling folder, such as `../library/components.pen`, run the command from the folder that holds both. Script, browser, shader, note, and context layers are not carried over yet.
 
 ## Missing fonts
 

@@ -54,7 +54,7 @@ A Sketch file names its fonts but does not carry them. Install the fonts it uses
 
 ## Questions
 
-**Is my file uploaded anywhere?** No. The conversion runs on your computer. Only a font the design uses that is not installed may be downloaded, as described in [Missing fonts](./#missing-fonts).
+**Is my file uploaded anywhere?** No. The conversion runs on your computer. A font the design uses that is not installed may be downloaded, and a request to Google Fonts can name characters the text uses that its language files do not cover; see [Missing fonts](./#missing-fonts).
 
 **Can I convert many files at once?** Run the command in a loop, for example `for f in *.sketch; do openpencil convert "$f"; done`.
 
