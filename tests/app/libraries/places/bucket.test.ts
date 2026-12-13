@@ -4,6 +4,7 @@ import { createLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { compareCodeUnits } from '@open-pencil/std/strings'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import {
@@ -22,7 +23,7 @@ function documentIn(objects: MemoryObjects, documentId: string): DocumentBucket 
     documentId,
     objects,
     // The pointers never read documents themselves.
-    adapter: {} as StorageAdapter
+    adapter: asDouble<StorageAdapter>({})
   }
 }
 
@@ -70,6 +71,17 @@ describe('the libraries a bucket’s documents publish', () => {
     objects.values.set('open_pencil_storage/libraries/broken.json', new TextEncoder().encode('{'))
     const listed = await bucketLibraries(documentIn(objects, 'consumer'))
     expect(listed.map(({ summary }) => summary.libraryId)).toEqual(['design-system'])
+  })
+
+  test('let a document publish over a note that can’t be read', async () => {
+    const objects = new MemoryObjects()
+    const key = 'open_pencil_storage/libraries/design-system.json'
+    await objects.putObject(key, new TextEncoder().encode('{'), 'application/json')
+
+    await noteBucketLibrary(documentIn(objects, 'doc-1'), await revision('design-system'))
+
+    const [listed] = await bucketLibraries(documentIn(objects, 'consumer'))
+    expect(listed?.location.documentId).toBe('doc-1')
   })
 
   test('give a new library ID to one of two documents publishing it at once', async () => {

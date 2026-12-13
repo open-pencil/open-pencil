@@ -77,7 +77,7 @@ const action =
           {{ libraries.allowLibraryAccess }}
         </button>
         <button
-          v-if="issue.problem === 'access' || issue.problem === 'missing'"
+          v-if="issue.locatable"
           type="button"
           data-test-id="library-status-locate"
           :class="action"

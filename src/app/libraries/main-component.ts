@@ -1,3 +1,4 @@
+import { isEqual } from 'es-toolkit'
 import { watch } from 'vue'
 
 import type { LibraryLocation, SceneNode } from '@open-pencil/scene-graph'
@@ -5,55 +6,96 @@ import type { LibraryLocation, SceneNode } from '@open-pencil/scene-graph'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import { storageLocationOf } from '@/app/integrations/storage/location'
-import type { StorageDocument } from '@/app/integrations/storage/types'
+import { createStorageAdapter } from '@/app/integrations/storage/runtime'
+import type { StorageAdapter, StorageDocument } from '@/app/integrations/storage/types'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
+import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
+import type { CloudLocation } from '@/app/libraries/places'
 import { documentBucket, inBucket } from '@/app/libraries/places/bucket'
-import { keptFileFor, libraryFilePath } from '@/app/libraries/places/files'
+import { keptFileFor, libraryFilePath, type FileLocation } from '@/app/libraries/places/files'
+import { useLibraryService } from '@/app/libraries/service'
 import { openFileFromPath } from '@/app/shell/menu/files'
 import { openFileInNewTab } from '@/app/tabs/open/file'
 import { openStorageDocumentInNewTab } from '@/app/tabs/open/storage'
 import { isTauri } from '@/app/tauri/env'
 
 /**
- * Opens the document a library lives in, where `editor`'s document says it is: a library file,
- * or a document in its bucket; null for a library with no document to open here, as the
- * community gallery's.
+ * Opens `documentId`, kept where `editor`'s document is, in a bucket or a Cloud workspace: at the
+ * place's current metadata, so a copy this device synced earlier opens only while it is current;
+ * offline, or with none, the copy this device keeps opens.
+ */
+async function openKeptDocument(
+  editor: EditorStore,
+  adapter: StorageAdapter,
+  documentId: string,
+  libraryId: string
+): Promise<EditorStore | null> {
+  const binding = editor.getStorageBinding()
+  if (!binding) return null
+  const current = await adapter.getDocumentMetadata?.(documentId).catch(() => null)
+  const name = editor.graph.enabledLibraries.get(libraryId)?.name ?? libraryId
+  const document: StorageDocument = current
+    ? { id: documentId, ...current, metadataAuthoritative: true }
+    : { id: documentId, name, updatedAt: '' }
+  return openStorageDocumentInNewTab(document, storageLocationOf(binding))
+}
+
+/** Opens the library file `location` names: on the desktop by its path, in a browser as given. */
+async function openLibraryFile(
+  editor: EditorStore,
+  libraryId: string,
+  location: FileLocation
+): Promise<EditorStore | null> {
+  if (isTauri()) {
+    const path = libraryFilePath(editor, location)
+    // A file the app was not given yet is asked for in the Open dialog, starting at it.
+    return path ? ((await openFileFromPath(path, { askAgain: true })) ?? null) : null
+  }
+  const kept = await keptFileFor(libraryId, location)
+  if (!kept) return null
+  if ((await kept.handle.queryPermission?.({ mode: 'read' })) === 'prompt') {
+    await kept.handle.requestPermission?.({ mode: 'read' })
+  }
+  return openFileInNewTab(await kept.handle.getFile(), { handle: kept.handle })
+}
+
+/**
+ * Opens the document of `editor`'s Cloud workspace that `libraryId` is published from, which the
+ * workspace lists; only the workspace the document is in.
+ */
+async function openWorkspaceLibrary(
+  editor: EditorStore,
+  libraryId: string,
+  location: CloudLocation
+): Promise<EditorStore | null> {
+  const workspace = useLibraryService().places.workspaceOf(editor)
+  const binding = editor.getStorageBinding()
+  const catalog = workspace?.catalog
+  if (!binding || !(catalog instanceof CloudLibraryCatalog)) return null
+  if (!isEqual(workspace?.location, location)) return null
+  const documentId = await catalog.documentOf(libraryId).catch(() => null)
+  if (!documentId) return null
+  const adapter = createStorageAdapter(storageLocationOf(binding))
+  return openKeptDocument(editor, adapter, documentId, libraryId)
+}
+
+/**
+ * Opens the document a library lives in, where `editor`'s document says it is: a library file, a
+ * document in its bucket, or one in its Cloud workspace; null for a library with no document to
+ * open here, as the community gallery's.
  */
 async function openLibraryDocument(
   editor: EditorStore,
   libraryId: string,
   location: LibraryLocation | undefined
 ): Promise<EditorStore | null> {
-  if (location?.kind === 'file') {
-    if (isTauri()) {
-      const path = libraryFilePath(editor, location)
-      // A file the app was not given yet is asked for in the Open dialog, starting at it.
-      return path ? ((await openFileFromPath(path, { askAgain: true })) ?? null) : null
-    }
-    const kept = await keptFileFor(libraryId, location)
-    if (!kept) return null
-    if ((await kept.handle.queryPermission?.({ mode: 'read' })) === 'prompt') {
-      await kept.handle.requestPermission?.({ mode: 'read' })
-    }
-    return openFileInNewTab(await kept.handle.getFile(), { handle: kept.handle })
-  }
-  if (location?.kind === 'bucket') {
-    // Only the bucket the document is kept in: one it was moved away from is not reachable.
-    const bucket = documentBucket(editor)
-    const binding = editor.getStorageBinding()
-    if (!bucket || !binding || !inBucket(bucket, location)) return null
-    // The bucket's current metadata, so a copy this device synced earlier opens only while it is
-    // current; offline, or with none, the copy this device keeps opens.
-    const current = await bucket.adapter
-      .getDocumentMetadata?.(location.documentId)
-      .catch(() => null)
-    const name = editor.graph.enabledLibraries.get(libraryId)?.name ?? libraryId
-    const document: StorageDocument = current
-      ? { id: location.documentId, ...current, metadataAuthoritative: true }
-      : { id: location.documentId, name, updatedAt: '' }
-    return openStorageDocumentInNewTab(document, storageLocationOf(binding))
-  }
-  return null
+  if (location?.kind === 'file') return openLibraryFile(editor, libraryId, location)
+  if (location?.kind === 'cloud') return openWorkspaceLibrary(editor, libraryId, location)
+  if (location?.kind !== 'bucket') return null
+  // Only the bucket the document is kept in: one it was moved away from is not reachable.
+  const bucket = documentBucket(editor)
+  if (!bucket || !inBucket(bucket, location)) return null
+  return openKeptDocument(editor, bucket.adapter, location.documentId, libraryId)
 }
 
 /** The component in the library's document that `copy` is a copy of, loading pages to find it. */

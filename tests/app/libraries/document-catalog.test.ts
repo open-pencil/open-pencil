@@ -212,3 +212,64 @@ test('a document’s catalog stays its own though first asked for through the ac
     second.dispose()
   }
 })
+
+test('a listing that ends after the panels moved to another document leaves what they show', async () => {
+  const first = await workspace('first-library')
+  const second = await workspace('second-library')
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const firstDocument = createEditorStore()
+  const secondDocument = createEditorStore()
+  service.places.useWorkspaces((editor) => ({
+    catalog: editor === firstDocument ? first.catalog : second.catalog,
+    location: {
+      kind: 'cloud',
+      origin: 'https://cloud.example.com',
+      workspaceId: editor === firstDocument ? 'first' : 'second'
+    }
+  }))
+  await service.refresh(firstDocument)
+  const answer = createDeferred<undefined>()
+  const list = first.catalog.listLibraries.bind(first.catalog)
+  first.catalog.listLibraries = async () => {
+    await answer.promise
+    return list()
+  }
+
+  // A publish lists the first document's libraries; the second comes to the front meanwhile.
+  const listing = service.listLibraries()
+  await service.refresh(secondDocument)
+  answer.resolve(undefined)
+  await listing
+
+  expect(service.summaries.value.map((library) => library.libraryId)).toEqual(['second-library'])
+  firstDocument.dispose()
+  secondDocument.dispose()
+})
+
+test('turning a library on stays with its document though another tab comes to the front', async () => {
+  const first = await workspace('first-library')
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const firstDocument = createEditorStore()
+  const secondDocument = createEditorStore()
+  service.places.useWorkspaces(() => ({
+    catalog: first.catalog,
+    location: { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'first' }
+  }))
+  const active = useActiveEditorStoreRef()
+  const before = active.value
+  try {
+    setActiveEditorStore(firstDocument)
+    await service.refresh(firstDocument)
+    // Manage libraries turns it on through the stand-in that follows the tab in front.
+    const enabling = service.enable(useEditorStore(), 'first-library')
+    setActiveEditorStore(secondDocument)
+    await enabling
+
+    expect(firstDocument.graph.enabledLibraries.get('first-library')?.enabled).toBe(true)
+    expect(secondDocument.graph.enabledLibraries.size).toBe(0)
+  } finally {
+    active.value = before
+    firstDocument.dispose()
+    secondDocument.dispose()
+  }
+})

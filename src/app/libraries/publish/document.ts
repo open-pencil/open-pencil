@@ -26,9 +26,11 @@ import { ownEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
 import {
+  bucketDocumentUploaded,
   bucketLibraryOwner,
   documentBucket,
   noteBucketLibrary,
+  onceBucketDocumentUploaded,
   type DocumentBucket
 } from '@/app/libraries/places/bucket'
 import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
@@ -105,11 +107,32 @@ async function takenInBucket(
   if (!bucket) return false
   const owner = await bucketLibraryOwner(bucket, libraryId).catch(() => null)
   if (owner?.documentId && owner.documentId !== bucket.documentId) return true
-  const saving = savingPublication.has(editor)
-  if (owner && publication && !saving && owner.revisionId !== publication.revisionId) {
+  if (!owner || !publication || owner.revisionId === publication.revisionId) return false
+  // Only once the save has ended and the bucket holds it, so the note names what it holds.
+  if (savingPublication.has(editor)) return false
+  if (await bucketDocumentUploaded(bucket).catch(() => false)) {
     await noteKeptPublication(editor, bucket, publication)
   }
   return false
+}
+
+/**
+ * Notes `revision` in the bucket once the bucket holds the document that publishes it, while the
+ * document still publishes it: a note never names a version the bucket's document does not hold,
+ * and an upload that fails leaves the note as it was, for the next Publish to bring up to date.
+ */
+function noteOnceUploaded(
+  editor: EditorStore,
+  bucket: DocumentBucket,
+  revision: ComponentLibraryRevision
+): void {
+  onceBucketDocumentUploaded(bucket, () => {
+    const current = readSourceLibraryPublication(editor.graph)
+    if (current?.revisionId !== revision.manifest.revisionId) return
+    noteBucketLibrary(bucket, revision).catch((error: unknown) => {
+      console.warn('[Libraries] Could not note the library in its bucket', error)
+    })
+  })
 }
 
 /** Notes in the bucket the version the document keeps, where it is `publication`'s. */
@@ -277,7 +300,7 @@ export async function publishDocumentLibrary(
     throw new LibraryNotSavedError()
   }
   const bucket = documentBucket(editor)
-  if (bucket) await noteBucketLibrary(bucket, revision)
+  if (bucket) noteOnceUploaded(editor, bucket, revision)
   const file = documentLibraryFile(editor)
   // Only so Browse libraries offers the file here; the publication stands without it.
   if (file) {

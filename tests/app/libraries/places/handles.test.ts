@@ -2,14 +2,16 @@ import { expect, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 
-import { keepLibraryFile, keptLibraryFile } from '@/app/libraries/places/handles'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
-function given(name: string): FileSystemFileHandle {
-  return { kind: 'file', name } as FileSystemFileHandle
+import { LibraryFileHandles } from '@/app/libraries/places/handles'
+
+function given(name: string) {
+  return asDouble<FileSystemFileHandle>({ kind: 'file', name })
 }
 
 const summary = {
-  libraryId: 'handles-kit',
+  libraryId: 'kit',
   name: 'Kit',
   latestRevisionId: 'r1',
   publishedAt: '',
@@ -17,10 +19,12 @@ const summary = {
 }
 
 test('a library file and its copy given to a browser are kept apart', async () => {
-  await keepLibraryFile({ handle: given('kit.fig'), summary })
-  await keepLibraryFile({ handle: given('kit copy.fig'), summary })
+  // A database of its own, so nothing it keeps reaches another case.
+  const handles = new LibraryFileHandles(`library-files-${crypto.randomUUID()}`)
+  await handles.keep({ handle: given('kit.fig'), summary })
+  await handles.keep({ handle: given('kit copy.fig'), summary })
 
-  expect((await keptLibraryFile('handles-kit', 'kit.fig'))?.handle.name).toBe('kit.fig')
-  expect((await keptLibraryFile('handles-kit', 'kit copy.fig'))?.handle.name).toBe('kit copy.fig')
-  expect(await keptLibraryFile('handles-kit', 'other.fig')).toBeNull()
+  expect((await handles.kept('kit', 'kit.fig'))?.handle.name).toBe('kit.fig')
+  expect((await handles.kept('kit', 'kit copy.fig'))?.handle.name).toBe('kit copy.fig')
+  expect(await handles.kept('kit', 'other.fig')).toBeNull()
 })

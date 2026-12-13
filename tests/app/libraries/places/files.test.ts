@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { createEditorStore } from '@/app/editor/session'
 import {
   libraryFileLocations,
+  placeLibraryFile,
   rebaseLibraryFiles,
   restoreLibraryFiles
 } from '@/app/libraries/places/files'
@@ -52,5 +54,19 @@ describe('the library files of a document whose Save As failed', () => {
     })
 
     expect(pathOf(graph, 'kit')).toBe('/b/kit.fig')
+  })
+})
+
+describe('a library file located for a document', () => {
+  test('is a change the document saves', () => {
+    const editor = createEditorStore(new SceneGraph())
+    usingFile(editor.graph, 'kit', 'kit.fig')
+    editor.markDocumentSaved()
+
+    placeLibraryFile(editor, 'kit', { path: '/elsewhere/kit.fig' })
+
+    expect(pathOf(editor.graph, 'kit')).toBe('/elsewhere/kit.fig')
+    expect(editor.hasUnsavedChanges()).toBe(true)
+    editor.dispose()
   })
 })

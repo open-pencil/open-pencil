@@ -29,6 +29,16 @@ describe('a library file named from the document that uses it', () => {
     expect(resolveLibraryFile('/work/screens.fig', reference)).toBe('/work/C:/system.fig')
   })
 
+  test('keeps a backslash a macOS or Linux file name holds', () => {
+    const reference = libraryFileReference('/x/doc.fig', '/x/a\\b.fig')
+    expect(reference).toBe('a\\b.fig')
+    expect(resolveLibraryFile('/x/doc.fig', reference)).toBe('/x/a\\b.fig')
+    // A Windows document's backslashes still separate its folders.
+    expect(libraryFileReference('C:\\work\\doc.fig', 'C:\\work\\design\\kit.fig')).toBe(
+      'design/kit.fig'
+    )
+  })
+
   test('cannot be found from a document with no folder when named relatively', () => {
     expect(resolveLibraryFile(null, '../design/system.fig')).toBeNull()
   })

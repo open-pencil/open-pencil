@@ -9,6 +9,7 @@ import type { LibraryLocation, SceneGraph } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
 import type { EditorStore } from '@/app/editor/session'
+import { changeLibraryBindings } from '@/app/libraries/bindings'
 import {
   browserLibraryFile,
   desktopLibraryFile,
@@ -272,7 +273,7 @@ export function placeLibraryFile(
   picked: PickedLibraryFile
 ): void {
   const location = pickedFileLocation(editor, picked)
-  editor.updateEnabledLibraries((bindings) => {
+  changeLibraryBindings(editor, (bindings) => {
     const binding = bindings.get(libraryId)
     if (binding && !isEqual(binding.location, location)) {
       bindings.set(libraryId, { ...binding, location })

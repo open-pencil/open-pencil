@@ -39,6 +39,7 @@ import {
   libraryHeadings,
   type EnabledLibraryRevision
 } from '@/app/libraries/assets'
+import { changeLibraryBindings } from '@/app/libraries/bindings'
 import { LibraryRevisionCache } from '@/app/libraries/catalog/cache'
 import { DocumentLibraryCatalog, type LibraryProblem } from '@/app/libraries/catalog/document'
 import { LibraryRevisions } from '@/app/libraries/catalog/revisions'
@@ -145,11 +146,18 @@ export class LibraryService implements ComponentCatalog {
     return this.#activeEditor ? this.catalogOf(this.#activeEditor) : this.#fixed
   }
 
+  /**
+   * Lists the libraries of the document the panels follow. A listing that finishes after the panels
+   * moved to another document, or after a read began, leaves what they show and answers on its own.
+   */
   async listLibraries(): Promise<LibrarySummary[]> {
     const catalog = this.#shownCatalog()
     if (!catalog) return []
-    this.#showSummaries(await catalog.listLibraries(), catalog)
-    return this.#summaries.value
+    const reads = this.#reads
+    const summaries = await catalog.listLibraries()
+    if (reads !== this.#reads || catalog !== this.#shownCatalog()) return summaries
+    this.#showSummaries(summaries, catalog)
+    return summaries
   }
 
   /** The components, as `editor` has their libraries enabled; by default the last one read. */
@@ -484,7 +492,9 @@ export class LibraryService implements ComponentCatalog {
     return revision
   }
 
-  async enable(editor: EditorStore, libraryId: string, revisionId?: string): Promise<void> {
+  async enable(asked: EditorStore, libraryId: string, revisionId?: string): Promise<void> {
+    // The document itself, which turning on stays with though another tab comes to the front.
+    const editor = ownEditorStore(asked)
     const revision = await this.#getRevision(libraryId, revisionId, this.catalogOf(editor))
     await this.enableRevision(editor, revision, this.locationOf(editor, libraryId))
   }
@@ -494,22 +504,23 @@ export class LibraryService implements ComponentCatalog {
    * one the document uses, though another file this computer knows publishes the same library.
    */
   async enableRevision(
-    editor: EditorStore,
+    asked: EditorStore,
     revision: ComponentLibraryRevision,
     location: LibraryLocation | undefined
   ): Promise<void> {
+    const editor = ownEditorStore(asked)
     this.#revisions.keep(revision)
     // Kept on this computer too, as a version read through the document's catalog is.
     const catalog = this.catalogOf(editor)
     if (location && catalog instanceof DocumentLibraryCatalog) {
       await catalog.keepLatest(revision, location)
     }
-    editor.updateEnabledLibraries(() => bindLibraryRevision(editor.graph, revision, location))
+    changeLibraryBindings(editor, () => bindLibraryRevision(editor.graph, revision, location))
     await this.refresh(editor)
   }
 
   async disable(editor: EditorStore, libraryId: string): Promise<void> {
-    editor.updateEnabledLibraries((bindings) => {
+    changeLibraryBindings(editor, (bindings) => {
       const binding = bindings.get(libraryId)
       if (binding) bindings.set(libraryId, { ...binding, enabled: false })
     })

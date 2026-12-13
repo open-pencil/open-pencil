@@ -15,7 +15,8 @@ import {
   pickedFileCatalog,
   placeLibraryFile,
   pickLibraryFile,
-  type PickedLibraryFile
+  type PickedLibraryFile,
+  usesLibraryFiles
 } from '@/app/libraries/places/files'
 import { useLibraryService } from '@/app/libraries/service'
 import { toast } from '@/app/shell/ui'
@@ -28,6 +29,11 @@ export interface LibraryIssue {
   problem: LibraryProblem
   /** The library file the document expects, by name, for a library kept in a file. */
   fileName: string | null
+  /**
+   * Whether the person can find the library's file: the document can use library files, as one
+   * kept on this computer can, but not one kept in a bucket or a workspace.
+   */
+  locatable: boolean
 }
 
 /**
@@ -88,7 +94,8 @@ export function useDocumentLibraryStatus() {
           libraryId,
           name: binding.name ?? libraryId,
           problem,
-          fileName: location?.kind === 'file' ? libraryFileName(location) : null
+          fileName: location?.kind === 'file' ? libraryFileName(location) : null,
+          locatable: (problem === 'access' || problem === 'missing') && usesLibraryFiles(editor)
         }
       ]
     })
@@ -116,7 +123,7 @@ export function useDocumentLibraryStatus() {
   function allowAccess(libraryId: string) {
     return act(libraryId, async (editor) => {
       const location = editor.graph.enabledLibraries.get(libraryId)?.location
-      if (location?.kind !== 'file') return
+      if (location?.kind !== 'file' || !usesLibraryFiles(editor)) return
       if (!isTauri()) {
         const kept = await keptFileFor(libraryId, location)
         if (kept) await kept.handle.requestPermission?.({ mode: 'read' })
@@ -130,6 +137,8 @@ export function useDocumentLibraryStatus() {
   /** Finds a library file that moved: the person picks it, and the document keeps where it is. */
   function locate(libraryId: string) {
     return act(libraryId, async (editor) => {
+      // A document kept in a bucket or a workspace reads no library file, however it is placed.
+      if (!usesLibraryFiles(editor)) return
       const picked = await pickLibraryFile()
       if (picked) await useFileFor(editor, libraryId, picked)
     })

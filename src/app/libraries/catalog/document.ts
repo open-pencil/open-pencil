@@ -156,7 +156,26 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
         return revision
       }
     }
-    return this.#cache.getRevision(libraryId, revisionId, keptAt)
+    return this.#keptRevision(libraryId, revisionId, keptAt)
+  }
+
+  /**
+   * A version this computer kept, or, for the newest of a library none was kept for here, as when
+   * the document only inserted from it by version, the version the document uses: turned off and
+   * on again while its place can't be read, it turns on as it was.
+   */
+  async #keptRevision(
+    libraryId: string,
+    revisionId: string | undefined,
+    keptAt: LibraryLocation | undefined
+  ): Promise<ComponentLibraryRevision> {
+    try {
+      return await this.#cache.getRevision(libraryId, revisionId, keptAt)
+    } catch (error) {
+      const bound = this.#editor.graph.enabledLibraries.get(libraryId)?.revisionId
+      if (revisionId !== undefined || !bound) throw error
+      return this.#cache.getRevision(libraryId, bound)
+    }
   }
 
   publishRevision(): Promise<ComponentLibraryRevision> {

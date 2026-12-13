@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test, vi } from 'bun:test'
+
+import * as tauriFs from '@tauri-apps/plugin-fs'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { createLibraryRevision, writePublishedLibraryRevision } from '@open-pencil/core/library'
@@ -9,6 +11,7 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import {
   bucketLibraryDocument,
+  desktopLibraryFile,
   LibraryDocumentCatalog,
   LibraryDocumentCatalogs,
   LibraryNotPublishedError,
@@ -177,5 +180,39 @@ describe('a library a bucket document holds', () => {
     expect((await catalog.getRevision('design-system')).manifest.revisionId).toBe(
       first.revision.manifest.revisionId
     )
+  })
+})
+
+describe('a library file on the desktop', () => {
+  test('keeps no read of a file that changed while it was read', async () => {
+    const first = await publishedFile(80)
+    const next = await publishedFile(120, first.revision.manifest.revisionId)
+    const file = { bytes: first.bytes, mtime: 1 }
+    let reads = 0
+    vi.spyOn(tauriFs, 'stat').mockImplementation(async () =>
+      asDouble<Awaited<ReturnType<typeof tauriFs.stat>>>({
+        mtime: new Date(file.mtime),
+        size: 100
+      })
+    )
+    vi.spyOn(tauriFs, 'readFile').mockImplementation(async () => {
+      reads++
+      // Written over while it is read, and put back with its time afterwards.
+      const bytes = new Uint8Array(file.bytes)
+      file.mtime = reads === 1 ? 2 : file.mtime
+      return bytes
+    })
+    try {
+      const catalog = new LibraryDocumentCatalog(desktopLibraryFile('/work/kit.fig'))
+      await catalog.getRevision('design-system')
+      file.bytes = next.bytes
+      file.mtime = 1
+
+      expect((await catalog.getRevision('design-system')).manifest.revisionId).toBe(
+        next.revision.manifest.revisionId
+      )
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })

@@ -57,16 +57,10 @@ describe('libraries CLI', () => {
 
   test('publishes only into a .fig file', async () => {
     const { dir } = await libraryFile()
-    const result = await runCLI([
-      'libraries',
-      'publish',
-      join(dir, 'library.pen'),
-      '--id',
-      'ds',
-      '--name',
-      'DS'
-    ])
+    const authored = join(dir, 'library.pen')
+    const before = await Bun.file(authored).text()
+    const result = await runCLI(['libraries', 'publish', authored, '--id', 'ds', '--name', 'DS'])
     expect(result.exitCode).not.toBe(0)
-    expect(result.stderr + result.stdout).toContain('own .fig file')
+    expect(await Bun.file(authored).text()).toBe(before)
   })
 })

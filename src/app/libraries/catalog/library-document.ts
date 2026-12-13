@@ -151,21 +151,30 @@ function desktopReadError(error: unknown): unknown {
 
 /** A library file on the desktop, by its absolute path. */
 export function desktopLibraryFile(path: string): LibraryDocumentSource {
+  const version = async () => {
+    try {
+      const info = await stat(path)
+      return `${info.mtime?.getTime() ?? 0}:${info.size}`
+    } catch (error) {
+      throw desktopReadError(error)
+    }
+  }
+  const read = async () => {
+    try {
+      return await readFile(path)
+    } catch (error) {
+      throw desktopReadError(error)
+    }
+  }
   return {
-    async version() {
-      try {
-        const info = await stat(path)
-        return `${info.mtime?.getTime() ?? 0}:${info.size}`
-      } catch (error) {
-        throw desktopReadError(error)
-      }
-    },
-    async read() {
-      try {
-        return await readFile(path)
-      } catch (error) {
-        throw desktopReadError(error)
-      }
+    version,
+    read,
+    // The file's time and size around the read: bytes read while the file changed belong to no
+    // version, and are not kept as any.
+    async readVersioned() {
+      const before = await version()
+      const bytes = await read()
+      return { bytes, version: before === (await version()) ? before : null }
     }
   }
 }
@@ -181,13 +190,14 @@ export function browserLibraryFile(handle: FileSystemFileHandle): LibraryDocumen
       throw new LibraryFileMissingError({ cause: error })
     }
   }
+  const versionOf = (read: File) => `${read.lastModified}:${read.size}`
   return {
-    async version() {
+    version: async () => versionOf(await file()),
+    read: async () => new Uint8Array(await (await file()).arrayBuffer()),
+    // One snapshot of the file gives its bytes and their version together.
+    async readVersioned() {
       const read = await file()
-      return `${read.lastModified}:${read.size}`
-    },
-    async read() {
-      return new Uint8Array(await (await file()).arrayBuffer())
+      return { bytes: new Uint8Array(await read.arrayBuffer()), version: versionOf(read) }
     }
   }
 }

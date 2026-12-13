@@ -43,8 +43,9 @@ test('says which library a file can’t find, and finds it again where the perso
   canvas.assertNoErrors()
 
   // Another library's file is refused, and the document still names its own.
-  await pickOriginFile(page, 'other-kit.fig')
-  await banner.getByTestId('library-status-locate').click()
+  await pickOriginFile(page, 'other-kit.fig', () =>
+    banner.getByTestId('library-status-locate').click()
+  )
   // The refusal is reported as an error.
   await expect(
     page.getByRole('region', { name: 'Notifications (F8)' }).locator('[data-tone="error"]')
@@ -52,8 +53,9 @@ test('says which library a file can’t find, and finds it again where the perso
   await expect(issue).toHaveAttribute('data-problem', 'missing')
   expect(await libraryLocation(page, 'status-kit')).toEqual(placed)
 
-  await pickOriginFile(page, 'status-kit.fig')
-  await banner.getByTestId('library-status-locate').click()
+  await pickOriginFile(page, 'status-kit.fig', () =>
+    banner.getByTestId('library-status-locate').click()
+  )
   await expect(banner).toBeHidden()
   expect(await libraryLocation(page, 'status-kit')).toEqual(placed)
 })

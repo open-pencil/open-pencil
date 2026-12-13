@@ -23,6 +23,8 @@ import {
   LibraryDocumentCatalogs,
   type LibraryDocumentCatalog
 } from '@/app/libraries/catalog/library-document'
+import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 const S3_PROVIDER = 's3-compatible'
 const textDecoder = new TextDecoder()
@@ -58,6 +60,36 @@ export function documentBucket(editor: EditorStore): DocumentBucket | null {
   const objects = adapter.libraryObjects
   if (!objects) return null
   return { endpoint, bucket, documentId: binding.documentId, adapter, objects }
+}
+
+/** Whether the bucket holds what this device last saved of the document: its upload is done. */
+export async function bucketDocumentUploaded(bucket: DocumentBucket): Promise<boolean> {
+  return (await getLocalCanvasStore().getMeta(bucket.documentId))?.syncStatus === 'synced'
+}
+
+/**
+ * Runs `then` once the bucket holds what this device last saved of the document: now, where its
+ * upload is done, or once it is. An upload that never finishes never runs it.
+ */
+export function onceBucketDocumentUploaded(bucket: DocumentBucket, then: () => void): void {
+  let ran = false
+  const run = () => {
+    if (ran) return
+    ran = true
+    stop()
+    then()
+  }
+  // Listened for first, so an upload that ends while the check runs is not missed.
+  const stop = onStorageWorkspaceEvent((event) => {
+    if (event.kind === 'synced' && event.documentId === bucket.documentId) run()
+  })
+  void (async () => {
+    try {
+      if (await bucketDocumentUploaded(bucket)) run()
+    } catch (error) {
+      console.warn('[Libraries] Could not read the document’s upload', error)
+    }
+  })()
 }
 
 /** Whether `location` names a document in the bucket `bucket` is. */
@@ -103,6 +135,8 @@ export interface BucketLibraryOwner {
   documentId: string | null
   /** The version of the library the note names. */
   revisionId: string | null
+  /** Whether there is a note at all, though one that can't be read names no document. */
+  noted: boolean
   etag: string | null
 }
 
@@ -120,13 +154,17 @@ export async function bucketLibraryOwner(
   return {
     documentId: pointer?.documentId ?? null,
     revisionId: pointer?.summary.latestRevisionId ?? null,
+    noted: kept.bytes !== null,
     etag: kept.etag
   }
 }
 
-/** A note is created only while there is none, and updated only as it was read. */
+/**
+ * A note is created only while there is none, and updated only as it was read; one that can't be
+ * read names no document, so it is written over as it was read.
+ */
 function writeCondition(owner: BucketLibraryOwner): LibraryObjectWriteOptions | undefined {
-  if (!owner.documentId) return { ifNoneMatch: '*' }
+  if (!owner.noted) return { ifNoneMatch: '*' }
   return owner.etag ? { ifMatch: owner.etag } : undefined
 }
 

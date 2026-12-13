@@ -21,7 +21,7 @@ A library shares a file's components, styles, and variables with your other file
 
 A library always carries every style and variable collection in the file. Changes you leave unticked wait for the next time.
 
-Publish from a saved file: a file on your computer, a document in your [bucket](./cloud-storage), or a document in a Cloud workspace. A file not saved yet keeps the version and saves it the next time you save.
+Publish from a saved file: a file on your computer, a document in your [bucket](./cloud-storage), or a document in a Cloud workspace. A file not saved yet keeps the version and saves it the next time you save. In a bucket, other documents see the new version once the document has finished uploading.
 
 ## Use a Library
 
@@ -70,7 +70,7 @@ A file uses only libraries kept the way it is kept, so everyone who opens it can
 A file keeps a copy of every component it uses from a library, and the versions it took, so it always opens and draws as you left it, even when the library can't be reached. A line under the tabs then says which library it is and why:
 
 - **Allow access** gives the app the library file it may not read yet. On the desktop the Open dialog starts at the file, so one click gives it; in a browser it asks to read the file again.
-- **Locate…** finds a library file that moved: pick it, and the file saves where it is now. A file that publishes another library is refused.
+- **Locate…** finds a library file that moved, for a file on your computer: pick it, and the file remembers where it is now, a change it saves like any other. A file that publishes another library is refused.
 - **Retry** reads a library that couldn't be reached, such as one in a bucket while you were offline.
 
 ### Workspace Libraries

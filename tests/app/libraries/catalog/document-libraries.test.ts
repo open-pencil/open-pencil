@@ -193,16 +193,23 @@ describe('a document’s libraries', () => {
 
   test('never take the newest version of another folder’s file of the same name', async () => {
     const workspace = new MemoryLibraryCatalog()
-    const theirs = await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
+    // This folder's kit.fig is at a version this computer never read; the other's is newer.
+    const ours = await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
+    const theirs = await workspace.publishRevision({
+      libraryId: 'kit',
+      name: 'Kit',
+      graph: kit(120),
+      previousRevisionId: ours.manifest.revisionId
+    })
     const location = { kind: 'file', path: 'kit.fig' } as const
-    const documentAt = (path: string) => {
+    const documentAt = (path: string, uses: typeof theirs) => {
       const editor = createEditorStore()
       editor.getDocumentFilePath = () => path
-      bindLibraryRevision(editor.graph, theirs, location)
+      bindLibraryRevision(editor.graph, uses, location)
       return editor
     }
-    const ours = documentAt('/a/doc.fig')
-    const other = documentAt('/b/doc.fig')
+    const ourDocument = documentAt('/a/doc.fig', ours)
+    const other = documentAt('/b/doc.fig', theirs)
     // The other folder's kit.fig can be read; this one's can't.
     class TwoFolders extends LibraryPlaces {
       override catalogFor(editor: EditorStore): LibraryCatalog {
@@ -219,13 +226,43 @@ describe('a document’s libraries', () => {
       await new DocumentLibraryCatalog(other, places, cache).getRevision('kit')
 
       await expect(
-        new DocumentLibraryCatalog(ours, places, cache).getRevision('kit')
+        new DocumentLibraryCatalog(ourDocument, places, cache).getRevision('kit')
       ).rejects.toThrow('Library revision not found')
     } finally {
       desktop.mockRestore()
-      ours.dispose()
+      ourDocument.dispose()
       other.dispose()
     }
+  })
+
+  test('turn on again offline at the version they use, read before only by its ID', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    const revision = await workspace.publishRevision({
+      libraryId: 'kit',
+      name: 'Kit',
+      graph: kit()
+    })
+    const editor = createEditorStore()
+    bindLibraryRevision(editor.graph, revision, WORKSPACE)
+    const cache = isolatedLibraryCache()
+    let online = true
+    const reachable: LibraryCatalog = {
+      listLibraries: () => workspace.listLibraries(),
+      getRevision: (libraryId, revisionId) =>
+        online
+          ? workspace.getRevision(libraryId, revisionId)
+          : Promise.reject(new Error('offline')),
+      publishRevision: (input) => workspace.publishRevision(input)
+    }
+    const catalog = new DocumentLibraryCatalog(editor, placesWith(reachable, workspace), cache)
+    // Inserting reads the version the document uses by its ID.
+    await catalog.getRevision('kit', revision.manifest.revisionId)
+
+    online = false
+    expect((await catalog.getRevision('kit')).manifest.revisionId).toBe(
+      revision.manifest.revisionId
+    )
+    editor.dispose()
   })
 
   test('turn on a version read though it can’t be kept on this computer', async () => {
