@@ -35,7 +35,12 @@ export const lottieSchema = v.object({
   /** A fingerprint of the layers and tracks as imported, to tell when they were edited. */
   fingerprint: v.string(),
   /** What the import left out, each once. */
-  leftOut: v.optional(v.array(v.picklist(LOTTIE_LEFT_OUT)))
+  leftOut: v.optional(v.array(v.picklist(LOTTIE_LEFT_OUT))),
+  /**
+   * Made plain layers in an instance, where the component's frame is still the animation: kept,
+   * so syncing the instance does not mark the copy again.
+   */
+  detached: v.optional(v.literal(true))
 })
 
 /** A Lottie animation a frame was imported from, and what came of it. */
