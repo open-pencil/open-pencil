@@ -52,9 +52,20 @@ function parentFrame(graph: SceneGraph, node: Placement): SceneNode | undefined 
   return FITTED_PARENTS.has(parent.type) ? undefined : parent
 }
 
-/** Whether a top-level layer is a viewport: a frame is, a group fitted to what it holds is not. */
+/** The kinds of top-level layer `vw` and `vh` measure: frames, as a breakpoint frame is. */
+const VIEWPORT_TYPES: ReadonlySet<SceneNode['type']> = new Set([
+  'FRAME',
+  'COMPONENT',
+  'COMPONENT_SET',
+  'INSTANCE'
+])
+
+/**
+ * Whether a top-level layer is a viewport: a frame is, while a group fitted to what it holds or a
+ * section that sorts frames is not.
+ */
 export function isViewport(topLevel: Pick<SceneNode, 'type'>): boolean {
-  return !FITTED_PARENTS.has(topLevel.type)
+  return VIEWPORT_TYPES.has(topLevel.type)
 }
 
 /** The layer directly on the page that `node` is in, or nothing when `node` is on the page. */
@@ -68,7 +79,7 @@ function topLevelLayer(graph: SceneGraph, node: Placement): SceneNode | undefine
 /**
  * The viewport `vw` and `vh` measure a layer against: the top-level frame it is in, the layer
  * directly on its page, as a breakpoint frame is. A top-level layer is no share of itself, and a
- * top-level group, which fits what it holds, is no viewport.
+ * top-level group or section is no viewport.
  */
 export function viewportOf(graph: SceneGraph, node: Placement): SceneNode | undefined {
   const top = topLevelLayer(graph, node)
@@ -78,7 +89,7 @@ export function viewportOf(graph: SceneGraph, node: Placement): SceneNode | unde
 /**
  * The size of the viewport a resized layer is in after the resize: its new size when it is the
  * top-level frame, the size that frame keeps otherwise, or null on the page itself or in a
- * top-level group.
+ * top-level group or section.
  */
 export function viewportAfterResize(
   graph: { getNode(id: string): SceneNode | undefined },
@@ -160,7 +171,7 @@ export function relativeSizeError(
   if (basis === 'VIEWPORT') {
     if (viewportOf(graph, node)) return undefined
     return topLevelLayer(graph, node)
-      ? 'A layer in a top-level group has no top-level frame to measure'
+      ? 'A layer in a top-level group or section has no top-level frame to measure'
       : 'A top-level layer is its own viewport'
   }
   const parent = parentFrame(graph, node)

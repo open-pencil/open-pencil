@@ -1,6 +1,7 @@
 import { isEmptyObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { bindingOverrideFields } from '@open-pencil/scene-graph/instances'
 import {
   hasInstanceOverride,
   setInstanceOverride
@@ -73,12 +74,17 @@ function ownsShare(node: SceneNode, axis: LayoutSizingAxis): boolean {
 export function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
   const updates: Partial<SceneNode> = {}
   const own: Partial<SceneNode> = {}
+  let ownBindings: string[] = []
   for (const axis of ['HORIZONTAL', 'VERTICAL'] as const) {
     const share = relativeSizeOf(node, axis)
     if (!share) continue
-    const sized = relativeSizeUpdates(graph, node, axis, share)
+    // Each side builds on the other's updates, so the second keeps the binding the first removed.
+    const current = { ...node, ...updates }
+    const sized = relativeSizeUpdates(graph, current, axis, share)
     Object.assign(updates, sized)
-    if (ownsShare(node, axis)) Object.assign(own, sized)
+    if (!ownsShare(node, axis)) continue
+    Object.assign(own, sized)
+    ownBindings = [...ownBindings, ...bindingOverrideFields(current, sized)]
   }
   if (isEmptyObject(updates)) return node
   const before = { width: node.width, height: node.height }
@@ -88,6 +94,7 @@ export function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
     const overrides = node.instanceOverrides
     for (const [field, value] of Object.entries(own))
       setInstanceOverride(overrides, node.id, node.id, field, value)
+    for (const field of ownBindings) setInstanceOverride(overrides, node.id, node.id, field)
     graph.updateNode(node.id, { instanceOverrides: overrides })
   }
   const sized = graph.getNode(node.id) ?? node

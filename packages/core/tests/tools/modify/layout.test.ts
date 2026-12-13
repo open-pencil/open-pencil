@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { hasInstanceOverride, syncInstances } from '@open-pencil/scene-graph/instances'
 
 import { FigmaAPI } from '#core/figma-api'
 import { computeAllLayouts } from '#core/layout'
@@ -89,5 +89,25 @@ describe('set_layout_child relative sizes', () => {
     figma.getNodeById(frame.id)?.appendChild(instance)
     setLayoutChild.execute(figma, { id: instance.id, relative_width: '50%' })
     expect(hasInstanceOverride(graph, instance.id, 'relativeWidth')).toBe(true)
+  })
+
+  test('a share on an instance drops only the size binding, and the rest follow the component', () => {
+    const { graph, frame, figma } = row()
+    const component = figma.createComponent()
+    component.resize(40, 40)
+    const collection = graph.createCollection('Card')
+    const width = graph.createVariable('width', 'FLOAT', collection.id, 40)
+    const opacity = graph.createVariable('opacity', 'FLOAT', collection.id, 1)
+    graph.bindVariable(component.id, 'width', width.id)
+    graph.bindVariable(component.id, 'opacity', opacity.id)
+    const instance = component.createInstance()
+    figma.getNodeById(frame.id)?.appendChild(instance)
+    setLayoutChild.execute(figma, { id: instance.id, relative_width: '50%' })
+    expect(graph.getNode(instance.id)?.boundVariables).toEqual({ opacity: opacity.id })
+
+    const faded = graph.createVariable('faded', 'FLOAT', collection.id, 0.5)
+    graph.bindVariable(component.id, 'opacity', faded.id)
+    syncInstances(graph, component.id)
+    expect(graph.getNode(instance.id)?.boundVariables).toEqual({ opacity: faded.id })
   })
 })

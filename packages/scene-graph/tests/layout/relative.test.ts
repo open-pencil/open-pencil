@@ -95,15 +95,18 @@ describe('relative sizes', () => {
     expect(relativeSizeError(graph, grouped, 'PARENT')).toBeDefined()
   })
 
-  test('only a top-level frame is a viewport, not a top-level group around one', () => {
-    const { graph, page } = tree()
-    const group = graph.createNode('GROUP', page.id, {})
-    const card = graph.createNode('FRAME', group.id, { width: 300, height: 200 })
-    const inside = graph.createNode('RECTANGLE', card.id, { width: 100, height: 50 })
-    expect(relativeSizeError(graph, inside, 'VIEWPORT')).toBeDefined()
-    expect(relativeSizeError(graph, inside, 'PARENT')).toBeUndefined()
-    expect(axisSizingUpdates(graph, inside, 'HORIZONTAL', 'RELATIVE', 'VIEWPORT')).toEqual({})
-  })
+  test.each(['GROUP', 'SECTION'] as const)(
+    'only a top-level frame is a viewport, not a top-level %s around one',
+    (type) => {
+      const { graph, page } = tree()
+      const around = graph.createNode(type, page.id, { width: 600, height: 400 })
+      const card = graph.createNode('FRAME', around.id, { width: 300, height: 200 })
+      const inside = graph.createNode('RECTANGLE', card.id, { width: 100, height: 50 })
+      expect(relativeSizeError(graph, inside, 'VIEWPORT')).toBeDefined()
+      expect(relativeSizeError(graph, inside, 'PARENT')).toBeUndefined()
+      expect(axisSizingUpdates(graph, inside, 'HORIZONTAL', 'RELATIVE', 'VIEWPORT')).toEqual({})
+    }
+  )
 
   test('a layer in a grid cell or inside an instance takes no share of its parent', () => {
     const { graph, viewport } = tree()

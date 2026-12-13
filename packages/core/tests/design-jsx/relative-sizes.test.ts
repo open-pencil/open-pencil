@@ -53,6 +53,32 @@ describe('relative sizes in design JSX', () => {
 })
 
 describe('an instance with a relative size', () => {
+  it('drops the size bindings both its shares replace and keeps following the others', async () => {
+    const { graph, named } = await rendered(`
+      <Frame name="Screen" w={800} h={400}>
+        <Component name="Card" w={200} h={100} />
+        <Frame name="Holder" x={0} y={200} w={400} h={100} />
+      </Frame>`)
+    const card = named('Card')
+    const collection = graph.createCollection('Card')
+    const bind = (field: string, value: number) => {
+      const variable = graph.createVariable(field, 'FLOAT', collection.id, value)
+      graph.bindVariable(card.id, field, variable.id)
+    }
+    bind('width', 200)
+    bind('height', 100)
+    bind('opacity', 1)
+    const [copy] = await renderJSX(graph, '<Instance of="Card" w="50%" h="50%" />', {
+      parentId: named('Holder').id
+    })
+    expect(Object.keys(getNodeOrThrow(graph, copy.id).boundVariables)).toEqual(['opacity'])
+
+    const faded = graph.createVariable('faded', 'FLOAT', collection.id, 0.5)
+    graph.bindVariable(card.id, 'opacity', faded.id)
+    syncInstances(graph, card.id)
+    expect(getNodeOrThrow(graph, copy.id).boundVariables).toEqual({ opacity: faded.id })
+  })
+
   it('keeps its share and its size through a sync with its component', async () => {
     const { graph, named } = await rendered(`
       <Frame name="Screen" w={800} h={400}>
