@@ -80,8 +80,13 @@ security-framework = "3"
 swift-rs = "=1.0.9"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFDictionary", "CFNotificationCenter", "CFSet", "CFString", "CFURL"] }
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFontDescriptor", "CTFontManager"] }
-# The accent colour the user picked (`system/accent.rs`).
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSColor", "NSColorSpace", "objc2-core-foundation"] }
+# The accent colour the user picked (`system/accent.rs`) and the window zoom (`system/zoom.rs`).
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSColor", "NSColorSpace", "NSGraphics", "NSResponder", "NSWindow", "objc2-core-foundation", "objc2-quartz-core"] }
+# Window zoom the page follows (`system/zoom.rs`) and the WebView's refresh rate (`system/refresh_rate.rs`).
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-app-kit", "WKPreferences", "WKWebView", "WKWebViewConfiguration"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CAMediaTimingFunction"] }
 # The memory pressure level, read with `sysctlbyname` (`system/memory.rs`).
 libc = "0.2"
 

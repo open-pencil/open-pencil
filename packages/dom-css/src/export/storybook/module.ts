@@ -27,6 +27,8 @@ export interface StoryProp {
 /** Everything a story module varies by; the TypeScript around it is a fixed template. */
 export interface StoryModuleData {
   framework: StorybookFramework
+  /** Where CSF 4 stories import the project's `definePreview()` from; CSF 3 without it. */
+  preview?: string
   title: string
   /** Tags on the whole file, which its stories inherit. */
   tags: string[]
@@ -55,9 +57,11 @@ export type StoryDesign =
   /** Refers to the design image of the variant with this index. */
   | { type: 'image'; variant: number }
 
-const MODULE = es.parseModule(dedent`
-  import type { Meta, StoryObj } from '$storybook'
+const TYPES_IMPORT = es.parseModule(`import type { Meta, StoryObj } from '$storybook'`)
+/** CSF 4 stories get their meta from the project's `definePreview()`, which types their args. */
+const PREVIEW_IMPORT = es.parseModule(`import preview from '$preview'`)
 
+const VARIANTS = es.parseModule(dedent`
   type Args = $Args
 
   const variants: Record<string, string> = $variants
@@ -68,7 +72,9 @@ const MODULE = es.parseModule(dedent`
     if (html === undefined) throw new Error($missing + key)
     return html
   }
+`)
 
+const META = es.parseModule(dedent`
   const meta = {
     title: $title,
     tags: $tags,
@@ -80,6 +86,17 @@ const MODULE = es.parseModule(dedent`
 
   export default meta
   type Story = StoryObj<Args>
+`)
+
+const FACTORY_META = es.parseModule(dedent`
+  const meta = preview.type<{ args: Args }>().meta({
+    title: $title,
+    tags: $tags,
+    parameters: $parameters,
+    args: $args,
+    argTypes: $argTypes,
+    render: (args) => $render
+  })
 `)
 
 const GALLERY = es.parseModule(dedent`
@@ -100,12 +117,18 @@ const GALLERY = es.parseModule(dedent`
       '</div>'
     )
   }
-
-  export const Gallery: Story = { name: 'Gallery', render: () => $render }
 `)
+
+const GALLERY_STORY = es.parseModule(
+  `export const Gallery: Story = { name: 'Gallery', render: () => $render }`
+)
+const FACTORY_GALLERY_STORY = es.parseModule(
+  `export const Gallery = meta.story({ name: 'Gallery', render: () => $render })`
+)
 
 const IMAGE = es.parseModule(`const $name = new URL($path, import.meta.url).href`)
 const STORY = es.parseModule(`export const $name: Story = $story`)
+const FACTORY_STORY = es.parseModule(`export const $name = meta.story($story)`)
 const STYLESHEET = es.parseModule(`import '$path'`)
 
 /** The Storybook renderer package each framework's stories import their types from. */
@@ -273,17 +296,23 @@ function argsType(data: StoryModuleData): es.SyntaxNode {
 export const stylesheets = (paths: readonly string[]) =>
   paths.flatMap((path) => es.fill(STYLESHEET, { $path: es.string(path) }).body)
 
-/** Print a CSF3 story module for one component or component set. */
+/** Print a CSF 3 or CSF 4 story module for one component or component set. */
 export function printStoryModule(data: StoryModuleData): string {
   const framework = FRAMEWORKS[data.framework]
-  const [storybookImport, ...body] = es.fill(MODULE, {
-    $storybook: es.string(STORYBOOK_PACKAGES[data.framework]),
+  const { preview } = data
+  const factory = preview !== undefined
+  const storybookImport = factory
+    ? es.fill(PREVIEW_IMPORT, { $preview: es.string(preview) }).body
+    : es.fill(TYPES_IMPORT, { $storybook: es.string(STORYBOOK_PACKAGES[data.framework]) }).body
+  const variants = es.fill(VARIANTS, {
     $Args: argsType(data),
     $variants: es.object(
       data.variants.map((variant) => [JSON.stringify(variant.values), es.string(variant.html)])
     ),
     $key: es.array(data.props.map((prop) => propValue(data, prop))),
-    $missing: es.string(`${data.name} has no variant `),
+    $missing: es.string(`${data.name} has no variant `)
+  }).body
+  const meta = es.fill(factory ? FACTORY_META : META, {
     $title: es.string(data.title),
     $tags: es.array(data.tags.map(es.string)),
     $parameters: data.metaDesign.length > 0 ? parameters(data.metaDesign) : es.OMIT,
@@ -297,7 +326,7 @@ export function printStoryModule(data: StoryModuleData): string {
   )
   const stories = data.stories.flatMap(
     (story) =>
-      es.fill(STORY, {
+      es.fill(factory ? FACTORY_STORY : STORY, {
         $name: es.identifier(story.exportName),
         $story: es.object([
           ['name', es.string(story.label)],
@@ -310,24 +339,29 @@ export function printStoryModule(data: StoryModuleData): string {
       }).body
   )
   const gallery = data.gallery
-    ? es.fill(GALLERY, {
-        $labels: es.array(
-          data.gallery.map((item) =>
-            es.array([es.string(JSON.stringify(item.values)), es.string(item.label)])
+    ? [
+        ...es.fill(GALLERY, {
+          $labels: es.array(
+            data.gallery.map((item) =>
+              es.array([es.string(JSON.stringify(item.values)), es.string(item.label)])
+            )
           )
-        ),
-        $render: rendered(data.framework, 'galleryHTML()')
-      }).body
+        }).body,
+        ...es.fill(factory ? FACTORY_GALLERY_STORY : GALLERY_STORY, {
+          $render: rendered(data.framework, 'galleryHTML()')
+        }).body
+      ]
     : []
   const module = es.printModule({
     type: 'Program',
     sourceType: 'module',
     body: [
-      storybookImport,
+      ...storybookImport,
       ...framework.imports,
       ...stylesheets(data.styles),
       ...images,
-      ...body,
+      ...variants,
+      ...meta,
       ...stories,
       ...gallery
     ]

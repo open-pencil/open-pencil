@@ -1,12 +1,14 @@
 import type { Canvas, Path, PathOp } from '@open-pencil/canvaskit'
-import type { Fill, SceneGraph, SceneNode, Stroke, WindingRule } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, Stroke, WindingRule } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { isVisibleNonZeroStroke } from '@open-pencil/scene-graph/geometry'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { addOpenSegmentsToPath } from '@open-pencil/scene-graph/paths'
 
 import { getTextOutlineSupport } from '#core/text/outlines'
-import { isOpenVectorNetwork } from '#core/vector/connectivity'
+import { isOpenVector } from '#core/vector/connectivity'
 
 import { renderLeafWithEffects } from './effects'
 import { paintFills } from './fills/paint'
@@ -150,24 +152,19 @@ export function nodeHasVisibleStroke(node: SceneNode): boolean {
 }
 
 /**
- * Figma shapes a boolean operand by the paints that draw, visible and above 0%: a fill gives its
- * area and each stroke its band. An operand none of whose paints draw gives its area (live-verified).
+ * Figma shapes a boolean operand by the paints that draw: a fill gives its area and each stroke its
+ * band. An operand none of whose paints draw gives its area (live-verified).
  */
-function drawsPaint(paint: Fill | Stroke): boolean {
-  return paint.visible && paint.opacity > 0
-}
-
 function drawsFill(node: SceneNode): boolean {
-  return node.fills.some(drawsPaint)
+  return node.fills.some(isVisibleNonZeroPaint)
 }
 
 function drawsStroke(node: SceneNode): boolean {
-  return node.strokes.some((stroke) => drawsPaint(stroke) && stroke.weight > 0)
+  return node.strokes.some(isVisibleNonZeroStroke)
 }
 
 function strokeSide(node: SceneNode, stroke: Stroke): Stroke['align'] {
-  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
-  return network && isOpenVectorNetwork(network) ? 'CENTER' : stroke.align
+  return isOpenVector(node) ? 'CENTER' : stroke.align
 }
 
 function strokeArea(
@@ -208,7 +205,8 @@ function addVisibleStrokeOutlines(
   vectorSides: VectorStrokeSides | null
 ): void {
   for (const stroke of node.strokes) {
-    if (!drawsPaint(stroke) || stroke.weight <= 0) continue
+    // Not isVisibleNonZeroStroke: a NaN weight passes this check and is cut as before.
+    if (!isVisibleNonZeroPaint(stroke) || stroke.weight <= 0) continue
     const side = strokeSide(node, stroke)
     if (vectorSides && side !== 'CENTER') {
       addSidedVectorStroke(r, pieces, node, stroke.weight, side, vectorSides)

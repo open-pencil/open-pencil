@@ -15,6 +15,9 @@ on:
     paths:
       - 'packages/cloud/deploy/Dockerfile'
       - 'packages/cloud/deploy/Dockerfile.dockerignore'
+      - 'packages/cloud/tsdown.standalone.config.ts'
+      - 'packages/cloud/src/runtime/node/main.ts'
+      - 'packages/cloud/src/runtime/node/commands/**'
       - '.github/workflows/image-cloud.yml'
 
 permissions:

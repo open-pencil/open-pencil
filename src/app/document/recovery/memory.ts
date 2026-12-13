@@ -1,11 +1,18 @@
 import { compareCodeUnits } from '@open-pencil/std/strings'
 
+import { recoveryRecord } from '@/app/document/recovery/record'
 import type {
   RecoverySnapshot,
   RecoverySnapshotInput,
   RecoverySnapshotMeta,
   RecoveryStore
 } from '@/app/document/recovery/types'
+
+/** A copy of a copy's record; a file's handle is shared, as it names the file and holds no state. */
+function copyRecord<T extends RecoverySnapshotMeta>({ source, ...record }: T): T {
+  const copy = structuredClone(record)
+  return { ...copy, source: source && { ...source } } as T
+}
 
 export function createMemoryRecoveryStore(): RecoveryStore {
   const snapshots = new Map<string, RecoverySnapshot>()
@@ -14,33 +21,26 @@ export function createMemoryRecoveryStore(): RecoveryStore {
   return {
     async list() {
       return [...snapshots.values()]
-        .map(({ figBytes: _figBytes, ...metadata }) => structuredClone(metadata))
+        .map(({ figBytes: _figBytes, ...metadata }) => copyRecord(metadata))
         .toSorted((left, right) => compareCodeUnits(right.updatedAt, left.updatedAt))
     },
     async read(id: string) {
       const snapshot = snapshots.get(id)
-      return snapshot ? structuredClone(snapshot) : null
+      return snapshot ? copyRecord(snapshot) : null
     },
     async readCover(id: string) {
       const cover = covers.get(id)
       return cover ? new Uint8Array(cover) : null
     },
     async write(input: RecoverySnapshotInput) {
-      const metadata: RecoverySnapshotMeta = {
-        id: input.id,
-        sessionId: input.sessionId,
-        documentName: input.documentName || 'Untitled',
-        updatedAt: new Date().toISOString(),
-        byteLength: input.figBytes.byteLength,
-        formatVersion: 1
-      }
+      const metadata = recoveryRecord(input)
       snapshots.set(input.id, {
         ...metadata,
         figBytes: new Uint8Array(input.figBytes)
       })
       if (input.cover) covers.set(input.id, new Uint8Array(input.cover))
       else covers.delete(input.id)
-      return structuredClone(metadata)
+      return copyRecord(metadata)
     },
     async remove(id: string) {
       snapshots.delete(id)

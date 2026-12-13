@@ -1,0 +1,10 @@
+uniform shader gradient;
+
+half4 main(float2 p) {
+  half4 color = gradient.eval(p);
+  if (color.a < 1.0) {
+    half alpha = half(dithered(float3(color.a), p).x);
+    return half4(unpremul(color).rgb * alpha, alpha);
+  }
+  return half4(half3(dithered(float3(color.rgb), p)), 1.0);
+}

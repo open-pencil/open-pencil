@@ -1,0 +1,1 @@
+- The built-in AI chat has a Plan mode: the AI writes its plan as a spec beside the frames it concerns and changes nothing else, and **Build** sends the plan, with your edits on the canvas, as the next message. A coding agent puts a plan you approve in its own Plan mode on the canvas as a spec too, before it builds (#2838).

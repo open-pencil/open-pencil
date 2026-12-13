@@ -50,7 +50,11 @@ export interface StepBudget {
 }
 
 export interface AIAdapterOptions {
-  getFigma: () => FigmaAPI
+  /**
+   * The API a call runs on. `signal` aborts when the model's turn is stopped, so waits the call
+   * makes through it, such as a page import, stop with it.
+   */
+  getFigma: (signal?: AbortSignal) => FigmaAPI
   onBeforeExecute?: (def: ToolDef) => void
   executeTool?: (
     def: ToolDef,
@@ -207,9 +211,12 @@ export function toolsToAI(
     const toolOpts: Record<string, unknown> = {
       description: def.description,
       inputSchema: toolStandardJSONSchema(toolInputFor(def, 'ai')),
-      execute: async (args: Record<string, unknown>, { toolCallId }: { toolCallId: string }) => {
+      execute: async (
+        args: Record<string, unknown>,
+        { toolCallId, abortSignal }: { toolCallId: string; abortSignal?: AbortSignal }
+      ) => {
         const startTime = Date.now()
-        const figma = options.getFigma()
+        const figma = options.getFigma(abortSignal)
         const nodeBefore =
           def.mutates && options.onToolLog ? captureNodeSnapshot(figma, args) : undefined
 

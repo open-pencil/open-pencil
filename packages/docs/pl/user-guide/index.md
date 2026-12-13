@@ -38,6 +38,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 
 - [Auto-layout](./auto-layout) — warstwy, które same się rozmieszczają i zmieniają rozmiar
 - [Komponenty](./components) — części wielokrotnego użytku, ich instancje, warianty i właściwości
+- [Zachowania](./behaviours) — komponenty działające jak prawdziwe kontrolki i wypróbowywanie ich w podglądzie
 - [Biblioteki komponentów](./component-libraries) — udostępnianie komponentów, stylów i zmiennych między plikami
 - [Zmienne](./variables) — kolory, rozmiary i teksty, które ustawiasz raz i używasz wszędzie, z trybami takimi jak ciemny i jasny
 
@@ -50,6 +51,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 ## Sprawdzanie i udostępnianie
 
 - [Sprawdzanie projektów](./checking-designs) — znajdowanie tekstu trudnego do odczytania, elementów zbyt małych do dotknięcia i kolorów, które powinny używać zmiennej
+- [Statusy](./statuses) — oznaczanie, co jest szkicem, czeka na przegląd albo jest gotowe do wdrożenia
 - [Eksportowanie](./exporting) — obrazy, PDF, slajdy i kopiowanie do innych aplikacji
 - [Slajdy](./slides) — tworzenie prezentacji, animowanie jej i prezentowanie z notatkami prelegenta
 - [Współpraca](./collaboration) — wspólna edycja pliku z innymi osobami

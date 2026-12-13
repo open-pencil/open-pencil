@@ -134,9 +134,16 @@ export function bootSplashPlugin({ entry, pages }: BootSplashOptions): Plugin {
           { tag: 'style', children: style, injectTo: 'head' },
           { ...scriptTag, injectTo: 'head' },
           // After the page's mount element, so the stylesheet hides it once the app draws there.
+          // The desktop window has no native title bar until the tab bar draws one, so the
+          // whole splash moves the window meanwhile; outside Tauri the attribute does nothing.
           {
             tag: 'div',
-            attrs: { id: 'boot-splash', role: 'status', 'aria-label': 'Loading' },
+            attrs: {
+              id: 'boot-splash',
+              role: 'status',
+              'aria-label': 'Loading',
+              'data-tauri-drag-region': 'deep'
+            },
             children: [{ tag: 'div', attrs: { class: 'bar' } }],
             injectTo: 'body'
           }

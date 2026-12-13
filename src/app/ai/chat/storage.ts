@@ -161,6 +161,7 @@ export function registerAIChatEffects(mark: { transport: () => void; harness: ()
       [
         exaKeyStatus.value,
         cloudAIAvailable.value,
+        designModelConnection.value?.id,
         designModelConnection.value?.providerID,
         designModelConnection.value?.cloudWorkspaceId
       ] as const,

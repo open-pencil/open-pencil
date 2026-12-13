@@ -8,7 +8,8 @@ import {
   keyframeEasing,
   motionTimeline,
   type Keyframe,
-  type MotionTarget
+  type MotionTarget,
+  type MotionTimeline
 } from '@open-pencil/scene-graph/motion'
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -123,22 +124,59 @@ export function animateElement(
       element = { ...element, children: staggered.children }
     }
   }
-  const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
   const plays = (target: MotionTarget) => {
     if (target.kind === 'paint') return shows.paints
     if (target.kind === 'motion' && target.field.startsWith('trim')) return shows.trims
     return true
   }
+  return playTracks(motion, node, element, styleOf, {
+    timeline,
+    name: animationName(node),
+    plays
+  })
+}
+
+export function animateShadowCarrier(
+  motion: MotionProjection,
+  node: SceneNode,
+  carrier: DesignElement,
+  carrierIndex: number,
+  styleOf: StyleOf
+): DesignElement {
+  if (!hasMotion(node)) {
+    return carrier
+  }
+  return playTracks(motion, node, carrier, styleOf, {
+    timeline: motionTimeline(timelineOwner(motion.graph, node)),
+    name: `${animationName(node)}-shadow-${carrierIndex + 1}`,
+    plays: (target) => target.kind !== 'motion'
+  })
+}
+
+function playTracks(
+  motion: MotionProjection,
+  node: SceneNode,
+  element: DesignElement,
+  styleOf: StyleOf,
+  {
+    timeline,
+    name,
+    plays
+  }: { timeline: MotionTimeline; name: string; plays: (target: MotionTarget) => boolean }
+): DesignElement {
+  const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
   const animated = layerAnimationCSS({
     node,
     timeline,
-    name: animationName(node),
+    name,
     styleOf,
     easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
     resolveEasing,
     plays
   })
-  if (!animated) return element
+  if (!animated) {
+    return element
+  }
   const style = { ...element.inlineStyle }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
   if (turns && node.rotation !== 0 && style.transform === `rotate(${node.rotation}deg)`) {

@@ -5,6 +5,7 @@ import { forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import { createHomeTab, createTab, getActiveStore, getActiveTabId } from '@/app/tabs'
+import { createTabIds } from '@/app/tabs/id'
 
 const { handleRequest } = createAutomationCommandHandlers(makeFigmaFromStore)
 
@@ -23,6 +24,34 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, 'window')
+})
+
+describe('a document id that names no open document', () => {
+  test('from another page load says so and points at list_documents', async () => {
+    createTab()
+    const otherPageLoadId = createTabIds('beef').next()
+
+    await expect(request('selection', { document_id: otherPageLoadId })).rejects.toThrow(
+      `Document "${otherPageLoadId}" is not open in this app window: it is from another window or tab, or from before the app reloaded. Call list_documents for the documents open here.`
+    )
+  })
+
+  test('from this page load is not found', async () => {
+    const doc = createTab()
+    const unknownId = doc.id.replace(/\d+$/, '9999')
+
+    await expect(request('selection', { document_id: unknownId })).rejects.toThrow(
+      `Document "${unknownId}" not found`
+    )
+  })
+
+  test('in no tab id form is not found', async () => {
+    createTab()
+
+    await expect(request('selection', { document_id: 'missing' })).rejects.toThrow(
+      'Document "missing" not found'
+    )
+  })
 })
 
 // Home carries an empty editor the window never shows as a design: an agent's edits there were

@@ -113,10 +113,8 @@ function defaultFills(type: NodeType): SceneNode['fills'] {
     : sharedList<SceneNode['fills'][number]>(undefined)
 }
 
-/** The list and record fields, which a new layer takes from the caller or as shared empties. */
-const COLLECTION_FIELDS = [
+const LIST_FIELDS = [
   'childIds',
-  'fills',
   'strokes',
   'effects',
   'layoutGrids',
@@ -134,47 +132,42 @@ const COLLECTION_FIELDS = [
   'gridTemplateRows',
   'componentPropertyDefinitions',
   'componentPropertyReferences',
-  'componentPropertyAssignments',
-  'componentPropertyValues',
   'symbolLinks',
   'variantPropSpecs',
-  'boundVariables',
-  'variableBindingScales',
-  'variableAssignmentScales',
-  'variableModes',
   'exportSettings',
   'pluginData',
   'pluginRelaunchData',
   'deletedFrom'
 ] as const satisfies readonly (keyof SceneNode)[]
 
-export function createDefaultNode(
-  generateId: () => string,
-  type: NodeType,
-  overrides: Partial<SceneNode> = {}
-): SceneNode {
-  // A literal ending in a spread is built one field at a time, and V8 keeps an object given this
-  // many fields that way in dictionary mode, about 3 KB more per layer; a spread copy of a
-  // finished literal keeps fast fields, in JavaScriptCore as well.
-  // Imports supply most lists and records, so a default is made only where the caller gives none.
-  const defaults = {
-    id: generateId(),
+const RECORD_FIELDS = [
+  'componentPropertyAssignments',
+  'componentPropertyValues',
+  'boundVariables',
+  'variableBindingScales',
+  'variableAssignmentScales',
+  'variableModes'
+] as const satisfies readonly (keyof SceneNode)[]
+
+function defaultFields(type: NodeType) {
+  return {
+    id: '',
     type,
     name: defaultNodeName(type),
     parentId: null,
-    childIds: sharedList(overrides.childIds),
+    childIds: EMPTY_LIST,
     x: 0,
     y: 0,
     width: 100,
     height: 100,
     rotation: 0,
-    source: overrides.source ? withSharedEmpties(overrides.source) : createDefaultSourceMetadata(),
+    source: createDefaultSourceMetadata(),
     derivedLayout: null,
-    fills: overrides.fills ? sharedList(overrides.fills) : defaultFills(type),
-    strokes: sharedList(overrides.strokes),
-    effects: sharedList(overrides.effects),
-    layoutGrids: sharedList(overrides.layoutGrids),
-    guides: sharedList(overrides.guides),
+    fills: defaultFills(type),
+    strokes: EMPTY_LIST,
+    effects: EMPTY_LIST,
+    layoutGrids: EMPTY_LIST,
+    guides: EMPTY_LIST,
     fillStyleId: null,
     strokeStyleId: null,
     textStyleId: null,
@@ -223,8 +216,8 @@ export function createDefaultNode(
     layoutAlignSelf: 'AUTO',
     vectorNetwork: null,
     handleMirroring: 'NONE',
-    fillGeometry: sharedList(overrides.fillGeometry),
-    strokeGeometry: sharedList(overrides.strokeGeometry),
+    fillGeometry: EMPTY_LIST,
+    strokeGeometry: EMPTY_LIST,
     arcData: null,
     textAlignVertical: 'TOP',
     textAutoResize: 'NONE',
@@ -232,24 +225,24 @@ export function createDefaultNode(
     textDecoration: 'NONE',
     textDecorationStyle: 'SOLID',
     textDecorationThickness: null,
-    textDecorationFills: sharedList(overrides.textDecorationFills),
+    textDecorationFills: EMPTY_LIST,
     textDecorationSkipInk: true,
     textUnderlineOffset: null,
     maxLines: null,
-    textParagraphs: sharedList(overrides.textParagraphs),
+    textParagraphs: EMPTY_LIST,
     listSpacing: 0,
     paragraphSpacing: 0,
     paragraphIndent: 0,
     hangingList: false,
-    styleRuns: sharedList(overrides.styleRuns),
-    fontVariations: sharedList(overrides.fontVariations),
+    styleRuns: EMPTY_LIST,
+    fontVariations: EMPTY_LIST,
     opticalSizeFromFontSize: true,
-    fontFeatures: sharedList(overrides.fontFeatures),
+    fontFeatures: EMPTY_LIST,
     horizontalConstraint: 'MIN',
     verticalConstraint: 'MIN',
     strokeCap: 'NONE',
     strokeJoin: 'MITER',
-    dashPattern: sharedList(overrides.dashPattern),
+    dashPattern: EMPTY_LIST,
     borderTopWeight: 0,
     borderRightWeight: 0,
     borderBottomWeight: 0,
@@ -268,14 +261,14 @@ export function createDefaultNode(
     connectorLineType: 'ELBOWED',
     connectorStartCap: 'ROUND',
     connectorEndCap: 'ARROW_LINES',
-    connectorControlPoints: sharedList(overrides.connectorControlPoints),
+    connectorControlPoints: EMPTY_LIST,
     connectorCurveHandles: null,
     connectorLabelPosition: null,
     isMask: false,
     maskType: 'ALPHA',
     maskIsOutline: false,
-    gridTemplateColumns: sharedList(overrides.gridTemplateColumns),
-    gridTemplateRows: sharedList(overrides.gridTemplateRows),
+    gridTemplateColumns: EMPTY_LIST,
+    gridTemplateRows: EMPTY_LIST,
     gridColumnGap: 0,
     gridRowGap: 0,
     gridPosition: null,
@@ -297,11 +290,11 @@ export function createDefaultNode(
     shapeUserHeight: 0,
     shapeTruncates: false,
     componentId: null,
-    instanceOverrides: overrides.instanceOverrides ?? createInstanceOverrideState(),
-    componentPropertyDefinitions: sharedList(overrides.componentPropertyDefinitions),
-    componentPropertyReferences: sharedList(overrides.componentPropertyReferences),
-    componentPropertyAssignments: sharedRecord(overrides.componentPropertyAssignments),
-    componentPropertyValues: sharedRecord(overrides.componentPropertyValues),
+    instanceOverrides: createInstanceOverrideState(),
+    componentPropertyDefinitions: EMPTY_LIST,
+    componentPropertyReferences: EMPTY_LIST,
+    componentPropertyAssignments: EMPTY_RECORD,
+    componentPropertyValues: EMPTY_RECORD,
     componentKey: null,
     sourceLibraryKey: null,
     publishId: null,
@@ -314,19 +307,19 @@ export function createDefaultNode(
     isSymbolPublishable: false,
     isExposedInstance: false,
     symbolDescription: '',
-    symbolLinks: sharedList(overrides.symbolLinks),
-    variantPropSpecs: sharedList(overrides.variantPropSpecs),
-    boundVariables: sharedRecord(overrides.boundVariables),
-    variableBindingScales: sharedRecord(overrides.variableBindingScales),
-    variableAssignmentScales: sharedRecord(overrides.variableAssignmentScales),
+    symbolLinks: EMPTY_LIST,
+    variantPropSpecs: EMPTY_LIST,
+    boundVariables: EMPTY_RECORD,
+    variableBindingScales: EMPTY_RECORD,
+    variableAssignmentScales: EMPTY_RECORD,
     componentScale: 1,
-    variableModes: sharedRecord(overrides.variableModes),
-    exportSettings: sharedList(overrides.exportSettings),
+    variableModes: EMPTY_RECORD,
+    exportSettings: EMPTY_LIST,
     status: null,
-    pluginData: sharedList(overrides.pluginData),
-    pluginRelaunchData: sharedList(overrides.pluginRelaunchData),
+    pluginData: EMPTY_LIST,
+    pluginRelaunchData: EMPTY_LIST,
     internalOnly: false,
-    deletedFrom: sharedList(overrides.deletedFrom),
+    deletedFrom: EMPTY_LIST,
     flipX: false,
     flipY: false,
     textPicture: null,
@@ -336,10 +329,48 @@ export function createDefaultNode(
     textPathBox: null,
     booleanOperation: undefined
   } satisfies CompleteNodeFields
-  const node: SceneNode = { ...defaults, ...overrides }
-  // The caller's own empties would otherwise come back with `overrides`.
-  for (const field of COLLECTION_FIELDS) Reflect.set(node, field, defaults[field])
-  node.source = defaults.source
+}
+
+type DefaultFields = ReturnType<typeof defaultFields>
+
+const defaultFieldsByType = new Map<NodeType, DefaultFields>()
+
+function sharedDefaultFields(type: NodeType): DefaultFields {
+  let fields = defaultFieldsByType.get(type)
+  if (!fields) {
+    // V8 spreads a copy of the literal about seven times faster than the literal itself.
+    fields = { ...defaultFields(type) }
+    defaultFieldsByType.set(type, fields)
+  }
+  return fields
+}
+
+export function createDefaultNode(
+  generateId: () => string,
+  type: NodeType,
+  overrides: Partial<SceneNode> = {}
+): SceneNode {
+  const defaults = sharedDefaultFields(type)
+  const node: SceneNode = { ...defaults, id: generateId(), ...overrides }
+  for (const field of LIST_FIELDS) {
+    Reflect.set(node, field, sharedList<unknown>(overrides[field]))
+  }
+  for (const field of RECORD_FIELDS) {
+    Reflect.set(node, field, sharedRecord<unknown>(overrides[field]))
+  }
+  node.fills = overrides.fills ? sharedList(overrides.fills) : defaultFills(type)
+  node.source = overrides.source
+    ? withSharedEmpties(overrides.source)
+    : createDefaultSourceMetadata()
+  if (node.instanceOverrides === defaults.instanceOverrides) {
+    node.instanceOverrides = createInstanceOverrideState()
+  }
+  if (node.keyframeTracks === defaults.keyframeTracks) {
+    node.keyframeTracks = {}
+  }
+  if (node.motionPresets === defaults.motionPresets) {
+    node.motionPresets = []
+  }
   return node
 }
 

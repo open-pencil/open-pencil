@@ -1,0 +1,1 @@
+- The component browser's playground has slot controls, Explore brings the instances in an instance's slots along, and Insert gives the new instance that slot content (#2892).

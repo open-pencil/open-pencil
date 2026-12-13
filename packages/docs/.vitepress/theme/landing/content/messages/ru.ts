@@ -6,7 +6,8 @@ export const ru: LandingMessages = {
     lede: 'Графический редактор с открытым исходным кодом: открывает файлы Figma, работает на вашем компьютере и позволяет вам или вашему ИИ-агенту управлять каждым слоем.',
     open: 'Пройти тур',
     download: 'Скачать',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 продукт дня на Product Hunt'
   },
   connect: {
     title: 'Дизайн из Claude, ChatGPT или вашего агента для программирования',

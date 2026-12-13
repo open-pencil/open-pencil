@@ -1,7 +1,8 @@
+import { isShadowCarrier } from '#dom-css/shadow-carrier'
 import type { DesignElement, DesignElementMode, DesignStyleDeclaration } from '#dom-css/types'
 import { isEqual } from 'es-toolkit/predicate'
 
-import type { Fill, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
+import type { Effect, Fill, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
 import { parseCSSNumber, parseCSSShadows, splitCSSLayers } from '@open-pencil/scene-graph/css'
 import { ICON_PAINTS, type IconPaint } from '@open-pencil/scene-graph/icons'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
@@ -10,6 +11,7 @@ import { effectBindingField } from '@open-pencil/scene-graph/variables'
 import { drawsBorder, firstStrokeProperty, ringOf } from '../box'
 import { anyCSSColor, mergedStyle } from '../css-values'
 import { maskSVG } from '../pictures'
+import { asCarrierDraws, carrierOpacity, drawnShadowCarriersOf } from '../shadow-carriers'
 import { colorPart, referencedProperty } from './expression'
 import { cssFormula } from './formula'
 import { ThemeVariables, type HTMLTheme, type ModeColor } from './theme'
@@ -18,6 +20,14 @@ import { ThemeVariables, type HTMLTheme, type ModeColor } from './theme'
 export type LayerSources = Map<string, DesignElement>
 
 type ModeStyle = Required<DesignElementMode>
+
+function firstShadows(element: DesignElement, property: 'box-shadow' | 'text-shadow') {
+  const blended = isShadowCarrier(element) ? asCarrierDraws(element) : (effect: Effect) => effect
+  return splitCSSLayers(mergedStyle(element)[property] ?? '').map((layer) => {
+    const shadow = parseCSSShadows(layer, 'srgb').at(0)
+    return shadow && blended(shadow)
+  })
+}
 
 /** What an element computes to in each mode of the theme, or null when a mode left it out. */
 function inModes(element: DesignElement, count: number): ModeStyle[] | null {
@@ -210,28 +220,45 @@ class Binder {
    * ring that became the outside stroke of a box without a border with that stroke.
    */
   #bindShadows(node: SceneNode, element: DesignElement, property: 'box-shadow' | 'text-shadow') {
-    const modes = inModes(element, this.#theme.modes.length)
-    if (!modes) return
-    const lists = modes.map((other) => ({
-      computed: splitCSSLayers(other.computedStyle[property] ?? ''),
-      written: splitCSSLayers(other.references[property] ?? '')
-    }))
-    const first = lists[0].computed.map((layer) => parseCSSShadows(layer, 'srgb').at(0))
-    const drawn = first.filter((shadow) => shadow !== undefined)
-    const bordered = drawsBorder(element, modes[0].computedStyle)
+    const sources =
+      property === 'box-shadow' ? [element, ...drawnShadowCarriersOf(element)] : [element]
+    const drawnBy = sources.map((source) => ({ source, first: firstShadows(source, property) }))
+    const drawn = drawnBy.flatMap(({ first }) => first.filter((shadow) => shadow !== undefined))
+    const bordered = drawsBorder(element, mergedStyle(element))
     const ring = property === 'box-shadow' ? ringOf(drawn, bordered) : null
     let effect = 0
-    for (const [index, initial] of first.entries()) {
-      if (!initial) continue
-      const shadows = lists.map(({ computed, written }) => {
-        const shadow = parseCSSShadows(computed.at(index), 'srgb').at(0)
-        const own = written.length === computed.length ? written[index] : ''
-        return shadow && { expression: colorPart(own, this.#isColor), color: shadow.color }
-      })
-      const field = initial === ring ? 'strokes/0/color' : effectBindingField(effect++, 'color')
-      const colors = shadows.filter((shadow) => shadow !== undefined)
-      if (colors.length === shadows.length && this.#worthBinding(colors))
-        this.#bindColor(node, field, colors)
+    for (const { source, first } of drawnBy) {
+      const fadedByCarrier = isShadowCarrier(source) && carrierOpacity(source) !== 1
+      const modes = fadedByCarrier ? null : inModes(source, this.#theme.modes.length)
+      for (const [index, initial] of first.entries()) {
+        if (!initial) {
+          continue
+        }
+        const field = initial === ring ? 'strokes/0/color' : effectBindingField(effect++, 'color')
+        if (modes) {
+          this.#bindShadowColor(node, field, modes, property, index)
+        }
+      }
+    }
+  }
+
+  #bindShadowColor(
+    node: SceneNode,
+    field: string,
+    modes: ModeStyle[],
+    property: 'box-shadow' | 'text-shadow',
+    index: number
+  ): void {
+    const shadows = modes.map(({ computedStyle, references }) => {
+      const computed = splitCSSLayers(computedStyle[property] ?? '')
+      const written = splitCSSLayers(references[property] ?? '')
+      const shadow = parseCSSShadows(computed.at(index), 'srgb').at(0)
+      const own = written.length === computed.length ? written[index] : ''
+      return shadow && { expression: colorPart(own, this.#isColor), color: shadow.color }
+    })
+    const colors = shadows.filter((shadow) => shadow !== undefined)
+    if (colors.length === shadows.length && this.#worthBinding(colors)) {
+      this.#bindColor(node, field, colors)
     }
   }
 

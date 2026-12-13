@@ -68,10 +68,14 @@ const issueDaySchema = v.object({
 
 /** What PostHog knows about the installs that share usage stats; `null` when it could not be asked. */
 const metricsUsageSchema = v.object({
-  /** Different installs that opened the app in the range. */
+  /** Different installs that sent any usage event in the range. */
   installs: countSchema,
   daily: v.array(v.object({ day: isoDaySchema, installs: countSchema })),
-  /** Per first day: index 0 is how many installs started then, index n how many came back n days later. */
+  /**
+   * Per first day: index 0 is how many installs started then, index n how many used the app n
+   * days later. Every finished day since the first one has an entry, zeros included, so a
+   * cohort's length is how many days it has been watched.
+   */
   retention: v.array(v.object({ cohort: isoDaySchema, values: v.array(countSchema) })),
   documents: v.array(rankedCountSchema),
   exports: v.array(rankedCountSchema),
@@ -125,16 +129,36 @@ export const metricsSnapshotSchema = v.object({
       unchecked: countSchema
     })
   ),
+  /**
+   * Per app, the installs that entered each step from `since`, the first day with steps, through
+   * the range's end, in `PING_STEPS` order, replays past the counting laws left out: how many have
+   * reached their first day with a ping, their second, third, fifth, and so on. Every install
+   * pings, so this is retention over all of them, and no step holds more than the one before.
+   */
+  stepEntries: v.object({
+    since: v.nullable(isoDaySchema),
+    apps: v.array(v.object({ app: v.string(), entered: v.array(countSchema) }))
+  }),
   /** Pings in the range from versions that send a step, replayed ones included, by OS, desktop and web. */
   platforms: v.array(v.object({ os: v.string(), desktop: countSchema, web: countSchema })),
   /**
    * Pings by network since network counting began: every network's pings in the range, and the
-   * networks with the most; AS 0 holds pings with none reported.
+   * networks with the most; AS 0 holds pings with none reported. `new` counts pings in the first
+   * step and `unchecked` pings from versions that send none, both only from `stepsSince`, the
+   * first day networks recorded steps (`null` before then).
    */
   networks: v.object({
     total: countSchema,
+    stepsSince: v.nullable(isoDaySchema),
     top: v.array(
-      v.object({ asn: countSchema, name: v.string(), desktop: countSchema, web: countSchema })
+      v.object({
+        asn: countSchema,
+        name: v.string(),
+        desktop: countSchema,
+        web: countSchema,
+        new: countSchema,
+        unchecked: countSchema
+      })
     )
   }),
   /**

@@ -11,8 +11,8 @@ import { metricsRetentionTheme } from '@/theme/metrics/dashboard'
 const metricsRetention = tv(metricsRetentionTheme)
 
 /**
- * How many installs come back: Day 1, 7, and 30 as numbers, then the whole curve. A day says
- * how long it still needs until some installs are that old.
+ * How many installs come back: Day 1, 7, and 30 as numbers, then the whole curve. A day no first
+ * day in the range is old enough for asks for a range that starts earlier.
  */
 const { cohorts } = defineProps<{ cohorts: RetentionCohort[] }>()
 
@@ -20,7 +20,7 @@ const ui = metricsRetention()
 const points = computed(() =>
   pooledRetention(cohorts).map((point) => ({
     ...point,
-    label: point.day === 0 ? 'First day' : `Day ${point.day}`
+    label: point.day === 0 ? 'First day' : `+${point.day}d`
   }))
 )
 const HEADLINE_DAYS = [1, 7, 30]
@@ -29,7 +29,7 @@ const headline = computed(() =>
     const point = points.value.find((candidate) => candidate.day === day)
     return point
       ? { day, value: formatPercent(point.share), empty: false }
-      : { day, value: day === 1 ? 'needs 1 day' : `needs ${day} days`, empty: true }
+      : { day, value: 'needs an earlier start', empty: true }
   })
 )
 const formatShare = (value: unknown) => (typeof value === 'number' ? formatPercent(value) : '')
@@ -44,9 +44,16 @@ const tooltipValue = (value: unknown, _name: unknown, item: { payload?: unknown 
 
 <template>
   <div :class="ui.root()">
+    <h4 :class="ui.heading()">Installs sharing stats: back N days later</h4>
+    <p :class="ui.note()">
+      Of the installs first seen in the range, the share that used the app exactly that many days
+      after their first day. Only the installs that share stats.
+    </p>
     <dl :class="ui.stats()">
       <div v-for="stat in headline" :key="stat.day" :class="ui.stat()">
-        <dt :class="ui.statLabel()">Day {{ stat.day }}</dt>
+        <dt :class="ui.statLabel()">
+          {{ stat.day === 1 ? '1 day later' : `${stat.day} days later` }}
+        </dt>
         <dd :class="ui.statValue()" :data-empty="stat.empty">{{ stat.value }}</dd>
       </div>
     </dl>

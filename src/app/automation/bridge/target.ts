@@ -2,7 +2,13 @@ import type { AutomationDocumentSummary } from '@open-pencil/core/tools'
 import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import type { EditorStore } from '@/app/editor/active-store'
-import { getTabById, getTabForStore, getTabsSnapshot, type Tab } from '@/app/tabs'
+import {
+  getTabById,
+  getTabForStore,
+  getTabsSnapshot,
+  isTabIdFromAnotherPageLoad,
+  type Tab
+} from '@/app/tabs'
 
 export type AutomationTargetArgs = {
   document_id?: unknown
@@ -85,6 +91,15 @@ function selectedTabNotDocumentError(selected: Tab | undefined): Error {
   return new Error(`${reason}. ${next}`)
 }
 
+function requestedDocumentNotFoundError(documentId: string): Error {
+  if (isTabIdFromAnotherPageLoad(documentId)) {
+    return new Error(
+      `Document "${documentId}" is not open in this app window: it is from another window or tab, or from before the app reloaded. Call list_documents for the documents open here.`
+    )
+  }
+  return new Error(`Document "${documentId}" not found`)
+}
+
 /**
  * The open documents, with the tab in front marked `active` and, for an app chat's agent, its
  * chat's document marked `chat`: the one it works on whichever tab the person brings to the front.
@@ -126,7 +141,7 @@ export function resolveAutomationTarget(
   const tab = documentTab(requestedDocumentId ? getTabById(requestedDocumentId) : selected)
   if (!tab) {
     throw requestedDocumentId
-      ? new Error(`Document "${requestedDocumentId}" not found`)
+      ? requestedDocumentNotFoundError(requestedDocumentId)
       : selectedTabNotDocumentError(selected)
   }
 
@@ -154,7 +169,9 @@ export function resolveAutomationTarget(
  * person or another agent brings to the front. An app chat's agent has its chat's document
  * instead.
  */
-const sessionDocuments = new Map<string, { id: string; name: string }>()
+type SessionDocument = Pick<AutomationTargetResult, 'documentId' | 'documentName'>
+// null means a replacement whose original target is no longer known.
+const sessionDocuments = new Map<string, SessionDocument | null>()
 
 /** `args` with the document the session `session` last worked on, when they name none. */
 export function withSessionDocument(
@@ -163,25 +180,72 @@ export function withSessionDocument(
 ): UnknownRecord {
   if (session === undefined || readString(args.document_id)) return args
   const remembered = sessionDocuments.get(session)
+  if (remembered === null)
+    throw new Error('The previous session lost its document. Pass document_id from list_documents.')
   if (!remembered) return args
-  if (!documentTab(getTabById(remembered.id))) {
+  if (!documentTab(getTabById(remembered.documentId))) {
     throw new Error(
-      `The document this session worked on, "${remembered.name}", is closed. ` +
+      `The document this session worked on, "${remembered.documentName}", is closed. ` +
         'Pass document_id from list_documents to work on an open document.'
     )
   }
-  return { ...args, document_id: remembered.id }
+  return { ...args, document_id: remembered.documentId }
 }
 
 /** Remembers that the session `session` worked on `target`'s document. */
 export function rememberSessionDocument(
   session: string | undefined,
-  target: Pick<AutomationTargetResult, 'documentId' | 'documentName'>
+  target: SessionDocument
 ): void {
   if (session === undefined) return
-  sessionDocuments.set(session, { id: target.documentId, name: target.documentName })
+  sessionDocuments.set(session, {
+    documentId: target.documentId,
+    documentName: target.documentName
+  })
 }
 
-export function forgetSessionDocument(session: string): void {
+/**
+ * Ends the document of session `session`. With `evicted`, the server ended the session to make
+ * room or after it sat idle and its client opens another by itself, so the document is set aside for that one.
+ */
+export function forgetSessionDocument(session: string, evicted = false, resumes?: string): void {
+  // An unclaimed replacement may have lost its initialize reply. Keep the original retryable.
+  const document = sessionDocuments.has(session)
+    ? sessionDocuments.get(session)
+    : resumes && parkedDocuments.get(resumes)
   sessionDocuments.delete(session)
+  if (!evicted) parkedDocuments.delete(session)
+  if (!evicted || !document) return
+  parkedDocuments.set(session, document)
+  const oldest = parkedDocuments.keys().next()
+  if (parkedDocuments.size > PARKED_DOCUMENTS_MAX && !oldest.done) {
+    parkedDocuments.delete(oldest.value)
+  }
+}
+
+/** How many documents of sessions the server ended to make room are kept for their clients. */
+const PARKED_DOCUMENTS_MAX = 32
+
+const parkedDocuments = new Map<string, SessionDocument>()
+
+/** Claim once, without overwriting an explicit target chosen on a later call. */
+export function resumeSessionDocument({
+  session,
+  resumes
+}: {
+  session: string
+  resumes?: string
+}): void {
+  if (!resumes || sessionDocuments.has(session)) return
+  // A session the server ended without telling the app, as when the server itself stopped, still
+  // has its binding where the app left it.
+  const retained = sessionDocuments.get(resumes)
+  if (retained) sessionDocuments.delete(resumes)
+  const document = parkedDocuments.get(resumes) ?? retained
+  sessionDocuments.set(session, document ?? null)
+  // All unclaimed replacements share one binding. Claiming any of them consumes it once.
+  if (document) {
+    for (const [id, binding] of parkedDocuments)
+      if (binding === document) parkedDocuments.delete(id)
+  }
 }

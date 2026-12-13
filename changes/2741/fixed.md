@@ -1,0 +1,1 @@
+- HTML, Tailwind and React/Vue component export keep a drop shadow's blend mode (#2741).

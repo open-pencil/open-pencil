@@ -52,6 +52,7 @@
     "typecheck": "bunx tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@noble/hashes": "^2.4.0",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "es-toolkit": "^1.53.2",

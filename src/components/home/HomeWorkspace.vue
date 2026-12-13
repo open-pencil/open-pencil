@@ -333,6 +333,7 @@ function formattedDate(updatedAt: string): string {
         <div
           v-if="storageLoading && storageDocuments.length === 0"
           class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]"
+          role="status"
           :aria-label="storage.loadingWorkspace"
         >
           <div

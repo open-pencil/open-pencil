@@ -2,7 +2,9 @@
 //! `packages/fig/src/instance-overrides/style/cleared.ts`).
 
 use crate::index::NO_GUID;
-use crate::model::{NodeChange, NodeField, Number, NumberUnits, StyleId, TextCase, TextDecoration};
+use crate::model::{
+    LeadingTrim, NodeChange, NodeField, Number, NumberUnits, StyleId, TextCase, TextDecoration,
+};
 
 /// The fields each style reference gives a layer (`STYLE_GOVERNED_FIELDS`).
 const GOVERNED: &[(NodeField, &[NodeField])] = &[
@@ -35,6 +37,7 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
             NodeField::ParagraphSpacing,
             NodeField::ParagraphIndent,
             NodeField::ListSpacing,
+            NodeField::LeadingTrim,
         ],
     ),
     (NodeField::StyleIdForEffect, &[NodeField::Effects]),
@@ -78,6 +81,7 @@ fn set_absent(node: &mut NodeChange, field: NodeField) -> bool {
         }
         NodeField::TextDecoration => node.set_text_decoration(Some(TextDecoration::None)),
         NodeField::TextCase => node.set_text_case(Some(TextCase::Original)),
+        NodeField::LeadingTrim => node.set_leading_trim(Some(LeadingTrim::None)),
         NodeField::ParagraphSpacing => node.set_paragraph_spacing(Some(0.0)),
         NodeField::Effects => node.set_effects(Some(Vec::new())),
         NodeField::LayoutGrids => node.set_layout_grids(Some(Vec::new())),

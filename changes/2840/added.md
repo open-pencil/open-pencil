@@ -1,0 +1,1 @@
+- Specs an agent places or rewrites in the built-in chat draw on the canvas as their Markdown streams in, as designs it renders do, and collaborators in the room see them too.

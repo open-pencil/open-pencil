@@ -12,6 +12,7 @@ import { exposeInstanceSwap } from '#core/figma-api/components'
 import { graphOf } from '#core/figma-api/graph'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api/index'
 import { writeVariableValue } from '#core/figma-api/variables'
+import { fontManager } from '#core/text/font/manager'
 import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
 import { readMarkdown } from '#core/text/markdown'
 
@@ -233,7 +234,12 @@ export class OpenPencilAPI {
    * loaded from, substitutions, why an installed face could not load, and the layers affected.
    */
   getFontStatus(): DocumentFontStatus {
-    return documentFontStatus(this.#graph, this.#figma.currentPageId)
+    return documentFontStatus(
+      this.#graph,
+      this.#figma.currentPageId,
+      fontManager,
+      this.#figma.renderer?.editingTextId ?? null
+    )
   }
 
   /** A fill's OkHCL color, which the color picker keeps beside its RGB, or null. */

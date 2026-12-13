@@ -13,9 +13,11 @@ export const EXPORT_FORMAT_IDS = [
   'webp',
   'svg',
   'pdf',
+  'lottie',
   'pptx',
   'drawio',
   'md',
+  'design-md',
   'spec'
 ] as const
 

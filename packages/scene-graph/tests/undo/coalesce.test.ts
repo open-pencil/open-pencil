@@ -50,3 +50,26 @@ test('steps with different keys stay apart', () => {
   expect(undo.undo()).toBe('Second')
   expect(state.a).toBe(1)
 })
+
+test('a run that comes back to where it started is no step', () => {
+  const merge = (previous: ValueChange, next: ValueChange): ValueChange | null =>
+    previous.key === next.key ? { key: next.key, from: previous.from, to: next.to } : null
+  const isEmpty = (change: ValueChange) => change.from === change.to
+  const changes: string[] = []
+  const { undo, state } = createValueHistory(
+    { merge, isEmpty, onChange: (change) => changes.push(change) },
+    { x: 0 }
+  )
+  undo.push(setValue(state, 'y', 5, 'Before'))
+  const before = undo.peekUndo()
+  undo.push(setValue(state, 'x', 1, 'Nudge', 'run'))
+  undo.push(setValue(state, 'x', 0, 'Nudge', 'run'))
+
+  expect(undo.peekUndo()).toBe(before)
+  expect(changes).toEqual(['record', 'record', 'drop'])
+  // The run goes on from where it came back to, as a step of its own.
+  undo.push(setValue(state, 'x', 1, 'Nudge', 'run'))
+  expect(undo.undo()).toBe('Nudge')
+  expect(undo.undo()).toBe('Before')
+  expect(undo.canUndo).toBe(false)
+})

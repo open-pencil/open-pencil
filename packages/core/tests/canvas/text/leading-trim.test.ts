@@ -257,22 +257,22 @@ describe('cap-height leading trim', () => {
     layout.delete()
   })
 
-  test('keeps a truncated last line whose baseline fits the box', () => {
+  test('keeps a truncated last line once its line box, less the trim, fits the box', () => {
     const truncated = {
       text: 'Ab\nCd',
       fontSize: 20,
+      lineHeight: null,
       textAutoResize: 'NONE' as const,
       textTruncation: 'ENDING' as const
     }
-    // The last baseline is drawn on the trimmed height, to the nearest pixel: 14.55 + 22 is 37.
-    const lastBaseline = INTER_CAP_HEIGHT_EMS * 20 + 22
-    for (const height of [trimmedHeight(lastBaseline), trimmedHeight(lastBaseline) + 1]) {
-      const fits = layOut({ ...truncated, height })
-      expect(baselines(fits)).toHaveLength(2)
-      expect(baselines(fits)[1]).toBeCloseTo(lastBaseline, 2)
-      fits.delete()
-    }
-    const overflows = layOut({ ...truncated, height: 36 })
+    // Figma desktop 126: two 24 px line boxes, less 5 px trimmed above the cap height, end at 43,
+    // which a box of 42 holds and one of 41 does not, though the last baseline fits both.
+    const lastBaseline = INTER_CAP_HEIGHT_EMS * 20 + 24
+    const fits = layOut({ ...truncated, height: 42 })
+    expect(baselines(fits)).toHaveLength(2)
+    expect(baselines(fits)[1]).toBeCloseTo(lastBaseline, 2)
+    fits.delete()
+    const overflows = layOut({ ...truncated, height: 41 })
     expect(baselines(overflows)).toHaveLength(1)
     overflows.delete()
   })

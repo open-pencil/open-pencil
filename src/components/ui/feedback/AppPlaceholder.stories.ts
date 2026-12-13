@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import AppPlaceholder from './AppPlaceholder.vue'
 
@@ -9,7 +9,7 @@ type PlaceholderStoryArgs = {
   size: 'compact' | 'panel' | 'page'
 }
 
-const meta = {
+const meta = preview.type<{ args: PlaceholderStoryArgs }>().meta({
   title: 'Design System/Feedback/Placeholder',
   args: {
     label: 'No documents yet',
@@ -34,18 +34,15 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<PlaceholderStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Panel = meta.story()
 
-export const Panel: Story = {}
-
-export const Compact: Story = {
+export const Compact = meta.story({
   args: {
     label: 'No results',
     description: undefined,
     fill: false,
     size: 'compact'
   }
-}
+})

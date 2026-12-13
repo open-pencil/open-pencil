@@ -14,7 +14,7 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { PEER_COLORS } from '@/constants'
 
-import { pickCallsign } from './callsigns'
+import { numberedName, pickCallsign } from './callsigns'
 import { glideViewTo, showCursors, stopViewGlide, type TrackedCursor } from './motion/cursor'
 import { MAX_NAME_LENGTH } from './schema'
 import type { AgentKind, AgentPresence, FollowTarget, PersonPoint } from './types'
@@ -460,8 +460,16 @@ export interface AgentHandle {
   remove: () => void
 }
 
-/** Announce an agent working in this document under a callsign unique among visible agents. */
-export function addAgent(store: EditorStore, kind: AgentKind, model?: string): AgentHandle {
+/**
+ * Announce an agent working in this document under a name unique among visible agents: the one
+ * it asked for, numbered if another agent wears it, or else a callsign.
+ */
+export function addAgent(
+  store: EditorStore,
+  kind: AgentKind,
+  model?: string,
+  name?: string
+): AgentHandle {
   const presence = presenceOf(store)
   const taken = new Set([
     ...presence.agents.value.map((agent) => agent.name),
@@ -469,7 +477,7 @@ export function addAgent(store: EditorStore, kind: AgentKind, model?: string): A
   ])
   const agent: AgentPresence = {
     id: randomHex(8),
-    name: pickCallsign(taken),
+    name: name ? numberedName(name, taken, MAX_NAME_LENGTH) : pickCallsign(taken),
     kind,
     model,
     status: 'idle'

@@ -26,6 +26,7 @@
     "./geometry": "./src/geometry.ts",
     "./heap": "./src/heap.ts",
     "./heavy": "./src/heavy.ts",
+    "./junction-networks": "./src/junction-networks.ts",
     "./library": "./src/library.ts",
     "./paths": "./src/paths.ts",
     "./scene": "./src/scene.ts",

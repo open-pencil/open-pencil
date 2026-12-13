@@ -63,6 +63,7 @@
   "selectPreviousSibling": "이전 형제 선택",
   "zoomToNextFrame": "다음 프레임으로 확대/축소",
   "zoomToPreviousFrame": "이전 프레임으로 확대/축소",
+  "layoutGuides": "레이아웃 안내선",
   "nextPage": "다음 페이지",
   "previousPage": "이전 페이지",
   "paletteSearchPlaceholder": "명령 입력 또는 검색…",

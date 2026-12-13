@@ -11,7 +11,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { closeLibraryReview, libraryReviewRequest, useLibraryService } from '@/app/libraries'
 import { toast } from '@/app/shell/ui'
-import LibraryComparisonPreview from '@/components/libraries/review/LibraryComparisonPreview.vue'
+import LibraryNodePreview from '@/components/libraries/LibraryNodePreview.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import {
@@ -22,6 +22,9 @@ import {
 } from '@/components/ui/dialog'
 import { useHeldContent } from '@/components/ui/overlay/held'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import type { SegmentedControlOption } from '@/components/ui/select/SegmentedControl.vue'
+
+type ReviewMode = 'side-by-side' | 'overlay'
 
 const editor = useEditorStore()
 const dialog = useDialogUI()
@@ -29,7 +32,7 @@ const service = useLibraryService()
 const libraryMessages = useMessages('panels/libraries')
 const preview = shallowRef<LibraryUpdatePreview | null>(null)
 const instanceIndex = ref(0)
-const mode = ref<'side-by-side' | 'overlay'>('side-by-side')
+const mode = ref<ReviewMode>('side-by-side')
 const opacity = ref([50])
 const loading = ref(false)
 const applying = ref(false)
@@ -55,10 +58,13 @@ const open = computed({
     if (!value) closeLibraryReview()
   }
 })
-const modeOptions = computed(() => [
+const modeOptions = computed((): SegmentedControlOption<ReviewMode>[] => [
   { value: 'side-by-side', label: libraryMessages.value.sideBySide },
   { value: 'overlay', label: libraryMessages.value.overlay }
 ])
+function setOpacity(value: number[] | undefined) {
+  if (value) opacity.value = value
+}
 // Closing clears the request; the dialog keeps reviewing it while it animates closed.
 const request = useHeldContent(libraryReviewRequest)
 const currentInstanceId = computed(() => request.value?.instanceIds[instanceIndex.value] ?? null)
@@ -220,7 +226,7 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
       <section class="flex min-h-0 flex-col border-e border-border p-4">
         <h3 class="text-xs font-semibold text-surface">{{ libraryMessages.currentVersion }}</h3>
         <div class="flex flex-1 items-center justify-center">
-          <LibraryComparisonPreview
+          <LibraryNodePreview
             :graph="preview.graph"
             :node-id="preview.currentNodeId"
             :alt="libraryMessages.currentVersion"
@@ -234,7 +240,7 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
       >
         <h3 class="text-xs font-semibold text-surface">{{ libraryMessages.updatedVersion }}</h3>
         <div class="flex flex-1 items-center justify-center">
-          <LibraryComparisonPreview
+          <LibraryNodePreview
             :graph="preview.graph"
             :node-id="preview.updatedNodeId"
             :alt="libraryMessages.updatedVersion"
@@ -250,12 +256,13 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
         />
         <SliderRoot
           v-if="mode === 'overlay'"
-          v-model="opacity"
+          :model-value="opacity"
           :min="0"
           :max="100"
           :step="1"
           :aria-label="libraryMessages.overlayOpacity"
           class="relative flex w-32 touch-none items-center"
+          @update:model-value="setOpacity"
         >
           <SliderTrack class="relative h-1.5 grow overflow-hidden rounded-full bg-hover">
             <SliderRange class="absolute h-full bg-accent" />

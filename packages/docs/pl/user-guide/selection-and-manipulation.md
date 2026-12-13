@@ -67,6 +67,20 @@ Aby wpisać dokładny rozmiar lub kąt, użyj pól **W**, **H** i pola kąta w p
 
 Tekst skopiowany ze strony internetowej wkleja się jako jedna warstwa tekstowa. Gdy skopiujesz fragment układu strony, na przykład kartę, powiadomienie zaproponuje **Wklej jako warstwy**, aby odtworzyć go jako ramki i tekst.
 
+## Wklejanie schematu blokowego Mermaid
+
+1. Skopiuj kod źródłowy schematu bez znaczników bloku kodu Markdown. Na przykład:
+
+   ```text
+   flowchart TD
+     Menu[Menu główne] --> Play[Rozpocznij grę]
+     Menu --> Settings[Ustawienia]
+   ```
+
+2. Kliknij obszar roboczy poza tekstem, który edytujesz, i naciśnij <Keys mac="⌘ V" other="Ctrl V" />.
+
+OpenPencil zamienia prostokąty i strzałki w edytowalne warstwy, a nie w płaski obraz. Działa to ze schematami blokowymi Mermaid, ale nie z innymi typami diagramów Mermaid, takimi jak diagramy sekwencji.
+
 ## Kopiowanie wyglądu warstwy
 
 <Keys mac="⌥ ⌘ C" other="Ctrl Alt C" /> kopiuje wygląd warstwy, a <Keys mac="⌥ ⌘ V" other="Ctrl Alt V" /> nadaje ten wygląd każdej zaznaczonej warstwie. Działa to także z warstwami skopiowanymi w Figmie.

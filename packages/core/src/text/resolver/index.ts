@@ -32,7 +32,6 @@ export function fontFaceDemand(
     candidates: [
       faceCandidate(family, style, 'registered'),
       faceCandidate(family, style, 'local'),
-      faceCandidate(family, style, 'cache'),
       faceCandidate(family, style, 'remote')
     ]
   }
@@ -73,8 +72,6 @@ const productionFontLoader: FontResolutionLoader = async (candidate, demand) => 
       return fontManager.isStyleLoaded(candidate.family, candidate.style)
     case 'local':
       return (await fontManager.loadLocalFont(candidate.family, candidate.style)) !== null
-    case 'cache':
-      return (await fontManager.loadCachedFont(candidate.family, candidate.style)) !== null
     case 'remote':
       return (
         (await fontManager.loadRemoteFont(candidate.family, candidate.style, demand.characters)) !==

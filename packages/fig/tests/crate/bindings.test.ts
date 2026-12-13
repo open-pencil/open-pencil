@@ -1,14 +1,34 @@
 import { expect, test } from 'bun:test'
 
 import {
+  COLLECTION,
+  documentRecords,
+  LOCKED_RATIO_DOCUMENTS,
+  MODES,
+  nestedInstanceRecords
+} from '#fig-tests/helpers/bindings/locked-ratio'
+import { TEXT_PATH_DOCUMENTS } from '#fig-tests/helpers/bindings/text-path'
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import {
   bindingDifferences,
   readBindingsWithCrate,
   readerBindings
 } from '#fig-tests/helpers/scene-graph-crate/bindings'
 
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
-/** The fixtures whose layers bind variables. */
+async function expectCrateBindsAsReader(records: NodeChange[]) {
+  const file = new Uint8Array(await figArchiveOf(records))
+  const { compared, differences } = bindingDifferences(
+    readerBindings(file),
+    await readBindingsWithCrate(file)
+  )
+  expect(differences).toEqual([])
+  expect(compared).toBeGreaterThan(0)
+}
+
 const FIXTURES = ['gold-preview.fig', 'variable-override-precedence.fig']
 
 test.each(FIXTURES)(
@@ -23,3 +43,56 @@ test.each(FIXTURES)(
     expect(compared).toBeGreaterThan(0)
   }
 )
+
+test.each(Object.entries(LOCKED_RATIO_DOCUMENTS))(
+  'the scene graph crate sizes a layer with a locked ratio as the reader does: %s',
+  async (_, records) => {
+    await expectCrateBindsAsReader(records)
+  }
+)
+
+test.each(Object.entries(TEXT_PATH_DOCUMENTS))(
+  'the scene graph crate gives text on a path what its variables give it, as the reader does: %s',
+  async (_, records) => {
+    await expectCrateBindsAsReader(records)
+  }
+)
+
+const SHOWN_IN_SECOND_MODE: NodeChange = {
+  guid: guid(7),
+  type: 'VARIABLE',
+  variableResolvedType: 'BOOLEAN',
+  variableSetID: { guid: COLLECTION },
+  variableDataValues: {
+    entries: MODES.map((modeID, index) => ({
+      modeID,
+      variableData: { dataType: 'BOOLEAN', value: { boolValue: index === 1 } }
+    }))
+  }
+}
+
+test('the scene graph crate keeps a layer an outer instance hides hidden, as the reader does', async () => {
+  const records = [
+    ...documentRecords({}),
+    SHOWN_IN_SECOND_MODE,
+    ...nestedInstanceRecords(
+      {
+        visible: false,
+        variableConsumptionMap: {
+          entries: [
+            {
+              variableField: 'VISIBLE',
+              variableData: {
+                dataType: 'ALIAS',
+                resolvedDataType: 'BOOLEAN',
+                value: { alias: { guid: guid(7) } }
+              }
+            }
+          ]
+        }
+      },
+      { visible: false }
+    )
+  ]
+  await expectCrateBindsAsReader(records)
+})

@@ -7,6 +7,7 @@ import {
 } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import { degToRad, rotatedCorners, rotatePoint } from '@open-pencil/scene-graph/geometry'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { defineRule } from '#core/lint/rule'
@@ -170,7 +171,7 @@ function backdropsIn(parent: LintNode, context: RuleContext): SiblingBackdrops {
   for (const child of context.getChildren(parent)) {
     if (!before.has(child.id)) before.set(child.id, layers.length)
     if (!child.visible || child.opacity <= 0 || child.type === 'TEXT') continue
-    const paints = child.fills.some((paint) => paint.visible && paint.opacity > 0)
+    const paints = child.fills.some(isVisibleNonZeroPaint)
     if (paints || child.childIds.length > 0) layers.push(child)
   }
   const backdrops = { layers, before }
@@ -222,8 +223,9 @@ export default defineRule({
     const base = node.fills.findLastIndex((paint) => isSolidPaint(paint) && paint.opacity >= 1)
     const visible = node.fills.slice(Math.max(base, 0))
     // Gradients and images are not composited yet, so a stack showing one has no single color.
-    if (visible.some((paint) => paint.visible && paint.type !== 'SOLID' && paint.opacity > 0))
+    if (visible.some((paint) => paint.type !== 'SOLID' && isVisibleNonZeroPaint(paint))) {
       return
+    }
     const text = visible.filter(isSolidPaint)
     if (!text.some((paint) => paint.opacity > 0)) return
     const bg = backdrop(node, context)

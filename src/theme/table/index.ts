@@ -1,3 +1,5 @@
+import { focusStyles } from '@open-pencil/theme'
+
 /**
  * Rows under labelled columns. The frame is its own `table` container, so a column can hide below
  * a width of the space it is given (`@xl/table:table-cell`) rather than the window's.
@@ -5,7 +7,8 @@
 export default {
   slots: {
     root: '@container/table relative overflow-hidden rounded-lg border border-border bg-panel',
-    scroller: 'overflow-x-auto',
+    // A tab stop, so the keyboard can scroll a table wider than its frame.
+    scroller: ['overflow-x-auto', focusStyles.ringInset],
     table: 'w-full border-collapse text-start text-xs text-surface',
     header: 'border-b border-border',
     // Browsers center header cells unless told otherwise; they line up with their column's cells.

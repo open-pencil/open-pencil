@@ -27,6 +27,7 @@ export interface MarkupUses {
   /** Other generated components. */
   components: Set<string>
   icons: boolean
+  slotAlias: string | undefined
   /**
    * A layer's class as the component is styled: its CSS module class, its utilities, or its
    * Tailwind Variants slot, after the design's own classes and before the caller's.
