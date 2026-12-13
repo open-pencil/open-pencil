@@ -98,6 +98,28 @@ describe('instance slots', () => {
     ).rejects.toThrow('Body is a slot: fill it with layers')
   })
 
+  test('fills a slot that shares its name with an exposed instance', async () => {
+    const graph = new SceneGraph()
+    const [component] = await renderJSX(
+      graph,
+      `<>
+        <Component name="Badge"><Text text={property('Label', 'New')} /></Component>
+        <Component name="Panel" flex="col">
+          <Instance name="Body" of="Badge" exposed />
+          <Frame name="Body" flex="col" />
+        </Component>
+      </>`
+    ).then((roots) => roots.slice(1))
+    const frame = graph.getChildren(component.id).find((child) => child.type === 'FRAME')
+    if (!frame || !createSlotProperty(graph, frame.id, createComponentPropertyId()))
+      throw new Error('Cannot make Body a slot')
+    const [instance] = await renderJSX(
+      graph,
+      '<Instance of="Panel" Body={<Text name="Copy">Hi</Text>} />'
+    )
+    expect(slotLayers(graph, instance)).toEqual({ Body: ['Copy'] })
+  })
+
   test('rejects filling by name a slot named like a layer prop', async () => {
     const graph = await card('Body')
     await expect(renderJSX(graph, '<Instance of="Card" name={<Text>Hi</Text>} />')).rejects.toThrow(

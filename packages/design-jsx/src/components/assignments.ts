@@ -151,7 +151,8 @@ export function assignNamedProperties(
   )
   for (const [key, value] of Object.entries(props)) {
     if (DESIGN_JSX_SUPPORTED_PROPERTIES.has(key)) continue
-    if (isPlainObject(value) && exposedInstanceNamed(graph, instance, key)) {
+    // An element is a slot's content, even where an exposed instance shares the slot's name.
+    if (isPlainObject(value) && !isTreeNode(value) && exposedInstanceNamed(graph, instance, key)) {
       assignExposedInstance(graph, instance, key, value, componentId)
       continue
     }
