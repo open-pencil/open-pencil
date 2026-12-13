@@ -5,6 +5,7 @@ import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 import { elementProps } from '../elements'
+import { componentReferences, type ComponentReference } from '../export/components/references'
 import { propsToOverrides } from '../overrides'
 import { isLayerRef, type LayerRefs } from '../refs'
 import type { RenderContext } from '../render/node'
@@ -34,14 +35,24 @@ interface VariantCollisionContext {
   warnings: string[]
 }
 
-function variantGuidance(variants: readonly SceneNode[], match: SceneNode | undefined): string {
-  if (match) return `select it with of="${match.name}"`
+function variantRef(refs: ComponentReference, variant: SceneNode): string {
+  const ref = refs.of(variant)
+  return typeof ref === 'string' ? ref : variant.id
+}
+
+function variantGuidance(
+  refs: ComponentReference,
+  variants: readonly SceneNode[],
+  match: SceneNode | undefined
+): string {
+  if (match) return `select it with of="${variantRef(refs, match)}"`
   const first = variants.at(0)
-  if (first) return `select a variant by name, such as of="${first.name}"`
-  return 'select the variant by name with of'
+  if (first) return `select a variant directly, such as of="${variantRef(refs, first)}"`
+  return 'select the variant directly with of'
 }
 
 function warnVariantPropCollisions(
+  graph: SceneGraph,
   componentSet: SceneNode,
   variantDefinitions: readonly SceneNode['componentPropertyDefinitions'][number][],
   variants: readonly SceneNode[],
@@ -50,6 +61,7 @@ function warnVariantPropCollisions(
   requested: Record<string, string>,
   collision: VariantCollisionContext
 ): void {
+  const refs = componentReferences(graph)
   for (const definition of variantDefinitions) {
     const value = props[definition.name]
     if (
@@ -69,7 +81,7 @@ function warnVariantPropCollisions(
             hasVariantValues(item, { ...requested, [definition.name]: wanted })
           ) ?? variants.find((item) => item.componentPropertyValues[definition.name] === wanted))
     collision.warnings.push(
-      `Prop "${definition.name}" on <${collision.element}> is a layer prop and does not select a variant of ${componentSet.name}; ${variantGuidance(variants, match)}.`
+      `Prop "${definition.name}" on <${collision.element}> is a layer prop and does not select a variant of ${componentSet.name}; ${variantGuidance(refs, variants, match)}.`
     )
   }
 }
@@ -104,6 +116,7 @@ function findVariantInSet(
   if (!variant) return undefined
   if (collision) {
     warnVariantPropCollisions(
+      graph,
       componentSet,
       variantDefinitions,
       variants,

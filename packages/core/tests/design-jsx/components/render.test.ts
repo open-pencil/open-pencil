@@ -335,6 +335,41 @@ describe('component rendering', () => {
     ])
   })
 
+  test('uses the variant ID in collision guidance when another component set shares the variant name', async () => {
+    const graph = new SceneGraph()
+    const [setA, setB] = await renderJSX(
+      graph,
+      `<>
+        <ComponentSet name="SetA">
+          <Component name="visible=hidden" w={10} h={10} />
+          <Component name="visible=false" w={20} h={10} />
+        </ComponentSet>
+        <ComponentSet name="SetB">
+          <Component name="visible=hidden" w={30} h={10} />
+          <Component name="visible=false" w={40} h={10} />
+        </ComponentSet>
+      </>`
+    )
+    const setBVariants = graph.getChildren(setB.id)
+    const setBFirst = setBVariants[0]
+    const setBFalse = setBVariants[1]
+    expect(setA.id).not.toBe(setB.id)
+    expect(setBFirst).toBeDefined()
+    expect(setBFalse).toBeDefined()
+
+    const [matched] = await renderJSX(graph, '<Instance of="SetB" visible={false} />')
+    expect(matched.warnings).toEqual([
+      `Prop "visible" on <instance> is a layer prop and does not select a variant of SetB; select it with of="${setBFalse?.id}".`
+    ])
+    const [followingAdvice] = await renderJSX(graph, `<Instance of="${setBFalse?.id}" />`)
+    expect(getNodeOrThrow(graph, followingAdvice.id).width).toBe(40)
+
+    const [fallback] = await renderJSX(graph, '<Instance of="SetB" visible={true} />')
+    expect(fallback.warnings).toEqual([
+      `Prop "visible" on <instance> is a layer prop and does not select a variant of SetB; select a variant directly, such as of="${setBFirst?.id}".`
+    ])
+  })
+
   test('selects variants and warns on case mismatch for Reka group items', async () => {
     const graph = new SceneGraph()
     const [radio] = await renderJSX(
