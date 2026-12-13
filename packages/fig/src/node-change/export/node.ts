@@ -333,7 +333,8 @@ function isEditedPathText(node: SceneNode): boolean {
 /** The raw fields a node writes, without the ones it writes from its current state instead. */
 function writableRawFields(
   context: SceneNodeToKiwiContext,
-  node: SceneNode
+  node: SceneNode,
+  localIdCounter: { value: number }
 ): Record<string, unknown> {
   let rawFields = effectiveFigmaRawNodeFields(node)
   // A variant writes its copies of its set's properties from the set (`variantPropertyCopies`).
@@ -341,12 +342,13 @@ function writableRawFields(
     rawFields = { ...rawFields }
     delete rawFields.componentPropDefs
   } else if (node.type === 'COMPONENT_SET' && Array.isArray(rawFields.componentPropDefs)) {
-    // A full save can remap a property's GUID. Keep the saved definition's other fields,
-    // but give it the same ID its variants write in their specs and property copies.
-    const componentPropDefs = rawFields.componentPropDefs.map((def: ComponentPropDef) => {
-      const id = def.id && context.propertyIdToGuid.get(guidToString(def.id))
-      return id ? { ...def, id } : def
-    })
+    // A property whose GUID another record already has is written under a new one. Keep the
+    // saved definition's other fields, but give it the ID its variants' specs and copies name.
+    const componentPropDefs = rawFields.componentPropDefs.map((def: ComponentPropDef) =>
+      def.id
+        ? { ...def, id: getOrCreatePropertyGuid(context, guidToString(def.id), localIdCounter) }
+        : def
+    )
     rawFields = { ...rawFields, componentPropDefs }
   }
   if (isReflowedStrokedPathText(node) || isEditedPathText(node)) {
@@ -364,9 +366,10 @@ function writableRawFields(
 function applyRawFigmaNodeFields(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
-  nc: KiwiNodeChange
+  nc: KiwiNodeChange,
+  localIdCounter: { value: number }
 ): void {
-  const rawFields = writableRawFields(context, node)
+  const rawFields = writableRawFields(context, node, localIdCounter)
   const materialized = materializeFigmaPayload(rawFields, context.blobs, {
     includePaintVariables: true,
     includeVariableMaps: true
@@ -1149,7 +1152,7 @@ export function sceneNodeToKiwiWithContext(
   )
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)
-  applyRawFigmaNodeFields(context, node, nc)
+  applyRawFigmaNodeFields(context, node, nc, localIdCounter)
   serializeKeyframeTracks(context, node, nc, localIdCounter)
   serializeMotionPresets(context, node, nc, localIdCounter)
   serializeMotionTimeline(node, nc)
