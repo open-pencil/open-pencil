@@ -17,6 +17,8 @@ export interface PingNetworkTable {
   app: string
   platform: string
   name: string
+  /** The step the pings sent, '' for none, `null` on rows counted before steps were recorded. */
+  step: string | null
   count: number
 }
 

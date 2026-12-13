@@ -17,6 +17,7 @@ import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
+import type { FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 import { computeAllLayouts } from '#core/layout'
 
 import { createClipboardAssetActions } from './clipboard/assets'
@@ -151,9 +152,18 @@ export function createClipboardActions(ctx: EditorContext) {
     await fontActions.loadFontsForNodes(created)
   }
 
-  async function pasteFromHTML(html: string, cursorPos?: Vector, options: PasteOptions = {}) {
+  /**
+   * Paste a Figma clipboard payload. Returns the records it skipped, as opening the file would
+   * have reported them (`readerDiagnostics`), so a partial paste can be told from a whole one.
+   */
+  async function pasteFromHTML(
+    html: string,
+    cursorPos?: Vector,
+    options: PasteOptions = {}
+  ): Promise<readonly FigReaderDiagnostic[]> {
+    let diagnostics: readonly FigReaderDiagnostic[] = []
     const figma = await parseFigmaClipboard(html)
-    if (figma?.assetType === 'STYLE_PROPERTIES') return
+    if (figma?.assetType === 'STYLE_PROPERTIES') return diagnostics
     if (figma) {
       // One undo step for the paste and any slot it claims.
       const pasted = ctx.undo.runBatch('Paste', () => {
@@ -161,6 +171,7 @@ export function createClipboardActions(ctx: EditorContext) {
         const pasteTarget = replacementTargets[0]?.parentId ?? resolvePasteTarget(ctx)
         if (!prepareSlotEdits(ctx, [pasteTarget])) return null
         const operation = prepareClipboardImport(figma.nodes, ctx.graph, pasteTarget, figma.blobs)
+        diagnostics = operation.diagnostics
         const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
         return recordEdit(ctx, { label, selection: 'restore' }, () => {
           let deliveryError: CommittedGraphEventError | undefined
@@ -190,7 +201,7 @@ export function createClipboardActions(ctx: EditorContext) {
           return { created, deliveryError }
         })
       })
-      if (!pasted) return
+      if (!pasted) return diagnostics
       const { created, deliveryError } = pasted
 
       if (deliveryError) throw deliveryError
@@ -200,6 +211,7 @@ export function createClipboardActions(ctx: EditorContext) {
       ])
       ctx.requestRender()
     }
+    return diagnostics
   }
 
   function pasteOpenPencilNodes(

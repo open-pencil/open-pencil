@@ -19,10 +19,10 @@ import { useOpenOverlays } from '#vue/lifecycle/overlays'
 import { createEditorKeyActions } from './actions'
 import { isInputElement } from './focus'
 import { createShortcutGuard } from './guard'
+import { bindHeldTools } from './held-tools'
 import { bindNudgeKeys } from './nudge'
-import { pressedInClosingOverlay } from './overlays'
+import { overlayHoldsKeys, pressedInClosingOverlay } from './overlays'
 import { editorShortcuts, toolShortcuts, type EditorShortcut } from './shortcuts'
-import { bindSpaceHandTool } from './space-hand'
 
 export interface EditorKeyboardOptions {
   /**
@@ -42,7 +42,7 @@ export interface EditorKeyboardOptions {
 
 /**
  * Binds the editor's keyboard as OpenPencil binds it: the commands' shortcuts, the profile's
- * tool keys, a held Space for the hand, arrow nudges, Delete, Enter, Escape, opacity digits, and
+ * tool keys, a held Space for the hand and Z for the zoom, arrow nudges, Delete, Enter, Escape, opacity digits, and
  * zoom, with the host's own `shortcuts` beside them; a host shortcut on a key the editor uses
  * goes first, and the editor's runs when the host's declines it, as an Escape that closes the
  * host's popover only while one is open does. Keys wait while a text field, an open dialog or menu, or text being
@@ -58,13 +58,18 @@ export function useEditorKeyboard(options: EditorKeyboardOptions = {}) {
   const active = () => toValue(options.active ?? true)
 
   const actions = createEditorKeyActions({ editor, runCommand })
-  const spaceHand = bindSpaceHandTool(inputFocused, editor, active)
+  const heldTools = bindHeldTools(
+    inputFocused,
+    editor,
+    active,
+    (event) => overlayHoldsKeys(event, overlays) || !!options.ignore?.(event)
+  )
   bindNudgeKeys(editor, overlays, (event) => !active() || !!options.ignore?.(event))
 
   const mayRun = createShortcutGuard({ editor, overlays, inputFocused, ignore: options.ignore })
   const platform = detectPlatform()
   const bindings = keyBindings(platform, [
-    ...toolShortcuts(editor, () => spaceHand.resetToolBeforeSpace()),
+    ...toolShortcuts(editor, () => heldTools.forgetToolBefore()),
     ...editorShortcuts(editor, runCommand, actions),
     ...(options.shortcuts ?? [])
   ])

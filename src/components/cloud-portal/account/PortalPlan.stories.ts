@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import type { PortalPlan as Plan } from '../types'
 import PortalPlan from './PortalPlan.vue'
@@ -22,16 +23,13 @@ const PRO: Plan = {
 /** Opening billing, as a spy a story can check. */
 type Args = { onOpenBilling?: () => void }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Portal/Plan',
   parameters: { layout: 'padded' }
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<Args>
+})
 
 /** A free account on a server that sells plans: its storage, and the way to billing. */
-export const Free: Story = {
+export const Free = meta.story({
   args: { onOpenBilling: fn() },
   render: (args) => ({
     components: { PortalPlan },
@@ -42,31 +40,31 @@ export const Free: Story = {
     await userEvent.click(within(canvasElement).getByRole('button', { name: /Open billing/ }))
     await expect(args.onOpenBilling).toHaveBeenCalled()
   }
-}
+})
 
 /** An account on a plan with services: its storage and monthly credits. */
-export const WithCredits: Story = {
+export const WithCredits = meta.story({
   render: () => ({
     components: { PortalPlan },
     setup: () => ({ plan: PRO }),
     template: `<PortalPlan :plan="plan" sells />`
   })
-}
+})
 
 /** A full account: its files are read-only until it frees space or gets more. */
-export const StorageFull: Story = {
+export const StorageFull = meta.story({
   render: () => ({
     components: { PortalPlan },
     setup: () => ({ plan: { ...FREE, storage: { usedBytes: 300 * MB, totalBytes: 300 * MB } } }),
     template: `<PortalPlan :plan="plan" sells />`
   })
-}
+})
 
 /** A server that sells nothing, such as a self-hosted one: only what the account includes. */
-export const WithoutBilling: Story = {
+export const WithoutBilling = meta.story({
   render: () => ({
     components: { PortalPlan },
     setup: () => ({ plan: PRO }),
     template: `<PortalPlan :plan="plan" />`
   })
-}
+})

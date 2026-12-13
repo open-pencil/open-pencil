@@ -1,0 +1,1 @@
+- Switching to a large page that came from a .fig file lays it out faster, laying each frame with a saved hug size out once instead of once per frame around it (#2764).

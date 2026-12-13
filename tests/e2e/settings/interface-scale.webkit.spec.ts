@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test'
 
+import { expectDefined } from '@open-pencil/test-support/assert'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { layerDriver } from '#tests/helpers/canvas/layers'
+import { waitForCanvasToFitArea } from '#tests/helpers/canvas/page-scene'
 import { getSelectedNode } from '#tests/helpers/store'
 
 async function chooseScale(page: Page, scale: string) {
@@ -56,6 +59,39 @@ for (const scale of ['110%', '150%']) {
   })
 }
 
+test('a layout the stable release saved over this one wins over its record of resized sidebars', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  const store = (layout: number[]) =>
+    page.evaluate((layout) => {
+      // eslint-disable-next-line @open-pencil/runtime/no-direct-storage-access -- seeds what a release saved.
+      localStorage.setItem(
+        'open-pencil:editor-sidebar-widths',
+        JSON.stringify({ widths: [22, null], layout: [22, 58, 20] })
+      )
+      // eslint-disable-next-line @open-pencil/runtime/no-direct-storage-access -- seeds what a release saved.
+      localStorage.setItem('open-pencil:editor-layout', JSON.stringify(layout))
+    }, layout)
+  const width = (percent: number) => (1280 * percent) / 100
+
+  // As this release left it: the left as resized, the right following the default (16 rem).
+  await store([22, 58, 20])
+  await page.reload()
+  await canvas.waitForInit()
+  await expect.poll(() => sidebarWidth(page, 'left')).toBeCloseTo(width(22), 0)
+  await expect.poll(() => sidebarWidth(page, 'right')).toBeCloseTo(256, 0)
+
+  // The stable release resized the right sidebar since; it keeps only the whole layout.
+  await store([22, 53, 25])
+  await page.reload()
+  await canvas.waitForInit()
+  await expect.poll(() => sidebarWidth(page, 'right')).toBeCloseTo(width(25), 0)
+})
+
 for (const side of ['left', 'right'] as const) {
   for (const input of ['pointer', 'keyboard'] as const) {
     test(`${input} resizing the ${side} sidebar preserves the opposite preference`, async ({
@@ -86,7 +122,8 @@ for (const side of ['left', 'right'] as const) {
       await expect.poll(() => sidebarWidth(page, side)).toBeGreaterThan(before + 20)
       const resized = await sidebarWidth(page, side)
       const saved = await savedLayout(page)
-      expect(saved).not.toBeUndefined()
+      // Three numbers, the layout the stable release reads.
+      expect(saved).toMatch(/^\[[\d.e-]+,[\d.e-]+,[\d.e-]+\]$/)
       await page.setViewportSize({ width: 900, height: 800 })
       await expect.poll(() => sidebarWidth(page, opposite)).toBeGreaterThan(299)
       await page.setViewportSize({ width: 1280, height: 800 })
@@ -146,18 +183,24 @@ for (const scale of ['110%', '125%', '150%']) {
     await canvas.waitForInit()
     await canvas.drawRect(100, 100, 160, 100)
     const before = await getSelectedNode(page)
+    const shown = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
     await chooseScale(page, scale)
     expect(await getSelectedNode(page)).toEqual(before)
     await expect(
       page.getByTestId('properties-panel').getByRole('button', { name: '100%', exact: true })
     ).toBeVisible()
+    // The larger panels move the canvas, which keeps the drawing where it was on screen: the drag
+    // starts there, once the canvas has taken its new size.
+    await waitForCanvasToFitArea(page)
+    const moved = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
+    const [dx, dy] = [shown.x - moved.x, shown.y - moved.y]
     await canvas.pressKey('v')
-    await canvas.drag(180, 150, 220, 180)
-    const moved = await getSelectedNode(page)
-    expect(moved?.x).toBe((before?.x ?? 0) + 40)
-    expect(moved?.y).toBe((before?.y ?? 0) + 30)
-    expect(moved?.width).toBe(160)
-    expect(moved?.height).toBe(100)
+    await canvas.drag(180 + dx, 150 + dy, 220 + dx, 180 + dy)
+    const after = await getSelectedNode(page)
+    expect(after?.x).toBe((before?.x ?? 0) + 40)
+    expect(after?.y).toBe((before?.y ?? 0) + 30)
+    expect(after?.width).toBe(160)
+    expect(after?.height).toBe(100)
     await canvas.undo()
     expect(await getSelectedNode(page)).toEqual(before)
     canvas.assertNoErrors()

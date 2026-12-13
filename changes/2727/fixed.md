@@ -1,0 +1,1 @@
+- Discard an unfinished canvas edit when the browser cancels its touch gesture.

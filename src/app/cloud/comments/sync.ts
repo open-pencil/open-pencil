@@ -11,6 +11,7 @@ import {
   type ImportCommentThreadsInput
 } from '@open-pencil/cloud/contract'
 import { readComments, writeComments } from '@open-pencil/scene-graph/comments'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { setCommentsKeptElsewhere } from '@/app/comments/document'
 import { mentionedAccounts, type MentionPerson } from '@/app/comments/mentions/links'
@@ -242,7 +243,7 @@ export function followCloudComments(
   function show() {
     if (stopped) return
     const threads = [...server.values()]
-      .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .toSorted((a, b) => compareCodeUnits(a.createdAt, b.createdAt))
       .map(documentThread)
     writing = true
     try {

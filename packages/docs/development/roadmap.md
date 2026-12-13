@@ -7,12 +7,19 @@ description: OpenPencil product roadmap and Figma compatibility tracking.
 
 OpenPencil is moving toward production-grade Figma compatibility while keeping design documents programmable, local-first, and fast on large files.
 
+It is also the first building block of a larger open-source platform for building products with agents, from the first design through code and deployment to the data that decides what to change next. [What I’ve been building this year](https://dannote.net/writing/what-ive-been-building-this-year/) explains how the pieces fit together.
+
+::: info
+OpenPencil moves fast, so parts of this page may be out of date. The [changelog](https://github.com/open-pencil/open-pencil/blob/master/CHANGELOG.md) and [releases](https://github.com/open-pencil/open-pencil/releases) show what has shipped.
+:::
+
 ## Current focus
 
 - Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering.
 - Make OpenPencil Cloud dependable for teams: sync, rooms, sharing, version history, billing, and self-hosted operation that recover from interrupted writes, expired credentials, and provider failures.
 - Keep large design systems responsive in the browser and desktop app.
 - Take presentations further: templates and themes, and presenting live in a Cloud room.
+- Add design services to OpenPencil Cloud, paid from a plan's credits: image and SVG generation first, then design references and other context for agents.
 - Treat the scene graph as a programmable design document: every important read, write, export, diff, and validation operation should be reachable through UI, CLI, MCP, and SDK surfaces.
 - Keep local files and local-first workflows first-class beside OpenPencil Cloud and self-hosted servers.
 
@@ -83,6 +90,7 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Agent workflows
 
+- Work with agents the way you would with a designer: collect references, draft alternatives side by side, compare them, and keep refining the one you choose.
 - Polish the official `SKILL.md` guidance for OpenPencil so agents use the full inspect → act → render/measure → compare → iterate loop instead of relying on one-shot prompting.
 - Publish tested AI workflow recipes for common tasks: create from prompt, edit a selected design, compare against a screenshot or Figma reference, fix visual regressions, extract tokens, and batch-migrate files.
 - Make structured node-tree diffs a first-class, Git-friendly review artifact for UI, CLI, MCP, SDK, and CI edits instead of relying only on screenshot comparisons.

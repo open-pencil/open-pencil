@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -11,18 +11,24 @@ import {
   toolHasInput,
   toolImage,
   toolNodeIds,
+  toolPhotoResults,
   toolSource,
   toolSummary,
   toolWebResults,
   type ToolCallPart
 } from '@/app/ai/chat/tool-calls/display'
 import { readToolChange } from '@/app/ai/tools/changes/store'
+import { toolCallFields } from '@/app/shell/permission/tool-call'
 import ChatToolChangeView from '@/components/chat/tool/ChatToolChangeView.vue'
 import ChatToolNodeChips from '@/components/chat/tool/ChatToolNodeChips.vue'
+import ChatToolPhotoResults from '@/components/chat/tool/ChatToolPhotoResults.vue'
 import ChatToolWebResults from '@/components/chat/tool/ChatToolWebResults.vue'
+import { CHAT_TOOL_APPROVAL } from '@/components/chat/tool/context'
 import { toolCallState } from '@/components/chat/tool/state'
 import { loadCodeViewer } from '@/components/code-editor/lazy'
 import CodeViewer from '@/components/code-editor/LazyCodeViewer.vue'
+import PermissionFields from '@/components/permission/PermissionFields.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
@@ -41,6 +47,7 @@ const source = computed(() => toolSource(part))
 const error = computed(() => toolErrorText(part))
 const image = computed(() => toolImage(part))
 const webResults = computed(() => toolWebResults(part))
+const photoResults = computed(() => toolPhotoResults(part))
 const nodeIds = computed(() => (state.value === 'pending' ? [] : toolNodeIds(part)))
 const hasInput = computed(() => toolHasInput(part))
 const output = computed(() => displayedToolOutput(part))
@@ -48,6 +55,19 @@ const output = computed(() => displayedToolOutput(part))
 const hasOutput = computed(() => output.value !== undefined)
 // Streaming source is worth watching; other pending calls have nothing to show yet.
 const expandable = computed(() => state.value !== 'pending' || source.value !== null)
+
+const approval = inject(CHAT_TOOL_APPROVAL, null)
+/** The approval this call waits on, when the person can answer it here. */
+const approvalId = computed(() =>
+  part.state === 'approval-requested' && approval?.answerable(part.approval.id)
+    ? part.approval.id
+    : null
+)
+/** What a waiting call would send, field by field, as an agent's permission question shows it. */
+const approvalFields = computed(() => (approvalId.value ? toolCallFields(part.input) : []))
+function answer(approved: boolean): void {
+  if (approvalId.value) approval?.answer(approvalId.value, approved)
+}
 
 const change = computed(() => readToolChange(part.toolCallId))
 
@@ -57,7 +77,9 @@ const views = computed(() => {
   if (change.value) available.push({ value: 'changes', label: ai.value.toolChanges })
   if (hasInput.value) available.push({ value: 'input', label: ai.value.toolInput })
   if (hasOutput.value) {
-    const label = webResults.value ? ai.value.webSearchSources : ai.value.toolOutput
+    let label: string = ai.value.toolOutput
+    if (webResults.value) label = ai.value.webSearchSources
+    else if (photoResults.value) label = ai.value.stockPhotoResults
     available.push({ value: 'output', label })
   }
   return available
@@ -86,8 +108,18 @@ const viewModel = computed({
   }
 })
 const stateLabel = computed(() => {
-  if (state.value === 'pending') return ai.value.toolRunning
-  return state.value === 'done' ? ai.value.toolFinished : ai.value.toolError
+  switch (state.value) {
+    case 'pending':
+      return ai.value.toolRunning
+    case 'approval':
+      return ai.value.toolWaitingApproval
+    case 'denied':
+      return ai.value.toolDenied
+    case 'done':
+      return ai.value.toolFinished
+    default:
+      return ai.value.toolError
+  }
 })
 
 function json(value: unknown): string {
@@ -115,6 +147,8 @@ function json(value: unknown): string {
           v-if="state === 'pending'"
           :class="[ui.statusIcon(), 'animate-spin motion-reduce:animate-none']"
         />
+        <icon-lucide-shield-question v-else-if="state === 'approval'" :class="ui.statusIcon()" />
+        <icon-lucide-ban v-else-if="state === 'denied'" :class="ui.statusIcon()" />
         <icon-lucide-check v-else-if="state === 'done'" :class="ui.statusIcon()" />
         <icon-lucide-triangle-alert v-else :class="ui.statusIcon()" />
       </span>
@@ -126,6 +160,28 @@ function json(value: unknown): string {
       </span>
       <icon-lucide-chevron-down v-if="expandable" :class="ui.chevron()" aria-hidden="true" />
     </CollapsibleTrigger>
+    <div v-if="approvalId" :class="ui.approval()" data-slot="chat-tool-approval">
+      <PermissionFields
+        v-if="approvalFields.length > 0"
+        :fields="approvalFields"
+        :class="ui.approvalFields()"
+      />
+      <div :class="ui.approvalActions()">
+        <p :class="ui.question()">{{ ai.toolApprovalQuestion }}</p>
+        <AppButton size="xs" variant="ghost" data-test-id="chat-tool-deny" @click="answer(false)">
+          {{ ai.toolDeny }}
+        </AppButton>
+        <AppButton
+          size="xs"
+          variant="solid"
+          color="primary"
+          data-test-id="chat-tool-allow"
+          @click="answer(true)"
+        >
+          {{ ai.toolAllow }}
+        </AppButton>
+      </div>
+    </div>
     <CollapsibleContent :class="collapsibleContentMotion">
       <div :class="ui.body()">
         <AppAlert v-if="error" tone="error" :heading="ai.toolError" :description="error" />
@@ -161,6 +217,10 @@ function json(value: unknown): string {
         <ChatToolWebResults
           v-else-if="shownView === 'output' && webResults"
           :results="webResults"
+        />
+        <ChatToolPhotoResults
+          v-else-if="shownView === 'output' && photoResults"
+          :rows="photoResults"
         />
         <CodeViewer
           v-else-if="shownView === 'output'"

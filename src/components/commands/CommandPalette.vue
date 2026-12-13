@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import Search from '~icons/lucide/search'
 import X from '~icons/lucide/x'
 
+import { isInputElement } from '@open-pencil/vue/editor/keyboard'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { CommandPaletteRoot } from '@open-pencil/vue/primitives/CommandPalette'
 
@@ -41,11 +42,26 @@ function close() {
 }
 
 if (IS_BROWSER) {
-  useEventListener(window, 'keydown', (event) => {
-    // Text being edited takes Mod+K to add a link, as in Figma.
-    if (event.defaultPrevented || !matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT)) return
+  const openOnShortcut = (event: KeyboardEvent) => {
     event.preventDefault()
     open.value = true
+  }
+  // Outside a text field, before the editor's keyboard, which stops the browser's own action for
+  // Mod+K and so marks every press there handled.
+  useEventListener(
+    window,
+    'keydown',
+    (event) => {
+      if (!matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT)) return
+      if (!isInputElement(document.activeElement)) openOnShortcut(event)
+    },
+    { capture: true }
+  )
+  // In a text field the field goes first: text being edited on the canvas and a comment being
+  // written take Mod+K to add a link, as in Figma; the editor's keyboard leaves it alone there.
+  useEventListener(window, 'keydown', (event) => {
+    if (!matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT) || event.defaultPrevented) return
+    if (isInputElement(document.activeElement)) openOnShortcut(event)
   })
 }
 </script>

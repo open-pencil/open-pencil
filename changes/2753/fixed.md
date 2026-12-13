@@ -1,0 +1,2 @@
+- The missing-font notice no longer flashes and moves the canvas while a face is still loading (#2753).
+- Sidebars that were never resized follow the interface size, and resizing one sidebar no longer fixes the other at its current width (#2753).

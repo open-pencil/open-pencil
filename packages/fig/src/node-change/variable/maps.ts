@@ -14,7 +14,7 @@ type VariableModeEntry = NonNullable<FigVariableModeMap['entries']>[number]
 
 const NO_FIELDS: Readonly<Record<string, unknown>> = {}
 
-function variableModeEntries(node: VariableConsumptionSource): VariableModeEntry[] {
+export function variableModeEntries(node: VariableConsumptionSource): VariableModeEntry[] {
   return (node.variableModeBySetMap as FigVariableModeMap | undefined)?.entries ?? []
 }
 

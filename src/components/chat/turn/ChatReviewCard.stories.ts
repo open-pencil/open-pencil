@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
 import type { DesignReview } from '@/app/ai/review/message'
+
+import preview from '#storybook/preview'
 
 import ChatReviewCard from './ChatReviewCard.vue'
 
@@ -11,7 +12,7 @@ type ReviewStoryArgs = {
   onFix?: () => void
 }
 
-const meta = {
+const meta = preview.type<{ args: ReviewStoryArgs }>().meta({
   title: 'App/Chat/Review Card',
   component: ChatReviewCard,
   parameters: { layout: 'centered' },
@@ -21,10 +22,7 @@ const meta = {
     template:
       '<div class="w-96 rounded-xl bg-panel p-4 text-surface"><ChatReviewCard v-bind="args" /></div>'
   })
-} satisfies Meta<ReviewStoryArgs>
-
-export default meta
-type Story = StoryObj<ReviewStoryArgs>
+})
 
 const review: DesignReview = {
   findings: [
@@ -35,19 +33,19 @@ const review: DesignReview = {
   focus: 'spacing and hierarchy'
 }
 
-export const Findings: Story = {
+export const Findings = meta.story({
   args: { review, canFix: true, onFix: fn() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Fix these' }))
     await expect(args.onFix).toHaveBeenCalledOnce()
   }
-}
+})
 
 /** While the chat is busy, the findings wait to be sent. */
-export const Busy: Story = {
+export const Busy = meta.story({
   args: { review: { ...review, focus: undefined }, canFix: false },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('button', { name: 'Fix these' })).toBeDisabled()
   }
-}
+})

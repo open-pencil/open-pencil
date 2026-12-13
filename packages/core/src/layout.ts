@@ -18,15 +18,18 @@ import {
   setCrossAxisSizing,
   setMainAxisSizing
 } from './layout/axis-sizing'
+import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
 import { derivedMainAxisFitsParent } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
-import { sizeAutoResizingText } from './layout/text-auto-resize'
+import { sizeAutoResizingText } from './layout/text/auto-resize'
+import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
-export { sizeAutoResizingText } from './layout/text-auto-resize'
+export { routeShownConnectors } from './layout/connectors'
+export { sizeAutoResizingText } from './layout/text/auto-resize'
 export {
   flowGaps,
   gapTick,
@@ -47,10 +50,15 @@ export {
   withTextBaselineMeasurer,
   type TextBaselineMeasurer,
   type TextMeasurer
-} from './layout/text-measurement'
+} from './layout/text/measurement'
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { connectorSublayers, layoutConnector } from '@open-pencil/scene-graph/connectors'
+import { connectorsAffectedBy, layoutConnector } from '@open-pencil/scene-graph/connectors'
 import { heldHugAxes, inLayoutFlow, layoutSizing } from '@open-pencil/scene-graph/layout'
+import {
+  createSceneMutationImpact,
+  recordSceneMutations
+} from '@open-pencil/scene-graph/mutation-impact'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import {
   alignCappedFill,
@@ -68,7 +76,9 @@ import {
 import { fitShapeWithTextFrame } from './layout/shape-with-text'
 
 export function computeLayout(graph: SceneGraph, frameId: string): void {
-  graph.withLayoutMutations(() => computeLayoutInternal(graph, frameId))
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () => computeLayoutInternal(graph, frameId))
+  )
 }
 
 type SizeAlone = (child: SceneNode) => SceneNode
@@ -223,27 +233,15 @@ export function computeSubtreeLayouts(
   rootId: string,
   relaidInstances: ReadonlySet<string>
 ): void {
-  graph.withLayoutMutations(() => {
-    computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
-    if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
-      computeLayoutsBottomUp(graph, rootId, new Set(), relaidInstances)
-    }
-    routeUnroutedConnectors(graph, rootId)
-  })
-}
-
-/**
- * Routes each connector that has no route yet, as one read from a file that saved none, once its
- * label is measured, as FigJam routes such a connector when it opens. A saved route is kept.
- */
-export function routeUnroutedConnectors(graph: SceneGraph, rootId: string): void {
-  for (const { node } of graph.flattenTree(rootId)) {
-    if (node.type !== 'CONNECTOR') continue
-    const line = connectorSublayers(graph, node)?.line
-    if (!line || (line.vectorNetwork?.vertices.length ?? 0) > 0) continue
-    sizeAutoResizingText(graph, node.id)
-    layoutConnector(graph, node)
-  }
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () => {
+      computeLayoutsBottomUp(graph, rootId, startBottomUpPass(relaidInstances))
+      if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
+        computeLayoutsBottomUp(graph, rootId, startBottomUpPass(relaidInstances))
+      }
+      routeShownConnectors(graph, rootId)
+    })
+  )
 }
 
 /**
@@ -253,47 +251,95 @@ export function routeUnroutedConnectors(graph: SceneGraph, rootId: string): void
  */
 export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>): void {
   const roots = [...rootIds]
-  const pageIds = new Set<string>()
   let outsidePages = false
   for (const id of roots) {
     sizeAutoResizingText(graph, id)
-    const page = graph.pageOf(id)
-    if (page !== null) pageIds.add(page)
-    else outsidePages = true
+    if (graph.pageOf(id) === null) outsidePages = true
   }
+  // Only the new layers and the auto layouts around them move, each laid out once; an imported
+  // instance keeps the layout its file saved, as the page's own layout leaves it.
   const layout = () => {
     if (outsidePages) computeAllLayouts(graph)
-    else for (const pageId of pageIds) computeAllLayouts(graph, pageId)
+    else graph.withLayoutMutations(() => layOutScopesOnce(graph, roots))
   }
-  layout()
-  // Layout gives wrapping text its width, which its height follows.
-  if (roots.map((id) => sizeAutoResizingText(graph, id, true)).some(Boolean)) layout()
-  // Connectors authored with the layers they join route once those layers are in place.
-  for (const id of roots) {
-    for (const { node } of graph.flattenTree(id)) {
-      if (node.type === 'CONNECTOR') layoutConnector(graph, node)
+  const impact = createSceneMutationImpact()
+  const stopRecording = recordSceneMutations(graph, impact)
+  try {
+    layout()
+    // Layout gives wrapping text its width, which its height follows.
+    if (roots.map((id) => sizeAutoResizingText(graph, id, true)).some(Boolean)) layout()
+  } finally {
+    stopRecording()
+  }
+  // Connectors authored with the layers they join route once those layers are in place, and those
+  // joining or beside a layer the layout moved route again, as an edit's layout routes them.
+  const moved = new Set([...roots, ...impact.layoutNodeIds])
+  for (const connector of connectorsAffectedBy(graph, moved)) layoutConnector(graph, connector)
+}
+
+interface BottomUpPass {
+  visited: Set<string>
+  relaidInstances: ReadonlySet<string>
+  sizesLaidOutBeforeParent: Map<string, Size>
+}
+
+function startBottomUpPass(relaidInstances: ReadonlySet<string>): BottomUpPass {
+  return { visited: new Set(), relaidInstances, sizesLaidOutBeforeParent: new Map() }
+}
+
+function computeLayoutsBottomUp(graph: SceneGraph, nodeId: string, pass: BottomUpPass): void {
+  const node = graph.getNode(nodeId)
+  if (!node || pass.visited.has(nodeId)) {
+    return
+  }
+  pass.visited.add(nodeId)
+
+  for (const childId of node.childIds) {
+    computeLayoutsBottomUp(graph, childId, pass)
+  }
+
+  const keepsSavedInstanceLayout =
+    preservesImportedInstanceLayout(node) && !pass.relaidInstances.has(nodeId)
+  if (node.layoutMode !== 'NONE' && !keepsSavedInstanceLayout) {
+    const changedBefore = graph.layoutChangedInputCount
+    layOutAfterItsChildren(graph, node, pass.sizesLaidOutBeforeParent)
+    const settled = graph.layoutChangedInputCount === changedBefore
+    if (settled && !inGridCell(graph, node)) {
+      pass.sizesLaidOutBeforeParent.set(nodeId, pick(node, ['width', 'height']))
     }
   }
 }
 
-function computeLayoutsBottomUp(
+function inGridCell(graph: SceneGraph, node: SceneNode): boolean {
+  return node.parentId !== null && graph.getNode(node.parentId)?.layoutMode === 'GRID'
+}
+
+function layOutAfterItsChildren(
   graph: SceneGraph,
-  nodeId: string,
-  visited: Set<string>,
-  relaidInstances: ReadonlySet<string>
+  frame: SceneNode,
+  sizesLaidOutBeforeParent: Map<string, Size>
 ): void {
-  const node = graph.getNode(nodeId)
-  if (!node || visited.has(nodeId)) return
-  visited.add(nodeId)
-
-  for (const childId of node.childIds) {
-    computeLayoutsBottomUp(graph, childId, visited, relaidInstances)
+  const laidOutAtThisSize = (id: string) => {
+    const size = sizesLaidOutBeforeParent.get(id)
+    if (size && !resizedSince(graph, id, size)) {
+      return true
+    }
+    sizesLaidOutBeforeParent.delete(id)
+    return false
   }
-
-  const keepsSavedInstanceLayout =
-    preservesImportedInstanceLayout(node) && !relaidInstances.has(nodeId)
-  if (node.layoutMode !== 'NONE' && !keepsSavedInstanceLayout) {
-    computeLayout(graph, nodeId)
+  const sizeAlone: SizeAlone = (child) => sizedOnItsOwn(graph, child)
+  const layOutUnlessLaidOut: ComputeLayoutFn = (layoutGraph, id) => {
+    if (!laidOutAtThisSize(id)) {
+      computeLayoutInternal(layoutGraph, id)
+    }
+  }
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () =>
+      layOutToTheFinalSizes(graph, frame.id, sizeAlone, layOutUnlessLaidOut)
+    )
+  )
+  for (const childId of frame.childIds) {
+    sizesLaidOutBeforeParent.delete(childId)
   }
 }
 

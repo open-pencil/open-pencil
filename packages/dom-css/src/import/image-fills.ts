@@ -3,10 +3,10 @@ import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { parseCSSURLs, splitCSSLayers } from '@open-pencil/scene-graph/css'
 import { computeImageHash, imageHeader } from '@open-pencil/scene-graph/images'
 
-import type { DesignElement, DesignStyleDeclaration } from '../types'
+import type { DesignElement, DesignResource, DesignStyleDeclaration } from '../types'
 import { borderWidths, contentInsets, type ContentInsets } from './box'
 import { pickStyle } from './css-values'
-import { imagePicture, pictureSource, showsPicture } from './pictures'
+import { imagePicture, maskRaster, pictureSource, showsPicture, SVG_TYPE } from './pictures'
 
 const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
 const IMAGE_SOURCE_URL_KEY = 'image-source-url'
@@ -64,17 +64,56 @@ function tiles(size: string | undefined, repeat: string | undefined): boolean {
 }
 
 /**
+ * What a background layer shows: a raster image, by its hash and its own size in pixels, or SVG,
+ * which is drawn as artwork, sized by its markup.
+ */
+export type BackgroundImage =
+  | {
+      kind: 'raster'
+      imageHash: string
+      width: number
+      height: number
+      /**
+       * Whether it paints over SVG artwork below it, which is a layer, so it is a layer too: a
+       * fill would paint under the artwork.
+       */
+      overArtwork?: boolean
+    }
+  | { kind: 'mask'; imageHash: string; width: number; height: number }
+  | { kind: 'svg'; markup: string }
+
+/** The axes a picture repeats along, from `background-repeat` or `mask-repeat`. */
+export interface Repeat {
+  x: boolean
+  y: boolean
+}
+
+/**
+ * The axes a `background-repeat` or `mask-repeat` value repeats along: `repeat-x` and `repeat-y`
+ * one each, two values one per axis, and `repeat`, `space`, and `round` both, as their initial
+ * value `repeat` does; `space` and `round` are read as `repeat`.
+ */
+export function repeatAxes(value: string | undefined): Repeat {
+  const words = (value ?? 'repeat').trim().toLowerCase().split(/\s+/)
+  const across = words.at(0) ?? 'repeat'
+  const down = words.at(1)
+  if (down !== undefined) return { x: across !== 'no-repeat', y: down !== 'no-repeat' }
+  if (across === 'repeat-x') return { x: true, y: false }
+  if (across === 'repeat-y') return { x: false, y: true }
+  const repeats = across !== 'no-repeat'
+  return { x: repeats, y: repeats }
+}
+
+/**
  * A background picture to place once its layer has its final size, where its `background-size`
  * and `background-position` put it: see `placeBackgroundPictures`.
  */
 export interface BackgroundPicture {
   nodeId: string
-  imageHash: string
-  /** The picture's own size, in pixels. */
-  width: number
-  height: number
+  image: BackgroundImage
   size: string
   position: string
+  repeat: Repeat
   /** How far inside the layer's edges the box `background-origin` positions the picture in is. */
   origin: ContentInsets
   /** How far inside the layer's edges the box `background-clip` paints the picture in is. */
@@ -94,7 +133,7 @@ function boxInsets(box: string | undefined, style: DesignStyleDeclaration): Cont
  * The image fills an element's `background-image` layers paint, bottom to top as fills stack,
  * where CSS lists the top layer first: each a picture the runtime that styled the page loaded. A
  * picture repeated at its own size tiles the layer now; any other is added to `pictures`, to be
- * placed once the layer has its size. Gradients and pictures the runtime did not load add none.
+ * placed once the layer has its size, repeated there as its `background-repeat` says. Gradients and pictures the runtime did not load add none.
  */
 export function backgroundImageFills(
   graph: SceneGraph,
@@ -108,15 +147,31 @@ export function backgroundImageFills(
   const layers = splitCSSLayers(pickStyle(style, 'background-image') ?? '')
   const layerStyle = backgroundLayerStyles(style)
   const fills: Fill[] = []
+  let artworkBelow = false
   // Bottom layer first, as fills stack and as the placed pictures are added.
   for (const [index, layer] of [...layers.entries()].toReversed()) {
     const [url] = parseCSSURLs(layer)
-    const bytes = url ? loaded.find((picture) => picture.url === url)?.bytes : undefined
-    const header = bytes && imageHeader(bytes)
-    if (!bytes || !header) continue
-    const imageHash = computeImageHash(bytes)
-    graph.images.set(imageHash, bytes)
+    const resource = url ? loaded.find((picture) => picture.url === url) : undefined
+    const image = resource && backgroundImage(graph, resource)
+    if (!image) continue
     const { size, position, repeat, origin, clip } = layerStyle(index)
+    const placed = {
+      nodeId: node.id,
+      image,
+      size: size ?? 'auto',
+      position: position ?? '0% 0%',
+      repeat: repeatAxes(repeat),
+      origin: boxInsets(origin ?? 'padding-box', style),
+      clip: boxInsets(clip ?? 'border-box', style)
+    }
+    if (image.kind === 'svg' || artworkBelow) {
+      pictures.push(
+        image.kind === 'raster' ? { ...placed, image: { ...image, overArtwork: true } } : placed
+      )
+      artworkBelow = true
+      continue
+    }
+    const { imageHash } = image
     if (tiles(size, repeat)) {
       fills.push({
         type: 'IMAGE',
@@ -128,18 +183,58 @@ export function backgroundImageFills(
       })
       continue
     }
-    pictures.push({
-      nodeId: node.id,
-      imageHash,
-      width: header.width,
-      height: header.height,
-      size: size ?? 'auto',
-      position: position ?? '0% 0%',
-      origin: boxInsets(origin ?? 'padding-box', style),
-      clip: boxInsets(clip ?? 'border-box', style)
-    })
+    pictures.push(placed)
   }
   return fills
+}
+
+/**
+ * Records the raster image an element's `mask-image` shows, to place where its `mask-size` and
+ * `mask-position` put it once its layer has its size, as a background picture is placed: the
+ * element's background shows through the image's alpha.
+ */
+export function recordRasterMask(
+  graph: SceneGraph,
+  node: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration,
+  pictures: BackgroundPicture[]
+): void {
+  const bytes = maskRaster(element)
+  const header = bytes && imageHeader(bytes)
+  if (!bytes || !header) return
+  const imageHash = computeImageHash(bytes)
+  graph.images.set(imageHash, bytes)
+  const first = (property: string) =>
+    splitCSSLayers(pickStyle(style, property) ?? '')
+      .at(0)
+      ?.trim()
+  pictures.push({
+    nodeId: node.id,
+    image: { kind: 'mask', imageHash, width: header.width, height: header.height },
+    size: first('mask-size') ?? 'auto',
+    position: first('mask-position') ?? '0% 0%',
+    repeat: repeatAxes(first('mask-repeat')),
+    origin: boxInsets(first('mask-origin') ?? 'border-box', style),
+    clip: boxInsets(first('mask-clip') ?? 'border-box', style)
+  })
+}
+
+/**
+ * What a loaded background picture shows: a raster image by its header, added to the graph's
+ * images, or SVG by its media type, as a browser draws SVG only when it is served as SVG.
+ */
+function backgroundImage(graph: SceneGraph, resource: DesignResource): BackgroundImage | null {
+  const { bytes } = resource
+  const header = imageHeader(bytes)
+  if (header) {
+    const imageHash = computeImageHash(bytes)
+    graph.images.set(imageHash, bytes)
+    return { kind: 'raster', imageHash, width: header.width, height: header.height }
+  }
+  return resource.contentType === SVG_TYPE
+    ? { kind: 'svg', markup: new TextDecoder().decode(bytes) }
+    : null
 }
 
 /**

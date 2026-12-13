@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { computed, ref, watch } from 'vue'
+
+import preview from '#storybook/preview'
 
 import CapabilityList from './CapabilityList.vue'
 import type { CapabilityGroup, CapabilityItem } from './types'
@@ -27,7 +28,7 @@ type Args = {
   onOpen?: (group: string, item: string) => void
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/Capability List',
   args: { disabled: [], collapsed: false },
   render: (args) => ({
@@ -82,22 +83,19 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const LongCatalog: Story = {}
-export const MixedAccess: Story = { args: { disabled: ['inspect_component_1'] } }
-export const CollapsedGroup: Story = { args: { collapsed: true } }
-export const ToggleAccess: Story = {
+export const LongCatalog = meta.story()
+export const MixedAccess = meta.story({ args: { disabled: ['inspect_component_1'] } })
+export const CollapsedGroup = meta.story({ args: { collapsed: true } })
+export const ToggleAccess = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('switch', { name: 'inspect_component_1' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Changes' }))
     await expect(canvas.getByRole('switch', { name: 'edit_component_1' })).toBeVisible()
   }
-}
+})
 
 const skillGroups: CapabilityGroup[] = [
   {
@@ -141,7 +139,7 @@ const skillGroups: CapabilityGroup[] = [
 ]
 
 /** Skills: a source without its own switch, an empty one, details to open, and notes. */
-export const Openable: Story = {
+export const Openable = meta.story({
   args: { onOpen: fn() },
   render: (args) => ({
     components: { CapabilityList },
@@ -166,4 +164,4 @@ export const Openable: Story = {
     await expect(args.onOpen).toHaveBeenCalledWith('agents', 'brand-review')
     await expect(canvas.getByRole('switch', { name: 'grid' })).toBeDisabled()
   }
-}
+})

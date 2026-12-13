@@ -5,6 +5,7 @@ import type { Editor, EditorState } from '@open-pencil/core'
 import {
   findPageId,
   type ExportRequest,
+  type ExportWarning,
   type IOFormatAdapter,
   type IORegistry
 } from '@open-pencil/core/io'
@@ -17,19 +18,24 @@ import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
 import type { ExportOptions } from '@/app/document/export/types'
-import { pickBrowserSaveFile, supportsFileSystemAccess } from '@/app/document/io/capability'
+import type { ZipEntryFile } from '@/app/document/export/zip'
+import {
+  isFileWriteRefused,
+  pickBrowserSaveFile,
+  supportsFileSystemAccess
+} from '@/app/document/io/capability'
 import { isTauri } from '@/app/tauri/env'
 
 type ExportData = string | ArrayBuffer | Uint8Array
 
 type DownloadBlob = (data: Uint8Array, filename: string, mime: string) => void
 
-export interface ExportedFile {
-  bytes: Uint8Array
-  fileName: string
+export interface ExportedFile extends ZipEntryFile {
   format: string
   ext: string
   mime: string
+  /** What the format left out of the file, such as an effect it cannot write. */
+  warnings?: readonly ExportWarning[]
 }
 
 export function getExportBaseName(graph: SceneGraph, target: ExportRequest['target']): string {
@@ -134,8 +140,9 @@ export async function saveExportedFile(
   }
 
   if (supportsFileSystemAccess()) {
+    let handle: FileSystemFileHandle | null = null
     try {
-      const handle = await pickBrowserSaveFile({
+      handle = await pickBrowserSaveFile({
         suggestedName: fileName,
         types: [
           {
@@ -145,15 +152,30 @@ export async function saveExportedFile(
         ]
       })
       if (!handle) return false
-      const writable = await handle.createWritable()
-      await writable.write(new Uint8Array(data))
-      await writable.close()
-      return true
     } catch (e) {
+      // Dismissing the picker cancels; a picker that fails otherwise falls back to a download.
       if (isAbortError(e)) return false
     }
+    if (handle && (await writePickedFile(handle, data))) return true
   }
 
   downloadBlob(data, fileName, mime)
   return true
+}
+
+/**
+ * Writes into the file the person picked, or returns false when the browser refuses to write to
+ * it, as embedded browsers do, so the caller downloads instead. Any other failure, such as an
+ * aborted commit, throws: the person chose this file and must learn it was not saved.
+ */
+async function writePickedFile(handle: FileSystemFileHandle, data: Uint8Array): Promise<boolean> {
+  try {
+    const writable = await handle.createWritable()
+    await writable.write(new Uint8Array(data))
+    await writable.close()
+    return true
+  } catch (error) {
+    if (isFileWriteRefused(error)) return false
+    throw error
+  }
 }

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
-import { pageScene, waitForSettledScene } from '../page-scene'
+import { pageScene, waitForCanvasToFitArea, waitForSettledScene } from '../page-scene'
 import type * as WideGamutScene from './scene'
 
 /** Exercise the P3 surface negotiation even on an sRGB CI display. */
@@ -30,6 +30,7 @@ export async function dismissWideGamutBanner(page: Page) {
   await banner.locator('[data-slot="banner-dismiss"]').click()
   // The canvas takes the notice's room once it has left the layout, not when it is clicked.
   await banner.waitFor({ state: 'detached' })
+  await waitForCanvasToFitArea(page)
 }
 
 /** Builds a scene of the color-space scene module in a Display P3 document. */
@@ -47,27 +48,8 @@ export async function showWideGamutScene(
 
 /** Fits the wide gamut scene's frame in the canvas. */
 export async function focusWideGamutScene(page: Page, frameId: string) {
-  // Zooming to a layer fits the viewport size the editor last measured, and the canvas follows
-  // its area through a resize observer, so a resize, of the window or of the area when the notice
-  // goes, must reach both first or the zoom fits the old size. The canvas sizes its pixels in the
-  // same step.
-  await page.waitForFunction(() => {
-    const area = document.querySelector<HTMLElement>('[data-test-id="canvas-area"]')
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      '[data-test-id="scene-canvas-element"]'
-    )
-    const viewport = window.openPencil?.getStore?.().getViewportSize()
-    const dpr = window.devicePixelRatio || 1
-    return (
-      !!area &&
-      !!canvas &&
-      !!viewport &&
-      viewport.width === area.clientWidth &&
-      viewport.height === area.clientHeight &&
-      canvas.width === Math.round(area.clientWidth * dpr) &&
-      canvas.height === Math.round(area.clientHeight * dpr)
-    )
-  })
+  // Zooming to a layer fits the viewport size the editor last measured.
+  await waitForCanvasToFitArea(page)
   await page.evaluate((id) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')

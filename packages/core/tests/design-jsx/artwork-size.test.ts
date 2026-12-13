@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { designJSXRenderer } from '@open-pencil/core/design-jsx'
+import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { fetchStub } from '@open-pencil/test-support/fetch'
@@ -144,5 +145,26 @@ describe('<Icon> size', () => {
       swapIcon(graph, frameId, buildIconData(square, 'test', 'square', 24))
     )
     expect(swapped).toEqual(await drawn(jsx))
+  })
+})
+
+describe('icon position', () => {
+  /** The rendered card and where each of its children sits. */
+  async function placed(jsx: string) {
+    const graph = new SceneGraph()
+    const [card] = await renderJSX(graph, jsx)
+    return { graph, card, children: graph.getChildren(card.id).map(({ x, y }) => [x, y]) }
+  }
+
+  test('an icon in a frame without auto layout renders again where it was', async () => {
+    const first = await placed(
+      '<Frame name="Card" w={200} h={100}><Icon name="test:square" size={24} x={20} y={30} /><Icon name="test:square" size={24} x={150} y={60} /></Frame>'
+    )
+    expect(first.children).toEqual([
+      [20, 30],
+      [150, 60]
+    ])
+    const again = await placed(sceneNodeToJSX(first.card.id, first.graph))
+    expect(again.children).toEqual(first.children)
   })
 })

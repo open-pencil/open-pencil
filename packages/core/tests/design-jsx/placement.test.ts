@@ -12,6 +12,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { createStreamingJSXParser } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { createInstance } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 function setupToolTest() {
   const graph = new SceneGraph()
@@ -323,5 +324,117 @@ describe('streamed previews', () => {
       expect(frame.height).toBe(200)
       expect(frame.childIds).toHaveLength(index)
     }
+  })
+
+  it('stages an instance of a component the page context leaves out', async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 80, height: 32 })
+    const tree = expectDefined(
+      createStreamingJSXParser().append('<Instance component="Button"/>').tree,
+      'preview tree'
+    )
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    const [id] = staged.renderedIds
+    const instance = getNodeOrThrow(staged.graph, expectDefined(id, 'instance'))
+    expect(instance.type).toBe('INSTANCE')
+    expect(instance.width).toBe(80)
+  })
+
+  it('stages the component of a shared name the tool finds', async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    const holder = graph.createNode('FRAME', elsewhere.id, { name: 'Holder' })
+    graph.createNode('COMPONENT', holder.id, { name: 'Button', width: 80, height: 32 })
+    graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 200, height: 32 })
+    const tree = expectDefined(
+      createStreamingJSXParser().append('<Instance component="Button"/>').tree,
+      'preview tree'
+    )
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    const [id] = staged.renderedIds
+    expect(getNodeOrThrow(staged.graph, expectDefined(id, 'instance')).width).toBe(80)
+  })
+
+  it('stages the component of a shared name the tool finds, though a dependency adds another', async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    const holder = graph.createNode('FRAME', elsewhere.id, { name: 'Holder' })
+    graph.createNode('COMPONENT', holder.id, { name: 'Button', width: 80, height: 32 })
+    const other = graph.createNode('COMPONENT', elsewhere.id, {
+      name: 'Button',
+      width: 200,
+      height: 32
+    })
+    const card = graph.createNode('COMPONENT', elsewhere.id, {
+      name: 'Card',
+      width: 300,
+      height: 50
+    })
+    expectDefined(createInstance(graph, other.id, card.id), 'instance in card')
+    const tree = expectDefined(
+      createStreamingJSXParser().append('<><Instance component="Button"/><Instance of="Card"/></>')
+        .tree,
+      'preview tree'
+    )
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    const [id] = staged.renderedIds
+    expect(getNodeOrThrow(staged.graph, expectDefined(id, 'instance')).width).toBe(80)
+  })
+
+  it("stages the document's component of a name the JSX also defines, as the tool finds it", async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    graph.createNode('COMPONENT', elsewhere.id, { name: 'Button', width: 80, height: 32 })
+    const jsx = '<><Component name="Button" w={200} h={32}/><Instance of="Button"/></>'
+    const tree = expectDefined(createStreamingJSXParser().append(jsx).tree, 'preview tree')
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    await getTool('render').execute(figma, { jsx, x: 0, y: 0 })
+    const rendered = graph.getChildren(figma.currentPageId).find((node) => node.type === 'INSTANCE')
+    const stagedInstance = getNodeOrThrow(
+      staged.graph,
+      expectDefined(staged.renderedIds[1], 'instance')
+    )
+    expect(stagedInstance.width).toBe(expectDefined(rendered, 'rendered instance').width)
+  })
+
+  it("stages an exposed instance switched to another of its set's variants", async () => {
+    const { graph, figma } = setupToolTest()
+    const elsewhere = graph.addPage('Components')
+    await renderJSX(
+      graph,
+      `<>
+        <ComponentSet name="Action">
+          <Component name="State=Default" w={20} h={20} />
+          <Component name="State=Pressed" w={40} h={20} />
+        </ComponentSet>
+        <Component name="Card"><Instance name="Action" of="Action" exposed /></Component>
+      </>`,
+      { parentId: elsewhere.id }
+    )
+    const tree = expectDefined(
+      createStreamingJSXParser().append(`<Instance of="Card" Action={{ State: 'Pressed' }} />`)
+        .tree,
+      'preview tree'
+    )
+    const staged = expectDefined(
+      await stageJSXPreview(graph, tree, { x: 0, y: 0 }, figma.currentPageId),
+      'staged preview'
+    )
+    const [id] = staged.renderedIds
+    const [action] = staged.graph.getChildren(expectDefined(id, 'card'))
+    expect(action?.width).toBe(40)
   })
 })

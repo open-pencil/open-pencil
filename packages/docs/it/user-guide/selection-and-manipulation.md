@@ -67,6 +67,20 @@ Per inserire dimensioni o un angolo esatti, usa **W**, **H** e il campo dell’a
 
 Il testo copiato da una pagina web viene incollato come un unico livello di testo. Quando copi una parte del layout di una pagina, come una scheda, un avviso propone **Incolla come livelli** per ricostruirla come cornici e testo.
 
+## Incollare un diagramma di flusso Mermaid
+
+1. Copia il codice sorgente del diagramma di flusso, senza i delimitatori di codice Markdown. Per esempio:
+
+   ```text
+   flowchart TD
+     Menu[Menu principale] --> Play[Inizia partita]
+     Menu --> Settings[Impostazioni]
+   ```
+
+2. Fai clic sulla tela fuori da qualsiasi testo che stai modificando e premi <Keys mac="⌘ V" other="Ctrl V" />.
+
+OpenPencil trasforma i riquadri e le frecce in livelli modificabili, non in un’immagine piatta. Funziona con i diagrammi di flusso Mermaid, non con gli altri tipi di diagrammi Mermaid come i diagrammi di sequenza.
+
 ## Copiare l’aspetto di un livello
 
 <Keys mac="⌥ ⌘ C" other="Ctrl Alt C" /> copia l’aspetto di un livello, e <Keys mac="⌥ ⌘ V" other="Ctrl Alt V" /> applica quell’aspetto a ogni livello selezionato. Funziona anche con i livelli copiati in Figma.

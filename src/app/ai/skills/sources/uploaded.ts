@@ -2,6 +2,8 @@ import { partition } from 'es-toolkit'
 import { unzipSync } from 'fflate'
 import type { DBSchema } from 'idb'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
 
 import { isSkill, skillFromFolder } from '../folder'
@@ -97,7 +99,7 @@ export function skillFromArchive(bytes: Uint8Array, uploadedAt: number): SkillUp
     const text = decodeText(content)
     if (text !== null) files.push({ path: path.slice(root.length), content: text })
   }
-  files.sort((a, b) => a.path.localeCompare(b.path))
+  files.sort((a, b) => compareCodeUnits(a.path, b.path))
   return storedSkill(skillFile, root ? root.slice(0, -1) : null, files, uploadedAt)
 }
 
