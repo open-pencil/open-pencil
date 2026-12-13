@@ -317,13 +317,17 @@ function sampledKeyframes({
   })
   const sameShape = run.every((sample) => numbers(sample.value).shape === shape)
   const kept = sameShape ? simplifiedSamples(run) : run
+  // A sample eases into the next only when their contours match; one that does not holds until
+  // it, as a spring overshooting a corner's radius past nothing drops and regains a vertex.
   return kept
     .slice(0, -1)
-    .map((sample) =>
+    .map((sample, index) =>
       keyframe(
         sample.time * frameRate,
         sample.value,
-        numbers(sample.value).shape === shape ? LINEAR : { kind: 'hold' }
+        numbers(sample.value).shape === numbers(kept[index + 1].value).shape
+          ? LINEAR
+          : { kind: 'hold' }
       )
     )
 }

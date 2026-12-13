@@ -133,3 +133,51 @@ test('puts what a batch of exports left out in one notice', async () => {
     editor.dispose()
   }
 })
+
+test('names a file in a batch by its entry in the zip', async () => {
+  vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(false)
+  const editor = createEditor()
+  const ids = [
+    editor.createShape('RECTANGLE', 0, 0, 30, 20),
+    editor.createShape('RECTANGLE', 40, 0, 30, 20)
+  ]
+  for (const id of ids) editor.graph.updateNode(id, { name: 'Card' })
+  const exportSVG = expectDefined(svgFormat.exportContent)
+  const leaving = {
+    ...svgFormat,
+    exportContent: async (...args: Parameters<typeof exportSVG>) => {
+      const [request] = args
+      const second = request.target.scope === 'node' && request.target.nodeId === ids[1]
+      return {
+        ...(await exportSVG(...args)),
+        ...(second && {
+          warnings: [
+            {
+              code: 'unsupported-feature' as const,
+              feature: 'blend mode',
+              nodeId: ids[1],
+              nodeName: 'Card',
+              message: 'The MULTIPLY blend mode is drawn as normal.'
+            }
+          ]
+        })
+      }
+    }
+  }
+  const actions = createDocumentExportActions(
+    editor,
+    editor.state,
+    new IORegistry([leaving]),
+    vi.fn()
+  )
+
+  try {
+    await actions.exportTargets(
+      ids.map((nodeId) => ({ target: { scope: 'node' as const, nodeId }, formatId: 'svg' }))
+    )
+    const notice = expectDefined(toast.toasts.value.find((entry) => entry.variant === 'warning'))
+    expect(notice.message).toContain('Card (2).svg')
+  } finally {
+    editor.dispose()
+  }
+})

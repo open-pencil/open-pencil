@@ -14,7 +14,7 @@ import {
   type ExportedFile
 } from '@/app/document/export/files'
 import type { ExportOptions } from '@/app/document/export/types'
-import { bundleExportFiles } from '@/app/document/export/zip'
+import { bundleExportFiles, createZipEntryNamer } from '@/app/document/export/zip'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 import { trackDocumentFormat } from '@/app/telemetry'
@@ -115,10 +115,16 @@ export function createDocumentExportActions(
   async function exportTargets(requests: ExportTargetRequest[]) {
     if (requests.length === 0) return
 
-    const files: ExportedFile[] = []
+    const rendered: ExportedFile[] = []
     for (const request of requests) {
-      files.push(await renderExportFile(request.target, request.formatId, request.options))
+      rendered.push(await renderExportFile(request.target, request.formatId, request.options))
     }
+    // Files in a zip go by the entry names it gives them, which the notice names them by too.
+    const entryName = createZipEntryNamer()
+    const files =
+      rendered.length === 1
+        ? rendered
+        : rendered.map((file) => ({ ...file, fileName: entryName(file.fileName) }))
 
     const baseNames = new Set(requests.map((r) => getExportBaseName(editor.graph, r.target)))
     const zipBaseName = baseNames.size === 1 ? [...baseNames][0] : 'export'

@@ -2,10 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   allLayers,
+  expectDrawnAlike,
   float,
   keyframes,
   layerNamed,
   lottieOf,
+  mismatch,
   newFrame,
   shadedPNG,
   solid,
@@ -260,8 +262,7 @@ describe('what came out wrong in review, round two', () => {
       strokes: [{ ...solid(0, 0, 0), visible: false, weight: 2, align: 'INSIDE' }],
       keyframeTracks: { strokeWeight: track(float(2), float(6)) }
     })
-    const { animation } = await lottieOf(graph, frame.id)
-    expect(JSON.stringify(layerNamed(animation, 'Box'))).not.toContain('"nm":"Stroke"')
+    expectDrawnAlike(await mismatch(graph, frame.id, [0, 0.5, 1]))
   })
 
   test('a path that gains a vertex as its corner rounds is reported, not eased', async () => {
@@ -291,6 +292,44 @@ describe('what came out wrong in review, round two', () => {
     expect(warnings.map((warning) => 'feature' in warning && warning.feature)).toContain(
       'shape change'
     )
+  })
+
+  test('a spring that drops a vertex as it overshoots holds the shape before it changes', async () => {
+    const graph = new SceneGraph()
+    const frame = newFrame(graph)
+    const straight = { tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+    graph.createNode('VECTOR', frame.id, {
+      name: 'Elbow',
+      width: 40,
+      height: 40,
+      cornerRadius: 12,
+      strokes: [{ ...solid(0, 0, 0), weight: 2, align: 'CENTER' }],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 40 },
+          { x: 0, y: 0 },
+          { x: 40, y: 0 }
+        ],
+        segments: [
+          { start: 0, end: 1, ...straight },
+          { start: 1, end: 2, ...straight }
+        ],
+        regions: []
+      },
+      keyframeTracks: {
+        cornerRadius: track(float(12), float(1), easingPreset('SPRING_PRESET_ONE'))
+      }
+    })
+    const { animation } = await lottieOf(graph, frame.id)
+    const elbow = layerNamed(animation, 'Elbow')
+    const items =
+      elbow.ty === 4 ? elbow.shapes.flatMap((shape) => (shape.ty === 'gr' ? shape.it : [])) : []
+    const path = expectDefined(items.find((item) => item.ty === 'sh' && item.ks.a === 1))
+    const keys = path.ty === 'sh' && path.ks.a === 1 ? path.ks.k : []
+    expect(keys.length).toBeGreaterThan(2)
+    // Every key that a contour of another vertex count follows holds until it.
+    for (const [index, key] of keys.slice(0, -1).entries())
+      if (key.s[0].v.length !== keys[index + 1].s[0].v.length) expect(key.h).toBe(1)
   })
 
   test('text whose letters show an image is drawn with it', async () => {
