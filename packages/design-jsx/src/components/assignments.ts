@@ -9,7 +9,7 @@ import {
 } from '@open-pencil/scene-graph/components'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
+import { elementProps } from '../elements'
 import { isLayerRef, type LayerRef } from '../refs'
 import { parseScriptInput } from '../schema'
 import { isTreeNode } from '../tree'
@@ -146,11 +146,12 @@ export function assignNamedProperties(
   props: Record<string, unknown>,
   componentId: ComponentLookup
 ): void {
+  const ownProps = elementProps('instance')
   const definitions = componentPropertyDefinitions(graph, instance).filter(
     (definition) => definition.type !== 'VARIANT'
   )
   for (const [key, value] of Object.entries(props)) {
-    if (DESIGN_JSX_SUPPORTED_PROPERTIES.has(key)) continue
+    if (ownProps.has(key)) continue
     // An element is a slot's content, even where an exposed instance shares the slot's name.
     if (isPlainObject(value) && !isTreeNode(value) && exposedInstanceNamed(graph, instance, key)) {
       assignExposedInstance(graph, instance, key, value, componentId)
