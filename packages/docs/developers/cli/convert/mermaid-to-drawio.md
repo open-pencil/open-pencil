@@ -1,6 +1,6 @@
 ---
 title: Convert Mermaid to draw.io
-description: Turn a Mermaid flowchart into an editable draw.io diagram, SVG, PNG, PDF, or FigJam board with the free, open-source OpenPencil CLI.
+description: Turn a Mermaid flowchart into an editable draw.io diagram, SVG, PNG, PDF, or board with the free, open-source OpenPencil CLI.
 ---
 
 # Convert Mermaid to draw.io
@@ -44,15 +44,9 @@ openpencil convert signup.mmd
 
 This writes `signup.fig`, a board that opens in the [OpenPencil editor](/download) with every node and connector as its own layer.
 
-## Convert draw.io to PDF or SVG
+## Convert draw.io files
 
-The same commands read draw.io files, including the `.drawio.png` and `.drawio.svg` pictures that carry their diagram inside:
-
-```sh
-openpencil export diagram.drawio -f pdf
-openpencil export diagram.drawio.png -f svg
-openpencil convert diagram.drawio                # diagram.fig
-```
+To turn a draw.io diagram into a PDF, a picture, or a `.fig` file, see [draw.io to Figma](./drawio-to-fig).
 
 ## What is supported
 

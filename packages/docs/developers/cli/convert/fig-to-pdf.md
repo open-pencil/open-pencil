@@ -1,11 +1,11 @@
 ---
 title: Convert Figma .fig to PDF, SVG, or PNG
-description: Open a Figma .fig file without Figma and export it to PDF, SVG, PNG, JPG, editable PowerPoint, or HTML with the free, open-source OpenPencil CLI.
+description: Open a Figma .fig file without Figma and export it to PDF, SVG, PNG, JPG, or WEBP with the free, open-source OpenPencil CLI. No account, no upload.
 ---
 
 # Convert Figma .fig to PDF, SVG, or PNG
 
-A `.fig` file is what Figma saves when you choose **Save local copy**. You can turn one into a PDF, a picture, or a slide deck without Figma, without an account, and without uploading it anywhere.
+A `.fig` file is what Figma saves when you choose **Save local copy**. You can turn one into a PDF or a picture without Figma, without an account, and without uploading it anywhere.
 
 ## Convert to PDF
 
@@ -33,23 +33,11 @@ openpencil export design.fig -f webp
 
 An image can hold at most 67 million pixels. For a very tall page, lower the scale or export one frame with `--node`; `openpencil tree design.fig` shows each layer's ID.
 
-## Convert to PowerPoint
+## Other formats
 
-```sh
-openpencil export design.fig -f pptx
-```
-
-Every page becomes slides you can edit in PowerPoint, Keynote, or Google Slides: text stays text and shapes stay shapes.
-
-## Convert to HTML or code
-
-```sh
-openpencil export design.fig -f html                      # an HTML page
-openpencil export design.fig -f html --css tailwind       # with Tailwind classes
-openpencil export design.fig -f react --node 1:23         # one layer as a React component
-```
-
-The options are in [Exporting](../exporting#html-export).
+- [PowerPoint](./fig-to-pptx), with text and shapes you can still edit.
+- [HTML, React, or Vue](./fig-to-html), with design tokens and animations.
+- [Lottie](./fig-to-lottie), for an animated frame.
 
 ## What comes out the same
 
@@ -61,6 +49,6 @@ The options are in [Exporting](../exporting#html-export).
 
 **Do I need Figma or a Figma account?** No. OpenPencil reads the file itself, on your computer.
 
-**Can I export every page into one PDF?** Not yet: export each page with `--page`, or export the whole file to PowerPoint.
+**Can I export every page into one PDF?** Not yet: export each page with `--page`, or export the whole file to [PowerPoint](./fig-to-pptx).
 
 **Can I edit the file instead?** Open it in the [OpenPencil editor](/download), which opens and saves `.fig` files.

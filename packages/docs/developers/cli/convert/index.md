@@ -1,6 +1,6 @@
 ---
 title: Convert Design Files
-description: Free, open-source file converter for design files. Convert Figma .fig, Sketch, Pencil .pen, draw.io, and Mermaid files to PDF, SVG, PNG, PowerPoint, HTML, or each other from the terminal, with no account.
+description: Free, open-source file converter for design files. Convert Figma .fig, Sketch, pen.dev .pen, draw.io, Mermaid, and HTML files to PDF, SVG, PNG, PowerPoint, Lottie, HTML, React, or each other from the terminal, with no account.
 ---
 
 <script setup lang="ts">
@@ -9,7 +9,7 @@ import { data as formats } from './formats.data'
 
 # Convert Design Files
 
-The `openpencil` CLI converts design files on your own computer. It opens Figma `.fig`, Sketch, Pencil `.pen`, draw.io, Mermaid, and HTML files, and writes PDF, SVG, PNG, PowerPoint, HTML, code, or another editable document. You need no account and no design app, and your files never leave your machine.
+The `openpencil` CLI converts design files on your own computer. It opens Figma `.fig`, Sketch, pen.dev `.pen`, draw.io, Mermaid, and HTML files, and web pages, and writes PDF, SVG, PNG, PowerPoint, Lottie, HTML, React and Vue code, or another editable document. You need no account and no design app, and your files never leave your machine.
 
 ## Install
 
@@ -27,22 +27,30 @@ npx @open-pencil/cli convert design.sketch
 
 | From | To | Guide |
 | --- | --- | --- |
-| Figma `.fig` | PDF, SVG, PNG, PowerPoint, HTML | [Figma to PDF](./fig-to-pdf) |
+| Figma `.fig` | PDF, SVG, PNG, JPG, WEBP | [Figma to PDF](./fig-to-pdf) |
+| Figma `.fig`, Figma Slides `.deck` | PowerPoint `.pptx` | [Figma to PowerPoint](./fig-to-pptx) |
+| Figma `.fig` | HTML, Tailwind, React, Vue | [Figma to HTML](./fig-to-html) |
+| Figma `.fig` | Lottie, dotLottie | [Figma to Lottie](./fig-to-lottie) |
+| HTML, a web page | Figma `.fig` | [HTML to Figma](./html-to-fig) |
 | Sketch `.sketch` | Figma `.fig` | [Sketch to Figma](./sketch-to-fig) |
-| Mermaid `.mmd` | draw.io, SVG, PDF, `.fig` | [Mermaid to draw.io](./mermaid-to-drawio) |
+| pen.dev `.pen` | Figma `.fig` | [pen.dev to Figma](./pen-to-fig) |
+| draw.io `.drawio` | Figma `.fig`, PDF, SVG | [draw.io to Figma](./drawio-to-fig) |
+| Mermaid `.mmd` | draw.io, SVG, PDF | [Mermaid to draw.io](./mermaid-to-drawio) |
 
 ## Convert or export
 
-There are two commands, and the output you want decides which one to use.
+Three commands cover every conversion, and what you start from and want decides which one to use.
 
 - `openpencil convert` writes a whole document that you can keep editing: a `.fig` file or a draw.io diagram.
-- `openpencil export` writes a picture, a PDF, a slide deck, or code. Pictures, PDFs, and HTML hold one page, the first unless you pass `--page`; PowerPoint and `.fig` hold the whole document.
+- `openpencil export` writes a picture, a PDF, a slide deck, an animation, or code. Pictures, PDFs, and HTML hold one page, the first unless you pass `--page`; PowerPoint and `.fig` hold the whole document, and Lottie one frame.
+- `openpencil import` turns HTML, from a file or a web address, into a `.fig` file, with options for CSS, Tailwind, variables, and components.
 
 ```sh
 openpencil convert design.sketch                 # design.fig
 openpencil convert flow.mmd -f drawio            # flow.drawio
 openpencil export design.fig -f pdf              # design.pdf
 openpencil export design.fig -f pptx             # design.pptx, every page
+openpencil import https://example.com            # example.com.fig
 ```
 
 ## Supported formats

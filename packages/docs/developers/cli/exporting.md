@@ -7,7 +7,7 @@ description: Export document content to images, PDF, PowerPoint, Lottie, dotLott
 
 Export designs from the terminal — raster images, vectors, PDF, editable PowerPoint, `.fig` subsets, JSX code, HTML, or Storybook stories.
 
-To turn a Figma, Sketch, or Mermaid file into another format step by step, see [Converting Files](./convert/).
+To turn a Figma, Sketch, pen.dev, draw.io, Mermaid, or HTML file into another format step by step, see [Converting Files](./convert/).
 
 ## Image Export
 

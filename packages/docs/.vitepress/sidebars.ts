@@ -25,7 +25,13 @@ export const programmableSidebar = (
     items: [
       { text: 'Overview', link: '/developers/cli/convert/' },
       { text: 'Figma to PDF, SVG, PNG', link: '/developers/cli/convert/fig-to-pdf' },
+      { text: 'Figma to PowerPoint', link: '/developers/cli/convert/fig-to-pptx' },
+      { text: 'Figma to HTML, React, Vue', link: '/developers/cli/convert/fig-to-html' },
+      { text: 'Figma to Lottie', link: '/developers/cli/convert/fig-to-lottie' },
+      { text: 'HTML to Figma', link: '/developers/cli/convert/html-to-fig' },
       { text: 'Sketch to Figma', link: '/developers/cli/convert/sketch-to-fig' },
+      { text: 'pen.dev to Figma', link: '/developers/cli/convert/pen-to-fig' },
+      { text: 'draw.io to Figma', link: '/developers/cli/convert/drawio-to-fig' },
       { text: 'Mermaid to draw.io', link: '/developers/cli/convert/mermaid-to-drawio' }
     ]
   },
