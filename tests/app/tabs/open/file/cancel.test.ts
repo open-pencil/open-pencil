@@ -147,6 +147,29 @@ test('an open cannot replace a reused tab that was edited during the read', asyn
   expect(store.getSourceIdentity().path).toBeNull()
 })
 
+test('a failed open keeps the tab it created when that tab was edited', async () => {
+  const started = Promise.withResolvers<undefined>()
+  const reading = Promise.withResolvers<SceneGraph>()
+  spyOn(figModule, 'readFigFile').mockImplementationOnce(() => {
+    started.resolve(undefined)
+    return reading.promise
+  })
+  createHomeTab()
+  const opening = openFileInNewTab(new File([], 'failed-edited.fig'), {
+    path: '/tmp/failed-edited.fig'
+  })
+  void opening.catch(() => undefined)
+  await started.promise
+  const store = getActiveStore()
+  const id = store.createShape('RECTANGLE', 0, 0, 40, 30)
+  reading.reject(new Error('Broken archive'))
+  await expect(settle(opening)).rejects.toThrow()
+
+  expect(getTabsSnapshot().some((tab) => tab.store === store)).toBe(true)
+  expect(store.graph.getNode(id)?.type).toBe('RECTANGLE')
+  expect(store.hasUnsavedChanges()).toBe(true)
+})
+
 test('cancels an HTML open waiting for its importer to load', async () => {
   const started = Promise.withResolvers<undefined>()
   const loading = Promise.withResolvers<Awaited<ReturnType<typeof htmlImporter.loadHTMLImporter>>>()

@@ -195,7 +195,8 @@ async function finishFileOpen(
     try {
       const editedBeforeImport = error instanceof EditedOpeningTabError
       const callerCancelled = pendingOpen.cancelledByCallers
-      const hasEdits = callerCancelled && store.hasUnsavedDocumentEdits()
+      // Whatever stopped the open, a tab someone edited meanwhile stays with those edits.
+      const hasEdits = store.hasUnsavedDocumentEdits()
       if ((callerCancelled || editedBeforeImport) && reused && !store.state.preparation) {
         // HTML can be visible before the import sets its source. Restore the empty tab when its
         // imported layers are the only change and no different preparation took over.
