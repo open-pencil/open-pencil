@@ -265,15 +265,28 @@ function contentFrame(
       height: 0,
       fills: [],
       clipsContent: false,
-      opacity: restOf(ks.o, asNumber, 100) / 100,
+      opacity: startOpacity(fades) ?? restOf(ks.o, asNumber, 100) / 100,
       visible: !hidden,
       ...(fades && { keyframeTracks: { opacity: fades } })
     }).id
   if (fades) {
     const current = ctx.graph.getNode(frame)?.keyframeTracks ?? {}
-    ctx.graph.updateNode(frame, { keyframeTracks: { ...current, opacity: fades } })
+    ctx.graph.updateNode(frame, {
+      opacity: startOpacity(fades) ?? 1,
+      keyframeTracks: { ...current, opacity: fades }
+    })
   }
   return holder
+}
+
+/**
+ * The opacity a layer's track gives it as the timeline starts, which the layer keeps as its own:
+ * a layer that comes in later is hidden until then, so the layers drawn still, as on a canvas
+ * that is not playing or in Figma, look as the animation's first frame does.
+ */
+function startOpacity(fades: KeyframeTrack | null): number | undefined {
+  const first = fades?.keyframes[0]?.value
+  return first?.type === 'FLOAT' ? first.value : undefined
 }
 
 /** Sizes a frame of a layer's content to what it holds, keeping where everything is drawn. */
