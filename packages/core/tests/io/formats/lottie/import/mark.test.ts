@@ -54,6 +54,7 @@ describe('an imported Lottie frame', () => {
     const edits: Partial<SceneNode>[] = [
       { opacity: 0.5 },
       { flipX: true },
+      { isMask: true },
       {
         effects: [
           {

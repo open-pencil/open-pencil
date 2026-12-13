@@ -96,7 +96,7 @@ function dragFor(node: SceneNode, origChildren: DragResize['origChildren'] = nul
     origStrokes: copyStrokes(node.strokes),
     origTextPathData: null,
     origTextPathBox: null,
-    origKeyframeTracks: {},
+    origKeyframeTracks: node.keyframeTracks,
     lockedAspectRatio: null,
     origChildren
   }

@@ -2,6 +2,7 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { segmentProgress } from '@open-pencil/scene-graph/motion'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
+import { isRecord } from '@open-pencil/std/records'
 
 import { movesAlongCurve, straightenedPath } from './path'
 import {
@@ -82,6 +83,19 @@ function bezierAt(property: Property, frame: number): Bezier | null {
   return mixBeziers(from, to, share) ?? from
 }
 
+/** The samples a curved position is read from, by the file's own property, made once each. */
+const straightened = new WeakMap<object, Property | null>()
+
+/** A position property as it is read along its curve, straightened once; the property itself otherwise. */
+function alongCurve(raw: unknown): Property | null {
+  const cached = isRecord(raw) ? straightened.get(raw) : undefined
+  if (cached !== undefined) return cached
+  const property = readProperty(raw)
+  const along = property && movesAlongCurve(property) ? straightenedPath(property, 30) : property
+  if (isRecord(raw)) straightened.set(raw, along)
+  return along
+}
+
 /** How a path item's properties are read at `frame`. */
 function readingAt(frame: number): Reading {
   const at = (raw: unknown, read: (value: unknown) => number | null, dimension: number) => {
@@ -92,9 +106,7 @@ function readingAt(frame: number): Reading {
     number: (raw, fallback) => at(raw, asNumber, 0) ?? fallback,
     pair: (raw, fallback) => {
       // A position along a curve is read where the curve has it, not between its ends.
-      const property = readProperty(raw)
-      const along =
-        property && movesAlongCurve(property) ? straightenedPath(property, 30) : property
+      const along = alongCurve(raw)
       return [0, 1].map((dimension) =>
         along
           ? valueAt(along, frame, (value) => asPair(value)?.[dimension] ?? null, dimension)

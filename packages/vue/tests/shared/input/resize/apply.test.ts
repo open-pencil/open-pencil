@@ -375,6 +375,11 @@ describe('resizing a turned layer', () => {
 describe('resizing a vector whose shape changes', () => {
   const triangle = (size: number): VectorNetwork =>
     parseSVGPath(`M0 ${size} L${size / 2} 0 L${size} ${size} Z`, 'NONZERO')
+  const expectNode = (editor: ReturnType<typeof createEditor>, id: string) => {
+    const node = editor.graph.getNode(id)
+    if (!node) throw new Error('No layer')
+    return node
+  }
   const shapeAt = (editor: ReturnType<typeof createEditor>, id: string) => {
     const value = editor.graph.getNode(id)?.keyframeTracks[SHAPE_ADDRESS]?.keyframes[0]?.value
     return value?.type === 'PATH' ? value.value.vertices.map(({ x, y }) => [x, y]) : null
@@ -408,8 +413,24 @@ describe('resizing a vector whose shape changes', () => {
       const cancelled = createResizeDrag(vector, 'e', 20, 10, editor)
       applyResize(cancelled, 40, 10, false, editor)
       expect(shapeAt(editor, vector.id)).toEqual(scaled)
+      // A collaborator's track arrives during the drag, which cancelling leaves as it is.
+      const fade = {
+        operation: 'SET' as const,
+        keyframes: [
+          {
+            time: 0,
+            value: { type: 'FLOAT' as const, value: 0.5 },
+            easing: { easing: 'LINEAR' as const }
+          }
+        ]
+      }
+      const during = expectNode(editor, vector.id)
+      editor.graph.updateNode(vector.id, {
+        keyframeTracks: { ...during.keyframeTracks, opacity: fade }
+      })
       cancelResizePreview(cancelled, editor)
       expect(shapeAt(editor, vector.id)).toEqual(triangle(20).vertices.map(({ x, y }) => [x, y]))
+      expect(expectNode(editor, vector.id).keyframeTracks.opacity).toEqual(fade)
       const committed = createResizeDrag(vector, 'e', 20, 10, editor)
       applyResize(committed, 40, 10, false, editor)
       commitResizePreview(committed, editor)
