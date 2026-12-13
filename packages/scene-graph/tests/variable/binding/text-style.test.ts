@@ -287,6 +287,25 @@ describe('text style bindings in a scaled occurrence', () => {
     expect(text.fontSize).toBe(10)
     expect(text.styleRuns[0].style.fontSize).toBe(40)
   })
+
+  // 20 × 1.6 in doubles is 32.0000005; a .fig stores 32 for it, as float32.
+  test('a text keeps the lengths it holds when they match the scaled values at float32', () => {
+    const { graph, frame, text } = styledText('INSTANCE')
+    const scale = Math.fround(1.6)
+    const [fontSize, lineHeight] = [Math.fround(20 * scale), px(Math.fround(26 * scale))]
+    const saved = { fontSize, lineHeight, derivedLayout: { width: 80, height: 42 } }
+    graph.updateNode(text.id, { componentScale: scale, ...saved })
+    const characters = graph.createNode('TEXT', frame.id, {
+      text: 'Hello',
+      componentScale: scale,
+      styleRuns: [{ start: 0, length: 5, style: { textStyleId: 'style:body', ...saved } }]
+    })
+
+    reconcileVariableBindings(graph, { subtrees: [frame.id] })
+
+    expect(text).toMatchObject(saved)
+    expect(characters.styleRuns[0].style.fontSize).toBe(saved.fontSize)
+  })
 })
 
 function scaledInstance() {

@@ -13,8 +13,8 @@ import {
   pluginDataEntry,
   withoutPluginData
 } from '@open-pencil/scene-graph/plugin-data'
+import { sameAtFloat32 } from '@open-pencil/scene-graph/scaling'
 
-import { sameFloat32 } from '../basics'
 import { readNodeChangePluginData } from '../plugin-data'
 
 const { token, modeConditions, modeAttribute, libraryModes } = OPEN_PENCIL_PLUGIN_DATA
@@ -31,7 +31,7 @@ function nonEmpty<T extends object>(record: T): T | undefined {
 }
 
 function sameNumber(a: number, b: number | undefined): boolean {
-  return b !== undefined && sameFloat32(a, b)
+  return b !== undefined && sameAtFloat32(a, b)
 }
 
 /**

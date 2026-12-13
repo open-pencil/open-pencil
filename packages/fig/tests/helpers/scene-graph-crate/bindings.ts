@@ -8,6 +8,7 @@ import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { sameAtFloat32 } from '@open-pencil/scene-graph/scaling'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { difference, readWithCrate } from './crate'
@@ -137,7 +138,9 @@ export function readerBindings(file: Uint8Array) {
  * of the crate's values were compared. Pages pair by their GUID: the reader leaves out Figma's
  * internal page. A value the crate leaves out must be one the reader's passes leave as saved,
  * which a record keeps too. Characters' ranges are not compared: the document passes resolve a
- * layer's own bindings and its text style's, and leave its ranges as saved.
+ * layer's own bindings and its text style's, and leave its ranges as saved. Values meet at float32,
+ * as a record stores them: the crate gives a scaled length in doubles, where the reader keeps the
+ * one Figma saved when the two differ only by float noise.
  */
 export function bindingDifferences(
   reader: ReturnType<typeof readerBindings>,
@@ -160,10 +163,10 @@ export function bindingDifferences(
       }
       compared += Object.keys(theirs.values).length
       for (const [key, value] of Object.entries(theirs.values))
-        if (!isEqual(layer.after[key], value))
+        if (!sameAtFloat32(layer.after[key], value))
           differences.push(difference(`${layer.name} ${key}`, layer.after[key], value))
       for (const [key, value] of Object.entries(theirs.applied))
-        if (!isEqual(layer.after[key], value))
+        if (!sameAtFloat32(layer.after[key], value))
           differences.push(difference(`${layer.name} record ${key}`, layer.after[key], value))
       for (const key of Object.keys(layer.after))
         if (!isEqual(layer.before[key], layer.after[key]) && !(key in theirs.values))

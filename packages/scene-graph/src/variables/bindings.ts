@@ -6,6 +6,7 @@ import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import type { Color } from '../primitives'
 import { isTextStyleLength, scaledTextStyleLengths } from '../scaling/node'
+import { sameAtFloat32 } from '../scaling/precision'
 import { pixelLength } from '../text/lengths'
 import type { CharacterStyleOverride, Effect, SceneNode, StyleRun, TextLength } from '../types'
 import {
@@ -138,7 +139,8 @@ function resolvedNumbers(
       field,
       field === 'opacity' ? Math.max(0, Math.min(1, effective)) : effective
     )
-    if (!isEqual(node[field as keyof SceneNode], next)) Object.assign(updates, { [field]: next })
+    if (!sameAtFloat32(node[field as keyof SceneNode], next))
+      Object.assign(updates, { [field]: next })
   }
   const overridden = (field: string) => hasInstanceOverride(graph, node.id, field)
   return { ...updates, ...boundSizeChanges(graph, node, updates, bindings, overridden) }
@@ -204,7 +206,7 @@ function resolvedRuns(
       const value = graph.resolveNumberVariableForNode(node.id, variableId)
       if (value === undefined || !Number.isFinite(value)) continue
       const next = boundNumberValue(field, value * lengthScale(field, node.componentScale))
-      if (isEqual(style[field], next)) continue
+      if (sameAtFloat32(style[field], next)) continue
       style = { ...style, [field]: next }
     }
     return style === run.style ? run : { ...run, style }
@@ -285,7 +287,7 @@ export function resolvedEffectBindings(
         : scaledLength(graph.resolveNumberVariableForNode(node.id, variableId), node, field)
     if (value == null || (typeof value === 'number' && !Number.isFinite(value))) continue
     const next = withBoundEffectValue(effect, target.property, value)
-    if (isEqual(next, effect)) continue
+    if (sameAtFloat32(next, effect)) continue
     effects ??= [...node.effects]
     effects[target.index] = next
   }

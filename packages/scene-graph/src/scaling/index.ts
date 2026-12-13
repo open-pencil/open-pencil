@@ -1,4 +1,5 @@
 export { scaleNodeChanges, scaledTextStyleLengths } from './node'
+export { sameAtFloat32 } from './precision'
 export {
   MIN_RESCALE,
   rescaleNodeChanges,

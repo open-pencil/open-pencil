@@ -14,6 +14,7 @@ import {
   computeConstrainedResizeChanges,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
+import { sameAtFloat32 } from '@open-pencil/scene-graph/scaling'
 import {
   isSizeField,
   sizeFollowingLockedRatio,
@@ -134,6 +135,22 @@ function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
   return sizesOverridden
 }
 
+/** The number a node's bound variable gives a field in the node's mode, at its binding's scale. */
+function boundNumber(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string,
+  scales: Readonly<Record<string, number | undefined>>
+): number | undefined {
+  const variableId = node.boundVariables[field]
+  const variable = graph.variables.get(variableId)
+  if (!variable) return undefined
+  const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
+  const value = graph.resolveVariable(variableId, modeId)
+  if (typeof value !== 'number') return undefined
+  return field === 'opacity' ? value : value * (scales[field] ?? 1)
+}
+
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
   graph: SceneGraph,
@@ -159,15 +176,13 @@ export function applyDocumentLayoutBindings(
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
-      const variableId = node.boundVariables[field]
-      const variable = graph.variables.get(variableId)
-      if (!variable) continue
-      const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
-      const value = graph.resolveVariable(variableId, modeId)
-      if (typeof value !== 'number') continue
-      const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
+      const effectiveValue = boundNumber(graph, node, field, scales)
+      if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
+      // A value the node already holds, scaled in doubles where Figma saved float32, is no change.
+      const held = node[field as keyof SceneNode]
+      if (!isSizeField(field) && sameAtFloat32(held, updates[field as keyof SceneNode])) continue
       if (isSizeField(field) && sameSize(node[field], effectiveValue)) {
         addSizeField(sizeBindings.leftToConstraints, node.id, field)
         continue
