@@ -1,0 +1,1 @@
+- Component text properties stay linked to string variables when you edit a sibling layer, switch variants or reopen a `.fig` file.
