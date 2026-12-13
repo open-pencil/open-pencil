@@ -65,6 +65,7 @@ import {
   applyMinMaxConstraints,
   applyLockedAspectRatio,
   applyRelativeSize,
+  atObliqueShares,
   configureAbsoluteChild,
   createLayoutNode,
   mapAlignSelf,
@@ -407,7 +408,7 @@ function insertFlexChildren(
     } else if (!inLayoutFlow(child)) {
       item.style.display = 'none'
     } else {
-      const laidOut = asTurnedInLayout(child, parent)
+      const laidOut = asTurnedInLayout(atObliqueShares(graph, child), parent)
       configureInFlowChild(item, laidOut, parent, graph, direction, sizeAlone)
       applyRelativeSize(item, graph, child)
       measureTurnedText(item, child)

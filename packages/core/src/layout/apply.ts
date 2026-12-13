@@ -23,7 +23,7 @@ import type { Box, LayoutNode } from '@open-pencil/taffy'
 import { ownAxisSizingField } from './axis-sizing'
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
 import { laidOutFlowBox } from './flow-edges'
-import { layoutPadding, ratioRoomShift } from './node'
+import { atObliqueShares, layoutPadding, ratioRoomShift, sharesInPixels } from './node'
 import { asTurnedInCell, placedInTurnedBox } from './turn/child'
 import { isTurned, keepsOwnAxes, ownAxisAlong } from './turn/kind'
 
@@ -351,7 +351,7 @@ function updateChildFromLayout(
   const preservesImportedFrameGeometry =
     savedFig && frame.source.format === 'fig' && (child.type === 'FRAME' || child.type === 'LINE')
   const preservesImportedPosition = preservesImportedFrameGeometry || (savedFig && isTurned(child))
-  const placed = placedInTurnedBox(child, item.layout)
+  const placed = placedInTurnedBox(atObliqueShares(graph, child), item.layout)
   writeLayoutGeometry(
     graph,
     child.id,
@@ -495,6 +495,13 @@ export function applyComputedLayout(
         computeLayout(graph, child.id)
       } else if (frame.layoutMode === 'GRID' && child.layoutPositioning !== 'ABSOLUTE') {
         recomputeGridChild(graph, child, computeLayout)
+      } else if (
+        resizedSince(graph, child.id, sizedAlone) &&
+        graph.getChildren(child.id).some(sharesInPixels)
+      ) {
+        // A turned layer took its shares in pixels of the size this frame had before layout
+        // resized it.
+        computeLayout(graph, child.id)
       } else {
         applyComputedLayout(graph, child, item, computeLayout, relayOutSizedAlone)
       }

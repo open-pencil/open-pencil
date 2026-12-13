@@ -100,6 +100,57 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
     expect(graph.getNode(child.id)?.width).toBe(200)
   })
 
+  test('a child turned at an angle takes its share on its own axes, and the row stacks its bounds', () => {
+    const { graph, parent, lay } = page('HORIZONTAL')
+    const child = graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 100,
+      rotation: 45,
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const next = graph.createNode('RECTANGLE', parent.id, { width: 10, height: 10 })
+    lay()
+    expect(graph.getNode(child.id)).toMatchObject({ width: 200, height: 100 })
+    expect(graph.getNode(next.id)?.x).toBeCloseTo(300 / Math.SQRT2, 2)
+  })
+
+  test('a locked child turned at an angle carries its one share to its other side', () => {
+    const { graph, parent, lay } = page('HORIZONTAL')
+    const child = graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      rotation: 30,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    lay()
+    expect(graph.getNode(child.id)).toMatchObject({ width: 200, height: 100 })
+  })
+
+  test('a child turned a quarter follows a parent layout resizes in the same pass', () => {
+    const { graph, parent, lay } = page('HORIZONTAL')
+    const middle = graph.createNode('FRAME', parent.id, {
+      width: 200,
+      height: 100,
+      layoutGrow: 1,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'FIXED'
+    })
+    graph.createNode('RECTANGLE', parent.id, { width: 200, height: 10 })
+    const child = graph.createNode('RECTANGLE', middle.id, {
+      width: 10,
+      height: 20,
+      rotation: 90,
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    lay()
+    graph.updateNode(parent.id, { width: 800 })
+    lay()
+    expect(graph.getNode(middle.id)?.width).toBe(600)
+    expect(graph.getNode(child.id)?.width).toBe(300)
+  })
+
   test('a locked child turned a quarter stops its ratio side at its own maximum', () => {
     const { graph, parent, lay } = page('HORIZONTAL')
     const child = graph.createNode('RECTANGLE', parent.id, {
@@ -204,6 +255,21 @@ describe('a relative size in auto layout, turned or deeper in the viewport', () 
       })
       lay()
       expect(graph.getNode(child.id)?.height).toBe(maxHeight ?? MAX_LAYOUT_LENGTH)
+    }
+  )
+
+  test.each([undefined, 500_000])(
+    'a share past the layout bound stops at it, or at its own maximum %p',
+    (maxWidth) => {
+      const { graph, parent, lay } = page('HORIZONTAL', { width: 20_000 })
+      const child = graph.createNode('RECTANGLE', parent.id, {
+        width: 10,
+        height: 10,
+        relativeWidth: { percent: 10_000, basis: 'PARENT' },
+        maxWidth: maxWidth ?? null
+      })
+      lay()
+      expect(graph.getNode(child.id)?.width).toBe(maxWidth ?? MAX_LAYOUT_LENGTH)
     }
   )
 

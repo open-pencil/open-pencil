@@ -1,5 +1,6 @@
 import type { GridTrack, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  clampLayoutLength,
   enforcedAspectRatio,
   heldHugAxes,
   includedStrokeWeights,
@@ -71,13 +72,62 @@ export function configureAbsoluteChild(item: LayoutNode, child: SceneNode): void
 }
 
 /**
+ * Whether a layer's shares of its parent resolve to pixels against the parent as it is when the
+ * layout tree is built, as a layer turned a quarter or at an angle lays out across its own axes;
+ * a parent layout resizes after that lays the layer out again.
+ */
+export function sharesInPixels(child: SceneNode): boolean {
+  const turn = turnOf(child)
+  return (
+    (turn === 'quarter' || turn === 'oblique') &&
+    (child.relativeWidth?.basis === 'PARENT' || child.relativeHeight?.basis === 'PARENT')
+  )
+}
+
+/**
+ * A layer turned at an angle with its relative sizes resolved on its own axes, so the box layout
+ * stacks is the bounds of the size it takes; a locked ratio carries one share to the other side.
+ * Any other layer is returned as it is.
+ */
+export function atObliqueShares(graph: SceneGraph, child: SceneNode): SceneNode {
+  if (turnOf(child) !== 'oblique' || (!child.relativeWidth && !child.relativeHeight)) return child
+  const share = (axis: 'HORIZONTAL' | 'VERTICAL', own: number) => {
+    const relative = axis === 'HORIZONTAL' ? child.relativeWidth : child.relativeHeight
+    if (!relative) return own
+    const basis = relativeBasisSize(graph, child, axis, relative.basis)
+    return basis === undefined ? own : resolveRelativeSize(relative, basis)
+  }
+  let width = share('HORIZONTAL', child.width)
+  let height = share('VERTICAL', child.height)
+  const ratio = enforcedAspectRatio(child)
+  const parent = child.parentId ? graph.getNode(child.parentId) : undefined
+  if (ratio !== null && parent && Boolean(child.relativeWidth) !== Boolean(child.relativeHeight)) {
+    const follower = child.relativeWidth ? 'VERTICAL' : 'HORIZONTAL'
+    if (layoutSizingInParent(parent, child, follower) === 'FIXED') {
+      if (follower === 'VERTICAL') height = width / ratio
+      else width = height * ratio
+    }
+  }
+  const bounded = (value: number, min: number | null, max: number | null) =>
+    clampLayoutLength(Math.max(min ?? 0, Math.min(max ?? MAX_LAYOUT_LENGTH, value)))
+  return {
+    ...child,
+    width: bounded(width, child.minWidth, child.maxWidth),
+    height: bounded(height, child.minHeight, child.maxHeight)
+  }
+}
+
+/**
  * Size a child with a relative size on each axis it has one: a share of its parent as CSS `%`,
  * which layout measures against the parent's box as it lays the parent out, or of the viewport in
  * pixels. A child turned a quarter lays out across its own axes, so its shares resolve to pixels
- * against the parent as it is, and its own width sizes the box layout stacks as tall.
+ * against the parent as it is, and its own width sizes the box layout stacks as tall; one turned
+ * at an angle comes sized already (`atObliqueShares`).
  */
 export function applyRelativeSize(item: LayoutNode, graph: SceneGraph, child: SceneNode): void {
-  const turned = turnOf(child) === 'quarter'
+  const turn = turnOf(child)
+  if (turn === 'oblique') return
+  const turned = turn === 'quarter'
   const axes = [
     ['HORIZONTAL', turned ? 'height' : 'width', child.relativeWidth],
     ['VERTICAL', turned ? 'width' : 'height', child.relativeHeight]
@@ -86,6 +136,9 @@ export function applyRelativeSize(item: LayoutNode, graph: SceneGraph, child: Sc
     if (!relative) continue
     if (relative.basis === 'PARENT' && !turned) {
       item.style[key] = `${relative.percent}%`
+      // A share past what a layout value carries stops there, or at the layer's own maximum.
+      const cap = key === 'width' ? 'maxWidth' : 'maxHeight'
+      item.style[cap] = Math.min(child[cap] ?? MAX_LAYOUT_LENGTH, MAX_LAYOUT_LENGTH)
       continue
     }
     const basis = relativeBasisSize(graph, child, axis, relative.basis)
