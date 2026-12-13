@@ -72,9 +72,17 @@ export function createLottieActions(ctx: EditorContext) {
   /** Makes the Lottie frame `frameId` plain layers, which keep how they look and move. */
   function detachLottie(frameId: string): void {
     const frame = ctx.graph.getNode(frameId)
-    if (!frame || !readLottie(frame)) return
+    const lottie = frame && readLottie(frame)
+    if (!frame || !lottie) return
+    // In an instance the component's frame stays the animation, which syncing would mark the
+    // copy with again; the copy keeps a mark saying it was made plain layers.
+    const inInstance = frame.parentId
+      ? ctx.graph.closest(frame.parentId, (node) => node.type === 'INSTANCE') !== undefined
+      : false
     recordEdit(ctx, { label: 'Detach animation', selection: 'keep' }, () =>
-      ctx.graph.updateNode(frameId, { pluginData: withLottie(frame, null) })
+      ctx.graph.updateNode(frameId, {
+        pluginData: withLottie(frame, inInstance ? { ...lottie, detached: true } : null)
+      })
     )
     ctx.requestRender()
   }
