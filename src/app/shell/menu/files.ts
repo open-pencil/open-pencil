@@ -12,6 +12,7 @@ import { anySignal } from '@open-pencil/std/timing'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
+import { readFileModified } from '@/app/document/io/source/modified'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -134,10 +135,18 @@ export async function openDesignFileBatch<T>(
   }
 }
 
-export async function readTauriDesignFile(path: string): Promise<File> {
+/** A design file read on desktop, and when it last changed, a time never newer than its bytes. */
+export interface TauriDesignFile {
+  file: File
+  modified: number | null
+}
+
+export async function readTauriDesignFile(path: string): Promise<TauriDesignFile> {
   assertSupportedDesignFile(path)
+  // Read before the bytes: a write in between leaves an older time, which a save checks against.
+  const modified = await readFileModified({ path })
   const bytes = await readFile(path)
-  return new File([bytes], basename(path) || 'file.fig')
+  return { file: new File([bytes], basename(path) || 'file.fig'), modified }
 }
 
 export async function chooseTauriOpenPaths(): Promise<string[]> {
@@ -159,9 +168,11 @@ function isForbiddenPath(error: unknown): boolean {
  * recent file from before the editor reached only the files it was given. The Open dialog
  * starts at the file, so one click gives it back. Null when the person cancels.
  */
-async function readOrPickDesignFile(path: string): Promise<{ file: File; path: string } | null> {
+async function readOrPickDesignFile(
+  path: string
+): Promise<(TauriDesignFile & { path: string }) | null> {
   try {
-    return { file: await readTauriDesignFile(path), path }
+    return { ...(await readTauriDesignFile(path)), path }
   } catch (error) {
     if (!isForbiddenPath(error)) throw error
   }
@@ -170,7 +181,7 @@ async function readOrPickDesignFile(path: string): Promise<{ file: File; path: s
     filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }]
   })
   if (typeof picked !== 'string') return null
-  return { file: await readTauriDesignFile(picked), path: picked }
+  return { ...(await readTauriDesignFile(picked)), path: picked }
 }
 
 /**
@@ -185,9 +196,9 @@ export async function openFileFromPath(
   if (!isTauri()) return undefined
   const read = askAgain
     ? await readOrPickDesignFile(path)
-    : { file: await readTauriDesignFile(path), path }
+    : { ...(await readTauriDesignFile(path)), path }
   if (!read) return undefined
-  const store = await openFileInNewTab(read.file, { path: read.path })
+  const store = await openFileInNewTab(read.file, { path: read.path, modified: read.modified })
   rememberRecentFile(read.path, store.state.documentKind)
   return store
 }

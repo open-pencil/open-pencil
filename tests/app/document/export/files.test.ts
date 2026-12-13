@@ -15,6 +15,20 @@ afterEach(async () => {
   Reflect.deleteProperty(globalThis, 'window')
 })
 
+/** What the fs plugin answers for `stat` on a file last changed at `mtime`. */
+function fileInfo(mtime: number) {
+  return {
+    isFile: true,
+    isDirectory: false,
+    isSymlink: false,
+    size: 7,
+    mtime,
+    atime: null,
+    birthtime: null,
+    readonly: false
+  }
+}
+
 describe('browser export delivery', () => {
   const bytes = new Uint8Array([1, 2, 3])
   const save = (download: Parameters<typeof saveExportedFile>[5]) =>
@@ -92,23 +106,27 @@ describe('Tauri file actions', () => {
     )
   })
 
-  test('reads a Tauri design file into a File object', async () => {
+  test('reads a Tauri design file into a File object, with its time from before the read', async () => {
+    const calls: string[] = []
     await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('plugin:fs|read_file')
-      expect(args).toEqual({ path: '/tmp/design.pen', options: undefined })
+      calls.push(cmd)
+      expect(args).toMatchObject({ path: '/tmp/design.pen' })
+      if (cmd === 'plugin:fs|stat') return fileInfo(1_700_000_000_000)
       return [123, 34, 97, 34, 58, 49, 125]
     })
 
-    const file = await readTauriDesignFile('/tmp/design.pen')
+    const { file, modified } = await readTauriDesignFile('/tmp/design.pen')
 
+    expect(calls).toEqual(['plugin:fs|stat', 'plugin:fs|read_file'])
+    expect(modified).toBe(1_700_000_000_000)
     expect(file.name).toBe('design.pen')
     await expect(file.text()).resolves.toBe('{"a":1}')
   })
 
   test('names a file read from a Windows path by its last segment', async () => {
-    await mockTauriIPC(() => [123, 125])
+    await mockTauriIPC((cmd) => (cmd === 'plugin:fs|stat' ? fileInfo(0) : [123, 125]))
 
-    const file = await readTauriDesignFile('C:\\Users\\me\\Design File.pen')
+    const { file } = await readTauriDesignFile('C:\\Users\\me\\Design File.pen')
 
     expect(file.name).toBe('Design File.pen')
   })
