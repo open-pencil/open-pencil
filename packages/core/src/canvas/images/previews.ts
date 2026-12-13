@@ -3,6 +3,8 @@ import { imageSize } from '@open-pencil/scene-graph/images'
 
 import { ResourceCache } from '#core/cache/resource'
 
+import { decodedImageBytes } from './cache'
+
 const PREVIEW_EDGES = [128, 256, 512, 1024, 2048] as const
 const MAX_PENDING = 64
 /** Previews decoding at once; the browser decodes off the main thread. */
@@ -15,11 +17,10 @@ const PREVIEW_CACHE_BYTES = 64 * 1024 * 1024
 const PREVIEW_IMAGE_COUNT = 128
 const PREVIEW_IMAGE_BYTES = 32 * 1024 * 1024
 /**
- * RGBA bytes of all images decoded whole. A view costs CanvasKit about four times the pixels of
- * each whole image it draws, and its WebAssembly memory cannot grow past 2 GB.
+ * All images decoded whole with their mipmaps: 64 megapixels. A view costs CanvasKit about four
+ * times the pixels of each whole image it draws, and its WebAssembly memory cannot grow past 2 GB.
  */
-const PREVIEW_DECODED_BYTES = 256 * 1024 * 1024
-const RGBA_BYTES = 4
+const PREVIEW_DECODED_BYTES = decodedImageBytes(8192, 8192)
 
 const previewDecisions = new WeakMap<SceneGraph, { count: number; needed: boolean }>()
 
@@ -41,17 +42,13 @@ function exceedsImageBudgets(images: Iterable<Uint8Array>): boolean {
   let decodedBytes = 0
   for (const data of images) {
     encodedBytes += data.byteLength
-    decodedBytes += decodedImageBytes(data)
+    const size = imageSize(data)
+    if (size) decodedBytes += decodedImageBytes(size.width, size.height)
     if (encodedBytes > PREVIEW_IMAGE_BYTES || decodedBytes > PREVIEW_DECODED_BYTES) {
       return true
     }
   }
   return false
-}
-
-function decodedImageBytes(data: Uint8Array): number {
-  const size = imageSize(data)
-  return size ? size.width * size.height * RGBA_BYTES : 0
 }
 
 export function previewEdge(node: Pick<SceneNode, 'width' | 'height'>, zoom: number, dpr = 1) {
