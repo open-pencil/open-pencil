@@ -9,6 +9,7 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { lottieSchema } from '../lottie/schema'
 import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
@@ -263,6 +264,8 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The Lottie animation a frame was imported from, on that frame. */
+  lottie: jsonPluginDataField('lottie', 'content', lottieSchema),
   /** The web page a frame shows, its address and window, on the frame its layers are in. */
   webPage: jsonPluginDataField('webPage', 'content', webPageSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */

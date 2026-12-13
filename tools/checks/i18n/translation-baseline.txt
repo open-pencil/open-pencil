@@ -300,6 +300,7 @@ ja:panels.colorFormatRgb
 ja:panels.framePresetCategoryFigmaCommunity
 ja:panels.colorProfileSRGB
 ja:panels.colorProfileDisplayP3
+ja:panels.lottie
 ja:settings.mcp
 ja:storage.providerAmazonS3
 ja:storage.providerBackblaze
@@ -713,6 +714,7 @@ pt-br:panels.noiseMulti
 ar:panels.iconSetNeedsNewerMacOS
 ar:panels.colorProfileSRGB
 ar:panels.colorProfileDisplayP3
+ar:panels.lottie
 de:panels.iconSetNeedsNewerMacOS
 de:panels.colorProfileSRGB
 de:panels.colorProfileDisplayP3
@@ -733,6 +735,7 @@ fr:panels/typography.verticalTrimStandard
 it:panels.iconSetNeedsNewerMacOS
 it:panels.colorProfileSRGB
 it:panels.colorProfileDisplayP3
+it:panels.lottie
 pl:panels.iconSetNeedsNewerMacOS
 pt-br:panels.iconSetNeedsNewerMacOS
 pt-br:panels.colorProfileSRGB
@@ -742,9 +745,11 @@ pt-br:panels/typography.positionNormal
 ru:panels.iconSetNeedsNewerMacOS
 ru:panels.colorProfileSRGB
 ru:panels.colorProfileDisplayP3
+ru:panels.lottie
 zh-cn:panels.iconSetNeedsNewerMacOS
 zh-cn:panels.colorProfileSRGB
 zh-cn:panels.colorProfileDisplayP3
+zh-cn:panels.lottie
 ar:cloud/portal.methodProvider
 ar:variables/easing.android
 de:cloud/portal.methodProvider
@@ -813,6 +818,7 @@ ru:variables/panel.appliedMode
 pl:files.openURLSizeTablet
 pl:panels.colorProfileSRGB
 pl:panels.colorProfileDisplayP3
+pl:panels.lottie
 pl:variables/easing.iosWeb
 pl:variables/easing.android
 fr:cloud/embed.pages
@@ -845,9 +851,13 @@ de:panels.spec
 de:tools.spec
 de:panels.specBlock
 de:panels.specTokens
+de:panels.lottie
 es:panels.specTokens
+es:panels.lottie
 fr:panels.specTokens
+fr:panels.lottie
 pt-br:panels.specTokens
+pt-br:panels.lottie
 ko:ai.notifyTitle
 ko:ai.completions
 ko:ai.responses
@@ -882,6 +892,7 @@ ko:panels.colorFormatHsl
 ko:panels.colorFormatHsb
 ko:panels.colorFormatOkhcl
 ko:panels.gridSummaryFixed
+ko:panels.lottie
 ko:panels/behaviours.behaviourValueField
 ko:settings.groupAI
 ko:settings.mcp

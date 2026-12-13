@@ -7,7 +7,7 @@ import { Ajv2020 } from 'ajv/dist/2020'
 import pixelmatch from 'pixelmatch'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
-import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import type { KeyframeTrack, KeyframeValue } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -19,8 +19,10 @@ import type {
   LottieKeyframe,
   LottieLayer,
   LottieProperty,
+  LottieTransform,
   LottieValue
 } from '#core/io/formats/lottie'
+import { importLottie, type LottieImportWarning } from '#core/io/formats/lottie/import'
 import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
 
 /** How long the dotLottie player may take to load an animation before a test gives up. */
@@ -150,7 +152,10 @@ export const moved = (from: LottieKeyframe<number[]>, to: LottieKeyframe<number[
   to.s.map((value, index) => value - from.s[index])
 
 /** Unpremultiplied RGBA of an animation at `time` seconds, as Skottie draws it. */
-export function skottiePixels(ck: CanvasKit, animation: LottieAnimation, time: number): Uint8Array {
+/** What a player needs of an animation to draw it: its size and rate, with the rest of the file. */
+export type PlayedAnimation = Pick<LottieAnimation, 'w' | 'h' | 'fr'>
+
+export function skottiePixels(ck: CanvasKit, animation: PlayedAnimation, time: number): Uint8Array {
   const player = ck.MakeManagedAnimation(JSON.stringify(animation))
   try {
     const surface = expectDefined(ck.MakeSurface(animation.w, animation.h), 'surface')
@@ -271,4 +276,86 @@ export async function shadedPNG(width: number, height: number): Promise<Uint8Arr
     paint.delete()
     surface.dispose()
   }
+}
+const IDENTITY_TRANSFORM: Omit<LottieTransform, 'p'> = {
+  a: { a: 0, k: [0, 0] },
+  s: { a: 0, k: [100, 100] },
+  r: { a: 0, k: 0 },
+  o: { a: 0, k: 100 }
+}
+
+/** A Lottie animation of a red square crossing a 100 × 50 box in a second, at 60 frames a second. */
+export const SLIDE_ANIMATION: LottieAnimation = {
+  v: '5.12.0',
+  fr: 60,
+  ip: 0,
+  op: 60,
+  w: 100,
+  h: 50,
+  assets: [],
+  layers: [
+    {
+      ty: 4,
+      ind: 1,
+      ip: 0,
+      op: 60,
+      st: 0,
+      ks: {
+        ...IDENTITY_TRANSFORM,
+        p: {
+          a: 1,
+          k: [
+            { t: 0, s: [10, 25], o: { x: 0, y: 0 }, i: { x: 1, y: 1 } },
+            { t: 60, s: [90, 25] }
+          ]
+        }
+      },
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            { ty: 'rc', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [20, 20] }, r: { a: 0, k: 0 } },
+            { ty: 'fl', c: { a: 0, k: [0.9, 0.1, 0.2] }, o: { a: 0, k: 100 }, r: 1 },
+            { ty: 'tr', ...IDENTITY_TRANSFORM, p: { a: 0, k: [0, 0] } }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+/**
+ * The share of pixels where the canvas, drawing `animation` imported as layers, and Skottie,
+ * playing the file itself, differ at each of `times` seconds, beside anti-aliasing.
+ */
+export async function importMismatch(
+  animation: PlayedAnimation,
+  times: number[]
+): Promise<{
+  shares: number[]
+  warnings: LottieImportWarning[]
+  graph: SceneGraph
+  nodeId: string
+}> {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const { nodeId, warnings } = importLottie(graph, pageId, structuredClone(animation), {
+    name: 'Imported',
+    x: 0,
+    y: 0
+  })
+  const shares = await withHeadlessExport(async (renderer, ck) =>
+    times.map((time) => {
+      const ours = expectDefined(
+        renderNodesToPixels(ck, renderer, graph, pageId, [nodeId], { scale: 1, time }),
+        'canvas pixels'
+      )
+      const theirs = skottiePixels(ck, animation, time)
+      return (
+        pixelmatch(ours.data, theirs, undefined, ours.width, ours.height, { threshold: 0.1 }) /
+        (ours.width * ours.height)
+      )
+    })
+  )
+  return { shares, warnings, graph, nodeId }
 }

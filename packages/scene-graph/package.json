@@ -447,6 +447,12 @@
       "import": "./dist/vector-network.js",
       "default": "./dist/vector-network.js"
     },
+    "./lottie": {
+      "types": "./dist/lottie/index.d.ts",
+      "bun": "./src/lottie/index.ts",
+      "import": "./dist/lottie/index.js",
+      "default": "./dist/lottie/index.js"
+    },
     "./web-page": {
       "types": "./dist/web-page/index.d.ts",
       "bun": "./src/web-page/index.ts",

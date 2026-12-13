@@ -838,7 +838,9 @@ zh-cn:panels/motion.scaleY
 ja:ai/suggestions.writeCodePrompt
 zh-cn:ai/suggestions.writeCodePrompt
 ja:panels.specMakeDesignSystem
+ja:panels.lottieTiming
 zh-cn:panels.specMakeDesignSystem
+zh-cn:panels.lottieTiming
 ja:variables/panel.placeDesignMarkdownSpec
 zh-cn:variables/panel.placeDesignMarkdownSpec
 ja:automation.allowUnattended
