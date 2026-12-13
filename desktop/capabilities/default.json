@@ -28,6 +28,10 @@
     {
       "identifier": "fs:scope",
       "deny": [
+        { "path": "$APPDATA/mcp-directory-trust" },
+        { "path": "$APPDATA/mcp-directory-trust/**" },
+        { "path": "$APPDATA/file-grants.json" },
+        { "path": "$APPDATA/file-grants.json.partial" },
         { "path": "$HOME/Library/LaunchAgents" },
         { "path": "$HOME/Library/LaunchAgents/**" },
         { "path": "$DATA/Microsoft/Windows/Start Menu/Programs/Startup" },

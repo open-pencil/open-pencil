@@ -193,6 +193,12 @@ export const OPEN_PENCIL_MCP_SERVER = 'open-pencil'
 export const MCP_CHAT_HEADER = 'x-openpencil-chat'
 
 /**
+ * Request header a stdio bridge sends when it opens a session in place of one the server gave up,
+ * naming that one, so the app keeps the document the client worked on.
+ */
+export const MCP_RESUMES_HEADER = 'x-openpencil-resumes'
+
+/**
  * Request header an app chat sends, set to `1`, for an agent that loads MCP tools only up to a
  * total schema size: the server keeps their schemas small and provides the `call_mcp_tool` the
  * agent calls the rest through.
