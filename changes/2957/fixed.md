@@ -1,1 +1,1 @@
-- Variants remain selectable after a full `.fig` export, even when the file gets new property IDs.
+- Instances of a component set from Figma keep their variant values, and can switch variants, after the file is saved and reopened.
