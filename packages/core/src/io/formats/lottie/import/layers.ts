@@ -354,14 +354,15 @@ export function writeLayers(
   // Where each layer's frame, and a followed layer's content, comes in the list.
   const placeOf = new Map<string, number>()
   /** Where a layer's frame goes: in its parent's frame, or in a frame that follows the parent. */
-  const hostOf = (layer: Layer): Host | null => {
+  // A frame that follows a parent stands where the layer it holds is listed.
+  const hostOf = (layer: Layer, place = places.get(layer) ?? 0): Host | null => {
     const parent = parentOf(layer)
     if (!parent) return { nodeId: container.nodeId, space: container.space }
     if (nesting.get(parent)) return write(parent)
-    const above = hostOf(parent)
+    const above = hostOf(parent, place)
     if (!above) return null
     const name = nameOf(parent.nm, 'Layer')
-    const { host, inner, centre } = transformedFrame(
+    const { frame, host, inner, centre } = transformedFrame(
       ctx,
       { ...container, nodeId: above.nodeId, space: above.space, layerName: name },
       parent.ks,
@@ -369,6 +370,7 @@ export function writeLayers(
       {},
       { opacity: false }
     )
+    placeOf.set(frame.id, place)
     centre()
     return { nodeId: host, space: inner }
   }
