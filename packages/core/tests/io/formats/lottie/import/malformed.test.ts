@@ -92,6 +92,33 @@ describe('a Lottie file the import cannot take as written', () => {
     for (const track of tracks) expect(track.keyframes.length).toBeLessThanOrEqual(1201)
   })
 
+  test('a path change timed far past the composition is sampled a bounded number of times', () => {
+    const rectangle = {
+      ty: 'rc',
+      p: {
+        a: 1,
+        k: [
+          { t: 0, s: [0, 0], o: { x: 0.4, y: 0 }, i: { x: 0.2, y: 1 } },
+          { t: 3.6e6, s: [9, 0] }
+        ]
+      },
+      s: {
+        a: 1,
+        k: [
+          { t: 0, s: [10, 10], o: { x: 0.1, y: 0 }, i: { x: 0.9, y: 1 } },
+          { t: 3.6e6, s: [20, 9] }
+        ]
+      },
+      r: fixed(0)
+    }
+    const path = { ty: 'el', p: fixed([30, 0]), s: fixed([10, 10]) }
+    const fill = { ty: 'fl', c: fixed(BLUE), o: fixed(100) }
+    const { layers } = imported(composition([shapeLayer([rectangle, path, fill])]))
+    const shape = expectDefined(layers.find((layer) => layer.keyframeTracks.shape)).keyframeTracks
+      .shape
+    expect(shape?.keyframes.length).toBeLessThanOrEqual(601)
+  })
+
   test('a gradient whose stops are not all there is left out and reported', () => {
     const gradient = {
       ty: 'gf',

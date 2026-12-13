@@ -66,18 +66,19 @@ export const presetSpecSchema = v.object({
 export type PresetSpec = v.InferOutput<typeof presetSpecSchema>
 
 /**
- * A track of a path's shape as a file keeps it beside the layer: each keyframe's points and
- * handles in the order of the layer's own path, every point's x and y and then every segment's
- * two handles, so it holds no path of its own.
+ * A track of a path's shape as a file keeps it beside the layer: each keyframe's whole path, every
+ * point's x and y, then for every segment its two points' indexes and its two handles. A keyframe
+ * may come before the timeline starts, as an imported one can.
  */
 export const shapeTrackDataSchema = v.object({
   operation: v.picklist(['SET', 'OFFSET', 'SCALE']),
   keyframes: v.array(
     v.object({
-      time: v.pipe(finiteSchema, v.minValue(0)),
+      time: finiteSchema,
       easing: easingSchema,
       easingVariableId: v.optional(v.string()),
-      points: v.array(finiteSchema)
+      points: v.array(finiteSchema),
+      segments: v.array(finiteSchema)
     })
   )
 })

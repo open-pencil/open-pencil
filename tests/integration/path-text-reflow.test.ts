@@ -163,7 +163,8 @@ describe('group resize reflows path text instead of squashing it', () => {
       })),
       strokes: copyStrokes(text.strokes),
       textPathData: structuredClone(expectDefined(text.textPathData)),
-      textPathBox: { ...box }
+      textPathBox: { ...box },
+      keyframeTracks: {}
     }
 
     const drag: DragResize = {

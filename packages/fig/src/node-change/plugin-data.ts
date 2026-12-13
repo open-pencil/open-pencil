@@ -26,7 +26,7 @@ import {
   withPluginData,
   type PluginDataField
 } from '@open-pencil/scene-graph/plugin-data'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
+import type { GUID, Rect } from '@open-pencil/scene-graph/primitives'
 import { effectBindingTarget, paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { readEffectiveFigmaRawField } from '../source-metadata'
@@ -103,22 +103,28 @@ export function applyTextPathBoxPluginData(
 
 /**
  * A vector layer's shape track, which a `.fig` has no field for, kept as plugin data beside it:
- * Figma shows the layer's own path, its first shape. A layer with none, or a track whose shapes
- * do not fit its path, keeps no entry.
+ * Figma shows the layer's own path, its first shape. Each keyframe keeps its whole path, so a track
+ * whose shapes no longer fit the path, as after a point was added, is kept too. An easing variable
+ * is named by the ID it has in the file, as it reads back. A layer with no track keeps no entry.
  */
 export function applyShapeTrackPluginData(
-  node: Pick<SceneNode, 'keyframeTracks' | 'vectorNetwork' | 'pluginData'>
+  node: Pick<SceneNode, 'keyframeTracks' | 'pluginData'>,
+  varIdToGuid?: ReadonlyMap<string, GUID>
 ): void {
   const track = node.keyframeTracks[SHAPE_ADDRESS] as KeyframeTrack | undefined
-  const data = track && node.vectorNetwork && shapeTrackData(track, node.vectorNetwork)
+  const fileId = (id: string) => {
+    const guid = varIdToGuid?.get(id)
+    return guid ? guidToString(guid) : id
+  }
+  const data = track && shapeTrackData(track, fileId)
   if (data || hasPluginData(node.pluginData, shapeTrack))
     node.pluginData = withPluginData(node.pluginData, shapeTrack, data ?? undefined)
 }
 
-/** The shape track a record keeps beside its path, read back onto `own`, its path as read. */
+/** The shape track a record keeps beside its path, put on `own`, its path as read. */
 export function extractShapeTrack(nc: NodeChange, own: VectorNetwork | null): KeyframeTrack | null {
   const data = readNodeChangePluginData(nc, shapeTrack)
-  return data && own ? shapeTrackOfData(data, own) : null
+  return data ? shapeTrackOfData(data, own) : null
 }
 
 export function extractTextPathBox(nc: NodeChange): Rect | null {

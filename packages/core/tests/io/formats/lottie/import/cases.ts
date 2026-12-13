@@ -493,5 +493,30 @@ export const SHAPES: Record<string, Composition> = {
         }
       ]
     }
+  ]),
+  'a star that turns about its centre': composition([
+    {
+      ...boxLayer(1, BLUE, { p: fixed([80, 60]) }),
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            {
+              ty: 'sr',
+              sy: 1,
+              pt: fixed(5),
+              p: fixed([0, 0]),
+              r: moving([0], [144]),
+              or: fixed(40),
+              ir: fixed(18),
+              os: fixed(0),
+              is: fixed(0)
+            },
+            { ty: 'fl', c: fixed(BLUE), o: fixed(100), r: 1 },
+            { ty: 'tr', ...transform() }
+          ]
+        }
+      ]
+    }
   ])
 }

@@ -1152,7 +1152,7 @@ export function sceneNodeToKiwiWithContext(
   serializeNodeStatus(node, nc)
   serializeSlide(context, node, nc, localIdCounter)
   applyTextPathBoxPluginData(node, savedInFigmaBox(node))
-  applyShapeTrackPluginData(node)
+  applyShapeTrackPluginData(node, context.varIdToGuid)
   const pluginData = mergePluginData(node.pluginData)
   if (pluginData.length > 0) nc.pluginData = pluginData
   if (node.pluginRelaunchData.length > 0) {

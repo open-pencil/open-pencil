@@ -35,6 +35,11 @@ export function motionDriver(page: () => Page) {
       return built
     },
 
+    /** Builds a frame whose vector changes shape, and returns the frame's ID. */
+    addMorphingFrame(): Promise<string> {
+      return scenes.build('createMorphingFrame')
+    },
+
     /** Builds a second animated frame beside the first, and returns its ID. */
     addSecondFrame(): Promise<string> {
       return scenes.build('createSecondFrame')

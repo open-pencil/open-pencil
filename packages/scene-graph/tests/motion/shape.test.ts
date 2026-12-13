@@ -59,19 +59,52 @@ describe('shape keyframes', () => {
     expect(animatedLayer(node, layerMotionAt(node, 0.5)).fields.vectorNetwork).toBeUndefined()
   })
 
-  test('a file keeps the points beside the path and reads them back onto it', () => {
+  test('a file keeps each shape whole and reads it back onto the path', () => {
     const track = shapeTrack(triangle(0), triangle(20))
     const own = triangle(0)
-    const data = expectDefined(shapeTrackData(track, own))
+    const data = expectDefined(shapeTrackData(track))
     const read = expectDefined(shapeTrackOfData(data, own))
     expect(read.keyframes[1].value).toMatchObject({
       type: 'PATH',
       value: {
-        vertices: triangle(20).vertices.map(({ x, y }) => expect.objectContaining({ x, y }))
+        vertices: triangle(20).vertices.map(({ x, y }) => expect.objectContaining({ x, y })),
+        regions: own.regions
       }
     })
-    // A path edited to other points elsewhere drops the track.
-    expect(shapeTrackOfData(data, parseSVGPath('M0 0 L1 1', 'NONZERO'))).toBeNull()
+  })
+
+  test('a track whose shapes no longer fit the path is kept, and the path stays as it is', () => {
+    const track = shapeTrack(triangle(0), triangle(20))
+    const edited = parseSVGPath('M0 0 L40 0 L40 40 L0 40 Z', 'NONZERO')
+    const data = expectDefined(shapeTrackData(track))
+    const read = expectDefined(shapeTrackOfData(data, edited))
+    expect(read.keyframes).toHaveLength(2)
+    expect(
+      animatedLayer(vector(edited, read), layerMotionAt(vector(edited, read), 0.5)).fields
+    ).not.toHaveProperty('vectorNetwork')
+    // A keyframe whose segments name points it does not have describes no path.
+    const broken = { ...data, keyframes: [{ ...data.keyframes[0], segments: [0, 9, 0, 0, 0, 0] }] }
+    expect(shapeTrackOfData(broken, edited)).toBeNull()
+  })
+
+  test('a file names an easing variable as the file does', () => {
+    const track = shapeTrack(triangle(0), triangle(20))
+    track.keyframes[1] = { ...track.keyframes[1], easingVariableId: 'var:local' }
+    const data = expectDefined(shapeTrackData(track, (id) => (id === 'var:local' ? '1:2' : id)))
+    expect(data.keyframes[1]?.easingVariableId).toBe('1:2')
+  })
+
+  test('JSX takes a shape as valid path data only', () => {
+    const graph = new SceneGraph()
+    expect(() => keyframeTracksFromSpec(graph, { shape: [{ time: 0, value: 'M0 0 L' }] })).toThrow(
+      'invalid path data'
+    )
+    expect(() => keyframeTracksFromSpec(graph, { shape: [{ time: 0, value: 3 }] })).toThrow(
+      'takes SVG path data'
+    )
+    expect(() => keyframeTracksFromSpec(graph, { shape: [{ time: 0, value: true }] })).toThrow(
+      'takes SVG path data'
+    )
   })
 
   test('JSX writes a shape as SVG path data, both ways', () => {

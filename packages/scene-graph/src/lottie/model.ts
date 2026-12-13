@@ -39,7 +39,12 @@ function pathDescription(network: VectorNetwork) {
       tangentStart,
       tangentEnd
     ]),
-    regions: network.regions.map(({ loops, windingRule }) => ({ loops, windingRule }))
+    // A region's own paints, which a script can set, as it draws with them.
+    regions: network.regions.map(({ loops, windingRule, fills }) => ({
+      loops,
+      windingRule,
+      ...(fills && fills.length > 0 && { fills })
+    }))
   }
 }
 

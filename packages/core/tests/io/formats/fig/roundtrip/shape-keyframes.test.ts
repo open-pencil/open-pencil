@@ -48,6 +48,51 @@ describe('shape keyframes in .fig files', () => {
     expect(value.type === 'PATH' && value.value.vertices[1]).toMatchObject({ x: 20, y: 20 })
   })
 
+  test('keep a track whose shapes no longer fit an edited path, keyframes before the start too', async () => {
+    const graph = shapedGraph()
+    const morph = morphOf(graph)
+    const early = {
+      ...TRACK,
+      keyframes: TRACK.keyframes.map((key, index) => (index === 0 ? { ...key, time: -0.25 } : key))
+    }
+    graph.updateNode(morph.id, {
+      vectorNetwork: parseSVGPath('M0 0 L40 0 L40 40 L0 40 Z', 'NONZERO'),
+      keyframeTracks: { [SHAPE_ADDRESS]: early }
+    })
+    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const track = morphOf(reopened).keyframeTracks[SHAPE_ADDRESS]
+    expect(track.keyframes.map((keyframe) => keyframe.time)).toEqual([-0.25, 0.5])
+    const value = track.keyframes[1].value
+    expect(value.type === 'PATH' && value.value.vertices).toHaveLength(3)
+  })
+
+  test('name an easing variable as the reopened file does', async () => {
+    const graph = shapedGraph()
+    const motion = graph.createCollection('Motion')
+    // The variables dialog names a new variable `var:…`, which no file can keep as its GUID.
+    const snappy = { id: 'var:snappy' }
+    graph.addVariable({
+      id: snappy.id,
+      name: 'Easing/Snappy',
+      type: 'EASING',
+      collectionId: motion.id,
+      valuesByMode: { [motion.defaultModeId]: easingPreset('LINEAR') },
+      description: '',
+      hiddenFromPublishing: false
+    })
+    const morph = morphOf(graph)
+    const eased = {
+      ...TRACK,
+      keyframes: TRACK.keyframes.map((key, index) =>
+        index === 1 ? { ...key, easingVariableId: snappy.id } : key
+      )
+    }
+    graph.updateNode(morph.id, { keyframeTracks: { [SHAPE_ADDRESS]: eased } })
+    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const id = morphOf(reopened).keyframeTracks[SHAPE_ADDRESS].keyframes[1].easingVariableId
+    expect(reopened.variables.get(expectDefined(id))?.name).toBe('Easing/Snappy')
+  })
+
   test('write no keyframe records Figma would read, only plugin data', async () => {
     const { nodeChanges } = await parseFigBuffer(
       (await exportFigFile(shapedGraph())).slice().buffer

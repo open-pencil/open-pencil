@@ -62,7 +62,7 @@ The **Animations** section of the Motion tab lists the presets of the selected l
 1. Choose **File → Place**, or drag a Lottie `.json` or `.lottie` file onto the canvas.
 2. The animation becomes a frame of its size with a timeline that loops. Each of its layers becomes a layer you can select, and its keyframes become tracks you can retime and ease.
 
-Paths that change shape get a **Shape** lane in the timeline, with a keyframe for each shape. The layers panel marks the frame with a film strip. Select it to see the **Lottie** section: how long the animation runs, and what the file has that OpenPencil leaves out, such as masks, text layers, and paths whose number of points changes, which keep their first shape.
+Paths that change shape get a **Shape** lane in the timeline, with a keyframe for each shape. The layers panel marks the frame with a film strip. Select it to see the **Lottie** section: how long the animation runs, and what the file has that OpenPencil leaves out, such as masks, text layers, and paths that gain or lose points or open or close, whose layer keeps its first shape.
 
 - Once you change a layer or a keyframe, the section says **Modified**. Click ↺ to put the animation back as the file has it.
 - Click the unlink button to make the frame ordinary layers.
