@@ -10,7 +10,7 @@ import { mergeVariableModeMaps, variableModeEntries } from '#fig/node-change/var
 import { omit, omitBy } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
-import type { GUID } from '@open-pencil/kiwi/fig'
+import type { GUID, Vector } from '@open-pencil/kiwi/fig'
 import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
@@ -312,4 +312,55 @@ export function placedRootRecord(
   }
   const bound = new Set<string>(bindingClaims.map((claim) => claim.field))
   return withoutUneditedCopies(placed, raw, replaced, bound)
+}
+
+/**
+ * A swapped layer whose size waits for the owner that chose its replacement: that owner's
+ * claims, which apply after the layer is built, can make it fill, fix or hug.
+ */
+export interface SwappedFit {
+  readonly occurrence: InstanceOccurrence
+  /** The rank of the owner that chose the replacement, its parent's at most. */
+  readonly ownerRank: number
+  /** The replacement's size, at the layer's scale. */
+  replacementSize: Vector
+  /** The size fields the swapped record binds to variables of its own. */
+  readonly ownBound: ReadonlySet<string | undefined>
+  /** The size the layer had once laid out, at its owners' scale: one an owner's claim changed. */
+  laidOutAt: Vector
+  /** The size the layer's own layers are placed for. */
+  childrenAt: Vector
+}
+
+export function swappedFit(
+  sources: Sources,
+  raw: NodeChange,
+  source: NodeChange,
+  occurrence: InstanceOccurrence,
+  expanded: ExpandedComponent | undefined,
+  ownerRank: number
+): SwappedFit | undefined {
+  const replacementSize = expanded?.properties.size
+  const laidOutAt = occurrence.properties.size
+  if (
+    source.type !== 'INSTANCE' ||
+    laidOutAround(raw, expanded) ||
+    !replacementSize ||
+    !laidOutAt
+  ) {
+    return undefined
+  }
+  const replaced = recordIn(sources, raw.symbolData?.symbolID)
+  const entries = replaced
+    ? ownVariableEntries(source, replaced)
+    : variableConsumptionEntries(source)
+  const scale = uniformScaleOf(source)
+  return {
+    occurrence,
+    ownerRank,
+    replacementSize: { x: replacementSize.x * scale, y: replacementSize.y * scale },
+    ownBound: new Set(entries.map(({ variableField }) => variableField)),
+    laidOutAt: structuredClone(laidOutAt),
+    childrenAt: structuredClone(laidOutAt)
+  }
 }
