@@ -162,8 +162,14 @@ function addStagePage(source: SceneGraph, graph: SceneGraph, placeId: string): S
   const place = source.getNode(placeId)
   const pageId = place?.type === 'CANVAS' ? place.id : findPageId(source, placeId)
   const page = pageId ? source.getNode(pageId) : undefined
+  // A layer may name a collection the graph has not loaded, which resolution still honours.
+  const named = new Set(source.variableCollections.keys())
+  for (let node = place; node; node = source.getNode(node.parentId ?? '')) {
+    for (const collectionId of Object.keys(node.variableModes)) named.add(collectionId)
+    if (node.type === 'CANVAS') break
+  }
   const variableModes: Record<string, string> = {}
-  for (const collectionId of source.variableCollections.keys()) {
+  for (const collectionId of named) {
     const modeId = getNodeExplicitVariableModeId(source, placeId, collectionId)
     if (modeId) variableModes[collectionId] = modeId
   }

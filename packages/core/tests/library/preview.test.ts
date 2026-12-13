@@ -154,8 +154,9 @@ describe('component preview', () => {
     if (!dark || !removed || !compact) throw new Error('Modes not created')
     graph.updateNode(page.id, { variableModes: { [theme.id]: dark } })
     // The frame names a mode its collection no longer has, which resolution passes over.
+    // It also names a mode of a library collection this file has not loaded, which still counts.
     const frame = graph.createNode('FRAME', page.id, {
-      variableModes: { [theme.id]: removed, [density.id]: compact }
+      variableModes: { [theme.id]: removed, [density.id]: compact, library: 'library-dark' }
     })
     graph.removeMode(theme.id, removed)
     const inFrame = graph.createInstance(variants[1].id, frame.id, { x: 40, y: 24 })
@@ -181,7 +182,11 @@ describe('component preview', () => {
     }
     const modes = (preview: { graph: SceneGraph; pageId: string }) =>
       preview.graph.getNode(preview.pageId)?.variableModes
-    expect(modes(previews.inFrame)).toEqual({ [theme.id]: dark, [density.id]: compact })
+    expect(modes(previews.inFrame)).toEqual({
+      [theme.id]: dark,
+      [density.id]: compact,
+      library: 'library-dark'
+    })
     expect(modes(previews.onPage)).toEqual({ [theme.id]: dark })
   })
 
