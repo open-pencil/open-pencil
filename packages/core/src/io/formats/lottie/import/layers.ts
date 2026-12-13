@@ -17,7 +17,7 @@ import {
   type Container,
   type ImportContext
 } from './context'
-import { asNumber, readProperty, restOf, nameOf } from './read'
+import { asNumber, readProperty, restOf, nameOf, type Property } from './read'
 import { writeShapes } from './shapes'
 import { float, holdEnds, sampledTrack, valueAt } from './tracks'
 import { opacityTrack, transformedFrame } from './transform'
@@ -70,15 +70,10 @@ function opacityOverTime(container: Container, layer: Layer, span: Span): Keyfra
   const keyframes: Keyframe[] = []
   if (inPoint > span.inPoint)
     keyframes.push({ time: container.timeOf(span.inPoint), value: float(0), easing: hold })
-  // While it shows it fades as its opacity says: sampled, as it may show only part of a stretch,
-  // which no easing of a whole one draws.
+  // While it shows it fades as its opacity says: its keyframes inside, as they are, and the
+  // stretches its in and out points cut, sampled, as no easing of a whole stretch draws a part.
   const shows = fade?.animated
-    ? sampledTrack(
-        { start: inPoint, end: outPoint, rate: container.frameRate },
-        container.timeOf,
-        at,
-        holdEnds(fade)
-      ).keyframes
+    ? shownFade(container, fade, fades, at, inPoint, outPoint)
     : [{ time: container.timeOf(inPoint), value: float(at(inPoint)), easing: hold }]
   // It comes in all at once.
   const [first, ...rest] = shows
@@ -91,6 +86,38 @@ function opacityOverTime(container: Container, layer: Layer, span: Span): Keyfra
       easing: hold
     })
   return { operation: 'SET', keyframes }
+}
+
+/**
+ * A fade between `inPoint` and `outPoint`: the keyframes inside as Motion eases them, and the
+ * stretches the two points cut short sampled, holds kept.
+ */
+function shownFade(
+  container: Container,
+  fade: Property,
+  fades: KeyframeTrack | null,
+  at: (frame: number) => number,
+  inPoint: number,
+  outPoint: number
+): Keyframe[] {
+  const inside = fade.animated
+    ? fade.keys.filter((key) => key.frame > inPoint && key.frame < outPoint)
+    : []
+  const sampled = (start: number, end: number) =>
+    sampledTrack({ start, end, rate: container.frameRate }, container.timeOf, at, holdEnds(fade))
+      .keyframes
+  const firstKey = inside.at(0)
+  const lastKey = inside.at(-1)
+  if (!firstKey || !lastKey) return sampled(inPoint, outPoint)
+  // The keyframes after the first inside, up to the last, keep the easing they arrive with.
+  const from = container.timeOf(firstKey.frame)
+  const to = container.timeOf(lastKey.frame)
+  const exact = (fades?.keyframes ?? []).filter((key) => key.time > from && key.time <= to)
+  return [
+    ...sampled(inPoint, firstKey.frame),
+    ...exact,
+    ...sampled(lastKey.frame, outPoint).slice(1)
+  ]
 }
 
 /** How deep compositions nest inside each other before the import stops. */
