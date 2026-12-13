@@ -376,8 +376,16 @@ export class LibraryService implements ComponentCatalog {
     )
   }
 
-  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
-    return this.#getRevision(libraryId, revisionId)
+  /**
+   * A version of a library, read where `editor`'s document finds it; without `editor`, where the
+   * last document bound to the service does, which a tool reading another document can move.
+   */
+  async getRevision(
+    libraryId: string,
+    revisionId?: string,
+    editor?: EditorStore
+  ): Promise<ComponentLibraryRevision> {
+    return this.#getRevision(libraryId, revisionId, editor ? this.catalogOf(editor) : undefined)
   }
 
   async getUpdateGroups(editor: EditorStore): Promise<LibraryAssetUpdateGroup[]> {

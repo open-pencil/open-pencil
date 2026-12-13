@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from 'bun:test'
 import * as tauriFs from '@tauri-apps/plugin-fs'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { createLibraryRevision, writePublishedLibraryRevision } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { asDouble } from '@open-pencil/test-support/doubles'
@@ -18,6 +17,8 @@ import {
   type LibraryDocumentSource
 } from '@/app/libraries/catalog/library-document'
 
+import { publishedLibraryFile } from '#tests/helpers/libraries/published'
+
 function libraryGraph(width: number): SceneGraph {
   const graph = new SceneGraph()
   graph.createNode('COMPONENT', graph.getPages()[0].id, {
@@ -29,18 +30,8 @@ function libraryGraph(width: number): SceneGraph {
 }
 
 /** A library file's bytes, saved after publishing, and the revision it published. */
-async function publishedFile(width: number, previousRevisionId: string | null = null) {
-  await initCodec()
-  const graph = libraryGraph(width)
-  const revision = await createLibraryRevision({
-    libraryId: 'design-system',
-    name: 'Design system',
-    graph,
-    previousRevisionId,
-    publishedAt: '2026-01-01T00:00:00.000Z'
-  })
-  writePublishedLibraryRevision(graph, revision)
-  return { bytes: await exportFigFile(graph), revision }
+function publishedFile(width: number, previousRevisionId: string | null = null) {
+  return publishedLibraryFile({ width, previousRevisionId })
 }
 
 /** A file whose bytes and version a test changes, counting how often it was read whole. */

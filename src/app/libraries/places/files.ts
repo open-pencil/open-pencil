@@ -78,6 +78,11 @@ export function libraryFileIdentity(editor: EditorStore, location: FileLocation)
   return { kind: 'file', path: libraryFilePath(editor, location) ?? location.path }
 }
 
+/** `identity`, a file as `libraryFileIdentity` tells it, as `editor`'s document names it now. */
+export function libraryFileFor(editor: EditorStore, identity: FileLocation): FileLocation {
+  return isTauri() ? pickedFileLocation(editor, { path: identity.path }) : identity
+}
+
 /** The absolute path of the library file `location` names for `editor`'s desktop document. */
 export function libraryFilePath(editor: EditorStore, location: FileLocation): string | null {
   return isTauri() ? resolveLibraryFile(editor.getDocumentFilePath(), location.path) : null
@@ -179,6 +184,14 @@ export function pickedFileLocation(editor: EditorStore, picked: PickedLibraryFil
   return { kind: 'file', path: libraryFileReference(editor.getDocumentFilePath(), picked.path) }
 }
 
+/** A browser keeps another readable file of the name for the library; the message says so. */
+export class LibraryFileNameTakenError extends Error {
+  constructor(name: string) {
+    super(messageStores['panels/libraries'].get().libraryFileNameTaken({ name }))
+    this.name = 'LibraryFileNameTakenError'
+  }
+}
+
 /**
  * Whether a browser keeps another file of `handle`'s name for the library, which it still reads: a
  * browser tells files apart only by name, so it would replace that one for every document that
@@ -203,8 +216,7 @@ export async function keepPickedFile(
     return
   }
   if (await anotherFileKept(summary.libraryId, picked.handle)) {
-    const message = messageStores['panels/libraries'].get().libraryFileNameTaken
-    throw new Error(message({ name: picked.handle.name }))
+    throw new LibraryFileNameTakenError(picked.handle.name)
   }
   await keepLibraryFile({ handle: picked.handle, summary })
   // The file given again is read anew, though it was changed when it was last read.

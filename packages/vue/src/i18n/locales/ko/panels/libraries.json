@@ -89,5 +89,7 @@
   "communityLibrariesDescription": "OpenPencil Cloud 갤러리에서 게시하여 모든 문서에서 사용할 수 있습니다. 갤러리에 새 버전이 게시되면 업데이트로 표시됩니다.",
   "preferLibrary": "이 라이브러리 우선 사용",
   "viewLibraryInCommunity": "커뮤니티에서 라이브러리 보기",
+  "libraryPublishedNotSaved": "라이브러리가 게시되었지만 파일을 저장하지 못했습니다. 버전을 파일에 유지하려면 저장하세요.",
+  "libraryIdTakenInBucket": "이 버킷의 다른 문서가 {id}을(를) 게시하고 있습니다. 다른 ID로 이 라이브러리를 게시하세요.",
   "libraryNotNoted": "버킷의 다른 문서에서는 아직 이 버전의 {name}을(를) 볼 수 없습니다"
 }

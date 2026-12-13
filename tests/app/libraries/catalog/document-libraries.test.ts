@@ -9,6 +9,7 @@ import {
   type LibraryCatalog
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { EditorStore } from '@/app/editor/session'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -22,7 +23,19 @@ import * as tauriEnv from '@/app/tauri/env'
 
 import { closeLibraryCaches, isolatedLibraryCache } from '#tests/helpers/libraries/cache'
 
-afterEach(closeLibraryCaches)
+const editors: EditorStore[] = []
+
+/** `editor`, disposed after the test, though its assertions fail. */
+function keep(editor: EditorStore): EditorStore {
+  editors.push(editor)
+  return editor
+}
+
+afterEach(async () => {
+  for (const editor of editors.splice(0)) editor.dispose()
+  vi.restoreAllMocks()
+  await closeLibraryCaches()
+})
 
 const WORKSPACE = { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'ws' } as const
 
@@ -53,7 +66,7 @@ describe('a document’s libraries', () => {
       name: 'Gallery kit',
       graph: kit()
     })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     bindLibraryRevision(editor.graph, gallery, { kind: 'community' })
     const catalog = new DocumentLibraryCatalog(
       editor,
@@ -64,7 +77,6 @@ describe('a document’s libraries', () => {
     expect((await catalog.listLibraries()).map((library) => library.name)).toEqual(['Gallery kit'])
     expect(catalog.locationOf('kit')).toEqual({ kind: 'community' })
     expect((await catalog.getRevision('kit')).manifest.name).toBe('Gallery kit')
-    editor.dispose()
   })
 
   test('never read a kept version over one their library refuses as corrupt', async () => {
@@ -74,7 +86,7 @@ describe('a document’s libraries', () => {
       name: 'Kit',
       graph: kit()
     })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     bindLibraryRevision(editor.graph, revision, WORKSPACE)
     const cache = isolatedLibraryCache()
     await cache.cacheRevision(revision, WORKSPACE)
@@ -88,7 +100,6 @@ describe('a document’s libraries', () => {
     await expect(catalog.getRevision('kit', revision.manifest.revisionId)).rejects.toBeInstanceOf(
       LibraryRevisionIntegrityError
     )
-    editor.dispose()
   })
 
   test('say why each one they use can’t be read', async () => {
@@ -99,7 +110,7 @@ describe('a document’s libraries', () => {
       name: 'Brand',
       graph: kit()
     })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     // A file the app may not read yet, and a bucket a document not kept in one can't reach.
     bindLibraryRevision(editor.graph, locked, WORKSPACE)
     bindLibraryRevision(editor.graph, brand, {
@@ -126,7 +137,6 @@ describe('a document’s libraries', () => {
     ])
     // Each is still listed as the document remembers it.
     expect(listed.map((library) => library.name)).toEqual(['Kit', 'Brand'])
-    editor.dispose()
   })
 
   test('find a library file missing though this computer remembers it there', async () => {
@@ -136,7 +146,7 @@ describe('a document’s libraries', () => {
       name: 'Kit',
       graph: kit()
     })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     const location = { kind: 'file', path: '../design-system/kit.fig' } as const
     bindLibraryRevision(editor.graph, revision, location)
     // The remembered file is listed where the document says, but it has moved since.
@@ -158,7 +168,6 @@ describe('a document’s libraries', () => {
 
     await catalog.listLibraries()
     expect([...catalog.unreachable]).toEqual([['kit', 'missing']])
-    editor.dispose()
   })
 
   test('find a bucket document gone though the bucket still notes its library', async () => {
@@ -168,7 +177,7 @@ describe('a document’s libraries', () => {
       name: 'Kit',
       graph: kit()
     })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     const location = {
       kind: 'bucket',
       endpoint: 'https://s3.example.com',
@@ -190,7 +199,6 @@ describe('a document’s libraries', () => {
 
     await catalog.listLibraries()
     expect([...catalog.unreachable]).toEqual([['kit', 'unavailable']])
-    editor.dispose()
   })
 
   test('never take the newest version of another folder’s file of the same name', async () => {
@@ -205,7 +213,7 @@ describe('a document’s libraries', () => {
     })
     const location = { kind: 'file', path: 'kit.fig' } as const
     const documentAt = (path: string, uses: typeof theirs) => {
-      const editor = createEditorStore()
+      const editor = keep(createEditorStore())
       editor.getDocumentFilePath = () => path
       bindLibraryRevision(editor.graph, uses, location)
       return editor
@@ -232,8 +240,6 @@ describe('a document’s libraries', () => {
       ).rejects.toThrow('Library revision not found')
     } finally {
       desktop.mockRestore()
-      ourDocument.dispose()
-      other.dispose()
     }
   })
 
@@ -244,7 +250,7 @@ describe('a document’s libraries', () => {
       name: 'Kit',
       graph: kit()
     })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     bindLibraryRevision(editor.graph, revision, WORKSPACE)
     const cache = isolatedLibraryCache()
     let online = true
@@ -264,20 +270,40 @@ describe('a document’s libraries', () => {
     expect((await catalog.getRevision('kit')).manifest.revisionId).toBe(
       revision.manifest.revisionId
     )
-    editor.dispose()
+  })
+
+  test('name a library file found for them from where the document is now', async () => {
+    const workspace = new MemoryLibraryCatalog()
+    await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
+    const summary = expectDefined((await workspace.listLibraries())[0])
+    const editor = keep(createEditorStore())
+    let documentPath = '/a/doc.fig'
+    editor.getDocumentFilePath = () => documentPath
+    // This computer knows /a/kit.fig, which the document in /a names kit.fig.
+    class KnownFile extends LibraryPlaces {
+      override discover() {
+        return Promise.resolve([{ summary, location: { kind: 'file', path: 'kit.fig' } as const }])
+      }
+    }
+    vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+    const catalog = new DocumentLibraryCatalog(editor, new KnownFile(), isolatedLibraryCache())
+    await catalog.listLibraries()
+
+    // Saved to another folder before the library is turned on.
+    documentPath = '/b/doc.fig'
+    expect(catalog.locationOf('kit')).toEqual({ kind: 'file', path: '../a/kit.fig' })
   })
 
   test('turn on a version read though it can’t be kept on this computer', async () => {
     const workspace = new MemoryLibraryCatalog()
     await workspace.publishRevision({ libraryId: 'kit', name: 'Kit', graph: kit() })
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     const cache = isolatedLibraryCache()
     cache.cacheRevision = () => Promise.reject(new Error('QuotaExceededError'))
     const catalog = new DocumentLibraryCatalog(editor, placesWith(workspace, workspace), cache)
 
     await catalog.listLibraries()
     expect((await catalog.getRevision('kit')).manifest.name).toBe('Kit')
-    editor.dispose()
   })
 
   test('never take another place’s newest version of the same ID for the one they use', async () => {
@@ -296,7 +322,7 @@ describe('a document’s libraries', () => {
       getRevision: () => Promise.reject(new Error('offline')),
       publishRevision: (input) => workspace.publishRevision(input)
     }
-    const editor = createEditorStore()
+    const editor = keep(createEditorStore())
     editor.graph.enabledLibraries.set('kit', {
       libraryId: 'kit',
       revisionId: 'unread',
@@ -306,6 +332,5 @@ describe('a document’s libraries', () => {
     const catalog = new DocumentLibraryCatalog(editor, placesWith(offline, community), cache)
 
     await expect(catalog.getRevision('kit')).rejects.toThrow('Library revision not found')
-    editor.dispose()
   })
 })

@@ -9,7 +9,11 @@ import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { createStorageAdapter } from '@/app/integrations/storage/runtime'
-import type { StorageAdapter, StorageDocument } from '@/app/integrations/storage/types'
+import type {
+  StorageAdapter,
+  StorageDocument,
+  StorageDocumentBinding
+} from '@/app/integrations/storage/types'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import type { CloudLocation } from '@/app/libraries/places'
 import { documentBucket, inBucket } from '@/app/libraries/places/bucket'
@@ -22,18 +26,19 @@ import { openStorageDocumentInNewTab } from '@/app/tabs/open/storage'
 import { isTauri } from '@/app/tauri/env'
 
 /**
- * Opens `documentId`, kept where `editor`'s document is, in a bucket or a Cloud workspace: at the
- * place's current metadata, so a copy this device synced earlier opens only while it is current;
- * offline, or with none, the copy this device keeps opens.
+ * Opens `documentId`, kept where `binding`, `editor`'s document's place when the request began,
+ * says, in a bucket or a Cloud workspace: at the place's current metadata, so a copy this device
+ * synced earlier opens only while it is current; offline, or with none, the copy this device
+ * keeps opens. The place stays the one the request began in, though the document is saved
+ * elsewhere meanwhile.
  */
 async function openKeptDocument(
   editor: EditorStore,
+  binding: StorageDocumentBinding,
   adapter: StorageAdapter,
   documentId: string,
   libraryId: string
 ): Promise<EditorStore | null> {
-  const binding = editor.getStorageBinding()
-  if (!binding) return null
   const current = await adapter.getDocumentMetadata?.(documentId).catch(() => null)
   const name = editor.graph.enabledLibraries.get(libraryId)?.name ?? libraryId
   const document: StorageDocument = current
@@ -76,7 +81,7 @@ async function openWorkspaceLibrary(
   const documentId = await workspace.documentOf(libraryId).catch(() => null)
   if (!documentId) return null
   const adapter = createStorageAdapter(storageLocationOf(binding))
-  return openKeptDocument(editor, adapter, documentId, libraryId)
+  return openKeptDocument(editor, binding, adapter, documentId, libraryId)
 }
 
 /**
@@ -94,8 +99,9 @@ async function openLibraryDocument(
   if (location?.kind !== 'bucket') return null
   // Only the bucket the document is kept in: one it was moved away from is not reachable.
   const bucket = documentBucket(editor)
-  if (!bucket || !inBucket(bucket, location)) return null
-  return openKeptDocument(editor, bucket.adapter, location.documentId, libraryId)
+  const binding = editor.getStorageBinding()
+  if (!bucket || !binding || !inBucket(bucket, location)) return null
+  return openKeptDocument(editor, binding, bucket.adapter, location.documentId, libraryId)
 }
 
 /**
@@ -153,25 +159,32 @@ export async function openLibraryMainComponent(
   if (original) await library.focusComponent(original.id)
 }
 
-const watched = new WeakSet<EditorStore>()
-
 /**
  * Has every document's Go to main component open a library's own file: each document is watched
  * once it is first shown, whether opened from a file or created empty. Returns what stops it.
  */
 export function watchLibraryMainComponents(): () => void {
-  return watch(
+  const watched = new WeakSet<EditorStore>()
+  const unsubscribers: Array<() => void> = []
+  const stopWatching = watch(
     useActiveEditorStoreRef(),
     (editor) => {
       if (!editor || watched.has(editor)) return
       watched.add(editor)
-      editor.onEditorEvent('component:library-main-requested', (componentId) => {
-        // A library file gone since it was given, for one, is said, not a click that does nothing.
-        openLibraryMainComponent(editor, componentId).catch((cause: unknown) => {
-          toast.error(notificationMessages.get().operationFailed({ error: errorMessage(cause) }))
+      unsubscribers.push(
+        editor.onEditorEvent('component:library-main-requested', (componentId) => {
+          // A library file gone since it was given, for one, is said, not a click doing nothing.
+          openLibraryMainComponent(editor, componentId).catch((cause: unknown) => {
+            toast.error(notificationMessages.get().operationFailed({ error: errorMessage(cause) }))
+          })
         })
-      })
+      )
     },
     { immediate: true }
   )
+  // Stopped, it hears no document's requests, and a watch started again hears each anew.
+  return () => {
+    stopWatching()
+    for (const unsubscribe of unsubscribers.splice(0)) unsubscribe()
+  }
 }

@@ -109,11 +109,12 @@ export function useLibraryManager(
   async function addLibraryFile() {
     const target = ownEditorStore(editor)
     const inFront = () => getActiveEditorStoreOrNull() === target
-    const picked = await pickLibraryFile()
-    if (!picked) return
-    loading.value = true
     try {
       await runOperation(async () => {
+        // A picker that fails, not one the person cancels, is reported as the read after it is.
+        const picked = await pickLibraryFile()
+        if (!picked) return
+        loading.value = true
         const catalog = pickedFileCatalog(picked)
         const summaries = await catalog.listLibraries().catch((cause: unknown) => {
           const message = messageStores['panels/libraries'].get().libraryFileNotPublished

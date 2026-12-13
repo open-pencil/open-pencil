@@ -13,7 +13,7 @@ import type { EditorStore } from '@/app/editor/session'
 import type { LibraryService } from '@/app/libraries/service'
 
 import type { LibraryPlaces } from '../places'
-import { libraryFileIdentity } from '../places/files'
+import { libraryFileFor, libraryFileIdentity } from '../places/files'
 import type { LibraryRevisionCache } from './cache'
 import { LibraryAccessError, LibraryFileMissingError } from './library-document'
 
@@ -63,11 +63,15 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     this.#cache = cache
   }
 
-  /** Where the document finds `libraryId`: its binding's place, or where it was found. */
+  /**
+   * Where the document finds `libraryId`: its binding's place, or where it was found, a library
+   * file named from the document's folder as it is now, though it was saved elsewhere since.
+   */
   locationOf(libraryId: string): LibraryLocation | undefined {
-    return (
-      this.#editor.graph.enabledLibraries.get(libraryId)?.location ?? this.#found.get(libraryId)
-    )
+    const own = this.#editor.graph.enabledLibraries.get(libraryId)?.location
+    if (own) return own
+    const found = this.#found.get(libraryId)
+    return found?.kind === 'file' ? libraryFileFor(this.#editor, found) : found
   }
 
   get editor(): EditorStore {
@@ -98,7 +102,13 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
       summaries.set(libraryId, typeof read === 'string' ? rememberedSummary(binding) : read)
     }
     if (listing === this.#listings) {
-      this.#found = found
+      // Library files are kept as the files themselves, not as the document names them now.
+      this.#found = new Map(
+        [...found].map(([id, location]) => [
+          id,
+          location.kind === 'file' ? libraryFileIdentity(this.#editor, location) : location
+        ])
+      )
       this.#unreachable = unreachable
     }
     return [...summaries.values()]

@@ -99,5 +99,10 @@ export const libraryPanelMessageDefaults = {
     'Published by the OpenPencil Cloud gallery for any document to use. New versions the gallery publishes show up as updates.',
   preferLibrary: 'Prefer this library',
   viewLibraryInCommunity: 'View library in Community',
+  libraryPublishedNotSaved:
+    'The library is published, but the file couldn’t be saved. Save it to keep the version in the file.',
+  libraryIdTakenInBucket: params(
+    'Another document in this bucket publishes {id}. Publish this library under another ID.'
+  ),
   libraryNotNoted: params('Other documents in the bucket can’t see this version of {name} yet')
 } as const

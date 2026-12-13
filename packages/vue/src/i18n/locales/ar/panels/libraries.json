@@ -104,5 +104,7 @@
   "communityLibrariesDescription": "ينشرها معرض OpenPencil Cloud ليستخدمها أي مستند. تظهر الإصدارات الجديدة التي ينشرها المعرض كتحديثات.",
   "preferLibrary": "تفضيل هذه المكتبة",
   "viewLibraryInCommunity": "عرض المكتبة في المجتمع",
+  "libraryPublishedNotSaved": "تم نشر المكتبة، لكن تعذّر حفظ الملف. احفظه للاحتفاظ بالإصدار في الملف.",
+  "libraryIdTakenInBucket": "مستند آخر في هذه الحاوية ينشر {id}. انشر هذه المكتبة بمعرّف آخر.",
   "libraryNotNoted": "لا تستطيع المستندات الأخرى في الحاوية رؤية هذا الإصدار من {name} بعد"
 }

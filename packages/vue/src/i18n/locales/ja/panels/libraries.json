@@ -89,5 +89,7 @@
   "communityLibrariesDescription": "OpenPencil Cloud のギャラリーが公開し、どのドキュメントでも使えます。ギャラリーが公開した新しいバージョンは更新として表示されます。",
   "preferLibrary": "このライブラリを優先",
   "viewLibraryInCommunity": "コミュニティでライブラリを表示",
+  "libraryPublishedNotSaved": "ライブラリは公開されましたが、ファイルを保存できませんでした。バージョンをファイルに残すには保存してください。",
+  "libraryIdTakenInBucket": "このバケット内の別のドキュメントが {id} を公開しています。別の ID でこのライブラリを公開してください。",
   "libraryNotNoted": "バケット内の他のドキュメントには、まだこのバージョンの {name} が表示されません"
 }

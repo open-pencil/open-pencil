@@ -25,7 +25,12 @@ import {
 import { ownEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
-import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
+import {
+  documentLibraryFile,
+  keepPickedFile,
+  LibraryFileNameTakenError
+} from '@/app/libraries/places/files'
+import { toast } from '@/app/shell/ui'
 
 import {
   noteInBucketOnceUploaded,
@@ -39,6 +44,19 @@ export class LibraryNotSavedError extends Error {
   constructor() {
     super('The library file could not be saved')
     this.name = 'LibraryNotSavedError'
+  }
+}
+
+/**
+ * The target, a Cloud workspace, took the version, but the document could not be saved: the
+ * version is published, and the document keeps it until it is saved.
+ */
+export class LibraryPublishedNotSavedError extends Error {
+  readonly revision: ComponentLibraryRevision
+  constructor(revision: ComponentLibraryRevision, options?: ErrorOptions) {
+    super('The library was published, but its file could not be saved', options)
+    this.name = 'LibraryPublishedNotSavedError'
+    this.revision = revision
   }
 }
 
@@ -219,7 +237,6 @@ export async function publishDocumentLibrary(
   // A library file is the library: one that could not be saved goes back to what it published,
   // so publishing again offers the same changes.
   const unpublish = () => {
-    if (target) return
     restore()
     // A note of the version restored that waited behind this publication is written now, once
     // the bucket holds it.
@@ -229,20 +246,24 @@ export async function publishDocumentLibrary(
   }
   const saved = await whileSavingPublication(editor, () => editor.saveFigFile()).catch(
     (error: unknown) => {
+      if (target) throw new LibraryPublishedNotSavedError(revision, { cause: error })
       unpublish()
       throw error
     }
   )
   if (!saved) {
+    if (target) throw new LibraryPublishedNotSavedError(revision)
     unpublish()
     throw new LibraryNotSavedError()
   }
-  noteInBucketOnceUploaded(editor, revision)
+  noteInBucketOnceUploaded(editor, revision, true)
   const file = documentLibraryFile(editor)
   // Only so Browse libraries offers the file here; the publication stands without it.
   if (file) {
     await keepPickedFile(file, librarySummary(revision.manifest)).catch((error: unknown) => {
       console.warn('[Libraries] Could not keep the library file to offer it', error)
+      // Published all the same; another file of its name is what Browse offers until renamed.
+      if (error instanceof LibraryFileNameTakenError) toast.error(error.message)
     })
   }
   return revision

@@ -249,7 +249,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     loading.value = true
     try {
       const revisionId = libraries.value.find((item) => item.id === id)?.revisionId ?? undefined
-      const next = await service.getRevision(id, revisionId)
+      const next = await service.getRevision(id, revisionId, editor)
       if (current === loadRequest) revision.value = { libraryId: id, revision: next }
     } catch (cause) {
       if (current === loadRequest) toast.error(operationFailed(cause))

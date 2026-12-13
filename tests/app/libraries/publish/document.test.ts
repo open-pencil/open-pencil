@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'bun:test'
 import {
   createLibraryRevision,
   keepLibraryPublication,
+  MemoryLibraryCatalog,
   readPublishedLibraryRevision,
   readSourceLibraryPublication,
   writeSourceLibraryPublication
@@ -20,10 +21,12 @@ import {
 import { createEditorStore } from '@/app/editor/session'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import * as bucketPlaces from '@/app/libraries/places/bucket'
+import * as libraryFiles from '@/app/libraries/places/files'
 import { noteKeptPublicationOnceUploaded } from '@/app/libraries/publish/bucket'
 import {
   discoverPublicationChanges,
   LibraryNotSavedError,
+  LibraryPublishedNotSavedError,
   publishDocumentLibrary
 } from '@/app/libraries/publish/document'
 import { toast } from '@/app/shell/ui'
@@ -384,5 +387,68 @@ describe('publishing a library file', () => {
     await noted
     const [listed] = await bucketPlaces.bucketLibraries(bucket)
     expect(listed?.summary.latestRevisionId).toBe(first.manifest.revisionId)
+  })
+
+  test('says when another document of its bucket took a new library’s ID first', async () => {
+    const editor = libraryDocument()
+    const objects = new MemoryObjects()
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(
+      bucketDocument(objects, 'kit-document')
+    )
+    const save = vi
+      .spyOn(bucketPlaces, 'bucketDocumentSave')
+      .mockResolvedValue({ revision: 1, uploaded: false })
+    editor.hasWritableSource = () => true
+    editor.saveFigFile = () => Promise.resolve(true)
+    await publishDocumentLibrary(editor, null, everything)
+    // Another document of the bucket publishes the same new ID before this one's upload ends.
+    const theirs = await createLibraryRevision({
+      libraryId: 'kit',
+      name: 'Kit',
+      graph: new SceneGraph()
+    })
+    await bucketPlaces.noteBucketLibrary(bucketDocument(objects, 'other-document'), theirs)
+    const said = createDeferred<string>()
+    vi.spyOn(toast, 'error').mockImplementation((message) => {
+      said.resolve(message)
+      return 1
+    })
+
+    save.mockResolvedValue({ revision: 1, uploaded: true })
+    emitStorageWorkspaceEvent({ providerId: 's3', documentId: 'kit-document', kind: 'synced' })
+
+    expect(await said.promise).toContain('kit')
+  })
+
+  test('keeps a version its workspace took though the file can’t be saved, and says so', async () => {
+    const editor = libraryDocument()
+    const workspace = new MemoryLibraryCatalog()
+    editor.hasWritableSource = () => true
+    editor.saveFigFile = () => Promise.resolve(false)
+
+    const failure = await publishDocumentLibrary(editor, workspace, everything).catch(
+      (error: unknown) => error
+    )
+
+    expect(failure).toBeInstanceOf(LibraryPublishedNotSavedError)
+    const [listed] = await workspace.listLibraries()
+    expect(readSourceLibraryPublication(editor.graph)?.revisionId).toBe(listed?.latestRevisionId)
+  })
+
+  test('says when Browse can’t offer the published file under its name', async () => {
+    const editor = libraryDocument()
+    editor.hasWritableSource = () => true
+    editor.saveFigFile = () => Promise.resolve(true)
+    vi.spyOn(libraryFiles, 'documentLibraryFile').mockReturnValue({
+      handle: asDouble<FileSystemFileHandle>({ kind: 'file', name: 'kit.fig' })
+    })
+    vi.spyOn(libraryFiles, 'keepPickedFile').mockRejectedValue(
+      new libraryFiles.LibraryFileNameTakenError('kit.fig')
+    )
+    const said = vi.spyOn(toast, 'error').mockReturnValue(1)
+
+    await publishDocumentLibrary(editor, null, everything)
+
+    expect(said.mock.calls.map(([message]) => message).join('\n')).toContain('kit.fig')
   })
 })

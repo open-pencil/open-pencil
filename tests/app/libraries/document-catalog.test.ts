@@ -349,3 +349,18 @@ test('names a picked library file from where the document is once the library is
     editor.dispose()
   }
 })
+
+test('reads a version where the document asking finds it, whichever a tool bound since', async () => {
+  const first = await workspace('first-library')
+  const second = await workspace('second-library')
+  const { service, firstDocument, secondDocument } = twoWorkspaces(first.catalog, second.catalog)
+  await service.refresh(firstDocument)
+  // A tool working on the second document binds it, and leaves it bound.
+  service.bindEditor(secondDocument)
+
+  const revision = await service.getRevision('first-library', undefined, firstDocument)
+
+  expect(revision.manifest.libraryId).toBe('first-library')
+  firstDocument.dispose()
+  secondDocument.dispose()
+})

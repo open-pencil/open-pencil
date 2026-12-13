@@ -1,8 +1,5 @@
 import { describe, expect, test, vi } from 'bun:test'
 
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { createLibraryRevision, writePublishedLibraryRevision } from '@open-pencil/core/library'
-import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
@@ -16,6 +13,8 @@ import {
   restoreLibraryFiles
 } from '@/app/libraries/places/files'
 import * as handles from '@/app/libraries/places/handles'
+
+import { publishedLibraryFile } from '#tests/helpers/libraries/published'
 
 function usingFile(graph: SceneGraph, libraryId: string, path: string) {
   graph.enabledLibraries.set(libraryId, {
@@ -78,30 +77,15 @@ describe('a library file located for a document', () => {
   })
 })
 
-/** A library file's bytes, published at `width`, after the version before it if any. */
-async function libraryFile(width: number, previousRevisionId: string | null = null) {
-  await initCodec()
-  const graph = new SceneGraph()
-  graph.createNode('COMPONENT', graph.getPages()[0].id, {
-    name: 'Button',
-    componentKey: 'b',
-    width
-  })
-  const revision = await createLibraryRevision({
-    libraryId: 'kit',
-    name: 'Kit',
-    graph,
-    previousRevisionId,
-    publishedAt: '2026-01-01T00:00:00.000Z'
-  })
-  writePublishedLibraryRevision(graph, revision)
-  return { bytes: await exportFigFile(graph), revision }
-}
-
 describe('a library file a browser was given', () => {
   test('keeps what it read under the version of that very read', async () => {
-    const first = await libraryFile(80)
-    const next = await libraryFile(120, first.revision.manifest.revisionId)
+    const first = await publishedLibraryFile({ libraryId: 'kit', name: 'Kit', width: 80 })
+    const next = await publishedLibraryFile({
+      libraryId: 'kit',
+      name: 'Kit',
+      width: 120,
+      previousRevisionId: first.revision.manifest.revisionId
+    })
     // Each read of the file is a snapshot; the second is taken after the file was replaced.
     const snapshots = [first.bytes, next.bytes]
     let current = first.bytes

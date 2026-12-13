@@ -92,5 +92,7 @@
   "communityLibrariesDescription": "Von der OpenPencil-Cloud-Galerie für jedes Dokument veröffentlicht. Neue Versionen, die die Galerie veröffentlicht, erscheinen als Aktualisierungen.",
   "preferLibrary": "Diese Bibliothek bevorzugen",
   "viewLibraryInCommunity": "Bibliothek in der Community ansehen",
+  "libraryPublishedNotSaved": "Die Bibliothek ist veröffentlicht, aber die Datei konnte nicht gespeichert werden. Speichere sie, um die Version in der Datei zu behalten.",
+  "libraryIdTakenInBucket": "Ein anderes Dokument in diesem Bucket veröffentlicht {id}. Veröffentliche diese Bibliothek unter einer anderen ID.",
   "libraryNotNoted": "Andere Dokumente im Bucket sehen diese Version von {name} noch nicht"
 }

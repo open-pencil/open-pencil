@@ -80,7 +80,8 @@ const noting = createKeyedMutex<string>()
 async function noteCurrent(
   editor: EditorStore,
   bucket: DocumentBucket,
-  revision: ComponentLibraryRevision
+  revision: ComponentLibraryRevision,
+  published = false
 ): Promise<void> {
   const key = libraryKey(bucket.endpoint, bucket.bucket, revision.manifest.libraryId)
   try {
@@ -91,13 +92,20 @@ async function noteCurrent(
     })
   } catch (error) {
     console.warn('[Libraries] Could not note the library in its bucket', error)
-    if (error instanceof BucketLibraryTakenError) return
     const messages = messageStores['panels/libraries'].get()
+    if (error instanceof BucketLibraryTakenError) {
+      // Lost to another document that published the ID first: the person who just published
+      // hears of it, and picks another ID; a repair in the background leaves that note be.
+      if (published) {
+        toast.error(messages.libraryIdTakenInBucket({ id: revision.manifest.libraryId }))
+      }
+      return
+    }
     toast.error(messages.libraryNotNoted({ name: revision.manifest.name }), {
       label: messages.retryLibrary,
       run: (toastId) => {
         toast.remove(toastId)
-        void noteCurrent(editor, bucket, revision)
+        void noteCurrent(editor, bucket, revision, published)
       }
     })
   }
@@ -121,12 +129,13 @@ async function noteKeptPublication(
  */
 export function noteInBucketOnceUploaded(
   editor: EditorStore,
-  revision: ComponentLibraryRevision
+  revision: ComponentLibraryRevision,
+  published = false
 ): void {
   const bucket = documentBucket(editor)
   if (!bucket) return
   const stopWaiting = onceBucketDocumentUploaded(bucket, () => {
-    void noteCurrent(editor, bucket, revision)
+    void noteCurrent(editor, bucket, revision, published)
   })
   // A closed document waits no more, and keeps neither itself nor the revision alive.
   const registered = editor.runInScope(() => {

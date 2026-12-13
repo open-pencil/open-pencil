@@ -26,6 +26,8 @@ import { useLibraryService } from '@/app/libraries/service'
 import { toast } from '@/app/shell/ui'
 import * as storageTabs from '@/app/tabs/open/storage'
 
+import { settle } from '#tests/helpers/async'
+
 const WORKSPACE = { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'ws' } as const
 const CLOUD_DOCUMENT = { providerId: 'cloud', containerId: 'ws', documentId: 'screens' }
 
@@ -61,13 +63,10 @@ async function workspaceInstance() {
     objectFetch: fetch,
     publisher: null
   })
-  useLibraryService().places.useWorkspaces(() => ({
-    catalog,
-    location: WORKSPACE,
-    documentOf: (libraryId) => catalog.documentOf(libraryId)
-  }))
+  const documentOf = vi.fn((libraryId: string) => catalog.documentOf(libraryId))
+  useLibraryService().places.useWorkspaces(() => ({ catalog, location: WORKSPACE, documentOf }))
   vi.spyOn(storageRuntime, 'createStorageAdapter').mockReturnValue(asDouble<StorageAdapter>({}))
-  return { editor, componentId, library }
+  return { editor, componentId, library, documentOf }
 }
 
 test('says why it can’t open a library’s document, not a click that does nothing', async () => {
@@ -130,4 +129,48 @@ test('offers to view a community library from its instance, and no other', async
   expect(instanceCommunityLibrary(editor, instance.id)).toBe('kit')
   bindLibraryRevision(editor.graph, revision, WORKSPACE)
   expect(instanceCommunityLibrary(editor, instance.id)).toBeNull()
+})
+
+test('hears no request to go to a main component once the watch is stopped', async () => {
+  const { editor, componentId } = await workspaceInstance()
+  const instance = editor.graph.createInstance(componentId, editor.graph.getPages()[0].id)
+  if (!instance) throw new Error('Expected the instance')
+  const opened = vi.spyOn(storageTabs, 'openStorageDocumentInNewTab')
+  const active = useActiveEditorStoreRef()
+  const before = active.value
+  setActiveEditorStore(editor)
+  try {
+    watchLibraryMainComponents()()
+    editor.select([instance.id])
+    await editor.goToMainComponent()
+    await settle()
+    expect(opened).not.toHaveBeenCalled()
+  } finally {
+    active.value = before
+  }
+})
+
+test('opens a workspace library from the workspace the request began in', async () => {
+  const { editor, componentId, library, documentOf } = await workspaceInstance()
+  // The document is saved to another workspace while the library's document is looked up.
+  documentOf.mockImplementation(async () => {
+    editor.setStorageDocumentSource(
+      { providerId: 'cloud', containerId: 'other', documentId: 'screens' },
+      'Screens'
+    )
+    return 'kit-document'
+  })
+  const opened = vi
+    .spyOn(storageTabs, 'openStorageDocumentInNewTab')
+    .mockImplementation(async () => {
+      const opened = createEditorStore(library)
+      editors.push(opened)
+      return opened
+    })
+
+  await openLibraryMainComponent(editor, componentId)
+
+  expect(opened.mock.calls.map(([, location]) => location)).toEqual([
+    { providerId: 'cloud', containerId: 'ws' }
+  ])
 })
