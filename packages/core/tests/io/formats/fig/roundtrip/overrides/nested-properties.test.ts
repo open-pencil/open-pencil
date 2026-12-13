@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -52,6 +53,28 @@ function nestedAssignmentCount(records: OverrideRecord[], name: string): number 
 
 beforeAll(async () => {
   await initCodec()
+})
+
+test('reset preserves the two distinct paths to a repeated icon inside a nested instance', async () => {
+  const { graph } = createEditor()
+  const api = new FigmaAPI(graph)
+  const icon = api.createComponent()
+  icon.appendChild(api.createRectangle())
+  const row = api.createComponent()
+  row.appendChild(icon.createInstance())
+  row.appendChild(icon.createInstance())
+  const group = api.createComponent()
+  group.appendChild(row.createInstance())
+  const id = group.createInstance().id
+  const { reopened } = await reopen(graph)
+  const copy = new FigmaAPI(reopened).wrapNode(id)
+  copy.children[0].children[0].children[0].opacity = 0.25
+  copy.resetOverrides()
+  copy.children[0].children[1].children[0].opacity = 0.75
+  const saved = await reopen(reopened)
+  const icons = new FigmaAPI(saved.reopened).wrapNode(id).children[0].children
+  expect(icons.map((node) => node.mainComponent?.id)).toEqual([icon.id, icon.id])
+  expect(icons.map((node) => node.children[0].opacity)).toEqual([1, 0.75])
 })
 
 describe('a copy of a component that holds an instance with properties', () => {
