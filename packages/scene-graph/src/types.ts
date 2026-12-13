@@ -1030,6 +1030,8 @@ export interface SceneNode {
   componentPropertyDefinitions: ComponentPropertyDefinition[]
   componentPropertyReferences: ComponentPropertyReference[]
   componentPropertyAssignments: Record<string, string>
+  /** Text assignments backed by variables, keyed like their literal fallbacks above. */
+  componentPropertyTextAliases: Record<string, ComponentPropertyTextAlias>
   componentPropertyValues: Record<string, string>
   componentKey: string | null
   sourceLibraryKey: string | null
@@ -1103,6 +1105,14 @@ export type ComponentPropertyType = 'VARIANT' | 'TEXT' | 'BOOLEAN' | 'INSTANCE_S
 
 /** `SLOT_CONTENT` marks a frame whose children are the slot's content. */
 export type ComponentPropertyReferenceField = 'VISIBLE' | 'TEXT' | 'INSTANCE_SWAP' | 'SLOT_CONTENT'
+
+export interface ComponentPropertyTextAlias {
+  /** An unresolved library reference has a key but no local variable. */
+  variableId?: string
+  assetRef?: { key: string; version?: string }
+  /** Where the fallback string comes from. With none, the component supplies the text. */
+  fallback?: 'literal' | 'string' | 'text'
+}
 
 export interface ComponentPropertyReference {
   propertyId: string

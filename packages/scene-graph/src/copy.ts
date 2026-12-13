@@ -10,7 +10,7 @@
 
 import { readGeometryBlob } from './geometry'
 import { cloneInstanceOverrideState } from './instances/overrides'
-import { createDefaultSourceMetadata } from './node-defaults'
+import { createDefaultSourceMetadata, isSharedEmpty } from './node-defaults'
 import type { Color } from './primitives'
 import type {
   ArcData,
@@ -310,29 +310,22 @@ export function cloneNodeProps(
   mode: NodeCloneMode = 'deep'
 ): Partial<SceneNode> {
   const { id: _, parentId: _p, childIds: _c, ...rest } = src
+  if (componentId !== null) rest.componentId = componentId
+  rest.boundVariables = { ...src.boundVariables }
+  rest.variableBindingScales = { ...src.variableBindingScales }
+  rest.variableAssignmentScales = { ...src.variableAssignmentScales }
+  rest.variableModes = { ...src.variableModes }
+  rest.instanceOverrides = cloneInstanceOverrideState(src.instanceOverrides)
+  rest.componentPropertyAssignments = { ...src.componentPropertyAssignments }
+  rest.componentPropertyValues = { ...src.componentPropertyValues }
+  if (!isSharedEmpty(src.componentPropertyTextAliases))
+    rest.componentPropertyTextAliases = structuredClone(src.componentPropertyTextAliases)
   if (mode === 'fig-import') {
-    return {
-      ...rest,
-      ...(componentId !== null ? { componentId } : {}),
-      source: createDefaultSourceMetadata(),
-      boundVariables: { ...src.boundVariables },
-      variableBindingScales: { ...src.variableBindingScales },
-      variableAssignmentScales: { ...src.variableAssignmentScales },
-      variableModes: { ...src.variableModes },
-      instanceOverrides: cloneInstanceOverrideState(src.instanceOverrides),
-      componentPropertyAssignments: { ...src.componentPropertyAssignments },
-
-      componentPropertyValues: { ...src.componentPropertyValues }
-    }
+    rest.source = createDefaultSourceMetadata()
+    return rest
   }
   return {
     ...rest,
-    ...(componentId !== null ? { componentId } : {}),
-    boundVariables: { ...src.boundVariables },
-    variableBindingScales: { ...src.variableBindingScales },
-    variableAssignmentScales: { ...src.variableAssignmentScales },
-    variableModes: { ...src.variableModes },
-    instanceOverrides: cloneInstanceOverrideState(src.instanceOverrides),
     fills: copyOpt(src.fills, (value) => markCopySource(value, copyFills(value))),
 
     strokes: copyOpt(src.strokes, (value) => markCopySource(value, copyStrokes(value))),
@@ -355,7 +348,6 @@ export function cloneNodeProps(
     gridTemplateRows: copySpread(src.gridTemplateRows),
     componentPropertyDefinitions: copyPropertyDefs(src.componentPropertyDefinitions),
     componentPropertyReferences: copySpread(src.componentPropertyReferences),
-    componentPropertyAssignments: { ...src.componentPropertyAssignments },
     symbolLinks: copySpread(src.symbolLinks),
     variantPropSpecs: copySpread(src.variantPropSpecs),
     pluginData: copySpread(src.pluginData),
@@ -365,7 +357,6 @@ export function cloneNodeProps(
     deletedFrom: [],
     // Generated instance descendants have no status of their own.
     status: componentId === null ? src.status : null,
-    componentPropertyValues: { ...src.componentPropertyValues },
     derivedLayout: src.derivedLayout ? { ...src.derivedLayout } : null,
     arcData: src.arcData ? copyArcData(src.arcData) : null,
     vectorNetwork: src.vectorNetwork ? cloneVectorNetwork(src.vectorNetwork) : null,

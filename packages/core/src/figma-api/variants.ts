@@ -1,7 +1,8 @@
 import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { reapplyComponentPropertyAssignments } from '@open-pencil/scene-graph/components'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 
-import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { measurePropertyText } from '#core/editor/components/properties'
 import {
   appendPropertyDefinition,
   renameProperty
@@ -90,7 +91,8 @@ export function switchVariant(
     throw new Error('in setProperties: Unable to find a variant with those property values')
   if (target.id === instance.componentId) return
   scene.swapInstanceComponent(instance.id, target.id)
-  reapplyInstanceComponentProperties({ graph: scene }, instance.id)
+  for (const definition of reapplyComponentPropertyAssignments(scene, instance.id))
+    measurePropertyText({ graph: scene }, instance.id, definition)
 }
 
 function assertAxisNameFree(set: SceneNode, method: string, name: string, self?: string): void {

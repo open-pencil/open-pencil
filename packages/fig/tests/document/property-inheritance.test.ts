@@ -1,10 +1,34 @@
 import { expect, test } from 'bun:test'
 
 import { propertyBinding } from '#fig-tests/helpers/component-props'
+import { foldVariantPropertyCopies } from '#fig/document/component/links'
 import { createDocumentReader } from '#fig/document/read'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+
+test('folding a variant copy keeps the alias of the winning assignment alone', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const set = graph.createNode('COMPONENT_SET', page, {
+    componentPropertyDefinitions: [{ id: '1:8', name: 'Title', type: 'TEXT', defaultValue: '' }]
+  })
+  const variant = graph.createNode('COMPONENT', set.id)
+  const alias = { variableId: '1:12', fallback: 'literal' as const }
+  for (const aliasLast of [true, false]) {
+    const instance = graph.createNode('INSTANCE', page, {
+      componentId: variant.id,
+      componentPropertyAssignments: aliasLast ? { '1:8': '', '1:9': '' } : { '1:9': '', '1:8': '' },
+      componentPropertyTextAliases: { '1:9': alias }
+    })
+    const original = instance.componentPropertyTextAliases
+    foldVariantPropertyCopies(graph, [instance], () => new Map([['1:9', '1:8']]))
+    expect(instance.componentPropertyAssignments).toEqual({ '1:8': '' })
+    expect(instance.componentPropertyTextAliases).toEqual(aliasLast ? { '1:8': alias } : {})
+    expect(original).toEqual({ '1:9': alias })
+  }
+})
 
 test('inherits parent definition semantics without replacing local property identity', () => {
   const changes = [

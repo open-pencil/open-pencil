@@ -78,7 +78,10 @@ export interface ComponentPropAssignment {
   defID?: GUID
   value?: ComponentPropValue
   varValue?: {
+    dataType?: string
+    resolvedDataType?: string
     value?: {
+      alias?: { guid?: GUID; assetRef?: { key: string; version?: string } }
       boolValue?: boolean
       textValue?: string
       textDataValue?: { characters?: string }

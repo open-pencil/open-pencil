@@ -34,7 +34,7 @@ import {
   type TextStyleLookup
 } from '../variables/style-bindings'
 import { scaleVariableBindingUnits } from '../variables/units'
-import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import { applyAssignedFields, applyEnclosingAssignments, propertyDrivenFields } from './assignments'
 import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
 import {
@@ -457,7 +457,8 @@ export function syncCopy(
     swapped: effectiveSource !== compChild
   })
   if (pluginData) updates.pluginData = pluginData
-  Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
+  if (driven.has('text')) applySyncedModes(graph, instChild, updates)
+  applyAssignedFields(graph, instChild, compChild, updates)
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)

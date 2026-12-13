@@ -1,3 +1,5 @@
+import { assignedTextAlias, assignmentValue } from '#fig/instance-overrides/bindings/properties'
+import type { ComponentPropAssignment, ComponentPropValue } from '#fig/instance-overrides/types'
 import { clamp, omitBy } from 'es-toolkit'
 
 import { guidToString, isUnsetGuid } from '@open-pencil/kiwi/fig/guid'
@@ -899,7 +901,7 @@ export function nodeChangeToProps(
     componentId: extractSymbolId(nc),
     componentPropertyDefinitions: nodeType === 'INSTANCE' ? [] : extractComponentPropertyDefs(nc),
     componentPropertyReferences: extractComponentPropertyRefs(nc),
-    componentPropertyAssignments: extractComponentPropertyAssignments(nc),
+    ...extractComponentPropertyAssignments(nc),
     componentPropertyValues: extractComponentPropertyValues(nc),
     ...extractComponentMetadata(nc)
   }
@@ -934,17 +936,14 @@ const COMPONENT_PROP_TYPE_MAP: Record<string, ComponentPropertyType> = {
 
 function componentPropValueToString(value: unknown): string {
   if (!value || typeof value !== 'object') return ''
-  const propValue = value as {
-    boolValue?: boolean
-    textValue?: string | { characters?: string }
-    guidValue?: GUID
-  }
+  const propValue = value as ComponentPropValue
   if (typeof propValue.boolValue === 'boolean') return String(propValue.boolValue)
   if (typeof propValue.textValue === 'string') return propValue.textValue
   if (propValue.textValue && typeof propValue.textValue === 'object') {
     return propValue.textValue.characters ?? ''
   }
-  return propValue.guidValue ? guidToString(propValue.guidValue) : ''
+  if (propValue.guidValue) return guidToString(propValue.guidValue)
+  return propValue.textDataValue?.characters ?? ''
 }
 
 interface RawComponentPropDef {
@@ -981,25 +980,6 @@ interface RawComponentPropRef {
   defID?: GUID
   componentPropNodeField?: string | number
   isDeleted?: boolean
-}
-
-interface RawComponentPropValue {
-  boolValue?: boolean
-  textValue?: string | { characters?: string }
-  guidValue?: GUID
-}
-
-interface RawComponentPropAssignment {
-  defID?: GUID
-  value?: RawComponentPropValue
-  varValue?: {
-    value?: {
-      boolValue?: boolean
-      textValue?: string
-      textDataValue?: { characters?: string }
-      symbolIdValue?: { guid?: GUID }
-    }
-  }
 }
 
 interface RawSymbolData {
@@ -1061,32 +1041,32 @@ function extractComponentPropertyRefs(nc: NodeChange): ComponentPropertyReferenc
   })
 }
 
-function componentPropertyAssignmentValue(assignment: RawComponentPropAssignment): string {
-  if (
-    assignment.value &&
-    (assignment.value.boolValue !== undefined ||
-      assignment.value.textValue !== undefined ||
-      assignment.value.guidValue !== undefined)
-  ) {
-    return componentPropValueToString(assignment.value)
-  }
-  const variableValue = assignment.varValue?.value
-  if (variableValue?.symbolIdValue?.guid) return guidToString(variableValue.symbolIdValue.guid)
-  if (variableValue?.boolValue !== undefined) return String(variableValue.boolValue)
-  if (variableValue?.textValue !== undefined) return variableValue.textValue
-  return variableValue?.textDataValue?.characters ?? ''
+function textAliasFallback(assignment: ComponentPropAssignment) {
+  if (assignment.value?.textValue !== undefined) return 'literal'
+  if (assignment.varValue?.value?.textValue !== undefined) return 'string'
+  if (assignment.varValue?.value?.textDataValue !== undefined) return 'text'
+  return undefined
 }
 
-function extractComponentPropertyAssignments(nc: NodeChange): Record<string, string> {
-  const assignments = nc.componentPropAssignments as RawComponentPropAssignment[] | undefined
-  if (!assignments?.length) return {}
-  return Object.fromEntries(
-    assignments.flatMap((assignment) =>
-      assignment.defID
-        ? [[guidToString(assignment.defID), componentPropertyAssignmentValue(assignment)]]
-        : []
-    )
-  )
+function extractComponentPropertyAssignments(nc: NodeChange) {
+  const assignments = nc.componentPropAssignments as ComponentPropAssignment[] | undefined
+  const componentPropertyAssignments: SceneNode['componentPropertyAssignments'] = {}
+  const componentPropertyTextAliases: SceneNode['componentPropertyTextAliases'] = {}
+  for (const assignment of assignments ?? []) {
+    if (!assignment.defID) continue
+    const id = guidToString(assignment.defID)
+    componentPropertyAssignments[id] = componentPropValueToString(assignmentValue(assignment))
+    // As in instanceBindings, the last assignment wins, including a literal over an alias.
+    const alias = assignedTextAlias(assignment)
+    if (alias) {
+      componentPropertyTextAliases[id] = {
+        ...(alias.guid && { variableId: guidToString(alias.guid) }),
+        ...(alias.assetRef && { assetRef: { ...alias.assetRef } }),
+        fallback: textAliasFallback(assignment)
+      }
+    } else Reflect.deleteProperty(componentPropertyTextAliases, id)
+  }
+  return { componentPropertyAssignments, componentPropertyTextAliases }
 }
 
 export function extractVariantPropSpecs(nc: NodeChange): VariantPropSpec[] {

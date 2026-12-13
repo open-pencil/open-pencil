@@ -156,8 +156,22 @@ pub enum Step {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Bound {
     pub visible: Option<(bool, u32)>,
-    /// The characters, as the span of their bytes in the message.
-    pub text: Option<(Span, u32)>,
+    pub text: Option<BoundText>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BoundText {
+    /// Fallback characters, as a span in the message, where the assignment writes them.
+    pub characters: Option<Span>,
+    pub rank: u32,
+    pub alias: Option<TextAlias>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TextAlias {
+    /// The property definition whose parameter the alias replaces on this occurrence.
+    pub definition: u64,
+    pub variable: u64,
 }
 
 /// What the expansion could not resolve.
@@ -192,6 +206,7 @@ struct Structural {
 struct Binding {
     definition: u64,
     value: Value,
+    text_alias: u64,
     /// The rank of the owner whose assignment set it; `NONE` for a default.
     rank: u32,
     /// The record whose assignment set it; `RecordId::NONE` for a default.
@@ -435,10 +450,20 @@ impl<'a> Expansion<'a> {
                 && let Some(visible) = binding.value.boolean
             {
                 bound.visible = Some((visible, binding.rank));
-            } else if reference.field == ids.field_text
-                && let Some(text) = binding.value.text
-            {
-                bound.text = Some((text, binding.rank));
+            } else if reference.field == ids.field_text {
+                let alias = (binding.text_alias != NO_GUID).then_some(TextAlias {
+                    definition: binding.definition,
+                    variable: binding.text_alias,
+                });
+                let characters = binding.value.text;
+                if characters.is_some() || alias.is_some() {
+                    bound.text = Some(BoundText {
+                        characters: characters
+                            .or_else(|| bound.text.and_then(|text| text.characters)),
+                        rank: binding.rank,
+                        alias: alias.or_else(|| bound.text.and_then(|text| text.alias)),
+                    });
+                }
             }
         }
         if index.find(slot).is_none() {
@@ -610,6 +635,7 @@ impl<'a> Expansion<'a> {
                     Some(Binding {
                         definition: definition.id,
                         value: definition.initial?,
+                        text_alias: NO_GUID,
                         rank: NONE,
                         owner: RecordId::NONE,
                     })
@@ -617,15 +643,15 @@ impl<'a> Expansion<'a> {
                 .collect();
             for group in &groups {
                 for assignment in &index.assignments[group.assignments.range()] {
-                    let Some(value) = assignment.value else {
-                        continue;
-                    };
-                    if assignment.definition == NO_GUID {
+                    if assignment.definition == NO_GUID
+                        || (assignment.value.is_none() && assignment.text_alias == NO_GUID)
+                    {
                         continue;
                     }
                     let binding = Binding {
                         definition: assignment.definition,
-                        value,
+                        value: assignment.value.unwrap_or(Value::EMPTY),
+                        text_alias: assignment.text_alias,
                         rank: group.rank,
                         owner: group.owner,
                     };

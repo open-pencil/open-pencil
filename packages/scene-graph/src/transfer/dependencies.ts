@@ -13,6 +13,7 @@ import { styleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 import { isUnsupportedVariableValue, variableValueReferences } from '../variables/value'
 import { regionFills } from '../vector-network'
+import { assignedTextVariableIds } from './resources'
 
 /** What layers need from their document to draw the same in another one. */
 export interface LayerDependencies {
@@ -39,6 +40,7 @@ export function layerVariableIds(node: SceneNode): string[] {
   const behaviour = readBehaviour(node)
   return [
     ...Object.values(node.boundVariables),
+    ...assignedTextVariableIds(node),
     ...(behaviour ? transitionVariableIds(behaviour) : []),
     ...slideVariableIds(node),
     ...keyframeVariableIds(node),

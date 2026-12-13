@@ -110,12 +110,19 @@ export function foldVariantPropertyCopies(
     }
     const main = instanceVariant(graph, node)
     const assigned = main ? copies(main) : undefined
-    if (assigned?.size)
-      node.componentPropertyAssignments = Object.fromEntries(
-        Object.entries(node.componentPropertyAssignments).map(([propertyId, value]) => [
-          assigned.get(propertyId) ?? propertyId,
-          value
-        ])
-      )
+    if (assigned?.size) {
+      // Fold the value and alias together: a later literal can name the same set property.
+      const values: SceneNode['componentPropertyAssignments'] = {}
+      const aliases: SceneNode['componentPropertyTextAliases'] = {}
+      for (const [id, value] of Object.entries(node.componentPropertyAssignments)) {
+        const property = assigned.get(id) ?? id
+        values[property] = value
+        if (Object.hasOwn(node.componentPropertyTextAliases, id))
+          aliases[property] = node.componentPropertyTextAliases[id]
+        else Reflect.deleteProperty(aliases, property)
+      }
+      node.componentPropertyAssignments = values
+      node.componentPropertyTextAliases = aliases
+    }
   }
 }

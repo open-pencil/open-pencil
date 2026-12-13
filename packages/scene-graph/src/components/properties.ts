@@ -1,6 +1,9 @@
+import { omit } from 'es-toolkit/object'
+
 import { randomHex } from '@open-pencil/std/random'
 
 import type { SceneGraph } from '../graph'
+import { assignedText } from '../instances/assignments'
 import { findInstanceAncestor, instanceMainComponent } from '../instances/main-component'
 import { assignmentOverrideField, setInstanceOverride } from '../instances/overrides'
 import { walkInstanceSources } from '../instances/source-walk'
@@ -97,11 +100,19 @@ function applyTextProperty(
   graph: SceneGraph,
   owner: SceneNode,
   targets: ComponentPropertyTarget[],
+  propertyId: string,
   value: string
 ): void {
+  const aliases = owner.componentPropertyTextAliases
+  const variableId = Object.hasOwn(aliases, propertyId) && aliases[propertyId].variableId
   for (const item of targets) {
     if (item.field !== 'TEXT' || item.node.type !== 'TEXT') continue
-    graph.updateNode(item.node.id, { text: value })
+    // The occurrence's binding was derived from this assignment, not a layer override.
+    const replacesBinding = variableId && item.node.boundVariables.text === variableId
+    graph.updateNode(item.node.id, {
+      text: value,
+      ...(replacesBinding && { boundVariables: omit(item.node.boundVariables, ['text']) })
+    })
     if (findInstanceAncestor(graph, item.node.id)) {
       setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'text', value)
     }
@@ -166,13 +177,16 @@ export function applyComponentPropertyValue(
     definition.type === 'INSTANCE_SWAP' ? resolveComponentPropertyValue(graph, value) : null
   if (definition.type === 'INSTANCE_SWAP' && !target) return null
   if (definition.type === 'TEXT') {
-    applyTextProperty(graph, instance, targets, value)
+    applyTextProperty(graph, instance, targets, definition.id, value)
   } else if (definition.type === 'BOOLEAN') {
     applyBooleanProperty(graph, instance, targets, value)
   } else if (target) {
     applyInstanceSwapProperty(graph, instance, targets, target)
   }
   graph.updateNode(instance.id, {
+    ...(Object.hasOwn(instance.componentPropertyTextAliases, definition.id) && {
+      componentPropertyTextAliases: omit(instance.componentPropertyTextAliases, [definition.id])
+    }),
     componentPropertyAssignments: {
       ...instance.componentPropertyAssignments,
       [definition.id]: definition.type === 'INSTANCE_SWAP' && target ? target.id : value
@@ -195,10 +209,18 @@ export function reapplyComponentPropertyAssignments(
   const applied: ComponentPropertyDefinition[] = []
   for (const [propertyId, value] of Object.entries(instance.componentPropertyAssignments)) {
     const definition = definitions.get(propertyId)
-    if (definition && definition.type !== 'VARIANT') {
-      applyComponentPropertyValue(graph, instanceId, definition, value)
-      applied.push(definition)
-    }
+    if (!definition || definition.type === 'VARIANT') continue
+    if (
+      definition.type === 'TEXT' &&
+      Object.hasOwn(instance.componentPropertyTextAliases, propertyId)
+    ) {
+      // A variant switch replays the assignment; it never authors the fallback as text.
+      for (const { node, field } of findComponentPropertyTargets(graph, instance, propertyId)) {
+        if (field === 'TEXT' && node.type === 'TEXT')
+          graph.updateNode(node.id, assignedText(graph, node, { instance, propertyId, value }))
+      }
+    } else applyComponentPropertyValue(graph, instanceId, definition, value)
+    applied.push(definition)
   }
   return applied
 }
@@ -253,9 +275,8 @@ function removePropertyFromNode(graph: SceneGraph, node: SceneNode, propertyId: 
   }
   if (node.type === 'INSTANCE' && propertyId in node.componentPropertyAssignments) {
     graph.updateNode(node.id, {
-      componentPropertyAssignments: Object.fromEntries(
-        Object.entries(node.componentPropertyAssignments).filter(([id]) => id !== propertyId)
-      )
+      componentPropertyAssignments: omit(node.componentPropertyAssignments, [propertyId]),
+      componentPropertyTextAliases: omit(node.componentPropertyTextAliases, [propertyId])
     })
   }
 }

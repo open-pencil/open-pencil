@@ -6,7 +6,11 @@ import {
   bindingOverrideField,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
-import { prepareNodeTransfer, type NodeTransferReferences } from '@open-pencil/scene-graph/transfer'
+import {
+  layerVariableIds,
+  prepareNodeTransfer,
+  type NodeTransferReferences
+} from '@open-pencil/scene-graph/transfer'
 
 const references = (): NodeTransferReferences => ({
   nodes: new Map([['component', 'new-component']]),
@@ -55,6 +59,26 @@ test('node preparation remaps typed runtime references but preserves source iden
   expect(result.source).not.toBe(node.source)
 })
 
+test('text assignments transfer both their property and variable, without changing the source', () => {
+  const graph = new SceneGraph()
+  const alias = {
+    variableId: 'token',
+    assetRef: { key: 'library', version: 'v1' },
+    fallback: 'literal' as const
+  }
+  const instance = graph.createNode('INSTANCE', graph.getPages()[0].id, {
+    componentPropertyAssignments: { text: '' },
+    componentPropertyTextAliases: { text: alias }
+  })
+  expect(layerVariableIds(instance)).toContain('token')
+  const copy = prepareNodeTransfer(instance, references())
+  expect(copy.componentPropertyTextAliases).toEqual({
+    'new-text': { ...alias, variableId: 'new-token' }
+  })
+  expect(copy.componentPropertyTextAliases?.['new-text'].assetRef).not.toBe(alias.assetRef)
+  expect(instance.componentPropertyTextAliases.text.variableId).toBe('token')
+})
+
 test('node preparation fails on missing runtime references before destination mutation', () => {
   const graph = new SceneGraph()
   const node = graph.createNode('INSTANCE', graph.getPages()[0].id, { componentId: 'missing' })
@@ -66,6 +90,8 @@ test('node preparation lets go of bindings to variables the transfer does not ca
   const node = graph.createNode('INSTANCE', graph.getPages()[0].id, {
     componentId: 'component',
     boundVariables: { paddingLeft: 'token', opacity: 'gone' },
+    componentPropertyAssignments: { text: 'Fallback' },
+    componentPropertyTextAliases: { text: { variableId: 'gone', fallback: 'literal' } },
     styleRuns: [
       { start: 0, length: 2, style: { boundVariables: { 'fills/0/color': 'gone' } } },
       { start: 2, length: 2, style: { boundVariables: { fontSize: 'token' } } }
@@ -76,6 +102,8 @@ test('node preparation lets go of bindings to variables the transfer does not ca
   expect(() => prepareNodeTransfer(node, references())).toThrow('Missing variable transfer mapping')
   const result = prepareNodeTransfer(node, references(), { releaseUncarriedVariables: true })
   expect(result.boundVariables).toEqual({ paddingLeft: 'new-token' })
+  expect(result.componentPropertyTextAliases).toEqual({})
+  expect(result.componentPropertyAssignments).toEqual({ 'new-text': 'Fallback' })
   expect(result.styleRuns?.map((run) => run.style.boundVariables)).toEqual([
     {},
     { fontSize: 'new-token' }

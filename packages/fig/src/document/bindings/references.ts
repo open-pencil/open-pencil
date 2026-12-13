@@ -1,4 +1,9 @@
-import { symbolOverridesOf, type SymbolOverride } from '#fig/instance-overrides/types'
+import { assignedTextAlias } from '#fig/instance-overrides/bindings/properties'
+import {
+  symbolOverridesOf,
+  type ComponentPropAssignment,
+  type SymbolOverride
+} from '#fig/instance-overrides/types'
 import { motionVariableAliases } from '#fig/node-change/slides/motion'
 import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
 import { effectVariableAliases } from '#fig/node-change/variable/effects'
@@ -24,6 +29,9 @@ function visitChildren(
   path: readonly GUID[],
   visit: (node: NodeChange, path: readonly GUID[]) => void
 ): void {
+  // Text ranges and vector regions have their own bindings on the same path.
+  for (const override of node.textData?.styleOverrideTable ?? []) visit(override, path)
+  for (const override of vectorStyleTable(node)) visit(override, path)
   for (const override of symbolOverridesOf(node)) {
     visit(override, [...path, ...(override.guidPath?.guids ?? [])])
   }
@@ -52,6 +60,11 @@ function createRecordNormalizer(resolve: ReturnType<typeof createResourceResolve
     }
     const visit = (node: NodeChange, path: readonly GUID[]): void => {
       normalizeComponentPropertyRecords(node)
+      for (const assignment of (node.componentPropAssignments as
+        | ComponentPropAssignment[]
+        | undefined) ?? []) {
+        normalize(assignedTextAlias(assignment), 'componentPropAssignments', path)
+      }
       for (const entry of variableConsumptionEntries(node)) {
         visitVariableReferences(entry.variableData, (reference) =>
           normalize(reference, entry.variableField ?? 'unknown', path)
@@ -79,10 +92,6 @@ function createRecordNormalizer(resolve: ReturnType<typeof createResourceResolve
       for (const field of STYLE_REFERENCE_FIELDS) {
         normalize(node[field], field, path)
       }
-      // A text's ranges and a vector's regions bind variables and use styles in their own style
-      // overrides.
-      for (const override of node.textData?.styleOverrideTable ?? []) visit(override, path)
-      for (const override of vectorStyleTable(node)) visit(override, path)
       visitChildren(node, path, visit)
     }
     visit(record, [])

@@ -1,3 +1,5 @@
+import { mapKeys } from 'es-toolkit/object'
+
 import { readBehaviour, withBehaviour } from '../behaviours/model'
 import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
@@ -8,7 +10,7 @@ import { mapSlideVariables, slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
 import type { ComponentPropertyType, SceneNode } from '../types'
 import { requireTransferReference as required } from './references'
-import { remappedResourceReferences } from './resources'
+import { assignedTextVariableIds, remappedResourceReferences } from './resources'
 import type { VariableTransferReferences } from './variables'
 
 export function semanticTransferReferences(node: SceneNode): string[] {
@@ -17,6 +19,7 @@ export function semanticTransferReferences(node: SceneNode): string[] {
   return [
     ...(node.componentId ? [node.componentId] : []),
     ...Object.values(node.boundVariables),
+    ...assignedTextVariableIds(node),
     ...(behaviour ? transitionVariableIds(behaviour) : []),
     ...slideVariableIds(node),
     ...keyframeVariableIds(node),
@@ -118,6 +121,10 @@ export function prepareNodeTransfer(
     return propertyId ? [{ ...reference, propertyId }] : []
   })
   result.componentPropertyAssignments = values(source.componentPropertyAssignments)
+  if (result.componentPropertyTextAliases)
+    result.componentPropertyTextAliases = mapKeys(result.componentPropertyTextAliases, (_, id) =>
+      property(id)
+    )
   // A behaviour's transition follows the variables the copy brings; one it left behind is let go,
   // and the transition keeps its own value.
   const behaviour = readBehaviour(source)

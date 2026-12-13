@@ -8,13 +8,16 @@ use std::sync::Arc;
 
 use super::{maps, records};
 use crate::index::{Index, RecordId};
-use crate::model::{AssetRef, GUID, NodeChange, NodeValue, VariableData};
+use crate::model::{
+    AssetRef, ComponentPropAssignment, GUID, NodeChange, NodeValue, VariableData, VariableDataType,
+    VariableID, VariableResolvedDataType,
+};
 
 /// How deeply a variable expression may nest (`MAX_EXPRESSION_DEPTH`).
 const MAX_EXPRESSION_DEPTH: u32 = 64;
 
-/// A key's records by version (empty for none): one record, or `None` where two share a version.
-type Versions<'a> = Vec<(&'a [u8], Option<RecordId>)>;
+/// A key's versions (empty for none), with the first record and whether it is shared.
+type Versions<'a> = Vec<(&'a [u8], RecordId, bool)>;
 
 /// The records a file publishes under a library key.
 pub struct Assets<'a> {
@@ -40,10 +43,9 @@ impl<'a> Assets<'a> {
             let version = record.version.map(|version| &message[version.range()]);
             let versions = assets.versions.entry(key).or_default();
             let exact = version.unwrap_or_default();
-            match versions.iter_mut().find(|(known, _)| *known == exact) {
-                Some((_, found)) if *found != Some(at) => *found = None,
-                Some(_) => {}
-                None => versions.push((exact, Some(at))),
+            match versions.iter_mut().find(|(known, _, _)| *known == exact) {
+                Some((_, _, shared)) => *shared = true,
+                None => versions.push((exact, at, false)),
             }
             assets.by_key.insert(key, at);
             if let Some(version) = version {
@@ -55,23 +57,15 @@ impl<'a> Assets<'a> {
 
     /// The record an asset reference names, for a binding (`createResourceResolver`): its exact
     /// version, else the one without a version, else the only one.
-    fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
+    fn resolve(&self, asset: &AssetRef, first: bool) -> Option<RecordId> {
         let versions = self.versions.get(asset.key.as_deref()?.as_bytes())?;
         let version = asset.version.as_deref().unwrap_or_default().as_bytes();
-        let find = |wanted: &[u8]| {
-            versions
-                .iter()
-                .find(|(known, _)| *known == wanted)
-                .and_then(|(_, record)| *record)
+        let found = if version.is_empty() && versions.len() == 1 {
+            versions.first()
+        } else {
+            versions.iter().find(|(known, _, _)| *known == version)
         };
-        if !version.is_empty() {
-            return find(version);
-        }
-        let only = match versions.as_slice() {
-            [(_, record)] => *record,
-            _ => None,
-        };
-        find(b"").or(only)
+        found.and_then(|&(_, record, shared)| (first || !shared).then_some(record))
     }
 
     /// The record a style reference names by key (`referencedStyle`): its exact version, else the
@@ -89,6 +83,31 @@ impl<'a> Assets<'a> {
     }
 }
 
+/// Only empty or absent literals can defer to an assigned text alias. Nonempty text is an
+/// authored edit (`assignedTextAlias` in `instance-overrides/bindings/properties.ts`).
+pub(crate) fn assigned_text_alias(
+    assignment: &mut ComponentPropAssignment,
+) -> Option<&mut VariableID> {
+    if let Some(value) = assignment.value.as_deref()
+        && (value.bool_value.is_some()
+            || value.guid_value.is_some()
+            || value
+                .text_value
+                .as_deref()
+                .and_then(|text| text.characters.as_ref())
+                .is_some_and(|text| !text.is_empty()))
+    {
+        return None;
+    }
+    let data = assignment.var_value.as_deref_mut()?;
+    if data.data_type != Some(VariableDataType::Alias)
+        || data.resolved_data_type != Some(VariableResolvedDataType::TextData)
+    {
+        return None;
+    }
+    data.value.as_deref_mut()?.alias.as_deref_mut()
+}
+
 /// What resolving references reads: the file's published records and its index.
 pub struct Resolver<'r, 'a> {
     pub assets: &'r Assets<'a>,
@@ -101,8 +120,27 @@ impl Resolver<'_, '_> {
         if guid.is_some() {
             return;
         }
-        if let Some(record) = asset.and_then(|asset| self.assets.resolve(asset)) {
+        if let Some(record) = asset.and_then(|asset| self.assets.resolve(asset, false)) {
             *guid = Some(GUID::unpacked(self.index.records[record].guid));
+        }
+    }
+
+    /// The GUID a property alias names. An explicit GUID wins; of publications with the
+    /// same key and version the TypeScript assignment normalizer takes the first.
+    pub(crate) fn text_alias_guid(&self, alias: &VariableID) -> Option<GUID> {
+        alias.guid.clone().or_else(|| {
+            let record = self.assets.resolve(alias.asset_ref.as_deref()?, true)?;
+            Some(GUID::unpacked(self.index.records[record].guid))
+        })
+    }
+
+    pub(super) fn assignments(&self, assignments: &mut [ComponentPropAssignment]) {
+        for assignment in assignments {
+            if let Some(alias) = assigned_text_alias(assignment)
+                && alias.guid.is_none()
+            {
+                alias.guid = self.text_alias_guid(alias);
+            }
         }
     }
 
@@ -141,6 +179,9 @@ impl Resolver<'_, '_> {
     /// its vector's regions, and its overrides, the GUID of the record it names, where the file
     /// has it (`createRecordNormalizer`).
     pub fn resolve(&self, node: &mut NodeChange) {
+        if let Some(assignments) = node.component_prop_assignments_mut() {
+            self.assignments(assignments);
+        }
         for maps::Binding { parameters, entry } in maps::bindings(node) {
             let map = if parameters {
                 node.parameter_consumption_map_mut()

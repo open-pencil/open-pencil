@@ -1,6 +1,9 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
+import { omit } from 'es-toolkit/object'
+
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReferenceField, SceneNode } from '../types'
+import { variableText } from '../variables/text'
 import { assignmentOverrideField } from './overrides'
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
@@ -34,6 +37,7 @@ function definesProperty(graph: SceneGraph, instance: SceneNode, propertyId: str
 interface Assignment {
   /** The instance whose assignment it is. */
   instance: SceneNode
+  propertyId: string
   value: string
 }
 
@@ -52,7 +56,11 @@ function findEnclosingAssignment(
   while (current) {
     if (current.type === 'INSTANCE') {
       if (Object.hasOwn(current.componentPropertyAssignments, propertyId))
-        return { instance: current, value: current.componentPropertyAssignments[propertyId] }
+        return {
+          instance: current,
+          propertyId,
+          value: current.componentPropertyAssignments[propertyId]
+        }
       if (definesProperty(graph, current, propertyId)) return undefined
     }
     current = current.parentId ? graph.nodes.get(current.parentId) : undefined
@@ -60,12 +68,32 @@ function findEnclosingAssignment(
   return undefined
 }
 
-function enclosingAssignment(
+/** Resolve an assignment in the text layer's modes, not the component's or instance's. */
+export function assignedText(
   graph: SceneGraph,
-  node: SceneNode,
-  propertyId: string
-): string | undefined {
-  return findEnclosingAssignment(graph, node, propertyId)?.value
+  layer: SceneNode,
+  { instance, propertyId, value }: Assignment,
+  source = layer.componentId ? graph.getNode(layer.componentId) : undefined,
+  bindings = layer.boundVariables
+): Partial<SceneNode> {
+  if (!Object.hasOwn(instance.componentPropertyTextAliases, propertyId)) {
+    // A literal on a nested copy supersedes an alias inherited from its template. A
+    // separate binding on the layer is not the property's to remove.
+    const inherited = bindings.text && source && findEnclosingAssignment(graph, source, propertyId)
+    if (
+      inherited &&
+      inherited.instance.componentPropertyTextAliases[propertyId]?.variableId === bindings.text
+    )
+      return { text: value, boundVariables: omit(bindings, ['text']) }
+    return { text: value }
+  }
+  const alias = instance.componentPropertyTextAliases[propertyId]
+  const fallback = alias.fallback ? value : (source?.text ?? layer.text)
+  if (!alias.variableId) return { text: fallback }
+  return {
+    boundVariables: { ...bindings, text: alias.variableId },
+    text: variableText(graph.resolveVariableForNode(layer.id, alias.variableId)) ?? fallback
+  }
 }
 
 /** The instances around `node`, nearest first. */
@@ -91,26 +119,17 @@ function outermostEdit(instances: SceneNode[], node: SceneNode, field: string): 
  * made in the outer instance wins, and at the same level the assignment does. An assignment is
  * made where an override of it is recorded, or else by the instance that holds it.
  */
-function textEditOutranks(
-  graph: SceneGraph,
-  layer: SceneNode,
-  propertyId: string,
-  assignment: Assignment
-): boolean {
+function textEditOutranks(graph: SceneGraph, layer: SceneNode, assignment: Assignment): boolean {
   const instances = enclosingInstances(graph, layer)
   const textLevel = outermostEdit(instances, layer, 'text')
   if (textLevel < 0) return false
   const overridden = outermostEdit(
     instances,
     assignment.instance,
-    assignmentOverrideField(propertyId)
+    assignmentOverrideField(assignment.propertyId)
   )
   const assignmentLevel = overridden < 0 ? instances.indexOf(assignment.instance) : overridden
   return textLevel > assignmentLevel
-}
-
-function hasEnclosingAssignment(graph: SceneGraph, node: SceneNode, propertyId: string): boolean {
-  return enclosingAssignment(graph, node, propertyId) !== undefined
 }
 
 /**
@@ -122,10 +141,11 @@ export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): 
   for (const reference of clone.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
     if (!field) continue
-    const value = enclosingAssignment(graph, clone, reference.propertyId)
-    if (value === undefined) continue
+    const assignment = findEnclosingAssignment(graph, clone, reference.propertyId)
+    if (!assignment) continue
+    const { value } = assignment
     if (field === 'visible') graph.updateNode(clone.id, { visible: value === 'true' })
-    else if (field === 'text') graph.updateNode(clone.id, { text: value })
+    else if (field === 'text') graph.updateNode(clone.id, assignedText(graph, clone, assignment))
     else if (field === 'componentId' && clone.type === 'INSTANCE' && graph.nodes.has(value)) {
       graph.swapInstanceComponent(clone.id, value)
     }
@@ -146,7 +166,7 @@ export function propertyDrivenFields(
   const driven = new Set<string>()
   for (const reference of compChild.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
-    if (field && hasEnclosingAssignment(graph, instChild, reference.propertyId)) driven.add(field)
+    if (field && findEnclosingAssignment(graph, instChild, reference.propertyId)) driven.add(field)
   }
   return driven
 }
@@ -156,19 +176,19 @@ export function propertyDrivenFields(
  * drives. A layer linked to a property after the instance was made would otherwise keep what it
  * showed before, since synchronising leaves driven fields alone.
  */
-export function assignedFieldValues(
+export function applyAssignedFields(
   graph: SceneGraph,
   instChild: SceneNode,
-  compChild: SceneNode
-): Partial<SceneNode> {
-  const values: Partial<SceneNode> = {}
+  compChild: SceneNode,
+  values: Partial<SceneNode>
+): void {
   for (const reference of compChild.componentPropertyReferences) {
     const assignment = findEnclosingAssignment(graph, instChild, reference.propertyId)
     if (!assignment) continue
     if (reference.field === 'TEXT' && instChild.type === 'TEXT') {
-      if (!textEditOutranks(graph, instChild, reference.propertyId, assignment))
-        values.text = assignment.value
+      if (textEditOutranks(graph, instChild, assignment)) continue
+      const text = assignedText(graph, instChild, assignment, compChild, values.boundVariables)
+      Object.assign(values, text)
     } else if (reference.field === 'VISIBLE') values.visible = assignment.value === 'true'
   }
-  return values
 }

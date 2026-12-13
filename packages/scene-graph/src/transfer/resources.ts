@@ -4,6 +4,12 @@ import { STYLE_LINK_FIELDS } from '../shared-styles'
 import { remapStyleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 
+export function assignedTextVariableIds(node: SceneNode): string[] {
+  return Object.values(node.componentPropertyTextAliases).flatMap(({ variableId }) =>
+    variableId ? [variableId] : []
+  )
+}
+
 /**
  * How a layer's references to variables, collections, modes, and styles are renamed. A variable
  * renamed to `undefined` is let go: its bindings drop and the layer keeps its own values.
@@ -33,6 +39,13 @@ export function remappedResourceReferences(
       Object.entries(node.boundVariables).flatMap(([field, id]) => {
         const renamed = variable(id)
         return renamed === undefined ? [] : [[field, renamed]]
+      })
+    ),
+    componentPropertyTextAliases: Object.fromEntries(
+      Object.entries(node.componentPropertyTextAliases).flatMap(([field, alias]) => {
+        if (!alias.variableId) return [[field, structuredClone(alias)]]
+        const variableId = variable(alias.variableId)
+        return variableId === undefined ? [] : [[field, { ...structuredClone(alias), variableId }]]
       })
     ),
     variableModes: Object.fromEntries(
