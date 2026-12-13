@@ -17,6 +17,7 @@ type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
   guid?: GUID
   /** Read only when asked for: what an instance shows, for finding where components are used. */
   symbolData?: unknown
+  /** Read with `symbolData`: the slot content an instance shows, for finding the pages it shows on. */
   componentPropAssignments?: NodeChange['componentPropAssignments']
 }
 export type EncodedPart =
@@ -59,7 +60,8 @@ function scanRecord(
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
     } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
-    else if (field.name === 'componentPropAssignments' && readSymbolData)
+    // The one list read: `name` leaves lists out.
+    else if (field.isArray && field.name === 'componentPropAssignments' && readSymbolData)
       head.componentPropAssignments = schema.read(field, bb)
     else schema.skip(field, bb)
   }

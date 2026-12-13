@@ -5,20 +5,30 @@ import { symbolDataOf, symbolOverridesOf } from '../instance-overrides/types'
 import { guidKey } from './entry'
 import { scannedRecords } from './scan'
 
+/** A record's id and record, then its parents', nearest first; a missing parent or a cycle ends it. */
+function* selfAndAncestors(
+  byId: ReadonlyMap<string, NodeChange>,
+  id: string
+): Generator<[string, NodeChange]> {
+  const seen = new Set<string>()
+  for (let current = byId.get(id); current;) {
+    const currentId = guidKey(current.guid)
+    if (!currentId || seen.has(currentId)) return
+    seen.add(currentId)
+    yield [currentId, current]
+    const parent = guidKey(current.parentIndex?.guid)
+    current = parent ? byId.get(parent) : undefined
+  }
+}
+
 /** The id of the nearest record of `type` from `id` up through its parents, itself included. */
 function nearestOfType(
   byId: ReadonlyMap<string, NodeChange>,
   id: string,
   type: string
 ): string | undefined {
-  const seen = new Set<string>()
-  for (let current = byId.get(id); current;) {
-    const currentId = guidKey(current.guid)
-    if (!currentId || seen.has(currentId)) return undefined
-    seen.add(currentId)
-    if (current.type === type) return currentId
-    const parent = guidKey(current.parentIndex?.guid)
-    current = parent ? byId.get(parent) : undefined
+  for (const [currentId, record] of selfAndAncestors(byId, id)) {
+    if (record.type === type) return currentId
   }
   return undefined
 }
@@ -100,12 +110,8 @@ function usePages(
     // A slot frame lives on the internal canvas, but its instances are displayed by the
     // records that assign that frame. Follow those uses as well as the saved parent chain.
     if (slotUsers.size === 0) continue
-    const seen = new Set<string>()
-    for (let id: string | undefined = instance; id !== undefined;) {
-      if (seen.has(id)) break
-      seen.add(id)
+    for (const [id] of selfAndAncestors(byId, instance)) {
       for (const user of slotUsers.get(id) ?? []) pendingInstances.push(user)
-      id = guidKey(byId.get(id)?.parentIndex?.guid)
     }
   }
   return [...pages]
