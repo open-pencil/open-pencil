@@ -221,7 +221,13 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
   }
   const descendants = new Map(
     [...state.descendants]
-      .map(([nodeId, fields]) => [nodeId, keep(nodeId, fields)] as const)
+      .map(([nodeId, fields]) => {
+        const retained = keep(nodeId, fields)
+        // A nested copy's source identifies its layer, not an edit to that layer.
+        if (fields.has('sourceComponentId'))
+          retained.set('sourceComponentId', fields.get('sourceComponentId'))
+        return [nodeId, retained] as const
+      })
       .filter(([, fields]) => fields.size > 0)
   )
   return { self: new Map(), descendants }
@@ -232,17 +238,24 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
  * components, keeping the values their component properties set.
  */
 function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
-  // Sync flows from the outermost instance, but stops at a slot with its own content.
+  // Sync stops at a slot with its own content and at a swapped instance's children.
   let outermost = root
   graph.closest(root.id, (node) => {
-    if (node.type === 'INSTANCE') outermost = node
-    return ownsSlotContent(graph, node)
+    if (node.type !== 'INSTANCE') return ownsSlotContent(graph, node)
+    if (node.instanceOverrides.descendants.get(outermost.id)?.has('componentId')) return true
+    outermost = node
+    return false
   })
   const roots = [outermost.id]
+  const retainedSwaps = new Set<string>()
   const visit = (node: SceneNode, covered: boolean) => {
     if (node.type === 'INSTANCE') {
-      if (!covered) roots.push(node.id)
-      graph.updateNode(node.id, { instanceOverrides: withoutEdits(graph, node.instanceOverrides) })
+      if (!covered || retainedSwaps.has(node.id)) roots.push(node.id)
+      const instanceOverrides = withoutEdits(graph, node.instanceOverrides)
+      for (const [id, fields] of instanceOverrides.descendants) {
+        if (fields.has('componentId')) retainedSwaps.add(id)
+      }
+      graph.updateNode(node.id, { instanceOverrides })
     }
     const syncsChildren = (covered || node.type === 'INSTANCE') && !ownsSlotContent(graph, node)
     for (const child of graph.getChildren(node.id)) visit(child, syncsChildren)

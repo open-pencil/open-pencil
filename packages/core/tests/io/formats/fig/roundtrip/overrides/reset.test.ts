@@ -67,6 +67,78 @@ for (const mode of ['regular', 'full']) {
   })
 }
 
+test.each(['card', 'icon'])(
+  'resetting the %s in a claimed slot restores the template’s own opacity',
+  (root) => {
+    const graph = new SceneGraph()
+    const api = new FigmaAPI(graph)
+    const icon = api.createComponent()
+    icon.appendChild(api.createRectangle())
+    const card = api.createComponent()
+    const slot = card.createSlot()
+    const template = icon.createInstance()
+    slot.appendChild(template)
+    template.children[0].opacity = 0.6
+
+    const copy = card.createInstance()
+    const content = copy.children[0]
+    const placed = content.children[0]
+    const extra = api.createRectangle()
+    content.appendChild(extra)
+    expect(graph.getNode(placed.id)?.componentId).toBe(template.id)
+    const shape = placed.children[0]
+    shape.opacity = 0.25
+    if (root === 'card') copy.removeOverrides()
+    else placed.removeOverrides()
+
+    expect(content.children.map((node) => node.id)).toEqual([placed.id, extra.id])
+    expect(placed.children[0].id).toBe(shape.id)
+    expect(shape.opacity).toBe(0.6)
+    expect(template.children[0].opacity).toBe(0.6)
+    expect(icon.children[0].opacity).toBe(1)
+  }
+)
+
+test.each(['Icon', 'Replacement', 'Direct'])(
+  'reset follows a property-driven swap to %s inside assigned slot content',
+  (name) => {
+    const graph = new SceneGraph()
+    const api = new FigmaAPI(graph)
+    const original = api.createComponent()
+    original.name = 'Icon'
+    original.appendChild(api.createRectangle())
+    const replacement = api.createComponent()
+    replacement.name = name
+    replacement.appendChild(api.createRectangle())
+    replacement.createSlot()
+
+    const button = api.createComponent()
+    const icon = button.addComponentProperty('Icon', 'INSTANCE_SWAP', original.id)
+    const glyph = original.createInstance()
+    button.appendChild(glyph)
+    glyph.componentPropertyReferences = { mainComponent: icon }
+    const card = api.createComponent()
+    card.createSlot()
+    const copy = card.createInstance()
+    const action = button.createInstance()
+    copy.children[0].appendChild(action)
+    action.setProperties({ [icon]: replacement.id })
+    const swapped = action.children[0]
+    const supplied = api.createRectangle()
+    swapped.children[1].appendChild(supplied)
+    swapped.children[0].opacity = 0.25
+
+    if (name === 'Direct') swapped.removeOverrides()
+    else copy.removeOverrides()
+
+    const [reset] = action.children
+    expect(reset.id).toBe(swapped.id)
+    expect(reset.mainComponent?.id).toBe(replacement.id)
+    expect(reset.children[1].children.map((node) => node.id)).toEqual([supplied.id])
+    expect(reset.children[0].opacity).toBe(1)
+  }
+)
+
 test('removing card overrides updates instances inside its assigned slot without replacing the row', async () => {
   const { bytes, cardId, iconId } = await savedCard()
   const { card, first, second, values } = await openCard(bytes, cardId, iconId)

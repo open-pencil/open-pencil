@@ -9,8 +9,10 @@ import {
   computeConstrainedResizeChanges,
   sharedResizeSnapshot
 } from '../resize'
+import { slotScope } from '../slots/content'
 import {
   detachOwnedSlotContent,
+  ownsSlotContent,
   restoreOwnedSlotContent,
   type ParkedSlotContent
 } from '../slots/frames'
@@ -349,7 +351,9 @@ function ownSyncedProps(
 const syncingComponentsByGraph = new WeakMap<SceneGraph, Set<string>>()
 
 export function syncInstances(graph: SceneGraph, componentId: string): void {
-  syncInstancesOf(graph, componentId, getInstances(graph, componentId))
+  const component = graph.nodes.get(componentId)
+  if (component?.type === 'COMPONENT')
+    syncInstancesOf(graph, component, getInstances(graph, componentId))
 }
 
 /**
@@ -366,7 +370,15 @@ export function syncInstancesTogether(graph: SceneGraph, componentIds: Iterable<
 export function syncInstance(graph: SceneGraph, instanceId: string): void {
   const instance = graph.nodes.get(instanceId)
   if (instance?.type !== 'INSTANCE' || !instance.componentId) return
-  syncInstancesOf(graph, instance.componentId, [instance])
+  const source = graph.nodes.get(instance.componentId)
+  if (source?.type === 'INSTANCE' && instance.parentId) {
+    // Claiming a slot keeps the template instance's link and its local values.
+    const scope = slotScope(graph, instance.parentId)
+    if (scope.kind !== 'slot' || !ownsSlotContent(graph, scope.frame)) return
+    if (!instanceMainComponent(graph, instance) || graph.isDescendant(source.id, instance.id))
+      return
+  } else if (source?.type !== 'COMPONENT') return
+  syncInstancesOf(graph, source, [instance])
 }
 
 /**
@@ -397,11 +409,10 @@ export function repairDoubledCopies(graph: SceneGraph, rootId: string): number {
 
 function syncInstancesOf(
   graph: SceneGraph,
-  componentId: string,
+  component: SceneNode,
   instances: Iterable<SceneNode>
 ): void {
-  const component = graph.nodes.get(componentId)
-  if (component?.type !== 'COMPONENT') return
+  const componentId = component.id
   let syncing = syncingComponentsByGraph.get(graph)
   if (!syncing) {
     syncing = new Set()
