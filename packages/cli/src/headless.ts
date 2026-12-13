@@ -79,7 +79,8 @@ function documentImportReader(filePath: string) {
 
 export async function loadDocument(filePath: string): Promise<SceneGraph> {
   installSystemFonts()
-  const bytes = new Uint8Array(await readFile(filePath))
+  const file = await readFile(filePath)
+  const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength)
   // A format laid out as it is read places its layers by their text's size, which is measured
   // as an export draws it rather than estimated.
   if (io.findReader(filePath)?.laysOutOnRead) await measureTextHeadlessly()

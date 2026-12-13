@@ -415,6 +415,7 @@
         "file-type": "^22.3.0",
         "fontoxpath": "^3.34.0",
         "harfbuzzjs": "1.6.4",
+        "idb": "^8.0.4",
         "js-base64": "^3.9.8",
         "jsep": "^1.4.0",
         "jsondiffpatch": "^0.7.6",

@@ -74,7 +74,8 @@ export const automationMessageDefaults = {
     'This browser does not expose WebMCP. Use a supported Chrome version and enable WebMCP testing, then relaunch the browser.',
   noMatchingTools: 'No tools match your search.',
   connections: 'MCP connections',
-  connectionsDescription: 'Give ACP agents access to trusted remote tools and services.',
+  connectionsDescription:
+    'Give the AI chat and its agents access to trusted remote tools and services.',
   addConnection: 'Add connection',
   addServerConnection: 'Add MCP connection',
   editConnection: 'Edit MCP connection',
@@ -84,7 +85,7 @@ export const automationMessageDefaults = {
   serverURLHint:
     'The server must support Streamable HTTP. Use HTTPS. HTTP is allowed only for localhost or a loopback address. Do not include credentials in the URL.',
   serverURL: 'MCP server URL',
-  enableConnection: 'Enable for ACP agents',
+  enableConnection: 'Enable in the AI chat',
   bearerAuthentication: 'Use bearer authentication',
   bearerToken: 'Bearer token',
   bearerTokenPlaceholder: 'Enter bearer token',

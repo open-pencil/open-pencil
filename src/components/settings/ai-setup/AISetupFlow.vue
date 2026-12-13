@@ -238,10 +238,7 @@ async function finish(): Promise<void> {
           @use-recommended="roles.useRecommended"
         />
         <AISetupSkills v-if="agentsAvailable" ref="skills" />
-        <SettingsSaveFeedback
-          :result="saveResult"
-          :error="saveResult === 'saved' ? null : saveResult"
-        />
+        <SettingsSaveFeedback :result="saveResult" />
       </template>
     </div>
   </AppDialogBody>

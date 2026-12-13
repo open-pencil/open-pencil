@@ -3,6 +3,7 @@ import type { BlendMode, Effect, SceneGraph, SceneNode } from '@open-pencil/scen
 import { blurSigma, drawnBlurRadius, blurReach } from '@open-pencil/scene-graph/blur'
 import {
   computeAccurateBounds,
+  rectToVisualBounds,
   shadowSpreadOf,
   unionVisualBounds,
   visualBoundsToRect,
@@ -74,8 +75,7 @@ function networkBounds(node: SceneNode): VisualBounds | null {
   if (!node.vectorNetwork) {
     return null
   }
-  const box = computeAccurateBounds(node.vectorNetwork)
-  return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + box.height }
+  return rectToVisualBounds(computeAccurateBounds(node.vectorNetwork))
 }
 
 function paintedBox(node: SceneNode): Rect {
