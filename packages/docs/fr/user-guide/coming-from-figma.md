@@ -31,7 +31,7 @@ Les images des calques collés sont récupérées depuis Figma : vous devez don
 
 ## Ce qui fonctionne différemment
 
-- **Bibliothèques.** Les bibliothèques d’équipe de Figma ne se connectent pas à OpenPencil. Pour partager des composants entre fichiers ici, [publiez une bibliothèque OpenPencil](./component-libraries).
+- **Bibliothèques.** Les bibliothèques d’équipe de Figma ne se connectent pas à OpenPencil. Pour partager des composants entre fichiers ici, [publiez une bibliothèque OpenPencil](/user-guide/component-libraries).
 - **Styles.** Vous pouvez appliquer et détacher des styles, mais pas encore en créer ni en modifier. Utilisez des [variables](./variables) pour les nouvelles couleurs et tailles.
 - **Les modes de variables** se définissent sur un cadre ou une page dans **Apparence**, où chaque collection a toujours une ligne.
 - **Polices.** L’app de bureau utilise les polices de votre ordinateur. Dans le navigateur, Chrome et Edge peuvent aussi les utiliser une fois que vous l’avez autorisé. Voir [Choisir une police](./text-editing#choisir-une-police).

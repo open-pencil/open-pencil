@@ -12,6 +12,8 @@ import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
 
+import { settle } from '#tests/helpers/async'
+
 /** Autosave's wait after the last edit. */
 const EDIT_SAVE_DELAY_MS = 3_000
 const CLOUD = { providerId: 'cloud', containerId: 'workspace', documentId: 'document' }
@@ -66,7 +68,7 @@ async function openFileDocument(file = fileDouble()) {
   stores.push(store)
   store.setDocumentSource('Checkout.fig', 'fig', fileHandle(file))
   // Lets the file's time be read.
-  for (let step = 0; step < 20; step++) await Promise.resolve()
+  await settle()
   return store
 }
 

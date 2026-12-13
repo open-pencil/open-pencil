@@ -748,12 +748,53 @@ export interface LibraryAssetSource {
   identity: LibraryAssetIdentity
   sourceNodeId: string | null
   readOnly: boolean
+  /**
+   * On an asset's root, the asset's content hash in the revision it was copied from, so the
+   * document compares it with a newer revision without reading that one back.
+   */
+  contentHash?: string
+}
+
+/**
+ * Where a document finds a library it uses, saved with the document so it finds it on any
+ * machine: a file by its path from the document's folder, a document in a storage bucket, a
+ * Cloud workspace, or the community gallery.
+ */
+export type LibraryLocation =
+  | {
+      kind: 'file'
+      /**
+       * From the folder of the document that uses it, with `/` between folders whatever the
+       * system; absolute where no relative path exists, as between Windows drives.
+       */
+      path: string
+    }
+  | { kind: 'bucket'; endpoint: string; bucket: string; documentId: string }
+  | { kind: 'cloud'; origin: string; workspaceId: string }
+  | { kind: 'community' }
+
+/** What a document keeps of an asset of the library version it uses, to compare a newer one. */
+export interface LibraryAssetRecord {
+  key: string
+  type: 'COMPONENT' | 'COMPONENT_SET' | 'STYLE' | 'VARIABLE_COLLECTION'
+  name: string
+  description: string
+  contentHash: string
 }
 
 export interface EnabledLibraryBinding {
   libraryId: string
   revisionId: string
   enabled: boolean
+  /** The library's name as of that version, to name it while it can't be read. */
+  name?: string
+  /** Where the library is; none for a library enabled before documents kept it. */
+  location?: LibraryLocation
+  /**
+   * The assets of the version in use, so the document compares it with a newer one without
+   * reading that version back; none for a library enabled before documents kept them.
+   */
+  assets?: LibraryAssetRecord[]
 }
 
 /** The library a document publishes as. */

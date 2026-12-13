@@ -145,13 +145,23 @@ test('assets panel groups component sets and inserts the default variant', async
     'Reusable button component'
   )
   await expect(browser.getByTestId('library-browser-docs')).toContainText('Button docs')
-  await expect(browser.getByTestId('library-browser-playground').getByRole('img')).toBeVisible()
+  await expect(browser.getByRole('img', { name: 'Button' })).toBeVisible()
+  // The playground draws the component live, on its page's color.
+  await expect(browser.getByTestId('library-browser-playground')).toHaveScreenshot(
+    'library-browser-playground.png',
+    { animations: 'disabled' }
+  )
 
   // Two variants share Type=Secondary, so the variants stage lists every variant rather than lay
   // the set out by its property; a variant switches the playground to it.
   await browser.getByTestId('library-browser-stage').getByText('Variants').click()
   const variantCells = browser.getByTestId('library-browser-variant')
   await expect(variantCells).toHaveCount(3)
+  // Every variant is drawn under its cell on one canvas.
+  await expect(browser.getByTestId('library-browser-variants')).toHaveScreenshot(
+    'library-browser-variants.png',
+    { animations: 'disabled' }
+  )
   await variantCells.nth(1).click()
   await expect(browser.getByRole('combobox', { name: 'Type' })).toContainText('Secondary')
   await browser.getByRole('combobox', { name: 'Type' }).click()

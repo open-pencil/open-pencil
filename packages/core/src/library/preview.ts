@@ -3,8 +3,10 @@ import { compact, uniq } from 'es-toolkit/array'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
+import { getNodeExplicitVariableModeId } from '@open-pencil/scene-graph/variables'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { getPageBackgrounds, pageSourceWithBackgrounds } from '#core/figma-api/page-backgrounds'
 import { extractPageContext, findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
@@ -139,8 +141,43 @@ export function createLibraryUpdatePreview(
 export interface ComponentPreview {
   /** The source's page context of the component, under the source's own IDs. */
   graph: SceneGraph
+  /**
+   * The page the instance is alone on, so a canvas shows it and nothing else, drawn on the color
+   * and in the variable modes of the page it comes from.
+   */
   pageId: string
   instanceId: string
+}
+
+/** What the page a preview's instance is alone on is called. */
+const STAGE_PAGE_NAME = 'Preview'
+
+/**
+ * Adds the page a preview's instance is shown alone on: the backgrounds of the page it comes
+ * from, kept as stored, and the mode each collection resolves to where it is placed, so it draws
+ * as it does there. A removed mode a layer still names is passed over, as resolution passes it.
+ */
+function addStagePage(source: SceneGraph, graph: SceneGraph, placeId: string): SceneNode {
+  const stage = graph.addPage(STAGE_PAGE_NAME)
+  const place = source.getNode(placeId)
+  const pageId = place?.type === 'CANVAS' ? place.id : findPageId(source, placeId)
+  const page = pageId ? source.getNode(pageId) : undefined
+  // A layer may name a collection the graph has not loaded, which resolution still honours.
+  const named = new Set(source.variableCollections.keys())
+  for (let node = place; node; node = source.getNode(node.parentId ?? '')) {
+    for (const collectionId of Object.keys(node.variableModes)) named.add(collectionId)
+    if (node.type === 'CANVAS') break
+  }
+  const variableModes: Record<string, string> = {}
+  for (const collectionId of named) {
+    const modeId = getNodeExplicitVariableModeId(source, placeId, collectionId)
+    if (modeId) variableModes[collectionId] = modeId
+  }
+  graph.updateNode(stage.id, {
+    variableModes,
+    ...(page ? { source: pageSourceWithBackgrounds(stage, getPageBackgrounds(page)) } : {})
+  })
+  return stage
 }
 
 /** The components the swap properties of `root` and its variants prefer, by node ID or key. */
@@ -195,12 +232,17 @@ export function createComponentPreview(
     { componentSets: true, shareTables: true }
   )
   if (explored) {
-    const explorePage = findPageId(source, explored.id) ?? pageId
-    return { graph, pageId: explorePage, instanceId: explored.id }
+    // The copy is the preview's own, so it moves onto the stage as it is, values and content
+    // included, at the size it has where it is.
+    const stage = addStagePage(source, graph, explored.parentId ?? explored.id)
+    graph.reparentNode(explored.id, stage.id)
+    graph.updateNode(explored.id, { x: 0, y: 0 })
+    return { graph, pageId: stage.id, instanceId: explored.id }
   }
-  const instance = graph.createInstance(component.id, pageId, { x: 0, y: 0 })
+  const stage = addStagePage(source, graph, root.id)
+  const instance = graph.createInstance(component.id, stage.id, { x: 0, y: 0 })
   if (!instance) throw new Error('Preview instance could not be created')
-  return { graph, pageId, instanceId: instance.id }
+  return { graph, pageId: stage.id, instanceId: instance.id }
 }
 
 /**
