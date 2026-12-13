@@ -35,7 +35,8 @@ export const designCheckTheme = {
     rowTag: 'shrink-0 text-3xs text-muted',
     rowDetail: 'flex max-w-[50%] min-w-0 shrink items-center gap-1.5 text-muted tabular-nums',
     rowDetailText: 'truncate',
-    // Like a group's actions, a row's take the place of its detail while it is hovered or focused.
+    // Like a group's actions, a row's take the place of its detail while it is hovered or focused;
+    // the row leaves them room so a long name without a detail does not run under them.
     rowActions:
       'invisible absolute inset-y-0 inset-e-1.5 flex items-center gap-0.5 group-focus-within/row:visible group-hover/row:visible',
     rowFix: 'text-primary hover:text-primary',
@@ -46,7 +47,15 @@ export const designCheckTheme = {
   },
   variants: {
     actions: {
-      true: { rowDetail: 'group-focus-within/row:invisible group-hover/row:invisible' }
+      0: {},
+      1: {
+        row: 'group-focus-within/row:pe-8 group-hover/row:pe-8',
+        rowDetail: 'group-focus-within/row:invisible group-hover/row:invisible'
+      },
+      2: {
+        row: 'group-focus-within/row:pe-15 group-hover/row:pe-15',
+        rowDetail: 'group-focus-within/row:invisible group-hover/row:invisible'
+      }
     }
   }
 } as const

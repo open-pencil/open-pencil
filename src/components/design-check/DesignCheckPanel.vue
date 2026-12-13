@@ -41,6 +41,7 @@ const {
   clearFilters,
   showMoreRows,
   hoverRow,
+  ignoreRow,
   openRow
 } = useDesignCheckPanel({ active: () => active, list, initialScope })
 
@@ -108,7 +109,7 @@ const scopeModel = computed({
         @open-row="openRow"
         @hover-row="hoverRow"
         @fix="(row) => row.action && check.applyFixes([row.action.request])"
-        @ignore="(row) => check.setIgnored([row.target], true)"
+        @ignore="ignoreRow"
         @restore="(row) => check.setIgnored([row.target], false)"
         @fix-all="check.applyFixes(group.fixes)"
         @turn-off="turnOffDesignCheckRule(group.ruleId)"

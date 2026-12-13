@@ -186,6 +186,12 @@ export function useDesignCheckPanel(options: {
     check.highlightIssue(onCanvas ? row.issue : null)
   }
 
+  /** Ignores a row's finding; a row that leaves the list takes its canvas outline with it. */
+  function ignoreRow(row: IssueRowView) {
+    if (!showIgnored.value) hoverRow(null)
+    check.setIgnored([row.target], true)
+  }
+
   /** Opens a row's layer; an ignored finding is not among the issues a row can focus. */
   function openRow(row: IssueRowView) {
     if (row.issue && !row.ignored) void check.openIssue(row.issue)
@@ -238,6 +244,7 @@ export function useDesignCheckPanel(options: {
     clearFilters,
     showMoreRows,
     hoverRow,
+    ignoreRow,
     openRow
   }
 }

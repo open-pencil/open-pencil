@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -18,6 +20,11 @@ const emit = defineEmits<{
 
 const messages = useMessages('design-check')
 const styles = designCheck()
+/** How many action buttons the row shows while hovered or focused: fix, then ignore or restore. */
+const actionCount = computed(() => {
+  if (row.missing) return row.action ? 1 : 0
+  return row.action ? 2 : 1
+})
 </script>
 
 <template>
@@ -38,7 +45,7 @@ const styles = designCheck()
       :data-selected="row.selected ? '' : undefined"
       :data-missing="row.missing ? '' : undefined"
       :aria-current="row.selected ? 'true' : undefined"
-      :class="styles.row()"
+      :class="styles.row({ actions: actionCount })"
       @click="emit('open')"
     >
       <component :is="row.layerIcon" :class="styles.rowIcon()" aria-hidden="true" />
@@ -52,7 +59,7 @@ const styles = designCheck()
       <span v-if="row.pageLabel" :class="styles.rowTag()" data-slot="page">{{
         row.pageLabel
       }}</span>
-      <span v-if="row.detail" :class="styles.rowDetail({ actions: !row.missing || !!row.action })">
+      <span v-if="row.detail" :class="styles.rowDetail({ actions: actionCount })">
         <span
           v-if="row.swatch?.kind === 'color'"
           :class="styles.swatch()"

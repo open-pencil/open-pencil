@@ -69,7 +69,6 @@ function update(value: unknown) {
       <Toggle
         v-model="showIgnored"
         :aria-label="messages.ignoredIssues({ count: ignoredCount })"
-        data-test-id="design-check-ignored-filter"
         :class="styles.filter()"
       >
         <icon-lucide-eye-off class="size-3" aria-hidden="true" />

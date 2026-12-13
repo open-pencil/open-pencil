@@ -134,20 +134,11 @@ export function groupIssuesByRule(
 /** Findings on the given layers or anywhere inside them. */
 export function issuesWithin<T extends { nodeId: string }>(
   issues: readonly T[],
-  graph: Pick<SceneGraph, 'getNode'>,
+  graph: Pick<SceneGraph, 'closest'>,
   rootIds: ReadonlySet<string>
 ): T[] {
   if (rootIds.size === 0) return []
-  const inside = new Map<string, boolean>()
-  function isInside(nodeId: string): boolean {
-    const known = inside.get(nodeId)
-    if (known !== undefined) return known
-    const node = graph.getNode(nodeId)
-    const result = rootIds.has(nodeId) || (!!node?.parentId && isInside(node.parentId))
-    inside.set(nodeId, result)
-    return result
-  }
-  return issues.filter((issue) => isInside(issue.nodeId))
+  return issues.filter((issue) => graph.closest(issue.nodeId, (node) => rootIds.has(node.id)))
 }
 
 function numberData(issue: DesignIssue, key: string): number | undefined {
