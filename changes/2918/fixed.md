@@ -1,3 +1,2 @@
 - Binding a layer's width or height to a variable makes that side fixed, as in Figma, instead of leaving it hugging or filling over the bound value (#2918).
 - Binding one corner or one stroke side to a variable from MCP or a plugin draws the corners or sides apart, keeping the others at their value, and binding or setting the stroke weight gives every side that weight, as in Figma (#2918).
-- A corner or stroke side bound or set inside an instance leaves the others following the component, and unbinding a variable inside an instance keeps the value it showed, as in Figma (#2918).
