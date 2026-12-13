@@ -138,7 +138,7 @@ test('an open cannot replace a reused tab that was edited during the read', asyn
   await started.promise
   const id = store.createShape('RECTANGLE', 0, 0, 40, 30)
   reading.resolve(new SceneGraph())
-  await expect(settle(opening)).rejects.toThrow('edited while the file was loading')
+  await expect(settle(opening)).rejects.toHaveProperty('name', 'EditedOpeningTabError')
 
   expect(getActiveStore()).toBe(store)
   expect(store.graph === original).toBe(true)

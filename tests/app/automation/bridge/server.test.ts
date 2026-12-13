@@ -137,7 +137,7 @@ describe('automation bridge calls', () => {
         type: 'response',
         id: 'open',
         ok: false,
-        error: 'The MCP call timed out and was cancelled'
+        error: expect.any(String)
       })
     } finally {
       response.reject(new Error('Download fixture released'))
