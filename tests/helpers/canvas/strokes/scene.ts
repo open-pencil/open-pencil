@@ -545,21 +545,11 @@ export function createVectorRegionsScene(graph: SceneGraph, pageId: string): voi
   }
 }
 
-/** A curve whose only handle sits at its start, ending in an arrow head at the far end. */
-const FAR_HANDLE_ARROW_NETWORK: VectorNetwork = {
-  vertices: [
-    { x: 0, y: 80 },
-    { x: 200, y: 80, strokeCap: 'ARROW_EQUILATERAL' }
-  ],
-  segments: [{ start: 0, end: 1, tangentStart: { x: 40, y: -160 }, tangentEnd: ZERO }],
-  regions: []
-}
-
 /**
- * A curve with a handle only at its start and an arrow head at its end, whose head points along
- * that far handle. Returns the curve's vector network.
+ * A curve whose only handle sits at its start, ending in an arrow head that points along that
+ * far handle rather than along the chord.
  */
-export function createFarHandleArrowScene(graph: SceneGraph, pageId: string): VectorNetwork {
+export function createFarHandleArrowScene(graph: SceneGraph, pageId: string): void {
   graph.createNode('VECTOR', pageId, {
     name: 'Far-handle curve',
     x: 80,
@@ -576,7 +566,13 @@ export function createFarHandleArrowScene(graph: SceneGraph, pageId: string): Ve
         align: 'CENTER'
       }
     ],
-    vectorNetwork: FAR_HANDLE_ARROW_NETWORK
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 80 },
+        { x: 200, y: 80, strokeCap: 'ARROW_EQUILATERAL' }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 40, y: -160 }, tangentEnd: ZERO }],
+      regions: []
+    }
   })
-  return FAR_HANDLE_ARROW_NETWORK
 }

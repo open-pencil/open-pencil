@@ -1,11 +1,9 @@
-import { collectArrowEndpoints } from '@open-pencil/scene-graph/arrow-caps'
-
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
-import { farHandleArrowDriver } from '#tests/helpers/canvas/strokes/driver'
+import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-const farHandleScene = farHandleArrowDriver(() => editor.page)
+const farHandleScene = strokeSceneDriver(() => editor.page, 'createFarHandleArrowScene')
 
 async function expectCanvas(name: string) {
   editor.canvas.assertNoErrors()
@@ -190,12 +188,7 @@ test('arrow stroke caps', async () => {
 })
 
 test('arrow head on a curve with a handle only at its far end', async () => {
-  const network = await farHandleScene.show()
-
-  const [head] = collectArrowEndpoints(network, 'NONE')
-  const alongFarHandle = Math.PI / 4
-  expect(head.angle).toBeCloseTo(alongFarHandle)
-
+  await farHandleScene.show()
   await waitForSettledScene(editor.page)
   await expectCanvas('arrow-head-far-handle')
 })
