@@ -1,6 +1,7 @@
 import type { IconMatcher } from '@open-pencil/core/icons/match'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { untilAborted } from '@open-pencil/std/timing'
 
 import { countedFetch, pageFetch } from '@/app/document/io/url/fetch'
 import { appliesFontTracking, genericFontFamily } from '@/app/editor/fonts'
@@ -52,12 +53,14 @@ export async function buildHTMLLayers(
   options: HTMLLayersOptions
 ): Promise<SceneGraph> {
   const { pageName, baseURL, signal, update, matchIcon } = options
+  // Cancelling stops the wait even where the work itself takes no signal.
+  const until = <T>(work: Promise<T>) => (signal ? untilAborted(work, signal) : work)
   const {
     HTML_IMPORT_VIEWPORT,
     loadPageFontFaces,
     sceneGraphFromStyledHTML,
     browserHTMLToDesignDocument
-  } = await loadHTMLImporter()
+  } = await until(loadHTMLImporter())
   const viewport = options.viewport ?? HTML_IMPORT_VIEWPORT
   const webPage = baseURL !== undefined
   // A web page counts the files it loads as it lays out: its stylesheets, pictures, and fonts.
@@ -84,19 +87,21 @@ export async function buildHTMLLayers(
   signal?.throwIfAborted()
   counting = false
   update?.({ phase: 'layout', detail: pageName })
-  return sceneGraphFromStyledHTML(styled, {
-    pageName,
-    pageFamilies,
-    genericFamily: genericFontFamily,
-    fontTracking: appliesFontTracking,
-    pageWindow: webPage ? viewport : undefined,
-    pageURL: baseURL,
-    // Asked only when the page draws SVG it does not name, which the index may be loading for.
-    matchIcon:
-      matchIcon &&
-      ((svgs) => {
-        update?.({ phase: 'naming-icons', detail: pageName })
-        return matchIcon(svgs)
-      })
-  })
+  return until(
+    sceneGraphFromStyledHTML(styled, {
+      pageName,
+      pageFamilies,
+      genericFamily: genericFontFamily,
+      fontTracking: appliesFontTracking,
+      pageWindow: webPage ? viewport : undefined,
+      pageURL: baseURL,
+      // Asked only when the page draws SVG it does not name, which the index may be loading for.
+      matchIcon:
+        matchIcon &&
+        ((svgs) => {
+          update?.({ phase: 'naming-icons', detail: pageName })
+          return matchIcon(svgs)
+        })
+    })
+  )
 }

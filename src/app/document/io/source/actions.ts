@@ -317,7 +317,11 @@ export function createDocumentSourceActions({
     setDownloadName(figDownloadName(fileName, sourceFormat))
     setSourceIdentity({ handle: handle ?? null, path: path ?? null })
     void noteSourceModified(modified)
+    // An edit made after the document went in, such as an agent's while the page is fitted, is not
+    // in the file, so it stays to save.
+    const editedSinceOpening = changes.hasUnsavedDocumentEdits()
     markDocumentOpened()
+    if (editedSinceOpening) changes.markChanged()
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
     if (isFig && (handle || path)) {
@@ -493,6 +497,7 @@ export function createDocumentSourceActions({
     saveFigFile: () => saveAndTrack(saveFigFile),
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     hasUnsavedChanges: changes.hasUnsavedChanges,
+    hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,
     markDocumentSaved,
     /** Notes the file's time once the document is read from it again. */
