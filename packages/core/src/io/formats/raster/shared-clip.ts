@@ -11,12 +11,10 @@ import { nodeHasVisibleFill } from '#core/canvas/boolean'
 import { paintFills } from '#core/canvas/fills/paint'
 import { subtreeRenderBounds } from '#core/geometry/render-bounds'
 
-interface Run {
-  from: number
-  to: number
-}
+type Run = [from: number, to: number]
 
-interface VectorCrop extends Run {
+interface VectorCrop {
+  run: Run
   node: SceneNode
   parent: Mat3
 }
@@ -49,6 +47,9 @@ function vectorTree(graph: SceneGraph, node: SceneNode): boolean {
       !node.childIds.length &&
       (node.fillGeometry.length > 0 || node.strokeGeometry.length > 0) &&
       node.fills.every(solidPaint) &&
+      !node.vectorNetwork?.regions.some((region) =>
+        region.fills?.some((fill) => !solidPaint(fill))
+      ) &&
       node.strokes.every(
         (stroke) =>
           !stroke.visible ||
@@ -200,12 +201,12 @@ function sharedRuns(graph: SceneGraph, root: SceneNode, scale: number, right: bo
     const max = (right ? bounds.maxX : bounds.maxY) * scale,
       min = (right ? bounds.minX : bounds.minY) * scale
     if (max <= start || min >= Math.ceil(edge)) return
-    const run = {
-      from: Math.floor((right ? bounds.minY : bounds.minX) * scale),
-      to: Math.ceil((right ? bounds.maxY : bounds.maxX) * scale)
-    }
+    const run: Run = [
+      Math.floor((right ? bounds.minY : bounds.minX) * scale),
+      Math.ceil((right ? bounds.maxY : bounds.maxX) * scale)
+    ]
     if (crops && !right && sharedVectorCrop(graph, node, matrix, scale, edge))
-      crops.push({ ...run, node, parent })
+      crops.push({ run, node, parent })
     else blocked.push(run)
   }
   const sharesEdge = (node: SceneNode) =>
@@ -227,12 +228,12 @@ function sharedRuns(graph: SceneGraph, root: SceneNode, scale: number, right: bo
   if (paints.length === 1) return undefined
   const runs: Run[] = []
   let cursor = 0
-  for (const { from, to } of blocked.sort((a, b) => a.from - b.from)) {
+  for (const [from, to] of blocked.sort(([a], [b]) => a - b)) {
     if (cursor >= length) break
-    if (from > cursor) runs.push({ from: cursor, to: Math.min(length, from) })
+    if (from > cursor) runs.push([cursor, Math.min(length, from)])
     cursor = Math.max(cursor, to)
   }
-  if (cursor < length) runs.push({ from: cursor, to: length })
+  if (cursor < length) runs.push([cursor, length])
   if (!runs.length) return undefined
   return { runs, paints, start, edge, right }
 }
@@ -255,8 +256,8 @@ export function drawWithSharedClip(
     matrix[4] !== scale ||
     matrix[1] ||
     matrix[3] ||
-    root.x * scale + matrix[2] !== 0 ||
-    root.y * scale + matrix[5] !== 0
+    Math.fround(-root.x * scale) !== matrix[2] ||
+    Math.fround(-root.y * scale) !== matrix[5]
   )
     return draw()
   const plan = sharedRuns(graph, root, scale, false) ?? sharedRuns(graph, root, scale, true)
@@ -267,7 +268,7 @@ export function drawWithSharedClip(
     profile = r.documentColorSpace
   try {
     r.useDocumentColorSpace(graph.documentColorSpace)
-    for (const { from, to } of plan.runs) {
+    for (const [from, to] of plan.runs) {
       const area = right ? ck.LTRBRect(start, from, edge, to) : ck.LTRBRect(from, start, to, edge)
       const save = canvas.save()
       canvas.clipRect(area, ck.ClipOp.Intersect, true)
@@ -276,7 +277,7 @@ export function drawWithSharedClip(
       for (const { fill, crops } of plan.paints) {
         paintFills(r, fill.fills, fill, graph, () => canvas.drawPaint(r.fillPaint))
         for (const crop of crops)
-          if (crop.to > from && crop.from < to)
+          if (crop.run[1] > from && crop.run[0] < to)
             drawVectorCrop(r, canvas, graph, crop, root, scale, start, edge)
       }
       canvas.restoreToCount(save)

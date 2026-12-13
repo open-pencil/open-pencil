@@ -3,6 +3,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { encodePathCommandsBlob } from '@open-pencil/fig/node-change'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { colorToFill, rgba255ToColor } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { createOffscreenRenderer } from '#core/canvas/renderer/offscreen'
@@ -13,12 +14,7 @@ const renderer = expectDefined(await createOffscreenRenderer(ck))
 afterAll(() => renderer.destroy())
 
 function solid(r: number, g: number, b: number, opacity = 1): Fill {
-  return {
-    type: 'SOLID',
-    color: { r: r / 255, g: g / 255, b: b / 255, a: 1 },
-    opacity,
-    visible: true
-  }
+  return { ...colorToFill(rgba255ToColor(r, g, b)), opacity }
 }
 
 const ground = solid(230, 233, 237)
@@ -86,6 +82,13 @@ for (const across of [false, true]) {
     expect([root.width, root.height, footer.x, footer.y, graph.nodes.size]).toEqual(state)
   })
 }
+
+test('a rounded canvas translation still shares the edge at 3x', () => {
+  const { graph, root, render } = fixture()
+  const reference = render(3)
+  graph.updateNode(root.id, { x: Math.fround(13.1) })
+  expect(render(3).pixel()).toEqual(reference.pixel())
+})
 
 test('retains a very small fractional remainder and the opaque side of a nearly full sample', () => {
   const thin = fixture(1 / 64).render()
@@ -219,6 +222,7 @@ test('a distinct inner crop or an intervening opacity layer keeps the normal ind
     'radius',
     'oblique',
     'fractional',
+    'region',
     'unbacked'
   ]) {
     const { graph, group, crop, ink, render } = clippedStripes(2)
@@ -228,6 +232,14 @@ test('a distinct inner crop or an intervening opacity layer keeps the normal ind
     if (kind === 'radius') graph.updateNode(crop.id, { cornerRadius: 2 })
     if (kind === 'oblique') graph.updateNode(crop.id, { rotation: -3 })
     if (kind === 'fractional') graph.updateNode(crop.id, { rotation: 0.02 })
+    if (kind === 'region')
+      graph.updateNode(ink.id, {
+        vectorNetwork: {
+          vertices: [],
+          segments: [],
+          regions: [{ windingRule: 'NONZERO', loops: [], fills: [{ ...green, type: 'IMAGE' }] }]
+        }
+      })
     if (kind === 'unbacked')
       graph.updateNode(ink.id, {
         strokes: [{ ...ground, align: 'CENTER', weight: 2 }],
