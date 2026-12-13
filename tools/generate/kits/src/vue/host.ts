@@ -4,13 +4,13 @@
  */
 import { defineComponent, h, provide, type Component, type PropType } from 'vue'
 
-import { KIT_HOST, type HostMarks } from '../dom/host'
+import { KIT_HOST, rekaElement, type HostMarks } from '../dom/host'
 import type { StoryDrawing } from '../stories'
-import { MARKED_ROOT } from './mark'
+import { KIT_ROOT } from './mark'
 
 /**
  * Holds what a story renders for one variant, with its marks, in an element that takes no room.
- * A story that renders a Reka UI control of `reka` has its root and parts mark themselves, as a
+ * The Reka UI element `reka` names, the control the variant is, marks itself and its parts, as a
  * root given a behaviour does.
  */
 export const KitHost = defineComponent({
@@ -20,7 +20,7 @@ export const KitHost = defineComponent({
     reka: { type: String, default: undefined }
   },
   setup(props, { slots }) {
-    if (props.reka) provide(MARKED_ROOT, props.reka)
+    if (props.reka) provide(KIT_ROOT, rekaElement(props.reka))
     return () =>
       h('div', { [KIT_HOST]: JSON.stringify(props.marks), style: 'display: contents' }, slots)
   }

@@ -5,6 +5,9 @@
  */
 import * as v from 'valibot'
 
+/** The Reka UI element a story's `reka` names: `Switch` is its `Switch.Root`. */
+export const rekaElement = (reka: string) => (reka.includes('.') ? reka : `${reka}.Root`)
+
 /** The attribute that holds a variant's marks until they are placed. */
 export const KIT_HOST = 'data-kit-host'
 

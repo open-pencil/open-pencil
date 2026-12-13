@@ -9,8 +9,6 @@ import { defineComponent, h, type PropType } from 'vue'
 import type { HostMarks } from '../dom/host'
 import type { KitAbout, KitMarks, KitModules } from '../kit'
 import {
-  KIT_STATES,
-  setColumns,
   storyPages,
   variantArgs,
   variantInstanceMarks,
@@ -19,13 +17,14 @@ import {
 } from '../stories'
 import { drawStory, KitHost } from '../vue/host'
 
-const { marks, modules } = defineProps<{
+const { marks, stories } = defineProps<{
   marks: KitMarks
   modules: KitModules
   about: KitAbout
+  stories: KitModules
 }>()
 
-const pages = storyPages(modules)
+const pages = storyPages(stories)
 const ROW_LABEL_WIDTH = 200
 
 /** One variant or instance: the story's render with its args, hosted with its marks. */
@@ -60,17 +59,17 @@ const Variant = defineComponent({
           <div class="flex flex-col gap-2 rounded-xl bg-panel p-6">
             <h3 class="text-xs font-medium text-muted">Dark</h3>
             <div
-              v-if="set.spec.states"
+              v-if="set.columns.length > 1"
               class="flex"
               :style="{ paddingLeft: `${ROW_LABEL_WIDTH}px` }"
             >
               <div
-                v-for="state in KIT_STATES"
-                :key="state"
+                v-for="column in set.columns"
+                :key="column.label"
                 class="flex shrink-0 items-center text-xs text-muted"
-                :style="{ width: `${set.spec.cell.width}px` }"
+                :style="{ width: `${set.spec.cell?.width}px` }"
               >
-                {{ state }}
+                {{ column.label }}
               </div>
             </div>
             <div class="flex">
@@ -79,23 +78,27 @@ const Variant = defineComponent({
                   v-for="row in set.rows"
                   :key="row.label"
                   class="flex items-center text-xs text-muted"
-                  :style="{ height: `${set.spec.cell.height}px` }"
+                  :style="{ height: `${set.spec.cell?.height}px` }"
                 >
-                  {{ row.label }}
+                  {{ row.label || 'Default' }}
                 </div>
               </div>
               <div
                 v-bind="
-                  marks.set(set.name, { columns: setColumns(set).length, cell: set.spec.cell })
+                  marks.set(set.name, {
+                    columns: set.columns.length,
+                    cell: set.spec.cell,
+                    align: set.spec.align
+                  })
                 "
               >
                 <template v-for="row in set.rows" :key="row.label">
                   <Variant
-                    v-for="state in setColumns(set)"
-                    :key="state ?? 'only'"
+                    v-for="column in set.columns"
+                    :key="column.label"
                     :set="set"
-                    :args="variantArgs(set, row, state)"
-                    :host-marks="variantMarks(marks, set, row, state)"
+                    :args="variantArgs(set, row, column)"
+                    :host-marks="variantMarks(marks, set, row, column)"
                   />
                 </template>
               </div>
@@ -104,12 +107,14 @@ const Variant = defineComponent({
           <!-- Light draws the dark set's instances at rest, in the Light mode of the variables. -->
           <div v-bind="marks.mode('Light')" class="flex flex-col gap-2 rounded-xl bg-panel p-6">
             <h3 class="text-xs font-medium text-muted">Light</h3>
-            <div v-if="set.spec.states" class="text-xs text-muted">Default</div>
+            <div v-if="set.columns[0].label" class="text-xs text-muted">
+              {{ set.columns[0].label }}
+            </div>
             <div
               class="grid justify-items-start"
               :style="{
-                gridTemplateColumns: `${set.spec.cell.width}px`,
-                gridAutoRows: `${set.spec.cell.height}px`,
+                gridTemplateColumns: `${set.spec.cell?.width}px`,
+                gridAutoRows: `${set.spec.cell?.height}px`,
                 alignItems: 'center'
               }"
             >
@@ -117,7 +122,7 @@ const Variant = defineComponent({
                 v-for="row in set.rows"
                 :key="row.label"
                 :set="set"
-                :args="variantArgs(set, row, null)"
+                :args="variantArgs(set, row, set.columns[0])"
                 :host-marks="variantInstanceMarks(marks, set, row)"
               />
             </div>

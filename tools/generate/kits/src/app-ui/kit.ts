@@ -32,7 +32,9 @@ async function appSources(): Promise<KitSources> {
   return {
     root,
     stylesheet: join(src, 'app.css'),
-    modules: Object.fromEntries(
+    // The stories import the app's components themselves.
+    modules: {},
+    stories: Object.fromEntries(
       Object.entries(STORIES).map(([name, path]) => [name, join(src, 'components/ui', path)])
     ),
     // The worker takes the app's own aliases from its Vite source config.
@@ -57,6 +59,7 @@ export const APP_UI_KIT: KitDefinition = {
     { name: 'Inter', author: 'Rasmus Andersson', url: 'https://rsms.me/inter', license: 'OFL-1.1' }
   ],
   renderer: 'vue',
+
   page: join(dirname(fileURLToPath(import.meta.url)), 'Page.vue'),
   // The app's dark theme is its root's; light is the attribute the theme switch sets.
   modes: [{ name: 'Dark' }, { name: 'Light', rootAttributes: { 'data-theme': 'light' } }],

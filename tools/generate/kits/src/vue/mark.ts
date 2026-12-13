@@ -9,7 +9,14 @@ import type { MarkAttributes, PartMark } from '../parts'
 type Exports = Record<string, unknown>
 
 /** The Reka namespace of the marked root a part renders inside, if any. */
-export const MARKED_ROOT: InjectionKey<string | null> = Symbol('marked-root')
+const MARKED_ROOT: InjectionKey<string | null> = Symbol('marked-root')
+
+/**
+ * The Reka UI element a kit's variant is, such as `Switch.Root`, which a story renders without
+ * knowing it: that root marks itself as one given a behaviour does, and the parts inside it
+ * follow, while the primitives around it stay as they are.
+ */
+export const KIT_ROOT: InjectionKey<string | null> = Symbol('kit-root')
 
 function isComponent(value: unknown): value is Component {
   return (typeof value === 'object' && value !== null) || typeof value === 'function'
@@ -35,8 +42,10 @@ function markedPart(
     inheritAttrs: false,
     setup(_, { attrs, slots }) {
       const inside = inject(MARKED_ROOT, null)
+      const kitRoot = inject(KIT_ROOT, null)
       const marked =
-        !(marks.reka in attrs) && (inside === namespace || (isRoot && marks.behaviour in attrs))
+        !(marks.reka in attrs) &&
+        (inside === namespace || (isRoot && (marks.behaviour in attrs || kitRoot === type)))
       if (isRoot) provide(MARKED_ROOT, marked ? namespace : null)
       return () => {
         const props: Record<string, unknown> = {}

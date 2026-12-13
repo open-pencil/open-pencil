@@ -9,6 +9,7 @@ import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { imagesLoading } from '../dom/globals'
 import { createKitMarks, type RenderRequest } from '../kit'
+import { kitModulesPlugin } from '../modules'
 import type { mountedMarkup } from './mount'
 import { markedRekaPlugin } from './reka'
 
@@ -49,7 +50,7 @@ export async function render({ page, sources, about }: RenderRequest): Promise<s
     server: { middlewareMode: true, hmr: false, ws: false },
     resolve: { alias: app.alias },
     define: app.define,
-    plugins: [markedRekaPlugin(), clientVue(), ...app.plugins],
+    plugins: [markedRekaPlugin(), kitModulesPlugin(sources.modules), clientVue(), ...app.plugins],
     // Reka UI is served through the plugin rather than loaded as a package of its own.
     ssr: { noExternal: ['reka-ui'] },
     // The page loads what it imports on demand; scanning the app for dependencies finds the
@@ -61,6 +62,10 @@ export async function render({ page, sources, about }: RenderRequest): Promise<s
     for (const [name, path] of Object.entries(sources.modules)) {
       modules[name] = await server.ssrLoadModule(path)
     }
+    const storyModules: Record<string, Record<string, unknown>> = {}
+    for (const [name, path] of Object.entries(sources.stories ?? {})) {
+      storyModules[name] = await server.ssrLoadModule(path)
+    }
     const drawn = await server.ssrLoadModule(page)
     // The mount loads through Vite too, so it mounts with the Vue the page was compiled against.
     const mount = await server.ssrLoadModule(join(import.meta.dir, 'mount.ts'))
@@ -68,7 +73,7 @@ export async function render({ page, sources, about }: RenderRequest): Promise<s
     const marks = createKitMarks(COMPONENT_ATTRIBUTES)
     return await mount.mountedMarkup(
       drawn.default,
-      { marks, modules, about },
+      { marks, modules, about, stories: storyModules },
       {
         instance: COMPONENT_ATTRIBUTES.instance,
         variant: COMPONENT_ATTRIBUTES.variant,

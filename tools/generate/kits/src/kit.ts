@@ -160,6 +160,12 @@ export interface KitSources {
   stylesheet: string
   /** Each of the kit's modules the page draws with, by name, as files under `root`. */
   modules: Record<string, string>
+  /**
+   * The Storybook stories the page draws its sets from, by the name of the page each draws, as
+   * files: each story that declares `parameters.openpencil` is a set (`stories/schema.ts`). The
+   * stories take the kit's modules from `virtual:kit-modules`.
+   */
+  stories?: Record<string, string>
   /** Import aliases the kit's modules use, such as a project's `@`, as folders. */
   aliases: Record<string, string>
   /**
@@ -232,12 +238,13 @@ export interface KitDefinition {
   /** The works the kit is made from, which the document credits, in the order it lists them. */
   credits: readonly KitCredit[]
   /**
-   * The module whose default export draws the page: `(marks, modules, about) => element` in
-   * React, or a component taking `marks`, `modules`, and `about` as props in Vue.
+   * The module whose default export draws the page: `(marks, modules, about, stories) =>
+   * element` in React, or a component taking them as props in Vue.
    */
   page: string
   /** What the page and the kit's modules are written in; React when not given. */
   renderer?: KitRenderer
+
   /** The ways the page is styled, each a mode of the kit's variables, as its themes switch. */
   modes: readonly ReadHTMLMode[]
   /** Installs the kit's sources, or finds them installed. */

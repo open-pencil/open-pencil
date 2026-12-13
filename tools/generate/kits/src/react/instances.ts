@@ -5,6 +5,7 @@ import { normalizePath, type Plugin } from 'vite'
 import { es } from '@open-pencil/emit'
 
 import type { InstanceAttributes } from '../kit'
+import { KIT_MODULES_ID } from '../modules'
 
 const PREFIX = '\0kit-instance:'
 
@@ -43,7 +44,8 @@ export function kitInstancesPlugin(options: {
     name: 'open-pencil:kit-instances',
     enforce: 'pre',
     async resolveId(id, importer, resolveOptions) {
-      if (!importer || importer.startsWith(PREFIX)) return undefined
+      // The stories draw the components themselves, as the page does, so they get them as they are.
+      if (!importer || importer.startsWith(PREFIX) || importer === KIT_MODULES_ID) return undefined
       const resolved = await this.resolve(id, importer, { ...resolveOptions, skipSelf: true })
       const name = resolved ? byPath.get(normalizePath(resolved.id)) : undefined
       return name && options.exports[name]?.length ? `${PREFIX}${name}` : undefined

@@ -21,6 +21,13 @@ type Namespace = Record<string, unknown>
 const MarkedRoot = createContext<string | null>(null)
 
 /**
+ * The Reka UI element a kit's variant is, such as `RadioGroup.Item`, which a story renders
+ * without knowing it: that root marks itself as one given a behaviour does, and the parts inside
+ * it follow, while the primitives around it, such as a group that draws no box, stay as they are.
+ */
+export const KitRoot = createContext<string | null>(null)
+
+/**
  * A Radix part that writes the Reka UI element it is, `Switch.Thumb`. A root, a control of its
  * own such as `Switch.Root` or a group's `RadioGroup.Item`, writes it when the kit gives it a
  * behaviour to bind or when it is inside a marked root of its namespace, as a group's items are;
@@ -41,9 +48,11 @@ function markedPart(
   const type = `${namespace}.${part}`
   return forwardRef<unknown, Props>((props, ref) => {
     const inside = useContext(MarkedRoot)
+    const kitRoot = useContext(KitRoot)
     // A use that names its element, such as a tab trigger drawn as a `Tabs.Tab`, keeps it.
     const marked =
-      !(marks.reka in props) && (inside === namespace || (isRoot && marks.behaviour in props))
+      !(marks.reka in props) &&
+      (inside === namespace || (isRoot && (marks.behaviour in props || kitRoot === type)))
     const ownProps = (given: Props, ref: unknown): Props => {
       const result: Props = {}
       if (reveals === true || (reveals === 'marked' && marked)) {

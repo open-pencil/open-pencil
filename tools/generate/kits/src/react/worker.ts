@@ -22,6 +22,7 @@ import {
   type RenderReply,
   type RenderRequest
 } from '../kit'
+import { kitModulesPlugin } from '../modules'
 import { kitInstancesPlugin } from './instances'
 import { mountedMarkup } from './mount'
 import { markedRadixPlugin } from './radix'
@@ -30,7 +31,12 @@ import { markedRadixPlugin } from './radix'
 const REACT = ['react', 'react-dom'] as const
 
 type KitPage = {
-  default: (marks: KitMarks, modules: KitModules, about: KitAbout) => ReactElement
+  default: (
+    marks: KitMarks,
+    modules: KitModules,
+    about: KitAbout,
+    stories: KitModules
+  ) => ReactElement
 }
 
 function isKitPage(module: Record<string, unknown>): module is KitPage {
@@ -101,6 +107,7 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     plugins: [
       markedRadixPlugin(),
       standInsPlugin(sources.standIns),
+      kitModulesPlugin(sources.modules),
       ...(await instancesPlugin(instances, sources))
     ],
     // Radix is served through the plugin rather than loaded as a package of its own.
@@ -113,10 +120,14 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     for (const [name, path] of Object.entries(sources.modules)) {
       modules[name] = await server.ssrLoadModule(path)
     }
+    const storyModules: Record<string, Record<string, unknown>> = {}
+    for (const [name, path] of Object.entries(sources.stories ?? {})) {
+      storyModules[name] = await server.ssrLoadModule(path)
+    }
     const drawn = await server.ssrLoadModule(page)
     if (!isKitPage(drawn)) throw new Error(`${page} draws no page`)
     const marks = createKitMarks(COMPONENT_ATTRIBUTES)
-    return await mountedMarkup(drawn.default(marks, modules, about), {
+    return await mountedMarkup(drawn.default(marks, modules, about, storyModules), {
       instance: COMPONENT_ATTRIBUTES.instance,
       variant: COMPONENT_ATTRIBUTES.variant,
       hidden: COMPONENT_ATTRIBUTES.hidden

@@ -9,14 +9,9 @@ import {
   type InstanceAttributes,
   type KitVariantValue
 } from '../kit'
+import { kitVariantValueSchema } from '../schema'
 
-const variantTemplateSchema = v.record(
-  v.string(),
-  v.union([
-    v.string(),
-    v.object({ attribute: v.string(), values: v.record(v.string(), v.string()) })
-  ])
-)
+const variantTemplateSchema = v.record(v.string(), kitVariantValueSchema)
 
 /** The variant a use's mapped attributes give it, or null when the set draws no such variant. */
 function variantOf(use: Element, template: Record<string, KitVariantValue>) {
