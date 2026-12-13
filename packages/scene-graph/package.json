@@ -231,6 +231,12 @@
       "import": "./dist/matrix.js",
       "default": "./dist/matrix.js"
     },
+    "./lottie": {
+      "types": "./dist/lottie/index.d.ts",
+      "bun": "./src/lottie/index.ts",
+      "import": "./dist/lottie/index.js",
+      "default": "./dist/lottie/index.js"
+    },
     "./mesh": {
       "types": "./dist/mesh/index.d.ts",
       "bun": "./src/mesh/index.ts",

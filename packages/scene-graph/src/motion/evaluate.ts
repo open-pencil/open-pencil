@@ -1,5 +1,6 @@
 import type { SceneGraph } from '../graph'
 import { counterAxisSpacingOf } from '../layout/spacing'
+import { hasLottiePaint } from '../lottie/model'
 import type { Color } from '../primitives'
 import type { Easing, SceneNode } from '../types'
 import { isEasing } from '../variables/easing'
@@ -165,6 +166,8 @@ export function motionAt(
     if (!node) return
     if (Object.keys(node.keyframeTracks).length > 0 || node.motionPresets.length > 0)
       layers.set(id, layerMotionAt(node, time, graph))
+    // A layer playing a Lottie animation changes no field, but is drawn at the moment too.
+    else if (hasLottiePaint(node)) layers.set(id, new Map())
     for (const child of node.childIds) visit(child)
   }
   visit(rootId)

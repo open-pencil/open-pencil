@@ -9,6 +9,7 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { lottiePaintSchema } from '../lottie/schema'
 import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
@@ -269,6 +270,8 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
   /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
+  /** One entry per paint that plays a Lottie animation, matched to its image paint by its first frame. */
+  lottie: jsonPluginDataField('lottie', 'content', lottiePaintSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
   /**

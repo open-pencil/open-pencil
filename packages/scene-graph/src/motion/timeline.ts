@@ -1,6 +1,7 @@
 import { appendAll } from '@open-pencil/std/arrays'
 
 import type { SceneGraph } from '../graph'
+import { hasLottiePaint } from '../lottie/model'
 import type { Easing, SceneNode } from '../types'
 import type { MotionTimeline } from './types'
 
@@ -40,7 +41,10 @@ export function timelineFrame(graph: SceneGraph, node: SceneNode): SceneNode | u
   })
 }
 
-/** Whether any layer under `rootId`, its own included, has a keyframe or a preset to play. */
+/**
+ * Whether any layer under `rootId`, its own included, has something to play: a keyframe, a
+ * preset, or a Lottie animation.
+ */
 export function animatesUnder(graph: SceneGraph, rootId: string): boolean {
   const seen = new Set<string>()
   const pending = [rootId]
@@ -49,7 +53,7 @@ export function animatesUnder(graph: SceneGraph, rootId: string): boolean {
     seen.add(id)
     const node = graph.getNode(id)
     if (!node) continue
-    if (hasMotion(node)) return true
+    if (hasMotion(node) || hasLottiePaint(node)) return true
     appendAll(pending, node.childIds)
   }
   return false

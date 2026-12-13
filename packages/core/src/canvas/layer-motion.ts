@@ -116,20 +116,24 @@ export function turnsOrScales(node: SceneNode, overlays: RenderOverlays): boolea
 }
 
 /**
- * Draws a layer's own content with its strokes trimmed as a playing timeline trims them, and
- * leaves the trim as it was for what is drawn next, such as the layer's children.
+ * Draws a layer's own content at the moment a playing timeline draws it: its strokes trimmed as
+ * the timeline trims them, and a paint that plays, such as a Lottie animation, at that moment.
+ * Leaves both as they were for what is drawn next, such as the layer's children.
  */
-export function withStrokeTrim(
+export function withLayerMoment(
   r: SkiaRenderer,
   node: SceneNode,
   overlays: RenderOverlays,
   draw: () => void
 ): void {
-  const previous = r.strokeTrim
-  r.strokeTrim = overlays.motion?.get(node.id)?.trim ?? null
+  const previous = { trim: r.strokeTrim, time: r.layerTime }
+  const animated = overlays.motion?.get(node.id)
+  r.strokeTrim = animated?.trim ?? null
+  r.layerTime = animated?.time ?? null
   try {
     draw()
   } finally {
-    r.strokeTrim = previous
+    r.strokeTrim = previous.trim
+    r.layerTime = previous.time
   }
 }

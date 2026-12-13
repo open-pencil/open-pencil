@@ -7,11 +7,21 @@ import {
   IMPORTABLE_RASTER_TYPES,
   isSVGFile
 } from '@open-pencil/scene-graph/images'
+import {
+  createLottiePaint,
+  isLottieFileName,
+  lottieDuration,
+  withLottiePaints
+} from '@open-pencil/scene-graph/lottie'
+import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
+import { stillFramePaint } from '@open-pencil/scene-graph/paints'
 import { maxOf } from '@open-pencil/std/arrays'
 
+import { drawLottiePoster } from '#core/canvas/lottie/poster'
 import { TRANSPARENT } from '#core/constants'
 import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import type { EditorContext } from '#core/editor/types'
+import { readLottieSource, type LottieSource } from '#core/io/formats/lottie/source'
 import {
   createSVGNodesFromImport,
   isSVGMarkup,
@@ -42,7 +52,17 @@ interface PreparedSVGAsset {
   height: number
 }
 
-type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset
+interface PreparedLottieAsset {
+  kind: 'lottie'
+  /** The file as it was given, which the layer keeps and plays. */
+  bytes: Uint8Array
+  source: LottieSource
+  name: string
+  width: number
+  height: number
+}
+
+type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset | PreparedLottieAsset
 
 type PushCreatedNodesUndo = (
   created: string[],
@@ -91,6 +111,20 @@ export function createClipboardAssetActions(
           }
         : null
     }
+    if (isLottieFileName(file.name)) {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const source = readLottieSource(bytes)
+      return source
+        ? {
+            kind: 'lottie',
+            bytes,
+            source,
+            name: file.name,
+            width: source.width,
+            height: source.height
+          }
+        : null
+    }
     if (!IMPORTABLE_RASTER_TYPES.has(file.type)) return null
     const bytes = new Uint8Array(await file.arrayBuffer())
     const dimensions = decodeImageDimensions(bytes)
@@ -122,6 +156,61 @@ export function createClipboardAssetActions(
     }).id
   }
 
+  /**
+   * A layer the animation's size that plays it: an image fill of its first frame, which stands in
+   * for it where it does not play, and the entry naming the stored file that plays in its place.
+   */
+  function createLottieNode(
+    asset: PreparedLottieAsset,
+    parentId: string,
+    x: number,
+    y: number
+  ): string {
+    const { source } = asset
+    const ck = ctx.getCk()
+    const poster = ck ? drawLottiePoster(ck, source) : null
+    const animation = {
+      source: storeImage(asset.bytes),
+      name: asset.name,
+      width: source.width,
+      height: source.height,
+      frameRate: source.frameRate,
+      inPoint: source.inPoint,
+      outPoint: source.outPoint
+    }
+    // Without a poster the frame's image is drawn later; the layer plays all the same.
+    const image = poster ? storeImage(poster) : null
+    const { paint, lottie } = image
+      ? { paint: stillFramePaint(image), lottie: { ...animation, image } }
+      : createLottiePaint(animation)
+    // A layer placed on the page plays on a timeline of its own, which lasts as long as it does.
+    const onPage = ctx.graph.getNode(parentId)?.type === 'CANVAS'
+    const node = ctx.graph.createNode('RECTANGLE', parentId, {
+      name: filename(asset.name) ?? asset.name,
+      x,
+      y,
+      width: asset.width,
+      height: asset.height,
+      fills: [paint],
+      ...(onPage && {
+        timeline: { ...DEFAULT_MOTION_TIMELINE, duration: lottieDuration(lottie) }
+      })
+    })
+    ctx.graph.updateNode(node.id, { pluginData: withLottiePaints(node, [paint], [lottie]) })
+    return node.id
+  }
+
+  function createAssetNode(
+    asset: PreparedAsset,
+    parentId: string,
+    x: number,
+    y: number
+  ): string | undefined {
+    if (asset.kind === 'raster') return createRasterNode(asset, parentId, x, y)
+    if (asset.kind === 'lottie') return createLottieNode(asset, parentId, x, y)
+    return createSVGNodesFromImport(ctx.graph, parentId, asset.data, { name: asset.name, x, y })?.id
+  }
+
   function placeAssets(prepared: PreparedAsset[], cx: number, cy: number, label: string): boolean {
     if (prepared.length === 0) return false
 
@@ -136,14 +225,7 @@ export function createClipboardAssetActions(
 
     try {
       for (const asset of prepared) {
-        const id =
-          asset.kind === 'raster'
-            ? createRasterNode(asset, parentId, x, y)
-            : createSVGNodesFromImport(ctx.graph, parentId, asset.data, {
-                name: asset.name,
-                x,
-                y
-              })?.id
+        const id = createAssetNode(asset, parentId, x, y)
         if (id) created.push(id)
         x += asset.width + ASSET_GAP
       }
@@ -170,7 +252,10 @@ export function createClipboardAssetActions(
     )
   }
 
-  /** Places pictures and SVG files around a point; false when none of them could be read. */
+  /**
+   * Places pictures, SVG files, and Lottie animations around a point; false when none of them
+   * could be read.
+   */
   async function placeFiles(files: File[], cx: number, cy: number): Promise<boolean> {
     const prepared = (await Promise.all(files.map(prepareAsset))).filter(
       (asset): asset is PreparedAsset => asset !== null

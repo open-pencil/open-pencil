@@ -18,6 +18,10 @@ export const motionPanelMessageDefaults = {
   playback: 'Playback',
   playOnce: 'Once',
   playLoop: 'Loop',
+  /** A layer's panel for the Lottie animation it plays. */
+  lottie: 'Lottie',
+  speed: 'Speed',
+  lottieInfo: params('{duration} s · {frameRate} fps · {width} × {height}'),
   expandAll: 'Expand all',
   collapseAll: 'Collapse all',
   expandLayer: 'Expand',

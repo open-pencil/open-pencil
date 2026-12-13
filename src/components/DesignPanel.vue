@@ -44,6 +44,7 @@ import IconSection from './properties/IconSection.vue'
 import LayerTypeMenu from './properties/LayerTypeMenu.vue'
 import LayoutGridSection from './properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from './properties/layout/LayoutSection.vue'
+import LottieSection from './properties/LottieSection.vue'
 import MaskSection from './properties/MaskSection.vue'
 import PageSection from './properties/PageSection.vue'
 import RetainedPanel from './properties/panel/RetainedPanel.vue'
@@ -242,6 +243,7 @@ const panels = useMessages('panels')
       <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />
 
       <IconSection />
+      <LottieSection />
       <StickySection />
       <SpecSection v-if="node.type === 'SPEC'" :node-id="node.id" />
       <ShapeWithTextSection />

@@ -1,5 +1,6 @@
 import { copyEffects, copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
+import { hasLottiePaint } from '../lottie/model'
 import type { Effect, Fill, SceneNode } from '../types'
 import { setEffectFieldValue } from './effects'
 import { motionAt } from './evaluate'
@@ -43,6 +44,8 @@ export interface AnimatedLayer {
   trim?: PathTrim
   /** The text staggers a text plays, and the moment it is drawn at, to move its pieces. */
   stagger?: { presets: MotionPreset[]; time: number }
+  /** The moment of its timeline a layer that plays a Lottie animation is drawn at, in seconds. */
+  time?: number
 }
 
 const float = (value: KeyframeValue | undefined, fallback: number) =>
@@ -142,7 +145,8 @@ export function animatedLayer(
     fields: animatedFields(node, values),
     transform: motionTransform(values),
     ...(trim && { trim }),
-    ...(staggers.length > 0 && { stagger: { presets: staggers, time } })
+    ...(staggers.length > 0 && { stagger: { presets: staggers, time } }),
+    ...(hasLottiePaint(node) && { time })
   }
 }
 

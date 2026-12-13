@@ -14,6 +14,7 @@ import { LabelCache } from '#core/canvas/labels/cache'
 import * as LabelHitTest from '#core/canvas/labels/hit-test'
 import { LabelParagraphCache } from '#core/canvas/labels/paragraphs'
 import { labelHitOptions } from '#core/canvas/labels/style'
+import { createLottieCache } from '#core/canvas/lottie/fill'
 import { createMeshCache } from '#core/canvas/mesh/fill'
 import { createDashEffectCache } from '#core/canvas/overlays/outline'
 import { NodePathCaches } from '#core/canvas/paths/cache'
@@ -146,6 +147,8 @@ export class SkiaRenderer {
   glassMaps = createGlassMapCache()
   /** Mesh gradients drawn and read, kept between frames. */
   readonly meshes = createMeshCache()
+  /** Lottie animations loaded and read, kept between frames. */
+  readonly lotties = createLottieCache()
   /** Dashes the overlay pass draws with, kept between frames. */
   readonly dashEffects = createDashEffectCache()
   private readonly colors = new Map<string, Float32Array>()
@@ -269,6 +272,8 @@ export class SkiaRenderer {
   stickyPlaceholder: string | null = null
   /** How much of its path the layer being drawn strokes, while a timeline trims it. */
   strokeTrim: PathTrim | null = null
+  /** The moment of its timeline the layer being drawn is at, for a paint that plays, in seconds. */
+  layerTime: number | null = null
   /**
    * The text being edited on this canvas, drawn from the live layout its caret and selection
    * come from rather than from its saved glyphs, which another font build may have shaped.

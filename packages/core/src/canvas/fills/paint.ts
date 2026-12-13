@@ -12,6 +12,7 @@ import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
 import { magnifiedImageShader } from '#core/canvas/images/magnified'
 import { previewEdge } from '#core/canvas/images/previews'
 import { imageSampling, makeImageShader } from '#core/canvas/images/sampling'
+import { applyLottieFill, drawnLottieOf } from '#core/canvas/lottie/fill'
 import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
 import { applyPatternFill, applyPatternPlaceholder } from '#core/canvas/patterns/fill'
 import { drawnColor } from '#core/canvas/renderer/colors'
@@ -378,6 +379,13 @@ export function applyImageFill(
   paint: Paint = r.fillPaint,
   stroke?: Stroke
 ): boolean {
+  // A Lottie animation keeps its first frame as the paint's image for Figma; it plays from its
+  // file, at the moment of the timeline the layer is drawn at.
+  const lottie = drawnLottieOf(r, node, fill)
+  if (lottie && applyLottieFill(r, lottie, fill, node, graph, paint)) {
+    markShaded(r, paint)
+    return true
+  }
   // A mesh gradient keeps its still frame as the paint's image for Figma; it is drawn from the
   // mesh, at every size and zoom.
   const mesh = drawnMeshOf(r, node, fill)

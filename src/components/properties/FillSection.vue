@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHexRaw } from '@open-pencil/scene-graph/color'
+import { lottieOfPaint } from '@open-pencil/scene-graph/lottie'
 import { meshOfPaint } from '@open-pencil/scene-graph/mesh'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
@@ -260,7 +261,8 @@ function updateSolidColor(
                       fill,
                       undefined,
                       fillShader(activeNode, fill),
-                      fillMesh(activeNode, fill)
+                      fillMesh(activeNode, fill),
+                      activeNode && lottieOfPaint(activeNode, fill)
                     )
                   }}
                 </span>

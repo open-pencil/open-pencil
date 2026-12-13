@@ -67,7 +67,10 @@ const iconTint: MarkRule = ({ copy, layer, kept }) => {
  * synced lists show takes the entry of whichever of the copy and the layer that list comes from.
  */
 function stillPaints(
-  field: typeof OPEN_PENCIL_PLUGIN_DATA.shader | typeof OPEN_PENCIL_PLUGIN_DATA.mesh,
+  field:
+    | typeof OPEN_PENCIL_PLUGIN_DATA.shader
+    | typeof OPEN_PENCIL_PLUGIN_DATA.mesh
+    | typeof OPEN_PENCIL_PLUGIN_DATA.lottie,
   withEffects: boolean
 ): MarkRule {
   return ({ copy, layer, synced, kept }) => {
@@ -96,7 +99,8 @@ const PROPERTY_MARKS: ReadonlyMap<string, MarkRule> = new Map([
   [OPEN_PENCIL_PLUGIN_DATA.okhcl.key, okhclColors],
   [OPEN_PENCIL_PLUGIN_DATA.iconTint.key, iconTint],
   [OPEN_PENCIL_PLUGIN_DATA.shader.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.shader, true)],
-  [OPEN_PENCIL_PLUGIN_DATA.mesh.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.mesh, false)]
+  [OPEN_PENCIL_PLUGIN_DATA.mesh.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.mesh, false)],
+  [OPEN_PENCIL_PLUGIN_DATA.lottie.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.lottie, false)]
 ])
 
 /**

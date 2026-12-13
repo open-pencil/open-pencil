@@ -19,6 +19,7 @@ import type {
   LottieKeyframe,
   LottieLayer,
   LottieProperty,
+  LottieTransform,
   LottieValue
 } from '#core/io/formats/lottie'
 import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
@@ -271,4 +272,51 @@ export async function shadedPNG(width: number, height: number): Promise<Uint8Arr
     paint.delete()
     surface.dispose()
   }
+}
+
+const IDENTITY_TRANSFORM: Omit<LottieTransform, 'p'> = {
+  a: { a: 0, k: [0, 0] },
+  s: { a: 0, k: [100, 100] },
+  r: { a: 0, k: 0 },
+  o: { a: 0, k: 100 }
+}
+
+/** A Lottie animation of a red square crossing a 100 × 50 box in a second, at 60 frames a second. */
+export const SLIDE_ANIMATION: LottieAnimation = {
+  v: '5.12.0',
+  fr: 60,
+  ip: 0,
+  op: 60,
+  w: 100,
+  h: 50,
+  assets: [],
+  layers: [
+    {
+      ty: 4,
+      ind: 1,
+      ip: 0,
+      op: 60,
+      st: 0,
+      ks: {
+        ...IDENTITY_TRANSFORM,
+        p: {
+          a: 1,
+          k: [
+            { t: 0, s: [10, 25], o: { x: 0, y: 0 }, i: { x: 1, y: 1 } },
+            { t: 60, s: [90, 25] }
+          ]
+        }
+      },
+      shapes: [
+        {
+          ty: 'gr',
+          it: [
+            { ty: 'rc', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [20, 20] }, r: { a: 0, k: 0 } },
+            { ty: 'fl', c: { a: 0, k: [0.9, 0.1, 0.2] }, o: { a: 0, k: 100 }, r: 1 },
+            { ty: 'tr', ...IDENTITY_TRANSFORM, p: { a: 0, k: [0, 0] } }
+          ]
+        }
+      ]
+    }
+  ]
 }

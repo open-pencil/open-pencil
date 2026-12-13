@@ -132,10 +132,14 @@ function stillPaintRenamer<T extends StillPaint>(field: PluginDataField<T>) {
   }
 }
 
-/** The plugin-data fields whose entries name a paint's still frame: shaders and meshes. */
+/**
+ * The plugin-data fields whose entries name a paint's still frame: shaders, meshes, and Lottie
+ * animations, whose files are stored under their own hash and so keep their name.
+ */
 const STILL_PAINT_RENAMERS = [
   stillPaintRenamer(OPEN_PENCIL_PLUGIN_DATA.shader),
-  stillPaintRenamer(OPEN_PENCIL_PLUGIN_DATA.mesh)
+  stillPaintRenamer(OPEN_PENCIL_PLUGIN_DATA.mesh),
+  stillPaintRenamer(OPEN_PENCIL_PLUGIN_DATA.lottie)
 ]
 
 /**

@@ -26,7 +26,7 @@ import {
   layerMotionOffset,
   layerMotionMatrix,
   turnsOrScales,
-  withStrokeTrim
+  withLayerMoment
 } from './layer-motion'
 import { renderMaskedChildIds } from './masks'
 import { withNoiseEffects } from './noise/render'
@@ -216,7 +216,7 @@ function renderMaskNodeContent(
   }
   applyNodeTransforms(canvas, node, overlays)
   // A mask's strokes trim and its text's pieces move as they do where it is drawn.
-  withStrokeTrim(r, node, overlays, () =>
+  withLayerMoment(r, node, overlays, () =>
     withTextStagger(r, canvas, node, overlays, () =>
       renderNodeContent(r, canvas, graph, asMaskShape(node), {})
     )
@@ -470,7 +470,7 @@ export function renderNode(
           const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
           try {
             drawLayerAt(r, node, drawnFrame, () =>
-              withStrokeTrim(r, node, overlays, () =>
+              withLayerMoment(r, node, overlays, () =>
                 withTextStagger(r, canvas, node, overlays, () =>
                   renderNodeContent(r, canvas, graph, node, overlays)
                 )

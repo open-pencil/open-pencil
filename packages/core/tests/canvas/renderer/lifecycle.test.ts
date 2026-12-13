@@ -9,6 +9,7 @@ import { createImageFilterCache, createMaskFilterCache } from '#core/canvas/effe
 import { createGlassMapCache } from '#core/canvas/glass/map'
 import { createRendererImages } from '#core/canvas/images/state'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
+import { createLottieCache } from '#core/canvas/lottie/fill'
 import { createMeshCache } from '#core/canvas/mesh/fill'
 import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
@@ -141,6 +142,7 @@ function createRenderer() {
     imageFilterCache: createImageFilterCache(),
     glassMaps: createGlassMapCache(),
     meshes: createMeshCache(),
+    lotties: createLottieCache(),
     dashEffects: createDashEffectCache(),
     shaders: createCompiledShaders(),
     maskFilterCache: createMaskFilterCache(),
