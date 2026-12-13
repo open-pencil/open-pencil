@@ -123,9 +123,15 @@ function ellipseBezier(centre: number[], size: number[]): Bezier {
   }
 }
 
+/** The most points a star or polygon is drawn with, past what any drawing tells apart. */
+const MAX_POLYSTAR_POINTS = 1000
+
 /** A Lottie star (`sy` 1) or polygon (`sy` 2), its points straight, from its top. */
 function polystarBezier(item: Record<string, unknown>): Bezier {
-  const points = Math.max(3, Math.round(restOf(item.pt, asNumber, 5)))
+  const points = Math.min(
+    MAX_POLYSTAR_POINTS,
+    Math.max(3, Math.round(restOf(item.pt, asNumber, 5)))
+  )
   const centre = restOf(item.p, asPair, [0, 0])
   const outer = restOf(item.or, asNumber, 0)
   const inner = restOf(item.ir, asNumber, 0)

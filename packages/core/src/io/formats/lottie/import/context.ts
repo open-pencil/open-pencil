@@ -1,4 +1,9 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import {
+  computeBounds,
+  rectToVisualBounds,
+  type VisualBounds
+} from '@open-pencil/scene-graph/geometry'
 import type { LottieLeftOut } from '@open-pencil/scene-graph/lottie'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -53,6 +58,8 @@ export interface Container {
   frameRate: number
   /** The Lottie layer this is part of, which warnings name. */
   layerName: string
+  /** The precompositions it is drawn inside, outermost first, by their asset ID. */
+  compositions: readonly string[]
 }
 
 /** Moves each direct child of `parentId` by `offset`. */
@@ -62,21 +69,7 @@ export function shiftChildren(graph: SceneGraph, parentId: string, offset: Vecto
 }
 
 /** The box the direct children of `parentId` cover, in its coordinates; null when it has none. */
-export function childrenBounds(
-  graph: SceneGraph,
-  parentId: string
-): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  const children: SceneNode[] = graph.getChildren(parentId)
-  if (children.length === 0) return null
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const child of children) {
-    minX = Math.min(minX, child.x)
-    minY = Math.min(minY, child.y)
-    maxX = Math.max(maxX, child.x + child.width)
-    maxY = Math.max(maxY, child.y + child.height)
-  }
-  return { minX, minY, maxX, maxY }
+export function childrenBounds(graph: SceneGraph, parentId: string): VisualBounds | null {
+  const children = graph.getChildren(parentId)
+  return children.length === 0 ? null : rectToVisualBounds(computeBounds(children))
 }

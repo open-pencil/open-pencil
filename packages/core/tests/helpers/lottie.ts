@@ -19,11 +19,22 @@ import type {
   LottieKeyframe,
   LottieLayer,
   LottieProperty,
-  LottieTransform,
   LottieValue
 } from '#core/io/formats/lottie'
 import { importLottie, type LottieImportWarning } from '#core/io/formats/lottie/import'
-import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
+import { identityTransform } from '#core/io/formats/lottie/transform'
+import { renderNodesToPixels, withHeadlessExport, type RasterPixels } from '#core/io/formats/raster'
+
+/**
+ * The share of a frame's pixels that a player draws apart from the canvas. Anti-aliased edges
+ * are left out: players draw a clip's or a scaled stroke's edge apart.
+ */
+function mismatchShare(ours: RasterPixels, theirs: Uint8Array): number {
+  return (
+    pixelmatch(ours.data, theirs, undefined, ours.width, ours.height, { threshold: 0.1 }) /
+    (ours.width * ours.height)
+  )
+}
 
 /** How long the dotLottie player may take to load an animation before a test gives up. */
 const PLAYER_LOAD_DEADLINE_MS = 10_000
@@ -221,11 +232,7 @@ export async function mismatch(
     archive ? dotLottieArchive(drawn.animation) : undefined
   )
   return drawn.frames.map(({ ours, skottie }, index) => {
-    // Anti-aliased edges are left out: players draw a clip's or a scaled stroke's edge apart.
-    const share = (theirs: Uint8Array) =>
-      pixelmatch(ours.data, theirs, undefined, ours.width, ours.height, { threshold: 0.1 }) /
-      (ours.width * ours.height)
-    return { skottie: share(skottie), dotLottie: share(thorvg[index]) }
+    return { skottie: mismatchShare(ours, skottie), dotLottie: mismatchShare(ours, thorvg[index]) }
   })
 }
 
@@ -277,12 +284,6 @@ export async function shadedPNG(width: number, height: number): Promise<Uint8Arr
     surface.dispose()
   }
 }
-const IDENTITY_TRANSFORM: Omit<LottieTransform, 'p'> = {
-  a: { a: 0, k: [0, 0] },
-  s: { a: 0, k: [100, 100] },
-  r: { a: 0, k: 0 },
-  o: { a: 0, k: 100 }
-}
 
 /** A Lottie animation of a red square crossing a 100 × 50 box in a second, at 60 frames a second. */
 export const SLIDE_ANIMATION: LottieAnimation = {
@@ -301,7 +302,7 @@ export const SLIDE_ANIMATION: LottieAnimation = {
       op: 60,
       st: 0,
       ks: {
-        ...IDENTITY_TRANSFORM,
+        ...identityTransform(),
         p: {
           a: 1,
           k: [
@@ -316,7 +317,7 @@ export const SLIDE_ANIMATION: LottieAnimation = {
           it: [
             { ty: 'rc', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [20, 20] }, r: { a: 0, k: 0 } },
             { ty: 'fl', c: { a: 0, k: [0.9, 0.1, 0.2] }, o: { a: 0, k: 100 }, r: 1 },
-            { ty: 'tr', ...IDENTITY_TRANSFORM, p: { a: 0, k: [0, 0] } }
+            { ty: 'tr', ...identityTransform() }
           ]
         }
       ]
@@ -351,10 +352,7 @@ export async function importMismatch(
         'canvas pixels'
       )
       const theirs = skottiePixels(ck, animation, time)
-      return (
-        pixelmatch(ours.data, theirs, undefined, ours.width, ours.height, { threshold: 0.1 }) /
-        (ours.width * ours.height)
-      )
+      return mismatchShare(ours, theirs)
     })
   )
   return { shares, warnings, graph, nodeId }

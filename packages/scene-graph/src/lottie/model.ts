@@ -32,7 +32,14 @@ export function lottieSourceImages(node: SceneNode): string[] {
 function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
   return {
     type: node.type,
-    ...(!root && { x: node.x, y: node.y, rotation: node.rotation }),
+    // Where the frame is placed and how it is turned or flipped is the document's, not the file's.
+    ...(!root && {
+      x: node.x,
+      y: node.y,
+      rotation: node.rotation,
+      flipX: node.flipX,
+      flipY: node.flipY
+    }),
     width: node.width,
     height: node.height,
     opacity: node.opacity,
@@ -44,6 +51,7 @@ function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
     strokeCap: node.strokeCap,
     strokeJoin: node.strokeJoin,
     dashPattern: node.dashPattern,
+    effects: node.effects,
     cornerRadius: node.cornerRadius,
     vectorNetwork: node.vectorNetwork && {
       // Where each point is, leaving out how its handles were last edited.

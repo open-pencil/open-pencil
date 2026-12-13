@@ -69,7 +69,7 @@ export function importLottie(
   }
   const frameRate = Number(animation.fr) || 30
   const start = Number(animation.ip) || 0
-  const end = Number(animation.op) || start + frameRate
+  const end = typeof animation.op === 'number' ? animation.op : start + frameRate
   const frame = graph.createNode('FRAME', parentId, {
     name: options.name,
     x: options.x,
@@ -80,18 +80,25 @@ export function importLottie(
     clipsContent: true,
     timeline: { ...DEFAULT_MOTION_TIMELINE, duration: (end - start) / frameRate, loop: true }
   })
-  writeLayers(
-    ctx,
-    {
-      nodeId: frame.id,
-      space: IDENTITY_SPACE,
-      timeOf: (at) => (at - start) / frameRate,
-      frameRate,
-      layerName: options.name
-    },
-    Array.isArray(animation.layers) ? animation.layers : [],
-    { inPoint: start, outPoint: end }
-  )
+  try {
+    writeLayers(
+      ctx,
+      {
+        nodeId: frame.id,
+        space: IDENTITY_SPACE,
+        timeOf: (at) => (at - start) / frameRate,
+        frameRate,
+        layerName: options.name,
+        compositions: []
+      },
+      Array.isArray(animation.layers) ? animation.layers : [],
+      { inPoint: start, outPoint: end }
+    )
+  } catch (error) {
+    // A file the import cannot finish leaves nothing behind.
+    graph.deleteNode(frame.id)
+    throw error
+  }
   const source = options.source ?? {
     bytes: new TextEncoder().encode(JSON.stringify(animation)),
     format: 'json' as const

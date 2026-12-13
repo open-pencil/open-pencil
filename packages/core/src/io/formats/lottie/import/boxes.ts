@@ -5,7 +5,7 @@ import { maxOf, minOf } from '@open-pencil/std/arrays'
 import type { Container, ImportContext } from './context'
 import { paintedLists, type Paint } from './paints'
 import { asNumber, asPair, readProperty, restValue, type Property } from './read'
-import { float, sampledTrack, trackOf, valueAt } from './tracks'
+import { float, holdEnds, sampledTrack, trackOf, valueAt } from './tracks'
 
 /** One axis of a box: where its space lands along it, and the box's centre and size at rest. */
 interface Axis {
@@ -60,7 +60,8 @@ function cornerTrack(
     return sampledTrack(
       { start: minOf(frames), end: maxOf(frames), rate: container.frameRate },
       container.timeOf,
-      moved
+      moved,
+      [...holdEnds(position), ...holdEnds(size)]
     )
   }
   const moving = position.animated ? position : size
@@ -78,6 +79,17 @@ function cornerTrack(
     },
     axis.dimension
   )
+}
+
+/** How far apart two axes' scales may be and still round corners alike. */
+const EVEN = 1e-9
+
+/** A rectangle's corner radius at rest, or any radius it animates to. */
+const restRadius = (item: Record<string, unknown>) => {
+  const property = readProperty(item.r)
+  if (!property) return 0
+  if (property.animated) return 1
+  return asNumber(restValue(property)) ?? 0
 }
 
 const moves = (track: KeyframeTrack | null): track is KeyframeTrack =>
@@ -98,6 +110,9 @@ export function changingShape(
   const { item, matrix } = source
   const [a, b, tx, c, d, ty] = matrix
   if (b !== 0 || c !== 0) return false
+  // A rectangle has one corner radius, which an uneven scale would make two.
+  if (item.ty === 'rc' && Math.abs(Math.abs(a) - Math.abs(d)) > EVEN && restRadius(item) !== 0)
+    return false
   const position = readProperty(item.p) ?? STILL
   const size = readProperty(item.s) ?? STILL
   const roundness = item.ty === 'rc' ? readProperty(item.r) : null

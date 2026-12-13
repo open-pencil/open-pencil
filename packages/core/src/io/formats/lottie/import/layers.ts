@@ -1,8 +1,11 @@
+import { compact } from 'es-toolkit/array'
+
 import type { Fill } from '@open-pencil/scene-graph'
+import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseDataURL } from '@open-pencil/scene-graph/images'
 import type { Keyframe, KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
+import { appendAll, maxOf, minOf } from '@open-pencil/std/arrays'
 import { isRecord } from '@open-pencil/std/records'
 
 import { TRANSPARENT } from '#core/constants'
@@ -16,7 +19,7 @@ import {
 } from './context'
 import { asNumber, readProperty, restOf, nameOf } from './read'
 import { writeShapes } from './shapes'
-import { float, valueAt } from './tracks'
+import { float, holdEnds, sampledTrack, valueAt } from './tracks'
 import { opacityTrack, transformedFrame } from './transform'
 
 type Layer = Record<string, unknown>
@@ -36,11 +39,10 @@ const LAYER_KINDS: Record<number, string> = {
   5: 'text'
 }
 
-/** A solid layer's colour, as `#rrggbb`. */
+/** A solid layer's colour, as `#rrggbb`; black when it has none. */
 function solidColor(value: unknown): Fill['color'] {
   const hex = typeof value === 'string' ? /^#?([\da-f]{6})/i.exec(value)?.[1] : undefined
-  const channel = (at: number) => (hex ? Number.parseInt(hex.slice(at, at + 2), 16) / 255 : 0)
-  return { r: channel(0), g: channel(2), b: channel(4), a: 1 }
+  return parseColor(`#${hex ?? '000000'}`)
 }
 
 /**
@@ -57,36 +59,42 @@ function opacityOverTime(container: Container, layer: Layer, span: Span): Keyfra
   const shown = inPoint <= span.inPoint && outPoint >= span.outPoint
   const fades = opacityTrack(ks.o, container)
   if (shown) return fades
-  const at = (frame: number) => (fade ? valueAt(fade, frame, asNumber) : 100) / 100
   const hold = easingPreset('HOLD')
+  // A layer gone before the composition starts never shows.
+  if (outPoint <= inPoint)
+    return {
+      operation: 'SET',
+      keyframes: [{ time: container.timeOf(span.inPoint), value: float(0), easing: hold }]
+    }
+  const at = (frame: number) => (fade ? valueAt(fade, frame, asNumber) : 100) / 100
   const keyframes: Keyframe[] = []
-  if (inPoint > span.inPoint) {
+  if (inPoint > span.inPoint)
     keyframes.push({ time: container.timeOf(span.inPoint), value: float(0), easing: hold })
-    keyframes.push({ time: container.timeOf(inPoint), value: float(at(inPoint)), easing: hold })
-  } else
-    keyframes.push({
-      time: container.timeOf(span.inPoint),
-      value: float(at(span.inPoint)),
-      easing: hold
-    })
-  for (const key of fades?.keyframes ?? [])
-    if (key.time > container.timeOf(inPoint) && key.time < container.timeOf(outPoint))
-      keyframes.push(key)
-  if (outPoint < span.outPoint) {
-    // The fade goes on to the out point, where the layer is gone.
-    keyframes.push({
-      time: container.timeOf(outPoint),
-      value: float(at(outPoint)),
-      easing: easingPreset('LINEAR')
-    })
+  // While it shows it fades as its opacity says: sampled, as it may show only part of a stretch,
+  // which no easing of a whole one draws.
+  const shows = fade?.animated
+    ? sampledTrack(
+        { start: inPoint, end: outPoint, rate: container.frameRate },
+        container.timeOf,
+        at,
+        holdEnds(fade)
+      ).keyframes
+    : [{ time: container.timeOf(inPoint), value: float(at(inPoint)), easing: hold }]
+  // It comes in all at once.
+  const [first, ...rest] = shows
+  keyframes.push({ ...first, easing: hold })
+  appendAll(keyframes, rest)
+  if (outPoint < span.outPoint)
     keyframes.push({
       time: container.timeOf(outPoint) + OUT_POINT_STEP,
       value: float(0),
       easing: hold
     })
-  }
   return { operation: 'SET', keyframes }
 }
+
+/** How deep compositions nest inside each other before the import stops. */
+const MAX_NESTING = 64
 
 /** How soon after its out point, in seconds, a layer is gone: the next instant. */
 const OUT_POINT_STEP = 1e-4
@@ -140,9 +148,16 @@ function writePrecomposition(
   layer: Layer,
   span: Span
 ): void {
-  const asset = typeof layer.refId === 'string' ? ctx.assets.get(layer.refId) : undefined
+  const id = typeof layer.refId === 'string' ? layer.refId : undefined
+  const asset = id === undefined ? undefined : ctx.assets.get(id)
   const layers = isRecord(asset) && Array.isArray(asset.layers) ? asset.layers : null
-  if (!layers) return
+  if (!id || !layers) return
+  // A composition inside itself would never end, and one nested past any file's need is taken
+  // for one.
+  if (container.compositions.includes(id) || container.compositions.length >= MAX_NESTING) {
+    ctx.warn(container.layerName, 'layer-kind', 'A composition that contains itself is left out.')
+    return
+  }
   if (layer.tm !== undefined)
     ctx.warn(
       container.layerName,
@@ -164,7 +179,8 @@ function writePrecomposition(
       space: { origin: { x: 0, y: 0 }, scale: container.space.scale },
       timeOf: (frame) => container.timeOf(frame * stretch + start),
       frameRate: container.frameRate,
-      layerName: container.layerName
+      layerName: container.layerName,
+      compositions: [...container.compositions, id]
     },
     layers,
     { inPoint: (span.inPoint - start) / stretch, outPoint: (span.outPoint - start) / stretch }
@@ -247,6 +263,13 @@ function fitToContent(ctx: ImportContext, frameId: string): void {
   })
 }
 
+/** Stacks the frames in `holder` as their layers are listed, the first on top. */
+function stackByPlace(ctx: ImportContext, holder: string, placeOf: ReadonlyMap<string, number>) {
+  const placed = (id: string) => placeOf.get(id) ?? Number.MAX_SAFE_INTEGER
+  const ordered = ctx.graph.getChildren(holder).toSorted((a, b) => placed(b.id) - placed(a.id))
+  for (const [index, child] of ordered.entries()) ctx.graph.insertChildAt(child.id, holder, index)
+}
+
 /**
  * Writes a composition's layers into `container`, each a frame that moves as it does, stacked as
  * Lottie stacks them, the first on top. A layer parented to another is nested in its frame, so it
@@ -264,16 +287,21 @@ export function writeLayers(
     all.flatMap((layer) => (typeof layer.ind === 'number' ? [[layer.ind, layer]] : []))
   )
   const written = new Map<Layer, { nodeId: string; space: Container['space'] }>()
-  const parents = new Set(
-    all.flatMap((layer) => {
-      const parent = typeof layer.parent === 'number' ? byIndex.get(layer.parent) : undefined
-      return parent ? [parent] : []
+  const linkOf = (layer: Layer) =>
+    typeof layer.parent === 'number' ? byIndex.get(layer.parent) : undefined
+  // A layer whose parents lead back to it follows none of them: the file says nothing it can do.
+  const looped = new Set(
+    all.filter((layer) => {
+      const seen = new Set<Layer>([layer])
+      for (let at = linkOf(layer); at; at = linkOf(at)) {
+        if (seen.has(at)) return true
+        seen.add(at)
+      }
+      return false
     })
   )
-  const parentOf = (layer: Layer) => {
-    const parent = typeof layer.parent === 'number' ? byIndex.get(layer.parent) : undefined
-    return parent && parent !== layer ? parent : undefined
-  }
+  const parentOf = (layer: Layer) => (looped.has(layer) ? undefined : linkOf(layer))
+  const parents = new Set(all.flatMap((layer): Layer[] => compact([parentOf(layer)])))
   // A layer and the layers that follow it, by their place in the list.
   const places = new Map(all.map((layer, place) => [layer, place]))
   const descends = (layer: Layer, ancestor: Layer): boolean => {
@@ -296,6 +324,8 @@ export function writeLayers(
   }
   const nesting = new Map([...parents].map((parent) => [parent, nests(parent)]))
   type Host = { nodeId: string; space: Container['space'] }
+  // Where each layer's frame, and a followed layer's content, comes in the list.
+  const placeOf = new Map<string, number>()
   /** Where a layer's frame goes: in its parent's frame, or in a frame that follows the parent. */
   const hostOf = (layer: Layer): Host | null => {
     const parent = parentOf(layer)
@@ -348,6 +378,9 @@ export function writeLayers(
     })
     const entry = { nodeId: holder, space: inner }
     written.set(layer, entry)
+    const place = places.get(layer) ?? 0
+    placeOf.set(frame.id, place)
+    if (followed) placeOf.set(content, place)
     writeContent(ctx, { ...at, nodeId: content, space: inner }, layer, span)
     if (followed) fitToContent(ctx, content)
     centre()
@@ -355,6 +388,12 @@ export function writeLayers(
   }
   // The first layer is on top: layers are written from the last, so each lands above the one before.
   for (const layer of all.toReversed()) write(layer)
+  // A parent listed above the layers that follow it was written first, under them: each frame
+  // that holds a family goes back to the order the list gives.
+  for (const [parent, nested] of nesting) {
+    const holder = nested ? written.get(parent)?.nodeId : undefined
+    if (holder) stackByPlace(ctx, holder, placeOf)
+  }
 }
 
 export { IDENTITY_SPACE }

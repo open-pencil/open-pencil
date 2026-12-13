@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { isLottieModified, readLottie } from '@open-pencil/scene-graph/lottie'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -50,12 +50,35 @@ describe('an imported Lottie frame', () => {
     }
   })
 
-  test('reads as edited once a layer or a track changes', () => {
-    const { graph, frame } = imported(PARENTING['a scaled parent'])
-    const layer = expectDefined(graph.getChildren(frame.id)[0])
-    graph.updateNode(layer.id, { opacity: 0.5 })
-    expect(isLottieModified(graph, frame)).toBe(true)
-    graph.updateNode(layer.id, { opacity: layer.opacity, keyframeTracks: {} })
+  test('reads as edited once a layer, its look, or a track changes', () => {
+    const edits: Partial<SceneNode>[] = [
+      { opacity: 0.5 },
+      { flipX: true },
+      {
+        effects: [
+          {
+            type: 'DROP_SHADOW',
+            color: { r: 0, g: 0, b: 0, a: 0.5 },
+            offset: { x: 0, y: 2 },
+            radius: 4,
+            spread: 0,
+            visible: true
+          }
+        ]
+      }
+    ]
+    for (const edit of edits) {
+      const { graph, frame } = imported(PARENTING['a scaled parent'])
+      graph.updateNode(expectDefined(graph.getChildren(frame.id)[0]).id, edit)
+      expect(isLottieModified(graph, frame)).toBe(true)
+    }
+    // A layer whose track is taken away, and nothing else.
+    const { graph, frame } = imported(PARENTING['a parent that turns and scales'])
+    const moving = expectDefined(
+      graph.getChildren(frame.id).find((layer) => Object.keys(layer.keyframeTracks).length > 0)
+    )
+    expect(isLottieModified(graph, frame)).toBe(false)
+    graph.updateNode(moving.id, { keyframeTracks: {} })
     expect(isLottieModified(graph, frame)).toBe(true)
   })
 
@@ -71,5 +94,14 @@ describe('an imported Lottie frame', () => {
     graph.updateNode(layer.id, { opacity: 0.5 })
     const rebuilt = await io.exportContent('lottie', { graph, target })
     expect(rebuilt.data).not.toBe(new TextDecoder().decode(bytes))
+  })
+
+  test('is built again for an export that asks for its own frame rate', async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(PARENTING['a scaled parent']))
+    const { graph, frame } = imported(PARENTING['a scaled parent'], { bytes, format: 'json' })
+    const io = new IORegistry(BUILTIN_IO_FORMATS)
+    const target = { scope: 'node', nodeId: frame.id } as const
+    const exported = await io.exportContent('lottie', { graph, target }, { frameRate: 30 })
+    expect(JSON.parse(String(exported.data))).toMatchObject({ fr: 30 })
   })
 })
