@@ -58,8 +58,9 @@ function canvasUnder(event: DragEvent): HTMLCanvasElement | null {
 /**
  * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images and
  * SVG files stay with the canvas, which places them; HTML pages and Markdown dropped on the canvas
- * of an open document are placed there too, as layers and as a spec; design token files open the
- * variables import of the document in view; any other file reports that it cannot be opened
+ * of an open document are placed there too, as layers and as a spec, a DESIGN.md as one whose front
+ * matter and the document's tokens stay in step; design token files open the variables import of
+ * the document in view; any other file reports that it cannot be opened
  * instead of being ignored.
  */
 export function useDocumentDrop() {
@@ -77,20 +78,20 @@ export function useDocumentDrop() {
     const dropped = droppedFiles(event.dataTransfer).filter(
       ({ file }) => filterCanvasFiles([file]).length === 0
     )
-    // Token files are imported into the open document's variables, as its Import button does.
     const tokens = dropped.filter(({ file }) => isDesignTokenFileName(file.name))
     const store = getActiveEditorStoreOrNull()
-    if (tokens.length > 0 && store)
-      importTokenFiles(
-        store,
-        tokens.map(({ file }) => file)
-      )
     // HTML and Markdown dropped on an open document's canvas join it, as images and SVG do.
     const canvas = canvasUnder(event)
     const pages =
       store && canvas
         ? dropped.filter(({ file }) => isDOMDocumentFile(file.name) || isMarkdownFile(file.name))
         : []
+    // Token files are imported into the open document's variables, as its Import button does.
+    if (tokens.length > 0 && store)
+      importTokenFiles(
+        store,
+        tokens.map(({ file }) => file)
+      )
     if (store && canvas && pages.length > 0) {
       const bounds = canvas.getBoundingClientRect()
       const point = store.screenToCanvas(event.clientX - bounds.left, event.clientY - bounds.top)

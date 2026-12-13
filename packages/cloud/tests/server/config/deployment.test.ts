@@ -505,6 +505,22 @@ services = ${services}
     )
   })
 
+  test('offers an unlisted password form in discovery as unlisted, and never unlists sign-up', () => {
+    const unlisted = (signUp: boolean) =>
+      parseCloudDeploymentTOML(
+        minimalSource.replace('sign_up = false\n', `sign_up = ${String(signUp)}\nlisted = false\n`),
+        environment
+      )
+    expect(cloudDiscoveryFromConfig(unlisted(false)).authentication.emailPassword).toMatchObject({
+      signIn: true,
+      signUp: false,
+      listed: false
+    })
+    const listed = parseCloudDeploymentTOML(minimalSource, environment)
+    expect(cloudDiscoveryFromConfig(listed).authentication.emailPassword?.listed).toBe(true)
+    expect(() => unlisted(true)).toThrow('Email and password sign-up cannot be unlisted')
+  })
+
   test('refuses keys it does not know rather than leaving their settings at defaults', () => {
     const renamed = minimalSource.replace(
       '[authentication.enrollment]\nmode = "approval"',

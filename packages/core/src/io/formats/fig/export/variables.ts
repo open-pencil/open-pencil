@@ -24,7 +24,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { fractionalPosition, orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 import {
-  deletedVariablesOf,
+  everyVariableIdOf,
   modesDefaultFirst,
   isUnsupportedVariableValue,
   foldFormula,
@@ -86,11 +86,7 @@ export function assignVariableGuids(
       )
       modeIdToGuid.set(mode.modeId, modeGuid)
     }
-    // Deleted variables are written too, so they keep their GUIDs like the listed ones.
-    for (const varId of [
-      ...col.variableIds,
-      ...deletedVariablesOf(graph, colId).map((item) => item.id)
-    ]) {
+    for (const varId of everyVariableIdOf(graph, colId)) {
       const varGuid = assignVariableGuid(
         varId,
         localIdCounter,
@@ -291,11 +287,9 @@ export function appendVariableNodeChanges(
       version: collection.version,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
-    // Deleted variables follow the listed ones: the file keeps them for the layers bound to them.
-    const variables = [
-      ...collection.variableIds.flatMap((id) => graph.variables.get(id) ?? []),
-      ...deletedVariablesOf(graph, collection.id)
-    ]
+    const variables = everyVariableIdOf(graph, collection.id).flatMap(
+      (id) => graph.variables.get(id) ?? []
+    )
     for (const variable of variables) {
       const id = variable.id
       changes.push({

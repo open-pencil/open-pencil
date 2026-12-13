@@ -1,10 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
 import { resolvePlayState } from '@open-pencil/core'
-import { controlRoles } from '@open-pencil/dom-css/export'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import {
+  controlRoles,
+  isShadowCarrier,
+  sceneNodeToDesignDocument
+} from '@open-pencil/dom-css/export'
+import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
 
+import { fieldInputLayers } from '#vue/canvas/islands/controls/fields'
 import { dialogOpen } from '#vue/canvas/islands/controls/overlays'
 import { islandModel } from '#vue/canvas/islands/model'
 import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
@@ -183,5 +188,68 @@ describe('preview island controls', () => {
     if (!popover) throw new Error('No popover state')
     popover.booleans.open = true
     expect(backdrop()).toBe(true)
+  })
+})
+
+describe('a field’s input in a preview island', () => {
+  const multiply: Effect = {
+    type: 'DROP_SHADOW',
+    radius: 4,
+    spread: 0,
+    offset: { x: 0, y: 4 },
+    color: { r: 0, g: 0, b: 0, a: 0.5 },
+    visible: true,
+    blendMode: 'MULTIPLY'
+  }
+
+  test('keeps a blended shadow on itself, since an input paints no element it holds', () => {
+    const graph = new SceneGraph()
+    const [empty] = variantSet(
+      graph,
+      'Email',
+      'Filled',
+      ['No', 'Yes'],
+      {
+        ...emptyBehaviour('textField'),
+        texts: { value: { propertyId: 'email' } },
+        booleans: { filled: { propertyId: 'filled', on: 'Yes', off: 'No' } }
+      },
+      (id, value) => {
+        const bound = [{ propertyId: 'email', field: 'TEXT' as const }]
+        if (value === 'No') {
+          graph.createNode('TEXT', id, {
+            name: 'Value',
+            text: 'Email',
+            componentPropertyReferences: bound
+          })
+          return
+        }
+        graph.createNode('FRAME', id, {
+          name: 'Value',
+          width: 100,
+          height: 20,
+          effects: [multiply]
+        })
+      }
+    )
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    graph.createInstance(empty?.id ?? '', card.id, { name: 'Field' })
+    const { controls } = islandModel(graph, card.id)
+    const state = createIslandState(controls)
+    const field = state.get('Field')
+    if (field) {
+      field.texts.value = 'ada@example.com'
+    }
+    const typed = resolvePlayState(graph, card.id, instanceStates(controls, state))
+    const inputs = fieldInputLayers(typed, card.id, controlRoles(controls))
+    const [root] = sceneNodeToDesignDocument(typed, card.id, {
+      placeRoots: false,
+      plainShadowLayers: inputs
+    }).children
+    const value = root?.type === 'element' ? root.children[0] : undefined
+    const input = value?.type === 'element' ? value.children[0] : undefined
+    expect(inputs.size).toBe(1)
+    expect(input?.type === 'element' && input.inlineStyle?.['box-shadow']).toBeTruthy()
+    expect(input?.type === 'element' && input.children.filter(isShadowCarrier)).toEqual([])
   })
 })

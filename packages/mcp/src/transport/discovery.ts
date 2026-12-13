@@ -91,7 +91,8 @@ export async function writeDiscoveryFile(
  * Reads the discovery file. Returns null if:
  * - The file does not exist
  * - The file cannot be parsed
- * - The recorded PID is no longer running (stale file)
+ * - Neither the recorded PID, a connected Unix socket, nor, when the socket refuses access, the
+ *   server's TCP port confirms a live server
  *
  * On success, returns the parsed DiscoveryInfo.
  */
@@ -109,7 +110,15 @@ export async function readDiscoveryFile(
 
   const info = parseDiscoveryInfo(raw)
   if (!info) return null
-  if (!isProcessAlive(info.pid)) return null
+  // A sandbox may share the server's Unix socket without sharing its PID namespace, or refuse
+  // the socket too; a refused socket is not a dead server, so its TCP port then decides.
+  if (!isProcessAlive(info.pid)) {
+    if (!platformHasUnixSockets() || !info.socketPath) return null
+    const socket = await probeSocket(info.socketPath)
+    if (socket === 'denied' ? !(await answersOverTcp(info.httpPort)) : socket !== 'connected') {
+      return null
+    }
+  }
 
   return info
 }
@@ -158,6 +167,24 @@ async function isSocketLiveViaTcp(socketPath: string, port: number): Promise<boo
     })
 }
 
+const healthSchema = v.object({ status: v.picklist(['ok', 'no_app']) })
+
+/**
+ * Whether the server answers its health check on `port`, as a live one does at once. Another
+ * service on a port the server once had answers with something else, or an error.
+ */
+async function answersOverTcp(port: number): Promise<boolean> {
+  if (port <= 0) return false
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/health`, {
+      signal: AbortSignal.timeout(DEADLINE_MS.probe)
+    })
+    return response.ok && v.is(healthSchema, await response.json())
+  } catch {
+    return false
+  }
+}
+
 /**
  * Direct Unix-socket connection probe. A server binds the socket before
  * writeDiscovery(), so isSocketLiveViaTcp() can return false during that
@@ -165,11 +192,11 @@ async function isSocketLiveViaTcp(socketPath: string, port: number): Promise<boo
  * connection or timeout means the socket is live; only ECONNREFUSED means
  * no process is listening.
  */
-function probeSocketLive(socketPath: string): Promise<boolean> {
+function probeSocket(socketPath: string): Promise<'connected' | 'refused' | 'denied' | 'unknown'> {
   return new Promise((resolve) => {
     let settled = false
     const socket = new Socket()
-    const finish = (result: boolean) => {
+    const finish = (result: 'connected' | 'refused' | 'denied' | 'unknown') => {
       if (settled) return
       settled = true
       clearTimeout(timer)
@@ -178,13 +205,20 @@ function probeSocketLive(socketPath: string): Promise<boolean> {
       resolve(result)
     }
     // A socket that neither connects nor refuses in this long has something behind it.
-    const timer = setTimeout(() => finish(true), SECOND_MS)
-    socket.once('connect', () => finish(true))
+    const timer = setTimeout(() => finish('unknown'), SECOND_MS)
+    socket.once('connect', () => finish('connected'))
     socket.once('error', (err) => {
       const code = (err as NodeJS.ErrnoException).code
-      finish(code !== 'ECONNREFUSED')
+      if (code === 'ECONNREFUSED') finish('refused')
+      // Something is there that this process may not reach, as in a sandbox: never stale.
+      else if (code === 'EPERM' || code === 'EACCES') finish('denied')
+      else finish('unknown')
     })
-    socket.connect(socketPath)
+    try {
+      socket.connect(socketPath)
+    } catch {
+      finish('unknown')
+    }
   })
 }
 
@@ -221,7 +255,7 @@ export async function removeStaleSocket(
     throw new Error(`Refusing to remove non-socket path: ${socketPath}`)
   }
 
-  if (await probeSocketLive(socketPath)) return
+  if ((await probeSocket(socketPath)) !== 'refused') return
   if (await isSocketLiveViaTcp(socketPath, port)) return
 
   // No live server claims this socket — remove the stale file.

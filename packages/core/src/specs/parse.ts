@@ -2,14 +2,22 @@ import { createMarkdownParser } from 'comark/core'
 import type { ComarkPlugin, ElementNode, MarkdownExitPlugin } from 'comark/core'
 import attributes from 'comark/plugins/attributes'
 import components from 'comark/plugins/components'
+import frontmatter from 'comark/plugins/frontmatter'
 import taskList from 'comark/plugins/task-list'
 import { renderMarkdown } from 'comark/render'
+import { compact } from 'es-toolkit'
 
 import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 
 import { emptyTaskList } from './text'
+import {
+  referenceText,
+  SPEC_TOKEN_REFERENCE,
+  SPEC_TOKEN_TAG,
+  tokenReferences
+} from './tokens/reference'
 import { SPEC_TOKENS_COMPONENT } from './tokens/table'
 
 /** The component name an `::instance` block is written with. */
@@ -64,6 +72,8 @@ interface ParseHooks {
    * parser reads into its references and leaves no token for in the tree.
    */
   definitions?: (lines: [number, number][]) => void
+  /** The Markdown after its front matter, which Comark reads apart from the blocks. */
+  body?: (markdown: string) => void
 }
 
 /** Hands `found` the line ranges of the top-level reference definitions, before they are dropped. */
@@ -79,10 +89,36 @@ function definitionLines(found: (lines: [number, number][]) => void): MarkdownEx
   }
 }
 
+/**
+ * Comark's front matter reader, except that front matter whose YAML does not read stays in the
+ * Markdown, read as the blocks it is written as, so a file with a typo in it still opens.
+ */
+function readableFrontmatter(): ComarkPlugin {
+  const plugin = frontmatter()
+  return {
+    ...plugin,
+    pre: (state) => {
+      try {
+        return plugin.pre?.(state)
+      } catch {
+        return undefined
+      }
+    }
+  }
+}
+
 /** A parser of the Markdown a spec is written in. */
 function parser(hooks: ParseHooks = {}) {
-  const plugins: ComarkPlugin[] = [components(), attributes(), taskList()]
-  const { tokens, definitions } = hooks
+  // Front matter is Comark's to read: it is no block, so a `---` fence does not read as a rule.
+  const plugins: ComarkPlugin[] = [
+    readableFrontmatter(),
+    components(),
+    attributes(),
+    taskList(),
+    tokenReferences()
+  ]
+  const { tokens, definitions, body } = hooks
+  if (body) plugins.push({ name: 'open-pencil-spec-body', pre: (state) => body(state.markdown) })
   if (tokens)
     plugins.push({ name: 'open-pencil-spec-blocks', post: (state) => tokens(state.tokens) })
   if (definitions)
@@ -134,18 +170,28 @@ export interface SpecBlockLines {
  */
 async function blockSpans(markdown: string) {
   let tokens: BlockToken[] = []
+  let body = markdown
   const parsed = await parser({
     tokens: (captured) => {
       tokens = captured
+    },
+    body: (rest) => {
+      body = rest
     }
   })(markdown)
   const lines = markdown.split('\n')
+  // Comark reads what follows the front matter's closing fence, from that fence's line on; the
+  // front matter, fences included, is a block of its own, kept as written.
+  const offset = lines.length - body.split('\n').length
+  const matter = offset > 0
   const starts = tokens.flatMap((token) =>
-    token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0]] : []
+    token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0] + offset] : []
   )
   // Markdown of no block at all stays as one block of its own.
-  if (starts.length > 0) starts[0] = 0
-  else if (markdown.trim()) starts.push(0)
+  const first = matter ? offset + 1 : 0
+  if (starts.length > 0) starts[0] = first
+  else if (body.trim()) starts.push(first)
+  if (matter) starts.unshift(0)
   const spans = starts.map((from, order) => {
     const end = starts[order + 1] ?? lines.length
     const source = blockLines(lines.slice(from, end))
@@ -153,7 +199,7 @@ async function blockSpans(markdown: string) {
     while (to > from && !lines[to]?.trim()) to--
     return { from, to, source }
   })
-  return { spans, nodes: parsed.nodes.filter(isMarkdownElement) }
+  return { spans, nodes: parsed.nodes.filter(isMarkdownElement), matter }
 }
 
 /**
@@ -163,20 +209,26 @@ async function blockSpans(markdown: string) {
  * reference link's definition.
  */
 export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock[]> {
-  const { spans, nodes } = await blockSpans(markdown)
+  const { spans, nodes, matter } = await blockSpans(markdown)
   const sources = spans.map((span) => span.source)
+  // Front matter has no element in the tree: it is a raw block, shown and kept as written.
+  const front = matter ? [{ kind: 'raw' as const, source: sources[0] ?? '', node: null }] : []
+  const rest = matter ? sources.slice(1) : sources
   // Each top-level block is one element of the tree; should they ever differ, each is read alone.
-  if (nodes.length !== sources.length)
-    return Promise.all(
-      sources.filter((source) => source.trim()).map((source) => parseSpecBlock(source))
-    )
+  if (nodes.length !== rest.length)
+    return [
+      ...front,
+      ...(await Promise.all(
+        rest.filter((source) => source.trim()).map((source) => parseSpecBlock(source))
+      ))
+    ]
   const blocks = await Promise.all(
-    sources.map(async (source, index) => {
+    rest.map(async (source, index) => {
       const node = await readBack(source, nodes[index] ?? null)
       return { kind: specBlockKind(node), source, node }
     })
   )
-  return blocks.filter(({ source }) => source.trim())
+  return [...front, ...blocks].filter(({ source }) => source.trim())
 }
 
 /**
@@ -198,15 +250,20 @@ export async function specBlockLines(markdown: string): Promise<SpecBlockLines[]
 export async function blockDefinitions(source: string): Promise<{ before: string; after: string }> {
   let ranges: [number, number][] = []
   let tokens: BlockToken[] = []
+  let body = source
   await parser({
     tokens: (captured) => {
       tokens = captured
     },
     definitions: (found) => {
       ranges = found
+    },
+    body: (rest) => {
+      body = rest
     }
   })(source)
-  const lines = source.split('\n')
+  // Comark's lines count from after any front matter.
+  const lines = body.split('\n')
   const start = tokens.find((token) => token.level === 0 && token.map)?.map?.[0] ?? lines.length
   const written = (from: [number, number][]) =>
     from.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
@@ -219,12 +276,17 @@ export async function blockDefinitions(source: string): Promise<{ before: string
 /** The link reference definitions Markdown holds, as written, a line each. */
 export async function markdownDefinitions(markdown: string): Promise<string> {
   let ranges: [number, number][] = []
+  let body = markdown
   await parser({
     definitions: (found) => {
       ranges = found
+    },
+    body: (rest) => {
+      body = rest
     }
   })(markdown)
-  const lines = markdown.split('\n')
+  // Comark's lines count from after any front matter.
+  const lines = body.split('\n')
   return ranges.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
 }
 
@@ -266,5 +328,25 @@ async function readBack(source: string, node: ElementNode | null): Promise<Eleme
 
 /** A block's Markdown, written by Comark from its tree. */
 export async function blockMarkdown(node: ElementNode): Promise<string> {
-  return (await renderMarkdown({ nodes: [node] })).trim()
+  return (await renderMarkdown({ nodes: [node] }, { components: { token: tokenReference } })).trim()
+}
+
+/**
+ * A block's Markdown written from `node`, a changed form of its tree, with the link definitions its
+ * recorded `source` carried, as other blocks may refer to them.
+ */
+export async function rewrittenBlockMarkdown(node: ElementNode, source: string): Promise<string> {
+  const [markdown, { before, after }] = await Promise.all([
+    blockMarkdown(node),
+    blockDefinitions(source)
+  ])
+  return compact([before, markdown, after]).join('\n\n')
+}
+
+/** A token read from a `{colors.primary}` reference is written back as one, not as `:token{…}`. */
+const tokenReference = {
+  // Comark offers every element to a match, not only those of the tag it is registered for.
+  match: (node: ElementNode) =>
+    node[0] === SPEC_TOKEN_TAG && typeof node[1][SPEC_TOKEN_REFERENCE] === 'string',
+  handler: (node: ElementNode) => referenceText(String(node[1][SPEC_TOKEN_REFERENCE]))
 }

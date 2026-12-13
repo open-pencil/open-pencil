@@ -54,8 +54,8 @@ describe('unique component names', () => {
       tree(['src/components/chat/turn/ChatMessage.vue', 'src/components/chat/ChatMessage.vue'])
     )
     expect(diagnostics.map((diagnostic) => diagnostic.location.path)).toEqual([
-      '/repo/src/components/chat/turn/ChatMessage.vue',
-      '/repo/src/components/chat/ChatMessage.vue'
+      join('/repo', 'src/components/chat/turn/ChatMessage.vue'),
+      join('/repo', 'src/components/chat/ChatMessage.vue')
     ])
   })
 })
@@ -80,7 +80,7 @@ describe('multi-word component names', () => {
       tree(['src/components/shell/Toaster.vue', 'src/components/shell/AppShell.vue'])
     )
     expect(diagnostics.map((diagnostic) => diagnostic.location.path)).toEqual([
-      '/repo/src/components/shell/Toaster.vue'
+      join('/repo', 'src/components/shell/Toaster.vue')
     ])
   })
 })

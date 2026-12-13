@@ -30,4 +30,6 @@ export type DocumentSourceAccess = {
   getSavedVersion: () => number
   setSavedVersion: (version: number) => void
   setLastWriteTime: (time: number) => void
+  getSourceModified: () => number | null
+  setSourceModified: (time: number | null) => void
 }

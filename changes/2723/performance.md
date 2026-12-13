@@ -1,0 +1,1 @@
+- Pack ZIP exports faster by storing images, PDFs, and documents as they are instead of compressing them again.

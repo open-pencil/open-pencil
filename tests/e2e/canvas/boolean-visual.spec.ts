@@ -1,12 +1,17 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { booleanScenesDriver } from '#tests/helpers/canvas/boolean/driver'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scenes = booleanScenesDriver(() => editor.page)
 
-async function expectCanvas(name: string, options?: { threshold: number }) {
+async function expectCanvas(
+  name: string,
+  options?: { threshold: number },
+  size?: { width: number; height: number }
+) {
   editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
+  const buffer = await editor.canvas.screenshotCanvasRegion(size?.width, size?.height)
   expect(buffer).toMatchSnapshot(`${name}.png`, options)
 }
 
@@ -84,4 +89,18 @@ test('boolean operation fills blend as the same fills on an ellipse', async () =
   await editor.canvas.waitForRender()
   // A blend over a half-opacity grey ramp shifts the red less than the default threshold sees.
   await expectCanvas('boolean-fill-blends', { threshold: 0.1 })
+})
+
+test('a gradient spans the result of a boolean an operand edit widens', async () => {
+  const cutterId = await scenes.showGradientRefit()
+  await editor.page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.updateNodeWithUndo(id, { cornerRadius: 60 }, 'Round cutter')
+    store.clearSelection()
+  }, cutterId)
+  await waitForSettledScene(editor.page)
+  // A gradient mapped to the stale box only shifts hues inside the shape, which the default
+  // threshold and the whole canvas's pixel count both absorb.
+  await expectCanvas('boolean-gradient-refit', { threshold: 0.1 }, { width: 320, height: 240 })
 })

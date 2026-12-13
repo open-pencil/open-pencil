@@ -31,6 +31,12 @@ A library's styles and variables can also be used on their own. The style picker
 
 A component brings the styles and variables it uses. A library's styles and variables can't be edited in a file that uses them: change them in the library's file and publish again. Instances stay editable like any other.
 
+## Try Components Before Placing Them
+
+**View → Components…** opens the component browser on this file's components; the libraries the file uses are listed under it. It also opens from the **Components** section of the page's properties when nothing is selected, from **Assets** (the browse button, a click on a component, or **View details**), from **Browse library** in **Manage libraries**, and from **Explore component** on a selected instance, which starts with that instance's property values. Its slots come along with the instances in them; other layers in a slot stay behind.
+
+Pick a component to see it in the **Playground**, with its description, documentation links, and property controls, slots included. Changing a property changes only the preview, never the file. A component set also has a **Variants** view that lays every variant out by its properties; click one to try it in the playground. **Insert instance** places the component as you set it up in the middle of the view, and **Go to main component** shows this file's own component on its page.
+
 ## Update to a New Version
 
 When you open a file whose libraries published something newer, a notice says so; **Review** opens **Manage libraries → Updates** to see what changed. Nothing changes in your file until you choose.

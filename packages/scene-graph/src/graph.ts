@@ -48,6 +48,10 @@ import type {
 import * as Variables from './variables'
 import { normalizeVectorNetwork } from './vector-network'
 
+function indexedComponentId(node: SceneNode): string | null {
+  return node.type === 'INSTANCE' ? node.componentId : null
+}
+
 /** Scopes that graph methods check while a caller's callback runs; scopes nest. */
 type GraphScope =
   | 'preview'
@@ -262,6 +266,9 @@ export class SceneGraph {
   removeVariable(id: string): void {
     Variables.removeVariable(this, id)
   }
+  deleteVariable(id: string): void {
+    Variables.deleteVariable(this, id)
+  }
   addCollection(collection: VariableCollection): void {
     Variables.addCollection(this, collection)
   }
@@ -299,6 +306,10 @@ export class SceneGraph {
 
   removeCollection(id: string): void {
     Variables.removeCollection(this, id)
+  }
+
+  deleteCollection(id: string): void {
+    Variables.deleteCollection(this, id)
   }
 
   getNodeVariableModeId(nodeId: string, collectionId: string): string {
@@ -488,6 +499,18 @@ export class SceneGraph {
   private unindexInstance(componentId: string, instanceId: string): void {
     this.instanceIndex.get(componentId)?.delete(instanceId)
   }
+  private reindexInstance(node: SceneNode, indexedBefore: string | null): void {
+    const indexedAfter = indexedComponentId(node)
+    if (indexedAfter === indexedBefore) {
+      return
+    }
+    if (indexedBefore) {
+      this.unindexInstance(indexedBefore, node.id)
+    }
+    if (indexedAfter) {
+      this.indexInstance(indexedAfter, node.id)
+    }
+  }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     this.nodes.set(node.id, node)
@@ -627,6 +650,11 @@ export class SceneGraph {
   get isApplyingLayout(): boolean {
     return this.scopeDepths.layout > 0
   }
+
+  get layoutChangedInputCount(): number {
+    return this.layoutWrites?.changedInputCount ?? 0
+  }
+
   updateNodePositionPreview(id: string, x: number, y: number): void {
     this.updateNodePreview(id, { x, y })
   }
@@ -634,6 +662,7 @@ export class SceneGraph {
     const node = this.nodes.get(id)
     if (node) changes = this.impliedChanges(node, changes)
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
+      this.layoutWrites?.countChangedInputs(node, applied)
       for (const observer of this.changeObservers) observer.previewed?.(node)
       for (const observe of this.previewObservers) observe(node, applied)
     })
@@ -717,14 +746,7 @@ export class SceneGraph {
     // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
     const affectsLayout = Object.keys(changes).some((k) => LAYOUT_AFFECTING_KEYS.has(k))
     if (affectsLayout) this.absPosCache.clear()
-    if (
-      node.type === 'INSTANCE' &&
-      'componentId' in changes &&
-      changes.componentId !== node.componentId
-    ) {
-      if (node.componentId) this.unindexInstance(node.componentId, id)
-      if (changes.componentId) this.indexInstance(changes.componentId, id)
-    }
+    const indexedBefore = indexedComponentId(node)
     this.markEdited(node, Object.keys(changes))
     // Cache resets that change the node travel with the change, under the caller's own values,
     // so a layout put-back cannot drop their event.
@@ -746,6 +768,7 @@ export class SceneGraph {
     Object.assign(node, changes)
     this.followListBindings(node, changes)
     for (const key of absent) Reflect.deleteProperty(node, key)
+    this.reindexInstance(node, indexedBefore)
     this.sharedStyleIndex.didChange(node, restyled)
     this.publishNodeUpdate(id, changes)
   }

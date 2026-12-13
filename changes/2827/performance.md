@@ -1,0 +1,1 @@
+- The macOS desktop app draws the canvas at the display's full refresh rate, up to 120 fps on ProMotion displays, instead of 60 fps (#2827).

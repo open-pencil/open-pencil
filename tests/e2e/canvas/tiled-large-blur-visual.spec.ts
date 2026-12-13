@@ -5,9 +5,9 @@ import * as v from 'valibot'
 import type { RecordedWheelSample } from '@open-pencil/core/profiler'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test, useEditorSetup, withHeldClock } from '#tests/e2e/fixtures'
 
-const editor = useEditorSetup('/?test&no-chrome&no-rulers&navigation-benchmark')
+const editor = useEditorSetup('/?test&no-chrome&no-rulers&navigation-benchmark', { clock: true })
 const wheelSampleSchema: v.GenericSchema<unknown, RecordedWheelSample> = v.object({
   timeMs: v.number(),
   deltaX: v.number(),
@@ -58,20 +58,20 @@ async function setLargeBlurRadius(radius: number) {
   }, radius)
 }
 
+/** Replays the recorded gesture on the page's clock, each event at its recorded time. */
 async function replayReversal() {
-  await editor.page.getByTestId('canvas-element').evaluate(async (canvas, samples) => {
-    const startedAt = performance.now()
-    for (const sample of samples) {
-      const delay = sample.timeMs - (performance.now() - startedAt)
-      if (delay > 0) {
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, delay)
-        })
-      }
-      canvas.dispatchEvent(
-        new WheelEvent('wheel', {
-          bubbles: true,
-          cancelable: true,
+  const canvas = editor.page.getByTestId('canvas-element')
+  await withHeldClock(editor.page, async () => {
+    let at = 0
+    for (const sample of reversal.wheel) {
+      if (sample.timeMs > at) await editor.page.clock.runFor(sample.timeMs - at)
+      at = Math.max(at, sample.timeMs)
+      await canvas.evaluate(
+        (element, event) =>
+          element.dispatchEvent(
+            new WheelEvent('wheel', { bubbles: true, cancelable: true, ...event })
+          ),
+        {
           deltaX: sample.deltaX,
           deltaY: sample.deltaY,
           deltaMode: sample.deltaMode,
@@ -80,10 +80,10 @@ async function replayReversal() {
           shiftKey: sample.shiftKey,
           clientX: sample.clientX,
           clientY: sample.clientY
-        })
+        }
       )
     }
-  }, reversal.wheel)
+  })
 }
 
 test('large blur remains seamless after tiled mutation and zoom reversal', async () => {

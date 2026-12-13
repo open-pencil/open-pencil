@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import type { PortalAppConnection } from '../types'
 import PortalConnectedApps from './PortalConnectedApps.vue'
@@ -23,18 +24,15 @@ const CONNECTIONS: PortalAppConnection[] = [
   }
 ]
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Cloud/Portal/Connected Apps',
   parameters: { layout: 'padded' }
-} satisfies Meta
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 const onDisconnect = fn()
 
 /** The account's connected apps, each with the host it gave, its workspace, and its access. */
-export const List: Story = {
+export const List = meta.story({
   render: () => ({
     components: { PortalConnectedApps },
     setup: () => ({ connections: CONNECTIONS, onDisconnect }),
@@ -46,10 +44,10 @@ export const List: Story = {
     await expect(canvas.getByText('assistant.studio.example')).toBeVisible()
     await expect(canvas.getAllByRole('button', { name: 'Disconnect' })).toHaveLength(2)
   }
-}
+})
 
 /** No app connected yet. */
-export const Empty: Story = {
+export const Empty = meta.story({
   render: () => ({
     components: { PortalConnectedApps },
     template: `<PortalConnectedApps :connections="[]" />`
@@ -57,4 +55,4 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('No connected apps')).toBeVisible()
   }
-}
+})

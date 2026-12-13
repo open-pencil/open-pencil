@@ -14,13 +14,15 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { recordFieldEdits } from '#core/editor/history/edit'
 import type { EditorUndoEntry } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
-import { routeUnroutedConnectors } from '#core/layout'
+import { routeShownConnectors } from '#core/layout'
 
 /** Fields of any layer that move a connector attached to it or to a layer inside it. */
 const PLACEMENT_FIELDS: ReadonlySet<string> = new Set<string>([
   ...TRANSFORM_FIELDS,
   ...SIZE_FIELDS,
-  'parentId'
+  'parentId',
+  // A hidden layer is no longer in the way of an elbow beside it.
+  'visible'
 ])
 
 /** A connector's own fields that change its route. */
@@ -69,15 +71,20 @@ function carriedFreeEnds(graph: SceneGraph, connector: SceneNode): Partial<Scene
  * Keeps connectors routed as the layers they attach to move, resize, or change, as FigJam does:
  * while a drag previews, and when an edit, undo, or redo lands. A route derives from the layers,
  * so it is laid out again rather than recorded; loading a document keeps the routes it saved,
- * though a label its fonts resize moves its plate, and routes a connector it saved without one
- * once the page it is on is shown.
+ * though a label its fonts resize moves its plate, and routes a connector it saved without one,
+ * or an elbow saved through a layer it goes around, once the page it is on is shown.
  */
 export function createConnectorRouting(ctx: EditorContext) {
   /**
-   * Layers changed since the last pass, whether any change was more than a preview, and whether
-   * undo or redo made any.
+   * Layers changed since the last pass, layers that gained or lost a child, whether any change
+   * was more than a preview, and whether undo or redo made any.
    */
-  let pending: { ids: Set<string>; committed: boolean; replayed: boolean } | null = null
+  let pending: {
+    ids: Set<string>
+    parents: Set<string>
+    committed: boolean
+    replayed: boolean
+  } | null = null
   /** The step an edit just recorded, which the pass that follows the edit may join. */
   let freshStep: EditorUndoEntry | null = null
   let routing = false
@@ -90,13 +97,14 @@ export function createConnectorRouting(ctx: EditorContext) {
   /** Steps already seen at the top of the history, to tell a new step from undo and redo. */
   const seenSteps = new WeakSet<EditorUndoEntry>()
 
-  function schedule(id: string, committed: boolean) {
+  function schedule(id: string | null, committed: boolean, parents: (string | null)[] = []) {
     if (routing || ctx.graph.isApplyingImportedState) return
     if (!pending) {
-      pending = { ids: new Set(), committed: false, replayed: false }
+      pending = { ids: new Set(), parents: new Set(), committed: false, replayed: false }
       queueMicrotask(flush)
     }
-    pending.ids.add(id)
+    if (id) pending.ids.add(id)
+    for (const parent of parents) if (parent) pending.parents.add(parent)
     pending.committed ||= committed
     pending.replayed ||= ctx.undo.isReplaying
   }
@@ -207,7 +215,7 @@ export function createConnectorRouting(ctx: EditorContext) {
     pending = null
     if (!batch) return
     const graph = ctx.graph
-    const affected = connectorsAffectedBy(graph, batch.ids)
+    const affected = connectorsAffectedBy(graph, batch.ids, batch.parents)
     if (affected.length === 0) return
     const capture = capturesEdit(batch)
     const captured: { id: string; before: Captured; after: Captured }[] = []
@@ -240,7 +248,7 @@ export function createConnectorRouting(ctx: EditorContext) {
   // A document read without layout, as a `.fig` is, routes such connectors when shown.
   function routeShownPage(graph: SceneGraph, pageId: string) {
     graph.applyDerivedLayoutDuring(() =>
-      graph.withLayoutMutations(() => routeUnroutedConnectors(graph, pageId))
+      graph.withLayoutMutations(() => routeShownConnectors(graph, pageId))
     )
   }
 
@@ -255,9 +263,12 @@ export function createConnectorRouting(ctx: EditorContext) {
   ctx.onEditorEvent('page:changed', (pageId) => routeShownPage(ctx.graph, pageId))
   ctx.onEditorEvent('node:updated', (id, changes) => changed(id, changes, true))
   ctx.onEditorEvent('node:previewUpdated', (id, changes) => changed(id, changes, false))
-  ctx.onEditorEvent('node:reparented', (id) => schedule(id, true))
+  ctx.onEditorEvent('node:reparented', (id, oldParentId) => schedule(id, true, [oldParentId]))
   // Moving a layer into another parent by reordering moves it as reparenting does.
   ctx.onEditorEvent('node:reordered', (id, parentId, _index, previousParentId) => {
-    if (parentId !== previousParentId) schedule(id, true)
+    if (parentId !== previousParentId) schedule(id, true, [previousParentId])
   })
+  // A layer added or removed beside an elbow may be, or have been, in its way.
+  ctx.onEditorEvent('node:created', (node) => schedule(null, true, [node.parentId]))
+  ctx.onEditorEvent('node:deleted', (_id, parentId) => schedule(null, true, [parentId]))
 }

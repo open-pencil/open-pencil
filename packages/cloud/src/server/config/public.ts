@@ -35,6 +35,7 @@ export function cloudDiscoveryFromConfig(config: CloudServerConfig): CloudDiscov
     authentication.emailPassword = {
       signIn: true,
       signUp: config.emailPasswordSignUpEnabled,
+      listed: config.emailPasswordListed,
       minimumPasswordLength: config.emailPasswordMinimumLength
     }
     if (config.captchaProvider && config.captchaSiteKey) {

@@ -104,14 +104,27 @@ export interface ExportAsset {
   content: IOData
 }
 
+/** Something other than an effect that a format cannot draw, left out or drawn only near it. */
+export interface ExportFeatureWarning {
+  code: 'unsupported-feature'
+  /** What could not be drawn, such as `blend mode` or `mask`. */
+  feature: string
+  nodeId: string
+  nodeName: string
+  message: string
+}
+
+/** What an export could not carry over, layer by layer. */
+export type ExportWarning = ExportEffectWarning | ExportFeatureWarning
+
 export interface ExportResult {
   format: string
   mimeType: string
   extension: string
   data: IOData
   encoding?: IOTextEncoding
-  /** Effects the format cannot draw, which the export left out. */
-  warnings?: ExportEffectWarning[]
+  /** What the format cannot draw, which the export left out or drew only near it. */
+  warnings?: ExportWarning[]
   /** Extra files the main file refers to, such as external images and fonts. */
   assets?: ExportAsset[]
 }

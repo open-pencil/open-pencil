@@ -142,9 +142,10 @@ function drawMaskShadow(
   draw: () => void
 ): void {
   const color = r.renderColor(effect.color)
-  r.auxFill.setColor(r.color4f(color.r, color.g, color.b, color.a))
+  const coloring = r.getCachedShadowColoring(color)
+  r.auxFill.setColor(coloring ? r.ck.WHITE : r.color4f(color.r, color.g, color.b, color.a))
+  r.auxFill.setImageFilter(coloring)
   r.auxFill.setMaskFilter(r.getCachedMaskBlur(blurSigma(effect.radius)))
-  r.auxFill.setImageFilter(null)
   setPaintBlendMode(r, r.auxFill, blendMode)
   canvas.save()
   try {
@@ -152,6 +153,7 @@ function drawMaskShadow(
     draw()
   } finally {
     canvas.restore()
+    r.auxFill.setImageFilter(null)
     r.auxFill.setMaskFilter(null)
     r.auxFill.setBlendMode(r.ck.BlendMode.SrcOver)
   }

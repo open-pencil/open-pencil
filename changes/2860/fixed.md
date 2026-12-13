@@ -1,0 +1,1 @@
+- A library published in one place, such as this browser, can now be published to storage or a Cloud workspace too.

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { createEditor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -96,4 +97,21 @@ test('no record a save writes takes the GUID a deleted variable keeps', async ()
   const guids = records.map((record) => `${record.guid?.sessionID}:${record.guid?.localID}`)
   expect(guids).toContain('0:4')
   expect(new Set(guids).size).toBe(guids.length)
+})
+
+test('a mode removed after a variable is deleted leaves the file readable', async () => {
+  await initCodec()
+  const graph = new SceneGraph()
+  const colors = graph.createCollection('Colors')
+  const dark = graph.createMode(colors.id, 'Dark') ?? ''
+  const accent = graph.createVariable('Accent', 'COLOR', colors.id, RED)
+  const editor = createEditor({ graph })
+  editor.removeVariable(accent.id)
+  editor.removeMode(colors.id, dark)
+
+  const reopened = await parseFigFile(Uint8Array.from(await exportFigFile(graph)).buffer)
+
+  const saved = [...reopened.variables.values()].find((variable) => variable.name === 'Accent')
+  expect(saved?.deleted).toBe(true)
+  expect(Object.keys(saved?.valuesByMode ?? {})).toEqual([colors.defaultModeId])
 })

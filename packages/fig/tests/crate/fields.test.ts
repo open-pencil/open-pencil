@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, test } from 'bun:test'
 
-import { readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
+import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
@@ -29,12 +29,6 @@ async function fieldsAfter(fixture: string, edit: (records: NodeChange[]) => voi
   const records = parseFigBuffer(readFixtureArrayBuffer(fixture)).nodeChanges
   edit(records)
   return readFieldsWithBoth(new Uint8Array(await figArchiveOf(records)))
-}
-
-function expectSameFields(pages: Awaited<ReturnType<typeof readFieldsWithBoth>>): void {
-  for (const { id, differences } of pages)
-    expect({ id, differences }).toEqual({ id, differences: [] })
-  expect(pages.reduce((sum, page) => sum + page.values, 0)).toBeGreaterThan(0)
 }
 
 /** Lookups over one document's records. */

@@ -33,7 +33,10 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
-    markDocumentSaved: () => sourceActions.markDocumentSaved(),
+    markDocumentSaved: (modified) => {
+      sourceActions.markDocumentSaved()
+      sourceActions.noteSourceRead(modified)
+    },
     preparationController
   })
   const { startWatchingFile, stopWatchingFile } = createFileWatcher({
@@ -72,6 +75,7 @@ export function createDocumentIOActions(
     renameDocument: sourceActions.renameDocument,
     onDocumentRenamed: sourceActions.onDocumentRenamed,
     onAutosaveFailed: sourceActions.onAutosaveFailed,
+    setAutosave: sourceActions.setAutosave,
     downloadBlob,
     fitCurrentPageToViewport,
     getDocumentFilePath: sourceState.getFilePath,
@@ -91,11 +95,18 @@ export function createDocumentIOActions(
     saveFigFileCopy: sourceActions.saveFigFileCopy,
     saveFigFileToStorage: sourceActions.saveFigFileToStorage,
     startWatchingCurrentFile: sourceActions.startWatchingCurrentFile,
+    /** Reloads the file, or with unsaved changes offers to, as when it changed on disk. */
+    reloadFromDisk: () => void reloadFromDisk(),
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,
     importDOMText,
     hasUnsavedChanges: sourceActions.hasUnsavedChanges,
+    /**
+     * When the document was last changed: by an edit here, or else as its file last was. Null for
+     * a document nothing changed since it was made or opened from storage.
+     */
+    lastEditedAt: () => sourceActions.lastEditedAt() ?? sourceState.getSourceModified(),
     markDocumentSaved: () => sourceActions.markDocumentSaved(),
     markDocumentChanged: sourceActions.markDocumentChanged,
     adoptChanges: sourceActions.adoptChanges,

@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import BehaviourListing from './examples/Listing.vue'
 import BehaviourStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Behaviour',
   component: BehaviourStates,
   tags: ['autodocs'],
@@ -18,14 +19,11 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof BehaviourStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const States = meta.story()
 
-export const States: Story = {}
-
-export const AddBehaviour: Story = {
+export const AddBehaviour = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const page = within(canvasElement.ownerDocument.body)
@@ -33,9 +31,9 @@ export const AddBehaviour: Story = {
     await userEvent.click(await page.findByRole('option', { name: /Slider/ }))
     await waitFor(() => expect(canvas.getByText('add slider')).toBeVisible())
   }
-}
+})
 
-export const MapState: Story = {
+export const MapState = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const page = within(canvasElement.ownerDocument.body)
@@ -43,9 +41,9 @@ export const MapState: Story = {
     await userEvent.click(await page.findByRole('option', { name: 'None' }))
     await waitFor(() => expect(canvas.getByText('pressed → default')).toBeVisible())
   }
-}
+})
 
-export const CreateMissing: Story = {
+export const CreateMissing = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     // The textarea and the slider each have something left to bind.
@@ -54,9 +52,9 @@ export const CreateMissing: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Add text layer' }))
     await waitFor(() => expect(canvas.getByText('create text Text for value')).toBeVisible())
   }
-}
+})
 
-export const RecommendTitle: Story = {
+export const RecommendTitle = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const note = canvasElement.querySelector('[data-property="behaviour-recommended"]')
@@ -64,14 +62,14 @@ export const RecommendTitle: Story = {
     // A recommendation never keeps the dialog from being ready.
     await expect(canvas.getAllByText('Ready')).toHaveLength(2)
   }
-}
+})
 
 /** The row a status line's name leads to, in the same Behaviour section as the name. */
 function rowOf(name: HTMLElement, selector: string) {
   return name.closest('[data-property="behaviour"]')?.querySelector(selector)
 }
 
-export const GoToMissingRow: Story = {
+export const GoToMissingRow = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     // The slider still needs its thumb: its name in the line leads to the Thumb field.
@@ -80,9 +78,9 @@ export const GoToMissingRow: Story = {
     const thumb = rowOf(name, '[data-row="thumb"]')
     await waitFor(() => expect(thumb?.contains(document.activeElement)).toBe(true))
   }
-}
+})
 
-export const GoToFoldedRow: Story = {
+export const GoToFoldedRow = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     // The menu's states sit under More options, which opens on the way to them.
@@ -96,9 +94,9 @@ export const GoToFoldedRow: Story = {
       ).toBe(true)
     )
   }
-}
+})
 
-export const GoToRecommendedRow: Story = {
+export const GoToRecommendedRow = meta.story({
   play: async ({ canvasElement }) => {
     const note = canvasElement.querySelector<HTMLElement>('[data-property="behaviour-recommended"]')
     if (!note) throw new Error('No recommendation')
@@ -107,9 +105,9 @@ export const GoToRecommendedRow: Story = {
     const title = rowOf(name, '[data-row="title"]')
     await waitFor(() => expect(title?.contains(document.activeElement)).toBe(true))
   }
-}
+})
 
-export const ListingRole: Story = {
+export const ListingRole = meta.story({
   render: () => ({ components: { BehaviourListing }, template: '<BehaviourListing />' }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -121,4 +119,4 @@ export const ListingRole: Story = {
     await waitFor(() => expect(canvas.getByText('label → separator')).toBeVisible())
     await expect(label).toHaveTextContent('Separator')
   }
-}
+})

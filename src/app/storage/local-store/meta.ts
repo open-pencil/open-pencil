@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type {
   LocalCanvasIndexInput,
   LocalCanvasMeta,
@@ -11,7 +13,7 @@ export function sortAndFilterMetas(
   includeTombstones: boolean
 ): LocalCanvasMeta[] {
   const filtered = includeTombstones ? all : all.filter((m) => !m.tombstoned)
-  return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  return filtered.sort((a, b) => compareCodeUnits(b.updatedAt, a.updatedAt))
 }
 
 /**

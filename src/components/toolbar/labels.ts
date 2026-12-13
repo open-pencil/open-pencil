@@ -28,7 +28,8 @@ export function useToolLabels() {
     HAND: tools.value.hand,
     COMMENT: tools.value.comment,
     EYEDROPPER: tools.value.eyedropper,
-    SCALE: tools.value.scale
+    SCALE: tools.value.scale,
+    ZOOM: tools.value.zoom
   }))
 }
 
