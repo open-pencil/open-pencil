@@ -372,6 +372,7 @@
       "sharp": "0.35.6"
     },
     "cross-spawn": "7.1.2",
+    "filename-reserved-regex": "4.0.1",
     "protobufjs": "7.5.5",
     "websocket-driver": "0.7.5"
   },
