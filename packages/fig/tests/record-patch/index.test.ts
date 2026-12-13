@@ -122,6 +122,36 @@ describe('patching archive records', () => {
 })
 
 describe('pages using components', () => {
+  test('finds a nested slot use on its visible owner page', () => {
+    const slot = (content: number) => [
+      { defID: guid(30), varValue: { value: { slotContentIdValue: { guid: guid(content) } } } }
+    ]
+    const records = [
+      record(1, 0, { type: 'CANVAS' }),
+      record(2, 0, { type: 'CANVAS' }),
+      record(3, 0, { type: 'CANVAS' }),
+      record(4, 0, { type: 'CANVAS' }),
+      record(10, 1, { type: 'SYMBOL' }),
+      record(11, 1, { type: 'SYMBOL' }),
+      record(20, 2),
+      record(21, 20),
+      record(22, 21, { type: 'INSTANCE', symbolData: { symbolID: guid(10) } }),
+      record(23, 2),
+      record(24, 23, {
+        type: 'INSTANCE',
+        symbolData: { symbolID: guid(11) },
+        componentPropAssignments: slot(20)
+      }),
+      record(25, 3, {
+        type: 'INSTANCE',
+        symbolData: { symbolID: guid(11) },
+        componentPropAssignments: slot(23)
+      }),
+      record(26, 4, { type: 'INSTANCE', symbolData: { symbolID: guid(11) } })
+    ]
+    expect(figComponentUsePages(records, ['1:10']).toSorted()).toEqual(['1:2', '1:3'])
+  })
+
   test('follows instances through the components that nest them', () => {
     const records = [
       record(1, 0, { type: 'CANVAS' }),

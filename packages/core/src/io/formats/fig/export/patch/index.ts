@@ -325,9 +325,19 @@ async function loadComponentUsePages(
   const components = editedComponents(graph, changes, archived)
   if (components.length === 0) return false
   let loaded = false
-  for (const pageGuid of await archive.componentPages(components)) {
-    const pageId = archived.byGuid.get(pageGuid)
-    if (!pageId || !isReaderPagePending(graph, pageId) || !populateFigPage(graph, pageId)) continue
+  const pages = (await archive.componentPages(components)).flatMap((guid) => {
+    const pageId = archived.byGuid.get(guid)
+    return pageId && isReaderPagePending(graph, pageId) ? [pageId] : []
+  })
+  // A visible slot owner can restore a deleted main component to hidden storage before the
+  // internal canvas itself needs to read the saved slot content.
+  pages.sort(
+    (left, right) =>
+      Number(graph.getNode(left)?.internalOnly ?? false) -
+      Number(graph.getNode(right)?.internalOnly ?? false)
+  )
+  for (const pageId of pages) {
+    if (!populateFigPage(graph, pageId)) continue
     loaded = true
     // As opening the page does: an instance holding a layer's copy twice cannot be written.
     graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))

@@ -1,5 +1,6 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
+import { slotContentDependencies } from '../document/component/dependencies'
 import { symbolDataOf, symbolOverridesOf } from '../instance-overrides/types'
 import { guidKey } from './entry'
 import { scannedRecords } from './scan'
@@ -44,10 +45,12 @@ export function figRecordPages(
 interface ComponentUseIndex {
   byId: ReadonlyMap<string, NodeChange>
   instancesOf: ReadonlyMap<string, readonly string[]>
+  slotUsers: ReadonlyMap<string, readonly string[]>
 }
 
 function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
   const instancesOf = new Map<string, string[]>()
+  const slotUsers = new Map<string, string[]>()
   const use = (componentId: string | undefined, instanceId: string) => {
     if (!componentId) return
     const instances = instancesOf.get(componentId) ?? []
@@ -59,23 +62,50 @@ function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
     if (!id || record.type !== 'INSTANCE') continue
     use(guidKey(symbolDataOf(record)?.symbolID), id)
     for (const override of symbolOverridesOf(record)) use(guidKey(override.overriddenSymbolID), id)
+    for (const contentId of slotContentDependencies(record)) {
+      const users = slotUsers.get(contentId) ?? []
+      users.push(id)
+      slotUsers.set(contentId, users)
+    }
   }
-  return { byId: recordsById(records), instancesOf }
+  return { byId: recordsById(records), instancesOf, slotUsers }
 }
 
-function usePages({ byId, instancesOf }: ComponentUseIndex, componentIds: readonly string[]) {
+function usePages(
+  { byId, instancesOf, slotUsers }: ComponentUseIndex,
+  componentIds: readonly string[]
+) {
   const nearest = (id: string, type: string) => nearestOfType(byId, id, type)
   const pages = new Set<string>()
   const visited = new Set<string>()
   const pending = [...componentIds]
-  for (let componentId = pending.pop(); componentId !== undefined; componentId = pending.pop()) {
-    if (visited.has(componentId)) continue
-    visited.add(componentId)
-    for (const instanceId of instancesOf.get(componentId) ?? []) {
-      const page = nearest(instanceId, 'CANVAS')
-      if (page) pages.add(page)
-      const owner = nearest(instanceId, 'SYMBOL')
-      if (owner) pending.push(owner)
+  const visitedInstances = new Set<string>()
+  const pendingInstances: string[] = []
+  while (pending.length > 0 || pendingInstances.length > 0) {
+    const componentId = pending.pop()
+    if (componentId !== undefined) {
+      if (visited.has(componentId)) continue
+      visited.add(componentId)
+      for (const instance of instancesOf.get(componentId) ?? []) pendingInstances.push(instance)
+      continue
+    }
+    const instance = pendingInstances.pop()
+    if (instance === undefined || visitedInstances.has(instance)) continue
+    visitedInstances.add(instance)
+    const page = nearest(instance, 'CANVAS')
+    if (page) pages.add(page)
+    const owner = nearest(instance, 'SYMBOL')
+    if (owner) pending.push(owner)
+
+    // A slot frame lives on the internal canvas, but its instances are displayed by the
+    // records that assign that frame. Follow those uses as well as the saved parent chain.
+    if (slotUsers.size === 0) continue
+    const seen = new Set<string>()
+    for (let id: string | undefined = instance; id !== undefined;) {
+      if (seen.has(id)) break
+      seen.add(id)
+      for (const user of slotUsers.get(id) ?? []) pendingInstances.push(user)
+      id = guidKey(byId.get(id)?.parentIndex?.guid)
     }
   }
   return [...pages]

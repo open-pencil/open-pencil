@@ -17,6 +17,7 @@ type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
   guid?: GUID
   /** Read only when asked for: what an instance shows, for finding where components are used. */
   symbolData?: unknown
+  componentPropAssignments?: NodeChange['componentPropAssignments']
 }
 export type EncodedPart =
   | { kind: 'bytes'; bytes: Uint8Array }
@@ -58,6 +59,11 @@ function scanRecord(
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
     } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
+    else if (field.name === 'componentPropAssignments' && readSymbolData)
+      head.componentPropAssignments = schema.read(
+        field,
+        bb
+      ) as NodeChange['componentPropAssignments']
     else schema.skip(field, bb)
   }
   return head
@@ -123,7 +129,8 @@ export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
         guid: entry.guid,
         parentIndex: entry.parentIndex,
         type: entry.type,
-        symbolData: entry.symbolData
+        symbolData: entry.symbolData,
+        componentPropAssignments: entry.componentPropAssignments
       }) as NodeChange
   )
 }
