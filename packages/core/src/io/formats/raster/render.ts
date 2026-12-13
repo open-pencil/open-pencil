@@ -329,6 +329,12 @@ function nodesRasterTarget(
   return {
     graph: extracted.graph,
     pageId: extracted.pageId,
+    isolatedRoot:
+      options.time === undefined &&
+      nodeIds.length === 1 &&
+      extracted.graph.getNode(nodeIds[0])?.parentId === extracted.pageId
+        ? nodeIds[0]
+        : undefined,
     width: pixelW,
     height: pixelH,
     setup: (canvas) => {

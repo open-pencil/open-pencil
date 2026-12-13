@@ -12,6 +12,7 @@ import type { RenderOverlays } from '#core/canvas/renderer/types'
 
 import { ckImageFormat, type RGBAImage } from './pixels'
 import type { ExportFormat } from './render'
+import { drawWithSharedClip } from './shared-clip'
 
 /**
  * The most pixels a raster export holds: 8192 by 8192, 256 MB of RGBA. Larger images would
@@ -35,6 +36,8 @@ export interface RasterTarget {
   width: number
   height: number
   setup: (canvas: Canvas) => void
+  /** A static layer exported alone over transparency, without any clipping ancestors. */
+  isolatedRoot?: string
   /** The profile the image is in; the document's own unless given. */
   colorSpace?: ColorProfile
   /** What the canvas draws over the document, such as the layers a timeline animates. */
@@ -159,14 +162,19 @@ function drawRaster<T>(
     try {
       const downsampleCanvas = downsampleSurface.getCanvas()
       downsampleCanvas.clear(ck.TRANSPARENT)
-      downsampleCanvas.drawImageRectOptions(
-        highResImage,
-        ck.LTRBRect(0, 0, renderWidth, renderHeight),
-        ck.LTRBRect(0, 0, width, height),
-        ck.FilterMode.Linear,
-        ck.MipmapMode.None,
-        null
-      )
+      const resolve = () =>
+        downsampleCanvas.drawImageRectOptions(
+          highResImage,
+          ck.LTRBRect(0, 0, renderWidth, renderHeight),
+          ck.LTRBRect(0, 0, width, height),
+          ck.FilterMode.Linear,
+          ck.MipmapMode.None,
+          null
+        )
+      const root = target.isolatedRoot && graph.getNode(target.isolatedRoot)
+      if (root && (target.colorSpace ?? profile) === profile) {
+        drawWithSharedClip(renderer, downsampleCanvas, graph, root, output.outputFromWorld, resolve)
+      } else resolve()
       downsampleSurface.flush()
       highResImage.delete()
       return read(downsampleSurface)
