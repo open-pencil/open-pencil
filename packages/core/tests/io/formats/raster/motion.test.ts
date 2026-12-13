@@ -357,3 +357,36 @@ test('a still layer exported apart from its parent follows where layout moves th
   const red = (x: number) => pixels.data[(120 * pixels.width + x) * 4]
   expect([152, 188].map(red)).toEqual([255, 255])
 })
+
+test('a layer turning inside a faded frame no bigger than it draws past that frame', async () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const root = graph.createNode('FRAME', pageId, { width: 100, height: 100, fills: [] })
+  const faded = graph.createNode('FRAME', root.id, {
+    x: 35,
+    y: 42,
+    width: 30,
+    height: 16,
+    fills: [],
+    opacity: 0.5
+  })
+  const turning = graph.createNode('FRAME', faded.id, {
+    width: 30,
+    height: 16,
+    fills: [],
+    keyframeTracks: { 'motion/rotation': linear(0, 90) }
+  })
+  graph.createNode('RECTANGLE', turning.id, {
+    width: 30,
+    height: 16,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [root.id], { scale: 1, time: 1 })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  // Turned a quarter, the layer stands 30 px tall about the faded frame's centre, at (50, 50).
+  const alpha = (x: number, y: number) => pixels.data[(y * pixels.width + x) * 4 + 3]
+  expect(alpha(50, 37)).toBeGreaterThan(0)
+  expect(alpha(50, 62)).toBeGreaterThan(0)
+})
