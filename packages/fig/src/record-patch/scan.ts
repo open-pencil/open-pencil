@@ -60,10 +60,7 @@ function scanRecord(
       head.type = field.definition?.names[bb.readVarUint()]
     } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
     else if (field.name === 'componentPropAssignments' && readSymbolData)
-      head.componentPropAssignments = schema.read(
-        field,
-        bb
-      ) as NodeChange['componentPropAssignments']
+      head.componentPropAssignments = schema.read(field, bb)
     else schema.skip(field, bb)
   }
   return head
