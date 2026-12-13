@@ -16,7 +16,7 @@ import { saveVersion } from './versions/actions'
  * The libraries of the workspace the document is in, which it publishes to; none for a document
  * that is not on a signed-in Cloud server.
  */
-export function workspaceLibraryCatalog(editor: EditorStore): LibraryCatalog | null {
+export function workspaceLibraryCatalog(editor: EditorStore): CloudLibraryCatalog | null {
   const binding = editor.getStorageBinding()
   const target = binding && cloudShareTarget(binding)
   if (!target?.workspaceId) return null
@@ -42,7 +42,8 @@ export function workspaceLibraries(editor: EditorStore): WorkspaceLibraries | nu
   if (!target?.workspaceId || !catalog) return null
   return {
     catalog,
-    location: { kind: 'cloud', origin: target.server.url, workspaceId: target.workspaceId }
+    location: { kind: 'cloud', origin: target.server.url, workspaceId: target.workspaceId },
+    documentOf: (libraryId) => catalog.documentOf(libraryId)
   }
 }
 

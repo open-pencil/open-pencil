@@ -19,6 +19,8 @@ export type CloudLocation = Extract<LibraryLocation, { kind: 'cloud' }>
 export interface WorkspaceLibraries {
   catalog: LibraryCatalog
   location: CloudLocation
+  /** The workspace's document `libraryId` is published from; null for one it lists none of. */
+  documentOf?(libraryId: string): Promise<string | null>
 }
 
 function sameWorkspace(first: CloudLocation, second: CloudLocation): boolean {

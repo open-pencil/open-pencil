@@ -54,7 +54,11 @@ test('goes to a workspace library’s main component in the document that publis
     objectFetch: fetch,
     publisher: null
   })
-  useLibraryService().places.useWorkspaces(() => ({ catalog, location: WORKSPACE }))
+  useLibraryService().places.useWorkspaces(() => ({
+    catalog,
+    location: WORKSPACE,
+    documentOf: (libraryId) => catalog.documentOf(libraryId)
+  }))
   vi.spyOn(storageRuntime, 'createStorageAdapter').mockReturnValue(asDouble<StorageAdapter>({}))
   const opened = vi
     .spyOn(storageTabs, 'openStorageDocumentInNewTab')

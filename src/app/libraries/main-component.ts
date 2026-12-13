@@ -9,7 +9,6 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { createStorageAdapter } from '@/app/integrations/storage/runtime'
 import type { StorageAdapter, StorageDocument } from '@/app/integrations/storage/types'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
-import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
 import type { CloudLocation } from '@/app/libraries/places'
 import { documentBucket, inBucket } from '@/app/libraries/places/bucket'
 import { keptFileFor, libraryFilePath, type FileLocation } from '@/app/libraries/places/files'
@@ -70,10 +69,8 @@ async function openWorkspaceLibrary(
 ): Promise<EditorStore | null> {
   const workspace = useLibraryService().places.workspaceOf(editor)
   const binding = editor.getStorageBinding()
-  const catalog = workspace?.catalog
-  if (!binding || !(catalog instanceof CloudLibraryCatalog)) return null
-  if (!isEqual(workspace?.location, location)) return null
-  const documentId = await catalog.documentOf(libraryId).catch(() => null)
+  if (!binding || !workspace?.documentOf || !isEqual(workspace.location, location)) return null
+  const documentId = await workspace.documentOf(libraryId).catch(() => null)
   if (!documentId) return null
   const adapter = createStorageAdapter(storageLocationOf(binding))
   return openKeptDocument(editor, adapter, documentId, libraryId)
