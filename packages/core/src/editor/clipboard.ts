@@ -26,6 +26,7 @@ import type { ClipboardSnapshot } from './clipboard/copy'
 import { importClipboardDependenciesWithUndo } from './clipboard/dependencies'
 import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
+import { canPasteAsInstance, pasteComponentAsInstance } from './clipboard/paste/component'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
 import {
   pastedComponentIds,
@@ -137,16 +138,18 @@ export function createClipboardActions(ctx: EditorContext) {
     if (snapshot.properties) return
     let created: string[] = []
     ctx.undo.runBatch('Paste', () => {
+      const sameDocument = snapshot.sourceRootId === ctx.graph.rootId
       const dependencies = importClipboardDependenciesWithUndo(ctx, snapshot)
       created = pasteOpenPencilNodes(
         dependencies.nodes,
         snapshot.placement,
         snapshot.images,
         // Records from another document name its variables and modes, not the pasted ones.
-        snapshot.sourceRootId === ctx.graph.rootId ? snapshot.appliedBoundPaints : new Map(),
+        sameDocument ? snapshot.appliedBoundPaints : new Map(),
         dependencies.componentDependencies,
         cursorPos,
-        options
+        options,
+        sameDocument
       )
     })
     await fontActions.loadFontsForNodes(created)
@@ -221,7 +224,8 @@ export function createClipboardActions(ctx: EditorContext) {
     applied: AppliedBoundPaints,
     dependencies: Array<ClipboardNodeTree> = [],
     cursorPos?: Vector,
-    options: PasteOptions = {}
+    options: PasteOptions = {},
+    sameDocument = false
   ) {
     const replacementTargets = options.replaceSelection ? selectedReplacementTargets(ctx) : []
     for (const [hash, bytes] of images) ctx.graph.images.set(hash, bytes)
@@ -245,10 +249,18 @@ export function createClipboardActions(ctx: EditorContext) {
       replacementTargets[0]?.parentId ?? null,
       !!cursorPos
     )
+    const pastingIntoComponentSet = ctx.graph.getNode(requestedTarget)?.type === 'COMPONENT_SET'
+    const instantiatedIds = new Set(
+      pastingIntoComponentSet
+        ? []
+        : nodes
+            .filter((node) => canPasteAsInstance(ctx.graph, node, sameDocument))
+            .map((node) => node.id)
+    )
     const pasteTarget = cycleSafeParent(
       ctx.graph,
       requestedTarget,
-      pastedComponentIds(ctx.graph, [...nodes, ...dependencies])
+      pastedComponentIds(ctx.graph, [...nodes, ...dependencies], instantiatedIds)
     )
     if (!prepareSlotEdits(ctx, [pasteTarget])) return created
     const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
@@ -256,7 +268,14 @@ export function createClipboardActions(ctx: EditorContext) {
       const dependencyRootIds: string[] = []
       for (const dependency of dependencies)
         dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
-      for (const node of nodes) created.push(createNodeTree(node, pasteTarget))
+      const pasteAsInstance = ctx.graph.getNode(pasteTarget)?.type !== 'COMPONENT_SET'
+      for (const node of nodes) {
+        const instance =
+          pasteAsInstance && instantiatedIds.has(node.id)
+            ? pasteComponentAsInstance(ctx.graph, node, pasteTarget)
+            : null
+        created.push(instance ? instance.id : createNodeTree(node, pasteTarget))
+      }
       for (const id of copiedIds.values()) {
         const node = ctx.graph.getNode(id)
         if (!node) continue

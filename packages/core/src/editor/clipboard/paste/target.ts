@@ -33,7 +33,8 @@ function pasteTargetCandidate(ctx: Pick<EditorContext, 'graph' | 'state'>): stri
 /**
  * Where a paste with nothing selected goes, as Figma pastes it: back into the frame or section
  * the layers were copied out of, while it still exists on this page and takes layers. Null for
- * top-level layers, layers from several places, or a parent that is gone.
+ * top-level layers, variants copied out of a component set, layers from several places, or a
+ * parent that is gone.
  */
 export function sourcePasteTarget(
   ctx: Pick<EditorContext, 'graph' | 'state'>,
@@ -42,7 +43,13 @@ export function sourcePasteTarget(
   const [id, ...rest] = sourceIds
   if (!id || rest.some((other) => other !== id)) return null
   if (ctx.state.selectedIds.size > 0 || ctx.state.enteredContainerId) return null
-  if (!ctx.graph.getNode(id) || ctx.graph.pageOf(id) !== ctx.state.currentPageId) return null
+  const source = ctx.graph.getNode(id)
+  if (
+    !source ||
+    source.type === 'COMPONENT_SET' ||
+    ctx.graph.pageOf(id) !== ctx.state.currentPageId
+  )
+    return null
   // With a slide on the stage, layers go back only to a place on it, where they can be seen.
   const root = canvasRootId(ctx.graph, ctx.state)
   if (root !== ctx.state.currentPageId && id !== root && !ctx.graph.isDescendant(id, root)) {
@@ -71,10 +78,18 @@ export function requestedPasteTarget(
 type PastedTree = SceneNode & { children?: PastedTree[] }
 
 /** The document's components that pasted instances point at; copied components are new ones. */
-export function pastedComponentIds(graph: SceneGraph, trees: readonly PastedTree[]): string[] {
+export function pastedComponentIds(
+  graph: SceneGraph,
+  trees: readonly PastedTree[],
+  instantiatedIds: ReadonlySet<string> = new Set()
+): string[] {
   const copied = new Set<string>()
   const referenced = new Set<string>()
   const visit = (node: PastedTree) => {
+    if (instantiatedIds.has(node.id)) {
+      referenced.add(node.id)
+      return
+    }
     copied.add(node.id)
     if (node.type === 'INSTANCE' && node.componentId) referenced.add(node.componentId)
     for (const child of node.children ?? []) visit(child)
