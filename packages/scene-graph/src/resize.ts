@@ -313,7 +313,8 @@ function snapshotGeometry(orig: ResizeSnapshot): Partial<SceneNode> {
     strokeGeometry: copyGeometryPaths(orig.strokeGeometry),
     derivedTextGlyphs: copyDerivedGlyphs(orig.derivedTextGlyphs),
     strokes: copyStrokes(orig.strokes),
-    textPathBox: orig.textPathBox ? { ...orig.textPathBox } : null
+    textPathBox: orig.textPathBox ? { ...orig.textPathBox } : null,
+    keyframeTracks: orig.keyframeTracks
   }
 }
 

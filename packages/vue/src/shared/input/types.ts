@@ -184,6 +184,8 @@ export interface DragResize {
   origStrokes: Stroke[]
   origTextPathData: TextPathData | null
   origTextPathBox: Rect | null
+  /** The layer's tracks, whose shapes scale with its path. */
+  origKeyframeTracks: SceneNode['keyframeTracks']
   origChildren: Map<string, ResizeSnapshot> | null
   /** The ratio the layer is locked to, kept unless Control frees it. */
   lockedAspectRatio: number | null

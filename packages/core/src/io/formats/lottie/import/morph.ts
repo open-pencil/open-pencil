@@ -1,17 +1,17 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { VectorNetwork, WindingRule } from '@open-pencil/scene-graph'
 import {
   sameShapeTopology,
   type Keyframe,
   type KeyframeTrack
 } from '@open-pencil/scene-graph/motion'
-import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
-import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { Container, ImportContext } from './context'
-import { pathData, type Contour } from './geometry'
+import type { Contour } from './geometry'
 import { stretchEasing } from './tracks'
 
 /** How many shapes a second a path that several properties change is drawn at, joined straight. */
@@ -25,13 +25,38 @@ export interface PathDrawing {
   origin: Vector
 }
 
-/** The contours as a vector layer's path, drawn from its box. */
+/**
+ * The contours as a vector layer's path, drawn from its box: a point for each of theirs and a
+ * segment between each two, so a shape keeps every point a file gives it, even two at one place,
+ * and turns into the next point by point. Closed contours, and open ones a fill paints, make the
+ * region the layer's fills paint.
+ */
 export function contoursNetwork(contours: Contour[], drawing: PathDrawing): VectorNetwork {
-  const network = parseSVGPath(pathData(contours), drawing.winding, {
-    includeOpenRegions: drawing.includeOpenRegions
-  })
   const { x, y } = drawing.origin
-  return transformVectorNetwork([1, 0, -x, 0, 1, -y, 0, 0, 1], network)
+  const vertices: VectorNetwork['vertices'] = []
+  const segments: VectorNetwork['segments'] = []
+  const loops: number[][] = []
+  for (const contour of contours) {
+    const count = contour.points.length
+    if (count < 2) continue
+    const first = vertices.length
+    for (const point of contour.points) vertices.push({ x: point.at.x - x, y: point.at.y - y })
+    const loop: number[] = []
+    for (let index = 0; index < (contour.closed ? count : count - 1); index++) {
+      const from = contour.points[index]
+      const to = contour.points[(index + 1) % count]
+      loop.push(segments.length)
+      segments.push({
+        start: first + index,
+        end: first + ((index + 1) % count),
+        tangentStart: { x: from.after.x - from.at.x, y: from.after.y - from.at.y },
+        tangentEnd: { x: to.before.x - to.at.x, y: to.before.y - to.at.y }
+      })
+    }
+    if (contour.closed || drawing.includeOpenRegions) loops.push(loop)
+  }
+  const regions = loops.length > 0 ? [{ windingRule: drawing.winding, loops }] : []
+  return { vertices, segments, regions }
 }
 
 /**
@@ -39,6 +64,9 @@ export function contoursNetwork(contours: Contour[], drawing: PathDrawing): Vect
  * path, and a file can time a change far past the composition's end.
  */
 const MAX_SHAPE_SAMPLES = 600
+
+/** How soon before a held shape jumps, in frames, the sampled track takes it last. */
+const JUMP_FRAMES = 1e-3
 
 /** The frames a shape track has keyframes at, and how the stretch arriving at each eases. */
 function shapeFrames(
@@ -59,9 +87,22 @@ function shapeFrames(
     MAX_SHAPE_SAMPLES,
     Math.max(1, Math.ceil(((end - start) / frameRate) * SHAPE_SAMPLES_PER_SECOND))
   )
-  return Array.from({ length: steps + 1 }, (_, step) => ({
-    frame: start + ((end - start) * step) / steps
-  }))
+  const grid = Array.from(
+    { length: steps + 1 },
+    (_, step) => start + ((end - start) * step) / steps
+  )
+  // Every source keyframe is kept, so a change between two samples is not lost; a held shape
+  // jumps at the keyframe after it, taken just before and held up to it.
+  const keyed = changing.flatMap((contour) => contour.changes?.frames ?? [])
+  const jumps = new Set(changing.flatMap((contour) => contour.changes?.jumps ?? []))
+  const before = [...jumps].map((frame) => frame - JUMP_FRAMES)
+  return uniq([...grid, ...keyed, ...before, ...jumps])
+    .filter((frame) => frame >= start && frame <= end)
+    .toSorted((a, b) => a - b)
+    .map((frame) => ({
+      frame,
+      ...(jumps.has(frame) && { keyframe: easingPreset('HOLD') })
+    }))
 }
 
 /**
