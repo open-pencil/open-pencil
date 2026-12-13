@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
@@ -98,6 +98,7 @@ export default defineCommand({
       )
     }
     const output = checked?.output ?? defaultOutput(file, format)
+    await mkdir(dirname(output), { recursive: true })
     if (format === 'fig') await writeFigDocument(graph, output)
     else await writeFile(output, (await io.writeDocument(format, graph)).data as Uint8Array)
     console.log(ok(`Converted ${file} → ${output}`))
