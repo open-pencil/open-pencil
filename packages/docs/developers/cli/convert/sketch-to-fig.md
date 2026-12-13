@@ -7,13 +7,15 @@ description: Convert a .sketch file to a Figma .fig file, PDF, SVG, or PNG on yo
 
 The OpenPencil CLI turns a `.sketch` file into a `.fig` file that Figma and OpenPencil open. It runs on macOS, Windows, and Linux, so you need neither a Mac nor Sketch.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert to .fig
 
 ```sh
-npx @open-pencil/cli convert design.sketch
+openpencil convert design.sketch
 ```
 
-This writes `design.fig` beside the file. Name the output yourself with `-o`:
+This writes `design.fig` in the current folder. Name the output yourself with `-o`, which creates the folders it names:
 
 ```sh
 openpencil convert design.sketch -o handoff/design.fig
@@ -52,7 +54,7 @@ A Sketch file names its fonts but does not carry them. Install the fonts it uses
 
 ## Questions
 
-**Is my file uploaded anywhere?** No. The conversion runs on your computer.
+**Is my file uploaded anywhere?** No. The conversion runs on your computer. Only a font the design uses that is not installed may be downloaded, as described in [Missing fonts](./#missing-fonts).
 
 **Can I convert many files at once?** Run the command in a loop, for example `for f in *.sketch; do openpencil convert "$f"; done`.
 

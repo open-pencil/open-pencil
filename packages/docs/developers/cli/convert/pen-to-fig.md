@@ -7,13 +7,15 @@ description: Convert a pen.dev (formerly Pencil) .pen file to a Figma .fig file,
 
 The OpenPencil CLI turns a `.pen` file from pen.dev, formerly called Pencil, into a `.fig` file that Figma and OpenPencil open, or into a PDF, a picture, or code.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert to .fig
 
 ```sh
-npx @open-pencil/cli convert design.pen
+openpencil convert design.pen
 ```
 
-This writes `design.fig` beside the file. A `.pen` file stores how its layers are laid out rather than their sizes, so the CLI lays them out again, with text measured in its own fonts, before writing.
+This writes `design.fig` in the current folder; name another path with `-o`. A `.pen` file stores how its layers are laid out rather than their sizes, so the CLI lays them out again, with text measured in its own fonts, before writing.
 
 ## Convert to PDF, SVG, PNG, or code
 
@@ -34,7 +36,7 @@ openpencil export design.pen -f react -o src/components
 - Themes, as collections of variables.
 - Icons and images saved next to the file.
 
-Layers from other files the document imports, and script, browser, shader, note, and context layers, are not carried over yet.
+Components the document uses from other `.pen` files it imports come along too, kept on an internal page as Figma keeps library components; the rest of those files does not. Script, browser, shader, note, and context layers are not carried over yet.
 
 ## Missing fonts
 

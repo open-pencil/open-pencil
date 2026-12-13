@@ -7,13 +7,15 @@ description: Convert a Figma .fig file or a Figma Slides deck to an editable Pow
 
 The OpenPencil CLI turns a `.fig` file into a PowerPoint deck whose text and shapes stay editable. It opens in PowerPoint, Keynote, and Google Slides, and needs neither Figma nor an account.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert to .pptx
 
 ```sh
-npx @open-pencil/cli export design.fig -f pptx
+openpencil export design.fig -f pptx
 ```
 
-This writes `design.pptx`. Every top-level layer on every page becomes a slide of its own, in page and layer order: a frame's contents stay editable, and any other layer becomes one picture on its slide.
+This writes `design.pptx`. Every visible top-level layer on every page becomes a slide of its own, in page and layer order: a frame's contents stay editable, and any other layer becomes one picture on its slide.
 
 ## Convert one page or one frame
 
@@ -40,7 +42,9 @@ Each slide becomes a PowerPoint slide with its speaker notes, and skipped slides
 - Rectangles, ellipses, and lines, with their fills and strokes, as PowerPoint shapes.
 - A frame's plain fill, as the slide's background.
 
-Vectors, gradients, masks, and layers with blend modes become pictures in the slide, so they look as designed but are not editable as shapes. Sizes convert exactly, with 96 pixels to the inch.
+Vectors, gradients, and layers with blend modes become pictures in the slide, so they look as designed but are not editable as shapes. A frame with a mask among its layers, or with content its clipping cuts off, becomes one picture as a whole, its text included.
+
+The first slide sets the deck's size: 13.33 inches wide when it is landscape, 7.5 inches wide when it is portrait, at its own proportions. Every other frame is scaled to fit that slide.
 
 ## Questions
 

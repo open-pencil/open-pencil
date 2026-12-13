@@ -7,10 +7,12 @@ description: Turn a web page, an HTML file, or Tailwind markup into editable Fig
 
 The OpenPencil CLI lays out HTML and CSS the way a browser does and writes the result as a `.fig` file of editable layers. Boxes become frames with auto layout, text stays text, and inline SVG stays vector. Open the file in Figma or in the [OpenPencil editor](/download).
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert a web page
 
 ```sh
-npx @open-pencil/cli import https://example.com
+openpencil import https://example.com
 ```
 
 This writes `example.com.fig`, named after the site. The page is laid out in a frame the size of a desktop browser window, 1440 by 900, with its background, stylesheets, web fonts, and images loaded as a browser would load them.
@@ -43,7 +45,7 @@ openpencil import page.html --variables
 openpencil import page.html --modes '[{"name":"Light"},{"name":"Dark","rootAttributes":{"class":"dark"}}]'
 ```
 
-`--variables` turns the page's CSS custom properties, such as `--color-primary`, into variables, and binds every layer that uses one. `--modes` imports the page once per theme, by the attributes its root element has in that theme, and gives each variable a value per mode.
+`--variables` turns the page's CSS custom properties, such as `--color-primary`, into variables, and binds the layers whose styles use them. `--modes` imports the page once per theme, by the attributes its root element has in that theme, and gives each variable a value per mode. A property stays bound only when every theme sets it with the same variable; one that a theme sets to a plain value instead keeps that value, unbound.
 
 ## Make components
 

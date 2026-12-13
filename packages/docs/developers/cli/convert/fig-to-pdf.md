@@ -5,15 +5,17 @@ description: Open a Figma .fig file without Figma and export it to PDF, SVG, PNG
 
 # Convert Figma .fig to PDF, SVG, or PNG
 
-A `.fig` file is what Figma saves when you choose **Save local copy**. You can turn one into a PDF or a picture without Figma, without an account, and without uploading it anywhere.
+A `.fig` file is what Figma saves when you choose **Save local copy**. You can turn one into a PDF or a picture without Figma, without an account, and without uploading the file anywhere.
+
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
 
 ## Convert to PDF
 
 ```sh
-npx @open-pencil/cli export design.fig -f pdf
+openpencil export design.fig -f pdf
 ```
 
-This writes `design.pdf` beside the file. Text stays selectable and shapes stay vector.
+This writes `design.pdf` in the current folder; name another path with `-o`. Text stays selectable and shapes stay vector.
 
 A PDF holds one page of the design, the first unless you name another. List the pages, then export the one you want:
 

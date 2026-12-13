@@ -7,6 +7,8 @@ description: Turn a Mermaid flowchart into an editable draw.io diagram, SVG, PNG
 
 A Mermaid flowchart is quick to write but hard to rearrange by hand. The OpenPencil CLI lays the chart out and writes it as a draw.io diagram whose boxes and arrows you can move, restyle, and keep editing in draw.io or diagrams.net.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert to draw.io
 
 Save the flowchart as a `.mmd` or `.mermaid` file:
@@ -21,7 +23,7 @@ flowchart LR
 Then convert it:
 
 ```sh
-npx @open-pencil/cli convert signup.mmd -f drawio
+openpencil convert signup.mmd -f drawio
 ```
 
 This writes `signup.drawio`. Each node becomes a draw.io shape of the same kind, such as a rectangle or a decision diamond, and each link becomes a connector with its label.

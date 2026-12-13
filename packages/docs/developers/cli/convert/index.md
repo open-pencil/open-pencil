@@ -9,7 +9,7 @@ import { data as formats } from './formats.data'
 
 # Convert Design Files
 
-The `openpencil` CLI converts design files on your own computer. It opens Figma `.fig`, Sketch, pen.dev `.pen`, draw.io, Mermaid, and HTML files, and web pages, and writes PDF, SVG, PNG, PowerPoint, Lottie, HTML, React and Vue code, or another editable document. You need no account and no design app, and your files never leave your machine.
+The `openpencil` CLI converts design files on your own computer. It opens Figma `.fig`, Sketch, pen.dev `.pen`, draw.io, Mermaid, and HTML files, and web pages, and writes PDF, SVG, PNG, PowerPoint, Lottie, HTML, React and Vue code, or another editable document. You need no account and no design app, and your files are never uploaded.
 
 ## Install
 
@@ -22,6 +22,8 @@ Or run it once without installing. The first run downloads the CLI and its rende
 ```sh
 npx @open-pencil/cli convert design.sketch
 ```
+
+The guides write every command as `openpencil`; without the global install, put `npx @open-pencil/cli` in its place.
 
 ## Pick a conversion
 
@@ -42,7 +44,7 @@ npx @open-pencil/cli convert design.sketch
 Three commands cover every conversion, and what you start from and want decides which one to use.
 
 - `openpencil convert` writes a whole document that you can keep editing: a `.fig` file or a draw.io diagram.
-- `openpencil export` writes a picture, a PDF, a slide deck, an animation, or code. Pictures, PDFs, and HTML hold one page, the first unless you pass `--page`; PowerPoint and `.fig` hold the whole document, and Lottie one frame.
+- `openpencil export` writes a picture, a PDF, a slide deck, an animation, or code. Pictures, PDFs, and HTML hold one page, the first unless you pass `--page`; PowerPoint and `.fig` hold the whole document, and Lottie the one layer `--node` names.
 - `openpencil import` turns HTML, from a file or a web address, into a `.fig` file, with options for CSS, Tailwind, variables, and components.
 
 ```sh
@@ -74,7 +76,7 @@ openpencil import https://example.com            # example.com.fig
 
 ## Missing fonts
 
-A file names its fonts but does not always carry them. When a font is not installed, the CLI draws the text in a substitute and tells you which faces it replaced. Pass `--font-policy strict` to stop instead, and run `openpencil fonts design.fig` first to see what a file needs. See [Font Substitution Policy](../exporting#font-substitution-policy).
+A file names its fonts but does not always carry them. When a font is not installed, the CLI can download it from Google Fonts or Fontsource, asking for it by name; your file and its text are never sent. When no provider has the font, the CLI draws the text in a substitute and tells you which faces it replaced. Pass `--font-policy strict` to stop instead, and run `openpencil fonts design.fig` first to see what a file needs. See [Font Substitution Policy](../exporting#font-substitution-policy).
 
 ## More export options
 

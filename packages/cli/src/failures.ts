@@ -8,8 +8,8 @@ async function resolved<T extends object>(value: Resolvable<T>): Promise<T> {
 }
 
 /**
- * The command, and every subcommand under it, with a failure of its run printed as the one line
- * `printError` writes and the process exiting with status 1. citty's `runMain` prints anything a
+ * The command, and every subcommand under it, with a failure of its run printed as its message,
+ * as `printError` writes it, and the process exiting with status 1. citty's `runMain` prints anything a
  * run throws with its stack trace; usage errors it raises itself, before a run, still show the
  * usage.
  */

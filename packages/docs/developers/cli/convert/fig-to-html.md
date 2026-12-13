@@ -7,16 +7,18 @@ description: Export a Figma .fig file as HTML and CSS, Tailwind, React component
 
 The OpenPencil CLI writes a `.fig` file's layers as code: an HTML page, a fragment with Tailwind classes, or React and Vue components. Auto layout becomes flexbox and grid, variables become CSS custom properties, and Motion timelines become CSS animations. It runs on your computer without Figma, an account, or a plugin.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert to an HTML page
 
 ```sh
-npx @open-pencil/cli export design.fig -f html --html standalone
+openpencil export design.fig -f html --html standalone
 ```
 
 This writes `design.html`, a page that opens in any browser. Pick how it is styled with `--css`:
 
 ```sh
-openpencil export design.fig -f html --html standalone --css inline      # style attributes
+openpencil export design.fig -f html --html standalone --css inline      # plain CSS rules
 openpencil export design.fig -f html --html standalone --css tailwind    # compiled Tailwind classes
 ```
 

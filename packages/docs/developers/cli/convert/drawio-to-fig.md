@@ -7,10 +7,12 @@ description: Convert a draw.io or diagrams.net diagram, including .drawio.png an
 
 The OpenPencil CLI reads draw.io diagrams, also known as diagrams.net, and writes them as a `.fig` file of editable shapes and connectors, or as a PDF or a picture. It reads the `.drawio.png` and `.drawio.svg` pictures that carry their diagram inside, too.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Convert to .fig
 
 ```sh
-npx @open-pencil/cli convert diagram.drawio
+openpencil convert diagram.drawio
 ```
 
 This writes `diagram.fig`, a board whose shapes, labels, and connectors are each their own layer. Open it in the [OpenPencil editor](/download).

@@ -7,12 +7,14 @@ description: Export a Figma Motion or OpenPencil animation from a .fig file as L
 
 The OpenPencil CLI exports an animated frame as a Lottie animation that apps and websites play with any Lottie player. It reads the animations Figma Motion saves in a `.fig` file and those made in OpenPencil's [Motion](/user-guide/motion) panel. No plugin and no Figma account are needed.
 
+Install the CLI first with `npm install -g @open-pencil/cli`, or put `npx @open-pencil/cli` in place of `openpencil` in every command below. See [Install](./#install).
+
 ## Find the frame
 
 Lottie holds one animation, so name the frame that plays it. List the layers to find its ID:
 
 ```sh
-npx @open-pencil/cli tree design.fig
+openpencil tree design.fig
 ```
 
 ```text
@@ -40,7 +42,7 @@ A `.lottie` file holds the same animation, compressed, with its images kept as f
 ## What carries over
 
 - Moves, turns, scales, opacity, size, corners, fills, and path trims, each with its easing.
-- The frame's timeline: its length, and whether it loops and starts by itself.
+- The frame's timeline length. A looping timeline ends where it starts again, so it repeats without a jump; set whether it loops and starts by itself in your Lottie player, as the file does not carry those settings.
 - Text, as outlines, so it looks the same without the font.
 - Each layer's first drop shadow and its layer blur.
 
