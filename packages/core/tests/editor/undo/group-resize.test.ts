@@ -127,34 +127,38 @@ describe('resize undo', () => {
 describe('resizing a vector whose shape changes', () => {
   test('scales its shapes with its path, and undo puts them back', () => {
     const editor = createEditor()
-    const page = editor.graph.getPages()[0]
-    const track: KeyframeTrack = {
-      operation: 'SET',
-      keyframes: [
-        {
-          time: 0,
-          value: { type: 'PATH', value: originalVectorNetwork },
-          easing: easingPreset('LINEAR')
-        }
-      ]
+    try {
+      const page = editor.graph.getPages()[0]
+      const track: KeyframeTrack = {
+        operation: 'SET',
+        keyframes: [
+          {
+            time: 0,
+            value: { type: 'PATH', value: originalVectorNetwork },
+            easing: easingPreset('LINEAR')
+          }
+        ]
+      }
+      const vector = editor.graph.createNode('VECTOR', page.id, {
+        width: 10,
+        height: 10,
+        vectorNetwork: originalVectorNetwork,
+        keyframeTracks: { [SHAPE_ADDRESS]: track }
+      })
+      const snapshot = createResizeSnapshot(vector)
+      editor.graph.updateNode(vector.id, {
+        width: 20,
+        height: 20,
+        ...scaledGeometryChanges(snapshot, 10, 10, 20, 20)
+      })
+      editor.commitResize(vector.id, snapshot)
+      const shapeAt = () =>
+        getNodeOrThrow(editor.graph, vector.id).keyframeTracks[SHAPE_ADDRESS]?.keyframes[0]?.value
+      expect(shapeAt()).toEqual({ type: 'PATH', value: scaledVectorNetwork })
+      editor.undo.undo()
+      expect(shapeAt()).toEqual({ type: 'PATH', value: originalVectorNetwork })
+    } finally {
+      editor.dispose()
     }
-    const vector = editor.graph.createNode('VECTOR', page.id, {
-      width: 10,
-      height: 10,
-      vectorNetwork: originalVectorNetwork,
-      keyframeTracks: { [SHAPE_ADDRESS]: track }
-    })
-    const snapshot = createResizeSnapshot(vector)
-    editor.graph.updateNode(vector.id, {
-      width: 20,
-      height: 20,
-      ...scaledGeometryChanges(snapshot, 10, 10, 20, 20)
-    })
-    editor.commitResize(vector.id, snapshot)
-    const shapeAt = () =>
-      getNodeOrThrow(editor.graph, vector.id).keyframeTracks[SHAPE_ADDRESS]?.keyframes[0]?.value
-    expect(shapeAt()).toEqual({ type: 'PATH', value: scaledVectorNetwork })
-    editor.undo.undo()
-    expect(shapeAt()).toEqual({ type: 'PATH', value: originalVectorNetwork })
   })
 })

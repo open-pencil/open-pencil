@@ -1,9 +1,9 @@
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { segmentProgress } from '@open-pencil/scene-graph/motion'
-import { svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
+import { movesAlongCurve, straightenedPath } from './path'
 import {
   asBezier,
   asNumber,
@@ -14,7 +14,7 @@ import {
   type Key,
   type Property
 } from './read'
-import { stretchEasing, valueAt } from './tracks'
+import { holdEnds, stretchEasing, stretchIndex, valueAt } from './tracks'
 
 /** How a contour changes over the composition, when its item's properties move. */
 export interface ShapeChange {
@@ -24,6 +24,10 @@ export interface ShapeChange {
   keys: Key[] | null
   /** The first and last frames it changes between. */
   span: { start: number; end: number }
+  /** Every frame a property that changes it has a keyframe at, which sampling keeps. */
+  frames: number[]
+  /** The frames where a held value jumps, which sampling holds up to. */
+  jumps: number[]
 }
 
 /** A contour in the layer it lands in: its vertices, and the control points either side of each. */
@@ -66,18 +70,16 @@ function bezierAt(property: Property, frame: number): Bezier | null {
   if (!property.animated) return asBezier(property.value)
   const { keys } = property
   if (frame <= keys[0].frame) return asBezier(keys[0].value)
-  for (let index = 0; index + 1 < keys.length; index++) {
-    const key = keys[index]
-    const next = keys[index + 1]
-    if (frame >= next.frame) continue
-    const from = asBezier(key.value)
-    const to = asBezier(next.value)
-    if (!from || !to) return from ?? to
-    const share = segmentProgress(stretchEasing(key, 0), frame - key.frame, next.frame - key.frame)
-    // A path whose points change in number holds until its next keyframe.
-    return mixBeziers(from, to, share) ?? from
-  }
-  return asBezier(keys[keys.length - 1].value)
+  const index = stretchIndex(keys, frame)
+  const key = keys[index]
+  if (index + 1 >= keys.length) return asBezier(key.value)
+  const next = keys[index + 1]
+  const from = asBezier(key.value)
+  const to = asBezier(next.value)
+  if (!from || !to) return from ?? to
+  const share = segmentProgress(stretchEasing(key, 0), frame - key.frame, next.frame - key.frame)
+  // A path whose points change in number holds until its next keyframe.
+  return mixBeziers(from, to, share) ?? from
 }
 
 /** How a path item's properties are read at `frame`. */
@@ -88,11 +90,17 @@ function readingAt(frame: number): Reading {
   }
   return {
     number: (raw, fallback) => at(raw, asNumber, 0) ?? fallback,
-    pair: (raw, fallback) =>
-      [0, 1].map(
-        (dimension) =>
-          at(raw, (value) => asPair(value)?.[dimension] ?? null, dimension) ?? fallback[dimension]
-      ),
+    pair: (raw, fallback) => {
+      // A position along a curve is read where the curve has it, not between its ends.
+      const property = readProperty(raw)
+      const along =
+        property && movesAlongCurve(property) ? straightenedPath(property, 30) : property
+      return [0, 1].map((dimension) =>
+        along
+          ? valueAt(along, frame, (value) => asPair(value)?.[dimension] ?? null, dimension)
+          : fallback[dimension]
+      )
+    },
     bezier: (raw) => {
       const property = readProperty(raw)
       return property && bezierAt(property, frame)
@@ -294,16 +302,27 @@ function shapeChange(
     return property?.animated ? [property.keys] : []
   })
   if (moving.length === 0) return undefined
-  const straight = !changed.some((key) => CURVING_PROPERTIES[kind]?.includes(key))
+  // A position moving along a curve moves the points along it too.
+  const curved = changed.some((key) => {
+    const property = readProperty(item[key])
+    return key === 'p' && property !== null && movesAlongCurve(property)
+  })
+  const straight = !curved && !changed.some((key) => CURVING_PROPERTIES[kind]?.includes(key))
   const [only] = moving
   const frames = moving.flat().map((key) => key.frame)
+  const jumps = changed.flatMap((key) => {
+    const property = readProperty(item[key])
+    return property ? holdEnds(property) : []
+  })
   return {
     at: (frame) => {
       const bezier = itemBezier(item, readingAt(frame))
       return bezier && bezier.v.length > 0 ? place(bezier) : rest
     },
     keys: straight && moving.length === 1 && easesAxesAlike(only) ? only : null,
-    span: { start: minOf(frames), end: maxOf(frames) }
+    span: { start: minOf(frames), end: maxOf(frames) },
+    frames,
+    jumps
   }
 }
 
@@ -321,30 +340,4 @@ export function itemContours(item: Record<string, unknown>, matrix: Mat3): Conto
   // A box that changes alone becomes a rectangle or ellipse layer that changes size.
   const box = item.ty === 'rc' || item.ty === 'el'
   return [{ ...contour, changes, ...(box && { source: { item, matrix } }) }]
-}
-
-/** Contours as SVG path data, every coordinate as it is. */
-export function pathData(contours: Contour[]): string {
-  const parts: string[] = []
-  const sink = svgPathSink(parts, (value) => value)
-  for (const contour of contours) {
-    const first = contour.points.at(0)
-    if (!first) continue
-    const rest = contour.points.slice(1)
-    sink.moveTo(first.at.x, first.at.y)
-    let previous = first
-    for (const point of [...rest, ...(contour.closed ? [first] : [])]) {
-      sink.cubicTo(
-        previous.after.x,
-        previous.after.y,
-        point.before.x,
-        point.before.y,
-        point.at.x,
-        point.at.y
-      )
-      previous = point
-    }
-    if (contour.closed) sink.close()
-  }
-  return parts.join('')
 }
