@@ -1,6 +1,6 @@
 import { getNodeLocalMatrix } from '../coordinate'
 import type { SceneGraph } from '../graph'
-import { groupFitChanges } from '../group-bounds'
+import { graphFitOptions, groupFitChanges } from '../group-bounds'
 import { enforcedAspectRatio } from '../layout/aspect-ratio'
 import Matrix, { type Mat3 } from '../matrix'
 import { FITTED_CONTAINER_TYPES } from '../node-defaults'
@@ -73,10 +73,13 @@ export function placedByConstraints(
   return moved ? placed : source
 }
 
-/** Fits a copied group or boolean to its layers after the sync placed them by their constraints. */
+/**
+ * Fits a copied group or boolean to its layers after the sync placed them by their constraints, a
+ * boolean to its result where a measurer is installed.
+ */
 export function fitCopiedGroup(graph: SceneGraph, groupId: string): void {
   const group = graph.getNode(groupId)
   if (!group || !FITTED_CONTAINER_TYPES.has(group.type)) return
-  const changes = groupFitChanges(graph, group, graph.getChildren(groupId))
+  const changes = groupFitChanges(graph, group, graph.getChildren(groupId), graphFitOptions(graph))
   for (const [id, change] of changes ?? []) graph.updateNode(id, change)
 }

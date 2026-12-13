@@ -1,7 +1,7 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
-import type { SkiaRenderer } from '@open-pencil/core/canvas'
+import { measureBooleanResult, type SkiaRenderer } from '@open-pencil/core/canvas'
 import { flushPendingComponentSync, startPendingComponentSync } from '@open-pencil/core/figma-api'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import {
@@ -25,6 +25,7 @@ import {
   type DocumentFontStatus
 } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { installBooleanMeasurer } from '@open-pencil/scene-graph/group-bounds'
 import { collectSceneMutation } from '@open-pencil/scene-graph/mutation-impact'
 
 import type { RequestedPage } from '#cli/app/target'
@@ -124,6 +125,8 @@ export function measureTextHeadlessly(): Promise<SkiaRenderer> {
     })
     // Bounds take a text by its ink, as the app's do, for exports and absoluteRenderBounds.
     installTextInkMeasurer((node) => renderer.measureTextInk(node))
+    // Group fits size booleans to their results, as the app's do.
+    installBooleanMeasurer((graph, node) => measureBooleanResult(renderer, graph, node))
     return renderer
   })().catch((error: unknown) => {
     textMeasurer = null
