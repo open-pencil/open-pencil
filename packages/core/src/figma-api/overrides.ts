@@ -217,19 +217,21 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
   const keep = (nodeId: string, fields: Map<string, unknown>) => {
     const node = graph.getNode(nodeId)
     const driven = node ? propertyFields(node) : new Set<string>()
-    // A nested copy's source identifies its layer, not an edit to that layer.
     return new Map(
       [...fields].filter(
-        ([field]) =>
-          field === 'sourceComponentId' ||
-          driven.has(field) ||
-          overriddenAssignmentId(field) !== undefined
+        ([field]) => driven.has(field) || overriddenAssignmentId(field) !== undefined
       )
     )
   }
   const descendants = new Map(
     [...state.descendants]
-      .map(([nodeId, fields]) => [nodeId, keep(nodeId, fields)] as const)
+      .map(([nodeId, fields]) => {
+        const retained = keep(nodeId, fields)
+        // A nested copy's source identifies its layer, not an edit to that layer.
+        if (fields.has('sourceComponentId'))
+          retained.set('sourceComponentId', fields.get('sourceComponentId'))
+        return [nodeId, retained] as const
+      })
       .filter(([, fields]) => fields.size > 0)
   )
   return { self: new Map(), descendants }

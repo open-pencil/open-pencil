@@ -56,8 +56,12 @@ export function applyChangedSwaps(
   for (const { id, type, defaultValue } of componentPropertyDefinitions(graph, copy)) {
     if (type !== 'INSTANCE_SWAP' || before[id] === after[id]) continue
     const target = resolveComponentPropertyValue(graph, after[id] ?? defaultValue)
-    if (target)
-      applyInstanceSwapProperty(graph, copy, findComponentPropertyTargets(graph, copy, id), target)
+    if (!target) continue
+    // A copy may link through a template instance that already shows the resolved component.
+    const changed = findComponentPropertyTargets(graph, copy, id).filter(
+      ({ node }) => instanceMainComponent(graph, node)?.id !== target.id
+    )
+    applyInstanceSwapProperty(graph, copy, changed, target)
   }
 }
 
