@@ -26,7 +26,7 @@ import {
   preparePublishDirectories,
   type PackageFileLister
 } from './publish-dirs'
-import { isPrerelease, PRERELEASE_DIST_TAG } from './version'
+import { npmDistTag } from './version'
 
 export interface PublicationPlanEntry {
   package: WorkspacePackage
@@ -222,6 +222,7 @@ export async function publishReleasePackages(
     const key = `${manifest.name}@${manifest.version}`
     const artifact = artifacts.get(key)
     if (!artifact) throw new Error(`Publication artifact disappeared for ${key}`)
+    const distTag = npmDistTag(manifest.version)
     await operations.execute({
       command: 'npm',
       args: [
@@ -232,7 +233,7 @@ export async function publishReleasePackages(
         '--provenance',
         '--registry',
         NPM_RELEASE_POLICY.registry,
-        ...(isPrerelease(manifest.version) ? ['--tag', PRERELEASE_DIST_TAG] : [])
+        ...(distTag ? ['--tag', distTag] : [])
       ],
       cwd: root,
       output: 'inherit',
