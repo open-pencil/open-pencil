@@ -1,5 +1,4 @@
 import { Buffer } from 'node:buffer'
-import { resolve } from 'node:path'
 
 import type {
   CallToolResult,
@@ -17,6 +16,7 @@ import { askPath, type PathConsent } from '#mcp/consent'
 import { MCP_GUIDES } from '#mcp/guides'
 import type { RPCJSONObject } from '#mcp/json'
 import { MAX_RESULT_BYTES, fail, ok, resultTooLargeMessage } from '#mcp/result'
+import { normalizedRoots, type MCPRoots } from '#mcp/root'
 import { createDocumentKindTools } from '#mcp/tool/document-kinds'
 import { readFileInput, withFileInput } from '#mcp/tool/input'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
@@ -55,6 +55,7 @@ export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
 export interface MCPAgentSession {
   id: string
   kind: MCPAgentKind
+  resumes?: string
   /** The app chat the session belongs to, from its `x-openpencil-chat` header. */
   chat?: string
   /**
@@ -67,7 +68,7 @@ export interface MCPAgentSession {
 
 export interface RegisterToolsOptions {
   policy: ToolPolicy
-  mcpRoot?: string | null
+  mcpRoot?: MCPRoots | null
   sendRPC: RPCSender
   agentSession?: MCPAgentSession
   /** Transport lifecycle cleanup after tool execution, including cancellation. */
@@ -100,6 +101,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     if (!agentSession) return undefined
     const session = {
       session: agentSession.id,
+      resumes: agentSession.resumes,
       kind: agentSession.kind,
       client: mcpServer.server.getClientVersion()?.name,
       name: typeof args.agent_name === 'string' ? args.agent_name : undefined
@@ -107,7 +109,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     if (!agentSession.chat) return session
     return { ...session, chat: agentSession.chat, call: agentCallId(context.mcpReq._meta) }
   }
-  const resolvedRoot = options.mcpRoot ? resolve(options.mcpRoot) : null
+  const resolvedRoot = normalizedRoots(options.mcpRoot)
   const consent = askPath(options.pathConsent, () => mcpServer.server.getClientVersion()?.name)
   const descriptors = descriptorByName(createToolDescriptors(resolvedRoot !== null))
   const callable = new Map<string, CallableTool>()
@@ -187,7 +189,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
               r,
               filePath,
               resolvedRoot,
-              consent(def.name, 'write')
+              // What the export wrote, which decides the files the app lets it write unasked.
+              consent(def.name, 'write', typeof r.mimeType === 'string' ? r.mimeType : undefined)
             )
             if (written) return written
           }
