@@ -75,7 +75,9 @@ function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | nul
     (!isLayerContainer(node) || castsFill || strokes.length > 0 || clipsChildren(node))
   // Text whose runs alone show a blur keeps the layer's fills, which show nothing, for the rest.
   const runsShow = backdrop && !castsFill && fillsShowBackgroundBlur(node)
-  const fills = castsFill || coversArea ? [SILHOUETTE_PAINT] : runsShow ? node.fills : []
+  let fills: Fill[] = []
+  if (castsFill || coversArea) fills = [SILHOUETTE_PAINT]
+  else if (runsShow) fills = node.fills
   if (fills.length === 0 && strokes.length === 0) return null
   return {
     ...node,
@@ -130,15 +132,17 @@ function drawChildSilhouettes(
   node: SceneNode,
   mode: SilhouetteMode
 ): void {
-  const drawChild = (childId: string) => {
+  const drawChild = (childId: string, childMode = mode) => {
     const child = graph.getNode(childId)
     if (!child || !drawsSilhouette(child)) return
     canvas.save()
     canvas.translate(child.x, child.y)
     canvas.concat(nodeOrientationMatrix(child))
-    drawSilhouette(r, canvas, graph, child, mode, true)
+    drawSilhouette(r, canvas, graph, child, childMode, true)
     canvas.restore()
   }
+  // A mask limits a background blur by all it covers, its strokes included, as in Figma.
+  const drawMask = (childId: string) => drawChild(childId, mode === 'backdrop' ? 'cast' : mode)
   canvas.save()
   try {
     if (clipsChildren(node)) {
@@ -153,7 +157,7 @@ function drawChildSilhouettes(
         return child && !child.internalOnly && isVisibleMask(child) ? child.maskType : null
       },
       drawChild,
-      drawChild,
+      drawMask,
       (childId) => childBox(graph, childId)
     )
   } finally {

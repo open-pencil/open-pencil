@@ -117,6 +117,41 @@ describe('blur effects fall off as in Figma', () => {
     })
   }
 
+  test('background blur on an unfilled frame, under a stroke-only mask over its child', () => {
+    // The mask's 20px stroke covers x 90–110 across the edge: the blur shows there alone.
+    const row = (radius: number) =>
+      edgeRow((graph, frameId) => {
+        blackToWhite(graph, frameId)
+        const holder = graph.createNode('FRAME', frameId, {
+          width: 400,
+          height: 400,
+          fills: [],
+          effects: [effect('BACKGROUND_BLUR', radius)]
+        })
+        graph.createNode('RECTANGLE', holder.id, {
+          x: 90,
+          width: 200,
+          height: 400,
+          fills: [],
+          strokes: [{ ...solid(0, 0, 0), weight: 20, align: 'INSIDE' as const }],
+          strokeWeight: 20,
+          strokeAlign: 'INSIDE',
+          isMask: true,
+          maskType: 'ALPHA'
+        })
+        graph.createNode('RECTANGLE', holder.id, {
+          width: 400,
+          height: 400,
+          fills: [solid(1, 1, 1, 0.01)]
+        })
+      }, 0)
+    const blurred = row(16)
+    const sharp = row(0)
+    expect(blurred.slice(30, 51)).not.toEqual(sharp.slice(30, 51))
+    expect(blurred.slice(0, 29)).toEqual(sharp.slice(0, 29))
+    expect(blurred.slice(52)).toEqual(sharp.slice(52))
+  })
+
   test('background blur on text, under the glyphs whose fill shows alone', () => {
     // Two stems cross the row, at x 64–81 and 113–130, over 8px black and white stripes. The
     // first has a fill of its own; the second inherits the layer's 0% fill and stays sharp.
