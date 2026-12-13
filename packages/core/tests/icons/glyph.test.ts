@@ -71,6 +71,23 @@ describe('icon glyphs', () => {
     expect(modified()).toBe(false)
   })
 
+  test('a translucent icon is as placed after recoloring at another alpha, saving, and loading', async () => {
+    const graph = new SceneGraph()
+    const icon = buildIconData({ body: OUTLINE, width: 24, height: 24 }, 'test', 'icon', 24)
+    const color = parseColor('#4f46e566')
+    const frame = placeIcon(graph, graph.getPages()[0].id, icon, { size: 24, color })
+    const modified = () => isIconModified(graph, graph.getNode(frame.id) ?? frame)
+    expect(modified()).toBe(false)
+
+    recolorIcon(graph, frame.id, parseColor('#e11d48cc'))
+    expect(modified()).toBe(false)
+    const loaded = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = [...loaded.getAllNodes()].find((node) => readIcon(node))
+    if (!reopened) throw new Error('Expected the icon to load')
+    expect(readIcon(reopened)?.alpha).toBeCloseTo(0xcc / 255, 6)
+    expect(isIconModified(loaded, reopened)).toBe(false)
+  })
+
   test('resizing scales the glyph with its frame', () => {
     const { graph, frame } = placed(OUTLINE)
     resize(graph, frame.id, 48, 48)

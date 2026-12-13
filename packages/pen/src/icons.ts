@@ -3,7 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'
-import { readIconTint } from '@open-pencil/scene-graph/icons'
+import { readIconTint, tintPaint } from '@open-pencil/scene-graph/icons'
 import {
   getInstances,
   INSTANCE_SYNC_PROPS,
@@ -97,11 +97,12 @@ function iconComponent(build: Build, pen: PenNode, width: number, height: number
 function recolorGlyph(graph: SceneGraph, instanceId: string, color: Color): void {
   for (const glyph of graph.getChildren(instanceId)) {
     const tint = readIconTint(glyph)
+    // The icon component drew the glyph in opaque black, so its opacity is the glyph's own.
     const fills = tint.includes('fill')
-      ? glyph.fills.map((fill) => ({ ...fill, color }))
+      ? glyph.fills.map((fill) => tintPaint(fill, color))
       : glyph.fills
     const strokes = tint.includes('stroke')
-      ? glyph.strokes.map((stroke) => ({ ...stroke, color }))
+      ? glyph.strokes.map((stroke) => tintPaint(stroke, color))
       : glyph.strokes
     const changed = [
       ...(isEqual(fills, glyph.fills) ? [] : ['fills']),

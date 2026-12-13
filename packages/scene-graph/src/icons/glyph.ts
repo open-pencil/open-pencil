@@ -4,6 +4,7 @@ import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { Fill, SceneNode, Stroke, VectorNetwork } from '../types'
 import { readIcon, readIconTint } from './model'
+import { iconAlpha, ownPaintOpacity } from './tint'
 
 /** What reading an icon's paths needs of a graph. */
 interface IconGraph {
@@ -78,12 +79,12 @@ function canonical(value: unknown): unknown {
 }
 
 /**
- * A paint as it looks, leaving out the color when the icon's color sets it, and a stroke's
- * weight, which resizing scales.
+ * A paint as it looks, leaving out what the icon's color sets when it takes it, its color and the
+ * alpha in its opacity, and a stroke's weight, which resizing scales.
  */
-function paint(fill: Fill | Stroke, tinted: boolean) {
+function paint(fill: Fill | Stroke, tinted: boolean, alpha: number) {
   const { color, ...rest } = 'weight' in fill ? omit(fill, ['weight']) : fill
-  return canonical(tinted ? rest : { ...rest, color })
+  return canonical(tinted ? { ...rest, opacity: ownPaintOpacity(fill, alpha) } : { ...rest, color })
 }
 
 /** FNV-1a, enough to tell one glyph from another without keeping the whole description. */
@@ -101,16 +102,17 @@ function hash(text: string): string {
  * and paints. Resizing the icon, however unevenly, or changing its color leaves it unchanged;
  * editing points, rotating or fading a path, adding or removing one, or changing a color of the
  * icon's own changes it. Moving a whole path or changing its stroke weight does not count, since
- * resizing changes those by rounded amounts too.
+ * resizing changes those by rounded amounts too. `alpha` is the icon color's alpha, which its
+ * tinted paints' opacity holds; the frame records it.
  */
-export function iconGlyph(graph: IconGraph, frame: SceneNode): string {
+export function iconGlyph(graph: IconGraph, frame: SceneNode, alpha = iconAlpha(frame)): string {
   const description = graph.getChildren(frame.id).map((path) => {
     const tint = readIconTint(path)
     return {
       type: path.type,
       shape: shape(path.vectorNetwork),
-      fills: path.fills.map((fill) => paint(fill, tint.includes('fill'))),
-      strokes: path.strokes.map((stroke) => paint(stroke, tint.includes('stroke'))),
+      fills: path.fills.map((fill) => paint(fill, tint.includes('fill'), alpha)),
+      strokes: path.strokes.map((stroke) => paint(stroke, tint.includes('stroke'), alpha)),
       ends: [path.strokeCap, path.strokeJoin],
       // Resizing leaves these alone, so they count, unlike a path's place and stroke weight.
       rotation: round(path.rotation),

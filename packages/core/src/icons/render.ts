@@ -1,14 +1,19 @@
+import { omit } from 'es-toolkit/object'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import {
   centerGlyph,
+  iconAlpha,
   iconGlyph,
   iconLayerName,
   isPlacedIconName,
   readIcon,
   readIconTint,
+  tintPaint,
   withIcon,
   withIconTint,
+  type Icon,
   type IconOptions,
   type IconPaint
 } from '@open-pencil/scene-graph/icons'
@@ -45,9 +50,9 @@ function addPath(graph: SceneGraph, frameId: string, path: IconPath, color: Colo
     horizontalConstraint: 'SCALE',
     verticalConstraint: 'SCALE',
     ...vectorizedPathPaints({
-      fills: tinted('fill') ? path.fills.map((fill) => ({ ...fill, color })) : path.fills,
+      fills: tinted('fill') ? path.fills.map((fill) => tintPaint(fill, color)) : path.fills,
       strokes: tinted('stroke')
-        ? path.strokes.map((stroke) => ({ ...stroke, color }))
+        ? path.strokes.map((stroke) => tintPaint(stroke, color))
         : path.strokes
     })
   })
@@ -74,7 +79,7 @@ export function placeIcon(
     ...overrides
   })
   for (const path of icon.paths) addPath(graph, frame.id, path, color)
-  if (identity) recordIcon(graph, frame.id, name, icon.options)
+  if (identity) recordIcon(graph, frame.id, name, color.a, icon.options)
   return graph.getNode(frame.id) ?? frame
 }
 
@@ -103,18 +108,26 @@ export function drawIcon(
   { identity = true }: { identity?: boolean } = {}
 ): void {
   for (const path of scaledPaths(icon, size)) addPath(graph, frameId, path, color)
-  if (identity) recordIcon(graph, frameId, `${icon.prefix}:${icon.name}`, icon.options)
+  if (identity) recordIcon(graph, frameId, `${icon.prefix}:${icon.name}`, color.a, icon.options)
 }
 
 /**
- * Writes the icon `name` on its frame with a fingerprint of the paths it draws now, and how a set
- * we draw ourselves drew it.
+ * Writes the icon `name` on its frame with a fingerprint of the paths it draws now, the alpha of
+ * its color, and how a set we draw ourselves drew it.
  */
-function recordIcon(graph: SceneGraph, frameId: string, name: string, options?: IconOptions): void {
+function recordIcon(
+  graph: SceneGraph,
+  frameId: string,
+  name: string,
+  alpha: number,
+  options?: IconOptions
+): void {
   const frame = graph.getNode(frameId)
   if (!frame) return
-  const glyph = iconGlyph(graph, frame)
-  const icon = options ? { name, glyph, options } : { name, glyph }
+  const glyph = iconGlyph(graph, frame, alpha)
+  const icon: Icon = { name, glyph }
+  if (alpha !== 1) icon.alpha = alpha
+  if (options) icon.options = options
   graph.updateNode(frameId, { pluginData: withIcon(frame, icon) })
 }
 
@@ -135,21 +148,37 @@ export function detachIcon(graph: SceneGraph, frameId: string): void {
 export function iconColor(graph: SceneGraph, frame: SceneNode): Color | null {
   for (const path of graph.getChildren(frame.id)) {
     const tint = readIconTint(path)
-    if (tint.includes('fill') && path.fills[0]) return path.fills[0].color
-    if (tint.includes('stroke') && path.strokes[0]) return path.strokes[0].color
+    const paint =
+      (tint.includes('fill') && path.fills[0]) || (tint.includes('stroke') && path.strokes[0])
+    if (!paint) continue
+    // An icon tinted before its alpha was recorded holds it in the color.
+    return { ...paint.color, a: paint.color.a * iconAlpha(frame) }
   }
   return null
 }
 
 /** Sets the color of an icon's tinted paints; paths with colors of their own keep them. */
 export function recolorIcon(graph: SceneGraph, frameId: string, color: Color): void {
+  const frame = graph.getNode(frameId)
+  if (!frame) return
+  const previous = iconAlpha(frame)
   for (const path of graph.getChildren(frameId)) {
     const tint = readIconTint(path)
     if (tint.includes('fill'))
-      graph.updateNode(path.id, { fills: path.fills.map((fill) => ({ ...fill, color })) })
+      graph.updateNode(path.id, {
+        fills: path.fills.map((fill) => tintPaint(fill, color, previous))
+      })
     if (tint.includes('stroke'))
-      graph.updateNode(path.id, { strokes: path.strokes.map((stroke) => ({ ...stroke, color })) })
+      graph.updateNode(path.id, {
+        strokes: path.strokes.map((stroke) => tintPaint(stroke, color, previous))
+      })
   }
+  const icon = readIcon(frame)
+  if (!icon || color.a === previous) return
+  const rest = omit(icon, ['alpha'])
+  graph.updateNode(frameId, {
+    pluginData: withIcon(frame, color.a === 1 ? rest : { ...rest, alpha: color.a })
+  })
 }
 
 /**
@@ -172,5 +201,5 @@ export function swapIcon(graph: SceneGraph, frameId: string, icon: IconData): vo
   const size = Math.min(frame.width, frame.height)
   for (const path of scaledPaths(icon, size)) addPath(graph, frameId, path, color)
   centerGlyph(graph, frameId, size)
-  recordIcon(graph, frameId, name, icon.options)
+  recordIcon(graph, frameId, name, color.a, icon.options)
 }

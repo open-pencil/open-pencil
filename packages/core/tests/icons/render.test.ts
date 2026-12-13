@@ -135,6 +135,27 @@ describe('icon identity', () => {
     expect(iconColor(graph, frame)).toEqual(blue)
   })
 
+  test("holds a translucent color's alpha in its tinted paints' opacity, beside their own", () => {
+    const graph = new SceneGraph()
+    const body = `<path fill="currentColor" fill-opacity="0.5" d="M0 0h12v12H0z"/>${BODY}`
+    const icon = buildIconData({ body, width: 24, height: 24 }, 'test', 'icon', 24)
+    const red = parseColor('#ff000066')
+    const frame = placeIcon(graph, graph.getPages()[0].id, icon, { size: 24, color: red })
+    const paints = () => graph.getChildren(frame.id).map((path) => path.fills[0])
+    expect(paints().map((fill) => [fill?.color.a, fill?.opacity])).toEqual([
+      [1, 0.5 * red.a],
+      [1, red.a],
+      [1, 1]
+    ])
+    expect(iconColor(graph, frame)).toEqual(red)
+
+    const blue = parseColor('#0000ff')
+    recolorIcon(graph, frame.id, blue)
+    expect(paints().map((fill) => fill?.opacity)).toEqual([0.5, 1, 1])
+    expect(readIcon(expectDefined(graph.getNode(frame.id)))?.alpha).toBeUndefined()
+    expect(iconColor(graph, frame)).toEqual(blue)
+  })
+
   test('swaps the glyph, keeping the frame, its size, and its color', () => {
     const graph = new SceneGraph()
     const { frame } = insertIcon(graph, BODY, 24, 32)
