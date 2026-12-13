@@ -1,5 +1,5 @@
 import { cubicPoint } from './cubic'
-import { leavingDirection } from './paths/network'
+import { sideLeavingDirection } from './paths/loop'
 import type { Vector } from './primitives'
 import type { Stroke, StrokeCap, VectorNetwork, VectorSegment } from './types'
 
@@ -135,10 +135,10 @@ export function collectArrowEndpoints(
   for (const { segment: index, side, cap } of openArrowEnds(network, fallbackCap)) {
     const segment = withoutHandleNoise(network.segments[index])
     const vertex = network.vertices[segment[side]]
-    const intoPath = leavingDirection(
+    const intoPath = sideLeavingDirection(
       { vertices: network.vertices, segments: [segment] },
       0,
-      segment[side]
+      side
     )
     if (intoPath.x === 0 && intoPath.y === 0) {
       continue
