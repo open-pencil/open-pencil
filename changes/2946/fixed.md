@@ -1,0 +1,1 @@
+- Editing a label in an instance keeps its inherited font face and any local choices for digit shape and spacing.
