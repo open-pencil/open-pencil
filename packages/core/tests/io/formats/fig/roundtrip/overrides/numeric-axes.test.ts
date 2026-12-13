@@ -112,7 +112,14 @@ for (const [raw, local, inherited, merged, expected] of [
     const item = (id: string) =>
       expectDefined(nodeChanges.find((x) => x.guid && guidToString(x.guid) === id))
     Object.assign(expectDefined(item(copy.id).symbolData), {
-      symbolOverrides: [{ guidPath: { guids: [item(source.id).guid] }, ...raw }]
+      symbolOverrides: [
+        {
+          guidPath: { guids: [item(source.id).guid] },
+          // Repeating the face must preserve its saved weight and slant even after reshaping.
+          ...('fontVariantNumericSpacing' in raw ? { fontName: item(source.id).fontName } : {}),
+          ...raw
+        }
+      ]
     })
     const kiwiData = getCompiledSchema().encodeMessage({
       type: 'NODE_CHANGES',

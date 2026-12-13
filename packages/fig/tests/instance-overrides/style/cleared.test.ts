@@ -123,6 +123,20 @@ test('without the clear the intermediate component applies', () => {
   expect(layer).toMatchObject(fill.middle)
 })
 
+test('clearing an intermediate numeric axis drops only the layout shaped with that axis', () => {
+  const cleared = { styleIdForText: CLEARED_STYLE }
+  const middle = {
+    ...cleared,
+    fontVariantNumericSpacing: 'TABULAR',
+    derivedTextData: { layoutSize: { x: 24, y: 12 } }
+  }
+  const reset = layerOf(nested({}, middle, cleared))
+  expect(reset.fontVariantNumericSpacing ?? 'NORMAL').toBe('NORMAL')
+  expect(reset.derivedTextData?.layoutSize).toBeUndefined()
+  const kept = layerOf(nested({}, middle, { ...cleared, fontVariantNumericSpacing: 'TABULAR' }))
+  expect(kept.derivedTextData).toEqual(middle.derivedTextData)
+})
+
 test("a cleared text style resets the text's paragraph and list spacing too", () => {
   const source: Fields = { paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0 }
   const middle: Fields = {

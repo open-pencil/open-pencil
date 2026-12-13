@@ -14,6 +14,7 @@ import { readFixtureArrayBuffer, readFixtureBytes } from '@open-pencil/test-supp
 
 test('numeric overrides invalidate glyphs only when they change the effective axis', async () => {
   const under = (id: number) => ({ guid: guid(id), position: '!' })
+  const face = { family: 'Example', style: 'Book', postscript: '' }
   const records: NodeChange[] = [
     { type: 'DOCUMENT', guid: guid(0) },
     { type: 'CANVAS', guid: guid(1), parentIndex: under(0) },
@@ -23,14 +24,18 @@ test('numeric overrides invalidate glyphs only when they change the effective ax
       guid: guid(3),
       parentIndex: under(2),
       textData: { characters: '1' },
-      derivedTextData: { layoutSize: { x: 8, y: 12 } }
+      fontName: face,
+      derivedTextData: {
+        layoutSize: { x: 8, y: 12 },
+        fontMetaData: [{ key: face, fontWeight: 350, fontStyle: 'ITALIC', fontLineHeight: 1.2 }]
+      }
     }
   ]
   for (const props of [
     { fontVariantNumericFigure: 'NORMAL' },
     { fontVariantNumericSpacing: 'NORMAL' },
     { fontVariantNumericFigure: 'LINING' },
-    { fontVariantNumericSpacing: 'TABULAR' }
+    { fontVariantNumericSpacing: 'TABULAR', fontName: face }
   ]) {
     const symbolData = {
       symbolID: guid(2),
@@ -43,6 +48,30 @@ test('numeric overrides invalidate glyphs only when they change the effective ax
       symbolData
     })
   }
+  const clear = { styleIdForText: { guid: UNSET } }
+  const inner = {
+    symbolID: guid(2),
+    symbolOverrides: [
+      { ...clear, guidPath: { guids: [guid(3)] }, fontVariantNumericSpacing: 'TABULAR' }
+    ]
+  }
+  const outer = {
+    symbolID: guid(8),
+    symbolOverrides: [{ ...clear, guidPath: { guids: [guid(9), guid(3)] } }]
+  }
+  records.push(
+    { type: 'SYMBOL', guid: guid(8), parentIndex: under(1) },
+    {
+      type: 'INSTANCE',
+      guid: guid(9),
+      parentIndex: under(8),
+      symbolData: inner,
+      derivedSymbolData: [
+        { guidPath: { guids: [guid(3)] }, derivedTextData: { layoutSize: { x: 16, y: 12 } } }
+      ]
+    },
+    { type: 'INSTANCE', guid: guid(10), parentIndex: under(1), symbolData: outer }
+  )
   expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
 })
 

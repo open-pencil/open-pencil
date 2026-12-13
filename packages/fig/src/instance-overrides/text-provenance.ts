@@ -42,6 +42,8 @@ export function invalidateInheritedTextData(
       return !isEqual(source[field], patch[field])
     })
   ) {
-    source.derivedTextData = undefined
+    // A changed layout invalidates positions and outlines, not the metrics of named faces.
+    const fonts = source.derivedTextData?.fontMetaData
+    source.derivedTextData = !changedText && fonts?.length ? { fontMetaData: fonts } : undefined
   }
 }
