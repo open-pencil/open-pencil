@@ -39,7 +39,7 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 - [Auto-Layout](./auto-layout) — Ebenen, die sich selbst anordnen und ihre Größe anpassen
 - [Komponenten](./components) — wiederverwendbare Teile, ihre Instanzen, Varianten und Eigenschaften
 - [Verhalten](./behaviours) — Komponenten wie echte Bedienelemente funktionieren lassen und in der Vorschau ausprobieren
-- [Komponentenbibliotheken](./component-libraries) — Komponenten, Stile und Variablen zwischen Dateien teilen
+- [Komponentenbibliotheken](/user-guide/component-libraries) — Komponenten, Stile und Variablen zwischen Dateien teilen
 - [Variablen](./variables) — Farben, Größen und Texte, die du einmal festlegst und überall verwendest, mit Modi wie Dunkel und Hell
 
 ## Mit KI gestalten
@@ -56,7 +56,7 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 - [Folien](./slides) — eine Präsentation erstellen, animieren und mit Sprechernotizen vorführen
 - [Zusammenarbeit](./collaboration) — eine Datei gemeinsam mit anderen bearbeiten
 - [OpenPencil Cloud](/cloud/) — Dateien in OpenPencil Cloud oder auf dem Server deines Teams
-- [Cloud-Speicher](./cloud-storage) — Dateien und Bibliotheken in deinem eigenen S3-kompatiblen Bucket
+- [Cloud-Speicher](/user-guide/cloud-storage) — Dateien und Bibliotheken in deinem eigenen S3-kompatiblen Bucket
 
 ## Über OpenPencil
 

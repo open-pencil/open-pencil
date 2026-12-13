@@ -14,6 +14,7 @@ import IconLMStudio from '~icons/ai/lmstudio'
 import IconMiniMax from '~icons/ai/minimax'
 import IconOllama from '~icons/ai/ollama'
 import IconOpenAI from '~icons/ai/openai'
+import IconOpenCode from '~icons/ai/opencode'
 import IconOpenRouter from '~icons/ai/openrouter'
 import IconZai from '~icons/ai/zai'
 import IconBot from '~icons/lucide/bot'
@@ -31,6 +32,7 @@ const LOGOS: Record<string, Component> = {
   deepseek: IconDeepSeek,
   zai: IconZai,
   minimax: IconMiniMax,
+  'opencode-go': IconOpenCode,
   ollama: IconOllama,
   lmstudio: IconLMStudio,
   'acp:claude-code': IconClaudeCode,
