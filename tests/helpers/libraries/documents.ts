@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import { worldToScreen } from '@open-pencil/core/geometry'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect } from '#tests/e2e/fixtures'
@@ -26,17 +27,18 @@ export async function addComponent(page: Page, name: string, fill?: Color): Prom
 
 /** Where the middle of the layer `id` is on the canvas, in CSS pixels from its corner. */
 export async function layerCentre(page: Page, id: string): Promise<Vector> {
-  return page.evaluate((layerId) => {
+  const { centre, view } = await page.evaluate((layerId) => {
     const store = window.openPencil?.getStore?.()
     const node = store?.graph.getNode(layerId)
     if (!store || !node) throw new Error(`No layer ${layerId}`)
     const at = store.graph.getAbsolutePosition(node.id)
     const { zoom, panX, panY } = store.state
     return {
-      x: (at.x + node.width / 2) * zoom + panX,
-      y: (at.y + node.height / 2) * zoom + panY
+      centre: { x: at.x + node.width / 2, y: at.y + node.height / 2 },
+      view: { zoom, panX, panY }
     }
   }, id)
+  return worldToScreen(view, centre)
 }
 
 /** Opens a new empty document in a tab of its own. */

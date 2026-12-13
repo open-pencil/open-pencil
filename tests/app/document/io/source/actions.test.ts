@@ -231,7 +231,7 @@ async function editWhileFirstSaveWaits(ends: 'saved' | 'failed') {
     expect(await recovery.list()).toEqual([])
 
     release.resolve(undefined)
-    await saving
+    expect(await saving).toBe(ends === 'saved')
     await written.promise
     expect((await recovery.list()).map((copy) => copy.id)).toEqual([store.getRecoveryId()])
   } finally {

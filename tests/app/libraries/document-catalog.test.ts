@@ -15,12 +15,17 @@ import {
 } from '@/app/editor/active-store'
 import { createEditorStore } from '@/app/editor/session/create'
 import { DocumentLibraryCatalog, documentCatalog } from '@/app/libraries/catalog/document'
+import { pickedFileLocation, usesLibraryFiles } from '@/app/libraries/places/files'
 import { LibraryService } from '@/app/libraries/service'
 import * as tauriEnv from '@/app/tauri/env'
 
 import { closeLibraryCaches, isolatedLibraryCache } from '#tests/helpers/libraries/cache'
 
-afterEach(closeLibraryCaches)
+afterEach(async () => {
+  // Stand-ins a test installed are gone though its assertions failed.
+  vi.restoreAllMocks()
+  await closeLibraryCaches()
+})
 
 /** A workspace's catalog holding one library with one component. */
 async function workspace(libraryId: string) {
@@ -176,7 +181,7 @@ test('turns on the library file the person picked, though another file publishes
   )
   const editor = createEditorStore()
 
-  await service.enableRevision(editor, chosen, pickedFile)
+  await service.enableRevision(editor, chosen, () => pickedFile)
 
   expect(editor.graph.enabledLibraries.get('kit')?.location).toEqual(pickedFile)
   expect(service.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['picked'])
@@ -275,7 +280,7 @@ test('a library turned on in a document gone to the back leaves the panels on th
   const { service, firstDocument, secondDocument } = twoWorkspaces(first.catalog, second.catalog)
   // Add library file finishes in the first document after the second came to the front.
   await service.refresh(secondDocument)
-  await service.enableRevision(firstDocument, first.revision, workspaceLocation('first'))
+  await service.enableRevision(firstDocument, first.revision, () => workspaceLocation('first'))
 
   expect(firstDocument.graph.enabledLibraries.get('first-library')?.enabled).toBe(true)
   expect(service.summaries.value.map((library) => library.libraryId)).toEqual(['second-library'])
@@ -292,14 +297,55 @@ test('turns no library file on in a document saved to a bucket meanwhile', async
   })
   const service = new LibraryService(undefined, isolatedLibraryCache())
   const editor = createEditorStore()
-  // Add library file was started on this computer, and the document went to a bucket since.
-  editor.setStorageDocumentSource(
-    { providerId: 's3', containerId: 'team', documentId: 'doc' },
-    'Doc'
-  )
+  // On the desktop, where a document kept on this computer uses library files.
+  const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+  try {
+    expect(usesLibraryFiles(editor)).toBe(true)
+    // Add library file was started on this computer, and the document went to a bucket since.
+    editor.setStorageDocumentSource(
+      { providerId: 's3', containerId: 'team', documentId: 'doc' },
+      'Doc'
+    )
 
-  await service.enableRevision(editor, revision, { kind: 'file', path: 'kit.fig' })
+    await service.enableRevision(editor, revision, () => ({ kind: 'file', path: 'kit.fig' }))
 
-  expect(editor.graph.enabledLibraries.size).toBe(0)
-  editor.dispose()
+    expect(editor.graph.enabledLibraries.size).toBe(0)
+  } finally {
+    desktop.mockRestore()
+    editor.dispose()
+  }
+})
+
+test('names a picked library file from where the document is once the library is bound', async () => {
+  const known = new MemoryLibraryCatalog()
+  const revision = await known.publishRevision({
+    libraryId: 'kit',
+    name: 'Kit',
+    graph: new SceneGraph()
+  })
+  const cache = isolatedLibraryCache()
+  const service = new LibraryService(undefined, cache)
+  const editor = createEditorStore()
+  let documentPath = '/a/doc.fig'
+  editor.getDocumentFilePath = () => documentPath
+  const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+  // The document is saved to another folder while the picked file is kept.
+  const keep = cache.cacheRevision.bind(cache)
+  cache.cacheRevision = async (...args) => {
+    documentPath = '/b/doc.fig'
+    return keep(...args)
+  }
+  try {
+    await service.enableRevision(editor, revision, () =>
+      pickedFileLocation(editor, { path: '/a/kit.fig' })
+    )
+
+    expect(editor.graph.enabledLibraries.get('kit')?.location).toEqual({
+      kind: 'file',
+      path: '../a/kit.fig'
+    })
+  } finally {
+    desktop.mockRestore()
+    editor.dispose()
+  }
 })

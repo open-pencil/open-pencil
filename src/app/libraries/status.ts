@@ -57,6 +57,8 @@ async function useFileFor(
     return false
   }
   await keepPickedFile(picked, summary)
+  // A document saved to a bucket or a workspace meanwhile reads no library file.
+  if (!usesLibraryFiles(editor)) return false
   placeLibraryFile(editor, libraryId, picked)
   return true
 }

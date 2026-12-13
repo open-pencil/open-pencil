@@ -27,7 +27,12 @@ import type { EditorStore } from '@/app/editor/session'
 import type { LibraryPublicationState } from '@/app/libraries/catalog/cloud'
 import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
 
-import { noteInBucketOnceUploaded, takenInBucket, whileSavingPublication } from './bucket'
+import {
+  noteInBucketOnceUploaded,
+  noteKeptPublicationOnceUploaded,
+  takenInBucket,
+  whileSavingPublication
+} from './bucket'
 
 /** The library's own file could not be saved, so nothing was published; the save says why. */
 export class LibraryNotSavedError extends Error {
@@ -214,7 +219,13 @@ export async function publishDocumentLibrary(
   // A library file is the library: one that could not be saved goes back to what it published,
   // so publishing again offers the same changes.
   const unpublish = () => {
-    if (!target) restore()
+    if (target) return
+    restore()
+    // A note of the version restored that waited behind this publication is written now, once
+    // the bucket holds it.
+    noteKeptPublicationOnceUploaded(editor).catch((error: unknown) => {
+      console.warn('[Libraries] Could not note the library in its bucket', error)
+    })
   }
   const saved = await whileSavingPublication(editor, () => editor.saveFigFile()).catch(
     (error: unknown) => {

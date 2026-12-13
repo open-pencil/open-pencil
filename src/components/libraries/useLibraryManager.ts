@@ -125,7 +125,7 @@ export function useLibraryManager(
         // The picked file, though the document named another for the library before, or this
         // computer knows another file publishing it.
         const revision = await catalog.getRevision(summary.libraryId)
-        await service.enableRevision(target, revision, pickedFileLocation(target, picked))
+        await service.enableRevision(target, revision, () => pickedFileLocation(target, picked))
         if (inFront()) await refresh()
       })
     } finally {

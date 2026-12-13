@@ -497,25 +497,29 @@ export class LibraryService implements ComponentCatalog {
     // The document itself, which turning on stays with though another tab comes to the front.
     const editor = ownEditorStore(asked)
     const revision = await this.#getRevision(libraryId, revisionId, this.catalogOf(editor))
-    await this.enableRevision(editor, revision, this.locationOf(editor, libraryId))
+    await this.enableRevision(editor, revision, () => this.locationOf(editor, libraryId))
   }
 
   /**
-   * Turns on `revision` for `editor`, found at `location`: a library file the person picked is the
-   * one the document uses, though another file this computer knows publishes the same library.
+   * Turns on `revision` for `editor`, found where `place` says: a library file the person picked
+   * is the one the document uses, though another file this computer knows publishes the same
+   * library. `place` is asked again when the library is bound, as a file named from the
+   * document's folder is named anew once the document is saved elsewhere meanwhile.
    */
   async enableRevision(
     asked: EditorStore,
     revision: ComponentLibraryRevision,
-    location: LibraryLocation | undefined
+    place: () => LibraryLocation | undefined
   ): Promise<void> {
     const editor = ownEditorStore(asked)
     this.#revisions.keep(revision)
     // Kept on this computer too, as a version read through the document's catalog is.
     const catalog = this.catalogOf(editor)
-    if (location && catalog instanceof DocumentLibraryCatalog) {
-      await catalog.keepLatest(revision, location)
+    const found = place()
+    if (found && catalog instanceof DocumentLibraryCatalog) {
+      await catalog.keepLatest(revision, found)
     }
+    const location = place()
     // A library file is no place for a document saved to a bucket or a workspace meanwhile.
     if (location?.kind === 'file' && !usesLibraryFiles(editor)) return
     changeLibraryBindings(editor, () => bindLibraryRevision(editor.graph, revision, location))

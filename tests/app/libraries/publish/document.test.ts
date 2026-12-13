@@ -343,4 +343,46 @@ describe('publishing a library file', () => {
 
     expect(await said.promise).toContain('Kit')
   })
+
+  test('notes the version a failed Publish went back to, which waited behind it', async () => {
+    const editor = libraryDocument()
+    const objects = new MemoryObjects()
+    const bucket = bucketDocument(objects, 'kit-document')
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
+    // The first publication's save is queued; its upload has not ended yet.
+    const save = vi
+      .spyOn(bucketPlaces, 'bucketDocumentSave')
+      .mockResolvedValue({ revision: 1, uploaded: false })
+    editor.hasWritableSource = () => true
+    editor.saveFigFile = () => Promise.resolve(true)
+    const first = await publishDocumentLibrary(editor, null, everything)
+    // A second publication waits on its save while the first one's upload ends.
+    editor.graph.createNode('COMPONENT', editor.graph.getPages()[0].id, {
+      name: 'Card',
+      componentKey: 'card'
+    })
+    const saving = createDeferred<boolean>()
+    const started = createDeferred<undefined>()
+    editor.saveFigFile = () => {
+      started.resolve(undefined)
+      return saving.promise
+    }
+    const second = publishDocumentLibrary(editor, null, {
+      ...everything,
+      selectedAssetKeys: new Set(['card'])
+    })
+    await started.promise
+    save.mockResolvedValue({ revision: 1, uploaded: true })
+    emitStorageWorkspaceEvent({ providerId: 's3', documentId: 'kit-document', kind: 'synced' })
+    await settle()
+    expect(await bucketPlaces.bucketLibraries(bucket)).toEqual([])
+
+    // The second save fails, and the document goes back to the first publication.
+    const noted = objects.written()
+    saving.resolve(false)
+    await expect(second).rejects.toBeInstanceOf(LibraryNotSavedError)
+    await noted
+    const [listed] = await bucketPlaces.bucketLibraries(bucket)
+    expect(listed?.summary.latestRevisionId).toBe(first.manifest.revisionId)
+  })
 })
