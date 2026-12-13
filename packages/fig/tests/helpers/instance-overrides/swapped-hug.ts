@@ -1,3 +1,4 @@
+import { propertyBinding } from '#fig-tests/helpers/component-props'
 import { variableBinding } from '#fig-tests/helpers/swapped-layer'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -13,6 +14,12 @@ export const WRAPPER_ID = '1:56'
 
 export type Direction = 'HORIZONTAL' | 'VERTICAL'
 
+/**
+ * What puts Meter in place of Label: the outer instance's swap, the default of Row's property,
+ * or the outer instance's assignment to that property.
+ */
+export type SwapBy = 'override' | 'default' | 'assignment'
+
 export interface SwappedHugScene {
   direction: Direction
   replacement: Partial<NodeChange>
@@ -25,6 +32,11 @@ export interface SwappedHugScene {
   outerSavesBar: boolean
   frame: Partial<NodeChange> | undefined
   wrapperOverrides: Partial<NodeChange>[] | undefined
+  swapBy: SwapBy
+  /** Whether Row places a rectangle after the swapped layer. */
+  sibling: boolean
+  /** The uniform scale the outer instance is placed at. */
+  outerScale: number | undefined
 }
 
 const DEFAULT_SCENE: SwappedHugScene = {
@@ -38,13 +50,17 @@ const DEFAULT_SCENE: SwappedHugScene = {
   outerSavesLength: HUGGED_LENGTH,
   outerSavesBar: false,
   frame: undefined,
-  wrapperOverrides: undefined
+  wrapperOverrides: undefined,
+  swapBy: 'override',
+  sibling: false,
+  outerScale: undefined
 }
 
 export const along = (direction: Direction, length: number) =>
   direction === 'HORIZONTAL' ? { x: length, y: THICKNESS } : { x: THICKNESS, y: length }
 
 const FIXED = { stackPrimarySizing: 'FIXED' } as const
+const SWAP_PROPERTY = guid(90)
 
 export type Fill = 'stretch' | 'grow'
 
@@ -264,6 +280,48 @@ export function inFrameScenes(): [string, Partial<SwappedHugScene>, number, numb
   ])
 }
 
+export function chosenAndScaledScenes(): [string, Partial<SwappedHugScene>, number, number][] {
+  const scaled = (scene: Partial<SwappedHugScene>): Partial<SwappedHugScene> => ({
+    wrapperOverrides: [],
+    outerScale: 2,
+    ...scene
+  })
+  return [
+    [
+      "chosen by its property's default, stretched in a row that places a sibling after it",
+      { ...filledInRowScene('HORIZONTAL', 'stretch'), swapBy: 'default', sibling: true },
+      ROW_LENGTH,
+      SCALED_BAR_OF_ROW_LENGTH
+    ],
+    [
+      'chosen by the assignment of an outer instance that makes it fill',
+      {
+        swapBy: 'assignment',
+        placed: FIXED,
+        replaced: FIXED,
+        outerOverrides: [
+          onSwappedLayer({ stackChildAlignSelf: 'STRETCH', size: along('HORIZONTAL', ROW_LENGTH) })
+        ],
+        outerSavesLength: ROW_LENGTH
+      },
+      ROW_LENGTH,
+      SCALED_BAR_OF_ROW_LENGTH
+    ],
+    [
+      'fixed, inside an instance scaled between it and the swapping one',
+      scaled({ placed: FIXED, outerSavesLength: SAVED_LENGTH * 2 }),
+      SAVED_LENGTH * 2,
+      scaledBar(SAVED_LENGTH * 2)
+    ],
+    [
+      'hugging, inside an instance scaled between it and the swapping one',
+      scaled({ outerSavesLength: HUGGED_LENGTH * 2 }),
+      HUGGED_LENGTH * 2,
+      BAR_LENGTH * 2
+    ]
+  ]
+}
+
 export function ownBoundWidthScene(): Partial<SwappedHugScene> {
   return {
     placed: {
@@ -294,7 +352,10 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
     outerSavesLength,
     outerSavesBar,
     frame,
-    wrapperOverrides
+    wrapperOverrides,
+    swapBy,
+    sibling,
+    outerScale
   } = { ...DEFAULT_SCENE, ...scene }
   const alongRow = (length: number) => along(direction, length)
   const savedHere = (path: number[], length: number) => ({
@@ -310,6 +371,31 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
     savedHere(swapPath, outerSavesLength),
     ...(outerSavesBar ? [savedHere([...swapPath, 21], BAR_LENGTH)] : [])
   ]
+  const byProperty = swapBy !== 'override'
+  const swapProperty = {
+    componentPropDefs: [
+      {
+        id: SWAP_PROPERTY,
+        type: 'INSTANCE_SWAP',
+        initialValue: { guidValue: guid(swapBy === 'default' ? 20 : 30) }
+      }
+    ]
+  }
+  const boundToProperty = {
+    ...propertyBinding(SWAP_PROPERTY, 'OVERRIDDEN_SYMBOL_ID'),
+    componentPropRefs: [{ defID: SWAP_PROPERTY, componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID' }]
+  }
+  const siblingRecords = sibling
+    ? [
+        {
+          guid: guid(43),
+          type: 'RECTANGLE',
+          size: alongRow(THICKNESS),
+          transform: at(0),
+          parentIndex: under(frame ? 42 : 40, '"')
+        }
+      ]
+    : []
   const frameRecords = frame
     ? [
         {
@@ -405,6 +491,7 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
       stackMode: direction === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL',
       size: { x: ROW_LENGTH, y: ROW_LENGTH },
       parentIndex: under(1, '$'),
+      ...(byProperty ? swapProperty : {}),
       ...row
     },
     {
@@ -415,8 +502,10 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
       transform: at(0),
       symbolData: { symbolID: guid(30) },
       parentIndex: under(frame ? 42 : 40, '!'),
+      ...(byProperty ? boundToProperty : {}),
       ...placed
     },
+    ...siblingRecords,
     ...frameRecords,
     {
       guid: guid(50),
@@ -425,8 +514,12 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
       transform: at(0, 400),
       symbolData: {
         symbolID: guid(40),
-        symbolOverrides: [...(wrapperOverrides ? [] : [swap]), ...outerOverrides]
+        symbolOverrides: [...(wrapperOverrides || byProperty ? [] : [swap]), ...outerOverrides],
+        ...(outerScale ? { uniformScaleFactor: outerScale } : {})
       },
+      ...(swapBy === 'assignment'
+        ? { componentPropAssignments: [{ defID: SWAP_PROPERTY, value: { guidValue: guid(20) } }] }
+        : {}),
       derivedSymbolData: wrapperOverrides ? [] : saved,
       parentIndex: wrapperOverrides ? under(55, '!') : under(1, '%'),
       ...outer

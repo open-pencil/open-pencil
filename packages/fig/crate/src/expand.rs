@@ -148,8 +148,10 @@ pub enum Step {
     Resize {
         owner: OccurrenceId,
         record: RecordId,
+        /// Whether a `Step::Fit` follows for the owner, as a swapped instance.
+        swapped: bool,
     },
-    /// A swapped instance, once the owner whose swap chose its replacement placed its layers,
+    /// A swapped instance, once the owner that chose its replacement placed its layers,
     /// takes the replacement's size on each axis it hugs (`fitSwappedLayer`).
     Fit {
         swapped: OccurrenceId,
@@ -157,7 +159,7 @@ pub enum Step {
     },
 }
 
-/// A swapped instance waiting for the layers of the owner whose swap chose its replacement.
+/// A swapped instance waiting for the layers of the owner that chose its replacement.
 #[derive(Clone, Copy)]
 struct PendingFit {
     owner_rank: u32,
@@ -798,7 +800,11 @@ impl<'a> Expansion<'a> {
             );
         }
         if has_base {
-            self.steps.push(Step::Resize { owner: me, record });
+            self.steps.push(Step::Resize {
+                owner: me,
+                record,
+                swapped: swapped_root && merge.is_none(),
+            });
         }
         // The size the file keeps for an instance is its own content laid out.
         if r.ty == ids.instance {
@@ -833,10 +839,12 @@ impl<'a> Expansion<'a> {
             }
         }
 
-        // A component expanded as an instance's base is fitted, if at all, as that instance.
+        // A component expanded as an instance's base is fitted, if at all, as that instance. One
+        // its own record or a property's default chose waits for its parent at least, whose
+        // layout it fills in, not for a sibling finishing at the same rank.
         if swapped_root && merge.is_none() {
             self.fits.push(PendingFit {
-                owner_rank: swapped_at.map_or(rank, |(owner_rank, _)| owner_rank),
+                owner_rank: choice_rank.min(rank.saturating_sub(1)),
                 swapped: me,
                 record,
             });

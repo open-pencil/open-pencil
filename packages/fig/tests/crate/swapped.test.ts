@@ -3,6 +3,7 @@ import { describe, test } from 'bun:test'
 import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
+  chosenAndScaledScenes,
   filledInRowScene,
   inFrameScenes,
   mergedSwapRecords,
@@ -157,6 +158,18 @@ describe('a layer swapped for a hugging component, from the Rust reader', () => 
 
   test.each(inFrameScenes())('sizes it by its frame when %s', (_case, scene) =>
     expectSameFieldsOf(swappedHugRecords(scene))
+  )
+
+  test.each(chosenAndScaledScenes())('sizes it and its bar once when %s', (_case, scene) =>
+    expectSameFieldsOf(swappedHugRecords(scene))
+  )
+
+  test.each(outerOverrideScenes())(
+    'sizes it as the outer instance that %s does, where its record keeps no size',
+    (_case, scene) =>
+      expectSameFieldsOf(
+        swappedHugRecords({ ...scene, placed: { ...scene.placed, size: undefined } })
+      )
   )
 
   test('keeps the length the swap fixes when an outer instance expands the swapping one', () =>

@@ -253,9 +253,55 @@ type BoundReplacementSize = [Option<f64>; 2];
 /// resize take it, not those of an instance expanding it.
 type SwappedSize = Option<(RecordId, BoundReplacementSize)>;
 
-/// A swapped instance's component size and the size its layers were resized to, which
-/// `Step::Fit` resizes them from.
-type Fitted = ([f64; 2], [f64; 2]);
+/// A swapped instance waiting for its `Step::Fit` (`SwappedFit`).
+#[derive(Debug, Clone, Copy)]
+struct Fitted {
+    swapped: OccurrenceId,
+    /// The replacement's size, at the instance's scale.
+    replacement: [f64; 2],
+    /// The size it had once laid out, at its owners' scale: one an owner's layer changed.
+    laid_out: [f64; 2],
+    /// The size its own layers are placed for.
+    children_at: [f64; 2],
+}
+
+/// Runs an owner's geometry step over the instances waiting for their fit, and follows it
+/// (`followWaitingFits`): a step that resizes one resizes its layers with it. A scale also
+/// rescales what the fit compares; a resize by constraints leaves it as an owner sized it.
+fn follow_waiting(
+    waiting: &mut [Fitted],
+    geometry: &mut TiVec<OccurrenceId, Geometry>,
+    scales: bool,
+    step: impl FnOnce(&mut TiVec<OccurrenceId, Geometry>),
+) {
+    let before: Vec<Option<[f64; 2]>> = waiting
+        .iter()
+        .map(|fit| geometry[fit.swapped].size)
+        .collect();
+    step(geometry);
+    for (fit, from) in waiting.iter_mut().zip(before) {
+        let (Some(from), Some(to)) = (from, geometry[fit.swapped].size) else {
+            continue;
+        };
+        if from == to {
+            continue;
+        }
+        let follow = |value: [f64; 2]| {
+            [0, 1].map(|axis| {
+                if from[axis] > 0.0 {
+                    value[axis] * to[axis] / from[axis]
+                } else {
+                    value[axis]
+                }
+            })
+        };
+        fit.children_at = follow(fit.children_at);
+        if scales {
+            fit.laid_out = follow(fit.laid_out);
+            fit.replacement = follow(fit.replacement);
+        }
+    }
+}
 
 fn replacement_size_for(swapped: SwappedSize, record: RecordId) -> BoundReplacementSize {
     swapped
@@ -286,7 +332,7 @@ impl Properties<'_> {
         let mut read: HashMap<Source, Placed> = HashMap::new();
         let mut replacement_sizes: TiVec<OccurrenceId, SwappedSize> =
             vec![None; occurrences.len()].into();
-        let mut fitted: TiVec<OccurrenceId, Option<Fitted>> = vec![None; occurrences.len()].into();
+        let mut waiting: Vec<Fitted> = Vec::new();
         for (index, step) in self.expansion.steps.iter().enumerate() {
             match *step {
                 Step::Layer(layer) => {
@@ -416,36 +462,62 @@ impl Properties<'_> {
                 }
                 Step::Scale { owner, factor } => {
                     let end = occurrences[owner].end;
-                    for shape in &mut geometry[owner..end] {
-                        if let Some(size) = &mut shape.size {
-                            size[0] *= factor;
-                            size[1] *= factor;
+                    follow_waiting(&mut waiting, &mut geometry, true, |geometry| {
+                        for shape in &mut geometry[owner..end] {
+                            if let Some(size) = &mut shape.size {
+                                size[0] *= factor;
+                                size[1] *= factor;
+                            }
+                            if let Some(transform) = &mut shape.transform {
+                                transform[2] *= factor;
+                                transform[5] *= factor;
+                            }
                         }
-                        if let Some(transform) = &mut shape.transform {
-                            transform[2] *= factor;
-                            transform[5] *= factor;
-                        }
-                    }
+                    });
                 }
-                Step::Resize { owner, record } => {
+                Step::Resize {
+                    owner,
+                    record,
+                    swapped,
+                } => {
                     let Some(base) = before[owner] else {
                         continue;
                     };
                     let placed: Placed = self.decode(self.index.records[record].span)?;
-                    let Some(after) = placed.size else {
-                        continue;
-                    };
                     let scale = self.record_scale(record);
                     let base = [base[0] * scale, base[1] * scale];
-                    let replacement_size = replacement_size_for(replacement_sizes[owner], record);
-                    let after = sized(replacement_size, scale, [after.x, after.y]);
-                    self.resize(&mut geometry, &placement, owner, base, after);
-                    fitted[owner] = Some((base, after));
+                    let laid_out = match placed.size {
+                        Some(after) => {
+                            let replacement =
+                                replacement_size_for(replacement_sizes[owner], record);
+                            let after = sized(replacement, scale, [after.x, after.y]);
+                            follow_waiting(&mut waiting, &mut geometry, false, |geometry| {
+                                self.resize(geometry, &placement, owner, base, after);
+                            });
+                            after
+                        }
+                        // A record that keeps no size stays as its replacement placed it.
+                        None => geometry[owner].size.unwrap_or(base),
+                    };
+                    if swapped {
+                        waiting.push(Fitted {
+                            swapped: owner,
+                            replacement: base,
+                            laid_out,
+                            children_at: laid_out,
+                        });
+                    }
                 }
                 Step::Fit { swapped, record } => {
-                    let Some((replacement, laid_out)) = fitted[swapped] else {
+                    let Some(at) = waiting.iter().position(|fit| fit.swapped == swapped) else {
                         continue;
                     };
+                    let Fitted {
+                        replacement,
+                        laid_out,
+                        children_at,
+                        ..
+                    } = waiting.swap_remove(at);
                     let current = geometry[swapped].size.unwrap_or(laid_out);
                     let place = &placement[swapped];
                     let parent = occurrences[swapped].parent;
@@ -466,7 +538,7 @@ impl Properties<'_> {
                             current[axis]
                         }
                     });
-                    self.resize(&mut geometry, &placement, swapped, laid_out, size);
+                    self.resize(&mut geometry, &placement, swapped, children_at, size);
                     geometry[swapped].size = Some(size);
                 }
             }

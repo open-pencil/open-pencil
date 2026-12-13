@@ -345,19 +345,21 @@ function filledAxes(layer: NodeChange, direction: NodeChange['stackMode']): Axes
 }
 
 /**
- * A swapped layer whose size waits for the owner whose swap chose its replacement: that owner's
+ * A swapped layer whose size waits for the owner that chose its replacement: that owner's
  * claims, which apply after the layer is built, can make it fill, fix or hug.
  */
 export interface SwappedFit {
   readonly occurrence: InstanceOccurrence
-  /** The rank of the owner whose swap chose the replacement. */
+  /** The rank of the owner that chose the replacement, its parent's at most. */
   readonly ownerRank: number
   /** The replacement's size, at the layer's scale. */
-  readonly replacementSize: Vector
+  replacementSize: Vector
   /** The size fields the swapped record binds to variables of its own. */
   readonly ownBound: ReadonlySet<string | undefined>
-  /** The size the layer's own layers were resized to. */
-  readonly laidOutAt: Vector
+  /** The size the layer had once laid out, at its owners' scale: one an owner's claim changed. */
+  laidOutAt: Vector
+  /** The size the layer's own layers are placed for. */
+  childrenAt: Vector
 }
 
 export function swappedFit(
@@ -388,8 +390,36 @@ export function swappedFit(
     ownerRank,
     replacementSize: { x: replacementSize.x * scale, y: replacementSize.y * scale },
     ownBound: new Set(entries.map(({ variableField }) => variableField)),
-    laidOutAt: structuredClone(laidOutAt)
+    laidOutAt: structuredClone(laidOutAt),
+    childrenAt: structuredClone(laidOutAt)
   }
+}
+
+/**
+ * Run an owner's geometry step over the layers waiting for their fit, and follow it: a step that
+ * resizes a layer resizes its own layers with it. A scale also rescales what the fit compares,
+ * since it changes no owner's choice; a resize by constraints leaves the layer as an owner sized it.
+ */
+export function followWaitingFits(
+  fits: readonly SwappedFit[],
+  step: () => void,
+  { scales }: { scales: boolean }
+): void {
+  const before = fits.map(({ occurrence }) => occurrence.properties.size)
+  step()
+  fits.forEach((fit, at) => {
+    const from = before[at]
+    const to = fit.occurrence.properties.size
+    if (!from || !to || (from.x === to.x && from.y === to.y)) return
+    const follow = ({ x, y }: Vector): Vector => ({
+      x: from.x > 0 ? (x * to.x) / from.x : x,
+      y: from.y > 0 ? (y * to.y) / from.y : y
+    })
+    fit.childrenAt = follow(fit.childrenAt)
+    if (!scales) return
+    fit.laidOutAt = follow(fit.laidOutAt)
+    fit.replacementSize = follow(fit.replacementSize)
+  })
 }
 
 /**
@@ -398,7 +428,7 @@ export function swappedFit(
  * replacement's size, as Figma lays it out; its own layers follow by their constraints.
  */
 export function fitSwappedLayer(fit: SwappedFit, parent: InstanceOccurrence | undefined): void {
-  const { occurrence, replacementSize, ownBound, laidOutAt } = fit
+  const { occurrence, replacementSize, ownBound, laidOutAt, childrenAt } = fit
   const props = occurrence.properties
   const current = props.size ?? laidOutAt
   const hugged = huggedAxes(props)
@@ -409,6 +439,6 @@ export function fitSwappedLayer(fit: SwappedFit, parent: InstanceOccurrence | un
     x: takes('x', VARIABLE_BINDING_FIELDS.width) ? replacementSize.x : current.x,
     y: takes('y', VARIABLE_BINDING_FIELDS.height) ? replacementSize.y : current.y
   }
-  resizeFreeformOccurrence(occurrence, laidOutAt, size)
+  resizeFreeformOccurrence(occurrence, childrenAt, size)
   props.size = size
 }

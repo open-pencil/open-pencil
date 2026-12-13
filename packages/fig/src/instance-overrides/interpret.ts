@@ -35,6 +35,7 @@ import { resolveRoot, type RootResolution } from './occurrence/root'
 import {
   expandedComponentOf,
   fitSwappedLayer,
+  followWaitingFits,
   laidOutAround,
   placedRootRecord,
   rootClaimsWhereExpanded,
@@ -192,7 +193,7 @@ function interpretRoot(
   const entries: Entry[] = []
   const modeScopes = createModeScopes(index)
   const claimContext = createClaimContext(index, options, handling.dropped)
-  /** Swapped layers waiting for the claims of the owner whose swap chose their replacement. */
+  /** Swapped layers waiting for the claims of the owner that chose their replacement. */
   const pendingFits: SwappedFit[] = []
 
   /** Fit the swapped layers whose swapping owner is `owner` or one it expands. */
@@ -202,20 +203,22 @@ function interpretRoot(
     }
   }
 
-  /** Leave a swapped layer's size to the owner whose swap chose its replacement. */
+  /** Leave a swapped layer's size to the owner that chose its replacement. */
   const awaitSwappingOwner = (swapped: {
     raw: NodeChange
     source: NodeChange
     occurrence: InstanceOccurrence
     expanded: ReturnType<typeof expandedComponentOf>
-    root: RootResolution
+    choice: Choice | undefined
     rank: number
     chosenAt: number | undefined
   }): void => {
-    const { raw, source, occurrence, expanded, root, rank, chosenAt } = swapped
+    const { raw, source, occurrence, expanded, choice, rank, chosenAt } = swapped
     // A component expanded as an instance's base is fitted, if at all, as that instance.
     if (chosenAt !== undefined) return
-    const ownerRank = root.swappedBy?.rank ?? rank
+    // A component its own record or a property's default chose waits for its parent at least,
+    // whose layout it fills in, not for a sibling finishing at the same rank.
+    const ownerRank = Math.min(choice?.rank ?? rank, rank - 1)
     const fit = swappedFit(sources, raw, source, occurrence, expanded, ownerRank)
     if (fit) pendingFits.push(fit)
   }
@@ -420,7 +423,7 @@ function interpretRoot(
       finishOccurrence(occurrence, subtree.base, placed, claims, rank, !subtree.dangling, modes, {
         pinsSize
       })
-      awaitSwappingOwner({ raw, source: placed, occurrence, expanded, root, rank, chosenAt })
+      awaitSwappingOwner({ raw, source: placed, occurrence, expanded, choice, rank, chosenAt })
       for (const diagnostic of owner.unresolved)
         options.onUnresolvedAssignment?.({
           ...diagnostic,
@@ -534,8 +537,12 @@ function interpretRoot(
   ): void => {
     applyPropertyClaims(claimContext, occurrence, rank, claims)
     fitSwappedLayers(occurrence, rank)
-    applyInstanceLayoutScale(occurrence, source)
-    applyPlacedConstraints(occurrence, base, source)
+    followWaitingFits(pendingFits, () => applyInstanceLayoutScale(occurrence, source), {
+      scales: true
+    })
+    followWaitingFits(pendingFits, () => applyPlacedConstraints(occurrence, base, source), {
+      scales: false
+    })
     modeScopes.applySavedSize(occurrence, source, modes, savedSize)
     if (derived) {
       applyDerivedBounds(claimContext, occurrence, source)

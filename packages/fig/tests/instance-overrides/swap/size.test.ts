@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   along,
   BAR_LENGTH,
+  chosenAndScaledScenes,
   filledInRowScene,
   HUGGED_LENGTH,
   inFrameScenes,
@@ -156,6 +157,14 @@ test.each(outerOverrideScenes())(
 
 test.each(inFrameScenes())(
   'a layer swapped for a hugging component %s sizes itself and its bar by that frame',
+  (_case, scene, length, barLength) => {
+    const [layer, bar] = lengthsBelowOuter(scene)
+    expect([layer?.length, bar?.length]).toEqual([length, barLength])
+  }
+)
+
+test.each(chosenAndScaledScenes())(
+  'a layer swapped for a hugging component %s sizes itself and its bar once',
   (_case, scene, length, barLength) => {
     const [layer, bar] = lengthsBelowOuter(scene)
     expect([layer?.length, bar?.length]).toEqual([length, barLength])
