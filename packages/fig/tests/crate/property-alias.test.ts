@@ -236,4 +236,11 @@ test('the first publication of an exact asset version supplies the assignment GU
   const file = new Uint8Array(await figArchiveOf(records(true)))
   const [fields] = await readFieldsWithBoth(file)
   expect(fields.differences).toEqual([])
+  const crate = await openWithCrate(file)
+  const [label] = crate.properties('1:200', 1, 1)
+  expect(label).toMatchObject({
+    parameterConsumptionMap: {
+      entries: [{ variableData: { value: { alias: { guid: token } } } }]
+    }
+  })
 })

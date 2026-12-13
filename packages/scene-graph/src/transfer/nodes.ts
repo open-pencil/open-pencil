@@ -120,7 +120,7 @@ export function prepareNodeTransfer(
     const propertyId = refs.properties.get(reference.propertyId)
     return propertyId ? [{ ...reference, propertyId }] : []
   })
-  result.componentPropertyAssignments = values(source.componentPropertyAssignments)
+  result.componentPropertyAssignments = values(result.componentPropertyAssignments ?? {})
   if (result.componentPropertyTextAliases)
     result.componentPropertyTextAliases = mapKeys(result.componentPropertyTextAliases, (_, id) =>
       property(id)

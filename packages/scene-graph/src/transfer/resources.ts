@@ -53,6 +53,13 @@ export function remappedResourceReferences(
     ),
     styleRuns: remapStyleRunReferences(node.styleRuns, { variable, style, node: layer })
   }
+  // Without a literal fallback the empty assignment only carried the alias. Once
+  // released, let the component supply its text instead of forcing a blank label.
+  for (const [id, alias] of Object.entries(node.componentPropertyTextAliases)) {
+    if (alias.fallback || remapped.componentPropertyTextAliases?.[id]) continue
+    remapped.componentPropertyAssignments ??= { ...node.componentPropertyAssignments }
+    Reflect.deleteProperty(remapped.componentPropertyAssignments, id)
+  }
   for (const field of STYLE_LINK_FIELDS) {
     const id = node[field]
     if (id) remapped[field] = style(id)

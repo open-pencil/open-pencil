@@ -318,8 +318,9 @@ export function cloneNodeProps(
   rest.instanceOverrides = cloneInstanceOverrideState(src.instanceOverrides)
   rest.componentPropertyAssignments = { ...src.componentPropertyAssignments }
   rest.componentPropertyValues = { ...src.componentPropertyValues }
-  if (!isSharedEmpty(src.componentPropertyTextAliases))
-    rest.componentPropertyTextAliases = structuredClone(src.componentPropertyTextAliases)
+  rest.componentPropertyTextAliases = isSharedEmpty(src.componentPropertyTextAliases)
+    ? {}
+    : structuredClone(src.componentPropertyTextAliases)
   if (mode === 'fig-import') {
     rest.source = createDefaultSourceMetadata()
     return rest

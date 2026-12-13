@@ -79,6 +79,20 @@ test('text assignments transfer both their property and variable, without changi
   expect(instance.componentPropertyTextAliases.text.variableId).toBe('token')
 })
 
+test('releasing a text variable distinguishes an implicit fallback from an explicit blank', () => {
+  const graph = new SceneGraph()
+  for (const fallback of [undefined, 'literal'] as const) {
+    const node = graph.createNode('INSTANCE', graph.getPages()[0].id, {
+      componentPropertyAssignments: { text: '' },
+      componentPropertyTextAliases: { text: { variableId: 'gone', fallback } }
+    })
+    const copy = prepareNodeTransfer(node, references(), { releaseUncarriedVariables: true })
+    expect(copy.componentPropertyTextAliases).toEqual({})
+    expect(copy.componentPropertyAssignments).toEqual(fallback ? { 'new-text': '' } : {})
+    expect(node.componentPropertyAssignments).toEqual({ text: '' })
+  }
+})
+
 test('node preparation fails on missing runtime references before destination mutation', () => {
   const graph = new SceneGraph()
   const node = graph.createNode('INSTANCE', graph.getPages()[0].id, { componentId: 'missing' })
