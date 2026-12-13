@@ -1,0 +1,1 @@
+- A frame and its timeline also export as a `.lottie` file, smaller than Lottie JSON with its images kept as files, from the export panel, `openpencil export -f dotlottie`, and Figma's dotLottie export settings.

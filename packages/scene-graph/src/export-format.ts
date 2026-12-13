@@ -14,6 +14,7 @@ export const EXPORT_FORMAT_IDS = [
   'svg',
   'pdf',
   'lottie',
+  'dotlottie',
   'pptx',
   'drawio',
   'md',

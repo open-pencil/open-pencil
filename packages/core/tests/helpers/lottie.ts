@@ -13,7 +13,7 @@ import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodeToLottie } from '#core/io/formats/lottie'
+import { dotLottieArchive, renderNodeToLottie } from '#core/io/formats/lottie'
 import type {
   LottieAnimation,
   LottieKeyframe,
@@ -47,11 +47,13 @@ DotLottie.setWasmUrl(
  */
 export async function dotLottiePixels(
   animation: LottieAnimation,
-  times: number[]
+  times: number[],
+  archive?: Uint8Array
 ): Promise<Uint8Array[]> {
   const player = new DotLottie({
     canvas: { width: animation.w, height: animation.h },
-    data: JSON.stringify(animation),
+    // A `.lottie` archive of the animation when given, which the player unpacks itself.
+    data: archive ? archive.slice().buffer : JSON.stringify(animation),
     autoplay: false,
     useFrameInterpolation: true
   })
@@ -185,12 +187,14 @@ export interface Mismatch {
 
 /**
  * The share of pixels where each player's frame and the canvas's differ, beside anti-aliasing:
- * Skottie, and the dotLottie player (ThorVG). The export must meet the Lottie 1.0 schema.
+ * Skottie, and the dotLottie player (ThorVG), which plays the animation's `.lottie` archive
+ * instead with `archive`. The export must meet the Lottie 1.0 schema.
  */
 export async function mismatch(
   graph: SceneGraph,
   nodeId: string,
-  times: number[]
+  times: number[],
+  { archive = false } = {}
 ): Promise<Mismatch[]> {
   const pageId = graph.getPages()[0].id
   const drawn = await withHeadlessExport(async (renderer, ck) => {
@@ -206,7 +210,11 @@ export async function mismatch(
     return { animation, frames }
   })
   expect(lottieSpecErrors(drawn.animation)).toEqual([])
-  const thorvg = await dotLottiePixels(drawn.animation, times)
+  const thorvg = await dotLottiePixels(
+    drawn.animation,
+    times,
+    archive ? dotLottieArchive(drawn.animation) : undefined
+  )
   return drawn.frames.map(({ ours, skottie }, index) => {
     // Anti-aliased edges are left out: players draw a clip's or a scaled stroke's edge apart.
     const share = (theirs: Uint8Array) =>

@@ -1,4 +1,5 @@
 export { exportLottieDocument, type LottieDocumentOptions } from './document'
+export { DOTLOTTIE_ANIMATION_ID, dotLottieArchive } from './dotlottie'
 export {
   LOTTIE_FRAME_RATE,
   renderNodeToLottie,
