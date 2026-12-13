@@ -39,6 +39,7 @@ import { releaseDocumentSurface, type DocumentSurface } from './document-surface
 import { createChromeFonts, createTextFontState } from './fonts'
 import * as RendererFonts from './fonts'
 import { destroyRenderer, releaseLiveImages } from './lifecycle'
+import type { PageKey } from './page-key'
 import {
   initializeRendererPaints,
   initializeRulerPaintColors,
@@ -76,6 +77,7 @@ import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
+import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
 import * as Sections from '#core/canvas/sections'
@@ -83,6 +85,7 @@ import { type EffectPass, renderEffects as renderShadowEffects } from '#core/can
 import * as Shapes from '#core/canvas/shapes'
 import * as Strokes from '#core/canvas/strokes/draw'
 import * as TextRender from '#core/canvas/text/draw/text'
+import type { WarmEffect } from '#core/canvas/warm-up'
 import {
   createSceneGeometry,
   type MotionView,
@@ -158,6 +161,8 @@ export class SkiaRenderer {
   viewportHeight = 0
   worldViewport = { x: 0, y: 0, w: 0, h: 0 }
   pageId: string | null = null
+  /** The page as this frame draws it, which caches built from the page compare by identity. */
+  pageKey: PageKey | null = null
   /** The slide on the stage, outside which nothing of the page is drawn; null shows the page. */
   stagedSlideId: string | null = null
   pageColor = CANVAS_BG_COLOR
@@ -216,6 +221,8 @@ export class SkiaRenderer {
   /** Label widths by font and text, so chrome measures a label once. */
   readonly glyphWidths = new WeakMap<Font, Map<string, number>>()
   readonly labelCache = new LabelCache()
+  /** The page's layout grids, drawn over the scene only in the editor. */
+  readonly layoutGrids = new LayoutGridOverlay()
   readonly labelParagraphCache = new LabelParagraphCache(undefined, undefined, {
     onMissingGlyphs: (missing) => RendererFonts.resolveLabelFontCoverage(this, missing)
   })
@@ -235,12 +242,12 @@ export class SkiaRenderer {
   tiledScenePending = false
   /** Tile work beyond the visible tiles remains; the frame loop keeps idle frames coming. */
   tiledSceneBackgroundPending = false
-  /** WebGL has built the programs of progressive blurs and glass (`warmUpEffectPrograms`). */
-  effectProgramsWarm = false
+  /** The effects whose programs WebGL has built (`warmUpEffectPrograms`). */
+  readonly warmEffects = new Set<WarmEffect>()
   recordingPictures = 0
   readonly backdropFreeLayers: boolean[] = []
   /**
-   * The page and document version last found without effects worth warming up, so a page is
+   * The page and document version last found without effects left to warm up, so a page is
    * scanned again only once the document changes.
    */
   effectWarmUpScan: { pageId: string; sceneVersion: number } | null = null
@@ -965,9 +972,10 @@ export class SkiaRenderer {
     canvas: Canvas,
     node: SceneNode,
     effect: Pick<Effect, 'radius' | 'progressive'>,
-    shape?: Path | null
+    shape?: Path | null,
+    mask?: () => void
   ): void {
-    Effects.applyClippedBlur(this, canvas, node, effect, shape)
+    Effects.applyClippedBlur(this, canvas, node, effect, shape, mask)
   }
 
   destroy(): void {

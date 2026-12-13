@@ -55,6 +55,37 @@ describe('MCP sessions as agents', () => {
     expect(agents()[0]).toMatchObject({ kind: 'mcp', model: 'claude-code', status: 'thinking' })
   })
 
+  test('calls that name their agent show as that agent, one for each name', () => {
+    agentStarted(store, { ...claude, name: 'Reviewer' }, pageId())
+    agentStarted(store, { ...claude, name: 'Designer' }, pageId())
+    agentStarted(store, { ...claude, name: 'Reviewer' }, pageId())
+    expect(agents().map((agent) => agent.name)).toEqual(['Reviewer', 'Designer'])
+    // A call that names nobody is the session's own agent, under a callsign.
+    agentStarted(store, claude, pageId())
+    expect(agents()).toHaveLength(3)
+  })
+
+  test('a name another agent wears is numbered', () => {
+    agentStarted(store, { ...claude, name: 'Reviewer' }, pageId())
+    agentStarted(store, { ...pi, name: 'Reviewer' }, pageId())
+    expect(agents().map((agent) => agent.name)).toEqual(['Reviewer', 'Reviewer 2'])
+  })
+
+  test('a named agent that left comes back under its name', () => {
+    const reviewer = { ...claude, name: 'Reviewer' }
+    agentStarted(store, reviewer, pageId())
+    jest.advanceTimersByTime(MCP_AGENT_GONE_MS)
+    expect(agents()).toHaveLength(0)
+    agentStarted(store, reviewer, pageId())
+    expect(agents().map((agent) => agent.name)).toEqual(['Reviewer'])
+  })
+
+  test('a forwarded name is trimmed, and one too long to show is left out', () => {
+    expect(readAgentSession({ ...claude, name: '  Reviewer ' })?.name).toBe('Reviewer')
+    expect(readAgentSession({ ...claude, name: 'x'.repeat(200) })).toEqual(claude)
+    expect(readAgentSession({ ...claude, name: '   ' })).toEqual(claude)
+  })
+
   test('the agent points at what a call reads and what it edits', () => {
     const card = store.graph.createNode('FRAME', pageId(), { x: 40, y: 60, width: 100, height: 80 })
     const reply = agentStarted(store, claude, pageId())

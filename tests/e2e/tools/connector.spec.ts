@@ -1,5 +1,6 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { connectorDriver } from '#tests/helpers/canvas/connector-driver'
+import { getEditingTextId } from '#tests/helpers/store'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 
 const editor = useEditorSetupWithClear()
@@ -20,6 +21,14 @@ async function drag(from: [number, number], to: [number, number]) {
   const start = connectors.point(...from)
   const end = connectors.point(...to)
   await editor.canvas.drag(start.x, start.y, end.x, end.y, 12)
+  await editor.canvas.waitForRender()
+}
+
+/** Types `label` once the connector's label is open for typing, then closes it. */
+async function typeLabel(label: string) {
+  await expect.poll(() => getEditingTextId(editor.page)).not.toBeNull()
+  await editor.page.keyboard.type(label)
+  await editor.page.keyboard.press('Escape')
   await editor.canvas.waitForRender()
 }
 
@@ -96,9 +105,7 @@ test('Enter on a selected connector types its label', async () => {
   const connector = await lastConnector()
   await connectors.select(connector.id)
   await editor.page.keyboard.press('Enter')
-  await editor.page.keyboard.type('Next')
-  await editor.page.keyboard.press('Escape')
-  await editor.canvas.waitForRender()
+  await typeLabel('Next')
   expect((await lastConnector()).label).toBe('Next')
 })
 
@@ -113,9 +120,7 @@ test('double-clicking a connector types its label', async () => {
   const box = await editor.canvas.canvas.boundingBox()
   if (!box) throw new Error('Missing canvas')
   await editor.page.mouse.dblclick(box.x + at.x, box.y + at.y)
-  await editor.page.keyboard.type('Next')
-  await editor.page.keyboard.press('Escape')
-  await editor.canvas.waitForRender()
+  await typeLabel('Next')
   expect((await lastConnector()).label).toBe('Next')
 })
 

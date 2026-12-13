@@ -39,9 +39,11 @@ import {
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
+  mcpDirectories,
   mcpPort,
   mcpRootDirectory,
-  mcpScope
+  mcpScope,
+  type MCPDirectory
 } from './preferences'
 
 export interface AutomationServerHandle {
@@ -294,14 +296,41 @@ function forgetDesktopTokens(tokens: EditorTokens | null) {
   if (runningAutomationPort.value === tokens.port) runningAutomationPort.value = null
 }
 
+/**
+ * Has the app confirm the folders trusted in Settings, in a system dialog the editor cannot
+ * answer. A folder the person refuses has its trust turned off, so the server starts with it
+ * untrusted and the next start does not ask again.
+ */
+async function confirmTrust(directories: MCPDirectory[]): Promise<MCPDirectory[]> {
+  if (!directories.some((directory) => directory.trusted)) return directories
+  const answer = await invoke<unknown>('mcp_trust_directories', { directories })
+  const refused = new Set(v.parse(v.array(v.string()), answer))
+  if (refused.size === 0) return directories
+  const untrust = (list: MCPDirectory[]) =>
+    list.map((directory) =>
+      refused.has(directory.path) ? { ...directory, trusted: false } : directory
+    )
+  // Settings changed while the person answered keep the change, so a folder turned off meanwhile
+  // stays off; only the refused folders change. This start uses the folders that were asked
+  // about, and later changes apply from the next one, as any change in Settings does.
+  if (mcpDirectories.value) mcpDirectories.value = untrust(mcpDirectories.value)
+  return untrust(directories)
+}
+
 async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServerHandle | null> {
   const lookup = await invoke<MCPLookup>('mcp_lookup')
   if (!lookup.available) return rememberStartupError(missingMCPError(lookup.searched))
 
-  // Scope file tools to the configured root, defaulting to the user's home.
-  // The app bundle directory (Tauri executableDir) is read-only and cannot be
-  // used as a safe fallback for open_document, save_document, or export tools.
-  const mcpRoot = mcpRootDirectory.value.trim() || (await resolveTauriHomeDir())
+  const directories = mcpDirectories.value ?? [
+    { path: await resolveTauriHomeDir(), trusted: false }
+  ]
+  if (directories.length === 0) {
+    return rememberStartupError(
+      new Error('Add a folder in MCP settings before starting the server.')
+    )
+  }
+  const [first] = directories
+  const confirmed = await confirmTrust(directories)
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
@@ -327,7 +356,8 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         kind: 'mcpServer',
         port: mcpPort.value,
         tokenlessClients: !mcpAuthenticationEnabled.value,
-        root: mcpRoot,
+        root: first.path,
+        directories: confirmed,
         disabledTools: [...disabledMCPTools.value],
         scope: mcpScope()
       },
@@ -384,7 +414,8 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
       // The manager that installed this copy updates it; another would install a second copy.
       assertCompatibleMCPVersion(
         health,
-        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path))
+        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path)),
+        confirmed.length
       )
       runtimeAutomationAuthToken = tokens.appToken
       runtimeClientToken = tokens.clientToken

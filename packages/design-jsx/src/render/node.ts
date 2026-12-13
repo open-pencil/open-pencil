@@ -6,11 +6,13 @@ import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
 import type { Size } from '@open-pencil/scene-graph/primitives'
+import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
 import { componentIdNamed, renderInstanceNode } from '../components/instances'
 import { bindProperties, inferComponentSetProperties } from '../components/properties'
+import { instanceSlotFills } from '../components/slots'
 import { designJSXPropertyNames } from '../definitions'
 import { elementNodeType, elementOwnLayer, type OwnLayerRenderer } from '../elements'
 import {
@@ -24,7 +26,7 @@ import { motionOverrides } from '../overrides/motion'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
 import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownReader } from '../services'
+import type { DesignJSXServices, MarkdownReader, NestedRender } from '../services'
 import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
@@ -317,6 +319,8 @@ export interface RenderContext {
   properties: string[]
   /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
   markdown?: MarkdownReader
+  /** Renders into the graph within this render, as a `<Spec>`'s instance blocks do. */
+  nested: NestedRender
 }
 
 /**
@@ -339,6 +343,32 @@ async function renderChildren(
   return rendered
 }
 
+/**
+ * `<Instance>`: the instance, with the layers written for its slots in place of the component's.
+ * A slot that fails to render takes the instance with it, as a failed binding does.
+ */
+async function renderInstanceElement(
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context: RenderContext | undefined,
+  render: (child: TreeNode, slotId: string) => Promise<SceneNode>
+): Promise<SceneNode> {
+  const instance = await renderInstanceNode(graph, tree, parentId, context)
+  try {
+    for (const { slot, content } of instanceSlotFills(graph, instance, tree)) {
+      clearSlotContent(graph, slot)
+      await renderChildren(graph, content, slot.frame.id, context, (child) =>
+        render(child, slot.frame.id)
+      )
+    }
+  } catch (error) {
+    graph.deleteNode(instance.id)
+    throw error
+  }
+  return instance
+}
+
 export async function renderNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -353,7 +383,10 @@ export async function renderNode<Artwork>(
   return node
 }
 
-/** `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service. */
+/**
+ * `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service, its
+ * instance blocks within this render.
+ */
 async function renderSpecElement<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -362,12 +395,13 @@ async function renderSpecElement<Artwork>(
   context?: RenderContext
 ): Promise<SceneNode> {
   if (!services.spec) throw new Error('<Spec> needs an engine that draws Markdown')
+  if (!context) throw new Error('<Spec> renders only within a render')
   const element = elementOwnLayer(SPEC_ELEMENT)
   if (!element) throw new Error('<Spec> is not defined')
   const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
   const { markdown } = readElementProps(specPropsSchema, tree.props)
   try {
-    await services.spec(graph, spec.id, markdown ?? '')
+    await services.spec(graph, spec.id, markdown ?? '', context.nested)
   } catch (error) {
     // A failed render leaves no layers behind, as one whose binding fails.
     graph.deleteNode(spec.id)
@@ -385,14 +419,17 @@ function renderOwnElement<Artwork>(
   graph: SceneGraph,
   tree: TreeNode,
   parentId: string,
-  context?: RenderContext
+  context?: RenderContext,
+  onNode?: RenderOptions['onNode']
 ): Promise<SceneNode> | null {
   switch (tree.type) {
     case 'icon':
     case 'svg':
       return renderArtworkNode(services, graph, tree, parentId, context)
     case 'instance':
-      return renderInstanceNode(graph, tree, parentId, context)
+      return renderInstanceElement(graph, tree, parentId, context, (child, slotId) =>
+        renderNode(services, graph, child, slotId, onNode, undefined, context)
+      )
     case SPEC_ELEMENT:
       return renderSpecElement(services, graph, tree, parentId, context)
     default: {
@@ -413,7 +450,7 @@ async function renderNodeContent<Artwork>(
   scope?: RekaScope,
   context?: RenderContext
 ): Promise<SceneNode> {
-  const own = renderOwnElement(services, graph, tree, parentId, context)
+  const own = renderOwnElement(services, graph, tree, parentId, context, onNode)
   if (own) {
     const node = await own
     context?.created.push(node.id)
@@ -440,7 +477,13 @@ async function renderNodeContent<Artwork>(
       return created
     },
     instance: async (element, elementParentId) => {
-      const instance = await renderInstanceNode(graph, element, elementParentId, context)
+      const instance = await renderInstanceElement(
+        graph,
+        element,
+        elementParentId,
+        context,
+        (child, slotId) => renderNode(services, graph, child, slotId, onNode, scope, context)
+      )
       context?.created.push(instance.id)
       return instance
     },

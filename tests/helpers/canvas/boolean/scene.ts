@@ -124,3 +124,33 @@ export function createBooleanImageOperandScene(graph: SceneGraph, pageId: string
     fills: [RING_RED]
   })
 }
+
+const SUNSET = [
+  { r: 0.96, g: 0.62, b: 0.04, a: 1 },
+  { r: 0.86, g: 0.15, b: 0.47, a: 1 },
+  { r: 0.31, g: 0.27, b: 0.9, a: 1 }
+]
+
+/**
+ * A subtraction whose box is its result: a 160 by 120 base with its right half cut away by a
+ * cutter of the same size, under a left to right gradient. Returns the cutter, whose corner radius
+ * a spec rounds to widen the result, and with it the box the gradient spans.
+ */
+export function createBooleanGradientRefitScene(graph: SceneGraph, pageId: string): string {
+  const cut = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    name: 'Gradient cut',
+    x: 120,
+    y: 80,
+    width: 80,
+    height: 120,
+    booleanOperation: 'SUBTRACT',
+    fills: [linearGradient(SUNSET)]
+  })
+  graph.createNode('RECTANGLE', cut.id, { name: 'Base', width: 160, height: 120 })
+  return graph.createNode('RECTANGLE', cut.id, {
+    name: 'Cutter',
+    x: 80,
+    width: 160,
+    height: 120
+  }).id
+}

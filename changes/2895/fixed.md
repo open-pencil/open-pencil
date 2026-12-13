@@ -1,0 +1,1 @@
+- Variants inside a component set no longer show their names on the canvas; only the set is named, as in Figma.

@@ -24,16 +24,29 @@ export const createSpec = defineTool({
     'edit in place and that exports as .md. Use it for design documentation, decisions, and ' +
     'handoff notes next to the designs they describe. Returns the spec ID.',
   execution: { kind: 'async', mutation: 'document' },
+  // Placement first and Markdown last, as models write them, so a streamed spec draws in place.
   input: v.strictObject({
-    markdown: markdownSchema,
     parent: v.optional(v.pipe(v.string(), v.description('Parent ID; the current page if omitted'))),
     x: v.optional(layoutPosition('X in the parent; right of its content if omitted')),
     y: v.optional(layoutPosition('Y in the parent; level with its content if omitted')),
-    width: v.optional(layoutLength('Width; 720 if omitted'))
+    width: v.optional(layoutLength('Width; 720 if omitted')),
+    design_system: v.optional(
+      v.pipe(
+        v.boolean(),
+        v.description(
+          'A DESIGN.md: the Markdown opens with front matter whose colors, typography, rounded, ' +
+            'spacing, and motion are imported into the variables and text styles and rewritten ' +
+            'as they change; with empty markdown, one is made from the document, its tokens ' +
+            'listed as {colors.primary} references that show their values, and its components ' +
+            'as instances'
+        )
+      )
+    ),
+    markdown: markdownSchema
   }),
-  execute: async (figma, { markdown, ...options }) => {
+  execute: async (figma, { markdown, design_system: designSystem, ...options }) => {
     try {
-      const spec = await new OpenPencilAPI(figma).createSpec(markdown, options)
+      const spec = await new OpenPencilAPI(figma).createSpec(markdown, { ...options, designSystem })
       return { id: spec.id }
     } catch (error) {
       return toolFailure(error)

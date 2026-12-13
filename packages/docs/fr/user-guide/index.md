@@ -38,6 +38,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 
 - [Mise en page auto](./auto-layout) — des calques qui s’organisent et se redimensionnent d’eux-mêmes
 - [Composants](./components) — des éléments réutilisables, leurs instances, variantes et propriétés
+- [Comportements](./behaviours) — faire fonctionner les composants comme de vraies commandes et les essayer dans l’aperçu
 - [Bibliothèques de composants](./component-libraries) — partager des composants, des styles et des variables entre fichiers
 - [Variables](./variables) — des couleurs, tailles et textes définis une fois et utilisés partout, avec des modes comme sombre et clair
 

@@ -15,7 +15,7 @@ use crate::model::{
 pub type Lookup<'l> = dyn Fn(&StyleId) -> Option<Rc<NodeChange>> + 'l;
 
 /// The fields a text style gives a layer (`TEXT_STYLE_FIELDS`).
-const TEXT_STYLE_FIELDS: &[NodeField] = &[
+pub const TEXT_STYLE_FIELDS: &[NodeField] = &[
     NodeField::FontSize,
     NodeField::FontName,
     NodeField::LineHeight,

@@ -27,7 +27,7 @@ import {
   copyAppliedBoundPaints,
   keepCopyBoundPaints
 } from '../variables/paints'
-import { boundSizeGeometry } from '../variables/size'
+import { boundSizeChanges } from '../variables/size'
 import {
   createStyleBindingLookup,
   effectiveBoundVariables,
@@ -258,8 +258,7 @@ function resolveBoundNumbersInPlace(
     resolvedNumericBindings(graph, copied, styles),
     synced as (keyof SceneNode)[]
   )
-  // The component's paths arrive at its size, so a bound size resolved here scales them.
-  Object.assign(updates, resolved, boundSizeGeometry(copied, resolved, bound))
+  Object.assign(updates, resolved, boundSizeChanges(graph, copied, resolved, bound, kept))
 }
 
 /**

@@ -238,11 +238,17 @@ describe('model provider registry', () => {
 
   describe.each(['off', 'minimal'] as const)('at %s thinking', (level) => {
     test.each([
+      ['zai', 'glm-5.4', { thinking: { type: 'enabled' } }],
       ['zai', 'glm-5.3', { thinking: { type: 'enabled' } }],
       ['zai', 'glm-5.3-flash', { thinking: { type: 'enabled' } }],
       [
         'google',
-        'gemini-4-argon',
+        'gemini-4-neon',
+        { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }
+      ],
+      [
+        'google',
+        'gemini-4-hydrogen',
         { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }
       ],
       [
@@ -251,9 +257,15 @@ describe('model provider registry', () => {
         { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }
       ],
       ['openai', 'gpt-6.2-sol', { reasoning: { effort: 'low' } }],
-      ['openai', 'gpt-6.2-astra', { reasoning: { effort: 'low' } }],
+      ['openai', 'gpt-6.3-astra', { reasoning: { effort: 'low' } }],
       // Saved before the list dropped them, they still send the lowest effort they accept.
+      ['openai', 'gpt-6.2-astra', { reasoning: { effort: 'low' } }],
       ['openai', 'gpt-6.1-sol', { reasoning: { effort: 'low' } }],
+      [
+        'google',
+        'gemini-4-argon',
+        { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }
+      ],
       [
         'google',
         'gemini-3.1-pro-preview',

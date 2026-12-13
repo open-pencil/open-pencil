@@ -56,7 +56,8 @@ watch(url, () => {
 
 const zoom = computed({
   get: () => [crop.value.zoom],
-  set: ([next]) => {
+  set: (values: number[] | undefined) => {
+    const next = values?.[0]
     if (size.value && next !== undefined) {
       crop.value = zoomCrop(size.value, FRAME, crop.value, next)
     }

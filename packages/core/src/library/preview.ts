@@ -1,7 +1,12 @@
+import { compact, uniq } from 'es-toolkit/array'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { extractPageContext, findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 
 import { isLibraryComponentAsset } from './asset-keys'
 import { libraryDependencyRoots } from './materialize'
@@ -129,4 +134,90 @@ export function createLibraryUpdatePreview(
   graph.updateNode(currentComponentId, { internalOnly: true })
   graph.updateNode(updatedComponentId, { internalOnly: true })
   return { graph, currentNodeId, updatedNodeId, fallback: target.fallback }
+}
+
+export interface ComponentPreview {
+  /** The source's page context of the component, under the source's own IDs. */
+  graph: SceneGraph
+  pageId: string
+  instanceId: string
+}
+
+/** The components the swap properties of `root` and its variants prefer, by node ID or key. */
+function preferredComponents(source: SceneGraph, root: SceneNode): SceneNode[] {
+  const values = [root, ...source.getChildren(root.id)].flatMap((node) =>
+    node.componentPropertyDefinitions.flatMap((definition) => definition.preferredValues ?? [])
+  )
+  return compact(uniq(values).map((value) => resolveComponentPropertyValue(source, value)))
+}
+
+export interface ComponentPreviewOptions {
+  /** More components or sets to bring along, such as the choices a slot may take. */
+  include?: Iterable<string>
+  /**
+   * An instance of the component in `source` to try out instead of a new one: it comes along as
+   * it is, with its property values, overrides, swap choices, and slot content.
+   */
+  instanceId?: string
+}
+
+/**
+ * The page context of a component's set, with every variant, everything its layers use, the
+ * components its swap properties prefer, and any `include`d ones, plus one instance of it, or the
+ * given instance itself. Nodes keep their source IDs, so a value read in the preview names the
+ * same layer in `source`; property changes on the instance try the component out without
+ * touching `source`.
+ */
+export function createComponentPreview(
+  source: SceneGraph,
+  componentId: string,
+  { include = [], instanceId }: ComponentPreviewOptions = {}
+): ComponentPreview {
+  const component = source.getNode(componentId)
+  if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
+  const parent = component.parentId ? source.getNode(component.parentId) : undefined
+  const root = parent?.type === 'COMPONENT_SET' ? parent : component
+  const pageId = findPageId(source, root.id) ?? source.rootId
+  const explored = instanceId ? source.getNode(instanceId) : undefined
+  if (instanceId && explored?.type !== 'INSTANCE') throw new Error('Preview instance not found')
+  const extras = [
+    ...preferredComponents(source, root).map((node) => node.id),
+    ...[...include].filter((id) => {
+      const type = source.getNode(id)?.type
+      return type === 'COMPONENT' || type === 'COMPONENT_SET'
+    })
+  ]
+  // The source's own variables and images serve it: trying properties out never changes them.
+  const graph = extractPageContext(
+    source,
+    pageId,
+    uniq([root.id, ...extras, ...(explored ? [explored.id] : [])]),
+    { componentSets: true, shareTables: true }
+  )
+  if (explored) {
+    const explorePage = findPageId(source, explored.id) ?? pageId
+    return { graph, pageId: explorePage, instanceId: explored.id }
+  }
+  const instance = graph.createInstance(component.id, pageId, { x: 0, y: 0 })
+  if (!instance) throw new Error('Preview instance could not be created')
+  return { graph, pageId, instanceId: instance.id }
+}
+
+/**
+ * Shows another variant of its set on the preview's instance, in one step, so a variant whose
+ * values differ in several properties is reached even where no variant lies between them, and
+ * lays the instance out again.
+ */
+export function showPreviewVariant(preview: ComponentPreview, variantId: string): boolean {
+  const { graph, instanceId } = preview
+  const instance = graph.getNode(instanceId)
+  const variant = graph.getNode(variantId)
+  const current = instance?.componentId ? graph.getNode(instance.componentId) : undefined
+  if (variant?.type !== 'COMPONENT' || !current || current.parentId !== variant.parentId)
+    return false
+  if (current.id === variant.id) return false
+  graph.swapInstanceComponent(instanceId, variant.id)
+  reapplyInstanceComponentProperties({ graph }, instanceId)
+  computeAllLayouts(graph, instanceId)
+  return true
 }

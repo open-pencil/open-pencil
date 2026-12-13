@@ -38,6 +38,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 
 - [Auto Layout](./auto-layout) — layers that arrange and resize themselves
 - [Components](./components) — reusable parts, their instances, variants, and properties
+- [Behaviours](./behaviours) — make components work as real controls and try them in preview
 - [Component Libraries](./component-libraries) — share components, styles, and variables between files
 - [Variables](./variables) — colors, sizes, and text you set once and use everywhere, with modes such as dark and light
 

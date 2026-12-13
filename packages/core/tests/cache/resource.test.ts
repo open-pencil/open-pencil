@@ -8,6 +8,13 @@ interface Resource {
 }
 
 describe('ResourceCache', () => {
+  test('walks entries from least to most recently used', () => {
+    const cache = new ResourceCache<string, Resource>({ maxEntries: 4 })
+    for (const [id, key] of ['a', 'b', 'c'].entries()) cache.set(key, { id, units: 1 })
+    cache.get('a')
+    expect([...cache.leastRecentFirst()].map(([key]) => key)).toEqual(['b', 'c', 'a'])
+  })
+
   test('deleteWhere disposes the selected entries as deletes and keeps the rest', () => {
     const removed: Array<[string, CacheRemovalReason]> = []
     const cache = new ResourceCache<string, Resource>({

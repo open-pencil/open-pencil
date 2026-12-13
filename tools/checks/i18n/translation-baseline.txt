@@ -928,16 +928,19 @@ de:ai/suggestions.dashboardTitle
 de:ai/suggestions.logoTitle
 de:ai/suggestions.motionTitle
 de:ai/suggestions.wireframesTitle
+de:settings.cache
 es:ai/suggestions.wireframesTitle
 fr:ai/suggestions.logoTitle
 fr:ai/suggestions.motionTitle
 fr:ai/suggestions.wireframesTitle
 fr:ai/suggestions.pitchDeckTitle
+fr:settings.cache
 it:ai/suggestions.landingPageTitle
 it:ai/suggestions.dashboardTitle
 it:ai/suggestions.logoTitle
 it:ai/suggestions.posterTitle
 it:ai/suggestions.pitchDeckTitle
+it:settings.cache
 pl:ai/suggestions.landingPageTitle
 pl:ai/suggestions.dashboardTitle
 pl:ai/suggestions.logoTitle
@@ -945,6 +948,7 @@ pt-br:ai/suggestions.landingPageTitle
 pt-br:ai/suggestions.dashboardTitle
 pt-br:ai/suggestions.wireframesTitle
 pt-br:ai/suggestions.pitchDeckTitle
+pt-br:settings.cache
 de:tools.zoom
 es:tools.zoom
 fr:tools.zoom

@@ -1,6 +1,6 @@
 {
   "preserveUnsavedWork": "自动保留未保存的工作",
-  "preserveUnsavedWorkDescription": "存储本地恢复副本，以便在意外关闭后恢复文档。",
+  "preserveUnsavedWorkDescription": "存储本地恢复副本，以便在意外关闭后恢复文档。副本不会更改文件本身；要自动保存文件，请使用 文件 › 自动保存到本地文件。",
   "sectionTitle": "未保存的工作",
   "sectionDescription": "未保存就关闭的文档，或 OpenPencil 退出时仍打开的文档中未保存的更改。打开一个即可继续工作。",
   "crashNote": "崩溃后保留",

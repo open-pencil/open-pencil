@@ -58,7 +58,8 @@ export function replaceInMarkdown(markdown: string, oldText: string, newText: st
 }
 export { exportSpecBundle, type SpecBundleImage } from './bundle'
 export { rebaseEdit } from './merge'
-export { specComponents, type SpecComponent } from './components'
+export { streamingSpecMarkdown } from './stream'
+export { specComponents, specInstanceElements, type SpecComponent } from './components'
 export {
   SPEC_TOKEN_FIELD,
   specTokenRef,

@@ -52,6 +52,7 @@ export const commandMessageDefaults = {
   arrangeRadial: 'Radial map',
   arrangeNetwork: 'Network',
   moveToPage: 'Move to page',
+  layoutGuides: 'Layout guides',
   zoomTo50: 'Zoom to 50%',
   zoomTo100: 'Zoom to 100%',
   zoomTo200: 'Zoom to 200%',

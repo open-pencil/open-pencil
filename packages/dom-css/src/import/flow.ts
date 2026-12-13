@@ -57,22 +57,39 @@ const INLINE_BLOCK_TAGS = new Set(['button', 'img', 'input', 'select', 'textarea
 const CENTERED_TAGS = new Set(['button'])
 
 /** What a run of text takes from its element: the properties CSS inherits, and decoration. */
-const TEXT_PROPERTIES = [
+/**
+ * What characters take from the elements around them: the properties CSS inherits, and the
+ * decoration, which CSS draws through descendants.
+ */
+export const CHARACTER_PROPERTIES = [
   'color',
-  'direction',
   'font-family',
   'font-size',
   'font-style',
   'font-weight',
+  'font-stretch',
+  'font-optical-sizing',
   'letter-spacing',
   'line-height',
-  'text-align',
-  'text-decoration-line',
-  'text-shadow',
+  'white-space',
   'text-transform',
   'font-variant-caps',
+  'text-decoration-line',
+  'text-decoration-style',
+  'text-decoration-color',
+  'text-decoration-thickness',
+  'text-underline-offset',
+  'text-decoration-skip-ink'
+]
+
+/** What a run of text takes from its element: its characters' style and how its lines are set. */
+const TEXT_PROPERTIES = [
+  ...CHARACTER_PROPERTIES,
+  'direction',
+  'text-align',
+  'text-shadow',
   'text-wrap-mode',
-  'white-space'
+  'text-wrap-style'
 ]
 
 /**

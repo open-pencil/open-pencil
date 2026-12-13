@@ -31,6 +31,12 @@ export interface CachedTile {
    * still being drawn elsewhere in the view, so the view shows the change whole or not at all.
    */
   previous?: { image: CKImage | null }
+  /**
+   * Whether a frame presented the tile at its own level. A full cache gives up tiles never shown
+   * first: overscan, backdrop, and pyramid around views left behind, and the steps a zoom passed,
+   * so a view returned to finds what it showed.
+   */
+  shown?: boolean
 }
 
 /**
@@ -61,10 +67,11 @@ const MAXIMUM_TILE_CACHE_BYTES = 768 * 1024 * 1024
 const TILE_BYTES = TILE_DEVICE_SIZE * TILE_DEVICE_SIZE * 4
 /**
  * The budget holds this many viewports' worth of tiles: the visible level with its overscan
- * ring, the level a zoom just left, the pyramid, the backdrop ring, and the page copy, so idle
- * work never evicts what the next frame draws.
+ * ring, the level a zoom just left, the pyramid, the backdrop ring, and the page copy, which a
+ * settled view costs about three viewports for, and what the views left before it showed, so
+ * a view returned to after a few gestures elsewhere finds its tiles.
  */
-const TILE_CACHE_VIEWPORTS = 5
+const TILE_CACHE_VIEWPORTS = 12
 /** The share of a device's memory the tiles may hold, on a device that reports its memory. */
 const DEVICE_MEMORY_SHARE = 1 / 16
 
@@ -120,6 +127,8 @@ export class TileImageCache {
   /** The tiles of each page by level, so fallback lookups and the pyramid walk only what exists. */
   private readonly entriesByLevel = new Map<string, Map<number, Map<string, CachedTile>>>()
   private clock = 0
+  /** The clock when the current frame began: tiles used since belong to it. */
+  private frameStart = 0
   /** Levels whose evictions the controller counts: those its current plan still needs. */
   private watchedLevels: ReadonlySet<number> = new Set()
   private watchedEvictions = 0
@@ -167,6 +176,42 @@ export class TileImageCache {
     const count = this.watchedEvictions
     this.watchedEvictions = 0
     return count
+  }
+
+  /** Starts a frame: the tiles it looks up from now on are its own, which `makeRoom` keeps. */
+  beginFrame(): void {
+    this.frameStart = this.clock
+  }
+
+  /** Marks the tile at `key` as presented at its own level. */
+  markShown(key: TileKey): void {
+    const entry = this.entries.peek(tileKeyString(key))
+    if (entry) entry.shown = true
+  }
+
+  /**
+   * Frees `bytes` for a tile about to be installed as `id`, least recently used first, from the
+   * tiles no frame presented, outside the watched levels and unused by the current frame. Past
+   * those, the cache's own order evicts the rest, views shown before included.
+   */
+  private makeRoom(id: string, bytes: number): void {
+    let excess = this.entries.weight + bytes - this.entries.capacity
+    if (excess <= 0) return
+    const victims: string[] = []
+    for (const [candidateId, entry] of this.entries.leastRecentFirst()) {
+      if (excess <= 0) break
+      if (
+        entry.shown ||
+        candidateId === id ||
+        entry.lastUsed > this.frameStart ||
+        this.watchedLevels.has(entry.key.level)
+      ) {
+        continue
+      }
+      victims.push(candidateId)
+      excess -= Math.max(1, entry.bytes)
+    }
+    for (const victim of victims) this.entries.delete(victim)
   }
 
   private rememberLevelEntry(id: string, entry: CachedTile): void {
@@ -314,13 +359,16 @@ export class TileImageCache {
       image: tile.image,
       contentGeneration,
       lastUsed: ++this.clock,
-      bytes: imageBytes(tile.image) + imageBytes(previous?.image ?? null),
-      ...(previous ? { previous } : {})
+      bytes: imageBytes(tile.image) + imageBytes(previous?.image ?? null)
     }
+    if (previous) entry.previous = previous
+    // A tile drawn again where a frame showed it keeps its place among the shown ones.
+    if (replaced?.shown) entry.shown = true
     if (Math.max(1, entry.bytes) > this.entries.capacity) {
       entry.image?.delete()
       return null
     }
+    this.makeRoom(id, Math.max(1, entry.bytes) - (replaced ? Math.max(1, replaced.bytes) : 0))
     // The replaced tile hands its held image on, so disposing of it must not delete that image.
     if (replaced && previous) {
       if (replaced.previous) replaced.previous = undefined
