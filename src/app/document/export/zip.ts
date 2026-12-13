@@ -1,42 +1,25 @@
 import { zipSync, type Zippable } from 'fflate'
-import { extname } from 'pathe'
+import { parse } from 'pathe'
 
-// Layer/page names flow into zip entry keys; flatten them to a single safe
-// segment so separators, parent refs (`..`), or control chars can't escape the
-// archive or corrupt it.
-function sanitizeZipEntryName(name: string): string {
-  const withoutControl = Array.from(name)
-    .filter((ch) => {
-      const code = ch.charCodeAt(0)
-      return code >= 0x20 && code !== 0x7f
-    })
-    .join('')
-  const flat = withoutControl
-    .replace(/[/\\<>:"|?*]+/g, '_') // separators and punctuation Windows filenames exclude
-    .replace(/\.{2,}/g, '_') // parent-dir refs / repeated dots
-    .replace(/^[.\s]+/, '') // leading dots / whitespace
-    .trim()
-  return flat.length > 0 ? flat : 'export'
-}
+import { fileNameKey, safeFileName } from '@/app/document/io/file-name'
 
 /**
  * Names zip entries as `bundleExportFiles` does: each a safe single segment, with ` (2)`, ` (3)`,
  * and on added to names already taken, such as two layers both producing "Frame@1x.png".
  */
 export function createZipEntryNamer(): (fileName: string) => string {
-  // Reserve names without regard to case so archives extract on case-insensitive filesystems.
+  // Names are taken whatever their case, so the archive extracts on case-insensitive systems.
   const used = new Set<string>()
-  const isUsed = (name: string) => used.has(name.toLowerCase())
+  const isUsed = (name: string) => used.has(fileNameKey(name))
   return (fileName) => {
-    let name = sanitizeZipEntryName(fileName)
+    let name = safeFileName(fileName, 'export')
     if (isUsed(name)) {
-      const tail = extname(name)
-      const stem = name.slice(0, name.length - tail.length)
+      const { name: stem, ext } = parse(name)
       let i = 2
-      while (isUsed(`${stem} (${i})${tail}`)) i++
-      name = `${stem} (${i})${tail}`
+      while (isUsed(`${stem} (${i})${ext}`)) i++
+      name = `${stem} (${i})${ext}`
     }
-    used.add(name.toLowerCase())
+    used.add(fileNameKey(name))
     return name
   }
 }

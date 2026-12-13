@@ -63,3 +63,19 @@ test('replaces Windows filename punctuation before resolving duplicate names', (
     ['Draft_@1x (2).png', 2]
   ])
 })
+
+test('names entries Windows refuses or would merge so each extracts as its own file', () => {
+  const names = ['CON.png', 'Draft..png', 'Draft.png', 'Caf\u00e9.png', 'Cafe\u0301.png', '../.env']
+  const archive = unzipSync(
+    bundleExportFiles(names.map((fileName, index) => ({ fileName, bytes: Uint8Array.of(index) })))
+  )
+
+  expect(Object.entries(archive).map(([name, bytes]) => [name, bytes[0]])).toEqual([
+    ['CON_.png', 0],
+    ['Draft..png', 1],
+    ['Draft.png', 2],
+    ['Caf\u00e9.png', 3],
+    ['Caf\u00e9 (2).png', 4],
+    ['_.env', 5]
+  ])
+})

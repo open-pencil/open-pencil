@@ -260,6 +260,7 @@
     "es-toolkit": "^1.53.2",
     "fflate": "^0.8.3",
     "file-type": "^22.3.0",
+    "filenamify": "^7.0.3",
     "fontoxpath": "^3.34.0",
     "harfbuzzjs": "1.6.4",
     "idb": "^8.0.4",
