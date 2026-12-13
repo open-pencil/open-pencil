@@ -1,5 +1,6 @@
 import {
   sceneNodeToDesignDocument,
+  type ProjectionServices,
   type SceneGraphToDesignOptions
 } from '#dom-css/export/projection'
 import { isShadowCarrier } from '#dom-css/shadow-carrier'
@@ -165,16 +166,16 @@ export function projectVariant(
   variant: SceneNode,
   {
     vectorElement,
+    lottieFile,
     ownStackingContexts,
     plainShadowLayers
-  }: Pick<
-    SceneGraphToDesignOptions,
-    'vectorElement' | 'ownStackingContexts' | 'plainShadowLayers'
-  > = {}
+  }: ProjectionServices &
+    Pick<SceneGraphToDesignOptions, 'ownStackingContexts' | 'plainShadowLayers'> = {}
 ): VariantLayer | null {
   const document = sceneNodeToDesignDocument(graph, variant.id, {
     includeSourceIds: false,
     vectorElement,
+    lottieFile,
     ownStackingContexts,
     plainShadowLayers,
     shown: new Set([...tabPanels(graph, variant), ...visibilityBound(graph, variant)])
@@ -222,6 +223,7 @@ export function stateElement(layer: VariantLayer): StateElement {
     base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
     rules: [],
     shader: layer.element.shader,
+    ...(layer.element.lottie !== undefined && { lottie: layer.element.lottie }),
     ...(motion && { motion }),
     children: layer.children.map((child) => (child.type === 'text' ? child : stateElement(child)))
   }

@@ -8,6 +8,7 @@ import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { tokenStylesheet, type TokenStylesheetFormat } from '../tokens/stylesheet'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import { mergeClassNames, serializeHTML, splitWhitespace } from './html'
+import { LOTTIE_SOURCE_ATTRIBUTE } from './lottie'
 
 /** A font face the exported text uses. */
 export interface WebFontFaceRequest {
@@ -315,7 +316,24 @@ const IMAGE_EXTENSIONS: Partial<Record<string, string>> = {
   'image/avif': 'avif'
 }
 
-/** Inline images moved into files under `assetBasePath`, the HTML pointing at them. */
+/** The file extension of each animation type a bundle moves out of the page. */
+const ANIMATION_EXTENSIONS: Partial<Record<string, string>> = {
+  'application/json': 'json',
+  'application/zip+dotlottie': 'lottie'
+}
+
+/** The files a bundle moves out of the page: each by the attribute naming it and its types. */
+const FILE_ATTRIBUTES = [
+  { attribute: 'src', folder: 'images', name: 'image', extensions: IMAGE_EXTENSIONS },
+  {
+    attribute: LOTTIE_SOURCE_ATTRIBUTE,
+    folder: 'animations',
+    name: 'animation',
+    extensions: ANIMATION_EXTENSIONS
+  }
+] as const
+
+/** Inline images and animations moved into files under `assetBasePath`, the HTML pointing at them. */
 export function extractImageAssets(
   html: string,
   assetBasePath: string
@@ -323,24 +341,29 @@ export function extractImageAssets(
   const fragment = parseFragment(html)
   const files: ExportHTMLFile[] = []
   const sources = new Map<string, string>()
+  const counts = new Map<string, number>()
   walkParseTree(fragment, (element) => {
-    const src = element.attrs.find((attr) => attr.name === 'src')
-    if (!src) return
-    const cachedPath = sources.get(src.value)
-    if (cachedPath) {
-      src.value = cachedPath
-      return
+    for (const { attribute, folder, name, extensions } of FILE_ATTRIBUTES) {
+      const src = element.attrs.find((attr) => attr.name === attribute)
+      if (!src) continue
+      const cachedPath = sources.get(src.value)
+      if (cachedPath) {
+        src.value = cachedPath
+        continue
+      }
+      // Documents can come from parsed HTML. Only a type a file extension names moves to a
+      // file: an SVG could run script when its file is opened on the site's origin, and the
+      // rest, such as a data URL that does not decode, stays inline.
+      const file = parseDataURL(src.value)
+      const extension = file && extensions[file.mimeType]
+      if (!file || !extension) continue
+      const count = (counts.get(folder) ?? 0) + 1
+      counts.set(folder, count)
+      const path = `${assetBasePath}/${folder}/${name}-${count}.${extension}`
+      sources.set(src.value, path)
+      files.push({ path, content: file.bytes })
+      src.value = path
     }
-    // Documents can come from parsed HTML. Only a raster type a file extension names moves to a
-    // file: an SVG could run script when its file is opened on the site's origin, and the rest,
-    // such as a data URL that does not decode, stays inline.
-    const image = parseDataURL(src.value)
-    const extension = image && IMAGE_EXTENSIONS[image.mimeType]
-    if (!image || !extension) return
-    const path = `${assetBasePath}/images/image-${sources.size + 1}.${extension}`
-    sources.set(src.value, path)
-    files.push({ path, content: image.bytes })
-    src.value = path
   })
   return { html: serialize(fragment), files }
 }

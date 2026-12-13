@@ -1,4 +1,4 @@
-import type { SceneGraphToDesignOptions } from '#dom-css/export/projection'
+import type { ProjectionServices, SceneGraphToDesignOptions } from '#dom-css/export/projection'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
@@ -120,10 +120,10 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
   return graph.getChildren(owner.id).filter((child) => child.type === 'COMPONENT')
 }
 
-export interface StateStylesOptions extends Pick<
-  SceneGraphToDesignOptions,
-  'vectorElement' | 'ownStackingContexts' | 'plainShadowLayers'
-> {
+export interface StateStylesOptions
+  extends
+    ProjectionServices,
+    Pick<SceneGraphToDesignOptions, 'ownStackingContexts' | 'plainShadowLayers'> {
   /**
    * Draws only the variants shown while this condition holds, as though it always did: an
    * overlay's content, which shows only while open.
