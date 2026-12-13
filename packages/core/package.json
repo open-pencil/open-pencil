@@ -195,6 +195,12 @@
       "import": "./dist/canvaskit.js",
       "default": "./dist/canvaskit.js"
     },
+    "./cache/resource": {
+      "bun": "./src/cache/resource.ts",
+      "types": "./dist/cache/resource.d.ts",
+      "import": "./dist/cache/resource.js",
+      "default": "./dist/cache/resource.js"
+    },
     "./runtime-assets/install": {
       "bun": "./src/runtime-assets/install.ts",
       "types": "./dist/runtime-assets/install.d.ts",

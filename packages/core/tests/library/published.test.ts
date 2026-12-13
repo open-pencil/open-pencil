@@ -4,7 +4,9 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
   isLibraryRevisionIntegrityError,
+  publishLibraryInDocument,
   readPublishedLibraryRevision,
+  readSourceLibraryPublication,
   writePublishedLibraryRevision
 } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -72,5 +74,28 @@ describe('the version a library file published', () => {
     graph.images.clear()
     const read = readPublishedLibraryRevision(graph)
     expect(await read.catch((error: unknown) => isLibraryRevisionIntegrityError(error))).toBe(true)
+  })
+
+  test('a document publishes into itself, each version following the last of the same library', async () => {
+    const graph = new SceneGraph()
+    graph.createNode('COMPONENT', graph.getPages()[0].id, { name: 'Primary Button' })
+
+    const first = await publishLibraryInDocument(graph, { libraryId: 'ds', name: 'DS' })
+    expect(first.manifest.previousRevisionId).toBeNull()
+    expect(first.manifest.assets.map((asset) => asset.key)).toEqual(['primary-button'])
+    expect((await readPublishedLibraryRevision(graph))?.manifest.revisionId).toBe(
+      first.manifest.revisionId
+    )
+    expect(readSourceLibraryPublication(graph)).toEqual({
+      libraryId: 'ds',
+      revisionId: first.manifest.revisionId,
+      name: 'DS'
+    })
+
+    const second = await publishLibraryInDocument(graph, { libraryId: 'ds', name: 'DS' })
+    expect(second.manifest.previousRevisionId).toBe(first.manifest.revisionId)
+    // Published under another ID, as a copy of a library's file is, the document starts anew.
+    const copy = await publishLibraryInDocument(graph, { libraryId: 'copy', name: 'Copy' })
+    expect(copy.manifest.previousRevisionId).toBeNull()
   })
 })

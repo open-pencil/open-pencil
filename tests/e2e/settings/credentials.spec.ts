@@ -7,7 +7,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-storage').click()
-  const connection = page.getByRole('button', { name: /S3 storage/ })
+  const connection = page.getByRole('button', { name: /S3 bucket/ })
   await connection.click()
   await page.getByLabel('Endpoint', { exact: true }).fill('https://s3.example.com')
   await page.getByLabel('Bucket', { exact: true }).fill('designs')

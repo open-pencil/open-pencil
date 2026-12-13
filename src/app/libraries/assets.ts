@@ -11,6 +11,7 @@ import type {
 } from '@open-pencil/vue/controls/library-assets'
 
 import type { EditorStore } from '@/app/editor/session'
+import { libraryKey, libraryKeyParts } from '@/app/libraries/keys'
 
 /**
  * A library the document uses, at the revision it uses; or, where that one can't be read, at the
@@ -48,10 +49,8 @@ export function stillEnabledRevisions(
   })
 }
 
-const SEPARATOR = '\u0000'
-
 function optionId(libraryId: string, revisionId: string, sourceId: string): string {
-  return ['library', libraryId, revisionId, sourceId].join(SEPARATOR)
+  return libraryKey('library', libraryId, revisionId, sourceId)
 }
 
 /** The revision and the style or variable ID in it that an option names. */
@@ -59,7 +58,7 @@ function optionSource(
   id: string,
   enabled: readonly EnabledLibraryRevision[]
 ): { revision: ComponentLibraryRevision; sourceId: string } | null {
-  const [prefix, libraryId, revisionId, sourceId] = id.split(SEPARATOR)
+  const [prefix, libraryId, revisionId, sourceId] = libraryKeyParts(id)
   if (prefix !== 'library' || !sourceId) return null
   const match = enabled.find(
     (item) => item.libraryId === libraryId && item.revision.manifest.revisionId === revisionId
@@ -102,16 +101,14 @@ export function libraryStyleOptions(
   const held = new Set(
     [...graph.getAllNodes()].flatMap((node) =>
       node.sharedStyleType !== null && node.librarySource
-        ? [
-            `${node.librarySource.identity.libraryId}${SEPARATOR}${node.librarySource.identity.assetKey}`
-          ]
+        ? [libraryKey(node.librarySource.identity.libraryId, node.librarySource.identity.assetKey)]
         : []
     )
   )
   const headings = libraryHeadings(enabled)
   return enabled.flatMap(({ libraryId, revision }) =>
     revision.manifest.assets.flatMap((asset) => {
-      if (asset.type !== 'STYLE' || held.has(`${libraryId}${SEPARATOR}${asset.key}`)) return []
+      if (asset.type !== 'STYLE' || held.has(libraryKey(libraryId, asset.key))) return []
       const layer = revision.graph.getNode(asset.sourceId)
       if (layer?.sharedStyleType !== type || !layer.source.id) return []
       return [

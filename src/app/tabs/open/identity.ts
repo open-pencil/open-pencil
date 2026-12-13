@@ -12,7 +12,8 @@ export function hasFileIdentity(identity: DocumentSourceIdentity): boolean {
   return !!(identity.handle || identity.path)
 }
 
-async function handlesMatch(
+/** Whether two file handles are the same file, as the browser tells; false when it can't say. */
+export async function handlesMatch(
   first: FileSystemFileHandle | null,
   second: FileSystemFileHandle | null
 ): Promise<boolean> {

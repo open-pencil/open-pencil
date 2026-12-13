@@ -1,5 +1,6 @@
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { saveToOriginFile } from '#tests/helpers/libraries/files'
 
 test('library manager scopes populated updates and does not mutate on discovery', async ({
   page
@@ -47,6 +48,8 @@ test('library manager scopes populated updates and does not mutate on discovery'
     store.requestRender()
     return { buttonId: component.id, cardId: card.id }
   })
+  // The library lives in its file, which other tabs find it by.
+  await saveToOriginFile(page, 'manager-e2e.fig')
 
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()
