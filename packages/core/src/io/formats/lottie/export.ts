@@ -1,4 +1,4 @@
-import { omit, uniq } from 'es-toolkit'
+import { isEqual, omit, uniq } from 'es-toolkit'
 
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
@@ -12,6 +12,7 @@ import { paintOrder } from '@open-pencil/scene-graph/layout'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import {
   animatedLayer,
+  type AnimatedLayer,
   hasMotion,
   keyframeEasing,
   layerMotionAt,
@@ -190,8 +191,20 @@ interface LayerPlan extends ContentPlan {
   clips: boolean
 }
 
+/**
+ * What a moment's shapes and masks follow: its trim and the fields its tracks change, but for
+ * opacity and effects, which Lottie keeps on the layer and not in its shapes.
+ */
+function shapeInputs({ fields, trim }: AnimatedLayer) {
+  return { fields: omit(fields, ['opacity', 'effects']), trim }
+}
+
+interface DrawnShapes extends Pick<Description, 'parts' | 'masks'> {
+  inputs: ReturnType<typeof shapeInputs>
+}
+
 function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
-  const geometry = new Map<string, Pick<Description, 'parts' | 'masks'>>()
+  const drawnShapes: DrawnShapes[] = []
   return (time: number): Description => {
     const values = hasMotion(node) ? layerMotionAt(node, time, ctx.graph) : new Map()
     const layer = animatedLayer(node, values, time)
@@ -212,19 +225,20 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
     )
     if (sheared)
       ctx.warn(node, 'shear', 'A turned layer scaled along other axes is drawn without its shear.')
-    // A moment that changes neither the outline nor a paint draws what the last such one did.
-    const key = JSON.stringify([omit(layer.fields, ['effects', 'opacity']), layer.trim])
-    let cached = geometry.get(key)
+    // A moment that changes neither the outline nor a paint draws what an earlier one did.
+    const inputs = shapeInputs(layer)
+    let cached = drawnShapes.find((shapes) => isEqual(shapes.inputs, inputs))
     if (!cached) {
       // The renderer keeps a layer's paths by its ID, as it draws it at rest: a moment that
       // changes its geometry builds its own, and leaves none of them behind for the canvas.
       ctx.r.nodePaths.invalidate(node.id)
       cached = {
+        inputs,
         parts: contentParts(ctx, drawn, layer.trim, plan),
         masks: plan.clips ? clipMasks(ctx, drawn, plan.offset) : []
       }
       ctx.r.nodePaths.invalidate(node.id)
-      geometry.set(key, cached)
+      drawnShapes.push(cached)
     }
     const effects = lottieEffects(drawn, node)
     for (const { effect, reason } of effects.left) ctx.warnEffect(node, effect, reason)
