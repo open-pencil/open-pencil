@@ -1,0 +1,1 @@
+- Variants remain selectable after a full `.fig` export, even when the file gets new property IDs.
