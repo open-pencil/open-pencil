@@ -251,3 +251,28 @@ test('a binding replaces a visibility kept by an instance between the layer and 
   leaf.setBoundVariable('visible', hidden)
   expect(leaf.visible).toBe(false)
 })
+
+test('a side the component bound alone keeps following it when an instance sets one apart', () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const collection = api.variables.createVariableCollection('Tokens')
+  const mode = collection.defaultModeId
+  const [a, b, c] = ['a', 'b', 'c'].map((name, index) => {
+    const variable = api.variables.createVariable(name, collection, 'FLOAT')
+    variable.setValueForMode(mode, 7 + index)
+    return variable
+  })
+  if (!a || !b || !c) throw new Error('Missing variables')
+  const component = api.createComponent()
+  const layer = api.createRectangle()
+  component.appendChild(layer)
+  layer.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+  layer.strokeWeight = 7
+  graph.bindVariable(layer.id, 'borderRightWeight', b.id)
+  const copy = component.createInstance().children[0]
+  if (copy?.type !== 'RECTANGLE') throw new Error('Missing copy')
+  graph.bindVariable(copy.id, 'strokeWeight', a.id)
+  copy.strokeTopWeight = 4
+  layer.setBoundVariable('strokeRightWeight', c)
+  expect(copy.strokeRightWeight).toBe(9)
+})

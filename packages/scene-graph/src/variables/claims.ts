@@ -119,12 +119,14 @@ export function applySidesApart(
   )
   const bindings = changes.boundVariables
   // A whole binding the instance set itself stays its own on every side it moves to; one from the
-  // component moves unclaimed to the sides that still match, so they keep following it.
+  // component moves unclaimed to the sides that still match, so they keep following it. A side
+  // bound on its own keeps that binding, claimed only when the side itself was edited.
   const owned = hasInstanceOverride(graph, node.id, bindingOverrideField(field.whole))
+  const receives = (side: SideField) => side in (bindings ?? {}) && !node.boundVariables[side]
   const moved = bindings
     ? [
         field.whole,
-        ...field.sides.filter((side) => side in bindings && (owned || sides.includes(side)))
+        ...field.sides.filter((side) => sides.includes(side) || (owned && receives(side)))
       ]
     : []
   graph.updateNode(node.id, changes)
