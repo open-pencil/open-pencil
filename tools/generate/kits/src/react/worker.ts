@@ -11,32 +11,23 @@ import { createServer, type Plugin } from 'vite'
 
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 
+import { installBrowserGlobals } from '../dom/globals'
 import {
   createKitMarks,
   type KitAbout,
   type KitInstances,
   type KitMarks,
   type KitModules,
-  type KitSources
+  type KitSources,
+  type RenderReply,
+  type RenderRequest
 } from '../kit'
 import { kitInstancesPlugin } from './instances'
-import { installBrowserGlobals, mountedMarkup } from './mount'
+import { mountedMarkup } from './mount'
 import { markedRadixPlugin } from './radix'
 
 /** The packages the page, the kit, and the mount must share one copy of. */
 const REACT = ['react', 'react-dom'] as const
-
-/** What the worker is asked to render: the page module, the kit's sources, and what it is. */
-export interface RenderRequest {
-  page: string
-  sources: KitSources
-  about: KitAbout
-  /** The module of the kit's `INSTANCES`, when its uses of components are to be instances. */
-  instances?: string
-}
-
-/** What the worker posts back: the page's markup, or why it could not render it. */
-export type RenderReply = { html: string } | { error: string }
 
 type KitPage = {
   default: (marks: KitMarks, modules: KitModules, about: KitAbout) => ReactElement

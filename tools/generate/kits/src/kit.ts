@@ -182,6 +182,21 @@ export interface KitTheme {
 /** The kit's modules as the page receives them: each module's exports, by module name. */
 export type KitModules = Readonly<Record<string, Readonly<Record<string, unknown>>>>
 
+/** What the worker is asked to render: the page module, the kit's sources, and what it is. */
+export interface RenderRequest {
+  page: string
+  sources: KitSources
+  about: KitAbout
+  /** The module of the kit's `INSTANCES`, when its uses of components are to be instances. */
+  instances?: string
+}
+
+/** What the worker posts back: the page's markup, or why it could not render it. */
+export type RenderReply = { html: string } | { error: string }
+
+/** What draws a kit's page: React, or Vue compiled as the app compiles it. */
+export type KitRenderer = 'react' | 'vue'
+
 /** A UI kit the runner draws: its components rendered to a page, styled, and imported. */
 export interface KitDefinition {
   /** The document's name. */
@@ -190,14 +205,24 @@ export interface KitDefinition {
   license: string
   /** The works the kit is made from, which the document credits, in the order it lists them. */
   credits: readonly KitCredit[]
-  /** The module whose default export draws the page: `(marks, modules, about) => element`. */
+  /**
+   * The module whose default export draws the page: `(marks, modules, about) => element` in
+   * React, or a component taking `marks`, `modules`, and `about` as props in Vue.
+   */
   page: string
+  /** What the page and the kit's modules are written in; React when not given. */
+  renderer?: KitRenderer
   /** The ways the page is styled, each a mode of the kit's variables, as its themes switch. */
   modes: readonly ReadHTMLMode[]
   /** Installs the kit's sources, or finds them installed. */
   sources: () => Promise<KitSources>
   /** CSS for the page around the kit's components, after the kit's own stylesheet. */
   css?: string
+  /**
+   * The color variable the document's pages take as their background, by name, as the kit's own
+   * canvas or background color; the editor's default without one.
+   */
+  pageBackground?: string
   /**
    * The module whose `INSTANCES` export says, for the kit's components, which of the page's
    * components or variants each use of one is, so the kit's own examples become instances.

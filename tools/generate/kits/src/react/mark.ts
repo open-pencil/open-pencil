@@ -12,22 +12,7 @@ import {
   type ReactNode
 } from 'react'
 
-/** The attributes a marked part writes: the element it is, and the one that opts a root in. */
-export interface MarkAttributes {
-  reka: string
-  behaviour: string
-  /** The attribute a part Radix hides while closed is marked with, to keep it, hidden. */
-  revealed: string
-}
-
-/**
- * How a Radix part is marked: whether it is a root, and whether its control shows and hides it,
- * everywhere or only inside a marked root, as an overlay's content is.
- */
-export interface PartMark {
-  isRoot: boolean
-  reveals: boolean | 'marked'
-}
+import type { MarkAttributes, PartMark } from '../parts'
 
 type Props = Record<string, unknown>
 type Namespace = Record<string, unknown>
