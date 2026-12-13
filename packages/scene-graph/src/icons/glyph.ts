@@ -4,7 +4,7 @@ import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { Fill, SceneNode, Stroke, VectorNetwork } from '../types'
 import { readIcon } from './model'
-import { iconTintAlpha, tintedPaints, type TintedPaint } from './tint'
+import { tintedPaints, type TintedPaint } from './tint'
 
 /** What reading an icon's paths needs of a graph. */
 interface IconGraph {
@@ -80,13 +80,24 @@ function canonical(value: unknown): unknown {
 
 /**
  * A paint as it looks, leaving out a stroke's weight, which resizing scales, and what the icon's
- * color sets when it takes it: its color, and the icon's `alpha` in its opacity, which leaves the
- * opacity it has of its own while every tinted paint still shares one alpha.
+ * color sets when it takes it: its color, and the alpha in its opacity, so it reads at the
+ * opacity it has of its own.
  */
-function paint(fill: Fill | Stroke, tinted: TintedPaint | undefined, alpha: number) {
+function paint(fill: Fill | Stroke, tinted: TintedPaint | undefined) {
   const { color, ...rest } = 'weight' in fill ? omit(fill, ['weight']) : fill
-  if (!tinted) return canonical({ ...rest, color })
-  return canonical({ ...rest, opacity: alpha > 0 ? fill.opacity / alpha : tinted.own })
+  return canonical(tinted ? { ...rest, opacity: tinted.own } : { ...rest, color })
+}
+
+/**
+ * Whether the tinted paints of an icon's paths draw at one share of their own opacity, as the
+ * icon's color gives them; a paint faded on its own draws at another.
+ */
+function sharesOneTint(paths: readonly SceneNode[]): boolean {
+  const shares = new Set<number>()
+  for (const path of paths)
+    for (const { paint: tinted, own } of tintedPaints(path))
+      if (own > 0) shares.add(round(Math.fround(tinted.opacity) / Math.fround(own)))
+  return shares.size <= 1
 }
 
 /** FNV-1a, enough to tell one glyph from another without keeping the whole description. */
@@ -102,13 +113,12 @@ function hash(text: string): string {
 /**
  * A fingerprint of what an icon frame draws: which paths it holds and their shapes, stroke ends,
  * and paints. Resizing the icon, however unevenly, or changing its color leaves it unchanged;
- * editing points, rotating or fading a path, adding or removing one, or changing a color of the
- * icon's own changes it. Moving a whole path or changing its stroke weight does not count, since
+ * editing points, rotating or fading a path or one of its tinted paints, adding or removing one,
+ * or changing a color of the icon's own changes it. Moving a whole path or changing its stroke weight does not count, since
  * resizing changes those by rounded amounts too.
  */
 export function iconGlyph(graph: IconGraph, frame: SceneNode): string {
   const paths = graph.getChildren(frame.id)
-  const alpha = iconTintAlpha(paths)
   const description = paths.map((path) => {
     const tinted = tintedPaints(path)
     const tint = (kind: TintedPaint['kind'], index: number) =>
@@ -116,8 +126,8 @@ export function iconGlyph(graph: IconGraph, frame: SceneNode): string {
     return {
       type: path.type,
       shape: shape(path.vectorNetwork),
-      fills: path.fills.map((fill, index) => paint(fill, tint('fill', index), alpha)),
-      strokes: path.strokes.map((stroke, index) => paint(stroke, tint('stroke', index), alpha)),
+      fills: path.fills.map((fill, index) => paint(fill, tint('fill', index))),
+      strokes: path.strokes.map((stroke, index) => paint(stroke, tint('stroke', index))),
       ends: [path.strokeCap, path.strokeJoin],
       // Resizing leaves these alone, so they count, unlike a path's place and stroke weight.
       rotation: round(path.rotation),
@@ -125,7 +135,7 @@ export function iconGlyph(graph: IconGraph, frame: SceneNode): string {
       visible: path.visible
     }
   })
-  return hash(JSON.stringify(description))
+  return hash(JSON.stringify(sharesOneTint(paths) ? description : [...description, 'faded']))
 }
 
 /**

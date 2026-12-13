@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
 import { iconTintColor, retintIconPath, withIconTint } from '@open-pencil/scene-graph/icons'
 import type { IconTintPaint } from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -11,12 +11,12 @@ function solid(color: Color, opacity: number): Fill {
   return { type: 'SOLID', color, opacity, visible: true }
 }
 
-function iconPath(fills: Fill[], tint: IconTintPaint[], strokes: Fill[] = []) {
+function iconPath(fills: Fill[], tint: IconTintPaint[], strokes: Stroke[] = []) {
   const graph = new SceneGraph()
   const path = graph.createNode('VECTOR', graph.getPages()[0].id, { fills, strokes })
   graph.updateNode(path.id, { pluginData: withIconTint(path, tint) })
   const retint = (color: Color) => graph.updateNode(path.id, retintIconPath(path, color))
-  return { path, retint }
+  return { graph, path, retint }
 }
 
 describe('icon tint', () => {
@@ -43,6 +43,17 @@ describe('icon tint', () => {
     expect(iconTintColor([path])?.a).toBeCloseTo(RED.a, 6)
   })
 
+  test("reads each paint's opacity as its own once its list no longer lines up with the record", () => {
+    const black = { r: 0, g: 0, b: 0, a: 1 }
+    const { graph, path, retint } = iconPath(
+      [solid(black, 0.5), solid(black, 0.75)],
+      [{ paint: 'fill', opacities: [0.5, 0.75] }]
+    )
+    graph.updateNode(path.id, { fills: [solid(black, 0.75)] })
+    retint({ ...RED, a: 1 })
+    expect(path.fills[0]?.opacity).toBe(0.75)
+  })
+
   test('reads the alpha from a paint with an opacity of its own, past one drawn at none', () => {
     const black = { r: 0, g: 0, b: 0, a: 1 }
     const { path, retint } = iconPath(
@@ -51,7 +62,7 @@ describe('icon tint', () => {
         { paint: 'fill', opacities: [0] },
         { paint: 'stroke', opacities: [1] }
       ],
-      [solid(black, 1)]
+      [{ ...solid(black, 1), weight: 2, align: 'CENTER' }]
     )
     retint({ ...RED, a: 0.25 })
     expect(iconTintColor([path])).toEqual({ ...RED, a: 0.25 })

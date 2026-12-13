@@ -18,19 +18,24 @@ export interface TintedPaint {
 
 /**
  * The paints of an icon path that its icon's color sets, fills first. A list tinted before its
- * opacities were recorded held the alpha in its color, so each paint's opacity is its own; a paint
- * added to a recorded list since has none of the icon's.
+ * opacities were recorded held the alpha in its color, so each paint's opacity is its own, as it
+ * is in a list whose paints were added or removed since, which no longer lines up with them.
  */
 export function tintedPaints(path: SceneNode): TintedPaint[] {
   const entries = readIconTintPaints(path)
   return ICON_PAINTS.flatMap((kind) => {
     const entry = entries.find((item) => tintedPaintKind(item) === kind)
     if (entry === undefined) return []
-    return path[PAINT_LISTS[kind]].map((paint, index) => ({
+    const paints = path[PAINT_LISTS[kind]]
+    const recorded =
+      typeof entry !== 'string' && entry.opacities.length === paints.length
+        ? entry.opacities
+        : undefined
+    return paints.map((paint, index) => ({
       kind,
       index,
       paint,
-      own: typeof entry === 'string' ? paint.opacity : (entry.opacities[index] ?? 1)
+      own: recorded?.[index] ?? paint.opacity
     }))
   })
 }

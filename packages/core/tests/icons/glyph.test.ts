@@ -211,8 +211,10 @@ describe('icon glyphs', () => {
     recolorIcon(graph, frame.id, parseColor('#4f46e580'))
     expect(modified()).toBe(false)
     const [first] = graph.getChildren(frame.id)
-    graph.updateNode(first.id, { fills: first.fills.map((fill) => ({ ...fill, opacity: 0.1 })) })
-    expect(modified()).toBe(true)
+    for (const opacity of [0.1, 0]) {
+      graph.updateNode(first.id, { fills: first.fills.map((fill) => ({ ...fill, opacity })) })
+      expect(modified()).toBe(true)
+    }
   })
 
   test('rotating or fading a path is an edit', () => {
