@@ -306,6 +306,76 @@ test.describe('a stored document in Recents', () => {
     await expect(home.getByRole('alert')).toHaveCount(0)
     await expect(entry).toHaveCount(1)
   })
+
+  test('can retry a recent document after a temporary storage failure', async ({ page }) => {
+    const held = await heldStoredDocument(page)
+    let available = false
+    await page.route(
+      (url) => url.host === 's3.example.com' && url.pathname.endsWith(`/${CANCELLED_ID}.fig`),
+      async (route) => {
+        if (available || route.request().method() !== 'GET' || route.request().headers().range) {
+          await route.fallback()
+          return
+        }
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/xml',
+          body: '<Error><Code>ServiceUnavailable</Code><Message>Temporary storage interruption</Message></Error>'
+        })
+      }
+    )
+    await connectBucket(page)
+    const home = page.getByTestId('recent-files-home')
+    await home.getByRole('navigation').getByRole('button', { name: 'Recent', exact: true }).click()
+    const entry = home.getByRole('button', { name: /^Design, Cancelled design/ })
+
+    await entry.click()
+    await expect(home.getByRole('alert')).toHaveText('Temporary storage interruption')
+    await expect(entry).toBeVisible()
+
+    available = true
+    held.release()
+    await entry.click()
+    await held.settled
+    await new CanvasHelper(page).waitForInit()
+    await expect(page.getByTestId('canvas-loading')).toBeHidden()
+    await expect(page.getByRole('tab', { name: 'Cancelled design', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+  })
+
+  test('stays in Recents when the network drops while it opens', async ({ page }) => {
+    const objects = await memoryBucket(page)
+    objects.set(
+      `open_pencil_storage/canvases/${CANCELLED_ID}.fig`,
+      readFileSync(repoPath('tests/fixtures/gold-preview.fig'))
+    )
+    await page.route(
+      (url) => url.host === 's3.example.com' && url.pathname.endsWith(`/${CANCELLED_ID}.fig`),
+      (route) => route.abort('internetdisconnected')
+    )
+    await connectBucket(page)
+    const home = page.getByTestId('recent-files-home')
+    await home.getByRole('navigation').getByRole('button', { name: 'Recent', exact: true }).click()
+    const entry = home.getByRole('button', { name: /^Design, Cancelled design/ })
+
+    await entry.click()
+    await expect(home.getByRole('alert')).toBeVisible()
+    await expect(entry).toHaveCount(1)
+  })
+
+  test('removes a recent entry when storage says its document is missing', async ({ page }) => {
+    await memoryBucket(page)
+    await connectBucket(page)
+    const home = page.getByTestId('recent-files-home')
+    await home.getByRole('navigation').getByRole('button', { name: 'Recent', exact: true }).click()
+    const entry = home.getByRole('button', { name: /^Design, Cancelled design/ })
+
+    await entry.click()
+    await expect(home.getByRole('alert')).toContainText('Document not found')
+    await expect(entry).toHaveCount(0)
+  })
 })
 
 test('storage workspace directs unconfigured users to Settings', async ({ page }) => {

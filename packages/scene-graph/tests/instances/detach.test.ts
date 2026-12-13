@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
+import { observeWrites } from '../helpers/observe'
+
 /** A card whose tag's label the card's component overrides, and an instance of the card. */
 function cardInstance() {
   const graph = new SceneGraph()
@@ -56,5 +58,18 @@ describe('detaching an instance', () => {
     expect(graph.getNode(tagCopy.id)?.componentId).toBe(badge.id)
     expect(tagCopy.instanceOverrides.self.has('componentId')).toBe(false)
     expect(tagCopy.instanceOverrides.self.has('sourceComponentId')).toBe(false)
+  })
+
+  test('reports the instance before rewriting it, and putting it back indexes it again', () => {
+    const { graph, instance } = cardInstance()
+    const componentId = instance.componentId
+    const seen = observeWrites(graph)
+
+    graph.detachInstance(instance.id)
+    seen.stop()
+    graph.restoreNodeProperties(instance.id, { type: 'INSTANCE', componentId }, [])
+
+    expect(seen.before.has(instance.id)).toBe(true)
+    expect(graph.getInstances(componentId ?? '').map((node) => node.id)).toEqual([instance.id])
   })
 })

@@ -13,6 +13,8 @@ const EDITED_GEOMETRY_FIELDS: ReadonlySet<keyof SceneNode> = new Set([
   'strokeGeometry'
 ])
 
+const PLACE_FIELDS: ReadonlySet<keyof SceneNode> = new Set(['x', 'y'])
+
 interface LayerWrites {
   before: Partial<SceneNode>
   changed: Set<keyof SceneNode>
@@ -27,6 +29,11 @@ interface LayerWrites {
  */
 export class LayoutWrites {
   private readonly layers = new Map<string, LayerWrites>()
+  private changedInputs = 0
+
+  get changedInputCount(): number {
+    return this.changedInputs
+  }
 
   /** Call before `changes` are applied to `node`; `edit` when an edit's layout writes them. */
   record(node: SceneNode, changes: Partial<SceneNode>, edit: boolean): void {
@@ -39,6 +46,15 @@ export class LayoutWrites {
       if (!Object.hasOwn(layer.before, key)) Object.assign(layer.before, { [key]: node[key] })
       if (!Object.is(node[key], changes[key])) layer.changed.add(key)
       if (edit && EDITED_GEOMETRY_FIELDS.has(key)) layer.edited.add(key)
+    }
+    this.countChangedInputs(node, changes)
+  }
+
+  countChangedInputs(node: SceneNode, changes: Partial<SceneNode>): void {
+    for (const key of Object.keys(changes) as (keyof SceneNode)[]) {
+      if (!PLACE_FIELDS.has(key) && !Object.is(node[key], changes[key])) {
+        this.changedInputs++
+      }
     }
   }
 

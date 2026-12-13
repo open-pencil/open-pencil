@@ -1,0 +1,2 @@
+- Image and vector generation from coding agents over MCP or the CLI no longer fail after 20 seconds; they and web page imports get 5 minutes (#2837).
+- An agent tool call that finishes after the document was replaced, such as by the Code panel's preview, now fails instead of reporting layers that are not there (#2837).

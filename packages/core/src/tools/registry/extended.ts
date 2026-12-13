@@ -30,6 +30,7 @@ import {
   getBehaviour,
   importMermaid,
   importSVG,
+  importWebPage,
   insertIcon,
   searchIconsTool,
   setBehaviour,
@@ -155,6 +156,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   createConnectorTool,
   importSVG,
   importMermaid,
+  importWebPage,
   // Modify (advanced)
   setEffects,
   setFont,

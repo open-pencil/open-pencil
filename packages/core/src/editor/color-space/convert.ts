@@ -32,7 +32,13 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 /** The node fields that hold colors, which {@link mapNodeColors} rewrites. */
 type NodeColorFields = Pick<
   SceneNode,
-  'fills' | 'strokes' | 'effects' | 'styleRuns' | 'textDecorationFills' | 'layoutGrids'
+  | 'fills'
+  | 'strokes'
+  | 'effects'
+  | 'styleRuns'
+  | 'textDecorationFills'
+  | 'layoutGrids'
+  | 'keyframeTracks'
 > &
   Partial<Pick<SceneNode, 'vectorNetwork'>>
 
@@ -56,10 +62,42 @@ function mapFills(fills: readonly Fill[], map: MapColor, slot: string): Fill[] {
   return fills.map((fill, index) => mapPaintColors(fill, map, `${slot}.${index}`))
 }
 
+/** A layer's keyframe tracks with the colors their keyframes reach passed through `map`. */
+function mapTrackColors(
+  tracks: SceneNode['keyframeTracks'],
+  map: MapColor
+): SceneNode['keyframeTracks'] {
+  return Object.fromEntries(
+    Object.entries(tracks).map(([address, track]) => [
+      address,
+      {
+        ...track,
+        keyframes: track.keyframes.map((keyframe, index) =>
+          keyframe.value.type === 'COLOR'
+            ? {
+                ...keyframe,
+                value: {
+                  type: 'COLOR',
+                  value: map(keyframe.value.value, `tracks.${address}.${index}`)
+                }
+              }
+            : keyframe
+        )
+      }
+    ])
+  )
+}
+
+const animatesColors = (tracks: SceneNode['keyframeTracks']) =>
+  Object.values(tracks).some((track) =>
+    track.keyframes.some((keyframe) => keyframe.value.type === 'COLOR')
+  )
+
 /**
  * Copies of every field of `node` that stores a color, each color passed through `map`: fills,
  * strokes, and their gradient stops, effects and a duotone noise's second color, text runs and
- * decoration paints, layout grids, and vector regions' own fills. `null` when it stores no color.
+ * decoration paints, layout grids, vector regions' own fills, and the colors keyframes reach.
+ * `null` when it stores no color.
  * Everything else in those fields, such as a vector's vertices, is copied as it is.
  */
 function mapNodeColors(node: NodeColorFields, map: MapColor): NodeColorFields | null {
@@ -73,7 +111,8 @@ function mapNodeColors(node: NodeColorFields, map: MapColor): NodeColorFields | 
       node.styleRuns,
       node.textDecorationFills,
       node.layoutGrids
-    ].some((list) => list.length > 0)
+    ].some((list) => list.length > 0) ||
+    animatesColors(node.keyframeTracks)
   if (!holdsColors) return null
   const fields: NodeColorFields = {
     fills: mapFills(node.fills, map, 'fills'),
@@ -92,7 +131,8 @@ function mapNodeColors(node: NodeColorFields, map: MapColor): NodeColorFields | 
     textDecorationFills: mapFills(node.textDecorationFills, map, 'decoration'),
     layoutGrids: copyLayoutGrids(node.layoutGrids).map((grid, index) =>
       grid.color ? { ...grid, color: map(grid.color, `grids.${index}`) } : grid
-    )
+    ),
+    keyframeTracks: mapTrackColors(node.keyframeTracks, map)
   }
   if (node.vectorNetwork && regions) {
     const network = cloneVectorNetwork(node.vectorNetwork)
@@ -187,7 +227,8 @@ const SLOT_FIELDS = {
   runs: 'styleRuns',
   decoration: 'textDecorationFills',
   grids: 'layoutGrids',
-  regions: 'vectorNetwork'
+  regions: 'vectorNetwork',
+  tracks: 'keyframeTracks'
 } as const satisfies Record<string, keyof NodeColorFields>
 
 /** Writes the fields of `fields` that `slots` changed onto layer `id`. */

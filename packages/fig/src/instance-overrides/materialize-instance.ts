@@ -209,7 +209,21 @@ export function materializeInstance(
       }
     }
   }
-  /** A record of its own takes its saved GUID, and a copy inside an instance a fresh id. */
+  /**
+   * A copy inside an instance takes the ID its place spells, as Figma names it: the instance it
+   * sits in and its own GUID, `I<instance>;<GUID>`, a copy in a nested instance adding its GUID
+   * to that instance's ID. A component's layers have GUIDs of their own, so no two copies in one
+   * instance spell the same ID. Every reading of the file names the copy alike, whatever order
+   * its pages load in, so the copy another reading sent to a room is the same layer as this one.
+   * A place another layer took already gets a fresh ID.
+   */
+  const copyId = (current: InstanceOccurrence, parent: string): string | undefined => {
+    const instance = graph.closest(parent, (node) => node.type === 'INSTANCE')?.id
+    if (instance === undefined) return undefined
+    const id = `${instance.startsWith('I') ? instance : `I${instance}`};${current.sourceId}`
+    return graph.isEntityIdTaken(id) ? undefined : id
+  }
+  /** A record of its own takes its saved GUID, and a copy inside an instance its place's ID. */
   const createLayer = (
     current: InstanceOccurrence,
     nodeType: SceneNode['type'],
@@ -217,7 +231,7 @@ export function materializeInstance(
     props: Partial<SceneNode>,
     owner: SceneNode | undefined
   ): SceneNode => {
-    const id = owner ? undefined : recordId?.(current)
+    const id = owner ? copyId(current, parent) : recordId?.(current)
     return id
       ? graph.createNodeWithId(id, nodeType, parent, props)
       : graph.createNode(nodeType, parent, props)

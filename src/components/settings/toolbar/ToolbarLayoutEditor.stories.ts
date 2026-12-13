@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
@@ -8,11 +7,13 @@ import {
   type ToolbarLayout
 } from '@/app/editor/toolbar/layout'
 
+import preview from '#storybook/preview'
+
 import ToolbarLayoutEditor from './ToolbarLayoutEditor.vue'
 
 type Args = { layout: ToolbarLayout }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/Toolbar Layout',
   args: { layout: structuredClone(DEFAULT_TOOLBAR_LAYOUT) },
   render: (args) => ({
@@ -21,22 +22,20 @@ const meta = {
     setup: () => ({ layout: ref(normalizeToolbarLayout(args.layout.groups, args.layout.hidden)) }),
     template: '<div class="max-w-xl bg-panel p-4"><ToolbarLayoutEditor v-model="layout" /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
-export const Default: Story = {}
+export const Default = meta.story()
 
-export const Customized: Story = {
+export const Customized = meta.story({
   args: {
     layout: normalizeToolbarLayout(
       [['SELECT', 'HAND'], ['FRAME'], ['SECTION'], ['TEXT', 'COMMENT'], ['insert-icon']],
       ['PEN', 'STAR']
     )
   }
-}
+})
 
-export const Regrouping: Story = {
+export const Regrouping = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('switch', { name: 'Show Pen' }))
@@ -58,4 +57,4 @@ export const Regrouping: Story = {
     await expect(grip()).toHaveFocus()
     await expect(canvas.getByRole('switch', { name: 'Show Move' })).toBeDisabled()
   }
-}
+})

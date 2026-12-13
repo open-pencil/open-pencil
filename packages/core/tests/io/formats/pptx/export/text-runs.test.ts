@@ -29,3 +29,46 @@ test.each([
   expect(run).toContain('<a:alpha val="0"/>')
   expect(run).not.toContain('FF0000')
 })
+
+test('runs carry the text as it is shown, cased in its language', async () => {
+  const graph = makeGraph()
+  const frame = makeSlideFrame(graph, 'Slide')
+  graph.createNode('TEXT', frame.id, {
+    text: 'Gruß istanbul',
+    width: 400,
+    height: 60,
+    x: 100,
+    y: 100,
+    fontSize: 32,
+    textCase: 'UPPER',
+    textLanguage: 'tr',
+    styleRuns: [{ start: 5, length: 8, style: { fontSize: 40 } }]
+  })
+  const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    rasterize: stubRasterize
+  })
+  const xml = slideXML(unzipPPTX(expectDefined(data, 'PPTX data')), 1)
+  const runs = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1])
+  expect(runs).toEqual(['GRUSS ', 'İSTANBUL'])
+})
+
+test('a run that ends beside a letter cased by its neighbors carries that letter', async () => {
+  const graph = makeGraph()
+  const frame = makeSlideFrame(graph, 'Slide')
+  graph.createNode('TEXT', frame.id, {
+    text: 'ΟΔΟΣ',
+    width: 400,
+    height: 60,
+    x: 100,
+    y: 100,
+    fontSize: 32,
+    textCase: 'LOWER',
+    styleRuns: [{ start: 3, length: 1, style: { fontSize: 40 } }]
+  })
+  const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    rasterize: stubRasterize
+  })
+  const xml = slideXML(unzipPPTX(expectDefined(data, 'PPTX data')), 1)
+  const runs = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1])
+  expect(runs).toEqual(['οδο', 'ς'])
+})

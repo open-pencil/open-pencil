@@ -67,7 +67,7 @@ import FileApiBanner from '@/components/FileApiBanner.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
 import LoadingScreen from '@/components/shell/LoadingScreen.vue'
-import TabBar from '@/components/TabBar.vue'
+import TabBar from '@/components/tabs/TabBar.vue'
 import { IS_BROWSER } from '@/constants'
 
 const route = useRoute()

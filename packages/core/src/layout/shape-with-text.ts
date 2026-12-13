@@ -9,7 +9,7 @@ import {
   shapeWithTextLabelBox
 } from '@open-pencil/scene-graph/shape-with-text'
 
-import { measureTextForLayout } from './text-measurement'
+import { measureTextForLayout, measuringTextOf } from './text/measurement'
 
 /** The height a shape with text was given: what a user or script last set, else its own. */
 function givenHeight(shape: SceneNode): number {
@@ -25,7 +25,7 @@ export function shapeWithTextFit(graph: SceneGraph, shape: SceneNode): Partial<S
   let height = shape.shapeTruncates ? shape.height : givenHeight(shape)
   if (label?.text && !shape.shapeTruncates) {
     height = fitShapeWithTextHeight(shape.shapeWithTextType, shape.width, height, (maxWidth) =>
-      measureTextForLayout(wholeText(label, maxWidth), maxWidth)
+      measureLabel(graph, label, maxWidth)
     )
   }
   return { height, ...shapeWithTextFrameFields(shape.shapeWithTextType, shape.width, height) }
@@ -47,7 +47,7 @@ export function shapeWithTextWidthFor(
 ): number {
   const label = shapeWithTextLabel(graph, shape)
   if (!label?.text) return min
-  const natural = measureTextForLayout(wholeText(label, UNWRAPPED), UNWRAPPED).width
+  const natural = measureLabel(graph, label, UNWRAPPED).width
   const needed = Math.min(Math.ceil(natural), lineWidth)
   const holds = (width: number) =>
     shapeWithTextLabelBox(shape.shapeWithTextType, width, heightFor(width)).width >= needed
@@ -63,27 +63,27 @@ export function shapeWithTextWidthFor(
   return high
 }
 
-/** A label's whole text wrapped at `width`, not cut short by a truncation it already has. */
-function wholeText(label: SceneNode, width: number): SceneNode {
-  return {
+/** The size of `graph`'s label with its whole text wrapped at `width`, not cut short by a truncation. */
+function measureLabel(graph: SceneGraph, label: SceneNode, width: number) {
+  const whole: SceneNode = {
     ...label,
     ...SHAPE_WITH_TEXT_LABEL_LAYOUT,
     textTruncation: 'DISABLED',
     maxLines: null,
     width
   }
+  return measuringTextOf(graph, () => measureTextForLayout(whole, width))
 }
 
 /**
  * How a shape's label sits in its label box: as tall as its text, or, in a shape that keeps its
  * height, cut to the box with "…" when the text runs past it, as FigJam truncates it.
  */
-function labelFit(shape: SceneNode, label: SceneNode): Partial<SceneNode> {
+function labelFit(graph: SceneGraph, shape: SceneNode, label: SceneNode): Partial<SceneNode> {
   const whole = { ...SHAPE_WITH_TEXT_LABEL_LAYOUT, textTruncation: 'DISABLED' } as const
   if (!shape.shapeTruncates || !label.text) return whole
   const box = shapeWithTextLabelBox(shape.shapeWithTextType, shape.width, shape.height)
-  if (measureTextForLayout(wholeText(label, box.width), box.width).height <= box.height)
-    return whole
+  if (measureLabel(graph, label, box.width).height <= box.height) return whole
   return { textAutoResize: 'NONE', height: box.height, textTruncation: 'ENDING' }
 }
 
@@ -93,7 +93,7 @@ export function fitShapeWithTextFrame(graph: SceneGraph, shape: SceneNode): void
   updateChanged(graph, shape, shapeWithTextFit(graph, shape))
   const fitted = graph.getNode(shape.id)
   const label = fitted && shapeWithTextLabel(graph, fitted)
-  if (fitted && label) updateChanged(graph, label, labelFit(fitted, label))
+  if (fitted && label) updateChanged(graph, label, labelFit(graph, fitted, label))
 }
 
 /** Writes only the fields that differ, so a shape that already fits records no change. */

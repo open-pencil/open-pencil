@@ -174,6 +174,43 @@ function ownTexts(capture: HTMLEngineCapture): Map<number, string> {
   return texts
 }
 
+/** The text nodes of each captured element, in order, by the element's index. */
+function textChildren(capture: HTMLEngineCapture): Map<number, HTMLEngineNode[]> {
+  const texts = new Map<number, HTMLEngineNode[]>()
+  for (const node of capture.nodes) {
+    if (node.text === undefined || node.parent === undefined) continue
+    texts.set(node.parent, [...(texts.get(node.parent) ?? []), node])
+  }
+  return texts
+}
+
+/**
+ * Gives each run of text an element holds the boxes its words were laid out in, pairing the
+ * element's text with the captured text nodes in order and by their text, which the parser
+ * keeps as written.
+ */
+function placeTexts(
+  capture: HTMLEngineCapture,
+  pairs: readonly [DesignElement, HTMLEngineNode][]
+): void {
+  const indexes = new Map(capture.nodes.map((node, index) => [node, index]))
+  const texts = textChildren(capture)
+  for (const [element, node] of pairs) {
+    const index = indexes.get(node)
+    const queue = [...((index === undefined ? undefined : texts.get(index)) ?? [])]
+    for (const child of element.children) {
+      if (child.type !== 'text') continue
+      const captured = queue.find((each) => each.text === child.text)
+      if (!captured) continue
+      queue.splice(0, queue.indexOf(captured) + 1)
+      const lines = captured.rects?.filter(([, , width, height]) => width > 0 && height > 0)
+      if (!lines || lines.length === 0) continue
+      child.lines = lines.map(([x, y, width, height]) => ({ x, y, width, height }))
+      child.lineStarts = lines.map(([, , , , start]) => start)
+    }
+  }
+}
+
 /** A captured node's computed styles, every property's value filled in. */
 function capturedStyle(capture: HTMLEngineCapture, node: HTMLEngineNode): DesignStyleDeclaration {
   return withShorthands({ ...capture.initial, ...node.style, ...node.computed })
@@ -315,6 +352,7 @@ export function styledDocument(
     element.references = node.references
     modes.apply(element, node)
   }
+  if (compute.layout) placeTexts(capture, pairs)
   const generated = showGeneratedContent(capture, pairs, compute.layout === true, modes)
   styled.background = canvasBackground(capture)
   styled.canvas = canvasElement(capture)

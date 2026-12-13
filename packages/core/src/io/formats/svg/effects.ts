@@ -5,7 +5,7 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import { subtreeRenderBounds } from '#core/geometry/render-bounds'
-import { shadowSpread } from '#core/geometry/shadows'
+import { shadowSpread, showsBackgroundBlur } from '#core/geometry/shadows'
 
 import { booleanOutlines } from './boolean/outline'
 import { defRegion, nextDefId, type SVGExportContext } from './defs'
@@ -103,14 +103,15 @@ export function withLayerEffects(
 
 /**
  * A background blur as Figma's SVG export writes it: an HTML box under the layer with a CSS
- * `backdrop-filter`, clipped to what the layer fills. SVG filters cannot read what lies behind an
+ * `backdrop-filter`, clipped to what the layer fills, or to the outline of an unfilled frame or
+ * group whose children fill something. SVG filters cannot read what lies behind an
  * element, so only renderers that draw HTML in SVG, such as browsers, show it. A progressive blur
  * blurs by its end radius, and the box holds its widest. The box takes the layer's opacity, which
  * Figma draws the blur with.
  */
 function backdropBlur(node: SceneNode, effects: Effect[], ctx: SVGExportContext): SVGNode | null {
   const blurs = effects.filter((e) => e.type === 'BACKGROUND_BLUR')
-  if (blurs.length === 0) return null
+  if (blurs.length === 0 || !showsBackgroundBlur(ctx.graph, node)) return null
   const blur = maxOf(blurs.map((e) => e.radius))
   if (!(blur > 0)) return null
   const clip = fillClip(node, ctx)

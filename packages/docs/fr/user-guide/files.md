@@ -37,6 +37,8 @@ La page devient des calques que vous pouvez modifier. Une adresse peut aussi men
 
 L’application de bureau ouvre n’importe quelle adresse et exécute d’abord les scripts de la page. Si cela bloque sur une bannière de cookies ou une page de connexion, désactivez **Exécuter les scripts de la page**. Dans le navigateur, seuls les sites qui l’autorisent peuvent être ouverts, et leurs scripts ne sont pas exécutés.
 
+Dans l’application de bureau, le texte dans les polices du système les garde, comme la page l’affichait : SF Pro, Helvetica et Times sur Mac, Segoe UI et Arial sous Windows, et les polices que choisit votre système Linux.
+
 Pour arrêter, fermez l’onglet.
 
 ## Ajouter un fichier à votre design

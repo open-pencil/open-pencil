@@ -28,7 +28,8 @@ export const STYLE_GOVERNED_FIELDS = {
     'toggledOffOTFeatures',
     'paragraphSpacing',
     'paragraphIndent',
-    'listSpacing'
+    'listSpacing',
+    'leadingTrim'
   ],
   styleIdForEffect: ['effects'],
   styleIdForGrid: ['layoutGrids']

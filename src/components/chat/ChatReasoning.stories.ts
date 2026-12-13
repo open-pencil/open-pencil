@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
+
+import preview from '#storybook/preview'
 
 import ChatReasoning from './ChatReasoning.vue'
 
@@ -12,7 +12,7 @@ interface Args {
   display: ReasoningDisplay
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Reasoning',
   component: ChatReasoning,
   args: {
@@ -27,9 +27,7 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-80"><ChatReasoning v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<Omit<typeof meta, 'component'>>
-export const Collapsed: Story = {}
-export const Expanded: Story = { args: { display: 'expanded' } }
-export const WhileThinking: Story = { args: { display: 'while-thinking', streaming: true } }
+})
+export const Collapsed = meta.story()
+export const Expanded = meta.story({ args: { display: 'expanded' } })
+export const WhileThinking = meta.story({ args: { display: 'while-thinking', streaming: true } })

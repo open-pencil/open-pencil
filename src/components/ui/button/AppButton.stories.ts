@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import AppButton from './AppButton.vue'
 
@@ -11,9 +11,7 @@ type AppButtonStoryArgs = {
   loading: boolean
 }
 
-type Story = StoryObj<AppButtonStoryArgs>
-
-const meta = {
+const meta = preview.type<{ args: AppButtonStoryArgs }>().meta({
   title: 'Design System/Actions/Button',
   component: AppButton,
   args: {
@@ -41,18 +39,16 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<AppButtonStoryArgs>
+})
 
-export default meta
-
-export const Default: Story = {}
-export const Solid: Story = { args: { color: 'primary', variant: 'solid' } }
-export const Outline: Story = { args: { color: 'neutral', variant: 'outline' } }
-export const Error: Story = { args: { color: 'error', variant: 'ghost' } }
-export const Link: Story = { args: { color: 'primary', variant: 'link' } }
-export const Disabled: Story = { args: { disabled: true } }
-export const Loading: Story = { args: { loading: true } }
-export const ColorMatrix: Story = {
+export const Default = meta.story()
+export const Solid = meta.story({ args: { color: 'primary', variant: 'solid' } })
+export const Outline = meta.story({ args: { color: 'neutral', variant: 'outline' } })
+export const Error = meta.story({ args: { color: 'error', variant: 'ghost' } })
+export const Link = meta.story({ args: { color: 'primary', variant: 'link' } })
+export const Disabled = meta.story({ args: { disabled: true } })
+export const Loading = meta.story({ args: { loading: true } })
+export const ColorMatrix = meta.story({
   render: () => ({
     components: { AppButton },
     setup: () => ({
@@ -68,9 +64,9 @@ export const ColorMatrix: Story = {
       </div>
     `
   })
-}
+})
 
-export const ConstrainedLabels: Story = {
+export const ConstrainedLabels = meta.story({
   render: () => ({
     components: { AppButton },
     template: `
@@ -80,9 +76,9 @@ export const ConstrainedLabels: Story = {
       </div>
     `
   })
-}
+})
 
-export const Sizes: Story = {
+export const Sizes = meta.story({
   render: () => ({
     components: { AppButton },
     template: `
@@ -94,4 +90,4 @@ export const Sizes: Story = {
       </div>
     `
   })
-}
+})

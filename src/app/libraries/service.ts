@@ -1,11 +1,9 @@
 import { markRaw, shallowRef } from 'vue'
 
-import { fittedLayerRenderer, renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import {
   materializeLibraryAsset,
   ensureLibraryAssetKeys,
   isLibraryComponentAsset,
-  LIBRARY_THUMBNAIL_SIZE,
   libraryUpdateImpact,
   publishableLibraryAssets,
   libraryIdentityForComponent,
@@ -22,8 +20,7 @@ import {
   type LibraryUpdateImpact,
   type LibraryUpdateSummary,
   type PublishLibraryInput,
-  type LibraryAssetChange,
-  type LibraryThumbnailRenderer
+  type LibraryAssetChange
 } from '@open-pencil/core/library'
 import type {
   ComponentCatalog,
@@ -50,6 +47,11 @@ import {
   writeLibraryPriority
 } from '@/app/libraries/preferences'
 import {
+  libraryThumbnailRenderer,
+  unpublishedLibraryChanges,
+  type LibraryPublication
+} from '@/app/libraries/publish/document'
+import {
   applyLibraryInstancePlans,
   updateLibraryDefinitionsInPlace
 } from '@/app/libraries/updates/apply'
@@ -60,17 +62,6 @@ import {
 } from '@/app/libraries/updates/groups'
 
 export type EnabledLibraryAsset = ComponentCatalogLibraryAsset
-
-/** Draws published components with the editor's canvas renderer, once it has one. */
-function libraryThumbnailRenderer(editor: EditorStore): LibraryThumbnailRenderer | undefined {
-  const { renderer } = editor
-  if (!renderer) return undefined
-  return fittedLayerRenderer(
-    (graph, pageId, nodeIds, { scale }) =>
-      renderNodesToImage(renderer.ck, renderer, graph, pageId, nodeIds, { scale, format: 'PNG' }),
-    LIBRARY_THUMBNAIL_SIZE
-  )
-}
 
 export class LibraryService implements ComponentCatalog {
   readonly #catalog: LibraryCatalog
@@ -447,21 +438,30 @@ export class LibraryService implements ComponentCatalog {
   }
 
   /**
-   * The library the document is published as, brought up to date with a catalog that keeps one
-   * library per document, as a Cloud workspace does: a newer revision there is the document's own,
-   * from a publish whose answer was lost, so it becomes the one the next publish follows. Null when
-   * the library's ID belongs to another document, as it does for a copy of the library's file,
-   * which then publishes as a library of its own.
+   * The library the document publishes as, in the catalog chosen now. A newer revision in a Cloud
+   * workspace is the document's own, from a publish whose answer was lost; published to another
+   * source, it follows the newest revision here, or none yet. Null when the ID belongs to another
+   * document, as a copy of the library's file does, which then publishes as a library of its own.
    */
-  async reconcilePublication(
-    editor: EditorStore
-  ): Promise<ReturnType<typeof readSourceLibraryPublication>> {
+  async reconcilePublication(editor: EditorStore): Promise<LibraryPublication | null> {
     const publication = readSourceLibraryPublication(editor.graph)
     if (!publication) return null
     const state = await this.#routedCatalog?.publicationState(publication.libraryId)
-    if (!state) return publication
-    if (state.owner === 'other') return null
-    if (state.owner === 'none' || !state.revisionId || state.revisionId === publication.revisionId)
+    if (state?.owner === 'other') return null
+    // A record without a source predates the field and is taken to be the chosen source's.
+    const source = this.catalogSource
+    if (publication.catalogSource !== undefined && publication.catalogSource !== source) {
+      const revisionId = state
+        ? state.revisionId
+        : ((await this.#routedCatalog?.latestRevisionId(publication.libraryId)) ?? null)
+      return { ...publication, revisionId, catalogSource: source }
+    }
+    if (
+      !state ||
+      state.owner === 'none' ||
+      !state.revisionId ||
+      state.revisionId === publication.revisionId
+    )
       return publication
     const current = { ...publication, revisionId: state.revisionId }
     writeSourceLibraryPublication(editor.graph, current)
@@ -469,11 +469,12 @@ export class LibraryService implements ComponentCatalog {
   }
 
   async discoverPublicationChanges(editor: EditorStore): Promise<{
-    publication: ReturnType<typeof readSourceLibraryPublication>
+    publication: LibraryPublication | null
     changes: LibraryAssetChange[]
   }> {
     const publication = await this.reconcilePublication(editor)
     if (!publication) return { publication: null, changes: [] }
+    if (!publication.revisionId) return { publication, changes: unpublishedLibraryChanges(editor) }
     const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
     const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
     return { publication, changes }
@@ -492,7 +493,7 @@ export class LibraryService implements ComponentCatalog {
     // Published under another ID, as a copy of a library's file is, the document starts a library.
     const publication = reconciled?.libraryId === input.libraryId ? reconciled : null
     let revision: ComponentLibraryRevision
-    if (publication) {
+    if (publication?.revisionId) {
       const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
       revision = await createSelectiveLibraryRevision({
         previous,
