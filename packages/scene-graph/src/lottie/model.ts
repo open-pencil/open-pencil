@@ -54,6 +54,8 @@ function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
     dashPattern: node.dashPattern,
     effects: node.effects,
     blendMode: node.blendMode,
+    isMask: node.isMask,
+    maskType: node.maskType,
     cornerRadius: node.cornerRadius,
     vectorNetwork: node.vectorNetwork && {
       // Where each point is, leaving out how its handles were last edited.
