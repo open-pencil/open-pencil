@@ -1,0 +1,2 @@
+- Imported web pages keep text beside inline boxes and after line breaks on the lines the page set it on, show SVG background pictures and masks loaded from the page, mask with PNG and other raster images, keep transparent text unpainted, scaled boxes at their scaled size, and headings at their font width, paint positioned boxes in the page's order, and no longer wrap balanced headings onto an extra line (#2891).
+- SVG pictures with a stylesheet, such as icon sprites, keep the colors of their gradients instead of turning black when imported (#2891).

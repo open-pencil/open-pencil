@@ -110,27 +110,7 @@ Les réglages du slot comprennent une description, les composants qu’il privil
 
 ## Faire fonctionner un composant comme une commande
 
-Un comportement transforme un composant en bouton, interrupteur, curseur, onglet ou champ de texte fonctionnel quand vous prévisualisez votre design. Les commandes proviennent de [Reka UI](https://reka-ui.com).
-
-1. Sélectionnez le composant ou le jeu de composants.
-2. Cliquez sur **+** à côté de **Comportement** et choisissez une commande.
-3. Remplissez les lignes qui s’affichent.
-
-<GuideLegend>
-
-<GuideImage name="components/behaviour" alt="La section Comportement d’un Switch, marquée Prêt, avec Coché, On, Off, Bouton, États et Transition" />
-
-- Les premières lignes indiquent quelle propriété contient la valeur, comme **Coché** pour un interrupteur, et quel slot dessine chaque partie, comme son **Bouton**.
-- **États** est la propriété de variante qui définit l’apparence de la commande au repos, sous le pointeur, enfoncée, avec le focus, désactivée et invalide. **Ajouter des variantes d’état** les crée pour vous.
-- **Transition** adoucit le passage de la commande d’un état à l’autre. Sa durée et son accélération peuvent suivre des [variables de durée et d’accélération](./variables#variables-d-acceleration-et-de-duree).
-
-</GuideLegend>
-
-**Prêt** s’affiche une fois la commande fonctionnelle. D’ici là, une ligne sous son nom indique ce qui manque : cliquez dessus pour y aller.
-
-Pour essayer vos commandes, appuyez sur <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> ou cliquez sur ▶ à côté de **Partager**. Les interrupteurs basculent, les curseurs se déplacent, les onglets s’ouvrent et les champs de texte acceptent la saisie. L’aperçu ne modifie pas votre fichier. **Réinitialiser** remet toutes les commandes dans leur état initial, et <Keys mac="Esc" other="Esc" /> revient à l’édition.
-
-Les comportements sont enregistrés dans les fichiers `.fig`, et les composants Vue, React et Storybook exportés les conservent, chaque transition étant écrite en CSS.
+Un [comportement](./behaviours) fait d’un composant un bouton, interrupteur, curseur, champ de texte, menu, sélecteur, boîte de dialogue ou une autre commande qui fonctionne dans l’aperçu. Sélectionnez le composant ou l’ensemble de composants, cliquez sur **+** à côté de **Comportement** et choisissez une commande ; [Comportements](./behaviours) explique la suite.
 
 ## Partager des composants entre fichiers
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { measureTextNode } from '#core/canvas/text'
@@ -10,8 +11,8 @@ import type { TextRenderer } from '#core/canvas/text/renderer'
 import { getCanvasKit } from '#core/canvaskit'
 import { FigmaAPI } from '#core/figma-api'
 import { computeAllLayouts } from '#core/layout'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
-import { withTextMeasurer } from '#core/layout/text-measurement'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
+import { withTextMeasurer } from '#core/layout/text/measurement'
 import { fontManager } from '#core/text/font/manager'
 
 const MAX_WIDTH = 40
@@ -40,7 +41,7 @@ function autoWidthText(props: Partial<SceneNode>): SceneNode {
 function resized(node: SceneNode): SceneNode {
   const changes = withTextMeasurer(
     (text, maxWidth) => measureTextNode(renderer(), text, maxWidth),
-    () => textAutoResizeChanges(node, { text: node.text })
+    () => textAutoResizeChanges(new SceneGraph(), node, { text: node.text })
   )
   return { ...node, ...changes }
 }
@@ -48,7 +49,7 @@ function resized(node: SceneNode): SceneNode {
 function changed(node: SceneNode, changes: Partial<SceneNode>): SceneNode {
   const sized = withTextMeasurer(
     (text, maxWidth) => measureTextNode(renderer(), text, maxWidth),
-    () => textAutoResizeChanges(node, changes)
+    () => textAutoResizeChanges(new SceneGraph(), node, changes)
   )
   return { ...node, ...changes, ...sized }
 }
@@ -240,11 +241,39 @@ describe('text that sizes its own width', () => {
     expect(lines(narrow)).toBe(1)
   })
 
+  test('stays one line under ending truncation without a line cap, whatever height it stores', () => {
+    const stored = autoWidthText({
+      ...FIGMA_TEXT,
+      fontSize: 14,
+      lineHeight: pixelLength(18),
+      width: 100,
+      maxWidth: 100,
+      height: 80,
+      textTruncation: 'ENDING',
+      maxLines: null
+    })
+
+    expect(lines(stored)).toBe(1)
+  })
+
+  test('keeps spaced paragraphs to one line under ending truncation without a line cap', () => {
+    const spaced = autoWidthText({
+      text: 'A\nB',
+      paragraphSpacing: 10,
+      width: 20,
+      height: 18,
+      textTruncation: 'ENDING',
+      maxLines: null
+    })
+
+    expect(lines(spaced)).toBe(1)
+  })
+
   test('keeps the size it has while its fonts are not prepared', () => {
     const shown = resized(autoWidthText({ ...FIGMA_TEXT }))
     const pending = withTextMeasurer(
       () => null,
-      () => textAutoResizeChanges(shown, { maxWidth: 100 })
+      () => textAutoResizeChanges(new SceneGraph(), shown, { maxWidth: 100 })
     )
 
     expect(pending.width ?? shown.width).toBe(shown.width)

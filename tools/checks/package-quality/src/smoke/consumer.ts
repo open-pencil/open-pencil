@@ -35,7 +35,12 @@ export async function verifyArtifactConsumers(root: string, tarballs: string[]):
       verifyRuntimeScenarios(runtimeScenarios, consumer)
     )
     await measurePhase('consumer types', () => verifyTypeConsumer(root, consumer))
-    await measurePhase('package binaries', () => verifyPackageBinaries(consumer))
+    await measurePhase('package binaries', () =>
+      verifyPackageBinaries(
+        inspections.map(({ manifest }) => manifest),
+        consumer
+      )
+    )
   } finally {
     await rm(consumer, { recursive: true, force: true })
   }

@@ -1,0 +1,16 @@
+uniform shader noise;
+uniform float cellsPerUnit;
+uniform float noiseCells;
+
+const float STEP = 1.0 / 255.0;
+
+float triangularNoise(float2 p) {
+  float2 cell = mod(floor(p * cellsPerUnit), noiseCells);
+  return noise.eval(cell + 0.5).r * 2.0 - 1.0;
+}
+
+float3 dithered(float3 value, float2 p) {
+  float3 reach = min(float3(STEP), min(value, 1.0 - value));
+  float3 drawn = step(0.5 * STEP, value) * step(value, float3(1.0 - 0.5 * STEP));
+  return value + drawn * reach * triangularNoise(p);
+}

@@ -92,7 +92,8 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
       expect.objectContaining({ image: true }),
       // The SVG picture becomes the vector layers it draws, at the size the page shows it.
       { width: 40, image: false, artwork: true },
-      expect.objectContaining({ artwork: true })
+      // The paragraph, which holds only text, is a text layer of its own.
+      expect.objectContaining({ image: false, artwork: false })
     ])
   // The page behind the layers is the site's own background.
   expect(await getPageColor(page)).toMatchObject({ r: 0xf0 / 255, g: 0xf4 / 255, b: 0xf8 / 255 })

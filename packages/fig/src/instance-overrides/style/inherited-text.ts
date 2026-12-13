@@ -1,10 +1,14 @@
 import {
+  TEXT_STYLE_DEFAULTS,
   TEXT_STYLE_FIELDS,
   type StyleSource,
   type TextStyleField,
   type TextStyleLookup
 } from '#fig/node-change/style/lookup'
-import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
+import {
+  VARIABLE_CONSUMPTION_MAPS,
+  variableConsumptionEntries
+} from '#fig/node-change/variable/bindings'
 
 import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 
@@ -24,19 +28,7 @@ const BINDINGS_OF_FIELD: Record<TextStyleField, readonly string[]> = {
   leadingTrim: []
 }
 
-/** The values a text style record leaves out, as Figma omits a field at its default. */
-const STYLE_DEFAULTS: Partial<Pick<NodeChange, TextStyleField>> = {
-  textDecoration: 'NONE',
-  textCase: 'ORIGINAL',
-  paragraphSpacing: 0,
-  paragraphIndent: 0,
-  listSpacing: 0,
-  leadingTrim: 'NONE'
-}
-
-const CONSUMPTION_MAPS = ['variableConsumptionMap', 'parameterConsumptionMap'] as const
-
-type ConsumptionHolder = Pick<NodeChange, (typeof CONSUMPTION_MAPS)[number]>
+type ConsumptionHolder = Pick<NodeChange, (typeof VARIABLE_CONSUMPTION_MAPS)[number]>
 
 function boundVariableFields(holder: ConsumptionHolder): Set<string> {
   return new Set(
@@ -60,7 +52,7 @@ function withoutBindings(
 }
 
 function dropBindings(holder: ConsumptionHolder, variableFields: ReadonlySet<string>): void {
-  for (const map of CONSUMPTION_MAPS) {
+  for (const map of VARIABLE_CONSUMPTION_MAPS) {
     const current = holder[map]
     if (!current) {
       continue
@@ -117,7 +109,7 @@ export function yieldToInheritedTextStyle(
     return
   }
   const styleBound = boundVariableFields(style)
-  const styleValueOf = (field: TextStyleField) => style[field] ?? STYLE_DEFAULTS[field]
+  const styleValueOf = (field: TextStyleField) => style[field] ?? TEXT_STYLE_DEFAULTS[field]
   const yielded = touched.filter(
     (field) => styleValueOf(field) !== undefined || bindsField(styleBound, field)
   )

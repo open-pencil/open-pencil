@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import BindableValueStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Vue SDK/Primitives/BindableValue',
   component: BindableValueStates,
   tags: ['autodocs'],
@@ -15,12 +16,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof BindableValueStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const detach = canvas.getByLabelText('Detach bound value')
@@ -51,4 +49,4 @@ export const StateMatrix: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Choose binding' }))
     await expect(canvas.getByRole('button', { name: 'Space/md' })).toBeVisible()
   }
-}
+})

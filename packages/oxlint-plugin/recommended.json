@@ -65,6 +65,7 @@
     "@open-pencil/types/no-import-type-annotations": "error",
     "@open-pencil/runtime/no-inline-delay": "error",
     "@open-pencil/runtime/no-math-random": "error",
+    "@open-pencil/runtime/no-implicit-locale": "error",
     "@open-pencil/runtime/no-silent-catch": "error",
     "@open-pencil/imports/no-deep-parent-relative-imports": "error",
     "@open-pencil/imports/no-deep-parent-relative-paths": "error",

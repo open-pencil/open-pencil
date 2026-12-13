@@ -96,7 +96,7 @@ export function useEditorMenu() {
       if (store.state.selectedIds.size > 0) void store.exportSelection(1, 'fig')
     },
     autosave: () => {
-      store.state.autosaveEnabled = !store.state.autosaveEnabled
+      store.setAutosave(!store.state.autosaveEnabled)
     },
     ...createSelectionMenuActions(store),
     ...createSharedEditorMenuActions(setTheme, isMobile)

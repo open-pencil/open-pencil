@@ -40,4 +40,26 @@ describe('applying CSS transforms', () => {
 
     expect(turned.rotation).toBe(45)
   })
+
+  test("a layer narrower than its element moves and turns by the element's box", () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    // A balanced heading's 300px of lines, centered in its 400px element.
+    const centered = graph.createNode('TEXT', page, { x: 50, width: 300, height: 40 })
+    // The same lines at the element's left, which a half turn takes to its right.
+    const left = graph.createNode('TEXT', page, { x: 0, width: 300, height: 40 })
+    const element = { x: 0, y: 0, width: 400, height: 40 }
+    const lines = (x: number) => ({ box: { x, y: 0, width: 300, height: 40 }, lines: 2, element })
+
+    applyCSSTransforms(
+      graph,
+      new Map([
+        [centered.id, { translate: '-50% 0', captured: lines(50) }],
+        [left.id, { rotate: '180deg', captured: lines(0) }]
+      ])
+    )
+
+    expect(centered.x).toBe(-150)
+    expect(left.x).toBeCloseTo(100)
+  })
 })

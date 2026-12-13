@@ -1,0 +1,1 @@
+- Web pages opened in the desktop app keep the system fonts the page was drawn in, such as SF Pro, Helvetica, and Times on a Mac and Segoe UI and Arial on Windows, instead of switching to Inter, and on a Mac their text keeps the spacing it had on the page (#2862).

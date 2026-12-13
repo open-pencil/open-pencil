@@ -1,0 +1,2 @@
+- Stock photos the AI places are credited to their photographer and service in the chat, and photo credits link Unsplash as well as the photographer (#2784).
+- Unsplash photos placed larger than 1080 px download at their placed size instead of the full-resolution original (#2784).

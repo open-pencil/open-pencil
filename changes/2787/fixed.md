@@ -1,0 +1,1 @@
+- Truncated text in a fixed size box shows every line that fits its height, the last ending in an ellipsis, instead of only the first.

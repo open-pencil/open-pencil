@@ -13,6 +13,13 @@ export function blurEffectsDriver(page: () => Page) {
   }
 }
 
+/** Builds the background blur fills scene on the open page and leaves it unselected for a snapshot. */
+export function backgroundBlurFillsDriver(page: () => Page) {
+  return {
+    show: () => scenes(page).build('createBackgroundBlurFillsScene')
+  }
+}
+
 /** Builds the shadow silhouette scene on the open page and leaves it unselected for a snapshot. */
 export function shadowSilhouetteDriver(page: () => Page) {
   return {

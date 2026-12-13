@@ -1,0 +1,1 @@
+- A vector's drawn path now scales when its width or height follows a variable (#2776).

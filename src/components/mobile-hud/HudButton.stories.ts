@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconShare from '~icons/lucide/share-2'
 import IconUndo from '~icons/lucide/undo-2'
 
+import preview from '#storybook/preview'
+
 import HudButton from './HudButton.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Mobile HUD/Actions',
   render: () => ({
     components: { HudButton, IconUndo, IconShare },
@@ -14,6 +15,5 @@ const meta = {
       <HudButton icon-only label="Unavailable undo" disabled><IconUndo class="size-3.5" /></HudButton>
     </div>`
   })
-} satisfies Meta
-export default meta
-export const Default: StoryObj<typeof meta> = {}
+})
+export const Default = meta.story()

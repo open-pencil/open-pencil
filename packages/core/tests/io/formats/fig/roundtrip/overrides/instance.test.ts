@@ -178,3 +178,27 @@ test('an instance that clears its component’s fill style keeps it cleared afte
     expect.objectContaining({ color: expect.objectContaining({ r: 1 }) })
   ])
 })
+
+test('an instance text that sets its own leading trim keeps it after reopening', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const api = new FigmaAPI(graph)
+  await api.loadFontAsync({ family: 'Inter', style: 'Regular' })
+  const style = api.createTextStyle()
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 200, height: 100 })
+  const source = graph.createNode('TEXT', card.id, { name: 'Label', text: 'Label' })
+  await expectDefined(api.getNodeById(source.id)).setTextStyleIdAsync(style.id)
+  const instance = expectDefined(graph.createInstance(card.id, page))
+  const [label] = graph.getChildren(instance.id)
+  const proxy = expectDefined(api.getNodeById(label.id))
+  if (proxy.type !== 'TEXT') throw new Error('Expected the label')
+  proxy.leadingTrim = 'CAP_HEIGHT'
+
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
+  const [reopenedLabel] = reopened.getChildren(copy.id)
+  expect([reopenedLabel.leadingTrim, reopenedLabel.textStyleId ?? null]).toEqual([
+    'CAP_HEIGHT',
+    null
+  ])
+})

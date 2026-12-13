@@ -153,6 +153,40 @@ describe('canvas render loop', () => {
     }
   })
 
+  test('an overlay animation frame draws the overlays and leaves the scene idle', () => {
+    const scheduler = createFrameScheduler()
+    try {
+      const { editor, emit } = createEditor()
+      let sceneRenders = 0
+      let overlayRenders = 0
+      createCanvasRenderLoop(
+        editor,
+        () => {
+          sceneRenders++
+        },
+        { layer: 'scene' }
+      )
+      const overlays = createCanvasRenderLoop(
+        editor,
+        () => {
+          overlayRenders++
+        },
+        { layer: 'overlays' }
+      )
+
+      emit('overlays:animated')
+      scheduler.flush()
+      // Nothing the canvas tracks changed since this frame; the next step is drawn all the same.
+      overlays.markRendered()
+      emit('overlays:animated')
+      scheduler.flush()
+      expect(overlayRenders).toBe(2)
+      expect(sceneRenders).toBe(0)
+    } finally {
+      scheduler.restore()
+    }
+  })
+
   test('coalesces multiple canvas surfaces into one animation frame', () => {
     const scheduler = createFrameScheduler()
     try {

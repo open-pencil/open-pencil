@@ -24,7 +24,7 @@ Guided setup also gives each kind of work the model the provider recommends for 
 
 With **OpenRouter** you can also sign in instead of pasting a key.
 
-**ChatGPT** uses your ChatGPT plan instead of an API key, and its replies count toward the plan's limits. It's in the desktop app only. Signing in opens the browser and comes back to the app on `localhost:1455`, the only address OpenAI accepts, so close a running `codex login` first. The sign-in renews itself, and the list of models comes from your account.
+**ChatGPT** uses your ChatGPT plan instead of an API key, and its replies count toward the plan's limits. It's in the desktop app only. Signing in opens the browser and comes back to the app on `localhost:1455`, the only address OpenAI accepts, so close a running `codex login` first. The sign-in renews itself, and the list of models comes from your account. On a paid plan, the chat can also generate images with it, and each one counts against the plan's image limits.
 
 ## In the Browser and in the Desktop App
 

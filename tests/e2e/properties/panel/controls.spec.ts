@@ -1,11 +1,11 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test, useEditorSetup, withHeldClock } from '#tests/e2e/fixtures'
 import { fillDriver } from '#tests/helpers/canvas/fill-driver'
 import { propertyField, propertyItems, propertySection } from '#tests/helpers/properties'
 import { getPageChildren, getSelectedNode } from '#tests/helpers/store'
 
-const editor = useEditorSetup()
+const editor = useEditorSetup('/?test', { clock: true })
 const fill = fillDriver(() => editor.page)
 
 test('property sections are always expanded (no collapse on title click)', async () => {
@@ -172,23 +172,21 @@ test('moving to a neighbouring control shows its tooltip without the delay', asy
   const fillItem = propertyItems(editor.page, 'fills').first()
   const tooltips = editor.page.getByRole('tooltip')
   await expect(fillItem).toBeVisible()
-  await editor.page.clock.install()
-  await editor.page.clock.pauseAt(Date.now() + 1_000)
+  await withHeldClock(editor.page, async () => {
+    await fillItem.getByRole('button', { name: 'Toggle visibility' }).hover()
+    await editor.page.clock.runFor(500)
+    await expect(tooltips).toHaveText('Toggle visibility')
 
-  await fillItem.getByRole('button', { name: 'Toggle visibility' }).hover()
-  await editor.page.clock.runFor(500)
-  await expect(tooltips).toHaveText('Toggle visibility')
+    await fillItem.getByRole('button', { name: 'Remove fill' }).hover()
+    await editor.page.clock.runFor(50)
+    await expect(tooltips).toHaveText('Remove fill')
 
-  await fillItem.getByRole('button', { name: 'Remove fill' }).hover()
-  await editor.page.clock.runFor(50)
-  await expect(tooltips).toHaveText('Remove fill')
-
-  await editor.page.mouse.move(500, 400)
-  await editor.page.clock.runFor(1_000)
-  await fillItem.getByRole('button', { name: 'Toggle visibility' }).hover()
-  await editor.page.clock.runFor(50)
-  await expect(tooltips).toHaveCount(0)
-  await editor.page.clock.resume()
+    await editor.page.mouse.move(500, 400)
+    await editor.page.clock.runFor(1_000)
+    await fillItem.getByRole('button', { name: 'Toggle visibility' }).hover()
+    await editor.page.clock.runFor(50)
+    await expect(tooltips).toHaveCount(0)
+  })
 })
 
 test('a picker focusing its first control on open shows no tooltip until keyboard focus', async () => {
@@ -197,20 +195,18 @@ test('a picker focusing its first control on open shows no tooltip until keyboar
 
   const fillSwatch = propertyItems(editor.page, 'fills').first().getByTestId('fill-picker-swatch')
   await expect(fillSwatch).toBeVisible()
-  await editor.page.clock.install()
-  await editor.page.clock.pauseAt(Date.now() + 1_000)
+  await withHeldClock(editor.page, async () => {
+    await fillSwatch.click()
+    await expect(editor.page.getByTestId('fill-picker-tab-solid')).toBeFocused()
+    await editor.page.clock.runFor(1_000)
+    await expect(editor.page.getByRole('tooltip')).toHaveCount(0)
 
-  await fillSwatch.click()
-  await expect(editor.page.getByTestId('fill-picker-tab-solid')).toBeFocused()
-  await editor.page.clock.runFor(1_000)
-  await expect(editor.page.getByRole('tooltip')).toHaveCount(0)
-
-  await editor.page.keyboard.press('Tab')
-  await expect(editor.page.getByTestId('fill-picker-tab-gradient')).toBeFocused()
-  await editor.page.clock.runFor(1_000)
-  await expect(editor.page.getByRole('tooltip')).toHaveText('Gradient')
-  await editor.page.keyboard.press('Escape')
-  await editor.page.clock.resume()
+    await editor.page.keyboard.press('Tab')
+    await expect(editor.page.getByTestId('fill-picker-tab-gradient')).toBeFocused()
+    await editor.page.clock.runFor(1_000)
+    await expect(editor.page.getByRole('tooltip')).toHaveText('Gradient')
+    await editor.page.keyboard.press('Escape')
+  })
 })
 
 test('fill gradient switch changes fill type', async () => {

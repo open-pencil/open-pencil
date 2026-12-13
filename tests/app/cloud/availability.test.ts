@@ -10,12 +10,16 @@ import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
 const EDITOR = 'https://app.example.com/'
 
 function officialServer(answer: () => Response) {
-  spyOn(globalThis, 'fetch').mockImplementation(fetchStub(async () => answer()))
+  return spyOn(globalThis, 'fetch').mockImplementation(fetchStub(async () => answer()))
 }
 
 afterEach(async () => {
-  officialServer(() => Response.error())
-  await checkCloudAvailability(`${EDITOR}?cloud=off`)
+  const fetch = officialServer(() => Response.error())
+  try {
+    await checkCloudAvailability(`${EDITOR}?cloud=off`)
+  } finally {
+    fetch.mockRestore()
+  }
 })
 
 describe('Cloud availability', () => {

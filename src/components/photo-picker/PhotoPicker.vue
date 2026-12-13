@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 
-import type { StockPhotoResult } from '@open-pencil/core/tools'
+import { getStockPhotoProvider, type StockPhotoResult } from '@open-pencil/core/tools'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { PHOTO_SERVICES, usePhotoSearch, type PhotoService } from '@/app/editor/photos/search'
@@ -13,6 +13,8 @@ import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppPicker from '@/components/ui/select/AppPicker.vue'
 import type { AppPickerItem } from '@/components/ui/select/AppPicker.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+
+import PhotoCredit from './PhotoCredit.vue'
 
 /**
  * Searches Unsplash or Pexels and hands back the photo picked, crediting each as the services
@@ -48,6 +50,11 @@ watch(open, async (isOpen) => {
 
 const serviceInfo = computed(() => PHOTO_SERVICES.find((item) => item.id === service.value))
 const serviceName = computed(() => serviceInfo.value?.name ?? service.value)
+/** The service as its credits name and link it; known once it has a key, as results need. */
+const creditService = computed(() => {
+  const provider = hasKey.value ? getStockPhotoProvider(service.value) : null
+  return provider && { name: provider.name, label: provider.label, siteURL: provider.siteURL }
+})
 const serviceOptions = PHOTO_SERVICES.map((item) => ({ value: item.id, label: item.name }))
 
 function credit(photo: StockPhotoResult) {
@@ -72,11 +79,6 @@ const emptyLabel = computed(() => {
 function openKeySettings() {
   open.value = false
   openSettingsDialog('services')
-}
-
-/** Both services ask for the credit to link to the photographer's page with the service. */
-function photographerURL(id: string) {
-  return search.find(id)?.photographerURL ?? serviceInfo.value?.siteURL ?? ''
 }
 
 function pick(id: string) {
@@ -147,10 +149,14 @@ function pick(id: string) {
     </template>
     <template v-if="hasKey" #footer="{ highlighted }">
       <p class="flex h-5 items-center gap-1 truncate px-1 text-2xs text-muted">
-        <SettingsLink v-if="highlighted" :href="photographerURL(highlighted.value)">{{
-          highlighted.label
-        }}</SettingsLink>
-        <SettingsLink v-else-if="serviceInfo" :href="serviceInfo.siteURL">{{
+        <span v-if="highlighted" class="truncate">
+          <PhotoCredit
+            v-if="creditService"
+            :photo="search.find(highlighted.value)"
+            :service="creditService"
+          />
+        </span>
+        <SettingsLink v-else-if="creditService" :href="creditService.siteURL">{{
           serviceName
         }}</SettingsLink>
       </p>

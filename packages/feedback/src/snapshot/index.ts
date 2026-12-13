@@ -193,7 +193,7 @@ async function recordCloud({ store, env, yesterday }: Run) {
  * published, fills in as far back as npm keeps.
  */
 async function recordNpm({ store, env, services, yesterday }: Run) {
-  const npm = npmClient(services.fetch)
+  const npm = npmClient(services)
   const packages = await npm.packages(env.NPM_ORG)
   const recorded = await lastNpmDay(store.db, packages)
   const start = firstDayToFetch(yesterday, recorded, NPM_MAX_DAYS, SETTLING_DAYS)
