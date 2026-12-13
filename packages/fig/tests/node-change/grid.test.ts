@@ -62,10 +62,18 @@ test('joins sizing by GUID and resolves a cell by position order, not wire-array
   })
 })
 
-test('does not infer an index from a missing anchor or assign an absolute child to a cell', () => {
+test('distinguishes an automatic axis from an invalid anchor or absolute positioning', () => {
+  const autoRow = { ...child, gridRowAnchor: undefined }
+  expect(nodeChangeToProps(autoRow, [], 'source', frame).gridPosition).toEqual({
+    column: 2,
+    row: 0,
+    columnSpan: 1,
+    rowSpan: 1
+  })
   for (const invalid of [
     { ...child, gridColumnAnchor: guid(9, 21) },
-    { ...child, gridRowAnchor: undefined },
+    { ...autoRow, gridColumnAnchor: undefined },
+    { ...autoRow, gridRowSpan: 0 },
     { ...child, stackPositioning: 'ABSOLUTE' }
   ]) {
     expect(nodeChangeToProps(invalid, [], 'source', frame).gridPosition).toBeNull()

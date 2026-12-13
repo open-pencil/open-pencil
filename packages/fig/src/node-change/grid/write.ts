@@ -76,7 +76,7 @@ function frameTrackIds(
   let rowCount = node.gridTemplateRows.length
   for (const child of context.graph.getChildren(node.id)) {
     const cell = child.gridPosition
-    if (!cell?.column || !cell.row || child.layoutPositioning === 'ABSOLUTE') continue
+    if (!cell || child.layoutPositioning === 'ABSOLUTE') continue
     if (cell.column <= MAX_GRID_TRACKS) columnCount = Math.max(columnCount, cell.column)
     if (cell.row <= MAX_GRID_TRACKS) rowCount = Math.max(rowCount, cell.row)
   }
@@ -183,6 +183,10 @@ export function writeGridFields(
   writeGridPosition(context, counter, node, nc, parentGuid)
 }
 
+function hasGridLine(tracks: TrackPosition[], line: number): boolean {
+  return line === 0 || line - 1 in tracks
+}
+
 export function writeGridPosition(
   context: SceneNodeToKiwiContext,
   counter: { value: number },
@@ -196,11 +200,9 @@ export function writeGridPosition(
     const id = parentGuid ?? getOrCreateNodeGuid(context, parent.id, counter)
     if (!id) return
     const { columns, rows } = frameTrackIds(context, counter, parent, id)
-    const column = position.column - 1
-    const row = position.row - 1
-    if (column in columns && row in rows) {
-      nc.gridColumnAnchor = columns[column].id
-      nc.gridRowAnchor = rows[row].id
+    if (hasGridLine(columns, position.column) && hasGridLine(rows, position.row)) {
+      nc.gridColumnAnchor = columns[position.column - 1]?.id
+      nc.gridRowAnchor = rows[position.row - 1]?.id
       // An omitted span on a layer means one. On an override it means inherit.
       nc.gridColumnSpan = parentGuid && position.columnSpan === 1 ? undefined : position.columnSpan
       nc.gridRowSpan = parentGuid && position.rowSpan === 1 ? undefined : position.rowSpan

@@ -140,9 +140,12 @@ export function gridParentRecord(
 }
 
 function cellAxis(record: NodeChange, axis: GridAxis, decoded: DecodedAxis) {
-  const id = v.safeParse(guidSchema, record[axis.anchor])
   const span = v.safeParse(uintSchema, record[axis.span] ?? 1)
-  if (!id.success || !span.success || span.output < 1) return undefined
+  if (!span.success || span.output < 1) return undefined
+  // An absent anchor leaves this axis to auto-flow. A dangling GUID is not auto-flow.
+  if (record[axis.anchor] === undefined) return { start: 0, span: span.output }
+  const id = v.safeParse(guidSchema, record[axis.anchor])
+  if (!id.success) return undefined
   const start = decoded.indices.get(guidToString(id.output))
   return start === undefined ? undefined : { start, span: span.output }
 }
@@ -154,7 +157,7 @@ export function gridPositionFromRecord(
   if (
     !parent ||
     record.stackPositioning === 'ABSOLUTE' ||
-    (record.gridColumnAnchor === undefined && record.gridRowAnchor === undefined)
+    GRID_AXES.every((axis) => record[axis.anchor] === undefined && record[axis.span] === undefined)
   )
     return null
   const axes = gridAxes(parent)

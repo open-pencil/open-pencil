@@ -4,6 +4,7 @@ export const GRID_AXES = [
     order: 'gridColumns',
     sizing: 'gridColumnsSizing',
     gap: 'gridColumnGap',
+    align: 'gridChildHorizontalAlign',
     anchor: 'gridColumnAnchor',
     span: 'gridColumnSpan'
   },
@@ -12,6 +13,7 @@ export const GRID_AXES = [
     order: 'gridRows',
     sizing: 'gridRowsSizing',
     gap: 'gridRowGap',
+    align: 'gridChildVerticalAlign',
     anchor: 'gridRowAnchor',
     span: 'gridRowSpan'
   }
