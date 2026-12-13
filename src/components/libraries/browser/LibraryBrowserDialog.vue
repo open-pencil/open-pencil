@@ -40,7 +40,6 @@ const {
   loading,
   selectedId,
   playground,
-  stageColor,
   matrix,
   variants,
   inserting,
@@ -94,7 +93,6 @@ const mainProps = computed(() => ({
   stage: stage.value,
   matrix: matrix.value,
   variants: variants.value,
-  color: stageColor.value,
   emptyLabel: emptyLabel.value,
   busy: loading.value || !source.value
 }))

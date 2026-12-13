@@ -213,6 +213,12 @@
       "import": "./dist/instances/overrides.js",
       "default": "./dist/instances/overrides.js"
     },
+    "./libraries": {
+      "types": "./dist/libraries/index.d.ts",
+      "bun": "./src/libraries/index.ts",
+      "import": "./dist/libraries/index.js",
+      "default": "./dist/libraries/index.js"
+    },
     "./layout": {
       "types": "./dist/layout/index.d.ts",
       "bun": "./src/layout/index.ts",

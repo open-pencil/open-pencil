@@ -417,8 +417,10 @@ describe('variables from custom properties', () => {
   })
 
   test('keep a border transparent in one mode that another colors', async () => {
+    // With a background, a ring around the border stays a shadow: one without would take the
+    // border's place.
     const { graph } = await readHTMLDocument(
-      '<div id="box" style="width:9px;height:9px;border:1px solid var(--line);box-shadow:0 0 0 3px red"></div>',
+      '<div id="box" style="width:9px;height:9px;background:white;border:1px solid var(--line);box-shadow:0 0 0 3px red"></div>',
       { cssText: ':root { --line: transparent } .dark { --line: #112233 }', variables: VARIABLES }
     )
     const box = named(graph, 'box')

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import selectTheme from '@/theme/select/app'
 
 import preview from '#storybook/preview'
 
@@ -10,6 +11,9 @@ import AppSelect from './AppSelect.vue'
 
 const meta = preview.meta({
   title: 'Design System/Selection/Select',
+  parameters: {
+    docs: { description: { component: 'A choice among options, in each size and state.' } }
+  },
   render: () => ({
     components: { AppSelect, AppButton },
     setup() {
@@ -124,5 +128,30 @@ export const ControlSizes = meta.story({
           <AppButton :size="size" variant="outline">Save</AppButton>
         </div>
       </div>`
+  })
+})
+
+type SelectArgs = { size: keyof typeof selectTheme.variants.size; disabled: boolean }
+
+/** A closed select in each size, as OpenPencil's own UI kit draws it (`parameters.openpencil`). */
+export const Variants = meta.type<{ args: SelectArgs }>().story({
+  args: { size: 'xs', disabled: false },
+  argTypes: { size: { control: 'select', options: Object.keys(selectTheme.variants.size) } },
+  parameters: {
+    openpencil: { variants: { size: 'Size' }, states: true, cell: { width: 176, height: 52 } }
+  },
+  render: (args: SelectArgs) => ({
+    components: { AppSelect },
+    setup: () => ({
+      args,
+      value: ref('center'),
+      options: [
+        { value: 'left', label: 'Left' },
+        { value: 'center', label: 'Center' },
+        { value: 'right', label: 'Right' }
+      ]
+    }),
+    template: `<AppSelect v-model="value" :options="options" :size="args.size"
+      :disabled="args.disabled" label="Alignment" class="w-40" />`
   })
 })

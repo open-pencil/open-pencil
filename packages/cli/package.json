@@ -18,12 +18,6 @@
       "import": "./dist/commands/index.mjs",
       "default": "./dist/commands/index.mjs"
     },
-    "./library": {
-      "types": "./dist/library/index.d.mts",
-      "bun": "./src/library/index.ts",
-      "import": "./dist/library/index.mjs",
-      "default": "./dist/library/index.mjs"
-    },
     "./comark": {
       "types": "./dist/comark/index.d.mts",
       "bun": "./src/comark/index.ts",

@@ -13,7 +13,6 @@ defineProps<{
   stage: Stage
   matrix: VariantMatrix | null
   variants: SceneNode[]
-  color?: string
   emptyLabel: string
   busy: boolean
 }>()
@@ -28,7 +27,6 @@ const emit = defineEmits<{ chooseVariant: [variant: SceneNode] }>()
       :stage="stage"
       :matrix="matrix"
       :variants="variants"
-      :color="color"
       @choose-variant="emit('chooseVariant', $event)"
     />
     <AppPlaceholder v-else data-test-id="library-browser-empty" :label="emptyLabel" class="flex-1">

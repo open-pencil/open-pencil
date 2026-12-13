@@ -1,25 +1,19 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex8 } from '@open-pencil/scene-graph/color'
 import {
+  iconTintColor,
   isIconModified,
   isPlacedIconName,
   isNamedIcon,
-  readIcon,
-  readIconTint
+  readIcon
 } from '@open-pencil/scene-graph/icons'
 
 import { positionProps, type JSXProp } from './props'
 
 /** The color an icon's tinted paths have, as `<Icon color>` takes it. */
 function tintColor(graph: SceneGraph, frame: SceneNode): string | null {
-  for (const path of graph.getChildren(frame.id)) {
-    const tint = readIconTint(path)
-    const paint = tint.includes('fill') ? path.fills[0] : undefined
-    const stroke = tint.includes('stroke') ? path.strokes[0] : undefined
-    const color = paint?.color ?? stroke?.color
-    if (color) return colorToHex8(color)
-  }
-  return null
+  const color = iconTintColor(graph.getChildren(frame.id))
+  return color ? colorToHex8(color) : null
 }
 
 /**

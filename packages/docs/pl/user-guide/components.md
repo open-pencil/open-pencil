@@ -35,7 +35,7 @@ Otwórz **Zasoby** u góry lewego panelu. Znajdziesz tam komponenty z twojego pl
 
 - Kliknij komponent, żeby go umieścić, albo przeciągnij go na płótno.
 - Wpisz nazwę w polu wyszukiwania, żeby znaleźć komponent.
-- Przyciski obok wyszukiwania przełączają między siatką a listą i otwierają [biblioteki](./component-libraries).
+- Przyciski obok wyszukiwania przełączają między siatką a listą i otwierają [biblioteki](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -114,4 +114,4 @@ W ustawieniach slotu podajesz opis, preferowane komponenty i liczbę elementów,
 
 ## Udostępnianie komponentów między plikami
 
-Aby używać tych samych komponentów w kilku plikach, opublikuj je jako [bibliotekę komponentów](./component-libraries).
+Aby używać tych samych komponentów w kilku plikach, opublikuj je jako [bibliotekę komponentów](/user-guide/component-libraries).
