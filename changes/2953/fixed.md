@@ -1,0 +1,1 @@
+- Pasting a copied component or variant into a page, frame, or another component now creates a linked instance preserving post-copy snapshot differences as overrides, while pasting into a component set keeps a full component copy.
