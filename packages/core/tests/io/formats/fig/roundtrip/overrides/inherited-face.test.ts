@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { archiveOfRecords } from '#core-tests/helpers/fig/archive'
+
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
@@ -61,6 +63,19 @@ for (const replacement of ['B', '']) {
         nodeChanges.find((x) => x.guid && guidToString(x.guid) === source.id)
       )
       expect(record.derivedTextData?.fontMetaData?.[0]?.fontWeight).toBe(350)
+      if (pass === 0) {
+        const placed = expectDefined(
+          nodeChanges.find((x) => x.guid && guidToString(x.guid) === copy.id)
+        )
+        placed.derivedSymbolData = [
+          {
+            guidPath: { guids: [expectDefined(record.guid)] },
+            derivedTextData: { layoutSize: { x: 30, y: 12 } }
+          }
+        ]
+        const layoutOnly = await parseFigFile(archiveOfRecords(nodeChanges))
+        expect(layoutOnly.getChildren(copy.id)[0]).toMatchObject({ ...face, text: replacement })
+      }
       graph = await parseFigFile(bytes.slice().buffer)
       const [label] = graph.getChildren(copy.id)
       expect(graph.getNode(source.id)).toMatchObject(face)

@@ -30,6 +30,8 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
             NodeField::TextTracking,
             NodeField::TextDecoration,
             NodeField::TextCase,
+            NodeField::FontVariantNumericFigure,
+            NodeField::FontVariantNumericSpacing,
             NodeField::FontVariantCommonLigatures,
             NodeField::FontVariantContextualLigatures,
             NodeField::ToggledOnOtFeatures,

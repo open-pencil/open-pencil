@@ -9,7 +9,42 @@ import { isEqual } from 'es-toolkit'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureArrayBuffer, readFixtureBytes } from '@open-pencil/test-support/paths'
+
+test('numeric overrides invalidate glyphs only when they change the effective axis', async () => {
+  const under = (id: number) => ({ guid: guid(id), position: '!' })
+  const records: NodeChange[] = [
+    { type: 'DOCUMENT', guid: guid(0) },
+    { type: 'CANVAS', guid: guid(1), parentIndex: under(0) },
+    { type: 'SYMBOL', guid: guid(2), parentIndex: under(1) },
+    {
+      type: 'TEXT',
+      guid: guid(3),
+      parentIndex: under(2),
+      textData: { characters: '1' },
+      derivedTextData: { layoutSize: { x: 8, y: 12 } }
+    }
+  ]
+  for (const props of [
+    { fontVariantNumericFigure: 'NORMAL' },
+    { fontVariantNumericSpacing: 'NORMAL' },
+    { fontVariantNumericFigure: 'LINING' },
+    { fontVariantNumericSpacing: 'TABULAR' }
+  ]) {
+    const symbolData = {
+      symbolID: guid(2),
+      symbolOverrides: [{ guidPath: { guids: [guid(3)] }, ...props }]
+    }
+    records.push({
+      type: 'INSTANCE',
+      guid: guid(records.length),
+      parentIndex: under(1),
+      symbolData
+    })
+  }
+  expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
+})
 
 const FIXTURES = [
   'gold-preview.fig',

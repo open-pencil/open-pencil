@@ -96,6 +96,10 @@ for (const [raw, local, inherited, merged, expected] of [
     const master = graph.createNode('COMPONENT', page),
       source = graph.createNode('TEXT', master.id, {
         text: '100',
+        fontFamily: 'Example',
+        fontStyle: 'Book',
+        fontWeight: 350,
+        italic: true,
         derivedTextGlyphs: [
           { firstCharacter: 0, x: 0, y: 8, fontSize: 12, commandsBlob: Uint8Array.of(0) }
         ],
@@ -125,6 +129,7 @@ for (const [raw, local, inherited, merged, expected] of [
     })
     graph = await parseFigFile(fixture.slice().buffer)
     const child = (n: SceneNode) => graph.getChildren(n.id)[0]
+    expect(child(copy)).toMatchObject({ fontStyle: 'Book', fontWeight: 350, italic: true })
     expect(tags(child(copy))).toEqual([...local])
     expect(tags(child(sibling))).toEqual(['LNUM', 'TNUM'])
     const before = structuredClone(child(copy).fontFeatures)

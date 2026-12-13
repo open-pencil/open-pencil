@@ -35,7 +35,12 @@ export function invalidateInheritedTextData(
     )
   if (
     changedText ||
-    SHAPING_FIELDS.some((field) => field in patch && !isEqual(source[field], patch[field]))
+    SHAPING_FIELDS.some((field) => {
+      if (!(field in patch)) return false
+      if (field === 'fontVariantNumericFigure' || field === 'fontVariantNumericSpacing')
+        return (source[field] ?? 'NORMAL') !== (patch[field] ?? 'NORMAL')
+      return !isEqual(source[field], patch[field])
+    })
   ) {
     source.derivedTextData = undefined
   }

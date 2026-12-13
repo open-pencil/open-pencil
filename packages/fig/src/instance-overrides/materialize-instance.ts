@@ -152,16 +152,19 @@ function assertMaterializableType(
   }
 }
 
-// A text property edit can drop the glyph metadata that distinguished a named face
-// such as Book from the weight and slant guessed from its name.
+// A text or numeric override can invalidate the saved glyphs without changing
+// the face. Layout bounds alone cannot tell us the weight of a face like Book.
 function inheritTextFace(
   current: InstanceOccurrence,
   converted: ReturnType<typeof nodeChangeToProps>,
   source: SceneNode
 ): void {
-  if (current.hasOwnFace || current.properties.derivedTextData || !source.fontStyle) return
+  if (current.hasOwnFace || !source.fontStyle) return
   if (converted.fontStyle !== source.fontStyle || converted.fontFamily !== source.fontFamily) return
-  if (!current.bindingClaims.some((claim) => claim.field === 'textData')) return
+  const face = current.properties.derivedTextData?.fontMetaData?.find(
+    ({ key }) => key.family === source.fontFamily && key.style === source.fontStyle
+  )
+  if (face?.fontWeight !== undefined) return
   converted.fontWeight = source.fontWeight
   converted.italic = source.italic
 }
