@@ -21,6 +21,15 @@ export const programmableSidebar = (
     ]
   },
   {
+    text: 'Converting Files',
+    items: [
+      { text: 'Overview', link: '/developers/cli/convert/' },
+      { text: 'Figma to PDF, SVG, PNG', link: '/developers/cli/convert/fig-to-pdf' },
+      { text: 'Sketch to Figma', link: '/developers/cli/convert/sketch-to-fig' },
+      { text: 'Mermaid to draw.io', link: '/developers/cli/convert/mermaid-to-drawio' }
+    ]
+  },
+  {
     text: labels.aiAgents,
     items: [
       { text: labels.mcpServer, link: '/developers/mcp-server' },
