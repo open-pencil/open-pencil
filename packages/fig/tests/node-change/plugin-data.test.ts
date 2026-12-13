@@ -213,6 +213,15 @@ describe('OpenPencil plugin data readers', () => {
     ])
   })
 
+  test('a native Lottie export setting, by name or by index, exports as Lottie', () => {
+    expect(
+      extractExportSettings({ exportSettings: [{ imageType: 'LOTTIE' }, { imageType: 7 }] })
+    ).toEqual([
+      { scale: 1, format: 'lottie' },
+      { scale: 1, format: 'lottie' }
+    ])
+  })
+
   test('export settings in plugin data keep Figma’s options', () => {
     const settings: ExportSetting[] = [
       {

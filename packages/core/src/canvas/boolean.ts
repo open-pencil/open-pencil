@@ -8,7 +8,7 @@ import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { addOpenSegmentsToPath } from '@open-pencil/scene-graph/paths'
 
 import { getTextOutlineSupport } from '#core/text/outlines'
-import { isOpenVectorNetwork } from '#core/vector/connectivity'
+import { isOpenVector } from '#core/vector/connectivity'
 
 import { renderLeafWithEffects } from './effects'
 import { paintFills } from './fills/paint'
@@ -164,8 +164,7 @@ function drawsStroke(node: SceneNode): boolean {
 }
 
 function strokeSide(node: SceneNode, stroke: Stroke): Stroke['align'] {
-  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
-  return network && isOpenVectorNetwork(network) ? 'CENTER' : stroke.align
+  return isOpenVector(node) ? 'CENTER' : stroke.align
 }
 
 function strokeArea(

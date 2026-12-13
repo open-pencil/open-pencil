@@ -324,6 +324,6 @@ describe('SVG export effects, as Figma exports them', () => {
     expect(result.warnings).toEqual([
       expect.objectContaining({ effect: 'GLASS', nodeId: node.id, nodeName: 'Lens' })
     ])
-    expect(callbackWarnings).toEqual(result.warnings ?? [])
+    expect(result.warnings ?? []).toEqual(callbackWarnings)
   })
 })

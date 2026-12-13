@@ -40,7 +40,8 @@ const NATIVE_EXPORT_FORMATS: Record<string, ExportFormatId> = {
   PNG: 'png',
   JPEG: 'jpg',
   SVG: 'svg',
-  PDF: 'pdf'
+  PDF: 'pdf',
+  LOTTIE: 'lottie'
 }
 
 /** An OpenPencil plugin-data value on a record read from a `.fig` file. */
@@ -141,6 +142,7 @@ function mapNativeImageType(imageType: unknown): ExportFormatId | null {
   if (imageType === 1) return 'jpg'
   if (imageType === 2) return 'svg'
   if (imageType === 3) return 'pdf'
+  if (imageType === 7) return 'lottie'
   return null
 }
 
