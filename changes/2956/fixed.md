@@ -1,0 +1,1 @@
+- Resetting overrides inside an assigned slot now restores the component’s values immediately, without reopening the file.
