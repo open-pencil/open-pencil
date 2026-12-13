@@ -81,7 +81,7 @@ mod tests {
             url.to_string(),
         ];
 
-        let design = design.canonicalize().expect("the design exists");
+        let design = dunce::canonicalize(design).expect("the design exists");
         assert_eq!(
             open_paths_from_args(args, tree.path()),
             vec![design.clone(), design]
