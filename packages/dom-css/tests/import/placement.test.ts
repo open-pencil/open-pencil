@@ -13,6 +13,8 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 
+import { rect } from '@open-pencil/test-support/geometry'
+
 function element(
   tagName: string,
   computedStyle: DesignStyleDeclaration,
@@ -21,8 +23,6 @@ function element(
 ): DesignElement {
   return { type: 'element', tagName, attrs: {}, children, computedStyle, layout }
 }
-
-const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 
 describe('captured layout in the projection', () => {
   it('records each layer’s captured box and places top-level layers at theirs', () => {
