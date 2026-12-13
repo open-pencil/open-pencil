@@ -40,7 +40,7 @@ export function createCanvasViewActions(
     cancelFrame = null
     const view = ctx.state.canvasView
     if (view.id !== 'play' || view.motion.pausedAt !== null) return
-    const { frames } = previewPage(ctx.graph, ctx.state.currentPageId, ctx.state.sceneVersion)
+    const { frames } = previewPage(ctx.graph, ctx.state)
     if (frames.length === 0) return
     ctx.requestRepaint({ previewTick: true })
     if (!previewMoving(ctx.graph, frames, view.motion, previewSeconds())) return
@@ -114,11 +114,7 @@ export function createCanvasViewActions(
    */
   function playMotionState(): 'playing' | 'paused' | null {
     const view = ctx.state.canvasView
-    if (
-      view.id !== 'play' ||
-      previewPage(ctx.graph, ctx.state.currentPageId, ctx.state.sceneVersion).frames.length === 0
-    )
-      return null
+    if (view.id !== 'play' || previewPage(ctx.graph, ctx.state).frames.length === 0) return null
     return view.motion.pausedAt === null ? 'playing' : 'paused'
   }
 

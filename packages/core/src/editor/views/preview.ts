@@ -2,6 +2,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { hasMotion, motionTimeline } from '@open-pencil/scene-graph/motion'
 
 import { playIslandRoots } from '#core/editor/play/islands'
+import type { EditorState } from '#core/editor/types'
 import { motionAtMoments, type MotionView } from '#core/geometry/motion'
 import { timelinePosition } from '#core/present/player'
 
@@ -24,11 +25,18 @@ interface PreviewPage {
   islands: ReadonlySet<string>
 }
 
-const pages = new WeakMap<SceneGraph, PreviewPage>()
+// Editors sharing a graph advance their scene versions independently.
+const pages = new WeakMap<SceneGraph, WeakMap<EditorState, PreviewPage>>()
 
 /** Repaints advance the clock without changing which layers animate or host controls. */
-export function previewPage(graph: SceneGraph, pageId: string, sceneVersion: number): PreviewPage {
-  const known = pages.get(graph)
+export function previewPage(graph: SceneGraph, state: EditorState): PreviewPage {
+  const { currentPageId: pageId, sceneVersion } = state
+  let byEditor = pages.get(graph)
+  if (!byEditor) {
+    byEditor = new WeakMap<EditorState, PreviewPage>()
+    pages.set(graph, byEditor)
+  }
+  const known = byEditor.get(state)
   if (known?.pageId === pageId && known.sceneVersion === sceneVersion) return known
   const frames: PreviewFrame[] = []
   for (const frame of graph.getChildren(pageId)) {
@@ -40,7 +48,7 @@ export function previewPage(graph: SceneGraph, pageId: string, sceneVersion: num
     if (layerIds.length > 0) frames.push({ frameId: frame.id, layerIds })
   }
   const page = { pageId, sceneVersion, frames, islands: new Set(playIslandRoots(graph, pageId)) }
-  pages.set(graph, page)
+  byEditor.set(state, page)
   return page
 }
 

@@ -368,3 +368,25 @@ test('preview ticks repaint the scene without clearing an unchanged overlay', ()
     scheduler.restore()
   }
 })
+
+test('preview ticks refresh the profiler overlay only while its HUD is visible', () => {
+  const scheduler = createFrameScheduler()
+  try {
+    const { editor, emit } = createEditor()
+    let visible = true
+    let draws = 0
+    createCanvasRenderLoop(editor, () => draws++, {
+      layer: 'overlays',
+      isProfilerVisible: () => visible
+    })
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, previewTick: true })
+    scheduler.flush()
+    expect(draws).toBe(1)
+    visible = false
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, previewTick: true })
+    scheduler.flush()
+    expect(draws).toBe(1)
+  } finally {
+    scheduler.restore()
+  }
+})

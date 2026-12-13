@@ -156,7 +156,7 @@ export function renderFromEditorState(
   let motion: MotionView | undefined
   let playIslands: ReadonlySet<string> | undefined
   if (live) {
-    const page = previewPage(graph, state.currentPageId, state.sceneVersion)
+    const page = previewPage(graph, state)
     playIslands = page.islands
     // Preview plays every frame's timeline at once, each at its own moment.
     if (!state.motionPlayhead)

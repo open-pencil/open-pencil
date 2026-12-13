@@ -5,6 +5,7 @@ import type { CanvasRenderLayer } from './types'
 type RenderLoopOptions = {
   layer?: CanvasRenderLayer
   getRenderState?: () => EditorState
+  isProfilerVisible?: () => boolean
   shouldSuspendRender?: () => boolean
 }
 
@@ -100,7 +101,8 @@ export function createCanvasRenderLoop(
     editor.onEditorEvent('repaint:requested', (versions) => {
       // The preview clock moves the scene only. Entering or leaving preview,
       // viewport changes and explicit repaints still update the overlay.
-      if (options.layer === 'overlays' && versions.previewTick) return
+      if (options.layer === 'overlays' && versions.previewTick && !options.isProfilerVisible?.())
+        return
       scheduleDirtyFrame()
     })
   ]
