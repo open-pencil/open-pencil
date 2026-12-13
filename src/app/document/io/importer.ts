@@ -3,6 +3,7 @@ import type { DesignViewport } from '@open-pencil/dom-css'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { countedFetch, pageFetch } from '@/app/document/io/url/fetch'
+import { appliesFontTracking, genericFontFamily } from '@/app/editor/fonts'
 import type { EditorPreparationUpdate } from '@/app/editor/preparation/types'
 
 /**
@@ -86,6 +87,8 @@ export async function buildHTMLLayers(
   return sceneGraphFromStyledHTML(styled, {
     pageName,
     pageFamilies,
+    genericFamily: genericFontFamily,
+    fontTracking: appliesFontTracking,
     pageWindow: webPage ? viewport : undefined,
     pageURL: baseURL,
     // Asked only when the page draws SVG it does not name, which the index may be loading for.

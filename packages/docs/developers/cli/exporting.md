@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Export document content to images, PDF, PowerPoint, `.fig`, JSX, HTML, or Storybook stories, with font-substitution policies for raster and PDF output.
+description: Export document content to images, PDF, PowerPoint, Lottie, dotLottie, `.fig`, JSX, HTML, or Storybook stories, with font-substitution policies for raster and PDF output.
 ---
 
 # Exporting
@@ -16,6 +16,8 @@ openpencil export design.fig -f webp -s 3             # WEBP at 3×
 openpencil export design.fig -f svg                   # SVG vector
 openpencil export design.fig -f pdf                   # PDF
 openpencil export design.fig -f pptx                  # editable PowerPoint
+openpencil export design.fig -f lottie --node 1:23     # one frame and its timeline as Lottie JSON
+openpencil export design.fig -f dotlottie --node 1:23  # the same as a .lottie archive
 openpencil export design.fig -f fig --page "Page 1"   # export one page as .fig
 openpencil export design.fig -f fig --node 1:23        # export one node as .fig
 openpencil export design.fig -f html --css tailwind    # export an HTML fragment with Tailwind classes
@@ -24,7 +26,7 @@ openpencil export design.fig -f react --node 1:23      # export one layer as a R
 
 Options:
 
-- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
+- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `lottie`, `dotlottie`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
 - `-s` — export scale (default: `1`)
 - `-q` — quality: `0`–`100` (JPG/WEBP only)
 - `-o` — output path
@@ -33,7 +35,7 @@ Options:
 
 ## Font Substitution Policy
 
-For file-backed PNG, JPG, WEBP, and PDF exports, and for `openpencil convert`, choose how missing or substituted fonts are handled:
+For file-backed PNG, JPG, WEBP, PDF, Lottie, and dotLottie exports, and for `openpencil convert`, choose how missing or substituted fonts are handled:
 
 ```sh
 openpencil export design.fig -f pdf --font-policy strict
@@ -133,6 +135,14 @@ Each collection's default mode goes in `:root`. Every other mode overrides the v
 `--format tailwind` puts tokens with a Tailwind v4 namespace (`--color-*`, `--spacing-*`, `--radius-*`, `--text-*`, …) in `@theme`, so `bg-primary` and `rounded-card` work, and adds a `@custom-variant` per mode, so `dark:bg-surface` follows the same condition. Import the file after `@import "tailwindcss";`. Names come from the variable's code syntax when it names a custom property (`--x` or `var(--x)`), otherwise from its name and type: `Blue/500` as a color is `--color-blue-500`.
 
 Tokens that cannot be written, such as boolean variables or a condition that is not a selector or query, are listed on stderr and left out. The command works in file mode and against the running app.
+
+`--format design-md` prints a [DESIGN.md](https://github.com/google-labs-code/design.md), the Markdown that tells a coding agent about a design system. Its front matter holds colors, `rounded` lengths (variables scoped to corner radius), `spacing` (other lengths), typography from text styles, and motion from timings and easings, each in its collection's default mode. Aliases stay `{colors.primary}` references.
+
+```sh
+openpencil tokens design.fig --format design-md > DESIGN.md
+```
+
+`import_design_tokens` and the Variables window read a DESIGN.md back, and a file named `DESIGN.md` opens as a spec with its tokens.
 
 ### W3C design tokens
 

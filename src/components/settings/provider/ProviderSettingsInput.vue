@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string | number">
 import { useTemplateRef } from 'vue'
 
 import AppInput from '@/components/ui/input/AppInput.vue'
@@ -8,7 +8,7 @@ import AppInput from '@/components/ui/input/AppInput.vue'
  * Everything else, such as type, placeholder, autocomplete and listeners, passes through to
  * `AppInput`.
  */
-const modelValue = defineModel<string | number>({ required: true })
+const modelValue = defineModel<T>({ required: true })
 const input = useTemplateRef('input')
 defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
 </script>

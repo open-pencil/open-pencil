@@ -93,6 +93,7 @@ function restoreAssemblyState(
   }
 }
 
+/** The graph's images are views of `bytes`, which nothing may write to once the session has it. */
 export function createFigDocumentSession(
   bytes: ArrayBuffer,
   options: DocumentAssemblyOptions = {},

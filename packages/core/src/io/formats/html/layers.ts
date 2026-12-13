@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit'
+
 import type { DesignDocument, DesignViewport } from '@open-pencil/dom-css'
 import {
   applyCSSTransforms,
@@ -20,11 +22,13 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { setPageBackgrounds } from '#core/figma-api/page-backgrounds'
 import { subtreeRenderBounds } from '#core/geometry/render-bounds'
 import type { IconMatcher } from '#core/icons/match'
+import { svgPictureSize } from '#core/io/formats/svg/metadata'
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
-import { resolvePageFontFamilies, type PageFontFamilies } from './fonts'
-import { drawInlineSVGs } from './svg'
+import { resolvePageFontFamilies, type GenericFontFamily, type PageFontFamilies } from './fonts'
+import { drawBackgroundArtwork, drawInlineSVGs } from './svg'
+import { applyFontTracking } from './tracking'
 
 /**
  * Placing from captured boxes only fixes sizes, spaces a stack once, or turns auto layout off,
@@ -50,6 +54,16 @@ export async function sceneGraphFromStyledHTML(
     /** The families the page's own `@font-face` rules loaded, as `loadPageFontFaces` returns them. */
     pageFamilies?: PageFontFamilies
     /**
+     * The families the platform draws CSS generic families in, from a host whose engine sees the
+     * system's fonts; without it, they are the importer's own (`CSS_GENERIC_FONT_FAMILIES`).
+     */
+    genericFamily?: GenericFontFamily
+    /**
+     * Whether the engine that laid the page out spaced text by its font's `trak` table, as WebKit
+     * on macOS does through CoreText; the layers then take that spacing (`applyFontTracking`).
+     */
+    fontTracking?: boolean
+    /**
      * The browser window a page opened as a document was laid out in. Its layers then go in one
      * frame as wide as the window and as tall as the page, which shows what the window would and
      * clips the rest, such as a drawer or menu placed off-screen. Without it, as for pasted HTML,
@@ -74,7 +88,7 @@ export async function sceneGraphFromStyledHTML(
   // first, as a browser sets it, rather than naming one the editor cannot draw, such as
   // `Helvetica Neue` on a system without it. Families the HTML engine already resolved name a
   // single font that loads.
-  await resolvePageFontFamilies(styled, options.pageFamilies)
+  await resolvePageFontFamilies(styled, options.pageFamilies, options.genericFamily)
   const layers = designDocumentToLayers(styled, { pageName: options.pageName })
   const { graph, boxes, transforms, svgs, sources, stackings, backgroundPictures } = layers
   // The page shows what a browser paints behind the page: its own background, or white.
@@ -86,14 +100,23 @@ export async function sceneGraphFromStyledHTML(
   }
   const pageIds = graph.getPages().map((page) => page.id)
   await prepareGraphFonts(graph, pageIds)
+  if (options.fontTracking) applyFontTracking(graph, pageIds)
   layoutAuthoredNodes(graph, pageIds)
   for (let pass = 0; boxes.size > 0 && pass < MAX_PLACEMENT_PASSES; pass++) {
     if (placeLayersFromLayout(graph, boxes) === 0) break
     layoutAuthoredNodes(graph, pageIds)
   }
   // Once laid out, so each takes its layer's final size.
-  placeBackgroundPictures(graph, backgroundPictures)
+  // Masks go after stacking, which would move children out from above them; a mask over a
+  // stacking context then sits under its background, which sits under its negative layers.
+  const [masks, pictures] = partition(
+    backgroundPictures,
+    (picture) => picture.image.kind === 'mask'
+  )
+  const artwork = placeBackgroundPictures(graph, pictures, svgPictureSize)
+  await drawBackgroundArtwork(graph, artwork)
   applyStacking(graph, stackings)
+  placeBackgroundPictures(graph, masks, svgPictureSize)
   const tinted = await drawInlineSVGs(graph, svgs, styled, options.matchIcon)
   const bindLayer = options.theme && bindThemeVariables(graph, options.theme, sources, svgs, tinted)
   applyCSSTransforms(graph, transforms)
@@ -150,5 +173,6 @@ function frameAsWindow(
   return frame
 }
 
+export type { GenericFontFamily } from './fonts'
 export { loadPageFontFaces } from './page-fonts'
 export { HTML_IMPORT_VIEWPORT } from './viewport'

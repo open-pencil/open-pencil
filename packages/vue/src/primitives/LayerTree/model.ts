@@ -4,6 +4,7 @@ import { toRaw } from 'vue'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { readWebPage } from '@open-pencil/scene-graph/web-page'
@@ -46,7 +47,7 @@ function outlineOf(node: SceneNode): LayerOutline | undefined {
 /** A visible image paint, in fills or strokes, which Figma marks a layer's row with. */
 function showsImage(node: SceneNode): boolean {
   return [...node.fills, ...node.strokes].some(
-    (paint) => paint.type === 'IMAGE' && paint.visible && paint.opacity > 0
+    (paint) => paint.type === 'IMAGE' && isVisibleNonZeroPaint(paint)
   )
 }
 

@@ -7,6 +7,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { PropertyLayer } from '../layers'
 import { parentIdOf, recordMatches, sameGuid, type InterpreterIndex } from '../source-index'
 import { createBoundCollections } from './bound-collections'
+import { modesWhereExpanded, rootClaimsWhereExpanded } from './swapped'
 import type { InstanceOccurrence } from './types'
 
 type ModesByCollection = ReadonlyMap<string, string>
@@ -22,6 +23,10 @@ export interface ModeScope {
   readonly placed: ModesByCollection
   readonly descendantClaims: readonly ModeClaim[]
   readonly expandedComponent?: NodeChange
+}
+
+export interface SavedSizeUse {
+  readonly pinsSize: boolean
 }
 
 const NO_MODES: ModesByCollection = new Map()
@@ -166,21 +171,28 @@ export function createModeScopes(index: InterpreterIndex) {
     return [...scope.placed.keys(), ...laidOut.keys()].some(differsAt)
   }
 
-  const expansionClaims = (
-    record: NodeChange,
-    component: GUID,
-    claims: readonly ModeClaim[]
-  ): readonly ModeClaim[] => {
-    if (claims.length === 0) {
-      return NO_CLAIMS
-    }
+  const componentRootTest = (record: NodeChange, component: GUID) => {
     const savedComponent = record.symbolData?.symbolID
     const roots = [recordOf(component), recordOf(savedComponent)]
-    const isComponentRoot = (segment: GUID): boolean =>
+    return (segment: GUID): boolean =>
       sameGuid(segment, component) ||
       sameGuid(savedComponent, segment) ||
       roots.some((root) => root !== undefined && recordMatches(root, segment))
-    return insideComponent(claims, isComponentRoot)
+  }
+
+  // The modes an instance claims on its own root apply to its expansion as they do to it.
+  const rootClaimedModes = (
+    record: NodeChange,
+    component: GUID | undefined,
+    ownClaims: readonly PropertyLayer[],
+    isComponentRoot: (segment: GUID) => boolean
+  ): ModeLayer[] => {
+    const onRoot = ownClaims.filter(({ path }) => path.length === 1 && isComponentRoot(path[0]))
+    if (onRoot.length === 0) {
+      return []
+    }
+    const kept = rootClaimsWhereExpanded(sources, record, component, onRoot, isComponentRoot)
+    return claimsOfOwner(kept).map(({ modes }) => modes)
   }
 
   return {
@@ -202,7 +214,10 @@ export function createModeScopes(index: InterpreterIndex) {
       const routing = scope.descendantClaims.length
         ? routeClaims(scope.descendantClaims, record)
         : undefined
-      const own = modesSetBy(record)
+      const expandedComponent = recordOf(component)
+      // A swap whose replacement is missing leaves the layer's modes as the file keeps them.
+      const replacement = expandedComponent ? component : undefined
+      const own = modesSetBy(modesWhereExpanded(sources, record, replacement))
       const claimed = routing?.ending
       if (!component) {
         if (!own && !routing) {
@@ -213,15 +228,26 @@ export function createModeScopes(index: InterpreterIndex) {
           descendantClaims: routing?.passing ?? scope.descendantClaims
         }
       }
-      const expandedComponent = recordOf(component)
+      const isComponentRoot = componentRootTest(record, component)
+      const rootClaimed = rootClaimedModes(record, replacement, ownClaims, isComponentRoot)
       const claims = [...(routing?.continuing ?? NO_CLAIMS), ...claimsOfOwner(ownClaims)]
       return {
-        placed: layered(scope.placed, own ?? modesSetBy(expandedComponent), claimed),
-        descendantClaims: expansionClaims(record, component, claims),
+        placed: layered(
+          scope.placed,
+          own ?? modesSetBy(expandedComponent),
+          ...rootClaimed,
+          claimed
+        ),
+        descendantClaims: claims.length ? insideComponent(claims, isComponentRoot) : NO_CLAIMS,
         expandedComponent
       }
     },
-    applySavedSize(occurrence: InstanceOccurrence, source: NodeChange, scope: ModeScope): void {
+    applySavedSize(
+      occurrence: InstanceOccurrence,
+      source: NodeChange,
+      scope: ModeScope,
+      { pinsSize }: SavedSizeUse
+    ): void {
       if (source.type !== 'INSTANCE' || !source.size) {
         return
       }
@@ -229,7 +255,7 @@ export function createModeScopes(index: InterpreterIndex) {
       // The size the file keeps for the instance is its own content laid out, such as a hug
       // frame around longer text than its component's, which a sync with the component must
       // not replace.
-      if (!differsFromDocument(scope, source, occurrence.sourceId)) {
+      if (pinsSize && !differsFromDocument(scope, source, occurrence.sourceId)) {
         occurrence.derivedSize = structuredClone(source.size)
       }
     }

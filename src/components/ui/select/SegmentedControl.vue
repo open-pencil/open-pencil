@@ -4,27 +4,27 @@ import type { VNode } from 'vue'
 import type { ComponentUI } from '@/components/ui/types'
 import type { SegmentedControlTheme } from '@/theme/select/segmented-control'
 
-export interface SegmentedControlOption {
-  value: string
+export interface SegmentedControlOption<T extends string = string> {
+  value: T
   label: string
   disabled?: boolean
 }
 
 export type SegmentedControlUI = ComponentUI<SegmentedControlTheme>
 
-export interface SegmentedControlProps {
-  options: SegmentedControlOption[]
+export interface SegmentedControlProps<T extends string = string> {
+  options: SegmentedControlOption<T>[]
   label?: string
   size?: keyof SegmentedControlTheme['variants']['size']
   ui?: SegmentedControlUI
 }
 
-export interface SegmentedControlSlots {
-  option?(props: { option: SegmentedControlOption; selected: boolean }): VNode[]
+export interface SegmentedControlSlots<T extends string = string> {
+  option?(props: { option: SegmentedControlOption<T>; selected: boolean }): VNode[]
 }
 </script>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string">
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
@@ -35,17 +35,18 @@ import {
 
 import theme from '@/theme/select/segmented-control'
 
-const { options, label, size = 'sm', ui } = defineProps<SegmentedControlProps>()
-defineSlots<SegmentedControlSlots>()
-const modelValue = defineModel<string>({ required: true })
-const emit = defineEmits<{ change: [value: string] }>()
+const { options, label, size = 'sm', ui } = defineProps<SegmentedControlProps<T>>()
+defineSlots<SegmentedControlSlots<T>>()
+const modelValue = defineModel<T>({ required: true })
+const emit = defineEmits<{ change: [value: T] }>()
 
 const styles = computed(() => tv(theme)({ size }))
 
 function select(value: string | string[] | undefined) {
-  if (typeof value !== 'string') return
-  modelValue.value = value
-  emit('change', value)
+  const option = options.find((candidate) => candidate.value === value)
+  if (!option) return
+  modelValue.value = option.value
+  emit('change', option.value)
 }
 </script>
 

@@ -43,6 +43,8 @@ export const filesMessageDefaults = {
   newTab: 'New tab',
   home: 'Home',
   closeTab: params('Close {name}'),
+  /** Under a tab's preview: "Edited 5 min. ago", "Edited yesterday", "Edited Oct 19". */
+  tabEdited: params('Edited {time}'),
   unsavedChanges: 'Unsaved changes',
   saveBeforeClosing: params('Save changes to “{name}”?'),
   saveBeforeClosingDescription: 'Your changes will be discarded if you close without saving.',

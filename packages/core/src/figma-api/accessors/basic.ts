@@ -4,6 +4,11 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { TRANSFORM_FIELDS as NODE_TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
+import {
+  fitPlacedBooleans,
+  graphFitOptions,
+  type GroupFitOptions
+} from '@open-pencil/scene-graph/group-bounds'
 import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -421,6 +426,7 @@ function resizeNode(
   if (placed.size > 0 && size.width > 0 && size.height > 0) {
     const changes = computeConstrainedResizeChanges(scene, node.id, size, { width, height }, placed)
     for (const [id, change] of changes) scene.updateNode(id, change)
+    refitPlacedBooleans(scene, placed, hostFitOptions(target, internals))
   }
   // A size the layer already has records nothing, as in Figma; a new one records both sides.
   recordInstanceOverride(scene, node.id, [
@@ -430,6 +436,21 @@ function resizeNode(
     ...Object.keys(sizing)
   ])
   setTransform(target, internals, () => before)
+}
+
+/** Measures the booleans a resize placed once layout has sized the layers their operands hold. */
+function refitPlacedBooleans(
+  scene: SceneGraph,
+  placed: ReadonlyMap<string, ResizeSnapshot>,
+  options: GroupFitOptions
+): void {
+  const placesBoolean = [...placed.values()].some(({ type }) => type === 'BOOLEAN_OPERATION')
+  const measured = graphFitOptions(scene, options)
+  if (!measured.booleanBounds || !placesBoolean) {
+    return
+  }
+  flushPendingLayout(scene)
+  fitPlacedBooleans(scene, placed, measured)
 }
 
 export type { NodeProxyHost }

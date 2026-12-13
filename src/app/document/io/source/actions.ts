@@ -1,4 +1,5 @@
 import { createEventHook } from '@vueuse/core'
+import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
 import {
@@ -8,6 +9,7 @@ import {
 } from '@open-pencil/core/io/formats/fig'
 
 import { createAutosave } from '@/app/document/autosave'
+import { autosaveFilesEnabled, setAutosaveFilesEnabled } from '@/app/document/autosave/preferences'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import {
   documentFileName,
@@ -17,7 +19,7 @@ import {
   isFigArchiveName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
-import { readFileModified } from '@/app/document/io/source/modified'
+import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
@@ -202,12 +204,41 @@ export function createDocumentSourceActions({
     startWatchingFile: () => {
       void startWatchingFile()
     },
-    onWriteSuccess: (version) => {
-      void noteSourceModified()
+    onWriteSuccess: async (version) => {
+      // Read before the next save starts, which compares it with the file's time.
+      await noteSourceModified()
       recacheRecentCover(version)
       return recovery.markProtectedVersion(version)
     },
-    onDownloadSuccess: (version) => recovery.markProtectedVersion(version)
+    onDownloadSuccess: (version) => recovery.markProtectedVersion(version),
+    onSavedToNewFile: () => {
+      state.autosaveEnabled = autosaveFilesEnabled.value
+    }
+  })
+
+  /** Whether the document saves to a file, not to storage, a keeper, or a download. */
+  function savesToFile() {
+    const { path, handle } = sourceFile()
+    return Boolean(path || handle) && !getStorageBinding() && !getDocumentKeeper()
+  }
+
+  /**
+   * Turns autosave on or off for this document; for one that saves to a file, also for the files
+   * opened from now on and those open in other tabs.
+   */
+  function setAutosave(enabled: boolean) {
+    turnAutosave(enabled)
+    if (savesToFile()) setAutosaveFilesEnabled(enabled)
+  }
+
+  /** Edits made while autosave was off save once it turns on, without waiting for another edit. */
+  function turnAutosave(enabled: boolean) {
+    state.autosaveEnabled = enabled
+    if (enabled) autosave.saveCurrent()
+  }
+
+  const stopFollowingFilePreference = watch(autosaveFilesEnabled, (enabled) => {
+    if (savesToFile()) turnAutosave(enabled)
   })
 
   const autosaveFailed = createEventHook<unknown>()
@@ -217,10 +248,27 @@ export function createDocumentSourceActions({
     getSavedVersion,
     hasWritableSource,
     saveCurrentDocument: async (version) => {
+      await refuseFileChangedOnDisk()
       await saveAndTrack(async () => writeFile(await buildFigStream(), version))
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
+
+  /**
+   * An autosave never overwrites a file someone else changed since the document read or wrote it,
+   * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
+   * offers to reload the file, and a manual save is the person's choice.
+   */
+  async function refuseFileChangedOnDisk() {
+    const file = sourceFile()
+    if (!file.path && !file.handle) return
+    const now = await readFileModified(file)
+    // Read after the file's time, so a save that finished meanwhile compares as its own write.
+    const known = getSourceModified()
+    if (known !== null && now === known) return
+    state.autosaveEnabled = false
+    throw new FileChangedOnDiskError()
+  }
 
   function markDocumentSaved() {
     changes.markSaved()
@@ -273,6 +321,7 @@ export function createDocumentSourceActions({
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
     if (isFig && (handle || path)) {
+      state.autosaveEnabled = autosaveFilesEnabled.value
       void startWatchingFile()
     }
   }
@@ -379,7 +428,10 @@ export function createDocumentSourceActions({
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
     const saved = await saveToNewTarget(() => setPlannedFilePath(path))
-    if (saved) void startWatchingFile()
+    if (saved) {
+      state.autosaveEnabled = autosaveFilesEnabled.value
+      void startWatchingFile()
+    }
     return saved
   }
 
@@ -416,6 +468,7 @@ export function createDocumentSourceActions({
   }
 
   function disposeDocumentIO() {
+    stopFollowingFilePreference()
     changes.dispose()
     stopWatchingFile()
     autosave.disposeAutosave()
@@ -426,6 +479,7 @@ export function createDocumentSourceActions({
     renameDocument,
     onDocumentRenamed: renamed.on,
     onAutosaveFailed: autosaveFailed.on,
+    setAutosave,
     setDocumentSource,
     setStorageDocumentSource,
     setPlannedFilePath,
@@ -439,6 +493,7 @@ export function createDocumentSourceActions({
     saveFigFile: () => saveAndTrack(saveFigFile),
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     hasUnsavedChanges: changes.hasUnsavedChanges,
+    lastEditedAt: changes.editedAt,
     markDocumentSaved,
     /** Notes the file's time once the document is read from it again. */
     /** Notes the file's time the document was read at: `modified` when it was read beforehand. */
