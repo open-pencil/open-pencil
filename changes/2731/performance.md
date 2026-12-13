@@ -1,1 +1,0 @@
-- Reduce FIG reader work while loading pages with many instance layers.
