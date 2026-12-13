@@ -15,6 +15,7 @@ import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { endRecoverySession, startRecoverySession } from '@/app/document/recovery/session'
 import { provideEditorStore, useFollowingEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
+import { watchLibraryMainComponents } from '@/app/libraries/main-component'
 import { libraryManagerOpen, libraryManagerSection } from '@/app/libraries/manager'
 import { watchLibraryUpdatesOnOpen } from '@/app/libraries/notice'
 import { offerCrashReports } from '@/app/reports/crash'
@@ -62,6 +63,7 @@ const router = useRouter()
 provideEditorStore(useFollowingEditorStore())
 provideLibraryAssetSource(useLibraryService().assetSource)
 onScopeDispose(watchLibraryUpdatesOnOpen())
+onScopeDispose(watchLibraryMainComponents())
 useAppTheme()
 useDocumentCloseProtection()
 useAutosaveFeedback()

@@ -38,9 +38,9 @@ describe('parsePenFile — strokes (#1324)', () => {
 
   test('stacks a list of stroke paints, the last on top', () => {
     const node = strokeOf({ stroke: ['#FF0000', '#0000FF80'], strokeWidth: 4 })
-    expect(node.strokes.map((stroke) => stroke.color)).toEqual([
-      RED,
-      { r: 0, g: 0, b: 1, a: 128 / 255 }
+    expect(node.strokes.map(({ color, opacity }) => ({ color, opacity }))).toEqual([
+      { color: RED, opacity: 1 },
+      { color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 128 / 255 }
     ])
     expect(node.strokes.every((stroke) => stroke.weight === 4)).toBe(true)
   })

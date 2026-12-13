@@ -118,7 +118,6 @@ es:panels.colorFormatOkhcl
 es:panels.colorFormatRgb
 es:panels.framePresetCategoryFigmaCommunity
 es:panels.kerning
-es:panels/libraries.localLibraries
 es:panels.stickyColor
 es:panels.textCaseOriginal
 es:panels.variables
@@ -622,7 +621,6 @@ pt-br:panels.framePresetCategoryTablet
 pt-br:panels.gridSummaryFixed
 pt-br:panels.kerning
 pt-br:panels.layout
-pt-br:panels/libraries.localLibraries
 pt-br:panels.shader
 pt-br:panels.slots
 pt-br:panels.textCaseOriginal

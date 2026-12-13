@@ -1,11 +1,6 @@
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import type { RecoverySnapshotInput, RecoveryStore } from '@/app/document/recovery/types'
 
-/** Lets promises and Vue's watchers run, without any timer. */
-export async function settle() {
-  for (let step = 0; step < 20; step++) await Promise.resolve()
-}
-
 export function deferredWriteStore() {
   const memory = createMemoryRecoveryStore()
   let release: (() => void) | null = null

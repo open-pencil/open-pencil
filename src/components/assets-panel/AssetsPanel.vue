@@ -7,7 +7,6 @@ import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { focusStyles } from '@open-pencil/theme'
 import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
-import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { instancePlacement, openLibraryBrowser, useLibraryService } from '@/app/libraries'
 import { openExternalLink } from '@/app/shell/ui'
@@ -194,7 +193,6 @@ const assetGroups = computed<AssetGroup[]>(() => {
 })
 
 onMounted(() => {
-  followWorkspaceLibraries(editor, libraryService)
   void libraryService.refresh(editor)
 })
 

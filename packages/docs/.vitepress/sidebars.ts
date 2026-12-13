@@ -111,7 +111,8 @@ export const docsSidebar = (
       { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
       { text: labels.components, link: `${prefix}/user-guide/components` },
       { text: labels.behaviours, link: `${prefix}/user-guide/behaviours` },
-      { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
+      // Rewritten when libraries became files; its translations go until they are redone.
+      { text: labels.componentLibraries, link: '/user-guide/component-libraries' },
       { text: labels.variables, link: `${prefix}/user-guide/variables` }
     ]
   },
@@ -131,7 +132,7 @@ export const docsSidebar = (
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
       { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
-      { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
+      { text: labels.cloudStorage, link: '/user-guide/cloud-storage' }
     ]
   },
   {
