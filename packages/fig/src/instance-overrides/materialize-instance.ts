@@ -150,6 +150,20 @@ function assertMaterializableType(
   }
 }
 
+// A text property edit can drop the glyph metadata that distinguished a named face
+// such as Book from the weight and slant guessed from its name.
+function inheritTextFace(
+  current: InstanceOccurrence,
+  converted: ReturnType<typeof nodeChangeToProps>,
+  source: SceneNode
+): void {
+  if (current.hasOwnFace || current.properties.derivedTextData || !source.fontStyle) return
+  if (converted.fontStyle !== source.fontStyle || converted.fontFamily !== source.fontFamily) return
+  if (!current.bindingClaims.some((claim) => claim.field === 'textData')) return
+  converted.fontWeight = source.fontWeight
+  converted.italic = source.italic
+}
+
 export function materializeInstance(
   graph: SceneGraph,
   parentId: string,
@@ -184,9 +198,11 @@ export function materializeInstance(
     }
     prepared.set(current, converted)
     const sourceChildId = sourceChildren.get(current)
-    if (sourceChildId && graph.getNode(sourceChildId)?.type !== converted.nodeType) {
+    const source = sourceChildId ? graph.getNode(sourceChildId) : undefined
+    if (sourceChildId && source?.type !== converted.nodeType) {
       throw new Error(`Invalid source child for ${current.sourceId}`)
     }
+    if (source?.type === 'TEXT') inheritTextFace(current, converted, source)
     if (current.mainComponentId !== null) {
       const id = components.get(current.mainComponentId)
       if (!id || graph.getNode(id)?.type !== 'COMPONENT') {

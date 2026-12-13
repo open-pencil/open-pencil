@@ -11,6 +11,7 @@ export const INSTANCE_SYNC_TEXT_PROPS = [
   'name',
   'text',
   ...TEXT_STYLE_FIELDS,
+  'fontStyle',
   'textDirection',
   'textAutoResize',
   'textTruncation',

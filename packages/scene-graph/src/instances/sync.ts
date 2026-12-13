@@ -7,6 +7,7 @@ import { cloneNodeProps, copyEffects, copyFills, copyStrokes, copyStyleRuns } fr
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { scaleNodeChanges } from '../scaling/node'
+import { FACE_KEYS } from '../shared-styles'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import {
   STROKE_LINE_FIELDS,
@@ -145,6 +146,8 @@ function copySyncedFields(
     if ((placedByLayout && position) || skip(key) || (owner && skip(owner))) {
       continue
     }
+    // A name from the component cannot identify a face picked by the copy.
+    if (key === 'fontStyle' && FACE_KEYS.some(skip)) continue
     const from = placement ? placed : source
     // Most fields already match: comparing first spares cloning them for nothing.
     if (copy[key] === from[key] || isEqual(copy[key], from[key])) {
