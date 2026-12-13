@@ -1,30 +1,12 @@
 /**
- * Draws one variant of a set from a story, as the story renders it, and carries the marks the
- * import reads to the elements they belong on once it has mounted: the story renders its
- * component as an app does, without knowing about the kit.
+ * Draws one variant of a set from a story with Vue, as the story renders it, inside the host that
+ * carries its marks (`dom/host.ts`).
  */
-import * as v from 'valibot'
-import { defineComponent, h, provide, type PropType } from 'vue'
+import { defineComponent, h, provide, type Component, type PropType } from 'vue'
 
+import { KIT_HOST, type HostMarks } from '../dom/host'
+import type { StoryDrawing } from '../stories'
 import { MARKED_ROOT } from './mark'
-
-/** The attribute that holds a variant's marks until they are placed. */
-export const KIT_HOST = 'data-kit-host'
-
-/** Marks for the elements a selector finds in the variant: a text property's, or instances'. */
-const partMarksSchema = v.object({
-  selector: v.string(),
-  attributes: v.record(v.string(), v.union([v.string(), v.boolean()]))
-})
-
-/** A variant's marks: on its root, which a selector names or the first element is, and its parts. */
-const hostMarksSchema = v.object({
-  root: v.optional(v.string()),
-  attributes: v.record(v.string(), v.union([v.string(), v.boolean()])),
-  parts: v.array(partMarksSchema)
-})
-
-export type HostMarks = v.InferOutput<typeof hostMarksSchema>
 
 /**
  * Holds what a story renders for one variant, with its marks, in an element that takes no room.
@@ -44,37 +26,10 @@ export const KitHost = defineComponent({
   }
 })
 
-function setAttributes(element: Element, attributes: HostMarks['attributes']): void {
-  for (const [name, value] of Object.entries(attributes)) {
-    if (value === false) element.removeAttribute(name)
-    else element.setAttribute(name, value === true ? '' : value)
-  }
-}
-
-/** The elements `selector` names: `root` itself when it is one, else those inside it. */
-const findAll = (root: Element, selector: string): Element[] =>
-  root.matches(selector) ? [root] : [...root.querySelectorAll(selector)]
-
-/**
- * Puts each hosted variant's marks on the elements they belong on and takes the host away, so the
- * variant's root is the element the story rendered.
- */
-export function placeHostMarks(container: Element): void {
-  for (const host of container.querySelectorAll(`[${KIT_HOST}]`)) {
-    const parsed = v.safeParse(
-      v.pipe(v.string(), v.parseJson(), hostMarksSchema),
-      host.getAttribute(KIT_HOST)
-    )
-    if (!parsed.success) throw new Error('A kit variant carries marks it cannot read')
-    const marks = parsed.output
-    const root = marks.root ? host.querySelector(marks.root) : host.firstElementChild
-    if (!root) throw new Error(`A kit variant renders no ${marks.root ?? 'element'}`)
-    setAttributes(root, marks.attributes)
-    for (const part of marks.parts) {
-      const elements = findAll(root, part.selector)
-      if (elements.length === 0) throw new Error(`A kit variant renders no ${part.selector}`)
-      for (const element of elements) setAttributes(element, part.attributes)
-    }
-    host.replaceWith(...host.childNodes)
-  }
+/** The component a story draws with `args`: its render's, or its meta's component with them. */
+export function drawStory(drawing: StoryDrawing, args: Record<string, unknown>): Component {
+  if (drawing.render) return Reflect.apply(drawing.render, undefined, [args, { args }]) as Component
+  const { component } = drawing
+  if (!component) throw new Error(`${drawing.name} has neither a render nor a component`)
+  return defineComponent({ setup: () => () => h(component as Component, args) })
 }

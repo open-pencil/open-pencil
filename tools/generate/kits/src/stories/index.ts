@@ -1,13 +1,15 @@
-import type { KitModules, KitState } from '#kits/kit'
+import type { HostMarks } from '#kits/dom/host'
+import type { KitMarks, KitModules, KitState } from '#kits/kit'
 /**
- * A kit drawn from Storybook stories: each story that declares `parameters.openpencil` is a set,
- * its variants every combination of the options its `argTypes` give the args it names, drawn by
- * the story's own render with the story's composed args.
+ * A kit drawn from Storybook stories, in any renderer: each CSF 4 story that declares
+ * `parameters.openpencil` is a set, its variants every combination of the options its `argTypes`
+ * give the args it names, drawn by the story's own render with the story's composed args. A
+ * renderer draws a `StoryDrawing` its own way; everything else is shared.
  */
 import { cartesianProduct } from 'es-toolkit/array'
+import { omit } from 'es-toolkit/object'
 import { capitalize } from 'es-toolkit/string'
 import * as v from 'valibot'
-import { defineComponent, h, type Component } from 'vue'
 
 import { kitStorySchema, type KitStory } from './schema'
 
@@ -21,14 +23,20 @@ export interface KitRow {
   args: Record<string, unknown>
 }
 
+/** What draws a story: its render, which takes its args, else its meta's component. */
+export interface StoryDrawing {
+  name: string
+  render?: (...args: never[]) => unknown
+  component?: unknown
+}
+
 export interface StorySet {
   name: string
   spec: KitStory
   rows: KitRow[]
   /** The story's own args, which each variant's args are laid over. */
   args: Record<string, unknown>
-  /** What draws a variant with these args: the story's render, or its component. */
-  draw: (args: Record<string, unknown>) => Component
+  drawing: StoryDrawing
 }
 
 export interface StoryPage {
@@ -86,16 +94,12 @@ function storyRows(story: ParsedStory, variants: Record<string, string>): KitRow
   })
 }
 
-/** What draws a story with `args`: its render's component, or its meta's component with them. */
-function drawer(story: ParsedStory): StorySet['draw'] {
-  const render = story.input.render ?? story.meta.input.render
-  const component = story.meta.input.component
-  return (args) => {
-    if (render) return Reflect.apply(render, undefined, [args, { args }]) as Component
-    if (!component) throw new Error(`${story.composed.name} has neither a render nor a component`)
-    return defineComponent({ setup: () => () => h(component as Component, args) })
-  }
-}
+/** What draws a story: its own render, else its meta's. */
+const drawingOf = (story: ParsedStory): StoryDrawing => ({
+  name: story.composed.name,
+  render: story.input.render ?? story.meta.input.render,
+  component: story.meta.input.component
+})
 
 /** The last segment of a story title, `Design System/Actions/Button` giving `Button`. */
 const titleName = (title: string | undefined) => title?.split('/').at(-1) ?? 'Untitled'
@@ -120,7 +124,7 @@ export function storyPages(modules: KitModules): StoryPage[] {
           spec,
           rows: storyRows(story, spec.variants),
           args: story.composed.args,
-          draw: drawer(story)
+          drawing: drawingOf(story)
         }
       ]
     })
@@ -135,4 +139,58 @@ export function storyPages(modules: KitModules): StoryPage[] {
       sets
     }
   })
+}
+
+/** The columns a set draws: an interaction state each, or one cell without them. */
+export const setColumns = (set: StorySet): readonly (KitState | null)[] =>
+  set.spec.states ? KIT_STATES : [null]
+
+/** A variant's args: the story's, its row's, and `disabled` in the Disabled state. */
+export function variantArgs(
+  set: StorySet,
+  row: KitRow,
+  state: KitState | null
+): Record<string, unknown> {
+  return { ...set.args, ...row.args, ...(state === 'Disabled' ? { disabled: true } : {}) }
+}
+
+/** A variant's marks: what it is, its state and control, and its text properties and instances. */
+export function variantMarks(
+  marks: KitMarks,
+  set: StorySet,
+  row: KitRow,
+  state: KitState | null
+): HostMarks {
+  const { spec } = set
+  const root = marks.variant(
+    { ...row.properties, ...(state ? { State: state } : {}) },
+    { state: state ?? undefined, behaviour: spec.behaviour, element: spec.element }
+  )
+  return {
+    root: spec.root,
+    // A disabled variant is drawn from its `disabled` arg, which the story renders.
+    attributes: omit(root, ['disabled']),
+    parts: [
+      ...Object.entries(spec.text).map(([name, selector]) => ({
+        selector,
+        attributes: marks.text(name)
+      })),
+      ...spec.instances.map(({ selector, of, variant }) => ({
+        selector,
+        attributes: marks.instance(of, variant)
+      }))
+    ]
+  }
+}
+
+/** An instance takes its layers from the variant it is of, so its parts mark nothing of their own. */
+export function variantInstanceMarks(marks: KitMarks, set: StorySet, row: KitRow): HostMarks {
+  return {
+    root: set.spec.root,
+    attributes: marks.instance(set.name, {
+      ...row.properties,
+      ...(set.spec.states ? { State: 'Default' } : {})
+    }),
+    parts: []
+  }
 }

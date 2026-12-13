@@ -4,12 +4,20 @@
  * each set a story declares drawn in rows of its variants in every interaction state it shows,
  * and again at rest in the Light mode of the variables, as instances.
  */
-import { omit } from 'es-toolkit/object'
 import { defineComponent, h, type PropType } from 'vue'
 
-import type { KitAbout, KitMarks, KitModules, KitState } from '../kit'
-import { KitHost, type HostMarks } from '../vue/host'
-import { KIT_STATES, storyPages, type KitRow, type StorySet } from '../vue/stories'
+import type { HostMarks } from '../dom/host'
+import type { KitAbout, KitMarks, KitModules } from '../kit'
+import {
+  KIT_STATES,
+  setColumns,
+  storyPages,
+  variantArgs,
+  variantInstanceMarks,
+  variantMarks,
+  type StorySet
+} from '../stories'
+import { drawStory, KitHost } from '../vue/host'
 
 const { marks, modules } = defineProps<{
   marks: KitMarks
@@ -20,49 +28,6 @@ const { marks, modules } = defineProps<{
 const pages = storyPages(modules)
 const ROW_LABEL_WIDTH = 200
 
-const columns = (set: StorySet): readonly (KitState | null)[] =>
-  set.spec.states ? KIT_STATES : [null]
-
-/** A variant's marks: what it is, its state and control, and its text properties and instances. */
-function variantMarks(set: StorySet, row: KitRow, state: KitState | null): HostMarks {
-  const { spec } = set
-  const root = marks.variant(
-    { ...row.properties, ...(state ? { State: state } : {}) },
-    { state: state ?? undefined, behaviour: spec.behaviour, element: spec.element }
-  )
-  return {
-    root: spec.root,
-    // A disabled variant is drawn from its `disabled` arg, which the story renders.
-    attributes: omit(root, ['disabled']),
-    parts: [
-      ...Object.entries(spec.text).map(([name, selector]) => ({
-        selector,
-        attributes: marks.text(name)
-      })),
-      ...spec.instances.map(({ selector, of, variant }) => ({
-        selector,
-        attributes: marks.instance(of, variant)
-      }))
-    ]
-  }
-}
-
-/** An instance takes its layers from the variant it is of, so its parts mark nothing of their own. */
-function instanceMarks(set: StorySet, row: KitRow): HostMarks {
-  return {
-    root: set.spec.root,
-    attributes: marks.instance(set.name, {
-      ...row.properties,
-      ...(set.spec.states ? { State: 'Default' } : {})
-    }),
-    parts: []
-  }
-}
-
-function argsOf(set: StorySet, row: KitRow, state: KitState | null): Record<string, unknown> {
-  return { ...set.args, ...row.args, ...(state === 'Disabled' ? { disabled: true } : {}) }
-}
-
 /** One variant or instance: the story's render with its args, hosted with its marks. */
 const Variant = defineComponent({
   props: {
@@ -72,7 +37,7 @@ const Variant = defineComponent({
   },
   setup: (props) => () =>
     h(KitHost, { marks: props.hostMarks, reka: props.set.spec.reka }, () =>
-      h(props.set.draw(props.args))
+      h(drawStory(props.set.drawing, props.args))
     )
 })
 </script>
@@ -120,15 +85,17 @@ const Variant = defineComponent({
                 </div>
               </div>
               <div
-                v-bind="marks.set(set.name, { columns: columns(set).length, cell: set.spec.cell })"
+                v-bind="
+                  marks.set(set.name, { columns: setColumns(set).length, cell: set.spec.cell })
+                "
               >
                 <template v-for="row in set.rows" :key="row.label">
                   <Variant
-                    v-for="state in columns(set)"
+                    v-for="state in setColumns(set)"
                     :key="state ?? 'only'"
                     :set="set"
-                    :args="argsOf(set, row, state)"
-                    :host-marks="variantMarks(set, row, state)"
+                    :args="variantArgs(set, row, state)"
+                    :host-marks="variantMarks(marks, set, row, state)"
                   />
                 </template>
               </div>
@@ -150,8 +117,8 @@ const Variant = defineComponent({
                 v-for="row in set.rows"
                 :key="row.label"
                 :set="set"
-                :args="argsOf(set, row, null)"
-                :host-marks="instanceMarks(set, row)"
+                :args="variantArgs(set, row, null)"
+                :host-marks="variantInstanceMarks(marks, set, row)"
               />
             </div>
           </div>
