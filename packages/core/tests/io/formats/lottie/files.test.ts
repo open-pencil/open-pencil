@@ -150,4 +150,53 @@ describe('a Lottie frame exported as code', () => {
       height: '120px'
     })
   })
+
+  test('stays stretched by its parent, and keeps its padding inside the size it hugs', async () => {
+    const { graph, frame } = imported()
+    const pageId = graph.getPages()[0].id
+    const column = graph.createNode('FRAME', pageId, {
+      width: 400,
+      height: 300,
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'FIXED'
+    })
+    graph.reparentNode(frame.id, column.id)
+    graph.updateNode(frame.id, {
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG',
+      layoutAlignSelf: 'STRETCH',
+      paddingTop: 8,
+      paddingBottom: 8
+    })
+    const document = sceneNodesToDesignDocument(graph, [column.id], {
+      lottieFile: await lottieFileSource(graph, [column.id])
+    })
+    const [host] = document.children.flatMap((node) =>
+      node.type === 'element' ? node.children : []
+    )
+    const style = host?.type === 'element' ? host.inlineStyle : undefined
+    expect(style).not.toHaveProperty('width')
+    expect(style).toMatchObject({ height: '120px', 'box-sizing': 'border-box' })
+  })
+
+  test('names its Vue player apart from a component the module draws', async () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const dot = graph.createNode('COMPONENT', pageId, { name: 'Dot Lottie', width: 20, height: 20 })
+    const card = graph.createNode('FRAME', pageId, {
+      name: 'Card',
+      x: 300,
+      width: 200,
+      height: 200
+    })
+    importLottie(graph, card.id, FILE, { name: 'Spinner', x: 0, y: 0 })
+    graph.createInstance(dot.id, card.id)
+    const files = await layerCode(graph, [card.id], { framework: 'vue', styling: 'css' })
+    const content = String(files.find((file) => file.path === 'Card.vue')?.content)
+    expect(content).toContain("import DotLottie from './DotLottie.vue'")
+    const alias = expectDefined(/import \{ DotLottie as (\w+) \}/.exec(content)?.[1])
+    expect(alias).not.toBe('DotLottie')
+  })
 })

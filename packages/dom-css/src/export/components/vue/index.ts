@@ -12,7 +12,7 @@ import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
 import { progressWidth } from '../fields'
 import { isAccordionHeader, needsOwnHeader } from '../groups'
-import { holdsLottie, vueLottie, type LottiePlayer } from '../lottie'
+import { vueLottie, type LottiePlayer } from '../lottie'
 import {
   drawsInput,
   FIELD_KINDS,
@@ -24,7 +24,7 @@ import {
   type GeneratedKind
 } from '../model'
 import { motionDeclaration } from '../motion'
-import type { ComponentReference } from '../references'
+import { referencedComponents, type ComponentReference } from '../references'
 import {
   drawnEffects,
   SHADER_CANVAS,
@@ -408,11 +408,7 @@ const MODEL_REF = es.parseModule('const $name = ref(true)')
 /** What the script imports: Vue's helpers, Iconify, Reka, and other generated components. */
 function scriptImports(uses: TemplateUses): es.SyntaxNode[] {
   const computes = !!uses.sliderValues || !!uses.variants?.props
-  const helpers = compact([
-    computes && 'computed',
-    holdsLottie(uses.component.tree) && 'onBeforeUnmount',
-    uses.models.length > 0 && 'ref'
-  ])
+  const helpers = compact([computes && 'computed', uses.models.length > 0 && 'ref'])
   return [
     ...(helpers.length > 0 ? [namedImport(helpers, 'vue')] : []),
     ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
@@ -512,7 +508,9 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     ...component.slots.map((slot) => slot.name),
     ...(component.model ? [component.model] : []),
     'disabled',
-    'invalid'
+    'invalid',
+    // The components the script imports, which the Lottie player's names keep apart from.
+    ...referencedComponents(component.tree)
   ])
   const variants = await componentVariants(component, options, taken)
   const uses: TemplateUses = {

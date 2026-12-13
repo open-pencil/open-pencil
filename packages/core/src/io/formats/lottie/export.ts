@@ -465,7 +465,8 @@ export function renderNodeToLottie(
       fills: [],
       strokes: [],
       effects: [],
-      keyframeTracks: {}
+      keyframeTracks: {},
+      motionPresets: []
     })
   }
   const layers = numbered(nodeLayers(ctx, root))

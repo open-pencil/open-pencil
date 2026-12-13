@@ -2,7 +2,8 @@ import { upperFirst } from 'es-toolkit/string'
 
 import { es } from '@open-pencil/emit'
 
-import type { ComponentModel, ComponentNode, GeneratedComponent, GeneratedKind } from '../model'
+import type { ComponentModel, GeneratedComponent, GeneratedKind } from '../model'
+import { referencedComponents } from '../references'
 import { kindParameters, type Parameter } from './fields'
 import { overlayPropsType } from './overlays'
 import { qualified, RADIX, SINGLE_PROPS } from './radix'
@@ -152,14 +153,6 @@ export function valueArg(
   if (!model) return { valueArg: null }
   if (kind === 'progress') return { valueArg: 'value' }
   return { valueArg: defaultOf(model), ...(kind === 'slider' ? { valueList: true } : {}) }
-}
-
-function referencedComponents(node: ComponentNode): string[] {
-  if (node.type === 'reference') {
-    const swapped = (node.swaps ?? []).flatMap((swap) => swap.content)
-    return [node.component, ...swapped.flatMap(referencedComponents)]
-  }
-  return node.type === 'element' ? node.children.flatMap(referencedComponents) : []
 }
 
 /** The names a component's module declares: itself, its props' type, imports, and its props. */
