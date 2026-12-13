@@ -47,13 +47,6 @@ function reachesLayout(graph: SceneGraph, id: string): boolean {
   return inFlow || node.childIds.length > 0 || node.type === 'TEXT' || limited
 }
 
-/** Whether `id` is `ancestor` or inside it. */
-function within(graph: SceneGraph, id: string, ancestor: string): boolean {
-  for (let node = graph.getNode(id); node; node = graph.getNode(node.parentId ?? ''))
-    if (node.id === ancestor) return true
-  return false
-}
-
 /**
  * The outermost layer a change inside `id` can lay out again: `id`, or the auto layout holding it,
  * and on up while each is held in one, so the copy keeps every sibling that shares its space.
@@ -101,14 +94,17 @@ export function withMotionLayout(
   const contexts = new Map(
     rootIds
       .map((id) => [id, layoutContext(graph, id)] as const)
-      .filter(([, context]) => moving.some(([id]) => within(graph, id, context)))
+      .filter(([, context]) => moving.some(([id]) => graph.isDescendant(id, context)))
   )
   if (contexts.size === 0) return result
   const { graph: copy } = extractExportGraph(graph, {
     scope: 'selection',
     nodeIds: uniq([...contexts.values()])
   })
-  for (const [id, layer] of moving) copy.updateNode(id, pick(layer.fields, LAYOUT_FIELDS))
+  // Every sampled size goes into the copy, a layer's that moves nothing else too, so layout keeps
+  // it rather than restoring the size the document stores.
+  for (const [id, layer] of layers)
+    if (laysOut(layer) && copy.getNode(id)) copy.updateNode(id, pick(layer.fields, LAYOUT_FIELDS))
   // The motion pass lays out the instances it changes, which a load leaves as their file saved.
   const relaid = new Set(moving.flatMap(([id]) => chainUpTo(copy, id, '')))
   layOutScopesOnce(
