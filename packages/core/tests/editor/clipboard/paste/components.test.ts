@@ -411,4 +411,121 @@ describe('pasting components and variants', () => {
     expect(pasted.parentId).toBe(set.id)
     expect(pasted.componentId).toBeNull()
   })
+
+  test('paste to replace on a copied component preserves its main definition on the internal page', async () => {
+    const { editor, graph, page } = variantSetup()
+    const card = graph.createNode('COMPONENT', page, {
+      name: 'Card',
+      x: 100,
+      y: 260,
+      width: 120,
+      height: 60,
+      cornerRadius: 4
+    })
+    const snapshot = await copyNodes(editor, [card.id])
+
+    editor.select([card.id])
+    await editor.pasteSnapshot(snapshot, undefined, { replaceSelection: true })
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.componentId).toBe(card.id)
+    expect(pasted.parentId).toBe(page)
+    const preserved = expectDefined(graph.getNode(card.id), 'preserved main component')
+    expect(graph.getNode(graph.pageOf(preserved.id) ?? '')?.internalOnly).toBe(true)
+
+    graph.updateNode(card.id, { cornerRadius: 12 })
+    graph.syncInstances(card.id)
+    expect(pasted.cornerRadius).toBe(12)
+
+    editor.undo.undo()
+    expect(graph.getNode(pasted.id)).toBeUndefined()
+    expect(graph.getNode(card.id)?.parentId).toBe(page)
+  })
+
+  test('changing a bound color variable alpha after copy does not record a spurious fill override', async () => {
+    const { editor, graph, variant, frame } = variantSetup()
+    const collection = graph.createCollection('Theme')
+    const light = collection.defaultModeId
+    const tone = graph.createVariable('Tone', 'COLOR', collection.id)
+    tone.valuesByMode[light] = { ...BLUE, a: 0.5 }
+    editor.bindVariable(variant.id, 'fills/0/color', tone.id)
+
+    const snapshot = await copyNodes(editor, [variant.id])
+    editor.updateVariableValue(tone.id, light, { ...BLUE, a: 1 })
+
+    editor.select([frame.id])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.fills[0]?.opacity).toBeCloseTo(1, 5)
+    expect(pasted.instanceOverrides.self.has('fills')).toBe(false)
+  })
+
+  test('diffing bound variables preserves snapshot binding scales and clears newly added live scales', async () => {
+    const { editor, graph, variant, frame } = variantSetup()
+    const collection = graph.createCollection('Spacing')
+    const pad = graph.createVariable('Pad', 'FLOAT', collection.id, 10)
+    editor.bindVariable(variant.id, 'paddingLeft', pad.id)
+    const originalScale = variant.variableBindingScales.paddingLeft
+
+    const snapshot = await copyNodes(editor, [variant.id])
+    graph.updateNode(variant.id, {
+      variableBindingScales: { ...variant.variableBindingScales, paddingLeft: 2 }
+    })
+
+    editor.select([frame.id])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.boundVariables.paddingLeft).toBe(pad.id)
+    expect(pasted.variableBindingScales.paddingLeft).toBe(originalScale)
+    expect(pasted.instanceOverrides.self.has('boundVariables/paddingLeft')).toBe(true)
+
+    editor.updateVariableValue(pad.id, collection.defaultModeId, 12)
+    expect(pasted.paddingLeft).toBe(12)
+
+    // When the snapshot has no scale entry, a newly added live scale is cleared rather than kept.
+    Reflect.deleteProperty(snapshot.nodes[0].variableBindingScales, 'paddingLeft')
+    editor.select([frame.id])
+    await editor.pasteSnapshot(snapshot)
+    const withoutScale = selectedNode(editor)
+    expect(withoutScale.variableBindingScales.paddingLeft).toBeUndefined()
+  })
+
+  test('restoring a rebound color variable resolves the snapshot binding in the destination mode', async () => {
+    const { editor, graph, page, variant } = variantSetup()
+    const collection = graph.createCollection('Theme')
+    const light = collection.defaultModeId
+    const dark = expectDefined(graph.createMode(collection.id, 'Dark'), 'dark mode')
+    const varA = graph.createVariable('ToneA', 'COLOR', collection.id)
+    varA.valuesByMode[light] = BLUE
+    varA.valuesByMode[dark] = RED
+    const varB = graph.createVariable('ToneB', 'COLOR', collection.id)
+    varB.valuesByMode[light] = GREEN
+    varB.valuesByMode[dark] = GREEN
+    editor.bindVariable(variant.id, 'fills/0/color', varA.id)
+
+    const darkFrame = graph.createNode('FRAME', page, {
+      name: 'Dark',
+      x: 400,
+      y: 400,
+      width: 240,
+      height: 200,
+      variableModes: { [collection.id]: dark }
+    })
+
+    const snapshot = await copyNodes(editor, [variant.id])
+    editor.bindVariable(variant.id, 'fills/0/color', varB.id)
+
+    editor.select([darkFrame.id])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.boundVariables['fills/0/color']).toBe(varA.id)
+    expect(pasted.fills[0]?.color).toEqual(RED)
+  })
 })

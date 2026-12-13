@@ -10,10 +10,14 @@ import {
   variableModeOverrideField,
   type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
+import type { AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
 import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 
 type OverrideField = (typeof INSTANCE_OVERRIDE_FIELDS)[number]
+
+/** Single-precision tolerance matching bound paint color/alpha comparisons. */
+const ALPHA_TOLERANCE = 1e-6
 
 /**
  * Whether a copied component from this document can paste as an instance of its live definition:
@@ -39,18 +43,37 @@ function setSceneProp<K extends OverrideField>(
   target[key] = value && typeof value === 'object' ? structuredClone(value) : value
 }
 
+function isVariableDerivedOpacity(
+  graph: SceneGraph,
+  liveNodeId: string,
+  variableId: string,
+  snapOpacity: number,
+  liveOpacity: number,
+  appliedEntry: { readonly variableId: string; readonly color: { readonly a: number } } | undefined
+): boolean {
+  if (snapOpacity === liveOpacity) return true
+  if (appliedEntry?.variableId !== variableId) return false
+  if (Math.abs(snapOpacity - appliedEntry.color.a) > ALPHA_TOLERANCE) return false
+  const liveResolved = graph.resolveColorVariableForNode(liveNodeId, variableId)
+  return liveResolved !== undefined && Math.abs(liveOpacity - liveResolved.a) <= ALPHA_TOLERANCE
+}
+
 /**
- * Compares two paint lists while ignoring cached RGB differences on paints still bound to the same
- * variable, so a variable edit after copy updates the pasted instance instead of freezing it.
+ * Compares two paint lists while ignoring cached RGB and variable-derived alpha differences on
+ * paints still bound to the same variable, so a variable edit after copy updates the pasted
+ * instance instead of freezing it while preserving explicit opacity edits.
  */
 function paintsDiffer<T extends Fill | Stroke>(
+  graph: SceneGraph,
   snapshotNode: SceneNode,
   liveNode: SceneNode,
   key: 'fills' | 'strokes',
   snapshotPaints: readonly T[],
-  livePaints: readonly T[]
+  livePaints: readonly T[],
+  applied: AppliedBoundPaints
 ): boolean {
   if (snapshotPaints.length !== livePaints.length) return true
+  const nodeApplied = applied.get(snapshotNode.id)
   for (let i = 0; i < snapshotPaints.length; i++) {
     const snap = snapshotPaints[i]
     const live = livePaints[i]
@@ -58,9 +81,21 @@ function paintsDiffer<T extends Fill | Stroke>(
     const binding = `${key}/${i}/color`
     const snapVar = snapshotNode.boundVariables[binding]
     if (!snapVar || snapVar !== liveNode.boundVariables[binding]) return true
-    const { color: _snapColor, ...snapRest } = snap
-    const { color: _liveColor, ...liveRest } = live
+    const { color: _snapColor, opacity: snapOpacity, ...snapRest } = snap
+    const { color: _liveColor, opacity: liveOpacity, ...liveRest } = live
     if (!isEqual(snapRest, liveRest)) return true
+    if (
+      !isVariableDerivedOpacity(
+        graph,
+        liveNode.id,
+        snapVar,
+        snapOpacity,
+        liveOpacity,
+        nodeApplied?.get(binding)
+      )
+    ) {
+      return true
+    }
   }
   return false
 }
@@ -74,10 +109,14 @@ function diffBoundVariables(
 ): void {
   const fields = new Set([
     ...Object.keys(snapshotNode.boundVariables),
-    ...Object.keys(liveNode.boundVariables)
+    ...Object.keys(liveNode.boundVariables),
+    ...Object.keys(snapshotNode.variableBindingScales),
+    ...Object.keys(liveNode.variableBindingScales)
   ])
   const changed = [...fields].filter(
-    (field) => snapshotNode.boundVariables[field] !== liveNode.boundVariables[field]
+    (field) =>
+      snapshotNode.boundVariables[field] !== liveNode.boundVariables[field] ||
+      snapshotNode.variableBindingScales[field] !== liveNode.variableBindingScales[field]
   )
   if (changed.length === 0) return
 
@@ -90,6 +129,8 @@ function diffBoundVariables(
       bindings[field] = variableId
       if (snapshotNode.variableBindingScales[field] !== undefined) {
         scales[field] = snapshotNode.variableBindingScales[field]
+      } else {
+        Reflect.deleteProperty(scales, field)
       }
       record(bindingOverrideField(field), variableId)
       mutated = true
@@ -134,7 +175,9 @@ function applySnapshotOverrides(
   graph: SceneGraph,
   instance: SceneNode,
   source: ClipboardNodeTree,
-  live: SceneNode
+  live: SceneNode,
+  applied: AppliedBoundPaints,
+  restoredBoundPaintIds: Map<string, string>
 ): void {
   let overrides: InstanceOverrideState | undefined
   const recordOverride = (targetId: string, field: string, value: unknown = true) => {
@@ -160,7 +203,17 @@ function applySnapshotOverrides(
         continue
       }
       if (key === 'fills') {
-        if (paintsDiffer(snapshotNode, liveNode, 'fills', snapshotNode.fills, liveNode.fills)) {
+        if (
+          paintsDiffer(
+            graph,
+            snapshotNode,
+            liveNode,
+            'fills',
+            snapshotNode.fills,
+            liveNode.fills,
+            applied
+          )
+        ) {
           updates.fills = copyFills(snapshotNode.fills)
           record('fills')
         }
@@ -168,7 +221,15 @@ function applySnapshotOverrides(
       }
       if (key === 'strokes') {
         if (
-          paintsDiffer(snapshotNode, liveNode, 'strokes', snapshotNode.strokes, liveNode.strokes)
+          paintsDiffer(
+            graph,
+            snapshotNode,
+            liveNode,
+            'strokes',
+            snapshotNode.strokes,
+            liveNode.strokes,
+            applied
+          )
         ) {
           updates.strokes = copyStrokes(snapshotNode.strokes)
           record('strokes')
@@ -180,7 +241,12 @@ function applySnapshotOverrides(
       record(key)
     }
 
-    if (Object.keys(updates).length > 0) graph.updateNode(targetNode.id, updates)
+    if (Object.keys(updates).length > 0) {
+      graph.updateNode(targetNode.id, updates)
+      if (updates.fills || updates.strokes || updates.boundVariables || updates.variableModes) {
+        restoredBoundPaintIds.set(snapshotNode.id, targetNode.id)
+      }
+    }
 
     const targetBySourceId = new Map<string, SceneNode>()
     for (const child of graph.getChildren(targetNode.id)) {
@@ -204,7 +270,9 @@ function applySnapshotOverrides(
 export function pasteComponentAsInstance(
   graph: SceneGraph,
   source: ClipboardNodeTree,
-  parentId: string
+  parentId: string,
+  applied: AppliedBoundPaints,
+  restoredBoundPaintIds: Map<string, string>
 ): SceneNode | null {
   const live = graph.getNode(source.id)
   if (live?.type !== 'COMPONENT') return null
@@ -216,6 +284,6 @@ export function pasteComponentAsInstance(
   const instance = graph.createInstance(source.id, parentId, sizeOverrides)
   if (!instance) return null
 
-  applySnapshotOverrides(graph, instance, source, live)
+  applySnapshotOverrides(graph, instance, source, live, applied, restoredBoundPaintIds)
   return instance
 }
