@@ -1,0 +1,1 @@
+- Lottie files, `.json` or `.lottie`, dropped or placed on the canvas play as layers on their frame's timeline, in Preview, presentations, and the timeline, with their playback, speed, and delay in the Design panel.
