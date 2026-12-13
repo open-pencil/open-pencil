@@ -26,28 +26,29 @@ function modeEntry(
   return modeGuid ? [{ variableSetID: { guid: collectionGuid }, variableModeID: modeGuid }] : []
 }
 
-function ownFields(owner: SceneNode, layer: SceneNode): ReadonlyMap<string, unknown> {
-  const state = owner.instanceOverrides
-  return (layer.id === owner.id ? state.self : state.descendants.get(layer.id)) ?? new Map()
-}
-
-function setsOwnModes(node: SceneNode): boolean {
-  return node.type !== 'INSTANCE' || ownFields(node, node).has('variableModes')
-}
-
 export function applyVariableModes(
   context: ModeContext,
   node: SceneNode,
   record: KiwiNodeChange
 ): void {
-  if (!setsOwnModes(node)) {
-    return
-  }
-  const entries = Object.entries(node.variableModes).flatMap(([collectionId, modeId]) =>
+  if (node.type === 'INSTANCE' && !node.instanceOverrides.self.has('variableModes')) return
+  const modes = Object.entries(node.variableModes)
+  const entries = modes.flatMap(([collectionId, modeId]) =>
     modeEntry(context, collectionId, modeId)
   )
+  const cleared = modes.length === 0 && node.source.editedFields.includes('variableModes')
+  if (!entries.length && node.type !== 'INSTANCE' && !cleared) return
+
+  // Only GUID-backed collections enter variableModes. Replacing or clearing those modes
+  // must not discard an external collection carried alongside them in the saved map.
+  const saved = record.variableModeBySetMap as FigVariableModeMap | undefined
+  for (const entry of saved?.entries ?? []) {
+    if (!entry.variableSetID?.guid) entries.push(entry)
+  }
   if (entries.length > 0 || node.type === 'INSTANCE') {
     record.variableModeBySetMap = { entries }
+  } else {
+    delete record.variableModeBySetMap
   }
 }
 
@@ -86,7 +87,9 @@ export function claimedVariableModes(
 ): { entries: VariableModeEntry[] } {
   const modes = layer.variableModes
   const sourceModes = sourceLayer(context.graph, claimedIn, layer)?.variableModes ?? {}
-  const recorded = [...ownFields(owner, layer).keys()].flatMap(
+  const { self, descendants } = owner.instanceOverrides
+  const fields = layer.id === owner.id ? self : descendants.get(layer.id)
+  const recorded = [...(fields?.keys() ?? [])].flatMap(
     (field) => variableModeOverrideCollection(field) ?? []
   )
   const changed = [...Object.keys(modes), ...Object.keys(sourceModes)].filter(
