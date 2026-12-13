@@ -199,4 +199,38 @@ describe('a Lottie frame exported as code', () => {
     const alias = expectDefined(/import \{ DotLottie as (\w+) \}/.exec(content)?.[1])
     expect(alias).not.toBe('DotLottie')
   })
+
+  test('plays a rebuilt file without the clip the page draws around it', async () => {
+    const { graph, frame } = imported()
+    graph.updateNode(frame.id, { cornerRadius: 20 })
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const archive = unzipSync(playedFile(html).bytes)
+    const name = expectDefined(Object.keys(archive).find((path) => path.startsWith('a/')))
+    expect(strFromU8(expectDefined(archive[name]))).not.toContain('masksProperties')
+  })
+
+  test('keeps each variant’s own animation apart in a component set', async () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const set = graph.createNode('COMPONENT_SET', pageId, {
+      name: 'Loader',
+      width: 400,
+      height: 200
+    })
+    const files = [FILE, { ...FILE, nm: 'Other' }]
+    for (const [index, file] of files.entries()) {
+      const variant = graph.createNode('COMPONENT', set.id, {
+        name: `State=${index === 0 ? 'Idle' : 'Busy'}`,
+        x: index * 200,
+        width: 160,
+        height: 120
+      })
+      importLottie(graph, variant.id, file, { name: 'Spinner', x: 0, y: 0 })
+    }
+    const [vue] = await layerCode(graph, [set.id], { framework: 'vue', styling: 'css' })
+    const sources = [...String(vue?.content).matchAll(/data-lottie-src="([^"]+)"/g)].map(
+      (match) => match[1]
+    )
+    expect(new Set(sources).size).toBe(2)
+  })
 })
