@@ -351,7 +351,7 @@ function layerDesignNode(
   const style = layerStyle(node, css)
   const shader = layerShader(graph, node)
   if (shader) addShaderLayerStyle(style)
-  addLottieLayerStyle(style, node, children)
+  addLottieLayerStyle(style, node, parent, children)
   const shadowCarriers = carriesBlendedShadows
     ? carryBlendedShadows(context.motion, node, style, css, {
         profile,

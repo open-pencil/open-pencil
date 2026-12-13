@@ -51,7 +51,7 @@ function addSize(
  * flex parent, or either axis of a grid cell. Along a flex parent, fill is `flex-grow`, and the
  * size stays as its basis.
  */
-function stretches(
+export function stretches(
   node: SceneNode,
   parent: SceneNode | undefined,
   axis: 'width' | 'height'

@@ -37,6 +37,7 @@ const REACT_LOTTIE = es.parseModule(dedent`
  * hides it, and every player stops with the component.
  */
 const VUE_LOTTIE = es.parseModule(dedent`
+  import { onBeforeUnmount as $onBeforeUnmount } from 'vue'
   import { DotLottie as $DotLottie } from '@lottiefiles/dotlottie-web'
 
   const $players = new Map<string, { canvas: HTMLCanvasElement; player: $DotLottie }>()
@@ -60,7 +61,7 @@ const VUE_LOTTIE = es.parseModule(dedent`
     }
     return ref
   }
-  onBeforeUnmount(() => {
+  $onBeforeUnmount(() => {
     for (const { player } of $players.values()) player.destroy()
   })
 `)
@@ -115,7 +116,13 @@ export function reactLottie(tree: ComponentNode, taken: Set<string>): LottiePlay
 export function vueLottie(tree: ComponentNode, taken: Set<string>): LottiePlayer<vue.VueAttribute> {
   if (!holdsLottie(tree)) return { imports: [], declarations: [], ref: () => [] }
   const names = claimed(
-    { DotLottie: 'DotLottie', players: 'lottiePlayers', refs: 'lottieRefs', play: 'playLottie' },
+    {
+      DotLottie: 'DotLottie',
+      players: 'lottiePlayers',
+      refs: 'lottieRefs',
+      play: 'playLottie',
+      onBeforeUnmount: 'onBeforeUnmount'
+    },
     taken
   )
   return {
