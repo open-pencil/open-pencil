@@ -58,6 +58,38 @@ describe('captured layout in the projection', () => {
     })
   })
 
+  it('gives wrapping text the room its widest line takes as the editor measures it', () => {
+    // The engine rounds the 311.43px line's box to 311px, and the editor sizes the line to 312px,
+    // which wraps in a box of 311.
+    const lines = [rect(0, 0, 311.43, 16), rect(0, 16, 120, 16)]
+    const description = element('p', {}, { box: rect(0, 0, 311, 32), lines }, [
+      { type: 'text', text: 'Files that use it get the update the next time they open. Soon.' }
+    ])
+    const balanced = element(
+      'p',
+      { 'text-wrap-style': 'balance' },
+      { box: rect(0, 40, 400, 32), lines: [rect(40, 40, 311.43, 16), rect(60, 56, 271, 16)] },
+      [{ type: 'text', text: 'A heading the browser balances onto two lines' }]
+    )
+    // A line that reaches well past its box, as with a wrapped line's trailing space, is no
+    // rounding: the box stays as the page has it.
+    const overrun = element(
+      'p',
+      {},
+      { box: rect(0, 80, 384, 32), lines: [rect(0, 80, 387.6, 16), rect(0, 96, 200, 16)] },
+      [{ type: 'text', text: 'You have not created any projects yet. Get started now.' }]
+    )
+    const { graph, boxes } = designDocumentToLayers({
+      type: 'document',
+      children: [description, balanced, overrun]
+    })
+    const [wrapped, narrowed, kept] = graph.getChildren(graph.getPages()[0].id)
+
+    expect(boxes.get(wrapped.id)?.box.width).toBe(312)
+    expect(boxes.get(narrowed.id)?.box).toMatchObject({ x: 40, width: 312 })
+    expect(boxes.get(kept.id)?.box.width).toBe(384)
+  })
+
   it('moves a balanced heading’s narrower text layer by its element’s width', () => {
     // A 400px heading at x 100, centered on x 100 by `translate: -50%`, with lines 300px wide.
     const lines = [rect(150, 0, 300, 40), rect(170, 40, 260, 40)]
