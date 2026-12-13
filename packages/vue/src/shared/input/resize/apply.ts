@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, omit } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import { resizedPathTextGlyphs, type Editor } from '@open-pencil/core'
@@ -158,36 +158,49 @@ function turnDuring(
   return isEqual(start, turn) ? null : { start, turn }
 }
 
-/** The layer's box and its own geometry scaled from the drag's start to `newRect`. */
-export function scaledChanges(
-  d: DragResize,
-  type: SceneNode['type'],
-  newRect: Rect
+/**
+ * A drag's shape track laid over the layer's tracks as they are now, which a collaborator may
+ * have changed meanwhile: a resize changes only the shape track, and leaves the rest as they are.
+ * Nothing for a layer with no shape track on either side.
+ */
+function withShapeTrack(
+  current: SceneNode['keyframeTracks'],
+  from: SceneNode['keyframeTracks']
 ): Partial<SceneNode> {
+  if (!(SHAPE_ADDRESS in from) && !(SHAPE_ADDRESS in current)) return {}
+  const rest = omit(current, [SHAPE_ADDRESS])
+  const shape = from[SHAPE_ADDRESS] as SceneNode['keyframeTracks'][string] | undefined
+  return { keyframeTracks: shape ? { ...rest, [SHAPE_ADDRESS]: shape } : rest }
+}
+
+/** The layer's box and its own geometry scaled from the drag's start to `newRect`. */
+export function scaledChanges(d: DragResize, node: SceneNode, newRect: Rect): Partial<SceneNode> {
   // Back at its starting size, the layer takes back the geometry it started with, which an
   // earlier step of the drag scaled.
   if (newRect.width === d.origRect.width && newRect.height === d.origRect.height) {
-    return { ...newRect, ...startingGeometry(d) }
+    return { ...newRect, ...startingGeometry(d, node) }
   }
+  const { keyframeTracks, ...scaled } = scaledGeometryChanges(
+    {
+      type: node.type,
+      vectorNetwork: d.origVectorNetwork,
+      fillGeometry: d.origFillGeometry,
+      strokeGeometry: d.origStrokeGeometry,
+      derivedTextGlyphs: d.origDerivedTextGlyphs,
+      strokes: d.origStrokes,
+      textPathData: d.origTextPathData,
+      textPathBox: d.origTextPathBox,
+      keyframeTracks: d.origKeyframeTracks
+    },
+    d.origRect.width,
+    d.origRect.height,
+    newRect.width,
+    newRect.height
+  )
   return {
     ...newRect,
-    ...scaledGeometryChanges(
-      {
-        type,
-        vectorNetwork: d.origVectorNetwork,
-        fillGeometry: d.origFillGeometry,
-        strokeGeometry: d.origStrokeGeometry,
-        derivedTextGlyphs: d.origDerivedTextGlyphs,
-        strokes: d.origStrokes,
-        textPathData: d.origTextPathData,
-        textPathBox: d.origTextPathBox,
-        keyframeTracks: d.origKeyframeTracks
-      },
-      d.origRect.width,
-      d.origRect.height,
-      newRect.width,
-      newRect.height
-    )
+    ...scaled,
+    ...(keyframeTracks && withShapeTrack(node.keyframeTracks, keyframeTracks))
   }
 }
 
@@ -223,13 +236,20 @@ function applyConstrainedChildren(
       )
       if (reflow) Object.assign(childChanges, reflow)
     }
+    if (childChanges.keyframeTracks) {
+      const child = editor.graph.getNode(childId)
+      Object.assign(
+        childChanges,
+        withShapeTrack(child?.keyframeTracks ?? {}, childChanges.keyframeTracks)
+      )
+    }
     editor.graph.updateNodePreview(childId, childChanges)
     editor.renderer?.invalidateVectorPath(childId)
   }
 }
 
-/** The layer's own geometry as the drag found it. */
-function startingGeometry(d: DragResize): Partial<SceneNode> {
+/** The layer's own geometry as the drag found it, its shape track over its tracks as they are. */
+function startingGeometry(d: DragResize, node: SceneNode | undefined): Partial<SceneNode> {
   return {
     vectorNetwork: d.origVectorNetwork,
     fillGeometry: d.origFillGeometry,
@@ -238,7 +258,7 @@ function startingGeometry(d: DragResize): Partial<SceneNode> {
     strokes: d.origStrokes,
     textPathData: d.origTextPathData,
     textPathBox: d.origTextPathBox,
-    keyframeTracks: d.origKeyframeTracks
+    ...withShapeTrack(node?.keyframeTracks ?? {}, d.origKeyframeTracks)
   }
 }
 
@@ -268,7 +288,7 @@ export function applyResize(
     editor,
     ctrlKey
   )
-  const changes = { ...scaledChanges(d, node.type, newRect), rotation, flipX, flipY }
+  const changes = { ...scaledChanges(d, node, newRect), rotation, flipX, flipY }
   applyResizedRect(d, node, newRect, changes, editor)
   editor.requestRepaint()
 }
@@ -412,7 +432,7 @@ function restoreResizePreview(d: DragResize, editor: Editor) {
       strokes: orig.strokes,
       textPathData: orig.textPathData,
       textPathBox: orig.textPathBox,
-      keyframeTracks: orig.keyframeTracks
+      ...withShapeTrack(editor.graph.getNode(childId)?.keyframeTracks ?? {}, orig.keyframeTracks)
     })
   }
 }
@@ -423,7 +443,7 @@ export function cancelResizePreview(dragState: DragResize, editor: Editor) {
   optionalEditorState(editor)?.snapGuides.splice(0)
   restoreResizePreview(d, editor)
   // The preview scaled the layer's own geometry too, which a commit would have replaced.
-  editor.graph.updateNodePreview(d.nodeId, startingGeometry(d))
+  editor.graph.updateNodePreview(d.nodeId, startingGeometry(d, editor.graph.getNode(d.nodeId)))
   if (d.origSizing) editor.graph.updateNodePreview(d.nodeId, d.origSizing)
   const turn = startingTurn(d)
   if (turn) editor.graph.updateNodePreview(d.nodeId, turn)
