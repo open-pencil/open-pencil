@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use super::directories::Directory;
+
 /// The ACP agents OpenPencil starts, as `ACP_AGENTS` in `packages/core/src/ai/providers.ts` names
 /// them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -119,6 +121,8 @@ pub enum ProgramRequest {
         tokenless_clients: bool,
         /// The folder its file tools work in.
         root: PathBuf,
+        #[serde(default)]
+        directories: Vec<Directory>,
         disabled_tools: Vec<String>,
         scope: McpScope,
     },
@@ -131,7 +135,7 @@ pub enum ProgramRequest {
 
 /// How a program's streams are read: whether the app checks what passes between it and the
 /// editor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Protocol {
     /// ACP, whose permission requests and session settings the app handles; the flag refuses
     /// every request the person would be asked.
@@ -140,7 +144,7 @@ pub enum Protocol {
     Harness,
     /// The MCP server, which asks the app before a tool reads or writes a file it was given, on
     /// the port it listens on.
-    Mcp(u16),
+    Mcp(u16, Vec<Directory>),
     /// Output passed to the editor as it is.
     Plain,
 }
@@ -227,6 +231,7 @@ impl ProgramRequest {
                 port,
                 tokenless_clients,
                 root,
+                directories,
                 disabled_tools,
                 scope,
             } => {
@@ -234,12 +239,35 @@ impl ProgramRequest {
                     Some(port) => port,
                     None => mcp_port(&port.to_string())?,
                 };
-                if !root.is_absolute() || !root.is_dir() {
-                    return Err("The MCP folder must be a folder that exists.".to_owned());
-                }
+                let roots = if directories.is_empty() {
+                    vec![Directory {
+                        path: root.clone(),
+                        trusted: false,
+                    }
+                    .canonical()?]
+                } else {
+                    directories
+                        .iter()
+                        .map(Directory::canonical)
+                        .collect::<Result<Vec<_>, _>>()?
+                };
                 if let Some(tool) = disabled_tools.iter().find(|tool| !is_tool_name(tool)) {
                     return Err(format!("{tool:?} is not a tool name."));
                 }
+                // A list as PATH spells one; a folder whose name holds the separator is refused.
+                // Windows quotes such a folder rather than refusing it, and the server does not
+                // undo the quotes, so it is refused there too.
+                let separator = if cfg!(windows) { ';' } else { ':' };
+                if roots
+                    .iter()
+                    .any(|dir| dir.path.to_string_lossy().contains(separator))
+                {
+                    return Err("An MCP folder's name contains the path list separator.".to_owned());
+                }
+                let root_list = std::env::join_paths(roots.iter().map(|dir| &dir.path))
+                    .map_err(|_| "An MCP folder's name contains the path list separator.")?
+                    .into_string()
+                    .map_err(|_| "An MCP folder's path is not Unicode.")?;
                 let mut env = BTreeMap::from([
                     ("PORT", port.to_string()),
                     // The server asks over its standard streams before a tool reads or writes
@@ -247,7 +275,7 @@ impl ProgramRequest {
                     ("OPENPENCIL_MCP_CONSENT", "stdio".to_owned()),
                     ("OPENPENCIL_MCP_CORS_ORIGIN", context.origin.to_owned()),
                     ("OPENPENCIL_MCP_TCP", "1".to_owned()),
-                    ("OPENPENCIL_MCP_ROOT", root.to_string_lossy().into_owned()),
+                    ("OPENPENCIL_MCP_ROOT", root_list),
                     (
                         "OPENPENCIL_MCP_APP_TIMEOUT_MS",
                         MCP_APP_TIMEOUT_MS.to_string(),
@@ -272,7 +300,7 @@ impl ProgramRequest {
                 );
                 Ok(Launch {
                     env,
-                    protocol: Protocol::Mcp(port),
+                    protocol: Protocol::Mcp(port, roots),
                     ..plain("openpencil-mcp-http", Vec::new())
                 })
             }
@@ -489,7 +517,7 @@ mod tests {
         };
         let launch = server(false, &["eval", "export_image"]).unwrap();
         assert_eq!(launch.env["PORT"], "7610");
-        assert!(matches!(launch.protocol, Protocol::Mcp(7610)));
+        assert!(matches!(launch.protocol, Protocol::Mcp(7610, _)));
         // The port the app was started with wins over the editor's.
         let overridden = mcp(7610, false, &[])
             .launch(&LaunchContext {
@@ -521,6 +549,47 @@ mod tests {
             "1"
         );
         assert!(server(false, &["a,b"]).is_err());
+    }
+
+    #[test]
+    fn gives_the_server_its_folders_as_a_path_list() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let first = base.join("designs, shared");
+        let second = base.join("notes");
+        std::fs::create_dir(&first).unwrap();
+        std::fs::create_dir(&second).unwrap();
+        let mut spec = serde_json::json!({"kind": "mcpServer", "port": 7610,
+            "tokenlessClients": false, "root": base, "disabledTools": [], "scope": "document"});
+        let fallback = request(spec.clone()).launch(&context(base)).unwrap();
+        assert_eq!(
+            Path::new(&fallback.env["OPENPENCIL_MCP_ROOT"]),
+            base.canonicalize().unwrap()
+        );
+        assert!(
+            matches!(fallback.protocol, Protocol::Mcp(_, roots) if roots.len() == 1 && !roots[0].trusted)
+        );
+        spec["directories"] = serde_json::json!([{ "path": first, "trusted": true }, { "path": second, "trusted": false }]);
+        let launch = request(spec.clone()).launch(&context(base)).unwrap();
+        let paths: Vec<PathBuf> =
+            std::env::split_paths(&launch.env["OPENPENCIL_MCP_ROOT"]).collect();
+        assert_eq!(
+            paths,
+            [
+                first.canonicalize().unwrap(),
+                second.canonicalize().unwrap()
+            ]
+        );
+        spec["directories"][1]["path"] = serde_json::json!("relative");
+        assert!(request(spec.clone()).launch(&context(base)).is_err());
+        // A folder whose name holds the separator cannot be listed, so it is refused.
+        #[cfg(unix)]
+        {
+            let colon = base.join("a:b");
+            std::fs::create_dir(&colon).unwrap();
+            spec["directories"][1]["path"] = serde_json::json!(colon);
+            assert!(request(spec).launch(&context(base)).is_err());
+        }
     }
 
     #[test]

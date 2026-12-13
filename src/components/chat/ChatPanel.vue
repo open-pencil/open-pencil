@@ -16,6 +16,7 @@ import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import { useChatSuggestions } from '@/app/ai/chat/suggestions/use'
+import { waitsInLastReply } from '@/app/ai/chat/tool-calls/approval'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
 import { ModelQuestionUnsupportedError } from '@/app/ai/models/ask'
@@ -45,7 +46,7 @@ import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ChatSubagentHeader from '@/components/chat/subagent/ChatSubagentHeader.vue'
 import ChatSubagentThread from '@/components/chat/subagent/ChatSubagentThread.vue'
 import { useSubagentThread } from '@/components/chat/subagent/useSubagentThread'
-import { CHAT_CHANGE_REVIEW } from '@/components/chat/tool/context'
+import { CHAT_CHANGE_REVIEW, CHAT_TOOL_APPROVAL } from '@/components/chat/tool/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { useImageDrop } from '@/components/ui/drop/useImageDrop'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
@@ -68,7 +69,14 @@ const plans = useMessages('ai/plan')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
-const compaction = useChatCompaction({ chat, ensureChat, flush: history.flush, compactAgent })
+const compaction = useChatCompaction({
+  chat,
+  ensureChat,
+  flush: history.flush,
+  compactAgent,
+  // An answer to a tool call sends the reply on, which a summary written meanwhile would miss.
+  held: () => submission.answering.value
+})
 const review = useChatReview({
   chat,
   ensureChat,
@@ -256,6 +264,20 @@ const reviewReady = computed(
 provide(CHAT_CHANGE_REVIEW, {
   review: (toolCallId) => void review.reviewToolChange(toolCallId),
   ready: reviewReady
+})
+// A tool call that waits for the person is answered in the chat, which then sends the reply on.
+provide(CHAT_TOOL_APPROVAL, {
+  // Also after a failed reply, which keeps its waiting calls; never while a message is on its way
+  // or the conversation is compacted, whose summary the reply going on would leave out of date.
+  answerable: (approvalId) =>
+    isConfigured.value &&
+    (status.value === 'ready' || status.value === 'error') &&
+    !submission.busy.value &&
+    submission.sending.value === null &&
+    !compaction.compacting.value &&
+    !history.readOnly.value &&
+    waitsInLastReply(messages.value, approvalId),
+  answer: (approvalId, approved) => void submission.answer(approvalId, approved)
 })
 
 watch(

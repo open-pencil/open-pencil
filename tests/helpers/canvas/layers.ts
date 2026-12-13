@@ -67,6 +67,15 @@ export function layerDriver(page: () => Page) {
       })
     },
 
+    /** Probe: the types of the current page's top-level layers, in order. */
+    types(): Promise<string[]> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.graph.getChildren(store.state.currentPageId).map((node) => node.type)
+      })
+    },
+
     /** Setup: a layer named `name` with modes in four collections, and one with a single mode. */
     layersWithModes(name: string) {
       return modeScenes.build('createLayersWithModes', name)

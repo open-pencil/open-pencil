@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
+import type { StrokeSideWeightField } from '@open-pencil/scene-graph/strokes'
 
 import {
   assertProxyEditable,
@@ -36,23 +37,19 @@ const strokeCapSchema = v.picklist([
 
 const strokeJoinSchema = v.picklist(['MITER', 'BEVEL', 'ROUND'])
 
-type IndependentWeightField =
-  | 'borderTopWeight'
-  | 'borderRightWeight'
-  | 'borderBottomWeight'
-  | 'borderLeftWeight'
-
 const INDEPENDENT_WEIGHT_PROPERTIES = {
   borderTopWeight: 'strokeTopWeight',
   borderRightWeight: 'strokeRightWeight',
   borderBottomWeight: 'strokeBottomWeight',
   borderLeftWeight: 'strokeLeftWeight'
-} as const satisfies Record<IndependentWeightField, string>
+} as const satisfies Record<StrokeSideWeightField, string>
 
-function independentWeight(internals: NodeProxyInternals, field: IndependentWeightField) {
+function independentWeight(internals: NodeProxyInternals, field: StrokeSideWeightField) {
   return {
     get(this: ProxyThis): number {
-      return raw(this, internals)[field]
+      // Strokes not set apart by side draw the layer's weight on every side.
+      const node = raw(this, internals)
+      return node.independentStrokeWeights ? node[field] : newStrokeGeometry(node).weight
     },
     set(this: ProxyThis, value: unknown) {
       const weight = finiteNumber(value, INDEPENDENT_WEIGHT_PROPERTIES[field])

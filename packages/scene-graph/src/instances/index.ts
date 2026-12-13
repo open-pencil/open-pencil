@@ -3,6 +3,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
+import { fitPlacedBooleans } from '../group-bounds'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
@@ -29,6 +30,7 @@ import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
+  deleteInstanceOverride,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   overriddenBindingField,
@@ -126,8 +128,10 @@ function placeCopiedChildrenForSize(
     const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
     const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
     for (const [id, change] of changes) writeChanged(graph, id, change)
-    if (!resizesLayout) return
+    if (!resizesLayout) break
   }
+  // The booleans placed take their results' boxes, as a resize of the instance gives them.
+  fitPlacedBooleans(graph, originals)
 }
 
 /** Writes only what differs: the plan places every layer, most of them where they already are. */
@@ -507,6 +511,24 @@ export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNo
   const fields = Object.keys(changes)
   if (!changes.strokes || changesMoreThanStrokeLines(node, changes)) return fields
   return fields.filter((field) => field !== 'strokes')
+}
+
+/**
+ * Drops `field` from every instance that claims it for the layer, as a binding authored on the
+ * layer takes over from a literal value its instance kept.
+ */
+export function forgetInstanceOverride(graph: SceneGraph, nodeId: string, field: string): void {
+  graph.closest(nodeId, (owner) => {
+    if (
+      owner.type === 'INSTANCE' &&
+      hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
+    ) {
+      const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
+      deleteInstanceOverride(overrides, owner.id, nodeId, field)
+      graph.updateNode(owner.id, { instanceOverrides: overrides })
+    }
+    return false
+  })
 }
 
 export function recordInstanceOverride(

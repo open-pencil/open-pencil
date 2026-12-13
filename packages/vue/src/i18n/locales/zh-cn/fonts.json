@@ -48,5 +48,10 @@
   "providerDisabled": "已停用 {provider}。",
   "fallbackDownloaded": "后备字体已下载。",
   "fallbackDownloadFailed": "无法下载后备字体。",
-  "clearCache": "清除缓存"
+  "clearCache": "清除缓存",
+  "keepDownloadedFonts": "保留已下载的字体",
+  "keepDownloadedFontsDescription": "请求浏览器在存储空间不足时不要删除它们。有些浏览器会先询问你。",
+  "keep": "保留",
+  "downloadedFontsKept": "已保留",
+  "downloadedFontsKeepRefused": "存储空间不足时，浏览器仍可能删除已下载的字体。"
 }

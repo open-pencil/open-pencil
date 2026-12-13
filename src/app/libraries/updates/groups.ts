@@ -1,4 +1,5 @@
 import {
+  heldAssetHashes,
   libraryIdentityForComponent,
   type ComponentLibraryRevision,
   type LibrarySummary
@@ -93,9 +94,11 @@ export async function collectLibraryUpdateGroups(
     const assets = new Map(latest.manifest.assets.map((asset) => [asset.key, asset]))
     const previousAssetsByRevision = new Map<string, Map<string, string>>()
     const instancesByAsset = new Map<string, string[]>()
-    for (const { nodeId, assetKey, revisionId } of instances) {
-      const latestAsset = assets.get(assetKey)
-      if (!latestAsset) continue
+    const heldHash = heldAssetHashes(editor.graph, summary.libraryId)
+    // The hashes a revision's assets had, read back only where the document keeps none.
+    const previousHash = async (revisionId: string, assetKey: string) => {
+      const held = heldHash(revisionId, assetKey)
+      if (held !== undefined) return held
       let previousAssets = previousAssetsByRevision.get(revisionId)
       if (!previousAssets) {
         const previous = await getRevision(summary.libraryId, revisionId)
@@ -104,7 +107,12 @@ export async function collectLibraryUpdateGroups(
         )
         previousAssetsByRevision.set(revisionId, previousAssets)
       }
-      if (previousAssets.get(assetKey) === latestAsset.contentHash) continue
+      return previousAssets.get(assetKey)
+    }
+    for (const { nodeId, assetKey, revisionId } of instances) {
+      const latestAsset = assets.get(assetKey)
+      if (!latestAsset) continue
+      if ((await previousHash(revisionId, assetKey)) === latestAsset.contentHash) continue
       const ids = instancesByAsset.get(assetKey) ?? []
       ids.push(nodeId)
       instancesByAsset.set(assetKey, ids)

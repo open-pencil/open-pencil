@@ -21,7 +21,8 @@ const PROVIDER_KEYS: Partial<Record<AIProviderID, readonly string[]>> = {
   google: ['google'],
   deepseek: ['deepseek'],
   zai: ['zhipuai'],
-  minimax: ['minimax']
+  minimax: ['minimax'],
+  'opencode-go': ['opencode-go']
 }
 
 type ModelsDevModel = {

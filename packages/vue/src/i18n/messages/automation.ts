@@ -74,7 +74,8 @@ export const automationMessageDefaults = {
     'This browser does not expose WebMCP. Use a supported Chrome version and enable WebMCP testing, then relaunch the browser.',
   noMatchingTools: 'No tools match your search.',
   connections: 'MCP connections',
-  connectionsDescription: 'Give ACP agents access to trusted remote tools and services.',
+  connectionsDescription:
+    'Give the AI chat and its agents access to trusted remote tools and services.',
   addConnection: 'Add connection',
   addServerConnection: 'Add MCP connection',
   editConnection: 'Edit MCP connection',
@@ -84,7 +85,7 @@ export const automationMessageDefaults = {
   serverURLHint:
     'The server must support Streamable HTTP. Use HTTPS. HTTP is allowed only for localhost or a loopback address. Do not include credentials in the URL.',
   serverURL: 'MCP server URL',
-  enableConnection: 'Enable for ACP agents',
+  enableConnection: 'Enable in the AI chat',
   bearerAuthentication: 'Use bearer authentication',
   bearerToken: 'Bearer token',
   bearerTokenPlaceholder: 'Enter bearer token',
@@ -105,6 +106,16 @@ export const automationMessageDefaults = {
     'Let MCP clients read only the layers you select, with get_selection, get_node, get_page_tree, describe, and export_image, and no other tools. Restart the server to apply changes.',
   portDescription:
     'Where MCP clients connect, from 1024 to 65535. Restart the MCP server to apply changes.',
+  fileFolders: 'MCP folders',
+  fileFoldersHint:
+    "Where MCP clients may open, save, and export files. Turn on a folder's switch to let them use its files without asking. Restart the MCP server to apply changes.",
+  addFolder: 'Add folder',
+  allowUnattended:
+    'Open, create and save documents, use images, and export images, SVG and PDF in this folder without asking',
+  dontAskIn: params("Don't ask in {folder}"),
+  removeFolder: params('Remove {folder}'),
+  homeFolderDefault: 'No folders: clients may use your home folder and ask before each file.',
+  noFileFolders: 'No folders selected. Add a folder before restarting the server.',
   rootDirectory: 'MCP root directory',
   rootDirectoryDefault: 'Server default directory',
   chooseRootDirectory: 'Choose folder',

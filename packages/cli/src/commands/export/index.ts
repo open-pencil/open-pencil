@@ -13,7 +13,7 @@ import {
   pageOptions,
   requestedPage
 } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
+import { ok, printError, warn } from '#cli/format'
 import {
   cliIO as io,
   loadDocument,
@@ -72,6 +72,7 @@ export interface ExportArgs {
 }
 
 async function writeAndLog(path: string, content: string | Uint8Array) {
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
   const size = typeof content === 'string' ? content.length : content.length
   console.log(ok(`Exported ${path} (${(size / 1024).toFixed(1)} KB)`))
@@ -126,6 +127,8 @@ async function exportViaApp(format: string, args: ExportArgs) {
     format === 'HTML' ||
     format === 'FIG' ||
     format === 'PPTX' ||
+    format === 'LOTTIE' ||
+    format === 'DOTLOTTIE' ||
     format === 'STORYBOOK'
   ) {
     printError(`${format} export is only available in file mode right now.`)
@@ -167,6 +170,9 @@ async function writeExport(output: string, result: ExportResult) {
     await writeFile(assetPath, asset.content)
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
+  // What the format could not write is left out of the file; say so beside it.
+  for (const warning of result.warnings ?? [])
+    console.log(warn(`${warning.nodeName}: ${warning.message}`))
 }
 
 async function prepareGraphForExport(
