@@ -273,3 +273,31 @@ test('turning a library on stays with its document though another tab comes to t
     secondDocument.dispose()
   }
 })
+
+test('a library turned on in a document gone to the back leaves the panels on the one shown', async () => {
+  const first = await workspace('first-library')
+  const second = await workspace('second-library')
+  const service = new LibraryService(undefined, isolatedLibraryCache())
+  const firstDocument = createEditorStore()
+  const secondDocument = createEditorStore()
+  service.places.useWorkspaces((editor) => ({
+    catalog: editor === firstDocument ? first.catalog : second.catalog,
+    location: {
+      kind: 'cloud',
+      origin: 'https://cloud.example.com',
+      workspaceId: editor === firstDocument ? 'first' : 'second'
+    }
+  }))
+  // Add library file finishes in the first document after the second came to the front.
+  await service.refresh(secondDocument)
+  await service.enableRevision(firstDocument, first.revision, {
+    kind: 'cloud',
+    origin: 'https://cloud.example.com',
+    workspaceId: 'first'
+  })
+
+  expect(firstDocument.graph.enabledLibraries.get('first-library')?.enabled).toBe(true)
+  expect(service.summaries.value.map((library) => library.libraryId)).toEqual(['second-library'])
+  firstDocument.dispose()
+  secondDocument.dispose()
+})

@@ -62,34 +62,52 @@ export function documentBucket(editor: EditorStore): DocumentBucket | null {
   return { endpoint, bucket, documentId: binding.documentId, adapter, objects }
 }
 
+/**
+ * What this device last saved of the document: its local revision, and whether the bucket holds
+ * it, its upload done; null for a document this device keeps nothing of.
+ */
+export async function bucketDocumentSave(
+  bucket: DocumentBucket
+): Promise<{ revision: number; uploaded: boolean } | null> {
+  const meta = await getLocalCanvasStore().getMeta(bucket.documentId)
+  return meta ? { revision: meta.revision, uploaded: meta.syncStatus === 'synced' } : null
+}
+
 /** Whether the bucket holds what this device last saved of the document: its upload is done. */
 export async function bucketDocumentUploaded(bucket: DocumentBucket): Promise<boolean> {
-  return (await getLocalCanvasStore().getMeta(bucket.documentId))?.syncStatus === 'synced'
+  return (await bucketDocumentSave(bucket))?.uploaded ?? false
 }
 
 /**
- * Runs `then` once the bucket holds what this device last saved of the document: now, where its
- * upload is done, or once it is. An upload that never finishes never runs it.
+ * Runs `then` once the bucket holds the save this device made of the document last, before this
+ * call, or a later one: now, where its upload is done, or once it is. An upload that never
+ * finishes never runs it; the returned function stops waiting.
  */
-export function onceBucketDocumentUploaded(bucket: DocumentBucket, then: () => void): void {
-  let ran = false
-  const run = () => {
-    if (ran) return
-    ran = true
-    stop()
+export function onceBucketDocumentUploaded(bucket: DocumentBucket, then: () => void): () => void {
+  let waiting = true
+  // The save to wait for: the one made last before this call.
+  const awaited = bucketDocumentSave(bucket).then((save) => save?.revision ?? 0)
+  const check = async () => {
+    const [revision, save] = await Promise.all([awaited, bucketDocumentSave(bucket)])
+    if (!waiting || !save?.uploaded || save.revision < revision) return
+    stopWaiting()
     then()
   }
-  // Listened for first, so an upload that ends while the check runs is not missed.
-  const stop = onStorageWorkspaceEvent((event) => {
-    if (event.kind === 'synced' && event.documentId === bucket.documentId) run()
-  })
-  void (async () => {
-    try {
-      if (await bucketDocumentUploaded(bucket)) run()
-    } catch (error) {
+  const checkNow = () => {
+    check().catch((error: unknown) => {
       console.warn('[Libraries] Could not read the document’s upload', error)
-    }
-  })()
+    })
+  }
+  // Listened for first, so an upload that ends while the first check runs is not missed.
+  const stopListening = onStorageWorkspaceEvent((event) => {
+    if (event.kind === 'synced' && event.documentId === bucket.documentId) checkNow()
+  })
+  function stopWaiting() {
+    waiting = false
+    stopListening()
+  }
+  checkNow()
+  return stopWaiting
 }
 
 /** Whether `location` names a document in the bucket `bucket` is. */

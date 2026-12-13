@@ -92,5 +92,6 @@
   "communityLibraries": "Сообщество",
   "communityLibrariesDescription": "Публикуются галереей OpenPencil Cloud для любого документа. Новые версии, которые публикует галерея, появляются как обновления.",
   "preferLibrary": "Предпочитать эту библиотеку",
-  "viewLibraryInCommunity": "Открыть библиотеку в сообществе"
+  "viewLibraryInCommunity": "Открыть библиотеку в сообществе",
+  "libraryNotNoted": "Другие документы в бакете пока не видят эту версию {name}"
 }

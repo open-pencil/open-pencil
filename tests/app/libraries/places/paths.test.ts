@@ -33,6 +33,11 @@ describe('a library file named from the document that uses it', () => {
     const reference = libraryFileReference('/x/doc.fig', '/x/a\\b.fig')
     expect(reference).toBe('a\\b.fig')
     expect(resolveLibraryFile('/x/doc.fig', reference)).toBe('/x/a\\b.fig')
+    // A name that also holds a private-use character keeps both.
+    const both = libraryFileReference('/x/doc.fig', '/x/a\\b\uE000c.fig')
+    expect(both).toBe('a\\b\uE000c.fig')
+    expect(resolveLibraryFile('/x/doc.fig', both)).toBe('/x/a\\b\uE000c.fig')
+    expect(libraryFileReference('/x/doc.fig', '/x/a\uE000b.fig')).toBe('a\uE000b.fig')
     // A Windows document's backslashes still separate its folders.
     expect(libraryFileReference('C:\\work\\doc.fig', 'C:\\work\\design\\kit.fig')).toBe(
       'design/kit.fig'

@@ -86,5 +86,6 @@
   "communityLibraries": "社区",
   "communityLibrariesDescription": "由 OpenPencil Cloud 画廊发布，任何文档均可使用。画廊发布的新版本会显示为更新。",
   "preferLibrary": "优先使用此库",
-  "viewLibraryInCommunity": "在社区中查看库"
+  "viewLibraryInCommunity": "在社区中查看库",
+  "libraryNotNoted": "存储桶中的其他文档暂时还看不到 {name} 的这个版本"
 }

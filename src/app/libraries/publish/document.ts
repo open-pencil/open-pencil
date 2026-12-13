@@ -1,3 +1,5 @@
+import { onScopeDispose } from 'vue'
+
 import {
   createLibraryRevision,
   createSelectiveLibraryRevision,
@@ -21,6 +23,7 @@ import {
   OPEN_PENCIL_PLUGIN_DATA,
   type PluginDataKey
 } from '@open-pencil/scene-graph/plugin-data'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { ownEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
@@ -34,6 +37,7 @@ import {
   type DocumentBucket
 } from '@/app/libraries/places/bucket'
 import { documentLibraryFile, keepPickedFile } from '@/app/libraries/places/files'
+import { toast } from '@/app/shell/ui'
 
 /** The library's own file could not be saved, so nothing was published; the save says why. */
 export class LibraryNotSavedError extends Error {
@@ -126,13 +130,28 @@ function noteOnceUploaded(
   bucket: DocumentBucket,
   revision: ComponentLibraryRevision
 ): void {
-  onceBucketDocumentUploaded(bucket, () => {
+  const note = () => {
     const current = readSourceLibraryPublication(editor.graph)
     if (current?.revisionId !== revision.manifest.revisionId) return
     noteBucketLibrary(bucket, revision).catch((error: unknown) => {
       console.warn('[Libraries] Could not note the library in its bucket', error)
+      const messages = messageStores['panels/libraries'].get()
+      toast.error(messages.libraryNotNoted({ name: revision.manifest.name }), {
+        label: messages.retryLibrary,
+        run: (toastId) => {
+          toast.remove(toastId)
+          note()
+        }
+      })
     })
+  }
+  const stopWaiting = onceBucketDocumentUploaded(bucket, note)
+  // A closed document waits no more, and keeps neither itself nor the revision alive.
+  const registered = editor.runInScope(() => {
+    onScopeDispose(stopWaiting)
+    return true
   })
+  if (!registered) stopWaiting()
 }
 
 /** Notes in the bucket the version the document keeps, where it is `publication`'s. */

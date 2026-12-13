@@ -516,14 +516,24 @@ export class LibraryService implements ComponentCatalog {
       await catalog.keepLatest(revision, location)
     }
     changeLibraryBindings(editor, () => bindLibraryRevision(editor.graph, revision, location))
-    await this.refresh(editor)
+    await this.#refreshIfShown(editor)
   }
 
-  async disable(editor: EditorStore, libraryId: string): Promise<void> {
+  async disable(asked: EditorStore, libraryId: string): Promise<void> {
+    const editor = ownEditorStore(asked)
     changeLibraryBindings(editor, (bindings) => {
       const binding = bindings.get(libraryId)
       if (binding) bindings.set(libraryId, { ...binding, enabled: false })
     })
+    await this.#refreshIfShown(editor)
+  }
+
+  /**
+   * Reads `editor`'s libraries again where the panels show its document, or none yet; a document
+   * gone to the back meanwhile is read when its tab comes to the front, and leaves the one shown.
+   */
+  async #refreshIfShown(editor: EditorStore): Promise<void> {
+    if (this.#activeEditor && this.#activeEditor.graph !== editor.graph) return
     await this.refresh(editor)
   }
 

@@ -89,5 +89,6 @@
   "communityLibraries": "Comunidad",
   "communityLibrariesDescription": "Publicadas por la galería de OpenPencil Cloud para usarlas en cualquier documento. Las nuevas versiones que publica la galería aparecen como actualizaciones.",
   "preferLibrary": "Preferir esta biblioteca",
-  "viewLibraryInCommunity": "Ver la biblioteca en la comunidad"
+  "viewLibraryInCommunity": "Ver la biblioteca en la comunidad",
+  "libraryNotNoted": "Los demás documentos del bucket aún no ven esta versión de {name}"
 }
