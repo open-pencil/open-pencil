@@ -972,9 +972,10 @@ export class SkiaRenderer {
     canvas: Canvas,
     node: SceneNode,
     effect: Pick<Effect, 'radius' | 'progressive'>,
-    shape?: Path | null
+    shape?: Path | null,
+    mask?: () => void
   ): void {
-    Effects.applyClippedBlur(this, canvas, node, effect, shape)
+    Effects.applyClippedBlur(this, canvas, node, effect, shape, mask)
   }
 
   destroy(): void {

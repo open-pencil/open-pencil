@@ -15,10 +15,12 @@ import { agentWorkspace } from '@/app/ai/agents/setup/native'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readiness'
 import { noteReplyEnded } from '@/app/ai/chat/attention'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
-import { notifyReplyEnded } from '@/app/ai/chat/notifications'
+import { notifyPermissionWaiting, notifyReplyEnded } from '@/app/ai/chat/notifications'
 import type { ChatQueue } from '@/app/ai/chat/queue'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { ChatChoices } from '@/app/ai/chat/thinking'
+import { pendingApprovals } from '@/app/ai/chat/tool-calls/approval'
+import { toolDisplayName } from '@/app/ai/chat/tool-calls/display'
 import {
   createAIModelRuntime,
   designModelProfile,
@@ -45,7 +47,8 @@ import {
 } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
-import { buildPiMCPServers } from '@/app/integrations/mcp'
+import { buildPiMCPServers, enabledMCPConnections } from '@/app/integrations/mcp'
+import { createMCPToolSource, type MCPToolSource } from '@/app/integrations/mcp/tools'
 import { trackUsage } from '@/app/telemetry'
 
 import { createTraceStore } from './history/idb'
@@ -184,6 +187,8 @@ export function createChatSessionManager({
   let harnessTransportInstance: Pick<HarnessChatTransport, 'stop' | 'compact'> | null = null
   /** The id the Pi agent's MCP calls carry, which ties them to this chat's document. */
   let harnessChat: string | null = null
+  // The built-in agent's sessions with outside MCP servers, closed with its transport.
+  let mcpToolSource: MCPToolSource | null = null
   let overrideTransport: (() => ChatTransport<UIMessage>) | null = null
   let activeProviderError: unknown = null
   const runRecorder = createRunRecorder(createTraceStore())
@@ -233,13 +238,15 @@ export function createChatSessionManager({
   async function destroyAgentTransports(): Promise<void> {
     const acp = acpTransportInstance
     const harness = harnessTransportInstance
+    const mcpTools = mcpToolSource
+    mcpToolSource = null
     if (harnessChat) forgetAgentChat(harnessChat)
     harnessChat = null
     acpTransportInstance = null
     harnessTransportInstance = null
     // The session that offered them ends; the next one reports its own.
     choices.agentSessionChoices.value = null
-    const results = await Promise.allSettled([acp?.destroy(), harness?.stop()])
+    const results = await Promise.allSettled([acp?.destroy(), harness?.stop(), mcpTools?.close()])
     const errors = results
       .filter((result) => result.status === 'rejected')
       .map((result) => result.reason)
@@ -341,6 +348,12 @@ export function createChatSessionManager({
     if (runtime?.kind !== 'direct') {
       throw new Error('The Design model is not configured for direct API access')
     }
+    const mcpTools = createMCPToolSource(
+      () => enabledMCPConnections.value,
+      undefined,
+      diagnosticContext.sessionId
+    )
+    mcpToolSource = mcpTools
     return createToolLoopTransport({
       store,
       providerID: runtime.role.connection.providerID,
@@ -357,7 +370,8 @@ export function createChatSessionManager({
       onError: captureProviderError,
       diagnosticContext,
       recorder: runRecorder,
-      yieldWhen: queue.hasSteeringMessage
+      yieldWhen: queue.hasSteeringMessage,
+      externalTools: (signal) => mcpTools.tools(signal)
     })
   }
 
@@ -439,7 +453,11 @@ export function createChatSessionManager({
           }
           noteReplyEnded(store, event)
           // A reply stopped by the person, or cut off with its connection, ends unannounced.
-          if (!event.isAbort && !event.isDisconnect)
+          if (event.isAbort || event.isDisconnect) return
+          const waiting = event.isError ? undefined : pendingApprovals(event.message)[0]
+          if (waiting)
+            notifyPermissionWaiting(store, providerName(chatProviderID), toolDisplayName(waiting))
+          else
             void notifyReplyEnded(
               store,
               providerName(chatProviderID),

@@ -52,13 +52,25 @@ export interface NodeTransferReferences extends VariableTransferReferences {
   propertyTypes: ReadonlyMap<string, ComponentPropertyType>
 }
 
+export interface NodeTransferOptions {
+  /**
+   * Let go of a binding to a variable the transfer does not carry, such as one a file kept after
+   * the variable was deleted, and keep the layer's own value, as transitions and keyframes are.
+   * Without it such a binding is refused, as checking a prepared transfer needs.
+   */
+  releaseUncarriedVariables?: boolean
+}
+
 /** Prepare runtime references without rewriting original format identities or ordinary text. */
 export function prepareNodeTransfer(
   source: SceneNode,
-  refs: NodeTransferReferences
+  refs: NodeTransferReferences,
+  options: NodeTransferOptions = {}
 ): Partial<SceneNode> {
   const node = (id: string) => required(refs.nodes, id, 'node')
-  const variable = (id: string) => required(refs.variables, id, 'variable')
+  const variable = options.releaseUncarriedVariables
+    ? (id: string) => refs.variables.get(id)
+    : (id: string) => required(refs.variables, id, 'variable')
   const property = (id: string) => required(refs.properties, id, 'property')
   const style = (id: string) => required(refs.styles, id, 'style')
   const propertyValue = (id: string, value: string): string => {

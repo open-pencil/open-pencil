@@ -30,6 +30,11 @@ export interface PathTrim {
   end: number
 }
 
+/** Whether a layer's strokes follow a trim: only lines and paths are trimmed, as Figma trims them. */
+export function trimsStrokes(node: Pick<SceneNode, 'type'>): boolean {
+  return node.type === 'VECTOR' || node.type === 'LINE'
+}
+
 /** A layer as it is drawn at a moment: the fields its tracks change, and its motion transform. */
 export interface AnimatedLayer {
   fields: Partial<SceneNode>
