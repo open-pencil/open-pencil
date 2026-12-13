@@ -1,1 +1,1 @@
-- Reduce FIG page-reader CPU work by skipping redundant comparisons on newly loaded layers.
+- Opening a large page from a `.fig` file takes less CPU time in the reader, which no longer compares the fields of layers it has just created.
