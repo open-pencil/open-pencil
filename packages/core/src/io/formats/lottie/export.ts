@@ -466,7 +466,9 @@ export function renderNodeToLottie(
       strokes: [],
       effects: [],
       keyframeTracks: {},
-      motionPresets: []
+      motionPresets: [],
+      // The page clips the frame around the animation, as its corners animate too.
+      clipsContent: false
     })
   }
   const layers = numbered(nodeLayers(ctx, root))

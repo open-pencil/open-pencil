@@ -117,8 +117,14 @@ function variantLayer(
   const text = textContent(node)
   const kind = layerKind(graph, node.sourceSceneNode)
   // A label that reads differently in a variant is a different layer, shown by its state, and
-  // so is a layer drawn as another component or icon, or as one instead of its own box.
-  const key = [path, ...(kind ? [kind] : []), ...(text === null ? [] : [text])].join('\0')
+  // so is a layer drawn as another component or icon, or as one instead of its own box, and a
+  // canvas that plays another animation.
+  const key = [
+    path,
+    ...(kind ? [kind] : []),
+    ...(text === null ? [] : [text]),
+    ...(node.lottie === undefined ? [] : [node.lottie])
+  ].join('\0')
   return {
     type: 'element',
     key,

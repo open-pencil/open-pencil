@@ -86,6 +86,8 @@ function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
     dashPattern: node.dashPattern,
     effects: node.effects,
     blendMode: node.blendMode,
+    isMask: node.isMask,
+    maskType: node.maskType,
     cornerRadius: node.cornerRadius,
     vectorNetwork: node.vectorNetwork && pathDescription(node.vectorNetwork),
     // A shape keyframe is read back onto the path, so it is described by its points alone.
