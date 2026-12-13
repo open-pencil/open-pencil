@@ -110,27 +110,7 @@ In den Slot-Einstellungen legst du eine Beschreibung fest, die Komponenten, die 
 
 ## Eine Komponente wie ein Bedienelement funktionieren lassen
 
-Ein Verhalten macht aus einer Komponente einen funktionierenden Button, Schalter, Schieberegler, Tab oder ein Textfeld, wenn du eine Vorschau deines Designs ansiehst. Die Bedienelemente stammen aus [Reka UI](https://reka-ui.com).
-
-1. Wähle die Komponente oder den Komponentensatz aus.
-2. Klicke neben **Verhalten** auf **+** und wähle ein Bedienelement.
-3. Fülle die Zeilen aus, die es anzeigt.
-
-<GuideLegend>
-
-<GuideImage name="components/behaviour" alt="Der Abschnitt Verhalten für einen Switch, als Bereit markiert, mit Ausgewählt, An, Aus, Regler, Zustände und Übergang" />
-
-- Die ersten Zeilen geben an, welche Eigenschaft den Wert enthält, etwa **Ausgewählt** bei einem Schalter, und welcher Slot jedes Teil zeichnet, etwa seinen **Regler**.
-- **Zustände** ist die Varianteneigenschaft dafür, wie das Bedienelement aussieht: in Ruhe, unter dem Zeiger, gedrückt, fokussiert, deaktiviert und ungültig. **Zustandsvarianten hinzufügen** legt sie für dich an.
-- **Übergang** lässt das Bedienelement weich zwischen den Zuständen wechseln. Dauer und Easing können [Timing- und Easing-Variablen](./variables#easing-und-timing-variablen) folgen.
-
-</GuideLegend>
-
-**Bereit** erscheint, sobald das Bedienelement funktioniert. Bis dahin sagt eine Zeile unter seinem Namen, was fehlt: Klicke darauf, um dorthin zu springen.
-
-Um deine Bedienelemente auszuprobieren, drücke <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> oder klicke neben **Teilen** auf ▶. Schalter schalten um, Schieberegler lassen sich ziehen, Tabs öffnen sich und Textfelder nehmen Eingaben an. Die Vorschau ändert deine Datei nicht. **Zurücksetzen** bringt jedes Bedienelement in den Ausgangszustand, und <Keys mac="Esc" other="Esc" /> führt zurück zum Bearbeiten.
-
-Verhalten werden in `.fig`-Dateien gespeichert, und exportierte Vue-, React- und Storybook-Komponenten behalten sie, wobei jeder Übergang als CSS geschrieben wird.
+Ein [Verhalten](./behaviours) macht aus einer Komponente in der Vorschau eine funktionierende Schaltfläche, einen Schalter, Schieberegler, ein Textfeld, Menü, eine Auswahl, einen Dialog oder ein anderes Bedienelement. Wähle die Komponente oder das Komponentenset aus, klicke neben **Verhalten** auf **+** und wähle ein Bedienelement; den Rest erklärt [Verhalten](./behaviours).
 
 ## Komponenten zwischen Dateien teilen
 

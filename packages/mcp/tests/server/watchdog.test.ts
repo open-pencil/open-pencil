@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,11 +8,19 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { startServer, type ServerHandle } from '#mcp/server'
 import { getDiscoveryPath } from '#mcp/transport/paths'
 
-import { connectMockBrowser, readHealth, type HealthResponse } from '../helpers/server'
+import {
+  connectMockBrowser,
+  readHealthState,
+  waitForHealthState,
+  type MockBrowser
+} from '../helpers/server'
 
 // Issue #488: an MCP server spawned by the app but never claimed by one
 // (renderer crash, forced reload) used to squat its port forever with a
 // stale discovery file. appAttachTimeoutMs closes such a server automatically.
+//
+// The watchdog runs on fake timers, so each test ends the grace period itself and waits for what
+// the server reports, never for wall-clock time.
 
 const TEST_AUTH_TOKEN = 'test-auth-token'
 let testCounter = 0
@@ -28,125 +36,96 @@ async function fileExists(path: string): Promise<boolean> {
     .catch(() => false)
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
+function startWatchedServer(appAttachTimeoutMs: number): Promise<ServerHandle> {
+  return startServer({
+    httpPort: 0,
+    withTcp: true,
+    socketPath: testSocketPath(),
+    authToken: TEST_AUTH_TOKEN,
+    enableEval: false,
+    mcpRoot: null,
+    appAttachTimeoutMs
   })
 }
 
-async function waitForHealthStatus(port: number, status: HealthResponse['status']): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const response = await fetch(`http://127.0.0.1:${port}/health`)
-    const health = await readHealth(response)
-    if (health.status === status) return
-    await sleep(5)
-  }
-  throw new Error(`Health endpoint did not report ${status}`)
+function connectApp(port: number): Promise<MockBrowser> {
+  return connectMockBrowser(port, new SceneGraph(), TEST_AUTH_TOKEN)
+}
+
+async function disconnectApp(port: number, app: MockBrowser): Promise<void> {
+  app.close()
+  await waitForHealthState(port, 'no_app')
 }
 
 describe('MCP app-attach watchdog', () => {
   let handle: ServerHandle | null = null
 
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
   afterEach(async () => {
+    jest.useRealTimers()
     await handle?.close().catch(() => undefined)
     handle = null
   })
 
   test('closes the server and removes its discovery file when no app registers in time', async () => {
-    handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: TEST_AUTH_TOKEN,
-      enableEval: false,
-      mcpRoot: null,
-      appAttachTimeoutMs: 50
-    })
+    handle = await startWatchedServer(50)
     const port = handle.httpPort
-    expect(port).toBeGreaterThan(0)
-
     const discoveryPath = await getDiscoveryPath()
     expect(await fileExists(discoveryPath)).toBe(true)
 
-    // Nobody ever registers as the app. Wait past the watchdog timeout.
-    await sleep(300)
+    jest.advanceTimersByTime(49)
+    expect(await readHealthState(port)).toBe('no_app')
 
-    await expect(fetch(`http://127.0.0.1:${port}/health`)).rejects.toThrow()
+    jest.advanceTimersByTime(1)
+    await waitForHealthState(port, 'unreachable')
     expect(await fileExists(discoveryPath)).toBe(false)
 
     handle = null // already closed by the watchdog — afterEach must not double-close
   })
 
   test('keeps a registered app alive past the initial grace period', async () => {
-    handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: TEST_AUTH_TOKEN,
-      enableEval: false,
-      mcpRoot: null,
-      appAttachTimeoutMs: 100
-    })
+    handle = await startWatchedServer(100)
     const port = handle.httpPort
 
-    const browser = await connectMockBrowser(port, new SceneGraph(), TEST_AUTH_TOKEN)
+    const app = await connectApp(port)
     try {
-      // Wait past the watchdog timeout — a registered app must not be evicted.
-      await sleep(300)
-
-      const health = await fetch(`http://127.0.0.1:${port}/health`)
-      expect(health.status).toBe(200)
-      const data = await readHealth(health)
-      expect(data.status).toBe('ok')
+      jest.advanceTimersByTime(1_000)
+      expect(await readHealthState(port)).toBe('ok')
     } finally {
-      browser.close()
+      app.close()
     }
   })
 
   test('closes the server after a registered app disconnects for the grace period', async () => {
-    handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: TEST_AUTH_TOKEN,
-      enableEval: false,
-      mcpRoot: null,
-      appAttachTimeoutMs: 75
-    })
+    handle = await startWatchedServer(75)
     const port = handle.httpPort
 
-    const browser = await connectMockBrowser(port, new SceneGraph(), TEST_AUTH_TOKEN)
-    browser.close()
-    await sleep(300)
+    await disconnectApp(port, await connectApp(port))
 
-    await expect(fetch(`http://127.0.0.1:${port}/health`)).rejects.toThrow()
+    jest.advanceTimersByTime(74)
+    expect(await readHealthState(port)).toBe('no_app')
+
+    jest.advanceTimersByTime(1)
+    await waitForHealthState(port, 'unreachable')
     handle = null
   })
 
   test('cancels pending shutdown when the app reconnects', async () => {
-    handle = await startServer({
-      httpPort: 0,
-      withTcp: true,
-      socketPath: testSocketPath(),
-      authToken: TEST_AUTH_TOKEN,
-      enableEval: false,
-      mcpRoot: null,
-      appAttachTimeoutMs: 150
-    })
+    handle = await startWatchedServer(150)
     const port = handle.httpPort
 
-    const firstBrowser = await connectMockBrowser(port, new SceneGraph(), TEST_AUTH_TOKEN)
-    firstBrowser.close()
-    await waitForHealthStatus(port, 'no_app')
-    const secondBrowser = await connectMockBrowser(port, new SceneGraph(), TEST_AUTH_TOKEN)
+    await disconnectApp(port, await connectApp(port))
+    jest.advanceTimersByTime(149)
+
+    const app = await connectApp(port)
     try {
-      await sleep(250)
-      const health = await fetch(`http://127.0.0.1:${port}/health`)
-      expect(health.status).toBe(200)
-      const data = await readHealth(health)
-      expect(data.status).toBe('ok')
+      jest.advanceTimersByTime(1_000)
+      expect(await readHealthState(port)).toBe('ok')
     } finally {
-      secondBrowser.close()
+      app.close()
     }
   })
 

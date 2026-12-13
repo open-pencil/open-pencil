@@ -9,7 +9,8 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  type AcceptableValue
 } from 'reka-ui'
 import { computed } from 'vue'
 
@@ -36,7 +37,7 @@ const preferences = computed(() => appPreferences.value.designCheck)
 
 const presetModel = computed({
   get: () => preferences.value.preset,
-  set: (value: string) => {
+  set: (value: AcceptableValue) => {
     const preset = DESIGN_CHECK_PRESETS.find((candidate) => candidate === value)
     if (preset) setDesignCheckPreset(preset)
   }

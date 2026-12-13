@@ -121,7 +121,9 @@ export async function createTestService() {
       )
       return match ? match[1](call) : new Response(null, { status: 200 })
     },
-    now: () => now
+    now: () => now,
+    // Retries wait no real time in tests.
+    sleep: () => Promise.resolve()
   }
   const app = createFeedbackApp(services)
 

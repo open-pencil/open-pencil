@@ -29,7 +29,7 @@ const TEXT_LENGTHS = [
  * Every field the scaler touches. An instance record declares these in placed space, so
  * after its expansion is scaled the record's own values are restored verbatim.
  */
-const SCALED_FIELDS = [
+export const SCALED_FIELDS = [
   ...LAYOUT_DISTANCES,
   ...VISUAL_LENGTHS,
   ...TEXT_LENGTHS,

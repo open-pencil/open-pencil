@@ -142,11 +142,13 @@ describe('models.dev catalog', () => {
   test('preserves vision support in offline curated models', async () => {
     const failingFetch = fetchStub(async () => new Response(null, { status: 503 }))
     const openai = await listCatalogModels('openai', failingFetch)
-    for (const id of ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna']) {
+    for (const id of ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna']) {
       expect(openai.find((model) => model.id === id)?.capabilities).toContain('vision')
     }
     const zai = await listCatalogModels('zai', failingFetch)
-    expect(zai.find((model) => model.id === 'glm-5v-turbo')?.capabilities).toContain('vision')
+    for (const id of ['glm-5.4', 'glm-5v-turbo']) {
+      expect(zai.find((model) => model.id === id)?.capabilities).toContain('vision')
+    }
   })
 
   test('returns null when the provider or model is unknown', async () => {

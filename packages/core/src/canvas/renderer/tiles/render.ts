@@ -3,7 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { paintPageBackground } from '#core/canvas/page/background'
 import {
-  byPainterOrder,
+  type ChunkSearch,
   type RenderChunk,
   type RenderChunkIndex,
   type RenderChunkPictureCache,
@@ -26,7 +26,7 @@ export interface TileRegion {
   bounds: TileWorldBounds
   /** Device pixels the region extends past the tile on every side. */
   margin: number
-  chunks: RenderChunk[]
+  chunks: readonly RenderChunk[]
 }
 
 /**
@@ -34,17 +34,18 @@ export interface TileRegion {
  * a tile they draw into also renders the chunks within their reach of it, and keeps the middle.
  */
 export function tileRegion(index: RenderChunkIndex, key: TileKey): TileRegion {
-  const region = unorderedTileRegion(index, key)
-  return { ...region, chunks: [...region.chunks].sort(byPainterOrder) }
+  const { search, ...region } = tileRegionSearch(index, key)
+  return { ...region, chunks: index.inPaintOrder(search) }
 }
 
-function unorderedTileRegion(
+function tileRegionSearch(
   index: RenderChunkIndex,
   key: TileKey
-): { bounds: TileWorldBounds; margin: number; chunks: readonly RenderChunk[] } {
+): { bounds: TileWorldBounds; margin: number; search: ChunkSearch } {
   const bounds = tileWorldBounds(key)
-  const { chunks, backdropReach: reach } = index.searchUnordered(bounds)
-  if (reach === 0) return { bounds, margin: 0, chunks }
+  const search = index.searchUnordered(bounds)
+  const reach = search.backdropReach
+  if (reach === 0) return { bounds, margin: 0, search }
   const margin = Math.min(MAX_BACKDROP_MARGIN, Math.ceil(reach * key.level))
   const extra = margin / key.level
   const region = {
@@ -53,7 +54,7 @@ function unorderedTileRegion(
     maxX: bounds.maxX + extra,
     maxY: bounds.maxY + extra
   }
-  return { bounds: region, margin, chunks: index.searchUnordered(region).chunks }
+  return { bounds: region, margin, search: index.searchUnordered(region) }
 }
 
 export interface RenderedTile {
@@ -271,7 +272,7 @@ export function deleteRenderedTile(tile: RenderedTile): void {
   tile.image?.delete()
 }
 
-export function tileChunks(index: RenderChunkIndex, key: TileKey): RenderChunk[] {
+export function tileChunks(index: RenderChunkIndex, key: TileKey): readonly RenderChunk[] {
   return tileRegion(index, key).chunks
 }
 
@@ -288,7 +289,7 @@ export function estimateTileCost(
   key: TileKey,
   moving: boolean
 ): number {
-  const { chunks } = unorderedTileRegion(index, key)
+  const { chunks } = tileRegionSearch(index, key).search
   if (chunks.length === 0) return 0
   if (
     moving &&
@@ -302,6 +303,8 @@ export function estimateTileCost(
   return costs.estimate(key, chunks.length)
 }
 
+export type TileRecordingProgress = WeakMap<readonly RenderChunk[], number>
+
 /**
  * Recording a chunk's picture is the dear part of a tile, so a tile whose chunks are not all
  * recorded yet records them until the frame's budget is spent and defers the rest; the tile
@@ -313,20 +316,28 @@ export function recordTilePictures(
   graph: SceneGraph,
   index: RenderChunkIndex,
   pictureCache: RenderChunkPictureCache,
+  progress: TileRecordingProgress,
   key: TileKey,
   budget: { now: () => number; remainingMs: number },
   onRecorded: (chunk: RenderChunk) => void
 ): boolean {
   const deadline = budget.now() + budget.remainingMs
+  const chunks = tileChunks(index, key)
+  const start = progress.get(chunks) ?? 0
   let recorded = 0
   // Pictures record at the tile's detail, so their image previews suit its level.
   const previousDetail = renderer.images.detailScale
   renderer.images.detailScale = key.level
   try {
-    for (const chunk of tileChunks(index, key)) {
+    for (let visited = 0; visited < chunks.length; visited++) {
+      const position = (start + visited) % chunks.length
+      const chunk = chunks[position]
       if (chunk.kind === 'subtree' && !chunk.interruptible) continue
       if (pictureCache.has(renderer, chunk)) continue
-      if (recorded > 0 && budget.now() >= deadline) return false
+      if (recorded > 0 && budget.now() >= deadline) {
+        progress.set(chunks, position)
+        return false
+      }
       pictureCache.get(renderer, graph, chunk)
       onRecorded(chunk)
       recorded++
@@ -334,5 +345,6 @@ export function recordTilePictures(
   } finally {
     renderer.images.detailScale = previousDetail
   }
+  progress.delete(chunks)
   return true
 }

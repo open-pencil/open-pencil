@@ -38,6 +38,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 
 - [Mise en page auto](./auto-layout) — des calques qui s’organisent et se redimensionnent d’eux-mêmes
 - [Composants](./components) — des éléments réutilisables, leurs instances, variantes et propriétés
+- [Comportements](./behaviours) — faire fonctionner les composants comme de vraies commandes et les essayer dans l’aperçu
 - [Bibliothèques de composants](./component-libraries) — partager des composants, des styles et des variables entre fichiers
 - [Variables](./variables) — des couleurs, tailles et textes définis une fois et utilisés partout, avec des modes comme sombre et clair
 
@@ -50,6 +51,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 ## Vérifier et partager
 
 - [Vérifier les designs](./checking-designs) — repérer le texte difficile à lire, les commandes trop petites pour être touchées et les couleurs qui devraient utiliser une variable
+- [Statuts](./statuses) — indiquer ce qui est un brouillon, en revue ou prêt pour le développement
 - [Exportation](./exporting) — images, PDF, diapositives et copie vers d’autres applications
 - [Diapositives](./slides) — créer une présentation, l’animer et la présenter avec des notes
 - [Collaboration](./collaboration) — modifier un fichier à plusieurs

@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 
 import type { CloudAccountDeletion } from '@open-pencil/cloud/contract'
 
 import type { PortalAccountArchive } from '@/app/cloud-portal/archive'
+
+import preview from '#storybook/preview'
 
 import PortalDeleteAccountDialog from './PortalDeleteAccountDialog.vue'
 
@@ -30,7 +31,7 @@ const deletion: CloudAccountDeletion = {
   ]
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Portal/Delete Account',
   args: { deletion, archive: null, error: null, onConfirm: fn(), onDownloadAll: fn() },
   render: (args) => ({
@@ -47,13 +48,10 @@ const meta = {
         @download-all="args.onDownloadAll"
       />`
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** Deleting waits for the email to be typed out. */
-export const Ready: Story = {
+export const Ready = meta.story({
   play: async ({ args }) => {
     const dialog = await within(document.body).findByRole('dialog')
     const submit = dialog.querySelector('button[type="submit"]')
@@ -63,10 +61,10 @@ export const Ready: Story = {
     if (submit instanceof HTMLElement) await userEvent.click(submit)
     await waitFor(() => expect(args.onConfirm).toHaveBeenCalled())
   }
-}
+})
 
 /** The only admin of a workspace others use can't delete until they hand it on. */
-export const Blocked: Story = {
+export const Blocked = meta.story({
   args: {
     deletion: {
       ...deletion,
@@ -80,10 +78,10 @@ export const Blocked: Story = {
     // The dialog fades in, so what it says is visible once that ends.
     await waitFor(() => expect(within(dialog).getByRole('alert')).toBeVisible())
   }
-}
+})
 
 /** The deployment's only administrator keeps the account until someone else is one. */
-export const LastAdministrator: Story = {
+export const LastAdministrator = meta.story({
   args: { deletion: { ...deletion, lastAdministrator: true } },
   play: async () => {
     const dialog = await within(document.body).findByRole('dialog')
@@ -92,20 +90,20 @@ export const LastAdministrator: Story = {
       expect(within(dialog).getByText('Make someone else a server admin first')).toBeVisible()
     )
   }
-}
+})
 
 /** Download all on its way; deleting waits for it. */
-export const Downloading: Story = {
+export const Downloading = meta.story({
   args: { archive: { done: 1, total: 2, saved: null, failed: [] } }
-}
+})
 
 /** Download all finished, without one file. */
-export const Downloaded: Story = {
+export const Downloaded = meta.story({
   args: { archive: { done: 2, total: 2, saved: 1, failed: ['Icons'] } }
-}
+})
 
-export const Loading: Story = { args: { deletion: null } }
+export const Loading = meta.story({ args: { deletion: null } })
 
-export const Refused: Story = {
+export const Refused = meta.story({
   args: { error: 'For your security, sign in again before making this change.' }
-}
+})

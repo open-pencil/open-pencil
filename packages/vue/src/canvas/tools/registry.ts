@@ -5,7 +5,7 @@ import type { Editor, Tool } from '@open-pencil/core'
 import { handleEyedropperDown } from '#vue/canvas/eyedropper'
 import { startPenInput, updatePenHover } from '#vue/canvas/pen/input'
 import { startPencilInput } from '#vue/canvas/pencil/input'
-import { HAND_GRAB_CURSOR } from '#vue/editor/tool-cursor'
+import { HAND_GRAB_CURSOR, ZOOM_OUT_CURSOR } from '#vue/editor/tool-cursor'
 import { attachModifiers, startConnectorDraw } from '#vue/shared/input/connector/draw'
 import { startShapeDraw, startTextDraw } from '#vue/shared/input/draw'
 import { startPanDrag } from '#vue/shared/input/pan/drag'
@@ -14,6 +14,7 @@ import type { HitTestFns } from '#vue/shared/input/select/press'
 import { placeSpec } from '#vue/shared/input/spec/place'
 import { startStickyDraw } from '#vue/shared/input/sticky/draw'
 import type { DragState } from '#vue/shared/input/types'
+import { startZoomDrag } from '#vue/shared/input/zoom'
 
 /** Where the pointer is, in canvas (`cx`, `cy`) and screen (`sx`, `sy`) coordinates. */
 export interface CanvasToolPointer {
@@ -36,10 +37,26 @@ export interface CanvasToolContext {
   hoverLayers: (pointer: CanvasToolPointer) => void
 }
 
-/** What a tool does on the canvas: on a press, and while the pointer moves with no drag. */
+/**
+ * What a tool does on the canvas: on a press, while the pointer moves with no drag, and when Alt
+ * goes down or up with the pointer still and no drag.
+ */
 export interface CanvasTool {
   press: (pointer: CanvasToolPointer, context: CanvasToolContext) => void
   hover?: (pointer: CanvasToolPointer, context: CanvasToolContext) => void
+  alt?: (held: boolean, context: CanvasToolContext) => void
+}
+
+/** The cursor of a tool Alt turns around: its own, or `altCursor` while Alt is held. */
+function altCursor(cursor: string) {
+  const show = (held: boolean, { cursorOverride }: CanvasToolContext) => {
+    cursorOverride.value = held ? cursor : null
+  }
+  return {
+    hover: ({ event }: CanvasToolPointer, context: CanvasToolContext) =>
+      show(event.altKey, context),
+    alt: show
+  }
 }
 
 const pan: CanvasTool = {
@@ -82,6 +99,13 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
     press: ({ event, cx, cy }, { editor }) => {
       if (event.button === 0) handleEyedropperDown(editor, cx, cy, event.altKey)
     }
+  },
+  // Held with Z, as in Figma: it selects nothing, and Alt turns it outward.
+  ZOOM: {
+    press: ({ event, cx, cy, sx, sy }, { editor, setDrag }) => {
+      if (event.button === 0) startZoomDrag({ cx, cy, sx, sy }, event.altKey, editor, setDrag)
+    },
+    ...altCursor(ZOOM_OUT_CURSOR)
   },
   SCALE: {
     press: ({ event, cx, cy, sx, sy }, context) =>

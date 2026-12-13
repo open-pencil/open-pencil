@@ -1,12 +1,13 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import { drawsSavedText } from '#core/canvas/text/derived'
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { fontManager, type FontManager } from '#core/text/font/manager'
 import { collectNamedNodeFontFaces } from '#core/text/font/names'
 import type { FontLoadedSource, FontUnavailableReason } from '#core/text/font/sources'
 import { fontStandIn } from '#core/text/font/stand-in'
 
-export type FontFaceStatus = 'available' | 'substituted' | 'unresolved'
+export type FontFaceStatus = 'available' | 'substituted' | 'saved-glyphs' | 'unresolved'
 
 export interface DocumentFontFaceStatus {
   family: string
@@ -35,6 +36,7 @@ interface MutableFontFaceUse {
   name: string
   nodeIds: Set<string>
   nodeNames: Set<string>
+  drawnFromSavedGlyphs: boolean
 }
 
 /** A face by its name and the style it loads as; one name may load as two styles. */
@@ -55,9 +57,30 @@ function rootTextNodes(graph: SceneGraph, rootIds: readonly string[]): SceneNode
   return texts
 }
 
+type NamedFontFace = { family: string; style: string; name: string }
+
 type TextFontFaces = {
   name: string
-  faces: Array<{ family: string; style: string; name: string }>
+  faces: NamedFontFace[]
+  hasSavedGlyphs: boolean
+  onPath: boolean
+}
+
+function lacksFamily(face: NamedFontFace, manager: FontManager): boolean {
+  return !manager.isStyleLoaded(face.family, face.style) && !manager.isLoaded(face.family)
+}
+
+function hasDrawnSavedGlyphs(node: SceneNode): boolean {
+  if (node.textPathData !== null) {
+    return (node.derivedTextGlyphs?.length ?? 0) > 0
+  }
+  return drawsSavedText(node)
+}
+
+function drawsFromSavedGlyphs(text: TextFontFaces, manager: FontManager): boolean {
+  return (
+    text.hasSavedGlyphs && (text.onPath || text.faces.some((face) => lacksFamily(face, manager)))
+  )
 }
 
 /**
@@ -98,11 +121,21 @@ export class DocumentFontUses {
     this.byNode.delete(nodeId)
   }
 
-  status(manager: FontManager = fontManager): DocumentFontStatus {
+  /**
+   * Every face the document uses and those it lacks, sorted for `locale`, the language shown.
+   * The text open in `editingTextId` draws in its live layout, not its saved glyphs.
+   */
+  status(
+    manager: FontManager = fontManager,
+    locale = 'en',
+    editingTextId: string | null = null
+  ): DocumentFontStatus {
     const uses = new Map<string, MutableFontFaceUse>()
-    for (const [nodeId, { name, faces }] of this.byNode) {
+    for (const [nodeId, text] of this.byNode) {
       // A layer deleted under a deleted ancestor reported nothing itself; it is skipped here.
       if (!this.graph.getNode(nodeId)) continue
+      const { name, faces } = text
+      const drawnFromSavedGlyphs = nodeId !== editingTextId && drawsFromSavedGlyphs(text, manager)
       // Faces that load as one style ("Book" and "Roman" at 400) are still faces of their own.
       for (const { family, style, name: faceName } of faces) {
         const key = faceKey(family, style, faceName)
@@ -111,22 +144,31 @@ export class DocumentFontUses {
           style,
           name: faceName,
           nodeIds: new Set<string>(),
-          nodeNames: new Set<string>()
+          nodeNames: new Set<string>(),
+          drawnFromSavedGlyphs: true
         }
         use.nodeIds.add(nodeId)
         use.nodeNames.add(name)
+        use.drawnFromSavedGlyphs &&= drawnFromSavedGlyphs
         uses.set(key, use)
       }
     }
     const faces = [...uses.values()]
-      .map((use) => faceStatus(use, manager))
-      .sort((a, b) => a.family.localeCompare(b.family) || a.name.localeCompare(b.name))
+      .map((use) => drawnFaceStatus(use, manager))
+      .sort(
+        (a, b) => a.family.localeCompare(b.family, locale) || a.name.localeCompare(b.name, locale)
+      )
     const issues = faces.filter((face) => face.status !== 'available')
     return { faithful: issues.length === 0, faces, issues }
   }
 
   private remember(node: SceneNode): void {
-    this.byNode.set(node.id, { name: node.name, faces: collectNamedNodeFontFaces(node) })
+    this.byNode.set(node.id, {
+      name: node.name,
+      faces: collectNamedNodeFontFaces(node),
+      hasSavedGlyphs: hasDrawnSavedGlyphs(node),
+      onPath: node.textPathData !== null
+    })
   }
 
   private underRoots(nodeId: string): boolean {
@@ -198,10 +240,19 @@ function faceStatus(use: MutableFontFaceUse, manager: FontManager): DocumentFont
   }
 }
 
+function drawnFaceStatus(use: MutableFontFaceUse, manager: FontManager): DocumentFontFaceStatus {
+  const face = faceStatus(use, manager)
+  if (face.status === 'available' || !use.drawnFromSavedGlyphs) {
+    return face
+  }
+  return { ...face, status: 'saved-glyphs' }
+}
+
 export function documentFontStatus(
   graph: SceneGraph,
   rootIds: string | readonly string[],
-  manager: FontManager = fontManager
+  manager: FontManager = fontManager,
+  editingTextId: string | null = null
 ): DocumentFontStatus {
-  return new DocumentFontUses(graph, rootIds).status(manager)
+  return new DocumentFontUses(graph, rootIds).status(manager, 'en', editingTextId)
 }

@@ -1,7 +1,7 @@
 const panelFieldGroupTheme = {
   slots: {
     root: 'min-w-0',
-    label: 'mb-1 block truncate text-2xs leading-none text-muted',
+    label: 'mb-0.5 block truncate pb-0.5 text-2xs leading-none text-muted',
     container: 'flex min-w-0 flex-col gap-1.5'
   }
 }

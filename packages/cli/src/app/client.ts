@@ -3,12 +3,11 @@ import type { IncomingMessage } from 'node:http'
 
 import { readDiscoveryFile } from '@open-pencil/mcp/discovery'
 import type { DiscoveryInfo } from '@open-pencil/mcp/discovery'
-import { CLIENT_RPC_DEADLINE_MS, platformHasUnixSockets } from '@open-pencil/mcp/transport'
+import { clientRPCDeadline, platformHasUnixSockets } from '@open-pencil/mcp/transport'
 
 import type { AppTarget } from '#cli/app/target'
 
 /** Maximum time to wait for a single RPC request before giving up. */
-const RPC_TIMEOUT_MS = CLIENT_RPC_DEADLINE_MS
 
 let cachedInfo: DiscoveryInfo | null = null
 
@@ -67,9 +66,10 @@ function doRequest(
       })
     })
 
+    const timeout = clientRPCDeadline(body ?? {})
     const timer = setTimeout(() => {
-      req.destroy(new Error(`RPC request timed out after ${RPC_TIMEOUT_MS / 1000}s`))
-    }, RPC_TIMEOUT_MS)
+      req.destroy(new Error(`RPC request timed out after ${timeout / 1000}s`))
+    }, timeout)
 
     req.on('error', (err) => {
       clearTimeout(timer)

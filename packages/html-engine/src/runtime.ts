@@ -1,6 +1,6 @@
 import {
   attachImages,
-  backgroundImageURLs,
+  stylesPictures,
   parseFontFaceRules,
   parseHTMLDocument,
   parseStylesheetImports,
@@ -184,8 +184,8 @@ export function createHTMLEngineRuntime(options: HTMLEngineRuntimeOptions = {}):
       }
       // Background pictures the engine loaded are kept; any it did not are read as images are.
       // Generated content draws them too.
-      const backgrounds = [...pairs.map(([element]) => element), ...generated].filter(
-        (element) => backgroundImageURLs(element).length > 0
+      const backgrounds = [...pairs.map(([element]) => element), ...generated].filter((element) =>
+        stylesPictures(element)
       )
       const posters = pairs.flatMap(([element]) => {
         const poster = posterOf(element, options.baseURL)

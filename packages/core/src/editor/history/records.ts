@@ -97,7 +97,7 @@ export function adoptRecordChanges<T extends object>(
   }
 }
 
-/** The records `previous` and then `next` changed, as one change of each record. */
+/** The records `previous` and then `next` changed, as one change of each, less those put back. */
 export function mergeRecordChanges<T>(
   previous: RecordChange<T>[],
   next: RecordChange<T>[]
@@ -107,5 +107,5 @@ export function mergeRecordChanges<T>(
     const earlier = merged.get(change.id)
     merged.set(change.id, earlier ? { ...change, before: earlier.before } : change)
   }
-  return [...merged.values()]
+  return [...merged.values()].filter((change) => !isEqual(change.before, change.after))
 }

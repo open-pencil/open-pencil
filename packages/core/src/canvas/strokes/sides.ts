@@ -1,4 +1,4 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeCornerRadii, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import {
@@ -81,6 +81,34 @@ export function sideStrokeRRects(
   return { outer, inner }
 }
 
+/**
+ * The ring of `sideStrokeRRects` as one path, the inner edge cut out of the outer, or null when
+ * the outer edge encloses nothing. A side without weight has both edges on one line; cut out, it
+ * leaves no edge there, where `drawDRRect`'s two edges anti-alias into a faint line on a GPU canvas.
+ */
+export function sideStrokeRingPath(
+  r: SkiaRenderer,
+  node: SceneNode,
+  align: Stroke['align'],
+  grow = 0,
+  weights: SideWeights = borderWeights(node)
+): Path | null {
+  const { outer, inner } = sideStrokeRRects(node, align, grow, weights)
+  const builder = new r.ck.PathBuilder()
+  builder.addRRect(outer)
+  const outside = builder.detachAndDelete()
+  if (!inner) return outside
+  const hole = new r.ck.PathBuilder()
+  hole.addRRect(inner)
+  const inside = hole.detachAndDelete()
+  try {
+    return r.ck.Path.MakeFromOp(outside, inside, r.ck.PathOp.Difference)
+  } finally {
+    outside.delete()
+    inside.delete()
+  }
+}
+
 /** Strokes a frame whose sides have their own weights, as one ring like Figma, dashed or not. */
 export function drawIndividualSideStrokes(
   r: SkiaRenderer,
@@ -97,13 +125,13 @@ export function drawIndividualSideStrokes(
     drawDashedSideLines(r, canvas, node, stroke.align)
     return
   }
+  const ring = sideStrokeRingPath(r, node, stroke.align)
   r.strokePaint.setStyle(r.ck.PaintStyle.Fill)
   try {
-    const { outer, inner } = sideStrokeRRects(node, stroke.align)
-    if (inner) canvas.drawDRRect(outer, inner, r.strokePaint)
-    else canvas.drawRRect(outer, r.strokePaint)
+    if (ring) canvas.drawPath(ring, r.strokePaint)
   } finally {
     r.strokePaint.setStyle(r.ck.PaintStyle.Stroke)
+    ring?.delete()
   }
 }
 
@@ -291,7 +319,8 @@ function drawClippedCornerDashes(r: SkiaRenderer, canvas: Canvas, dashed: Dashed
   const share = strokeAlignShare(align)
   const [top, right, bottom, left] = weights.map((weight) => weight * share)
   const [tl, tr, br, bl] = radii
-  const { outer, inner } = sideStrokeRRects(node, align, 0, weights)
+  const ring = sideStrokeRingPath(r, node, align, 0, weights)
+  if (!ring) return
   r.strokePaint.setStyle(r.ck.PaintStyle.Fill)
   const corner = (
     radius: number,
@@ -321,8 +350,7 @@ function drawClippedCornerDashes(r: SkiaRenderer, canvas: Canvas, dashed: Dashed
     try {
       canvas.clipRect(box, r.ck.ClipOp.Intersect, true)
       canvas.clipPath(wedges, r.ck.ClipOp.Intersect, true)
-      if (inner) canvas.drawDRRect(outer, inner, r.strokePaint)
-      else canvas.drawRRect(outer, r.strokePaint)
+      canvas.drawPath(ring, r.strokePaint)
     } finally {
       canvas.restore()
       wedges.delete()
@@ -335,6 +363,7 @@ function drawClippedCornerDashes(r: SkiaRenderer, canvas: Canvas, dashed: Dashed
     corner(bl, bl, h - bl, 90, r.ck.LTRBRect(-left, h - bl, bl, h + bottom))
   } finally {
     r.strokePaint.setStyle(r.ck.PaintStyle.Stroke)
+    ring.delete()
   }
 }
 

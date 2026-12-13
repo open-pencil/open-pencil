@@ -1,1 +1,0 @@
-- With an OpenPencil Cloud model whose plan includes them, the AI chat can generate an image into a placeholder, in the aspect ratio closest to the layer's, and draw illustrations, icons, and logos as editable vector layers, charged to the workspace's credits (#2682).

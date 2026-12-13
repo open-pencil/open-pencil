@@ -5,10 +5,10 @@ import type { CloudLegalDiscovery } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { portalForm, portalPublic } from '@/components/cloud-portal/ui'
+import LinkedText from '@/components/links/LinkedText.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
-import PortalLinkedText from '../layout/PortalLinkedText.vue'
 import { legalLinks, termsDescription } from './legal'
 import PortalNotice from './PortalNotice.vue'
 
@@ -45,7 +45,7 @@ const links = computed(() => legalLinks(messages.value, legal))
       <icon-lucide-scroll-text class="size-6" />
     </template>
     <template #description>
-      <PortalLinkedText :text="description" :links="links" :link-class="ui.inlineLink()" />
+      <LinkedText :text="description" :links="links" :link-class="ui.inlineLink()" />
     </template>
     <AppAlert v-if="error" tone="error" :heading="error" />
     <template #actions>
