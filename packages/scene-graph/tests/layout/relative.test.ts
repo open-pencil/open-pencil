@@ -16,6 +16,7 @@ import {
   collectResizeDescendants,
   computeConstrainedResizeChanges
 } from '@open-pencil/scene-graph/resize'
+import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
 function tree() {
   const graph = new SceneGraph()
@@ -57,6 +58,18 @@ describe('relative sizes', () => {
     expect(layoutSizing(graph, child, 'HORIZONTAL')).toBe('FIXED')
   })
 
+  test('a share replaces the variable bound to its size', () => {
+    const { graph, child } = tree()
+    const collection = graph.createCollection('Sizes')
+    const size = graph.createVariable('Card width', 'FLOAT', collection.id, 150)
+    graph.bindVariable(child.id, 'width', size.id)
+    graph.updateNode(child.id, axisSizingUpdates(graph, child, 'HORIZONTAL', 'RELATIVE'))
+    expect(child.boundVariables.width).toBeUndefined()
+    size.valuesByMode[collection.defaultModeId] = 220
+    reconcileVariableBindings(graph)
+    expect([child.width, child.relativeWidth?.percent]).toEqual([150, 50])
+  })
+
   test('switching basis keeps the size; Figma sizing, or Fixed, leaves the share behind', () => {
     const { graph, child } = tree()
     graph.updateNode(child.id, axisSizingUpdates(graph, child, 'HORIZONTAL', 'RELATIVE'))
@@ -80,6 +93,16 @@ describe('relative sizes', () => {
     const group = graph.createNode('GROUP', page.id, {})
     const grouped = graph.createNode('RECTANGLE', group.id, {})
     expect(relativeSizeError(graph, grouped, 'PARENT')).toBeDefined()
+  })
+
+  test('only a top-level frame is a viewport, not a top-level group around one', () => {
+    const { graph, page } = tree()
+    const group = graph.createNode('GROUP', page.id, {})
+    const card = graph.createNode('FRAME', group.id, { width: 300, height: 200 })
+    const inside = graph.createNode('RECTANGLE', card.id, { width: 100, height: 50 })
+    expect(relativeSizeError(graph, inside, 'VIEWPORT')).toBeDefined()
+    expect(relativeSizeError(graph, inside, 'PARENT')).toBeUndefined()
+    expect(axisSizingUpdates(graph, inside, 'HORIZONTAL', 'RELATIVE', 'VIEWPORT')).toEqual({})
   })
 
   test('a layer in a grid cell or inside an instance takes no share of its parent', () => {

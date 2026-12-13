@@ -54,7 +54,7 @@ Select a layer, then open the menu in its **W** or **H** field.
 - **Fixed** keeps the size you set.
 - **Hug** fits the content.
 - **Fill** takes up the room in the parent frame.
-- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative**, the menu's **Relative to** group switches between **Parent** and **Top-level frame**, the frame directly on the page that the layer is in, which `vw` and `vh` measure as CSS measures the browser window. The field shows the share as CSS writes it: `%`, `vw`, or `vh`.
+- **Relative** keeps a share of the parent frame, such as 50%, and follows it as it resizes. Under **Relative**, the menu's **Relative to** group switches between **Parent** and **Top-level frame**, the frame directly on the page that the layer is in (a layer in a top-level group has none), which `vw` and `vh` measure as CSS measures the browser window. The field shows and takes the share as CSS writes it: `%`, `vw`, or `vh`; to type a size in pixels, choose **Fixed** first.
 
 </GuideLegend>
 

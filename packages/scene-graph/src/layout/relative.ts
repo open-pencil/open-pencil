@@ -1,3 +1,5 @@
+import { omit } from 'es-toolkit'
+
 import { resizedInPlace } from '../constrained-axis'
 import { dimension } from '../css/values'
 import type { SceneGraph } from '../graph'
@@ -50,11 +52,13 @@ function parentFrame(graph: SceneGraph, node: Placement): SceneNode | undefined 
   return FITTED_PARENTS.has(parent.type) ? undefined : parent
 }
 
-/**
- * The viewport `vw` and `vh` measure a layer against: the top-level frame it is in, the layer
- * directly on its page, as a breakpoint frame is. A top-level layer is no share of itself.
- */
-export function viewportOf(graph: SceneGraph, node: Placement): SceneNode | undefined {
+/** Whether a top-level layer is a viewport: a frame is, a group fitted to what it holds is not. */
+export function isViewport(topLevel: Pick<SceneNode, 'type'>): boolean {
+  return !FITTED_PARENTS.has(topLevel.type)
+}
+
+/** The layer directly on the page that `node` is in, or nothing when `node` is on the page. */
+function topLevelLayer(graph: SceneGraph, node: Placement): SceneNode | undefined {
   return graph.closest(
     node.parentId ?? '',
     (candidate) => graph.getNode(candidate.parentId ?? '')?.type === 'CANVAS'
@@ -62,8 +66,19 @@ export function viewportOf(graph: SceneGraph, node: Placement): SceneNode | unde
 }
 
 /**
+ * The viewport `vw` and `vh` measure a layer against: the top-level frame it is in, the layer
+ * directly on its page, as a breakpoint frame is. A top-level layer is no share of itself, and a
+ * top-level group, which fits what it holds, is no viewport.
+ */
+export function viewportOf(graph: SceneGraph, node: Placement): SceneNode | undefined {
+  const top = topLevelLayer(graph, node)
+  return top && isViewport(top) ? top : undefined
+}
+
+/**
  * The size of the viewport a resized layer is in after the resize: its new size when it is the
- * top-level frame, the size that frame keeps otherwise, or null on the page itself.
+ * top-level frame, the size that frame keeps otherwise, or null on the page itself or in a
+ * top-level group.
  */
 export function viewportAfterResize(
   graph: { getNode(id: string): SceneNode | undefined },
@@ -77,7 +92,10 @@ export function viewportAfterResize(
     seen.add(node.id)
     const parent = graph.getNode(node.parentId)
     if (!parent) return null
-    if (parent.type === 'CANVAS') return node.id === rootId ? rootAfter : node
+    if (parent.type === 'CANVAS') {
+      if (!isViewport(node)) return null
+      return node.id === rootId ? rootAfter : node
+    }
     node = parent
   }
   return null
@@ -139,8 +157,12 @@ export function relativeSizeError(
 ): string | undefined {
   if (insideInstance(graph, node))
     return "A layer inside an instance follows its component's relative size"
-  if (basis === 'VIEWPORT')
-    return viewportOf(graph, node) ? undefined : 'A top-level layer is its own viewport'
+  if (basis === 'VIEWPORT') {
+    if (viewportOf(graph, node)) return undefined
+    return topLevelLayer(graph, node)
+      ? 'A layer in a top-level group has no top-level frame to measure'
+      : 'A top-level layer is its own viewport'
+  }
   const parent = parentFrame(graph, node)
   if (!parent) return 'A relative size needs a parent frame'
   // CSS measures `%` in a grid against the layer's cell, which only layout sizes.
@@ -171,9 +193,23 @@ export function axisSizing(graph: SceneGraph, node: SceneNode, axis: LayoutSizin
 }
 
 /**
+ * The variable binding a share replaces along `axis`: a bound size would set the pixels the share
+ * sets, so the binding comes off, as it would from a size typed over it.
+ */
+function unboundSize(node: SceneNode, axis: LayoutSizingAxis): Partial<SceneNode> {
+  const field = SIZE_FIELD[axis]
+  if (!(field in node.boundVariables)) return {}
+  return {
+    boundVariables: omit(node.boundVariables, [field]),
+    variableBindingScales: omit(node.variableBindingScales, [field])
+  }
+}
+
+/**
  * The fields that make the node a share of its basis along `axis`, sized to it now: the axis
  * stops hugging or filling, as for a fixed size, and keeps its size in pixels beside the share,
- * which layout updates as the basis resizes. A basis the layer has none of yields no updates.
+ * which layout updates as the basis resizes. A variable bound to that size comes off. A basis the
+ * layer has none of yields no updates.
  */
 export function relativeSizeUpdates(
   graph: SceneGraph,
@@ -187,6 +223,7 @@ export function relativeSizeUpdates(
   return {
     ...(fixed ? {} : layoutSizingUpdates(graph, node, axis, 'FIXED')),
     ...textStopsHugging(node, axis),
+    ...unboundSize(node, axis),
     [RELATIVE_FIELD[axis]]: { ...size },
     [SIZE_FIELD[axis]]: resolveRelativeSize(size, basisSize)
   }

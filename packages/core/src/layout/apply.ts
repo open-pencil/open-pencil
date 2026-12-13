@@ -8,6 +8,7 @@ import {
   layoutSizingInParent,
   relativeChildRect,
   relativeSizeOf,
+  isViewport,
   viewportOf
 } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
@@ -110,9 +111,10 @@ function isTopLevel(graph: SceneGraph, node: SceneNode): boolean {
   return graph.getNode(node.parentId ?? '')?.type === 'CANVAS'
 }
 
-/** The size `vw` and `vh` measure inside `frame`: its own when it is top-level. */
+/** The size `vw` and `vh` measure inside `frame`: its own when it is a top-level frame. */
 function viewportSize(graph: SceneGraph, frame: SceneNode) {
-  return isTopLevel(graph, frame) ? frame : (viewportOf(graph, frame) ?? null)
+  if (!isTopLevel(graph, frame)) return viewportOf(graph, frame) ?? null
+  return isViewport(frame) ? frame : null
 }
 
 /**

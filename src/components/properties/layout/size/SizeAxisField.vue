@@ -109,6 +109,7 @@ function handleSelect(value: SizeSelectValue) {
       :aria-label="label"
       :model-value="relative()?.percent ?? panelNumber(ctx.node[axis])"
       :suffix="relative() ? relativeUnit() : undefined"
+      :units="relative() ? [relativeUnit()] : undefined"
       :min="0"
       :node-id="ctx.node.id"
       :binding-path="axis"
