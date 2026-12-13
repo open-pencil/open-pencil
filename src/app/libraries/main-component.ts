@@ -2,9 +2,11 @@ import { isEqual } from 'es-toolkit'
 import { watch } from 'vue'
 
 import type { LibraryLocation, SceneNode } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
+import { notificationMessages } from '@/app/i18n/notifications'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { createStorageAdapter } from '@/app/integrations/storage/runtime'
 import type { StorageAdapter, StorageDocument } from '@/app/integrations/storage/types'
@@ -14,6 +16,7 @@ import { documentBucket, inBucket } from '@/app/libraries/places/bucket'
 import { keptFileFor, libraryFilePath, type FileLocation } from '@/app/libraries/places/files'
 import { useLibraryService } from '@/app/libraries/service'
 import { openFileFromPath } from '@/app/shell/menu/files'
+import { toast } from '@/app/shell/ui'
 import { openFileInNewTab } from '@/app/tabs/open/file'
 import { openStorageDocumentInNewTab } from '@/app/tabs/open/storage'
 import { isTauri } from '@/app/tauri/env'
@@ -163,7 +166,10 @@ export function watchLibraryMainComponents(): () => void {
       if (!editor || watched.has(editor)) return
       watched.add(editor)
       editor.onEditorEvent('component:library-main-requested', (componentId) => {
-        void openLibraryMainComponent(editor, componentId)
+        // A library file gone since it was given, for one, is said, not a click that does nothing.
+        openLibraryMainComponent(editor, componentId).catch((cause: unknown) => {
+          toast.error(notificationMessages.get().operationFailed({ error: errorMessage(cause) }))
+        })
       })
     },
     { immediate: true }

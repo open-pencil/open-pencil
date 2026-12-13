@@ -9,14 +9,21 @@ import {
   materializeLibraryAsset
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
+import { setActiveEditorStore, useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import * as storageRuntime from '@/app/integrations/storage/runtime'
 import type { StorageAdapter } from '@/app/integrations/storage/types'
 import { CloudLibraryCatalog, type CloudLibraryCatalogTarget } from '@/app/libraries/catalog/cloud'
-import { instanceCommunityLibrary, openLibraryMainComponent } from '@/app/libraries/main-component'
+import {
+  instanceCommunityLibrary,
+  openLibraryMainComponent,
+  watchLibraryMainComponents
+} from '@/app/libraries/main-component'
 import { useLibraryService } from '@/app/libraries/service'
+import { toast } from '@/app/shell/ui'
 import * as storageTabs from '@/app/tabs/open/storage'
 
 const WORKSPACE = { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'ws' } as const
@@ -30,7 +37,8 @@ afterEach(() => {
   useLibraryService().places.useWorkspaces(() => null)
 })
 
-test('goes to a workspace library’s main component in the document that publishes it', async () => {
+/** A Cloud document using a workspace library, whose workspace lists the library's document. */
+async function workspaceInstance() {
   const library = new SceneGraph()
   library.createNode('COMPONENT', library.getPages()[0].id, {
     name: 'Button',
@@ -42,7 +50,6 @@ test('goes to a workspace library’s main component in the document that publis
   editor.setStorageDocumentSource(CLOUD_DOCUMENT, 'Screens')
   const { componentId } = materializeLibraryAsset(editor.graph, revision, 'button')
   bindLibraryRevision(editor.graph, revision, WORKSPACE)
-  // The workspace lists the document each of its libraries is published from.
   const client = asDouble<CloudLibraryCatalogTarget['client']>({
     listWorkspaceLibraries: async () => [
       asDouble<CloudLibrary>({ libraryId: 'kit', documentId: 'kit-document' })
@@ -60,6 +67,37 @@ test('goes to a workspace library’s main component in the document that publis
     documentOf: (libraryId) => catalog.documentOf(libraryId)
   }))
   vi.spyOn(storageRuntime, 'createStorageAdapter').mockReturnValue(asDouble<StorageAdapter>({}))
+  return { editor, componentId, library }
+}
+
+test('says why it can’t open a library’s document, not a click that does nothing', async () => {
+  const { editor, componentId } = await workspaceInstance()
+  const instance = editor.graph.createInstance(componentId, editor.graph.getPages()[0].id)
+  if (!instance) throw new Error('Expected the instance')
+  vi.spyOn(storageTabs, 'openStorageDocumentInNewTab').mockRejectedValue(
+    new Error('The document is in Trash')
+  )
+  const said = createDeferred<string>()
+  vi.spyOn(toast, 'error').mockImplementation((message) => {
+    said.resolve(message)
+    return 1
+  })
+  const active = useActiveEditorStoreRef()
+  const before = active.value
+  setActiveEditorStore(editor)
+  const stop = watchLibraryMainComponents()
+  try {
+    editor.select([instance.id])
+    await editor.goToMainComponent()
+    expect(await said.promise).toContain('The document is in Trash')
+  } finally {
+    stop()
+    active.value = before
+  }
+})
+
+test('goes to a workspace library’s main component in the document that publishes it', async () => {
+  const { editor, componentId, library } = await workspaceInstance()
   const opened = vi
     .spyOn(storageTabs, 'openStorageDocumentInNewTab')
     .mockImplementation(async () => {

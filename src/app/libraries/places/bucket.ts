@@ -85,10 +85,19 @@ export async function bucketDocumentUploaded(bucket: DocumentBucket): Promise<bo
  */
 export function onceBucketDocumentUploaded(bucket: DocumentBucket, then: () => void): () => void {
   let waiting = true
-  // The save to wait for: the one made last before this call.
-  const awaited = bucketDocumentSave(bucket).then((save) => save?.revision ?? 0)
+  // The save to wait for: the one made last before this call. A read that failed is made again
+  // on the next check, where it finds that save or a later one, which holds it too.
+  let awaited: Promise<number> | null = null
+  const awaitedRevision = () =>
+    (awaited ??= bucketDocumentSave(bucket).then(
+      (save) => save?.revision ?? 0,
+      (error: unknown) => {
+        awaited = null
+        throw error
+      }
+    ))
   const check = async () => {
-    const [revision, save] = await Promise.all([awaited, bucketDocumentSave(bucket)])
+    const [revision, save] = await Promise.all([awaitedRevision(), bucketDocumentSave(bucket)])
     if (!waiting || !save?.uploaded || save.revision < revision) return
     stopWaiting()
     then()

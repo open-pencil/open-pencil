@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test, vi } from 'bun:test'
 
 import { createLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -7,11 +7,13 @@ import { compareCodeUnits } from '@open-pencil/std/strings'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import type { StorageAdapter } from '@/app/integrations/storage/types'
+import * as places from '@/app/libraries/places/bucket'
 import {
   bucketLibraries,
   noteBucketLibrary,
   type DocumentBucket
 } from '@/app/libraries/places/bucket'
+import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { MemoryObjects } from '#tests/helpers/libraries/objects'
 
@@ -106,5 +108,26 @@ describe('the libraries a bucket’s documents publish', () => {
     const [listed] = await bucketLibraries(documentIn(objects, 'consumer'))
     const winner = results[0].status === 'fulfilled' ? 'doc-1' : 'doc-2'
     expect(listed?.location).toMatchObject({ documentId: winner })
+  })
+})
+
+describe('waiting for a bucket document’s upload', () => {
+  test('reads again the save to wait for when its first read failed', async () => {
+    const bucket = documentIn(new MemoryObjects(), 'doc-1')
+    const save = vi
+      .spyOn(places, 'bucketDocumentSave')
+      .mockRejectedValueOnce(new Error('The database closed'))
+      .mockResolvedValue({ revision: 1, uploaded: true })
+    const uploaded = createDeferred<undefined>()
+    try {
+      places.onceBucketDocumentUploaded(bucket, () => uploaded.resolve(undefined))
+      // The first check fails on its read; the upload is announced after it.
+      for (let step = 0; step < 20; step++) await Promise.resolve()
+      emitStorageWorkspaceEvent({ providerId: 's3', documentId: 'doc-1', kind: 'synced' })
+      await uploaded.promise
+      expect(save).toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
