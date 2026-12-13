@@ -12,6 +12,7 @@ import {
   recordInstanceOverride,
   swapInstanceComponent
 } from '@open-pencil/scene-graph/instances'
+import { paintColor } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import { iconName, iconOptions } from './assets'
@@ -22,6 +23,12 @@ import { resolveOptionalNumber, resolveString } from './variables'
 /** Space between the icon components on their page. */
 const ICON_COMPONENT_GAP = 16
 
+/** The colour an icon's glyph takes: its solid fill, translucent at the fill's opacity. */
+function iconFillColor(node: SceneNode): Color {
+  const fill = node.fills.find((paint) => paint.type === 'SOLID')
+  return fill ? paintColor(fill) : { ...BLACK }
+}
+
 /**
  * An icon draws its glyph in its fill colour, scaled to fit its box and centred, as pen.dev does;
  * an icon the host could not load is an empty frame. Its library, name, and weight may be
@@ -29,7 +36,7 @@ const ICON_COMPONENT_GAP = 16
  */
 export function drawIcon(node: SceneNode, pen: PenNode, build: Build): void {
   const { graph, ctx } = build
-  const color = node.fills.find((fill) => fill.type === 'SOLID')?.color ?? { ...BLACK }
+  const color = iconFillColor(node)
   node.fills = []
   for (const childId of node.childIds) graph.deleteNode(childId)
   const library = resolveString(pen.library, ctx)
@@ -150,7 +157,7 @@ function removeGlyphs(graph: SceneGraph, icon: SceneNode): void {
  */
 export function useIconComponent(node: SceneNode, pen: PenNode, build: Build): void {
   const { graph } = build
-  const color = node.fills.find((fill) => fill.type === 'SOLID')?.color ?? { ...BLACK }
+  const color = iconFillColor(node)
   node.fills = []
   const own = structuredClone(pick(node, INSTANCE_SYNC_PROPS))
   const componentId = iconComponent(build, pen, node.width, node.height)
