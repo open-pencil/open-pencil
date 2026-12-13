@@ -28,6 +28,7 @@ import {
   turnsOrScales,
   withStrokeTrim
 } from './layer-motion'
+import { drawLottieFrame } from './lottie/frames'
 import { renderMaskedChildIds } from './masks'
 import { withNoiseEffects } from './noise/render'
 import { drawShapeThroughNodePicture } from './renderer/node-pictures'
@@ -289,13 +290,18 @@ function renderChildren(
   frame: Mat3 | null
 ): void {
   if (node.type === 'BOOLEAN_OPERATION') return
+  // A Lottie frame still as imported is drawn as its file, its layers kept for editing.
+  const draw = () => {
+    if (!drawLottieFrame(r, canvas, graph, node, overlays.moments))
+      renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+  }
   if (clipsChildren(node) && node.childIds.length > 0) {
     canvas.save()
     r.clipNodeShape(canvas, node)
-    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+    draw()
     canvas.restore()
   } else {
-    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+    draw()
   }
 }
 export function renderNodeSelf(

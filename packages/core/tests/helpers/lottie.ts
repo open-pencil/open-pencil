@@ -8,6 +8,7 @@ import pixelmatch from 'pixelmatch'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
+import { withLottie } from '@open-pencil/scene-graph/lottie'
 import type { KeyframeTrack, KeyframeValue } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -345,6 +346,9 @@ export async function importMismatch(
     x: 0,
     y: 0
   })
+  // Its layers are compared, not its file, which an unedited frame is drawn as.
+  const frame = expectDefined(graph.getNode(nodeId))
+  graph.updateNode(nodeId, { pluginData: withLottie(frame, null) })
   const shares = await withHeadlessExport(async (renderer, ck) =>
     times.map((time) => {
       const ours = expectDefined(

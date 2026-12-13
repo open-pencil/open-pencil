@@ -344,6 +344,13 @@ function nodesRasterTarget(
           extracted.graph,
           nodeIds,
           motionOf(graph, nodeIds, options.time)
+        ),
+        // Every timeline the export draws is at its moment, a Lottie frame's file included.
+        moments: new Map(
+          (extracted.pageId ? extracted.graph.getChildren(extracted.pageId) : []).map((node) => [
+            node.id,
+            options.time ?? 0
+          ])
         )
       }
     })

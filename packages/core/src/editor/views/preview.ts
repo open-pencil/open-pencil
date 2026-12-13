@@ -59,6 +59,19 @@ export function previewMoving(
   })
 }
 
+/** Where each of a page's animated frames is on its own timeline at `now`, in preview. */
+export function previewMoments(
+  graph: SceneGraph,
+  pageId: string,
+  motion: PreviewMotion,
+  now: number
+): { frameId: string; time: number }[] {
+  return previewFrames(graph, pageId).map((frameId) => ({
+    frameId,
+    time: previewTimelineTime(graph, frameId, motion, now)
+  }))
+}
+
 /** How preview draws a page's animated frames at `now`, each at its own timeline's moment. */
 export function previewMotionAt(
   graph: SceneGraph,
@@ -66,11 +79,5 @@ export function previewMotionAt(
   motion: PreviewMotion,
   now: number
 ): MotionView {
-  return motionAtMoments(
-    graph,
-    previewFrames(graph, pageId).map((frameId) => ({
-      frameId,
-      time: previewTimelineTime(graph, frameId, motion, now)
-    }))
-  )
+  return motionAtMoments(graph, previewMoments(graph, pageId, motion, now))
 }
