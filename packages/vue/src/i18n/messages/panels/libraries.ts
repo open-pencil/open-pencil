@@ -71,6 +71,10 @@ export const libraryPanelMessageDefaults = {
   libraryDestinationBucket: 'This file, listed in its bucket',
   libraryDestinationWorkspace: 'This file, listed in its workspace',
   addLibraryFile: 'Add library file…',
+  libraryFiles: 'Library files',
+  noLibraryFiles: 'No library files yet',
+  libraryFilesDescription:
+    'Libraries published from files on this computer. A file that uses one remembers where it is.',
   libraryFileNotPublished: 'That file has not published a library yet',
   libraryInBucket: 'In this bucket',
   libraryInWorkspace: 'In this workspace',
