@@ -28,7 +28,8 @@ import {
 import { toast } from '@/app/shell/ui'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
-import { MemoryObjects } from '#tests/helpers/libraries/objects'
+import { settle } from '#tests/helpers/async'
+import { bucketDocument, MemoryObjects } from '#tests/helpers/libraries/objects'
 
 const editors: Array<ReturnType<typeof createEditorStore>> = []
 
@@ -43,22 +44,6 @@ function libraryDocument() {
   const editor = createEditorStore(graph)
   editors.push(editor)
   return editor
-}
-
-/** Lets the reads an upload's announcement starts run to their end. */
-async function settled(): Promise<void> {
-  for (let step = 0; step < 20; step++) await Promise.resolve()
-}
-
-/** The bucket the library's document is kept in, reading and writing its small objects. */
-function bucketOf(objects: MemoryObjects) {
-  return {
-    endpoint: 'https://s3.example.com',
-    bucket: 'team',
-    documentId: 'kit-document',
-    objects,
-    adapter: asDouble<StorageAdapter>({})
-  }
 }
 
 const everything = { libraryId: 'kit', name: 'Kit', selectedAssetKeys: new Set(['button']) }
@@ -129,7 +114,7 @@ describe('publishing a library file', () => {
   test('notes a publication in its bucket only once the bucket holds its document', async () => {
     const editor = libraryDocument()
     const objects = new MemoryObjects()
-    const bucket = bucketOf(objects)
+    const bucket = bucketDocument(objects, 'kit-document')
     vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
     // The save is kept on this device as its second and queued; the upload has not ended yet.
     const save = vi
@@ -137,22 +122,17 @@ describe('publishing a library file', () => {
       .mockResolvedValue({ revision: 2, uploaded: false })
     editor.hasWritableSource = () => true
     editor.saveFigFile = () => Promise.resolve(true)
-    const noted = createDeferred<undefined>()
-    const put = objects.putObject.bind(objects)
-    objects.putObject = async (...args) => {
-      await put(...args)
-      noted.resolve(undefined)
-    }
+    const noted = objects.written()
 
     const revision = await publishDocumentLibrary(editor, null, everything)
     // Told of an upload that is not yet the publication's own save, it waits on.
     emitStorageWorkspaceEvent({ providerId: 's3', documentId: 'kit-document', kind: 'synced' })
-    await settled()
+    await settle()
     expect(await bucketPlaces.bucketLibraries(bucket)).toEqual([])
 
     save.mockResolvedValue({ revision: 2, uploaded: true })
     emitStorageWorkspaceEvent({ providerId: 's3', documentId: 'kit-document', kind: 'synced' })
-    await noted.promise
+    await noted
     const [listed] = await bucketPlaces.bucketLibraries(bucket)
     expect(listed?.summary.latestRevisionId).toBe(revision.manifest.revisionId)
   })
@@ -160,7 +140,9 @@ describe('publishing a library file', () => {
   test('waits no more for an upload once its document is closed', async () => {
     const editor = createEditorStore(libraryDocument().graph)
     const objects = new MemoryObjects()
-    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucketOf(objects))
+    vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(
+      bucketDocument(objects, 'kit-document')
+    )
     const save = vi
       .spyOn(bucketPlaces, 'bucketDocumentSave')
       .mockResolvedValue({ revision: 2, uploaded: false })
@@ -172,7 +154,7 @@ describe('publishing a library file', () => {
     editor.dispose()
     save.mockResolvedValue({ revision: 2, uploaded: true })
     emitStorageWorkspaceEvent({ providerId: 's3', documentId: 'kit-document', kind: 'synced' })
-    await settled()
+    await settle()
 
     expect(listening).not.toHaveBeenCalled()
     expect(objects.values.size).toBe(0)
@@ -181,7 +163,7 @@ describe('publishing a library file', () => {
   test('says when its bucket can’t be told of a publication, and tells it again on Retry', async () => {
     const editor = libraryDocument()
     const objects = new MemoryObjects()
-    const bucket = bucketOf(objects)
+    const bucket = bucketDocument(objects, 'kit-document')
     vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
     vi.spyOn(bucketPlaces, 'bucketDocumentSave').mockResolvedValue({ revision: 1, uploaded: true })
     editor.hasWritableSource = () => true
@@ -200,14 +182,9 @@ describe('publishing a library file', () => {
     const [, retry] = expectDefined(raised.mock.calls[0])
     objects.fail = false
 
-    const noted = createDeferred<undefined>()
-    const put = objects.putObject.bind(objects)
-    objects.putObject = async (...args) => {
-      await put(...args)
-      noted.resolve(undefined)
-    }
+    const noted = objects.written()
     expectDefined(retry).run(1)
-    await noted.promise
+    await noted
     const [listed] = await bucketPlaces.bucketLibraries(bucket)
     expect(listed?.summary.latestRevisionId).toBe(revision.manifest.revisionId)
   })
@@ -215,7 +192,7 @@ describe('publishing a library file', () => {
   test('notes a saved publication in its bucket once the bucket can be written again', async () => {
     const editor = libraryDocument()
     const objects = new MemoryObjects()
-    const bucket = bucketOf(objects)
+    const bucket = bucketDocument(objects, 'kit-document')
     vi.spyOn(bucketPlaces, 'documentBucket').mockReturnValue(bucket)
     vi.spyOn(bucketPlaces, 'bucketDocumentSave').mockResolvedValue({ revision: 1, uploaded: true })
     editor.hasWritableSource = () => true

@@ -17,6 +17,7 @@ import {
   LibraryDocumentCatalogs,
   LibraryFileMissingError
 } from '@/app/libraries/catalog/library-document'
+import { libraryKey } from '@/app/libraries/keys'
 import { isTauri } from '@/app/tauri/env'
 import { IS_BROWSER } from '@/constants'
 
@@ -91,10 +92,6 @@ export function keptFileFor(libraryId: string, location: FileLocation) {
   return keptLibraryFile(libraryId, basename(location.path))
 }
 
-function browserFileKey(libraryId: string, name: string): string {
-  return `${libraryId}\u0000${name}`
-}
-
 /** The file the browser was given for `libraryId` at `location`, looked up each time it is read. */
 function keptBrowserFile(libraryId: string, location: FileLocation) {
   const source = async () => {
@@ -122,7 +119,7 @@ export function libraryFileCatalog(
     const path = libraryFilePath(editor, location)
     return path ? desktopCatalogs.get(path, () => desktopLibraryFile(path)) : null
   }
-  const key = browserFileKey(libraryId, basename(location.path))
+  const key = libraryKey(libraryId, basename(location.path))
   return browserCatalogs.get(key, () => keptBrowserFile(libraryId, location))
 }
 
@@ -187,7 +184,7 @@ export async function keepPickedFile(
   }
   await keepLibraryFile({ handle: picked.handle, summary })
   // The file given again is read anew, though it was changed when it was last read.
-  browserCatalogs.delete(browserFileKey(summary.libraryId, picked.handle.name))
+  browserCatalogs.delete(libraryKey(summary.libraryId, picked.handle.name))
 }
 
 /** The library files this computer knows, as `editor`'s document would name each. */

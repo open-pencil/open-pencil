@@ -23,6 +23,7 @@ import {
   LibraryDocumentCatalogs,
   type LibraryDocumentCatalog
 } from '@/app/libraries/catalog/library-document'
+import { libraryKey } from '@/app/libraries/keys'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
@@ -134,7 +135,7 @@ export function bucketLibraryCatalog(
   bucket: DocumentBucket,
   location: BucketLocation
 ): LibraryDocumentCatalog {
-  const key = [bucket.endpoint, bucket.bucket, location.documentId].join('\u0000')
+  const key = libraryKey(bucket.endpoint, bucket.bucket, location.documentId)
   return bucketCatalogs.get(key, () => bucketLibraryDocument(bucket.adapter, location.documentId))
 }
 

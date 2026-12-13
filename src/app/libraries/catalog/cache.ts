@@ -12,6 +12,7 @@ import type {
 } from '@open-pencil/core/library'
 import type { LibraryLocation } from '@open-pencil/scene-graph'
 
+import { libraryKey } from '@/app/libraries/keys'
 import {
   APP_DATABASE_NAMES,
   connectAppDatabase,
@@ -127,7 +128,7 @@ export class LibraryRevisionCache {
 
 /** The key of a library's newest version read at `place`, apart from other places'. */
 function latestKey(place: LibraryLocation, libraryId: string): string {
-  return [place.kind, ...placeFields(place), libraryId].join('\u0000')
+  return libraryKey(place.kind, ...placeFields(place), libraryId)
 }
 
 function placeFields(place: LibraryLocation): string[] {

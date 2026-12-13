@@ -9,7 +9,8 @@ import { createDocumentRecovery } from '@/app/document/recovery/controller'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import type { RecoveryStore } from '@/app/document/recovery/types'
 
-import { deferredRemoveStore, deferredWriteStore, settle } from '#tests/helpers/recovery/controller'
+import { settle } from '#tests/helpers/async'
+import { deferredRemoveStore, deferredWriteStore } from '#tests/helpers/recovery/controller'
 
 /** Snapshots built by default hold the version they were built at, to show which one was kept. */
 function setup(

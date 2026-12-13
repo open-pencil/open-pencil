@@ -3,7 +3,7 @@ import { expect, test, vi } from 'bun:test'
 import 'fake-indexeddb/auto'
 import { isEqual } from 'es-toolkit'
 
-import { MemoryLibraryCatalog } from '@open-pencil/core/library'
+import { MemoryLibraryCatalog, type LibraryCatalog } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -31,20 +31,31 @@ async function workspace(libraryId: string) {
   return { catalog, revision }
 }
 
-test('a document’s tools read its own workspace’s libraries while the panels follow another', async () => {
-  const first = await workspace('first-library')
-  const second = await workspace('second-library')
+/** Where a document of the Cloud workspace `workspaceId` finds its libraries. */
+function workspaceLocation(workspaceId: string) {
+  return { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId } as const
+}
+
+/**
+ * Two documents read through one service, each in a Cloud workspace of its own, whose libraries
+ * `firstCatalog` and `secondCatalog` hold.
+ */
+function twoWorkspaces(firstCatalog: LibraryCatalog, secondCatalog: LibraryCatalog) {
   const service = new LibraryService(undefined, isolatedLibraryCache())
   const firstDocument = createEditorStore()
   const secondDocument = createEditorStore()
-  service.places.useWorkspaces((editor) => ({
-    catalog: editor === firstDocument ? first.catalog : second.catalog,
-    location: {
-      kind: 'cloud',
-      origin: 'https://cloud.example.com',
-      workspaceId: editor === firstDocument ? 'first' : 'second'
-    }
-  }))
+  service.places.useWorkspaces((editor) =>
+    editor === firstDocument
+      ? { catalog: firstCatalog, location: workspaceLocation('first') }
+      : { catalog: secondCatalog, location: workspaceLocation('second') }
+  )
+  return { service, firstDocument, secondDocument }
+}
+
+test('a document’s tools read its own workspace’s libraries while the panels follow another', async () => {
+  const first = await workspace('first-library')
+  const second = await workspace('second-library')
+  const { service, firstDocument, secondDocument } = twoWorkspaces(first.catalog, second.catalog)
   // The libraries panel follows the second document, as when that tab came to the front.
   await service.refresh(secondDocument)
 
@@ -63,11 +74,9 @@ test('a document’s tools read its own workspace’s libraries while the panels
   expect(firstDocument.graph.getNode(inserted.id)).toBeDefined()
   expect(secondDocument.graph.getNode(inserted.id)).toBeUndefined()
   // Inserting from a library it did not use yet keeps where the document found it.
-  expect(firstDocument.graph.enabledLibraries.get('first-library')?.location).toEqual({
-    kind: 'cloud',
-    origin: 'https://cloud.example.com',
-    workspaceId: 'first'
-  })
+  expect(firstDocument.graph.enabledLibraries.get('first-library')?.location).toEqual(
+    workspaceLocation('first')
+  )
 
   firstDocument.dispose()
   secondDocument.dispose()
@@ -98,17 +107,8 @@ async function publishTwice(catalog: MemoryLibraryCatalog, libraryId: string) {
 test('an update reads from the document it updates while another document is read', async () => {
   const firstCatalog = new MemoryLibraryCatalog()
   const later = [await publishTwice(firstCatalog, 'a'), await publishTwice(firstCatalog, 'b')]
-  const service = new LibraryService(undefined, isolatedLibraryCache())
-  const updated = createEditorStore()
-  const other = createEditorStore()
-  service.places.useWorkspaces((editor) => ({
-    catalog: editor === updated ? firstCatalog : new MemoryLibraryCatalog(),
-    location: {
-      kind: 'cloud',
-      origin: 'https://cloud.example.com',
-      workspaceId: editor === updated ? 'first' : 'second'
-    }
-  }))
+  const workspaces = twoWorkspaces(firstCatalog, new MemoryLibraryCatalog())
+  const { service, firstDocument: updated, secondDocument: other } = workspaces
   await service.refresh(updated)
   const instances = []
   for (const libraryId of ['a', 'b']) {
@@ -216,17 +216,7 @@ test('a document’s catalog stays its own though first asked for through the ac
 test('a listing that ends after the panels moved to another document leaves what they show', async () => {
   const first = await workspace('first-library')
   const second = await workspace('second-library')
-  const service = new LibraryService(undefined, isolatedLibraryCache())
-  const firstDocument = createEditorStore()
-  const secondDocument = createEditorStore()
-  service.places.useWorkspaces((editor) => ({
-    catalog: editor === firstDocument ? first.catalog : second.catalog,
-    location: {
-      kind: 'cloud',
-      origin: 'https://cloud.example.com',
-      workspaceId: editor === firstDocument ? 'first' : 'second'
-    }
-  }))
+  const { service, firstDocument, secondDocument } = twoWorkspaces(first.catalog, second.catalog)
   await service.refresh(firstDocument)
   const answer = createDeferred<undefined>()
   const list = first.catalog.listLibraries.bind(first.catalog)
@@ -253,7 +243,7 @@ test('turning a library on stays with its document though another tab comes to t
   const secondDocument = createEditorStore()
   service.places.useWorkspaces(() => ({
     catalog: first.catalog,
-    location: { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: 'first' }
+    location: workspaceLocation('first')
   }))
   const active = useActiveEditorStoreRef()
   const before = active.value
@@ -277,24 +267,10 @@ test('turning a library on stays with its document though another tab comes to t
 test('a library turned on in a document gone to the back leaves the panels on the one shown', async () => {
   const first = await workspace('first-library')
   const second = await workspace('second-library')
-  const service = new LibraryService(undefined, isolatedLibraryCache())
-  const firstDocument = createEditorStore()
-  const secondDocument = createEditorStore()
-  service.places.useWorkspaces((editor) => ({
-    catalog: editor === firstDocument ? first.catalog : second.catalog,
-    location: {
-      kind: 'cloud',
-      origin: 'https://cloud.example.com',
-      workspaceId: editor === firstDocument ? 'first' : 'second'
-    }
-  }))
+  const { service, firstDocument, secondDocument } = twoWorkspaces(first.catalog, second.catalog)
   // Add library file finishes in the first document after the second came to the front.
   await service.refresh(secondDocument)
-  await service.enableRevision(firstDocument, first.revision, {
-    kind: 'cloud',
-    origin: 'https://cloud.example.com',
-    workspaceId: 'first'
-  })
+  await service.enableRevision(firstDocument, first.revision, workspaceLocation('first'))
 
   expect(firstDocument.graph.enabledLibraries.get('first-library')?.enabled).toBe(true)
   expect(service.summaries.value.map((library) => library.libraryId)).toEqual(['second-library'])

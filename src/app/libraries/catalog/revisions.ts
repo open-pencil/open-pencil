@@ -5,6 +5,8 @@ import type {
 } from '@open-pencil/core/library'
 import type { EnabledLibraryBinding } from '@open-pencil/scene-graph'
 
+import { libraryKey } from '@/app/libraries/keys'
+
 /**
  * The library revisions read so far, by library and revision. A revision never changes once
  * published, so one read from any document's catalog serves every document after it.
@@ -18,7 +20,7 @@ export class LibraryRevisions {
     revisionId?: string
   ): Promise<ComponentLibraryRevision> {
     if (revisionId) {
-      const kept = this.#revisions.get(key(libraryId, revisionId))
+      const kept = this.#revisions.get(libraryKey(libraryId, revisionId))
       if (kept) return kept
     }
     const revision = await catalog.getRevision(libraryId, revisionId)
@@ -67,12 +69,11 @@ export class LibraryRevisions {
   }
 
   keep(revision: ComponentLibraryRevision): void {
-    this.#revisions.set(key(revision.manifest.libraryId, revision.manifest.revisionId), revision)
+    this.#revisions.set(
+      libraryKey(revision.manifest.libraryId, revision.manifest.revisionId),
+      revision
+    )
   }
-}
-
-function key(libraryId: string, revisionId: string): string {
-  return `${libraryId}\u0000${revisionId}`
 }
 
 function unavailable(binding: EnabledLibraryBinding, revisionId: string, error: unknown): void {
