@@ -90,9 +90,13 @@ const items = computed(() =>
       id: issue.id,
       severity: issue.severity,
       title: ruleTitle(issue.ruleId, messages.value),
-      detail: compact([layer, detail]).join(' · '),
-      layerIcon: !headerNamesLayer.value && node ? sceneNodeIcon(node) : null,
-      location: headerNamesLayer.value ? null : locationLabel(node?.id)
+      // The location comes last, so a long one is cut before the layer and the value.
+      detail: compact([
+        layer,
+        detail,
+        headerNamesLayer.value ? null : locationLabel(node?.id)
+      ]).join(' · '),
+      layerIcon: !headerNamesLayer.value && node ? sceneNodeIcon(node) : null
     }
   })
 )
@@ -171,7 +175,6 @@ const edgeHeading = computed(() => {
                 />
                 {{ item.detail }}
               </div>
-              <div v-if="item.location" :class="styles.itemLocation()">{{ item.location }}</div>
             </div>
           </div>
           <div v-if="remaining > 0" :class="styles.more()">

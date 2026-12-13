@@ -89,7 +89,6 @@ export const issueTooltipTheme = {
     itemTitle: 'truncate',
     itemDetail: 'truncate text-muted tabular-nums',
     itemLayerIcon: 'me-1 inline size-3 align-[-0.125rem]',
-    itemLocation: 'truncate text-muted',
     // On the header's line after the name, which keeps most of the room when both are long.
     headerLocation: 'min-w-0 flex-1 truncate font-normal text-muted',
     more: 'px-2.5 py-1 ps-7 text-muted',
