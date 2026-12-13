@@ -119,9 +119,21 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
       :description="libraryMessages.manageLibrariesDescription"
     >
       <template #actions>
-        <AppButton color="primary" variant="link" class="ms-auto" @click="openPublish">
-          {{ libraryMessages.publishLibrary }}
-        </AppButton>
+        <!-- Both act on the dialog as a whole, so they sit together in its header. -->
+        <div class="ms-auto flex items-center gap-3">
+          <AppButton
+            v-if="filesAvailable"
+            color="primary"
+            variant="link"
+            data-test-id="library-add-file"
+            @click="addLibraryFile"
+          >
+            {{ libraryMessages.addLibraryFile }}
+          </AppButton>
+          <AppButton color="primary" variant="link" @click="openPublish">
+            {{ libraryMessages.publishLibrary }}
+          </AppButton>
+        </div>
       </template>
     </AppDialogHeader>
     <AppTabsRoot
@@ -146,12 +158,6 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
       </AppTabsList>
       <AppTabsContent value="browse" as-child>
         <AppDialogBody>
-          <div v-if="filesAvailable" class="mb-2 flex justify-end">
-            <AppButton variant="outline" data-test-id="library-add-file" @click="addLibraryFile">
-              <icon-lucide-file-plus class="size-3.5" />
-              {{ libraryMessages.addLibraryFile }}
-            </AppButton>
-          </div>
           <section
             v-for="group in libraryGroups"
             :key="group.id"
