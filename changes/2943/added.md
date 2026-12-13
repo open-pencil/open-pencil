@@ -1,0 +1,1 @@
+- HTML, Vue, and React export play an imported Lottie animation with the dotLottie player, from the original file until its layers are edited.
