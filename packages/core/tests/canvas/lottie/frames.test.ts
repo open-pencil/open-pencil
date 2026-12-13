@@ -1,13 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 
 import { skottiePixels } from '#core-tests/helpers/lottie'
-import { boxLayer, composition, fixed, moving } from '#core-tests/io/formats/lottie/import/cases'
+import {
+  boxLayer,
+  composition,
+  fixed,
+  moving
+} from '#core-tests/io/formats/lottie/import/cases/helpers'
 import pixelmatch from 'pixelmatch'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { previewFrames } from '#core/editor/views/preview'
 import { importLottie } from '#core/io/formats/lottie/import'
 import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
 
@@ -91,5 +97,50 @@ describe('a Lottie frame on the canvas', () => {
     graph.updateNode(box.id, { opacity: 1 })
     const [restored] = await apart(graph, pageId, frame.id, [0.5])
     expect(restored).toBe(0)
+  })
+
+  test('draws its layers while its file is on its way, and the file once it arrives', async () => {
+    // A file of its own, which no earlier test loaded into the shared renderer.
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const arriving = { ...MASKED, nm: 'Arriving' }
+    const placed = importLottie(graph, pageId, arriving, { name: 'Arriving', x: 0, y: 0 })
+    const frame = expectDefined(graph.getNode(placed.nodeId))
+    const source = expectDefined(readLottie(frame)).source
+    const bytes = expectDefined(graph.images.get(source))
+    graph.images.delete(source)
+    await withHeadlessExport(async (renderer, ck) => {
+      const at = () =>
+        expectDefined(
+          renderNodesToPixels(ck, renderer, graph, pageId, [frame.id], { scale: 1, time: 0.5 })
+        )
+      const share = (ours: {
+        data: Uint8Array | Uint8ClampedArray
+        width: number
+        height: number
+      }) =>
+        pixelmatch(
+          ours.data,
+          skottiePixels(ck, arriving, 0.5),
+          undefined,
+          ours.width,
+          ours.height,
+          {
+            threshold: 0.1
+          }
+        ) /
+        (ours.width * ours.height)
+      expect(share(at())).toBeGreaterThan(0.01)
+      graph.images.set(source, bytes)
+      expect(share(at())).toBe(0)
+    })
+  })
+
+  test('plays in preview even when none of its layers has a track', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const still = composition([boxLayer(1, [0.2, 0.3, 0.9], { p: fixed([80, 60]) })])
+    const { nodeId } = importLottie(graph, pageId, still, { name: 'Still', x: 0, y: 0 })
+    expect(previewFrames(graph, pageId)).toEqual([nodeId])
   })
 })

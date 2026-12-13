@@ -4,19 +4,16 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
-import { drawnAsFile } from '#core/canvas/lottie/frames'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
 import { playIslandRoots } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
-import { previewMoments, previewSeconds } from '#core/editor/views/preview'
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
 import { worldRectToScreen } from '#core/geometry'
-import { motionAtMoments, motionAtPlayhead, type MotionView } from '#core/geometry/motion'
 import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
@@ -24,6 +21,7 @@ import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
 import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
+import { playingTimelines } from './timeline-moments'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
 
@@ -155,21 +153,7 @@ export function renderFromEditorState(
   r.navigationGeneration = state.navigation.generation
   const profile = resolveEditorProfile(state)
   const { editChrome, live, edits } = profile
-  let motion: MotionView | undefined
-  let moments: ReadonlyMap<string, number> | undefined
-  if (state.motionPlayhead) {
-    motion = motionAtPlayhead(graph, { ...state.motionPlayhead, sceneVersion: state.sceneVersion })
-    moments = new Map([[state.motionPlayhead.frameId, state.motionPlayhead.time]])
-  } else if (live) {
-    // Preview plays every frame's timeline at once, each at its own moment.
-    const at = previewMoments(graph, state.currentPageId, live.motion, previewSeconds())
-    // A Lottie frame drawn as its file moves none of its layers on screen.
-    motion = motionAtMoments(
-      graph,
-      at.filter(({ frameId }) => !drawnAsFile(r, graph, frameId))
-    )
-    moments = new Map(at.map(({ frameId, time }) => [frameId, time]))
-  }
+  const { motion, moments } = playingTimelines(r, graph, state, live)
   // Chrome sits on layers where the open timeline draws them.
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
@@ -238,7 +222,9 @@ function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
     overlays.playing === true ||
     // A build or a timeline playing on the canvas moves its layers every frame.
     overlays.layerMotion != null ||
-    overlays.motion != null
+    overlays.motion != null ||
+    // A file a layer plays, such as a Lottie frame's, is drawn at the moment it is at.
+    overlays.moments != null
   )
 }
 

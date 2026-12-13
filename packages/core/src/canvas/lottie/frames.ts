@@ -52,7 +52,9 @@ export class LottieFrames {
     const known = this.players.get(lottie.source)
     if (known !== undefined) return known
     const bytes = graph.images.get(lottie.source)
-    const source = bytes ? readLottieSource(bytes) : null
+    // A file still on its way, as from a collaborator, is looked for again on the next frame.
+    if (!bytes) return null
+    const source = readLottieSource(bytes)
     const player = source ? this.ck.MakeManagedAnimation(JSON.stringify(source.animation)) : null
     this.players.set(lottie.source, player)
     return player
@@ -103,9 +105,11 @@ function framesOf(r: SkiaRenderer): LottieFrames {
  */
 export function drawnAsFile(r: SkiaRenderer, graph: SceneGraph, nodeId: string): boolean {
   const node = graph.getNode(nodeId)
-  return (
-    node !== undefined && node.pluginData.length > 0 && framesOf(r).drawnMark(graph, node) !== null
-  )
+  if (!node || node.pluginData.length === 0) return false
+  const frames = framesOf(r)
+  const lottie = frames.drawnMark(graph, node)
+  // A file that does not play yet, as one still loading, leaves the layers to move.
+  return lottie !== null && frames.player(graph, lottie) !== null
 }
 
 /** Lets go of what a renderer kept to draw Lottie frames, as it is destroyed. */
