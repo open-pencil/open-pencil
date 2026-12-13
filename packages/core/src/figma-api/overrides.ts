@@ -9,6 +9,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -231,22 +232,23 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
  * components, keeping the values their component properties set.
  */
 function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
-  const visit = (node: SceneNode) => {
-    if (node.type === 'INSTANCE')
-      graph.updateNode(node.id, { instanceOverrides: withoutEdits(graph, node.instanceOverrides) })
-    for (const child of graph.getChildren(node.id)) visit(child)
-  }
-  visit(root)
-  // The outermost instance passes its component's content down to the ones inside it.
+  // Sync flows from the outermost instance, but stops at a slot with its own content.
   let outermost = root
-  for (
-    let parent = root.parentId ? findInstanceAncestor(graph, root.parentId) : undefined;
-    parent;
-  ) {
-    outermost = parent
-    parent = parent.parentId ? findInstanceAncestor(graph, parent.parentId) : undefined
+  graph.closest(root.id, (node) => {
+    if (node.type === 'INSTANCE') outermost = node
+    return ownsSlotContent(graph, node)
+  })
+  const roots = [outermost.id]
+  const visit = (node: SceneNode, covered: boolean) => {
+    if (node.type === 'INSTANCE') {
+      if (!covered) roots.push(node.id)
+      graph.updateNode(node.id, { instanceOverrides: withoutEdits(graph, node.instanceOverrides) })
+    }
+    const syncsChildren = (covered || node.type === 'INSTANCE') && !ownsSlotContent(graph, node)
+    for (const child of graph.getChildren(node.id)) visit(child, syncsChildren)
   }
-  graph.syncInstance(outermost.id)
+  visit(root, true)
+  for (const id of roots) graph.syncInstance(id)
 }
 
 /**
