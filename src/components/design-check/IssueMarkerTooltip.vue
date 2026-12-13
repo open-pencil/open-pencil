@@ -147,12 +147,12 @@ const edgeHeading = computed(() => {
                 :class="styles.headerIcon()"
                 aria-hidden="true"
               />
-              <span :class="styles.headerTitle()">
-                <span :class="styles.headerText()">{{ singleNode.name }}</span>
-                <span v-if="singleNodeLocation" :class="styles.headerLocation()">{{
-                  singleNodeLocation
-                }}</span>
-              </span>
+              <span :class="styles.headerText({ located: !!singleNodeLocation })">{{
+                singleNode.name
+              }}</span>
+              <span v-if="singleNodeLocation" :class="styles.headerLocation()">{{
+                singleNodeLocation
+              }}</span>
             </template>
             <span v-else :class="styles.headerText()">
               {{ messages.markerLayers({ count: marker?.nodeIds.length ?? 0 }) }}
