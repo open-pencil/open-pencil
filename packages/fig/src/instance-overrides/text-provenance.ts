@@ -14,6 +14,8 @@ const SHAPING_FIELDS = [
   'textAlignVertical',
   'textAutoResize',
   'styleIdForText',
+  'fontVariantNumericFigure',
+  'fontVariantNumericSpacing',
   'fontVariantCommonLigatures',
   'fontVariantContextualLigatures'
 ] as const

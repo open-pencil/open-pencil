@@ -20,6 +20,8 @@ const RAW_FIELD_COVERAGE = {
     'fontSize',
     'fontVariantCommonLigatures',
     'fontVariantContextualLigatures',
+    'fontVariantNumericFigure',
+    'fontVariantNumericSpacing',
     'fontVariations',
     'guides',
     'layoutGrids',

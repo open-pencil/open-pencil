@@ -6,6 +6,8 @@ import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
 import {
   assignmentOverrideField,
   bindingOverrideField,
+  FIGURE_OVERRIDE,
+  SPACING_OVERRIDE,
   setInstanceOverride,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
@@ -424,6 +426,12 @@ function recordPropertyClaims(
       const targetOccurrence = resolveOccurrencePath(ownerOccurrence, claim.path)
       const target = nodes.get(targetOccurrence)
       if (!target) throw new Error('Unmaterialized property claim target')
+      if (target.type === 'TEXT') {
+        if ('fontVariantNumericFigure' in claim.properties)
+          setInstanceOverride(owner.instanceOverrides, owner.id, target.id, FIGURE_OVERRIDE)
+        if ('fontVariantNumericSpacing' in claim.properties)
+          setInstanceOverride(owner.instanceOverrides, owner.id, target.id, SPACING_OVERRIDE)
+      }
       for (const raw of Object.keys(OVERRIDE_FIELDS) as RawOverrideField[]) {
         if (!(raw in claim.properties)) continue
         const field = OVERRIDE_FIELDS[raw]

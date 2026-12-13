@@ -8,6 +8,8 @@ import { compact } from 'es-toolkit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   forEachInstanceOverride,
+  FIGURE_OVERRIDE,
+  SPACING_OVERRIDE,
   overriddenAssignmentId,
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
@@ -259,6 +261,10 @@ function overrideClaim(
   const assignedPropertyId = overriddenAssignmentId(field)
   if (assignedPropertyId !== undefined) {
     return assignmentOverride(input.context, input.target, assignedPropertyId, path, counter)
+  }
+  if (target.type === 'TEXT' && (field === FIGURE_OVERRIDE || field === SPACING_OVERRIDE)) {
+    const raw = field === FIGURE_OVERRIDE ? 'fontVariantNumericFigure' : 'fontVariantNumericSpacing'
+    return { guidPath: { guids: path }, [raw]: nodeFields()[raw] ?? 'NORMAL' }
   }
   const binding = overriddenBindingField(field)
   const claim =

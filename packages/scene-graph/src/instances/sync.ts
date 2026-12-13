@@ -45,7 +45,7 @@ import {
   unplacedCopy,
   type InstanceSyncContext
 } from './copies'
-import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
+import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS, syncedFontFeatures } from './fields'
 import { sourceWithEffectiveFill } from './main-component'
 import { matchFallbackChildren, matchLinkedChildren } from './matching'
 import {
@@ -151,6 +151,11 @@ function copySyncedFields(
     const from = placement ? placed : source
     // Most fields already match: comparing first spares cloning them for nothing.
     if (copy[key] === from[key] || isEqual(copy[key], from[key])) {
+      continue
+    }
+    if (key === 'fontFeatures') {
+      const features = syncedFontFeatures(from, copy, skip)
+      if (features !== copy.fontFeatures) updates.fontFeatures = structuredClone(features)
       continue
     }
     copyProp(updates, from, key)

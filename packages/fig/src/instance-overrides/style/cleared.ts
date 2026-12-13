@@ -22,6 +22,8 @@ export const STYLE_GOVERNED_FIELDS = {
     'textTracking',
     'textDecoration',
     'textCase',
+    'fontVariantNumericFigure',
+    'fontVariantNumericSpacing',
     'fontVariantCommonLigatures',
     'fontVariantContextualLigatures',
     'toggledOnOTFeatures',

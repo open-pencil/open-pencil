@@ -81,6 +81,8 @@ const EDITED_RAW_FIELDS: Partial<Record<string, readonly string[]>> = {
   fontVariations: ['fontVariations', ...TEXT_DERIVED_RAW_FIELDS],
   opticalSizeFromFontSize: ['detachOpticalSizeFromFontSize', ...TEXT_DERIVED_RAW_FIELDS],
   fontFeatures: [
+    'fontVariantNumericFigure',
+    'fontVariantNumericSpacing',
     'fontVariantCommonLigatures',
     'fontVariantContextualLigatures',
     'toggledOnOTFeatures',
