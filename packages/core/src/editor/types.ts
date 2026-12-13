@@ -342,7 +342,7 @@ export interface RenderVersions {
 
 export interface EditorEvents extends SceneGraphEvents {
   'render:requested': (versions: RenderVersions) => void
-  'repaint:requested': (versions: RenderVersions) => void
+  'repaint:requested': (versions: RenderVersions & { previewTick?: boolean }) => void
   /** An animation over the canvas, such as a flash, moved on: only overlays are drawn again. */
   'overlays:animated': () => void
   /**
@@ -474,7 +474,7 @@ export interface EditorContext {
    * Draws the canvas again for what the document does not count as a change. `overlaysOnly`
    * leaves the scene as it is, for an overlay animation's next frame.
    */
-  requestRepaint: (options?: { overlaysOnly?: boolean }) => void
+  requestRepaint: (options?: { overlaysOnly?: boolean; previewTick?: boolean }) => void
   beginInteractiveEdit: () => () => void
   onEditorEvent: <K extends EditorEventName>(event: K, handler: EditorEvents[K]) => () => void
   emitEditorEvent: <K extends EditorEventName>(

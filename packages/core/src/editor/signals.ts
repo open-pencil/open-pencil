@@ -64,7 +64,10 @@ export function createEditorSignals(state: EditorState) {
     emitEditorEvent('render:progressed', versions)
   }
 
-  function requestRepaint({ overlaysOnly = false }: { overlaysOnly?: boolean } = {}) {
+  function requestRepaint({
+    overlaysOnly = false,
+    previewTick = false
+  }: { overlaysOnly?: boolean; previewTick?: boolean } = {}) {
     if (overlaysOnly) {
       emitEditorEvent('overlays:animated')
       return
@@ -76,6 +79,7 @@ export function createEditorSignals(state: EditorState) {
       sceneVersion: state.sceneVersion
     })
     emitEditorEvent('repaint:requested', {
+      ...(previewTick && { previewTick: true }),
       renderVersion: state.renderVersion,
       sceneVersion: state.sceneVersion
     })

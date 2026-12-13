@@ -97,7 +97,12 @@ export function createCanvasRenderLoop(
   const unsubscribe = [
     editor.onEditorEvent('render:requested', scheduleDirtyFrame),
     editor.onEditorEvent('viewport:changed', scheduleFrame),
-    editor.onEditorEvent('repaint:requested', scheduleDirtyFrame)
+    editor.onEditorEvent('repaint:requested', (versions) => {
+      // The preview clock moves the scene only. Entering or leaving preview,
+      // viewport changes and explicit repaints still update the overlay.
+      if (options.layer === 'overlays' && versions.previewTick) return
+      scheduleDirtyFrame()
+    })
   ]
 
   if (shouldScheduleForSelection(options.layer)) {
