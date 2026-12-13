@@ -33,9 +33,10 @@ import { fillsCastShadow, fillsShowBackgroundBlur } from '#core/geometry/shadows
  * opacity, its children included, at full strength; it hides the shadow under every shape it
  * draws, a shape's area included even at 0% fill, but a container's area only when the container
  * paints something itself or clips its content. A background blur shows under what `backdrop` draws:
- * every fill above 0%, its children's included, but no stroke.
+ * every fill above 0%, its children's included, but no stroke; a mask among those children limits
+ * it by what `backdropMask` draws, the same with the mask's strokes too.
  */
-export type SilhouetteMode = 'cast' | 'knockout' | 'backdrop'
+export type SilhouetteMode = 'cast' | 'knockout' | 'backdrop' | 'backdropMask'
 
 const SILHOUETTE_PAINT: Fill = {
   type: 'SOLID',
@@ -67,8 +68,8 @@ function silhouetteStroke(stroke: Stroke): Stroke {
 
 /** The node with its shadow-casting paints made opaque and no effects, or null when it draws none. */
 function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | null {
-  const backdrop = mode === 'backdrop'
-  const strokes = backdrop ? [] : node.strokes.filter(paintShows).map(silhouetteStroke)
+  const backdrop = mode === 'backdrop' || mode === 'backdropMask'
+  const strokes = mode === 'backdrop' ? [] : node.strokes.filter(paintShows).map(silhouetteStroke)
   const castsFill = fillsCastShadow(node)
   const coversArea =
     mode === 'knockout' &&
@@ -142,7 +143,8 @@ function drawChildSilhouettes(
     canvas.restore()
   }
   // A mask limits a background blur by all it covers, its strokes included, as in Figma.
-  const drawMask = (childId: string) => drawChild(childId, mode === 'backdrop' ? 'cast' : mode)
+  const drawMask = (childId: string) =>
+    drawChild(childId, mode === 'backdrop' ? 'backdropMask' : mode)
   canvas.save()
   try {
     if (clipsChildren(node)) {

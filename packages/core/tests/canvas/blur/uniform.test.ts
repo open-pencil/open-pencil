@@ -152,6 +152,51 @@ describe('blur effects fall off as in Figma', () => {
     expect(blurred.slice(52)).toEqual(sharp.slice(52))
   })
 
+  test('background blur on an unfilled frame, under a text mask whose run alone shows', () => {
+    // The mask's stems cross the row at x 64–81 and 113–130 over 8px stripes; only the first has
+    // a fill of its own, so the blur shows there alone.
+    const row = (radius: number) =>
+      edgeRow((graph, frameId) => {
+        graph.createNode('RECTANGLE', frameId, { width: 400, height: 400, fills: [solid(1, 1, 1)] })
+        for (let x = 0; x < 400; x += 16) {
+          graph.createNode('RECTANGLE', frameId, {
+            x,
+            width: 8,
+            height: 400,
+            fills: [solid(0, 0, 0)]
+          })
+        }
+        const holder = graph.createNode('FRAME', frameId, {
+          width: 400,
+          height: 400,
+          fills: [],
+          effects: [effect('BACKGROUND_BLUR', radius)]
+        })
+        graph.createNode('TEXT', holder.id, {
+          x: 50,
+          y: 50,
+          width: 300,
+          height: 400,
+          text: 'II',
+          fontSize: 200,
+          textAutoResize: 'NONE',
+          fills: [solid(1, 1, 1, 0)],
+          styleRuns: [{ start: 0, length: 1, style: { fills: [solid(1, 1, 1, 0.3)] } }],
+          isMask: true,
+          maskType: 'ALPHA'
+        })
+        graph.createNode('RECTANGLE', holder.id, {
+          width: 400,
+          height: 400,
+          fills: [solid(1, 1, 1, 0.01)]
+        })
+      }, 0)
+    const blurred = row(16)
+    const sharp = row(0)
+    expect(blurred.slice(4, 22)).not.toEqual(sharp.slice(4, 22))
+    expect(blurred.slice(53, 71)).toEqual(sharp.slice(53, 71))
+  })
+
   test('background blur on text, under the glyphs whose fill shows alone', () => {
     // Two stems cross the row, at x 64–81 and 113–130, over 8px black and white stripes. The
     // first has a fill of its own; the second inherits the layer's 0% fill and stays sharp.
