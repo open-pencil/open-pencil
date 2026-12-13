@@ -1,15 +1,12 @@
-import { uniq } from 'es-toolkit'
-
-import type { LintIgnore } from '@open-pencil/scene-graph'
-import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
+import { groupBy } from 'es-toolkit'
 
 import type { createClipboardActions } from '#core/editor/clipboard'
-import { recordEdit } from '#core/editor/history/edit'
 import type { createNodeActions } from '#core/editor/nodes/actions'
 import type { createStructureActions } from '#core/editor/structure'
 import type { EditorContext } from '#core/editor/types'
 import { applyLintFixes as applyFixes, type LintFixRequest } from '#core/lint/fixes'
-import { nextLintIgnores, readLintIgnores, writeLintIgnores } from '#core/lint/ignores'
+import { pluginDataIgnoring } from '#core/lint/ignores'
+import type { LintTarget } from '#core/lint/types'
 
 type NodeActions = ReturnType<typeof createNodeActions>
 type StructureActions = ReturnType<typeof createStructureActions>
@@ -37,20 +34,27 @@ export function createLintFixBridge(
     )
   }
 
-  function setLintIgnored(findings: readonly LintIgnore[], ignored: boolean): number {
-    const current = readLintIgnores(ctx.graph)
-    const next = nextLintIgnores(current, findings, ignored)
-    const wasIgnored = new Set(current.map(lintIgnoreKey))
-    const isIgnored = new Set(next.map(lintIgnoreKey))
-    const changed = uniq(findings.map(lintIgnoreKey)).filter(
-      (key) => wasIgnored.has(key) !== isIgnored.has(key)
-    ).length
-    if (changed === 0) {
-      return 0
-    }
+  /**
+   * Ignores findings, or stops ignoring them, on their layers as one undo step; returns how many
+   * layers changed. An ignore is the layer's own, so it moves, copies and goes with the layer.
+   */
+  function setLintIgnored(targets: readonly LintTarget[], ignored: boolean): number {
+    const changes = Object.entries(groupBy(targets, (target) => target.nodeId)).flatMap(
+      ([nodeId, onNode]) => {
+        const node = ctx.graph.getNode(nodeId)
+        const ruleIds = onNode.map((target) => target.ruleId)
+        const pluginData = node ? pluginDataIgnoring(node, ruleIds, ignored) : null
+        return pluginData ? [{ nodeId, pluginData }] : []
+      }
+    )
+    if (changes.length === 0) return 0
     const label = ignored ? 'Ignore design issue' : 'Restore design issue'
-    recordEdit(ctx, { label, selection: 'keep' }, () => writeLintIgnores(ctx.graph, next))
-    return changed
+    ctx.undo.runBatch(label, () => {
+      for (const { nodeId, pluginData } of changes) {
+        nodes.updateNodeWithUndo(nodeId, { pluginData }, label)
+      }
+    })
+    return changes.length
   }
 
   return { applyLintFixes, setLintIgnored }

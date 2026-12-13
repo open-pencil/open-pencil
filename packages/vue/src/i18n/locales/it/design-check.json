@@ -36,6 +36,7 @@
   "ignoreIssue": "Ignora problema",
   "restoreIssue": "Ripristina problema",
   "ignoredIssues": "Ignorati: {count}",
+  "showIgnored": "Mostra problemi ignorati",
   "markerMore": "+{count} altri",
   "markerLayers": "{count} livelli",
   "markerHint": "Fai clic per esaminare",

@@ -2,12 +2,7 @@ export { Linter, createLinter } from './linter'
 export { defineRule } from './rule'
 export { applyLintFixes, graphFixTarget, safeFixes } from './fixes'
 export type { LintFixRequest, LintFixTarget } from './fixes'
-export {
-  nextLintIgnores,
-  partitionIgnoredFindings,
-  readLintIgnores,
-  writeLintIgnores
-} from './ignores'
+export { lintIgnoresOf, pluginDataIgnoring } from './ignores'
 export { allRules } from './rules'
 export { presets, recommended, strict, accessibility } from './presets'
 export type {
@@ -19,7 +14,9 @@ export type {
   LintMessageData,
   LintFix,
   LintFixProperty,
+  LintIgnored,
   LintResult,
+  LintTarget,
   LintConfig,
   Severity,
   Category

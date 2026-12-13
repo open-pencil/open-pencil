@@ -212,34 +212,38 @@ describe('an ignored finding', () => {
     jest.useFakeTimers()
     const { store, firstText, secondText, second, markedNodes } = twoPagesWithIssues()
     const pageIssues = () => store.designCheck.snapshot.value?.issues.map(({ nodeId }) => nodeId)
+    const pageIgnored = () =>
+      store.designCheck.snapshot.value?.ignored.map(({ nodeId, ruleId }) => [nodeId, ruleId])
     expect(pageIssues()).toContain(firstText.id)
 
     const ignored = [
       { nodeId: firstText.id, ruleId: 'min-text-size' },
       { nodeId: secondText.id, ruleId: 'min-text-size' }
     ]
-    store.designCheck.ignoreIssues(ignored)
+    store.designCheck.setIgnored(ignored, true)
     await nextTick()
     await settleCheck()
 
     expect(pageIssues()).not.toContain(firstText.id)
+    expect(pageIgnored()).toEqual([[firstText.id, 'min-text-size']])
     expect(markedNodes()).toEqual([])
-    expect(store.designCheck.ignores.value).toEqual(ignored)
-    const secondPage = store.designCheck.pages.results.value.get(second.id) ?? []
-    expect(secondPage.map(({ nodeId }) => nodeId)).not.toContain(secondText.id)
+    const secondPage = store.designCheck.pages.results.value.get(second.id)
+    expect(secondPage?.issues.map(({ nodeId }) => nodeId)).not.toContain(secondText.id)
+    expect(secondPage?.ignored.map(({ nodeId }) => nodeId)).toEqual([secondText.id])
 
-    store.designCheck.restoreIssues([ignored[0]])
+    store.designCheck.setIgnored([ignored[0]], false)
     await nextTick()
     await settleCheck()
 
     expect(pageIssues()).toContain(firstText.id)
+    expect(pageIgnored()).toEqual([])
     expect(markedNodes()).toEqual([firstText.id])
   })
 
   test('comes back when the ignore is undone', async () => {
     jest.useFakeTimers()
     const { store, firstText, markedNodes } = twoPagesWithIssues()
-    store.designCheck.ignoreIssues([{ nodeId: firstText.id, ruleId: 'min-text-size' }])
+    store.designCheck.setIgnored([{ nodeId: firstText.id, ruleId: 'min-text-size' }], true)
     await nextTick()
     expect(markedNodes()).toEqual([])
 
@@ -247,7 +251,7 @@ describe('an ignored finding', () => {
     await nextTick()
     await settleCheck()
 
-    expect(store.designCheck.ignores.value).toEqual([])
+    expect(store.designCheck.snapshot.value?.ignored).toEqual([])
     expect(markedNodes()).toEqual([firstText.id])
   })
 })

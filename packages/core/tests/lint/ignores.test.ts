@@ -2,98 +2,76 @@ import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import {
-  nextLintIgnores,
-  partitionIgnoredFindings,
-  readLintIgnores,
-  writeLintIgnores
-} from '@open-pencil/core/lint'
+import { createLinter, lintIgnoresOf } from '@open-pencil/core/lint'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 
-function documentWithLayers() {
+const EMPTY_FRAME = 'no-empty-frames'
+
+/** Two empty frames, which the recommended rules report, one ignoring that rule. */
+function twoEmptyFrames() {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
-  const card = graph.createNode('FRAME', pageId, { name: 'Card' })
-  const label = graph.createNode('TEXT', card.id, { name: 'Label', text: 'Label' })
-  return { graph, card, label }
+  const kept = graph.createNode('FRAME', pageId, { name: 'Kept' })
+  const ignoring = graph.createNode('FRAME', pageId, { name: 'Ignoring' })
+  graph.updateNode(ignoring.id, { pluginData: ignoresEntry([EMPTY_FRAME]) })
+  return { graph, pageId, kept, ignoring }
 }
 
-describe('lint ignores', () => {
-  test('are stored on the document node and read back', () => {
-    const { graph, card, label } = documentWithLayers()
-    expect(readLintIgnores(graph)).toEqual([])
+function ignoresEntry(value: unknown) {
+  return [{ pluginId: OPEN_PENCIL_PLUGIN_ID, key: 'lintIgnores', value: JSON.stringify(value) }]
+}
 
-    const ignores = [
-      { nodeId: label.id, ruleId: 'color-contrast' },
-      { nodeId: card.id, ruleId: 'prefer-auto-layout' }
-    ]
-    writeLintIgnores(graph, ignores)
-    expect(readLintIgnores(graph)).toEqual(ignores)
+const recommended = () => createLinter({ preset: 'recommended' })
 
-    writeLintIgnores(graph, [])
-    expect(graph.getNode(graph.rootId)?.pluginData).toEqual([])
-  })
+describe('the linter', () => {
+  test('sets aside the findings of the rules a layer ignores, and leaves them out of counts', () => {
+    const { graph, pageId, kept, ignoring } = twoEmptyFrames()
 
-  test('skip malformed entries one by one', () => {
-    const { graph, label } = documentWithLayers()
-    const root = graph.getNode(graph.rootId)
-    if (!root) {
-      throw new Error('A document has a root')
-    }
-    const stored = [{ nodeId: label.id, ruleId: 'min-text-size' }, { nodeId: 7 }, 'text']
-    graph.updateNode(root.id, {
-      pluginData: [
-        { pluginId: OPEN_PENCIL_PLUGIN_ID, key: 'lintIgnores', value: JSON.stringify(stored) }
-      ]
-    })
-    expect(readLintIgnores(graph)).toEqual([{ nodeId: label.id, ruleId: 'min-text-size' }])
-  })
+    const result = recommended().lintGraph(graph, [pageId])
 
-  test('hide only the rule they name on the layer they name', () => {
-    const findings = [
-      { nodeId: 'a', ruleId: 'color-contrast', message: 'first' },
-      { nodeId: 'a', ruleId: 'min-text-size', message: 'second' },
-      { nodeId: 'b', ruleId: 'color-contrast', message: 'third' }
-    ]
-    const [ignored, shown] = partitionIgnoredFindings(findings, [
-      { nodeId: 'a', ruleId: 'color-contrast' }
+    const empty = result.messages.filter(({ ruleId }) => ruleId === EMPTY_FRAME)
+    expect(empty.map(({ nodeId }) => nodeId)).toEqual([kept.id])
+    expect(result.infoCount).toBe(result.messages.filter((m) => m.severity === 'info').length)
+    expect(result.ignored).toEqual([
+      {
+        nodeId: ignoring.id,
+        ruleId: EMPTY_FRAME,
+        severity: 'info',
+        messages: [expect.objectContaining({ nodeId: ignoring.id, ruleId: EMPTY_FRAME })]
+      }
     ])
-    expect(ignored.map(({ message }) => message)).toEqual(['first'])
-    expect(shown.map(({ message }) => message)).toEqual(['second', 'third'])
   })
 
-  test('tell a rule and layer apart when either holds a colon', () => {
-    const onPrefixedRule = { nodeId: '2', ruleId: 'sample-rule:0', message: 'first' }
-    const onColonLayer = { nodeId: '0:2', ruleId: 'sample-rule', message: 'second' }
+  test('lists an ignore its layer no longer needs, so it can still be taken back', () => {
+    const { graph, pageId, ignoring } = twoEmptyFrames()
+    graph.createNode('RECTANGLE', ignoring.id, { name: 'Content', width: 10, height: 10 })
 
-    const [ignored, shown] = partitionIgnoredFindings(
-      [onPrefixedRule, onColonLayer],
-      [{ nodeId: '0:2', ruleId: 'sample-rule' }]
-    )
-    expect(ignored.map(({ message }) => message)).toEqual(['second'])
-    expect(shown.map(({ message }) => message)).toEqual(['first'])
+    const { ignored } = recommended().lintGraph(graph, [pageId])
 
-    const both = [
-      { nodeId: '2', ruleId: 'sample-rule:0' },
-      { nodeId: '0:2', ruleId: 'sample-rule' }
-    ]
-    expect(nextLintIgnores([], both, true)).toEqual(both)
+    expect(ignored).toEqual([
+      { nodeId: ignoring.id, ruleId: EMPTY_FRAME, severity: 'info', messages: [] }
+    ])
   })
 
-  test('add and remove without duplicates, keeping ignores on layers not loaded', () => {
-    const contrast = { nodeId: 'shown', ruleId: 'color-contrast' }
-    const unloaded = { nodeId: 'unloaded', ruleId: 'color-contrast' }
+  test('leaves out ignores of rules that are turned off', () => {
+    const { graph, pageId } = twoEmptyFrames()
 
-    const added = nextLintIgnores([unloaded, contrast], [contrast], true)
-    expect(added).toEqual([unloaded, contrast])
+    const linter = createLinter({
+      config: { extends: 'recommended', rules: { [EMPTY_FRAME]: 'off' } }
+    })
 
-    const layout = { nodeId: 'shown', ruleId: 'prefer-auto-layout' }
-    expect(nextLintIgnores(added, [layout], true)).toEqual([unloaded, contrast, layout])
-    expect(nextLintIgnores([contrast, layout], [contrast], false)).toEqual([layout])
+    expect(linter.lintGraph(graph, [pageId]).ignored).toEqual([])
+  })
+
+  test('reads well-formed rule ids one by one, once each', () => {
+    expect(lintIgnoresOf({ pluginData: ignoresEntry([EMPTY_FRAME, 3, '', EMPTY_FRAME]) })).toEqual([
+      EMPTY_FRAME
+    ])
+    expect(lintIgnoresOf({ pluginData: ignoresEntry({ rule: EMPTY_FRAME }) })).toEqual([])
   })
 })
 
@@ -101,160 +79,58 @@ describe('ignoring in the editor', () => {
   let editor: Editor | undefined
   afterEach(() => editor?.dispose())
 
-  test('is one undo step and reports how many findings changed', () => {
+  test('is one undo step and reports how many layers changed', () => {
     editor = createEditor()
-    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, { name: 'Card' })
-    const finding = { nodeId: frame.id, ruleId: 'no-empty-frames' }
+    const pageId = editor.state.currentPageId
+    const card = editor.graph.createNode('FRAME', pageId, { name: 'Card' })
+    const badge = editor.graph.createNode('FRAME', pageId, { name: 'Badge' })
+    const ignores = (id: string) => lintIgnoresOf(expectDefined(editor?.graph.getNode(id), id))
+    const both = [
+      { nodeId: card.id, ruleId: EMPTY_FRAME },
+      { nodeId: badge.id, ruleId: EMPTY_FRAME }
+    ]
 
-    expect(editor.setLintIgnored([finding, finding], true)).toBe(1)
-    expect(editor.setLintIgnored([finding], true)).toBe(0)
-    expect(readLintIgnores(editor.graph)).toEqual([finding])
+    expect(editor.setLintIgnored([...both, both[0]], true)).toBe(2)
+    expect(editor.setLintIgnored(both, true)).toBe(0)
+    expect([ignores(card.id), ignores(badge.id)]).toEqual([[EMPTY_FRAME], [EMPTY_FRAME]])
 
     editor.undo.undo()
-    expect(readLintIgnores(editor.graph)).toEqual([])
+    expect([ignores(card.id), ignores(badge.id)]).toEqual([[], []])
     editor.undo.redo()
-    expect(readLintIgnores(editor.graph)).toEqual([finding])
+    expect(ignores(badge.id)).toEqual([EMPTY_FRAME])
 
-    expect(editor.setLintIgnored([finding], false)).toBe(1)
-    expect(readLintIgnores(editor.graph)).toEqual([])
+    expect(editor.setLintIgnored([both[0]], false)).toBe(1)
+    expect([ignores(card.id), ignores(badge.id)]).toEqual([[], [EMPTY_FRAME]])
   })
 
-  test('undo and redo leave an ignore another person made meanwhile', () => {
+  test('goes with the layer when it is duplicated', () => {
     editor = createEditor()
-    const { graph } = editor
-    const frame = graph.createNode('FRAME', editor.state.currentPageId, { name: 'Card' })
-    const mine = { nodeId: frame.id, ruleId: 'no-empty-frames' }
-    const theirs = { nodeId: frame.id, ruleId: 'no-default-names' }
+    const card = editor.graph.createNode('FRAME', editor.state.currentPageId, { name: 'Card' })
+    editor.setLintIgnored([{ nodeId: card.id, ruleId: EMPTY_FRAME }], true)
 
-    editor.setLintIgnored([mine], true)
-    graph.runOutsideEdits(() => writeLintIgnores(graph, [...readLintIgnores(graph), theirs]))
+    editor.select([card.id])
+    editor.duplicateSelected()
 
-    editor.undo.undo()
-    expect(readLintIgnores(graph)).toEqual([theirs])
-    editor.undo.redo()
-    expect(readLintIgnores(graph)).toEqual([theirs, mine])
-  })
-
-  type AgentEdit = {
-    outcome: 'finish' | 'fail'
-    write: (graph: SceneGraph, nodeId: string) => void
-  }
-
-  function agentEditMeetingAPeerIgnore({ outcome, write }: AgentEdit) {
-    editor = createEditor()
-    const current = editor
-    const { graph } = current
-    const frame = graph.createNode('FRAME', current.state.currentPageId, { name: 'Card' })
-    const theirs = { nodeId: frame.id, ruleId: 'no-default-names' }
-    const agentWrote = Promise.withResolvers<undefined>()
-    const peerIgnored = Promise.withResolvers<undefined>()
-
-    const edit = current.recordEditAsync({ label: 'Agent' }, async () => {
-      write(graph, frame.id)
-      agentWrote.resolve(undefined)
-      await peerIgnored.promise
-      if (outcome === 'fail') {
-        throw new Error('agent failed')
-      }
-    })
-    const settled = agentWrote.promise.then(async () => {
-      graph.runOutsideEdits(() => writeLintIgnores(graph, [...readLintIgnores(graph), theirs]))
-      peerIgnored.resolve(undefined)
-      await edit.catch(() => undefined)
-    })
-    return { editor: current, graph, theirs, settled }
-  }
-
-  const note = { pluginId: 'helper', key: 'note', value: 'draft' }
-
-  function writeNote(graph: SceneGraph) {
-    const root = expectDefined(graph.getNode(graph.rootId))
-    graph.updateNode(root.id, { pluginData: [...root.pluginData, note] })
-  }
-
-  test('undoing an agent edit that wrote document plugin data keeps an ignore made meanwhile', async () => {
-    const {
-      editor: current,
-      graph,
-      theirs,
-      settled
-    } = agentEditMeetingAPeerIgnore({
-      outcome: 'finish',
-      write: writeNote
-    })
-    await settled
-
-    current.undo.undo()
-    expect(readLintIgnores(graph)).toEqual([theirs])
-    expect(graph.getNode(graph.rootId)?.pluginData).not.toContainEqual(note)
-  })
-
-  test('rolling back an agent edit that wrote document plugin data keeps an ignore made meanwhile', async () => {
-    const { graph, theirs, settled } = agentEditMeetingAPeerIgnore({
-      outcome: 'fail',
-      write: writeNote
-    })
-    await settled
-
-    expect(readLintIgnores(graph)).toEqual([theirs])
-    expect(graph.getNode(graph.rootId)?.pluginData).not.toContainEqual(note)
-  })
-
-  test('undoing an agent ignore keeps an ignore another person made meanwhile', async () => {
-    const {
-      editor: current,
-      graph,
-      theirs,
-      settled
-    } = agentEditMeetingAPeerIgnore({
-      outcome: 'finish',
-      write: (target, nodeId) => writeLintIgnores(target, [{ nodeId, ruleId: 'no-empty-frames' }])
-    })
-    await settled
-    expect(readLintIgnores(graph)).toHaveLength(2)
-
-    current.undo.undo()
-    expect(readLintIgnores(graph)).toEqual([theirs])
+    const copy = editor.graph
+      .getChildren(editor.state.currentPageId)
+      .find((node) => node.name === 'Card' && node.id !== card.id)
+    expect(copy && lintIgnoresOf(copy)).toEqual([EMPTY_FRAME])
   })
 })
 
-describe('lint ignores in a .fig file', () => {
+describe('ignores in a .fig file', () => {
   beforeAll(async () => {
     await initCodec()
   })
 
-  test('travel with the file and still name the same layer', async () => {
-    const { graph, label } = documentWithLayers()
-    writeLintIgnores(graph, [{ nodeId: label.id, ruleId: 'color-contrast' }])
+  test('stay on the layer they were made on', async () => {
+    const { graph, ignoring, kept } = twoEmptyFrames()
 
     const reopened = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
-    const [ignore] = readLintIgnores(reopened)
-    expect(ignore?.ruleId).toBe('color-contrast')
-    expect(reopened.getNode(ignore?.nodeId ?? '')?.name).toBe('Label')
-  })
 
-  test('on a page not loaded yet survive an ignore on the shown page', async () => {
-    const graph = new SceneGraph()
-    const first = graph.getPages()[0]
-    const second = graph.addPage('Second')
-    const shown = graph.createNode('TEXT', first.id, { name: 'Shown', text: 'Shown' })
-    const later = graph.createNode('TEXT', second.id, { name: 'Later', text: 'Later' })
-    const unloaded = { nodeId: later.id, ruleId: 'color-contrast' }
-    writeLintIgnores(graph, [unloaded])
-
-    const bytes = await exportFigFile(graph)
-    const reopened = await parseFigFile(uint8ArrayToArrayBuffer(bytes), { populate: 'first-page' })
-    expect(reopened.getNode(later.id)).toBeUndefined()
-
-    const editor = createEditor({ graph: reopened })
-    try {
-      editor.setLintIgnored([{ nodeId: shown.id, ruleId: 'min-text-size' }], true)
-      expect(readLintIgnores(editor.graph)).toEqual([
-        unloaded,
-        { nodeId: shown.id, ruleId: 'min-text-size' }
-      ])
-    } finally {
-      editor.dispose()
-    }
+    expect(lintIgnoresOf(expectDefined(reopened.getNode(ignoring.id), 'ignoring'))).toEqual([
+      EMPTY_FRAME
+    ])
+    expect(lintIgnoresOf(expectDefined(reopened.getNode(kept.id), 'kept'))).toEqual([])
   })
 })

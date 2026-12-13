@@ -38,6 +38,7 @@ export const designCheckMessageDefaults = {
   ignoreIssue: 'Ignore issue',
   restoreIssue: 'Restore issue',
   ignoredIssues: params('Ignored: {count}'),
+  showIgnored: 'Show ignored issues',
   markerMore: params('+{count} more'),
   markerLayers: params('{count} layers'),
   markerHint: 'Click to review',

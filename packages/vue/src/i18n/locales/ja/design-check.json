@@ -36,6 +36,7 @@
   "ignoreIssue": "問題を無視",
   "restoreIssue": "問題を元に戻す",
   "ignoredIssues": "無視した問題: {count}",
+  "showIgnored": "無視した問題を表示",
   "markerMore": "ほか {count} 件",
   "markerLayers": "{count} 個のレイヤー",
   "markerHint": "クリックして確認",

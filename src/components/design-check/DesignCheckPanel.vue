@@ -9,7 +9,6 @@ import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 import DesignCheckRulesMenu from './DesignCheckRulesMenu.vue'
-import IgnoredIssues from './IgnoredIssues.vue'
 import IssueGroup from './IssueGroup.vue'
 import SeverityFilters from './SeverityFilters.vue'
 import type { DesignCheckScope } from './types'
@@ -32,7 +31,8 @@ const {
   visibleSeverities,
   counts,
   groups,
-  ignoredRows,
+  showIgnored,
+  ignoredCount,
   emptyState,
   documentNote,
   loading,
@@ -40,7 +40,8 @@ const {
   setGroupOpen,
   clearFilters,
   showMoreRows,
-  hoverRow
+  hoverRow,
+  openRow
 } = useDesignCheckPanel({ active: () => active, list, initialScope })
 
 const scopeOptions = computed(() => [
@@ -62,7 +63,12 @@ const scopeModel = computed({
     <div :class="styles.toolbar()">
       <SegmentedControl v-model="scopeModel" :label="messages.scope" :options="scopeOptions" />
       <div :class="styles.toolbarRow()">
-        <SeverityFilters v-model="visibleSeverities" :counts="counts" />
+        <SeverityFilters
+          v-model="visibleSeverities"
+          v-model:show-ignored="showIgnored"
+          :counts="counts"
+          :ignored-count="ignoredCount"
+        />
         <DesignCheckRulesMenu />
       </div>
     </div>
@@ -99,21 +105,15 @@ const scopeModel = computed({
         :group="group"
         :open="isGroupOpen(group)"
         @update:open="(open) => setGroupOpen(group.ruleId, open)"
-        @open-row="(row) => void check.openIssue(row.issue)"
+        @open-row="openRow"
         @hover-row="hoverRow"
         @fix="(row) => row.action && check.applyFixes([row.action.request])"
-        @ignore="(row) => check.ignoreIssues([row.issue])"
+        @ignore="(row) => check.setIgnored([row.target], true)"
+        @restore="(row) => check.setIgnored([row.target], false)"
         @fix-all="check.applyFixes(group.fixes)"
         @turn-off="turnOffDesignCheckRule(group.ruleId)"
         @show-more="showMoreRows(group.ruleId)"
       />
     </div>
-
-    <IgnoredIssues
-      v-if="!loading && ignoredRows.length > 0"
-      :rows="ignoredRows"
-      @open-row="(row) => void check.openLayer(row.ignore.nodeId)"
-      @restore="(row) => check.restoreIssues([row.ignore])"
-    />
   </section>
 </template>

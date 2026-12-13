@@ -5,13 +5,10 @@ import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { isFigPagePending } from '@open-pencil/core/io/formats/fig'
 import {
   createLinter,
-  partitionIgnoredFindings,
-  readLintIgnores,
   type LintConfig,
-  type LintFixRequest
+  type LintFixRequest,
+  type LintTarget
 } from '@open-pencil/core/lint'
-import type { LintIgnore } from '@open-pencil/scene-graph'
-import { lintIgnoreKey } from '@open-pencil/scene-graph/plugin-data'
 
 import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
 import { appPreferences, type DesignCheckPreset } from '@/app/settings/preferences/store'
@@ -21,16 +18,17 @@ import {
   markersForIssues,
   mostSevereIssue,
   toDesignIssues,
-  type DesignIssue
+  toIgnoredIssues,
+  type DesignIssue,
+  type PageCheck
 } from './issues'
 import { createPageChecks, pageOf } from './pages'
 
 /** Quiet period after an edit before the page is checked again. */
 const CHECK_DELAY_MS = 180
 
-export interface DesignCheckSnapshot {
+export interface DesignCheckSnapshot extends PageCheck {
   pageId: string
-  issues: DesignIssue[]
 }
 
 function linterConfig(preset: DesignCheckPreset, disabledRules: readonly string[]): LintConfig {
@@ -75,17 +73,9 @@ export function createDesignCheck(
     })
   )
 
-  const ignores = shallowRef<readonly LintIgnore[]>(readLintIgnores(editor.graph))
-  const ignoreKeys = computed(() => ignores.value.map(lintIgnoreKey).toSorted().join('\n'))
-
-  function refreshIgnores() {
-    ignores.value = readLintIgnores(editor.graph)
-  }
-
-  function checkPage(pageId: string): DesignIssue[] {
-    const { messages } = linter.value.lintGraph(editor.graph, [pageId])
-    const [, shown] = partitionIgnoredFindings(messages, ignores.value)
-    return toDesignIssues(shown, pageId)
+  function checkPage(pageId: string): PageCheck {
+    const { messages, ignored } = linter.value.lintGraph(editor.graph, [pageId])
+    return { issues: toDesignIssues(messages, pageId), ignored: toIgnoredIssues(ignored, pageId) }
   }
 
   /** Set while the Lint panel lists the whole document, which needs every page checked. */
@@ -109,12 +99,7 @@ export function createDesignCheck(
     const touch = (nodeId: string | null | undefined) => pages.invalidate(pageOf(graph, nodeId))
     return graph.onNodeEvents({
       created: (node) => touch(node.id),
-      updated: (id, changes) => {
-        if (id === graph.rootId && 'pluginData' in changes) {
-          refreshIgnores()
-        }
-        touch(id)
-      },
+      updated: (id) => touch(id),
       deleted: (id, parentId) => {
         touch(parentId)
         if (id === focusedNodeId.value) focusedIssueId.value = null
@@ -146,7 +131,7 @@ export function createDesignCheck(
       return
     }
     const pageId = state.currentPageId
-    snapshot.value = { pageId, issues: checkPage(pageId) }
+    snapshot.value = { pageId, ...checkPage(pageId) }
   }
 
   function schedule(wait = CHECK_DELAY_MS) {
@@ -175,7 +160,7 @@ export function createDesignCheck(
       },
       { immediate: true }
     )
-    watch([linter, ignoreKeys], () => {
+    watch(linter, () => {
       if (enabled.value) run()
       if (pagesNeeded.value) pages.invalidateAll()
     })
@@ -185,7 +170,7 @@ export function createDesignCheck(
       snapshot,
       (current) => {
         if (!current) return
-        pages.report(current.pageId, current.issues)
+        pages.report(current.pageId, current)
         // A focused issue the check no longer finds, such as one fixed, has no row left to show.
         const focused = focusedIssueId.value
         if (focused && !current.issues.some(({ id }) => id === focused)) focusedIssueId.value = null
@@ -200,7 +185,7 @@ export function createDesignCheck(
         focusedIssueId.value = null
         editor.setDesignIssueHighlight(null)
         const cached = enabled.value ? pages.fresh(pageId) : null
-        if (cached) snapshot.value = { pageId, issues: [...cached] }
+        if (cached) snapshot.value = { pageId, ...cached }
         publishMarkers()
         if (enabled.value) schedule()
       }
@@ -215,7 +200,6 @@ export function createDesignCheck(
 
   const unsubscribeGraph = editor.onEditorEvent('graph:replaced', () => {
     snapshot.value = null
-    refreshIgnores()
     unwatchGraph()
     unwatchGraph = watchGraph()
     if (pagesNeeded.value) pages.invalidateAll()
@@ -285,12 +269,9 @@ export function createDesignCheck(
     if (editor.applyLintFixes(requests) > 0) run()
   }
 
-  function ignoreIssues(issues: readonly LintIgnore[]) {
-    editor.setLintIgnored(issues, true)
-  }
-
-  function restoreIssues(entries: readonly LintIgnore[]) {
-    editor.setLintIgnored(entries, false)
+  /** Ignores findings on their layers, or stops ignoring them, and re-checks right away. */
+  function setIgnored(targets: readonly LintTarget[], ignored: boolean) {
+    if (editor.setLintIgnored(targets, ignored) > 0) run()
   }
 
   function dispose() {
@@ -315,9 +296,7 @@ export function createDesignCheck(
     openLayer,
     openMarker,
     applyFixes,
-    ignores,
-    ignoreIssues,
-    restoreIssues,
+    setIgnored,
     dispose
   }
 }

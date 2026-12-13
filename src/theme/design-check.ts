@@ -9,6 +9,7 @@ export const designCheckTheme = {
     toolbar: 'flex shrink-0 flex-col gap-2 border-b border-border px-3 pt-2 pb-2',
     toolbarRow: 'flex min-w-0 items-center gap-1',
     filters: 'flex min-w-0 flex-1 items-center gap-0.5',
+    filterGroup: 'flex items-center gap-0.5',
     filter: [
       'flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-2xs text-surface tabular-nums hover:bg-hover data-[state=off]:text-muted data-[state=off]:[&_svg]:opacity-50',
       focusStyles.ring
@@ -28,33 +29,26 @@ export const designCheckTheme = {
       'invisible absolute inset-y-0 inset-e-1.5 flex items-center gap-0.5 group-focus-within/header:visible group-hover/header:visible group-data-[menu-open]/issue:visible',
     rows: 'pb-1',
     rowItem: 'group/row relative',
-    row: 'flex h-7 w-full cursor-default items-center gap-2 pe-2 ps-7 text-start text-2xs text-surface outline-none hover:bg-hover focus-visible:bg-hover data-[selected]:bg-panel-selected-muted data-[missing]:text-muted',
+    row: 'flex h-7 w-full cursor-default items-center gap-2 pe-2 ps-7 text-start text-2xs text-surface outline-none hover:bg-hover focus-visible:bg-hover data-[ignored]:text-muted data-[selected]:bg-panel-selected-muted data-[missing]:text-muted',
     rowIcon: 'size-3 shrink-0 text-muted',
     rowName: 'min-w-0 flex-1 truncate',
     rowTag: 'shrink-0 text-3xs text-muted',
     rowDetail: 'flex max-w-[50%] min-w-0 shrink items-center gap-1.5 text-muted tabular-nums',
     rowDetailText: 'truncate',
+    // Like a group's actions, a row's take the place of its detail while it is hovered or focused.
     rowActions:
-      'absolute top-1/2 inset-e-1.5 hidden -translate-y-1/2 items-center gap-1 group-focus-within/row:flex group-hover/row:flex',
-    rowAction: [
-      'flex h-5 cursor-pointer items-center rounded bg-panel px-1.5 shadow-[0_0_0_1px_var(--color-border)] hover:bg-hover',
-      focusStyles.ring
-    ],
+      'invisible absolute inset-y-0 inset-e-1.5 flex items-center gap-0.5 group-focus-within/row:visible group-hover/row:visible',
+    rowFix: 'text-primary hover:text-primary',
     contrastSwatch:
       'flex h-3.5 shrink-0 items-center rounded-[0.1875rem] px-0.75 text-4xs leading-none font-semibold shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]',
     swatch: 'size-2.5 shrink-0 rounded-[0.1875rem] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]',
-    more: 'mb-1 ms-6',
-    ignored: 'shrink-0 border-t border-border',
-    ignoredTitle: 'min-w-0 truncate text-muted',
-    ignoredList: 'max-h-48 overflow-y-auto pb-1'
+    more: 'mb-1 ms-6'
   },
   variants: {
-    tone: {
-      primary: { rowAction: 'text-primary' },
-      muted: { rowAction: 'text-muted hover:text-surface' }
+    actions: {
+      true: { rowDetail: 'group-focus-within/row:invisible group-hover/row:invisible' }
     }
-  },
-  defaultVariants: { tone: 'primary' }
+  }
 } as const
 
 /** The Layers panel mark: a severity icon on a layer, a dot on a collapsed layer holding issues. */

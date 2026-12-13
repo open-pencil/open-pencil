@@ -36,6 +36,7 @@
   "ignoreIssue": "تجاهل المشكلة",
   "restoreIssue": "استعادة المشكلة",
   "ignoredIssues": "المتجاهلة: {count}",
+  "showIgnored": "إظهار المشكلات المتجاهلة",
   "markerMore": "+{count} أخرى",
   "markerLayers": "الطبقات: {count}",
   "markerHint": "انقر للمراجعة",

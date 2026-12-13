@@ -36,6 +36,7 @@
   "ignoreIssue": "Игнорировать проблему",
   "restoreIssue": "Вернуть проблему",
   "ignoredIssues": "Игнорируемые: {count}",
+  "showIgnored": "Показать игнорируемые проблемы",
   "markerMore": "и ещё {count}",
   "markerLayers": "Слоёв: {count}",
   "markerHint": "Нажмите, чтобы посмотреть",

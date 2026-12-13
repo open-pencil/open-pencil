@@ -36,6 +36,7 @@
   "ignoreIssue": "문제 무시",
   "restoreIssue": "문제 복원",
   "ignoredIssues": "무시됨: {count}",
+  "showIgnored": "무시한 문제 표시",
   "markerMore": "+{count}건 더",
   "markerLayers": "레이어 {count}개",
   "markerHint": "클릭하여 확인",

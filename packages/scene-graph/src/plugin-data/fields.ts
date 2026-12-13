@@ -1,3 +1,4 @@
+import { uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { LISTING_PARTS } from '../behaviours/kinds'
@@ -21,7 +22,6 @@ import {
   type ExportSetting,
   type LayoutDirection,
   type LibraryAssetSource,
-  type LintIgnore,
   type PluginDataEntry,
   type SourceLibraryPublication,
   type TextDirection,
@@ -34,7 +34,6 @@ import {
   withoutPluginData,
   type PluginDataKey
 } from './field'
-import { lintIgnoreSchema } from './schema'
 
 const DIRECTIONS = ['AUTO', 'LTR', 'RTL'] as const satisfies readonly (
   | TextDirection
@@ -132,13 +131,15 @@ const enabledLibrariesSchema: v.GenericSchema<unknown, EnabledLibraryBinding[]> 
   )
 )
 
-const lintIgnoresSchema: v.GenericSchema<unknown, LintIgnore[]> = v.pipe(
+// Malformed and repeated rule ids are dropped one by one, so one bad entry keeps the others.
+const lintIgnoresSchema: v.GenericSchema<unknown, string[]> = v.pipe(
   v.array(v.unknown()),
   v.transform((items) =>
-    items.flatMap((item) => {
-      const parsed = v.safeParse(lintIgnoreSchema, item)
-      return parsed.success ? [parsed.output] : []
-    })
+    uniq(
+      items.filter(
+        (item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 128
+      )
+    )
   )
 )
 
@@ -240,11 +241,15 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   ),
   /** Canvas comment threads, deleted ones included, on the DOCUMENT node. */
   comments: jsonPluginDataField('comments', 'bookkeeping', commentThreadsSchema),
-  lintIgnores: jsonPluginDataField('lintIgnores', 'bookkeeping', lintIgnoresSchema),
   /** The statuses layers can be in, on the DOCUMENT node. */
   statuses: jsonPluginDataField('statuses', 'bookkeeping', statusWorkflowSchema),
   /** How tightly the document's `.fig` data is compressed, on the DOCUMENT node. */
   figCompression: textPluginDataField('figCompression', 'bookkeeping', FIG_COMPRESSIONS),
+  /**
+   * The design check rules a layer ignores, by rule id: findings its author keeps on purpose,
+   * such as low contrast on a disabled state. It stays in the file, outside library assets.
+   */
+  lintIgnores: jsonPluginDataField('lintIgnores', 'bookkeeping', lintIgnoresSchema),
   /** A layer's status, any state of the workflow; Figma's `sectionStatusInfo` knows only two. */
   status: jsonPluginDataField('status', 'format', nodeStatusSchema),
   /** Unit and CSS expressions, on each VARIABLE. */

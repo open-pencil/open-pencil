@@ -510,7 +510,7 @@ test('A group lists its first rows and shows the rest on request', async () => {
   await expect(rows).toHaveCount(60)
 })
 
-test('A finding can be ignored from its row and restored from the ignored list', async () => {
+test('A finding can be ignored from its row and restored from the ignored filter', async () => {
   const scene = await buildScene(editor.page)
   await openLint(editor.page)
   const panel = lintPanel(editor.page)
@@ -526,17 +526,19 @@ test('A finding can be ignored from its row and restored from the ignored list',
   await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
   await expect(contrastRow).toHaveCount(0)
 
-  const ignored = panel.getByTestId('design-check-ignored')
-  await ignored.getByRole('button', { name: 'Ignored: 1' }).click()
-  const ignoredRow = ignored.getByRole('listitem').filter({
-    has: editor.page.locator(`[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"]`)
+  const ignoredFilter = panel.getByTestId('design-check-ignored-filter')
+  await ignoredFilter.click()
+  const ignoredItem = panel.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"][data-ignored]`
+    )
   })
-  await expect(ignoredRow).toHaveCount(1)
+  await expect(ignoredItem).toHaveCount(1)
 
-  await ignoredRow.hover()
-  await ignoredRow.getByRole('button', { name: 'Restore issue' }).click()
+  await ignoredItem.hover()
+  await ignoredItem.getByRole('button', { name: 'Restore issue' }).click()
   await expect(contrastRow).toBeVisible()
-  await expect(ignored).toHaveCount(0)
+  await expect(contrastRow).not.toHaveAttribute('data-ignored')
 })
 
 test('An ignore stays restorable after its layer is fixed', async () => {
@@ -562,16 +564,17 @@ test('An ignore stays restorable after its layer is fixed', async () => {
     store.designCheck.checkNow()
   }, scene.captionId)
 
-  const ignored = panel.getByTestId('design-check-ignored')
-  await ignored.getByRole('button', { name: 'Ignored: 1' }).click()
-  const ignoredRow = ignored.getByRole('listitem').filter({
-    has: editor.page.locator(`[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"]`)
+  await panel.getByTestId('design-check-ignored-filter').click()
+  const ignoredItem = panel.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"][data-ignored]`
+    )
   })
-  await expect(ignoredRow).toContainText('Caption')
+  await expect(ignoredItem).toContainText('Caption')
 
-  await ignoredRow.hover()
-  await ignoredRow.getByRole('button', { name: 'Restore issue' }).click()
-  await expect(ignored).toHaveCount(0)
+  await ignoredItem.hover()
+  await ignoredItem.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(ignoredItem).toHaveCount(0)
   await expect(panel.locator(contrastIssue)).toHaveCount(0)
 })
 
