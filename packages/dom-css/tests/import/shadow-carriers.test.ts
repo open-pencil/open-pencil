@@ -440,6 +440,16 @@ describe('a focus ring around a bordered box', () => {
     ).toEqual([[1, false]])
   })
 
+  test('clips a pill-shaped box, whose radius draws fitted to it', () => {
+    const graph = button({
+      ...BORDER,
+      'border-radius': '9999px',
+      'background-color': 'rgba(59, 130, 246, 0.1)',
+      'box-shadow': RING
+    })
+    expect(firstLayer(graph)?.clipsContent).toBe(true)
+  })
+
   test('keeps a box unclipped when what it holds reaches past it', () => {
     const graph = button(
       { ...BORDER, 'background-color': 'rgba(59, 130, 246, 0.1)', 'box-shadow': RING },

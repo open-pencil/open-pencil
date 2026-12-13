@@ -1,4 +1,5 @@
 import type { Effect, SceneNode } from '@open-pencil/scene-graph'
+import { cornerRadii, fittedCornerRadii, type CornerRadii } from '@open-pencil/scene-graph/corners'
 import { parseCSSShadows } from '@open-pencil/scene-graph/css'
 import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -73,15 +74,6 @@ export function applyRing(
 /** How far a box's content may reach past its edges and still count as held, in pixels. */
 const HELD_TOLERANCE = 0.5
 
-/** A box's corner radii, clockwise from the top left. */
-type CornerRadii = readonly [number, number, number, number]
-
-function cornerRadii(node: SceneNode): CornerRadii {
-  const radius = node.cornerRadius
-  if (!node.independentCorners) return [radius, radius, radius, radius]
-  return [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius]
-}
-
 /** Whether a point is inside a box with rounded corners, as a clipping frame clips to it. */
 function insideRounded(box: Rect, radii: CornerRadii, x: number, y: number): boolean {
   const corners = [
@@ -140,7 +132,8 @@ function drawsInItsBoxes(style: DesignStyleDeclaration): boolean {
 function holdsItsContent(node: SceneNode, element: DesignElement): boolean {
   const box = element.layout?.box
   if (!box) return false
-  const radii = cornerRadii(node)
+  // A pill's radius is stored larger than its box, which draws it fitted.
+  const radii = fittedCornerRadii(box.width, box.height, cornerRadii(node))
   const within = (each: DesignElement): boolean =>
     each.children.every((child) => {
       if (child.type !== 'element') return true
