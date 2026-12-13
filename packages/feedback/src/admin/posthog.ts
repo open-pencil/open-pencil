@@ -36,17 +36,27 @@ const USAGE_EVENTS = usageEventSchema.options
   .map((option) => `'${option.entries.name.literal}'`)
   .join(', ')
 
+/** The most rows PostHog returns for one query; without a limit of its own a query gets 100. */
+const MAX_ROWS = 50_000
+
 /**
- * Installs that used the app per day and in all, then documents, exports, and AI replies by
- * kind, campaign events by campaign and placement (IDs and placements have no spaces), and
- * donation page openings.
+ * Installs that used the app each day. A long range has more days than PostHog's default of
+ * 100 rows, so this query names its own limit, which a single SELECT can.
+ */
+function dailyQuery(range: MetricsQuery) {
+  return `SELECT 'installs', toString(toDate(timestamp)) AS day, count(DISTINCT distinct_id) FROM events WHERE event IN (${USAGE_EVENTS}) AND ${dayRange(range)} GROUP BY day ORDER BY day LIMIT ${MAX_ROWS}`
+}
+
+/**
+ * Installs that used the app in all, then documents, exports, and AI replies by kind, campaign
+ * events by campaign and placement (IDs and placements have no spaces), and donation page
+ * openings: a few dozen rows, well inside PostHog's default limit.
  */
 function usageQuery(range: MetricsQuery) {
   const inRange = dayRange(range)
   const counted = (event: string, property: string) =>
     `SELECT '${event}', toString(properties.${property}), count() FROM events WHERE event = '${event}' AND ${inRange} GROUP BY properties.${property}`
   return [
-    `SELECT 'installs', toString(toDate(timestamp)) AS day, count(DISTINCT distinct_id) FROM events WHERE event IN (${USAGE_EVENTS}) AND ${inRange} GROUP BY day`,
     `SELECT 'unique', '', count(DISTINCT distinct_id) FROM events WHERE event IN (${USAGE_EVENTS}) AND ${inRange}`,
     counted('document_opened', 'format'),
     counted('document_exported', 'format'),
@@ -70,7 +80,8 @@ function retentionQuery(cohorts: MetricsQuery, watchedUntil: string) {
 FROM events e
 INNER JOIN (SELECT distinct_id, min(toDate(timestamp)) AS first_day FROM events WHERE event = 'app_opened' GROUP BY distinct_id) AS f ON e.distinct_id = f.distinct_id
 WHERE e.event IN (${USAGE_EVENTS}) AND ${dayRange(cohorts, 'f.first_day')} AND ${dayRange({ start: cohorts.start, end: watchedUntil }, 'toDate(e.timestamp)')}
-GROUP BY f.first_day, n`
+GROUP BY f.first_day, n
+LIMIT ${MAX_ROWS}`
 }
 
 const ranked = (rows: [string, string, number][]): RankedCount[] =>
@@ -145,7 +156,15 @@ async function postQuery<T extends v.GenericSchema>(
       signal: AbortSignal.timeout(QUERY_TIMEOUT_MS)
     }
   )
-  if (!response.ok) throw new Error(`PostHog answered ${response.status}`)
+  if (!response.ok) {
+    // PostHog says why it refused a query in `detail`, such as a HogQL syntax error.
+    const failure = v.safeParse(
+      v.pipe(v.string(), v.parseJson(), v.object({ detail: v.string() })),
+      await response.text()
+    )
+    const detail = failure.success ? `: ${failure.output.detail.slice(0, 300)}` : ''
+    throw new Error(`PostHog answered ${response.status}${detail}`)
+  }
   const schema = v.pipe(
     v.string(),
     v.parseJson(),
@@ -156,13 +175,11 @@ async function postQuery<T extends v.GenericSchema>(
   return { rows: parsed.output.results, hasMore: parsed.output.hasMore === true }
 }
 
-/** The most rows PostHog returns for one query, which it applies when a query names more. */
-const MAX_ROWS = 50_000
-
 /**
  * Runs one HogQL query whose every row counts, such as daily totals that read a missing row as
- * zero. PostHog returns only 100 rows unless the query names a limit, so the query is wrapped in
- * the largest one, and an answer PostHog still cut short fails rather than reading as zeros.
+ * zero; an answer PostHog cut short fails rather than reading as zeros. PostHog reports `hasMore`
+ * only for queries without a limit of their own, so an answer that fills `MAX_ROWS` counts as
+ * cut short too.
  */
 async function queryAllPostHog<T extends v.GenericSchema>(
   env: FeedbackBindings,
@@ -170,19 +187,14 @@ async function queryAllPostHog<T extends v.GenericSchema>(
   sql: string,
   row: T
 ): Promise<v.InferOutput<T>[]> {
-  const { rows, hasMore } = await postQuery(
-    env,
-    services,
-    `SELECT * FROM (${sql}) LIMIT ${MAX_ROWS}`,
-    row
-  )
-  if (hasMore) throw new Error('PostHog cut the answer short')
+  const { rows, hasMore } = await postQuery(env, services, sql, row)
+  if (hasMore || rows.length >= MAX_ROWS) throw new Error('PostHog cut the answer short')
   return rows
 }
 
 /**
- * Installs, retention, and usage by kind for the range, from PostHog; the two queries run one
- * after the other. Retention starts from the range's finished days, and is left out when the
+ * Installs, retention, and usage by kind for the range, from PostHog; the queries run one after
+ * the other. Retention starts from the range's finished days, and is left out when the
  * range has none.
  */
 export async function fetchUsage(
@@ -192,7 +204,10 @@ export async function fetchUsage(
   /** The last finished UTC day, the day before today. */
   lastFinished: CalendarDate
 ): Promise<MetricsUsage> {
-  const usage = await queryAllPostHog(env, services, usageQuery(range), usageRowSchema)
+  const usage = [
+    ...(await queryAllPostHog(env, services, usageQuery(range), usageRowSchema)),
+    ...(await queryAllPostHog(env, services, dailyQuery(range), usageRowSchema))
+  ]
   const cohortEnd = minDate(parseDate(range.end), lastFinished)
   const retention =
     cohortEnd.compare(parseDate(range.start)) >= 0

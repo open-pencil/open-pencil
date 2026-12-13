@@ -14,7 +14,7 @@ const NOW = new Date('2026-10-20T12:00:00.000Z')
 const snapshot = (start = '2026-10-14', end = '2026-10-20') =>
   requestSnapshot(service, signingKey, NOW, start, end)
 
-/** PostHog answers the usage query, then the retention query. */
+/** PostHog answers the usage query, the daily installs, and the retention query. */
 function answerPostHog() {
   service.respond(POSTHOG_QUERY, (call) => {
     const body = String(call.init?.body)
@@ -27,10 +27,15 @@ function answerPostHog() {
           ['2026-10-15', 0, 59]
         ]
       })
+    if (body.includes('AS day'))
+      return Response.json({
+        results: [
+          ['installs', '2026-10-14', 30],
+          ['installs', '2026-10-15', 68]
+        ]
+      })
     return Response.json({
       results: [
-        ['installs', '2026-10-15', 68],
-        ['installs', '2026-10-14', 30],
         ['unique', '', 216],
         ['document_opened', 'fig', 496],
         ['document_opened', 'pen', 19],
@@ -114,8 +119,32 @@ describe('metrics usage from PostHog', () => {
     expect(retention).toContain('LIMIT 50000')
   })
 
+  test('queries that can pass 100 rows name their own limit, in a form PostHog accepts', async () => {
+    const before = service.fetchCalls.length
+    await snapshot()
+    const queries = service.fetchCalls
+      .slice(before)
+      .filter((call) => call.url === POSTHOG_QUERY)
+      .map((call) => String(call.init?.body))
+    const daily = queries.find((body) => body.includes('AS day'))
+    expect(daily).toContain('LIMIT 50000')
+    // `SELECT *` over a subquery drops its constant columns, such as each row's kind, so no
+    // query is wrapped in one.
+    for (const body of queries) expect(body).not.toContain('SELECT * FROM (')
+  })
+
   test('an answer PostHog cut short leaves usage empty rather than counting zeros', async () => {
     service.respond(POSTHOG_QUERY, () => Response.json({ results: [], hasMore: true }))
+    expect((await snapshot()).usage).toBeNull()
+  })
+
+  test('an answer that fills the row limit counts as cut short', async () => {
+    const full = Array.from({ length: 50_000 }, (_, index) => ['2026-10-14', index, 1])
+    service.respond(POSTHOG_QUERY, (call) =>
+      String(call.init?.body).includes('INNER JOIN')
+        ? Response.json({ results: full })
+        : Response.json({ results: [] })
+    )
     expect((await snapshot()).usage).toBeNull()
   })
 
