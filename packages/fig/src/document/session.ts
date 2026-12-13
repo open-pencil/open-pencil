@@ -3,6 +3,7 @@ import { uniq } from 'es-toolkit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { MaterializedComponentOccurrence } from '../instance-overrides/source-children'
+import { parentIdOf } from '../instance-overrides/source-index'
 import { figArchiveRecordInfo, type FigArchiveRecordInfo } from '../record-patch'
 import {
   checkpointComponent,
@@ -117,15 +118,33 @@ export function createFigDocumentSession(
     isBuilt: (id) => state.components.has(id),
     header: (id) => archive.reader.recordHeader(id)
   })
-  const isDeleted = (layerId: string | undefined): boolean =>
-    layerId !== undefined && !state.graph.getNode(layerId)
+  /** The page a record sits on in the file. */
+  const savedPageOf = (sourceId: string): string | undefined => {
+    const seen = new Set<string>()
+    for (let id: string | undefined = sourceId; id !== undefined && !seen.has(id);) {
+      seen.add(id)
+      const header = archive.reader.recordHeader(id)
+      if (header?.type === 'CANVAS') return id
+      id = header && parentIdOf(header)
+    }
+    return undefined
+  }
+  /**
+   * Whether a record's layer was deleted from a page no load has read, where building the record
+   * would put it back. One deleted from a loaded page stays deleted there: a main component
+   * instances still use is built on the internal page instead (`materializeReader`).
+   */
+  const deletedFromUnloadedPage = (sourceId: string, layerId: string | undefined): boolean =>
+    layerId !== undefined &&
+    !state.graph.getNode(layerId) &&
+    !loaded.has(savedPageOf(sourceId) ?? '')
   /**
    * A layer the user deleted stays deleted: nothing that nests one of its components, or that
-   * would sit inside it, is built from the file.
+   * would sit inside it, is built from the file while that would put it back.
    */
   const needsDeletedLayer = ({ contentIds, ancestorIds }: SceneDependencyClosure): boolean =>
-    [...contentIds].some((sourceId) => isDeleted(state.componentIds.get(sourceId))) ||
-    [...ancestorIds].some((sourceId) => isDeleted(state.sources.get(sourceId)))
+    [...contentIds].some((id) => deletedFromUnloadedPage(id, state.componentIds.get(id))) ||
+    [...ancestorIds].some((id) => deletedFromUnloadedPage(id, state.sources.get(id)))
   /**
    * All or none: the components' joint dependencies are checked before any of them is built, and
    * the load is undone when `accept`, run once they are built, throws.
