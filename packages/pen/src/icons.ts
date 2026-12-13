@@ -3,7 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'
-import { readIconTint, tintPaint } from '@open-pencil/scene-graph/icons'
+import { readIconTint, retintIconPath } from '@open-pencil/scene-graph/icons'
 import {
   getInstances,
   INSTANCE_SYNC_PROPS,
@@ -96,20 +96,14 @@ function iconComponent(build: Build, pen: PenNode, width: number, height: number
 /** Paints an icon's glyph `color` where it takes the icon's colour, as overrides of the instance. */
 function recolorGlyph(graph: SceneGraph, instanceId: string, color: Color): void {
   for (const glyph of graph.getChildren(instanceId)) {
-    const tint = readIconTint(glyph)
-    // The icon component drew the glyph in opaque black, so its opacity is the glyph's own.
-    const fills = tint.includes('fill')
-      ? glyph.fills.map((fill) => tintPaint(fill, color))
-      : glyph.fills
-    const strokes = tint.includes('stroke')
-      ? glyph.strokes.map((stroke) => tintPaint(stroke, color))
-      : glyph.strokes
+    if (readIconTint(glyph).length === 0) continue
+    const retinted = retintIconPath(glyph, color)
     const changed = [
-      ...(isEqual(fills, glyph.fills) ? [] : ['fills']),
-      ...(isEqual(strokes, glyph.strokes) ? [] : ['strokes'])
+      ...(isEqual(retinted.fills, glyph.fills) ? [] : ['fills']),
+      ...(isEqual(retinted.strokes, glyph.strokes) ? [] : ['strokes'])
     ]
     if (changed.length === 0) continue
-    graph.updateNode(glyph.id, { fills, strokes })
+    graph.updateNode(glyph.id, retinted)
     recordInstanceOverride(graph, glyph.id, changed)
   }
 }

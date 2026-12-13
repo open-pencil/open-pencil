@@ -18,8 +18,6 @@ export const iconSchema = v.object({
   name: v.pipe(v.string(), v.regex(ICON_NAME)),
   /** A fingerprint of the glyph as placed, to tell when its paths were edited; see `iconGlyph`. */
   glyph: v.optional(v.string()),
-  /** The alpha of the icon's color, which its tinted paints carry in their opacity; 1 when absent. */
-  alpha: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1))),
   /**
    * Set for an icon drawn from one of our own sets rather than Iconify, so it is drawn again and
    * exported as the paths it draws rather than by its name alone.
@@ -33,4 +31,18 @@ export type Icon = v.InferOutput<typeof iconSchema>
 export const ICON_PAINTS = ['fill', 'stroke'] as const
 export type IconPaint = (typeof ICON_PAINTS)[number]
 
-export const iconTintSchema = v.pipe(v.array(v.picklist(ICON_PAINTS)), v.minLength(1))
+/**
+ * A paint the icon's color sets, with that paint's own opacity, which the color's alpha scales.
+ * A bare paint is one tinted before the opacity was recorded, when the color held its alpha.
+ */
+const iconTintPaintSchema = v.union([
+  v.picklist(ICON_PAINTS),
+  v.object({
+    paint: v.picklist(ICON_PAINTS),
+    opacity: v.pipe(v.number(), v.minValue(0), v.maxValue(1))
+  })
+])
+
+export type IconTintPaint = v.InferOutput<typeof iconTintPaintSchema>
+
+export const iconTintSchema = v.pipe(v.array(iconTintPaintSchema), v.minLength(1))

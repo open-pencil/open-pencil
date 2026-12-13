@@ -4,13 +4,15 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { isIconModified, readIcon, readIconTint, withIcon } from '@open-pencil/scene-graph/icons'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges
 } from '@open-pencil/scene-graph/resize'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { buildIconData } from '#core/icons/artwork'
-import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
+import { detachIcon, iconColor, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
 
 const BLACK = parseColor('#000000')
 const OUTLINE = '<path fill="none" stroke="currentColor" stroke-width="2" d="M4 4h16v16H4z"/>'
@@ -84,7 +86,7 @@ describe('icon glyphs', () => {
     const loaded = await parseFigFile((await exportFigFile(graph)).slice().buffer)
     const reopened = [...loaded.getAllNodes()].find((node) => readIcon(node))
     if (!reopened) throw new Error('Expected the icon to load')
-    expect(readIcon(reopened)?.alpha).toBeCloseTo(0xcc / 255, 6)
+    expect(iconColor(loaded, reopened)?.a).toBeCloseTo(0xcc / 255, 6)
     expect(isIconModified(loaded, reopened)).toBe(false)
   })
 
@@ -179,6 +181,27 @@ describe('icon glyphs', () => {
     expect(readIcon(copy)?.name).toBe('test:other')
     // The copy's mark describes the paths it now draws, so it exports as the icon by name.
     expect(isIconModified(graph, copy)).toBe(false)
+  })
+
+  test("an instance recolored at its own alpha keeps it when its component's icon is recolored", () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', page, { name: 'Button' })
+    const icon = buildIconData({ body: OUTLINE, width: 24, height: 24 }, 'test', 'icon', 24)
+    const frame = placeIcon(graph, component.id, icon, { size: 24, color: BLACK })
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('Expected an instance')
+    const copy = () => expectDefined(graph.getChildren(instance.id)[0])
+
+    const own = parseColor('#4f46e5cc')
+    recolorIcon(graph, copy().id, own)
+    for (const glyph of graph.getChildren(copy().id))
+      recordInstanceOverride(graph, glyph.id, ['strokes'])
+    recolorIcon(graph, frame.id, parseColor('#e11d4866'))
+    graph.syncInstances(component.id)
+
+    expect(iconColor(graph, copy())).toEqual(own)
+    expect(isIconModified(graph, copy())).toBe(false)
   })
 
   test('rotating or fading a path is an edit', () => {
