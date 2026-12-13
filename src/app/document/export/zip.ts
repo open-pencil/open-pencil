@@ -1,29 +1,39 @@
 import { zipSync, type Zippable } from 'fflate'
-import { parse } from 'pathe'
+import { extname } from 'pathe'
 
-import { fileNameKey, safeFileName } from '@/app/document/io/file-name'
+import { fileName, fileNameKey, fileNameStem } from '@open-pencil/core/io/file-names'
 
 /**
  * Names zip entries as `bundleExportFiles` does: each a safe single segment, with ` (2)`, ` (3)`,
  * and on added to names already taken, such as two layers both producing "Frame@1x.png". Names
- * are not shortened here: they are built from layer and document names `safeFileName` already
- * shortened, and shortening again would cut what was added, such as the `@2x` of a scale.
+ * come from `fileName`, which leaves room for the suffix, so naming them again here keeps them as
+ * they are; it only guards an entry from a name made otherwise.
  */
 export function createZipEntryNamer(): (fileName: string) => string {
   // Names are taken whatever their case, so the archive extracts on case-insensitive systems.
   const used = new Set<string>()
   const isUsed = (name: string) => used.has(fileNameKey(name))
-  return (fileName) => {
-    let name = safeFileName(fileName, 'export', Number.POSITIVE_INFINITY)
+  return (entryName) => {
+    const ext = splitExtension(entryName)
+    const stem = entryName.slice(0, entryName.length - ext.length)
+    let name = fileName(stem, { tail: ext, fallback: 'export' })
     if (isUsed(name)) {
-      const { name: stem, ext } = parse(name)
+      const taken = fileNameStem(stem, { tail: ext, fallback: 'export' })
       let i = 2
-      while (isUsed(`${stem} (${i})${ext}`)) i++
-      name = `${stem} (${i})${ext}`
+      while (isUsed(`${taken} (${i})${ext}`)) i++
+      name = `${taken} (${i})${ext}`
     }
     used.add(fileNameKey(name))
     return name
   }
+}
+
+/** The longest extension kept apart from the stem; after a dot, anything longer is part of the name. */
+const MAX_EXTENSION_LENGTH = 16
+
+function splitExtension(name: string): string {
+  const ext = extname(name)
+  return ext.length <= MAX_EXTENSION_LENGTH ? ext : ''
 }
 
 /** A file to bundle; `text` marks one the export wrote as text, such as SVG, HTML, or Markdown. */

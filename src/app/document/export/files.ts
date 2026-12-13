@@ -9,6 +9,7 @@ import {
   type IOFormatAdapter,
   type IORegistry
 } from '@open-pencil/core/io'
+import { fileName } from '@open-pencil/core/io/file-names'
 import {
   headlessRenderNodes,
   type RasterExportFormat,
@@ -24,7 +25,6 @@ import {
   pickBrowserSaveFile,
   supportsFileSystemAccess
 } from '@/app/document/io/capability'
-import { safeFileName } from '@/app/document/io/file-name'
 import { isTauri } from '@/app/tauri/env'
 
 type ExportData = string | ArrayBuffer | Uint8Array
@@ -39,12 +39,7 @@ export interface ExportedFile extends ZipEntryFile {
   warnings?: readonly ExportWarning[]
 }
 
-/** The layer or page name an export's file is named after, as a name every desktop system accepts. */
 export function getExportBaseName(graph: SceneGraph, target: ExportRequest['target']): string {
-  return safeFileName(exportTargetName(graph, target), 'Export')
-}
-
-function exportTargetName(graph: SceneGraph, target: ExportRequest['target']): string {
   if (target.scope === 'node') return graph.getNode(target.nodeId)?.name ?? 'Export'
   if (target.scope === 'selection' && target.nodeIds.length === 1) {
     return graph.getNode(target.nodeIds[0])?.name ?? 'Export'
@@ -66,9 +61,10 @@ export function getExportFileName(
   extension: string,
   options?: ExportOptions
 ): string {
-  return format.exportOptions?.scale
-    ? `${baseName}@${options?.scale ?? 1}x.${extension}`
-    : `${baseName}.${extension}`
+  const tail = format.exportOptions?.scale
+    ? `@${options?.scale ?? 1}x.${extension}`
+    : `.${extension}`
+  return fileName(baseName, { tail, fallback: 'Export' })
 }
 
 export function getExportBytes(data: ExportData): Uint8Array {

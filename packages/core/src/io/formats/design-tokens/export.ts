@@ -17,10 +17,12 @@ import {
 } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { fileNameKey } from '#core/io/file-names'
+
 import {
   fileSegment,
-  fileSegmentKey,
   placeTokens,
+  TOKEN_FILE_EXTENSION,
   tokenPath,
   tokenReference,
   tokenTree
@@ -50,7 +52,7 @@ export function exportedTokenKey(file: string, path: readonly string[]): string 
 /** The resolver document's file name, as DTCG recommends. */
 export const RESOLVER_FILE = 'tokens.resolver.json'
 /** The composite tokens' file, apart from the mode files because Figma's import refuses them. */
-export const STYLES_FILE = 'styles.tokens.json'
+export const STYLES_FILE = `styles${TOKEN_FILE_EXTENSION}`
 
 /** Names made distinct by numbering repeats: `Theme`, `Theme 2`. */
 function distinct(
@@ -307,7 +309,7 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
   const folders = distinct(
     collections.map((collection) => fileSegment(collection.name)),
     [RESOLVER_FILE, STYLES_FILE],
-    fileSegmentKey
+    fileNameKey
   )
   const collectionNames = distinct(
     collections.map((collection) => collection.name),
@@ -317,11 +319,11 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
     const fileNames = distinct(
       collection.modes.map((mode) => fileSegment(mode.name)),
       [],
-      fileSegmentKey
+      fileNameKey
     )
     const modeNames = distinct(collection.modes.map((mode) => mode.name))
     const modes = collection.modes.map((mode, modeIndex) => {
-      const path = `${folders[index]}/${fileNames[modeIndex]}.tokens.json`
+      const path = `${folders[index]}/${fileNames[modeIndex]}${TOKEN_FILE_EXTENSION}`
       const tokens = (placedByCollection.get(collection.id) ?? []).flatMap(
         ({ variable, path: tokenAt }) => {
           const token = variableToken(context, collection, mode, variable)
