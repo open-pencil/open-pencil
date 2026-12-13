@@ -9,7 +9,11 @@ import {
   specsOf
 } from '#core-tests/helpers/fig/component-sets'
 
-import { FigmaAPI, type FigmaComponentSetNode } from '@open-pencil/core/figma-api'
+import {
+  FigmaAPI,
+  type FigmaComponentNode,
+  type FigmaComponentSetNode
+} from '@open-pencil/core/figma-api'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -18,6 +22,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
 setDefaultTimeout(60_000)
@@ -85,6 +90,28 @@ test('a set made in OpenPencil is written as a set Figma reads', async () => {
   const set = setRecord(parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges)
   expect(set.isStateGroup).toBe(true)
   expect(set.stateGroupPropertyValueOrders).toEqual([{ property: 'State', values: ['Off', 'On'] }])
+})
+
+test('a full save keeps an untouched set’s variants selectable after their GUIDs change', async () => {
+  const graph = await open(await kitStyleArchive())
+  const saved = await exportFigFile(cloneSceneGraphForFigExport(graph))
+  const { set, variants } = savedVariants(saved)
+  const state = expectDefined(definitionsOf(set)[0], 'state definition')
+  expect(state.id).not.toEqual(KIT_PROPERTY)
+  expect(state.preferredValues).toBeUndefined()
+  expect(variants.map((variant) => variant.specs)).toEqual([{ State: 'Off' }, { State: 'On' }])
+  expect(set.stateGroupPropertyValueOrders).toEqual([{ property: 'State', values: ['On', 'Off'] }])
+  const figma = new FigmaAPI(await open(saved))
+  const off = expectDefined(
+    figma.currentPage.findOne(
+      (node) => node.type === 'COMPONENT' && node.name === 'State=Off'
+    ) as FigmaComponentNode | null,
+    'off variant'
+  )
+  const instance = off.createInstance()
+  expect(instance.variantProperties).toEqual({ State: 'Off' })
+  instance.setProperties({ State: 'On' })
+  expect(instance.variantProperties).toEqual({ State: 'On' })
 })
 
 describe('saving variants edited in a set read from a .fig', () => {

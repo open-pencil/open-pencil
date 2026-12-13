@@ -1,10 +1,11 @@
 import { variantSet } from '#fig/document/component/links'
-import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
+import type { ComponentPropDef, DerivedSymbolOverride } from '#fig/instance-overrides/types'
 import { effectiveFigmaRawNodeFields, effectiveFigmaSourcePayload } from '#fig/source-metadata'
 /* eslint-disable max-lines */
 import { compact } from 'es-toolkit/array'
 
 import type { Effect as KiwiEffect, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type {
   ComponentPropertyDefinition,
   ComponentPropertyReferenceField,
@@ -339,6 +340,14 @@ function writableRawFields(
   if (variantSet(context.graph, node) && 'componentPropDefs' in rawFields) {
     rawFields = { ...rawFields }
     delete rawFields.componentPropDefs
+  } else if (node.type === 'COMPONENT_SET' && Array.isArray(rawFields.componentPropDefs)) {
+    // A full save can remap a property's GUID. Keep the saved definition's other fields,
+    // but give it the same ID its variants write in their specs and property copies.
+    const componentPropDefs = rawFields.componentPropDefs.map((def: ComponentPropDef) => {
+      const id = def.id && context.propertyIdToGuid.get(guidToString(def.id))
+      return id ? { ...def, id } : def
+    })
+    rawFields = { ...rawFields, componentPropDefs }
   }
   if (isReflowedStrokedPathText(node) || isEditedPathText(node)) {
     // Strip before materializing so the stale blobs never enter the file:
