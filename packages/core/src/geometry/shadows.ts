@@ -9,11 +9,16 @@ export function fillsCastShadow(node: SceneNode): boolean {
   return node.fills.some(paintShows) || regionFills(node.vectorNetwork).some(paintShows)
 }
 
-/** Whether the layer's own fills show a background blur: any fill above 0%, a text run's too. */
+/**
+ * Whether the layer's own fills show a background blur: any fill above 0%, or a text run's, so long
+ * as the text has a visible fill of its own and so draws at all.
+ */
 export function fillsShowBackgroundBlur(node: SceneNode): boolean {
   return (
     fillsCastShadow(node) ||
-    (node.type === 'TEXT' && node.styleRuns.some((run) => run.style.fills?.some(paintShows)))
+    (node.type === 'TEXT' &&
+      node.fills.some((fill) => fill.visible) &&
+      node.styleRuns.some((run) => run.style.fills?.some(paintShows)))
   )
 }
 

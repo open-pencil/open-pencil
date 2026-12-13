@@ -10,6 +10,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
+await renderer.loadFonts()
 afterAll(() => renderer.destroy())
 const { edgeRow } = pixelProbes(renderer)
 
@@ -115,6 +116,40 @@ describe('blur effects fall off as in Figma', () => {
       expect(row(16, stroked)).toEqual(row(0, stroked))
     })
   }
+
+  test('background blur on text, under the glyphs whose fill shows alone', () => {
+    // Two stems cross the row, at x 64–81 and 113–130, over 8px black and white stripes. The
+    // first has a fill of its own; the second inherits the layer's 0% fill and stays sharp.
+    const row = (radius: number, second: SceneNode['styleRuns'] = []) =>
+      edgeRow((graph, frameId) => {
+        graph.createNode('RECTANGLE', frameId, { width: 400, height: 400, fills: [solid(1, 1, 1)] })
+        for (let x = 0; x < 400; x += 16) {
+          graph.createNode('RECTANGLE', frameId, {
+            x,
+            width: 8,
+            height: 400,
+            fills: [solid(0, 0, 0)]
+          })
+        }
+        graph.createNode('TEXT', frameId, {
+          x: 50,
+          y: 50,
+          width: 300,
+          height: 400,
+          text: 'II',
+          fontSize: 200,
+          textAutoResize: 'NONE',
+          fills: [solid(1, 1, 1, 0)],
+          styleRuns: [{ start: 0, length: 1, style: { fills: [solid(1, 1, 1, 0.01)] } }, ...second],
+          effects: [effect('BACKGROUND_BLUR', radius)]
+        })
+      }, 0)
+    const blurred = row(16)
+    expect(blurred.slice(4, 22)).not.toEqual(row(0).slice(4, 22))
+    expect(blurred).toEqual(
+      row(16, [{ start: 1, length: 1, style: { fills: [solid(1, 1, 1, 0)] } }])
+    )
+  })
 
   test('background blur on a boolean, inside its result alone', () => {
     // The row crosses the lower circle from x 103; before it the backdrop stays sharp.

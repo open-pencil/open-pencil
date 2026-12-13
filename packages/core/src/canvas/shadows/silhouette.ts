@@ -69,11 +69,13 @@ function silhouetteStroke(stroke: Stroke): Stroke {
 function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | null {
   const backdrop = mode === 'backdrop'
   const strokes = backdrop ? [] : node.strokes.filter(paintShows).map(silhouetteStroke)
-  const castsFill = backdrop ? fillsShowBackgroundBlur(node) : fillsCastShadow(node)
+  const castsFill = fillsCastShadow(node)
   const coversArea =
     mode === 'knockout' &&
     (!isLayerContainer(node) || castsFill || strokes.length > 0 || clipsChildren(node))
-  const fills = castsFill || coversArea ? [SILHOUETTE_PAINT] : []
+  // Text whose runs alone show a blur keeps the layer's fills, which show nothing, for the rest.
+  const runsShow = backdrop && !castsFill && fillsShowBackgroundBlur(node)
+  const fills = castsFill || coversArea ? [SILHOUETTE_PAINT] : runsShow ? node.fills : []
   if (fills.length === 0 && strokes.length === 0) return null
   return {
     ...node,
