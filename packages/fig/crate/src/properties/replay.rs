@@ -4,7 +4,10 @@
 use super::{Named, Properties, cleared, maps, records, styles};
 use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
-use crate::model::{NodeChange, NodeField, TextData};
+use crate::model::{
+    DerivedTextData, FontVariantNumericFigure, FontVariantNumericSpacing, NodeChange, NodeField,
+    TextData,
+};
 
 /// Fields that change how text is shaped, so a claim changing one drops the glyphs a component
 /// saved (`SHAPING_FIELDS` in `text-provenance.ts`).
@@ -20,6 +23,8 @@ const SHAPING_FIELDS: &[NodeField] = &[
     NodeField::TextAlignVertical,
     NodeField::TextAutoResize,
     NodeField::StyleIdForText,
+    NodeField::FontVariantNumericFigure,
+    NodeField::FontVariantNumericSpacing,
     NodeField::FontVariantCommonLigatures,
     NodeField::FontVariantContextualLigatures,
 ];
@@ -224,10 +229,33 @@ fn invalidate_text(props: &mut NodeChange, patch: &NodeChange, cleared: &[NodeFi
     });
     // A field the claim clears changes the layer's where the layer has it.
     let changed_shape = SHAPING_FIELDS.iter().any(|&field| {
-        (patch.has(field) && !props.same(patch, field))
-            || (cleared.contains(&field) && props.has(field))
+        if !patch.has(field) && !cleared.contains(&field) {
+            return false;
+        }
+        match field {
+            NodeField::FontVariantNumericFigure => {
+                let normal = FontVariantNumericFigure::Normal;
+                props.font_variant_numeric_figure().unwrap_or(&normal)
+                    != patch.font_variant_numeric_figure().unwrap_or(&normal)
+            }
+            NodeField::FontVariantNumericSpacing => {
+                let normal = FontVariantNumericSpacing::Normal;
+                props.font_variant_numeric_spacing().unwrap_or(&normal)
+                    != patch.font_variant_numeric_spacing().unwrap_or(&normal)
+            }
+            _ => !props.same(patch, field),
+        }
     });
-    if changed_text || changed_shape {
+    if changed_text {
         props.set_derived_text_data(None);
+    } else if changed_shape {
+        let fonts = props
+            .derived_text_data()
+            .and_then(|data| data.font_meta_data.as_ref())
+            .filter(|fonts| !fonts.is_empty());
+        props.set_derived_text_data(fonts.map(|fonts| DerivedTextData {
+            font_meta_data: Some(fonts.clone()),
+            ..Default::default()
+        }));
     }
 }

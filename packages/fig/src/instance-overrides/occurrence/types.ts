@@ -40,6 +40,8 @@ export interface InstanceOccurrence {
   scaleSavedInOwnEffectBindings?: number
   /** Whether this expansion supplies a name rather than only inheriting it. */
   hasOwnName: boolean
+  /** A face explicitly chosen by an instance, even when its name matches the component's. */
+  hasOwnFace?: boolean
   /**
    * Set on a slot frame whose instance assigned it content: the source id of the content
    * frame its children were expanded from. Those children belong to the instance, not to

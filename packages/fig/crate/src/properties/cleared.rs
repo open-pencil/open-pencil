@@ -3,7 +3,8 @@
 
 use crate::index::NO_GUID;
 use crate::model::{
-    LeadingTrim, NodeChange, NodeField, Number, NumberUnits, StyleId, TextCase, TextDecoration,
+    FontVariantNumericFigure, FontVariantNumericSpacing, LeadingTrim, NodeChange, NodeField,
+    Number, NumberUnits, StyleId, TextCase, TextDecoration,
 };
 
 /// The fields each style reference gives a layer (`STYLE_GOVERNED_FIELDS`).
@@ -30,6 +31,8 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
             NodeField::TextTracking,
             NodeField::TextDecoration,
             NodeField::TextCase,
+            NodeField::FontVariantNumericFigure,
+            NodeField::FontVariantNumericSpacing,
             NodeField::FontVariantCommonLigatures,
             NodeField::FontVariantContextualLigatures,
             NodeField::ToggledOnOtFeatures,
@@ -104,8 +107,21 @@ pub fn complete(claim: &mut NodeChange, props: &mut NodeChange, source: &NodeCha
             }
             if source.has(field) {
                 claim.copy_from(source, field);
-            } else if !set_absent(claim, field) {
-                props.clear(field);
+            } else if !set_absent(claim, field) && props.has(field) {
+                // Compare numeric resets against the old shaping before overlaying the claim.
+                match field {
+                    NodeField::FontVariantNumericFigure => {
+                        claim.set_font_variant_numeric_figure(Some(
+                            FontVariantNumericFigure::Normal,
+                        ));
+                    }
+                    NodeField::FontVariantNumericSpacing => {
+                        claim.set_font_variant_numeric_spacing(Some(
+                            FontVariantNumericSpacing::Normal,
+                        ));
+                    }
+                    _ => props.clear(field),
+                }
             }
         }
     }

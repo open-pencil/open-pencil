@@ -1,5 +1,9 @@
 export type InstanceOverrideField = string
 
+/** A local numeric axis does not make the rest of the feature list local. */
+export const FIGURE_OVERRIDE = 'fontFeatures/figure'
+export const SPACING_OVERRIDE = 'fontFeatures/spacing'
+
 export interface InstanceOverrideState {
   self: Map<InstanceOverrideField, unknown>
   descendants: Map<string, Map<InstanceOverrideField, unknown>>

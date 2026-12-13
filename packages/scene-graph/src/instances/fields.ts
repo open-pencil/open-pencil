@@ -1,4 +1,5 @@
-import { difference } from 'es-toolkit/array'
+import { difference, partition } from 'es-toolkit/array'
+import { isEqual } from 'es-toolkit/predicate'
 
 import { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from '../fields/appearance'
 import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
@@ -6,11 +7,31 @@ import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
 import { STYLE_LINK_FIELDS } from '../shared-styles'
 import type { SceneNode } from '../types'
+import { FIGURE_OVERRIDE, SPACING_OVERRIDE } from './overrides'
+
+/** A local numeric axis keeps only its own features. A no-op must not reorder the run. */
+export function syncedFontFeatures(
+  source: SceneNode,
+  copy: SceneNode,
+  skip: (key: string) => boolean
+) {
+  if (copy.type !== 'TEXT') return source.fontFeatures
+  const figure = skip(FIGURE_OVERRIDE)
+  const spacing = skip(SPACING_OVERRIDE)
+  if (!figure && !spacing) return source.fontFeatures
+  const local = ({ tag }: SceneNode['fontFeatures'][number]) =>
+    (figure && ['LNUM', 'ONUM'].includes(tag.toUpperCase())) ||
+    (spacing && ['TNUM', 'PNUM'].includes(tag.toUpperCase()))
+  const [own, previous] = partition(copy.fontFeatures, local)
+  const inherited = source.fontFeatures.filter((feature) => !local(feature))
+  return isEqual(inherited, previous) ? copy.fontFeatures : [...inherited, ...own]
+}
 
 export const INSTANCE_SYNC_TEXT_PROPS = [
   'name',
   'text',
   ...TEXT_STYLE_FIELDS,
+  'fontStyle',
   'textDirection',
   'textAutoResize',
   'textTruncation',

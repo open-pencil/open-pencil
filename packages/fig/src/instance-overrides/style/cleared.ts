@@ -22,6 +22,8 @@ export const STYLE_GOVERNED_FIELDS = {
     'textTracking',
     'textDecoration',
     'textCase',
+    'fontVariantNumericFigure',
+    'fontVariantNumericSpacing',
     'fontVariantCommonLigatures',
     'fontVariantContextualLigatures',
     'toggledOnOTFeatures',
@@ -69,8 +71,14 @@ export function completeClearedStyleClaim(
     for (const field of governed) {
       if (field in claim) continue
       const value = sourceValue(source, field)
-      if (value === undefined) Reflect.deleteProperty(target.properties, field)
-      else claim[field] = structuredClone(value)
+      if (value !== undefined) claim[field] = structuredClone(value)
+      else if (
+        (field === 'fontVariantNumericFigure' || field === 'fontVariantNumericSpacing') &&
+        target.properties[field] !== undefined
+      ) {
+        // Leave the previous value in place until the shaping comparison sees the reset.
+        claim[field] = 'NORMAL'
+      } else Reflect.deleteProperty(target.properties, field)
     }
   }
 }

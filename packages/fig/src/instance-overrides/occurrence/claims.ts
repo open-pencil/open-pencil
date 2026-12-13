@@ -130,6 +130,7 @@ function applyPropertyClaim(
     cloneRecord(retained),
     claimedVariableMaps(target.properties, retained as NodeChange)
   )
+  if ('fontName' in retained || 'styleIdForText' in retained) target.hasOwnFace = true
   if ('name' in retained) {
     target.hasOwnName = true
   }

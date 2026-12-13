@@ -5,6 +5,7 @@ export const TEXT_METRIC_FIELDS = [
   'text',
   'fontSize',
   'fontFamily',
+  'fontStyle',
   'fontWeight',
   'italic',
   'letterSpacing',
