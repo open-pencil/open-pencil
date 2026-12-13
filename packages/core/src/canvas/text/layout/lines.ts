@@ -177,19 +177,27 @@ function lineBoxes(
  * baseline is nearest its own; lines that share a baseline, at a line height under a pixel, go
  * in order.
  */
-export function shapedLinesByLine(paragraph: Paragraph): Array<ShapedLine | undefined> {
+export function shapedLinesByLine(
+  paragraph: Pick<Paragraph, 'getLineMetrics' | 'getShapedLines'>
+): Array<ShapedLine | undefined> {
   const lines = paragraph.getLineMetrics()
+  const ordered = lines.every(
+    (line, index) => index === 0 || lines[index - 1].baseline <= line.baseline
+  )
   const byLine: Array<ShapedLine | undefined> = Array.from({ length: lines.length })
-  const shaped = (line: LineMetrics) => line.endIndex > line.startIndex
   let next = 0
   for (const drawn of paragraph.getShapedLines()) {
     let nearest = -1
     for (let index = next; index < lines.length; index++) {
-      if (!shaped(lines[index])) continue
-      const distance = Math.abs(lines[index].baseline - drawn.baseline)
+      const line = lines[index]
+      if (line.endIndex <= line.startIndex) continue
+      const { baseline } = line
+      const distance = Math.abs(baseline - drawn.baseline)
       if (nearest === -1 || distance < Math.abs(lines[nearest].baseline - drawn.baseline)) {
         nearest = index
       }
+      // Once an ordered baseline reaches the drawn one, later lines can only be farther away.
+      if (ordered && baseline >= drawn.baseline) break
     }
     if (nearest === -1) break
     byLine[nearest] = drawn

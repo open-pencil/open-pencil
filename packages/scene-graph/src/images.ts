@@ -59,7 +59,7 @@ export interface ImageHeader extends Size {
 
 /**
  * The type and size of a PNG, JPEG, GIF, WebP, or AVIF, read from its header by `image-size`; null for
- * bytes it cannot read and for other formats.
+ * bytes it cannot read, for a size that is not positive, and for other formats.
  */
 export function imageHeader(data: Uint8Array): ImageHeader | null {
   let header: ReturnType<typeof readImageHeader>
@@ -69,7 +69,8 @@ export function imageHeader(data: Uint8Array): ImageHeader | null {
     return null
   }
   const type = header.type === undefined ? undefined : IMAGE_MIME_TYPES[header.type]
-  if (!type) return null
+  // `image-size` can read a negative AVIF size from a malformed header.
+  if (!type || !(header.width > 0 && header.height > 0)) return null
   return { type, width: header.width, height: header.height, orientation: header.orientation }
 }
 

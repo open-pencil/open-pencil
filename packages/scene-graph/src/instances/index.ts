@@ -32,6 +32,7 @@ import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
   bindingOverrideField,
+  deleteInstanceOverride,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
   overriddenBindingField,
@@ -530,6 +531,24 @@ export function bindingOverrideFields(node: SceneNode, changes: Partial<SceneNod
   return uniq([...Object.keys(node.boundVariables), ...Object.keys(bindings)])
     .filter((field) => node.boundVariables[field] !== bindings[field])
     .map(bindingOverrideField)
+}
+
+/**
+ * Drops `field` from every instance that claims it for the layer, as a binding authored on the
+ * layer takes over from a literal value its instance kept.
+ */
+export function forgetInstanceOverride(graph: SceneGraph, nodeId: string, field: string): void {
+  graph.closest(nodeId, (owner) => {
+    if (
+      owner.type === 'INSTANCE' &&
+      hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
+    ) {
+      const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
+      deleteInstanceOverride(overrides, owner.id, nodeId, field)
+      graph.updateNode(owner.id, { instanceOverrides: overrides })
+    }
+    return false
+  })
 }
 
 export function recordInstanceOverride(

@@ -10,7 +10,6 @@ import {
   applyBorder,
   applyBoxSizing,
   applyCornerRadii,
-  applyRing,
   applyFlexGap,
   clipsOverflow,
   applyPadding,
@@ -60,7 +59,8 @@ import {
   type CapturedBox,
   type CapturedBoxes
 } from './placement'
-import { cssShadows, foldShadowCarriers, type CarriedShadows } from './shadow-carriers'
+import { applyRing, spreadsByClipping } from './rings'
+import { boxShadows, cssShadows, foldShadowCarriers, type CarriedShadows } from './shadow-carriers'
 import { stackingOf, type Stackings } from './stacking'
 import { applySVGSize, isInlineSVG } from './svg'
 import {
@@ -115,10 +115,10 @@ function applyElementStyle(
   applyImageFill(graph, node, element, style)
   recordRasterMask(graph, node, element, style, pictures)
 
-  const bordered = applyBorder(node, element, style)
+  applyBorder(node, element, style)
 
-  const shadows = [...cssShadows(pickStyle(style, 'box-shadow')), ...carried]
-  const effects = applyRing(node, shadows, bordered)
+  const shadows = [...boxShadows(pickStyle(style, 'box-shadow')), ...carried]
+  const effects = applyRing(node, element, style, shadows)
   if (effects.length > 0) node.effects = effects
 
   const opacity = parseCSSNumber(pickStyle(style, 'opacity'))
@@ -126,7 +126,7 @@ function applyElementStyle(
 
   applyCornerRadii(node, style, element.layout?.box ?? node)
 
-  if (clipsOverflow(style)) node.clipsContent = true
+  if (clipsOverflow(style) || spreadsByClipping(node, element, style)) node.clipsContent = true
 
   const alignSelf = parseCSSAlignSelf(pickStyle(style, 'align-self')) ?? 'AUTO'
   if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf

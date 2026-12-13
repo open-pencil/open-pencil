@@ -133,6 +133,22 @@ function textSizingUpdates(
   return autoResize === node.textAutoResize ? {} : { textAutoResize: autoResize }
 }
 
+/** The fields that hold a node's sizing along `axis`, whatever that sizing is. */
+export function layoutSizingFields(
+  graph: SceneGraph,
+  node: SceneNode,
+  axis: LayoutSizingAxis
+): (keyof SceneNode)[] {
+  const fields: (keyof SceneNode)[] = []
+  const parent = fillingParent(graphParent(graph, node), node)
+  if (parent && parent.layoutMode !== 'NONE')
+    fields.push(axis === primaryAxis(parent.layoutMode) ? 'layoutGrow' : 'layoutAlignSelf')
+  const own = ownSizingField(node, axis)
+  if (own) fields.push(own)
+  if (node.type === 'TEXT') fields.push('textAutoResize')
+  return fields
+}
+
 /**
  * The fields that set the node's sizing along `axis` to `value`, as Figma's setter writes
  * them. A value Figma refuses yields no updates; `layoutSizingError` says why.

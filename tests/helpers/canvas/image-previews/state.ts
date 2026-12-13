@@ -10,7 +10,11 @@ export async function imagePreviewState(page: Page) {
       idle: renderer.images.previews.idle,
       keys: [...renderer.images.cache.entries()].map(([key]) => key),
       weight: renderer.images.cache.weight,
-      originals: store.graph.images.size
+      originals: store.graph.images.size,
+      encodedBytes: [...store.graph.images.values()].reduce(
+        (sum, bytes) => sum + bytes.byteLength,
+        0
+      )
     }
   })
 }

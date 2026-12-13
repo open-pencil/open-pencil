@@ -108,4 +108,17 @@ describe('convert CLI', () => {
     expect(refused.stderr).toContain(join(dir, 'out.fig'))
     expect(await Bun.file(join(dir, 'out.pen')).exists()).toBe(false)
   })
+
+  test('creates the folders its output path names', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const source = join(dir, 'flow.mmd')
+    const output = join(dir, 'diagrams', 'flow.drawio')
+    await Bun.write(source, 'flowchart LR\n  A[Start] --> B[End]\n')
+
+    const { stderr, exitCode } = await runCLI(['convert', source, '-f', 'drawio', '-o', output])
+
+    expect(stderr).toBe('')
+    expect(exitCode).toBe(0)
+    expect(await Bun.file(output).text()).toContain('<mxfile')
+  })
 })
