@@ -1,0 +1,1 @@
+- Vector paths can change shape over time on a Shape lane in the timeline, and Lottie shape animations import that way.
