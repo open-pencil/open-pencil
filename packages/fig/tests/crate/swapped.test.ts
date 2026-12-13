@@ -8,19 +8,21 @@ import {
 } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
-  chosenAndScaledScenes,
-  filledInRowScene,
   HUGGED_LENGTH,
-  inFrameScenes,
   MERGED_SWAPPING_ID,
   mergedSwapRecords,
+  swappedHugRecords,
+  type SwappedHugScene
+} from '#fig-tests/helpers/instance-overrides/swapped-hug/records'
+import {
+  chosenAndScaledScenes,
+  filledInRowScene,
+  inFrameScenes,
   outerOverrideScenes,
   ownBoundWidthScene,
   stretchNotFillingLengthScenes,
-  swappedBarScenes,
-  swappedHugRecords,
-  type SwappedHugScene
-} from '#fig-tests/helpers/instance-overrides/swapped-hug'
+  swappedBarScenes
+} from '#fig-tests/helpers/instance-overrides/swapped-hug/scenes'
 import {
   aliasBinding,
   COPIED_AND_OWN_MODES,

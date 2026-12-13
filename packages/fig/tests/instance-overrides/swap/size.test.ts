@@ -3,29 +3,31 @@ import { describe, expect, test } from 'bun:test'
 import {
   along,
   BAR_LENGTH,
-  chosenAndScaledScenes,
-  filledInRowScene,
   HUGGED_LENGTH,
-  inFrameScenes,
   MERGED_OUTER_ID,
   MERGED_SWAPPING_ID,
   mergedSwapRecords,
   OUTER_ID,
-  outerOverrideScenes,
-  ownBoundWidthScene,
   PILL_CONTENT_LENGTH,
   PILL_LENGTH,
   ROW_LENGTH,
   SAVED_LENGTH,
-  SCALED_BAR_OF_ROW_LENGTH,
-  stretchNotFillingLengthScenes,
-  swappedBarScenes,
   swappedHugRecords,
   THICKNESS,
   type Direction,
   type SwappedHugScene,
   WRAPPER_ID
-} from '#fig-tests/helpers/instance-overrides/swapped-hug'
+} from '#fig-tests/helpers/instance-overrides/swapped-hug/records'
+import {
+  chosenAndScaledScenes,
+  filledInRowScene,
+  inFrameScenes,
+  outerOverrideScenes,
+  ownBoundWidthScene,
+  SCALED_BAR_OF_ROW_LENGTH,
+  stretchNotFillingLengthScenes,
+  swappedBarScenes
+} from '#fig-tests/helpers/instance-overrides/swapped-hug/scenes'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
 
 import { materializeDocument } from '@open-pencil/fig'
