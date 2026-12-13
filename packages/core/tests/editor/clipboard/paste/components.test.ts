@@ -98,18 +98,17 @@ describe('pasting components and variants', () => {
     expect(graph.getChildren(pasted.id)[0]?.text).toBe('Updated')
   })
 
-  test('pasting a copied variant onto the page with nothing selected creates an instance on the page', async () => {
-    const { editor, graph, page, set, variant } = variantSetup()
+  test('pasting a copied variant with nothing selected adds a variant to its set', async () => {
+    const { editor, graph, set, variant } = variantSetup()
     const snapshot = await copyNodes(editor, [variant.id])
 
     editor.select([])
     await editor.pasteSnapshot(snapshot)
 
     const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.componentId).toBe(variant.id)
-    expect(pasted.parentId).toBe(page)
-    expect(graph.getChildren(set.id).map((child) => child.id)).toEqual([variant.id])
+    expect(pasted.type).toBe('COMPONENT')
+    expect(pasted.parentId).toBe(set.id)
+    expect(graph.getChildren(set.id)).toHaveLength(2)
   })
 
   test('Paste here places a copied variant as an instance centered on the cursor', async () => {
@@ -127,11 +126,10 @@ describe('pasting components and variants', () => {
     expect(pasted.y).toBe(230)
   })
 
-  test('changes made to the original variant after copying are preserved on the pasted instance as overrides', async () => {
+  test('a variant changed after copying pastes as it is now, with no overrides', async () => {
     const { editor, graph, variant, label, frame } = variantSetup()
     const snapshot = await copyNodes(editor, [variant.id])
 
-    // Edit the original variant and its child after copying.
     graph.updateNode(variant.id, { fills: solidFill(RED), width: 140 })
     graph.updateNode(label.id, { text: 'Submit' })
 
@@ -139,23 +137,13 @@ describe('pasting components and variants', () => {
     await editor.pasteSnapshot(snapshot)
 
     const pasted = selectedNode(editor)
-    const pastedLabel = expectDefined(graph.getChildren(pasted.id)[0], 'pasted label')
     expect(pasted.type).toBe('INSTANCE')
     expect(pasted.componentId).toBe(variant.id)
-    expect(pasted.fills[0]?.color).toEqual(BLUE)
-    expect(pasted.width).toBe(100)
-    expect(pastedLabel.text).toBe('Save')
-
-    // Subsequent edits to unedited fields sync, while overridden fields stay at the copied state.
-    graph.updateNode(variant.id, { cornerRadius: 16, fills: solidFill(GREEN) })
-    graph.updateNode(label.id, { fontSize: 18, text: 'Confirm' })
-    graph.syncInstances(variant.id)
-
-    expect(pasted.cornerRadius).toBe(16)
-    expect(pasted.fills[0]?.color).toEqual(BLUE)
-    expect(pasted.width).toBe(100)
-    expect(pastedLabel.fontSize).toBe(18)
-    expect(pastedLabel.text).toBe('Save')
+    expect(pasted.fills[0]?.color).toEqual(RED)
+    expect(pasted.width).toBe(140)
+    expect(graph.getChildren(pasted.id)[0]?.text).toBe('Submit')
+    expect(pasted.instanceOverrides.self.size).toBe(0)
+    expect(pasted.instanceOverrides.descendants.size).toBe(0)
   })
 
   test('pasting a copied variant into a component set keeps a full component copy', async () => {
@@ -173,17 +161,17 @@ describe('pasting components and variants', () => {
     expect(graph.getChildren(set.id)).toHaveLength(2)
   })
 
-  test('pasting a copied variant while it is still selected climbs out of its set onto the page', async () => {
-    const { editor, page, variant } = variantSetup()
+  test('pasting a copied variant while it is still selected adds a variant to its set', async () => {
+    const { editor, graph, set, variant } = variantSetup()
     const snapshot = await copyNodes(editor, [variant.id])
 
     editor.select([variant.id])
     await editor.pasteSnapshot(snapshot)
 
     const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.componentId).toBe(variant.id)
-    expect(pasted.parentId).toBe(page)
+    expect(pasted.type).toBe('COMPONENT')
+    expect(pasted.parentId).toBe(set.id)
+    expect(graph.getChildren(set.id)).toHaveLength(2)
   })
 
   test('pasting a copied variant into another component creates a nested instance', async () => {
@@ -230,6 +218,13 @@ describe('pasting components and variants', () => {
     const inSet = selectedNode(editor)
     expect(inSet.type).toBe('COMPONENT')
     expect(inSet.parentId).toBe(set.id)
+
+    editor.select([badge.id])
+    await editor.pasteSnapshot(snapshot)
+    const onItself = selectedNode(editor)
+    expect(onItself.type).toBe('INSTANCE')
+    expect(onItself.componentId).toBe(badge.id)
+    expect(onItself.parentId).toBe(page)
   })
 
   test('falls back to a component definition after the original is deleted or in another document', async () => {
@@ -444,154 +439,4 @@ describe('pasting components and variants', () => {
     tone.valuesByMode[dark] = RED
     return { collection, light, dark, tone }
   }
-
-  test('changing a bound color variable alpha after copy does not record a spurious fill override', async () => {
-    const { editor, graph, variant, frame } = variantSetup()
-    const { light, tone } = themeSetup(graph)
-    tone.valuesByMode[light] = { ...BLUE, a: 0.5 }
-    editor.bindVariable(variant.id, 'fills/0/color', tone.id)
-
-    const snapshot = await copyNodes(editor, [variant.id])
-    editor.updateVariableValue(tone.id, light, { ...BLUE, a: 1 })
-
-    editor.select([frame.id])
-    await editor.pasteSnapshot(snapshot)
-
-    const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.fills[0]?.opacity).toBeCloseTo(1, 5)
-    expect(pasted.instanceOverrides.self.has('fills')).toBe(false)
-  })
-
-  test('diffing bound variables preserves snapshot binding scales and clears newly added live scales', async () => {
-    const { editor, graph, variant, frame } = variantSetup()
-    const collection = graph.createCollection('Spacing')
-    const pad = graph.createVariable('Pad', 'FLOAT', collection.id, 10)
-    editor.bindVariable(variant.id, 'paddingLeft', pad.id)
-    const originalScale = variant.variableBindingScales.paddingLeft
-
-    const snapshot = await copyNodes(editor, [variant.id])
-    graph.updateNode(variant.id, {
-      variableBindingScales: { ...variant.variableBindingScales, paddingLeft: 2 }
-    })
-
-    editor.select([frame.id])
-    await editor.pasteSnapshot(snapshot)
-
-    const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.boundVariables.paddingLeft).toBe(pad.id)
-    expect(pasted.variableBindingScales.paddingLeft).toBe(originalScale)
-    expect(pasted.instanceOverrides.self.has('boundVariables/paddingLeft')).toBe(true)
-
-    editor.updateVariableValue(pad.id, collection.defaultModeId, 12)
-    expect(pasted.paddingLeft).toBe(12)
-
-    // When the snapshot has no scale entry, a newly added live scale is cleared rather than kept.
-    Reflect.deleteProperty(snapshot.nodes[0].variableBindingScales, 'paddingLeft')
-    editor.select([frame.id])
-    await editor.pasteSnapshot(snapshot)
-    const withoutScale = selectedNode(editor)
-    expect(withoutScale.variableBindingScales.paddingLeft).toBeUndefined()
-  })
-
-  test('restoring a rebound color variable resolves the snapshot binding in the destination mode', async () => {
-    const { editor, graph, page, variant } = variantSetup()
-    const { collection, dark, tone: varA } = themeSetup(graph)
-    const varB = graph.createVariable('ToneB', 'COLOR', collection.id, GREEN)
-    editor.bindVariable(variant.id, 'fills/0/color', varA.id)
-
-    const darkFrame = graph.createNode('FRAME', page, {
-      name: 'Dark',
-      x: 400,
-      y: 400,
-      width: 240,
-      height: 200,
-      variableModes: { [collection.id]: dark }
-    })
-
-    const snapshot = await copyNodes(editor, [variant.id])
-    editor.bindVariable(variant.id, 'fills/0/color', varB.id)
-
-    editor.select([darkFrame.id])
-    await editor.pasteSnapshot(snapshot)
-
-    const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.boundVariables['fills/0/color']).toBe(varA.id)
-    expect(pasted.fills[0]?.color).toEqual(RED)
-  })
-
-  test('restoring only variableModes repaints unchanged bound fills on the instance and its children', async () => {
-    const { editor, graph, page, variant } = variantSetup()
-    const { collection, light, dark, tone } = themeSetup(graph)
-
-    const child = graph.createNode('RECTANGLE', variant.id, {
-      name: 'Badge',
-      width: 20,
-      height: 20,
-      fills: [{ type: 'SOLID', color: BLUE, opacity: 1, visible: true }]
-    })
-    editor.updateNodeWithUndo(
-      variant.id,
-      { variableModes: { [collection.id]: light } },
-      'Set light'
-    )
-    editor.bindVariable(variant.id, 'fills/0/color', tone.id)
-    editor.bindVariable(child.id, 'fills/0/color', tone.id)
-
-    const snapshot = await copyNodes(editor, [variant.id])
-    editor.updateNodeWithUndo(variant.id, { variableModes: { [collection.id]: dark } }, 'Set dark')
-    expect(variant.fills[0]?.color).toEqual(RED)
-    expect(child.fills[0]?.color).toEqual(RED)
-
-    editor.select([page])
-    await editor.pasteSnapshot(snapshot)
-
-    const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.variableModes[collection.id]).toBe(light)
-    expect(pasted.fills[0]?.color).toEqual(BLUE)
-    expect(pasted.instanceOverrides.self.has('fills')).toBe(false)
-    const pastedChild = graph.getChildren(pasted.id).find((node) => node.name === 'Badge')
-    expect(pastedChild?.fills[0]?.color).toEqual(BLUE)
-  })
-
-  test('restoring fills and modes keeps snapshot fill edits while repainting unchanged bound strokes', async () => {
-    const { editor, graph, page, variant } = variantSetup()
-    const { collection, light, dark, tone } = themeSetup(graph)
-
-    graph.updateNode(variant.id, {
-      strokes: [
-        { type: 'SOLID', color: BLUE, weight: 2, opacity: 1, visible: true, align: 'INSIDE' }
-      ]
-    })
-    editor.updateNodeWithUndo(
-      variant.id,
-      { variableModes: { [collection.id]: light } },
-      'Set light'
-    )
-    editor.bindVariable(variant.id, 'fills/0/color', tone.id)
-    editor.bindVariable(variant.id, 'strokes/0/color', tone.id)
-    editor.updateNodeWithUndo(
-      variant.id,
-      { fills: [{ type: 'SOLID', color: BLUE, opacity: 0.4, visible: true }] },
-      'Edit fill opacity'
-    )
-
-    const snapshot = await copyNodes(editor, [variant.id])
-    editor.updateNodeWithUndo(variant.id, { variableModes: { [collection.id]: dark } }, 'Set dark')
-    expect(variant.fills[0]?.color).toEqual(RED)
-    expect(variant.strokes[0]?.color).toEqual(RED)
-
-    editor.select([page])
-    await editor.pasteSnapshot(snapshot)
-
-    const pasted = selectedNode(editor)
-    expect(pasted.type).toBe('INSTANCE')
-    expect(pasted.variableModes[collection.id]).toBe(light)
-    expect(pasted.fills[0]?.opacity).toBeCloseTo(0.4, 5)
-    expect(pasted.fills[0]?.color).toEqual(BLUE)
-    expect(pasted.strokes[0]?.color).toEqual(BLUE)
-  })
 })

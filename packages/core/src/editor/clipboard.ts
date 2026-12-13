@@ -1,7 +1,7 @@
 import { uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
-import { CommittedGraphEventError, type SceneNode } from '@open-pencil/scene-graph'
+import { CommittedGraphEventError, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
 import {
   getAxisAlignedBoundsInParent,
@@ -26,9 +26,10 @@ import type { ClipboardSnapshot } from './clipboard/copy'
 import { importClipboardDependenciesWithUndo } from './clipboard/dependencies'
 import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
-import { canPasteAsInstance, pasteComponentAsInstance } from './clipboard/paste/component'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
 import {
+  livePastedComponent,
+  ownVariantSet,
   pastedComponentIds,
   requestedPasteTarget,
   resolvePasteTarget
@@ -48,6 +49,14 @@ type PasteOptions = {
   replaceSelection?: boolean
 }
 
+/** Whether a copy of the component under `parentId` is an instance of it: anywhere but a set. */
+function copiesAsInstance(graph: SceneGraph, componentId: string, parentId: string): boolean {
+  return (
+    graph.getNode(componentId)?.type === 'COMPONENT' &&
+    graph.getNode(parentId)?.type !== 'COMPONENT_SET'
+  )
+}
+
 /**
  * A copy of the layer under the same parent, keeping its name as Figma does. A main component
  * outside a component set duplicates as an instance of itself.
@@ -58,8 +67,7 @@ export function duplicateNode(
   parentId: string,
   position: Vector
 ): SceneNode | null {
-  const parent = ctx.graph.getNode(parentId)
-  if (node.type === 'COMPONENT' && parent?.type !== 'COMPONENT_SET') {
+  if (copiesAsInstance(ctx.graph, node.id, parentId)) {
     return ctx.graph.createInstance(node.id, parentId, { name: node.name, ...position })
   }
   return ctx.graph.cloneTree(node.id, parentId, { name: node.name, ...position })
@@ -249,30 +257,29 @@ export function createClipboardActions(ctx: EditorContext) {
       replacementTargets[0]?.parentId ?? null,
       !!cursorPos
     )
-    const pastingIntoComponentSet = ctx.graph.getNode(requestedTarget)?.type === 'COMPONENT_SET'
-    const instantiatedIds = new Set(
-      pastingIntoComponentSet
-        ? []
-        : nodes
-            .filter((node) => canPasteAsInstance(ctx.graph, node, sameDocument))
-            .map((node) => node.id)
+    // A main component of this document pastes as an instance of it, as it duplicates, so it
+    // counts as a reference when the target is checked for cycles.
+    const liveComponentIds = new Set(
+      nodes.filter((node) => livePastedComponent(ctx.graph, node, sameDocument)).map(({ id }) => id)
     )
-    const pasteTarget = cycleSafeParent(
-      ctx.graph,
-      requestedTarget,
-      pastedComponentIds(ctx.graph, [...nodes, ...dependencies], instantiatedIds)
-    )
+    const pasteTarget =
+      ownVariantSet(ctx.graph, requestedTarget, liveComponentIds) ??
+      cycleSafeParent(
+        ctx.graph,
+        requestedTarget,
+        pastedComponentIds(ctx.graph, [...nodes, ...dependencies], liveComponentIds)
+      )
     if (!prepareSlotEdits(ctx, [pasteTarget])) return created
     const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
     return recordEdit(ctx, { label, selection: 'restore' }, () => {
       const dependencyRootIds: string[] = []
       for (const dependency of dependencies)
         dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
-      const pasteAsInstance = ctx.graph.getNode(pasteTarget)?.type !== 'COMPONENT_SET'
       for (const node of nodes) {
+        // Figma shows the component as it is now, not as it was copied.
         const instance =
-          pasteAsInstance && instantiatedIds.has(node.id)
-            ? pasteComponentAsInstance(ctx.graph, node, pasteTarget, applied)
+          liveComponentIds.has(node.id) && copiesAsInstance(ctx.graph, node.id, pasteTarget)
+            ? ctx.graph.createInstance(node.id, pasteTarget)
             : null
         created.push(instance ? instance.id : createNodeTree(node, pasteTarget))
       }

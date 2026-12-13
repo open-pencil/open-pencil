@@ -33,8 +33,7 @@ function pasteTargetCandidate(ctx: Pick<EditorContext, 'graph' | 'state'>): stri
 /**
  * Where a paste with nothing selected goes, as Figma pastes it: back into the frame or section
  * the layers were copied out of, while it still exists on this page and takes layers. Null for
- * top-level layers, variants copied out of a component set, layers from several places, or a
- * parent that is gone.
+ * top-level layers, layers from several places, or a parent that is gone.
  */
 export function sourcePasteTarget(
   ctx: Pick<EditorContext, 'graph' | 'state'>,
@@ -43,13 +42,7 @@ export function sourcePasteTarget(
   const [id, ...rest] = sourceIds
   if (!id || rest.some((other) => other !== id)) return null
   if (ctx.state.selectedIds.size > 0 || ctx.state.enteredContainerId) return null
-  const source = ctx.graph.getNode(id)
-  if (
-    !source ||
-    source.type === 'COMPONENT_SET' ||
-    ctx.graph.pageOf(id) !== ctx.state.currentPageId
-  )
-    return null
+  if (!ctx.graph.getNode(id) || ctx.graph.pageOf(id) !== ctx.state.currentPageId) return null
   // With a slide on the stage, layers go back only to a place on it, where they can be seen.
   const root = canvasRootId(ctx.graph, ctx.state)
   if (root !== ctx.state.currentPageId && id !== root && !ctx.graph.isDescendant(id, root)) {
@@ -77,16 +70,51 @@ export function requestedPasteTarget(
 
 type PastedTree = SceneNode & { children?: PastedTree[] }
 
-/** The document's components that pasted instances point at; copied components are new ones. */
+/**
+ * Whether a pasted component is one of this document's own, still in place: one deleted to the
+ * internal page or copied from another document pastes as a new component.
+ */
+export function livePastedComponent(
+  graph: SceneGraph,
+  node: PastedTree,
+  sameDocument: boolean
+): boolean {
+  if (!sameDocument || node.type !== 'COMPONENT') return false
+  if (graph.getNode(node.id)?.type !== 'COMPONENT') return false
+  const pageId = graph.pageOf(node.id)
+  return !pageId || !graph.getNode(pageId)?.internalOnly
+}
+
+/**
+ * The set a live variant pasted onto itself, or into its own layers, goes into as a new variant:
+ * Figma pastes a main component beside itself, and beside a variant is its set.
+ */
+export function ownVariantSet(
+  graph: SceneGraph,
+  targetId: string,
+  liveComponentIds: ReadonlySet<string>
+): string | null {
+  for (const id of liveComponentIds) {
+    if (targetId !== id && !graph.isDescendant(targetId, id)) continue
+    const parentId = graph.getNode(id)?.parentId
+    if (parentId && graph.getNode(parentId)?.type === 'COMPONENT_SET') return parentId
+  }
+  return null
+}
+
+/**
+ * The document's components that pasted instances point at, with the live components that paste
+ * as instances of themselves; other copied components are new ones.
+ */
 export function pastedComponentIds(
   graph: SceneGraph,
   trees: readonly PastedTree[],
-  instantiatedIds: ReadonlySet<string> = new Set()
+  liveComponentIds: ReadonlySet<string> = new Set()
 ): string[] {
   const copied = new Set<string>()
   const referenced = new Set<string>()
   const visit = (node: PastedTree) => {
-    if (instantiatedIds.has(node.id)) {
+    if (liveComponentIds.has(node.id)) {
       referenced.add(node.id)
       return
     }
