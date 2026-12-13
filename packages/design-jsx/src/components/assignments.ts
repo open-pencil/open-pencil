@@ -12,6 +12,7 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
 import { isLayerRef, type LayerRef } from '../refs'
 import { parseScriptInput } from '../schema'
+import { isTreeNode } from '../tree'
 import { hasVariantValues, type ComponentLookup } from './properties'
 
 /** The one property with this name; a name several properties share is an error. */
@@ -25,6 +26,11 @@ export function namedDefinition(
       `Component property name ${name} is ambiguous; use one of the IDs: ${matches.map((item) => item.id).join(', ')}`
     )
   return matches[0]
+}
+
+/** The error for a slot given a value that is not layers. */
+function slotTakesLayers(key: string): Error {
+  return new Error(`${key} is a slot: fill it with layers, as ${key}={<Text>…</Text>}`)
 }
 
 /** A value as an assignment takes it: a swap's `ref()` as it is, anything else as text. */
@@ -51,6 +57,7 @@ function assignValue(
   }
   if (definition.type === 'VARIANT')
     throw new Error('Select a component-set variant when creating the instance')
+  if (definition.type === 'SLOT') throw slotTakesLayers(key)
   if (definition.type === 'BOOLEAN' && value !== 'true' && value !== 'false')
     throw new Error(`Expected true or false for component property: ${key}`)
   // A swap names its component as `of` does: by ID or by name.
@@ -149,8 +156,12 @@ export function assignNamedProperties(
       continue
     }
     const definition = namedDefinition(definitions, key)
+    if (!definition) continue
     // A slot's content is layers, which the render puts in the slot (`instanceSlotFills`).
-    if (!definition || definition.type === 'SLOT') continue
+    if (definition.type === 'SLOT') {
+      if (value !== undefined && !isTreeNode(value)) throw slotTakesLayers(key)
+      continue
+    }
     if (
       typeof value !== 'string' &&
       typeof value !== 'boolean' &&

@@ -88,6 +88,16 @@ describe('instance slots', () => {
     ).rejects.toThrow('<Instance> holds layers, not text')
   })
 
+  test('rejects a slot given text rather than layers', async () => {
+    const graph = await card('Body')
+    await expect(renderJSX(graph, '<Instance of="Card" Body="Lost" />')).rejects.toThrow(
+      'Body is a slot: fill it with layers'
+    )
+    await expect(
+      renderJSX(graph, '<Instance of="Card" properties={{ Body: "Lost" }} />')
+    ).rejects.toThrow('Body is a slot: fill it with layers')
+  })
+
   test('rejects filling by name a slot named like a layer prop', async () => {
     const graph = await card('Body')
     await expect(renderJSX(graph, '<Instance of="Card" name={<Text>Hi</Text>} />')).rejects.toThrow(
