@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
 import {
   assignmentOverrideField,
@@ -137,8 +137,14 @@ export interface MaterializeInstanceOptions {
    * its saved GUID, so it keeps one id across loads. Undefined creates it under a fresh id.
    */
   recordId?: (occurrence: InstanceOccurrence) => string | undefined
-  /** The motion a record's layer plays, read from records apart from it, such as its tracks. */
-  motion?: (record: InstanceOccurrence['properties']) => Partial<SceneNode>
+  /**
+   * The motion a record's layer plays, read from records apart from it, such as its tracks, and
+   * beside its path `own`, which a shape track is read onto.
+   */
+  motion?: (
+    record: InstanceOccurrence['properties'],
+    own: VectorNetwork | null
+  ) => Partial<SceneNode>
 }
 
 /** A document or a variable is a resource record, never a node in an expansion. */
@@ -169,7 +175,8 @@ export function materializeInstance(
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
-    if (motion) Object.assign(converted, motion(current.properties))
+    if (motion)
+      Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }

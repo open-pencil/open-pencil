@@ -456,7 +456,7 @@
   "lottieLeftOutMissingImage": "Immagini non presenti nel file",
   "lottieLeftOutLayerKind": "Livelli di tipo sconosciuto",
   "lottieLeftOutTimeRemap": "Rimappatura del tempo",
-  "lottieLeftOutShapeMorph": "Cambi di forma; ogni tracciato mantiene la prima forma",
+  "lottieLeftOutShapeMorph": "Tracciati il cui numero di punti cambia; ognuno mantiene la prima forma",
   "lottieLeftOutSkew": "Inclinazione",
   "lottieLeftOutTrim": "Alcuni tagli di tracciato",
   "lottieLeftOutTrimOffset": "Scostamenti di taglio",

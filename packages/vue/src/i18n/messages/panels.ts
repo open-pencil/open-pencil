@@ -142,7 +142,7 @@ export const panelMessageDefaults = {
   lottieLeftOutMissingImage: 'Pictures the file does not hold',
   lottieLeftOutLayerKind: 'Layers of an unknown kind',
   lottieLeftOutTimeRemap: 'Time remapping',
-  lottieLeftOutShapeMorph: 'Shape changes; each path keeps its first shape',
+  lottieLeftOutShapeMorph: 'Paths whose number of points changes; each keeps its first shape',
   lottieLeftOutSkew: 'Skew',
   lottieLeftOutTrim: 'Some path trims',
   lottieLeftOutTrimOffset: 'Trim offsets',

@@ -456,7 +456,7 @@
   "lottieLeftOutMissingImage": "Images que le fichier ne contient pas",
   "lottieLeftOutLayerKind": "Calques d’un type inconnu",
   "lottieLeftOutTimeRemap": "Remappage temporel",
-  "lottieLeftOutShapeMorph": "Changements de forme ; chaque tracé garde sa première forme",
+  "lottieLeftOutShapeMorph": "Tracés dont le nombre de points change ; chacun garde sa première forme",
   "lottieLeftOutSkew": "Inclinaison",
   "lottieLeftOutTrim": "Certains raccourcissements de tracé",
   "lottieLeftOutTrimOffset": "Décalages de raccourcissement",

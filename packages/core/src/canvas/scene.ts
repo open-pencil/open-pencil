@@ -19,8 +19,8 @@ import { renderLeafWithEffects } from './effects'
 import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
 import { drawLayerAt } from './images/sampling'
 import {
-  animatedNode,
   applyLayerMotion,
+  drawnNode,
   heldBackByMotion,
   holdsMovingLayer,
   layerMotionOffset,
@@ -262,7 +262,7 @@ function renderChildIds(
           r,
           canvas,
           graph,
-          animatedNode(child, overlays),
+          drawnNode(r, child, overlays),
           overlays,
           absX,
           absY,
@@ -415,7 +415,8 @@ export function renderNode(
 ): void {
   const found = graph.getNode(nodeId)
   if (!found || !drawsNode(graph, found, overlays)) return
-  const node = animatedNode(
+  const node = drawnNode(
+    r,
     stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found,
     overlays
   )

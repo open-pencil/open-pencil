@@ -1,10 +1,11 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import { mapValues } from 'es-toolkit'
 
 import { canonical } from '../icons/glyph'
 import { readPluginData, withPluginData } from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
-import type { SceneNode } from '../types'
+import type { SceneNode, VectorNetwork } from '../types'
 import type { Lottie } from './schema'
 
 /** What reading a Lottie frame's layers needs of a graph. */
@@ -28,6 +29,32 @@ export function lottieSourceImages(node: SceneNode): string[] {
   return lottie ? [lottie.source] : []
 }
 
+/** Where a path's points and handles are, leaving out how they were last edited. */
+function pathDescription(network: VectorNetwork) {
+  return {
+    vertices: network.vertices.map(({ x, y }) => [x, y]),
+    segments: network.segments.map(({ start, end, tangentStart, tangentEnd }) => [
+      start,
+      end,
+      tangentStart,
+      tangentEnd
+    ]),
+    regions: network.regions.map(({ loops, windingRule }) => ({ loops, windingRule }))
+  }
+}
+
+/** A layer's tracks, a shape's keyframes by where their points are. */
+function tracksDescription(tracks: SceneNode['keyframeTracks']) {
+  return mapValues(tracks, (track) => ({
+    ...track,
+    keyframes: track.keyframes.map((keyframe) =>
+      keyframe.value.type === 'PATH'
+        ? { ...keyframe, value: pathDescription(keyframe.value.value) }
+        : keyframe
+    )
+  }))
+}
+
 /** What a layer looks like and how it moves, leaving out its name and where it is kept. */
 function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
   return {
@@ -45,13 +72,9 @@ function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
     strokeJoin: node.strokeJoin,
     dashPattern: node.dashPattern,
     cornerRadius: node.cornerRadius,
-    vectorNetwork: node.vectorNetwork && {
-      // Where each point is, leaving out how its handles were last edited.
-      vertices: node.vectorNetwork.vertices.map(({ x, y }) => [x, y]),
-      segments: node.vectorNetwork.segments,
-      regions: node.vectorNetwork.regions
-    },
-    keyframeTracks: node.keyframeTracks,
+    vectorNetwork: node.vectorNetwork && pathDescription(node.vectorNetwork),
+    // A shape keyframe is read back onto the path, so it is described by its points alone.
+    keyframeTracks: tracksDescription(node.keyframeTracks),
     timeline: node.timeline,
     children: graph.getChildren(node.id).map((child) => describe(graph, child, false))
   }

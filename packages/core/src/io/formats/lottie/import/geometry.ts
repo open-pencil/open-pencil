@@ -1,9 +1,30 @@
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { segmentProgress } from '@open-pencil/scene-graph/motion'
 import { svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
-import type { ImportContext } from './context'
-import { asBezier, asNumber, isAnimated, readProperty, restOf, type Bezier, asPair } from './read'
+import {
+  asBezier,
+  asNumber,
+  asPair,
+  readProperty,
+  restOf,
+  type Bezier,
+  type Key,
+  type Property
+} from './read'
+import { stretchEasing, valueAt } from './tracks'
+
+/** How a contour changes over the composition, when its item's properties move. */
+export interface ShapeChange {
+  /** The contour at a frame of the composition. */
+  at(frame: number): Contour
+  /** The keyframes it changes at, when one property moves it and eases both its axes alike. */
+  keys: Key[] | null
+  /** The first and last frames it changes between. */
+  span: { start: number; end: number }
+}
 
 /** A contour in the layer it lands in: its vertices, and the control points either side of each. */
 export interface Contour {
@@ -11,6 +32,72 @@ export interface Contour {
   points: { at: Vector; before: Vector; after: Vector }[]
   /** The rectangle or ellipse it was drawn from, and where its space lands, when it changes. */
   source?: { item: Record<string, unknown>; matrix: Mat3 }
+  changes?: ShapeChange
+}
+
+/** How a path item's properties are read: as they start, or at a frame of the composition. */
+interface Reading {
+  number(raw: unknown, fallback: number): number
+  pair(raw: unknown, fallback: number[]): number[]
+  bezier(raw: unknown): Bezier | null
+}
+
+const AT_REST: Reading = {
+  number: (raw, fallback) => restOf(raw, asNumber, fallback),
+  pair: (raw, fallback) => restOf(raw, asPair, fallback),
+  bezier: (raw) => restOf(raw, asBezier, null)
+}
+
+const mix = (from: number, to: number, share: number) => from + (to - from) * share
+
+/** Two Béziers `share` of the way from one to the other, point by point; null unless alike. */
+function mixBeziers(from: Bezier, to: Bezier, share: number): Bezier | null {
+  if (from.v.length !== to.v.length) return null
+  const points = (a: number[][], b: number[][]) =>
+    a.map((point, index): [number, number] => [
+      mix(point[0], b[index]?.[0] ?? point[0], share),
+      mix(point[1], b[index]?.[1] ?? point[1], share)
+    ])
+  return { c: from.c, v: points(from.v, to.v), i: points(from.i, to.i), o: points(from.o, to.o) }
+}
+
+/** A path property's Bézier at `frame`, eased between its keyframes as Lottie morphs it. */
+function bezierAt(property: Property, frame: number): Bezier | null {
+  if (!property.animated) return asBezier(property.value)
+  const { keys } = property
+  if (frame <= keys[0].frame) return asBezier(keys[0].value)
+  for (let index = 0; index + 1 < keys.length; index++) {
+    const key = keys[index]
+    const next = keys[index + 1]
+    if (frame >= next.frame) continue
+    const from = asBezier(key.value)
+    const to = asBezier(next.value)
+    if (!from || !to) return from ?? to
+    const share = segmentProgress(stretchEasing(key, 0), frame - key.frame, next.frame - key.frame)
+    // A path whose points change in number holds until its next keyframe.
+    return mixBeziers(from, to, share) ?? from
+  }
+  return asBezier(keys[keys.length - 1].value)
+}
+
+/** How a path item's properties are read at `frame`. */
+function readingAt(frame: number): Reading {
+  const at = (raw: unknown, read: (value: unknown) => number | null, dimension: number) => {
+    const property = readProperty(raw)
+    return property ? valueAt(property, frame, read, dimension) : null
+  }
+  return {
+    number: (raw, fallback) => at(raw, asNumber, 0) ?? fallback,
+    pair: (raw, fallback) =>
+      [0, 1].map(
+        (dimension) =>
+          at(raw, (value) => asPair(value)?.[dimension] ?? null, dimension) ?? fallback[dimension]
+      ),
+    bezier: (raw) => {
+      const property = readProperty(raw)
+      return property && bezierAt(property, frame)
+    }
+  }
 }
 
 /** How far a Bézier's control points sit along a quarter circle's tangents, as a share of its radius. */
@@ -124,12 +211,12 @@ function ellipseBezier(centre: number[], size: number[]): Bezier {
 }
 
 /** A Lottie star (`sy` 1) or polygon (`sy` 2), its points straight, from its top. */
-function polystarBezier(item: Record<string, unknown>): Bezier {
-  const points = Math.max(3, Math.round(restOf(item.pt, asNumber, 5)))
-  const centre = restOf(item.p, asPair, [0, 0])
-  const outer = restOf(item.or, asNumber, 0)
-  const inner = restOf(item.ir, asNumber, 0)
-  const turn = (restOf(item.r, asNumber, 0) * Math.PI) / 180
+function polystarBezier(item: Record<string, unknown>, read: Reading): Bezier {
+  const points = Math.max(3, Math.round(read.number(item.pt, 5)))
+  const centre = read.pair(item.p, [0, 0])
+  const outer = read.number(item.or, 0)
+  const inner = read.number(item.ir, 0)
+  const turn = (read.number(item.r, 0) * Math.PI) / 180
   const star = item.sy !== 2
   const corners = star ? points * 2 : points
   const v: [number, number][] = []
@@ -152,39 +239,74 @@ function reversed(contour: Contour): Contour {
   }
 }
 
-/** The contours a path item draws at the start, in the layer it lands in. */
-export function itemContours(
-  ctx: ImportContext,
-  layerName: string,
-  item: Record<string, unknown>,
-  matrix: Mat3
-): Contour[] {
-  let bezier: Bezier | null = null
-  if (item.ty === 'sh') {
-    const property = readProperty(item.ks)
-    if (property?.animated)
-      ctx.warn(layerName, 'shape-morph', 'A path that changes shape keeps its first shape.')
-    bezier = restOf(item.ks, asBezier, null)
-  } else if (item.ty === 'rc') {
-    bezier = rectangleBezier(
-      restOf(item.p, asPair, [0, 0]),
-      restOf(item.s, asPair, [0, 0]),
-      restOf(item.r, asNumber, 0)
+/** What a path item draws, read by `read`, as a Lottie Bézier; null for an item that draws none. */
+function itemBezier(item: Record<string, unknown>, read: Reading): Bezier | null {
+  if (item.ty === 'sh') return read.bezier(item.ks)
+  if (item.ty === 'rc')
+    return rectangleBezier(
+      read.pair(item.p, [0, 0]),
+      read.pair(item.s, [0, 0]),
+      read.number(item.r, 0)
     )
-  } else if (item.ty === 'el') {
-    bezier = ellipseBezier(restOf(item.p, asPair, [0, 0]), restOf(item.s, asPair, [0, 0]))
-  } else if (item.ty === 'sr') {
-    bezier = polystarBezier(item)
+  if (item.ty === 'el') return ellipseBezier(read.pair(item.p, [0, 0]), read.pair(item.s, [0, 0]))
+  if (item.ty === 'sr') return polystarBezier(item, read)
+  return null
+}
+
+/** The properties that change what each kind of path item draws. */
+const SHAPE_PROPERTIES: Record<string, readonly string[]> = {
+  sh: ['ks'],
+  rc: ['p', 's', 'r'],
+  el: ['p', 's'],
+  sr: ['p', 'r', 'pt', 'ir', 'or', 'is', 'os']
+}
+
+/** Whether every keyframe eases each axis alike, so one easing serves them all. */
+function easesAxesAlike(keys: readonly Key[]): boolean {
+  const alike = (value: number | number[] | undefined) =>
+    !Array.isArray(value) || value.every((item) => item === value[0])
+  return keys.every(
+    (key) => alike(key.out?.x) && alike(key.out?.y) && alike(key.in?.x) && alike(key.in?.y)
+  )
+}
+
+/** How a path item's contour changes, or undefined for one that stays as it starts. */
+function shapeChange(
+  item: Record<string, unknown>,
+  place: (bezier: Bezier) => Contour,
+  rest: Contour
+): ShapeChange | undefined {
+  const moving = (SHAPE_PROPERTIES[String(item.ty)] ?? []).flatMap((key) => {
+    const property = readProperty(item[key])
+    return property?.animated ? [property.keys] : []
+  })
+  if (moving.length === 0) return undefined
+  const [only] = moving
+  const frames = moving.flat().map((key) => key.frame)
+  return {
+    at: (frame) => {
+      const bezier = itemBezier(item, readingAt(frame))
+      return bezier && bezier.v.length > 0 ? place(bezier) : rest
+    },
+    keys: moving.length === 1 && easesAxesAlike(only) ? only : null,
+    span: { start: minOf(frames), end: maxOf(frames) }
   }
+}
+
+/** The contours a path item draws at the start, in the layer it lands in, and how they change. */
+export function itemContours(item: Record<string, unknown>, matrix: Mat3): Contour[] {
+  const bezier = itemBezier(item, AT_REST)
   if (!bezier || bezier.v.length === 0) return []
-  const drawn = bezierContour(bezier, matrix)
-  const contour = item.d === 3 ? reversed(drawn) : drawn
-  const changes = ['p', 's', 'r'].some((key) => isAnimated(item[key]))
-  return [
-    changes && (item.ty === 'rc' || item.ty === 'el')
-      ? { ...contour, source: { item, matrix } }
-      : contour
-  ]
+  const place = (drawn: Bezier) => {
+    const contour = bezierContour(drawn, matrix)
+    return item.d === 3 ? reversed(contour) : contour
+  }
+  const contour = place(bezier)
+  const changes = shapeChange(item, place, contour)
+  if (!changes) return [contour]
+  // A box that changes alone becomes a rectangle or ellipse layer that changes size.
+  const box = item.ty === 'rc' || item.ty === 'el'
+  return [{ ...contour, changes, ...(box && { source: { item, matrix } }) }]
 }
 
 /** Contours as SVG path data, every coordinate as it is. */

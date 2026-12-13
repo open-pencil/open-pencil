@@ -7,11 +7,18 @@ import type {
   ExportSetting,
   PluginDataEntry,
   PluginRelaunchDataEntry,
-  SceneNode
+  SceneNode,
+  VectorNetwork
 } from '@open-pencil/scene-graph'
 import { EXPORT_COLOR_PROFILE_NAMES } from '@open-pencil/scene-graph/color'
 import { compactExportSetting, type ExportFormatId } from '@open-pencil/scene-graph/export-format'
 import { clampExportScale } from '@open-pencil/scene-graph/export-scale'
+import {
+  SHAPE_ADDRESS,
+  shapeTrackData,
+  shapeTrackOfData,
+  type KeyframeTrack
+} from '@open-pencil/scene-graph/motion'
 import {
   hasPluginData,
   OPEN_PENCIL_PLUGIN_DATA,
@@ -33,7 +40,7 @@ import {
 import { effectBindingsFromKiwi } from './variable/effects'
 import { staticVariableData } from './variable/expression'
 
-const { boundVariables, exportSettings, libraryLayer, librarySource, textPathBox } =
+const { boundVariables, exportSettings, libraryLayer, librarySource, shapeTrack, textPathBox } =
   OPEN_PENCIL_PLUGIN_DATA
 
 const NATIVE_EXPORT_FORMATS: Record<string, ExportFormatId> = {
@@ -92,6 +99,26 @@ export function applyTextPathBoxPluginData(
     textPathBox,
     savedInFigmaBox ? undefined : node.textPathBox
   )
+}
+
+/**
+ * A vector layer's shape track, which a `.fig` has no field for, kept as plugin data beside it:
+ * Figma shows the layer's own path, its first shape. A layer with none, or a track whose shapes
+ * do not fit its path, keeps no entry.
+ */
+export function applyShapeTrackPluginData(
+  node: Pick<SceneNode, 'keyframeTracks' | 'vectorNetwork' | 'pluginData'>
+): void {
+  const track = node.keyframeTracks[SHAPE_ADDRESS] as KeyframeTrack | undefined
+  const data = track && node.vectorNetwork && shapeTrackData(track, node.vectorNetwork)
+  if (data || hasPluginData(node.pluginData, shapeTrack))
+    node.pluginData = withPluginData(node.pluginData, shapeTrack, data ?? undefined)
+}
+
+/** The shape track a record keeps beside its path, read back onto `own`, its path as read. */
+export function extractShapeTrack(nc: NodeChange, own: VectorNetwork | null): KeyframeTrack | null {
+  const data = readNodeChangePluginData(nc, shapeTrack)
+  return data && own ? shapeTrackOfData(data, own) : null
 }
 
 export function extractTextPathBox(nc: NodeChange): Rect | null {

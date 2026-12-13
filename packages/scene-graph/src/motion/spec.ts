@@ -3,8 +3,10 @@ import * as v from 'valibot'
 
 import { colorToHex8, parseColor } from '../color'
 import type { SceneGraph } from '../graph'
+import { parseSVGPath } from '../parse-path'
 import type { Easing, SceneNode } from '../types'
 import { motionFromSpec, motionToSpec, type Motion } from '../variables/motion'
+import { vectorNetworkToSVGPaths } from '../vector-network'
 import { motionAddress, motionTarget, type MotionTarget } from './fields'
 import { motionPresetSettings, type MotionPreset, type MotionPresetSetting } from './presets'
 import {
@@ -51,6 +53,9 @@ function valueOfSpec(
 ): KeyframeValue {
   if (typeof value === 'number') return { type: 'FLOAT', value }
   if (typeof value === 'boolean') return { type: 'BOOLEAN', value }
+  if (typeof value === 'string' && target.kind === 'shape')
+    return { type: 'PATH', value: parseSVGPath(value, 'NONZERO', { includeOpenRegions: true }) }
+  if (target.kind === 'shape') throw new Error(`"${key}" takes SVG path data`)
   if (typeof value === 'string') {
     if (target.kind === 'node' || target.kind === 'motion' || target.field !== 'color')
       throw new Error(`"${key}" takes numbers, not "${value}"`)
@@ -65,6 +70,7 @@ function valueOfSpec(
 function valueToSpec(value: KeyframeValue): KeyframeSpec['value'] {
   if (value.type === 'COLOR') return colorToHex8(value.value)
   if (value.type === 'VECTOR') return { x: value.value.x, y: value.value.y }
+  if (value.type === 'PATH') return vectorNetworkToSVGPaths(value.value, null).join('')
   return value.value
 }
 
