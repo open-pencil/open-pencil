@@ -1,3 +1,4 @@
+import type { InstanceOccurrence } from '#fig/instance-overrides/occurrence/types'
 import * as v from 'valibot'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -112,6 +113,30 @@ export function gridLayoutFromRecord(
     gridColumnGap: typeof columnGap === 'number' && Number.isFinite(columnGap) ? columnGap : 0,
     gridRowGap: typeof rowGap === 'number' && Number.isFinite(rowGap) ? rowGap : 0
   }
+}
+
+/** A grid is editable only if all its in-flow children use supported alignment. */
+export function gridParentRecord(
+  parent: InstanceOccurrence,
+  props: Partial<SceneNode>
+): NodeChange | undefined {
+  if (props.layoutMode !== 'GRID') return undefined
+  const supported = (value: unknown) => value === undefined || value === 'AUTO' || value === 'MIN'
+  if (
+    parent.children.every(
+      ({ properties: child }) =>
+        child.stackPositioning === 'ABSOLUTE' ||
+        (supported(child.gridChildHorizontalAlign) && supported(child.gridChildVerticalAlign))
+    )
+  )
+    return parent.properties
+  // Keep the original raw tracks and child anchors for export, without reflowing them.
+  props.layoutMode = 'NONE'
+  props.gridTemplateColumns = []
+  props.gridTemplateRows = []
+  props.gridColumnGap = 0
+  props.gridRowGap = 0
+  return undefined
 }
 
 function cellAxis(record: NodeChange, axis: GridAxis, decoded: DecodedAxis) {

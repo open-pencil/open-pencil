@@ -1,5 +1,6 @@
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { GridTrack, SceneNode } from '@open-pencil/scene-graph'
+import { MAX_GRID_TRACKS } from '@open-pencil/scene-graph/layout'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 
@@ -69,8 +70,19 @@ function frameTrackIds(
   if (cached) return cached
   const ownsTracks = node.source.id === guidToString(guid)
   const inherited = instanceTrackIds(context, counter, node)
+  // An authored cell can start in an implicit track. FIG anchors require IDs,
+  // so give those tracks explicit auto sizes without changing the live grid.
+  let columnCount = node.gridTemplateColumns.length
+  let rowCount = node.gridTemplateRows.length
+  for (const child of context.graph.getChildren(node.id)) {
+    const cell = child.gridPosition
+    if (!cell?.column || !cell.row || child.layoutPositioning === 'ABSOLUTE') continue
+    if (cell.column <= MAX_GRID_TRACKS) columnCount = Math.max(columnCount, cell.column)
+    if (cell.row <= MAX_GRID_TRACKS) rowCount = Math.max(rowCount, cell.row)
+  }
   const positions = (
     axis: GridAxis,
+    length: number,
     inheritedAxis: TrackPosition[] | undefined
   ): TrackPosition[] => {
     const raw = ownsTracks
@@ -79,17 +91,17 @@ function frameTrackIds(
     // Inherited cells still name the definition's tracks. An instance with no saved IDs of
     // its own must use those same IDs for the corresponding tracks.
     const saved = raw ?? inheritedAxis
-    const sameLength = saved?.length === node[axis.scene].length
+    const sameLength = saved?.length === length
     // Scene graph tracks have no identity of their own. Keep the saved GUID at each surviving
     // ordinal; when the axis is resized, new positions must sort after the old ones.
-    return node[axis.scene].map((_, index) => ({
+    return Array.from({ length }, (_, index) => ({
       id: saved?.[index]?.id ?? newTrackId(context, counter, ids),
       position: sameLength ? saved[index].position : fractionalPosition(index)
     }))
   }
   const axes = {
-    columns: positions(GRID_AXES[0], inherited?.columns),
-    rows: positions(GRID_AXES[1], inherited?.rows)
+    columns: positions(GRID_AXES[0], columnCount, inherited?.columns),
+    rows: positions(GRID_AXES[1], rowCount, inherited?.rows)
   }
   ids.byNode.set(node.id, axes)
   return axes
@@ -121,11 +133,15 @@ function writeAxis(
   positions: TrackPosition[],
   reuseSaved: boolean
 ): void {
-  if (!reuseSaved || node.source.editedFields.includes(axis.scene)) {
+  if (
+    !reuseSaved ||
+    node.source.editedFields.includes(axis.scene) ||
+    positions.length !== node[axis.scene].length
+  ) {
     nc[axis.order] = { entries: positions }
     nc[axis.sizing] = {
       entries: positions.map(({ id }, index) => {
-        const track = sizing(node[axis.scene][index])
+        const track = sizing(node[axis.scene][index] ?? { sizing: 'AUTO', value: 0 })
         return { id, trackSize: { minSizing: track, maxSizing: track } }
       })
     }
@@ -164,17 +180,30 @@ export function writeGridFields(
     else Object.assign(nc, { stackMode: 'GRID' })
   }
 
+  writeGridPosition(context, counter, node, nc, parentGuid)
+}
+
+export function writeGridPosition(
+  context: SceneNodeToKiwiContext,
+  counter: { value: number },
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  parentGuid?: GUID
+): void {
   const parent = node.parentId ? context.graph.getNode(node.parentId) : undefined
   const position = node.gridPosition
   if (parent?.layoutMode === 'GRID' && position && node.layoutPositioning !== 'ABSOLUTE') {
-    const { columns, rows } = frameTrackIds(context, counter, parent, parentGuid)
+    const id = parentGuid ?? getOrCreateNodeGuid(context, parent.id, counter)
+    if (!id) return
+    const { columns, rows } = frameTrackIds(context, counter, parent, id)
     const column = position.column - 1
     const row = position.row - 1
     if (column in columns && row in rows) {
       nc.gridColumnAnchor = columns[column].id
       nc.gridRowAnchor = rows[row].id
-      nc.gridColumnSpan = position.columnSpan > 1 ? position.columnSpan : undefined
-      nc.gridRowSpan = position.rowSpan > 1 ? position.rowSpan : undefined
+      // An omitted span on a layer means one. On an override it means inherit.
+      nc.gridColumnSpan = parentGuid && position.columnSpan === 1 ? undefined : position.columnSpan
+      nc.gridRowSpan = parentGuid && position.rowSpan === 1 ? undefined : position.rowSpan
       return
     }
   }

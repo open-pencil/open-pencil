@@ -16,6 +16,7 @@ import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
+import { writeGridPosition } from '../grid/write'
 import { instanceExportAddress } from '../instance/geometry'
 import { mergeVariableConsumptionMaps, overrideVariableBindingEntry } from '../variable/bindings'
 import { mergeVariableModeClaims } from '../variable/maps'
@@ -250,6 +251,9 @@ function overrideClaim(
         target
       )
       claimed.records.set(target.id, record)
+    }
+    if (field === 'gridPosition' && target.gridPosition && !record.gridColumnAnchor) {
+      writeGridPosition(claimed.context, counter, target, record)
     }
     return record
   }

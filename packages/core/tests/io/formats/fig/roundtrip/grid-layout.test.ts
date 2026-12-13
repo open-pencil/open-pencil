@@ -1,11 +1,16 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { encodeArchive } from '#core-tests/helpers/fig/archive'
+
+import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { parseFigBuffer } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
 function record(bytes: Uint8Array, name: string): NodeChange {
   return expectDefined(
@@ -217,6 +222,70 @@ test('an instance in a grid and a cell inside the instance use their effective p
   copy.updateNode(instance.id, { gridColumnGap: 5 })
   computeAllLayouts(copy)
   expect(box(copiedCell).slice(0, 2)).toEqual([65, 25])
+
+  copy.updateNode(copiedCell.id, { gridPosition: spanningCell })
+  recordInstanceOverride(copy, copiedCell.id, ['gridPosition'])
+  const again = await parseFigFile((await exportFigFile(copy)).slice().buffer)
+  const placed = layer(again, 'Grid copy')
+  const [moved] = again.getChildren(placed.id)
+  expect(moved.gridPosition).toEqual(spanningCell)
+  again.syncInstances(layer(again, 'Grid definition').id)
+  expect(moved.gridPosition).toEqual(spanningCell)
+  expect(again.getChildren(layer(again, 'Grid definition').id)[0].gridPosition).toEqual(secondCell)
+  const definition = layer(again, 'Grid definition')
+  again.updateNode(again.getChildren(definition.id)[0].id, { gridPosition: spanningCell })
+  const single = { ...spanningCell, rowSpan: 1, columnSpan: 1 }
+  again.updateNode(moved.id, { gridPosition: single })
+  recordInstanceOverride(again, moved.id, ['gridPosition'])
+  const resetSpan = await parseFigFile((await exportFigFile(again)).slice().buffer)
+  expect(resetSpan.getChildren(placed.id)[0].gridPosition).toEqual(single)
+})
+
+test('a child aligned to the center keeps its unsupported grid raw', async () => {
+  const archive = parseFigBuffer((await exportFigFile(makeGrid())).slice().buffer)
+  const cell = expectDefined(archive.nodeChanges.find((n) => n.name === 'Second cell'))
+  cell.gridChildHorizontalAlign = 'CENTER'
+  const graph = await parseFigFile(encodeArchive(archive).slice().buffer)
+  expect(layer(graph, 'Grid').layoutMode).toBe('NONE')
+  expect(layer(graph, 'Second cell').gridPosition).toBeNull()
+  releaseFigArchive(graph)
+  const saved = await exportFigFile(graph)
+  expect(record(saved, 'Grid')).toMatchObject({ stackMode: 'GRID' })
+  expect(record(saved, 'Second cell')).toMatchObject({
+    gridChildHorizontalAlign: 'CENTER',
+    gridRowAnchor: cell.gridRowAnchor,
+    gridColumnAnchor: cell.gridColumnAnchor
+  })
+})
+
+test('an instance loaded after a component edit writes the current tracks', async () => {
+  const graph = new SceneGraph()
+  const master = graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Grid definition',
+    layoutMode: 'GRID',
+    gridTemplateColumns: [...columns],
+    gridTemplateRows: [...rows]
+  })
+  const page = graph.addPage('Placed')
+  graph.createInstance(master.id, page.id, { name: 'Grid copy' })
+  const saved = await exportFigFile(graph)
+  const copy = await parseFigFile(saved.slice().buffer, { populate: 'first-page' })
+  const updated = [...columns, columns[1]]
+  copy.updateNode(master.id, { gridTemplateColumns: updated })
+  populateFigPage(copy, page.id)
+  expect(layer(copy, 'Grid copy').gridTemplateColumns).toEqual(updated)
+  releaseFigArchive(copy)
+  const next = await exportFigFile(copy)
+  expect(record(next, 'Grid copy').gridColumns).toHaveProperty('entries.length', updated.length)
+  const reopened = await parseFigFile(next.slice().buffer)
+  expect(layer(reopened, 'Grid copy').gridTemplateColumns).toEqual(updated)
+})
+
+test('an explicitly placed cell in an implicit row survives a save', async () => {
+  const graph = makeGrid()
+  graph.updateNode(layer(graph, 'Grid').id, { gridTemplateRows: [] })
+  const next = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  expect(layer(next, 'Second cell').gridPosition).toEqual(secondCell)
 })
 
 test('switching a reopened grid to linear layout clears obsolete frame fields', async () => {

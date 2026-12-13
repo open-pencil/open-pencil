@@ -13,6 +13,7 @@ import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defau
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 
 import { nodeChangeToProps } from '../node-change'
+import { gridParentRecord } from '../node-change/grid/read'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
@@ -195,7 +196,8 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child, current.properties)
+    const grid = gridParentRecord(current, converted)
+    for (const child of current.children) validate(child, grid)
   }
   validate(occurrence, parentRecord)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
