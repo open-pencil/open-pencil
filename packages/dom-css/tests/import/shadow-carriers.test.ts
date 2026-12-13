@@ -398,7 +398,10 @@ describe('a focus ring around a bordered box', () => {
   }
   const button = (
     computedStyle: Record<string, string>,
-    label: { x: number; width: number } = { x: 9, width: 40 }
+    label: { x: number; y?: number; width: number; style?: Record<string, string> } = {
+      x: 9,
+      width: 40
+    }
   ) =>
     designDocumentToSceneGraph({
       type: 'document',
@@ -414,8 +417,8 @@ describe('a focus ring around a bordered box', () => {
               type: 'element',
               tagName: 'span',
               attrs: {},
-              computedStyle: { 'font-size': '12px' },
-              layout: { box: { x: label.x, y: 7, width: label.width, height: 14 } },
+              computedStyle: { 'font-size': '12px', ...label.style },
+              layout: { box: { x: label.x, y: label.y ?? 7, width: label.width, height: 14 } },
               children: [{ type: 'text', text: 'Button' }]
             }
           ]
@@ -441,6 +444,27 @@ describe('a focus ring around a bordered box', () => {
     const graph = button(
       { ...BORDER, 'background-color': 'rgba(59, 130, 246, 0.1)', 'box-shadow': RING },
       { x: 9, width: 80 }
+    )
+    expect(firstLayer(graph)?.clipsContent).toBe(false)
+  })
+
+  test.each([
+    ['casts a text shadow past it', { x: 9, width: 40, style: { 'text-shadow': '20px 0 0 red' } }],
+    [
+      'is moved after layout',
+      { x: 9, width: 40, style: { transform: 'matrix(1, 0, 0, 1, 20, 0)' } }
+    ],
+    // Inside the box's rectangle, but outside its rounded corner.
+    ['sits in a rounded corner', { x: 0, y: 0, width: 6, style: { 'border-radius': '0' } }]
+  ])('keeps a box unclipped when what it holds %s', (_case, label) => {
+    const graph = button(
+      {
+        ...BORDER,
+        'border-radius': '14px',
+        'background-color': 'rgba(59, 130, 246, 0.1)',
+        'box-shadow': RING
+      },
+      label
     )
     expect(firstLayer(graph)?.clipsContent).toBe(false)
   })
