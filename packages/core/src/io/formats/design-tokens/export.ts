@@ -17,7 +17,14 @@ import {
 } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { fileSegment, placeTokens, tokenPath, tokenReference, tokenTree } from './paths'
+import {
+  fileSegment,
+  fileSegmentKey,
+  placeTokens,
+  tokenPath,
+  tokenReference,
+  tokenTree
+} from './paths'
 import { styleTokens, withOriginalName, type TokenReferences } from './styles'
 import {
   OPENPENCIL_EXTENSION,
@@ -46,12 +53,16 @@ export const RESOLVER_FILE = 'tokens.resolver.json'
 export const STYLES_FILE = 'styles.tokens.json'
 
 /** Names made distinct by numbering repeats: `Theme`, `Theme 2`. */
-function distinct(names: readonly string[], reserved: readonly string[] = []): string[] {
-  const taken = new Set(reserved)
+function distinct(
+  names: readonly string[],
+  reserved: readonly string[] = [],
+  key: (name: string) => string = (name) => name
+): string[] {
+  const taken = new Set(reserved.map(key))
   return names.map((name) => {
     let candidate = name
-    for (let count = 2; taken.has(candidate); count++) candidate = `${name} ${count}`
-    taken.add(candidate)
+    for (let count = 2; taken.has(key(candidate)); count++) candidate = `${name} ${count}`
+    taken.add(key(candidate))
     return candidate
   })
 }
@@ -292,13 +303,21 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
   const styles = styleTokens(graph, references)
   appendAll(issues, styles.issues)
   const stylesPath = styles.tokens.length > 0 ? STYLES_FILE : null
-  const folders = distinct(collections.map((collection) => fileSegment(collection.name)))
+  const folders = distinct(
+    collections.map((collection) => fileSegment(collection.name)),
+    [],
+    fileSegmentKey
+  )
   const collectionNames = distinct(
     collections.map((collection) => collection.name),
     stylesPath ? [STYLES_SET] : []
   )
   const collectionFiles = collections.map((collection, index): CollectionFiles => {
-    const fileNames = distinct(collection.modes.map((mode) => fileSegment(mode.name)))
+    const fileNames = distinct(
+      collection.modes.map((mode) => fileSegment(mode.name)),
+      [],
+      fileSegmentKey
+    )
     const modeNames = distinct(collection.modes.map((mode) => mode.name))
     const modes = collection.modes.map((mode, modeIndex) => {
       const path = `${folders[index]}/${fileNames[modeIndex]}.tokens.json`

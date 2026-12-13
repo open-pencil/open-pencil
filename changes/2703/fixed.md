@@ -1,1 +1,1 @@
-- ZIP exports replace punctuation Windows filenames reject and preserve separate files for names that differ only by case.
+- Exported files, export ZIPs, design token files, and downloaded documents get names Windows and macOS accept, so names with reserved characters or device names such as `CON` save, and names that differ only by case no longer overwrite each other.

@@ -14,6 +14,7 @@ import {
   pickBrowserSaveFile,
   supportsFileSystemAccess
 } from '@/app/document/io/capability'
+import { safeFileName } from '@/app/document/io/file-name'
 
 type ArchiveDocument = CloudAccountDeletion['documents'][number]
 
@@ -34,7 +35,7 @@ const EXTENSIONS = { design: 'fig', board: 'jam', slides: 'deck' } as const sati
 
 /** The name a document is saved under when it leaves Cloud: `Poster.fig`, `Retro.jam`, or `Pitch.deck`. */
 export function documentFileName(name: string, kind: DocumentKind): string {
-  return `${name}.${EXTENSIONS[kind]}`
+  return `${safeFileName(name, 'Untitled')}.${EXTENSIONS[kind]}`
 }
 
 export type AccountArchiveProgress = { done: number; total: number }

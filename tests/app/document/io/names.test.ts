@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  documentFileName,
   documentNameFromFigPath,
   downloadNameFromPath,
   figDownloadName
@@ -22,5 +23,14 @@ describe('document names from paths', () => {
     expect(figDownloadName('Landing.fig', 'fig')).toBe('Landing.fig')
     expect(figDownloadName('Landing.pen', 'pen')).toBe('Landing.fig')
     expect(figDownloadName('Landing', 'html')).toBe('Landing.fig')
+  })
+})
+
+describe('document file names', () => {
+  test('name a document so every desktop system can save it', () => {
+    expect(documentFileName('Q1/Q2: plan?', 'design')).toBe('Q1_Q2_ plan_.fig')
+    expect(documentFileName('CON', 'board')).toBe('CON_.jam')
+    expect(documentFileName('Retro.', 'slides')).toBe('Retro.deck')
+    expect(documentFileName('...', 'design')).toBe('Untitled.fig')
   })
 })

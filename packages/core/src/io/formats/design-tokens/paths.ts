@@ -1,5 +1,6 @@
 import { compact } from 'es-toolkit/array'
 import { isPlainObject } from 'es-toolkit/predicate'
+import filenamify from 'filenamify/browser'
 
 /**
  * A name segment as a DTCG token name, which cannot hold `{`, `}`, or `.`, nor start with `$`:
@@ -20,14 +21,24 @@ export function pathName(path: readonly string[]): string {
   return path.filter((segment) => segment !== '$root').join('/')
 }
 
+/** The longest name NTFS, APFS, and ext4 keep, so a name is only shortened where none could hold it. */
+const MAX_FILE_NAME_LENGTH = 255
+
 /**
- * A name as a file name: path separators and characters file systems refuse become `-`, and
- * leading dots go, so no name such as `..` reaches outside the export's folder.
+ * A name as a file name every desktop system accepts: separators and characters Windows refuses
+ * become `-`, Windows device names such as `CON` and trailing dots are dealt with, and leading
+ * dots go, so no name such as `..` reaches outside the export's folder.
  */
 export function fileSegment(name: string): string {
-  // eslint-disable-next-line no-control-regex -- Control characters are what file systems refuse.
-  const safe = name.replaceAll(/[/\\:*?"<>|\u0000-\u001F]/g, '-').replace(/^[.\s]+/, '')
-  return safe.trim() || 'Untitled'
+  const visible = name.replace(/^[.\s]+/, '')
+  return visible
+    ? filenamify(visible, { replacement: '-', maxLength: MAX_FILE_NAME_LENGTH })
+    : 'Untitled'
+}
+
+/** The key two file names share when a case-insensitive system, as Windows' and macOS's are by default, takes them for one. */
+export function fileSegmentKey(name: string): string {
+  return name.normalize('NFC').toLowerCase()
 }
 
 /** Where each entry sits in the tree, by key: a path that is also a group's sits at `$root`. */
