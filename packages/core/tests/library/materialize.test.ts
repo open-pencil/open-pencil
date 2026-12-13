@@ -76,7 +76,16 @@ describe('library materialization', () => {
     expect(consumer.enabledLibraries.get('design-system')).toEqual({
       libraryId: 'design-system',
       revisionId: revision.manifest.revisionId,
-      enabled: true
+      enabled: true,
+      name: revision.manifest.name,
+      // The document keeps what updates compare of the version it uses.
+      assets: revision.manifest.assets.map(({ key, type, name, description, contentHash }) => ({
+        key,
+        type,
+        name,
+        description,
+        contentHash
+      }))
     })
   })
 
