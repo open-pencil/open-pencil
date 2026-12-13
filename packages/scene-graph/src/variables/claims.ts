@@ -2,13 +2,10 @@
 import { compact, uniq } from 'es-toolkit/array'
 
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor, recordInstanceOverride } from '../instances'
+import { findInstanceAncestor, forgetInstanceOverride, recordInstanceOverride } from '../instances'
+import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
-import {
-  bindingOverrideField,
-  deleteInstanceOverride,
-  setInstanceOverride
-} from '../instances/overrides'
+import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
 import type { SceneNode } from '../types'
 import { variableBindingOwner } from './bindings'
 import type { SideField, SidedField } from './sides'
@@ -54,16 +51,19 @@ export function claimInstanceBindings(
         bindingOverrideField(field),
         node.boundVariables[field] ?? null
       )
-      if (!isInstanceOverrideField(field)) continue
       // An unbound layer keeps the value it showed, which a component change then leaves alone,
-      // as Figma claims the field with the binding (live: unbinding an instance layer's opacity),
-      // and a new binding replaces a value the layer kept.
-      if (kept === 'keep') setInstanceOverride(state, instance.id, nodeId, field)
-      else if (kept === 'forget') deleteInstanceOverride(state, instance.id, nodeId, field)
+      // as Figma claims the field with the binding (live: unbinding an instance layer's opacity).
+      if (kept === 'keep' && isInstanceOverrideField(field))
+        setInstanceOverride(state, instance.id, nodeId, field)
     }
   }
   for (const instance of instances)
     graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
+  // A new binding replaces a value the layer kept, on every instance around it that kept one, as
+  // a swap moves a kept value to the instance it swapped.
+  if (kept === 'forget')
+    for (const field of fields.filter(isInstanceOverrideField))
+      forgetInstanceOverride(graph, nodeId, field)
 }
 
 /** How far apart a side and its component's can be from scaling alone, relative to their size. */
@@ -118,7 +118,15 @@ export function applySidesApart(
     (key) => !sideKeys.includes(key) && !bindingKeys.has(key)
   )
   const bindings = changes.boundVariables
-  const moved = bindings ? [field.whole, ...sides.filter((side) => side in bindings)] : []
+  // A whole binding the instance set itself stays its own on every side it moves to; one from the
+  // component moves unclaimed to the sides that still match, so they keep following it.
+  const owned = hasInstanceOverride(graph, node.id, bindingOverrideField(field.whole))
+  const moved = bindings
+    ? [
+        field.whole,
+        ...field.sides.filter((side) => side in bindings && (owned || sides.includes(side)))
+      ]
+    : []
   graph.updateNode(node.id, changes)
   recordInstanceOverride(graph, node.id, [...plain, ...sides])
   if (moved.length > 0) claimInstanceBindings(graph, node.id, moved)

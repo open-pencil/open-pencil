@@ -4,6 +4,7 @@ import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 // Expected values were recorded by running the same calls in Figma desktop 126.
 
@@ -203,4 +204,50 @@ test('a stroke side set in a rescaled instance leaves the others following the c
   copy.strokeTopWeight = 1
   layer.strokeWeight = 0.2
   expect(sideWeights(copy).slice(1)).toEqual([0.45, 0.45, 0.45])
+})
+
+test('a stroke side set apart from a weight an instance bound keeps the others bound', () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const collection = api.variables.createVariableCollection('Tokens')
+  const a = api.variables.createVariable('a', collection, 'FLOAT')
+  a.setValueForMode(collection.defaultModeId, 7)
+  const component = api.createComponent()
+  const layer = api.createRectangle()
+  component.appendChild(layer)
+  layer.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+  layer.strokeWeight = 7
+  const copy = component.createInstance().children[0]
+  if (copy?.type !== 'RECTANGLE') throw new Error('Missing copy')
+  // The whole binding, as a document gives an instance's layer.
+  graph.bindVariable(copy.id, 'strokeWeight', a.id)
+  copy.strokeTopWeight = 4
+  layer.strokeWeight = 5
+  a.setValueForMode(collection.defaultModeId, 9)
+  expect(sideWeights(copy).slice(1)).toEqual([9, 9, 9])
+})
+
+test('a binding replaces a visibility kept by an instance between the layer and the outermost', () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const collection = api.variables.createVariableCollection('Tokens')
+  const hidden = api.variables.createVariable('hidden', collection, 'BOOLEAN')
+  hidden.setValueForMode(collection.defaultModeId, false)
+  const inner = api.createComponent()
+  inner.appendChild(api.createRectangle())
+  const middle = api.createComponent()
+  middle.appendChild(inner.createInstance())
+  const outer = api.createComponent()
+  outer.appendChild(middle.createInstance())
+  const instance = outer.createInstance()
+  const between = instance.children[0]
+  const leaf = between?.type === 'INSTANCE' ? between.children[0]?.children[0] : undefined
+  if (!between || !leaf) throw new Error('Missing copies')
+  // A kept value on the instance in between, as a swap leaves it there.
+  const state = graph.getNode(between.id)?.instanceOverrides
+  if (!state) throw new Error('Missing instance')
+  setInstanceOverride(state, between.id, leaf.id, 'visible')
+  graph.updateNode(between.id, { instanceOverrides: state })
+  leaf.setBoundVariable('visible', hidden)
+  expect(leaf.visible).toBe(false)
 })

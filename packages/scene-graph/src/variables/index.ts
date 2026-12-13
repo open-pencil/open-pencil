@@ -4,7 +4,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
-import { forgetInstanceOverride, recordInstanceOverride } from '../instances'
+import { recordInstanceOverride } from '../instances'
 import { layoutSizingFields, layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
 import { siblingOrderKeys } from '../order-keys'
 import {
@@ -438,7 +438,7 @@ export function bindVariable(
  * What Figma changes on a layer when a person or script binds one of its fields, kept after
  * unbinding: a bound width or height becomes fixed, a bound corner draws the corners apart, a bound
  * stroke side draws the sides apart, and a bound stroke weight gives every side that weight.
- * A bound size also replaces a size the layer's instance kept. Bindings a document already holds
+ * Bindings a document already holds
  * keep their hug, fill and drawing.
  */
 export function adjustLayerForNewBinding(graph: SceneGraph, nodeId: string, field: string): void {
@@ -446,8 +446,6 @@ export function adjustLayerForNewBinding(graph: SceneGraph, nodeId: string, fiel
   if (!node) {
     return
   }
-  // The binding sets the size from now on, not a size the layer's instance kept.
-  if (isSizeField(field)) forgetInstanceOverride(graph, node.id, field)
   const changes = layerChangesForBinding(graph, node, field)
   const sided = sidedFieldOf(field)
   if (sided) {
