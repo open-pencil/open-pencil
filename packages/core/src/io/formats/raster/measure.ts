@@ -1,8 +1,9 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { installBooleanMeasurer } from '@open-pencil/scene-graph/group-bounds'
 
 import { measureBooleanResult, type SkiaRenderer } from '#core/canvas'
 import { installTextMeasurer, layOutPreparedText } from '#core/layout'
+import { textMeasuredGraph } from '#core/layout/text/measurement'
 import type { DocumentFontStatus } from '#core/text/font/status'
 import { installTextInkMeasurer } from '#core/text/ink'
 import { prepareGraphFonts } from '#core/text/prepare'
@@ -11,10 +12,20 @@ import { headlessRenderer } from './headless'
 
 let textMeasurer: Promise<SkiaRenderer> | null = null
 /**
- * Text laid out before its fonts were prepared, which `measureDocumentText` lays out again, by
- * id: a layer deleted before then is let go once nothing else holds it.
+ * The ids of text laid out before its fonts were prepared, which `measureDocumentText` lays out
+ * again, kept with the document they belong to: documents may share ids, the measurer is handed
+ * copies of layers, and a document let go takes its ids with it.
  */
-const unmeasuredText = new Map<string, WeakRef<SceneNode>>()
+const unmeasuredText = new WeakMap<SceneGraph, Set<string>>()
+
+/** Keeps `id` for the document whose text is being measured; Core lays text out within one. */
+function keepUnmeasured(id: string): void {
+  const graph = textMeasuredGraph()
+  if (!graph) return
+  let ids = unmeasuredText.get(graph)
+  if (!ids) unmeasuredText.set(graph, (ids = new Set()))
+  ids.add(id)
+}
 
 /**
  * Measure text with CanvasKit and the fonts it loads, as the app does, instead of the estimate
@@ -33,7 +44,7 @@ export function measureTextHeadlessly(): Promise<SkiaRenderer> {
           ? renderer.nodeFontReadiness(node) === 'substituted'
           : node.type === 'TEXT' && node.text
       )
-        unmeasuredText.set(node.id, new WeakRef(node))
+        keepUnmeasured(node.id)
       return size
     })
     // Bounds take a text by its ink, as the app's do, for exports and absoluteRenderBounds.
@@ -62,12 +73,8 @@ export async function measureDocumentText(
   const renderer = await measureTextHeadlessly()
   const status = await prepareGraphFonts(graph, pageIds)
   renderer.syncFontGeneration()
-  const texts: string[] = []
-  for (const [id, node] of unmeasuredText) {
-    if (graph.getNode(id)) texts.push(id)
-    // Another document's text waits for its own call; a deleted layer's is dropped.
-    if (graph.getNode(id) || !node.deref()) unmeasuredText.delete(id)
-  }
+  const texts = [...(unmeasuredText.get(graph) ?? [])].filter((id) => graph.getNode(id))
+  unmeasuredText.delete(graph)
   graph.applyDerivedLayoutDuring(() => layOutPreparedText(graph, texts))
   return status
 }
