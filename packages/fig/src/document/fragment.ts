@@ -17,9 +17,12 @@ export interface FragmentOptions {
   holdsShader?: (asset: AssetRef) => boolean
 }
 
-export interface FragmentMaterializationOptions extends FragmentOptions {
-  images?: DocumentAssemblyOptions['images']
-}
+/**
+ * A fragment is read as a document is: the reader's diagnostic handlers decide whether a stale
+ * record is skipped and reported or refuses the fragment, exactly as they do for a file.
+ */
+export interface FragmentMaterializationOptions
+  extends FragmentOptions, Omit<DocumentAssemblyOptions, 'pageIds' | 'derivedBounds'> {}
 
 export interface MaterializedFigFragment extends AssemblyState {
   rootIds: string[]
@@ -33,10 +36,7 @@ export function materializeFigFragment(
   options: FragmentMaterializationOptions = {}
 ): MaterializedFigFragment {
   const changes = normalizeFigFragment(source, options)
-  const result = materializeDocument(changes, blobs, {
-    derivedBounds: true,
-    images: options.images
-  })
+  const result = materializeDocument(changes, blobs, { ...options, derivedBounds: true })
   const rootIds: string[] = []
   const dependencyPageIds: string[] = []
   for (const page of changes) {
