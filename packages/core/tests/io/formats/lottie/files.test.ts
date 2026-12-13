@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { strFromU8, unzipSync } from 'fflate'
+
 import { exportHTMLBundle, sceneNodesToDesignDocument } from '@open-pencil/dom-css/export'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseDataURL } from '@open-pencil/scene-graph/images'
@@ -75,7 +77,7 @@ describe('a Lottie frame exported as code', () => {
     const [vue] = await layerCode(graph, [frame.id], { framework: 'vue', styling: 'css' })
     expect(vue?.content).toMatch(/import \{ DotLottie \} from ["']@lottiefiles\/dotlottie-web["']/)
     expect(vue?.content).toContain('import { onBeforeUnmount } from')
-    expect(vue?.content).toContain(':ref="playLottie"')
+    expect(vue?.content).toContain(`:ref="playLottie('spinner__canvas')"`)
     const [react] = await layerCode(graph, [frame.id], { framework: 'react', styling: 'css' })
     expect(react?.content).toMatch(
       /import \{ DotLottie \} from ["']@lottiefiles\/dotlottie-web["']/
@@ -86,5 +88,66 @@ describe('a Lottie frame exported as code', () => {
     expect(page?.content).toContain('canvas[data-lottie-src]')
     // The script draws no layer, as the stylesheet draws none.
     expect(page?.layerIds?.at(-1)).toBeNull()
+  })
+
+  test('names its player apart from a component or property named like it', async () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const { nodeId } = importLottie(graph, pageId, FILE, { name: 'Dot Lottie', x: 0, y: 0 })
+    const [react] = await layerCode(graph, [nodeId], { framework: 'react', styling: 'css' })
+    const content = String(react?.content)
+    expect(content).toContain('export function DotLottie(')
+    const alias = expectDefined(/import \{ DotLottie as (\w+) \}/.exec(content)?.[1])
+    expect(content).toContain(`new ${alias}(`)
+  })
+
+  test('plays a file built again without the look the page draws around it', async () => {
+    const { graph, frame } = imported()
+    graph.updateNode(frame.id, { opacity: 0.5 })
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const archive = unzipSync(playedFile(html).bytes)
+    const name = expectDefined(Object.keys(archive).find((path) => path.startsWith('a/')))
+    const animation: unknown = JSON.parse(strFromU8(expectDefined(archive[name])))
+    // The page fades the frame once; the animation inside it is not faded again.
+    expect(JSON.stringify(animation)).not.toContain('"k":50')
+    expect(html).toMatch(/opacity: ?0\.5/)
+  })
+
+  test('a component the exported layers use plays its own animation', async () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', pageId, {
+      name: 'Badge',
+      width: 160,
+      height: 120
+    })
+    importLottie(graph, component.id, FILE, { name: 'Spinner', x: 0, y: 0 })
+    const card = graph.createNode('FRAME', pageId, {
+      name: 'Card',
+      x: 300,
+      width: 200,
+      height: 200
+    })
+    graph.createInstance(component.id, card.id)
+    const files = await layerCode(graph, [card.id], { framework: 'react', styling: 'css' })
+    const badge = expectDefined(files.find((file) => file.path === 'Badge.tsx'))
+    expect(badge.content).toContain('ref={playLottie}')
+  })
+
+  test('keeps the size an auto layout frame hugged its layers at', async () => {
+    const { graph, frame } = imported()
+    graph.updateNode(frame.id, {
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG'
+    })
+    const document = sceneNodesToDesignDocument(graph, [frame.id], {
+      lottieFile: await lottieFileSource(graph, [frame.id])
+    })
+    const [host] = document.children
+    expect(host?.type === 'element' && host.inlineStyle).toMatchObject({
+      width: '160px',
+      height: '120px'
+    })
   })
 })

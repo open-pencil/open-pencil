@@ -12,7 +12,7 @@ import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
 import { isAccordionHeader, needsOwnHeader } from '../groups'
-import { reactLottie, reactLottieRef } from '../lottie'
+import { reactLottie } from '../lottie'
 import {
   FIELD_KINDS,
   type ComponentElement,
@@ -366,7 +366,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native),
-    ...reactLottieRef(node)
+    ...uses.lottie.ref(node)
   ]
   const played = motionElement(node, uses, root && !INPUT_PROPS[kind])
   const inline = wordsOnly(node)
@@ -482,6 +482,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const taken = declaredNames(component)
   const variants = await componentVariants(component, options, taken)
   const uses: MarkupUses = {
+    lottie: reactLottie(component.tree, taken),
     component,
     classOf: classesOf(component, options, variants),
     kind: component.kind,
@@ -522,7 +523,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     component.kind === 'numberField' && component.range ? NUMBER_STATE(component.range) : []
   const declared = variantsDeclarations(variants)
   prepend(rest.at(-1), [...state, ...declared.ui])
-  const lottie = reactLottie(component.tree)
+  const { lottie } = uses
   const react = reactImport({
     state: state.length > 0,
     // A single choice group's props come from Radix's own type, not `ComponentProps`.

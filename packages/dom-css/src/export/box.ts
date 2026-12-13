@@ -11,7 +11,7 @@ import { addOverlapMargin } from './spacing'
 const px = (value: number) => `${value}px`
 
 /** Whether a layer sizes itself to its content along an axis, so CSS should too. */
-function hugs(node: SceneNode, axis: 'width' | 'height'): boolean {
+export function hugs(node: SceneNode, axis: 'width' | 'height'): boolean {
   if (node.type === 'TEXT')
     return (
       node.textAutoResize === 'WIDTH_AND_HEIGHT' ||

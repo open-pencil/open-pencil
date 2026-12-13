@@ -2,7 +2,6 @@ import { upperFirst } from 'es-toolkit/string'
 
 import { es } from '@open-pencil/emit'
 
-import { LOTTIE_NAMES } from '../lottie'
 import type { ComponentModel, ComponentNode, GeneratedComponent, GeneratedKind } from '../model'
 import { kindParameters, type Parameter } from './fields'
 import { overlayPropsType } from './overlays'
@@ -171,7 +170,6 @@ export function declaredNames(component: ComponentModel): Set<string> {
     'styles',
     'motion',
     'props',
-    ...LOTTIE_NAMES,
     ...referencedComponents(component.tree),
     ...component.props.map((prop) => prop.name),
     ...component.texts.map((text) => text.name),

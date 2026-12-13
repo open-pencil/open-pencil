@@ -12,7 +12,7 @@ import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
 import { progressWidth } from '../fields'
 import { isAccordionHeader, needsOwnHeader } from '../groups'
-import { holdsLottie, LOTTIE_NAMES, vueLottie, vueLottieRef } from '../lottie'
+import { holdsLottie, vueLottie, type LottiePlayer } from '../lottie'
 import {
   drawsInput,
   FIELD_KINDS,
@@ -205,6 +205,8 @@ interface TemplateUses {
   /** A ref per nested control drawn on, which its `v-model` binds. */
   models: { name: string }[]
   taken: Set<string>
+  /** The player of the component's Lottie canvases. */
+  lottie: LottiePlayer<vue.VueAttribute>
 }
 
 /** The Iconify component, named apart from any component the design calls `Icon`. */
@@ -262,7 +264,7 @@ function elementAttributes(
     ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
     ...(node.disabled ? [vue.bound('disabled', es.parseExpression('true'))] : []),
     ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native)),
-    ...vueLottieRef(node)
+    ...uses.lottie.ref(node)
   ]
 }
 
@@ -476,7 +478,7 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
     (item) => es.fill(MODEL_REF, { $name: identifier(item.name) }).body
   )
   const options = ownAttrs(component) ? NO_ATTRS_FALLTHROUGH.body : []
-  const lottie = vueLottie(component.tree)
+  const { lottie } = uses
   return {
     type: 'Program',
     sourceType: 'module',
@@ -510,11 +512,11 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     ...component.slots.map((slot) => slot.name),
     ...(component.model ? [component.model] : []),
     'disabled',
-    'invalid',
-    ...LOTTIE_NAMES
+    'invalid'
   ])
   const variants = await componentVariants(component, options, taken)
   const uses: TemplateUses = {
+    lottie: vueLottie(component.tree, taken),
     component,
     classAttribute: classAttributes(component, options, variants),
     variants,

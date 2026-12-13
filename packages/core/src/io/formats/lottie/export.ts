@@ -61,6 +61,11 @@ const LOTTIE_VERSION = '5.12.0'
 export interface LottieExportOptions {
   /** Frames a second; 60 by default. */
   frameRate?: number
+  /**
+   * Leave out the layer's own opacity, paints, effects, and tracks, as a page that draws the
+   * layer around the animation applies them itself; only what it holds plays.
+   */
+  contentOnly?: boolean
 }
 
 export interface LottieExportResult {
@@ -454,7 +459,14 @@ export function renderNodeToLottie(
     rotation: 0,
     flipX: false,
     flipY: false,
-    visible: true
+    visible: true,
+    ...(options.contentOnly && {
+      opacity: 1,
+      fills: [],
+      strokes: [],
+      effects: [],
+      keyframeTracks: {}
+    })
   }
   const layers = numbered(nodeLayers(ctx, root))
   return {

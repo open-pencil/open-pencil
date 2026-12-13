@@ -1,6 +1,7 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { hugs } from './box'
 import { becomeContainingBlock } from './position'
 import { inlineScript, playLottie } from './scripts'
 
@@ -38,13 +39,19 @@ export function lottieCanvas(node: SceneNode, src: string): DesignElement {
   }
 }
 
-/** A layer whose child is a Lottie canvas is the box the canvas fills. */
+/**
+ * A layer whose child is a Lottie canvas is the box the canvas fills. The canvas takes no room in
+ * it, so a side that hugs the layers the canvas replaces keeps the size they gave it.
+ */
 export function addLottieLayerStyle(
   style: DesignStyleDeclaration,
+  node: SceneNode,
   children: readonly DesignNode[]
 ): void {
-  if (children.some((child) => child.type === 'element' && child.lottie !== undefined))
-    becomeContainingBlock(style)
+  if (!children.some((child) => child.type === 'element' && child.lottie !== undefined)) return
+  becomeContainingBlock(style)
+  for (const axis of ['width', 'height'] as const)
+    if (hugs(node, axis) && !Object.hasOwn(style, axis)) style[axis] = `${node[axis]}px`
 }
 
 /** Whether any of `nodes` holds a Lottie canvas, so the page needs its player. */

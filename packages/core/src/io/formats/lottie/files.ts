@@ -9,14 +9,24 @@ import { dotLottieFile } from './adapter'
 import { lottieMimeType } from './media'
 import { originalLottie } from './original'
 
-/** The layers marked as animations among `rootIds` and inside them. */
+/**
+ * The layers marked as animations among `rootIds` and inside them, and inside the components
+ * their instances draw, whole sets included, which component export generates beside them.
+ */
 function markedLayers(graph: SceneGraph, rootIds: readonly string[]): string[] {
   const marked: string[] = []
+  const visited = new Set<string>()
   const visit = (id: string) => {
+    if (visited.has(id)) return
+    visited.add(id)
     const node = graph.getNode(id)
     if (!node) return
     if (readLottie(node)) marked.push(id)
     else for (const child of node.childIds) visit(child)
+    const main =
+      node.type === 'INSTANCE' && node.componentId ? graph.getNode(node.componentId) : undefined
+    const set = main?.parentId ? graph.getNode(main.parentId) : undefined
+    if (main) visit(set?.type === 'COMPONENT_SET' ? set.id : main.id)
   }
   for (const id of rootIds) visit(id)
   return marked
@@ -31,9 +41,10 @@ async function lottieFile(
   const original = originalLottie(graph, nodeId)
   if (original) return dataURL(original.bytes, lottieMimeType(original.format))
   try {
+    // The page draws the frame around the animation, its look and motion included.
     const built = await dotLottieFile(
       { graph, target: { scope: 'node', nodeId } },
-      undefined,
+      { contentOnly: true },
       context
     )
     return dataURL(built.data, lottieMimeType('lottie'))
