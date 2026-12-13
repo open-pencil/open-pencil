@@ -240,13 +240,14 @@ const usageDaily = [
   { day: '2026-10-18', installs: 45 },
   { day: '2026-10-19', installs: 53 }
 ]
+// The API watches each first day through the last finished one, zeros included, and leaves
+// today's first day out.
 const retention = [
-  { cohort: '2026-10-14', values: [28, 9, 7, 3, 2, 3] },
-  { cohort: '2026-10-15', values: [59, 14, 4, 0, 7] },
-  { cohort: '2026-10-16', values: [35, 6, 6, 4] },
+  { cohort: '2026-10-14', values: [28, 9, 7, 3, 2] },
+  { cohort: '2026-10-15', values: [59, 14, 4, 0] },
+  { cohort: '2026-10-16', values: [35, 6, 6] },
   { cohort: '2026-10-17', values: [30, 7] },
-  { cohort: '2026-10-18', values: [30, 8] },
-  { cohort: '2026-10-19', values: [31] }
+  { cohort: '2026-10-18', values: [30] }
 ]
 
 /** Whether a day falls within the range, both ends included. */
@@ -276,6 +277,14 @@ function scope(
     dailyActive: inRange(dailyActive),
     installs: inRange(installs),
     sharing: inRange(sharing),
+    // Illustrative: about half of desktop installs come back a second day, far fewer on the web.
+    stepEntries: {
+      since: '2026-10-14',
+      apps: [
+        { app: 'desktop', entered: [520, 236, 160, 97, 31, 0, 0, 0] },
+        { app: 'web', entered: [410, 66, 29, 12, 4, 0, 0, 0] }
+      ]
+    },
     platforms: [
       { os: 'macos', desktop: 428, web: 356 },
       { os: 'windows', desktop: 386, web: 327 },
@@ -286,13 +295,35 @@ function scope(
     // Networks are illustrative, shaped like a cloud network's automated installs.
     networks: {
       total: 2512,
+      stepsSince: '2026-10-14',
       top: [
-        { asn: 136907, name: 'Huawei Cloud Singapore Region', desktop: 2089, web: 0 },
-        { asn: 7922, name: 'Comcast Cable Communications, LLC', desktop: 101, web: 88 },
-        { asn: 4134, name: 'Chinanet', desktop: 54, web: 61 },
-        { asn: 3320, name: 'Deutsche Telekom AG', desktop: 40, web: 33 },
-        { asn: 9299, name: 'Philippine Long Distance Telephone Company', desktop: 12, web: 9 },
-        { asn: 0, name: '', desktop: 3, web: 1 }
+        {
+          asn: 136907,
+          name: 'Huawei Cloud Singapore Region',
+          desktop: 2089,
+          web: 0,
+          new: 0,
+          unchecked: 2071
+        },
+        {
+          asn: 7922,
+          name: 'Comcast Cable Communications, LLC',
+          desktop: 101,
+          web: 88,
+          new: 41,
+          unchecked: 3
+        },
+        { asn: 4134, name: 'Chinanet', desktop: 54, web: 61, new: 22, unchecked: 1 },
+        { asn: 3320, name: 'Deutsche Telekom AG', desktop: 40, web: 33, new: 15, unchecked: 0 },
+        {
+          asn: 9299,
+          name: 'Philippine Long Distance Telephone Company',
+          desktop: 12,
+          web: 9,
+          new: 6,
+          unchecked: 0
+        },
+        { asn: 0, name: '', desktop: 3, web: 1, new: 1, unchecked: 0 }
       ]
     },
     versions: { latest: '0.16.0', daily: inRange(versions) },

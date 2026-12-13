@@ -33,7 +33,8 @@ export async function applyExportFontPolicy(
   format: string,
   policy: string
 ): Promise<void> {
-  if (policy === 'allow' || !['PNG', 'JPG', 'WEBP', 'PDF'].includes(format)) return
+  if (policy === 'allow' || !['PNG', 'JPG', 'WEBP', 'PDF', 'LOTTIE', 'DOTLOTTIE'].includes(format))
+    return
   reportFontStatus(await prepareGraphFonts(graph, roots), policy)
 }
 

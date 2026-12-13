@@ -29,6 +29,7 @@
     "./junction-networks": "./src/junction-networks.ts",
     "./library": "./src/library.ts",
     "./paths": "./src/paths.ts",
+    "./png": "./src/png.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
     "./undo": "./src/undo.ts",

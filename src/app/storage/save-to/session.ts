@@ -2,6 +2,7 @@ import { useLocalStorage, useOnline } from '@vueuse/core'
 import { markRaw, reactive, ref, shallowRef, type Raw } from 'vue'
 
 import { CLOUD_INCLUDED, cloudUploadFailure, signInToSaveTo } from '@/app/cloud/integration'
+import { whenDocumentOpened } from '@/app/editor/preparation/opened'
 import type { EditorStore } from '@/app/editor/session'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
@@ -62,6 +63,8 @@ export async function openSaveTo(
     exceptPublic?: boolean
   } = {}
 ): Promise<void> {
+  // Until a document opening is in, its tab holds a placeholder, which is not what gets saved.
+  if (!(await whenDocumentOpened(store))) return
   const current = saveToSession.value
   if (current?.state.kind === 'saving' && !current.following.signal.aborted) {
     current.open = true

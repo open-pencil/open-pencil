@@ -39,12 +39,23 @@ export function createZipEntryNamer(): (fileName: string) => string {
   }
 }
 
-/** Bundles several exported files into a single zip, named by `createZipEntryNamer`. */
-export function bundleExportFiles(
-  files: ReadonlyArray<{ bytes: Uint8Array; fileName: string }>
-): Uint8Array {
+/** A file to bundle; `text` marks one the export wrote as text, such as SVG, HTML, or Markdown. */
+export interface ZipEntryFile {
+  bytes: Uint8Array
+  fileName: string
+  text?: boolean
+}
+
+/**
+ * Bundles several exported files into a single zip, named by `createZipEntryNamer`. Text is
+ * deflated; any other file, such as PNG, JPG, PDF, or `.fig`, is compressed already, so it is
+ * stored as it is instead of compressed again for no gain.
+ */
+export function bundleExportFiles(files: readonly ZipEntryFile[]): Uint8Array {
   const entries: Zippable = {}
   const name = createZipEntryNamer()
-  for (const file of files) entries[name(file.fileName)] = file.bytes
+  for (const { bytes, fileName, text } of files) {
+    entries[name(fileName)] = text ? bytes : [bytes, { level: 0 }]
+  }
   return zipSync(entries)
 }

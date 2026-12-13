@@ -14,7 +14,12 @@ import {
 } from './copy'
 import { computeAccurateBounds } from './cubic'
 import type { SceneGraph } from './graph'
-import { groupFitChanges } from './group-bounds'
+import {
+  groupFitChanges,
+  movedBooleanBox,
+  placementChanged,
+  type OperandPlacement
+} from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
@@ -489,8 +494,6 @@ function placeGroupedLayers(
   fitPlannedGroup(plan, group.id)
 }
 
-const PLACEMENT_KEYS = ['x', 'y', 'width', 'height'] as const
-
 /**
  * Fits a group to its layers where the resize put them, when any of them moved: a boolean's box
  * is its result's, which only the renderer measures, so one whose operands stay keeps its box. A
@@ -504,13 +507,29 @@ function fitPlannedGroup(plan: ResizePlan, groupId: string) {
   const moved = group.childIds.some((id) => {
     const start = startOf(plan, id)
     const planned = plannedOf(plan, id)
-    return start && planned && PLACEMENT_KEYS.some((key) => start[key] !== planned[key])
+    return start && planned && placementChanged(start, planned)
   })
   if (!moved) return
   const reader = { rootId: plan.graph.rootId, getNode: (id: string) => plannedOf(plan, id) }
   const children = group.childIds.flatMap((id) => reader.getNode(id) ?? [])
-  const fit = groupFitChanges(reader, group, children)
+  const fit = groupFitChanges(reader, group, children, {
+    booleanBounds: (boolean) =>
+      movedBooleanBox(
+        boolean,
+        operandPlacements(plan, boolean),
+        (id) => startOf(plan, id),
+        (id) => plannedOf(plan, id)
+      )
+  })
   for (const [id, changes] of fit ?? []) mergeChanges(plan, id, changes)
+}
+
+function operandPlacements(plan: ResizePlan, boolean: SceneNode): OperandPlacement[] {
+  return boolean.childIds.flatMap((id) => {
+    const start = startOf(plan, id)
+    const placed = plannedOf(plan, id)
+    return start && placed ? [{ start, placed }] : []
+  })
 }
 
 /**
@@ -549,10 +568,7 @@ function placeChildren(plan: ResizePlan, parentId: string, parentBefore: Size, p
   }
 }
 
-/**
- * Writes only what differs from the layer and returns it: a plan places every layer, most of them
- * where they already are.
- */
+/** Writes and returns only what differs from the layer: a plan leaves most layers in place. */
 export function writeChanged(
   graph: SceneGraph,
   id: string,

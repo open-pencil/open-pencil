@@ -5,7 +5,7 @@ import { isComponentProperty } from '../components/properties'
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
 import { elementNodeType } from '../elements'
 import { isLayerRef, type LayerRef } from '../refs'
-import { isTreeNode, type TreeNode } from '../tree'
+import { childElements, type TreeNode } from '../tree'
 
 /** A component as an element names it: by name, or by the `ref()` that marks it. */
 type ComponentKey = string | LayerRef
@@ -72,7 +72,7 @@ export class RenderOrder {
     if (known) return known
     const parts = [
       ownUse(node),
-      ...node.children.filter(isTreeNode).map((child) => this.use(child)),
+      ...childElements(node).map((child) => this.use(child)),
       ...(this.instances.get(node) ?? []).map((instance) => this.use(instance))
     ]
     const use = {

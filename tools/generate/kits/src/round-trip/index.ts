@@ -138,8 +138,9 @@ export async function roundTrip(
     ...omit(kit, ['instances']),
     page: join(import.meta.dir, 'page.tsx')
   }
+  // The trip's page draws the generated components itself, so the kit's stories stay out.
   const tripSources: KitSources = {
-    ...sources,
+    ...omit(sources, ['stories']),
     modules: { ...modules, [PLAN_MODULE]: planPath }
   }
   const html = await renderKitPage(tripKit, tripSources, {

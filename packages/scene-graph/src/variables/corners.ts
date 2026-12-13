@@ -9,6 +9,11 @@ const CORNERS = [
   'bottomRightRadius'
 ] as const
 
+/** One corner's radius, which a layer draws on its own once its corners are apart. */
+export function isCornerRadiusField(field: string): field is (typeof CORNERS)[number] {
+  return (CORNERS as readonly string[]).includes(field)
+}
+
 /**
  * The changes that draw a layer's radius corner by corner, as Figma keeps it once corners can
  * differ: each corner not bound on its own takes the radius the layer shows, and a binding of the
@@ -16,9 +21,9 @@ const CORNERS = [
  * corner can then change or be unbound alone.
  */
 export function independentCornerChanges(node: SceneNode): Partial<SceneNode> {
-  const changes: Partial<SceneNode> = {}
+  // Claimed even when already on, so an instance keeps its corners if its component joins them.
+  const changes: Partial<SceneNode> = { independentCorners: true }
   if (!node.independentCorners) {
-    changes.independentCorners = true
     // A corner bound on its own keeps the value its variable gave it.
     for (const corner of CORNERS)
       if (!node.boundVariables[corner]) changes[corner] = node.cornerRadius

@@ -331,3 +331,164 @@ describe('shadow carriers in imported HTML', () => {
     expect(graph.getChildren(layer?.id ?? '')).toHaveLength(1)
   })
 })
+
+describe('box shadows in imported HTML', () => {
+  const element = (computedStyle: Record<string, string>, text?: string) => ({
+    type: 'element' as const,
+    tagName: 'div',
+    attrs: {},
+    computedStyle,
+    children: text ? [{ type: 'text' as const, text }] : []
+  })
+
+  test('never show behind the box, as the browser paints an outer shadow only outside it', () => {
+    // A focus ring on a bordered button with a translucent background, which shows what is
+    // behind the button, not the ring.
+    const graph = designDocumentToSceneGraph({
+      type: 'document',
+      children: [
+        element({
+          width: '60px',
+          height: '28px',
+          'background-color': 'rgba(59, 130, 246, 0.1)',
+          'border-style': 'solid',
+          'border-width': '1px',
+          'border-color': 'rgba(59, 130, 246, 0.25)',
+          'box-shadow': '0 0 0 1px rgb(59, 130, 246), inset 0 1px 2px rgba(0, 0, 0, 0.2)'
+        })
+      ]
+    })
+    expect(
+      firstLayer(graph)?.effects.map(({ type, showShadowBehindNode }) => [
+        type,
+        showShadowBehindNode
+      ])
+    ).toEqual([
+      ['DROP_SHADOW', false],
+      ['INNER_SHADOW', undefined]
+    ])
+  })
+
+  test('leave a text shadow showing behind its glyphs, as text-shadow does', () => {
+    const graph = designDocumentToSceneGraph({
+      type: 'document',
+      children: [
+        element(
+          {
+            color: 'rgba(0, 0, 0, 0.5)',
+            'font-size': '16px',
+            'text-shadow': '0 1px 2px rgb(0, 0, 0)'
+          },
+          'Shadowed'
+        )
+      ]
+    })
+    const text = [...graph.getAllNodes()].find((node) => node.type === 'TEXT')
+    expect(text?.effects.map((effect) => effect.showShadowBehindNode)).toEqual([undefined])
+  })
+})
+
+describe('a focus ring around a bordered box', () => {
+  const RING = '0 0 0 1px rgb(59, 130, 246)'
+  const BORDER = {
+    'border-style': 'solid',
+    'border-width': '1px',
+    'border-color': 'rgba(59, 130, 246, 0.25)',
+    'padding-left': '8px'
+  }
+  const button = (
+    computedStyle: Record<string, string>,
+    label: { x: number; y?: number; width: number; style?: Record<string, string> } = {
+      x: 9,
+      width: 40
+    }
+  ) =>
+    designDocumentToSceneGraph({
+      type: 'document',
+      children: [
+        {
+          type: 'element',
+          tagName: 'button',
+          attrs: {},
+          computedStyle: { width: '60px', height: '28px', ...computedStyle },
+          layout: { box: { x: 0, y: 0, width: 60, height: 28 } },
+          children: [
+            {
+              type: 'element',
+              tagName: 'span',
+              attrs: {},
+              computedStyle: { 'font-size': '12px', ...label.style },
+              layout: { box: { x: label.x, y: label.y ?? 7, width: label.width, height: 14 } },
+              children: [{ type: 'text', text: 'Button' }]
+            }
+          ]
+        }
+      ]
+    })
+
+  test('stays a spread shadow on a box with a background, which clips to spread it', () => {
+    const graph = button({
+      ...BORDER,
+      'background-color': 'rgba(59, 130, 246, 0.1)',
+      'box-shadow': RING
+    })
+    const layer = firstLayer(graph)
+    expect(layer?.clipsContent).toBe(true)
+    expect(layer?.strokes.map((stroke) => stroke.align)).toEqual(['INSIDE'])
+    expect(
+      layer?.effects.map(({ spread, showShadowBehindNode }) => [spread, showShadowBehindNode])
+    ).toEqual([[1, false]])
+  })
+
+  test('clips a pill-shaped box, whose radius draws fitted to it', () => {
+    const graph = button({
+      ...BORDER,
+      'border-radius': '9999px',
+      'background-color': 'rgba(59, 130, 246, 0.1)',
+      'box-shadow': RING
+    })
+    expect(firstLayer(graph)?.clipsContent).toBe(true)
+  })
+
+  test('keeps a box unclipped when what it holds reaches past it', () => {
+    const graph = button(
+      { ...BORDER, 'background-color': 'rgba(59, 130, 246, 0.1)', 'box-shadow': RING },
+      { x: 9, width: 80 }
+    )
+    expect(firstLayer(graph)?.clipsContent).toBe(false)
+  })
+
+  test.each([
+    ['casts a text shadow past it', { x: 9, width: 40, style: { 'text-shadow': '20px 0 0 red' } }],
+    [
+      'is moved after layout',
+      { x: 9, width: 40, style: { transform: 'matrix(1, 0, 0, 1, 20, 0)' } }
+    ],
+    // Inside the box's rectangle, but outside its rounded corner.
+    ['sits in a rounded corner', { x: 0, y: 0, width: 6, style: { 'border-radius': '0' } }]
+  ])('keeps a box unclipped when what it holds %s', (_case, label) => {
+    const graph = button(
+      {
+        ...BORDER,
+        'border-radius': '14px',
+        'background-color': 'rgba(59, 130, 246, 0.1)',
+        'box-shadow': RING
+      },
+      label
+    )
+    expect(firstLayer(graph)?.clipsContent).toBe(false)
+  })
+
+  test('takes the border’s place as an outside stroke on a box without a background', () => {
+    const graph = button({ ...BORDER, 'box-shadow': RING })
+    const layer = firstLayer(graph)
+    expect(layer?.effects).toEqual([])
+    expect(layer?.strokes.map(({ align, weight }) => [align, weight])).toEqual([['OUTSIDE', 1]])
+    // The border's room stays, as padding, since an outside stroke takes none.
+    expect([layer?.strokesIncludedInLayout, layer?.paddingLeft, layer?.paddingTop]).toEqual([
+      false,
+      9,
+      1
+    ])
+  })
+})

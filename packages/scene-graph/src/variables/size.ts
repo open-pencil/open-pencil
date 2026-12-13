@@ -17,7 +17,10 @@ export const BOUND_SIZE_TOLERANCE = 1e-3
 type SizeChanges = Pick<Partial<SceneNode>, SizeField>
 
 const OTHER_SIZE_FIELD: Record<SizeField, SizeField> = { width: 'height', height: 'width' }
-const SIZE_AXIS: Record<SizeField, LayoutSizingAxis> = { width: 'HORIZONTAL', height: 'VERTICAL' }
+export const SIZE_AXIS: Record<SizeField, LayoutSizingAxis> = {
+  width: 'HORIZONTAL',
+  height: 'VERTICAL'
+}
 
 /**
  * The number a layer's width or height binding sets: none while the side is unbound, its instance

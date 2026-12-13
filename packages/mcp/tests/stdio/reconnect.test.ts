@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, unlink, writeFile } from 'node:fs/promises'
-import { createServer, type Server } from 'node:http'
+import { createServer, type RequestListener, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+import { createDeferred } from '@open-pencil/std/async'
 
 import { createStdioRPCBridge } from '#mcp/stdio/bridge'
 import { getDiscoveryPath } from '#mcp/transport/paths'
@@ -45,7 +47,7 @@ async function writeMockDiscovery(
  */
 function createMockMCPServer(
   socketPath: string,
-  options: { authToken?: string | null; label?: string } = {}
+  options: { authToken?: string | null; label?: string; mcp?: RequestListener } = {}
 ): Promise<Server> {
   const { authToken = null, label = 'default' } = options
 
@@ -53,7 +55,12 @@ function createMockMCPServer(
     const server = createServer((req, res) => {
       if (req.url === '/health' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ status: 'ok' }))
+        res.end(JSON.stringify({ status: 'ok', stdioSessionPolicy: Boolean(options.mcp) }))
+        return
+      }
+
+      if (req.url === '/mcp' && options.mcp) {
+        options.mcp(req, res)
         return
       }
 
@@ -175,6 +182,72 @@ describe('stdio-bridge transport reconnection', () => {
     }
     await rm(TEST_DIR, { recursive: true, force: true })
   })
+
+  test.skipIf(!isUnix)(
+    'rediscovers the socket without replaying an unanswered mutation',
+    async () => {
+      await mkdir(TEST_DIR, { recursive: true })
+      let oldPosts = 0
+      let newPosts = 0
+      let server1: Server | null = null
+      let server2: Server | null = null
+      let bridge: ReturnType<typeof createStdioRPCBridge> | null = null
+      try {
+        await writeMockDiscovery(SOCKET_PATH, AUTH_TOKEN)
+        server1 = await createMockMCPServer(SOCKET_PATH, {
+          mcp(req, res) {
+            oldPosts++
+            if (req.headers['mcp-session-id']) req.socket.destroy()
+            else
+              res
+                .setHeader('mcp-session-id', 'one')
+                .end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }))
+          }
+        })
+        const reconnected = createDeferred<boolean>()
+        bridge = await createBridgeAndWaitForReady({
+          reconnectDelayMs: 20,
+          onReconnect: () => reconnected.resolve(true)
+        })
+        await bridge.forwardMCP(
+          {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: {
+              protocolVersion: '2025-06-18',
+              capabilities: {},
+              clientInfo: { name: 'test', version: '1' }
+            }
+          },
+          {}
+        )
+        server2 = await createMockMCPServer(SOCKET_PATH_2, {
+          mcp(_req, res) {
+            newPosts++
+            res.end(JSON.stringify({ jsonrpc: '2.0', id: 3, result: { tools: [] } }))
+          }
+        })
+        await writeMockDiscovery(SOCKET_PATH_2, AUTH_TOKEN)
+        await expect(
+          bridge.forwardMCP(
+            { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'undo' } },
+            {}
+          )
+        ).rejects.toThrow()
+        await reconnected.promise
+        expect([oldPosts, newPosts]).toEqual([2, 0])
+        await expect(
+          bridge.forwardMCP({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, {})
+        ).resolves.toMatchObject({ result: { tools: [] } })
+        expect(newPosts).toBe(1)
+      } finally {
+        bridge?.close()
+        await closeMockServer(server1, SOCKET_PATH)
+        await closeMockServer(server2, SOCKET_PATH_2)
+      }
+    }
+  )
 
   test.skipIf(!isUnix)('falls back to TCP when the discovered socket is unavailable', async () => {
     let tcpServer: Server | null = null

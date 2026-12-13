@@ -2,7 +2,7 @@ import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { collectArrowEndpoints, trimArrowShafts } from '@open-pencil/scene-graph/arrow-caps'
 import { strokeSideWeights, vectorStrokeMode } from '@open-pencil/scene-graph/geometry'
-import type { PathTrim } from '@open-pencil/scene-graph/motion'
+import { trimsStrokes, type PathTrim } from '@open-pencil/scene-graph/motion'
 import { addStrokeRunToPath, strokeRuns } from '@open-pencil/scene-graph/paths'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
@@ -270,11 +270,7 @@ export function paintNodeStrokes(
 ): void {
   // A trim that keeps the whole path draws it as untrimmed, arrowheads and all.
   const trim = r.strokeTrim
-  if (
-    trim &&
-    (trim.start > 0 || trim.end < 1) &&
-    (node.type === 'VECTOR' || node.type === 'LINE')
-  ) {
+  if (trim && (trim.start > 0 || trim.end < 1) && trimsStrokes(node)) {
     paintTrimmedStrokes(r, canvas, node, graph, trim)
     return
   }

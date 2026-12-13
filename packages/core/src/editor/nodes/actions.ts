@@ -11,7 +11,11 @@ import {
 import { recordEdit } from '#core/editor/history/edit'
 import { createLayoutModeActions } from '#core/editor/layout-mode'
 import { createNudgeActions } from '#core/editor/nudge'
-import { refitContainers, refitGroupsAroundLayers } from '#core/editor/structure/group/bounds'
+import {
+  refitBooleansAroundLayers,
+  refitContainers,
+  refitGroupsAroundLayers
+} from '#core/editor/structure/group/bounds'
 import { pathTextEditChanges } from '#core/editor/text/path-edit'
 import type { EditorContext } from '#core/editor/types'
 import { createVariableBindingActions } from '#core/editor/variables/bindings'
@@ -97,6 +101,7 @@ export function createNodeActions(ctx: EditorContext) {
       ctx.graph.updateNode(id, nextChanges)
       recordInstanceOverride(ctx.graph, id, overridden)
       runChangedLayout(id, nextChanges)
+      refitBooleansAroundLayers(ctx, [id])
     }
     // A turn reselects what it turned, as Figma does; other edits keep the selection.
     recordEdit(ctx, { label, selection: 'rotation' in nextChanges ? 'restore' : 'keep' }, apply)

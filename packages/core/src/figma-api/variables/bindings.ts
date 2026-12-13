@@ -16,6 +16,7 @@ import {
   effectBindingField,
   effectBindingTarget,
   effectBindingVariableType,
+  adjustLayerForNewBinding,
   independentCornerChanges,
   paintBindingTarget,
   type EffectBindingProperty
@@ -173,10 +174,16 @@ export function setLayerBinding(
 ): void {
   // Figma keeps the corners' own bindings when a script unbinds the radius as a whole.
   if (field === 'cornerRadius' && !variable) return
-  if (isCornerField(field)) separateCorners(graph, node)
+  // Binding a corner draws the corners apart through `adjustLayerForNewBinding`; unbinding one
+  // does too in Figma, and a whole radius binding moves to the corners before they rebind.
+  if (isCornerField(field) && (!variable || field === 'cornerRadius')) separateCorners(graph, node)
   for (const name of documentFields(field)) {
-    if (variable) graph.bindVariable(node.id, name, variable.id)
-    else graph.unbindVariable(node.id, name)
+    if (variable) {
+      graph.bindVariable(node.id, name, variable.id)
+      adjustLayerForNewBinding(graph, node.id, name)
+    } else {
+      graph.unbindVariable(node.id, name)
+    }
   }
   reconcileVariableLayouts(graph, { subtrees: [node.id] })
 }
