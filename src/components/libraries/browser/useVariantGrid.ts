@@ -2,7 +2,6 @@ import { useResizeObserver } from '@vueuse/core'
 import { nextTick, onScopeDispose, shallowReactive, shallowRef, watch, type Ref } from 'vue'
 
 import { createDefaultEditorState, createEditor, type Editor } from '@open-pencil/core'
-import { getPageBackgrounds, setPageBackgrounds } from '@open-pencil/core/figma-api'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { ensureGraphFonts, loadFont } from '@/app/editor/fonts'
@@ -50,10 +49,12 @@ export function useVariantGrid(
     const stage = graph.getNode(preview.pageId)
     const page = graph.addPage(GRID_PAGE_NAME)
     pageId = page.id
-    // The variants draw on the color and in the modes the playground's instance does.
+    // The variants draw on the backgrounds and in the modes the playground's instance does.
     if (stage) {
-      setPageBackgrounds(graph, page, getPageBackgrounds(stage))
-      graph.updateNode(page.id, { variableModes: { ...stage.variableModes } })
+      graph.updateNode(page.id, {
+        source: structuredClone(stage.source),
+        variableModes: { ...stage.variableModes }
+      })
     }
     for (const variant of variants()) {
       const instance = graph.createInstance(variant.id, page.id, { x: 0, y: 0 })
@@ -99,6 +100,8 @@ export function useVariantGrid(
         y: middleY / zoom - node.height / 2
       })
     }
+    // Moved layers draw anew; a scroll only pans what is drawn.
+    current.requestRender()
     scroll()
   }
 

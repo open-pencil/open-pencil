@@ -3,9 +3,10 @@ import { compact, uniq } from 'es-toolkit/array'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
+import { getNodeExplicitVariableModeId } from '@open-pencil/scene-graph/variables'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
-import { getPageBackgrounds, setPageBackgrounds } from '#core/figma-api/page-backgrounds'
+import { getPageBackgrounds, pageSourceWithBackgrounds } from '#core/figma-api/page-backgrounds'
 import { extractPageContext, findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
@@ -152,22 +153,24 @@ export interface ComponentPreview {
 const STAGE_PAGE_NAME = 'Preview'
 
 /**
- * Adds the page a preview's instance is shown alone on: the color of the source page, and the
- * variable modes the instance is in there, from its page and each of its ancestors, outermost
- * first, so it draws as it does where it is.
+ * Adds the page a preview's instance is shown alone on: the backgrounds of the page it comes
+ * from, kept as stored, and the mode each collection resolves to where it is placed, so it draws
+ * as it does there. A removed mode a layer still names is passed over, as resolution passes it.
  */
 function addStagePage(source: SceneGraph, graph: SceneGraph, placeId: string): SceneNode {
   const stage = graph.addPage(STAGE_PAGE_NAME)
-  const pageId = findPageId(source, placeId)
+  const place = source.getNode(placeId)
+  const pageId = place?.type === 'CANVAS' ? place.id : findPageId(source, placeId)
   const page = pageId ? source.getNode(pageId) : undefined
-  if (page) setPageBackgrounds(graph, stage, getPageBackgrounds(page))
-  const chain: SceneNode[] = []
-  for (let node = source.getNode(placeId); node; node = source.getNode(node.parentId ?? '')) {
-    chain.unshift(node)
-    if (node.type === 'CANVAS') break
+  const variableModes: Record<string, string> = {}
+  for (const collectionId of source.variableCollections.keys()) {
+    const modeId = getNodeExplicitVariableModeId(source, placeId, collectionId)
+    if (modeId) variableModes[collectionId] = modeId
   }
-  const variableModes = Object.assign({}, ...chain.map((node) => node.variableModes))
-  graph.updateNode(stage.id, { variableModes })
+  graph.updateNode(stage.id, {
+    variableModes,
+    ...(page ? { source: pageSourceWithBackgrounds(stage, getPageBackgrounds(page)) } : {})
+  })
   return stage
 }
 
