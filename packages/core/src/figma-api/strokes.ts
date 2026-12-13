@@ -6,7 +6,7 @@ import {
   uniformStrokeWeightChanges,
   type StrokeSideWeightField
 } from '@open-pencil/scene-graph/strokes'
-import { claimedSideFields } from '@open-pencil/scene-graph/variables'
+import { applySidesApart } from '@open-pencil/scene-graph/variables'
 
 /**
  * Sets the weight of all of a node's strokes and the weight it keeps with none, as Figma's
@@ -44,7 +44,5 @@ export function setIndependentStrokeWeight(
   const node = graph.getNode(nodeId)
   if (!node) return
   const changes = { ...independentStrokeWeightChanges(node), [field]: value }
-  const claimed = claimedSideFields(graph, node, changes, STROKE_WEIGHT_SIDES, field)
-  graph.updateNode(nodeId, changes)
-  recordInstanceOverride(graph, nodeId, claimed)
+  applySidesApart(graph, node, changes, STROKE_WEIGHT_SIDES, field)
 }

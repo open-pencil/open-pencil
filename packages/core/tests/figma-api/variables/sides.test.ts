@@ -2,6 +2,9 @@ import { expect, test } from 'bun:test'
 
 import { createAPI } from '#core-tests/helpers/figma-api'
 
+import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { SceneGraph } from '@open-pencil/scene-graph'
+
 // Expected values were recorded by running the same calls in Figma desktop 126.
 
 function boundFrame() {
@@ -143,4 +146,61 @@ test('a binding unbound inside an instance keeps its value when the component ch
   copy.setBoundVariable('opacity', null)
   layer.setBoundVariable('opacity', b)
   expect(copy.opacity).toBe(0.5)
+})
+
+test('a stroke side set inside an instance leaves the layer’s other bindings following', () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const collection = api.variables.createVariableCollection('Tokens')
+  const mode = collection.defaultModeId
+  const a = api.variables.createVariable('a', collection, 'FLOAT')
+  const b = api.variables.createVariable('b', collection, 'FLOAT')
+  a.setValueForMode(mode, 0.5)
+  b.setValueForMode(mode, 0.25)
+  const component = api.createComponent()
+  const layer = api.createRectangle()
+  component.appendChild(layer)
+  layer.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+  // A whole weight binding, as a .fig file holds it, which a side set apart moves to the sides.
+  graph.bindVariable(layer.id, 'strokeWeight', a.id)
+  layer.setBoundVariable('opacity', a)
+  const copy = component.createInstance().children[0]
+  if (copy?.type !== 'RECTANGLE') throw new Error('Missing copy')
+  copy.strokeTopWeight = 4
+  layer.setBoundVariable('opacity', b)
+  expect(copy.opacity).toBe(0.25)
+})
+
+test('a binding unbound and bound again inside an instance follows its new variable', () => {
+  const api = createAPI()
+  const collection = api.variables.createVariableCollection('Tokens')
+  const mode = collection.defaultModeId
+  const shown = api.variables.createVariable('shown', collection, 'BOOLEAN')
+  const hidden = api.variables.createVariable('hidden', collection, 'BOOLEAN')
+  shown.setValueForMode(mode, true)
+  hidden.setValueForMode(mode, false)
+  const { layer, copy } = componentLayer(api)
+  layer.setBoundVariable('visible', shown)
+  copy.setBoundVariable('visible', null)
+  copy.setBoundVariable('visible', hidden)
+  expect(copy.visible).toBe(false)
+  hidden.setValueForMode(mode, true)
+  expect(copy.visible).toBe(true)
+})
+
+test('a stroke side set in a rescaled instance leaves the others following the component', () => {
+  const api = createAPI()
+  const component = api.createComponent()
+  const layer = api.createRectangle()
+  component.appendChild(layer)
+  layer.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+  layer.strokeWeight = 0.1
+  const instance = component.createInstance()
+  instance.rescale(1.5)
+  instance.rescale(1.5)
+  const copy = instance.children[0]
+  if (copy?.type !== 'RECTANGLE') throw new Error('Missing copy')
+  copy.strokeTopWeight = 1
+  layer.strokeWeight = 0.2
+  expect(sideWeights(copy).slice(1)).toEqual([0.45, 0.45, 0.45])
 })

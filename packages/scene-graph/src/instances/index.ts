@@ -18,6 +18,7 @@ import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
 import { keepOwnContentSize } from './content-size'
+import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
   groupCopyRemovals,
@@ -43,7 +44,6 @@ import {
   isProtectedSyncField,
   syncBindingFields
 } from './protection'
-import { sourceInTargetCoordinates } from './source'
 import { walkInstanceSources } from './source-walk'
 import { followComponentLayers } from './swap'
 import {

@@ -10,7 +10,6 @@ import {
   type Variable,
   type VariableType
 } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { STROKE_WEIGHT_SIDES } from '@open-pencil/scene-graph/strokes'
 import {
   effectBindableProperties,
@@ -18,7 +17,7 @@ import {
   effectBindingTarget,
   effectBindingVariableType,
   adjustLayerForNewBinding,
-  claimedSideFields,
+  applySidesApart,
   CORNER_RADIUS_SIDES,
   paintBindingTarget,
   sidesApartChanges,
@@ -167,13 +166,6 @@ const SIDED_FIELDS: Partial<Record<FigmaBindableNodeField, SidedField>> = {
 }
 
 /** Draws the layer side by side before a script binds or unbinds one side, as Figma does. */
-function setSidesApart(graph: SceneGraph, node: SceneNode, sided: SidedField): void {
-  const changes = sidesApartChanges(node, sided)
-  const claimed = claimedSideFields(graph, node, changes, sided)
-  graph.updateNode(node.id, changes)
-  recordInstanceOverride(graph, node.id, claimed)
-}
-
 /**
  * Binds or unbinds the document fields behind a Figma node field, then shows the variable's value
  * on the layer and lays out what it moves.
@@ -190,7 +182,8 @@ export function setLayerBinding(
   if (whole && !variable) return
   // Binding one side draws the sides apart through `adjustLayerForNewBinding`; unbinding one does
   // too in Figma, and a binding of the whole value moves to the sides before they rebind.
-  if (sided && (!variable || whole)) setSidesApart(graph, node, sided)
+  if (sided && (!variable || whole))
+    applySidesApart(graph, node, sidesApartChanges(node, sided), sided)
   for (const name of documentFields(field)) {
     if (variable) {
       graph.bindVariable(node.id, name, variable.id)

@@ -35,6 +35,7 @@ import {
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
 import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
+import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
   hasUnplacedCopiesBelow,
@@ -57,7 +58,6 @@ import {
   NOTHING_PROTECTED,
   syncBindingFields
 } from './protection'
-import { sourceInTargetCoordinates } from './source'
 import { followVectorGeometry } from './vector-geometry'
 
 function setSceneProp<K extends keyof SceneNode>(

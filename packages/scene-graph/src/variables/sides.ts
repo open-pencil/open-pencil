@@ -1,10 +1,9 @@
 import { omit } from 'es-toolkit/object'
 
-import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 
 /** The per-side fields of a layer's corner radius and stroke weight. */
-type SideField = keyof Pick<
+export type SideField = keyof Pick<
   SceneNode,
   | 'topLeftRadius'
   | 'topRightRadius'
@@ -52,34 +51,4 @@ export function sidesApartChanges(node: SceneNode, field: SidedField): Partial<S
     ...(scale === undefined ? {} : Object.fromEntries(unbound.map((side) => [side, scale])))
   }
   return changes
-}
-
-/**
- * The fields an instance claims for a change that set a layer's sides apart: the flag, the side
- * named, and each other side whose new value differs from the one the layer's component draws
- * there, so the sides that still match keep following the component, as Figma claims only what
- * an edit changes (live: a copy given its own weight claims every side once one is set apart).
- */
-export function claimedSideFields(
-  graph: SceneGraph,
-  node: SceneNode,
-  changes: Partial<SceneNode>,
-  field: SidedField,
-  named?: string
-): string[] {
-  const { whole, sides, independent } = field
-  const component = node.componentId ? graph.getNode(node.componentId) : undefined
-  const reference = component ?? node
-  // The component's values in the copy's coordinates, as a sync gives them.
-  const factor = component ? node.componentScale / component.componentScale : 1
-  const moved = new Set<string>(
-    sides.filter((side) => {
-      const drawn = reference[independent] ? reference[side] : reference[whole]
-      return side in changes && changes[side] !== drawn * factor
-    })
-  )
-  const sideKeys: readonly string[] = sides
-  return Object.keys(changes).filter(
-    (key) => key === named || !sideKeys.includes(key) || moved.has(key)
-  )
 }
