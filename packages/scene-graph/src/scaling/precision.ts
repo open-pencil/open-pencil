@@ -12,8 +12,7 @@ export function scaledAtFloat32(length: number, scale: number): number {
 
 /**
  * Whether two values are the same once their numbers are stored at single precision, as `.fig`
- * stores them. A length scaled in doubles, such as 12 × 1.6, misses the one Figma stored for it
- * by float noise, which is no change.
+ * stores them: a double kept elsewhere, such as plugin data, against the float32 a record saved.
  */
 export function sameAtFloat32(a: unknown, b: unknown): boolean {
   return isEqualWith(a, b, (x, y) =>

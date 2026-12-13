@@ -1,7 +1,6 @@
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { sameAtFloat32 } from '@open-pencil/scene-graph/scaling'
 import {
   createStyleBindingLookup,
   resolvedTextStyleBindings
@@ -17,8 +16,7 @@ function firstCharacterSize(text: SizedText): number {
 function shapedInResolvedMode(node: SceneNode, updates: Partial<SceneNode>): boolean {
   const resolvedSize = firstCharacterSize({ ...node, ...updates })
   const sizeMoved = resolvedSize !== firstCharacterSize(node)
-  const glyphSize = node.derivedTextGlyphs?.[0]?.fontSize
-  return sizeMoved && glyphSize !== undefined && sameAtFloat32(glyphSize, resolvedSize)
+  return sizeMoved && node.derivedTextGlyphs?.[0]?.fontSize === resolvedSize
 }
 
 function keepingSavedTextLayout(node: SceneNode, updates: Partial<SceneNode>): Partial<SceneNode> {
