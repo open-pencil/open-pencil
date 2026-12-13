@@ -56,12 +56,31 @@ export async function saveAsAndReopenWrappedText(page: Page) {
     await picker.evaluate((handle) => handle.restore())
     await picker.dispose()
   }
-  await page.evaluate(async (saved) => {
+  await openSavedTextFile(page, bytes, 'Card.fig')
+}
+
+export async function openSavedTextFile(page: Page, bytes: number[], name: string) {
+  await page.evaluate(
+    async ({ bytes, name }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('Editor unavailable')
+      await store.openFigFile(new File([new Uint8Array(bytes)], name))
+      store.clearSelection()
+      store.requestRender()
+    },
+    { bytes, name }
+  )
+}
+
+export async function readInstanceLabels(page: Page, ids: string[]) {
+  return page.evaluate((ids) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')
-    await store.openFigFile(new File([new Uint8Array(saved)], 'Card.fig'))
-    store.requestRender()
-  }, bytes)
+    return ids.map((id) => {
+      const [label] = store.graph.getChildren(id)
+      return { text: label.text, glyphs: label.derivedTextGlyphs?.length ?? 0 }
+    })
+  }, ids)
 }
 
 export async function readWrappedTextLineCount(page: Page) {

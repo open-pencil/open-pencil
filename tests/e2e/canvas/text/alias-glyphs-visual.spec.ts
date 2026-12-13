@@ -12,7 +12,8 @@ import { guid } from '@open-pencil/test-support/fig/guid'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { canvasAtOrigin } from '#tests/helpers/canvas/page-scene'
+import { canvasAtOrigin, loadSceneFonts } from '#tests/helpers/canvas/page-scene'
+import { openSavedTextFile, readInstanceLabels } from '#tests/helpers/canvas/saved-text'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -130,26 +131,12 @@ async function aliasFile() {
 
 test('a blank alias draws its verified outline and rejects a different saved outline', async () => {
   await editor.page.mouse.move(800, 600)
-  const labels = await editor.page.evaluate(
-    async (file) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('Editor unavailable')
-      await store.openFigFile(new File([new Uint8Array(file)], 'Labels.fig'))
-      store.clearSelection()
-      const { graph } = store
-      const ids = ['1:5', '1:6']
-      await store.loadFontsForNodes(ids)
-      store.requestRender()
-      return ids.map((id) => {
-        const [label] = graph.getChildren(id)
-        return [label.text, label.derivedTextGlyphs?.length ?? 0]
-      })
-    },
-    [...(await aliasFile())]
-  )
-  expect(labels).toEqual([
-    ['A', 1],
-    ['A', 0]
+  const ids = ['1:5', '1:6']
+  await openSavedTextFile(editor.page, [...(await aliasFile())], 'Labels.fig')
+  await loadSceneFonts(editor.page, ids)
+  expect(await readInstanceLabels(editor.page, ids)).toEqual([
+    { text: 'A', glyphs: 1 },
+    { text: 'A', glyphs: 0 }
   ])
   const image = await canvasAtOrigin(editor.canvas, true, { width: 200, height: 110 })
   editor.canvas.assertNoErrors()
