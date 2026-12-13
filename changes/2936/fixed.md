@@ -1,0 +1,1 @@
+- Files can be saved after deleting a main component used in a slot on an unopened page, and the slot keeps its layers.
