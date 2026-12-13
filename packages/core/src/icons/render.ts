@@ -3,13 +3,13 @@ import { BLACK } from '@open-pencil/scene-graph/constants'
 import {
   centerGlyph,
   iconGlyph,
-  iconPathColor,
+  iconTintColor,
   iconLayerName,
   isPlacedIconName,
   readIcon,
   readIconTint,
   retintIconPath,
-  tintEntry,
+  tintEntries,
   tintPaint,
   withIcon,
   withIconTint,
@@ -59,10 +59,7 @@ function addPath(graph: SceneGraph, frameId: string, path: IconPath, color: Colo
     })
   })
   if (vector && path.tint.length > 0) {
-    const tint = path.tint.map((kind) =>
-      tintEntry(kind, kind === 'fill' ? path.fills[0] : path.strokes[0])
-    )
-    graph.updateNode(vector.id, { pluginData: withIconTint(vector, tint) })
+    graph.updateNode(vector.id, { pluginData: withIconTint(vector, tintEntries(path.tint, path)) })
   }
 }
 
@@ -144,11 +141,7 @@ export function detachIcon(graph: SceneGraph, frameId: string): void {
 
 /** The color an icon's tinted paths have, or null when none takes the icon's color. */
 export function iconColor(graph: SceneGraph, frame: SceneNode): Color | null {
-  for (const path of graph.getChildren(frame.id)) {
-    const color = iconPathColor(path)
-    if (color) return color
-  }
-  return null
+  return iconTintColor(graph.getChildren(frame.id))
 }
 
 /** Sets the color of an icon's tinted paints; paths with colors of their own keep them. */

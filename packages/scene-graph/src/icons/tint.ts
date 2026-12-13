@@ -1,18 +1,38 @@
 import type { Color } from '../primitives'
 import type { Fill, SceneNode } from '../types'
-import { readIconTintPaints, tintedPaintKind, withIconTint } from './model'
+import { readIconTint, readIconTintPaints, tintedPaintKind, withIconTint } from './model'
 import { ICON_PAINTS, type IconPaint, type IconTintPaint } from './schema'
 
 const PAINT_LISTS = { fill: 'fills', stroke: 'strokes' } as const
 
 /**
- * The opacity a tinted paint of an icon path has of its own, such as an SF Symbols hierarchical
- * layer's, which the icon color's alpha scales. A paint tinted before it was recorded held the
- * alpha in its color, so its opacity is its own.
+ * A paint an icon's color sets: which list it is in and where, and the opacity it has of its own,
+ * such as an SF Symbols hierarchical layer's, which the color's alpha scales.
  */
-export function ownPaintOpacity(path: SceneNode, kind: IconPaint, paint: Fill): number {
-  const entry = readIconTintPaints(path).find((item) => tintedPaintKind(item) === kind)
-  return entry !== undefined && typeof entry !== 'string' ? entry.opacity : paint.opacity
+export interface TintedPaint {
+  kind: IconPaint
+  index: number
+  paint: Fill
+  own: number
+}
+
+/**
+ * The paints of an icon path that its icon's color sets, fills first. A list tinted before its
+ * opacities were recorded held the alpha in its color, so each paint's opacity is its own; a paint
+ * added to a recorded list since has none of the icon's.
+ */
+export function tintedPaints(path: SceneNode): TintedPaint[] {
+  const entries = readIconTintPaints(path)
+  return ICON_PAINTS.flatMap((kind) => {
+    const entry = entries.find((item) => tintedPaintKind(item) === kind)
+    if (entry === undefined) return []
+    return path[PAINT_LISTS[kind]].map((paint, index) => ({
+      kind,
+      index,
+      paint,
+      own: typeof entry === 'string' ? paint.opacity : (entry.opacities[index] ?? 1)
+    }))
+  })
 }
 
 /**
@@ -23,9 +43,15 @@ export function tintPaint<P extends Fill>(paint: P, color: Color, own: number): 
   return { ...paint, color: { ...color, a: 1 }, opacity: own * color.a }
 }
 
-/** The tint entry for a paint the icon's color sets, recording the opacity it has of its own. */
-export function tintEntry(kind: IconPaint, paint: Fill | undefined): IconTintPaint {
-  return { paint: kind, opacity: paint?.opacity ?? 1 }
+/** The tint of the paint lists `kinds` names, recording the opacity each paint has of its own. */
+export function tintEntries(
+  kinds: readonly IconPaint[],
+  paints: Pick<SceneNode, 'fills' | 'strokes'>
+): IconTintPaint[] {
+  return kinds.map((kind) => ({
+    paint: kind,
+    opacities: paints[PAINT_LISTS[kind]].map((paint) => paint.opacity)
+  }))
 }
 
 /**
@@ -36,32 +62,46 @@ export function retintIconPath(
   path: SceneNode,
   color: Color
 ): Pick<SceneNode, 'fills' | 'strokes' | 'pluginData'> {
-  const tint = readIconTintPaints(path).map(tintedPaintKind)
-  const own = (kind: IconPaint, paint: Fill | undefined) =>
-    paint ? ownPaintOpacity(path, kind, paint) : 1
+  const tinted = tintedPaints(path)
+  const own = (kind: IconPaint, index: number) =>
+    tinted.find((item) => item.kind === kind && item.index === index)?.own
   const retint = <P extends Fill>(kind: IconPaint, paints: P[]) =>
-    tint.includes(kind) ? paints.map((paint) => tintPaint(paint, color, own(kind, paint))) : paints
+    paints.map((paint, index) => {
+      const opacity = own(kind, index)
+      return opacity === undefined ? paint : tintPaint(paint, color, opacity)
+    })
   return {
     fills: retint('fill', path.fills),
     strokes: retint('stroke', path.strokes),
     pluginData: withIconTint(
       path,
-      tint.map((kind) => ({ paint: kind, opacity: own(kind, path[PAINT_LISTS[kind]][0]) }))
+      readIconTint(path).map((kind) => ({
+        paint: kind,
+        opacities: tinted.filter((item) => item.kind === kind).map((item) => item.own)
+      }))
     )
   }
 }
 
 /**
- * The icon color an icon path is painted in: its first tinted paint's color, with the alpha its
- * opacity holds beyond the paint's own. Null when the path keeps its own colors.
+ * The alpha the icon's color gives its paths: the share of a tinted paint's own opacity it draws
+ * at, from the first paint that has any; 1 when none does. A paint tinted before its opacity was
+ * recorded draws at its own, the alpha in its color.
  */
-export function iconPathColor(path: SceneNode): Color | null {
-  const tint = new Set(readIconTintPaints(path).map(tintedPaintKind))
-  for (const kind of ICON_PAINTS) {
-    const paint = tint.has(kind) ? path[PAINT_LISTS[kind]][0] : undefined
-    if (!paint) continue
-    const own = ownPaintOpacity(path, kind, paint)
-    return { ...paint.color, a: paint.color.a * (own > 0 ? paint.opacity / own : 1) }
+export function iconTintAlpha(paths: readonly SceneNode[]): number {
+  for (const path of paths)
+    for (const { paint, own } of tintedPaints(path)) if (own > 0) return paint.opacity / own
+  return 1
+}
+
+/**
+ * The color an icon's paths are painted in: its first tinted paint's color at the alpha its
+ * opacity holds, or null when every path keeps its own colors.
+ */
+export function iconTintColor(paths: readonly SceneNode[]): Color | null {
+  for (const path of paths) {
+    const [first] = tintedPaints(path)
+    if (first) return { ...first.paint.color, a: first.paint.color.a * iconTintAlpha(paths) }
   }
   return null
 }

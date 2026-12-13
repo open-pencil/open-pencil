@@ -60,7 +60,7 @@ describe('icons in design JSX export', () => {
     const [path] = graph.getChildren(frame.id)
     graph.updateNode(path.id, {
       fills: path.fills.map((fill) => ({ ...fill, opacity: 128 / 255 })),
-      pluginData: withIconTint(path, [{ paint: 'fill', opacity: 1 }])
+      pluginData: withIconTint(path, [{ paint: 'fill', opacities: [1] }])
     })
     expect(sceneNodeToJSX(frame.id, graph)).toBe(
       '<Icon name="lucide:home" size={20} color="#4F46E580" />'

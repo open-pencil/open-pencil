@@ -204,6 +204,17 @@ describe('icon glyphs', () => {
     expect(isIconModified(graph, copy())).toBe(false)
   })
 
+  test("fading one path's tinted paint is an edit, unlike recoloring the icon at another alpha", () => {
+    const body =
+      '<path fill="currentColor" d="M0 0h12v12H0z"/><path fill="currentColor" d="M12 12h12v12H12z"/>'
+    const { graph, frame, modified } = placed(body)
+    recolorIcon(graph, frame.id, parseColor('#4f46e580'))
+    expect(modified()).toBe(false)
+    const [first] = graph.getChildren(frame.id)
+    graph.updateNode(first.id, { fills: first.fills.map((fill) => ({ ...fill, opacity: 0.1 })) })
+    expect(modified()).toBe(true)
+  })
+
   test('rotating or fading a path is an edit', () => {
     for (const change of [{ rotation: 15 }, { opacity: 0.5 }]) {
       const { graph, frame, modified } = placed(OUTLINE)

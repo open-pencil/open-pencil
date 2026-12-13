@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { withOffscreenRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
@@ -29,8 +29,7 @@ async function drawnAlphas(
   ...points: [number, number][]
 ): Promise<number[]> {
   const ck = await getCanvasKit()
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-  try {
+  const alphas = await withOffscreenRenderer(ck, async (renderer) => {
     const png = expectDefined(
       renderNodesToImage(ck, renderer, graph, pageId, [frameId], {
         scale: 1,
@@ -55,9 +54,8 @@ async function drawnAlphas(
     } finally {
       image.delete()
     }
-  } finally {
-    renderer.destroy()
-  }
+  })
+  return expectDefined(alphas, 'offscreen renderer')
 }
 
 describe('placeIcon', () => {

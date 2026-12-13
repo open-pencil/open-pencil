@@ -3,9 +3,8 @@ import { omit } from 'es-toolkit'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { Fill, SceneNode, Stroke, VectorNetwork } from '../types'
-import { readIcon, readIconTint } from './model'
-import type { IconPaint } from './schema'
-import { ownPaintOpacity } from './tint'
+import { readIcon } from './model'
+import { iconTintAlpha, tintedPaints, type TintedPaint } from './tint'
 
 /** What reading an icon's paths needs of a graph. */
 interface IconGraph {
@@ -80,14 +79,14 @@ function canonical(value: unknown): unknown {
 }
 
 /**
- * A paint as it looks, leaving out what the icon's color sets when it takes it, its color and the
- * alpha in its opacity, and a stroke's weight, which resizing scales.
+ * A paint as it looks, leaving out a stroke's weight, which resizing scales, and what the icon's
+ * color sets when it takes it: its color, and the icon's `alpha` in its opacity, which leaves the
+ * opacity it has of its own while every tinted paint still shares one alpha.
  */
-function paint(path: SceneNode, kind: IconPaint, fill: Fill | Stroke, tinted: boolean) {
+function paint(fill: Fill | Stroke, tinted: TintedPaint | undefined, alpha: number) {
   const { color, ...rest } = 'weight' in fill ? omit(fill, ['weight']) : fill
-  return canonical(
-    tinted ? { ...rest, opacity: ownPaintOpacity(path, kind, fill) } : { ...rest, color }
-  )
+  if (!tinted) return canonical({ ...rest, color })
+  return canonical({ ...rest, opacity: alpha > 0 ? fill.opacity / alpha : tinted.own })
 }
 
 /** FNV-1a, enough to tell one glyph from another without keeping the whole description. */
@@ -108,13 +107,17 @@ function hash(text: string): string {
  * resizing changes those by rounded amounts too.
  */
 export function iconGlyph(graph: IconGraph, frame: SceneNode): string {
-  const description = graph.getChildren(frame.id).map((path) => {
-    const tint = readIconTint(path)
+  const paths = graph.getChildren(frame.id)
+  const alpha = iconTintAlpha(paths)
+  const description = paths.map((path) => {
+    const tinted = tintedPaints(path)
+    const tint = (kind: TintedPaint['kind'], index: number) =>
+      tinted.find((item) => item.kind === kind && item.index === index)
     return {
       type: path.type,
       shape: shape(path.vectorNetwork),
-      fills: path.fills.map((fill) => paint(path, 'fill', fill, tint.includes('fill'))),
-      strokes: path.strokes.map((stroke) => paint(path, 'stroke', stroke, tint.includes('stroke'))),
+      fills: path.fills.map((fill, index) => paint(fill, tint('fill', index), alpha)),
+      strokes: path.strokes.map((stroke, index) => paint(stroke, tint('stroke', index), alpha)),
       ends: [path.strokeCap, path.strokeJoin],
       // Resizing leaves these alone, so they count, unlike a path's place and stroke weight.
       rotation: round(path.rotation),
